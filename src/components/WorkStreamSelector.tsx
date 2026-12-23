@@ -30,6 +30,7 @@ import { errorLogCode } from "../errorLogCode";
 import type { StreamUpdateStrategy, WorkStreamSummary } from "../types";
 import { STREAM_ERRORS } from "../types";
 import { Icon } from "./icons";
+import { Tooltip } from "./Tooltip";
 
 export interface WorkStreamSelectorProps {
   /**
@@ -570,6 +571,9 @@ export function WorkStreamSelector({
                 readingStack={readingStack === summary.stream.id}
                 onCreatePullRequest={(row) => {
                   if (readingStack !== null) return;
+                  logInfo(["frontend"], "a pull request was started from a stream", {
+                    streamId: row.stream.id,
+                  });
                   setReadingStack(row.stream.id);
                   // WSS-FR-ALEU: the stack of the branch gives the base.
                   void streamPullRequestSource(row).then((source) => {
@@ -613,20 +617,23 @@ export function WorkStreamSelector({
               <Icon.Plus size={12} /> New stream…
             </button>
             {/* WSS-FR-HNYC: busy, not disabled, so the button keeps the focus. */}
-            <button
-              type="button"
-              role="menuitem"
-              className="btn btn--ghost btn--icon btn--sm stream-select__refresh"
-              data-testid="stream-refresh"
-              data-busy={streamRefresh.refreshing}
-              aria-label="Refresh streams from GitHub"
-              aria-busy={streamRefresh.refreshing}
-              aria-disabled={streamRefresh.refreshing}
-              title="Refresh streams from GitHub"
-              onClick={streamRefresh.refresh}
-            >
-              <Icon.Refresh size={13} />
-            </button>
+            <Tooltip label="Refresh streams from GitHub" side="below" floating>
+              {(aria) => (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="btn btn--ghost btn--icon btn--sm stream-select__refresh"
+                  data-testid="stream-refresh"
+                  data-busy={streamRefresh.refreshing}
+                  aria-busy={streamRefresh.refreshing}
+                  aria-disabled={streamRefresh.refreshing}
+                  onClick={streamRefresh.refresh}
+                  {...aria}
+                >
+                  <Icon.Refresh size={13} />
+                </button>
+              )}
+            </Tooltip>
           </div>
         </div>
       )}

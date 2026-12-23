@@ -74,6 +74,7 @@ describe("the words (GRU-FR-KWNI, GRU-FR-DLMZ, GRU-FR-RSNM, WSS-FR-PXYB)", () =>
     for (const note of notes) {
       expect(pushOnlyLine(note)).not.toContain(note);
       expect(pushOnlyRowLine(note, "main")).toMatch(/^No pull request to main: /);
+      expect(pushOnlyRowLine(note, null)).toMatch(/^No pull request: /);
     }
     expect(pushOnlyLine("no_token")).toBe("No pull request was made: no GitHub token is set.");
   });

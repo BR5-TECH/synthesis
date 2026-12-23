@@ -1,7 +1,7 @@
 /**
  * The Create a PR action of a stream row
  * (`../../specifications/ui/WSS-work-stream-selector.md` WSS-FR-KHGP,
- * WSS-FR-EPCH, WSS-FR-XZRD, WSS-FR-PSXK, WSS-FR-TKMB).
+ * WSS-FR-EPCH, WSS-FR-XZRD, WSS-FR-LRFG, WSS-FR-BDMU).
  *
  * The window itself is the shell's and has its own tests
  * (`CreatePullRequestWindow.test.tsx`); this file is about what the row offers
@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { WorkStreamSelector } from "./WorkStreamSelector";
@@ -64,15 +64,6 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Create a PR on a stream row", () => {
-  it("WSS-FR-KHGP, WSS-FR-TKMB: sits before Update stream and Delete stream", async () => {
-    const row = await openRow([summary({}, { aheadOfBase: 2, behindBase: 1 })]);
-    const labels = within(row)
-      .getAllByRole("button")
-      .map((b) => b.textContent?.trim())
-      .filter((l) => l && /^(Create a PR|Update stream|Delete stream)$/.test(l));
-    expect(labels).toEqual(["Create a PR", "Update stream", "Delete stream"]);
-  });
-
   it("CPR-FR-IWDK: the row goes with the dropdown, so the window opens from the Work streams control and gives focus back to it", async () => {
     let focusedAtOpen: Element | null = null;
     onCreatePullRequest.mockImplementation(() => {
@@ -100,60 +91,29 @@ describe("Create a PR on a stream row", () => {
     expect(invokeMock.mock.calls.map((c) => c[0])).not.toContain("get_pull_request_head_state");
   });
 
-  it("WSS-FR-EPCH: a stream that holds nothing its base lacks is disabled and says so in words", async () => {
-    const row = await openRow([summary({}, { aheadOfBase: 0 })]);
+  it.each([
+    ["holds nothing its base lacks", {}, "Nothing to propose: this stream holds no commit that main lacks."],
+    ["cannot be compared with its base", { baseTipRevision: "" }, "This stream cannot be compared with main."],
+  ])("WSS-FR-EPCH, WSS-FR-LRFG, WSS-FR-RWLB: a stream that %s keeps the button, which says why and starts nothing", async (_state, over, reason) => {
+    const row = await openRow([summary({}, { aheadOfBase: 0, ...over })]);
     const button = within(row).getByTestId("stream-create-pr-w1");
-    expect(button).toBeDisabled();
-    expect(within(row).getByTestId("stream-create-pr-reason-w1")).toHaveTextContent(
-      "Nothing to propose: this stream holds no commit that main lacks.",
-    );
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription(reason);
+
+    act(() => button.focus());
+    expect(button).toHaveFocus();
+    expect(within(row).getByRole("tooltip")).toHaveTextContent(`Create a PR${reason}`);
     await userEvent.click(button);
+    // The stack read is the first thing an available button starts.
+    expect(invokeMock.mock.calls.map((c) => c[0])).not.toContain("get_branch_stack");
     expect(onCreatePullRequest).not.toHaveBeenCalled();
   });
 
-  it("WSS-FR-EPCH: stays in place beside the other actions when disabled, so two rows keep one column", async () => {
-    const row = await openRow([summary({}, { aheadOfBase: 0 })]);
-    expect(within(row).getByTestId("stream-create-pr-w1")).toBeInTheDocument();
-    expect(within(row).getByTestId("stream-update-w1")).toBeInTheDocument();
-  });
-
-  it("WSS-FR-PSXK, WSS-FR-EPCH: a stream a run holds shows Create a PR disabled, with the reason in words, and the busy line", async () => {
-    const row = await openRow([summary({ busyRunId: "r1" }, { aheadOfBase: 2 })]);
-    const button = within(row).getByTestId("stream-create-pr-w1");
-    expect(button).toBeDisabled();
-    expect(within(row).getByTestId("stream-create-pr-reason-w1")).toHaveTextContent(
-      "A run is working in this stream.",
-    );
-    expect(button).toHaveAccessibleDescription("A run is working in this stream.");
-    expect(within(row).getByText(/is working in it/)).toBeInTheDocument();
-    await userEvent.click(button);
-    expect(onCreatePullRequest).not.toHaveBeenCalled();
-  });
-
-  it("WSS-FR-EPCH, WSS-FR-BDMU: a stream whose update is running shows Create a PR disabled beside Cancel update", async () => {
+  it("WSS-FR-EPCH, WSS-FR-BDMU: a stream whose update is running offers Cancel update alone", async () => {
     const row = await openRow([
       summary({}, { aheadOfBase: 2, behindBase: 1, update: updateRecord("running") }),
     ]);
-    const button = within(row).getByTestId("stream-create-pr-w1");
-    expect(button).toBeDisabled();
-    expect(within(row).getByTestId("stream-create-pr-reason-w1")).toHaveTextContent(
-      "Updating editor work.",
-    );
-    expect(within(row).getByTestId("stream-update-cancel-w1")).toBeInTheDocument();
-  });
-
-  it("WSS-FR-EPCH, WSS-FR-OQYG: a missing stream shows Create a PR disabled and says it is missing", async () => {
-    const row = await openRow([summary({ isMissing: true }, { aheadOfBase: 2 })]);
-    expect(within(row).getByTestId("stream-create-pr-w1")).toBeDisabled();
-    expect(within(row).getByTestId("stream-create-pr-reason-w1")).toHaveTextContent(
-      "editor work is missing.",
-    );
-  });
-
-  it("WSS-FR-RWLB: the disabled reason is the button's accessible description", async () => {
-    const row = await openRow([summary({}, { aheadOfBase: 0 })]);
-    expect(within(row).getByTestId("stream-create-pr-w1")).toHaveAccessibleDescription(
-      /Nothing to propose/,
-    );
+    expect(within(row).getByTestId("stream-badge-w1")).toHaveTextContent("Updating");
+    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancel update"]);
   });
 });

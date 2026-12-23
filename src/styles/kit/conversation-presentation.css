@@ -217,9 +217,12 @@
   display: inline-block; max-width: 160px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* One width, so the dropdown does not change size with what its rows say. It
+   follows the interface font size. */
 .stream-select__menu {
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 200;
-  min-width: 320px; max-width: 460px;
+  box-sizing: border-box;
+  width: calc(var(--font-ui-size) * 360 / 13); max-width: calc(100vw - 16px);
 }
 /* WSS-FR-SOAS / WSS-FR-PDFX: the listing scrolls inside its own region so the
    New stream action beneath it stays reachable however long the listing is.
@@ -243,41 +246,74 @@
   padding: 6px 8px; border-radius: var(--r-xs);
   border-bottom: 1px solid var(--border-1);
 }
-.stream-select__notice-text { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.stream-select__notice-text {
+  flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere;
+  color: var(--fg-2); font-size: var(--fs-ui-2xs); line-height: var(--lh-snug);
+}
+.stream-select__notice-text code { font-family: var(--font-mono); }
 .stream-select__notice-text .stream-select__name { white-space: normal; }
+/* WSS-FR-SJKS: every line of a row has one left edge, and one gap stands
+   between two lines. */
 .stream-select__row {
   display: flex; flex-direction: column; gap: 2px;
-  padding: 6px 8px; border-radius: var(--r-xs);
+  padding: 8px; border-radius: var(--r-xs);
 }
+.stream-select__row p { margin: 0; }
 .stream-select__row + .stream-select__row { border-top: 1px solid var(--border-1); }
 /* The row takes the focus only where the control that held it left the page. */
 .stream-select__row:focus { outline: none; }
 .stream-select__row:focus-visible { box-shadow: inset var(--shadow-focus); }
+.stream-select__head { display: flex; align-items: flex-start; gap: 8px; }
 .stream-select__open {
-  display: flex; flex-direction: column; gap: 1px; width: 100%;
+  display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0;
   padding: 0; background: transparent; border: 0;
   color: var(--fg-1); font-family: inherit; font-size: var(--fs-ui-sm);
   text-align: left; cursor: pointer;
 }
-.stream-select__open:disabled { cursor: default; color: var(--fg-2); }
+.stream-select__open:disabled { cursor: default; }
 .stream-select__open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stream-select__title {
+  display: flex; align-items: center; gap: 6px; min-height: var(--ctl-h-xs);
+}
+.stream-select__title .badge { flex: none; font-size: var(--fs-ui-2xs); }
 .stream-select__name {
+  min-width: 0; font-weight: var(--fw-medium);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.stream-select__facts {
+  display: flex; gap: 4px;
+  color: var(--fg-2); font-size: var(--fs-ui-2xs); line-height: var(--lh-snug);
 }
 .stream-select__branch {
-  color: var(--fg-3); font-size: var(--fs-ui-2xs); font-family: var(--font-mono);
+  min-width: 0; color: var(--fg-3); font-family: var(--font-mono);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.stream-select__meta { font-size: var(--fs-ui-2xs); }
-/* WSS-FR-SOAS: a row's actions sit on the row and are reachable without a
-   hover, so nothing is discoverable only by pointing at it. */
-.stream-select__row-actions { display: flex; gap: 4px; margin-top: 2px; }
-/* WSS-FR-TKMB: an idle row's three actions are compact and centered in the
-   dropdown's width. */
-.stream-select__row-actions--idle { justify-content: center; }
-.stream-select__row-actions--idle .stream-select__act {
-  height: var(--ctl-h-xs); padding: 0 var(--sp-2); font-size: var(--fs-ui-xs);
+.stream-select__gap { flex: none; }
+/* WSS-FR-TKMB: the actions sit on the row and are reachable without a hover. */
+.stream-select__acts { display: flex; flex: none; margin-right: -4px; }
+.btn.btn--icon.stream-select__act { width: var(--ctl-h-sm); height: var(--ctl-h-xs); }
+/* WSS-FR-EPCH: unavailable, but still a stop of the keyboard. */
+.stream-select__act[aria-disabled="true"],
+.stream-select__act[aria-disabled="true"]:hover {
+  background: none; color: var(--fg-2); opacity: .4; cursor: default;
 }
+.stream-select__act[aria-busy="true"] svg { animation: wt-spin 900ms linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .stream-select__act[aria-busy="true"] svg { animation: none; }
+}
+.stream-select__tip-reason { display: block; margin-top: 2px; color: var(--fg-2); }
+/* A line of the row, with the control that belongs to it at its end. */
+.stream-select__line {
+  display: flex; align-items: baseline; gap: 8px;
+  color: var(--fg-2); font-size: var(--fs-ui-2xs); line-height: var(--lh-snug);
+}
+.stream-select__line > p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.stream-select__link {
+  flex: none; padding: 0; background: none; border: 0; border-radius: var(--r-xs);
+  color: var(--accent); font: inherit; cursor: pointer;
+}
+.stream-select__link:hover { text-decoration: underline; }
+.stream-select__link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .stream-select__confirm {
   display: flex; flex-direction: column; gap: 6px;
   margin-top: 4px; padding: 6px;
@@ -294,11 +330,3 @@
    Monospaced against the summary beside it, so the two read as a column. */
 .stream-select__path { color: var(--fg-1); font-family: var(--font-mono); }
 .stream-select__error { color: var(--danger); font-size: var(--fs-ui-xs); }
-/* WSS-FR-BFJZ: the OpenSpec changes a merge archived, one to a line. The list
-   scrolls within itself, so the row does not grow past the listing. */
-.stream-select__archived-head { margin: 0; }
-.stream-select__archived {
-  max-height: 96px; margin: 2px 0 0; padding-left: 16px; overflow-y: auto;
-  color: var(--fg-2);
-}
-.stream-select__archived code { font-family: var(--font-mono); color: var(--fg-1); }

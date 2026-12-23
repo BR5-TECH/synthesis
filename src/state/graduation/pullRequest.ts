@@ -51,8 +51,12 @@ export function pullRequestLine(pullRequest: RunPullRequest): string {
   return `Pull request #${pullRequest.number} is ${pullRequestStateWords(pullRequest.state)}`;
 }
 
-/** WSS-FR-PLYQ: the pull request line of a stream row, which names the target. */
-export function pullRequestRowLine(pullRequest: RunPullRequest, target: string): string {
+/**
+ * WSS-FR-PLYQ: the pull request line of a stream row. It names the target only
+ * where that is not the stream's base branch; the caller then gives it.
+ */
+export function pullRequestRowLine(pullRequest: RunPullRequest, target: string | null): string {
+  if (target === null) return pullRequestLine(pullRequest);
   return `Pull request #${pullRequest.number} to ${target} is ${pullRequestStateWords(pullRequest.state)}`;
 }
 
@@ -94,9 +98,10 @@ export function pushOnlyLine(note: PullRequestNote): string {
   return `No pull request was made: ${pullRequestNoteReason(note)}.`;
 }
 
-/** WSS-FR-PXYB: the push-only line of a stream row, which names the target. */
-export function pushOnlyRowLine(note: PullRequestNote, target: string): string {
-  return `No pull request to ${target}: ${pullRequestNoteReason(note)}`;
+/** WSS-FR-PXYB: the push-only line of a stream row, on the terms of `pullRequestRowLine`. */
+export function pushOnlyRowLine(note: PullRequestNote, target: string | null): string {
+  const what = target === null ? "No pull request" : `No pull request to ${target}`;
+  return `${what}: ${pullRequestNoteReason(note)}`;
 }
 
 /**

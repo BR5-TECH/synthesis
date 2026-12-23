@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { WorkStreamSelector } from "./WorkStreamSelector";
@@ -236,14 +236,15 @@ describe("a row that lost part of its stream (WSS-FR-OQYG, WSS-FR-NIRW)", () => 
     const menu = await openMenu();
 
     expect(await within(menu).findByText(/Discard its run/)).toBeInTheDocument();
-    expect(within(menu).queryByText(/make it again/)).toBeNull();
   });
 
-  it("WSS-FR-OQYG: a missing stream with a queued run says the same", async () => {
+  it("WSS-FR-OQYG, WSS-FR-SOAS: a missing stream with a queued run says the same, and counts the run", async () => {
     held.streams = [summary({ isMissing: true }, { queuedRunCount: 1 })];
     renderSelector();
 
-    expect(await within(await openMenu()).findByText(/Discard its run/)).toBeInTheDocument();
+    const menu = await openMenu();
+    expect(await within(menu).findByText(/Discard its run/)).toBeInTheDocument();
+    expect(within(menu).getByText("1 run queued")).toBeInTheDocument();
   });
 
   it("WSS-FR-OQYG: a missing stream with no run promises no discard", async () => {
@@ -262,8 +263,9 @@ describe("a row that lost part of its stream (WSS-FR-OQYG, WSS-FR-NIRW)", () => 
 
     const menu = await openMenu();
 
-    expect(await within(menu).findByText(/Branch gone/)).toBeInTheDocument();
-    expect(within(menu).getByRole("button", { name: /Delete stream/ })).toBeEnabled();
+    expect(await within(menu).findByText("Branch gone")).toBeInTheDocument();
+    expect(within(menu).getByText(/Its branch is gone\. Delete stream removes/)).toBeInTheDocument();
+    expect(within(menu).getByRole("button", { name: /Delete stream/ })).not.toHaveAttribute("aria-disabled");
   });
 
   it("WSS-FR-NIRW: a row a run holds states no action it does not offer", async () => {
@@ -272,7 +274,7 @@ describe("a row that lost part of its stream (WSS-FR-OQYG, WSS-FR-NIRW)", () => 
 
     const menu = await openMenu();
 
-    expect(await within(menu).findByText("Branch gone.")).toBeInTheDocument();
+    expect(await within(menu).findByText("Its branch is gone.")).toBeInTheDocument();
     expect(within(menu).queryByRole("button", { name: /Delete stream/ })).toBeNull();
   });
 
@@ -319,6 +321,10 @@ describe("the dropdown stays inside the window (WSS-FR-OSVE)", () => {
     const menu = await openMenu();
 
     expect(menu.style.left).toBe("-117px");
+    // A window that gets narrower while the dropdown is open moves it again.
+    vi.stubGlobal("innerWidth", 700);
+    fireEvent(window, new Event("resize"));
+    expect(menu.style.left).toBe("-217px");
   });
 
   it("WSS-FR-OSVE: a dropdown inside the window stays at its control", async () => {

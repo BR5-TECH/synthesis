@@ -10618,6 +10618,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // WKS-FR-KHJS: the stream's newest merge run that is neither discarded
         // nor archived, read from the queue alone.
         mergeRun: mergeRunOf(stream.id),
+        // A test sets `__streamSummaryPatch[id]` to override the counts, the
+        // update record or another field of a row beside its stream.
+        ...(window as unknown as { __streamSummaryPatch?: Record<string, object> })
+          .__streamSummaryPatch?.[stream.id],
       }));
     case "get_work_stream": {
       const stream = workStreams.find((s) => s.id === String(a.streamId ?? ""));

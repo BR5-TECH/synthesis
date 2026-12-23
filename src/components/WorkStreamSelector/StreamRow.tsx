@@ -6,22 +6,24 @@
  * the pull request of its runs, and which of its actions those permit
  * (WSS-FR-JBYF).
  *
- * A row offers **Create a PR**, **Update stream** and **Delete stream** in that
- * order, centered in the row (WSS-FR-TKMB, WSS-FR-KHGP). No operation merges a
+ * A row is a stack of lines with one left edge: the name with its badge and its
+ * icon actions, the branch and its distance from the base, then one line for
+ * each thing the row has to say (WSS-FR-SJKS). No operation merges a
  * stream on the author's machine: the pull request of a run is the one route
  * by which stream work reaches its target branch (RPR-FR-SHYE).
  */
 
 import { useEffect, useRef } from "react";
 
-import { openPullRequestReason } from "../../state/openPullRequests";
 import type { PullRequestSummary, WorkStreamSummary } from "../../types";
-import { canUpdateStream } from "../../types";
 import { updateStateSentence } from "../StreamUpdateResolution";
 import { DeleteConfirm } from "./DeleteConfirm";
 import { PullRequestLine } from "./PullRequestLine";
 import type { StreamPullRequest } from "./pullRequests";
+import { RowActions } from "./RowActions";
+import { RowLine } from "./RowLine";
 import { namedPaths, type RowSurface, type RunningUpdate } from "./rows";
+import { baseGapWords, rowBadge, shortBranch, waitingRunCount } from "./rowWords";
 import { UpdateWindow, type UpdateDirtyRefusal } from "./UpdateWindow";
 
 export interface StreamRowProps {
@@ -85,7 +87,7 @@ export function StreamRow({
   openPullRequest = null,
   readingStack = false,
 }: StreamRowProps) {
-  const { stream, aheadOfBase, behindBase, queuedRunCount } = summary;
+  const { stream, queuedRunCount } = summary;
   const rowRef = useRef<HTMLDivElement | null>(null);
   // a refusal is said on this row, so the row comes back into view
   // when a refusal arrives. A refusal the row already showed when it mounted
@@ -122,233 +124,175 @@ export function StreamRow({
   }, [error, ownSurface]);
   const held = Boolean(stream.busyRunId);
   const missing = stream.isMissing;
-  // WSS-FR-PSXK / WSS-FR-OQYG: both disable the row's acts, and each says why
-  // in words rather than by a colour or an absent control.
+  // WSS-FR-PSXK / WSS-FR-OQYG: such a row shows no action, and a line says why.
   const blocked = held || missing;
   // WSS-FR-FVKO: what the row renders about an update comes from the listing, so
   // work another window started, or that settled while this dropdown was
   // closed, renders here too.
   const updateRecord = summary.update ?? null;
-  const updating = Boolean(update) || updateRecord?.state === "running";
   // WSS-FR-XRHT: one reconciliation of a stream is startable at a time.
-  const running = updating;
+  const updating = Boolean(update) || updateRecord?.state === "running";
   // WSS-FR-GTQL: and so does an update that stopped.
   const updateNeedsAuthor =
-    !running &&
+    !updating &&
     (updateRecord?.state === "escalated" ||
       updateRecord?.state === "conflicted" ||
       updateRecord?.state === "cancelled" ||
       updateRecord?.state === "failed");
-  // WSS-FR-HZVQ: Update is enabled only where the stream stands behind its base
-  // and no run is queued on it or holds it.
-  const updatable = canUpdateStream(summary) && !running;
-  // WSS-FR-EPCH: Create a PR needs a commit the base branch lacks, and no run
-  // or update holding the stream, and a stream that is not missing.
-  // A busy, missing or updating row keeps the button, disabled, beside its status
-  // (WSS-FR-PSXK, WSS-FR-OQYG, WSS-FR-BDMU).
-  // WSS-FR-OBZK: and no open pull request with the stream's branch as its head.
-  const proposable = aheadOfBase > 0 && !running && !blocked && !openPullRequest;
-  const createPrReason = proposable
-    ? undefined
-    : createPullRequestDisabledReason(summary, {
-        missing,
-        held,
-        updating,
-        openPullRequest,
-      });
-  const createPrButton = (
-    <button
-      type="button"
-      className="btn btn--ghost btn--sm stream-select__act"
-      disabled={!proposable}
-      aria-disabled={!proposable}
-      aria-describedby={
-        proposable ? undefined : `stream-create-pr-reason-${stream.id}`
-      }
-      data-testid={`stream-create-pr-${stream.id}`}
-      title={createPrReason}
-      aria-busy={readingStack || undefined}
-      onClick={() => {
-        // WSS-FR-ALEU: a second activation while the stack is read starts nothing.
-        if (readingStack) return;
-        onCreatePullRequest(summary);
-      }}
-    >
-      {readingStack ? "Reading the stack…" : "Create a PR"}
-    </button>
-  );
-  // WSS-FR-EPCH: where the button stands, its reason stands in words beside it.
-  const createPrReasonLine = !proposable && (
-    <p
-      id={`stream-create-pr-reason-${stream.id}`}
-      className="stream-select__meta t-muted"
-      data-testid={`stream-create-pr-reason-${stream.id}`}
-    >
-      {createPrReason}
-    </p>
-  );
+  // WSS-FR-HLNM: what another row has open changes nothing here.
   const idleActions =
-    !updating && !updateNeedsAuthor && !blocked && surface.kind === "none";
+    !updating && !updateNeedsAuthor && !blocked && ownSurface === "none";
+  const badge = rowBadge({
+    missing,
+    branchMissing: Boolean(summary.branchMissing),
+    updating,
+    held,
+    stopped: updateNeedsAuthor ? updateRecord?.state : undefined,
+  });
+  const waiting = waitingRunCount(summary);
+  const badgeId = `stream-badge-${stream.id}`;
+  const factsId = `stream-facts-${stream.id}`;
+  const reconciling = update?.progress?.reconcilingPaths ?? [];
+  const unsettled = updateRecord?.conflicts.map((conflict) => conflict.path) ?? [];
 
   return (
     <div ref={rowRef} tabIndex={-1} className="stream-select__row" data-testid={`stream-row-${stream.id}`}>
-      <button
-        type="button"
-        role="menuitem"
-        className="stream-select__open"
-        disabled={blocked || busy || running}
-        aria-label={`Open the work stream ${stream.name}`}
-        onClick={onActivate}
-      >
-        <span className="stream-select__name">{stream.name}</span>
-        <span className="stream-select__branch" title={stream.branch}>
-          {stream.branch}
-        </span>
-        {/* WSS-FR-SOAS: ahead, behind and queued, all from the listing. */}
-        <span className="stream-select__meta t-muted">
-          {aheadOfBase} ahead of {stream.baseBranch} · {behindBase} behind ·{" "}
-          {queuedRunCount} queued
-        </span>
-      </button>
+      <div className="stream-select__head">
+        <button
+          type="button"
+          role="menuitem"
+          className="stream-select__open"
+          disabled={blocked || busy || updating}
+          aria-label={`Open the work stream ${stream.name}`}
+          aria-describedby={badge ? `${badgeId} ${factsId}` : factsId}
+          onClick={onActivate}
+        >
+          <span className="stream-select__title">
+            <span className="stream-select__name" title={stream.name}>
+              {stream.name}
+            </span>
+            {badge && (
+              <span
+                id={badgeId}
+                className={`badge badge--${badge.tone}`}
+                data-testid={`stream-badge-${stream.id}`}
+              >
+                {badge.text}
+              </span>
+            )}
+          </span>
+          {/* WSS-FR-SOAS / WSS-FR-FUHC: the branch and its distance from the base. */}
+          <span id={factsId} className="stream-select__facts">
+            <span className="stream-select__branch" title={stream.branch} aria-hidden="true">
+              {shortBranch(stream.branch)}
+            </span>
+            <span className="sr-only">{stream.branch}</span>
+            <span className="stream-select__gap">
+              · {baseGapWords(summary)}
+            </span>
+          </span>
+        </button>
+        {idleActions && (
+          <RowActions
+            summary={summary}
+            openPullRequest={openPullRequest}
+            readingStack={readingStack}
+            onCreatePullRequest={() => onCreatePullRequest(summary)}
+            onUpdate={() => onOpenSurface({ kind: "update", streamId: stream.id })}
+            onDelete={() => onOpenSurface({ kind: "delete", streamId: stream.id })}
+          />
+        )}
+      </div>
 
-      {/* WSS-FR-PSXK: the busy line replaces the idle actions. Only Create a PR
-          stays, disabled, so the row says in words why it is refused. */}
-      {held && (
-        <p className="badge badge--warn" role="status">
-          Busy — {busyDraftName ? `“${busyDraftName}”` : "a run"} is working in it
-        </p>
-      )}
       {missing && (
-        <p className="badge badge--warn" role="status">
-          Missing — its working copy is gone.
+        <RowLine>
+          Its working copy is gone.
           {(held || queuedRunCount > 0) &&
             " Discard its run in Runs, and the stream is removed."}
-        </p>
+        </RowLine>
       )}
       {/* WSS-FR-NIRW: the row keeps Delete stream, so this is no dead end. */}
       {summary.branchMissing && (
-        <p className="badge badge--warn" role="status">
-          {idleActions
-            ? "Branch gone — Delete stream removes this stream."
-            : "Branch gone."}
-        </p>
+        <RowLine>
+          Its branch is gone.
+          {idleActions && " Delete stream removes this stream."}
+        </RowLine>
       )}
-      {blocked && !updating && (
-        <>
-          <div className="stream-select__row-actions">{createPrButton}</div>
-          {createPrReasonLine}
-        </>
+      {/* WSS-FR-PSXK / WSS-FR-FUHC: the run that holds the stream, then the
+          runs that wait behind it. */}
+      {held ? (
+        <RowLine>
+          {busyDraftName ? `“${busyDraftName}”` : "A run"} is working in it
+          {waiting > 0 && ` · ${waiting} queued`}
+        </RowLine>
+      ) : (
+        waiting > 0 && (
+          <RowLine>
+            {waiting} {waiting === 1 ? "run" : "runs"} queued
+          </RowLine>
+        )
       )}
 
-      {/* WSS-FR-PLYQ / WSS-FR-RKNV / WSS-FR-PXYB / WSS-FR-PWJM / WSS-FR-KUHU: the
-          target branch and the pull request of the stream's runs, in words. */}
+      {/* WSS-FR-PLYQ / WSS-FR-PXYB / WSS-FR-PWJM / WSS-FR-KUHU: the pull request
+          of the stream's runs, in words. */}
       <PullRequestLine summary={summary} entry={pullRequest} onOpenRun={onOpenRun} />
 
-      {/* WSS-FR-BDMU: an updating stream says so, names the strategy, says which
-          turn it is on, and offers the one action that stops it. */}
+      {/* WSS-FR-BDMU: the strategy, the turn it is on, and the one action that
+          stops it. The badge says the state, so the line says it to a screen
+          reader alone. */}
       {updating && (
         <>
-          <p
-            className="badge badge--accent"
-            role="status"
-            data-testid={`stream-update-running-${stream.id}`}
+          <RowLine
+            testId={`stream-update-running-${stream.id}`}
+            action={
+              <button
+                type="button"
+                className="stream-select__link"
+                data-testid={`stream-update-cancel-${stream.id}`}
+                onClick={() => onCancelUpdate(stream.id)}
+              >
+                Cancel update
+              </button>
+            }
           >
-            Updating{" "}
-            {strategyWord(update?.progress?.strategy ?? updateRecord?.strategy)}
-            {update?.progress
-              ? ` — turn ${update.progress.turn} of ${update.progress.turnsMax}`
-              : " — reconciling with the source branch"}
-          </p>
-          {update?.progress && update.progress.reconcilingPaths.length > 0 && (
-            <p
-              className="stream-select__meta t-muted"
-              title={update.progress.reconcilingPaths.join(", ")}
-            >
-              {update.progress.reconcilingPaths.join(", ")}
-            </p>
+            <span className="sr-only">Updating. </span>
+            {strategyWords(update?.progress?.strategy ?? updateRecord?.strategy)}
+            {update?.progress &&
+              `, turn ${update.progress.turn} of ${update.progress.turnsMax}`}
+          </RowLine>
+          {reconciling.length > 0 && (
+            <RowLine announced={false} title={reconciling.join(", ")}>
+              {namedPaths(reconciling)}
+            </RowLine>
           )}
-          <div className="stream-select__row-actions">
-            {createPrButton}
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              data-testid={`stream-update-cancel-${stream.id}`}
-              onClick={() => onCancelUpdate(stream.id)}
-            >
-              Cancel update
-            </button>
-          </div>
-          {createPrReasonLine}
         </>
       )}
 
-      {/* WSS-FR-GTQL: an update that stopped. Its actions reach
-          the update record's own operations alone (WSS-FR-PMYA). */}
+      {/* WSS-FR-GTQL: an update that stopped. Its action reaches the update
+          record's own operations alone (WSS-FR-PMYA). */}
       {updateNeedsAuthor && updateRecord && (
         <>
-          <p
-            className={
-              updateRecord.state === "escalated"
-                ? "badge badge--warn"
-                : "badge badge--danger"
+          <RowLine
+            action={
+              <button
+                type="button"
+                className="stream-select__link"
+                data-testid={`stream-update-open-${stream.id}`}
+                onClick={onResolveUpdate}
+              >
+                {updateRecord.state === "escalated" ? "Answer…" : "Review update…"}
+              </button>
             }
-            role="status"
-            data-testid={`stream-update-state-${stream.id}`}
           >
-            {updateRecord.state === "escalated" ? "Asks you" : "Update stopped"}
-          </p>
-          <p className="stream-select__meta t-muted">
             {updateStateSentence(updateRecord)}
-          </p>
-          {updateRecord.conflicts.length > 0 && (
-            <p
-              className="stream-select__meta t-muted"
-              title={updateRecord.conflicts.map((c) => c.path).join(", ")}
-            >
-              {namedPaths(updateRecord.conflicts.map((c) => c.path))}
-            </p>
+          </RowLine>
+          {unsettled.length > 0 && (
+            <RowLine announced={false} title={unsettled.join(", ")}>
+              {namedPaths(unsettled)}
+            </RowLine>
           )}
-          <div className="stream-select__row-actions">
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              data-testid={`stream-update-open-${stream.id}`}
-              onClick={onResolveUpdate}
-            >
-              {updateRecord.state === "escalated" ? "Answer…" : "Review update…"}
-            </button>
-          </div>
         </>
       )}
-
-      {/* WSS-FR-TKMB / WSS-FR-KHGP: Create a PR, then Update, then Delete. A
-          control the stream has no work for stays in place and disabled, so the
-          actions of two rows stand in one column. */}
-      {idleActions && (
-        <div className="stream-select__row-actions stream-select__row-actions--idle">
-          {createPrButton}
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm stream-select__act"
-            disabled={!updatable}
-            data-testid={`stream-update-${stream.id}`}
-            title={updateDisabledReason(summary, running)}
-            onClick={() => onOpenSurface({ kind: "update", streamId: stream.id })}
-          >
-            Update stream
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm stream-select__act"
-            data-testid={`stream-delete-${stream.id}`}
-            onClick={() => onOpenSurface({ kind: "delete", streamId: stream.id })}
-          >
-            Delete stream
-          </button>
-        </div>
-      )}
-
-      {idleActions && createPrReasonLine}
 
       {!update && surface.kind === "update" && surface.streamId === stream.id && (
         <UpdateWindow
@@ -380,45 +324,6 @@ export function StreamRow({
 }
 
 /** WSS-FR-BDMU: which direction the running update reconciles in, in words. */
-function strategyWord(strategy: string | undefined): string {
-  return strategy === "rebase_source"
-    ? "by rebase"
-    : "by merging the source";
-}
-
-/**
- * WSS-FR-HZVQ: why **Update stream** is disabled, in words rather than by a state the
- * author has to infer from a greyed control.
- */
-function updateDisabledReason(
-  summary: WorkStreamSummary,
-  running: boolean,
-): string | undefined {
-  if (running) return "This stream is already updating.";
-  if (summary.stream.busyRunId) return "A run is working in this stream.";
-  if (summary.queuedRunCount > 0) return "Runs are queued on this stream.";
-  if (summary.behindBase === 0)
-    return `This stream is up to date with ${summary.stream.baseBranch}.`;
-  return undefined;
-}
-
-/**
- * WSS-FR-EPCH: why **Create a PR** is disabled, in words: the stream is missing,
- * a run or an update holds it, or it holds no commit its base branch lacks (it
- * was merged or never advanced).
- */
-function createPullRequestDisabledReason(
-  summary: WorkStreamSummary,
-  state: {
-    missing: boolean;
-    held: boolean;
-    updating: boolean;
-    openPullRequest: PullRequestSummary | null;
-  },
-): string {
-  if (state.missing) return `${summary.stream.name} is missing.`;
-  if (state.held) return "A run is working in this stream.";
-  if (state.updating) return `Updating ${summary.stream.name}.`;
-  if (state.openPullRequest) return openPullRequestReason(state.openPullRequest);
-  return `Nothing to propose: this stream holds no commit that ${summary.stream.baseBranch} lacks.`;
+function strategyWords(strategy: string | undefined): string {
+  return strategy === "rebase_source" ? "By rebase" : "By merging the source";
 }

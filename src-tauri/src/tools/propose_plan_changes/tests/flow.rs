@@ -38,7 +38,8 @@ fn a_flow_proposal_names_flow_items() {
     f.rows(json!([
         {
             "key": "a", "op": "create_issue", "title": "Field", "type": "Task",
-            "milestone": "First", "parent_issue": "f1", "priority": "low", "hld": []
+            "milestone": "First", "parent_issue": "f1", "ticket_only": true,
+            "priority": "low", "hld": []
         },
         { "key": "b", "op": "modify_issue", "number": "t1", "title": "Login form", "priority": "normal" },
     ]))

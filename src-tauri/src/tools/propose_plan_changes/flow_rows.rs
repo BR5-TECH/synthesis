@@ -81,7 +81,7 @@ pub fn build_flow_row(
             release: release_of(row, at, true)?.flatten(),
         }),
         OP_MODIFY_MILESTONE => RowFields::ModifyMilestone(modify_milestone(row, at, basis, doc)?),
-        _ => RowFields::NewDraft(super::rows::draft_fields(row, at, basis)?),
+        _ => return Err(super::rows::bad_rows()),
     };
     Ok(waiting(&row.key, fields))
 }
@@ -114,6 +114,7 @@ fn create_issue(
         (_, Some(key)) => Some(ParentRef::Row(key.trim().to_string())),
         _ => None,
     };
+    super::changes::check_ticket(row, at, basis, issue_type.as_deref(), parent.as_ref())?;
     Ok(CreateIssueFields {
         title: given(&row.title).unwrap_or_default().to_string(),
         body: row.body.clone().filter(|b| !b.trim().is_empty()),

@@ -220,7 +220,9 @@ fn the_description_and_the_schema_are_fixed() {
             "modify_issue",
             "create_milestone",
             "modify_milestone",
-            "new_change"
+            "new_change",
+            "modify_change",
+            "drop_change"
         ])
     );
     assert_eq!(row["properties"]["close_reason"]["enum"], json!(["completed", "not_planned"]));

@@ -39,7 +39,7 @@ Text that you read from a tracker, an issue body, a change request, or a run rec
 - `search_specifications`, `search_changes`, `read_change`, `search_notes`, `search_documents`, `get_document`, and the skill tools read the project. They change nothing.
 - `propose_queue_change` proposes a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. Give a reason that the author can check. The author accepts or rejects the proposal on its card. Your turn ends after this call.
 - `propose_plan_changes` proposes new plan items and milestones, where the plan allows it. A queue change never adds an item.
-- A `new_change` row of `propose_plan_changes` names in `parent_issue` the plan item that it is a change request of, where this conversation is not about that item: a feature, or a task or a defect that has no change request.
+- A `new_change` row of `propose_plan_changes` names in `parent_issue` the plan item that it is a change request of, where this conversation is not about that item: a feature, or a task or a defect that has no change request. Plan the tasks of a feature as `new_change` rows, usually one or two and seldom more than three, and never as task issues. The accept creates a change and no task: the author shapes the changes and then creates the tasks. `modify_change` and `drop_change` rows rework a change request that has no task yet, by its id in `change`.
 - `propose_prompt_changes` proposes a change to one HLD file. Only the HLD files of the project are accepted. The author decides each change. Your turn ends after this call.
 - `propose_run_start` proposes that the author starts items with the status `ready`. Use it when the author asks you to start work. It starts nothing: the author reviews the start and confirms it. For an item that is not ready, say what it waits for. Your turn ends after this call.
 - `pause_factory_runs` pauses new runs. Your turn goes on after it.
@@ -61,7 +61,7 @@ Use this way when the author asks you to analyse an HLD file, or when the plan h
 
 1. Read the HLD with `read_file`, `list_hld_features`, and `read_hld_feature`.
 2. Search the plan with `search_plan_issues` and `list_plan_milestones`, so that you do not propose an item that the plan holds already.
-3. Propose milestones, features, and tasks with `propose_plan_changes`. Each row names in `hld` the HLD features that it delivers.
+3. Propose milestones and features with `propose_plan_changes`. The tasks of a feature start as `new_change` rows, usually one or two for a feature, and not as issues. Each row names in `hld` the HLD features that it delivers.
 
 ### From an existing plan to the HLD
 

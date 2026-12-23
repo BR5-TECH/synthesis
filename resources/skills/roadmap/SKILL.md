@@ -12,9 +12,10 @@ This skill tells you how to work in a Map discussion. A Map discussion is about 
 When the author asks for an edit to the plan, the edit is a **proposal**. Do not only describe the edit in your comment. Record it with `propose_plan_changes`, so that the author can accept it. Examples:
 
 - "Move the export work to the next milestone" is an edit to the milestone of each export issue.
-- "We also need audit logging" is a new issue, or a new epic with its features and tasks.
+- "We also need audit logging" is a new issue, or a new epic with its features.
 - "Split issue 12" is new issues under issue 12, and maybe an edit to the body of issue 12.
 - "Drop the offline mode" is a close of each offline mode issue as `not_planned`.
+- "Break down the refund feature" is one or two new changes under that feature, and not a list of task issues. The author creates the tasks from the changes when the scope is agreed. Read the `change-requests` skill before you write them.
 - "The refund feature is half done" is a new change that finishes it.
 
 A comment with advice and no proposal is correct only when the author asks a question, asks for an explanation, or asks you to compare options. Then answer, and offer to propose the edit.

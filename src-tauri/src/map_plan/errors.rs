@@ -19,6 +19,9 @@ pub const ERR_REPREPARE_REQUESTED: &str = "reprepare_requested";
 pub const ERR_PARENT_NOT_ACCEPTED: &str = "parent_not_accepted";
 pub const ERR_PROPOSAL_OPEN: &str = "proposal_open";
 pub const ERR_DRAFT_CREATE_FAILED: &str = "draft_create_failed";
+/// MPR-FR-INZT: the draft is no unpublished change request any more, has a
+/// task, or is held by a run.
+pub const ERR_CHANGE_UNAVAILABLE: &str = "change_unavailable";
 pub const ERR_DISCUSSION_NOT_FOUND: &str = "discussion_not_found";
 pub const ERR_STORE_UNAVAILABLE: &str = "store_unavailable";
 pub const ERR_NO_OPEN_PROPOSAL: &str = "no_open_proposal";

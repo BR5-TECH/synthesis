@@ -5,13 +5,14 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::changes::OpenChange;
 use crate::delivery::github::plan_reads::PlanFacts;
 use crate::delivery::settings::DeliverySettings;
 use crate::delivery::source::{load_settings, resolve_local, Resolved};
 use crate::delivery::DeliveryError;
 use crate::flow_validation::model::FlowDocument;
 use crate::fs::RootFs;
-use crate::map_plan::{ChangeItem, PlanSource};
+use crate::map_plan::{ChangeItem, OrderRef, PlanSource};
 
 /// The plan of the delivery source.
 #[derive(Debug)]
@@ -35,6 +36,14 @@ pub struct Basis {
     /// PPT-FR-JCPZ: the features, tasks, and defects of the plan. Read only
     /// where a `new_change` row names one.
     pub change_items: HashMap<String, ChangeTarget>,
+    /// PPT-FR-PGIA: the unpublished change requests with no task, by draft id.
+    pub open_changes: HashMap<String, OpenChange>,
+    /// PPT-FR-WSPA: the keys of the rows of the proposal that `after` can name.
+    pub change_keys: HashSet<String>,
+    /// PPT-FR-IOEE: the Type of each `create_issue` row of the proposal.
+    pub create_types: HashMap<String, Option<String>>,
+    /// MPR-FR-HNNV: the feature of the discussion, where it is about one.
+    pub subject: Option<String>,
 }
 
 /// PPT-FR-JCPZ: a feature, a task, or a defect, and whether it can take a new
@@ -45,20 +54,62 @@ pub struct ChangeTarget {
     pub open: bool,
 }
 
-/// PPT-FR-JCPZ: the items of the plan as the Factory reads them. A feature
-/// takes each new change, and a task or a defect only while it has none.
-pub fn change_items<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> HashMap<String, ChangeTarget> {
+/// The items of the plan and the change requests with no task.
+pub type FactoryFacts = (HashMap<String, ChangeTarget>, HashMap<String, OpenChange>);
+
+/// PPT-FR-JCPZ, PPT-FR-PGIA: the items of the plan as the Factory reads them,
+/// and the change requests that wait for their task. A feature takes each new
+/// change, and a task or a defect only while it has none.
+pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFacts {
     use crate::factory::orchestrator::{effects::LiveEffects, model::FactoryItemKind, snapshot};
-    let Ok(snapshot) = snapshot::Snapshot::take(app, &LiveEffects) else { return HashMap::new() };
+    let Ok(snapshot) = snapshot::Snapshot::take(app, &LiveEffects) else {
+        return FactoryFacts::default();
+    };
     let items = snapshot.view.items.iter().filter(|i| i.kind != FactoryItemKind::Adhoc);
-    items
+    let targets: HashMap<String, ChangeTarget> = items
         .filter_map(|i| {
             let name = snapshot.plan.item(&i.item_id)?.name.clone();
             let open = i.kind == FactoryItemKind::Feature || i.change_request.is_none();
-            let item = ChangeItem { id: i.item_id.clone(), name };
+            let kind = match i.kind {
+                FactoryItemKind::Feature => "feature",
+                FactoryItemKind::Defect => "defect",
+                _ => "task",
+            };
+            let item = ChangeItem { id: i.item_id.clone(), name, kind: Some(kind.to_string()) };
             Some((i.item_id.clone(), ChangeTarget { item, open }))
         })
-        .collect()
+        .collect();
+    let waiting: Vec<_> =
+        snapshot.unpublished().into_iter().filter(|u| u.item_id.is_none()).collect();
+    let prompts: HashMap<String, crate::drafts::DraftPrompt> = waiting
+        .iter()
+        .filter_map(|u| {
+            let prompt = crate::drafts::read_draft_prompt(&snapshot.root, &u.draft_id).ok()?;
+            Some((u.draft_id.clone(), prompt))
+        })
+        .collect();
+    let named = |id: &String| {
+        if let Some(prompt) = prompts.get(id) {
+            let name = prompt.draft.name.clone();
+            return Some(OrderRef::Draft { draft: id.clone(), name });
+        }
+        let name = targets.get(id)?.item.name.clone();
+        Some(OrderRef::Item { item: id.clone(), name })
+    };
+    let changes = waiting
+        .iter()
+        .filter_map(|u| {
+            let prompt = prompts.get(&u.draft_id)?;
+            let open = OpenChange {
+                item: targets.get(&u.feature_id)?.item.clone(),
+                name: prompt.draft.name.clone(),
+                body: prompt.content.clone(),
+                after: u.after.iter().filter_map(named).collect(),
+            };
+            Some((u.draft_id.clone(), open))
+        })
+        .collect();
+    (targets, changes)
 }
 
 impl Basis {
@@ -70,6 +121,10 @@ impl Basis {
             hld_ids: HashSet::new(),
             closed_items: HashSet::new(),
             change_items: HashMap::new(),
+            open_changes: HashMap::new(),
+            change_keys: HashSet::new(),
+            create_types: HashMap::new(),
+            subject: None,
         }
     }
 

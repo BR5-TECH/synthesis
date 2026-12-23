@@ -616,7 +616,7 @@ pub fn run() {
             factory::commands_orchestrator::revoke_factory_approval,
             factory::commands_orchestrator::get_ready_effect,
             factory::commands_orchestrator::link_change_request,
-            factory::commands_orchestrator::publish_change_request,
+            factory::commands_orchestrator::create_feature_tasks,
             factory::commands_orchestrator::add_factory_adhoc_item,
             factory::commands_orchestrator::set_factory_autonomy,
             factory::commands_orchestrator::start_factory_runs,

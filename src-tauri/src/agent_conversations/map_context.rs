@@ -75,6 +75,8 @@ fn row_subject(fields: &crate::map_plan::RowFields) -> String {
             format!("change to milestone {} \"{}\"", f.number, f.title)
         }
         RowFields::NewDraft(f) => format!("new change \"{}\"", f.name),
+        RowFields::ModifyDraft(f) => format!("update of change {} \"{}\"", f.draft_id, f.name),
+        RowFields::DropDraft(f) => format!("drop of change {} \"{}\"", f.draft_id, f.name),
     }
 }
 
@@ -111,7 +113,17 @@ pub(crate) fn proposal_rows_summary(roots: Roots<'_>, discussion_id: &str) -> Ve
                 let result = row.result.as_ref();
                 match (&row.fields, result.and_then(|r| r.issue_number.clone())) {
                     (crate::map_plan::RowFields::NewDraft(_), _) => {
-                        line.push_str(" (change created)")
+                        match result.and_then(|r| r.draft_id.as_deref()) {
+                            Some(id) => line.push_str(&format!(" (change created, id {id})")),
+                            None => line.push_str(" (change created)"),
+                        }
+                    }
+                    // MPR-FR-HXPF.
+                    (crate::map_plan::RowFields::ModifyDraft(_), _) => {
+                        line.push_str(" (change updated)")
+                    }
+                    (crate::map_plan::RowFields::DropDraft(_), _) => {
+                        line.push_str(" (change archived)")
                     }
                     (
                         crate::map_plan::RowFields::CreateMilestone(_)

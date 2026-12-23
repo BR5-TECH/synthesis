@@ -72,6 +72,8 @@ fn title_of(row: &MapPlanRow) -> String {
         RowFields::CreateMilestone(fields) => fields.title.clone(),
         RowFields::ModifyMilestone(fields) => fields.title.clone(),
         RowFields::NewDraft(fields) => fields.name.clone(),
+        RowFields::ModifyDraft(fields) => fields.name.clone(),
+        RowFields::DropDraft(fields) => fields.name.clone(),
     }
 }
 
@@ -82,6 +84,19 @@ fn subject(row: &MapPlanRow) -> String {
     let result = row.result.as_ref();
     match (&row.fields, row.state) {
         (RowFields::NewDraft(_), _) => format!("the new change \"{title}\""),
+        // MPR-FR-HXPF.
+        (RowFields::ModifyDraft(fields), RowState::Accepted) => {
+            format!("the change {} \"{title}\", which was updated", fields.draft_id)
+        }
+        (RowFields::DropDraft(fields), RowState::Accepted) => {
+            format!("the change {} \"{title}\", which was archived", fields.draft_id)
+        }
+        (RowFields::ModifyDraft(fields), _) => {
+            format!("the update of the change {} \"{title}\"", fields.draft_id)
+        }
+        (RowFields::DropDraft(fields), _) => {
+            format!("the drop of the change {} \"{title}\"", fields.draft_id)
+        }
         (RowFields::CreateMilestone(_) | RowFields::ModifyMilestone(_), RowState::Accepted) => {
             let number = result.and_then(|r| r.milestone_number.clone());
             let url = result.and_then(|r| r.milestone_url.clone());

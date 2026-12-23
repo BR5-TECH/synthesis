@@ -60,12 +60,38 @@ pub struct ChangeLink {
 }
 
 /// FOR-FR-KZHC: a draft that the Factory state records for one feature, and
-/// that no plan item links yet.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// that is not a task of the plan yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnpublishedChangeRequest {
     pub feature_id: String,
     pub draft_id: String,
+    /// FOR-FR-HJIP: the ids of the drafts and the plan items that must merge
+    /// first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<String>,
+    /// FOR-FR-JWAH: the task, once it exists. The record stays until the whole
+    /// action ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// FOR-FR-JWAH, GDP-FR-LQWE: the instant from which a second attempt looks
+    /// for an issue that the first one made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_attempt_at: Option<String>,
+    /// FOR-FR-JWAH, GDP-FR-RXUD: the issue that a failed attempt made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<crate::delivery::github::edits::CreatedIssue>,
+}
+
+impl UnpublishedChangeRequest {
+    /// FOR-FR-KZHC: a new record, with no order and no progress.
+    pub fn new(feature_id: &str, draft_id: &str) -> Self {
+        Self {
+            feature_id: feature_id.to_string(),
+            draft_id: draft_id.to_string(),
+            ..Self::default()
+        }
+    }
 }
 
 /// FOR-FR-KNKB: the profile overrides of one item.
@@ -314,9 +340,9 @@ pub fn start_lock_for(project_key: &str) -> Arc<Mutex<()>> {
     lock_for(&format!("start:{project_key}"))
 }
 
-/// FOR-FR-JWAH: the lock that each publication of a change request of the
-/// project holds from its check to the removal of its record, so two calls
-/// never create two tasks for one draft.
+/// FOR-FR-JWAH: the lock that each creation of the tasks of a feature holds
+/// from its check to the removal of the records, so two calls never create two
+/// tasks for one draft.
 pub fn publish_lock_for(project_key: &str) -> Arc<Mutex<()>> {
     lock_for(&format!("publish:{project_key}"))
 }

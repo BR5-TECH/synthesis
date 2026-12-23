@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::factory::orchestrator::model::{FactoryItem, FactoryPause, QueueProposal};
 use crate::factory::orchestrator::status::RunFact;
-use crate::factory::orchestrator::store::StateFile;
+use crate::factory::orchestrator::store::{StateFile, UnpublishedChangeRequest};
 use crate::factory::spend::model::SpendScope;
 use crate::flow_validation::model::FlowDocument;
 
@@ -31,12 +31,13 @@ pub enum InboxKind {
     FollowUp,
     Merge,
     HldGaps,
+    ChangeSet,
     AgentNote,
 }
 
 impl InboxKind {
     /// Each kind, in the order of DIB-FR-WQQN.
-    pub const ALL: [InboxKind; 12] = [
+    pub const ALL: [InboxKind; 13] = [
         Self::RunQuestion,
         Self::FailedRun,
         Self::CostGate,
@@ -48,6 +49,7 @@ impl InboxKind {
         Self::FollowUp,
         Self::Merge,
         Self::HldGaps,
+        Self::ChangeSet,
         Self::AgentNote,
     ];
 
@@ -64,6 +66,7 @@ impl InboxKind {
             Self::FollowUp => "follow_up",
             Self::Merge => "merge",
             Self::HldGaps => "hld_gaps",
+            Self::ChangeSet => "change_set",
             Self::AgentNote => "agent_note",
         }
     }
@@ -79,7 +82,7 @@ impl InboxKind {
             | Self::QueueProposal
             | Self::FollowUp => InboxGroup::Approvals,
             Self::Merge => InboxGroup::Merges,
-            Self::HldGaps | Self::AgentNote => InboxGroup::Reminders,
+            Self::HldGaps | Self::ChangeSet | Self::AgentNote => InboxGroup::Reminders,
         }
     }
 }
@@ -168,6 +171,8 @@ pub struct InboxInputs<'a> {
     pub hunks: &'a [HunkFact],
     pub gaps: &'a GapFact,
     pub queue_proposals: &'a [QueueProposal],
+    /// DIB-FR-VBRZ: the unpublished change requests (FOR-FR-OBVS).
+    pub unpublished: &'a [UnpublishedChangeRequest],
     /// The instant of the call, for an item that has no instant of its own.
     pub now: &'a str,
 }

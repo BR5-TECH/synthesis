@@ -61,7 +61,7 @@ Use this way when the author asks you to analyse an HLD file, or when the plan h
 
 1. Read the HLD with `read_file`, `list_hld_features`, and `read_hld_feature`.
 2. Search the plan with `search_plan_issues` and `list_plan_milestones`, so that you do not propose an item that the plan holds already.
-3. Propose milestones, features, and tasks with `propose_plan_changes`. Each row names in `hld` the HLD features that it delivers.
+3. Propose milestones and features with `propose_plan_changes`. The tasks of a feature start as `new_change` rows, usually one or two for a feature, and not as issues. Each row names in `hld` the HLD features that it delivers.
 
 ### From an existing plan to the HLD
 

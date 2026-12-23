@@ -15,7 +15,7 @@ use crate::project_settings::factory_settings::FactorySettingsRecord;
 
 use super::effects::FactoryEffects;
 use super::fingerprint::fingerprints;
-use super::model::{AutonomyView, FactoryState, ResolvedRoles};
+use super::model::{AutonomyView, FactoryState, ResolvedRoles, UnpublishedView};
 use super::plan::{read_plan, Plan};
 use super::roles::{resolve_roles, roster};
 use super::status::{compute, RunFact, StatusInputs, StatusView};
@@ -153,13 +153,14 @@ impl Snapshot {
             items: self.view.items.clone(),
             order: self.view.order.clone(),
             queue_proposals: self.store.queue_proposals.clone(),
-            unpublished: self.unpublished(),
+            unpublished: self.unpublished().iter().map(UnpublishedView::of).collect(),
             roles,
         }
     }
 
-    /// FOR-FR-OBVS: the unpublished change requests whose draft exists, is
-    /// `active`, and is the change request of no plan item.
+    /// FOR-FR-OBVS: the unpublished change requests whose draft exists and is
+    /// `active`. A record with no progress whose draft a plan item links is
+    /// left out.
     pub fn unpublished(&self) -> Vec<super::store::UnpublishedChangeRequest> {
         self.store
             .unpublished
@@ -171,7 +172,7 @@ impl Snapshot {
                     matches!(&i.change_request,
                         Some(crate::factory::hld::ChangeRequestRef::Draft { draft_id }) if *draft_id == u.draft_id)
                 });
-                active && !linked
+                active && (!linked || u.item_id.is_some())
             })
             .cloned()
             .collect()

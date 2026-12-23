@@ -23,6 +23,7 @@ import { ProjectAgentEnvironment } from "./ProjectAgentEnvironment";
 import { ProjectExecution } from "./compute/ProjectExecution";
 import { GraduationSettings } from "./GraduationSettings";
 import { ProjectIndexingSettings } from "./ProjectIndexingSettings";
+import { ExternalAgentsSettings } from "./ExternalAgentsSettings";
 import { McpServersSettings } from "./McpServersSettings";
 import { LINE_ENDING_CHOICES } from "../hooks/useLineEndings";
 import { useGraduationConcurrencySetting } from "../state/graduationConcurrency";
@@ -87,6 +88,13 @@ export const PROJECT_SECTIONS: [ProjectSectionKey, string, string][] = [
   // SET-FR-06 / MSS-FR-DZIQ: the MCP servers section. Each action writes at
   // once, so it holds no dirty state (MSS-FR-GMHC).
   ["mcp", "MCP servers", "The MCP servers whose tools the agents of this project can use."],
+  // SET-FR-AECJ / EXU-FR-JUZX: the External agents section. Each action writes at
+  // once, so it holds no dirty state.
+  [
+    "external-agents",
+    "External agents",
+    "Connect an agent outside Synthesis, such as Claude Code, to this project. It can read the project and propose changes. You decide each proposal in Synthesis.",
+  ],
   ["plugins", "Plugins", "Manage plugins for this project."],
   // SET-FR-15: the Project Agents section. A Project agent is a file of the
   // project, committed and shared by every contributor (AGT-FR-22).
@@ -470,6 +478,8 @@ export function Settings({
           Each action writes at once, so it takes no part in the
           save-before-close sweep (MSS-FR-GMHC). */}
       {section === "mcp" && <McpServersSettings />}
+      {/* SET-FR-AECJ: the External agents section writes at once too. */}
+      {section === "external-agents" && <ExternalAgentsSettings key={contentRoot} />}
       {section === "execution" && <ProjectExecution key={contentRoot} />}
 
       {/* SET-FR-QCUJ through SET-FR-VGQB: the Indexing section persists at
@@ -531,6 +541,7 @@ export function Settings({
         section !== "factory" &&
         section !== "agents" &&
         section !== "mcp" &&
+        section !== "external-agents" &&
         section !== "execution" &&
         section !== "indexing" && (
         <div

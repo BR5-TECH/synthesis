@@ -1,0 +1,31 @@
+/** The texts of the External agents section (`EXU-external-agents-settings.md`). */
+import type { CreatedConnection } from "../types";
+
+/** The code of a refusal. Every command of the section rejects with one. */
+export const errorCode = (error: unknown): string =>
+  typeof error === "string" ? error : error instanceof Error ? error.message : "unknown";
+
+const FAILURES: Record<string, string> = {
+  invalid_name: "Use 1 to 40 letters, digits, hyphens, or underscores.",
+  duplicate_name: "Another connection or an agent has this name.",
+  endpoint_unavailable: "The connection service did not start. Start Synthesis again.",
+  unknown_connection: "This connection does not exist any more.",
+  store_failed: "The settings could not be saved.",
+  no_project_open: "No project is open.",
+};
+
+/** EXU-FR-RAGG, EXU-FR-ANUS. */
+export const failureText = (error: unknown): string =>
+  FAILURES[errorCode(error)] ?? "The operation failed.";
+
+/** EXU-FR-FOSH: `synthesis`, or `synthesis-2` and so on where it is taken. */
+export function freeName(taken: readonly string[]): string {
+  const used = new Set(taken.map((name) => name.toLowerCase()));
+  let name = "synthesis";
+  for (let n = 2; used.has(name); n += 1) name = `synthesis-${n}`;
+  return name;
+}
+
+/** EXU-FR-PMYY. */
+export const claudeCommand = ({ connection, token, url }: CreatedConnection): string =>
+  `claude mcp add --transport http ${connection.name} ${url} --header "Authorization: Bearer ${token}"`;

@@ -39,6 +39,7 @@ export * from "./integrations";
 export * from "./protocolBackends";
 export * from "./library";
 export * from "./mapPlan";
+export * from "./externalAgents";
 export * from "./mcp";
 export * from "./modelDowngrades";
 export * from "./openspec";

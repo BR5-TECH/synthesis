@@ -9,7 +9,7 @@ The **External agents** section of the Project group of the Settings window (per
 ## Functional requirements
 
 ### The list
-1. **EXU-FR-JUZX** The section heading is followed by the sentence `Connect an agent outside Synthesis, such as Claude Code, to this project. It can read the project and propose changes. You decide each proposal here.`
+1. **EXU-FR-JUZX** The section heading is followed by the sentence `Connect an agent outside Synthesis, such as Claude Code, to this project. It can read the project and propose changes. You decide each proposal in Synthesis.`
 2. **EXU-FR-IRRN** The section lists each connection of `list_external_connections`, in that order. A row shows the name, `Created <date>`, `Last used <relative time>` or `Not used yet`, and a `Remove` button.
 3. **EXU-FR-JAJW** With no connection, the section shows `No external agent is connected.` and the `Connect an agent` button.
 4. **EXU-FR-APBT** The section reads the list again at each `external-connections-changed` event of its project.

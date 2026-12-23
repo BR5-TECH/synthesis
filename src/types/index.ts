@@ -56,6 +56,7 @@ export * from "./documentExport";
 export * from "./agentSurfaces";
 export * from "./modelDowngrades";
 export * from "./mainBranchWrite";
+export * from "./externalAgents";
 export * from "./mcp";
 export * from "./terminals";
 export * from "./diagnostics";

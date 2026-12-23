@@ -1,6 +1,7 @@
 /* Browser-side stand-in for the Tauri IPC bridge, for UI/visual auditing only. */
 
 import { computeCommand, remoteRunView } from "./mock-compute";
+import { externalAgentsCommand } from "./mock-external-agents";
 import { cardOf, delegationCommand } from "./mock-delegation";
 import { toUnifiedEvent, unifiedInvoke } from "./mock-unified-discussions";
 import {
@@ -9512,6 +9513,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   if (decomposition !== NOT_HANDLED) return decomposition;
   const delegation = delegationCommand(cmd, a);
   if (delegation) return delegation.value;
+  const external = externalAgentsCommand(cmd, a);
+  if (external) return external.value;
   const compute = computeCommand(cmd, a);
   if (compute) return compute.value;
   switch (cmd) {

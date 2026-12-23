@@ -256,6 +256,12 @@ export const onMcpServerStatusChanged = (
     handler(event.payload),
   );
 
+/** EXA-FR-WCES: a connection of an external agent was made, removed, or used. */
+export const EXTERNAL_CONNECTIONS_CHANGED = "external-connections-changed";
+
+export const onExternalConnectionsChanged = (handler: () => void): Promise<UnlistenFn> =>
+  listenProject<unknown>(EXTERNAL_CONNECTIONS_CHANGED, () => handler());
+
 /** DRS-FR-42: the content of one draft's prompt file changed on disk. */
 export const DRAFT_PROMPT_CHANGED = "draft-prompt-changed";
 

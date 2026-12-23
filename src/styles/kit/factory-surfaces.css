@@ -98,6 +98,7 @@
   text-transform: uppercase; letter-spacing: var(--ls-caps);
 }
 .hld-outline__features { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.hld-outline__off-hld { margin-top: var(--sp-3); }
 .hld-outline__foot {
   flex: none; display: flex; flex-direction: column; gap: var(--sp-2);
   padding: var(--sp-3); border-top: 1px solid var(--border-1);
@@ -108,7 +109,18 @@
 }
 .hld-outline__legend-live { background: var(--live); }
 .hld-outline__unplanned { flex-basis: 100%; }
-.hld-outline__decompose { justify-content: center; }
+.hld-outline__actions { display: flex; flex-direction: column; gap: var(--sp-2); }
+.hld-outline__action { justify-content: center; min-width: 0; }
+.hld-outline__action svg { flex: none; }
+.hld-outline__action-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* HLE-FR-DUSA: above the document the outline is wide and low, so the actions
+   share one row and the list keeps the height. */
+@container hld-layout (width < 680px) {
+  .hld-outline__foot { padding: var(--sp-2) var(--sp-3); }
+  .hld-outline__unplanned { flex-basis: auto; }
+  .hld-outline__actions { flex-direction: row; }
+  .hld-outline__action { flex: 1 1 0; }
+}
 
 /* HLE-FR-RVOZ / HLE-FR-NYCS: one feature, with its dot and its badges. */
 .hld-feature { display: flex; align-items: center; gap: 4px; border-radius: var(--r-sm); }

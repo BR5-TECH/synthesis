@@ -157,7 +157,7 @@ where
     /// EXA-FR-VFGQ.
     fn instructions(&self) -> Option<String> {
         Some(format!(
-            "These tools work on the project {} in Synthesis. You can read the project, propose changes, and pause new runs. The author decides each proposal in Synthesis, and you cannot approve, start, resume, or merge anything. Propose in a discussion: open one with `open_discussion`, and read what the author decided with `read_discussion`. Load the skill `synthesis-factory` before you change the plan, a change, or the Factory.",
+            "These tools work on the project {} in Synthesis. You can read the project, propose changes, and pause new runs. The author decides each proposal in Synthesis, and you cannot approve, start, resume, or merge anything. Propose in a discussion: open one with `open_discussion`, and read what the author decided with `read_discussion`. Load the skill `synthesis-factory` before you change the plan, a change, or the Factory, and before you compare the HLD with the specifications.",
             self.project_name()
         ))
     }

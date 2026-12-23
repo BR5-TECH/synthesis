@@ -122,7 +122,7 @@ beforeEach(() => {
       case "load_hld_index":
         return Promise.resolve(index);
       case "load_hld_gaps":
-        return Promise.resolve(gaps());
+        return Promise.resolve({ ...gaps(), offHldSpecifications: ["specs/a.md"] });
       case "list_factory_inbox":
         return Promise.resolve(inbox);
       case "get_factory_settings":
@@ -392,11 +392,12 @@ describe("Factory region: the limit dialog", () => {
 });
 
 describe("Factory region: HLD line and filters", () => {
-  it("FRG-FR-LYUU, FRG-FR-NNAN: six steps; the HLD features step warns with both counts", async () => {
+  it("FRG-FR-LYUU, FRG-FR-NNAN, FRG-FR-KQVD: six steps; the HLD features step warns with both counts and names the specs not in the HLD", async () => {
     renderDashboard();
     const step = await screen.findByTestId("factory-step-features");
     await waitFor(() => expect(step).toHaveTextContent("1 not planned · 1 changed"));
     expect(step).toHaveAttribute("data-warn", "true");
+    expect(within(step).getByText("1 spec not in the HLD")).toBeInTheDocument();
     expect(screen.getByTestId("factory-hld-line").querySelectorAll(".fac-step")).toHaveLength(6);
   });
 

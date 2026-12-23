@@ -194,7 +194,7 @@ const gaps = () => ({
   unplanned: ["PAY-6"],
   specified: ["PAY-5"],
   specifications: [{ featureId: "PAY-5", paths: ["specifications/ui/LIB-library.md"] }],
-  offHldSpecifications: [],
+  offHldSpecifications: ["specifications/ui/TRM-terminals.md", "specifications/core/PLG-plugins-system.md"],
   unknownSpecificationCitations: [],
   changedSincePlanned: [{ featureId: "PAY-5", itemIds: ["f5"] }],
   offHld: ["x1"],

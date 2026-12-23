@@ -392,13 +392,19 @@ fn coverage_entry<R: Runtime>(reader: &Reader<'_, R>) -> Option<Assembled> {
         gaps.changed_since_planned.iter().map(|g| g.feature_id.clone()).collect();
     let unknown: Vec<String> =
         gaps.unknown_specification_citations.iter().map(|u| u.feature_id.clone()).collect();
+    // HLI-FR-OQWN: the list is empty where no specification has a link.
+    let no_line = if gaps.specifications.is_empty() {
+        "not known, because no specification names an HLD feature".to_string()
+    } else {
+        gaps.off_hld_specifications.len().to_string()
+    };
     let text = format!(
         "Unplanned HLD features (no plan item and no specification): {}.\nSpecified HLD features (a specification and no plan item): {}.\nChanged since planned: {}.\nOff-HLD items: {}.\nSpecifications with no HLD line: {}.\nHLD ids that a specification cites and the HLD does not hold: {}.\n",
         list(&gaps.unplanned),
         list(&gaps.specified),
         list(&changed),
         list(&gaps.off_hld),
-        gaps.off_hld_specifications.len(),
+        no_line,
         list(&unknown)
     );
     Some(entry(

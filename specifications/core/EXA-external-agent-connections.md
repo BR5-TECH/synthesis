@@ -38,7 +38,7 @@ The backend of the connections that let an agent outside the application, such a
 19. **EXA-FR-UBSE** A plan tool or an OpenSpec tool that the project does not allow now (per `../ai/CVL-conversation-loop.md` CVL-FR-RWQB, CVL-FR-DPWP) is the **not available** refusal, which says why. It is not retryable.
 19. **EXA-FR-VEGB** The read tools read under the file access rules of an agent session of the project (per `FSA-filesystem-access.md` FSA-FR-29).
 20. **EXA-FR-SFWE** `list_skills`, `search_skills`, and `load_skill` give an external agent the skills of `AME-agent-mcp-endpoint.md` AME-FR-VFTI, and no other skill.
-21. **EXA-FR-VFGQ** The instructions of the server for a connection grant name the project. They say that the author decides each proposal in the application, and they name the built-in skill `synthesis-factory`, which describes the work with changes, the plan, and the Factory.
+21. **EXA-FR-VFGQ** The instructions of the server for a connection grant name the project. They say that the author decides each proposal in the application. They name the built-in skill `synthesis-factory`, which describes the work with changes, the plan, the Factory, and the gap analysis of the HLD.
 22. **EXA-FR-FBSF** Each create and each remove logs one `INFO` record with the connection id. No record holds a token, its hash, or the name of a connection.
 
 ## Contract surface

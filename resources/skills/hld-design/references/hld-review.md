@@ -4,7 +4,7 @@ The Factory keeps a gap analysis of the HLD, the plan, and the specifications. I
 
 ## The kinds of gap
 
-- **Unplanned.** An HLD feature that no plan item cites, except dropped items, and that no specification cites. A feature with a specification and no plan item is **specified**: it can be built already, so read the specification before you plan it. The next step is to decompose it into plan features (the `feature-decomposition` skill).
+- **Unplanned.** An HLD feature that no plan item cites, except dropped items, and that no specification cites. A feature with a specification and no plan item is **specified**: its requirements state what is built, so read them before you plan the feature. The next step is to decompose it into plan features (the `feature-decomposition` skill).
 - **Changed since planned.** An HLD feature whose text changed after a plan item that cites it was approved or reviewed. The next step is to compare the new text with the plan item, and to propose an edit of the plan item where they no longer agree.
 - **Off-HLD.** A feature, task, or defect that cites no HLD feature. Either the HLD is missing a decision, or the item is extra work. Ask the author which one.
 - **Unknown citation.** A plan item that cites an ID that no HLD file holds. Often the ID has a typing error, or the feature was removed. Propose the correct citation, or ask the author.

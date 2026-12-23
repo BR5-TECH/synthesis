@@ -149,11 +149,13 @@ describe("useHldEditor", () => {
     expect(textarea.selectionStart).toBe(SOURCE.indexOf("- **FA-3"));
   });
 
-  it("HLE-FR-MKCV: a feature of another file opens that file with the feature to select", async () => {
+  it("HLE-FR-MKCV, HLE-FR-BNYR: a feature of another file, and a specification that is not in the HLD, open their file", async () => {
     const { result } = useHld("docs/HLD.md");
     await waitFor(() => expect(result.current).toBeTruthy());
     act(() => result.current!.activate("server/HLD.md", "SV-1"));
     expect(routes.openFile).toHaveBeenCalledWith("server/HLD.md");
+    act(() => result.current!.openSpecification("specs/a.md"));
+    expect(routes.openFile).toHaveBeenLastCalledWith("specs/a.md");
   });
 
   it("HLE-FR-ESMW, HLE-FR-MKCV: the request of the opening turns the Gaps filter on and selects its feature", async () => {
@@ -202,15 +204,18 @@ describe("useHldEditor", () => {
     expect(shown.onReveal).toHaveBeenCalledWith("h0");
   });
 
-  it("HLE-FR-RKBB: Decompose opens the roadmap proposal tab with the selected feature in the composer, and sends nothing", async () => {
+  it.each([
+    ["HLE-FR-RKBB: Decompose", "decompose", "Propose the roadmap items for FA-3 of HLD.md."],
+    ["HLE-FR-UDGS: Analyze gaps", "analyzeGaps", "Make a gap analysis of FA-3 of HLD.md against the specifications and the plan."],
+  ] as const)("%s opens the roadmap proposal tab with the selected feature in the composer, and sends nothing", async (_name, action, draft) => {
     const { result } = useHld("docs/HLD.md");
     await waitFor(() => expect(result.current?.gaps.data).toBeTruthy());
     act(() => result.current!.select("FA-3"));
     await act(async () => {
-      result.current!.decompose();
+      result.current![action]();
     });
     await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "roadmap", discussionId: "disc-r", subject: null }, "Roadmap proposal"));
-    expect(getDiscussionSession("disc-r").body).toBe("Propose the roadmap items for FA-3 of HLD.md.");
+    expect(getDiscussionSession("disc-r").body).toBe(draft);
     expect(invokeMock.mock.calls.map((c) => c[0])).not.toContain("add_comment");
   });
 });

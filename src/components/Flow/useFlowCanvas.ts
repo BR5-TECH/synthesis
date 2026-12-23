@@ -466,6 +466,20 @@ export function useFlowCanvas({
     const at = absolutePosition(doc, layout, kept.id);
     if (at.x !== kept.x || at.y !== kept.y) centreOn(kept.id, view);
   });
+  // The same for the size of the canvas: a column beside it that shows or goes.
+  const recentre = useRef(() => {});
+  recentre.current = () => {
+    const kept = centred.current;
+    if (kept && view === kept.view) centreOn(kept.id, view);
+  };
+  const canvasShown = doc !== null && resolved !== null;
+  useEffect(() => {
+    const el = surfaceRef.current;
+    if (!canvasShown || !el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => recentre.current());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [canvasShown]);
 
   /**
    * FLO-FR-ZASL / FLO-FR-TDHR: collapse or expand a container. The layout
@@ -882,6 +896,8 @@ export function useFlowCanvas({
     doc,
     layout,
     layoutReady: resolved !== null,
+    /** FLO-FR-21: the stored layout, or null before it is read. */
+    stored,
     resetLayout,
     inert,
     delivery,

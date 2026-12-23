@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import {
   ancestorsOf,
   boardHolderOf,
+  boardSequence,
   CONTAINER_HEADER_H,
   findItem,
   isContainerKind,
@@ -12,6 +13,7 @@ import {
   type FlowDocument,
   type FlowItem,
 } from "../../state/flowDocument";
+import { logInfo } from "../../logging";
 import type { FlowViolation } from "../../types";
 import { ActionControl } from "../ActionControl";
 import { MapPlanReviewLayer } from "../MapPlanProposal";
@@ -28,6 +30,7 @@ import { KIND_GLYPHS, kindLabel } from "./kindGlyphs";
 import { SelectionPanel } from "./SelectionPanel";
 import { useCanvasHandle, type FlowCanvasHandle } from "./useCanvasHandle";
 import { useFlowCanvas, type FlowCanvasProps } from "./useFlowCanvas";
+import { START_COLUMNS } from "./issueView/host";
 import { IssueView } from "./issueView/IssueView";
 import { useIssueView } from "./issueView/useIssueView";
 import type { ItemEditHandlers } from "./panelSections";
@@ -36,7 +39,7 @@ import { useCanvasWheel } from "./useCanvasWheel";
 
 export type { CreatedDraftOutcome, FlowCanvasProps, FlowViewState } from "./useFlowCanvas";
 export type { FlowCanvasHandle, FlowTaskRequest } from "./useCanvasHandle";
-export type { IssueViewContext, IssueViewHost, IssueViewParts } from "./issueView/host";
+export type { IssueViewContext, IssueViewDiscussion, IssueViewHost, IssueViewParts } from "./issueView/host";
 export { FlowExcerptsContext } from "./excerptContext";
 export {
   fileBinding,
@@ -90,7 +93,6 @@ function ViolationList({
 export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle> }) {
   const c = useFlowCanvas(props);
   const a = useItemActions(c, props);
-  useCanvasHandle(c, props.ref);
   const { doc, session, delivery, project, frames, view, inert, source } = c;
   // MDL-FR-GDUP: the host reads the leaf states for the roll-up of its toolbar.
   const statesOut = useRef(props.onDeliveryStates);
@@ -148,6 +150,7 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
   const iv = useIssueView(c, props.issueView, (id) =>
     doc !== null && findItem(doc, id) !== undefined && !source.proposal.ghosts.has(id),
   );
+  useCanvasHandle(c, props.ref, (id) => iv.openFor(id, false), iv.dismiss);
 
   // MDL-FR-HULA .. MDL-FR-JBEL: the **Discuss** menu of an item. It opens
   // nowhere while a name is being edited, or while the issue view, which
@@ -246,6 +249,42 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
   const showItem = (id: string) => {
     if (!c.revealItem(id)) return;
     iv.openFor(id);
+  };
+
+  /** MIV-FR-HIHD: the step to the item `by` places from the open one, or undefined at an end. */
+  const openId = iv.shown?.id ?? null;
+  const sequence = useMemo(
+    () =>
+      openId !== null && doc && c.stored
+        ? boardSequence(doc, c.stored, (id) => c.omitted.has(id) || source.proposal.ghosts.has(id))
+        : [],
+    [openId, doc, c.stored, c.omitted, source.proposal.ghosts],
+  );
+  const stepTo = (by: 1 | -1): (() => void) | undefined => {
+    const at = openId === null ? -1 : sequence.indexOf(openId);
+    const id = at < 0 ? undefined : sequence[at + by];
+    if (id === undefined) return undefined;
+    return () => {
+      logInfo(["frontend"], "issue view steps to another item", { by });
+      if (c.revealItem(id)) iv.openFor(id, false);
+    };
+  };
+  /** MIV-FR-CGYO: the name of the milestone that holds an item. */
+  const milestoneOf = (id: string): string | null => {
+    if (!doc) return null;
+    const holder = ancestorsOf(doc, id).find((a) => findItem(doc, a)?.kind === "milestone");
+    return holder === undefined ? null : findItem(doc, holder)?.name || "Unnamed";
+  };
+
+  /**
+   * MIV-FR-ZXWQ: the discussion of the open item. The host reads the open item
+   * after the view shows it, so the column is empty until then. It does not go
+   * away, which would reset what the author expanded (MIV-FR-IIMQ).
+   */
+  const discussionOf = (id: string) => {
+    const host = props.issueView;
+    if (host?.discussion?.itemId === id) return host.discussion;
+    return host?.hasDiscussion ? { itemId: id, count: 0, column: null } : undefined;
   };
 
   const statusNames = props.statusNames ?? NO_STATUS_NAMES;
@@ -612,7 +651,6 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
             {/* MIV-FR-SVXH .. MIV-FR-HGGS: the issue view covers the canvas. */}
             {iv.shown && c.selected && (
               <IssueView
-                key={c.selected.id}
                 doc={doc}
                 item={c.selected}
                 facts={factsOf(c.selected)}
@@ -635,9 +673,18 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
                     ...(ref ? { number: ref.number } : {}),
                   };
                 })}
-                takeFocus={iv.shown.focus}
+                focusSignal={iv.shown.focusSignal}
                 onOpenTracker={a.openTracker}
-                onDiscuss={props.onDiscuss ? () => props.onDiscuss!(c.selected!) : undefined}
+                milestone={milestoneOf(c.selected.id)}
+                onPrevious={stepTo(-1)}
+                onNext={stepTo(1)}
+                columns={props.issueView?.columns ?? START_COLUMNS}
+                discussion={discussionOf(c.selected.id)}
+                onShowOnMap={() => {
+                  const id = c.selected!.id;
+                  iv.close();
+                  c.revealItem(id);
+                }}
                 onShowItem={showItem}
                 onClose={iv.close}
                 parts={

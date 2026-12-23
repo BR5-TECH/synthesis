@@ -44,6 +44,13 @@ export interface FlowCanvasHandle {
    */
   reveal(itemId: string): void;
   /**
+   * SMP-FR-VCEU: reveal the item and open its issue view, which takes no
+   * focus. It waits for the plan as `reveal` does.
+   */
+  openIssue(itemId: string): void;
+  /** SMP-FR-VCEU: close the open issue view, for a thread that it cannot show. */
+  closeIssue(): void;
+  /**
    * MDL-FR-EEDO: add a `task` at the top level with the name and references
    * given, and select it. Resolves the new item's id, or null when nothing was
    * added. In a plan binding this is the `create_item` edit, then the
@@ -78,8 +85,14 @@ function withReferences(doc: FlowDocument, id: string, references: readonly stri
 }
 
 /** The host API of the canvas (`FlowCanvasHandle`). */
-export function useCanvasHandle(c: FlowCanvasState, ref: Ref<FlowCanvasHandle> | undefined) {
-  const [revealing, setRevealing] = useState<string | null>(null);
+export function useCanvasHandle(
+  c: FlowCanvasState,
+  ref: Ref<FlowCanvasHandle> | undefined,
+  /** Open the issue view of an item that shows. */
+  openIssue: (itemId: string) => void,
+  closeIssue: () => void,
+) {
+  const [revealing, setRevealing] = useState<{ id: string; open: boolean } | null>(null);
   const { source } = c;
   const ready = c.doc !== null && c.layoutReady;
 
@@ -87,8 +100,10 @@ export function useCanvasHandle(c: FlowCanvasState, ref: Ref<FlowCanvasHandle> |
   useEffect(() => {
     if (!revealing || !ready) return;
     setRevealing(null);
-    if (!c.revealItem(revealing)) {
+    if (!c.revealItem(revealing.id)) {
       logWarn(["frontend"], "plan item to show is not in the plan", { mode: source.mode });
+    } else if (revealing.open) {
+      openIssue(revealing.id);
     }
   });
 
@@ -208,7 +223,9 @@ export function useCanvasHandle(c: FlowCanvasState, ref: Ref<FlowCanvasHandle> |
       }
       return { ok: true };
     },
-    reveal: (itemId: string) => setRevealing(itemId),
+    reveal: (itemId: string) => setRevealing({ id: itemId, open: false }),
+    openIssue: (itemId: string) => setRevealing({ id: itemId, open: true }),
+    closeIssue,
     addTask,
     addItem: addKind,
     resetLayout: c.resetLayout,

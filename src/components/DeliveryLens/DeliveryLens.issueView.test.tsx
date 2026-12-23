@@ -33,6 +33,8 @@ import type { MapPlanReviewStore } from "../../state/mapPlan/reviewStore";
 import { callsOf } from "../../test/flowCanvasHarness";
 import {
   canvas,
+  chooseIssueAction,
+  REMOVE_ENTRY,
   clickItem,
   client,
   grip,
@@ -352,9 +354,9 @@ describe("the issue view with the lens and the review sheet (MIV-FR-RPAU, MIV-FR
   it("MIV-FR-HGAQ: Remove opens the remove dialog over the view; the view is no overlay and stays open", async () => {
     const r = await openGithub();
     clickItem("f1");
-    const view = await screen.findByTestId("map-issue-view");
+    await screen.findByTestId("map-issue-view");
     expect(r.onOverlayOpening).not.toHaveBeenCalled();
-    await userEvent.click(within(view).getByRole("button", { name: "Remove" }));
+    chooseIssueAction(REMOVE_ENTRY);
     const dialog = screen.getByTestId("delivery-remove-dialog");
     expect(issueView()).toBeInTheDocument();
     fireEvent.keyDown(dialog, { key: "Escape" });

@@ -1,5 +1,5 @@
 /**
- * The header, the main column, and the sidebar of the issue view of the
+ * The header, the text column, and the properties of the issue view of the
  * Delivery lens, and the edits it holds
  * (`../../../specifications/ui/MIV-map-issue-view.md` MIV-FR-POMI ..
  * MIV-FR-HHQR).
@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/api/event", async () => ({
 import { resetLogBufferForTest } from "../../logging";
 import { resetToasts } from "../../state/toasts";
 import { callsOf } from "../../test/flowCanvasHarness";
-import { clickItem, issueView, itemEl, queryIssueView } from "../../test/flowFixtures";
+import { chooseIssueAction, REMOVE_ENTRY, clickItem, issueView, itemEl, queryIssueView } from "../../test/flowFixtures";
 import { resetListeners } from "../../test/flowMocks";
 import { item, plan } from "../../test/flowPlanFixtures";
 import {
@@ -100,7 +100,7 @@ async function viewOf(id: string) {
   return view;
 }
 
-/** The labels of the sidebar fields, in order. */
+/** The names of the properties, in order. */
 const fieldLabels = (view: HTMLElement) =>
   [...within(view).getByTestId("miv-side").querySelectorAll(".miv-field__label, .flow-panel__label")].map(
     (el) => el.textContent,
@@ -109,8 +109,8 @@ const fieldLabels = (view: HTMLElement) =>
 const edits = () => callsOf(b, "apply_github_delivery_edit").map((c) => c.edit as Record<string, unknown>);
 
 describe("the header (MIV-FR-POMI)", () => {
-  it("MIV-FR-POMI: an issue shows its kind chip, its address, its status, Discuss, the claim action, and Close", async () => {
-    const r = await openGithub();
+  it("MIV-FR-POMI: an issue shows its kind chip, its address, the claim action, and Close, and no status while the properties show", async () => {
+    await openGithub();
     const view = await viewOf("t2");
     const head = view.querySelector(".miv-head") as HTMLElement;
     expect(within(head).getByTestId("flow-kind-chip")).toHaveTextContent("TSK");
@@ -120,12 +120,11 @@ describe("the header (MIV-FR-POMI)", () => {
     await waitFor(() =>
       expect(callsOf(b, "open_tracker_link")[0].url).toBe("https://github.com/acme/payments/issues/53"),
     );
-    expect(within(head).getByTestId("flow-card-status")).toHaveTextContent("in progress");
+    expect(within(head).queryByTestId("flow-card-status")).toBeNull();
     expect(within(head).getByRole("button", { name: "Claim and implement" })).toBeInTheDocument();
     expect(within(head).queryByTestId("miv-pending")).toBeNull();
-    await userEvent.click(within(head).getByRole("button", { name: "Discuss" }));
-    await waitFor(() => expect(r.store.snapshot().discussion.node).toMatchObject({ kind: "item", id: "t2" }));
     expect(within(head).getByRole("button", { name: "Close" })).toBeInTheDocument();
+    for (const icon of head.querySelectorAll(".miv-icon")) expect(icon).toHaveAttribute("title");
   });
 
   it("MIV-FR-POMI: a milestone shows its flag and no kind chip; an item of a file source has no address and no claim", async () => {
@@ -134,6 +133,9 @@ describe("the header (MIV-FR-POMI)", () => {
     const head = milestone.querySelector(".miv-head") as HTMLElement;
     expect(within(head).getByLabelText("Milestone")).toBeInTheDocument();
     expect(within(head).queryByTestId("flow-kind-chip")).toBeNull();
+    // MIV-FR-PVSL: only an issue has a link to copy.
+    fireEvent.click(within(head).getByRole("button", { name: "More actions" }));
+    expect(within(head).queryByRole("menuitem", { name: "Copy link" })).toBeNull();
     cleanup();
     clearLensStores();
     await openFile();
@@ -243,8 +245,8 @@ describe("the main column (MIV-FR-XMMS, MIV-FR-LENY, MIV-FR-DYXQ)", () => {
   });
 });
 
-describe("the sidebar (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
-  it("MIV-FR-VHDP: the fields of an issue in their order, and Remove at the end on the danger tone", async () => {
+describe("the properties (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
+  it("MIV-FR-VHDP: the properties of an issue in their order", async () => {
     await openGithub();
     const view = await viewOf("t2");
     await within(view).findByText("payments");
@@ -255,13 +257,10 @@ describe("the sidebar (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
       "Milestone",
       "Kind",
       "Blocked by",
+      "References",
       "Change",
       "Footprint",
-      "References",
     ]);
-    const buttons = within(within(view).getByTestId("miv-side")).getAllByRole("button");
-    expect(buttons[buttons.length - 1]).toHaveTextContent("Remove");
-    expect(buttons[buttons.length - 1]).toHaveClass("btn--danger");
     expect(within(view).getByTestId("miv-field-assignees")).toHaveTextContent("@mia@jo");
   });
 
@@ -338,10 +337,10 @@ describe("the edits of the issue view (MIV-FR-HHQR)", () => {
     await waitFor(() => expect(due()).toHaveValue("2027-03-01"));
   });
 
-  it("MIV-FR-HHQR: Remove of an item of a file source with nothing under it removes it, and the view closes", async () => {
+  it("MIV-FR-HHQR, MIV-FR-PVSL: Remove of an item of a file source with nothing under it removes it, and the view closes", async () => {
     await openFile();
-    const view = await viewOf("t3");
-    await userEvent.click(within(view).getByRole("button", { name: "Remove" }));
+    await viewOf("t3");
+    chooseIssueAction(REMOVE_ENTRY);
     await waitFor(() => expect(screen.queryByTestId("flow-item-t3")).toBeNull());
     expect(queryIssueView()).toBeNull();
   });

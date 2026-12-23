@@ -1,7 +1,7 @@
 /**
- * MIV-FR-VHDP / MIV-FR-NBHF: the sidebar of the issue view: the fields of the
- * item, each under an uppercase label, in a fixed order, and **Remove** at the
- * end. A field that does not apply to the item or to the source is absent.
+ * MIV-FR-VHDP / MIV-FR-NBHF: the properties of the issue view: one row for
+ * each property, its name before its value, in a fixed order. A property that
+ * does not apply to the item or to the source is absent.
  */
 import type { ReactNode } from "react";
 
@@ -21,7 +21,7 @@ export interface BlockerRow {
   number?: number;
 }
 
-/** One field of the sidebar under its uppercase label. */
+/** One property: its name, and its value beside it. */
 export function SideField({
   label,
   children,
@@ -39,7 +39,7 @@ export function SideField({
   );
 }
 
-export function IssueSidebar(props: IssueViewProps) {
+export function IssueProperties(props: IssueViewProps) {
   const { doc, item, facts, inert, handlers } = props;
   const leaf = !isContainerKind(item.kind);
   const tracker = facts.tracker?.facts;
@@ -52,7 +52,7 @@ export function IssueSidebar(props: IssueViewProps) {
   const assignees = tracker?.assignees ?? [];
 
   return (
-    <aside className="miv-side" aria-label="Fields" data-testid="miv-side">
+    <div className="miv-props" data-testid="miv-side">
       <fieldset className="miv-side__fields" disabled={inert}>
         {hasStatus && (
           <SideField label="Status" testId="miv-field-status">
@@ -91,19 +91,6 @@ export function IssueSidebar(props: IssueViewProps) {
             ))}
           </select>
         </SideField>
-        {item.kind === "milestone" && (
-          <SideField label="Due" testId="miv-field-due">
-            <input
-              id={`flow-due-${item.id}`}
-              className={ISSUE_LOOK.control("flow-input")}
-              type="date"
-              aria-label="Due"
-              disabled={inert}
-              value={item.due ?? ""}
-              onChange={(e) => handlers.onDue(e.target.value)}
-            />
-          </SideField>
-        )}
         {props.blockers.length + external.length > 0 && (
           <SideField label="Blocked by" testId="miv-field-blocked">
             <ul className="miv-rows">
@@ -137,6 +124,27 @@ export function IssueSidebar(props: IssueViewProps) {
             </ul>
           </SideField>
         )}
+        <ReferencesSection
+          item={item}
+          references={props.references}
+          artifacts={props.artifacts}
+          inert={inert}
+          handlers={handlers}
+          className="miv-field"
+        />
+        {item.kind === "milestone" && (
+          <SideField label="Due" testId="miv-field-due">
+            <input
+              id={`flow-due-${item.id}`}
+              className={ISSUE_LOOK.control("flow-input")}
+              type="date"
+              aria-label="Due"
+              disabled={inert}
+              value={item.due ?? ""}
+              onChange={(e) => handlers.onDue(e.target.value)}
+            />
+          </SideField>
+        )}
         {leaf && (
           <>
             <DraftSection
@@ -159,21 +167,8 @@ export function IssueSidebar(props: IssueViewProps) {
             />
           </>
         )}
-        <ReferencesSection
-          item={item}
-          references={props.references}
-          artifacts={props.artifacts}
-          inert={inert}
-          handlers={handlers}
-          className="miv-field"
-        />
         {props.parts.specs}
-        <div className="miv-side__foot">
-          <button type="button" className={ISSUE_LOOK.danger} disabled={inert} onClick={handlers.onRemove}>
-            Remove
-          </button>
-        </div>
       </fieldset>
-    </aside>
+    </div>
   );
 }

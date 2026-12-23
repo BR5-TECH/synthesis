@@ -125,7 +125,7 @@ describe("the column (SMP-FR-WNLR, CMT-FR-LVNQ)", () => {
 
   it("SMP-FR-WNLR: the Discussion toggle in the toolbar shows and hides the column", async () => {
     backend();
-    render(<DiscussionToggle store={store} labelled />);
+    render(<DiscussionToggle store={store} />);
     const toggle = screen.getByRole("button", { name: "Discussion" });
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     const user = userEvent.setup();

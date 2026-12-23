@@ -39,10 +39,13 @@ export function BoardAddress({
   repository,
   tracker,
   onOpen,
+  mark = false,
 }: {
   repository: string;
   tracker: TrackerFacts;
   onOpen: (url: string) => void;
+  /** MIV-FR-POMI: the address shows the mark of a link that leaves the app. */
+  mark?: boolean;
 }) {
   const text = fullAddress(repository, tracker);
   return (
@@ -55,6 +58,7 @@ export function BoardAddress({
       onClick={() => onOpen(tracker.ref.url)}
     >
       #{tracker.ref.number}
+      {mark && <Icon.ExternalLink size={12} />}
     </button>
   );
 }

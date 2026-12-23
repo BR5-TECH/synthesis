@@ -1,23 +1,29 @@
 /**
  * `MIV-map-issue-view.md`: the large view of one item of the board, in the
- * shape of an issue page of a ticket system. A header, a main column with the
- * title and the rich body, and a sidebar with the fields. It covers the canvas,
- * is not modal, and holds every edit of the selected item (MIV-FR-HHQR).
+ * shape of an issue page of a ticket system. A header, a text column with the
+ * title and the rich body, a properties column, and a discussion column. It
+ * covers the canvas, is not modal, and holds every edit of the selected item
+ * (MIV-FR-HHQR).
  */
 import { isImeComposing } from "../../../imeComposition";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ArtifactOption } from "../../../hooks/useProjectArtifacts";
 import type { FlowDocument, FlowItem, FlowItemKind } from "../../../state/flowDocument";
 import { Icon } from "../../icons";
-import { BoardAddress, BoardStatus, KindChip } from "../boardItems";
+import { useWindowWidth } from "../../SpecMap/useElementSize";
 import type { Reference } from "../geometry";
 import type { ItemFacts } from "../items";
 import { kindLabel } from "../kindGlyphs";
 import type { ItemEditHandlers } from "../panelSections";
-import type { IssueViewParts } from "./host";
+import type { IssueViewColumns, IssueViewDiscussion, IssueViewParts } from "./host";
+import { IssueHeader, PropertiesSummary } from "./IssueHeader";
 import { IssueMain } from "./IssueMain";
-import { IssueSidebar, type BlockerRow } from "./IssueSidebar";
+import { IssueProperties, type BlockerRow } from "./IssueProperties";
+import { WidthSplitter } from "./WidthSplitter";
+
+/** MIV-FR-BYHD / MIV-FR-IIMQ: from this window width the columns stand side by side. */
+export const SIDE_BY_SIDE_WIDTH = 1440;
 
 export interface IssueViewProps {
   doc: FlowDocument;
@@ -36,11 +42,19 @@ export interface IssueViewProps {
   kindFilter?: (kind: FlowItemKind) => boolean;
   /** MIV-FR-PGEC: the plan items that block the item. */
   blockers: BlockerRow[];
-  /** MIV-FR-HOAE: the view takes the focus when it opens. */
-  takeFocus: boolean;
+  /** MIV-FR-HOAE: advances each time the view opens and takes the focus; 0 takes none. */
+  focusSignal: number;
   onOpenTracker: (url: string) => void;
-  /** MIV-FR-POMI / MDL-FR-XCJN: **Discuss** in the header. */
-  onDiscuss?: () => void;
+  /** MIV-FR-CGYO: the name of the milestone that holds the item. */
+  milestone: string | null;
+  /** MIV-FR-HIHD: absent where no item comes before or after. */
+  onPrevious?: () => void;
+  onNext?: () => void;
+  /** MIV-FR-THGX: the side columns that show. */
+  columns: IssueViewColumns;
+  /** MIV-FR-ZXWQ: the discussion of the item, where the host has one. */
+  discussion?: IssueViewDiscussion;
+  onShowOnMap: () => void;
   onShowItem: (itemId: string) => void;
   onClose: () => void;
   parts: IssueViewParts;
@@ -59,12 +73,20 @@ export function IssueView(props: IssueViewProps) {
   const { item, facts } = props;
   const sheet = useRef<HTMLDivElement>(null);
 
-  // MIV-FR-HOAE: a view the author opened takes the focus, once.
+  const { columns, discussion } = props;
+
+  // MIV-FR-HOAE: a view the author opened takes the focus, once for each item.
+  const { focusSignal } = props;
   useEffect(() => {
-    if (props.takeFocus) sheet.current?.focus({ preventScroll: true });
-    // The focus is taken once, when the view opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (focusSignal > 0) sheet.current?.focus({ preventScroll: true });
+  }, [focusSignal]);
+
+  const wide = useWindowWidth() >= SIDE_BY_SIDE_WIDTH;
+  const talk = discussion !== undefined && columns.discussion;
+  // MIV-FR-IIMQ: in the shared column, the discussion collapses the properties.
+  const [expanded, setExpanded] = useState(!talk);
+  useEffect(() => setExpanded(!talk), [talk]);
+  const body = useRef<HTMLDivElement>(null);
 
   // MIV-FR-HGGS: a pinch over the view zooms nothing. The canvas listens for
   // pinches on an ancestor, so the view keeps them to itself.
@@ -83,17 +105,6 @@ export function IssueView(props: IssueViewProps) {
       for (const kind of kinds) el.removeEventListener(kind, keep);
     };
   }, []);
-
-  let address: ReactNode = null;
-  if (facts.tracker) {
-    address = (
-      <BoardAddress
-        repository={facts.tracker.repository}
-        tracker={facts.tracker.facts}
-        onOpen={props.onOpenTracker}
-      />
-    );
-  }
 
   return (
     <div
@@ -114,42 +125,84 @@ export function IssueView(props: IssueViewProps) {
         }
       }}
     >
-      <div className="miv-head">
-        {item.kind === "milestone" ? (
-          <Icon.Flag size={14} className="icon dm-lane__flag" aria-label="Milestone" />
-        ) : (
-          <KindChip kind={item.kind} />
+      <IssueHeader
+        item={item}
+        facts={facts}
+        milestone={props.milestone}
+        actions={props.parts.actions}
+        inert={props.inert}
+        onPrevious={props.onPrevious}
+        onNext={props.onNext}
+        propertiesShown={columns.properties}
+        onToggleProperties={() => columns.onChange({ properties: !columns.properties })}
+        discussion={
+          discussion && {
+            shown: talk,
+            count: discussion.count,
+            onToggle: () => columns.onChange({ discussion: !talk }),
+          }
+        }
+        onOpenTracker={props.onOpenTracker}
+        onShowOnMap={props.onShowOnMap}
+        onRemove={props.handlers.onRemove}
+        onClose={props.onClose}
+      />
+      <div ref={body} className="miv-body-grid" data-layout={wide ? "wide" : "stacked"}>
+        {/* The parts of one item: another item mounts them again, so an edit in progress is committed (MIV-FR-BEZE). */}
+        <IssueMain key={item.id} {...props} />
+        {(columns.properties || talk) && (
+          <div className="miv-sides">
+            {columns.properties && (
+              <aside className="miv-side" aria-label="Properties">
+                {wide ? (
+                  <header className="miv-side__head">
+                    <span className="t-eyebrow">Properties</span>
+                  </header>
+                ) : (
+                  <button
+                    type="button"
+                    className="miv-side__head miv-side__head--toggle"
+                    aria-label="Properties"
+                    aria-expanded={expanded}
+                    data-testid="miv-properties-head"
+                    onClick={() => setExpanded(!expanded)}
+                  >
+                    <span className="t-eyebrow">Properties</span>
+                    {!expanded && (
+                      <span className="miv-side__summary">
+                        <PropertiesSummary facts={facts} milestone={props.milestone} />
+                      </span>
+                    )}
+                    <Icon.Caret size={12} className="icon miv-side__caret" />
+                  </button>
+                )}
+                {(wide || expanded) && <IssueProperties key={item.id} {...props} />}
+              </aside>
+            )}
+            {talk && (
+              <>
+                {wide && (
+                  <WidthSplitter
+                    width={columns.discussionWidth}
+                    onChange={(discussionWidth) => columns.onChange({ discussionWidth })}
+                    boundsRef={body}
+                  />
+                )}
+                <div
+                  className="miv-talk"
+                  style={wide ? { width: columns.discussionWidth } : undefined}
+                  data-testid="miv-discussion"
+                  // MIV-FR-YPWK: Escape in the column closes no view.
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") e.stopPropagation();
+                  }}
+                >
+                  {discussion.column}
+                </div>
+              </>
+            )}
+          </div>
         )}
-        {address && <span className="miv-head__ref">{address}</span>}
-        <span className="miv-head__status">
-          <BoardStatus facts={facts} />
-        </span>
-        {facts.pending && (
-          <span className="badge badge--live" title="This change is on its way to GitHub" data-testid="miv-pending">
-            pending
-          </span>
-        )}
-        <span className="miv-head__actions">
-          {props.onDiscuss && (
-            <button type="button" className="btn btn--default btn--sm" onClick={props.onDiscuss}>
-              Discuss
-            </button>
-          )}
-          {props.parts.actions}
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm btn--icon miv-close"
-            aria-label="Close"
-            title="Close"
-            onClick={props.onClose}
-          >
-            <Icon.X size={14} />
-          </button>
-        </span>
-      </div>
-      <div className="miv-body-grid">
-        <IssueMain {...props} />
-        <IssueSidebar {...props} />
       </div>
     </div>
   );

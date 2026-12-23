@@ -4,23 +4,20 @@
    field sidebar, as an issue page of a ticket system has.
    ============================================================ */
 
-/* MIV-FR-HGGS: centred over the canvas, 90% of its width and height, no scrim.
-   It sits below the dialogs of the canvas (.flow-dialog), which open over it. */
+/* MIV-FR-HGGS: over the canvas, 20px from its top and bottom and 24px from its
+   sides, no scrim. It sits below the dialogs of the canvas (.flow-dialog),
+   which open over it. */
 .miv-sheet {
   position: absolute;
   z-index: 30;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 90%;
-  height: 90%;
+  inset: var(--sp-5) var(--sp-6);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   container-type: inline-size;
-  background: var(--bg-elevated);
+  background: var(--bg-canvas);
   border: 1px solid var(--border-2);
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-4);
   cursor: default;
 }
@@ -33,50 +30,120 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 40px;
-  padding: 0 var(--sp-2) 0 var(--sp-3);
+  min-height: 44px;
+  padding: 0 var(--sp-2) 0 var(--sp-3-5);
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-1);
 }
 .miv-head__ref { display: inline-flex; }
-.miv-head__status { display: inline-flex; min-width: 0; }
-.miv-head__actions { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
-.miv-head .dm-claim { flex-wrap: nowrap; }
-.miv-close { margin-left: var(--sp-1); }
+.miv-head__ref .dm-card__ref { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.miv-head__actions { margin-left: auto; display: flex; align-items: center; gap: var(--sp-1); }
+.miv-head__divider { width: 1px; height: 18px; margin: 0 var(--sp-1-5); background: var(--border-2); }
+.miv-head .dm-claim { flex-wrap: nowrap; margin-right: var(--sp-1); }
 .miv-head .dm-claim .flow-panel__error { flex-basis: auto; }
 
-/* MIV-FR-THGX: a reading column and a 280px sidebar; one column when narrow. */
-.miv-body-grid {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-}
-@container (max-width: 720px) {
-  .miv-body-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; overflow: auto; }
-  .miv-main, .miv-side { overflow: visible; }
-  .miv-side { border-left: 0; border-top: 1px solid var(--border-1); }
-}
+/* An icon control: 28px, quiet, and the main ink under the pointer. */
+.btn.miv-icon { width: var(--ctl-h-md); height: var(--ctl-h-md); color: var(--fg-3); }
+.btn.miv-icon:hover:not(:disabled),
+.btn.miv-icon[aria-pressed="true"],
+.btn.miv-icon[aria-expanded="true"] { color: var(--fg-1); }
+.btn.miv-icon[aria-disabled="true"] { color: var(--fg-4); background: none; cursor: default; }
+.btn.miv-icon--count { width: auto; min-width: var(--ctl-h-md); padding: 0 var(--sp-1-5); gap: var(--sp-1); }
+.miv-icon__count { font-size: var(--fs-ui-xs); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 
-/* The reading column: the one place this view spends its emphasis. */
-.miv-main { min-width: 0; min-height: 0; overflow: auto; background: var(--bg-canvas); }
+/* MIV-FR-CGYO: the properties in one line, while their column is hidden. */
+.miv-summary {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--ctl-h-sm);
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  font: inherit;
+  font-size: var(--fs-ui-sm);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.miv-summary:hover { background: var(--bg-hover); }
+.miv-summary:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.miv-summary__milestone { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-card__status + .miv-summary__milestone::before { content: ", "; white-space: pre; }
+
+/* MIV-FR-THGX: the text column takes what the side columns leave. */
+.miv-body-grid { flex: 1; min-height: 0; display: flex; }
+/* MIV-FR-BYHD: the discussion gives way before the text is narrower than 320px. */
+.miv-sides { flex: 0 1 auto; min-width: 0; display: flex; min-height: 0; background: var(--bg-panel); }
+.miv-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border-1);
+}
+.miv-talk { flex: 0 1 auto; display: flex; min-width: 0; min-height: 0; }
+.miv-talk > .dds-discussion { flex: 1; min-width: 0; border-left: 0; }
+.miv-splitter { flex: none; width: 5px; }
+
+/* MIV-FR-BYHD: side by side. */
+.miv-body-grid[data-layout="wide"] .miv-side { width: 296px; box-sizing: border-box; }
+
+/* MIV-FR-IIMQ: one shared column, the properties above the discussion. */
+.miv-body-grid[data-layout="stacked"] .miv-sides {
+  flex-direction: column;
+  flex: none;
+  width: 320px;
+  box-sizing: border-box;
+  border-left: 1px solid var(--border-1);
+}
+.miv-body-grid[data-layout="stacked"] .miv-side { flex: 0 1 auto; border-left: 0; }
+.miv-body-grid[data-layout="stacked"] .miv-talk { flex: 1 1 0; min-height: 200px; }
+
+/* The header of a side column: the header of the discussion column. */
+.miv-side__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  /* The border stands below the height, as in the header of the discussion. */
+  height: calc(var(--ctl-h-2xl) + 1px);
+  box-sizing: border-box;
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-bottom: 1px solid var(--border-1);
+  background: var(--bg-chrome);
+  text-align: left;
+}
+.miv-side__head > .t-eyebrow { flex: 1 0 auto; }
+.miv-side__head--toggle { font: inherit; color: inherit; cursor: pointer; }
+.miv-side__head--toggle:focus-visible { outline: none; box-shadow: inset var(--shadow-focus); }
+.miv-side__summary { display: inline-flex; min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.miv-side__caret { flex: none; color: var(--fg-3); transition: transform var(--dur-fast) var(--ease-out); }
+.miv-side__head--toggle[aria-expanded="true"] .miv-side__caret { transform: rotate(180deg); }
+
+/* The text column: the one place this view spends its emphasis. */
+.miv-main { flex: 1; min-width: 320px; min-height: 0; overflow: auto; background: var(--bg-canvas); }
 .miv-main__inner {
   display: grid;
   gap: var(--sp-5);
   align-content: start;
+  box-sizing: border-box;
   max-width: 760px;
   margin-inline: auto;
-  padding: var(--sp-5) var(--sp-6) var(--sp-8);
+  padding: var(--sp-8) var(--sp-10) var(--sp-12);
 }
 .miv-title-row { display: flex; align-items: flex-start; gap: var(--sp-3); }
 .miv-title {
   flex: 1;
   min-width: 0;
   margin: 0;
-  /* MIV layout notes: 20px at the default UI size, in the UI role. */
-  font-size: calc(var(--font-ui-size) * 20 / 13);
-  font-weight: 600;
-  line-height: var(--lh-snug);
+  /* MIV layout notes: the size of the first heading of a document. */
+  font-size: var(--fs-doc-2xl);
+  font-weight: 700;
+  line-height: var(--lh-tight);
   letter-spacing: var(--ls-tight);
   color: var(--fg-1);
   overflow-wrap: anywhere;
@@ -86,8 +153,6 @@
 
 .miv-section { display: grid; gap: var(--sp-2); min-width: 0; }
 .miv-section__label,
-.miv-field__label,
-.miv-side .flow-panel__label,
 .miv-main .flow-panel__label,
 .miv-main .dlens-add-issue .flow-panel__label {
   margin: 0;
@@ -143,7 +208,7 @@
 }
 
 /* MIV-FR-ZQAX / MIV-FR-PGEC: rows that name an issue. */
-.miv-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.miv-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .miv-row {
   display: flex;
   align-items: center;
@@ -171,35 +236,61 @@
 .miv-main .dlens-add-issue .flow-panel__row { display: flex; gap: var(--sp-2); }
 .miv-main .dlens-add-issue__input { width: 160px; }
 
-/* MIV-FR-VHDP: the sidebar of fields. */
-.miv-side {
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  background: var(--bg-panel);
-  border-left: 1px solid var(--border-1);
-}
+/* MIV-FR-VHDP: the properties, one row each: the name, then the value. */
+.miv-props { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-2); }
 .miv-side__fields { display: grid; align-content: start; margin: 0; padding: 0; border: 0; min-width: 0; }
-.miv-field {
+.miv-field,
+.miv-side .dlens-panel {
   display: grid;
-  gap: 6px;
+  grid-template-columns: 80px minmax(0, 1fr);
+  column-gap: var(--sp-2);
+  row-gap: var(--sp-1-5);
+  align-items: center;
   min-width: 0;
+  min-height: 32px;
+  box-sizing: border-box;
   margin: 0;
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-1) var(--sp-2);
   border: 0;
-  border-bottom: 1px solid var(--border-1);
 }
-.miv-field__value { min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-1); }
+.miv-field > *,
+.miv-side .dlens-panel > * { grid-column: 2; min-width: 0; }
+.miv-field > .miv-field__label,
+.miv-side .miv-field > .flow-panel__label,
+.miv-side .dlens-panel > .flow-panel__label {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: start;
+  margin: 0;
+  font-size: var(--fs-ui-sm);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 24px;
+  color: var(--fg-3);
+}
+.miv-field__value { font-size: var(--font-ui-size); color: var(--fg-1); }
 .miv-field .flow-panel__row { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .miv-field .flow-select,
 .miv-field .flow-input,
-.miv-field .flow-picker { box-sizing: border-box; width: 100%; height: 30px; }
+.miv-field .flow-picker { box-sizing: border-box; width: 100%; height: var(--ctl-h-md); }
 .miv-field .flow-draft { border-radius: var(--r-sm); }
-.miv-side .dlens-panel { display: grid; gap: 6px; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border-1); }
 .miv-none { color: var(--fg-3); }
 .miv-assignees, .miv-labels { display: flex; flex-wrap: wrap; gap: 6px; }
 .miv-assignee { font: 400 var(--fs-src-xs)/1.35 var(--font-mono); color: var(--fg-2); }
 /* MIV-FR-HSRA: a label is a neutral badge; a long name ends in an ellipsis. */
 .miv-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .miv-milestone { color: var(--fg-1); overflow-wrap: anywhere; }
-.miv-side__foot { padding: var(--sp-3) var(--sp-4); }
+
+/* MIV-FR-RWHK: a narrow view puts the side column below the text.
+   Last in the file: these rules win over the rules of the same weight above. */
+@container (max-width: 720px) {
+  .miv-body-grid { flex-direction: column; overflow: auto; }
+  .miv-main, .miv-side, .miv-props { overflow: visible; }
+  .miv-main { flex: none; min-width: 0; }
+  .miv-body-grid .miv-sides { flex-direction: column; border-top: 1px solid var(--border-1); }
+  .miv-body-grid[data-layout] .miv-sides,
+  .miv-body-grid[data-layout] .miv-side { width: 100%; border-left: 0; }
+  .miv-body-grid[data-layout] .miv-talk { width: 100% !important; flex: none; height: 420px; }
+  .miv-splitter { display: none; }
+}

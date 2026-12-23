@@ -141,6 +141,13 @@ export const panel = () =>
 export const issueView = () => screen.getByTestId("map-issue-view");
 export const queryIssueView = () => screen.queryByTestId("map-issue-view");
 
+/** MIV-FR-PVSL: choose an entry of **More actions** in the header of the issue view. */
+export function chooseIssueAction(name: string) {
+  fireEvent.click(within(issueView()).getByRole("button", { name: "More actions" }));
+  fireEvent.click(within(issueView()).getByRole("menuitem", { name }));
+}
+export const REMOVE_ENTRY = "Remove from the plan…";
+
 /**
  * FLO-FR-13: the Markdown source field of the selected item's description.
  * The panel opens on the rich text, so this activates Edit first.

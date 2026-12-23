@@ -64,6 +64,9 @@
   outline-offset: -1px;
 }
 .dds-splitter__grip {
+  /* The grip is wider than the splitter, so it must not shrink to it. */
+  flex: none;
+  box-sizing: border-box;
   width: 9px;
   height: 34px;
   border-radius: var(--r-sm);

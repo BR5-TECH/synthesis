@@ -211,6 +211,21 @@ describe("the thread the column reads (SMP-FR-EIUP, SMP-FR-IHFM, SMP-FR-DUUU, SM
     });
   });
 
+  it.each([
+    ["a node of the plan asks for its issue view", { lens: "delivery", kind: "item", id: "issue-1", label: "A" }, "delivery", "issue-1"],
+    ["a specification node stays on its lens", { lens: "specifications", kind: "spec", id: "X", label: "X" }, "specifications", undefined],
+    ["the whole map stays on its lens", undefined, "specifications", undefined],
+  ] as const)("SMP-FR-VCEU: from the Specifications lens, %s", (_, mapNode, lens, itemId) => {
+    store.setLens("specifications");
+    store.revealThread("t4", false);
+    store.resolveThreadReveal({ id: "other", mapNode });
+    expect(store.snapshot().threadReveal).not.toBeNull();
+    store.resolveThreadReveal({ id: "t4", mapNode });
+    expect(store.snapshot().threadReveal).toBeNull();
+    expect(store.snapshot().lens).toBe(lens);
+    expect(store.snapshot().issueReveal?.itemId).toBe(itemId);
+  });
+
   it("SMP-FR-QHBV: a resolved thread is revealed with the disclosure expanded, and an open one keeps the disclosure as it was", () => {
     store.revealThread("t4", true);
     expect(store.snapshot().discussion.showResolved).toBe(true);

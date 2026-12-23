@@ -168,6 +168,22 @@ export const Icon = {
       <path d="M4 12h.01M4 18h.01M8 18h.01" />
     </I>
   ),
+  /** MIV-FR-POMI: the **Properties** toggle of the issue view. */
+  Sliders: (p: IconProps) => (
+    <I {...p}>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </I>
+  ),
+  /** The control of an overflow menu. */
+  More: (p: IconProps) => (
+    <I {...p}>
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+    </I>
+  ),
   CaretUp: (p: IconProps) => (
     <I {...p}>
       <path d="m6 15 6-6 6 6" />

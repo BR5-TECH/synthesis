@@ -11,8 +11,8 @@ import type { IssueViewHost } from "./host";
 
 interface OpenView {
   id: string;
-  /** MIV-FR-HOAE: a view the author opened takes the focus; a restored one does not. */
-  focus: boolean;
+  /** MIV-FR-HOAE: advances at each open that takes the focus. 0 for a view that takes none. */
+  focusSignal: number;
 }
 
 export function useIssueView(
@@ -24,7 +24,7 @@ export function useIssueView(
   const enabled = c.board;
   const blocked = host?.blocked === true;
   const [open, setOpen] = useState<OpenView | null>(() =>
-    host?.initialOpen ? { id: host.initialOpen, focus: false } : null,
+    host?.initialOpen ? { id: host.initialOpen, focusSignal: 0 } : null,
   );
   const only = c.selection.length === 1 ? c.selection[0] : null;
 
@@ -49,13 +49,18 @@ export function useIssueView(
     report.current?.(openId);
   }, [openId]);
 
-  /** MIV-FR-SVXH: open the view of an item, selecting it. */
-  const openFor = (id: string): boolean => {
+  /**
+   * MIV-FR-SVXH: open the view of an item, selecting it. A step to another
+   * item and a revealed thread take no focus (MIV-FR-HIHD, SMP-FR-VCEU).
+   */
+  const signal = useRef(0);
+  const openFor = (id: string, focus = true): boolean => {
     if (!enabled || blocked || !opens(id)) return false;
     c.setSelection([id]);
     c.setSelectedEdge(null);
     c.setEditingName(null);
-    setOpen({ id, focus: true });
+    if (focus) signal.current += 1;
+    setOpen({ id, focusSignal: focus ? signal.current : 0 });
     logInfo(["frontend"], "issue view opened", {});
     return true;
   };
@@ -69,12 +74,19 @@ export function useIssueView(
     const card = c.surfaceRef.current?.querySelector<HTMLElement>(
       `[data-testid="flow-item-${id.replace(/["\\]/g, "\\$&")}"]`,
     );
-    card?.focus();
+    card?.focus({ preventScroll: true });
+  };
+
+  /** SMP-FR-VCEU: close the view for a thread that shows elsewhere. The focus stays. */
+  const dismiss = () => {
+    if (open === null) return;
+    setOpen(null);
+    logInfo(["frontend"], "issue view closed", { cause: "reveal" });
   };
 
   const shown =
     enabled && open !== null && !closes && c.selected?.id === open.id ? open : null;
-  return { shown, openFor, close };
+  return { shown, openFor, close, dismiss };
 }
 
 export type IssueViewState = ReturnType<typeof useIssueView>;

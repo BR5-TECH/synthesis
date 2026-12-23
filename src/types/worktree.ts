@@ -361,6 +361,10 @@ export interface MapViewPreferences {
   unplanned?: boolean | null;
   inspectorOpen?: boolean | null;
   discussionHidden?: boolean | null;
+  /** MIV-FR-QVSU: the properties column of the issue view is hidden. */
+  issuePropertiesHidden?: boolean | null;
+  /** MIV-FR-QVSU: the discussion column of the issue view shows. */
+  issueDiscussionShown?: boolean | null;
 }
 
 /**

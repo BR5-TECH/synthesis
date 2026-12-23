@@ -166,7 +166,10 @@ button.flow-ref:hover { border-color: var(--border-3); color: var(--fg-1); }
   background: radial-gradient(circle at 1px 1px, var(--border-2) 1px, transparent 0);
   background-size: 16px 16px;
   background-color: var(--bg-canvas);
+  /* `clip`: the canvas pans its own layer. A focus or a scrollIntoView in it
+     must not scroll the element, which would move what covers the canvas. */
   overflow: hidden;
+  overflow: clip;
   touch-action: none;
 }
 /* Pan and zoom act on this layer, not on the plan's coordinates (FLO-FR-22). */

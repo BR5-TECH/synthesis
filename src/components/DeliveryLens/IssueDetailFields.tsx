@@ -12,7 +12,7 @@ import type { FlowItem } from "../../state/flowDocument";
 import type { GithubPlanIssueRead, ItemDeliveryState, TrackerFacts } from "../../types";
 import type { IssueViewContext } from "../Flow";
 import { BoardStatus, KindChip } from "../Flow/boardItems";
-import { SideField } from "../Flow/issueView/IssueSidebar";
+import { SideField } from "../Flow/issueView/IssueProperties";
 
 /** The issue whose detail the open issue view reads. */
 export interface DetailTarget {

@@ -552,7 +552,11 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
     }
     case "get_run_pull_request":
       // RPR-FR-INSP: the task that waits for its merge has an open pull request.
-      if (a.runId !== "run-t1") return undefined;
+      // A test sets `__runPullRequests[runId]` to give another run an answer.
+      if (a.runId !== "run-t1") {
+        return (window as unknown as { __runPullRequests?: Record<string, unknown> })
+          .__runPullRequests?.[String(a.runId)];
+      }
       return {
         targetBranch: "main",
         prNote: null,

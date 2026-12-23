@@ -1,6 +1,5 @@
-/* The pull request lines of a stream row and of a run (RPR-FR-AWLL), and the
-   assistance line of a run (GRU-FR-PWAT). */
-.stream-select__pull-request,
+/* The pull request lines of a run (RPR-FR-AWLL), and its assistance line
+   (GRU-FR-PWAT). */
 .graduation__pull-request,
 .graduation__assist {
   display: flex;

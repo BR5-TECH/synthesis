@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof of delivery: Remote execution</title>
+<style>
+  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1c2024; --mut:#5a636e; --line:#d6dbe1; --box:#f5f7f9; --add:#e3f5e6; --del:#fbe7e7; --warn:#fff5d6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#15181c; --fg:#e6e9ed; --mut:#a3acb8; --line:#333a43; --box:#1d2228; --add:#16321e; --del:#3a1d1f; --warn:#352c12; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:24px; line-height:1.25; margin:0 0 6px; }
+  h2 { font-size:18px; margin:34px 0 10px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+  h3 { font-size:15px; margin:22px 0 6px; }
+  .mut { color:var(--mut); }
+  li { margin:3px 0; }
+  code { font:0.9em ui-monospace, monospace; }
+  pre { margin:6px 0; background:var(--box); border:1px solid var(--line); border-radius:6px; padding:8px 0; font:12.5px/1.5 ui-monospace, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+  pre span, pre del, pre ins { display:block; padding:0 10px 0 24px; text-indent:-14px; text-decoration:none; }
+  pre del { background:var(--del); }
+  pre ins { background:var(--add); }
+  .label { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); margin-top:8px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:5px 8px; text-align:left; vertical-align:top; }
+  th { background:var(--box); }
+  .note { background:var(--warn); border:1px solid var(--line); border-radius:6px; padding:10px 14px; }
+  svg { width:100%; height:auto; }
+  svg text { fill:var(--fg); font:13px system-ui, sans-serif; }
+  svg .b { fill:var(--box); stroke:var(--mut); }
+  svg .a { stroke:var(--mut); stroke-width:1.5; fill:none; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Remote execution: implementation runs can work on an SSH host or on a Hetzner VM</h1>
+<p class="mut">113 files, 13,426 lines added, 97 removed. Base <code>d7ebfa95</code>, work <code>d837a3eb</code>.</p>
+
+<div class="note">
+<strong>Read these first.</strong>
+<ul>
+  <li>No run on a real SSH host or a real Hetzner VM is shown. The tests use stand-ins.</li>
+  <li>A Hetzner server that is powered off still costs money. If the application does not come back, you must delete the server.</li>
+  <li>The last review verdict is <strong>revise</strong>, for one minor item about the check record.</li>
+</ul>
+</div>
+
+<h2>What you asked for</h2>
+<p>A project can run its implementation turns on remote compute: an SSH host that you have, or a VM that the application creates at Hetzner. A compute provider port gives the machine, and one SSH path serves all providers. A remote turn must give the same result as a local Docker turn. A lost link or an application restart must not lose the turn. Secrets must not leak. VMs must not cost money without a limit. Local runs must not change.</p>
+
+<h2>What the work did</h2>
+<ul>
+  <li><strong>One target for each project:</strong> Local (default), Remote over SSH, or Remote with a provisioned VM, with the image way Ship or Build.</li>
+  <li><strong>Providers in Global settings, section Compute:</strong> SSH hosts and Hetzner, a connection test, host key confirmation, spend confirmation, held machines and orphan machines with a destroy button.</li>
+  <li><strong>A compute provider port</strong> with an SSH adapter, a Hetzner adapter, and a fake provider in the tests. SSH is inside the application.</li>
+  <li><strong>A remote turn path</strong> behind the same entry point: push a snapshot branch, clone on the machine, run the vendor image in Docker in <code>tmux</code>, push the result, apply it as uncommitted changes.</li>
+  <li><strong>Recovery:</strong> the application connects again for up to 10 minutes, attaches to the same session, and continues a run after a restart.</li>
+  <li><strong>No lost edits without a message:</strong> paused, failed, timed out and cancelled turns bring their edits back. If they cannot come back, the run says so.</li>
+  <li><strong>Cost control:</strong> idle timeout (30 min), maximum lifetime (8 h, at most 24 h), 2 machines for each provider, a heartbeat, and a watchdog on the VM.</li>
+  <li><strong>Run view:</strong> a Remote run indicator with the phase, the VM price and the time left.</li>
+  <li><strong>Specifications:</strong> three new files (<code>REX</code>, <code>CPV</code>, <code>RXU</code>) and changes in nine more.</li>
+</ul>
+
+<svg viewBox="0 0 860 210" role="img" aria-label="Flow of a remote turn: this computer pushes a snapshot to the git remote, the machine clones it, works, pushes a commit back, and this computer applies it.">
+  <defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--mut)"/></marker></defs>
+  <rect class="b" x="5" y="60" width="210" height="100" rx="8"/>
+  <text x="20" y="88" style="font-weight:700">This computer</text>
+  <text x="20" y="112">execution directory</text>
+  <text x="20" y="132">secrets in the vault</text>
+  <rect class="b" x="335" y="5" width="190" height="60" rx="8"/>
+  <text x="350" y="30" style="font-weight:700">Git remote</text>
+  <text x="350" y="50">exchange branch</text>
+  <rect class="b" x="645" y="60" width="210" height="100" rx="8"/>
+  <text x="660" y="88" style="font-weight:700">Remote machine</text>
+  <text x="660" y="112">tmux session</text>
+  <text x="660" y="132">Docker: vendor image</text>
+  <path class="a" d="M150 58 L332 25" marker-end="url(#h)"/>
+  <text x="120" y="30">1. push snapshot</text>
+  <path class="a" d="M527 25 L700 57" marker-end="url(#h)"/>
+  <text x="620" y="30">2. clone</text>
+  <path class="a" d="M660 58 L527 52" marker-end="url(#h)"/>
+  <text x="535" y="72">3. push result</text>
+  <path class="a" d="M333 52 L218 80" marker-end="url(#h)"/>
+  <text x="232" y="90">4. apply</text>
+  <path class="a" d="M217 145 L642 145" marker-start="url(#h)" marker-end="url(#h)"/>
+  <text x="270" y="138">SSH: credentials for the turn, live output, cancel</text>
+  <text x="270" y="166">check and scratch folders of the run</text>
+</svg>
+
+<h2>Before and after</h2>
+<p class="mut">Lines that start with <code>−</code> were removed. Lines that start with <code>+</code> were added.</p>
+
+<h3>1. Where a turn runs (<code>agent_exec/launch.rs</code>)</h3>
+<pre><span>  // scope's VM. Decided before anything is mounted, because the mount set</span><span>  // differs (EAC-FR-BJLI).</span><del>− let sandboxed = self.sandbox_settings(context, &amp;request)?;</del><ins>+ let remote = self.remote.as_ref().filter(|remote| !remote.stay_local);</ins><ins>+ let sandboxed = match remote {</ins><ins>+     Some(_) =&gt; None,</ins><ins>+     None =&gt; self.sandbox_settings(context, &amp;request)?,</ins><ins>+ };</ins></pre>
+<p>A local launch takes the same path as before. A remote launch does not use the isolation of this computer.</p>
+
+<h3>2. Edits of a turn that did not complete (<code>GBX-git-branch-exchange.md</code>)</h3>
+<pre><span>  GBX-FR-MRUE  Before each turn, the executor makes a snapshot commit …</span><ins>+ GBX-FR-RMTE  A CLI turn with a remote execution target uses the same</ins><ins>+   exchange branch, snapshot, and apply rules. Unlike a protocol turn,</ins><ins>+   a remote turn that did not complete applies its tip too.</ins><span>  GBX-FR-WDNS  The turn's input holds exchange: { … }</span></pre>
+<p>This is your decision: a remote turn keeps the edits of the agent, as a local turn does.</p>
+
+<h3>3. When a VM with unread work is destroyed (<code>CPV</code>, new file)</h3>
+<pre><ins>+ CPV-FR-IDLE  The idle time of a VM starts when its last turn ends. A VM is</ins><ins>+   not idle while a turn runs on it, or while it holds a turn session that</ins><ins>+   started and whose result or edits the application did not bring back and</ins><ins>+   did not give up. […] Such a VM stays until the application brings them</ins><ins>+   back, the run ends, the author destroys the VM, its stream is deleted,</ins><ins>+   or its maximum lifetime ends.</ins></pre>
+<p>If such a VM is gone, the next turn fails one time with <code>machine_destroyed</code>. It says that the edits are lost and that Continue runs the turn again on a new VM.</p>
+
+<h3>4. A remote failure in a run (<code>graduation/driver/stops.rs</code>)</h3>
+<pre><del>− reason: GraduationInterruptionReason::LaunchFailed,</del><ins>+ reason: match error {</ins><ins>+     AgentExecutionError::RemoteFailed(_) =&gt; GraduationInterruptionReason::RemoteFailed,</ins><ins>+     _ =&gt; GraduationInterruptionReason::LaunchFailed,</ins><ins>+ },</ins></pre>
+<p>The run rests with “the remote machine failed” and the sentence of the machine. It does not fail.</p>
+
+<h3>5. Settings</h3>
+<pre><del>− Project settings: … Plugins, Project Agents, Docker, Implementation, Indexing.</del><ins>+ Project settings: … Plugins, Project Agents, Docker, Execution, Implementation, Indexing.</ins><del>− Global settings:  … Docker, Isolation, Remote connectivity.</del><ins>+ Global settings:  … Docker, Isolation, Remote connectivity, Compute.</ins></pre>
+<p>For a remote choice, the new Execution section shows this text:</p>
+<pre><ins>+ What leaves this computer</ins><ins>+ • Your source code goes to the machine through the git remote of the project.</ins><ins>+ • The prompts of each turn go to the machine.</ins><ins>+ • The credential of the agent goes to the machine for the turn only, over SSH. It is not written to its disk.</ins><ins>+ • The GitHub token of the project goes to the machine for the clone and the push only.</ins><ins>+ Microsandbox and the local isolation settings do not apply to a remote turn. The agent runs in Docker on the remote machine.</ins></pre>
+
+<h3>6. Run view</h3>
+<p><span class="label">Before</span><br>The run region showed nothing about where a turn ran.</p>
+<div class="label">After (wireframe from <code>RXU</code>, not a screenshot)</div>
+<pre><ins>+ Remote run  ·  Hetzner "Build box"  ·  Preparing the machine</ins><ins>+ Source code and prompts go to a machine that is not this computer.</ins><ins>+ Shipping the image: 340 MB sent</ins><ins>+ VM €0.012/h  ·  ends in 7 h 12 min</ins></pre>
+<p class="mut">The page has no screenshot, because this turn had no browser.</p>
+
+<h2>How it was checked</h2>
+<h3>Checks in the record</h3>
+<table>
+  <tr><th>Check</th><th>Result</th></tr>
+  <tr><td><code>cargo fmt</code>, <code>cargo clippy</code>, <code>task lint</code></td><td>Clean</td></tr>
+  <tr><td><code>task specs</code></td><td>46 tests passed, 270 specs, 0 violations</td></tr>
+  <tr><td><code>cargo nextest run</code></td><td>10,320 passed (1 leaky), 366 skipped</td></tr>
+  <tr><td>End-to-end modules</td><td>326 passed</td></tr>
+  <tr><td><code>pnpm test</code> (carried)</td><td>16,549 passed, 387 skipped</td></tr>
+  <tr><td>Test typecheck and <code>pnpm build</code> (carried)</td><td>Passed. Vite warned about a large chunk.</td></tr>
+  <tr><td>Vitest, one worker (carried)</td><td>1,007 and 245 passed</td></tr>
+</table>
+<p>“Carried” means that the result comes from an earlier turn. This proof turn ran no check again.</p>
+<p><strong>What the tests stand on:</strong> a fake Hetzner server on this computer, an SSH server inside the test, and a “remote machine” that is the test computer. On it, <code>tmux</code>, <code>git</code> and the git remote are real. <code>docker</code> and the agent are shell scripts.</p>
+
+<h3>Last review: <em>revise</em></h3>
+<p>The reviewer said: the four open findings are corrected in the code, each behaviour change has a test, no new defect was found, and the change delivers what you asked for. One item stays open, about the check record only.</p>
+<ul>
+  <li><strong>R3.1 (minor):</strong> the one-worker Vitest result is carried, but the application listed frontend files that changed after it ran. The record says that none changed. The reviewer asked for one more run on the final files and expected no code change.</li>
+  <li><strong>Status:</strong> the record still shows the check as carried. In this working copy, the newest file time of the changed files under <code>src/</code> is 11:21 UTC, and the recorded run started at 11:38 UTC. This suggests that the run covered the final files. File times are not proof.</li>
+  <li><strong>Known limit, accepted by the reviewer:</strong> the SSH link is lost during a push and you discard the run at the same time.</li>
+</ul>
+
+<h3>Your decisions, in order</h3>
+<ol>
+  <li><em>One more pass for the open items of three reviews?</em> “Correct all open items of the three reviews, then run all checks again.”</li>
+  <li><em>What must a remote turn do with edits when it does not complete?</em> “Bring the edits back.” Your note: the VM is persistent until the job is finished. If the VM is dead and the work is lost, we tell the user and the user chooses what to do.</li>
+</ol>
+
+<h2>What was not done, and what is not clear</h2>
+<h3>Not shown against your definition of done</h3>
+<ul>
+  <li>No completed run on a real SSH host or a real Hetzner VM. Thus these are not proven on a real machine: the install of the tools, the <code>docker-ce</code> image, cloud-init, the host key replacement, the watchdog, Ship and Build with a real Docker, and the image reuse. Try one run of each way before you rely on it.</li>
+  <li><strong>Billing after a forced kill:</strong> the watchdog powers the VM off, but Hetzner continues to bill it. You asked for the billing to end, or a warning at setup where the vendor cannot do this. The work gives the warning. The application destroys the VM only while it runs, or when you use the orphan list at the next start.</li>
+  <li>The check record shows no run on macOS or Windows.</li>
+  <li>I found targeted tests for leaked secrets. I found no single search of logs, events, checkpoints, user-data and process arguments of a real run.</li>
+</ul>
+<h3>Limits of the behaviour</h3>
+<ul>
+  <li>After an application restart during a turn, the served tools of that turn do not answer. Steering of a CLI turn uses these tools.</li>
+  <li>A turn with served tools runs its container on the host network of the machine.</li>
+  <li><code>semantic_rebase</code> turns and PR summary runs stay on this computer. A protocol backend keeps its own transport.</li>
+  <li>A VM that holds unread edits is not destroyed by the idle timeout. It can cost money until the maximum lifetime.</li>
+  <li>The git credential is the GitHub token of the project. Its rights are the rights of that token.</li>
+  <li>The user-data of a new VM holds a first host private key. The application replaces it on the first connection.</li>
+  <li>The “What leaves this computer” list is in Project settings. The Global settings section states only that the local isolation does not apply. You asked for both to state the consequences.</li>
+</ul>
+<p>The items that you put out of scope (other vendors, direct transfer over SSH, a remote terminal, dev container projects, and the others) are not done.</p>
+
+</main>
+</body>
+</html>

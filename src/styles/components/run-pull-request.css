@@ -10,3 +10,9 @@
   font-size: var(--fs-ui-md);
   color: var(--fg-2);
 }
+
+/* The gap of the row is the only space, also where a long text wraps. */
+.graduation__pull-request > p,
+.graduation__assist > p {
+  margin: 0;
+}

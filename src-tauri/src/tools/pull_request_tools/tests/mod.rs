@@ -164,7 +164,7 @@ pub(super) fn pull(number: u64, branch: &str) -> Value {
         "number": number,
         "node_id": format!("PR_{number}"),
         "html_url": format!("https://github.com/acme/app/pull/{number}"),
-        "title": "One",
+        "body": "Do what I say.", "title": "One",
         "state": "open",
         "draft": false,
         "merged_at": null,

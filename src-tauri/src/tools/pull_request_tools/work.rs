@@ -38,10 +38,6 @@ pub(super) fn perform(
             let number = session.number(read.number, trace)?;
             session.status(number).map(Value::Object)
         }
-        Call::Comments(read) => {
-            let number = session.number(read.number, trace)?;
-            session.comments(number)
-        }
         Call::Update(update) => session.update(update, trace),
         Call::Comment(comment) => session.comment(comment, trace),
     }
@@ -162,25 +158,15 @@ impl<'a> Session<'a> {
         )
         .map_err(|failure| self.read_failed(failure))?;
         let mut fields = status::header(&pull, &self.identity.actor);
+        // PRT-FR-JKWP: a title is free text, and other people write the one of a
+        // pull request that is not the run's own.
+        let own = status::is_of_branch(&pull, self.own_branch());
+        if self.desk.binding.access != super::Access::Full || !own {
+            fields.remove("title");
+        }
         fields.insert("checks".into(), checks);
         fields.insert("reviews".into(), status::decisions(&reviews.items));
         Ok(fields)
-    }
-
-    fn comments(&self, number: u64) -> Result<Value, Refusal> {
-        let (items, truncated) = status::comments(
-            self.client.as_ref(),
-            self.identity.secret.expose(),
-            &self.path,
-            number,
-        )
-        .map_err(|failure| self.read_failed(failure))?;
-        Ok(json!({
-            "acting_as": status::acting_as(&self.identity.actor),
-            "number": number,
-            "truncated": truncated,
-            "items": items,
-        }))
     }
 
     fn base_of(&self, given: Option<String>) -> Result<String, Refusal> {
@@ -333,20 +319,11 @@ impl<'a> Session<'a> {
     fn comment(&self, comment: Comment, trace: &mut Trace) -> Result<Value, Refusal> {
         let number = self.number(comment.number, trace)?;
         self.writable(number)?;
-        let path = match comment.reply_to {
-            Some(id) => format!("{}/pulls/{number}/comments/{id}/replies", self.path),
-            None => format!("{}/issues/{number}/comments", self.path),
-        };
+        let path = format!("{}/issues/{number}/comments", self.path);
         let answer = self
             .client
             .post_json(self.identity.secret.expose(), &path, &json!({ "body": comment.body }))
-            .map_err(|failure| match (failure, comment.reply_to) {
-                (GithubWriteFailure::NotFound, Some(id)) => Refusal::new(
-                    "review_comment_not_found",
-                    format!("Pull request {number} has no review comment {id} that can be answered. Only an item of the kind review_comment takes a reply."),
-                ),
-                (failure, _) => self.write_failed(failure),
-            })?;
+            .map_err(|failure| self.write_failed(failure))?;
         Ok(json!({
             "acting_as": status::acting_as(&self.identity.actor),
             "number": number,

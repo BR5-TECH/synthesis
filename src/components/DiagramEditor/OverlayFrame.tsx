@@ -57,6 +57,11 @@ export interface OverlayFrameProps {
   closeRef?: RefObject<HTMLButtonElement | null>;
   /** Controls of the title bar that come before the Close control. */
   controls?: ReactNode;
+  /**
+   * GRU-FR-OKZJ: a press on the scrim closes the overlay, as the Close control
+   * does. Elsewhere a press on the scrim does nothing (EDT-FR-SJGJ).
+   */
+  closeOnScrim?: boolean;
   /** The Close control or Escape closes the overlay (EDT-FR-SRXG, EDT-FR-ELUJ). */
   onClose: (reason: "close" | "escape") => void;
   /** A key pressed inside the overlay, before the window could see it. */
@@ -78,6 +83,7 @@ export function OverlayFrame({
   selectable,
   closeRef: closeButtonRef,
   controls,
+  closeOnScrim,
   onClose,
   onKeyDown,
   suspended,
@@ -194,9 +200,12 @@ export function OverlayFrame({
     <div
       className="scrim diagram-editor-scrim"
       data-testid={scrimTestId}
-      // EDT-FR-SJGJ: a click on the scrim does nothing, and focus stays inside.
+      // EDT-FR-SJGJ: a click on the scrim does nothing, and focus stays inside,
+      // but where the overlay closes on it (GRU-FR-OKZJ).
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) e.preventDefault();
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        if (closeOnScrim && e.button === 0) onClose("close");
       }}
     >
       <div

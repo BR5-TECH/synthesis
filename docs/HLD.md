@@ -1057,9 +1057,10 @@ sequenceDiagram
 - **GR-4 Watch a run.** The author sees the stage, the condition, and the passes of each run, the live agent output, and the log of each phase.
 - **GR-5 Control a run.** Pause, continue, discard, and restart. Each project sets its concurrency limit, its time limits, and its pass budget.
 - **GR-6 Agent backends.** Claude Code and Codex are the built-in backends, each in the image that the project names. A protocol agent (A2A or ACP) can fill a role too. Each backend returns the same normalized result, so the run treats each backend in the same way (FA-17).
-- **GR-7 Proof of delivery.** After a `ready` review, the run starts one more agent step: the proof step. The agent makes one self-contained HTML page, a brief of the change. The page says what the work did and shows the before and after of the diff. It inlines images, for example screenshots, where they help. The page needs no other file to open. A dedicated skill guides the agent (KN-2). The step follows the rules of each other turn: it runs in the sandbox, it writes only in the working copy of its run, and the host makes the commit.
-  - **Where it is kept.** The page is saved in `.synthesis/proofs/` and committed with the work, so the team gets it with a normal checkout. When the project has GitHub Pages, the author can publish the page there. The author decides the publication, as for each write to a branch.
-  - **Where the author sees it.** The run region, the merge item of the decision inbox (FA-7), and the pull request description link to the proof. The IDE shows the page in a restricted viewer that runs no script, because the page is agent output.
+- **GR-7 Proof of delivery.** After a `ready` review, the run of a draft, or the apply run of a change that came from a draft, starts one more agent step: the proof step. The agent makes one self-contained HTML page, a brief of the change that a person reads in 5 to 7 minutes. The page says what the work did and shows the before and after of the changed text. It can show at most two screenshots, where the work changed the UI. The page needs no other file to open and loads no script. A dedicated skill guides the agent (KN-2). The step follows the rules of each other turn: it runs in the sandbox, it writes only in the working copy of its run, and the host stores the page. A run with no draft, such as a direct run, has no proof step.
+  - **Where it is kept.** The page is stored beside its draft on the `synthesis` branch and is shared with the draft, so it outlives the branch of the run and each teammate with that branch can open it. The draft keeps the proof of its final successful run. When the project has GitHub Pages, the author can publish the page there. The author decides the publication, as for each write to a branch.
+  - **Where the author sees it.** The draft tab, the tab of the OpenSpec change, the run region, and the merge item of the decision inbox (FA-7) open the proof. The IDE shows the page in a restricted viewer that runs no script, because the page is agent output.
+  - **For the author alone.** No agent receives the page. A reviewer forms its verdict from the work.
   - **Not a gate.** The proof is evidence for the author. It does not replace the review, and the verdict of the review does not depend on it. If the step fails, the work stays committed, the run shows that the proof is missing, and the author can start the step again.
 
 **Architecture:** the run queue and state machine, the driver, and the executor in the core. The executor is the only part that starts an agent CLI.
@@ -1094,7 +1095,7 @@ sequenceDiagram
     D->>X: Proof turn, guided by a skill
     X->>P: Start the agent
     P-->>X: One HTML page with the brief and the diff
-    D->>G: Commit the page in .synthesis/proofs/
+    D->>G: Store the page beside its draft on the synthesis branch
     D-->>A: OS notification: run completed
 ```
 
@@ -1322,7 +1323,7 @@ sequenceDiagram
 
 - Drafts with their prompt, images, and record, after the author shared them, in `.synthesis/drafts/` of the `synthesis` branch. A teammate opens the same drafts.
 - Notes in `.synthesis/notes/` of the `synthesis` branch.
-- Proofs of delivery in `.synthesis/proofs/`. Each implementation run adds one HTML page, and the team opens it with a checkout.
+- The proof of delivery of each draft, beside the draft on the `synthesis` branch.
 - Project settings, agent images, team MCP servers, the autonomy level, and the cost limits in `.synthesis/project.toml` of the `synthesis` branch. Each contributor runs agents in the same image.
 - Artifact type overrides in `.synthesis/library.toml` of the `synthesis` branch.
 - The HLD and the change requests (OpenSpec changes or drafts), as files in the repository. The delivery plan, in a Flow file. A plan in a tracker, such as a GitHub Project, is shared through the tracker. The plan has one source, so it has no merge conflicts. The plan also holds the dependency edges and the priorities of the work queue.
@@ -1383,7 +1384,7 @@ These questions must have an answer before the related features can start:
 - **Exposed projects with several windows (RM-2, WS-7).** Does the IDE expose each open project window, or each project that the author selects in the settings?
 - **Relay availability (RM-1).** Version 1 has one relay instance with no shared state. When does the product need more than one?
 - **The headless worker (FA-16).** A worker on the Synthesis server can run the orchestrator. Which repository access, secrets, and sandbox does it use? Which projects does the author hand to it?
-- **Size of proofs (GR-7).** A page with inline screenshots can be large, and each run adds one. Do all proofs stay in Git, or does the project keep only the proofs of open work and of releases?
+- **Size of proofs (GR-7).** A page with inline screenshots can be large, and each stored proof stays in the history of the `synthesis` branch. Does the project set a size limit or remove old proofs?
 - **Publication of proofs (GR-7).** GitHub Pages needs a write to a publication branch. Does the author publish each proof, or can the project publish all proofs after a merge?
 
 <!-- %% -->

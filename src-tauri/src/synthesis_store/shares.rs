@@ -3,6 +3,8 @@
 //! Notes and settings are committed after each save. The content of a draft is
 //! committed only when the author shared it with a decision (SBY-FR-XOMT). Until
 //! then the draft is **held**: it is complete on disk and it is in no commit.
+//! The stored proof of delivery of a draft is the exception: the host writes
+//! it, so it needs no share (SBY-FR-SCLF).
 //!
 //! The functions here read the hidden worktree against the tip of the branch
 //! and choose the paths. The background thread of [`super::sync`] chooses the
@@ -15,6 +17,7 @@ use git2::{IndexEntry, ObjectType, Oid, Repository, RepositoryState, Status};
 
 use super::sync::{CommitOutcome, REASON_CONFLICT, REASON_NO_IDENTITY};
 use crate::drafts::is_draft_event_rel;
+use crate::drafts::proof::{PROOF_PAGE_FILE, PROOF_RECORD_FILE};
 
 /// The record of a draft, relative to its folder.
 const RECORD: &str = "draft.toml";
@@ -128,6 +131,12 @@ fn is_public(id: &str, rel: &str) -> bool {
     is_draft_event_rel(&format!("{id}/{rel}"), id, false)
 }
 
+/// SBY-FR-SCLF: whether a file inside a draft's folder is the stored proof,
+/// which holds no text of the author.
+fn is_stored_proof(rel: &str) -> bool {
+    rel == PROOF_PAGE_FILE || rel == PROOF_RECORD_FILE
+}
+
 /// A draft as the tip of the branch holds it.
 #[derive(Default)]
 struct Tip {
@@ -220,6 +229,9 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
         if apply(&mut index, tips.get(id), &step).map_err(text("stage"))? {
             held.insert(id.clone());
         }
+        if tips.contains_key(id) {
+            stage_proof(&mut index, changes).map_err(text("stage"))?;
+        }
     }
 
     index.write().map_err(text("index"))?;
@@ -301,7 +313,10 @@ fn step_of(repo: &Repository, tip: Option<&Tip>, changes: &Changes, shared: bool
             || changes.get(*dir).is_some_and(|files| files.iter().any(|(name, _)| name == rel))
     };
     let brings_content = files.iter().any(|rel| {
-        *rel != RECORD && is_changed(rel) && !holds_content(repo, &format!("{dir}/{rel}"), &known)
+        *rel != RECORD
+            && !is_stored_proof(rel)
+            && is_changed(rel)
+            && !holds_content(repo, &format!("{dir}/{rel}"), &known)
     });
     if !brings_content {
         return take_disk;
@@ -356,7 +371,9 @@ fn apply(index: &mut git2::Index, tip: Option<&Tip>, step: &Step) -> Result<bool
     let known: BTreeSet<Oid> = tip.files.values().map(|entry| entry.id).collect();
     let is_new = |rel: &String| {
         let entry = index.get_path(Path::new(&format!("{dir}/{rel}")), 0);
-        rel != RECORD && entry.is_some_and(|entry| !known.contains(&entry.id))
+        rel != RECORD
+            && !is_stored_proof(rel)
+            && entry.is_some_and(|entry| !known.contains(&entry.id))
     };
     if !files.iter().any(is_new) {
         return Ok(false);
@@ -366,6 +383,27 @@ fn apply(index: &mut git2::Index, tip: Option<&Tip>, step: &Step) -> Result<bool
     }
     put_tip(index, tip, dir)?;
     Ok(true)
+}
+
+/// SBY-FR-SCLF: stage the changes of the stored proof of a draft that the tip
+/// holds, also while the draft is held. Nothing else of the draft goes with
+/// them.
+fn stage_proof(index: &mut git2::Index, changes: &Changes) -> Result<(), git2::Error> {
+    for (dir, files) in changes {
+        // The folder that the draft has in this commit.
+        if index.get_path(Path::new(&format!("{dir}/{RECORD}")), 0).is_none() {
+            continue;
+        }
+        for (rel, deleted) in files.iter().filter(|(rel, _)| is_stored_proof(rel)) {
+            let path = format!("{dir}/{rel}");
+            if *deleted {
+                index.remove_path(Path::new(&path))?;
+            } else {
+                add_present(index, &path)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Put the content of the tip in `dir`.

@@ -5,7 +5,7 @@ description: Write the proof of delivery of finished work - one self-contained H
 
 # Proof of delivery
 
-The proof of delivery is evidence of what a run delivered. The author reads it before the diff. A teammate opens it after a normal checkout, with no application. Thus the page must stand alone and must be easy to read.
+The proof of delivery is evidence of what a run delivered. The author reads it before the diff, in the application, from the change itself. The application keeps the page with the change and shares it with the change, so a teammate reads it too. The page is for people only. Thus it must stand alone, be short, and be easy to read.
 
 ## The page
 
@@ -16,6 +16,12 @@ Write one HTML page:
 - Load no script. Use no `<script>` element, no `on...` attribute, and no `javascript:` link.
 - Refer to no other file and to no network address. Do not link a style sheet, a font, or an image by a path or a URL.
 - Inline each image that you show as a `data:` URL.
+
+## Length and pictures
+
+- Write at most 2000 words. A person reads the whole page in 5 to 7 minutes.
+- Draw a diagram as inline static SVG, and only where it says what text cannot say as well.
+- Add a screenshot only where the work changed the user interface: at most 2, each inlined as a `data:` URL.
 
 ## What the page says
 

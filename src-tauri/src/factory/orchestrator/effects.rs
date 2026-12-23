@@ -117,11 +117,13 @@ pub fn fact_of(run: &GraduationRun) -> RunFact {
         ),
         review_count: run.observability.passes.iter().filter(|p| p.verdict.is_some()).count()
             as u32,
-        proof_saved: run.proof.state == crate::graduation::ProofState::Saved,
+        proof_saved: run.proof.is_stored(),
         pass: run.pass(),
         phase: phase_of(run),
         proof: match run.proof.state {
-            crate::graduation::ProofState::Saved => Some(ProofMark::Attached),
+            crate::graduation::ProofState::Saved if run.proof.is_stored() => {
+                Some(ProofMark::Attached)
+            }
             crate::graduation::ProofState::Missing => Some(ProofMark::Missing),
             _ => None,
         },
@@ -275,5 +277,32 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
         )
         .map(|run| run.id)
         .map_err(|e| FactoryError::passed_on(&e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graduation::{ProofRecord, ProofState};
+
+    // FOR-FR-YIZH: the fact of a run names a proof as attached only where a
+    // draft holds it.
+    #[test]
+    fn a_proof_is_attached_only_where_a_draft_holds_it() {
+        let draft = || Some("d1".to_string());
+        let rows = [
+            (ProofRecord::saved("d1", 10), true, Some(ProofMark::Attached)),
+            (ProofRecord::of_state(ProofState::Saved, None), false, None),
+            (ProofRecord::missing(draft(), "turn_failed"), false, Some(ProofMark::Missing)),
+            (ProofRecord::of_state(ProofState::Running, draft()), false, None),
+        ];
+        for (proof, saved, mark) in rows {
+            let mut run = GraduationRun::new_for_test("g1", "d1", "2026-12-01T09:00:00Z");
+            run.proof = proof.clone();
+
+            let fact = fact_of(&run);
+
+            assert_eq!((fact.proof_saved, fact.proof), (saved, mark), "{proof:?}");
+        }
     }
 }

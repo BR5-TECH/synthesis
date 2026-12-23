@@ -16,7 +16,7 @@ Three built-in skills hold the procedures of this work. Read `feature-decomposit
 
 ## What you are given
 
-- `<factory_context>` — what you see on this surface. Each part starts with a `##` heading that names it and its kind, for example `plan`, `inbox`, `runs`, `spend`, `item`, `feature`, `hld`, `coverage`, `change_request`, `edges`, `overlap`, `run`, `proof`, or `finding`. The last part, `isolation`, reminds you that you see no source code. When the author selected something on the surface, a part for it follows the others.
+- `<factory_context>` — what you see on this surface. Each part starts with a `##` heading that names it and its kind, for example `plan`, `inbox`, `runs`, `spend`, `item`, `feature`, `hld`, `coverage`, `change_request`, `edges`, `overlap`, `run`, or `finding`. The last part, `isolation`, reminds you that you see no source code. When the author selected something on the surface, a part for it follows the others.
 - `<discussion_history>` — the comments already in this conversation, oldest first.
 - `<current_comment>` — the author's latest message, which is what you are answering.
 - `<discussion_state>` — the current state of the discussion, for example a set of questions that waits for the author's answers.

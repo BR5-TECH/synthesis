@@ -56,18 +56,14 @@ pub(super) fn merged_items<R: Runtime>(
             {
                 commits.push(merge);
             }
-            let proof_path = run.as_ref().and_then(|r| {
-                (r.proof.state == crate::graduation::ProofState::Saved)
-                    .then(|| r.proof.path.clone())
-                    .flatten()
-            });
+            let has_proof = run.as_ref().is_some_and(|r| r.proof.is_stored());
             MergedItem {
                 item_id: p.item_id.clone(),
                 cites,
                 changed,
                 commits,
                 run_id,
-                proof_path,
+                has_proof,
                 merged_at: p.merged_at.clone(),
             }
         })
@@ -350,7 +346,7 @@ pub fn note_hld_proposal<R: Runtime>(app: &AppHandle<R>, proposal_id: &str, path
             item_ids: items.iter().map(|i| i.item_id.clone()).collect(),
             commits: items.iter().flat_map(|i| i.commits.clone()).collect(),
             run_id: latest.and_then(|i| i.run_id.clone()),
-            proof_path: latest.and_then(|i| i.proof_path.clone()),
+            has_proof: latest.is_some_and(|i| i.has_proof),
             proposal_ref: Some(ProposalRef {
                 proposal_id: proposal_id.to_string(),
                 path: path.to_string(),
@@ -406,7 +402,7 @@ fn feature_of_proposal<R: Runtime>(
 }
 
 /// FDS-FR-SOHD, RCN-FR-TQFI: the Sees entries of Reconcile: the merged items
-/// of the running pass with their run facts, proof text, and HLD passages,
+/// of the running pass with their run facts and HLD passages,
 /// then the open findings with their evidence and the HLD passages that they
 /// cite. A selected finding comes first among the findings.
 pub fn sees_entries<R: Runtime>(

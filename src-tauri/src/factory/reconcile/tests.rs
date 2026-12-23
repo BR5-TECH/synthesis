@@ -259,7 +259,7 @@ fn findings_are_ordered_by_kind_then_newest_merge() {
         evidence: Evidence {
             commits: Vec::new(),
             run_id: None,
-            proof_path: None,
+            has_proof: false,
             answers: Vec::new(),
         },
         proposal_ref: None,

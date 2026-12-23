@@ -30,6 +30,11 @@ import type { Tab } from "../../types";
 
 const ARCHIVED = "change_archived: 2026-11-11-add-logout-3f2a";
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd);
+/** The reads of the change. The proof button reads its own state (OCW-FR-PIVI). */
+const changeReads = () =>
+  invokeMock.mock.calls
+    .map((c) => c[0] as string)
+    .filter((cmd) => cmd !== "append_log_records" && cmd !== "get_change_proof_status");
 
 let backend: ChangeBackend;
 
@@ -72,10 +77,7 @@ describe("an archived change (OCW-FR-AKVG, OCW-FR-GVZT)", () => {
     await screen.findByTestId("openspec-change-archived");
     // The statement is the end state: a further turn sends nothing more.
     await act(async () => {});
-    const sent = invokeMock.mock.calls
-      .map((c) => c[0] as string)
-      .filter((cmd) => cmd !== "append_log_records");
-    expect(sent).toEqual(["read_openspec_change"]);
+    expect(changeReads()).toEqual(["read_openspec_change"]);
     expectNothingButTheStatement();
   });
 
@@ -91,9 +93,7 @@ describe("an archived change (OCW-FR-AKVG, OCW-FR-GVZT)", () => {
     expect(await screen.findByTestId("openspec-change-loading")).toBeInTheDocument();
     await waitFor(() => expect(calls("read_openspec_change")).toHaveLength(1));
     await act(async () => {});
-    expect(
-      invokeMock.mock.calls.map((c) => c[0] as string).filter((cmd) => cmd !== "append_log_records"),
-    ).toEqual(["read_openspec_change"]);
+    expect(changeReads()).toEqual(["read_openspec_change"]);
     expect(screen.queryByRole("button", { name: "History" })).toBeNull();
     expect(screen.queryByTestId("openspec-change-discussion")).toBeNull();
 
@@ -135,11 +135,16 @@ describe("an archived change (OCW-FR-AKVG, OCW-FR-GVZT)", () => {
     drawChange();
     await screen.findByTestId("openspec-change-archived");
     await waitFor(() => expect(calls("read_openspec_change")).toHaveLength(1));
-    const read = invokeMock.mock.calls
-      .map((c) => c[0] as string)
-      .filter((cmd) => cmd !== "append_log_records");
-    expect(read).toEqual(["read_openspec_change"]);
+    expect(changeReads()).toEqual(["read_openspec_change"]);
     expectNothingButTheStatement();
+  });
+
+  it("OCW-FR-PIVI, OCW-FR-GVZT: the statement of an archived change keeps the proof button", async () => {
+    backend.readReject = ARCHIVED;
+    backend.proofStatus = { state: "saved", draftId: "d1", runId: "r1" };
+    drawChange();
+    await screen.findByTestId("openspec-change-archived");
+    expect(await screen.findByRole("button", { name: "Proof of delivery" })).not.toHaveAttribute("aria-disabled");
   });
 
   it("OCW-FR-AKVG: a reactivation whose read succeeds shows the change again", async () => {

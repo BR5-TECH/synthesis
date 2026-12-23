@@ -271,7 +271,7 @@ fn seed_run(h: &Harness) -> (String, String) {
         "runSummary": { "title": "Add login", "description": "The login works." },
         "failure": { "code": "check_failed", "message": "The check failed.", "retryable": false },
         "rest": { "reason": "time_limit", "at": "2026-01-01T00:00:00Z" },
-        "proof": { "state": "saved", "path": "proof/run.html", "commit": tip.clone() },
+        "proof": { "state": "saved", "draftId": "d1", "size": 10 },
         "checkpoint": {
             "pass": 2,
             "changedPaths": ["src/a.rs", "src/b.rs"],
@@ -361,7 +361,6 @@ fn read_run_facts_returns_the_facts_and_no_text() {
             ChangedPath { path: "src/b.rs".into(), added: 1, removed: 0 },
         ],
         proof: "saved".into(),
-        proof_path: Some("proof/run.html".into()),
     };
     assert_eq!(out, expected);
     let wire = serde_json::to_string(&out).unwrap();

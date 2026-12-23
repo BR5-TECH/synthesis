@@ -843,6 +843,8 @@ describe("the History rail (NAW-FR-07 … NAW-FR-43)", () => {
       // NAW-FR-44 / DRS-FR-18: the draft's lock is the run's state, read from
       // the queue rather than remembered — so the tab asks for it on mount.
       "get_draft_graduation",
+      // NAW-FR-FEOG: the state of the proof button. It reads no history.
+      "get_draft_proof_status",
       // NAW-FR-TSQE: the publication read, on mount and on its own event. It
       // reaches no history operation and renders no version.
       "get_draft_publication",

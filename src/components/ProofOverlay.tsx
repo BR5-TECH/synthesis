@@ -38,6 +38,7 @@ function ProofOverlay({ request }: { request: ProofOverlayRequest }) {
       home={closeRef}
       closeRef={closeRef}
       onClose={closeProofOverlay}
+      closeOnScrim
       // GRU-FR-WPBK: the page is the only other part, in both directions.
       onKeyDown={(e) => {
         if (e.key !== "Tab") return;

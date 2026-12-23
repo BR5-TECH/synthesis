@@ -30,6 +30,7 @@ use sha2::{Digest, Sha256};
 
 pub mod commands;
 pub mod consumers;
+pub mod live_work;
 pub mod migration;
 pub mod mount;
 pub mod old_copies;

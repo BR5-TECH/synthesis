@@ -88,7 +88,7 @@ pub struct Input<'a> {
     pub store_dir: &'a Path,
     /// The file that names the step the migration reached.
     pub journal: &'a Path,
-    /// Whether a run or a stream operation is active now.
+    /// Whether work is live now (SBM-FR-CWBS).
     pub run_active: bool,
     /// Names each step in words as it starts.
     pub progress: &'a dyn Fn(&str),
@@ -357,18 +357,41 @@ pub fn rename_legacy_refs(repo: &Repository, on_renamed: &RenamedFn<'_>) -> Resu
     let legacy = repo.references_glob("refs/heads/synthesis/*").map_err(|e| e.to_string())?;
     let names: Vec<String> =
         legacy.filter_map(|reference| Some(reference.ok()?.name().ok()?.to_string())).collect();
-    let mut renamed = Vec::new();
-    for old_ref in names {
-        let old = old_ref.trim_start_matches("refs/heads/").to_string();
+    let outcome = names.iter().try_for_each(|old_ref| {
+        let old = old_ref.trim_start_matches("refs/heads/");
         let new =
             format!("{}{}", super::WORK_PREFIX, old.trim_start_matches(super::LEGACY_WORK_PREFIX));
-        rename_branch(repo, &old, &new)?;
-        renamed.push((old, new));
-    }
+        rename_branch(repo, old, &new)
+    });
+    // Told also after a failure, so no record keeps the name of a branch that
+    // moved before it.
+    let renamed = moved_branches(repo)?;
     if !renamed.is_empty() {
         on_renamed(&renamed);
     }
+    outcome?;
     drop_legacy_remote_refs(repo)
+}
+
+/// SBM-FR-OXTL: every branch under the work prefix whose old name is gone, as
+/// `(old, new)`.
+///
+/// Read from the repository and not from the renames of this call: a call that
+/// stopped between a rename and its records left no other trace of it. A record
+/// that has the new name already does not change.
+fn moved_branches(repo: &Repository) -> Result<Vec<(String, String)>, String> {
+    let glob = format!("refs/heads/{}*", super::WORK_PREFIX);
+    let found = repo.references_glob(&glob).map_err(|e| e.to_string())?;
+    Ok(found
+        .filter_map(|reference| {
+            let name = reference.ok()?.name().ok()?.to_string();
+            let new = name.strip_prefix("refs/heads/")?;
+            let rest = new.strip_prefix(super::WORK_PREFIX)?;
+            let old = format!("{}{rest}", super::LEGACY_WORK_PREFIX);
+            let gone = repo.find_reference(&format!("refs/heads/{old}")).is_err();
+            gone.then(|| (old, new.to_string()))
+        })
+        .collect())
 }
 
 /// Whether a local branch stands under `synthesis/`.

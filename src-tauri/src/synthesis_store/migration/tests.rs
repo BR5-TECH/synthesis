@@ -197,6 +197,32 @@ fn the_streams_branches_move_to_the_work_prefix_and_the_tool_is_told() {
     );
 }
 
+// SBM-FR-OXTL: a rename that stops halfway tells of the branches that moved, and
+// the next start tells of every one, so a record that missed its name gets it.
+#[test]
+fn a_rename_that_stops_halfway_tells_of_each_moved_branch_again() {
+    let world = legacy_world();
+    let repo = world.repo();
+    let first = repo.head().unwrap().peel_to_commit().unwrap();
+    repo.branch("synthesis/stream/zeta", &first, false).unwrap();
+    world.write("src/main.rs", "fn main() { }\n");
+    world.commit_all("another commit");
+    let second = repo.head().unwrap().peel_to_commit().unwrap();
+    let mut taken = repo.branch("synthesis-work/stream/zeta", &second, false).unwrap();
+    let told = std::cell::RefCell::new(Vec::new());
+    let on_renamed = |pairs: &[(String, String)]| *told.borrow_mut() = pairs.to_vec();
+    let pair = |name: &str| (format!("synthesis/{name}"), format!("synthesis-work/{name}"));
+
+    assert!(rename_legacy_refs(&repo, &on_renamed).is_err(), "the new name is taken");
+    assert_eq!(told.take(), [pair("stream/feature")]);
+
+    taken.delete().unwrap();
+    rename_legacy_refs(&repo, &on_renamed).unwrap();
+    let mut all = told.take();
+    all.sort();
+    assert_eq!(all, [pair("stream/feature"), pair("stream/zeta")]);
+}
+
 // SBM-FR-PMZL:
 #[test]
 fn a_worktree_that_stands_on_a_renamed_branch_follows_it() {

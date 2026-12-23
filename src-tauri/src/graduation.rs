@@ -51,6 +51,7 @@ mod answers;
 mod archive_candidates;
 mod arrangement;
 pub(crate) mod assist;
+mod branch_names;
 mod cascade;
 pub mod change_runs;
 mod commands;
@@ -96,6 +97,7 @@ mod write_check;
 pub use archive_candidates::{stream_archive_candidates, ArchiveCandidate};
 pub use arrangement::*;
 pub use assist::*;
+pub use branch_names::on_branches_renamed;
 pub use change_runs::*;
 pub use commands::*;
 pub use commit::*;
@@ -123,10 +125,10 @@ pub use permissions::*;
 pub use pr_summary::*;
 pub use pull_request_end::*;
 pub use queue::{
-    agent_work_run_on_stream, any_run_active, draft_graduation, draft_graduation_stands,
-    holder_of_queue, latest_run_for, live_run_on_worktree, load_queue, next_eligible,
-    position_in_queue, project_queue, queue_of, queued_counts_by_stream,
-    require_no_running_graduation, require_unlocked_draft, slot_holders, streams_with_runs,
+    agent_work_run_on_stream, draft_graduation, draft_graduation_stands, holder_of_queue,
+    latest_run_for, live_run_on_worktree, load_queue, next_eligible, position_in_queue,
+    project_queue, queue_of, queued_counts_by_stream, require_no_running_graduation,
+    require_unlocked_draft, slot_holders, streams_with_runs,
 };
 pub use record::*;
 pub use run_notes::{record_agent_note, record_follow_up, FollowUpInput};

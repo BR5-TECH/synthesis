@@ -397,12 +397,15 @@ describe("Dashboard — Last / current agent activity (DSH-FR-13 / DSH-FR-07)", 
     expect(onOpenRun).toHaveBeenCalledWith("r1");
   });
 
-  it("names a run whose source draft no longer resolves by its draft id", async () => {
-    // PST-FR-33: such a run is still returned, carrying its `draft_id` and no
-    // name — so the widget must have something to render for it.
-    renderDashboard({ runs: [run("r1", { draftName: undefined, draftId: "d-gone" })] });
+  // PST-FR-33: a run whose draft is gone is still returned, with its `draft_id`
+  // and no name, so the widget must have something to render for it.
+  it.each([
+    ["a run with no draft by its own title", { draftId: "", title: "Summarize main" }, "Summarize main"],
+    ["a run whose draft is gone by its draft id", { draftId: "d-gone" }, "d-gone"],
+  ])("DSH-FR-13, PST-FR-QHUA: names %s", async (_name, item, shown) => {
+    renderDashboard({ runs: [run("r1", { draftName: undefined, ...item })] });
 
-    expect(await screen.findByText("d-gone")).toBeInTheDocument();
+    expect(await screen.findByText(shown)).toBeInTheDocument();
   });
 
   it("DSH-FR-04: hides itself when the project has no run to report", async () => {

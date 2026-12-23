@@ -105,8 +105,13 @@ export function PropertyProblem({
   field,
   name,
   valueText = (value) => value ?? "no value",
-}: Pick<PropertyRowProps, "itemId" | "field" | "name" | "valueText">) {
+  onSendAgain,
+}: Pick<PropertyRowProps, "itemId" | "field" | "name" | "valueText"> & {
+  /** Takes the place of the last change, where the value of now is another one. */
+  onSendAgain?: () => void;
+}) {
   const plan = usePlanProperties();
+  const again = onSendAgain ?? (() => plan?.sendAgain(itemId, field));
   const state = plan?.stateOf(itemId, field);
   if (plan && state?.phase === "saved" && state.notice) {
     return (
@@ -123,7 +128,7 @@ export function PropertyProblem({
           <span className="prop__reason">
             {name} is not saved. {state.message}
           </span>
-          <button type="button" className="btn btn--default btn--sm" onClick={() => plan.sendAgain(itemId, field)}>
+          <button type="button" className="btn btn--default btn--sm" onClick={again}>
             Retry
           </button>
         </>
@@ -135,7 +140,7 @@ export function PropertyProblem({
           <button type="button" className="btn btn--default btn--sm" onClick={() => plan.keepTracker(itemId, field)}>
             Keep {plan.tracker}
           </button>
-          <button type="button" className="btn btn--default btn--sm" onClick={() => plan.sendAgain(itemId, field)}>
+          <button type="button" className="btn btn--default btn--sm" onClick={again}>
             Set {valueText(state.wanted)}
           </button>
         </>

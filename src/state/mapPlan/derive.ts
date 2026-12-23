@@ -240,7 +240,7 @@ export function ghostCards(
 
 /** MPV-FR-YZIZ: a row that set the Ready status and did not approve the item, or null. */
 export function notApprovedText(row: MapPlanRow): string | null {
-  const error = row.result?.approvalError;
+  const error = row.result?.approvalError ?? row.progress?.approvalError;
   return error ? `The item is not approved: ${factoryErrorMessage(error)}` : null;
 }
 

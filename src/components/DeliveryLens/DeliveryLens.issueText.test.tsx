@@ -23,6 +23,7 @@ import { item, plan } from "../../test/flowPlanFixtures";
 import {
   clearLensStores,
   deliveryBackend,
+  fileSource,
   githubAnswer,
   githubSource,
   issueFacts,
@@ -93,6 +94,7 @@ describe("the description editor (MIV-FR-LENY, MIV-FR-PUEB, MIV-FR-DGAJ)", () =>
     await open();
     type("New body");
     expect(bar()).toHaveTextContent("Unsaved changes");
+    expect(bar()).not.toHaveTextContent("new approval");
     expect(sent()).toHaveLength(0);
     fireEvent.keyDown(viewDescriptionSource(), { key: "Enter", ctrlKey: true });
     await waitFor(() => expect(bar()).toBeNull());
@@ -104,11 +106,59 @@ describe("the description editor (MIV-FR-LENY, MIV-FR-PUEB, MIV-FR-DGAJ)", () =>
     expect(within(issueView()).getByTestId("flow-item-description-t1")).toHaveTextContent("New body");
   });
 
+  it("MIV-FR-DGAJ, MIV-FR-ODWE: in a file plan the save writes the plan, and no text names GitHub", async () => {
+    b = deliveryBackend(DOC);
+    await renderLens({ source: async () => fileSource("plan.flow.md") });
+    await screen.findByTestId("flow-item-t1");
+    await settle();
+    clickItem("t1");
+    await screen.findByTestId("map-issue-view");
+    type("New body");
+    expect(bar()).not.toHaveTextContent("GitHub");
+    press("Save");
+    await waitFor(() => expect(bar()).toBeNull());
+    expect(within(issueView()).getByTestId("flow-item-description-t1")).toHaveTextContent("New body");
+    expect(sent()).toHaveLength(0);
+  });
+
   it("MIV-FR-LSAS: a change of the text of an approved item says that it needs a new approval", async () => {
     b.on.get_factory_state = () => ({ items: [{ itemId: "t1", approval: "approved" }] });
     await open();
     type("New body");
     await waitFor(() => expect(bar()).toHaveTextContent("A new description needs a new approval."));
+    press("Save to GitHub");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+  });
+
+  it("MIV-FR-PMCA: text typed while a save runs stays in the editor, and the next save starts from the saved text", async () => {
+    const apply = b.apply;
+    let land!: () => void;
+    b.apply = (edit) => new Promise((resolve) => (land = () => resolve(apply(edit))));
+    await open();
+    type("First");
+    press("Save to GitHub");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    type("First and more");
+    land();
+    await waitFor(() => expect(within(bar()!).getByRole("button", { name: "Save to GitHub" })).toBeEnabled());
+    expect(viewDescriptionSource()).toHaveValue("First and more");
+    press("Save to GitHub");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toMatchObject({ edit: { description: "First and more" }, seen: { value: "First" } });
+  });
+
+  it("MIV-FR-YFKK, MIV-FR-PMCA: Retry after a refused save sends the text of now", async () => {
+    const apply = b.apply;
+    b.apply = () => Promise.reject({ code: "github_unreachable", message: "GitHub is unreachable." });
+    await open();
+    type("First");
+    press("Save to GitHub");
+    await within(bar()!).findByRole("button", { name: "Retry" });
+    type("First and more");
+    b.apply = apply;
+    press("Retry");
+    await waitFor(() => expect(bar()).toBeNull());
+    expect(sent()[1]).toMatchObject({ edit: { description: "First and more" }, seen: { value: BODY } });
   });
 
   it("MIV-FR-DGAJ: a refused save keeps the editor with its text and shows the reason; Cancel discards the text", async () => {

@@ -560,7 +560,7 @@ pub async fn read_plan_issue_detail<R: Runtime>(
     source::off_thread(move || read_plan_issue_blocking(&app, number)).await
 }
 
-fn read_plan_issue_blocking<R: Runtime>(
+pub(crate) fn read_plan_issue_blocking<R: Runtime>(
     app: &AppHandle<R>,
     number: u64,
 ) -> Result<PlanIssueRead, DeliveryError> {
@@ -583,6 +583,7 @@ fn read_plan_issue_blocking<R: Runtime>(
             );
             error
         })?;
+    let began = *app.project_store::<GithubDeliveryState>().lock_cache();
     let fetched = connect(app).and_then(|adapter| {
         adapter
             .read_issue_detail(number, &target.project_node_id)
@@ -597,7 +598,7 @@ fn read_plan_issue_blocking<R: Runtime>(
                 || detail.status != cached_detail.status;
             if let (true, Ok(adapter)) = (old, connect(app)) {
                 let status = [(number, detail.status.clone())];
-                cache_fresh_issues(app, &target, adapter.as_ref(), &status);
+                cache_fresh_issues(app, &target, adapter.as_ref(), &status, began);
             }
             Ok(PlanIssueRead {
                 issue: detail_from_github(detail),
@@ -762,6 +763,7 @@ fn plan_facts_blocking<R: Runtime>(
         if query.need_labels {
             labels = Some(adapter.list_labels().map_err(|code| github_error(&code))?);
         }
+        let began = *app.project_store::<GithubDeliveryState>().lock_cache();
         let mut statuses = Vec::new();
         for number in &fresh_numbers {
             let detail = adapter
@@ -773,7 +775,7 @@ fn plan_facts_blocking<R: Runtime>(
             statuses.push((*number, detail.status.clone()));
             issues.insert(*number, detail_from_github(detail));
         }
-        cache_fresh_issues(app, &target, adapter.as_ref(), &statuses);
+        cache_fresh_issues(app, &target, adapter.as_ref(), &statuses, began);
     }
     let facts = PlanFacts {
         milestones: read
@@ -817,12 +819,14 @@ fn plan_facts_blocking<R: Runtime>(
 /// assignees, which the cache needs, so each issue is read once more as the
 /// cache holds it. The write takes the turn of the edit queue (GDP-FR-IRDD).
 /// A failure here leaves the cache as it was and never refuses the proposal:
-/// it is logged.
+/// it is logged. Where the cache changed since the generation `began`, an edit
+/// can have written newer values, so these are left out.
 fn cache_fresh_issues<R: Runtime>(
     app: &AppHandle<R>,
     target: &GithubTarget,
     adapter: &dyn super::adapter::TrackerAdapter,
     statuses: &[(u64, Option<String>)],
+    began: u64,
 ) {
     let mut fresh: Vec<(TrackerIssue, Option<String>)> = Vec::new();
     for (number, status) in statuses {
@@ -842,7 +846,11 @@ fn cache_fresh_issues<R: Runtime>(
     }
     let state = app.project_store::<GithubDeliveryState>();
     let _turn = state.edits.enter();
+    let current = *state.lock_cache() == began;
     let stored = cached(app, target).and_then(|read| {
+        if !current {
+            return Ok(false);
+        }
         let Some(mut read) = read else { return Ok(false) };
         let before = read.clone();
         for (issue, status) in fresh {

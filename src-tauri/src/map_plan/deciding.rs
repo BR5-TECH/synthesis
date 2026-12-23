@@ -387,8 +387,12 @@ fn apply_at<R: tauri::Runtime>(
         progress.first_attempt_at = Some(crate::notes::format_rfc3339_utc(now - margin));
         before = Some(progress);
     }
+    // MPR-FR-KYHC: the attempt that writes the Status is the one that the
+    // approval follows. A later attempt does not follow it again.
+    let written = status_written(before.as_ref());
     let status =
-        status_move(app, &edited.as_ref().map_or(&*proposal, |(effective, _)| *effective).rows[at]);
+        status_move(&edited.as_ref().map_or(&*proposal, |(effective, _)| *effective).rows[at])
+            .filter(|_| !written);
     // MPR-FR-EDTS: an accept with edits applies the row as it is after the
     // edits.
     let applied = {
@@ -409,7 +413,10 @@ fn apply_at<R: tauri::Runtime>(
                 result.edited_fields = Some(names);
             }
             row.state = RowState::Accepted;
-            result.approval_error = status.and_then(|s| s.follow(app));
+            result.approval_error = match written {
+                true => before.and_then(|p| p.approval_error),
+                false => status.and_then(|s| s.follow(app)),
+            };
             let draft = result.draft_id.clone();
             row.result = Some(*result);
             row.error = None;
@@ -428,6 +435,12 @@ fn apply_at<R: tauri::Runtime>(
             row.error = Some(failure);
             row.progress =
                 if flow { None } else { super::applying::merged_progress(before, partial) };
+            if let (Some(status), true) = (status, status_written(row.progress.as_ref())) {
+                let refused = status.follow(app);
+                if let Some(progress) = &mut row.progress {
+                    progress.approval_error = refused;
+                }
+            }
         }
     }
     Ok(())
@@ -440,24 +453,22 @@ struct StatusMove {
     after: String,
 }
 
-/// MPR-FR-KYHC: the Status change of a row of a GitHub plan, read before the
-/// row is applied. Where an earlier attempt wrote the Status, the value before
-/// is that of the proposal.
-fn status_move<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    row: &super::model::MapPlanRow,
-) -> Option<StatusMove> {
+/// MPR-FR-KYHC: the Status change of a row of a GitHub plan. The value before
+/// is that of the proposal: a write is made only where GitHub still holds it
+/// (MPR-FR-RTGH).
+fn status_move(row: &super::model::MapPlanRow) -> Option<StatusMove> {
     let RowFields::ModifyIssue(fields) = &row.fields else { return None };
     let change = fields.changes.iter().find(|c| c.field == "status")?;
-    let after = change.after.as_str()?.to_string();
-    let item_id = crate::delivery::github::plan::issue_id(fields.number.as_u64()?);
-    // A plan with no read cache gives none: the row then has the only value.
-    let now = crate::delivery::github::ready::issue_status(app, &item_id).ok().flatten();
-    let before = match now {
-        Some(now) if now.status.as_deref() != Some(after.as_str()) => now.status,
-        _ => change.before.as_str().map(str::to_string),
-    };
-    Some(StatusMove { item_id, before, after })
+    Some(StatusMove {
+        item_id: crate::delivery::github::plan::issue_id(fields.number.as_u64()?),
+        before: change.before.as_str().map(str::to_string),
+        after: change.after.as_str()?.to_string(),
+    })
+}
+
+/// Whether the attempts of a row wrote its Status.
+fn status_written(progress: Option<&super::model::RowProgress>) -> bool {
+    progress.is_some_and(|p| p.fields_done.iter().any(|f| f == "status"))
 }
 
 impl StatusMove {

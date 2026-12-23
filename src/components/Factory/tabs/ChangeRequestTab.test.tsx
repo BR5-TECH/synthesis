@@ -420,20 +420,26 @@ describe("the decision bar", () => {
     expect(visibleToasts().some((t) => t.title === "Change request approved")).toBe(true);
   });
 
-  it("CRA-FR-GJSP, RMP-FR-MLJB: an approval whose status GitHub did not take is made, and Retry makes it again", async () => {
+  it.each([
+    ["Approve change request", "t2", "approve_factory_item", "approved", "Approved, but not Ready on GitHub", "Change request approved"],
+    ["Reject", "t1", "revoke_factory_approval", "proposed", "Revoked, but still Ready on GitHub", "Approval revoked"],
+  ])("CRA-FR-GJSP, RMP-FR-MLJB: %s whose status GitHub did not take is made, and Retry makes it again", async (name, id, cmd, approval, title, done) => {
     const usual = invokeMock.getMockImplementation()!;
-    const refused = { ...item("t2", "task"), approval: "approved", statusError: { code: "github_unreachable", message: "GitHub is unreachable." } };
-    const answers: unknown[] = [refused, { ...refused, statusError: undefined }];
-    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) =>
-      cmd === "approve_factory_item" ? Promise.resolve(answers.shift()) : usual(cmd, args),
+    const statusError = { code: "github_unreachable", message: "GitHub is unreachable." };
+    const answers = [{ ...item(id, "task"), approval, statusError }, { ...item(id, "task"), approval }];
+    invokeMock.mockImplementation((called: string, args?: Record<string, unknown>) =>
+      called === cmd ? Promise.resolve(answers.shift()) : usual(called, args),
     );
     renderTab();
     await screen.findByTestId("cra-document");
-    await userEvent.click(screen.getByRole("button", { name: "Approve change request" }));
-    await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ title: "Approved, but not Ready on GitHub", body: "GitHub is unreachable." }));
-    act(() => visibleToasts()[0].link!.onActivate());
-    await waitFor(() => expect(visibleToasts()[0]?.title).toBe("Change request approved"));
-    expect(calls("approve_factory_item").map((c) => (c as { itemId: string }).itemId)).toEqual(["t2", "t2"]);
+    await userEvent.click(await row(id));
+    await userEvent.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ title, body: "GitHub is unreachable." }));
+    const retry = visibleToasts()[0].link!.onActivate;
+    // A second press while the first runs sends nothing.
+    act(() => (retry(), retry()));
+    await waitFor(() => expect(visibleToasts()[0]?.title).toBe(done));
+    expect(calls(cmd).map((c) => (c as { itemId: string }).itemId)).toEqual([id, id]);
   });
 
   it("CRA-FR-BMYQ: a refusal renders inline in words", async () => {

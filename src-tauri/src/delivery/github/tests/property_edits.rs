@@ -38,6 +38,7 @@ const OLD: &str = "2020-01-01T00:00:00Z";
 #[test]
 fn an_edit_with_the_value_seen_compares_its_field_alone() {
     let id = || "issue-4".to_string();
+    let goal = || "milestone-1".to_string();
     let at = || OLD.to_string();
     type Row = (&'static str, E, Option<&'static str>, Option<&'static str>);
     let rows: Vec<Row> = vec![
@@ -75,11 +76,31 @@ fn an_edit_with_the_value_seen_compares_its_field_alone() {
             None,
             None,
         ),
+        (
+            "the title of a milestone",
+            E::Rename { item_id: goal(), name: "New".into(), updated_at: at() },
+            Some("Milestone 1"),
+            Some("Milestone 1"),
+        ),
+        (
+            "the due date of a milestone",
+            E::SetDue { item_id: goal(), due: None, updated_at: at() },
+            Some("2026-12-01"),
+            Some("2026-12-01"),
+        ),
+        (
+            "the description of a milestone, less the release line",
+            E::SetDescription { item_id: goal(), description: "New".into(), updated_at: at() },
+            Some("Text"),
+            Some("Text"),
+        ),
     ];
     for (name, edit, value, current) in rows {
         let (h, _) = loaded();
         h.fake.lock().issues.iter_mut().find(|i| i.number == 4).unwrap().body =
             "Body\r\nmore\n\nHLD: A-1".into();
+        h.fake.lock().milestones[0].description =
+            super::super::plan_fields::with_release("Text", Some("v1"));
         let stale = apply_edit_impl(&h.handle(), edit.clone()).unwrap_err();
         assert_eq!(stale.code, ERR_CHANGED_ON_TRACKER, "{name}: no value seen is strict");
         assert_eq!(stale.conflict, None, "{name}");

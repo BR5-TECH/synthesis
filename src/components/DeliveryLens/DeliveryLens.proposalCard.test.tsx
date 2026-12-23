@@ -107,7 +107,9 @@ describe("the proposal card (MPV-FR-KHDK, MPV-FR-YNYR, MPV-FR-EHQM)", () => {
     await open();
     await card();
     expect(within(issueView()).getAllByTestId("proposal-card")).toHaveLength(1);
-    expect(within(issueView()).getAllByTestId("map-plan-entry")).toHaveLength(1);
+    const [entry, ...more] = within(issueView()).getAllByTestId("map-plan-entry");
+    expect(more).toHaveLength(0);
+    expect(entry.compareDocumentPosition(await card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("MPV-FR-KHDK: a proposal that also changes another item shows its summary row", async () => {
@@ -156,6 +158,23 @@ describe("the decision on the card (MPV-FR-ROZD, MPV-FR-JNFH, MPV-FR-YZIZ)", () 
     expect(await status()).not.toHaveTextContent("Accepted");
     await press("Retry");
     await waitFor(async () => expect(await status()).toHaveTextContent("Accepted"));
+  });
+
+  it("MPV-FR-EHQM, MPV-FR-ROZD: a decision that is refused says why on the card alone, and can be made again", async () => {
+    b.on.accept_map_plan_row = () => Promise.reject({ code: "row_decided", message: "The row was decided." });
+    await open();
+    await press("Accept");
+    await waitFor(async () => expect(within(await card()).getByRole("status")).toHaveTextContent("The row was decided."));
+    expect(within(await card()).getByRole("button", { name: "Accept" })).toBeEnabled();
+    expect(visibleToasts()).toEqual([]);
+  });
+
+  it("MPV-FR-JNFH: a failure that a retry cannot get past offers no Retry", async () => {
+    answer("accept_map_plan_row", { state: "failed", error: { code: "changed_on_tracker", message: "x", retryable: false } });
+    await open();
+    await press("Accept");
+    await waitFor(async () => expect(await card()).toHaveTextContent("Not applied: status, labels."));
+    expect(within(await card()).queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
   it("MPV-FR-YZIZ: an accepted card says that the item is not approved, and why", async () => {

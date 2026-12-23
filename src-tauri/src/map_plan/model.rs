@@ -73,6 +73,10 @@ pub struct RowProgress {
     /// GDP-FR-WIJB: the `updated_at` of the issue after the last field write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at_after: Option<String>,
+    /// MPR-FR-KYHC: an attempt set the Ready status, and the approval of the
+    /// item was refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_error: Option<RowError>,
 }
 
 /// MPR contract: what an accepted row produced.

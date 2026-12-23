@@ -9,6 +9,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
 use crate::delivery::github::edits::{apply_edit_seen, GithubDeliveryEdit, SeenValue};
+use crate::delivery::github::plan::{parse_item_id, PlanRef};
+use crate::delivery::github::plan_reads::read_plan_issue_blocking;
 use crate::delivery::github::ready::{issue_status, IssueStatus};
 use crate::delivery::github::ERR_CHANGED_ON_TRACKER;
 use crate::delivery::DeliveryError;
@@ -125,7 +127,7 @@ pub fn revoke_and_mark<R: Runtime>(
 
 /// Write the status that `wanted` gives for the issue, or nothing where it
 /// gives none. The edit names the status that the decision was made on. Where
-/// GitHub holds another one, the decision is made again on that one, once.
+/// GitHub holds another one by then, the decision is made again, once.
 fn mark<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
@@ -133,6 +135,15 @@ fn mark<R: Runtime>(
     wanted: impl Fn(&IssueStatus) -> Option<String>,
 ) -> Option<FactoryError> {
     let write = || -> Result<(), DeliveryError> {
+        if issue_status(app, item_id)?.is_none() {
+            return Ok(());
+        }
+        // The read cache can be old, so the decision is made on what GitHub holds.
+        if let Some(PlanRef::Issue(number)) = parse_item_id(item_id) {
+            if let Some(error) = read_plan_issue_blocking(app, number)?.error {
+                return Err(error);
+            }
+        }
         let Some(now) = issue_status(app, item_id)? else { return Ok(()) };
         let Some(status) = wanted(&now) else { return Ok(()) };
         let edit = GithubDeliveryEdit::SetStatus {

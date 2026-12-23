@@ -343,14 +343,16 @@ describe("decisions (MPV-FR-XYDR .. MPV-FR-JHCG)", () => {
     await waitFor(() => expect(detail()).toHaveAttribute("data-row", "r11"));
   });
 
-  it("MPV-FR-PIQU: an applied row says so and links its issue", async () => {
-    const p = withRow(FOUR(), "r18", { state: "accepted", result: { issueUrl: "https://github.com/acme/app/issues/18" } });
+  it("MPV-FR-PIQU, MPV-FR-YZIZ: an applied row says so, links its issue, and says why the item is not approved", async () => {
+    const approvalError = { code: "no_change_request", message: "The item has no change request." };
+    const p = withRow(FOUR(), "r18", { state: "accepted", result: { issueUrl: "https://github.com/acme/app/issues/18", approvalError } });
     await renderReview(backend(invokeMock, p));
     await screen.findByText("1 of 4");
     const { user, sheet } = await openSheet();
     await user.click(within(sheet).getAllByTestId("pp-nav")[0]);
     expect(within(detail()).getByText("Applied to GitHub")).toBeInTheDocument();
     expect(within(detail()).getByRole("link", { name: /acme\/app#18/ })).toBeInTheDocument();
+    expect(detail()).toHaveTextContent("The item is not approved: The item has no change request.");
   });
 
   it("MPV-FR-PIQU, MPV-FR-XYDR: a rejected row says nothing was sent, and Undo reopens it", async () => {

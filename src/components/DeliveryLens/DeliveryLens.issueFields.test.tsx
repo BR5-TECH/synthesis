@@ -305,7 +305,7 @@ describe("the properties (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
 });
 
 describe("the edits of the issue view (MIV-FR-HHQR)", () => {
-  it("MIV-FR-HHQR: a change of kind, a reference, and a footprint path go through the edits of the plan", async () => {
+  it("MIV-FR-HHQR: a change of kind goes through the edits of the plan", async () => {
     await openGithub();
     const view = await viewOf("t3");
     openPicker("Kind");

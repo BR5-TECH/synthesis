@@ -172,10 +172,11 @@ function DescriptionEditor({
 }: IssueViewProps & { bar: HTMLElement | null; onEnd: () => void }) {
   const plan = usePlanProperties();
   // The text that the author started from is what a save compares with (GDP-FR-GBDF).
-  const [base] = useState(() => texts.get(item.id)?.base ?? item.description ?? "");
+  const [base, setBase] = useState(() => texts.get(item.id)?.base ?? item.description ?? "");
   const [text, setText] = useState(() => texts.get(item.id)?.text ?? base);
   const [mode, setMode] = useState<MarkdownMode>("rich");
-  const [sent, setSent] = useState(false);
+  /** The text of the last save, or null before one. */
+  const [sent, setSent] = useState<string | null>(null);
   const changed = text !== base;
   const change = (next: string) => {
     setText(next);
@@ -187,7 +188,7 @@ function DescriptionEditor({
     onEnd();
   };
   const state = plan?.stateOf(item.id, "description");
-  const saving = sent && state?.phase === "saving";
+  const saving = sent !== null && state?.phase === "saving";
   const save = () => {
     if (saving) return;
     if (!changed) {
@@ -199,13 +200,26 @@ function DescriptionEditor({
       end();
       return;
     }
-    setSent(true);
-    plan.describe(item.id, text, base);
+    send(base);
+  };
+  /** Save the text that the editor holds now, over the text `seen` of the tracker. */
+  const send = (seen: string) => {
+    setSent(text);
+    plan?.describe(item.id, text, seen);
   };
   // MIV-FR-DGAJ: a save that lands closes the editor. A refusal keeps it.
+  // MIV-FR-PMCA: text that the author typed while the save ran is not saved, so
+  // the editor stays with it.
   useEffect(() => {
-    if (sent && state?.phase === "saved") end();
-    // `end` closes over nothing that changes while the editor stands.
+    if (sent === null || state?.phase !== "saved") return;
+    if (text === sent) {
+      end();
+      return;
+    }
+    texts.set(item.id, { text, base: sent });
+    setBase(sent);
+    setSent(null);
+    // The text matters only at the moment the save lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sent, state]);
 
@@ -229,11 +243,13 @@ function DescriptionEditor({
       {bar &&
         createPortal(
       <div className="miv-bar" data-testid="miv-save-bar">
-        {sent && (
+        {sent !== null && (
           <PropertyProblem
             itemId={item.id}
             field="description"
             name="The description"
+            // The author can have typed since the refused save, so the text of now goes out.
+            onSendAgain={() => send(state?.phase === "conflict" ? (state.current ?? "") : base)}
             valueText={(value) => (value === null ? "no description" : value === text ? "this description" : "another description")}
           />
         )}

@@ -125,7 +125,8 @@ export function ProposalCard({
               const { applied, not } = failedFields(row);
               return (
                 <Outcome key={row.key} status="failed">
-                  Not applied: {not.join(", ")}. {errorText(row)}
+                  {not.length > 0 ? `Not applied: ${not.join(", ")}. ` : ""}
+                  {errorText(row)}
                   {applied.map((name) => (
                     <span key={name} className="pp-card__line">
                       {name} applied
@@ -134,8 +135,8 @@ export function ProposalCard({
                 </Outcome>
               );
             })}
-          {!deciding && [...refusals, ...notApproved].map((text) => (
-            <span key={text} className="pp-card__line">
+          {!deciding && [...refusals, ...notApproved].map((text, i) => (
+            <span key={i} className="pp-card__line">
               {text}
             </span>
           ))}

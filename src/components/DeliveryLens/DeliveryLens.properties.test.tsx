@@ -157,10 +157,10 @@ describe("changes of a property (MIV-FR-VRXV, MIV-FR-AAXE, MIV-FR-UBZD)", () => 
   });
 
   it.each([
-    ["Assignees", "ada", { kind: "set_assignees", add: ["ada"], remove: [] }],
-    ["Labels", "ui-ux", { kind: "set_labels", add: ["ui-ux"], remove: [] }],
-    ["Labels", "core", { kind: "set_labels", add: [], remove: ["core"] }],
-  ])("MIV-FR-AAXE: a choice of %s (%s) applies at once, and the picker stays open", async (name, option, edit) => {
+    ["Assignees", "ada", { kind: "set_assignees", add: ["ada"], remove: [] }, "ada"],
+    ["Labels", "ui-ux", { kind: "set_labels", add: ["ui-ux"], remove: [] }, "ui-ux"],
+    ["Labels", "core", { kind: "set_labels", add: [], remove: ["core"] }, "Add label…"],
+  ])("MIV-FR-AAXE: a choice of %s (%s) applies at once, and the picker stays open", async (name, option, edit, text) => {
     await open();
     openPicker(name);
     await screen.findByRole("option", { name: option });
@@ -168,6 +168,7 @@ describe("changes of a property (MIV-FR-VRXV, MIV-FR-AAXE, MIV-FR-UBZD)", () => 
     expect(picker()).not.toBeNull();
     await waitFor(() => expect(sent().map((c) => c.edit)).toEqual([expect.objectContaining({ itemId: "t1", ...edit })]));
     expect(sent()[0].seen).toEqual({ value: null });
+    expect(row(name.toLowerCase())).toHaveTextContent(text);
   });
 
   it("MIV-FR-AAXE: the milestone can go away", async () => {

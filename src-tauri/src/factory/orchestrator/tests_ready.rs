@@ -135,6 +135,31 @@ fn a_refused_approval_keeps_the_status() {
     assert_eq!(approval(&h, &fx, "issue-3"), ApprovalState::Approved);
 }
 
+// FOR-FR-JNUT: a status that GitHub does not take approves nothing.
+#[test]
+fn a_status_that_is_not_written_approves_nothing() {
+    for (code, moved) in [("github_write_forbidden", false), ("changed_on_tracker", true)] {
+        let h = plan(Some("Todo"), Some("Todo"), Some("Todo"));
+        let fx = FakeEffects::default();
+        if moved {
+            on_github(&h, 2, Some("In Progress"));
+        } else {
+            let mut s = h.fake.lock();
+            s.writes_before_failure = Some(0);
+            s.failure_code = Some("github_request_failed#403".into());
+        }
+        let edit = GithubDeliveryEdit::SetStatus {
+            item_id: "issue-2".into(),
+            status: "Ready".into(),
+            updated_at: String::new(),
+        };
+        let seen = Some(SeenValue { value: Some("Todo".into()) });
+        let error = apply_author_edit(&h.handle(), &fx, edit, seen).unwrap_err();
+        assert_eq!(error.code, code);
+        assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::Proposed, "{code}");
+    }
+}
+
 // FOR-FR-VFMY: an approval sets Ready where the issue is before it, and never
 // moves an issue back.
 #[test]
@@ -172,12 +197,20 @@ fn an_approval_reads_the_status_of_github_first() {
 // FOR-FR-VFMY: a revoke sets the first option only while the issue is Ready.
 #[test]
 fn a_revoke_leaves_the_ready_status() {
-    for (now, after) in [("Ready", "Todo"), ("In Progress", "In Progress")] {
+    // The status in the read cache, on GitHub, and after the revoke.
+    let table = [
+        ("Ready", "Ready", "Todo"),
+        ("In Progress", "In Progress", "In Progress"),
+        ("Todo", "Ready", "Todo"),
+        ("Ready", "In Progress", "In Progress"),
+    ];
+    for (cache, now, after) in table {
         let h = plan(Some("Todo"), Some("Todo"), Some("Todo"));
         let fx = FakeEffects::default();
         set(&h, &fx, "issue-2", Some("Todo"), "Ready");
-        on_github(&h, 2, Some(now));
+        on_github(&h, 2, Some(cache));
         load_plan_impl(&h.handle(), true).unwrap();
+        on_github(&h, 2, Some(now));
         let answer = revoke_and_mark(&h.handle(), &BUFFER, &fx, "issue-2").unwrap();
         assert_eq!(answer.status_error, None);
         assert_eq!(answer.item.approval, ApprovalState::Proposed);
@@ -196,7 +229,7 @@ fn a_status_that_cannot_be_written_leaves_the_approval() {
     {
         let mut s = h.fake.lock();
         s.writes_before_failure = Some(0);
-        s.failure_code = Some("github_write_forbidden".into());
+        s.failure_code = Some("github_request_failed#403".into());
     }
     let json = serde_json::to_value(approve()).unwrap();
     assert_eq!(json["statusError"]["code"], "github_write_forbidden");

@@ -181,7 +181,11 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   };
 
   // CRA-FR-GJSP: the same operation again, for the item that it was made on.
+  const retrying = useRef(false);
   const statusAgain = async ({ itemId, approval }: ApprovalAnswer) => {
+    // The link of the toast stays after a press, so a second press sends nothing.
+    if (retrying.current) return;
+    retrying.current = true;
     try {
       const answer =
         approval === "approved"
@@ -194,6 +198,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
       logWarn(["frontend"], "change request status retry refused", { itemId, outcome: factoryErrorCode(e) });
       showFactoryRefusal("Status not set on GitHub", e);
     } finally {
+      retrying.current = false;
       state.refresh();
     }
   };

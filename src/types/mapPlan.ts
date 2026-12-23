@@ -43,6 +43,8 @@ export interface MapPlanRowProgress {
   issue?: { number: number; url: string; nodeId: string; projectItem: boolean; parent: boolean };
   fieldsDone?: string[];
   updatedAtAfter?: string;
+  /** MPR-FR-KYHC: as `approvalError` of the result, for a row that failed after its Status. */
+  approvalError?: MapPlanRowError;
 }
 
 /** MPR contract: what an accepted row produced. */

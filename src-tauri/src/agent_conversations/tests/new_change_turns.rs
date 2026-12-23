@@ -83,7 +83,6 @@ fn the_new_change_tool_ends_the_turn_and_advisors_lack_it() {
     ));
     assert!(crate::agent_conversations::groups::ADVISOR_WITHHELD_TOOLS
         .contains(&crate::tools::propose_new_change::NAME));
-    assert!(
-        include_str!("../groups.rs").contains("|| name == crate::tools::propose_new_change::NAME")
-    );
+    assert!(crate::agent_conversations::groups::CAPTURED_TOOLS
+        .contains(&crate::tools::propose_new_change::NAME));
 }

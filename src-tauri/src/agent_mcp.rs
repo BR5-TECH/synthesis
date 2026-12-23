@@ -1,12 +1,14 @@
-//! The agent MCP endpoint (`specifications/core/AME-agent-mcp-endpoint.md`).
+//! The MCP server of the application
+//! (`specifications/core/AME-agent-mcp-endpoint.md`).
 //!
-//! One HTTP MCP server per process, on `127.0.0.1`, that the agentic CLIs the
-//! executor launches call back into while their turn runs. Each launch gets a
-//! grant: a token of its own, bound to the served tools of that launch alone.
-//! A request with no live token reaches no tool.
+//! One HTTP MCP server per process, on `127.0.0.1`, that every agent calls the
+//! tools of the application through: a conversation turn, an agentic CLI that
+//! the executor launched, and an external harness that the author connected.
+//! The token of a request selects its grant, and the grant holds the tools and
+//! the project. A request with no live token reaches no tool.
 //!
-//! The server runs on a thread of its own with its own Tokio runtime, so it
-//! does not depend on the runtime of the launch that started it.
+//! The server runs on threads of its own with its own Tokio runtime, so it
+//! does not depend on the runtime of the code that started it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -17,10 +19,9 @@ use crate::agentic::SecretString;
 use crate::log_fields;
 use crate::logging::{self, Domain, Unpublished, BUFFER};
 
+mod handler;
 mod http;
-mod jsonrpc;
-
-pub use jsonrpc::{Answered, Reply};
+pub mod turn;
 
 /// AME-FR-TPCE: the variable of the launch environment that holds the token.
 pub const TOKEN_ENV: &str = "SYNTHESIS_MCP_TOKEN";
@@ -28,8 +29,10 @@ pub const TOKEN_ENV: &str = "SYNTHESIS_MCP_TOKEN";
 pub const SERVER_NAME: &str = "synthesis";
 /// AME-FR-DTWY: the one path the endpoint serves.
 pub const MCP_PATH: &str = "/mcp";
-/// AME-FR-QVGE: the largest request body.
-pub const BODY_LIMIT: usize = 64 * 1024;
+/// AME-FR-QVGE: the largest request body of a launch grant.
+pub const LAUNCH_BODY_LIMIT: usize = 64 * 1024;
+/// AME-FR-QVGE: the largest request body of a turn grant or a connection grant.
+pub const AGENT_BODY_LIMIT: usize = 4 * 1024 * 1024;
 
 /// AME-FR-VCVJ: what a served tool answers.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,17 +73,62 @@ pub trait ServedTools: Send + Sync {
     fn call(&self, name: &str, arguments: Value) -> Option<ToolCall>;
 }
 
+/// One call of an agent tool, on its way to the thread that runs it.
+pub type AgentCall = std::pin::Pin<
+    Box<
+        dyn std::future::Future<
+                Output = Result<rig::tool::ToolOutput, rig::tool::ToolExecutionError>,
+            > + Send,
+    >,
+>;
+
+/// AME-FR-JNOZ: the tools of a turn grant or of a connection grant.
+pub trait AgentTools: Send + Sync {
+    /// The kind of the grant, for the log: `turn` or `connection`.
+    fn kind(&self) -> &'static str;
+    /// AME-FR-GPRQ: the project that each call runs in.
+    fn project_id(&self) -> &str;
+    fn definitions(&self) -> Vec<rig::completion::ToolDefinition>;
+    /// One call. `None` where the grant serves no tool of that name.
+    fn call(&self, name: &str, arguments: Value) -> Option<AgentCall>;
+    /// AME-FR-ZJRC: whether an accepted call ended the turn of the caller.
+    fn ended(&self) -> bool {
+        false
+    }
+    /// The instructions of the server for this grant.
+    fn instructions(&self) -> Option<String> {
+        None
+    }
+}
+
+/// AME-FR-JNOZ: what a grant serves.
+#[derive(Clone)]
+enum Granted {
+    Launch(Arc<dyn ServedTools>),
+    Agent(Arc<dyn AgentTools>),
+}
+
+impl Granted {
+    /// AME-FR-QVGE.
+    fn body_limit(&self) -> usize {
+        match self {
+            Granted::Launch(_) => LAUNCH_BODY_LIMIT,
+            Granted::Agent(_) => AGENT_BODY_LIMIT,
+        }
+    }
+}
+
 /// AME-FR-AYEH: why the endpoint did not start.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EndpointUnavailable {
     pub cause: String,
 }
 
-/// One live grant. `order` makes the calls of one grant run one at a time
+/// One live grant. `order` makes the calls of a launch grant run one at a time
 /// (AME-FR-XLJK).
 struct Grant {
-    tools: Arc<dyn ServedTools>,
-    order: Mutex<()>,
+    tools: Granted,
+    order: tokio::sync::Mutex<()>,
     /// AME-FR-GMVJ: told when the grant ends, so a waiting call ends too.
     ended: Arc<GrantEnd>,
 }
@@ -114,17 +162,15 @@ impl GrantEnd {
 /// their token, so a lookup does not compare the token itself.
 #[derive(Default)]
 pub(crate) struct Shared {
+    /// AME-FR-PHOG: the hosts that a request can name.
+    hosts: Vec<String>,
     grants: Mutex<HashMap<[u8; 32], Arc<Grant>>>,
 }
 
 impl Shared {
-    /// AME-FR-HYVI: whether an `Authorization` value names a live grant.
-    fn admits(&self, authorization: Option<&str>) -> bool {
-        bearer_token(authorization).is_some_and(|token| self.grant_for(token).is_some())
-    }
-
-    fn grant_for(&self, token: &str) -> Option<Arc<Grant>> {
-        let key = token_key(token);
+    /// AME-FR-HYVI: the live grant that an `Authorization` value names.
+    fn admits(&self, authorization: Option<&str>) -> Option<Arc<Grant>> {
+        let key = token_key(bearer_token(authorization)?);
         lock(&self.grants).get(&key).cloned()
     }
 }
@@ -155,12 +201,28 @@ impl EndpointHandle {
 
     /// AME-FR-XLJK: a new grant for one launch, bound to `tools`.
     pub fn grant(&self, tools: Arc<dyn ServedTools>) -> Result<LaunchGrant, EndpointUnavailable> {
+        self.grant_of(Granted::Launch(tools))
+    }
+
+    /// AME-FR-JNOZ: a new grant for one conversation turn.
+    pub fn agent_grant(
+        &self,
+        tools: Arc<dyn AgentTools>,
+    ) -> Result<LaunchGrant, EndpointUnavailable> {
+        self.grant_of(Granted::Agent(tools))
+    }
+
+    fn grant_of(&self, tools: Granted) -> Result<LaunchGrant, EndpointUnavailable> {
         let mut bytes = [0u8; 32];
         getrandom::fill(&mut bytes)
             .map_err(|e| EndpointUnavailable { cause: format!("no random token: {e}") })?;
         let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         let key = token_key(&token);
-        let grant = Grant { tools, order: Mutex::new(()), ended: Arc::new(GrantEnd::default()) };
+        let grant = Grant {
+            tools,
+            order: tokio::sync::Mutex::new(()),
+            ended: Arc::new(GrantEnd::default()),
+        };
         lock(&self.shared.grants).insert(key, Arc::new(grant));
         Ok(LaunchGrant { token: SecretString::new(token), key, shared: self.shared.clone() })
     }
@@ -222,43 +284,6 @@ pub fn agent_mcp_endpoint() -> Result<Arc<EndpointHandle>, EndpointUnavailable> 
             );
             Err(error)
         }
-    }
-}
-
-/// AME-FR-HYVI, AME-FR-DTWY, AME-FR-QVGE: one HTTP request, answered. Pure of
-/// the network, so the rules are tested without a socket.
-pub(crate) fn answer(
-    shared: &Shared,
-    method: &str,
-    path: &str,
-    authorization: Option<&str>,
-    body: Option<&[u8]>,
-) -> Answered {
-    if path != MCP_PATH {
-        return Reply::status(404).into();
-    }
-    if method == "GET" {
-        return Reply::status(405).into();
-    }
-    if method != "POST" {
-        return Reply::status(404).into();
-    }
-    let Some(grant) = bearer_token(authorization).and_then(|t| shared.grant_for(t)) else {
-        refused("unauthorized");
-        return Reply::status(401).into();
-    };
-    let Some(body) = body else {
-        refused("too_large");
-        return Reply::status(413).into();
-    };
-    // AME-FR-CEML: the order holds while the call is applied, and a waiting
-    // call leaves it before it waits.
-    let _one_at_a_time = lock(&grant.order);
-    match jsonrpc::answer(grant.tools.as_ref(), body) {
-        Answered::Later { id, tool, answer, .. } => {
-            Answered::Later { id, tool, answer, grant_end: Some(grant.ended.clone()) }
-        }
-        now => now,
     }
 }
 

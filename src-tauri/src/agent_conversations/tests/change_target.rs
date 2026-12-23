@@ -327,9 +327,9 @@ fn a_group_on_a_change_proposes_with_the_change_tool() {
         }),
         crate::tools::propose_prompt_changes::NAME
     );
-    let source = include_str!("../groups.rs");
     assert!(
-        source.contains("|| name == crate::tools::propose_change_edits::NAME"),
+        crate::agent_conversations::groups::CAPTURED_TOOLS
+            .contains(&crate::tools::propose_change_edits::NAME),
         "a call of `propose_change_edits` counts as the turn's proposal"
     );
 }

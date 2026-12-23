@@ -133,6 +133,7 @@ mod speech;
 mod steering;
 mod sub_agent;
 mod tool_dispatch;
+mod tool_server;
 pub(crate) mod tool_wiring;
 mod translation;
 mod turn_body;
@@ -163,8 +164,10 @@ use plan_card::*;
 pub use progress_update::*;
 use prose_tool_calls::*;
 use slots::*;
+pub(crate) use sub_agent::is_read_only_tool;
 pub use sub_agent::SUB_AGENT_PROMPT_TEMPLATE;
 use sub_agent::*;
+use tool_server::*;
 // The memories are read and written in this module only, so the re-export is
 // private. The two seams a test clears them through are reached the same way.
 use change_material::*;

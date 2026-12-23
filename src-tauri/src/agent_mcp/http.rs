@@ -10,7 +10,11 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Bytes, Incoming};
 use hyper::{Request, Response};
 
-use super::{answer, EndpointHandle, EndpointUnavailable, Shared, BODY_LIMIT};
+use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
+use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
+
+use super::handler::GrantHandler;
+use super::{EndpointHandle, EndpointUnavailable, Shared};
 
 /// AME-FR-JQSB: the most connections the endpoint holds at one time.
 pub(super) const MAX_CONNECTIONS: usize = 64;
@@ -59,7 +63,12 @@ pub(super) fn start() -> Result<EndpointHandle, EndpointUnavailable> {
     for listener in &listeners {
         listener.set_nonblocking(true).map_err(|e| unavailable(e.to_string()))?;
     }
-    let shared = Arc::new(Shared::default());
+    // AME-FR-PHOG: the names and addresses that a caller reaches this machine by.
+    let mut hosts: Vec<String> =
+        ["localhost", "127.0.0.1", "::1"].into_iter().map(str::to_string).collect();
+    hosts.extend(crate::tools::agent_exec::host_aliases().map(str::to_string));
+    hosts.extend(bridge.map(|address| address.to_string()));
+    let shared = Arc::new(Shared { hosts, ..Shared::default() });
     let served = shared.clone();
     std::thread::Builder::new()
         .name("agent-mcp-endpoint".into())
@@ -76,19 +85,20 @@ pub(super) fn start() -> Result<EndpointHandle, EndpointUnavailable> {
 }
 
 fn serve(listeners: Vec<std::net::TcpListener>, shared: Arc<Shared>) {
-    let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-        Ok(runtime) => runtime,
-        Err(e) => {
-            logging::log_error(
-                &Unpublished,
-                &BUFFER,
-                &[Domain::Ai, Domain::Backend],
-                "agent MCP endpoint has no runtime",
-                log_fields! { "cause" => e.to_string() },
-            );
-            return;
-        }
-    };
+    let runtime =
+        match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
+            Ok(runtime) => runtime,
+            Err(e) => {
+                logging::log_error(
+                    &Unpublished,
+                    &BUFFER,
+                    &[Domain::Ai, Domain::Backend],
+                    "agent MCP endpoint has no runtime",
+                    log_fields! { "cause" => e.to_string() },
+                );
+                return;
+            }
+        };
     runtime.block_on(async move {
         let mut tasks = Vec::new();
         for listener in listeners {
@@ -149,97 +159,92 @@ async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
     }
 }
 
-async fn respond(shared: &Shared, request: Request<Incoming>) -> Response<Full<Bytes>> {
-    let method = request.method().as_str().to_string();
-    let path = request.uri().path().to_string();
-    let authorization = request
-        .headers()
-        .get(hyper::header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_string);
-    // AME-FR-HYVI: the body of a request without a live token is never read.
-    let admitted =
-        method == "POST" && path == super::MCP_PATH && shared.admits(authorization.as_deref());
-    let answered = if admitted {
-        // AME-FR-QVGE / AME-FR-JQSB: the body is read up to the limit and the
-        // timeout; a longer one is too large, and a slower one is refused.
-        let read = Limited::new(request.into_body(), BODY_LIMIT).collect();
-        match tokio::time::timeout(READ_TIMEOUT, read).await {
-            Ok(Ok(collected)) => {
-                let body = collected.to_bytes();
-                answer(shared, &method, &path, authorization.as_deref(), Some(&body))
-            }
-            Ok(Err(_)) => answer(shared, &method, &path, authorization.as_deref(), None),
-            Err(_) => {
-                super::refused("timed_out");
-                super::Reply::status(408).into()
-            }
-        }
-    } else {
-        answer(shared, &method, &path, authorization.as_deref(), Some(&[]))
-    };
-    let reply = settle(answered).await;
-    let mut response = Response::builder().status(reply.status);
-    let bytes = match reply.body {
-        Some(body) => {
-            response = response.header(hyper::header::CONTENT_TYPE, "application/json");
-            Bytes::from(body.to_string())
-        }
-        None => Bytes::new(),
-    };
-    response.body(Full::new(bytes)).unwrap_or_else(|_| Response::new(Full::new(Bytes::new())))
-}
+type Body = http_body_util::combinators::BoxBody<Bytes, Infallible>;
 
-/// AME-FR-WAOV / AME-FR-KABK / AME-FR-BCTT: the reply of a request. A call
-/// that waits is answered when its tool gives the answer, with no time limit,
-/// and its end is logged with the waited time. The grant's order is not held
-/// here (AME-FR-CEML).
-async fn settle(answered: super::Answered) -> super::Reply {
-    let (id, tool, answer, grant_end) = match answered {
-        super::Answered::Now(reply) => return reply,
-        super::Answered::Later { id, tool, answer, grant_end } => (id, tool, answer, grant_end),
-    };
-    // AME-FR-BCTT: a call whose connection closes is dropped here, and the
-    // guard logs that end.
-    let mut watch =
-        WaitWatch { tool: tool.clone(), started: std::time::Instant::now(), ended: None };
-    let answer = match grant_end {
-        Some(grant_end) => tokio::select! {
-            answer = answer => answer,
-            // AME-FR-GMVJ: the grant ended while the call waited.
-            _ = grant_end.wait() => super::ToolAnswer::Refused(super::TURN_ENDED.to_string()),
-        },
-        None => answer.await,
-    };
-    watch.ended = Some(match &answer {
-        super::ToolAnswer::Refused(message) if message == super::TURN_ENDED => "grant_ended",
-        _ => "answered",
-    });
-    super::jsonrpc::tool_result(id, &tool, answer)
-}
-
-/// AME-FR-BCTT: logs the end of one waiting call, with the waited time. A
-/// call dropped before it ended is one whose connection closed.
-struct WaitWatch {
-    tool: String,
-    started: std::time::Instant,
-    ended: Option<&'static str>,
-}
-
-impl Drop for WaitWatch {
-    fn drop(&mut self) {
-        logging::log_info(
-            &Unpublished,
-            &BUFFER,
-            &[Domain::Ai, Domain::Backend],
-            "agent MCP waiting call ended",
-            log_fields! {
-                "tool" => self.tool.as_str(),
-                "ended" => self.ended.unwrap_or("connection_closed"),
-                "waited_s" => self.started.elapsed().as_secs() as i64,
-            },
-        );
+fn status_reply(status: u16) -> Response<Body> {
+    let mut response = Response::new(Full::new(Bytes::new()).boxed());
+    if let Ok(status) = hyper::StatusCode::from_u16(status) {
+        *response.status_mut() = status;
     }
+    response
+}
+
+/// AME-FR-QVGE: the JSON-RPC error of a body that is not one message.
+fn malformed(code: i64, message: &str) -> Response<Body> {
+    super::refused("malformed");
+    let body = serde_json::json!({
+        "jsonrpc": "2.0", "id": null, "error": { "code": code, "message": message }
+    });
+    let mut response = Response::new(Full::new(Bytes::from(body.to_string())).boxed());
+    *response.status_mut() = hyper::StatusCode::BAD_REQUEST;
+    response.headers_mut().insert(
+        hyper::header::CONTENT_TYPE,
+        hyper::header::HeaderValue::from_static("application/json"),
+    );
+    response
+}
+
+/// AME-FR-HYVI, AME-FR-DTWY, AME-FR-QVGE, AME-FR-PHOG: one HTTP request. The
+/// token is checked first, then the body is read, and then `rmcp` answers the
+/// message for the grant of the token.
+async fn respond(shared: &Shared, request: Request<Incoming>) -> Response<Body> {
+    if request.uri().path() != super::MCP_PATH {
+        return status_reply(404);
+    }
+    match request.method().as_str() {
+        "POST" => {}
+        "GET" => return status_reply(405),
+        _ => return status_reply(404),
+    }
+    let authorization =
+        request.headers().get(hyper::header::AUTHORIZATION).and_then(|value| value.to_str().ok());
+    let Some(grant) = shared.admits(authorization) else {
+        super::refused("unauthorized");
+        return status_reply(401);
+    };
+    let (parts, incoming) = request.into_parts();
+    // AME-FR-QVGE / AME-FR-JQSB: the body is read up to the limit and the
+    // timeout; a longer one is too large, and a slower one is refused.
+    let read = Limited::new(incoming, grant.tools.body_limit()).collect();
+    let body = match tokio::time::timeout(READ_TIMEOUT, read).await {
+        Ok(Ok(collected)) => collected.to_bytes(),
+        Ok(Err(_)) => {
+            super::refused("too_large");
+            return status_reply(413);
+        }
+        Err(_) => {
+            super::refused("timed_out");
+            return status_reply(408);
+        }
+    };
+    match serde_json::from_slice::<serde_json::Value>(&body) {
+        Err(_) => return malformed(-32700, "Parse error"),
+        Ok(message) if message.get("jsonrpc").and_then(|v| v.as_str()) != Some("2.0") => {
+            return malformed(-32600, "Invalid request: one JSON-RPC message");
+        }
+        Ok(_) => {}
+    }
+    let has_origin = parts.headers.contains_key(hyper::header::ORIGIN);
+    let limit = grant.tools.body_limit();
+    let handler = GrantHandler { grant };
+    let service = StreamableHttpService::new(
+        move || Ok(handler.clone()),
+        Arc::new(NeverSessionManager::default()),
+        StreamableHttpServerConfig::default()
+            .with_legacy_session_mode(false)
+            .with_json_response(true)
+            .with_max_request_body_bytes(limit)
+            .with_allowed_hosts(shared.hosts.iter().cloned())
+            .enforce_origin_validation(),
+    );
+    let response = service.handle(Request::from_parts(parts, Full::new(body))).await;
+    match response.status().as_u16() {
+        403 if has_origin => super::refused("forbidden_origin"),
+        403 => super::refused("forbidden_host"),
+        404 => super::refused("unknown_method"),
+        _ => {}
+    }
+    response
 }
 
 /// AME-FR-UQMD: the IPv4 address of `docker0`, where this machine has one.

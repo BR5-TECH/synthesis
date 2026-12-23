@@ -76,6 +76,9 @@ export function turnFailureMessage(raw: string): string {
     case AGENT_TURN_FAILURES.outputLimit:
       // CTA-FR-OBRZ.
       return "The agent used its whole output limit before it answered.";
+    case AGENT_TURN_FAILURES.toolsUnavailable:
+      // CTA-FR-MDTJ.
+      return "The tools of Synthesis are not available. Try again.";
     default:
       return raw;
   }

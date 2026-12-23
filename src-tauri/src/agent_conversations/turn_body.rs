@@ -166,6 +166,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     );
 
     check_cancelled(plan)?;
+    // CVL-FR-IDBZ: with no tools, no model call is made.
+    plan.tool_server.connect(app, turns, &plan.turn_id)?;
 
     // AGC-FR-36: whether a turn may carry image content is decided **here**,
     // before the request is constructed, from the resolved endpoint's own
@@ -471,25 +473,10 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             let (result, outcome) = dispatch_tool(app, turns, plan, call, remaining);
             turns.set_dispatching(&plan.turn_id, None);
             activity.finish(app, turns, &plan.turn_id, index, outcome);
-            // Read after the dispatch rather than inferred from the call's name:
-            // the name says what the model asked for, and only the flag says
+            // Read from the result rather than inferred from the call's name:
+            // the name says what the model asked for, and only the result says
             // whether it actually went out (CVL-FR-15).
-            let ended = if plan.asked.load(Ordering::SeqCst) {
-                Some((TurnEnd::Asked, "agent asked the author a question"))
-            } else if plan.asked_questions.load(Ordering::SeqCst) {
-                // Told apart from the two above in the record as well as in the
-                // state: this turn left a durable set and no comment, so a
-                // reader looking for the agent's contribution in the log would
-                // otherwise find none and call the turn broken.
-                Some((TurnEnd::AskedQuestions, "agent recorded a question set"))
-            } else if plan.proposed.load(Ordering::SeqCst) {
-                // One flag for both proposal tools: which of them a turn holds is
-                // decided by its origin kind (CVL-FR-08), so the flag alone says
-                // whether an offer actually went out.
-                Some((TurnEnd::Proposed, "agent proposed a change"))
-            } else {
-                None
-            };
+            let ended = plan.tool_server.ended().then(|| end_of(&call.function.name));
             if let Some((end, message)) = ended {
                 logging::log_info(
                     app,

@@ -80,6 +80,12 @@ pub(super) fn sub_agent_may_use(name: &str) -> bool {
     SUB_AGENT_TOOLS.contains(&name) || name.starts_with(crate::mcp::tool::NAME_PREFIX)
 }
 
+/// AME-FR-ZOQN: whether a tool of the application is declared read-only. The
+/// tools that a sub-agent gets are exactly these.
+pub(crate) fn is_read_only_tool(name: &str) -> bool {
+    SUB_AGENT_TOOLS.contains(&name)
+}
+
 /// What the plan of a sub-agent turn holds besides the plan of any turn.
 pub(super) struct SubAgentBinding {
     run: Arc<DelegationRun>,
@@ -391,6 +397,8 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
         );
         let input = vec![section("task_brief", Vec::new(), brief)];
         let definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
+        // CVL-FR-IULT: no tool of a sub-agent ends its turn.
+        let (tools, tool_server) = serve_turn_tools(tools, &[], Vec::new(), Arc::default());
         logging::log_info(
             app,
             turns.buffer(),
@@ -414,9 +422,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
             progress_label: progress_label_of(roots, &origin, &agent.nickname),
             origin,
             author,
-            asked,
-            asked_questions,
-            proposed,
+            tool_server,
             plan_card,
             max_model_calls: MAX_SUB_AGENT_MODEL_CALLS,
             request: AgentRequest {

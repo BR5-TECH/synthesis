@@ -18,7 +18,11 @@ The **External agents** section of the Project group of the Settings window (per
 ### Connect
 6. **EXU-FR-FOSH** `Connect an agent` opens a dialog with a `Name` field that holds `claude`, or `claude-2` and so on where that name is taken. The hint under it is `The name of the agent in your discussions.` `Create` calls `create_external_connection`.
 7. **EXU-FR-RAGG** `invalid_name` shows `Use 1 to 40 letters, digits, hyphens, or underscores.` under the field, and `duplicate_name` shows `Another connection or an agent has this name.` The dialog stays open.
-8. **EXU-FR-CTXY** After a success, the dialog shows the token data in place of the field, with the focus on the first `Copy` button: a `Claude Code` command, and under `Another agent` the `URL` and the `Token`. Each one has a `Copy` button.
+8. **EXU-FR-CTXY** After a success, the dialog shows the connection data in place of the field, with a choice of `Claude Code`, `Local command`, and `Other`. `Claude Code` is chosen first. Each value has a `Copy` button, and the focus is on the first one.
+8. **EXU-FR-GPRM** `Local command` shows the text `For an app that starts its MCP servers with a command, such as Claude Desktop. Add this to the MCP configuration of the app. It uses mcp-proxy, which needs uv on this computer.` and one JSON value (EXU-FR-AUQG).
+8. **EXU-FR-AUQG** The JSON value holds the server `synthesis` in `mcpServers`. Its command is `uvx` with the arguments `mcp-proxy@0.15.3`, `--transport`, `streamablehttp`, and the URL. The token is in its environment as `API_ACCESS_TOKEN`, and never in an argument or in the URL.
+   - *Why:* Other programs can read the arguments of a process, and a URL goes into logs.
+8. **EXU-FR-AMTG** `Other` shows the text `For an app that connects to an MCP server over HTTP.`, the `URL`, and the `Token`.
 9. **EXU-FR-PMYY** The command is exactly `claude mcp add --transport http synthesis <url> --header "Authorization: Bearer <token>"`.
 10. **EXU-FR-ATLD** The dialog shows `Copy this now. Synthesis does not show the token again.` The token leaves the memory of the window when the dialog closes.
 11. **EXU-FR-ODPT** While the dialog shows the token, a click outside it does not close it. `Done` and `Escape` close it.

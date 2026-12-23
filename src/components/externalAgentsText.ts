@@ -30,3 +30,23 @@ export function freeName(taken: readonly string[]): string {
 /** EXU-FR-PMYY. */
 export const claudeCommand = ({ token, url }: CreatedConnection): string =>
   `claude mcp add --transport http synthesis ${url} --header "Authorization: Bearer ${token}"`;
+
+/**
+ * EXU-FR-AUQG: the entry of an app that speaks to its MCP servers over stdio.
+ * `mcp-proxy` connects it to the endpoint. The token goes in the environment,
+ * because other programs can read the arguments of a process.
+ */
+export const stdioConfig = ({ token, url }: CreatedConnection): string =>
+  JSON.stringify(
+    {
+      mcpServers: {
+        synthesis: {
+          command: "uvx",
+          args: ["mcp-proxy@0.15.3", "--transport", "streamablehttp", url],
+          env: { API_ACCESS_TOKEN: token },
+        },
+      },
+    },
+    null,
+    2,
+  );

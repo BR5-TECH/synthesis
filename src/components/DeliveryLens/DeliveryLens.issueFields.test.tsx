@@ -331,7 +331,13 @@ describe("the edits of the issue view (MIV-FR-HHQR)", () => {
     const question = await screen.findByTestId("flow-remove-confirm");
     expect(question).toHaveTextContent(/from the plan\s?\?/);
     expect(screen.getByTestId("flow-item-t3")).toBeInTheDocument();
-    fireEvent.click(within(question).getByRole("button", { name: "Remove" }));
+    // The question holds the focus, and Escape closes it alone.
+    expect(within(question).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("flow-remove-confirm")).toBeNull();
+    expect(queryIssueView()).not.toBeNull();
+    chooseIssueAction(REMOVE_ENTRY);
+    fireEvent.click(within(await screen.findByTestId("flow-remove-confirm")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(screen.queryByTestId("flow-item-t3")).toBeNull());
     expect(queryIssueView()).toBeNull();
   });

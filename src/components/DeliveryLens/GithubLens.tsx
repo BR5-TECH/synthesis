@@ -11,7 +11,7 @@ import { errorLogCode } from "../../errorLogCode";
 import { logInfo, logWarn } from "../../logging";
 import { deliveryErrorMessage } from "../../state/deliveryErrors";
 import { isContainerKind, type FlowDocument, type FlowItem } from "../../state/flowDocument";
-import type { GithubPlanSession } from "../../state/delivery/githubPlan";
+import { NOTHING_SHOWS, type GithubPlanSession } from "../../state/delivery/githubPlan";
 import type { DeliveryLensData } from "../../state/delivery/lensData";
 import { showToast } from "../../state/toasts";
 import { githubLayoutScope, type DeliverySettings, type DeliverySource } from "../../types/delivery";
@@ -135,8 +135,11 @@ export function GithubLens(props: GithubLensProps) {
   const hostOpenChange = props.issueView.onOpenChange;
   // MIV-FR-YFKK: a failure of an item that does not show becomes a toast.
   useEffect(() => {
-    session.showing({ item: openItem, cards: true });
-    return () => session.showing({ item: null, cards: false });
+    // A collapsed group and the status filter take a card away, so the page is asked.
+    const card = (id: string) =>
+      window.document.querySelector(`[data-testid="flow-item-${id.replace(/["\\]/g, "\\$&")}"]`) !== null;
+    session.showing({ item: openItem, card });
+    return () => session.showing(NOTHING_SHOWS);
   }, [session, openItem]);
   const openFacts = openItem === null ? undefined : tracker.get(openItem);
   const detail = useGithubIssueDetail(

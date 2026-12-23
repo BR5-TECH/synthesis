@@ -126,7 +126,7 @@ export function ProposalCard({
               return (
                 <Outcome key={row.key} status="failed">
                   {not.length > 0 ? `Not applied: ${not.join(", ")}. ` : ""}
-                  {errorText(row)}
+                  {applied.length > 0 ? errorText(row).replace(" Nothing was sent.", "") : errorText(row)}
                   {applied.map((name) => (
                     <span key={name} className="pp-card__line">
                       {name} applied

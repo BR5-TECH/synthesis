@@ -2,7 +2,7 @@
  * The status of an issue as a control: the options that both the property row
  * and a card offer (MIV-FR-VRXV), and the control of a card (DBR-FR-EGPC).
  */
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 
 import type { FlowItem } from "../../../state/flowDocument";
 import { boardDot, boardStatusWord, BoardStatusNamesContext, type BoardStatusNames } from "../boardStatus";
@@ -68,6 +68,16 @@ export function StatusControl({ item, facts, inert }: { item: FlowItem; facts: I
   const names = useContext(BoardStatusNamesContext);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const hadFocus = useRef(false);
+  const forbidden = plan?.forbidden === true;
+  // MIV-FR-QJDF: a refused write takes the control away, so the card takes its focus.
+  const card = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!forbidden) card.current = button.current?.closest<HTMLElement>('[data-testid^="flow-item-"]') ?? null;
+    else if (card.current?.contains(document.activeElement) === false && document.activeElement === document.body) {
+      if (hadFocus.current) card.current.focus({ preventScroll: true });
+    }
+  }, [forbidden]);
   if (!plan || plan.forbidden || inert || facts.tracker?.facts.ref.kind !== "issue") {
     return <BoardStatus facts={facts} />;
   }
@@ -85,6 +95,11 @@ export function StatusControl({ item, facts, inert }: { item: FlowItem; facts: I
         aria-expanded={open}
         aria-busy={saving}
         data-testid="card-status-control"
+        onFocus={() => (hadFocus.current = true)}
+        // A removed control sends no blur in each engine, so only a real move clears it.
+        onBlur={(e) => {
+          if (e.relatedTarget) hadFocus.current = false;
+        }}
         onClick={() => {
           if (!open) openStatusPicker(plan, item.id);
           setOpen(!open);

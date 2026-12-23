@@ -83,7 +83,7 @@ export function useGithubPlanProperties(session: GithubPlanSession, onChangeToke
       createLabel: (itemId, name) => {
         // The new name is one of the names once GitHub has it, so the picker offers no second create.
         void session.changeFacts({ kind: "create_label", itemId, name, ...at })?.then((answer) => {
-          if (!answer.ok || !held.current?.labels) return;
+          if (!answer.ok || !held.current?.labels || held.current.labels.includes(name)) return;
           held.current = { ...held.current, labels: [...held.current.labels, name] };
           setCatalog(held.current);
         });

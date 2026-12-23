@@ -1,7 +1,37 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 /** MIV-FR-PMCA: the question before an action that would lose an unsaved description. */
 export function DiscardQuestion({ onDiscard, onStay }: { onDiscard: () => void; onStay: () => void }) {
+  return (
+    <Question
+      label="Discard unsaved changes?"
+      testId="miv-discard-question"
+      confirm="Discard"
+      onConfirm={onDiscard}
+      onCancel={onStay}
+    >
+      Discard unsaved changes?
+    </Question>
+  );
+}
+
+/** A question over the canvas. It holds the focus and the keys while it shows, and gives the focus back. */
+export function Question({
+  label,
+  testId,
+  confirm,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  label: string;
+  testId: string;
+  /** The word on the control that goes on. */
+  confirm: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
   const cancel = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -17,11 +47,11 @@ export function DiscardQuestion({ onDiscard, onStay }: { onDiscard: () => void; 
       ref={root}
       className="flow-dialog"
       role="alertdialog"
-      aria-label="Discard unsaved changes?"
-      data-testid="miv-discard-question"
+      aria-label={label}
+      data-testid={testId}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === "Escape") onStay();
+        if (e.key === "Escape") onCancel();
         if (e.key === "Tab") {
           const all = [...(root.current?.querySelectorAll("button") ?? [])];
           const at = all.indexOf(document.activeElement as HTMLButtonElement);
@@ -30,13 +60,13 @@ export function DiscardQuestion({ onDiscard, onStay }: { onDiscard: () => void; 
         }
       }}
     >
-      <p>Discard unsaved changes?</p>
+      <p>{children}</p>
       <div className="flow-dialog__actions">
-        <button ref={cancel} type="button" className="flow-btn" onClick={onStay}>
+        <button ref={cancel} type="button" className="flow-btn" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="flow-btn flow-btn--danger-solid" onClick={onDiscard}>
-          Discard
+        <button type="button" className="flow-btn flow-btn--danger-solid" onClick={onConfirm}>
+          {confirm}
         </button>
       </div>
     </div>

@@ -53,6 +53,22 @@ export interface SeenValue {
 /** The properties that hold a set: two changes of one do not replace each other. */
 export const SET_FIELDS: ReadonlySet<PropertyField> = new Set(["assignees", "labels", "blockedBy"]);
 
+/** What an edit of a set touches: the names, or the two ends of an edge. In lowercase. */
+export function membersOf(edit: GithubDeliveryEdit): string[] {
+  switch (edit.kind) {
+    case "set_assignees":
+    case "set_labels":
+      return [...edit.add, ...edit.remove].map((n) => n.toLowerCase());
+    case "create_label":
+      return [edit.name.toLowerCase()];
+    case "add_edge":
+    case "remove_edge":
+      return [`${edit.from}>${edit.to}`];
+    default:
+      return [];
+  }
+}
+
 export const FIELD_WORDS: Readonly<Record<PropertyField, string>> = {
   status: "status",
   assignees: "assignees",

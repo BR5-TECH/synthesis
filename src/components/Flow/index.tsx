@@ -30,7 +30,7 @@ import { KIND_GLYPHS, kindLabel } from "./kindGlyphs";
 import { SelectionPanel } from "./SelectionPanel";
 import { useCanvasHandle, type FlowCanvasHandle } from "./useCanvasHandle";
 import { useFlowCanvas, type FlowCanvasProps } from "./useFlowCanvas";
-import { DiscardQuestion } from "./issueView/DiscardQuestion";
+import { DiscardQuestion, Question } from "./issueView/DiscardQuestion";
 import { START_COLUMNS } from "./issueView/host";
 import { IssueView } from "./issueView/IssueView";
 import { useIssueView } from "./issueView/useIssueView";
@@ -791,23 +791,19 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
 
             {/* FLO-FR-45: removing a container that holds anything asks first. */}
             {a.pendingRemoval && (
-              <div className="flow-dialog" role="alertdialog" aria-label="Remove item" data-testid="flow-remove-confirm">
-                <p>
-                  Remove <strong>{a.pendingRemoval.name}</strong>
-                  {a.pendingRemoval.count === 0
-                    ? " from the plan"
-                    : ` and the ${a.pendingRemoval.count} ${a.pendingRemoval.count === 1 ? "item" : "items"} under it`}
-                  ?
-                </p>
-                <div className="flow-dialog__actions">
-                  <button type="button" className="flow-btn" onClick={() => a.setPendingRemoval(null)}>
-                    Cancel
-                  </button>
-                  <button type="button" className="flow-btn flow-btn--danger-solid" onClick={a.confirmRemove}>
-                    Remove
-                  </button>
-                </div>
-              </div>
+              <Question
+                label="Remove item"
+                testId="flow-remove-confirm"
+                confirm="Remove"
+                onConfirm={a.confirmRemove}
+                onCancel={() => a.setPendingRemoval(null)}
+              >
+                Remove <strong>{a.pendingRemoval.name}</strong>
+                {a.pendingRemoval.count === 0
+                  ? " from the plan"
+                  : ` and the ${a.pendingRemoval.count} ${a.pendingRemoval.count === 1 ? "item" : "items"} under it`}
+                ?
+              </Question>
             )}
 
             {/* FLO-FR-HGIY: a kind change that removes a draft link or a footprint asks first. */}

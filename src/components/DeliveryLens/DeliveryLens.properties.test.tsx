@@ -286,11 +286,15 @@ describe("a change that does not land (MIV-FR-YFKK, MIV-FR-EVBM, MIV-FR-QJDF)", 
     await waitFor(() => expect(sent()).toHaveLength(2));
     await waitFor(() => expect(row("labels")).toHaveTextContent("Labels are not saved. GitHub is unreachable."));
     expect(row("labels")).toHaveTextContent("docs");
+    // A later change of another label does not hide the refusal.
+    pick("core");
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    await waitFor(() => expect(row("labels")).toHaveTextContent("Labels are not saved."));
     expect(within(issueView()).getByTestId("miv-save-state")).toHaveTextContent("Not saved: labels");
     b.apply = apply;
     fireEvent.click(within(row("labels")).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(sent()).toHaveLength(3));
-    expect(sent()[2].edit).toMatchObject({ add: ["ui-ux"], remove: [] });
+    await waitFor(() => expect(sent()).toHaveLength(4));
+    expect(sent()[3].edit).toMatchObject({ add: ["ui-ux"], remove: [] });
     await waitFor(() => expect(screen.queryByTestId("property-problem-labels")).toBeNull());
   });
 
@@ -325,6 +329,7 @@ describe("a change that does not land (MIV-FR-YFKK, MIV-FR-EVBM, MIV-FR-QJDF)", 
     b.apply = apply;
     act(() => visibleToasts()[0].link!.onActivate());
     await waitFor(() => expect(sent()).toHaveLength(2));
+    await waitFor(() => expect(visibleToasts()).toEqual([]));
   });
 
   it("MIV-FR-QJDF: a card and the title state that the token cannot write", async () => {
@@ -334,8 +339,24 @@ describe("a change that does not land (MIV-FR-YFKK, MIV-FR-EVBM, MIV-FR-QJDF)", 
     await options();
     pick("ready");
     const card = await within(itemEl("t2")).findByRole("alert");
+    await waitFor(() => expect(itemEl("t2")).toHaveFocus());
     expect(card).toHaveTextContent("Status is not saved. This token cannot write to GitHub.");
     expect(within(card).getByRole("button", { name: "Change token…" })).toBeInTheDocument();
+  });
+
+  it("MIV-FR-YFKK: a refused status shows as a toast where the card of the item is not on the map", async () => {
+    let refuse!: () => void;
+    b.apply = () => new Promise((_, reject) => (refuse = () => reject({ code: "github_unreachable", message: "x" })));
+    await open();
+    openPicker("Status");
+    await options();
+    pick("ready");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    fireEvent.click(within(issueView()).getByRole("button", { name: "Close" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Collapse M1/ }));
+    await waitFor(() => expect(screen.queryByTestId("flow-item-t1")).toBeNull());
+    refuse();
+    await waitFor(() => expect(visibleToasts().map((t) => t.title)).toEqual(["The status of T1 is not saved"]));
   });
 
   it("MIV-FR-AAXE: a press on an option with the mouse leaves the focus in the picker, so Escape closes it", async () => {

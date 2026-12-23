@@ -273,7 +273,7 @@ function DescriptionEditor({
           <button type="button" className="btn btn--ghost btn--sm" onClick={end}>
             Cancel
           </button>
-          <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={save}>
+          <button type="button" className="btn btn--primary btn--sm" aria-disabled={saving} onClick={save}>
             {saving ? "Saving…" : plan ? `Save to ${plan.tracker}` : "Save"}
           </button>
         </div>

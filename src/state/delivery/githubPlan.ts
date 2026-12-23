@@ -21,9 +21,10 @@ import type {
 import { deliveryErrorMessage } from "../deliveryErrors";
 import { factoryErrorMessage } from "../factoryErrors";
 import { parseFlowDocument, removeItem, type FlowDocument } from "../flowDocument";
-import { showToast } from "../toasts";
+import { dismissToast, showToast } from "../toasts";
 import {
   FIELD_WORDS,
+  membersOf,
   patchedFacts,
   propertyKey,
   propertyOf,
@@ -112,6 +113,16 @@ interface SentChange {
   doc: FlowDocument | null;
 }
 
+/** What the lens shows now: the item of the open view, and whether a card of an item is on the map. */
+export interface OnScreen {
+  item: string | null;
+  card: (itemId: string) => boolean;
+}
+
+export const NOTHING_SHOWS: OnScreen = { item: null, card: () => false };
+
+const toastKey = (property: PropertyRef) => `github-property:${propertyKey(property)}`;
+
 export class GithubPlanSession {
   private state: GithubPlanState = {
     answer: null,
@@ -130,7 +141,7 @@ export class GithubPlanSession {
   /** MIV-FR-YFKK: the changes of each property that failed, for Retry. A set can hold more than one. */
   private failures = new Map<string, { changes: SentChange[]; message: string }>();
   /** MIV-FR-YFKK: where a failure can show: the open item, and the status on the cards. */
-  private onScreen: { item: string | null; cards: boolean } = { item: null, cards: false };
+  private onScreen: OnScreen = NOTHING_SHOWS;
   private saves = 0;
   private listeners = new Set<() => void>();
   private version = 0;
@@ -240,18 +251,35 @@ export class GithubPlanSession {
   }
 
   /** The lens tells what it shows, so a failure that nothing shows becomes a toast. */
-  showing = (onScreen: { item: string | null; cards: boolean }): void => {
+  showing = (onScreen: OnScreen): void => {
     this.onScreen = onScreen;
   };
 
+  /**
+   * MIV-FR-YFKK: a new change takes the place of the refused changes of its
+   * property. In a set it takes the place of those that touch the same members.
+   */
+  private forgetFailures(property: PropertyRef, change: GithubPlanChange): void {
+    dismissToast(toastKey(property));
+    const key = propertyKey(property);
+    const held = this.failures.get(key);
+    if (!held) return;
+    const members = new Set(change.edits.flatMap(membersOf));
+    const kept = SET_FIELDS.has(property.field)
+      ? held.changes.filter((c) => !c.change.edits.flatMap(membersOf).some((m) => members.has(m)))
+      : [];
+    if (kept.length > 0) this.failures.set(key, { ...held, changes: kept });
+    else this.failures.delete(key);
+  }
+
   /** MIV-FR-YFKK: say a failure that no surface shows. */
   private sayUnseen(property: PropertyRef, body: string, retry: boolean): void {
-    const { item, cards } = this.onScreen;
-    if (item === property.itemId || (cards && property.field === "status")) return;
+    const { item, card } = this.onScreen;
+    if (item === property.itemId || (property.field === "status" && card(property.itemId))) return;
     const name = this.state.doc?.items.find((i) => i.id === property.itemId)?.name ?? "";
     showToast(
       {
-        key: `github-property:${propertyKey(property)}`,
+        key: toastKey(property),
         level: "Error",
         title: `The ${FIELD_WORDS[property.field]} of ${name || "an item"} ${/s$/.test(FIELD_WORDS[property.field]) && property.field !== "status" ? "are" : "is"} not saved`,
         body,
@@ -345,7 +373,7 @@ export class GithubPlanSession {
       : [];
     if (property) {
       this.lastChanges.set(propertyKey(property), { change, doc: this.state.doc });
-      this.failures.delete(propertyKey(property));
+      this.forgetFailures(property, change);
     }
     this.queued += 1;
     this.waiting.push(change);
@@ -480,7 +508,9 @@ export class GithubPlanSession {
     const state = this.state.properties[key];
     const last = this.lastChanges.get(key);
     if (state?.phase === "failed") {
-      for (const failed of this.failures.get(key)?.changes ?? []) this.sendChange(failed, property, {});
+      const refused = this.failures.get(key)?.changes ?? [];
+      this.failures.delete(key);
+      for (const failed of refused) this.sendChange(failed, property, {});
     } else if (state?.phase === "conflict" && last) {
       this.sendChange(last, property, { seen: { value: state.current } });
     }

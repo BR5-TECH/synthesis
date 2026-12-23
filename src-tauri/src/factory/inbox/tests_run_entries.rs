@@ -272,7 +272,7 @@ fn every_kind_is_ordered_by_group_kind_and_age() {
         created_at: "2026-01-04T00:00:00Z".into(),
     });
     fx.queue.push(queue("q1", "2026-01-01T00:00:00Z"));
-    fx.gaps = GapFact { unplanned: vec!["A-2".into()], changed: vec![] };
+    fx.gaps = GapFact { unplanned: vec!["A-2".into()], ..GapFact::default() };
     fx.store.unpublished = vec![UnpublishedChangeRequest::new("f1", "d-1")];
     // The newer entry comes first in the source and has the lower id.
     let map = HashMap::from([(

@@ -42,8 +42,8 @@
 .fac-line { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .fac-line__error { font-size: var(--fs-ui-sm); color: var(--danger); }
 .fac-line__steps { display: flex; flex-wrap: wrap; row-gap: 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
-.fac-line__item { flex: 1 1 112px; display: flex; align-items: center; min-width: 0; }
-.fac-line__connector { flex: none; width: 16px; height: 0; border-top: 1px solid var(--border-2); }
+.fac-line__item { flex: 1 1 112px; display: flex; align-items: stretch; min-width: 0; }
+.fac-line__connector { flex: none; align-self: center; width: 16px; height: 0; border-top: 1px solid var(--border-2); }
 .fac-step {
   flex: 1; min-width: 0;
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
@@ -61,9 +61,10 @@
   max-width: 100%; overflow-wrap: anywhere;
 }
 .fac-step__count { font-size: var(--fs-ui-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
-.fac-step__waiting {
+.fac-step__waiting, .fac-step__note {
   font-size: var(--fs-ui-sm); color: var(--fg-3);
-  min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  /* The words carry the meaning, so a narrow tile wraps them. */
+  min-width: 0; max-width: 100%; overflow-wrap: anywhere;
 }
 /* FRG-FR-NNAN: the warning tone, never colour alone: the line carries its words. */
 .fac-step[data-warn="true"] .fac-step__waiting { color: var(--warn); }

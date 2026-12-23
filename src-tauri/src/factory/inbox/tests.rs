@@ -321,7 +321,11 @@ fn hunks_queue_proposals_and_gaps_make_items() {
         plan_revision: "r".into(),
         at: "2026-01-03T00:00:00Z".into(),
     });
-    fx.gaps = GapFact { unplanned: vec!["A-2".into()], changed: vec!["A-1".into()] };
+    fx.gaps = GapFact {
+        unplanned: vec!["A-2".into()],
+        changed: vec!["A-1".into()],
+        off_hld_specifications: 0,
+    };
     let items = fx.derive();
     let hunks: Vec<&InboxItem> = items.iter().filter(|i| i.kind == InboxKind::HldHunk).collect();
     assert_eq!(hunks.len(), 1);
@@ -332,7 +336,18 @@ fn hunks_queue_proposals_and_gaps_make_items() {
     let gaps = items.iter().find(|i| i.kind == InboxKind::HldGaps).unwrap();
     assert_eq!(gaps.group, InboxGroup::Reminders);
     assert_eq!(gaps.feature_ids, ["A-2", "A-1"]);
-    assert!(gaps.title.starts_with("1 unplanned, 1 changed"));
+    assert_eq!(gaps.title, "1 unplanned, 1 changed since planned");
+    // The specifications with no HLD line add their count, and make no item alone.
+    for (count, end) in
+        [(1, "1 specification not in the HLD"), (3, "3 specifications not in the HLD")]
+    {
+        fx.gaps.off_hld_specifications = count;
+        let items = fx.derive();
+        let gaps = items.iter().find(|i| i.kind == InboxKind::HldGaps).unwrap();
+        assert_eq!(gaps.title, format!("1 unplanned, 1 changed since planned, {end}"));
+    }
+    fx.gaps = GapFact { off_hld_specifications: 3, ..GapFact::default() };
+    assert!(!kinds(&fx.derive()).contains(&InboxKind::HldGaps));
 }
 
 // DIB-FR-FSBB: a feature, change request, or batch start item waits since its
@@ -385,7 +400,7 @@ fn the_list_is_ordered_and_its_ids_are_stable() {
     let mut fx = Fx::new();
     fx.pause =
         Some(FactoryPause { reason: PauseReason::CostGate, at: "2026-03-01T00:00:00Z".into() });
-    fx.gaps = GapFact { unplanned: vec!["A-2".into()], changed: vec![] };
+    fx.gaps = GapFact { unplanned: vec!["A-2".into()], ..GapFact::default() };
     let items = fx.derive();
     assert_eq!(
         kinds(&items),
@@ -424,11 +439,15 @@ fn list_reads_the_project_and_logs_counts() {
         ..Default::default()
     });
     h.write("docs/HLD.md", "- **A-1 Cited.** x\n- **A-9 Free.** y\n");
+    h.write("specifications/core/A-a.md", "# Alpha\n**HLD:** A-1\n");
+    h.write("specifications/core/B-b.md", "# Beta\n");
     let fx = FakeEffects::default();
     let items = list_impl(&h.handle(), &LOG, &fx).unwrap();
     let feature = items.iter().find(|i| i.kind == InboxKind::Feature).unwrap();
     assert_eq!(feature.item_ids, ["f1"]);
-    assert!(items.iter().any(|i| i.kind == InboxKind::HldGaps), "A-9 is unplanned");
+    // DIB-FR-VTNS: A-9 is unplanned, and B-b.md has no HLD line.
+    let gaps = items.iter().find(|i| i.kind == InboxKind::HldGaps).unwrap();
+    assert!(gaps.title.ends_with(", 1 specification not in the HLD"), "{}", gaps.title);
     let page = LOG
         .query(&LogFilter { min_level: LogLevel::Debug, ..LogFilter::default() }, None, 1000)
         .unwrap();
@@ -493,7 +512,7 @@ fn all_ten_kinds_are_ordered_by_group_kind_and_age() {
     // The newer proposal comes first in the source and has the lower id.
     fx.queue.push(queue("qa", "2026-02-01T00:00:00Z"));
     fx.queue.push(queue("qz", "2026-01-01T00:00:00Z"));
-    fx.gaps = GapFact { unplanned: vec!["A-2".into()], changed: vec![] };
+    fx.gaps = GapFact { unplanned: vec!["A-2".into()], ..GapFact::default() };
     let items = fx.derive();
     use InboxKind::*;
     assert_eq!(
@@ -589,7 +608,7 @@ fn an_item_carries_only_the_contract_fields() {
         created_at: "a".into(),
     });
     fx.queue.push(queue("q1", "a"));
-    fx.gaps = GapFact { unplanned: vec!["A-2".into()], changed: vec![] };
+    fx.gaps = GapFact { unplanned: vec!["A-2".into()], ..GapFact::default() };
     let items = fx.derive();
     assert_eq!(items.len(), 11, "each kind is present");
     let contract = [

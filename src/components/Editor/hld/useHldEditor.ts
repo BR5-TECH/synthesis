@@ -19,7 +19,7 @@ import { isHldPath, useHldIndex } from "../../../state/hldIndex";
 import type { FactoryState, HldFile, HldGaps, HldIndex, HldTrace, ProjectAgent } from "../../../types";
 import { useFactoryLoad, type FactoryLoad } from "../../Factory/useFactoryLoad";
 import type { EditorReview } from "../props";
-import { citedNote, decomposeDraft, featureRanges, hunksByFeature } from "./hldModel";
+import { analyzeDraft, citedNote, decomposeDraft, featureRanges, hunksByFeature } from "./hldModel";
 import { revealFeature, richFeatureAtCaret, sourceFeatureAtCaret } from "./hldSurface";
 
 /** HLE-FR-WLMF: the hidden state of the outline, per file, for the session. */
@@ -74,6 +74,10 @@ export interface HldEditor {
   planner: string | null;
   architect: string | null;
   decompose: () => void;
+  /** HLE-FR-UDGS: ask the planner for a gap analysis. */
+  analyzeGaps: () => void;
+  /** HLE-FR-BNYR: open a specification of the group **Not in the HLD**. */
+  openSpecification: (path: string) => void;
   /** HLE-FR-BUSC: the line of the action chip of one hunk. */
   chipNote: (hunkId: string) => string | null;
 }
@@ -210,6 +214,16 @@ export function useHldEditor(input: {
     void openRoadmapProposal(null, decomposeDraft(named, artifactId));
   }, [selected, file, gaps.data, artifactId]);
 
+  const analyzeGaps = useCallback(() => {
+    logInfo(["frontend"], "gap analysis asked from the hld editor", { feature: selected ?? "" });
+    void openRoadmapProposal(null, analyzeDraft(selected, artifactId));
+  }, [selected, artifactId]);
+
+  const openSpecification = useCallback((path: string) => {
+    logDebug(["frontend"], "specification opened from the hld outline", { path });
+    openHldFile(path);
+  }, []);
+
   if (!file) return null;
   return {
     path: artifactId,
@@ -231,6 +245,8 @@ export function useHldEditor(input: {
     planner,
     architect,
     decompose,
+    analyzeGaps,
+    openSpecification,
     chipNote,
   };
 }

@@ -151,6 +151,8 @@ use citation_markers::strip_reply_citation_markers;
 pub use context_figures::*;
 pub use delegate_tool::DELEGATION_PROMPT_TEMPLATE;
 use delegate_tool::*;
+#[cfg(test)]
+pub(crate) use delegate_tool::{DELEGATE_TOOL_NAME, MAX_TASKS as DELEGATE_MAX_TASKS};
 use delivery::*;
 pub use dispatch::*;
 pub use estimate::*;
@@ -167,6 +169,8 @@ pub use progress_update::*;
 use prose_tool_calls::*;
 use slots::*;
 pub(crate) use sub_agent::is_read_only_tool;
+#[cfg(test)]
+pub(crate) use sub_agent::RESULT_MAX_CHARS as SUB_AGENT_RESULT_CHARS;
 pub use sub_agent::SUB_AGENT_PROMPT_TEMPLATE;
 use sub_agent::*;
 use tool_server::*;

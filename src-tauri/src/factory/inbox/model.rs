@@ -157,6 +157,8 @@ pub struct HunkFact {
 pub struct GapFact {
     pub unplanned: Vec<String>,
     pub changed: Vec<String>,
+    /// The count of the specifications with no HLD line (HLI-FR-SQWE).
+    pub off_hld_specifications: usize,
 }
 
 /// Everything the list is derived from.

@@ -120,6 +120,8 @@ fn a_feature_sees_its_stories_its_hld_and_its_release() {
     let text = section_text(&assemble(&reader, S::Feature, Some("f1"), &sel));
     assert!(text.contains("The user signs in with a token."), "{text}");
     assert!(text.contains("Given a story"), "{text}");
+    // HLI-FR-OQWN: no specification of this project names a feature.
+    assert!(text.contains("Specifications with no HLD line: not known"), "{text}");
 }
 
 // FDS-FR-YUXW, FDS-FR-ZAOO, FDS-FR-ORXA: the change request surface of a

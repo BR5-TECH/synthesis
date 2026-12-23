@@ -6,20 +6,48 @@ fn names(tools: &PullRequestTools) -> Vec<String> {
     tools.definitions().iter().map(|d| d["name"].as_str().unwrap().to_string()).collect()
 }
 
-// PRT-FR-KPBF, PRT-FR-JWFL: the full set and the read set, and a tool outside
-// the set is not served.
+// PRT-FR-KPBF, PRT-FR-JWFL, PRT-FR-JKWP, AWK-FR-QRUZ: the full set and the read
+// set, and a tool outside the set is not served. No set reads a comment, and only
+// the full set gives the title of the run's own pull request.
 #[test]
 fn a_launch_gets_the_full_set_or_the_read_set() {
     let world = world();
     let full = tools_with(&world, binding(Access::Full));
     let read = tools_with(&world, binding(Access::Read));
-    assert_eq!(names(&full), [GET_TOOL, COMMENTS_TOOL, CREATE_TOOL, UPDATE_TOOL, COMMENT_TOOL]);
-    assert_eq!(names(&read), [GET_TOOL, COMMENTS_TOOL]);
+    assert_eq!(names(&full), [GET_TOOL, CREATE_TOOL, UPDATE_TOOL, COMMENT_TOOL]);
+    assert_eq!(names(&read), [GET_TOOL]);
     for name in names(&full) {
         assert!(full.serves(&name));
         assert_eq!(read.serves(&name), names(&read).contains(&name), "{name}");
     }
     assert!(read.call(CREATE_TOOL, json!({ "title": "a", "body": "" })).is_none());
+    assert!(full.call("read_pull_request_comments", json!({})).is_none());
+    // Every field of the answer is named, so no free text can join it unseen.
+    let fields = |tools| match answer(tools, GET_TOOL, json!({})) {
+        ToolAnswer::Data(data) => data.as_object().unwrap().keys().cloned().collect::<Vec<_>>(),
+        ToolAnswer::Refused(text) => panic!("refused: {text}"),
+    };
+    let mut state = vec![
+        "acting_as",
+        "base",
+        "checks",
+        "draft",
+        "head",
+        "head_commit",
+        "mergeable",
+        "number",
+        "reviews",
+        "state",
+        "title",
+        "url",
+    ];
+    let sorted = |mut found: Vec<String>| {
+        found.sort();
+        found
+    };
+    assert_eq!(sorted(fields(&full)), state);
+    state.retain(|field| *field != "title");
+    assert_eq!(sorted(fields(&read)), state);
     assert!(world.changes().is_empty());
 }
 
@@ -32,7 +60,7 @@ fn the_schemas_are_closed_and_name_no_place() {
         let schema = &definition["inputSchema"];
         assert_eq!(schema["additionalProperties"], json!(false));
         for field in schema["properties"].as_object().unwrap().keys() {
-            let known = ["number", "title", "body", "base", "draft", "ready", "reply_to"];
+            let known = ["number", "title", "body", "base", "draft", "ready"];
             assert!(known.contains(&field.as_str()), "{field}");
         }
     }
@@ -67,12 +95,11 @@ fn bad_arguments_are_refused_before_any_request() {
         one(GET_TOOL, "number", json!("7")),
         one(GET_TOOL, "number", json!(-7)),
         one(GET_TOOL, "number", json!(0)),
-        one(COMMENTS_TOOL, "number", json!(1.5)),
+        one(GET_TOOL, "number", json!(1.5)),
         one(UPDATE_TOOL, "ready", json!(false)),
         one(COMMENT_TOOL, "body", json!(" \n")),
         one(COMMENT_TOOL, "body", json!(long(60_001))),
-        one(COMMENT_TOOL, "reply_to", json!("4")),
-        one(COMMENT_TOOL, "reply_to", json!(0)),
+        one(COMMENT_TOOL, "reply_to", json!(4)),
     ] {
         let text = refused(&world, tool, arguments);
         assert!(text.starts_with(&format!("The field `{field}` ")), "{tool}: {text}");
@@ -132,8 +159,11 @@ fn writes_run_in_order_and_to_their_end() {
     }));
     drop(tools.call(COMMENT_TOOL, json!({ "number": 7, "body": "one" })));
     let second = tools.call(COMMENT_TOOL, json!({ "number": 7, "body": "two" })).unwrap();
-    // PRT-FR-QWIU: a read does not wait for the write that is held.
-    assert!(matches!(answer(&tools, COMMENTS_TOOL, json!({})), ToolAnswer::Refused(_)));
+    // PRT-FR-QWIU: a read does not wait for the write that is held. It reads a pull
+    // request that is not there, so the order of the reads below stays the one of
+    // the writes.
+    let read = answer(&tools, GET_TOOL, json!({ "number": 99 }));
+    assert!(matches!(read, ToolAnswer::Refused(text) if text.contains("no pull request")));
     // The end of a turn drops the tools while the writes still wait.
     drop(tools);
     open.send(()).unwrap();

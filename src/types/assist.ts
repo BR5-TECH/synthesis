@@ -10,10 +10,12 @@ export type AssistWaitReason =
   | "agent_fixing_check"
   | "agent_fixing_conflict"
   | "agent_updating_branch"
-  | "agent_fixing_review"
   | "check_failed"
   | "has_conflict"
   | "changes_requested"
+  | "check_needs_author"
+  | "checks_unreadable"
+  | "branch_behind"
   | "waits_for_checks"
   | "waits_for_review"
   | "waits_for_merge";
@@ -28,14 +30,11 @@ export type AssistActionKind =
   | "push_refused"
   | "no_change"
   | "author_pushed"
-  | "stopped";
+  | "stopped"
+  | "postponed";
 
 /** AWK-FR-JXCD: what asks the agent for work. */
-export type AssistTriggerKind =
-  | "failed_check"
-  | "conflict"
-  | "base_moved"
-  | "changes_requested";
+export type AssistTriggerKind = "failed_check" | "conflict" | "base_moved";
 
 /** AWK-FR-YBNV: why a run of assisted work rests for the author. */
 export type AssistRestReason =

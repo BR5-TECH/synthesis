@@ -155,7 +155,8 @@ export function PropertyPicker(props: PropertyPickerProps) {
               maxHeight: place.maxHeight,
               ...(place.above ? { bottom: place.edge } : { top: place.edge }),
             }
-          : { visibility: "hidden" }
+          // Not `visibility`: a hidden field cannot take the focus.
+            : { opacity: 0 }
       }
       onKeyDown={onKeyDown}
       onPointerDown={(e) => e.stopPropagation()}

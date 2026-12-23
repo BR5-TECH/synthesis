@@ -141,6 +141,32 @@ export const panel = () =>
 export const issueView = () => screen.getByTestId("map-issue-view");
 export const queryIssueView = () => screen.queryByTestId("map-issue-view");
 
+/** MIV-FR-DXPQ: put the title of the issue view in its field, and give the field. */
+export function renameInView(): HTMLElement {
+  fireEvent.click(within(within(issueView()).getByTestId("miv-title")).getByRole("button"));
+  return within(issueView()).getByRole("textbox", { name: "Item name" });
+}
+
+/** MIV-FR-KKWN: open the picker of a property row of the issue view. */
+export function openPicker(name: string): HTMLElement {
+  fireEvent.click(within(issueView()).getByRole("button", { name: new RegExp(`^${name}: `) }));
+  return screen.getByTestId("property-picker");
+}
+
+/** MIV-FR-AAXE: choose an option of the open picker. */
+export function pick(option: string | RegExp) {
+  fireEvent.click(within(screen.getByTestId("property-picker")).getByRole("option", { name: option }));
+}
+
+/** MIV-FR-PUEB: open the source of the description, and give its field. */
+export function viewDescriptionSource(): HTMLElement {
+  if (!within(issueView()).queryByTestId("miv-save-bar")) {
+    fireEvent.click(within(issueView()).getByRole("button", { name: "Edit description" }));
+    fireEvent.click(within(issueView()).getByRole("button", { name: "Source" }));
+  }
+  return within(issueView()).getByRole("textbox", { name: "Description" });
+}
+
 /** MIV-FR-PVSL: choose an entry of **More actions** in the header of the issue view. */
 export function chooseIssueAction(name: string) {
   fireEvent.click(within(issueView()).getByRole("button", { name: "More actions" }));

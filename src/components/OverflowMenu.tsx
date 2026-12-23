@@ -100,7 +100,8 @@ export function OverflowMenu({
             onPointerUp: (e) => e.stopPropagation(),
             style: place
               ? { left: place.left, minWidth: MENU_WIDTH, ...(place.above ? { bottom: place.edge } : { top: place.edge }) }
-              : { visibility: "hidden" },
+              // Not `visibility`: a hidden field cannot take the focus.
+            : { opacity: 0 },
           }
         : {})}
     >

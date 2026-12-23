@@ -506,6 +506,8 @@ export function useFlowCanvas({
     if (el?.closest?.(chrome)) return;
     // FLO-FR-32: a press on a port draws a connection and selects nothing.
     if (el?.closest?.(".flow-port")) return;
+    // DBR-FR-EGPC / DBR-FR-BIEZ: a control of a card that opens no item selects none.
+    if (el?.closest?.("[data-card-control]")) return;
     const itemEl = el?.closest?.("[data-item-id]") as HTMLElement | null;
     const edgeEl = el?.closest?.("[data-edge-id]") as HTMLElement | null;
     if (itemEl?.dataset.itemId) {

@@ -24,6 +24,7 @@
  * `retry_map_plan_row` accepts a retryable failed row.
  */
 
+import { PLAN_CATALOG } from "./mock-github-plan";
 import { NOT_HANDLED } from "./mock-github-polling";
 
 const ME = { kind: "human", login: "" };
@@ -485,13 +486,7 @@ export function mapDiscussionsInvoke(cmd: string, a: Record<string, any>): unkno
       return own(a.discussionId) || proposals.some((p) => p.discussionId === a.discussionId)
         ? structuredClone(proposals.filter((p) => p.discussionId === a.discussionId)) : NOT_HANDLED;
     case "read_map_plan_catalog":
-      return {
-        milestones: [{ number: 1, title: "M1", state: "open" }],
-        types: ["Feature", "Bug"],
-        statuses: ["Backlog", "In progress", "Done"],
-        labels: ["bug", "docs"],
-        issues: [],
-      };
+      return PLAN_CATALOG;
     case "accept_map_plan_row":
     case "reject_map_plan_row":
     case "reopen_map_plan_row":

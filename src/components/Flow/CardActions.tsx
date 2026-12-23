@@ -30,7 +30,7 @@ export function CardActions({
   ];
   return (
     // The keys of these controls are theirs, and not the card's.
-    <span className="dm-card__actions" onKeyDown={(e) => e.stopPropagation()}>
+    <span className="dm-card__actions" data-card-control="" onKeyDown={(e) => e.stopPropagation()}>
       {onDiscuss && (
         <button
           type="button"

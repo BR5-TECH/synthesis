@@ -172,7 +172,7 @@ describe("the assignee of a GitHub plan (DBR-FR-WQAN, DBR-FR-GFGG)", () => {
     await openAssigned();
     const meta = itemEl("t1").querySelector(".dm-card__meta") as HTMLElement;
     expect([...meta.children].map((el) => el.className.split(" ")[0])).toEqual([
-      "dm-card__status",
+      "dm-status",
       "dm-card__markers",
       "dm-card__assignee",
     ]);

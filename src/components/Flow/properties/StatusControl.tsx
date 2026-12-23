@@ -63,6 +63,7 @@ export function StatusControl({ item, facts, inert }: { item: FlowItem; facts: I
         ref={button}
         type="button"
         className="dm-status"
+        data-card-control=""
         aria-label={`Status: ${word}. Change`}
         aria-haspopup="listbox"
         aria-expanded={open}

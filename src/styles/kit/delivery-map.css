@@ -439,3 +439,6 @@
 .dm-card__actions:has([aria-expanded="true"]) { opacity: 1; }
 .btn.dm-card__action { width: var(--ctl-sq); height: var(--ctl-h-xs); color: var(--fg-3); }
 .btn.dm-card__action:hover { color: var(--fg-1); }
+/* In the header of a column they stand over the count, so the hidden controls take no room. */
+.dm-lane__row { position: relative; }
+.dm-lane__row > .dm-card__actions { position: absolute; top: 0; right: 0; background: var(--bg-panel); }

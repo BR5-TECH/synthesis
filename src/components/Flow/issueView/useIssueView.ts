@@ -45,8 +45,9 @@ export function useIssueView(
   const closes = open !== null && (only !== open.id || dragging || blocked);
   // MIV-FR-PMCA: unsaved text holds the view until the author answers. The
   // review sheet asks nothing, because the text stays for the next open.
-  const unsaved = open !== null && exists && texts.has(open.id);
-  const held = closes && !blocked && unsaved;
+  // Read when it is asked: the editor changes the map and renders no canvas.
+  const unsaved = () => open !== null && exists && texts.has(open.id);
+  const held = closes && !blocked && unsaved();
   const closing = closes && !held ? open.id : null;
   const cause = blocked ? "review" : dragging ? "drag" : "selection";
   useEffect(() => {
@@ -71,7 +72,7 @@ export function useIssueView(
 
   /** MIV-FR-PMCA: run `go`, after the question where it would lose unsaved text. */
   const leave = (go: () => void) => {
-    if (unsaved) setLeaving({ go });
+    if (unsaved()) setLeaving({ go });
     else go();
   };
 

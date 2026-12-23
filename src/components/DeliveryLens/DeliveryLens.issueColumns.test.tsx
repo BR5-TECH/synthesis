@@ -44,7 +44,7 @@ const DOC = plan([
   item("t1", "task", { parentId: "m1" }),
   item("t2", "task", { parentId: "m1" }),
 ]);
-const TRACKER = [milestoneFacts("m1", 3), issueFacts("t1", 51), issueFacts("t2", 53)];
+const TRACKER = [milestoneFacts("m1", 3), issueFacts("t1", 51, { milestoneItemId: "m1" }), issueFacts("t2", 53)];
 const node = (id: string): MapNodeRef => ({ lens: "delivery", kind: "item", id, label: id.toUpperCase() });
 
 let b: DeliveryBackend;

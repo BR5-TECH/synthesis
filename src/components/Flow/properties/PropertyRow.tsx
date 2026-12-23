@@ -110,7 +110,7 @@ export function PropertyProblem({
   const state = plan?.stateOf(itemId, field);
   if (!plan || (state?.phase !== "failed" && state?.phase !== "conflict")) return null;
   return (
-    <div className="prop__problem" role="alert" data-phase={state.phase} data-testid={`property-problem-${field}`}>
+    <div className="prop__problem" role="alert" data-card-control="" data-phase={state.phase} data-testid={`property-problem-${field}`}>
       {state.phase === "failed" ? (
         <>
           <span className="prop__reason">

@@ -165,6 +165,23 @@ fn check_text(text: &str) -> Result<(), Refusal> {
     }
 }
 
+/// XDT-FR-WMED: the discussions that are open and about a whole target, the
+/// newest comment first, up to the limit of one answer.
+fn newest_first<'a>(
+    all: impl Iterator<Item = &'a Discussion>,
+    target: Option<&Target>,
+) -> ListOutput {
+    let mut discussions: Vec<Listed> = all
+        .filter(|d| !d.resolved && d.fragment_target.is_none())
+        .map(Listed::from)
+        .filter(|listed| target.is_none_or(|target| *target == listed.target))
+        .collect();
+    discussions.sort_by(|a, b| b.newest_comment_at.cmp(&a.newest_comment_at));
+    let left_out = discussions.len().saturating_sub(MAX_LISTED);
+    discussions.truncate(MAX_LISTED);
+    ListOutput { discussions, left_out }
+}
+
 /// What every tool of the group holds.
 struct Base<R: Runtime> {
     app: AppHandle<R>,
@@ -259,17 +276,8 @@ where
 
     fn list(&self, args: ListArgs) -> Result<ListOutput, Refusal> {
         let all = comments::list_all_discussions_in(&self.roots.store, &self.roots.worktree);
-        let mut found: Vec<Listed> = all
-            .into_iter()
-            .map(|item| item.discussion)
-            .filter(|d| !d.resolved && d.fragment_target.is_none())
-            .map(|d| Listed::from(&d))
-            .filter(|listed| args.target.as_ref().is_none_or(|target| *target == listed.target))
-            .collect();
-        found.sort_by(|a, b| b.newest_comment_at.cmp(&a.newest_comment_at));
-        let left_out = found.len().saturating_sub(MAX_LISTED);
-        found.truncate(MAX_LISTED);
-        Ok(ListOutput { discussions: found, left_out })
+        let open = all.iter().map(|item| &item.discussion);
+        Ok(newest_first(open, args.target.as_ref()))
     }
 
     fn read(&self, args: ReadArgs) -> Result<ReadOutput, Refusal> {
@@ -497,7 +505,7 @@ discussion_tool!(
 discussion_tool!(
     ReadDiscussionTool,
     READ_DISCUSSION,
-    "Read one discussion: its comments, and the state of each proposal in it. Use it to learn what the author decided about your proposals. The author decides when they want to, so a proposal can wait for a long time. A queue proposal that is not in the list any more was decided: read the Factory state for the result.",
+    "Read one discussion: its comments, and the state of each proposal in it. Use it to learn what the author decided about your proposals. The author decides when they want to, so a proposal can wait for a long time. A run start proposal is `closed` when its items are not ready any more: read the Factory state to see if the author started them.",
     ReadArgs,
     ReadOutput,
     json!({
@@ -573,4 +581,47 @@ where
         erase_tool(OpenDiscussionTool(Arc::clone(&base))),
         erase_tool(PostCommentTool(base)),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn discussion(at: usize, body: &str) -> Discussion {
+        serde_json::from_value(json!({
+            "id": format!("d{at:02}"),
+            "target": { "kind": "map" },
+            "comments": [{
+                "id": "c", "body": body, "attachments": [], "quotes": [],
+                "author": { "kind": "human", "login": "octo" },
+                "createdAt": format!("2026-01-01T00:00:{at:02}Z"),
+            }],
+            "resolved": false,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z",
+        }))
+        .expect("a discussion")
+    }
+
+    // XDT-FR-WMED: the order, the limit, and what is left out.
+    #[test]
+    fn the_newest_open_discussions_come_first_up_to_the_limit() {
+        let mut all: Vec<Discussion> = (0..53).map(|at| discussion(at, &"t".repeat(130))).collect();
+        all[52].resolved = true;
+        all[51].fragment_target = Some(crate::comments::FragmentTarget {
+            owner: DiscussionTarget::Map,
+            path: "a.md".into(),
+            start: 0,
+            end: 1,
+            quote: "a".into(),
+        });
+        let listed = newest_first(all.iter(), None);
+        assert_eq!((listed.discussions.len(), listed.left_out), (MAX_LISTED, 1));
+        assert_eq!(listed.discussions[0].id, "d50");
+        assert_eq!(listed.discussions[49].id, "d01");
+        assert_eq!(listed.discussions[0].title.chars().count(), MAX_TITLE);
+        assert!(newest_first(all.iter(), Some(&Target::Note { note_id: "n".into() }))
+            .discussions
+            .is_empty());
+    }
 }

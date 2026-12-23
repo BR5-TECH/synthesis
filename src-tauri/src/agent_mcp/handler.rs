@@ -46,7 +46,13 @@ pub(super) struct GrantHandler {
 pub(super) fn annotated(mut tool: Tool) -> Tool {
     let name = tool.name.as_ref();
     let read_only = crate::agent_conversations::is_read_only_tool(name)
-        || crate::tools::external_discussions::READ_ONLY.contains(&name);
+        || crate::tools::external_discussions::READ_ONLY.contains(&name)
+        || [
+            crate::tools::milestone_tool::READ_TOOL,
+            crate::tools::author_tools::READ_DECISIONS_TOOL,
+            crate::tools::pull_request_tools::GET_TOOL,
+        ]
+        .contains(&name);
     tool.annotations = Some(ToolAnnotations::new().read_only(read_only).destructive(false));
     tool
 }
@@ -143,7 +149,7 @@ impl GrantHandler {
         gone: &CancellationToken,
     ) -> Option<CallToolResult> {
         let call = agent.call(name, arguments)?;
-        let outcome = run_on_thread(agent.project_id().to_string(), call, gone.clone()).await;
+        let outcome = run_on_thread(name, agent.project_id().to_string(), call, gone).await;
         log_call(agent.kind(), name, outcome.is_ok());
         let mut result = match &outcome {
             Ok(output) => output_result(output),
@@ -153,7 +159,9 @@ impl GrantHandler {
         meta.insert(META_ENDS_TURN.into(), Value::Bool(outcome.is_ok() && agent.ended()));
         if let Err(error) = &outcome {
             meta.insert(META_KIND.into(), error.kind().as_str().into());
-            meta.insert(META_RETRYABLE.into(), error.retryable().unwrap_or(false).into());
+            if let Some(retryable) = error.retryable() {
+                meta.insert(META_RETRYABLE.into(), retryable.into());
+            }
             if let Some(code) = error.code() {
                 meta.insert(META_CODE.into(), code.into());
             }
@@ -191,13 +199,25 @@ impl GrantHandler {
 /// connection drops the call. A tool can block its thread, so no thread of the
 /// endpoint runs it.
 async fn run_on_thread(
+    tool: &str,
     project_id: String,
     call: super::AgentCall,
-    gone: CancellationToken,
+    gone: &CancellationToken,
 ) -> Result<ToolOutput, ToolExecutionError> {
-    let failed =
-        || ToolExecutionError::other(TOOL_FAILED).with_retryable(false).with_code(TOOL_FAILED_CODE);
+    // A tool that panicked, or a thread or a runtime that did not start: a
+    // defect, and not a refusal of the tool.
+    let failed = |cause: &str| {
+        logging::log_error(
+            &Unpublished,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "agent MCP tool call failed",
+            log_fields! { "tool" => tool, "cause" => cause },
+        );
+        ToolExecutionError::other(TOOL_FAILED).with_retryable(false).with_code(TOOL_FAILED_CODE)
+    };
     let (sender, receiver) = tokio::sync::oneshot::channel();
+    let ended = gone.clone();
     let work = move || {
         let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
             return;
@@ -205,7 +225,7 @@ async fn run_on_thread(
         let outcome = runtime.block_on(async move {
             tokio::select! {
                 outcome = call => Some(outcome),
-                _ = gone.cancelled() => None,
+                _ = ended.cancelled() => None,
             }
         });
         if let Some(outcome) = outcome {
@@ -217,8 +237,12 @@ async fn run_on_thread(
         .name("agent-mcp-call".into())
         .spawn(move || crate::project_scope::context::run_in_project(&project_id, work));
     match started {
-        Ok(_) => receiver.await.unwrap_or_else(|_| Err(failed())),
-        Err(_) => Err(failed()),
+        Err(_) => Err(failed("no_thread")),
+        Ok(_) => receiver.await.unwrap_or_else(|_| match gone.is_cancelled() {
+            // Nobody reads the answer of a call whose connection closed.
+            true => Err(ToolExecutionError::cancelled(TURN_ENDED)),
+            false => Err(failed("no_answer")),
+        }),
     }
 }
 

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { ExternalAgentsSettings } from "./ExternalAgentsSettings";
 import { freeName } from "./externalAgentsText";
+import { flushLogs, resetLogBufferForTest } from "../logging";
 import type { ExternalConnections } from "../types";
 
 const invokeMock = vi.fn();
@@ -34,6 +35,7 @@ const connection = (name: string, lastUsedAt: string | null = null) => ({
 });
 
 beforeEach(() => {
+  resetLogBufferForTest();
   changed = null;
   refusals = {};
   state = { url: URL, portState: "ok", savedPort: 52110, connections: [] };
@@ -77,12 +79,17 @@ describe("External agents section", () => {
     const opener = screen.getByRole("button", { name: "Connect an agent" });
     await user.click(opener);
     const dialog = screen.getByRole("dialog", { name: "Connect an agent" });
-    expect(within(dialog).getByLabelText("Name")).toHaveValue("synthesis");
-    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(within(dialog).getByLabelText("Name")).toHaveValue("claude");
+    // A held Enter creates one connection and does not close the token view.
+    await user.keyboard("{Enter}");
 
     const command = `claude mcp add --transport http synthesis ${URL} --header "Authorization: Bearer ${TOKEN}"`;
     expect(await within(dialog).findByText(command)).toBeVisible();
     expect(within(dialog).getByText(/does not show the token again/)).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Copy Claude Code" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(within(dialog).getByText(command)).toBeVisible();
+    expect(calls("create_external_connection")).toHaveLength(1);
     for (const [label, value] of [
       ["Claude Code", command],
       ["URL", URL],
@@ -97,7 +104,9 @@ describe("External agents section", () => {
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
     expect(screen.queryByText(command)).toBeNull();
     expect(opener).toHaveFocus();
-    expect(screen.getByRole("listitem", { name: "synthesis" })).toHaveTextContent("Not used yet");
+    expect(await screen.findByRole("listitem", { name: "claude" })).toHaveTextContent("Not used yet");
+    flushLogs();
+    expect(logged()).toContain("external agent connected");
     expect(logged()).not.toContain(TOKEN);
   });
 
@@ -113,7 +122,19 @@ describe("External agents section", () => {
       await user.click(screen.getByRole("button", { name: "Create" }));
       expect(await screen.findByText(text)).toBeVisible();
     }
-    expect(freeName(["Synthesis", "synthesis-2"])).toBe("synthesis-3");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Connect an agent" })).toHaveFocus();
+  });
+
+  it("EXU-FR-FOSH: the first name that no connection has is the default", () => {
+    for (const [taken, free] of [
+      [[], "claude"],
+      [["Claude", "claude-2"], "claude-3"],
+      [["claude", "claude-3"], "claude-2"],
+    ] as const) {
+      expect(freeName(taken)).toBe(free);
+    }
   });
 
   it("EXU-FR-IRRN, EXU-FR-APBT, EXU-FR-SKKU: lists each connection, follows its use, and removes it", async () => {
@@ -124,10 +145,11 @@ describe("External agents section", () => {
     expect(row).toHaveTextContent("Created 1 Dec 2026");
     expect(row).toHaveTextContent("Not used yet");
 
-    const used = new Date(Date.now() - 3 * 60_000).toISOString();
+    // Years ago, so the text does not depend on the speed of the test.
+    const used = "2020-01-01T00:00:00Z";
     state = { ...state, connections: [connection("claude", used), connection("codex")] };
     changed?.();
-    expect(await screen.findByText(/Last used 3m ago/)).toBeVisible();
+    expect(await screen.findByText(/Last used \d+y ago/)).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Remove claude" }));
     const dialog = screen.getByRole("dialog", { name: "Remove external agent" });
@@ -143,13 +165,16 @@ describe("External agents section", () => {
     expect(screen.getByRole("button", { name: "Connect an agent" })).toHaveFocus();
   });
 
-  it("EXU-FR-SBLD: offers a new port while another program has the saved one", async () => {
+  it("EXU-FR-SBLD, EXU-FR-KVOR: offers a new port while another program has the saved one", async () => {
     const user = userEvent.setup();
-    state = { ...state, portState: "in_use", connections: [connection("claude")] };
+    // The connection that needs the port can be one of another project.
+    state = { ...state, portState: "in_use" };
     render(<ExternalAgentsSettings />);
     expect(await screen.findByText(/Another program uses port 52110/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Connect an agent" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Use a new port" }));
     await waitFor(() => expect(screen.queryByText(/Another program uses port/)).toBeNull());
+    expect(screen.getByRole("button", { name: "Connect an agent" })).toHaveFocus();
   });
 
   it("EXU-FR-BCHN, EXU-FR-ANUS: says that the service did not start, and shows a failure over the list", async () => {

@@ -67,7 +67,10 @@ pub fn route_comment<R: Runtime>(app: &AppHandle<R>, discussion: &Discussion, co
     if !matches!(comment.author, Participant::Human { .. }) {
         return;
     }
-    if addresses_agent(&comment.body, &nicknames(app)) {
+    // FDS-FR-FZIK: an external agent is addressed by the name of its connection.
+    let mut names = nicknames(app);
+    names.extend(crate::external_agents::connection_names(app));
+    if addresses_agent(&comment.body, &names) {
         return;
     }
     // The outcome is logged by the dispatch.

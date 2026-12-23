@@ -43,6 +43,19 @@ pub fn is_external(participant: &Participant) -> bool {
     matches!(participant, Participant::Agent { agent_id, .. } if agent_id.starts_with(AGENT_ID_PREFIX))
 }
 
+/// FDS-FR-FZIK: the names of the external agents of the open project.
+pub fn connection_names<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+    use crate::project::OpenProject as _;
+    let (Some(project), Some(store)) =
+        (app.open_project_state(), app.try_state::<GlobalSettingsStore>())
+    else {
+        return Vec::new();
+    };
+    let id = project.slot_key();
+    let saved = store.load_external_connections().unwrap_or_default();
+    saved.connections.iter().filter(|c| c.project_id == id).map(|c| c.name.clone()).collect()
+}
+
 /// EXA-FR-GSGW, EXA-FR-DRNT: tell the MCP server which port to use and how to
 /// find a connection, and start it where a connection exists. Called once at the
 /// start of the application.

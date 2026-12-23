@@ -10,7 +10,7 @@ const state = {
     : [
         {
           id: "c1",
-          name: "synthesis",
+          name: "claude",
           createdAt: new Date(Date.now() - 9 * 86_400_000).toISOString(),
           lastUsedAt: new Date(Date.now() - 4 * 60_000).toISOString() as string | null,
         },

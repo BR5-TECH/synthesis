@@ -6,7 +6,7 @@
  * state of this component alone, so it is gone when the dialog closes. It is in
  * no log record.
  */
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import * as api from "../api";
 import { logInfo, logWarn } from "../logging";
@@ -14,7 +14,13 @@ import type { CreatedConnection } from "../types";
 import { Modal } from "./DraftsPanelParts";
 import { claudeCommand, errorCode, failureText, freeName } from "./externalAgentsText";
 
-function CopyRow({ label, value }: { label: string; value: string }) {
+function CopyRow({ label, value, first }: { label: string; value: string; first?: boolean }) {
+  const button = useRef<HTMLButtonElement>(null);
+  // EXU-FR-CTXY: a second Enter on `Create` copies here. It must not close the
+  // dialog, because the token shows one time.
+  useEffect(() => {
+    if (first) button.current?.focus();
+  }, [first]);
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const copy = async () => {
     try {
@@ -31,6 +37,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
       <span className="external-agent-copy__label">{label}</span>
       <code className="external-agent-copy__value">{value}</code>
       <button
+        ref={button}
         type="button"
         className="btn btn--default btn--sm"
         aria-label={`Copy ${label}`}
@@ -98,13 +105,13 @@ export function ExternalAgentDialog({
             <p className="t-ui-sm">
               Copy this now. Synthesis does not show the token again.
             </p>
-            <CopyRow label="Claude Code" value={claudeCommand(created)} />
+            <CopyRow label="Claude Code" value={claudeCommand(created)} first />
             <h3 className="external-agent-dialog__other">Another agent</h3>
             <CopyRow label="URL" value={created.url} />
             <CopyRow label="Token" value={created.token} />
           </div>
           <div className="modal__actions">
-            <button type="button" className="btn btn--primary" autoFocus onClick={onClose}>
+            <button type="button" className="btn btn--primary" onClick={onClose}>
               Done
             </button>
           </div>
@@ -112,19 +119,23 @@ export function ExternalAgentDialog({
       ) : (
         <form onSubmit={(event) => void create(event)}>
           <div className="modal__body">
-            <label className="external-agent-dialog__field">
-              <span>Name</span>
+            <div className="external-agent-dialog__field">
+              <label htmlFor="external-agent-name">Name</label>
               <input
+                id="external-agent-name"
                 className="input"
                 value={name}
                 autoFocus
                 spellCheck={false}
                 autoCapitalize="off"
                 aria-invalid={problem !== null}
-                aria-describedby={problem ? "external-agent-problem" : undefined}
+                aria-describedby={problem ? "external-agent-problem" : "external-agent-hint"}
                 onChange={(event) => setName(event.target.value)}
               />
-            </label>
+              <span id="external-agent-hint" className="external-agent-dialog__hint">
+                The name of the agent in your discussions.
+              </span>
+            </div>
             {problem && (
               <p id="external-agent-problem" className="external-agents__problem" role="alert">
                 {problem}

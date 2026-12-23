@@ -187,7 +187,7 @@ fn the_endpoint_serves_post_at_one_path_from_a_known_host() {
         ("POST /other", "127.0.0.1", &auth, 404),
         ("GET /", "127.0.0.1", &auth, 404),
     ] {
-        assert_eq!(send(port, line, host, headers, LIST).0, expected, "{line} {host}");
+        assert_eq!(send(port, line, host, headers, LIST).0, expected, "{line} {host} {headers}");
     }
 }
 
@@ -244,6 +244,13 @@ fn initialize_ping_and_list_answer_an_earlier_client() {
         assert_eq!(init["result"]["protocolVersion"], version);
         assert!(init["result"]["capabilities"]["tools"].is_object());
         assert!(init["result"]["capabilities"]["resources"].is_null(), "AME-FR-OLKK");
+    }
+    for (name, read_only) in
+        [("read_milestones", true), ("read_decisions", true), ("update_milestones", false)]
+    {
+        let named = json!({ "name": name, "inputSchema": { "type": "object" } });
+        let tool = handler::annotated(serde_json::from_value(named).unwrap());
+        assert_eq!(tool.annotations.unwrap().read_only_hint, Some(read_only), "{name}");
     }
     let (_, ping) = rpc(&grant, json!({ "jsonrpc": "2.0", "id": "p", "method": "ping" }));
     assert_eq!(ping["result"], json!({}));
@@ -340,11 +347,44 @@ fn an_unauthorized_body_is_never_read() {
     assert_eq!(post(endpoint.port(), None, &large).0, 401);
 }
 
-// AME-FR-JQSB, AME-FR-VQKD: the limits of the listener are the stated ones.
+/// The tools of a connection whose call removes the connection.
+struct RemovedDuringCall(Arc<std::sync::atomic::AtomicBool>);
+
+impl AgentTools for RemovedDuringCall {
+    fn kind(&self) -> &'static str {
+        "connection"
+    }
+
+    fn project_id(&self) -> &str {
+        ""
+    }
+
+    fn definitions(&self) -> Vec<rig::completion::ToolDefinition> {
+        Vec::new()
+    }
+
+    fn call(&self, _name: &str, _arguments: Value) -> Option<AgentCall> {
+        let connected = Arc::clone(&self.0);
+        Some(Box::pin(async move {
+            connected.store(false, std::sync::atomic::Ordering::SeqCst);
+            Ok(rig::tool::ToolOutput::text("private"))
+        }))
+    }
+}
+
+// EXA-FR-QSHG: a connection that is removed during its call gets no result.
 #[test]
-fn the_listener_limits_are_the_stated_ones() {
-    assert_eq!(http::MAX_CONNECTIONS, 64);
-    assert_eq!(http::READ_TIMEOUT, std::time::Duration::from_secs(10));
+fn a_connection_removed_during_a_call_gets_no_result() {
+    let connected = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let there = Arc::clone(&connected);
+    install_connections(Box::new(move |key| {
+        let live = there.load(std::sync::atomic::Ordering::SeqCst) && *key == token_key("t");
+        live.then(|| Arc::new(RemovedDuringCall(Arc::clone(&there))) as Arc<dyn AgentTools>)
+    }));
+    let port = agent_mcp_endpoint().unwrap().port();
+    assert_eq!(post(port, Some("Bearer t"), LIST).0, 200);
+    assert_eq!(post(port, Some("Bearer t"), &call_body("any")), (401, String::new()));
+    assert!(!connected.load(std::sync::atomic::Ordering::SeqCst), "the call ran");
 }
 
 mod turn_grants;

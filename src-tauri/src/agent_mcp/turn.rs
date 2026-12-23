@@ -184,8 +184,10 @@ impl TurnServer {
             return Ok(ToolOutput::text(text));
         }
         let kind = kind_of(read(META_KIND).and_then(Value::as_str).unwrap_or_default());
-        let retryable = read(META_RETRYABLE).and_then(Value::as_bool).unwrap_or(false);
-        let error = ToolExecutionError::new(kind, text).with_retryable(retryable);
+        let mut error = ToolExecutionError::new(kind, text);
+        if let Some(retryable) = read(META_RETRYABLE).and_then(Value::as_bool) {
+            error = error.with_retryable(retryable);
+        }
         Err(match read(META_CODE).and_then(Value::as_str) {
             Some(code) => error.with_code(code),
             None => error,

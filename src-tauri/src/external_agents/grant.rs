@@ -35,10 +35,18 @@ where
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs() as i64);
-    if connections::note_used(&store, &record, now) {
-        // EXA-FR-WCES: to the window of the project of the connection.
-        context::run_in(&record.project_id, || {
-            let _ = app.emit_project(super::commands::CHANGED, ());
+    if connections::use_is_due(&record, now) {
+        // The write goes to a thread of its own: this runs on a thread that
+        // carries the calls of every turn.
+        let (app, record) = (app.clone(), record.clone());
+        std::thread::spawn(move || {
+            let store = app.state::<GlobalSettingsStore>();
+            if connections::note_used(&store, &record, now) {
+                // EXA-FR-WCES: to the window of the project of the connection.
+                context::run_in(&record.project_id, || {
+                    let _ = app.emit_project(super::commands::CHANGED, ());
+                });
+            }
         });
     }
     Some(Arc::new(ConnectionTools { app: app.clone(), record }))

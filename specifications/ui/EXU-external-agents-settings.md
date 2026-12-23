@@ -16,10 +16,10 @@ The **External agents** section of the Project group of the Settings window (per
 5. **EXU-FR-UQTF** The section shows the line `Synthesis must run with this project open. Agents on this computer only.`
 
 ### Connect
-6. **EXU-FR-FOSH** `Connect an agent` opens a dialog with a `Name` field that holds `synthesis`, or `synthesis-2` and so on where that name is taken. `Create` calls `create_external_connection`.
+6. **EXU-FR-FOSH** `Connect an agent` opens a dialog with a `Name` field that holds `claude`, or `claude-2` and so on where that name is taken. The hint under it is `The name of the agent in your discussions.` `Create` calls `create_external_connection`.
 7. **EXU-FR-RAGG** `invalid_name` shows `Use 1 to 40 letters, digits, hyphens, or underscores.` under the field, and `duplicate_name` shows `Another connection or an agent has this name.` The dialog stays open.
-8. **EXU-FR-CTXY** After a success, the dialog shows the token data in place of the field: a `Claude Code` command, and under `Another agent` the `URL` and the `Token`. Each one has a `Copy` button.
-9. **EXU-FR-PMYY** The command is exactly `claude mcp add --transport http <name> <url> --header "Authorization: Bearer <token>"`.
+8. **EXU-FR-CTXY** After a success, the dialog shows the token data in place of the field, with the focus on the first `Copy` button: a `Claude Code` command, and under `Another agent` the `URL` and the `Token`. Each one has a `Copy` button.
+9. **EXU-FR-PMYY** The command is exactly `claude mcp add --transport http synthesis <url> --header "Authorization: Bearer <token>"`.
 10. **EXU-FR-ATLD** The dialog shows `Copy this now. Synthesis does not show the token again.` The token leaves the memory of the window when the dialog closes.
 11. **EXU-FR-ODPT** While the dialog shows the token, a click outside it does not close it. `Done` and `Escape` close it.
 
@@ -27,7 +27,8 @@ The **External agents** section of the Project group of the Settings window (per
 12. **EXU-FR-SKKU** `Remove` opens a confirmation with the text `Remove <name>? The agent that uses it loses its access at once.` and the buttons `Cancel` and `Remove`. `Remove` calls `remove_external_connection`.
 
 ### The port
-13. **EXU-FR-SBLD** While `port_state` is `in_use` and a connection exists, the section shows `Another program uses port <saved port>, so the connected agents cannot reach Synthesis. Close that program and start Synthesis again, or use a new port and connect each agent again.` and the button `Use a new port`, which calls `save_current_external_port`.
+13. **EXU-FR-SBLD** While `port_state` is `in_use`, the section shows `Another program uses port <saved port>, so the connected agents cannot reach Synthesis. Close that program and start Synthesis again, or use a new port and connect each agent again.` and the button `Use a new port`, which calls `save_current_external_port`.
+13. **EXU-FR-KVOR** `Connect an agent` is disabled while the notice of EXU-FR-SBLD shows, and it gets the focus when the notice goes away.
 14. **EXU-FR-BCHN** While `port_state` is `unavailable` and a connection exists, the section shows `The connection service did not start. Start Synthesis again.`
 15. **EXU-FR-ANUS** Each other failure shows its message as an inline error, and the list stays.
 

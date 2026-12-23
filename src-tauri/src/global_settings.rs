@@ -288,6 +288,9 @@ pub struct GlobalSettingsStore {
     /// GSS-FR-TVIZ: the copy of an unreadable `synthesis.toml` that failed at
     /// load. Each save tries it again first and writes nothing while it fails.
     owed_copy: Mutex<Option<PathBuf>>,
+    /// GSS-FR-KIXN: the external connections as the MCP server reads them for
+    /// each request, so no request waits for a write of the file.
+    external_index: external_connections::Index,
 }
 
 /// GSS-FR-OTOZ: record a failure of the store. No app handle reaches the
@@ -333,6 +336,7 @@ impl GlobalSettingsStore {
             access: None,
             unavailable: None,
             owed_copy: Mutex::new(None),
+            external_index: Default::default(),
         }
     }
 
@@ -364,6 +368,7 @@ impl GlobalSettingsStore {
             access,
             unavailable,
             owed_copy: Mutex::new(owed_copy),
+            external_index: Default::default(),
         };
         if migrated {
             let persisted = store.lock().and_then(|state| store.persist(&state));

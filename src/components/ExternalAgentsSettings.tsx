@@ -99,6 +99,13 @@ export function ExternalAgentsSettings() {
   };
 
   const connections = state?.connections ?? [];
+  const portInUse = state?.portState === "in_use";
+  // EXU-FR-SBLD: the notice took the focus with it.
+  const hadNotice = useRef(false);
+  useEffect(() => {
+    if (hadNotice.current && !portInUse) connectButton.current?.focus();
+    hadNotice.current = portInUse;
+  }, [portInUse]);
   return (
     <section className="external-agents" aria-label="External agents">
       {/* EXU-FR-UQTF */}
@@ -111,10 +118,10 @@ export function ExternalAgentsSettings() {
         </p>
       )}
       {/* EXU-FR-SBLD */}
-      {connections.length > 0 && state?.portState === "in_use" && (
+      {portInUse && (
         <div className="external-agents__notice" role="status">
           <p>
-            Another program uses port {state.savedPort}, so the connected agents cannot reach
+            Another program uses port {state?.savedPort}, so the connected agents cannot reach
             Synthesis. Close that program and start Synthesis again, or use a new port and connect
             each agent again.
           </p>
@@ -172,6 +179,7 @@ export function ExternalAgentsSettings() {
             ref={connectButton}
             type="button"
             className="btn btn--default"
+            disabled={portInUse}
             onClick={(event) => setConnecting(event.currentTarget)}
           >
             Connect an agent

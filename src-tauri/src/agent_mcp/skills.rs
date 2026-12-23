@@ -61,15 +61,10 @@ where
         skills
     }
 
-    /// The skill of a URI, with its files.
-    fn find(&self, uri: &str) -> Option<(Skill, Vec<SkillFile>)> {
-        let descriptor = self
-            .descriptors()
-            .into_iter()
-            .find(|skill| uri.starts_with(&format!("{}/", folder_uri(skill))))?;
-        let files = files_of(self.root().as_ref(), &descriptor).ok()?;
-        let skill = entry(&descriptor, &files).ok()?;
-        Some((skill, files))
+    /// The skill whose folder holds a URI.
+    fn holder_of(&self, uri: &str) -> Option<SkillDescriptor> {
+        let mut skills = self.descriptors().into_iter();
+        skills.find(|skill| uri.starts_with(&format!("{}/", folder_uri(skill))))
     }
 }
 
@@ -100,16 +95,22 @@ where
     }
 
     fn get(&self, uri: &str) -> Option<Skill> {
-        self.find(uri).map(|(skill, _)| skill).filter(|skill| skill.uri == uri)
+        let descriptor = self.holder_of(uri)?;
+        let files = files_of(self.root().as_ref(), &descriptor).ok()?;
+        entry(&descriptor, &files).ok().filter(|skill| skill.uri == uri)
     }
 
+    /// AME-FR-QADE. It reads the one file, and the `SKILL.md` that says whether
+    /// the skill is served.
     fn read(&self, uri: &str) -> Option<Vec<u8>> {
-        let (skill, files) = self.find(uri)?;
-        let folder = skill.uri.strip_suffix(SKILL_FILE)?.to_string();
-        files
-            .into_iter()
-            .find(|(path, _)| format!("{folder}{}", encoded(path)) == uri)
-            .map(|(_, bytes)| bytes)
+        let descriptor = self.holder_of(uri)?;
+        let root = self.root();
+        let paths = paths_of(root.as_ref(), &descriptor).ok()?;
+        let head = read_file(root.as_ref(), &descriptor, SKILL_FILE).ok()?;
+        entry(&descriptor, &[(SKILL_FILE.to_string(), head)]).ok()?;
+        let folder = folder_uri(&descriptor);
+        let path = paths.into_iter().find(|path| format!("{folder}/{}", encoded(path)) == uri)?;
+        read_file(root.as_ref(), &descriptor, &path).ok()
     }
 }
 
@@ -164,46 +165,74 @@ fn files_of(
     root: Option<&RootFs>,
     descriptor: &SkillDescriptor,
 ) -> Result<Vec<SkillFile>, &'static str> {
+    let paths = paths_of(root, descriptor)?;
+    paths
+        .into_iter()
+        .map(|path| read_file(root, descriptor, &path).map(|bytes| (path, bytes)))
+        .collect()
+}
+
+/// AME-FR-VQOU, AME-FR-QADE: the path of each file in the folder of a skill, in
+/// order, within the limits of the extension. A symbolic link is no file.
+fn paths_of(
+    root: Option<&RootFs>,
+    descriptor: &SkillDescriptor,
+) -> Result<Vec<String>, &'static str> {
     if descriptor.ecosystem == Ecosystem::Builtin {
         let folder = format!("{}/", descriptor.folder_name);
-        return Ok(builtin::files()
-            .iter()
-            .filter_map(|(path, text)| Some((path.strip_prefix(&folder)?, text)))
-            .map(|(path, text)| (path.to_string(), text.as_bytes().to_vec()))
-            .collect());
+        let paths = builtin::files().iter().filter_map(|(path, _)| path.strip_prefix(&folder));
+        return Ok(paths.map(str::to_string).collect());
     }
     let root = root.ok_or("no_project")?;
-    let folder = descriptor.path.strip_suffix(SKILL_FILE).unwrap_or(&descriptor.path);
-    let mut files = Vec::new();
-    let mut left = MAX_BYTES;
+    let folder = folder_of(descriptor);
+    let mut paths = Vec::new();
+    let mut bytes = 0;
     let mut folders = vec![String::new()];
     while let Some(within) = folders.pop() {
         let listed =
             root.list_dir(root.join(format!("{folder}{within}"))).map_err(|_| "unreadable")?;
         for found in listed {
             let path = format!("{within}{}", found.name);
-            let absolute = root.join(format!("{folder}{path}"));
-            // AME-FR-QADE: the kind of the entry itself, so a link is no file.
-            match root.file_info(&absolute).map(|info| info.kind) {
-                Ok(EntryKind::Dir) => folders.push(format!("{path}/")),
-                Ok(EntryKind::File) => {
-                    if files.len() == MAX_FILES {
-                        return Err("too_many_files");
-                    }
-                    let bytes =
-                        root.access().read_regular_bytes(&absolute, left).map_err(|e| match e {
-                            crate::fs::FsError::TooLarge { .. } => "too_large",
-                            _ => "unreadable",
-                        })?;
-                    left -= bytes.len() as u64;
-                    files.push((path, bytes));
+            // The kind of the entry itself, so a link is not followed.
+            let Ok(info) = root.file_info(root.join(format!("{folder}{path}"))) else { continue };
+            match info.kind {
+                EntryKind::Dir => folders.push(format!("{path}/")),
+                EntryKind::File => {
+                    bytes += info.size;
+                    paths.push(path);
                 }
                 _ => {}
             }
+            if paths.len() > MAX_FILES {
+                return Err("too_many_files");
+            }
+            if bytes > MAX_BYTES {
+                return Err("too_large");
+            }
         }
     }
-    files.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(files)
+    paths.sort();
+    Ok(paths)
+}
+
+/// The folder of a synthesis skill, relative to the project, with its `/`.
+fn folder_of(descriptor: &SkillDescriptor) -> &str {
+    descriptor.path.strip_suffix(SKILL_FILE).unwrap_or(&descriptor.path)
+}
+
+/// One file of a skill, by a path that [`paths_of`] gave.
+fn read_file(
+    root: Option<&RootFs>,
+    descriptor: &SkillDescriptor,
+    path: &str,
+) -> Result<Vec<u8>, &'static str> {
+    if descriptor.ecosystem == Ecosystem::Builtin {
+        let text = builtin::builtin_skill_file(&descriptor.folder_name, path);
+        return text.map(|text| text.as_bytes().to_vec()).ok_or("unreadable");
+    }
+    let root = root.ok_or("no_project")?;
+    let absolute = root.join(format!("{}{path}", folder_of(descriptor)));
+    root.access().read_regular_bytes(&absolute, MAX_BYTES).map_err(|_| "unreadable")
 }
 
 /// `resources/list`: the `SKILL.md` of each served skill.

@@ -11,8 +11,8 @@ The backend of the connections that let an agent outside the application, such a
 ### Connections
 1. **EXA-FR-BGPG** A connection record holds an id, a name, the project id, the SHA-256 of its token, the time of creation, and the time of the last use. It never holds the token. The records are user-global (per `GSS-global-settings-storage.md` GSS-FR-KIXN).
 2. **EXA-FR-LORZ** `create_external_connection(name)` makes a connection for the calling project, with a new token of 32 random bytes. It returns the record, the token, and the URL of the endpoint. No other operation returns a token.
-3. **EXA-FR-RNRX** A name has 1 to 40 characters from `A-Z`, `a-z`, `0-9`, `-`, and `_`, and no other connection of the project has it, with no regard to case. Another name is refused with `invalid_name` or `duplicate_name`, and nothing is stored.
-   - *Why:* The name is also the server name in the configuration of the harness, which permits these characters only.
+3. **EXA-FR-RNRX** A name has 1 to 40 characters from `A-Z`, `a-z`, `0-9`, `-`, and `_`, and no other connection of the project has it, with no regard to case. `all` and `synthesis` are taken. Another name is refused with `invalid_name` or `duplicate_name`, and nothing is stored.
+   - *Why:* The name is the handle of the agent in a discussion, where `@all` and Synthesis itself have a meaning.
 4. **EXA-FR-JAJM** A name that is the nickname of an agent of the project is refused with `duplicate_name`.
 5. **EXA-FR-KSTQ** `list_external_connections()` returns the connections of the calling project in the order of creation, the URL of the endpoint, and the state of the port.
 6. **EXA-FR-QSHG** `remove_external_connection(id)` deletes the record. From that moment its token gets `401`, and a call in flight gets no result. An unknown id is `unknown_connection`.
@@ -21,9 +21,11 @@ The backend of the connections that let an agent outside the application, such a
 
 ### The port
 9. **EXA-FR-GSGW** Where at least one connection exists, the application starts the endpoint when the application starts.
+10. **EXA-FR-MDDV** While the state of the port is `in_use`, `create_external_connection` is refused with `port_in_use` and stores nothing.
+    - *Why:* The connection would stop to work at the next start on the saved port.
 10. **EXA-FR-DRNT** The first `create_external_connection` saves the port of the running endpoint. Each later start of the endpoint uses the saved port.
     - *Why:* The harness keeps the URL in its configuration.
-11. **EXA-FR-HMHO** Where the saved port is in use at the start, the endpoint uses another port and the state of the port is `in_use`. The turns and the runs of the application work as usual. The saved port stays saved.
+11. **EXA-FR-HMHO** Where the saved port is in use at the start, the endpoint uses another port and the state of the port is `in_use`, for each project, while a connection of any project exists. The turns and the runs of the application work as usual. The saved port stays saved.
 12. **EXA-FR-DONE** `save_current_external_port()` saves the port that the endpoint uses now, and the state of the port becomes `ok`.
 
 ### What an external agent can do
@@ -43,7 +45,7 @@ The backend of the connections that let an agent outside the application, such a
 
 ### Tauri commands
 - `list_external_connections()` → `ExternalConnections`, or `no_project_open`.
-- `create_external_connection(name)` → `CreatedConnection`, or `no_project_open`, `invalid_name`, `duplicate_name`, `endpoint_unavailable`, `store_failed`.
+- `create_external_connection(name)` → `CreatedConnection`, or `no_project_open`, `invalid_name`, `duplicate_name`, `port_in_use`, `endpoint_unavailable`, `store_failed`.
 - `remove_external_connection(id)` → `null`, or `no_project_open`, `unknown_connection`, `store_failed`.
 - `save_current_external_port()` → `ExternalConnections`, or `endpoint_unavailable`, `store_failed`.
 

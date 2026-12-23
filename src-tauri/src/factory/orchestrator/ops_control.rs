@@ -266,7 +266,7 @@ pub fn decide_impl<R: Runtime>(
             apply_checked(app, effects, &proposal.change, plan_revision)?;
         }
         update(&home, |state| {
-            state.queue_proposals.retain(|p| p.id != proposal_id);
+            state.decide_proposal(&proposal, decision == ProposalDecision::Accept);
             Ok(())
         })?;
         super::recompute::schedule(app);

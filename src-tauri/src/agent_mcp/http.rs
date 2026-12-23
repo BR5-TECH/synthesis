@@ -84,10 +84,24 @@ pub(super) fn start() -> Result<EndpointHandle, EndpointUnavailable> {
     hosts.extend(crate::tools::agent_exec::host_aliases().map(str::to_string));
     hosts.extend(bridge.map(|address| address.to_string()));
     let shared = Arc::new(Shared { hosts, ..Shared::default() });
+    // Everything that can fail is done before the start is reported.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .map_err(|e| unavailable(format!("no server runtime: {e}")))?;
+    let listeners = {
+        let _in_runtime = runtime.enter();
+        listeners
+            .into_iter()
+            .map(tokio::net::TcpListener::from_std)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| unavailable(format!("no listener: {e}")))?
+    };
     let served = shared.clone();
-    std::thread::Builder::new()
+    let server = std::thread::Builder::new()
         .name("agent-mcp-endpoint".into())
-        .spawn(move || serve(listeners, served))
+        .spawn(move || runtime.block_on(serve(listeners, served)))
         .map_err(|e| unavailable(format!("no server thread: {e}")))?;
     logging::log_info(
         &Unpublished,
@@ -96,34 +110,17 @@ pub(super) fn start() -> Result<EndpointHandle, EndpointUnavailable> {
         "agent MCP endpoint started",
         log_fields! { "port" => port, "addresses" => addresses.join(",") },
     );
-    Ok(EndpointHandle { port, shared })
+    Ok(EndpointHandle { port, shared, server })
 }
 
-fn serve(listeners: Vec<std::net::TcpListener>, shared: Arc<Shared>) {
-    let runtime =
-        match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
-            Ok(runtime) => runtime,
-            Err(e) => {
-                logging::log_error(
-                    &Unpublished,
-                    &BUFFER,
-                    &[Domain::Ai, Domain::Backend],
-                    "agent MCP endpoint has no runtime",
-                    log_fields! { "cause" => e.to_string() },
-                );
-                return;
-            }
-        };
-    runtime.block_on(async move {
-        let mut tasks = Vec::new();
-        for listener in listeners {
-            let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { continue };
-            tasks.push(tokio::spawn(accept_loop(listener, shared.clone())));
-        }
-        for task in tasks {
-            let _ = task.await;
-        }
-    });
+async fn serve(listeners: Vec<tokio::net::TcpListener>, shared: Arc<Shared>) {
+    let accepts: Vec<_> = listeners
+        .into_iter()
+        .map(|listener| tokio::spawn(accept_loop(listener, shared.clone())))
+        .collect();
+    for accept in accepts {
+        let _ = accept.await;
+    }
 }
 
 async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
@@ -168,6 +165,9 @@ async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
             let _ = hyper::server::conn::http1::Builder::new()
                 .timer(hyper_util::rt::TokioTimer::new())
                 .header_read_timeout(READ_TIMEOUT)
+                // One request for each connection. An idle one would hold a place
+                // of AME-FR-JQSB, and could close just as its client uses it.
+                .keep_alive(false)
                 .serve_connection(io, service)
                 .await;
         });

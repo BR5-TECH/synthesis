@@ -54,6 +54,7 @@ fn a_proxy_answers_as_its_tool_does() {
                 .with_code("gone"))
         }),
         tool("panic", |_| panic!("a tool that breaks")),
+        tool("unsure", |_| Err(ToolExecutionError::other("It failed."))),
     ];
     let proxies = open("", tools.clone(), Vec::new());
     for (proxy, tool) in proxies.iter().zip(&tools) {
@@ -72,6 +73,13 @@ fn a_proxy_answers_as_its_tool_does() {
     );
     let broken = call(&proxies[3], json!({})).unwrap_err();
     assert_eq!((broken.retryable(), broken.code()), (Some(false), Some("tool_failed")));
+    let logged = crate::logging::BUFFER
+        .query(&crate::logging::LogFilter::default(), None, crate::logging::BUFFER_CAPACITY)
+        .unwrap();
+    let failed = logged.records.iter().find(|r| r.message == "agent MCP tool call failed");
+    assert_eq!(failed.expect("a defect is an error").level, crate::logging::LogLevel::Error);
+    let unsure = call(&proxies[4], json!({})).unwrap_err();
+    assert_eq!((unsure.retryable(), unsure.code()), (None, None), "what the tool did not state");
 }
 
 // CVL-FR-15, AME-FR-ZJRC: the turn ends on the call that set a flag, and not on
@@ -96,7 +104,42 @@ fn a_result_says_whether_the_turn_ends() {
     assert!(server.ended());
 }
 
-// AME-FR-GPRQ, AME-FR-TLTT, PWN-FR-CTXT: two turns of two projects run at the
+// AME-FR-TLTT: two calls of one grant run at the same time. The first one ends
+// only after the second one ran.
+#[test]
+fn two_calls_of_one_grant_do_not_wait_for_each_other() {
+    let (ran, wait) = std::sync::mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let tools = vec![
+        tool("first", move |_| {
+            let limit = std::time::Duration::from_secs(20);
+            lock(&wait).recv_timeout(limit).expect("the second call ran");
+            Ok(ToolOutput::text("first"))
+        }),
+        tool("second", move |_| {
+            let _ = ran.send(());
+            Ok(ToolOutput::text("second"))
+        }),
+    ];
+    let mut proxies = open("", tools, Vec::new()).into_iter();
+    let (first, second) = (proxies.next().unwrap(), proxies.next().unwrap());
+    let waiting = std::thread::spawn(move || call(&first, json!({})).unwrap().render());
+    assert_eq!(call(&second, json!({})).unwrap().render(), "second");
+    assert_eq!(waiting.join().expect("the first call ends"), "first");
+}
+
+// CVL-FR-IULT, AME-FR-BYBK: the grant ends when the turn drops its server and
+// its tools.
+#[test]
+fn the_grant_ends_with_the_turn() {
+    let grants = || lock(&agent_mcp_endpoint().unwrap().shared.grants).len();
+    let tools = open("", vec![tool("a", |_| Ok(ToolOutput::text("a")))], Vec::new());
+    assert_eq!(grants(), 1);
+    drop(tools);
+    assert_eq!(grants(), 0);
+}
+
+// AME-FR-GPRQ, PWN-FR-CTXT: two turns of two projects run at the
 // same time, each in its own project. The first call ends only after the second
 // one ran, so neither holds the other.
 #[test]
@@ -119,7 +162,7 @@ fn two_projects_run_at_the_same_time_each_in_its_own_context() {
     let second = open(
         "/two",
         vec![tool("where", move |_| {
-            let _ = lock_send(&ran);
+            let _ = ran.send(());
             here()
         })],
         Vec::new(),
@@ -127,10 +170,6 @@ fn two_projects_run_at_the_same_time_each_in_its_own_context() {
     let waiting = std::thread::spawn(move || call(&first[0], json!({})).unwrap().render());
     assert_eq!(call(&second[0], json!({})).unwrap().render(), "/two");
     assert_eq!(waiting.join().expect("the first call ends"), "/one");
-}
-
-fn lock_send(sender: &std::sync::mpsc::Sender<()>) -> Result<(), std::sync::mpsc::SendError<()>> {
-    sender.send(())
 }
 
 // AME-FR-ERCC, AME-FR-QVGE: a request of the current revision needs no session
@@ -142,6 +181,7 @@ fn a_turn_grant_takes_a_large_argument() {
         vec![tool("size", |a| Ok(ToolOutput::text(a["z"].as_str().unwrap().len().to_string())))],
         Vec::new(),
     );
+    assert_eq!(rmcp::model::ProtocolVersion::LATEST.as_str(), "2026-07-28");
     let large = "x".repeat(LAUNCH_BODY_LIMIT * 2);
     assert_eq!(call(&proxies[0], json!({ "z": large })).unwrap().render(), "131072");
 }

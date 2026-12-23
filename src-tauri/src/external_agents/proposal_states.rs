@@ -6,7 +6,8 @@ use tauri::{AppHandle, Runtime};
 
 use crate::agent_conversations::OwnedRoots;
 use crate::comments::{Attachment, Comment, Discussion};
-use crate::factory::orchestrator::model::{FactoryState, ItemStatus};
+use crate::factory::orchestrator::model::ItemStatus;
+use crate::factory::orchestrator::{effects::LiveEffects, snapshot::Snapshot};
 use crate::logging::LogSink;
 
 /// XDT-FR-PYXP: where a proposal stands, over every kind of proposal.
@@ -58,7 +59,7 @@ pub struct Standings<'a, R: Runtime> {
     app: &'a AppHandle<R>,
     roots: &'a OwnedRoots,
     discussion: &'a Discussion,
-    factory: Option<FactoryState>,
+    factory: Option<Snapshot>,
 }
 
 impl<'a, R: Runtime> Standings<'a, R>
@@ -66,11 +67,8 @@ where
     AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
 {
     pub fn of(app: &'a AppHandle<R>, roots: &'a OwnedRoots, discussion: &'a Discussion) -> Self {
-        let factory = discussion.target.factory_owner().and_then(|_| {
-            use crate::factory::orchestrator::{effects::LiveEffects, snapshot::Snapshot};
-            let snapshot = Snapshot::take(app, &LiveEffects).ok()?;
-            Some(snapshot.state(snapshot.roles(app)))
-        });
+        let factory =
+            discussion.target.factory_owner().and_then(|_| Snapshot::take(app, &LiveEffects).ok());
         Standings { app, roots, discussion, factory }
     }
 
@@ -86,11 +84,17 @@ where
             }
         }
         // XDT-FR-YMRU: a queue proposal names its comment, and not the reverse.
-        let queue = self.factory.iter().flat_map(|state| &state.queue_proposals);
-        proposals.extend(queue.filter(|p| p.comment_ref == comment.id).map(|p| ProposalView {
-            kind: "queue_change",
-            id: p.id.clone(),
-            state: Standing::Waiting,
+        let store = self.factory.as_ref().map(|snapshot| &snapshot.store);
+        let queue = |id: &str, state| ProposalView { kind: "queue_change", id: id.into(), state };
+        let waiting = store.iter().flat_map(|s| &s.queue_proposals);
+        proposals.extend(
+            waiting
+                .filter(|p| p.comment_ref == comment.id)
+                .map(|p| queue(&p.id, Standing::Waiting)),
+        );
+        let decided = store.iter().flat_map(|s| &s.decided_proposals);
+        proposals.extend(decided.filter(|p| p.comment_ref == comment.id).map(|p| {
+            queue(&p.id, if p.accepted { Standing::Accepted } else { Standing::Rejected })
         }));
         (proposals, others)
     }
@@ -171,9 +175,10 @@ where
 
     /// XDT-FR-YMRU.
     fn start_state(&self, item_ids: &[String]) -> Standing {
+        let state = self.factory.as_ref().map(|s| s.state(s.roles(self.app)));
+        let items: Vec<_> = state.map(|state| state.items).unwrap_or_default();
         let ready = |id: &String| {
-            let items = self.factory.iter().flat_map(|state| &state.items);
-            items.filter(|item| item.item_id == *id).any(|item| item.status == ItemStatus::Ready)
+            items.iter().any(|item| item.item_id == *id && item.status == ItemStatus::Ready)
         };
         match item_ids.iter().all(ready) {
             true => Standing::Waiting,

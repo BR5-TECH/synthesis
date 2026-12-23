@@ -50,10 +50,15 @@ Each propose tool needs a `discussion_id`. The discussion tells the tool what it
 | Plan items and milestones | `map`, or `factory` with the `roadmap` surface | `propose_plan_changes` |
 | The order or the dependencies of the queue | `factory`, surface `floor` | `propose_queue_change` |
 | Start items that are ready | `factory`, surface `floor` | `propose_run_start` |
+| The files of an OpenSpec change | `openspec_change` | `propose_openspec_change_edits` |
+| Split an OpenSpec change | `openspec_change` | `propose_new_openspec_change` |
+| Apply or rework an OpenSpec change | `openspec_change` | `request_openspec_change_action` |
 
 ## Read the decision
 
 Call `read_discussion` to see the decision. `after_comment_id` gives you only what is new. A proposal is `waiting`, `accepted`, `rejected`, `mixed`, or `closed`. `mixed` says that the author accepted a part of it.
+
+A run start proposal has no answer of its own. It is `closed` when its items are not ready any more. Call `read_factory_state` to see if the author started them.
 
 The author decides when they want to. Do not call `read_discussion` again and again to wait. Finish what you can do without the decision, and stop. Read it again when the author says that they decided, or at the start of your next work.
 

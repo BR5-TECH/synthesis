@@ -18,7 +18,7 @@ use crate::factory::FactoryError;
 use crate::fs::RootFs;
 use crate::project::OpenProject as _;
 
-use super::model::{FactoryPause, Hold, ItemProfiles, QueueProposal};
+use super::model::{DecidedProposal, FactoryPause, Hold, ItemProfiles, QueueProposal};
 
 /// The folder of the Factory under the store root, beside `q/` and `g/` of the
 /// run store.
@@ -181,12 +181,31 @@ pub struct StateFile {
     pub holds: Vec<Hold>,
     #[serde(default)]
     pub queue_proposals: Vec<QueueProposal>,
+    /// FOR-FR-QLXC: the newest decisions, the oldest one first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decided_proposals: Vec<DecidedProposal>,
     /// FOR-FR-JZSS: the ad-hoc items, in creation order.
     #[serde(default)]
     pub adhoc: Vec<AdhocRecord>,
 }
 
+/// FOR-FR-QLXC: how many decisions the state keeps.
+const MAX_DECIDED: usize = 100;
+
 impl StateFile {
+    /// FOR-FR-JNZO, FOR-FR-QLXC: take a decided proposal out of the waiting
+    /// ones, and keep the decision.
+    pub fn decide_proposal(&mut self, proposal: &QueueProposal, accepted: bool) {
+        self.queue_proposals.retain(|p| p.id != proposal.id);
+        self.decided_proposals.push(DecidedProposal {
+            id: proposal.id.clone(),
+            comment_ref: proposal.comment_ref.clone(),
+            accepted,
+        });
+        let over = self.decided_proposals.len().saturating_sub(MAX_DECIDED);
+        self.decided_proposals.drain(..over);
+    }
+
     /// FOR-FR-JZSS: the ad-hoc item with this id.
     pub fn adhoc_item(&self, item_id: &str) -> Option<&AdhocRecord> {
         self.adhoc.iter().find(|a| a.id == item_id)

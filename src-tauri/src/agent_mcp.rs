@@ -216,6 +216,7 @@ pub(crate) fn token_key(token: &str) -> [u8; 32] {
 pub struct EndpointHandle {
     port: u16,
     shared: Arc<Shared>,
+    server: std::thread::JoinHandle<()>,
 }
 
 impl EndpointHandle {
@@ -319,7 +320,8 @@ static ENDPOINT: OnceLock<Mutex<Option<Arc<EndpointHandle>>>> = OnceLock::new();
 pub fn agent_mcp_endpoint() -> Result<Arc<EndpointHandle>, EndpointUnavailable> {
     let cell = ENDPOINT.get_or_init(|| Mutex::new(None));
     let mut held = lock(cell);
-    if let Some(endpoint) = held.as_ref() {
+    // AME-FR-AYEH: a server whose thread ended is started again.
+    if let Some(endpoint) = held.as_ref().filter(|endpoint| !endpoint.server.is_finished()) {
         return Ok(endpoint.clone());
     }
     match http::start() {

@@ -232,6 +232,15 @@ pub struct QueueProposal {
     pub at: String,
 }
 
+/// FOR-FR-QLXC: what the author decided about a queue proposal.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecidedProposal {
+    pub id: String,
+    pub comment_ref: String,
+    pub accepted: bool,
+}
+
 /// FOR contract surface: the autonomy part of `FactoryState`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

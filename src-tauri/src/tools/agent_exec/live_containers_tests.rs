@@ -312,4 +312,9 @@ fn both_exit_paths_stop_the_sandboxes_and_remove_the_containers() {
             );
         }
     }
+    // SNV-FR-YCAR: a cancel of the question keeps the application as it is.
+    let gate = paths[0].1;
+    let at = |call: &str| gate.find(call).expect(call);
+    assert!(at("quit::ask(app)") < at("shut_down_projects(app)"));
+    assert!(at("shut_down_projects(app)") < at("quit::before_exit(app"));
 }

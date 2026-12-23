@@ -20,8 +20,8 @@ use self::survey::Observed;
 use super::cloud_init::{self, ROTATE_HOST_KEY};
 use super::ledger::{EndReason, Ledger, MachineRecord};
 use super::provider::{
-    ComputeProvider, MachineRequest, LABEL_ENDS, LABEL_MANAGED, LABEL_OWNER, LABEL_PROJECT,
-    LABEL_STREAM,
+    ComputeProvider, MachineRequest, PriceQuote, LABEL_ENDS, LABEL_MANAGED, LABEL_OWNER,
+    LABEL_PROJECT, LABEL_STREAM,
 };
 use super::registry::{ProviderRecord, Registry};
 use super::setup;
@@ -421,8 +421,11 @@ impl ComputeManager {
             match self.reuse(request, &adapter, &machine).await {
                 Ok(Some(lease)) => {
                     // CPV-FR-FRJR: the turn came before the delete.
-                    self.ledger.update_machine(&machine.id, |held| held.end = None)?;
-                    return Ok(lease);
+                    return self
+                        .ledger
+                        .update_machine(&machine.id, |held| held.end = None)
+                        .map(|()| lease)
+                        .inspect_err(|_| self.release(&machine.id));
                 }
                 Ok(None) => self.release(&machine.id),
                 Err(error) => {
@@ -498,12 +501,8 @@ impl ComputeManager {
         Ok(Some(self.lease_of(request.provider, machine, target, shell)))
     }
 
-    async fn provision(
-        &self,
-        request: &Request<'_>,
-        adapter: Arc<dyn ComputeProvider>,
-    ) -> Result<Lease, ComputeError> {
-        let provider = request.provider;
+    /// What refuses a new VM before any call to the vendor, or its price.
+    pub fn may_provision(&self, provider: &ProviderRecord) -> Result<PriceQuote, ComputeError> {
         // CPV-FR-DSNX.
         if !self.ledger.durable {
             return Err(ComputeError::new(
@@ -511,28 +510,43 @@ impl ComputeManager {
                 "The application cannot record a VM on this computer, so it creates none. Check the free disk space and the rights of the application data folder, then start the application again.",
             ));
         }
-        let price = provider.confirmed_price.clone().ok_or_else(|| {
+        self.below_the_maximum(provider)?;
+        provider.confirmed_price.clone().ok_or_else(|| {
             ComputeError::new(
                 ERR_SPEND,
                 "Confirm the price and the limits in Global settings, in the Compute section.",
             )
-        })?;
+        })
+    }
+
+    fn below_the_maximum(&self, provider: &ProviderRecord) -> Result<(), ComputeError> {
+        let machines = self.ledger.read().machines;
+        let held = machines.iter().filter(|m| m.provider_id == provider.id).count();
+        if held < provider.max_machines as usize {
+            return Ok(());
+        }
+        Err(ComputeError::new(
+            ERR_MACHINE_LIMIT,
+            format!(
+                "The provider already holds {held} VMs, its maximum. Destroy one, or raise the maximum."
+            ),
+        ))
+    }
+
+    async fn provision(
+        &self,
+        request: &Request<'_>,
+        adapter: Arc<dyn ComputeProvider>,
+    ) -> Result<Lease, ComputeError> {
+        let provider = request.provider;
+        let price = self.may_provision(provider)?;
         if (request.cancelled)() {
             return Err(cancelled());
         }
         // CPV-FR-LIMT: the count and the new record are one step for all
         // streams. No await runs while it holds.
         let counting = self.counting.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let held =
-            self.ledger.read().machines.iter().filter(|m| m.provider_id == provider.id).count();
-        if held >= provider.max_machines as usize {
-            return Err(ComputeError::new(
-                ERR_MACHINE_LIMIT,
-                format!(
-                    "The provider already holds {held} VMs, its maximum. Destroy one, or raise the maximum."
-                ),
-            ));
-        }
+        self.below_the_maximum(provider)?;
         (request.phase)("provisioning", "Creating a VM");
         let id = format!("synth-{}", label_value(&crate::notes::new_note_id()));
         let client = keys::generate(&id)?;

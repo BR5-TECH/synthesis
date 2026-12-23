@@ -14,6 +14,8 @@ pub const LEDGER_FILE: &str = "compute-machines.json";
 /// The id of this installation, apart from the ledger, so that a damaged
 /// ledger does not make strangers of the VMs of this installation.
 const OWNER_FILE: &str = "compute-installation";
+/// The copy of a ledger that could not be understood.
+const DAMAGED_FILE: &str = "compute-machines.damaged.json";
 
 /// CPV-FR-FRJR: why a VM ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,8 +198,9 @@ impl Ledger {
         Self { durable: false, ..Self::in_memory() }
     }
 
-    /// The ledger in the folder `dir`. A file that cannot be read gives an
-    /// empty ledger, and the orphan scan then shows what the vendor holds.
+    /// The ledger in the folder `dir`. A file that exists and does not read is an
+    /// error, so nothing overwrites it. A file that makes no sense is kept
+    /// under another name, and the orphan scan shows what the vendor holds.
     pub fn open(dir: &std::path::Path) -> Result<Self, ComputeError> {
         let access = crate::fs::FsAccess::builder().allow_root(dir).build().map_err(store_error)?;
         let fs = RootFs::new(dir.to_path_buf(), std::sync::Arc::new(access));
@@ -221,8 +224,10 @@ impl Ledger {
                     // The message of the error can quote a value of the file.
                     crate::log_fields! { "line" => error.line(), "column" => error.column() },
                 );
+                let _ = fs.write_text_atomic(dir.join(DAMAGED_FILE), &text);
                 LedgerData::default()
             }),
+            Err(error) if fs.exists(&path) => return Err(store_error(error)),
             Err(_) => LedgerData::default(),
         };
         Ok(Self { owner, durable: true, store: Some((fs, path)), data: Mutex::new(data) })

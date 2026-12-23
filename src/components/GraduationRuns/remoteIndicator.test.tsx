@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { RemoteIndicator } from "./remoteIndicator";
 import { computeMachine } from "../../test/computeFixtures";
+import { resetLogBufferForTest } from "../../logging";
 import { makeRun } from "../../test/graduationFixtures";
 import type { RemoteRunView } from "../../types/compute";
 
@@ -23,7 +24,14 @@ const remote: RemoteRunView = {
 
 afterEach(cleanup);
 
+let destroying: Promise<void>;
+let release: () => void;
+
 beforeEach(() => {
+  resetLogBufferForTest();
+  destroying = new Promise((resolve) => {
+    release = resolve;
+  });
   invokeMock.mockReset();
   invokeMock.mockImplementation((command: string) => {
     if (command === "append_log_records") return Promise.resolve();
@@ -32,12 +40,13 @@ beforeEach(() => {
         computeMachine({
           state: "running_turn",
           loses: "turn",
-          createdAtMs: Date.now() - 90 * 60_000,
+          createdAtMs: Date.now() - 61 * 60_000,
+          hourly: 0.25,
           expiresAtMs: Date.now() + 3 * 3_600_000,
         }),
       ]);
     }
-    if (command === "destroy_compute_machine") return Promise.resolve();
+    if (command === "destroy_compute_machine") return destroying;
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
 });
@@ -55,7 +64,7 @@ describe("the remote indicator of a run", () => {
     expect(screen.getByText(/go to a machine that is not this computer/)).toBeVisible();
     expect(screen.getByText(remote.detail)).toBeVisible();
     expect(await screen.findByTestId("graduation-remote-cost")).toHaveTextContent(
-      /Running a turn\. EUR 0\.0120\/h, EUR 0\.02 so far, ends in (3 h 0 min|2 h 59 min) \(maximum lifetime\)/,
+      /Running a turn\. EUR 0\.25\/h, EUR 0\.50 so far, ends in (3 h 0 min|2 h 59 min) \(maximum lifetime\)/,
     );
   });
 
@@ -70,9 +79,11 @@ describe("the remote indicator of a run", () => {
     expect(destroyed()).toEqual([]);
 
     await user.click(screen.getByRole("button", { name: "Confirm destroy vm-1" }));
-    await waitFor(() =>
-      expect(destroyed()).toEqual([["destroy_compute_machine", { id: "vm-1" }]]),
-    );
+    // The button waits for the vendor and does not act again.
+    await user.click(await screen.findByRole("button", { name: "Destroying vm-1" }));
+    release();
+    expect(await screen.findByRole("button", { name: "Destroy vm-1" })).toBeVisible();
+    expect(destroyed()).toEqual([["destroy_compute_machine", { id: "vm-1" }]]);
   });
 
   it("RXU-FR-PHAS: a run that runs no turn shows no live phase, and a local run shows nothing", () => {

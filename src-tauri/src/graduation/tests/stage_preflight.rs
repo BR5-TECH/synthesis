@@ -100,4 +100,23 @@ fn only_a_remote_build_starts_with_no_docker_here() {
 
         assert_eq!(answered, expected, "{kind:?} {image_delivery:?}");
     }
+
+    // The machine builds the image of a project with a Dockerfile.
+    let config = fx.root().join(".synthesis/project.toml");
+    let images = std::fs::read_to_string(&config).unwrap_or_default();
+    let table = images.parse::<toml::Table>().expect("the project settings");
+    let mut table = table;
+    for vendor in ["claude_code", "codex"] {
+        let entry = table
+            .entry("dockerImages")
+            .or_insert_with(|| toml::Value::Table(Default::default()))
+            .as_table_mut()
+            .and_then(|images| images.get_mut(vendor))
+            .and_then(toml::Value::as_table_mut);
+        if let Some(entry) = entry {
+            entry.insert("dockerfile".to_string(), "Dockerfile".into());
+        }
+    }
+    std::fs::write(&config, table.to_string()).expect("a Dockerfile entry");
+    assert_eq!(crate::graduation::image_preflight(&fx.app), Ok(()));
 }

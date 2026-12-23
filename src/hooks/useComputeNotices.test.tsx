@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 
 import { useComputeNotices } from "./useComputeNotices";
-import { onFailedDestroy } from "../state/computeNotices";
+import { failedDestroyRaise, onFailedDestroy } from "../state/computeNotices";
+import { resetLogBufferForTest } from "../logging";
 import { resetToasts, visibleToasts } from "../state/toasts";
 import type { ComputeNotice } from "../types/compute";
 
@@ -33,6 +34,7 @@ let notices: ComputeNotice[];
 afterEach(cleanup);
 
 beforeEach(() => {
+  resetLogBufferForTest();
   resetToasts();
   notices = [notice({})];
   invokeMock.mockReset();
@@ -69,6 +71,11 @@ describe("the notices of the VMs", () => {
     await waitFor(() => expect(visibleToasts()).toHaveLength(2));
     expect(visibleToasts().map((toast) => toast.revision)).toEqual([0, 0]);
     expect(failed.map((reported) => reported.names)).toEqual([["c"]]);
+    // The raise replaces the toast, and a click on it opens the same section.
+    const raise = failedDestroyRaise(failed[0], "/dev/acme", "/dev/acme");
+    expect(visibleToasts().map((toast) => toast.key)).toContain(raise.key);
+    expect(raise.level).toBe("Error");
+    expect(raise.address).toContain("settings/global/compute");
     stop();
   });
 });

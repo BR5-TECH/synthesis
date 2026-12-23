@@ -36,7 +36,9 @@ case "$1" in
   info) [ ! -f "$S/no-access" ]; exit ;;
   version) echo amd64; exit 0 ;;
   image) [ -f "$S/image" ] || exit 1; [ "$3" = --format ] && echo '["claude"]'; exit 0 ;;
-  load) cat >/dev/null; : >"$S/image"; echo load >>"$S/loads"; exit 0 ;;
+  load)
+    [ -f "$S/load-fails" ] && { echo "unexpected EOF" >&2; exit 1; }
+    cat >/dev/null; : >"$S/image"; echo load >>"$S/loads"; exit 0 ;;
   buildx) [ ! -f "$S/no-buildx" ]; exit ;;
   build)
     [ -f "$S/build-fails" ] && { echo "no space left on device" >&2; exit 1; }
@@ -620,6 +622,8 @@ fn a_machine_that_is_not_ready_runs_no_agent() {
         };
         assert_eq!(error.code, code, "{error:?}");
         assert!(error.message.contains(hint), "{error:?}");
+        // REX-FR-ARCH: the host of the author has no server type to change.
+        assert!(!error.message.contains("server type"), "{error:?}");
         assert!(world.state("runs").is_none() && world.state("loads").is_none(), "{code}");
     }
 }

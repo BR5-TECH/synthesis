@@ -54,7 +54,11 @@ impl RemoteLaunch {
                 && m.project_key == self.project_key
                 && m.stream_key == self.stream_key
         });
-        self.provider.kind.provisions() && !held && self.sessions().is_empty()
+        // A refusal with no call to the vendor sends no code.
+        self.provider.kind.provisions()
+            && !held
+            && self.sessions().is_empty()
+            && self.manager.may_provision(&self.provider).is_ok()
     }
 
     /// REX-FR-EXCH: push the snapshot of the execution directory.
@@ -88,7 +92,7 @@ impl RemoteLaunch {
                 let local = self.local_images.inspect(opening.image).await?;
                 let local = local.ok_or_else(prepare::not_built_here)?;
                 if let Some(machine) = self.vm_architecture().await {
-                    prepare::check_architecture(&local, &machine)?;
+                    prepare::check_architecture(&local, &machine, true)?;
                 }
             }
             Delivery::Build(None) => return Err(prepare::no_dockerfile().into()),
@@ -468,6 +472,7 @@ impl RemoteTurn {
         let secrets = [endpoint.token.as_ref().map(SecretString::expose).unwrap_or_default()];
         ImageJob {
             shell: self.lease.shell.as_ref(),
+            provisioned: self.lease.provisioned,
             home,
             folders: &self.folders,
             image: opening.image,

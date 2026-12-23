@@ -283,6 +283,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = crate::fs::RootFs::for_root(dir.path());
         assert_eq!(load_execution_target_from(&root), ExecutionTarget::default());
+        assert_eq!(ExecutionTarget::default().image_delivery, ImageDelivery::Auto);
         let target = ExecutionTarget {
             kind: TargetKind::RemoteVm,
             provider_id: Some("hz".to_string()),

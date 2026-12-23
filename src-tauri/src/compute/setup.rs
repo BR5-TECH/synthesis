@@ -53,7 +53,7 @@ docker info >/dev/null 2>&1 || systemctl start docker"#;
 /// CPV-FR-JHUQ: what a new VM must have. The first line that fails says why. Not
 /// each distribution has a package of `buildx`, and a build then uses the
 /// classic builder (REX-FR-BULD).
-const VERIFY: &str = r#"fail() { echo "$1" >&2; exit 1; }
+pub(crate) const VERIFY: &str = r#"fail() { echo "$1" >&2; exit 1; }
 systemctl is-active --quiet synthesis-watchdog.timer || fail "The watchdog of the VM does not run."
 [ -f /var/lib/synthesis/born ] || fail "The start-up configuration of the VM did not finish."
 for t in tmux git docker tar timeout pkill base64 sha256sum; do

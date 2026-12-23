@@ -3,12 +3,15 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use tauri::Manager as _;
+
 use super::world::{acquire, record, unread, world, World, CLOCK, MINUTE};
 use crate::compute::ledger::{EndReason, MachineRecord};
 use crate::compute::manager::MachineState;
 use crate::compute::notices::{notices, NoticeKind};
 use crate::compute::provider::{VendorMachine, LABEL_ENDS, LABEL_OWNER};
 use crate::compute::quit::{busy_machines, end_machines, question, Busy};
+use crate::compute::views::{machine_views, Loses, MachineView};
 use crate::compute::{ERR_PROVIDER_IN_USE, ERR_PROVISIONING_FAILED, ERR_TOKEN_REJECTED};
 
 /// A VM of the stream that no turn uses.
@@ -20,6 +23,11 @@ async fn held(world: &World, stream: &str) -> String {
 
 fn end_of(world: &World, id: &str) -> Option<(EndReason, u32)> {
     world.manager.ledger.machine(id)?.end.map(|end| (end.reason, end.tries))
+}
+
+fn view(world: &World, id: &str) -> MachineView {
+    let views = machine_views(&world.manager, &[record()]);
+    views.into_iter().find(|view| view.id == id).unwrap()
 }
 
 fn kinds(world: &World, open: &[String]) -> Vec<NoticeKind> {
@@ -42,7 +50,10 @@ async fn an_end_is_recorded_and_tried_until_the_vendor_confirms_it() {
         assert!(world.manager.reap(&providers).await);
         assert_eq!(end_of(&world, &id), Some((EndReason::RunEnded, tries)));
     }
-    assert_eq!(kinds(&world, &[]), [NoticeKind::DestroyFailed]);
+    let told = notices(&world.manager, &[]);
+    assert_eq!((told.len(), told[0].kind), (1, NoticeKind::DestroyFailed));
+    assert_eq!((told[0].hourly, told[0].currency.as_str()), (Some(0.012), "EUR"));
+    assert!(!view(&world, &id).forgettable);
     let kept = world.manager.forget_unreachable(&id).unwrap_err();
     assert_eq!(kept.code, ERR_PROVIDER_IN_USE);
 
@@ -50,6 +61,7 @@ async fn an_end_is_recorded_and_tried_until_the_vendor_confirms_it() {
     let second = held(&world, "s2").await;
     world.manager.request_stream_end("/work/widgets", "s2", EndReason::Stream);
     world.manager.reap(&providers).await;
+    assert!(view(&world, &second).forgettable);
     world.manager.forget_unreachable(&second).unwrap();
     assert!(world.manager.ledger.machine(&second).is_none());
 
@@ -146,20 +158,23 @@ async fn work_on_a_vm_of_an_earlier_day_gets_one_rescue_time() {
     assert!(world.manager.ledger.read().machines.is_empty());
 }
 
-// CPV-FR-VSVE, CPV-FR-VEWK, CPV-FR-GONE: the check gives each VM one state and
+// CPV-FR-VSVE, CPV-FR-VEWK, CPV-FR-GONE, CPV-FR-IDLE: the check gives each VM one state and
 // destroys nothing. A turn that the ledger does not know keeps the VM, also
 // where the VM does not answer the next time.
 #[tokio::test]
 async fn the_check_gives_each_vm_one_state() {
+    use EndReason::{Idle as IdleTime, Lifetime};
+    use Loses::{Edits, Nothing, Turn};
     use MachineState::{HoldsEdits, Idle, PoweredOff, RunningTurn, Unreachable};
     // The session of the ledger, the sessions there, the power, the SSH answer.
-    for (name, session, there, on, answers, state, idle) in [
-        ("a known turn", true, "synth-1\n", true, true, RunningTurn, false),
-        ("an unknown turn", false, "synth-9\n", true, true, RunningTurn, false),
-        ("a turn that ended", true, "", true, true, HoldsEdits, false),
-        ("nothing", false, "", true, true, Idle, true),
-        ("powered off with edits", true, "", false, true, PoweredOff, false),
-        ("no answer", false, "", true, false, Unreachable, true),
+    // Then what the author reads: the state, the loss, and the reason of the end.
+    for (name, session, there, on, answers, state, loses, ends_by) in [
+        ("a known turn", true, "synth-1\n", true, true, RunningTurn, Turn, Lifetime),
+        ("an unknown turn", false, "synth-9\n", true, true, RunningTurn, Turn, Lifetime),
+        ("a turn that ended", true, "", true, true, HoldsEdits, Edits, Lifetime),
+        ("nothing", false, "", true, true, Idle, Nothing, IdleTime),
+        ("powered off with edits", true, "", false, true, PoweredOff, Edits, Lifetime),
+        ("no answer", false, "", true, false, Unreachable, Nothing, IdleTime),
     ] {
         let world = world();
         let id = held(&world, "s1").await;
@@ -174,7 +189,9 @@ async fn the_check_gives_each_vm_one_state() {
 
         let machine = world.manager.ledger.machine(&id).unwrap();
         assert_eq!(world.manager.state_of(&machine), state, "{name}");
-        assert_eq!(world.manager.is_idle(&id), idle, "{name}");
+        assert_eq!(world.manager.is_idle(&id), loses == Nothing, "{name}");
+        let shown = view(&world, &id);
+        assert_eq!((shown.state, shown.loses, shown.ends_by), (state, loses, ends_by), "{name}");
         assert!(world.manager.checked_at_ms(&id).is_some(), "{name}");
     }
 
@@ -283,6 +300,10 @@ async fn a_quit_ends_the_vms_with_no_work_and_asks_about_the_others() {
     let text = question(&world.manager, &busy);
     assert!(text.contains("widgets, Feature: EUR 0.0120 for each hour"), "{text}");
     assert!(text.contains("holds work that is not on this computer"), "{text}");
+    assert!(text.contains("The vendor bills each VM until you open Synthesis again"), "{text}");
+    world.manager.mark_busy(&works);
+    assert!(question(&world.manager, &busy).contains("a turn runs on it"));
+    world.manager.release(&works);
 
     let gate = world.provider.gate.clone();
     let slow = gate.lock().unwrap();
@@ -305,4 +326,36 @@ async fn the_end_of_a_stream_destroys_its_vm() {
     world.manager.destroy_stream(&[record()], "/work/widgets", "s1").await;
     assert!(world.manager.ledger.machine(&lease.machine_id).is_none());
     assert!(world.manager.ledger.machine(&other).is_some());
+}
+
+// CPV-FR-VSVE, CPV-FR-ORPH, CPV-FR-VIOW: a start of the application checks each
+// VM and destroys what was forgotten, with no act of the author.
+#[test]
+fn a_start_checks_the_vms_and_scans_for_forgotten_ones() {
+    CLOCK.fetch_add(100 * MINUTE, Ordering::SeqCst);
+    let world = world();
+    let id = tauri::async_runtime::block_on(held(&world, "s1"));
+    let long_ago = Some(CLOCK.load(Ordering::SeqCst) - 62 * MINUTE);
+    let forgotten = labelled("forgotten", Some(&world.manager.ledger.owner.clone()), long_ago);
+    world.provider.machines.lock().unwrap().push(forgotten);
+    let vendor = world.provider.clone();
+    let manager = std::sync::Arc::new(world.manager);
+    let app = tauri::test::mock_app();
+    let settings = crate::global_settings::GlobalSettingsStore::in_memory();
+    settings.save_compute_providers(vec![record()]).unwrap();
+    app.manage(settings);
+    app.manage(crate::compute::commands::ComputeState::with(manager.clone()));
+
+    crate::compute::commands::start(app.handle());
+
+    let ends = std::time::Instant::now() + Duration::from_secs(30);
+    let done = || {
+        manager.checked_at_ms(&id).is_some()
+            && *vendor.destroyed.lock().unwrap() == ["id-forgotten"]
+    };
+    while !done() {
+        assert!(std::time::Instant::now() < ends, "the start did not do both");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(manager.ledger.machine(&id).is_some());
 }

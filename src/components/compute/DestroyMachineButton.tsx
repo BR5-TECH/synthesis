@@ -36,9 +36,12 @@ export function DestroyMachineButton({
       return;
     }
     setStep("busy");
-    await onDestroy();
-    // The VM usually goes with its row.
-    if (mounted.current) setStep("rest");
+    try {
+      await onDestroy();
+    } finally {
+      // The VM usually goes with its row.
+      if (mounted.current) setStep("rest");
+    }
   };
 
   const text = { rest: label, armed: "Confirm destroy", busy: "Destroying…" }[step];

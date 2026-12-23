@@ -350,3 +350,17 @@ fn the_end_of_a_stream_removes_its_folder_on_the_host() {
     block_on(crate::compute::commands::tick(&launch.manager, providers));
     assert!(!folder.exists() && world.ledger.read().folders.is_empty());
 }
+
+// REX-FR-MRCX: the image goes while the machine clones. A failed image ends a
+// clone that hangs, and it is the cause that the author reads.
+#[test]
+fn a_failed_image_ends_the_clone_beside_it() {
+    let world = world("");
+    world.set_state("load-fails");
+    *world.machine.unanswered.lock().unwrap() = "checkout -q -f -B synthesis-turn";
+
+    let error = world.failure("run-1");
+
+    assert_eq!(error.code, ERR_IMAGE_PREPARE, "{error:?}");
+    assert!(error.message.contains("unexpected EOF"), "{error:?}");
+}

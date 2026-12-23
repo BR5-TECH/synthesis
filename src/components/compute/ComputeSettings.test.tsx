@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 
 import { ComputeSettings } from "./ComputeSettings";
+import { resetLogBufferForTest } from "../../logging";
 import { computeMachine, computeProvider, hetznerProvider } from "../../test/computeFixtures";
 
 const invokeMock = vi.fn();
@@ -19,11 +20,17 @@ const calls = (command: string) =>
 afterEach(cleanup);
 
 beforeEach(() => {
+  resetLogBufferForTest();
   answers = {
     append_log_records: () => undefined,
     list_compute_providers: () => [computeProvider(), hetznerProvider()],
     list_compute_machines: () => [
-      computeMachine({ expiresAtMs: Date.now() + 2 * 3_600_000 }),
+      computeMachine({
+        checkedAtMs: Date.now(),
+        createdAtMs: Date.now() - 61 * 60_000,
+        hourly: 0.25,
+        expiresAtMs: Date.now() + 2 * 3_600_000,
+      }),
     ],
     list_orphan_machines: () => [
       {
@@ -60,6 +67,9 @@ describe("Global settings, Compute", () => {
     expect(screen.getByText(/Microsandbox and the local isolation settings/)).toBeVisible();
     const machine = await screen.findByRole("listitem", { name: "vm-1" });
     expect(machine).toHaveTextContent(/ends in (2 h 0 min|1 h 59 min) \(maximum lifetime\)/);
+    expect(machine).toHaveTextContent("Cloud · acme · Feature");
+    expect(machine).toHaveTextContent(/Idle, checked at \d/);
+    expect(machine).toHaveTextContent("EUR 0.25/h, EUR 0.50 so far");
     expect(screen.getByText(/Another installation of the application made this VM/)).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Destroy vm-1" }));
@@ -109,7 +119,11 @@ describe("Global settings, Compute", () => {
 
     const hetzner = within(await card("Cloud"));
     await user.click(hetzner.getByRole("button", { name: "Test connection" }));
-    expect(await hetzner.findByText(/One VM costs EUR 0\.0120\/h/)).toBeVisible();
+    const price = await hetzner.findByText(/One VM costs EUR 0\.0120\/h/);
+    expect(price).toHaveTextContent("has the architecture amd64");
+    expect(price).toHaveTextContent(
+      "A VM ends when the pull request of its run is merged, after 30 minutes with no turn, and after 480 minutes at most.",
+    );
     expect(hetzner.getByRole("button", { name: "Test connection" })).toHaveFocus();
 
     // A price of the earlier settings cannot be confirmed.
@@ -118,6 +132,10 @@ describe("Global settings, Compute", () => {
     answers.list_compute_providers = () => [computeProvider(), changed];
     await user.click(hetzner.getByRole("button", { name: "Edit" }));
     expect(screen.getByRole("textbox", { name: "Label" })).toHaveFocus();
+    // The stored token gives the list of the server types.
+    expect(calls("list_compute_server_types")).toEqual([
+      { kind: "hetzner", id: "cp-hz", secret: null },
+    ]);
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(hetzner.getByRole("button", { name: "Edit" })).toHaveFocus());
     await waitFor(() =>
@@ -211,11 +229,16 @@ describe("Global settings, Compute", () => {
     expect(calls("list_compute_server_types")).toEqual([
       { kind: "hetzner", id: null, secret: "tok" },
     ]);
+    expect(
+      within(types).getByRole("option", { name: "cx33: amd64, 4 CPU, 8 GB, EUR 0.0120/h" }),
+    ).toBeEnabled();
     expect(within(types).getByRole("option", { name: /cx43.*not available/ })).toBeDisabled();
 
     await user.selectOptions(types, "cax21");
-    expect(form.getByRole("combobox", { name: "Destroy the VM" })).toHaveValue("merged");
-    await user.selectOptions(form.getByRole("combobox", { name: "Destroy the VM" }), "work_done");
+    const when = form.getByRole("combobox", { name: "Destroy the VM" });
+    expect(when).toHaveDisplayValue("When the pull request is merged");
+    expect(when).toHaveAccessibleDescription(/apply with each choice/);
+    await user.selectOptions(when, "When the work of the run is done");
     await user.click(form.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(calls("save_compute_provider")).toHaveLength(1));

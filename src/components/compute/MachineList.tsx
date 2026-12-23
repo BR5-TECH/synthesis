@@ -66,8 +66,11 @@ export function MachineList({
   const check = async () => {
     if (checking) return;
     setChecking(true);
-    await onCheck();
-    setChecking(false);
+    try {
+      await onCheck();
+    } finally {
+      setChecking(false);
+    }
   };
   return (
     <>

@@ -60,7 +60,7 @@ export const executionTargetState = (
   target: Partial<ExecutionTarget> = {},
   over: Partial<ExecutionTargetState> = {},
 ): ExecutionTargetState => ({
-  target: { kind: "local", providerId: null, imageDelivery: "ship", ...target },
+  target: { kind: "local", providerId: null, imageDelivery: "auto", ...target },
   devcontainer: false,
   codexLoginFolder: false,
   providers: [computeProvider(), hetznerProvider()],

@@ -110,15 +110,24 @@ pub(super) fn no_dockerfile() -> ComputeError {
 }
 
 /// REX-FR-ARCH, REX-FR-SKRK: `machine` is the architecture that Docker names.
-pub(super) fn check_architecture(local: &LocalImage, machine: &str) -> Result<(), ComputeError> {
+/// Only the machine of a vendor has a server type that the author can change.
+pub(super) fn check_architecture(
+    local: &LocalImage,
+    machine: &str,
+    provisioned: bool,
+) -> Result<(), ComputeError> {
     if local.architecture.is_empty() || local.architecture == machine {
         return Ok(());
     }
+    let image = &local.architecture;
+    let other = match provisioned {
+        true => format!(", or a server type with the architecture {image} in Global settings"),
+        false => String::new(),
+    };
     Err(ComputeError::new(
         ERR_IMAGE_ARCH,
         format!(
-            "The image is built for {image}, and the machine is {machine}. Choose the Build way in Project settings, or a server type with the architecture {image} in Global settings.",
-            image = local.architecture,
+            "The image is built for {image}, and the machine is {machine}. Choose the Build way in Project settings{other}."
         ),
     ))
 }
@@ -379,6 +388,8 @@ fn digest(text: &str) -> String {
 /// its key changed (REX-FR-CACH).
 pub(super) struct ImageJob<'a> {
     pub shell: &'a dyn RemoteShell,
+    /// The machine is a VM of a vendor.
+    pub provisioned: bool,
     pub home: &'a str,
     pub folders: &'a Folders,
     pub image: &'a str,
@@ -411,7 +422,7 @@ impl ImageJob<'_> {
                 let local = self.local.inspect(self.image).await?.ok_or_else(not_built_here)?;
                 let (_, remote) =
                     self.query("docker version --format '{{.Server.Arch}}'", "ship").await?;
-                check_architecture(&local, &remote)?;
+                check_architecture(&local, &remote, self.provisioned)?;
                 (format!("ship {}", local.id), "ship")
             }
             Delivery::Build(spec) => {
@@ -512,52 +523,46 @@ mod tests {
         use super::super::*;
         use crate::compute::tests::{fake_programs, LocalMachine};
 
-        /// `apt-get` of the VM: it records the install and makes the programs.
+        /// `apt-get` of the VM: it records the install and makes `tmux`.
         const APT_GET: &str = r#"#!/bin/sh
 case "$*" in *update*) exit 0 ;; esac
-for word in "$@"; do
-  case "$word" in
-    tmux|docker.io) printf '#!/bin/sh\nexit 0\n' >"$BIN/${word%.io}"; chmod +x "$BIN/${word%.io}" ;;
-  esac
-done
+printf '#!/bin/sh\nexit 0\n' >"$BIN/tmux"
+chmod +x "$BIN/tmux"
 echo "$@" >"$STATE/installed"
 "#;
 
-        // REX-FR-INST, REX-FR-BULD: a provisioned VM gets `buildx` with its Docker
-        // where the distribution has that package.
+        // REX-FR-INST: a tool that went from a VM comes back before the turn, and
+        // the tools are checked again after it. Which packages the procedure
+        // installs is proven with the procedure itself.
         #[tokio::test]
-        async fn a_new_vm_gets_buildx_where_the_distribution_has_it() {
-            for (has_buildx, packages) in
-                [(true, "tmux docker.io docker-buildx"), (false, "tmux docker.io")]
-            {
-                let root = tempfile::tempdir().unwrap();
-                let apt_cache =
-                    if has_buildx { "#!/bin/sh\nexit 0\n" } else { "#!/bin/sh\nexit 1\n" };
-                let programs =
-                    [("apt-get", APT_GET), ("apt-cache", apt_cache), ("git", "#!/bin/sh\n")];
-                let bin = fake_programs(root.path(), &programs);
-                // Only these programs of this computer are on the VM.
-                let path = std::env::var_os("PATH").unwrap();
-                for name in ["sh", "timeout", "mkdir", "cat", "chmod"] {
-                    let real = std::env::split_paths(&path)
-                        .map(|dir| dir.join(name))
-                        .find(|file| file.is_file())
-                        .expect(name);
-                    std::os::unix::fs::symlink(real, bin.join(name)).unwrap();
-                }
-                let text = |path: &std::path::Path| path.display().to_string();
-                let env = [("PATH", text(&bin)), ("BIN", text(&bin)), ("STATE", text(root.path()))]
-                    .map(|(name, value)| (name.to_string(), value))
-                    .to_vec();
-                let machine = LocalMachine::new(env);
-                let folder = text(&root.path().join("turn"));
-
-                let cancel = CancellationToken::new();
-                tools(machine.as_ref(), true, &folder, &cancel, &|_| {}, &|_, _| {}).await.unwrap();
-
-                let installed = std::fs::read_to_string(root.path().join("installed")).unwrap();
-                assert!(installed.trim_end().ends_with(&format!("-q {packages}")), "{installed}");
+        async fn a_vm_gets_a_missing_tool_before_a_turn() {
+            let root = tempfile::tempdir().unwrap();
+            const OK: &str = "#!/bin/sh\nexit 0\n";
+            let programs = ["apt-cache", "git", "docker", "tar", "pkill", "base64", "sha256sum"]
+                .map(|name| (name, OK));
+            let programs: Vec<_> = programs.into_iter().chain([("apt-get", APT_GET)]).collect();
+            let bin = fake_programs(root.path(), &programs);
+            // Only these programs of this computer are on the VM.
+            let path = std::env::var_os("PATH").unwrap();
+            for name in ["sh", "timeout", "mkdir", "cat", "chmod"] {
+                let real = std::env::split_paths(&path)
+                    .map(|dir| dir.join(name))
+                    .find(|file| file.is_file())
+                    .expect(name);
+                std::os::unix::fs::symlink(real, bin.join(name)).unwrap();
             }
+            let text = |path: &std::path::Path| path.display().to_string();
+            let env = [("PATH", text(&bin)), ("BIN", text(&bin)), ("STATE", text(root.path()))]
+                .map(|(name, value)| (name.to_string(), value))
+                .to_vec();
+            let machine = LocalMachine::new(env);
+            let folder = text(&root.path().join("turn"));
+
+            let cancel = CancellationToken::new();
+            tools(machine.as_ref(), true, &folder, &cancel, &|_| {}, &|_, _| {}).await.unwrap();
+
+            let installed = std::fs::read_to_string(root.path().join("installed")).unwrap();
+            assert!(installed.contains("-q tmux"), "{installed}");
         }
     }
 }

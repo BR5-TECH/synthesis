@@ -348,6 +348,11 @@ impl ComputeProvider for Hetzner {
     }
 
     fn destroy(&self, vendor_id: &str) -> Result<(), ComputeError> {
+        // Again, because a new server can hold its address locked. A server
+        // that does not answer here is still deleted.
+        if let Ok(body) = self.json(Call::Get, &format!("/servers/{vendor_id}")) {
+            self.end_address_with_server(&body["server"]);
+        }
         let response = self.send(Call::Delete, &format!("/servers/{vendor_id}"))?;
         match response.status {
             404 | 200..=299 => Ok(()),

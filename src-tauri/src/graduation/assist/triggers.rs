@@ -5,12 +5,12 @@ use super::super::*;
 
 /// AWK-FR-JXCD, AWK-FR-MPSU: the triggers of one read, each with its key.
 ///
-/// A pending check, a passing check, an unknown mergeability and an approval are
-/// no trigger.
+/// AWK-FR-QRUZ: a review is never one of them.
 pub(super) fn triggers_of(read: &PullRequestRead) -> Vec<AssistTrigger> {
     let mut triggers = Vec::new();
     let mut add = |kind, key| triggers.push(AssistTrigger { kind, key });
-    for check in &read.failed_checks {
+    // AWK-FR-AGWF: one attempt takes all failures, so it waits for the rest.
+    for check in read.failed_checks.iter().filter(|_| !read.running_checks) {
         add(AssistTriggerKind::FailedCheck, format!("check:{}:{}", read.head_sha, check.name));
     }
     if read.mergeable == Some(false) {
@@ -18,9 +18,6 @@ pub(super) fn triggers_of(read: &PullRequestRead) -> Vec<AssistTrigger> {
     }
     if read.behind {
         add(AssistTriggerKind::BaseMoved, format!("base:{}", read.target_tip));
-    }
-    for change in &read.requested_changes {
-        add(AssistTriggerKind::ChangesRequested, format!("review:{}", change.review_id));
     }
     triggers
 }
@@ -36,10 +33,14 @@ pub(super) fn wait_reason_of(read: &PullRequestRead) -> AssistWaitReason {
         AssistWaitReason::CheckFailed
     } else if read.mergeable == Some(false) {
         AssistWaitReason::HasConflict
-    } else if !read.requested_changes.is_empty() {
+    } else if read.changes_requested {
         AssistWaitReason::ChangesRequested
+    } else if read.author_checks {
+        AssistWaitReason::CheckNeedsAuthor
     } else if read.pending_checks {
         AssistWaitReason::WaitsForChecks
+    } else if read.unreadable_checks {
+        AssistWaitReason::ChecksUnreadable
     } else if read.blocked && read.approvals == 0 {
         AssistWaitReason::WaitsForReview
     } else {
@@ -71,8 +72,6 @@ fn attempt_reason(state: GraduationRunState, attempt: &AssistAttempt) -> AssistW
         AssistWaitReason::AgentFixingCheck
     } else if has(AssistTriggerKind::Conflict) {
         AssistWaitReason::AgentFixingConflict
-    } else if has(AssistTriggerKind::ChangesRequested) {
-        AssistWaitReason::AgentFixingReview
     } else {
         AssistWaitReason::AgentUpdatingBranch
     }
@@ -95,25 +94,43 @@ mod tests {
         FailedCheck { name: name.into(), ..Default::default() }
     }
 
-    fn change(review_id: u64) -> RequestedChange {
-        RequestedChange { review_id, author: "r".into() }
-    }
-
-    // AWK-FR-JXCD, AWK-FR-MPSU, AWK-FR-RNQB, AWK-FR-DZHY: which states of a
+    // AWK-FR-JXCD, AWK-FR-MPSU, AWK-FR-RNQB, AWK-FR-DZHY, AWK-FR-QRUZ,
+    // AWK-FR-AGWF, AWK-FR-EABR, AWK-FR-ABAJ: which states of a
     // read ask for work, with which keys, and why the run then waits.
     #[test]
     fn a_read_names_its_triggers_their_keys_and_the_wait_reason() {
         use AssistWaitReason as W;
+        let failed = || vec![check("a"), check("b")];
+        let both = vec!["check:h:a", "check:h:b"];
         let cases: Vec<(PullRequestRead, Vec<&str>, W)> = vec![
             (read(), vec![], W::WaitsForMerge),
             (PullRequestRead { pending_checks: true, ..read() }, vec![], W::WaitsForChecks),
             (PullRequestRead { mergeable: None, ..read() }, vec![], W::WaitsForMerge),
             (PullRequestRead { blocked: true, ..read() }, vec![], W::WaitsForReview),
             (PullRequestRead { blocked: true, approvals: 1, ..read() }, vec![], W::WaitsForMerge),
+            (PullRequestRead { failed_checks: failed(), ..read() }, both.clone(), W::CheckFailed),
+            // A pending commit status does not delay the attempt.
             (
-                PullRequestRead { failed_checks: vec![check("a"), check("b")], ..read() },
-                vec!["check:h:a", "check:h:b"],
+                PullRequestRead { failed_checks: failed(), pending_checks: true, ..read() },
+                both,
                 W::CheckFailed,
+            ),
+            (
+                PullRequestRead {
+                    failed_checks: failed(),
+                    pending_checks: true,
+                    running_checks: true,
+                    ..read()
+                },
+                vec![],
+                W::CheckFailed,
+            ),
+            (PullRequestRead { author_checks: true, ..read() }, vec![], W::CheckNeedsAuthor),
+            (PullRequestRead { unreadable_checks: true, ..read() }, vec![], W::ChecksUnreadable),
+            (
+                PullRequestRead { unreadable_checks: true, blocked: true, ..read() },
+                vec![],
+                W::ChecksUnreadable,
             ),
             (
                 PullRequestRead { mergeable: Some(false), behind: true, ..read() },
@@ -121,11 +138,7 @@ mod tests {
                 W::HasConflict,
             ),
             (PullRequestRead { behind: true, ..read() }, vec!["base:t"], W::WaitsForMerge),
-            (
-                PullRequestRead { requested_changes: vec![change(7)], ..read() },
-                vec!["review:7"],
-                W::ChangesRequested,
-            ),
+            (PullRequestRead { changes_requested: true, ..read() }, vec![], W::ChangesRequested),
         ];
         for (read, keys, reason) in cases {
             let found: Vec<String> = triggers_of(&read).into_iter().map(|t| t.key).collect();

@@ -101,19 +101,24 @@ fn commit(
     let text = |e: git2::Error| e.message().to_string();
     let base = run.base_commit.clone().ok_or_else(|| "no_base_commit".to_string())?;
     let message = message_of(run, attempt);
-    let Some(parent) = attempt.merge_parent.as_deref() else {
+    let repo = git2::Repository::open(worktree).map_err(text)?;
+    let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(text)?;
+    // AWK-FR-GVMY: the head holds the merge already where the application stopped
+    // between this commit and its push.
+    let merged = |id: &&str| {
+        let oid = git2::Oid::from_str(id).ok();
+        oid.is_some_and(|oid| repo.graph_descendant_of(head.id(), oid).unwrap_or(false))
+    };
+    let Some(parent) = attempt.merge_parent.as_deref().filter(|id| !merged(id)) else {
         if let Some(committed) = commit_run_work(worktree, &base, &message)? {
             run.commits.push(committed.revision);
         }
-        let repo = git2::Repository::open(worktree).map_err(text)?;
         let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(text)?;
         return Ok(head.id().to_string());
     };
     let derived = run_tree(worktree, &base)?;
-    let repo = git2::Repository::open(worktree).map_err(text)?;
     let _lock = crate::git::index_lock::IndexLock::try_acquire(&repo)?
         .ok_or_else(|| "the repository index is held by another write".to_string())?;
-    let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(text)?;
     let merged = git2::Oid::from_str(parent).and_then(|id| repo.find_commit(id)).map_err(text)?;
     let tree = match derived {
         Some(derived) => repo.find_tree(derived.tree).map_err(text)?,
@@ -139,8 +144,6 @@ fn message_of(run: &GraduationRun, attempt: &AssistAttempt) -> String {
         "Fix the failed checks"
     } else if has(AssistTriggerKind::Conflict) {
         "Resolve the merge conflicts"
-    } else if has(AssistTriggerKind::ChangesRequested) {
-        "Address the review"
     } else {
         "Update from the target branch"
     };

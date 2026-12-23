@@ -181,6 +181,19 @@ pub(super) fn end<R: tauri::Runtime>(
     transitions::transition(app, &mut run, next)
 }
 
+/// AWK-FR-QRUZ: end the attempt of a run that a review started in an earlier
+/// build. Its other triggers can start a new one.
+pub(super) fn end_with_review<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+) -> Result<(), String> {
+    super::patch(app, run_id, |run| {
+        run.assist.get_or_insert_default().handled_keys.clear();
+        true
+    })?;
+    end(app, run_id, AssistActionKind::Postponed, GraduationRunState::Waiting)
+}
+
 /// AWK-FR-TJOQ: the pull request of a run reads merged or closed.
 pub(crate) fn end_with_pull_request<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

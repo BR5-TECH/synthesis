@@ -38,10 +38,11 @@ pub(crate) fn binding_for<R: tauri::Runtime>(
         root,
         own_branch: own_branch(app, run)?,
         default_base: run.target_branch.clone(),
-        // AWK-FR-VFLD: a turn of a maintainer attempt reads and writes nothing
-        // on the pull request.
+        // AWK-FR-VFLD: a turn of a maintainer attempt reads the state of the
+        // pull request, no comment of it, and writes nothing on it.
         access: match turn_kind {
-            TurnKind::Work | TurnKind::MergeWork if run.attempt().is_none() => Access::Full,
+            _ if run.attempt().is_some() => Access::State,
+            TurnKind::Work | TurnKind::MergeWork => Access::Full,
             _ => Access::Read,
         },
     })

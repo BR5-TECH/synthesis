@@ -28,6 +28,7 @@ fn tool(name: &str, description: &str, required: &[&str], properties: Value) -> 
 /// PRT-FR-JWFL: the names of the set of `access`.
 pub(super) fn names(access: Access) -> &'static [&'static str] {
     match access {
+        Access::State => &[GET_TOOL],
         Access::Read => &[GET_TOOL, COMMENTS_TOOL],
         Access::Full => &[GET_TOOL, COMMENTS_TOOL, CREATE_TOOL, UPDATE_TOOL, COMMENT_TOOL],
     }
@@ -38,10 +39,10 @@ pub(super) fn of(access: Access) -> Vec<Value> {
     let number = json!({ "type": "integer", "minimum": 1 });
     let title = json!({ "type": "string", "maxLength": TITLE_LIMIT });
     let body = json!({ "type": "string", "maxLength": BODY_LIMIT });
-    let mut tools = vec![
-        tool(GET_TOOL, GET, &[], json!({ "number": number })),
-        tool(COMMENTS_TOOL, COMMENTS, &[], json!({ "number": number })),
-    ];
+    let mut tools = vec![tool(GET_TOOL, GET, &[], json!({ "number": number }))];
+    if access != Access::State {
+        tools.push(tool(COMMENTS_TOOL, COMMENTS, &[], json!({ "number": number })));
+    }
     if access == Access::Full {
         tools.push(tool(
             CREATE_TOOL,

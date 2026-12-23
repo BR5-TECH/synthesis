@@ -44,6 +44,8 @@ pub const COMMENT_TOOL: &str = "comment_on_pull_request";
 pub enum Access {
     Full,
     Read,
+    /// The state of a pull request alone, with no comment and no review text.
+    State,
 }
 
 /// PRT-FR-IHUX: what the tools of one launch are bound to.

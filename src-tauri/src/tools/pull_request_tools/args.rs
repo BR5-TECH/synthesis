@@ -68,7 +68,7 @@ pub(super) fn read(access: Access, name: &str, arguments: Value) -> Option<Resul
     let full = access == Access::Full;
     Some(match name {
         GET_TOOL => read_number(arguments).map(Call::Get),
-        COMMENTS_TOOL => read_number(arguments).map(Call::Comments),
+        COMMENTS_TOOL if access != Access::State => read_number(arguments).map(Call::Comments),
         CREATE_TOOL if full => read_create(arguments).and_then(check_create),
         UPDATE_TOOL if full => read_update(arguments).and_then(check_update),
         COMMENT_TOOL if full => read_comment(arguments).and_then(check_comment),

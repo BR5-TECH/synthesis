@@ -139,6 +139,8 @@ pub(crate) struct CheckRow {
     pub(crate) id: Option<u64>,
     /// The conclusion of a check run, or the state of a commit status.
     pub(crate) conclusion: String,
+    /// Whether a check run is queued or in progress.
+    pub(crate) running: bool,
 }
 
 /// The checks of one commit. `refused` counts the sources that the credential
@@ -174,6 +176,7 @@ pub(crate) fn check_rows(
                     url: row.get(url).and_then(Value::as_str).map(str::to_string),
                     id: is_run.then(|| row.get("id").and_then(Value::as_u64)).flatten(),
                     conclusion: text(row, if is_run { "conclusion" } else { "state" }).to_string(),
+                    running: is_run && matches!(text(row, "status"), "queued" | "in_progress"),
                 }));
             }
             Err(GithubFailure::Rejected | GithubFailure::NotFound) => found.refused += 1,

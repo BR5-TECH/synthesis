@@ -15,7 +15,7 @@ pub enum ProofState {
     Pending,
     /// POD-FR-DZLU: the proof turn runs.
     Running,
-    /// POD-FR-IRCO: the page is committed.
+    /// POD-FR-IRCO: the page is stored beside the source draft.
     Saved,
     /// POD-FR-VSOX: the step ended with no page.
     Missing,
@@ -45,18 +45,17 @@ pub const PROOF_ASKED_QUESTION: &str = "proof_asked_question";
 pub const PROOF_FILE_MISSING: &str = "file_missing";
 /// POD-FR-IRCO: the file does not start as an HTML document.
 pub const PROOF_NOT_HTML: &str = "not_html";
+/// POD-FR-VSOX: the host could not write the stored proof.
+pub const PROOF_STORE_FAILED: &str = "store_failed";
 
 /// POD contract surface `ProofRecord`: `GraduationRun.proof`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProofRecord {
     pub state: ProofState,
-    /// `.synthesis/proofs/<run id>.html`; saved alone.
+    /// POD-FR-WMGJ: the source draft; every state but `off`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    /// The commit that holds the page; saved alone.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub commit: Option<String>,
+    pub draft_id: Option<String>,
     /// Bytes; saved alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
@@ -66,30 +65,40 @@ pub struct ProofRecord {
 }
 
 impl ProofRecord {
-    /// A record in `state` with no other field.
-    pub fn of_state(state: ProofState) -> Self {
-        ProofRecord { state, ..ProofRecord::default() }
+    /// FOR-FR-YIZH, RCN-FR-UJVB: whether a draft holds a saved proof of the
+    /// run. A record of an earlier build names no draft.
+    pub fn is_stored(&self) -> bool {
+        self.state == ProofState::Saved && self.draft_id.is_some()
+    }
+
+    /// A record in `state` for the source draft `draft_id`, with no other field.
+    pub fn of_state(state: ProofState, draft_id: Option<String>) -> Self {
+        ProofRecord { state, draft_id, ..ProofRecord::default() }
     }
 
     /// POD-FR-IRCO: a saved page.
-    pub fn saved(path: &str, commit: &str, size: u64) -> Self {
+    pub fn saved(draft_id: &str, size: u64) -> Self {
         ProofRecord {
             state: ProofState::Saved,
-            path: Some(path.to_string()),
-            commit: Some(commit.to_string()),
+            draft_id: Some(draft_id.to_string()),
             size: Some(size),
             error: None,
         }
     }
 
     /// POD-FR-VSOX: a missing page with its error code.
-    pub fn missing(code: &str) -> Self {
-        ProofRecord { state: ProofState::Missing, error: Some(code.to_string()), ..Self::default() }
+    pub fn missing(draft_id: Option<String>, code: &str) -> Self {
+        ProofRecord {
+            state: ProofState::Missing,
+            draft_id,
+            error: Some(code.to_string()),
+            ..Self::default()
+        }
     }
 }
 
-/// POD-FR-NJGC: the output path of the page of `run_id`, relative to the root
-/// of the working copy.
+/// POD-FR-NJGC: the output path of the proof turn of `run_id`, relative to the
+/// root of the working copy. The file there is a working file of the step.
 pub fn proof_path(run_id: &str) -> String {
     format!(".synthesis/proofs/{run_id}.html")
 }

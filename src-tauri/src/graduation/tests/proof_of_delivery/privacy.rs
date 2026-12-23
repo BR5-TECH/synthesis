@@ -34,7 +34,7 @@ fn text_of(record: &crate::logging::LogRecord) -> String {
 /// review, and `proof`.
 fn driven_with(fx: &Fixture, proof: impl FnOnce(&str) -> Turn) -> GraduationRun {
     let stream = fx.stream("editor");
-    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
+    let run = enqueue_draft(fx, &stream, "Add the empty state to the panel.");
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work().writing(WORK_PATH, "1\n"),
         Turn::ready(),
@@ -61,7 +61,7 @@ fn the_log_of_a_saved_page_holds_no_page_text_and_no_path() {
     assert!(messages.contains(&"proof of delivery step started"), "{messages:?}");
     let discarded = records
         .iter()
-        .find(|r| r.message == "proof of delivery discarded changes beside the page")
+        .find(|r| r.message == "proof of delivery discarded the changes of the turn")
         .expect("the discard record");
     assert_eq!(discarded.fields.get("paths"), Some(&serde_json::json!(1)));
     let saved = records
@@ -108,21 +108,6 @@ fn the_log_of_a_missing_page_holds_the_code_and_no_page_text() {
         let text = text_of(&record);
         assert!(!text.contains(PAGE_MARK), "the text of the turn: {text}");
     }
-}
-
-/// Whether the log holds a publish record of `run_id`.
-fn published(run_id: &str) -> bool {
-    step_records(run_id).iter().any(|r| r.message.starts_with("proof of delivery publish"))
-}
-
-// POD-FR-FQXQ: a run that completes with a saved page publishes nothing.
-#[test]
-fn a_completed_run_publishes_nothing() {
-    let fx = fixture_with_proof(Some(true));
-    let done = driven_with(&fx, |id| proof_writing(id, PAGE));
-    assert_eq!(done.state, GraduationRunState::Completed);
-    assert_eq!(done.proof.state, ProofState::Saved);
-    assert!(!published(&done.id));
 }
 
 /// The Rust source files under `src/`, with the test files left out.
@@ -195,4 +180,22 @@ fn only_the_publish_command_reaches_the_pages_write() {
         vec!["command_names.rs".to_string(), "graduation/proof/publish.rs".to_string()],
     );
     assert_eq!(files_with(&sources, "proof::publish_proof"), vec!["lib.rs".to_string()],);
+}
+
+// POD-FR-DEGH, FDS-FR-SOHD, RCN-FR-TQFI: only the commands of the proof read a
+// stored page. No module that composes the input of an agent reads it.
+#[test]
+fn only_the_proof_commands_read_a_stored_page() {
+    let sources = production_sources();
+    assert_eq!(
+        files_with(&sources, "read_stored_proof("),
+        vec!["drafts/proof.rs".to_string(), "graduation/proof/commands.rs".to_string()],
+    );
+    for command in ["read_proof_impl(", "read_draft_proof_impl("] {
+        assert_eq!(
+            files_with(&sources, command),
+            vec!["graduation/proof/commands.rs".to_string()],
+            "{command}"
+        );
+    }
 }

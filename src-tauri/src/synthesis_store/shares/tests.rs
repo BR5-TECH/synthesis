@@ -397,3 +397,42 @@ fn a_temporary_file_of_a_save_is_not_committed() {
     store.file(&format!(".synthesis/notes/{name}"), "half\n");
     assert_eq!(store.pass(&all()).outcome, CommitOutcome::Nothing);
 }
+
+// SBY-FR-SCLF, SBY-FR-KDUW: the stored proof of a draft needs no share, also
+// while the draft is held, and a move carries it. It takes no unfinished text
+// with it, and the proof of a draft that the tip never held stays on the machine.
+#[test]
+fn a_stored_proof_needs_no_share_and_takes_no_text_with_it() {
+    let store = Store::with_draft();
+    let proof = |folder: &str, page: &str| {
+        store.file(&format!(".synthesis/drafts/{folder}/proof.html"), page);
+        store.file(&format!(".synthesis/drafts/{folder}/proof.toml"), "run_id = 'r'\n");
+    };
+    let core = format!("Core/{ID}");
+    proof(&core, "first\n");
+    proof(OTHER, "never shared\n");
+    store.write(OTHER, "new\n");
+
+    let pass = store.pass(&Shares::default());
+    assert_eq!(ids(&pass), [OTHER], "a proof alone holds no draft");
+    assert_eq!(store.text(&format!("{core}/proof.html")).as_deref(), Some("first\n"));
+    assert_eq!(store.text(&format!("{OTHER}/proof.html")), None);
+
+    store.write(&core, "unfinished\n");
+    proof(&core, "second\n");
+    assert_eq!(ids(&store.pass(&Shares::default())), [ID, OTHER]);
+    assert_eq!(store.text(&format!("{core}/proof.html")).as_deref(), Some("second\n"));
+    assert_eq!(store.text(&format!("{core}/files/Prompt.md")).as_deref(), Some("base\n"));
+
+    std::fs::create_dir_all(store.path("Server")).unwrap();
+    std::fs::rename(store.path(&core), store.path(&format!("Server/{ID}"))).unwrap();
+    proof(&format!("Server/{ID}"), "third\n");
+    store.pass(&Shares::default());
+    assert_eq!(store.text(&format!("Server/{ID}/proof.html")).as_deref(), Some("third\n"));
+    assert_eq!(store.text(&format!("Server/{ID}/files/Prompt.md")).as_deref(), Some("base\n"));
+    assert_eq!(store.text(&format!("{core}/proof.html")), None);
+
+    std::fs::remove_dir_all(store.path(&format!("Server/{ID}"))).unwrap();
+    store.pass(&Shares::default());
+    assert!(store.tip().keys().all(|path| !path.contains(ID)), "a delete removes the proof");
+}

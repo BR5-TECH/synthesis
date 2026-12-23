@@ -842,6 +842,22 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
 
 
 
+  it("NAW-FR-FEOG: the chrome row holds the proof button, enabled while a run locks the draft", async () => {
+    stub({ graduation: null });
+    const route = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "get_draft_graduation") return Promise.resolve({ id: "run-9", state: "working", commits: [] });
+      if (cmd === "get_draft_proof_status") return Promise.resolve({ state: "saved", draftId: "d1", runId: "run-8" });
+      return route(cmd, args);
+    });
+    renderWorkspace();
+    // The tag says that the run holds the draft.
+    await screen.findByTestId("draft-graduation-state");
+    const proof = await screen.findByRole("button", { name: "Proof of delivery" });
+    expect(screen.getByTestId("draft-workspace-chrome")).toContainElement(proof);
+    expect(proof).not.toHaveAttribute("aria-disabled");
+  });
+
   it("NAW-FR-BJQX: a draft with no run at all carries no run-state tag", async () => {
     stub({ graduation: null });
     renderWorkspace();

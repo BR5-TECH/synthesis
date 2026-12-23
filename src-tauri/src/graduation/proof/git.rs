@@ -1,9 +1,9 @@
-//! The Git writes and reads of the proof page (`POD-proof-of-delivery.md`
-//! POD-FR-JZRN, POD-FR-IRCO, POD-FR-PVYT).
+//! The Git reads and the cleanup of the proof step (`POD-proof-of-delivery.md`
+//! POD-FR-WMGJ, POD-FR-JZRN).
 //!
-//! The page is committed alone: every other change that the proof turn made is
-//! discarded first, because the review judged the committed work and a change
-//! after the review is work that no reviewer read.
+//! The step commits nothing: each change that the proof turn made is discarded,
+//! because the review judged the committed work and a change after the review
+//! is work that no reviewer read.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -35,20 +35,26 @@ pub fn dirty_paths(worktree: &Path) -> Result<BTreeSet<String>, String> {
         .collect())
 }
 
+/// POD-FR-WMGJ: whether the head of the working copy at `worktree` holds a
+/// commit of `run`, or the commit that landed its work.
+pub fn head_holds(worktree: &Path, run: &crate::graduation::GraduationRun) -> bool {
+    let Ok(repo) = git2::Repository::open(worktree) else { return false };
+    let Ok(head) = repo.head().and_then(|head| head.peel_to_commit()) else { return false };
+    let commits = run.commits.iter().chain(run.landings.iter().map(|landing| &landing.commit));
+    commits.filter_map(|commit| git2::Oid::from_str(commit).ok()).any(|commit| {
+        commit == head.id() || repo.graph_descendant_of(head.id(), commit).unwrap_or(false)
+    })
+}
+
 /// POD-FR-JZRN: put every path that differs from the head back as the head
-/// holds it, except `keep` and the paths of `before`. Answers the count of
-/// paths put back.
+/// holds it, except the paths of `before`. Answers the count of paths put
+/// back.
 ///
-/// `before` holds the paths that differed before the turn, such as the work
-/// of the author in the pinned worktree of a direct run: they are not the
-/// turn's. A tracked path is checked out from the head. A new path is
-/// removed. Ignored paths and the application's own folders are left as they
-/// are.
-pub fn discard_except(
-    worktree: &Path,
-    keep: Option<&str>,
-    before: &BTreeSet<String>,
-) -> Result<usize, String> {
+/// `before` holds the paths that differed before a restarted turn, such as the
+/// work of the author in the stream: they are not the turn's. A tracked path is
+/// checked out from the head. A new path is removed. Ignored paths and the
+/// application's own folders are left as they are.
+pub fn discard_except(worktree: &Path, before: &BTreeSet<String>) -> Result<usize, String> {
     let repo = git2::Repository::open(worktree).map_err(|e| e.to_string())?;
     let _lock = crate::git::index_lock::IndexLock::try_acquire(&repo)?
         .ok_or_else(|| "the repository index is held by another write".to_string())?;
@@ -59,8 +65,7 @@ pub fn discard_except(
     let mut created: Vec<String> = Vec::new();
     for entry in statuses.iter() {
         let Ok(path) = entry.path().map(str::to_string) else { continue };
-        let skipped = Some(path.as_str()) == keep || before.contains(&path);
-        if skipped || is_app_path(&path) || entry.status().is_empty() {
+        if before.contains(&path) || is_app_path(&path) || entry.status().is_empty() {
             continue;
         }
         if entry.status().intersects(git2::Status::WT_NEW | git2::Status::INDEX_NEW) {
@@ -116,44 +121,6 @@ pub fn discard_except(
     Ok(count)
 }
 
-/// POD-FR-JZRN: commit `bytes` at `path` alone on top of the head of the
-/// working copy, under `message`. Answers the commit that holds the page. A
-/// head that already holds the same page makes no commit and is the answer.
-pub fn commit_page(
-    worktree: &Path,
-    path: &str,
-    bytes: &[u8],
-    message: &str,
-) -> Result<String, String> {
-    let repo = git2::Repository::open(worktree).map_err(|e| e.to_string())?;
-    let _lock = crate::git::index_lock::IndexLock::try_acquire(&repo)?
-        .ok_or_else(|| "the repository index is held by another write".to_string())?;
-    let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(|e| e.to_string())?;
-    let base_tree = head.tree().map_err(|e| e.to_string())?;
-    let blob = repo.blob(bytes).map_err(|e| e.to_string())?;
-    let mut update = git2::build::TreeUpdateBuilder::new();
-    update.upsert(path, blob, git2::FileMode::Blob);
-    let tree_id = update.create_updated(&repo, &base_tree).map_err(|e| e.to_string())?;
-    if tree_id == head.tree_id() {
-        return Ok(head.id().to_string());
-    }
-    let tree = repo.find_tree(tree_id).map_err(|e| e.to_string())?;
-    let signature = repo.signature().map_err(|e| e.to_string())?;
-    let oid = repo
-        .commit(Some("HEAD"), &signature, &signature, message, &tree, &[&head])
-        .map_err(|e| e.to_string())?;
-    // The index follows the commit at the page path alone, so the page does
-    // not read back to the author as an uncommitted change. GRD, POD: in a
-    // direct run the worktree is the author's, and each change that the
-    // author staged stays staged.
-    let mut index = repo.index().map_err(|e| e.to_string())?;
-    index
-        .add(&index_entry(path, blob, git2::FileMode::Blob.into(), bytes.len()))
-        .map_err(|e| e.to_string())?;
-    index.write().map_err(|e| e.to_string())?;
-    Ok(oid.to_string())
-}
-
 /// The index entry of the blob `id` at `path`. The entry names a path, not a
 /// pattern.
 fn index_entry(path: &str, id: git2::Oid, mode: u32, size: usize) -> git2::IndexEntry {
@@ -171,16 +138,4 @@ fn index_entry(path: &str, id: git2::Oid, mode: u32, size: usize) -> git2::Index
         flags_extended: 0,
         path: path.as_bytes().to_vec(),
     }
-}
-
-/// POD-FR-PVYT: the bytes of `path` as `commit` holds them, from the
-/// repository at `directory`.
-pub fn read_page(directory: &Path, commit: &str, path: &str) -> Result<Vec<u8>, String> {
-    let repo = git2::Repository::open(directory).map_err(|e| e.to_string())?;
-    let oid = git2::Oid::from_str(commit).map_err(|e| e.to_string())?;
-    let commit = repo.find_commit(oid).map_err(|e| e.to_string())?;
-    let tree = commit.tree().map_err(|e| e.to_string())?;
-    let entry = tree.get_path(Path::new(path)).map_err(|e| e.to_string())?;
-    let blob = repo.find_blob(entry.id()).map_err(|e| e.to_string())?;
-    Ok(blob.content().to_vec())
 }

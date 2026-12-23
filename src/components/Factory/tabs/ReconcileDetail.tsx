@@ -25,7 +25,7 @@ export interface ReconcileDetailProps {
 }
 
 function Evidence({ finding, label }: { finding: ReconcileFinding; label: (id: string) => string }) {
-  const { commits, runId, proofPath, answers } = finding.evidence;
+  const { commits, runId, hasProof, answers } = finding.evidence;
   const itemId = finding.itemIds[0] ?? null;
   return (
     <div className="fac-rct__evidence" data-testid="rct-evidence">
@@ -35,7 +35,7 @@ function Evidence({ finding, label }: { finding: ReconcileFinding; label: (id: s
           {c.slice(0, 7)}
         </span>
       ))}
-      {proofPath && itemId && (
+      {hasProof && itemId && (
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => routeFactoryFromTab({ kind: "merge", itemId, runId })}>
           Proof of delivery
         </button>

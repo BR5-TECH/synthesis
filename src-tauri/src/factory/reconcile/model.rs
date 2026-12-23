@@ -44,7 +44,7 @@ pub struct ProposalRef {
 pub struct Evidence {
     pub commits: Vec<String>,
     pub run_id: Option<String>,
-    pub proof_path: Option<String>,
+    pub has_proof: bool,
     pub answers: Vec<AnswerFact>,
 }
 
@@ -92,7 +92,7 @@ pub struct StoredFinding {
     #[serde(default)]
     pub run_id: Option<String>,
     #[serde(default)]
-    pub proof_path: Option<String>,
+    pub has_proof: bool,
     #[serde(default)]
     pub proposal_ref: Option<ProposalRef>,
     pub merged_at: String,
@@ -144,7 +144,7 @@ pub struct MergedItem {
     pub changed: Vec<String>,
     pub commits: Vec<String>,
     pub run_id: Option<String>,
-    pub proof_path: Option<String>,
+    pub has_proof: bool,
     pub merged_at: String,
 }
 
@@ -161,7 +161,7 @@ fn finding(kind: FindingKind, item: &MergedItem) -> StoredFinding {
         item_ids: vec![item.item_id.clone()],
         commits: item.commits.clone(),
         run_id: item.run_id.clone(),
-        proof_path: item.proof_path.clone(),
+        has_proof: item.has_proof,
         proposal_ref: None,
         merged_at: item.merged_at.clone(),
         closed: false,

@@ -24,6 +24,8 @@
 //! .synthesis/drafts/<id>/
 //!   draft.toml     — the record: name, status, destination root, timestamps
 //!   files/         — the draft's ONE prompt (DRS-FR-11), at the root, no folders
+//!   proof.html     — the stored proof of delivery and its record, proof.toml
+//!                    (DRS-FR-SIMY)
 //!   comments/      — the review logs (CMS-FR-37)
 //!   proposals/     — the changes agents have proposed (DCP-FR-01)
 //!   history/       — the prompt's settled versions and the acceptance journal
@@ -67,6 +69,7 @@ use crate::project_settings;
 mod draft_lock;
 pub(crate) use draft_lock::with_draft_lock;
 pub mod git_storage;
+pub mod proof;
 
 pub use git_storage::is_draft_event_rel;
 
@@ -76,7 +79,7 @@ const DRAFTS_REL: &str = crate::storage_floor::DRAFTS_REL;
 /// The subfolder holding a draft's files, kept apart from its record so a draft
 /// can hold a file called `draft.toml` of its own.
 pub(crate) const FILES_DIR: &str = "files";
-const RECORD_FILE: &str = "draft.toml";
+pub(crate) const RECORD_FILE: &str = "draft.toml";
 /// What an append-only event log is named (CMS-FR-01). DRS-FR-37 needs to tell
 /// one from a stored attachment when it merges misplaced storage back into its
 /// draft: a log concatenates, where content-addressed bytes do not.

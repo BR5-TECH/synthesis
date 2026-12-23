@@ -107,7 +107,7 @@ fn evidence_of<R: Runtime>(app: &AppHandle<R>, finding: &StoredFinding) -> Evide
     Evidence {
         commits: finding.commits.clone(),
         run_id: finding.run_id.clone(),
-        proof_path: finding.proof_path.clone(),
+        has_proof: finding.has_proof,
         answers,
     }
 }

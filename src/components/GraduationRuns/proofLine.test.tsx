@@ -16,25 +16,31 @@ import { holdsQueue, isAgentWork } from "../../types";
 import { restrictedProofDocument, proofSize, PROOF_CSP } from "../ProofViewer";
 import { resetProofOverlayForTest } from "../../state/proofOverlay";
 import { ProofOverlayHost } from "../ProofOverlay";
-import { missingReason, ProofLine, proofRefusal } from "./proofLine";
+import { ProofLine } from "./proofLine";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
 const invoked = vi.mocked(invoke);
 
-let answers: Record<string, () => Promise<unknown>>;
+let answers: Record<string, (args: unknown) => Promise<unknown>>;
 
 beforeEach(() => {
   resetLogBufferForTest();
   resetProofOverlayForTest();
-  answers = {};
+  answers = {
+    get_draft_proof_status: () => Promise.resolve({ state: "saved", draftId: "d1", runId: "r1" }),
+  };
   invoked.mockReset();
-  invoked.mockImplementation((command: string) => {
+  invoked.mockImplementation((command: string, args?: unknown) => {
     if (command === "append_log_records") return Promise.resolve();
     const answer = answers[command];
-    return answer ? answer() : Promise.reject(new Error(`unexpected command ${command}`));
+    return answer ? answer(args) : Promise.reject(new Error(`unexpected command ${command}`));
   });
 });
 afterEach(cleanup);
+
+const SAVED = (size: number) => ({ state: "saved" as const, draftId: "d1", size });
+const PAGE = { html: "<p>Done</p>", size: 10, runId: "r1", runName: "Run r1" };
 
 describe("the proving state", () => {
   it("GRU-FR-DRXO: a proving run is agent work that holds its queue, reads Proving, and offers Pause and Discard", () => {
@@ -102,18 +108,16 @@ describe("ProofLine", () => {
 
   it("GRU-FR-GEAT, GRU-FR-BWXD: a saved proof shows its size, and Open proof shows the page of read_proof in the proof overlay, in a sandboxed frame", async () => {
     answers.read_proof = () =>
-      Promise.resolve({ path: ".synthesis/proofs/r1.html", html: "<html><head></head><body>Done</body></html>", size: 2048 });
+      Promise.resolve({ html: "<html><head></head><body>Done</body></html>", size: 2048, runId: "r1", runName: "Run r1" });
     render(
       <>
-        <ProofLine
-          run={makeRun("r1", "completed", { proof: { state: "saved", path: ".synthesis/proofs/r1.html", commit: "c1", size: 2048 } })}
-          onChanged={() => {}}
-        />
+        <ProofLine run={makeRun("r1", "completed", { proof: SAVED(2048) })} onChanged={() => {}} />
         <ProofOverlayHost />
       </>,
     );
     expect(screen.getByTestId("graduation-proof")).toHaveTextContent("Proof of delivery · 2.0 KB");
-    await userEvent.click(screen.getByRole("button", { name: "Open proof" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open proof" }));
+    expect(invoked).toHaveBeenCalledWith("get_draft_proof_status", { draftId: "d1" });
     expect(invoked).toHaveBeenCalledWith("read_proof", { runId: "r1" });
     const frame = await screen.findByTestId("proof-viewer-frame");
     expect(frame.getAttribute("sandbox")).toBe("");
@@ -126,17 +130,34 @@ describe("ProofLine", () => {
   });
 
   it.each([
+    { status: { state: "saved", draftId: "d1", runId: "r9" }, words: "A later run replaced the proof." },
+    { status: { state: "not_here", draftId: "d1" }, words: "The proof is not yet on this machine." },
+    { status: { state: "none" }, words: "The draft of this run holds no proof." },
+  ])("GRU-FR-GEAT: a saved proof that the draft does not hold offers no action: $words", async ({ status, words }) => {
+    answers.get_draft_proof_status = () => Promise.resolve(status);
+    render(<ProofLine run={makeRun("r1", "completed", { proof: SAVED(10) })} onChanged={() => {}} />);
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("GRU-FR-GEAT: a saved record that names no source draft renders no line", () => {
+    render(<ProofLine run={makeRun("r1", "completed", { proof: { state: "saved", size: 10 } })} onChanged={() => {}} />);
+    expect(screen.queryByTestId("graduation-proof")).toBeNull();
+  });
+
+  it.each([
     { way: "Escape", shift: false, stop: 0 },
     { way: "Close", shift: true, stop: 1 },
+    { way: "a click outside", shift: false, stop: 0 },
   ])("GRU-FR-WPBK, GRU-FR-OKZJ: the overlay keeps the focus on Close and the page, and $way closes it and gives the focus back", async ({ way, shift, stop }) => {
-    answers.read_proof = () => Promise.resolve({ path: "p", html: "<p>Done</p>", size: 10 });
+    answers.read_proof = () => Promise.resolve(PAGE);
     render(
       <>
-        <ProofLine run={makeRun("r1", "completed", { proof: { state: "saved", size: 10 } })} onChanged={() => {}} />
+        <ProofLine run={makeRun("r1", "completed", { proof: SAVED(10) })} onChanged={() => {}} />
         <ProofOverlayHost />
       </>,
     );
-    const open = screen.getByRole("button", { name: "Open proof" });
+    const open = await screen.findByRole("button", { name: "Open proof" });
     await userEvent.click(open);
     const close = await screen.findByRole("button", { name: "Close" });
     await waitFor(() => expect(close).toHaveFocus());
@@ -147,7 +168,8 @@ describe("ProofLine", () => {
     act(() => stops[stop].focus());
     expect(close).toHaveFocus();
     if (way === "Escape") await userEvent.keyboard("{Escape}");
-    else await userEvent.click(close);
+    else if (way === "Close") await userEvent.click(close);
+    else await userEvent.click(screen.getByTestId("proof-overlay-scrim"));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(open).toHaveFocus();
   });
@@ -158,17 +180,22 @@ describe("ProofLine", () => {
   ])("GRU-FR-ROBY: a page whose read ends after another run is selected opens no overlay, with $name", async ({ remount }) => {
     let finish: (page: unknown) => void = () => {};
     answers.read_proof = () => new Promise((resolve) => (finish = resolve));
+    // Each run has a draft of its own, so each line reads the status of its run.
+    answers.get_draft_proof_status = (args) => {
+      const { draftId } = args as { draftId: string };
+      return Promise.resolve({ state: "saved", draftId, runId: draftId.slice(2) });
+    };
     const line = (id: string) => (
       <>
-        <ProofLine key={remount ? id : "line"} run={makeRun(id, "completed", { proof: { state: "saved", size: 10 } })} onChanged={() => {}} />
+        <ProofLine key={remount ? id : "line"} run={makeRun(id, "completed", { proof: { ...SAVED(10), draftId: `d-${id}` } })} onChanged={() => {}} />
         <ProofOverlayHost />
       </>
     );
     const { rerender } = render(line("r1"));
-    await userEvent.click(screen.getByRole("button", { name: "Open proof" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open proof" }));
     rerender(line("r2"));
     await waitFor(() => expect(screen.getByRole("button", { name: "Open proof" })).toBeEnabled());
-    await act(async () => finish({ path: "p", html: "<p>Done</p>", size: 10 }));
+    await act(async () => finish(PAGE));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -176,26 +203,17 @@ describe("ProofLine", () => {
     answers.read_proof = () => Promise.reject({ code: "proof_not_saved", message: "x" });
     render(
       <>
-        <ProofLine run={makeRun("r1", "completed", { proof: { state: "saved", size: 10 } })} onChanged={() => {}} />
+        <ProofLine run={makeRun("r1", "completed", { proof: SAVED(10) })} onChanged={() => {}} />
         <ProofOverlayHost />
       </>,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Open proof" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open proof" }));
     expect(await screen.findByTestId("graduation-proof-refusal")).toHaveTextContent("The proof is not saved.");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
-describe("the words and the guard", () => {
-  it("GRU-FR-UZRE: each missing reason and each refusal has words", () => {
-    for (const e of ["turn_failed", "timed_out", "launch_failed", "proof_asked_question", "file_missing", "not_html", null]) {
-      expect(missingReason(e)).toMatch(/\.$/);
-    }
-    expect(proofRefusal("proof_target_gone")).toContain("branch");
-    expect(proofRefusal({ code: "proof_not_missing" })).toContain("not missing");
-    expect(proofRefusal("something_else")).toContain("refused");
-  });
-
+describe("the guard of the page", () => {
   it("GRU-FR-GEAT, MGD-FR-FCUO: the guard is the first child of the head of the parsed page", () => {
     const guarded = /<head><meta http-equiv="Content-Security-Policy" content="[^"]*"><base target="_blank">/;
     expect(restrictedProofDocument("<html><head><title>x</title></head></html>")).toMatch(guarded);

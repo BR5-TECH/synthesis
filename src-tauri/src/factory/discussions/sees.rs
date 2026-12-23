@@ -172,7 +172,6 @@ pub fn assemble<R: Runtime>(
                 out.extend(item_entry(reader, id));
                 if let Some(run_id) = last_run(reader, id) {
                     out.extend(run_entry(reader, &run_id));
-                    out.extend(proof_entry(reader, &run_id));
                 }
             }
         }
@@ -542,21 +541,14 @@ fn run_entry<R: Runtime>(reader: &Reader<'_, R>, run_id: &str) -> Option<Assembl
     Some(entry("run", label, Some(run_id.to_string()), facts_text(&facts)))
 }
 
-/// FDS-FR-SOHD: the proof of delivery as text with its markup removed.
-fn proof_entry<R: Runtime>(reader: &Reader<'_, R>, run_id: &str) -> Option<Assembled> {
-    let page = crate::graduation::proof::commands::read_proof_impl(reader.app, run_id).ok()?;
-    let text = super::markup::text_of_html(&page.html);
-    Some(entry("proof", "Proof of delivery".to_string(), Some(run_id.to_string()), text))
-}
-
 /// RCN-FR-TQFI: the material of one merged item of a reconcile pass: the
-/// item, the facts of its last run, its proof text, and the HLD features that
-/// it cites.
+/// item, the facts of its last run, and the HLD features that it cites. No
+/// part holds the proof of delivery, which is for the author alone
+/// (POD-FR-DEGH).
 pub fn merged_item_entries<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Vec<Assembled> {
     let mut out: Vec<Assembled> = item_entry(reader, item_id).into_iter().collect();
     if let Some(run_id) = last_run(reader, item_id) {
         out.extend(run_entry(reader, &run_id));
-        out.extend(proof_entry(reader, &run_id));
     }
     for feature in cited(reader, item_id) {
         out.extend(hld_entry(reader, &feature));

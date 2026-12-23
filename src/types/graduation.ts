@@ -874,26 +874,41 @@ export type ProofError =
   | "launch_failed"
   | "proof_asked_question"
   | "file_missing"
-  | "not_html";
+  | "not_html"
+  | "store_failed";
 
 /** POD contract: `ProofRecord`, the `proof` of a run. */
 export interface ProofRecord {
   state: ProofState;
-  /** `.synthesis/proofs/<run id>.html`; saved alone. */
-  path?: string | null;
-  /** The commit that holds the page; saved alone. */
-  commit?: string | null;
+  /** The source draft that keeps the proof of the run. */
+  draftId?: string | null;
   /** Bytes; saved alone. */
   size?: number | null;
   /** Missing alone. */
   error?: ProofError | string | null;
 }
 
-/** POD-FR-PVYT: the answer of `read_proof`. */
+/** POD-FR-PVYT, POD-FR-QNZY: the answer of `read_proof` and `read_draft_proof`. */
 export interface ProofPage {
-  path: string;
   html: string;
   size: number;
+  /** The run that made the page. */
+  runId: string;
+  runName: string;
+}
+
+/** POD-FR-COMT: the state of the proof that a tab shows. */
+export type ProofStatusState = "none" | "making" | "saved" | "missing" | "not_here";
+
+/** POD contract: `ProofStatus`. */
+export interface ProofStatus {
+  state: ProofStatusState;
+  /** Each state but `none`. */
+  draftId?: string;
+  /** The run of the stored proof, where the draft holds one. */
+  runId?: string;
+  /** Missing alone. */
+  error?: ProofError | string;
 }
 
 /** GRD-FR-LGDV: the project's whole run order. */

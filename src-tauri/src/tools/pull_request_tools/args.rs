@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{Access, COMMENTS_TOOL, COMMENT_TOOL, CREATE_TOOL, GET_TOOL, UPDATE_TOOL};
+use super::{Access, COMMENT_TOOL, CREATE_TOOL, GET_TOOL, UPDATE_TOOL};
 
 pub(super) const TITLE_LIMIT: usize = 256;
 pub(super) const BODY_LIMIT: usize = 60_000;
@@ -33,7 +33,6 @@ pub(super) struct Update {
 pub(super) struct Comment {
     pub number: Option<u64>,
     pub body: String,
-    pub reply_to: Option<u64>,
 }
 
 /// One checked call.
@@ -41,7 +40,6 @@ pub(super) struct Comment {
 pub(super) enum Call {
     Create(Create),
     Get(Read),
-    Comments(Read),
     Update(Update),
     Comment(Comment),
 }
@@ -51,14 +49,13 @@ impl Call {
         match self {
             Call::Create(_) => CREATE_TOOL,
             Call::Get(_) => GET_TOOL,
-            Call::Comments(_) => COMMENTS_TOOL,
             Call::Update(_) => UPDATE_TOOL,
             Call::Comment(_) => COMMENT_TOOL,
         }
     }
 
     pub(super) fn writes(&self) -> bool {
-        !matches!(self, Call::Get(_) | Call::Comments(_))
+        !matches!(self, Call::Get(_))
     }
 }
 
@@ -68,7 +65,6 @@ pub(super) fn read(access: Access, name: &str, arguments: Value) -> Option<Resul
     let full = access == Access::Full;
     Some(match name {
         GET_TOOL => read_number(arguments).map(Call::Get),
-        COMMENTS_TOOL if access != Access::State => read_number(arguments).map(Call::Comments),
         CREATE_TOOL if full => read_create(arguments).and_then(check_create),
         UPDATE_TOOL if full => read_update(arguments).and_then(check_update),
         COMMENT_TOOL if full => read_comment(arguments).and_then(check_comment),
@@ -153,12 +149,8 @@ fn read_update(arguments: Value) -> Result<Update, String> {
 }
 
 fn read_comment(arguments: Value) -> Result<Comment, String> {
-    let mut fields = Fields::of(arguments, &["number", "body", "reply_to"])?;
-    Ok(Comment {
-        number: fields.id("number")?,
-        body: fields.needed_text("body")?,
-        reply_to: fields.id("reply_to")?,
-    })
+    let mut fields = Fields::of(arguments, &["number", "body"])?;
+    Ok(Comment { number: fields.id("number")?, body: fields.needed_text("body")? })
 }
 
 fn check_title(title: &str) -> Result<(), String> {

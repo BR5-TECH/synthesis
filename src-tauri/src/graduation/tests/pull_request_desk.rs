@@ -52,14 +52,14 @@ fn a_direct_run_and_a_pull_run_have_their_own_branch() {
         "local"
     );
     // GXD-FR-XHRB, AWK-FR-VFLD: each kind of turn has its own set, and a turn of
-    // an attempt reads no comment and writes nothing.
+    // an attempt writes nothing.
     for (kind, attempt, access) in [
         (TurnKind::Work, false, Access::Full),
         (TurnKind::MergeWork, false, Access::Full),
         (TurnKind::Review, false, Access::Read),
         (TurnKind::MergeReview, false, Access::Read),
-        (TurnKind::Work, true, Access::State),
-        (TurnKind::Review, true, Access::State),
+        (TurnKind::Work, true, Access::Read),
+        (TurnKind::Review, true, Access::Read),
     ] {
         pull.assist.get_or_insert_default().attempt = attempt.then(Default::default);
         assert_eq!(binding_for(&fx.app, &pull, kind).unwrap().access, access);

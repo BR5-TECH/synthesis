@@ -1,15 +1,11 @@
-//! What a pull request answer holds: the state, the checks, the reviews, and
-//! the comments (PRT-FR-XQDN to PRT-FR-RBTZ).
+//! What a pull request answer holds: the state, the checks, and the state of the
+//! reviews (PRT-FR-XQDN to PRT-FR-VGAQ). It holds no comment and no review text
+//! (PRT-FR-JKWP).
 
 use serde_json::{json, Map, Value};
 
 use super::Actor;
-use crate::git::pull_requests::client::{read_pages, GithubFailure, GithubPullRequests};
-
-/// PRT-FR-RBTZ: the limits of one comments answer, in items and characters.
-pub(super) const MAX_ITEMS: usize = 100;
-pub(super) const MAX_TOTAL_CHARS: usize = 60_000;
-pub(super) const MAX_TEXT_CHARS: usize = 4_000;
+use crate::git::pull_requests::client::{GithubFailure, GithubPullRequests};
 
 /// How many pages of 100 check runs or statuses are read.
 const CHECK_PAGES: usize = 10;
@@ -242,77 +238,4 @@ fn author(value: &Value) -> String {
         "" => "ghost".to_string(),
         login => login.to_string(),
     }
-}
-
-fn item(value: &Value, kind: &str, at: &str) -> Value {
-    let mut fields = json!({
-        "id": value.get("id"),
-        "kind": kind,
-        "author": author(value),
-        "created_at": text(value, at),
-        "body": text(value, "body"),
-    });
-    if kind == "review" {
-        fields["review_state"] = Value::from(text(value, "state").to_lowercase());
-    }
-    if kind == "review_comment" {
-        for (from, to) in [("path", "path"), ("line", "line"), ("in_reply_to_id", "in_reply_to")] {
-            if let Some(found) = value.get(from).filter(|v| !v.is_null()) {
-                fields[to] = found.clone();
-            }
-        }
-    }
-    fields
-}
-
-/// PRT-FR-AMGA, PRT-FR-RBTZ: the comments of a pull request, oldest first, and
-/// whether something was left out.
-pub(super) fn comments(
-    client: &dyn GithubPullRequests,
-    secret: &str,
-    repository: &str,
-    number: u64,
-) -> Result<(Vec<Value>, bool), GithubFailure> {
-    let plain = read_pages(client, secret, &format!("{repository}/issues/{number}/comments"))?;
-    let reviews = read_pages(client, secret, &format!("{repository}/pulls/{number}/reviews"))?;
-    let on_code = read_pages(client, secret, &format!("{repository}/pulls/{number}/comments"))?;
-    let truncated = plain.truncated || reviews.truncated || on_code.truncated;
-    let mut items: Vec<Value> =
-        plain.items.iter().map(|c| item(c, "comment", "created_at")).collect();
-    items.extend(
-        reviews
-            .items
-            .iter()
-            .filter(|r| !text(r, "body").trim().is_empty())
-            .map(|r| item(r, "review", "submitted_at")),
-    );
-    items.extend(on_code.items.iter().map(|c| item(c, "review_comment", "created_at")));
-    items.sort_by(|a, b| text(a, "created_at").cmp(text(b, "created_at")));
-    let (kept, cut) = bounded(items);
-    Ok((kept, truncated || cut))
-}
-
-/// The newest items that the limits allow.
-pub(super) fn bounded(items: Vec<Value>) -> (Vec<Value>, bool) {
-    let total = items.len();
-    let mut kept = Vec::new();
-    let (mut chars, mut cut) = (0, false);
-    for mut item in items.into_iter().rev().take(MAX_ITEMS) {
-        let body = text(&item, "body");
-        let mut length = body.chars().count();
-        if length > MAX_TEXT_CHARS {
-            let short: String = body.chars().take(MAX_TEXT_CHARS).collect();
-            item["body"] = Value::from(short);
-            length = MAX_TEXT_CHARS;
-            cut = true;
-        }
-        if chars + length > MAX_TOTAL_CHARS {
-            break;
-        }
-        chars += length;
-        kept.push(item);
-    }
-    cut |= kept.len() < total;
-    kept.reverse();
-    (kept, cut)
 }

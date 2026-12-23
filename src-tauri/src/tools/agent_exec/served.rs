@@ -276,8 +276,8 @@ mod tests {
         let mut read = a_desk();
         read.binding.access = Access::Read;
         assert_eq!(names(None), Vec::<String>::new());
-        assert_eq!(names(Some(read)), ["get_pull_request", "read_pull_request_comments"]);
-        assert_eq!(names(Some(a_desk())).len(), 5);
+        assert_eq!(names(Some(read)), ["get_pull_request"]);
+        assert_eq!(names(Some(a_desk())).len(), 4);
     }
 
     // EAC-FR-WKZD, EAC-FR-QFQT: the longer of the push and the question wait.

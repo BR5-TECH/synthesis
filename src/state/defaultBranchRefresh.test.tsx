@@ -10,6 +10,7 @@ import {
   useDefaultBranchRefresh,
 } from "./defaultBranchRefresh";
 import { resetToasts, visibleToasts } from "./toasts";
+import { otherCommand } from "../test/invokeMocks";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -32,6 +33,10 @@ let refreshResult: () => Promise<unknown>;
 const refreshes = () =>
   invokeMock.mock.calls.filter((c) => c[0] === "refresh_worktrees_and_branches").length;
 
+/** UFM-FR-KWDJ: the reads of the pull requests of the streams. */
+const pullRequestReads = () =>
+  invokeMock.mock.calls.filter((c) => c[0] === "watch_run_pull_requests").length;
+
 let focused = true;
 
 beforeEach(() => {
@@ -50,8 +55,7 @@ beforeEach(() => {
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
     if (cmd === "refresh_worktrees_and_branches") return refreshResult();
-    if (cmd === "append_log_records") return Promise.resolve();
-    return Promise.reject(new Error(`unexpected command ${cmd}`));
+    return otherCommand(cmd);
   });
 });
 
@@ -108,7 +112,7 @@ describe("the background refresh (UFM-FR-HLFN)", () => {
     expect(refreshes()).toBe(2);
   });
 
-  it("UFM-FR-HLFN, UFM-FR-IQFI: every five minutes while the window keeps focus, and not after it loses focus", async () => {
+  it("UFM-FR-HLFN, UFM-FR-KWDJ, UFM-FR-IQFI: every five minutes while the window keeps focus, and not after it loses focus", async () => {
     schedule();
     await settle();
     await act(async () => {
@@ -119,12 +123,14 @@ describe("the background refresh (UFM-FR-HLFN)", () => {
       await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
     });
     expect(refreshes()).toBe(3);
+    expect(pullRequestReads()).toBe(3);
 
     await act(async () => {
       window.dispatchEvent(new Event("blur"));
       await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS * 2);
     });
     expect(refreshes()).toBe(3);
+    expect(pullRequestReads()).toBe(3);
   });
 
   it("UFM-FR-IQFI: a project close stops the interval of that project", async () => {
@@ -155,6 +161,7 @@ describe("the background refresh (UFM-FR-HLFN)", () => {
       await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
     });
     expect(refreshes()).toBe(0);
+    expect(pullRequestReads()).toBe(0);
     cleanup();
 
     schedule({ enabled: false });
@@ -178,11 +185,12 @@ describe("the background refresh (UFM-FR-HLFN)", () => {
     });
   });
 
-  it("UFM-FR-TNPI: a refresh that fails shows no toast", async () => {
+  it("UFM-FR-TNPI, UFM-FR-KWDJ: a refresh that fails shows no toast, and the pull requests are still read", async () => {
     refreshResult = () => Promise.reject(new Error("github_unreachable"));
     schedule();
     await settle();
     expect(refreshes()).toBe(1);
+    expect(pullRequestReads()).toBe(1);
     expect(visibleToasts()).toHaveLength(0);
   });
 

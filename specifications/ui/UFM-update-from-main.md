@@ -28,6 +28,8 @@ A feature branch falls behind the default branch of the remote while the author 
 19. **UFM-FR-XZUK** An update never drives the worktree-switch transition of `OVW-overview.md` OVW-FR-12. It flushes nothing, closes no tab, and changes no active worktree. A file it rewrites reaches an open Editor tab as an external change (per `EXC-editor-external-change.md`).
 20. **UFM-FR-HLFN** The main window invokes `"refresh worktrees and branches"` in the background when a project opens, when it takes focus and the last refresh of the project by any route is at least five minutes old, and every five minutes while it keeps focus.
     - *Why:* The count is only as current as the last fetch, and the author must not need to press the pull control to learn that the remote default branch moved.
+20. **UFM-FR-KWDJ** Each background refresh also invokes `"watch run pull requests"`, which reads the pull request state of the project's streams (per `../core/RPR-run-pull-request.md` RPR-FR-ONCM). The two calls are independent: a failure of one changes nothing of the other.
+    - *Why:* A stream whose pull request merged on GitHub must leave the application also where the project has no polling interval.
 21. **UFM-FR-VPTY** A background refresh does not start while a transfer runs, while a refresh of any route runs, or while the content root is not in a Git repository. A background refresh is not a transfer, and it makes no control unavailable.
 22. **UFM-FR-TNPI** A background refresh shows no toast, writes no line into the Git panel's output area, and opens no token picker, whatever its remote leg did. The UI logs its outcome.
 23. **UFM-FR-IQFI** The five-minute interval is a constant of the UI and no setting. A project switch, a project close, and the loss of focus stop the interval timer of the project that was open.
@@ -76,6 +78,7 @@ Layout notes for the generator:
 - **Delegated to backend (abstract)**:
   - `"get active worktree"` — the active worktree and its `default_gap`. Owned by `../core/WTC-worktree-context.md`.
   - `"refresh worktrees and branches"` — the background refresh and the refresh when the window opens. Owned by `../core/WTC-worktree-context.md`.
+  - `"watch run pull requests"` — the read of the pull request states with each background refresh. Owned by `../core/AWK-assisted-work.md`.
   - `"get default branch update (worktree path)"` — the window's content. Owned by `../core/GTC-git.md`.
   - `"update from default branch (worktree path, strategy, local tip, default tip)"` — the update. Owned by `../core/GTC-git.md`.
   - The events `"worktree context changed"` and `"branches changed"` — owned by `../core/WTC-worktree-context.md`.

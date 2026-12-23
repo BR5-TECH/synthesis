@@ -74,6 +74,7 @@ import { RemovedNotice } from "./WorkStreamSelector/RemovedNotice";
 import { useRemovedNotices } from "./WorkStreamSelector/removedNotices";
 import { useMenuInWindow } from "./WorkStreamSelector/menuInWindow";
 import { useStreamPullRequests } from "./WorkStreamSelector/pullRequests";
+import { useStreamRefresh } from "./WorkStreamSelector/streamRefresh";
 import type { PullRequestSource } from "./CreatePullRequest/types";
 import { streamPullRequestSource } from "./WorkStreamSelector/pullRequestSource";
 import { streamsChromeLabel } from "./WorkStreamSelector/chromeLabel";
@@ -172,6 +173,8 @@ export function WorkStreamSelector({
   }, [inRepository]);
 
   useEffect(reload, [reload]);
+  /** WSS-FR-ZTQB / WSS-FR-HNYC: the Refresh button beneath the listing. */
+  const streamRefresh = useStreamRefresh(open, reload);
 
   /**
    * WSS-FR-PSXK: the name of the draft each busy run works on, keyed by run id.
@@ -291,7 +294,11 @@ export function WorkStreamSelector({
   const label = streamsChromeLabel(live.length, busyCount, listingFailed);
 
   const menuRef = useRef<HTMLDivElement | null>(null);
-  useMenuInWindow(menuRef, open, live.length + removed.notices.length);
+  useMenuInWindow(
+    menuRef,
+    open,
+    live.length + removed.notices.length + (streamRefresh.problem ? 1 : 0),
+  );
 
   if (!inRepository) return null;
 
@@ -583,18 +590,44 @@ export function WorkStreamSelector({
           {/* WSS-FR-PDFX: outside the scrolling region, so it is reachable
               however long the listing is. */}
           <div className="menu-sep" />
-          <button
-            type="button"
-            role="menuitem"
-            className="btn btn--ghost btn--sm"
-            data-testid="stream-new"
-            onClick={() => {
-              setOpen(false);
-              setCreating(true);
-            }}
-          >
-            <Icon.Plus size={12} /> New stream…
-          </button>
+          {streamRefresh.problem && (
+            <p
+              className="stream-select__refresh-problem stream-select__error"
+              role="alert"
+              data-testid="stream-refresh-problem"
+            >
+              {streamRefresh.problem}
+            </p>
+          )}
+          <div className="stream-select__foot">
+            <button
+              type="button"
+              role="menuitem"
+              className="btn btn--ghost btn--sm"
+              data-testid="stream-new"
+              onClick={() => {
+                setOpen(false);
+                setCreating(true);
+              }}
+            >
+              <Icon.Plus size={12} /> New stream…
+            </button>
+            {/* WSS-FR-HNYC: busy, not disabled, so the button keeps the focus. */}
+            <button
+              type="button"
+              role="menuitem"
+              className="btn btn--ghost btn--icon btn--sm stream-select__refresh"
+              data-testid="stream-refresh"
+              data-busy={streamRefresh.refreshing}
+              aria-label="Refresh streams from GitHub"
+              aria-busy={streamRefresh.refreshing}
+              aria-disabled={streamRefresh.refreshing}
+              title="Refresh streams from GitHub"
+              onClick={streamRefresh.refresh}
+            >
+              <Icon.Refresh size={13} />
+            </button>
+          </div>
         </div>
       )}
 

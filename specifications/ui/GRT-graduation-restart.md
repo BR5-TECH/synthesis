@@ -17,6 +17,7 @@ Starting a new run over the input a discarded run captured. A restart answers th
 8. **GRT-FR-XHLN** An accepted restart selects the new run it created, also where the author selected another run while the restart ran. The rail reveals that run where a filter hides it (per `GRH-graduation-history.md` GRH-FR-XBWU), and keyboard focus goes to its first action-row control (per `GRU-graduation-runs.md` GRU-FR-PVXD). The discarded run stays unchanged and selectable.
 9. **GRT-FR-NPDC** The confirmation of a discarded **direct** run names its pinned worktree and branch and states that the new run works there directly. It asks no stream and no standing-work choice, and it invokes `restart_graduation_run` with resting values for both.
 10. **GRT-FR-GLLN** The confirmation of a discarded **OpenSpec change run** names the run's title and its stream, and states that the new run works on the same OpenSpec change there, with the same instruction for a rework. It asks no stream and no standing-work choice, and it invokes `restart_graduation_run` with the run's stream and resting values for the rest (per `../core/OCR-openspec-change-runs.md` OCR-FR-SAVO).
+10. **GRT-FR-XCAF** The confirmation of a discarded **send-back run** names the run and its stream, and states that the new run corrects the same work there with the same text of the author. It asks no stream and no standing-work choice, and it invokes `restart_graduation_run` as GRT-FR-GLLN does (per `../core/GRD-graduation.md` GRD-FR-UPGC).
 
 ## UI contract boundary
 

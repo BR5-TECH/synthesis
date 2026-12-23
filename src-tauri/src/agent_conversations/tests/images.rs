@@ -514,6 +514,7 @@ fn agc_ts58_the_notice_registry_replaces_and_retires_its_entry() {
         spoken_language: None,
         group: None,
         advisor_rounds: Vec::new(),
+        hidden: false,
     };
 
     turns.record_image_notice(&entry("turn-1", &origin, true), PROJECT_KEY);

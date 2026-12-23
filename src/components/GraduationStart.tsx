@@ -6,16 +6,17 @@
  * entry of a GitHub-shadow row in the Changes panel, and from the Ready tasks
  * section of the Git panel, and from nowhere else (GSD-FR-QMTF). A GitHub-shadow
  * draft gets the same dialog with the same questions (GSD-FR-LXAF). It asks
- * where the run is assigned (GSD-FR-BZHW): a running stream, a queue that
- * starts after current work (a stream it creates from the branch checked out
- * now), the factory work queue, or the worktree that is active when the author
- * confirms. A stream run starts from the branch checked out now, and its pull
- * request targets that branch (GSD-FR-REPH, GSD-FR-JCLL). For a stream run that
- * will wait, it also asks what the run does with work standing uncommitted
- * there when its turn comes and under what message (GSD-FR-VKLD, GSD-FR-WQPD,
- * GSD-FR-MZTB). A stream run waits when the chosen stream is occupied, or when
- * the project-wide limit of graduation runs is full. A new stream is free, so
- * it asks only where the limit is full (GSD-FR-QGTC). The dialog reads the
+ * where the run is assigned (GSD-FR-BZHW): a new stream that it creates from
+ * the branch checked out now, a running stream, the factory work queue, or the
+ * worktree that is active when the author confirms. It opens on the new stream.
+ * A stream run starts from the branch checked out now, and its pull request
+ * targets that branch (GSD-FR-REPH, GSD-FR-JCLL). For a run onto a running
+ * stream that will wait, it also asks what the run does with work standing
+ * uncommitted there when its turn comes and under what message (GSD-FR-VKLD,
+ * GSD-FR-WQPD, GSD-FR-MZTB). Such a run waits when the chosen stream is
+ * occupied, or when the project-wide limit of graduation runs is full. A new
+ * stream is a clean checkout, so it asks nothing of the kind (GSD-FR-QGTC). The
+ * dialog reads the
  * capacity when it opens and on every queue change (GSD-FR-LHQY). It states
  * each reason for a wait (GSD-FR-KDBU), and it states a capacity it cannot read
  * and then treats the limit as not full (GSD-FR-NOID). The factory work queue
@@ -104,7 +105,7 @@ export function GraduationStart({
   const [streamId, setStreamId] = useState<string>("");
   /** GSD-FR-BZHW: where the run works. */
   const [destination, setDestination] = useState<Destination>("stream");
-  /** GSD-FR-QGTC / GSD-FR-UQZH: the name of After current work and of Factory work queue. */
+  /** GSD-FR-QGTC / GSD-FR-UQZH: the name of New stream and of Factory work queue. */
   const [newName, setNewName] = useState("");
   /** GSD-FR-JCLL: the branch checked out in the active worktree, once read. */
   const [activeBranch, setActiveBranch] = useState<string | null>(null);
@@ -117,10 +118,19 @@ export function GraduationStart({
   const [preflight, setPreflight] = useState<DirectGraduationPreflight | null>(null);
   const [preflightError, setPreflightError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  // GSD-FR-WMTD: the name field takes focus when the dialog opens on a choice
-  // that asks it and when such a choice is clicked, but not while the arrow
-  // keys walk the destination toggle, which would take focus out of it.
-  const nameTakesFocus = useRef(true);
+  // GSD-FR-WMTD: the name field takes focus when a choice that asks it is
+  // clicked, but not while the arrow keys walk the destination toggle, which
+  // would take focus out of it. The first focus of the dialog is not set here
+  // (GSD-FR-QVYA).
+  const nameTakesFocus = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  /** GSD-FR-QVYA: the dialog changed the destination itself. */
+  const movedItself = useRef(false);
+  /** Whether a control of the dialog that can be used holds focus. */
+  const holdsFocus = () => {
+    const held = document.activeElement;
+    return Boolean(held && dialogRef.current?.contains(held) && !held.matches(":disabled"));
+  };
   const [standingWork, setStandingWork] =
     useState<StandingWork>(DEFAULT_STANDING_WORK);
   const [message, setMessage] = useState("");
@@ -134,7 +144,9 @@ export function GraduationStart({
   const [error, setError] = useState<string | OpenSpecFailure | null>(null);
   /** GSD-FR-RMIL: a protocol backend refusal, under the line of its stage. */
   const [backendRefusal, setBackendRefusal] = useState<BackendStartRefusal | null>(null);
-  /** GSD-FR-QGTC: After current work makes a stream here. */
+  /** GSD-FR-TZGT: the stream that a refused start of this dialog left behind. */
+  const [createdStreamId, setCreatedStreamId] = useState<string | null>(null);
+  /** GSD-FR-QGTC: New stream makes a stream here. */
   const makesStream = destination === "new";
   /** GSD-FR-UQZH: the choices that ask a name. */
   const asksName = destination === "new" || destination === "factory";
@@ -168,19 +180,20 @@ export function GraduationStart({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, busy]);
 
-  // GSD-FR-WMTD: the first thing the dialog asks takes focus as soon as there
-  // is something to choose, so it is answerable without a pointer. A dialog
-  // with nothing to answer — no stream, or a listing that could not be read —
-  // puts the keyboard on its own close control instead, because focus left
-  // outside an overlay reaches the surface underneath it.
+  // GSD-FR-WMTD / GSD-FR-QVYA: the first thing the dialog asks takes focus as
+  // soon as there is something to choose, so it is answerable without a
+  // pointer. A dialog with nothing to answer puts the keyboard on its own close
+  // control instead, because focus left outside an overlay reaches the surface
+  // underneath it.
   //
   // GSD-FR-DCLQ: while OpenSpec mode is active, **Graduate as** is the first
   // thing the dialog asks, so its selected segment takes focus. The dialog
-  // waits for the mode read too, so focus does not jump after it arrives.
+  // waits for the mode read too, so focus does not jump after it arrives. A
+  // control the author already moved to keeps focus.
   useEffect(() => {
-    if (streams === null || !openspecMode.settled) return;
+    if (streams === null || !openspecMode.settled || holdsFocus()) return;
     const first = openspecMode.active ? graduateAsRef.current : null;
-    (first ?? pickerRef.current ?? closeRef.current)?.focus();
+    (first ?? pickerRef.current ?? nameRef.current ?? closeRef.current)?.focus();
   }, [streams, openspecMode.settled, openspecMode.active]);
 
   // GSD-FR-JYRP: a refusal renders at the foot of a body that scrolls, so it
@@ -202,9 +215,9 @@ export function GraduationStart({
         setStreams(usable);
         // GSD-FR-GYOY: the stream a run holds now, else the first live stream.
         setStreamId((usable.find((s) => s.stream.busyRunId) ?? usable[0])?.stream.id ?? "");
-        // GSD-FR-BZHW / GSD-FR-LDGM: the dialog rests on a running stream where
-        // the project holds one, and on After current work where it holds none.
-        setDestination(usable.length > 0 ? "stream" : "new");
+        // GSD-FR-BZHW: the dialog rests on New stream, also where the project
+        // holds a live stream.
+        setDestination("new");
       })
       .catch((reason) => {
         if (!live) return;
@@ -264,7 +277,7 @@ export function GraduationStart({
 
   // GSD-FR-JCLL / GSD-FR-RRBM / GSD-FR-YCOM: the branch checked out in the
   // active worktree, read when the dialog opens. A detached worktree disables
-  // After current work, and a read that fails says so.
+  // New stream, and a read that fails says so.
   useEffect(() => {
     let live = true;
     api
@@ -278,8 +291,8 @@ export function GraduationStart({
         setBranchesFailed(!active);
       })
       .catch((reason: unknown) => {
-        // GSD-FR-YCOM: the failure is said under the branch line, and After
-        // current work cannot start while no branch is known.
+        // GSD-FR-YCOM: the failure is said under the branch line, and New
+        // stream cannot start while no branch is known.
         logWarn(["frontend"], "the active branch could not be read for a graduation", {
           draftId,
           code: splitTyped(String(reason))[0],
@@ -296,11 +309,22 @@ export function GraduationStart({
   // GSD-FR-WMTD: the name field takes focus when a choice that asks it is made.
   useEffect(() => {
     if (asksName && nameTakesFocus.current) nameRef.current?.focus();
-  }, [asksName]);
+  }, [asksName, destination]);
+
+  // GSD-FR-QVYA: a move the dialog made itself can remove or disable the
+  // control that held focus. The first field of the new destination takes it.
+  // Before the mode read settles, the first focus is not set yet, and the
+  // effect that sets it does so.
+  useEffect(() => {
+    if (!movedItself.current) return;
+    movedItself.current = false;
+    if (!openspecMode.settled || holdsFocus()) return;
+    (pickerRef.current ?? nameRef.current ?? closeRef.current)?.focus();
+  }, [destination]);
 
   // GSD-FR-HVDN: the message of the first selected stream is prefilled once
   // the runs are read, unless the author typed before they arrived. New stream
-  // has no such default, so nothing is prefilled while it is the destination.
+  // asks no message, so nothing is prefilled while it is the destination.
   useEffect(() => {
     if (destination !== "stream") return;
     if (!queueRuns || !streamId || defaultedFor.current === streamId) return;
@@ -325,21 +349,19 @@ export function GraduationStart({
   };
 
   /**
-   * GSD-FR-HVDN: New stream starts with an empty field, so the message the
-   * other destination held is cleared. A return to Existing stream applies the
-   * selected stream's default again.
+   * GSD-FR-HVDN: a change of the destination keeps the commit message, which
+   * Running stream alone shows.
    */
   const selectDestination = (value: Destination, via: DestinationInput) => {
     setError(null);
     nameTakesFocus.current = via === "click";
-    const makes = value === "new";
-    if (makes && !makesStream) {
-      messageEdited.current = false;
-      defaultedFor.current = null;
-      setMessage("");
-    } else if (value === "stream" && makesStream) {
-      selectStream(streamId);
-    }
+    setDestination(value);
+  };
+
+  /** GSD-FR-CXVA: a move the author did not make keeps the refusal on screen. */
+  const moveDestination = (value: Destination) => {
+    nameTakesFocus.current = false;
+    movedItself.current = true;
     setDestination(value);
   };
 
@@ -352,10 +374,10 @@ export function GraduationStart({
     } catch {
       // The listing is a convenience here; the stream exists either way.
     }
-    // GSD-FR-HVDN: a stream the dialog created is no other selection, so the
-    // message stays as the author left it.
-    defaultedFor.current = createdId;
-    setStreamId(createdId);
+    // GSD-FR-HVDN: the created stream is another selection, so the message
+    // takes its default.
+    setCreatedStreamId(createdId);
+    selectStream(createdId);
     setDestination("stream");
     setNewName("");
   };
@@ -371,16 +393,16 @@ export function GraduationStart({
   // propose run to a stream destination too.
   useEffect(() => {
     if (proposing && destination === "direct" && streams !== null) {
-      selectDestination(streams.length > 0 ? "stream" : "new", "arrows");
+      moveDestination("new");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proposing, destination, streams]);
 
-  // GSD-FR-RRBM: a detached active worktree disables After current work, so a
+  // GSD-FR-RRBM: a detached active worktree disables New stream, so a
   // dialog that rests on it moves to the next choice that is offered.
   useEffect(() => {
     if (activeDetached && destination === "new" && streams !== null) {
-      selectDestination(streams.length > 0 ? "stream" : "factory", "arrows");
+      moveDestination(streams.length > 0 ? "stream" : "factory");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDetached, destination, streams]);
@@ -454,24 +476,23 @@ export function GraduationStart({
           setNameError(refusalText(String(reason)));
           return;
         }
-        // GSD-FR-QGTC: the choice travels only where the limit made it ask.
+        // GSD-FR-QGTC: a new stream asks no choice, so the run carries the
+        // resting position and no message.
         run = await api.startGraduation(
           draftId,
           createdStream,
-          newWaits ? standingWork : DEFAULT_STANDING_WORK,
-          newWaits && standingWorkCommits(standingWork)
-            ? message.trim() || null
-            : null,
+          DEFAULT_STANDING_WORK,
+          null,
           openspecChange,
         );
       } else {
         run = await api.startGraduation(
           draftId,
           streamId,
-          streamWaits ? standingWork : DEFAULT_STANDING_WORK,
+          asksStandingWork ? standingWork : DEFAULT_STANDING_WORK,
           // GSD-FR-MZTB: the message belongs to a commit, so a choice that makes
           // none carries none — whatever the author typed before they chose it.
-          streamWaits && standingWorkCommits(standingWork)
+          asksStandingWork && standingWorkCommits(standingWork)
             ? message.trim() || null
             : null,
           openspecChange,
@@ -533,10 +554,10 @@ export function GraduationStart({
   const capacity = capacityRead.status === "read" ? capacityRead.capacity : null;
   const limitFull = isProjectLimitFull(capacity);
   const fullLimit = typeof capacity?.limit === "number" ? capacity.limit : null;
-  // GSD-FR-WQPD: a stream run waits when its stream is occupied or the limit is
-  // full. A new stream is free, so only the limit makes it wait (GSD-FR-QGTC).
-  const streamWaits = occupied || limitFull;
-  const newWaits = limitFull;
+  // GSD-FR-WQPD: a run waits when its stream is occupied or the limit is full.
+  // GSD-FR-TZGT: a stream this dialog created is a clean checkout, so the limit
+  // alone does not make the dialog ask.
+  const asksStandingWork = occupied || (limitFull && streamId !== createdStreamId);
   // GSD-FR-YSMC: a direct start runs the branch write check on the active
   // worktree's branch, so its guard is read while Work directly is chosen. A
   // stream run writes the stream's own branch and needs no confirmation.
@@ -571,6 +592,7 @@ export function GraduationStart({
     >
       <div
         className="modal graduation-start"
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="graduation-start-title"
@@ -627,8 +649,8 @@ export function GraduationStart({
               className="graduation-start__notice"
               data-testid="graduation-start-no-streams"
             >
-              This project has no running stream. Choose After current work or
-              the Factory work queue, or work directly in the active worktree.
+              This project has no running stream. Choose New stream or the
+              Factory work queue, or work directly in the active worktree.
             </p>
           )}
 
@@ -726,7 +748,7 @@ export function GraduationStart({
                 )}
               </div>
 
-              {streamWaits && (
+              {asksStandingWork && (
                 <StandingWorkChoice
                   name="graduation-start"
                   value={standingWork}
@@ -748,8 +770,8 @@ export function GraduationStart({
               <CapacityUnread reason={capacityRead.reason} />
             )}
 
-          {/* GSD-FR-QGTC / GSD-FR-JCLL: After current work asks a name and names
-              the branch the run starts from. */}
+          {/* GSD-FR-QGTC / GSD-FR-JCLL: New stream asks a name and names the
+              branch the run starts from. */}
           {streams !== null && makesStream && (
             <NewStreamFields
               name={newName}
@@ -778,21 +800,10 @@ export function GraduationStart({
             />
           )}
 
-          {/* GSD-FR-QGTC: a stream made here is free, so it asks the
-              standing-work choice only where the limit is full. */}
-          {streams !== null && makesStream && newWaits && fullLimit !== null && (
-            <>
-              <SlotWait limit={fullLimit} target={{ kind: "new" }} />
-              <StandingWorkChoice
-                name="graduation-start"
-                value={standingWork}
-                disabled={busy}
-                onChange={setStandingWork}
-                message={message}
-                onMessage={editMessage}
-                messageDefault={draftName}
-              />
-            </>
+          {/* GSD-FR-LHQY / GSD-FR-QGTC: a full limit is stated for a stream
+              made here too, but the standing-work choice is not asked. */}
+          {streams !== null && makesStream && limitFull && fullLimit !== null && (
+            <SlotWait limit={fullLimit} target={{ kind: "new" }} />
           )}
 
           {/* GSD-FR-FQQP: the worktree the run will write in. It asks no

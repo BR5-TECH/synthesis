@@ -55,6 +55,12 @@ impl FakeEffects {
         );
         Ok(id)
     }
+
+    fn new_sent_back_run(&self, stream_id: &str) -> Result<String, FactoryError> {
+        let id = self.new_run(stream_id)?;
+        self.runs.lock().unwrap().get_mut(&id).unwrap().sent_back = true;
+        Ok(id)
+    }
 }
 
 impl<R: Runtime> FactoryEffects<R> for FakeEffects {
@@ -116,6 +122,27 @@ impl<R: Runtime> FactoryEffects<R> for FakeEffects {
         self.call(format!("discard {run_id}"));
         self.set_run(run_id, GraduationRunState::Discarded);
         Ok(())
+    }
+
+    fn send_back_run(
+        &self,
+        _app: &AppHandle<R>,
+        run_id: &str,
+        instruction: &str,
+    ) -> Result<String, FactoryError> {
+        self.call(format!("send back {run_id}: {instruction}"));
+        let stream_id = self.runs.lock().unwrap()[run_id].stream_id.clone();
+        self.new_sent_back_run(&stream_id)
+    }
+
+    fn restart_sent_back_run(
+        &self,
+        _app: &AppHandle<R>,
+        run_id: &str,
+        stream_id: &str,
+    ) -> Result<String, FactoryError> {
+        self.call(format!("send back again {run_id} on {stream_id}"));
+        self.new_sent_back_run(stream_id)
     }
 }
 

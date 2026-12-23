@@ -125,8 +125,8 @@ export function closedElsewhere(item: FactoryItem | null): string | null {
   }
 }
 
-/** MGD-FR-MWJB: the confirmation of Send back. */
-export const SEND_BACK_LINE = "The task branch stays, and a new run of the task starts. Nothing is written to a main branch.";
+/** MGD-FR-MWJB: what Send back does, under its question. */
+export const SEND_BACK_LINE = "The task branch stays. A new run corrects the work with this text. Nothing is written to a main branch.";
 
 /** The pull request that the bar shows, from the answer of the read. */
 export const pullRequestOf = (status: RunPullRequestStatus | null): RunPullRequest | null => status?.pullRequest ?? null;

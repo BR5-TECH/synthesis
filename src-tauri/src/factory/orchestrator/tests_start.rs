@@ -6,7 +6,7 @@ use super::model::{Hold, ItemStatus, QueueStep, Refused};
 use super::ops_control::{apply_impl, get_state_impl, pause_impl, preview_impl, set_autonomy_impl};
 use super::ops_items::{approve_impl, link_change_request_impl};
 use super::recompute::{end_pass, recompute_impl, request_pass, touches_plan, PassState};
-use super::start::{restart_item_impl, start_due, start_factory_runs_impl};
+use super::start::{restart_item_impl, send_back_item_impl, start_due, start_factory_runs_impl};
 use super::store::{home, load};
 use super::tests_fake::{flow_harness, FakeEffects, FLOW};
 use crate::delivery::github::tests::fake::Harness;
@@ -134,6 +134,45 @@ fn a_restart_replaces_the_latest_run_on_the_same_branch() {
     *fx.refuse_start.lock().unwrap() = Some("draft_locked".into());
     assert_eq!(code("t1"), "draft_locked");
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::Ready, "the old run stays discarded");
+}
+
+// FOR-FR-KDSM, FOR-FR-NZEI, FOR-FR-BIPY: a send back starts a correction of the
+// completed run with the text, in the same record. A restart of a correction
+// that failed is the same correction, and a refused one leaves the completed run
+// as the latest run. Each other item, and a pause, is refused.
+#[test]
+fn a_send_back_corrects_the_completed_run_and_restarts_as_a_correction() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    let send = |id: &str| send_back_item_impl(&app, &BUFFER, &fx, id, "Wrong label");
+    assert_eq!(send("t1").unwrap_err().code, "ready");
+    assert_eq!(send("zz").unwrap_err().code, "unknown_item");
+    start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    fx.set_run("run-1", S::Completed);
+    pause_impl(&app, &BUFFER, &fx, PauseReason::Author).unwrap();
+    assert_eq!(send("t1").unwrap_err().code, "paused");
+    crate::factory::orchestrator::ops_control::resume_impl(&app, &BUFFER, &fx).unwrap();
+    let before = fx.calls().len();
+
+    assert_eq!(send("t1").unwrap(), "run-2");
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::Running);
+    assert_eq!(send("t1").unwrap_err().code, "running");
+    fx.set_run("run-2", S::Failed);
+    assert_eq!(restart_item_impl(&app, &BUFFER, &fx, "t1").unwrap(), "run-3");
+    assert_eq!(
+        fx.calls()[before..],
+        ["send back run-1: Wrong label", "discard run-2", "send back again run-2 on s-t1-1"]
+    );
+    let store = load(&home(&app).unwrap()).unwrap();
+    assert_eq!(store.task("t1").unwrap().runs, ["run-1", "run-2", "run-3"]);
+
+    fx.set_run("run-3", S::Failed);
+    *fx.refuse_start.lock().unwrap() = Some("image_unavailable".into());
+    let refused = restart_item_impl(&app, &BUFFER, &fx, "t1").unwrap_err();
+    assert_eq!(refused.code, "image_unavailable");
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::AwaitingMerge);
 }
 
 // FOR-FR-OEMA, FOR-FR-QJMR: while paused, each item is refused with `paused`.

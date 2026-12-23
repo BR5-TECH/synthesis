@@ -65,8 +65,11 @@ pub fn change_status<R: tauri::Runtime>(
     let mut runs: Vec<&GraduationRun> = queue
         .iter()
         .flat_map(|queue| queue.runs.iter())
-        .filter(|run| run.is_change_apply() && run.proof.draft_id.is_some())
-        .filter(|run| run.openspec.as_ref().is_some_and(|data| data.change == change))
+        .filter(|run| run.proof.draft_id.is_some())
+        .filter(|run| {
+            let runs = queue.as_ref().map_or(&[][..], |queue| &queue.runs);
+            change_among(runs, run).as_deref() == Some(change)
+        })
         .collect();
     let on_stream = |run: &&GraduationRun| Some(run.stream_id.as_str()) == stream_id;
     if runs.iter().any(on_stream) {

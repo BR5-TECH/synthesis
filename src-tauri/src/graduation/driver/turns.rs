@@ -848,7 +848,7 @@ pub(super) fn resume_for(run: &GraduationRun, part: &str) -> Option<SessionRef> 
 /// message an abandoned-turn commit is rewritten to (GRD-FR-WQTN).
 ///
 /// A direct run commits under its own name alone, and an apply run under the
-/// message of OCR-FR-UZNC. Every other run commits under the first line of its
+/// message of OCR-FR-UZNC, and a send-back run under GRD-FR-WCPH. Every other run commits under the first line of its
 /// prompt, with the change named in the body.
 pub(super) fn graduation_message(run: &GraduationRun) -> String {
     const FALLBACK: &str = "Implementation run";
@@ -856,11 +856,15 @@ pub(super) fn graduation_message(run: &GraduationRun) -> String {
     if let Some(data) = run.openspec.as_ref().filter(|_| run.is_change_apply()) {
         return format!("Apply OpenSpec change {}", data.change);
     }
+    // A control character, a line break above all, would open a body.
+    let name: String =
+        run.input.draft_name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let name = name.trim();
+    // GRD-FR-WCPH: its prompt starts with the prompt of the run it corrects.
+    if run.sent_back_from_run_id.is_some() {
+        return format!("Correct {name}").trim_end().to_string();
+    }
     if run.is_direct() {
-        // A control character, a line break above all, would open a body.
-        let name: String =
-            run.input.draft_name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-        let name = name.trim();
         return if name.is_empty() { FALLBACK } else { name }.to_string();
     }
     let title = first_line(&run.input.prompt);

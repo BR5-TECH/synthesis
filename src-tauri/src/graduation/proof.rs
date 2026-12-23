@@ -67,20 +67,47 @@ pub fn source_draft<R: tauri::Runtime>(
     if !applies_to(run) {
         return None;
     }
-    let id =
-        if run.is_change_apply() { propose_draft(app, run)? } else { run.input.draft_id.clone() };
+    let id = match change_of(app, run) {
+        Some(change) => propose_draft(app, run, &change)?,
+        None => run.input.draft_id.clone(),
+    };
     let root = crate::factory::settings::project_root(app).ok()?;
     crate::drafts::draft_dir(&root, &id).ok().map(|_| id)
 }
 
-/// POD-FR-WMGJ: the draft of the newest propose run that wrote the change of the
-/// apply run `run`: on the stream of `run`, or with its commit at the head of
+/// POD-FR-WMGJ, POD-FR-YQXC: the OpenSpec change that `run` proves: the change
+/// of an apply run, also for a send-back run that corrects one.
+pub fn change_of<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &GraduationRun,
+) -> Option<String> {
+    let queue = crate::graduation::queue::project_queue(app);
+    change_among(queue.as_ref().map_or(&[], |queue| &queue.runs), run)
+}
+
+/// [`change_of`] over the runs of the project. A send-back run carries no
+/// `openspec` data (GRD-FR-VKEN), so the walk follows the runs it corrects. The
+/// count of runs bounds the walk.
+pub fn change_among(runs: &[GraduationRun], run: &GraduationRun) -> Option<String> {
+    let mut at = run;
+    for _ in 0..=runs.len() {
+        if at.is_change_apply() {
+            return at.openspec.as_ref().map(|data| data.change.clone());
+        }
+        let from = at.sent_back_from_run_id.as_deref()?;
+        at = runs.iter().find(|other| other.id == from)?;
+    }
+    None
+}
+
+/// POD-FR-WMGJ: the draft of the newest propose run that wrote `change`, the
+/// change of `run`: on the stream of `run`, or with its commit at the head of
 /// that stream.
 fn propose_draft<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
+    change: &str,
 ) -> Option<String> {
-    let change = run.openspec.as_ref().map(|data| data.change.as_str())?;
     let queue = crate::graduation::queue::project_queue(app)?;
     let mut candidates: Vec<&GraduationRun> = queue
         .runs

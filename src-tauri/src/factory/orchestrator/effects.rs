@@ -66,6 +66,24 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
 
     /// FOR-FR-EMCT: discard a run that a restart replaces.
     fn discard_run(&self, app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError>;
+
+    /// FOR-FR-KDSM: a run that corrects the completed run `run_id` with the
+    /// text of the author. Answers the run id.
+    fn send_back_run(
+        &self,
+        app: &AppHandle<R>,
+        run_id: &str,
+        instruction: &str,
+    ) -> Result<String, FactoryError>;
+
+    /// FOR-FR-NZEI: a discarded send-back run again, with the same text.
+    /// Answers the run id.
+    fn restart_sent_back_run(
+        &self,
+        app: &AppHandle<R>,
+        run_id: &str,
+        stream_id: &str,
+    ) -> Result<String, FactoryError>;
 }
 
 /// GRL-FR-XBUE: a run in `awaiting_author` that rests on a spent pass budget,
@@ -85,6 +103,7 @@ pub fn fact_of(run: &GraduationRun) -> RunFact {
         budget_spent: rests_on_budget(run),
         updated_at: run.updated_at.clone(),
         restarted_from: run.restarted_from_run_id.clone(),
+        sent_back: run.sent_back_from_run_id.is_some(),
         stream_id: run.stream_id.clone(),
         is_merge: run.is_merge(),
         pull_request: run.pull_request.clone(),
@@ -229,6 +248,35 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
         crate::graduation::discard_graduation_run(app.clone(), run_id.to_string(), key())
             .map(|_| ())
             .map_err(|e| FactoryError::passed_on(&e))
+    }
+
+    fn send_back_run(
+        &self,
+        app: &AppHandle<R>,
+        run_id: &str,
+        instruction: &str,
+    ) -> Result<String, FactoryError> {
+        crate::graduation::start_send_back_run(app, run_id, instruction)
+            .map(|run| run.id)
+            .map_err(|e| FactoryError::passed_on(&e))
+    }
+
+    fn restart_sent_back_run(
+        &self,
+        app: &AppHandle<R>,
+        run_id: &str,
+        stream_id: &str,
+    ) -> Result<String, FactoryError> {
+        crate::graduation::restart_graduation_run(
+            app.clone(),
+            run_id.to_string(),
+            stream_id.to_string(),
+            StandingWork::Keep,
+            None,
+            key(),
+        )
+        .map(|run| run.id)
+        .map_err(|e| FactoryError::passed_on(&e))
     }
 }
 

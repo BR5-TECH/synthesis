@@ -109,7 +109,13 @@ fn a_file_without_the_key_is_an_empty_selection_and_none_is_written_for_it() {
     let plain =
         create_agent_impl(&store, "proj", Some(&root), AgentScope::Project, &draft("plain", &[]))
             .unwrap();
-    assert!(!file_of(&root, &plain.id).contains("skills"));
+    assert!(!holds_a_selection(&file_of(&root, &plain.id)));
+}
+
+/// Whether the TOML of an agent has a skill selection. The skills of its card
+/// are another field, inside `card`.
+fn holds_a_selection(toml: &str) -> bool {
+    toml::from_str::<toml::Table>(toml).unwrap().contains_key("skills")
 }
 
 // AGR-FR-QKOV: a Personal agent has no selection — a draft carrying one is
@@ -139,7 +145,7 @@ fn a_personal_agent_never_holds_a_selection() {
     let stored = store.load_agent_registry().unwrap();
     assert!(stored.iter().all(|a| a.skills.is_empty()), "nothing written");
     let toml = toml::to_string(&stored[0]).unwrap();
-    assert!(!toml.contains("skills"), "no `skills` field in the Personal registry");
+    assert!(!holds_a_selection(&toml), "no `skills` field in the Personal registry");
 
     // A record that somehow carries one still reads back empty.
     let mut hand_edited = stored;

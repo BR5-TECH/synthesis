@@ -106,7 +106,8 @@ fn the_status_of_a_draft_follows_the_first_rule_that_holds() {
 }
 
 // POD-FR-JGGH: the status of a change names the draft of its apply run, or the
-// draft whose stored proof names the change, here or on the remote.
+// draft whose stored proof names the change, here or on the remote. A send-back
+// run that corrects the apply run counts as one.
 #[test]
 fn the_status_of_a_change_finds_the_draft_of_its_proof() {
     let fx = fixture_with_proof(Some(true));
@@ -137,7 +138,8 @@ fn the_status_of_a_change_finds_the_draft_of_its_proof() {
             run.created_at = at.to_string();
         }
     };
-    run_of(&fx, &stream, &applied_draft, failed(&applied_draft, "2026-12-01T00:00:00Z"));
+    let applied =
+        run_of(&fx, &stream, &applied_draft, failed(&applied_draft, "2026-12-01T00:00:00Z"));
     let unnamed = record("g-draft", None);
     write_stored_proof(&store_of(&fx), &applied_draft, PAGE.as_bytes(), &unnamed).unwrap();
     // A newer apply run of the change on another stream does not count.
@@ -149,7 +151,8 @@ fn the_status_of_a_change_finds_the_draft_of_its_proof() {
 
     let draft = fx.draft("Running");
     run_of(&fx, &stream, &draft, |run| {
-        run.openspec = Some(RunOpenSpec::of_phase(PHASE_APPLY, "add-panel"));
+        run.sent_back_from_run_id = Some(applied.id.clone());
+        run.created_at = "2026-12-05T00:00:00Z".to_string();
         run.state = GraduationRunState::Proving;
         run.proof = ProofRecord::of_state(ProofState::Running, Some(draft.clone()));
     });

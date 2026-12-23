@@ -5,6 +5,7 @@
 
 use super::GlobalSettingsStore;
 use crate::agent_groups::AgentGroupSettings;
+use crate::delegation::settings::DelegationSettings;
 
 impl GlobalSettingsStore {
     /// GSS-FR-ARIP: the project's agent group settings, on and 60 seconds
@@ -32,6 +33,32 @@ impl GlobalSettingsStore {
         self.update_slot(key, |slot| {
             slot.agent_group_enabled = Some(settings.enabled);
             slot.agent_group_join_timeout_secs = Some(settings.join_timeout_secs);
+        })
+    }
+}
+
+impl GlobalSettingsStore {
+    /// PSS-FR-RBDQ: the project's delegation settings, 300 seconds where
+    /// nothing was written.
+    pub fn load_delegation_settings(&self, key: &str) -> Result<DelegationSettings, String> {
+        let state = self.lock()?;
+        let slot = Self::slot(&state, key);
+        Ok(DelegationSettings {
+            time_limit_secs: slot
+                .delegation_time_limit_secs
+                .unwrap_or(DelegationSettings::default().time_limit_secs),
+        })
+    }
+
+    /// PSS-FR-RBDQ: persist the value in the project's slot. The range is
+    /// checked by the caller.
+    pub fn save_delegation_settings(
+        &self,
+        key: &str,
+        settings: &DelegationSettings,
+    ) -> Result<(), String> {
+        self.update_slot(key, |slot| {
+            slot.delegation_time_limit_secs = Some(settings.time_limit_secs);
         })
     }
 }
@@ -66,6 +93,22 @@ mod tests {
             reloaded.load_agent_group_settings("/other").unwrap(),
             AgentGroupSettings::default()
         );
+    }
+
+    // PSS-FR-RBDQ, PSS-FR-PARJ: the delegation time limit is 300 by default,
+    // survives a reload, and is keyed by project.
+    #[test]
+    fn the_delegation_time_limit_persists_per_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("synthesis.toml");
+        let store = GlobalSettingsStore::with_path(path.clone());
+        assert_eq!(store.load_delegation_settings("/repo").unwrap().time_limit_secs, 300);
+        store
+            .save_delegation_settings("/repo", &DelegationSettings { time_limit_secs: 45 })
+            .unwrap();
+        let reloaded = GlobalSettingsStore::with_path(path);
+        assert_eq!(reloaded.load_delegation_settings("/repo").unwrap().time_limit_secs, 45);
+        assert_eq!(reloaded.load_delegation_settings("/other").unwrap().time_limit_secs, 300);
     }
 
     // GSS-FR-ARIP, PSS-FR-CQML: a switch that was saved off stays off after a

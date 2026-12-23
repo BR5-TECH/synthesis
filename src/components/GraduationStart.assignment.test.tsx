@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chooseRunningStream } from "../test/graduationStartHarness";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -102,19 +103,22 @@ const calls = (command: string) => invokeMock.mock.calls.filter((c) => c[0] === 
 describe("the running stream (GSD-FR-GYOY, GSD-FR-REPH)", () => {
   it("GSD-FR-GYOY: it preselects the stream that a run holds now", async () => {
     draw();
-    const picker = await screen.findByRole("combobox", { name: "Work stream" });
+    await chooseRunningStream();
+    const picker = screen.getByRole("combobox", { name: "Work stream" });
     expect(picker).toHaveValue("registry-work");
   });
 
   it("GSD-FR-GYOY: with no run holding a stream it preselects the first live stream", async () => {
     streams = [stream("editor-work"), stream("registry-work")];
     draw();
-    const picker = await screen.findByRole("combobox", { name: "Work stream" });
+    await chooseRunningStream();
+    const picker = screen.getByRole("combobox", { name: "Work stream" });
     expect(picker).toHaveValue("editor-work");
   });
 
   it("GSD-FR-REPH: it states the branch the pull request will target, from the selected stream", async () => {
     draw();
+    await chooseRunningStream();
     const target = await screen.findByTestId("graduation-start-target");
     expect(target).toHaveTextContent("The pull request will target release/2.1.");
   });
@@ -169,12 +173,12 @@ describe("the factory work queue (GSD-FR-UQZH, GSD-FR-KLQD, GSD-FR-WJHN)", () =>
   });
 });
 
-describe("a run that starts after current work (GSD-FR-RRBM)", () => {
+describe("a run on a new stream (GSD-FR-RRBM)", () => {
   it("GSD-FR-RRBM: a start refused with target_branch_required renders inline", async () => {
     startRefusal = "target_branch_required";
     const { onStarted } = draw();
     await screen.findByTestId("graduation-destination");
-    await userEvent.click(radio("After current work"));
+    await userEvent.click(radio("New stream"));
     await screen.findByTestId("graduation-new-stream-branch");
     await userEvent.click(confirm());
     const alert = await screen.findByTestId("graduation-start-error");
@@ -188,7 +192,7 @@ describe("the main branch write check (GSD-FR-YSMC)", () => {
   it("GSD-FR-YSMC: a stream start reads no branch write guard and asks no confirmation", async () => {
     const reads = scriptedReads(mainGuard());
     const { onStarted } = draw();
-    await screen.findByRole("combobox", { name: "Work stream" });
+    await chooseRunningStream();
     await userEvent.click(confirm());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(reads.reads).toEqual([]);

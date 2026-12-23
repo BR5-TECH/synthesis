@@ -314,6 +314,8 @@ impl Harness {
                     .with_jitter(Box::new(FixedJitter(jitter))),
             )
             .manage(ProgressRegistry::default())
+            // DLG-FR-VAXG: the live delegations and their sub-agent slots.
+            .manage(crate::delegation::Delegations::default())
             .manage(ProjectState::default())
             // The state the five tools of CVL-FR-08 answer from. Managed for
             // every harness rather than only the tool tests, because a turn that
@@ -535,6 +537,7 @@ impl Harness {
                 model_id: "m".into(),
                 instructions: "Argue about structure.".into(),
                 reasoning: None,
+                card: None,
             },
         )
         .expect("agent");
@@ -569,6 +572,7 @@ impl Harness {
                 model_id: "m".into(),
                 instructions: instructions.into(),
                 reasoning: Some(ReasoningChoice::Effort { effort: "high".into() }),
+                card: None,
             },
         )
         .expect("project agent")
@@ -597,6 +601,7 @@ impl Harness {
                 model_id: "m".into(),
                 instructions: instructions.into(),
                 reasoning: Some(ReasoningChoice::Effort { effort: "high".into() }),
+                card: None,
             },
         )
         .expect("agent");
@@ -682,6 +687,7 @@ use support::*;
 
 mod advisor_panel;
 mod advisors_tool;
+mod agent_cards;
 mod agent_group_delivery;
 mod agent_groups;
 mod anthropic_carrier;
@@ -697,6 +703,7 @@ mod compaction;
 mod context_limits;
 mod custom_adapter;
 mod deadlines;
+mod delegation;
 mod disclosure;
 mod dispatch;
 mod document_input;

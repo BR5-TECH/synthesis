@@ -9,9 +9,10 @@ use crate::graduation::tests::change_runs::{
     change_fixture, change_stream, start_apply, ALL_DONE, CHANGE,
 };
 
-// POD-FR-LWJV, POD-FR-WMGJ, POD-FR-JGGH: an apply run stores its proof beside
-// the draft of the propose run that wrote its change, and the stored record
-// names the change.
+// POD-FR-LWJV, POD-FR-WMGJ, POD-FR-YQXC, POD-FR-JGGH: an apply run stores its
+// proof beside the draft of the propose run that wrote its change, and the
+// stored record names the change. A run that corrects the apply run, also
+// through an earlier correction, replaces that proof.
 #[test]
 fn an_apply_run_stores_the_proof_beside_the_draft_of_its_change() {
     let (fx, _, _) = change_fixture(ALL_DONE);
@@ -44,7 +45,27 @@ fn an_apply_run_stores_the_proof_beside_the_draft_of_its_change() {
         (ProofState::Saved, Some(draft.as_str()))
     );
     let stored = crate::drafts::proof::read_stored_proof(&store_of(&fx), &draft).expect("stored");
-    assert_eq!((stored.record.run_id, stored.record.change), (run.id, Some(CHANGE.to_string())));
+    let named = Some(CHANGE.to_string());
+    assert_eq!((stored.record.run_id, stored.record.change), (run.id.clone(), named.clone()));
     let shown = change_status(&fx.app, Some(stream.id.as_str()), CHANGE).unwrap();
-    assert_eq!((shown.state, shown.draft_id), (ProofStatusState::Saved, Some(draft)));
+    assert_eq!((shown.state, shown.draft_id), (ProofStatusState::Saved, Some(draft.clone())));
+
+    let mut corrected = run.id;
+    for text in ["Wrong label", "Wrong color"] {
+        fx.app.state::<GraduationState>().set_loop_enabled(false);
+        let fix = crate::graduation::start_send_back_run(&fx.app, &corrected, text).expect("a run");
+        fx.app.state::<GraduationState>().set_loop_enabled(true);
+        let dispatch = ScriptedDispatch::new(vec![
+            Turn::work().writing("src/logout.ts", text),
+            Turn::ready(),
+            proof_writing(&fix.id, PAGE),
+        ]);
+        let done = fx.drive(&fix, dispatch);
+        assert_eq!(done.proof.draft_id.as_deref(), Some(draft.as_str()), "{text}");
+        let stored = crate::drafts::proof::read_stored_proof(&store_of(&fx), &draft).unwrap();
+        assert_eq!((stored.record.run_id, stored.record.change), (fix.id.clone(), named.clone()));
+        let shown = change_status(&fx.app, Some(stream.id.as_str()), CHANGE).unwrap();
+        assert_eq!(shown.run_id, Some(fix.id.clone()));
+        corrected = fix.id;
+    }
 }

@@ -59,6 +59,8 @@
 /* MGD-FR-FCUO: the frame fills the document column and scrolls inside itself. */
 .fac-mgd__viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--sp-3); }
 .fac-mgd__viewer > .proof-viewer { flex: 1; min-height: 0; }
+/* A short column makes the frame smaller, so it never covers the bar. */
+.fac-mgd__viewer .proof-viewer__frame { min-height: 0; }
 .fac-mgd__missing { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-ui-md); color: var(--fg-2); }
 .fac-mgd__missing > p { margin: 0; }
 /* MGD-FR-VNKF: the confirmation that names the address. */
@@ -74,6 +76,9 @@
 .fac-mgd__question { margin: 0; font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
 .fac-mgd__facts { margin: 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
 .fac-mgd__actions, .fac-mgd__confirm { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
+.fac-mgd__send-back { display: flex; flex-direction: column; gap: var(--sp-2); }
+/* A long text scrolls in the field. A field that grows pushes the buttons out of the column. */
+.fac-mgd__send-back > .textarea { resize: none; }
 .fac-mgd__confirm-line { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-2); }
 
 /* MGD-FR-IACG: the number of the pull request is a link. */

@@ -4,6 +4,7 @@
  * words of the primary action and of each refusal. Every number is a count or
  * a sum that the backend reported; nothing here estimates.
  */
+import { graduationErrorMessage } from "../../../state/graduation/messages";
 import { pausedBy } from "../factoryModel";
 import type {
   FactoryHold,
@@ -136,7 +137,10 @@ export function refusalWords(reason: string): string {
       return "The task was dropped from the plan.";
     case "base_diverged":
       return "Your branch and its remote branch both have new commits. Pull, then start again.";
-    default:
-      return `The start was refused (${reason}).`;
+    default: {
+      // The run queue refused the start: its own words, where it has them.
+      const words = graduationErrorMessage(reason);
+      return words === reason ? `The start was refused (${reason}).` : words;
+    }
   }
 }

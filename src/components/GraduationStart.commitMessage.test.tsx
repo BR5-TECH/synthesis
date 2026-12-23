@@ -10,10 +10,12 @@ import userEvent from "@testing-library/user-event";
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { resetLogBufferForTest } from "../logging";
 import { defaultCommitMessage } from "../state/graduation";
 import { makeQueue, makeRun } from "../test/graduationFixtures";
 import type { GraduationQueue, GraduationRun, WorkStreamSummary } from "../types";
 import { GraduationStart } from "./GraduationStart";
+import { chooseRunningStream } from "../test/graduationStartHarness";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
@@ -64,6 +66,7 @@ let queueRead: () => Promise<unknown>;
 let capacity: unknown;
 
 beforeEach(() => {
+  resetLogBufferForTest();
   streams = [occupied("alpha"), occupied("beta")];
   queue = makeQueue([]);
   capacity = { limit: 1, inUse: 0, waitingForSlot: [] };
@@ -136,6 +139,7 @@ describe("the commit message of a start on an existing stream", () => {
       runOf("r3", "alpha", "completed", "newer but finished"),
     ]);
     draw();
+    await chooseRunningStream();
     await waitFor(() => expect(messageField()).toHaveValue("newest live"));
     expect(invoked.mock.calls.map(([c]) => c)).toContain("list_graduation_queue");
     await userEvent.click(screen.getByTestId("graduation-start-confirm"));
@@ -150,6 +154,7 @@ describe("the commit message of a start on an existing stream", () => {
   it("GSD-FR-HVDN: a stream whose runs are all terminal has an empty field, and the run keeps its own name", async () => {
     queue = makeQueue([runOf("r1", "alpha", "completed", "finished")]);
     draw();
+    await chooseRunningStream();
     await waitFor(() => expect(messageField()).toBeInTheDocument());
     await waitFor(() => expect(invoked.mock.calls.map(([c]) => c)).toContain("list_graduation_queue"));
     expect(messageField()).toHaveValue("");
@@ -165,6 +170,7 @@ describe("the commit message of a start on an existing stream", () => {
       runOf("r2", "beta", "queued", "beta work"),
     ]);
     draw();
+    await chooseRunningStream();
     await waitFor(() => expect(messageField()).toHaveValue("alpha work"));
     await userEvent.clear(messageField());
     await userEvent.type(messageField(), "my own words");
@@ -179,10 +185,8 @@ describe("the commit message of a start on an existing stream", () => {
     let release: (value: GraduationQueue) => void = () => {};
     queueRead = () => new Promise((resolve) => (release = resolve as typeof release));
     draw();
+    await chooseRunningStream();
     await waitFor(() => expect(messageField()).toBeInTheDocument());
-    // The dialog moves focus to the picker once the streams are read. Wait for
-    // that, or the late move takes the keys away from the field.
-    await waitFor(() => expect(picker()).toHaveFocus());
     await userEvent.type(messageField(), "typed first");
     release(makeQueue([runOf("r1", "alpha", "working", "alpha work")]));
     await waitFor(() => expect(invoked.mock.calls.map(([c]) => c)).toContain("list_graduation_queue"));
@@ -195,6 +199,7 @@ describe("the commit message of a start on an existing stream", () => {
       throw "unknown_stream";
     };
     draw();
+    await chooseRunningStream();
     await waitFor(() => expect(messageField()).toBeInTheDocument());
     await waitFor(() => expect(invoked.mock.calls.map(([c]) => c)).toContain("list_graduation_queue"));
     expect(messageField()).toHaveValue("");
@@ -205,32 +210,38 @@ describe("the commit message of a start on an existing stream", () => {
 });
 
 describe("the commit message when the destination changes", () => {
-  it("GSD-FR-HVDN: After current work under a full limit starts empty, and the start carries no message", async () => {
-    capacity = { limit: 1, inUse: 1, waitingForSlot: [] };
+  it("GSD-FR-HVDN: a return to Running stream keeps the message as the author left it", async () => {
     queue = makeQueue([runOf("r1", "alpha", "working", "alpha work")]);
     draw();
+    await chooseRunningStream();
     await waitFor(() => expect(messageField()).toHaveValue("alpha work"));
-    await userEvent.click(screen.getByRole("radio", { name: "After current work" }));
-    await waitFor(() => expect(messageField()).toHaveValue(""));
-    await userEvent.type(await screen.findByRole("textbox", { name: "Name" }), "fresh");
-    expect(messageField()).toHaveValue("");
-    await userEvent.click(screen.getByTestId("graduation-start-confirm"));
-    await waitFor(() => expect(startCalls()).toHaveLength(1));
-    expect(startCalls()[0][1]).toMatchObject({
-      streamId: "made",
-      standingWorkMessage: null,
-    });
+    await userEvent.type(messageField(), ", edited");
+    await userEvent.click(screen.getByRole("radio", { name: "New stream" }));
+    expect(screen.queryByRole("textbox", { name: /Commit message/ })).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Running stream" }));
+    expect(messageField()).toHaveValue("alpha work, edited");
   });
 
-  it("GSD-FR-HVDN: a return to Running stream applies the selected stream's default again", async () => {
-    capacity = { limit: 1, inUse: 1, waitingForSlot: [] };
-    queue = makeQueue([runOf("r1", "alpha", "working", "alpha work")]);
+  it("GSD-FR-TZGT, GSD-FR-HVDN: a created stream that other runs took in the meantime asks the choice, with its own default", async () => {
+    queue = makeQueue([
+      runOf("r1", "alpha", "working", "alpha work"),
+      runOf("r2", "made", "queued", "made work"),
+    ]);
+    const base = invoked.getMockImplementation()!;
+    invoked.mockImplementation(async (command, args, options) => {
+      if (command === "start_graduation") {
+        streams = [...streams, occupied("made")];
+        throw "docker_backend_unverified";
+      }
+      return base(command, args, options);
+    });
     draw();
+    await chooseRunningStream();
     await waitFor(() => expect(messageField()).toHaveValue("alpha work"));
-    await userEvent.click(screen.getByRole("radio", { name: "After current work" }));
-    await waitFor(() => expect(messageField()).toHaveValue(""));
-    await userEvent.type(messageField(), "typed under new");
-    await userEvent.click(screen.getByRole("radio", { name: "Running stream" }));
-    await waitFor(() => expect(messageField()).toHaveValue("alpha work"));
+    await userEvent.type(messageField(), ", edited");
+    await userEvent.click(screen.getByRole("radio", { name: "New stream" }));
+    await userEvent.click(screen.getByTestId("graduation-start-confirm"));
+    await waitFor(() => expect(picker()).toHaveValue("made"));
+    expect(messageField()).toHaveValue("made work");
   });
 });

@@ -403,6 +403,8 @@ export function wireChangeBackend(invokeMock: Mock, b: ChangeBackend): void {
       case "list_agent_turns":
       case "list_agent_turn_image_notices":
       case "list_recoverable_agent_turn_failures":
+      // DLC-FR-MQMI: the delegation records of a discussion.
+      case "list_delegations":
         return [];
       case "read_discussion_question_set":
         return b.questionSets[String(args.discussionId ?? "")] ?? null;

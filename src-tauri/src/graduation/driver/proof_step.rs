@@ -318,7 +318,7 @@ fn store_page<R: tauri::Runtime>(
         run_id: run.id.clone(),
         run_name: run.listing_name(),
         run_created_at: run.created_at.clone(),
-        change: run.openspec.as_ref().map(|data| data.change.clone()),
+        change: pod::change_of(app, run),
         saved_at: crate::notes::now_rfc3339(),
     };
     let stored = crate::factory::settings::project_root(app).map_err(|_| ()).and_then(|root| {

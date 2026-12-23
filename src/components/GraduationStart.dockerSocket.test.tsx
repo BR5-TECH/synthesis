@@ -9,6 +9,7 @@ import { graduationErrorMessage } from "../state/graduation";
 import { onDockerSocketRefusal } from "../state/dockerSocketRefusal";
 import type { WorkStreamSummary } from "../types";
 import { GraduationStart } from "./GraduationStart";
+import { chooseRunningStream } from "../test/graduationStartHarness";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
@@ -83,7 +84,7 @@ const graduate = () => screen.getByTestId("graduation-start-confirm");
 describe("a start refused for a missing Docker socket (GSD-FR-BXKR)", () => {
   it("GSD-FR-BXKR, GSD-FR-JYRP, GSU-FR-RQDS: the dialog stays open, names the path and the action, and keeps the answers", async () => {
     const { onStarted, onClose } = draw();
-    await screen.findByRole("combobox", { name: "Work stream" });
+    await chooseRunningStream();
     await userEvent.click(graduate());
 
     const alert = await screen.findByTestId("graduation-start-error");
@@ -99,7 +100,7 @@ describe("a start refused for a missing Docker socket (GSD-FR-BXKR)", () => {
 
   it("GSD-FR-BXKR, NTF-FR-24: the refusal is reported with the path, so the main window raises the Error toast", async () => {
     draw();
-    await screen.findByRole("combobox", { name: "Work stream" });
+    await chooseRunningStream();
     await userEvent.click(graduate());
 
     await screen.findByTestId("graduation-start-error");
@@ -109,7 +110,7 @@ describe("a start refused for a missing Docker socket (GSD-FR-BXKR)", () => {
   it("GSD-FR-BXKR: a refusal of another kind reports nothing", async () => {
     refusal = "docker_backend_unverified";
     draw();
-    await screen.findByRole("combobox", { name: "Work stream" });
+    await chooseRunningStream();
     await userEvent.click(graduate());
     await screen.findByTestId("graduation-start-error");
     expect(reported).toEqual([]);
@@ -117,7 +118,7 @@ describe("a start refused for a missing Docker socket (GSD-FR-BXKR)", () => {
 
   it("GSD-FR-BXKR: after the author restores the socket, the same dialog starts the run", async () => {
     const { onStarted } = draw();
-    await screen.findByRole("combobox", { name: "Work stream" });
+    await chooseRunningStream();
     await userEvent.click(graduate());
     await screen.findByTestId("graduation-start-error");
 

@@ -64,6 +64,11 @@ describe("a waiting run and its assisted work", () => {
     expect(stateLabel("waiting")).toBe("Waiting");
     expect(conditionSentence(makeRun("r", "waiting"))).toBe("Waiting for the pull request");
     expect(conditionSentence(makeRun("r", "waiting", { assist: assist() }))).toBe("Waits for checks");
+    // AWK-FR-EABR, AWK-FR-ABAJ
+    const words = (waitReason: RunAssist["waitReason"]) =>
+      conditionSentence(makeRun("r", "waiting", { assist: assist({ waitReason }) }));
+    expect(words("check_needs_author")).toBe("A check was cancelled or needs your approval");
+    expect(words("checks_unreadable")).toBe("GitHub does not let the token read the checks");
     const limit = makeRun("r", "awaiting_author", { rest: rest("assist_attempt_limit") });
     expect(conditionSentence(limit)).toContain("Continue grants a new set");
   });

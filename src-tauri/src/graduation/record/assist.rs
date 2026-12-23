@@ -12,10 +12,17 @@ pub enum AssistWaitReason {
     AgentFixingCheck,
     AgentFixingConflict,
     AgentUpdatingBranch,
-    AgentFixingReview,
     CheckFailed,
     HasConflict,
+    /// An attempt of an earlier build could work on a review.
+    #[serde(alias = "agent_fixing_review")]
     ChangesRequested,
+    /// AWK-FR-EABR: a check that no change of the branch repairs.
+    CheckNeedsAuthor,
+    /// AWK-FR-ABAJ: GitHub refused the read of the checks.
+    ChecksUnreadable,
+    /// The branch must hold the newest base commit before the merge.
+    BranchBehind,
     WaitsForChecks,
     WaitsForReview,
     WaitsForMerge,
@@ -44,6 +51,9 @@ pub enum AssistActionKind {
     NoChange,
     AuthorPushed,
     Stopped,
+    /// AWK-FR-BKVP, AWK-FR-QRUZ: the attempt ended before its first turn, and can
+    /// start again later.
+    Postponed,
 }
 
 impl AssistActionKind {
@@ -55,6 +65,7 @@ impl AssistActionKind {
             Self::NoChange => "no_change",
             Self::AuthorPushed => "author_pushed",
             Self::Stopped => "stopped",
+            Self::Postponed => "postponed",
         }
     }
 }
@@ -74,6 +85,8 @@ pub enum AssistTriggerKind {
     FailedCheck,
     Conflict,
     BaseMoved,
+    /// AWK-FR-QRUZ: only in a record of an earlier build. Nothing makes it, and
+    /// an attempt that holds it ends.
     ChangesRequested,
 }
 
@@ -101,7 +114,8 @@ pub struct AssistTrigger {
     pub key: String,
 }
 
-/// One check of the head commit that failed.
+/// One check of the head commit that failed, and that a change can repair
+/// (AWK-FR-EABR).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FailedCheck {
@@ -112,23 +126,18 @@ pub struct FailedCheck {
     pub job_id: Option<u64>,
 }
 
-/// The newest decision of one reviewer that requests changes.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct RequestedChange {
-    pub review_id: u64,
-    pub author: String,
-}
-
 /// AWK-FR-QZLN: the pull request as one read found it. It holds no text that a
-/// person or a tool wrote, except the names of checks and of reviewers.
+/// person or a tool wrote, except the names of checks.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PullRequestRead {
     pub head_sha: String,
-    /// The tip of the target branch.
+    /// The branch that the pull request targets now. GitHub can have changed it
+    /// after the run recorded its own.
+    pub target_branch: String,
+    /// The tip of that branch, read only where a trigger needs it.
     pub target_tip: String,
-    /// Whether the head does not hold the target tip.
+    /// Whether GitHub holds the merge because the head does not hold that tip.
     pub behind: bool,
     /// `None` while GitHub does not know.
     pub mergeable: Option<bool>,
@@ -136,7 +145,15 @@ pub struct PullRequestRead {
     pub blocked: bool,
     pub failed_checks: Vec<FailedCheck>,
     pub pending_checks: bool,
-    pub requested_changes: Vec<RequestedChange>,
+    /// AWK-FR-AGWF: a check run is queued or in progress.
+    pub running_checks: bool,
+    /// AWK-FR-EABR: a check ended in a way that only the author can settle.
+    pub author_checks: bool,
+    /// AWK-FR-ABAJ: GitHub refused a source of the checks.
+    pub unreadable_checks: bool,
+    /// Whether the newest decision of a reviewer requests changes. It is shown,
+    /// and it starts nothing (AWK-FR-QRUZ).
+    pub changes_requested: bool,
     pub approvals: u32,
 }
 
@@ -163,9 +180,6 @@ pub struct AssistAttempt {
     /// Set when something outside the attempt ended it (AWK-FR-SAKY). The loop
     /// that still stands in the run then cleans the working copy.
     pub ending: Option<AssistActionKind>,
-    /// The work turns the run had made before the attempt, so only its first
-    /// work turn resumes the session of the run (AWK-FR-OSMC).
-    pub work_turns_at_start: u32,
 }
 
 /// AWK-FR-IOWZ: one failed check as the agent reads it.
@@ -179,24 +193,9 @@ pub struct MaintenanceCheck {
     pub log_excerpt: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MaintenanceReview {
-    pub author: String,
-    pub body: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MaintenanceComment {
-    pub author: String,
-    #[serde(default)]
-    pub path: Option<String>,
-    #[serde(default)]
-    pub line: Option<u64>,
-    pub body: String,
-}
-
 /// AWK-FR-IOWZ: `input.maintenance`, in snake_case on the wire. Its text comes
-/// from other people and tools (AWK-FR-LHBF).
+/// from tools (AWK-FR-LHBF), and none of it from a comment or a review
+/// (AWK-FR-QRUZ).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MaintenanceInput {
     pub triggers: Vec<AssistTriggerKind>,
@@ -206,10 +205,6 @@ pub struct MaintenanceInput {
     pub failed_checks: Vec<MaintenanceCheck>,
     #[serde(default)]
     pub conflicting_paths: Vec<String>,
-    #[serde(default)]
-    pub reviews: Vec<MaintenanceReview>,
-    #[serde(default)]
-    pub review_comments: Vec<MaintenanceComment>,
     #[serde(default)]
     pub truncated: bool,
 }
@@ -231,6 +226,8 @@ pub struct RunAssist {
     /// AWK-FR-MPSU: the keys of the triggers that started an attempt.
     pub handled_keys: Vec<String>,
     pub attempt: Option<AssistAttempt>,
+    /// AWK-FR-BKVP: the preparations in a row that GitHub did not answer.
+    pub postponed: u32,
     /// The last read that answered (AWK-FR-HGPA).
     pub read: Option<PullRequestRead>,
     /// The head of the stream branch that the application last pushed or saw
@@ -242,5 +239,29 @@ impl RunAssist {
     /// Record what assistance did, with the time.
     pub fn note(&mut self, kind: AssistActionKind, at: String) {
         self.last_action = Some(AssistAction { kind, at });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // AWK-FR-QRUZ: a record of an earlier build still loads, without the text of
+    // its reviews.
+    #[test]
+    fn a_record_with_a_review_loads_without_its_text() {
+        let old = serde_json::json!({
+            "waitReason": "agent_fixing_review",
+            "read": { "requestedChanges": [{ "reviewId": 7, "author": "kim" }] },
+            "attempt": {
+                "triggers": [{ "kind": "changes_requested", "key": "review:7" }],
+                "context": { "triggers": ["changes_requested"], "target_branch": "main",
+                             "target_tip": "t",
+                             "reviews": [{ "author": "kim", "body": "Run it." }] },
+            },
+        });
+        let old: RunAssist = serde_json::from_value(old).expect("it loads");
+        assert_eq!(old.wait_reason, Some(AssistWaitReason::ChangesRequested));
+        assert!(!serde_json::to_string(&old).unwrap().contains("Run it."));
     }
 }

@@ -18,7 +18,7 @@ use crate::git::pull_requests::{
     get_pull_request_detail_reported, list_pull_requests_reported, PullRequestAccess,
 };
 use crate::git::{CreatedPullRequest, GithubAccess, PullRequestDetail, PullRequestSummary};
-use crate::graduation::{FailedCheck, MaintenanceComment, MaintenanceReview, PullRequestRead};
+use crate::graduation::{FailedCheck, PullRequestRead};
 use crate::logging::BUFFER;
 use crate::project_scope::ProjectStores;
 
@@ -56,16 +56,6 @@ pub(crate) struct RemoteTips {
 pub(crate) struct WatchAnswer {
     pub(crate) state: String,
     pub(crate) read: PullRequestRead,
-}
-
-/// AWK-FR-IOWZ: the texts of an attempt. Other people and tools wrote them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct MaintenanceTexts {
-    /// One log excerpt for each asked check, in the same order.
-    pub(crate) logs: Vec<String>,
-    pub(crate) reviews: Vec<MaintenanceReview>,
-    pub(crate) comments: Vec<MaintenanceComment>,
-    pub(crate) truncated: bool,
 }
 
 /// The remote operations of the pull request end.
@@ -117,16 +107,15 @@ pub(crate) trait PullRequestGateway<R: tauri::Runtime>: Send + Sync {
         Err(ERR_UNSUPPORTED.to_string())
     }
 
-    /// AWK-FR-IOWZ: the log excerpts of `checks`, and, where `reviews`, the
-    /// review texts of one pull request.
-    fn maintenance_texts(
+    /// AWK-FR-IOWZ: the logs of `checks`, in the same order. A log that cannot
+    /// be read is empty.
+    fn check_logs(
         &self,
         _app: &tauri::AppHandle<R>,
         _site: &Site,
         _number: u64,
         _checks: &[FailedCheck],
-        _reviews: bool,
-    ) -> Result<MaintenanceTexts, String> {
+    ) -> Result<Vec<String>, String> {
         Err(ERR_UNSUPPORTED.to_string())
     }
 
@@ -250,15 +239,14 @@ impl<R: tauri::Runtime> PullRequestGateway<R> for LiveGateway {
         crate::graduation::assist::remote::watch_read(app, site, number)
     }
 
-    fn maintenance_texts(
+    fn check_logs(
         &self,
         app: &tauri::AppHandle<R>,
         site: &Site,
         number: u64,
         checks: &[FailedCheck],
-        reviews: bool,
-    ) -> Result<MaintenanceTexts, String> {
-        crate::graduation::assist::remote::maintenance_texts(app, site, number, checks, reviews)
+    ) -> Result<Vec<String>, String> {
+        crate::graduation::assist::remote::check_logs(app, site, number, checks)
     }
 
     fn create(

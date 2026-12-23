@@ -35,27 +35,18 @@ fn a_closed_pull_request_is_not_changed() {
     assert!(world.changes().is_empty());
 }
 
-// PRT-FR-DSMJ: a comment, and a reply in the thread of a review comment.
+// PRT-FR-DSMJ: a comment goes to the conversation of the pull request.
 #[test]
-fn a_comment_and_a_reply_go_to_their_places() {
+fn a_comment_goes_to_the_pull_request() {
     let world = world();
     let answer = done(&world, COMMENT_TOOL, json!({ "body": "Done." }));
     assert_eq!((&answer["id"], &answer["number"]), (&json!(900), &json!(7)));
-    done(&world, COMMENT_TOOL, json!({ "number": 7, "body": "Fixed.", "reply_to": 4 }));
-    assert_eq!(
-        world.changes(),
-        [
-            "POST /repos/acme/app/issues/7/comments",
-            "POST /repos/acme/app/pulls/7/comments/4/replies"
-        ]
-    );
-    *held(&world.writes) = vec![Err(GithubWriteFailure::NotFound)];
-    let text = refused(&world, COMMENT_TOOL, json!({ "body": "a", "reply_to": 5 }));
-    assert!(text.contains("no review comment 5"), "{text}");
+    assert_eq!(world.changes(), ["POST /repos/acme/app/issues/7/comments"]);
 }
 
 // PRT-FR-JOPI: a run writes to the pull request of its own branch alone, also
-// where a fork has a branch of that name. It can read each one.
+// where a fork has a branch of that name. It can read the state of each one, with
+// no title of other people (PRT-FR-JKWP).
 #[test]
 fn a_run_writes_to_its_own_pull_request_alone() {
     let world = world();
@@ -71,7 +62,8 @@ fn a_run_writes_to_its_own_pull_request_alone() {
             let text = refused(&world, tool, arguments);
             assert!(text.contains("not the one of your branch"), "{text}");
         }
-        assert_eq!(done(&world, GET_TOOL, json!({ "number": number }))["number"], number);
+        let state = done(&world, GET_TOOL, json!({ "number": number }));
+        assert_eq!((&state["number"], state.get("title")), (&json!(number), None));
     }
     assert!(world.changes().is_empty());
 }

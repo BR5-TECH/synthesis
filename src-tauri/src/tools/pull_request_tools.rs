@@ -35,7 +35,6 @@ use refusal::Refusal;
 /// PRT-FR-KPBF: the names of the tools.
 pub const CREATE_TOOL: &str = "create_pull_request";
 pub const GET_TOOL: &str = "get_pull_request";
-pub const COMMENTS_TOOL: &str = "read_pull_request_comments";
 pub const UPDATE_TOOL: &str = "update_pull_request";
 pub const COMMENT_TOOL: &str = "comment_on_pull_request";
 
@@ -43,6 +42,7 @@ pub const COMMENT_TOOL: &str = "comment_on_pull_request";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Full,
+    /// The state of a pull request alone.
     Read,
 }
 

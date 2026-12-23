@@ -1,7 +1,7 @@
 /**
  * The assistance line of a run
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-PWAT,
- * GRU-FR-FUXL): why the run waits, the attempts used, the last agent action,
+ * GRU-FR-FUXL): why the run waits, the attempts used, the last action,
  * and, where no agent acts, why. Each part is words, never colour alone.
  */
 

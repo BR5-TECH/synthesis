@@ -61,6 +61,13 @@ pub(crate) fn prepare_attempt<R: tauri::Runtime>(
     }
     match prepared(app, run, worktree, attempt) {
         Ok(attempt) => {
+            let conflicts = attempt.context.as_ref().map_or(0, |c| c.conflicting_paths.len());
+            super::log(
+                app,
+                run,
+                "assisted work prepared an attempt",
+                log_fields! { "clean_update" => attempt.clean_update, "conflicts" => conflicts as i64 },
+            );
             let base = run.base_commit.clone();
             let ended = write_attempt(app, run, |fresh| {
                 fresh.base_commit = base;
@@ -316,6 +323,9 @@ fn prepared<R: tauri::Runtime>(
     attempt.merge_parent = merge_parent;
     attempt.start_head = tips.head.clone();
     attempt.target_tip = tips.base.clone();
+    // AWK-FR-VKTD: nothing to repair and nothing to resolve asks for no agent.
+    attempt.clean_update = conflicts.is_empty()
+        && !attempt.triggers.iter().any(|t| t.kind == AssistTriggerKind::FailedCheck);
     attempt.context = Some(input_of(&attempt, target, conflicts, checks, &logs));
     attempt.prepared = true;
     attempt.preparing = false;

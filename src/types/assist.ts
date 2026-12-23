@@ -29,6 +29,7 @@ export type AssistActionKind =
   | "pushed"
   | "push_refused"
   | "no_change"
+  | "branch_updated"
   | "author_pushed"
   | "stopped"
   | "postponed";

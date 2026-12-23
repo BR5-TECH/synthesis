@@ -183,16 +183,23 @@ impl<R: Runtime> Action<'_, R> {
                 .map_err(|_| fail(unknown_draft()))?;
             // GDP-FR-LQWE: a second attempt first looks for the issue that the
             // first one made.
-            let resume = self.set[at]
-                .first_attempt_at
-                .clone()
-                .map(|since| CreateResume { issue: self.set[at].issue.clone(), since });
-            if resume.is_none() {
-                let since = attempt_instant();
-                record(self.home, &draft_id, |u| u.first_attempt_at = Some(since.clone()))
-                    .map_err(fail)?;
-                self.set[at].first_attempt_at = Some(since);
+            let resume = self.set[at].first_attempt_at.clone().map(|since| CreateResume {
+                issue: self.set[at].issue.clone(),
+                since,
+                titles: self.set[at].attempt_titles.clone(),
+            });
+            let since = self.set[at].first_attempt_at.clone().unwrap_or_else(attempt_instant);
+            let mut titles = self.set[at].attempt_titles.clone();
+            if !titles.contains(&prompt.draft.name) {
+                titles.push(prompt.draft.name.clone());
             }
+            record(self.home, &draft_id, |u| {
+                u.first_attempt_at = Some(since.clone());
+                u.attempt_titles = titles.clone();
+            })
+            .map_err(fail)?;
+            self.set[at].first_attempt_at = Some(since);
+            self.set[at].attempt_titles = titles;
             let write = RowWrite::CreateTask(NewTaskRow {
                 feature_id: self.feature_id.to_string(),
                 title: prompt.draft.name.clone(),

@@ -9,7 +9,8 @@ use crate::factory::inbox::model::InboxKind;
 pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
     let base = inputs.base;
     let mut out: Vec<InboundItem> = Vec::new();
-    for change in base.unpublished {
+    // A change request whose task exists waits for its approval, not for a task.
+    for change in base.unpublished.iter().filter(|u| u.item_id.is_none()) {
         let feature = change.feature_id.as_str();
         if let Some(item) = out.iter_mut().find(|i| i.item_id.as_deref() == Some(feature)) {
             item.waiting_count += 1;

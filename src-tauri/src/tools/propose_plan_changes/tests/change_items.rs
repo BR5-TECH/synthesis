@@ -62,7 +62,8 @@ fn open_change(f: &Fixture, name: &str) -> String {
 
 // PPT-FR-IOEE: a new task under a feature is refused, for a feature of the plan
 // and for a feature row of the same call. The author can ask for a ticket
-// alone. A task under another item passes.
+// alone. A task under another item passes. A row whose Type says no kind
+// is a ticket too.
 #[test]
 fn a_task_of_a_feature_needs_a_change_request() {
     let f = Fixture::new();
@@ -79,6 +80,8 @@ fn a_task_of_a_feature_needs_a_change_request() {
     assert_eq!(refused(under_plan).code, code);
     let under_row = f.rows(json!([feature, task("a", json!({ "parent_row": "f" }))]));
     assert_eq!(refused(under_row).code, code);
+    let untyped = json!({ "key": "a", "op": "create_issue", "title": "T", "parent_issue": 2 });
+    assert_eq!(refused(f.rows(json!([untyped]))).code, code);
     f.rows(json!([
         task("a", json!({ "parent_issue": 2, "ticket_only": true })),
         task("b", json!({ "parent_issue": 1 })),

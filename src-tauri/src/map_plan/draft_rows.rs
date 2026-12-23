@@ -20,11 +20,13 @@ fn unavailable() -> Applied {
     failed(ERR_CHANGE_UNAVAILABLE, "The change is no change request without a task any more.")
 }
 
-/// MPR-FR-INZT: whether the draft is an unpublished change request with no
-/// task, and no run holds it.
+/// MPR-FR-INZT: whether the draft is an unpublished change request with no task
+/// and no issue of a failed create, and no run holds it.
 fn is_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, draft_id: &str) -> bool {
     let recorded = Snapshot::take(app, &LiveEffects).is_ok_and(|s| {
-        s.unpublished().iter().any(|u| u.draft_id == draft_id && u.item_id.is_none())
+        s.unpublished()
+            .iter()
+            .any(|u| u.draft_id == draft_id && u.item_id.is_none() && u.issue.is_none())
     });
     recorded && crate::graduation::require_unlocked_draft(app, draft_id).is_ok()
 }

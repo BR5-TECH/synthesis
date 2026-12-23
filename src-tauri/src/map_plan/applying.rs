@@ -315,6 +315,7 @@ fn create_resume(proposal: &MapPlanProposal, at: usize) -> Option<CreateResume> 
     Some(CreateResume {
         issue: progress.issue,
         since: progress.first_attempt_at.unwrap_or_else(|| proposal.created_at.clone()),
+        titles: Vec::new(),
     })
 }
 

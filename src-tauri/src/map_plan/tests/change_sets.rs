@@ -137,18 +137,22 @@ fn a_drop_archives_the_change_request() {
     assert_eq!((error.code.as_str(), error.retryable), ("change_unavailable", false));
 }
 
-/// MPR-FR-INZT: a change request that has a task, and one that a run holds, take
-/// no rework, and nothing is written.
+/// MPR-FR-INZT: a change request that has a task or an issue, and one that a run
+/// holds, take no rework, and nothing is written.
 #[test]
 fn a_change_request_with_a_task_or_a_run_takes_no_rework() {
     use crate::factory::orchestrator::store::{home, update};
-    for held_by in ["task", "run"] {
+    for held_by in ["task", "issue", "run"] {
         let plan = setup();
         let a = change_request(&plan, "A", "Text.\n");
         let home = home(&plan.app()).unwrap();
-        if held_by == "task" {
+        if held_by != "run" {
             update(&home, |state| {
-                state.unpublished[0].item_id = Some("issue-3".into());
+                let record = &mut state.unpublished[0];
+                match held_by {
+                    "task" => record.item_id = Some("issue-3".into()),
+                    _ => record.issue = Some(Default::default()),
+                }
                 Ok(())
             })
             .unwrap();

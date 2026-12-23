@@ -1,6 +1,6 @@
 //! FOR-FR-MDXF: `"factory changed"`, emitted where a status, the
-//! `delivered_outside` mark of an item, or the plan revision changed since the
-//! last emission of the project.
+//! `delivered_outside` mark of an item, the unpublished change requests, or the
+//! plan revision changed since the last emission of the project.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -12,6 +12,7 @@ use crate::project_scope::events::EmitToProject as _;
 
 use super::model::ItemStatus;
 use super::snapshot::Snapshot;
+use super::store::UnpublishedChangeRequest;
 
 /// FOR-FR-MDXF: `"factory changed"`, payload `{ revision }`.
 pub const FACTORY_CHANGED: &str = "factory-changed";
@@ -28,6 +29,8 @@ pub struct Emitted {
     pub statuses: Vec<(String, ItemStatus)>,
     /// FOR-FR-DQWM: the ids of the items delivered outside the Factory.
     pub delivered_outside: Vec<String>,
+    /// FOR-FR-OBVS: a drop, an archive, or a restore changes this list alone.
+    pub unpublished: Vec<UnpublishedChangeRequest>,
     pub paused: bool,
 }
 
@@ -43,6 +46,7 @@ impl Emitted {
                 .filter(|i| i.delivered_outside)
                 .map(|i| i.item_id.clone())
                 .collect(),
+            unpublished: snapshot.unpublished(),
             paused: snapshot.store.pause.is_some(),
         }
     }

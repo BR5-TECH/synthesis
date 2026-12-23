@@ -21,6 +21,7 @@ The tab where the author approves the change requests of one feature (per `docs/
 11. **CRA-FR-XXEZ** A refusal with `stale_plan` reads the state again and says in words that the plan changed since the author read it. It applies nothing.
 12. **CRA-FR-BMKK** Selecting a row shows the change request in the **document column**: its path, its kind (`draft` or `OpenSpec change`), its HLD citations, and its title. The text is read-only in this tab.
 13. **CRA-FR-KRXA** The document column renders a draft change request as the draft's prompt on the page of `DDS-draft-discussion.md` DDS-FR-TGBX, and an OpenSpec change as the reading pane of `OCW-openspec-change-workspace.md`.
+13. **CRA-FR-ZKUH** On each `"drafts changed"` and `"draft prompt changed"`, the tab reads the text of a selected draft change request and the names of the unpublished change requests again. The text and the names shown stay until the new ones arrive.
 14. **CRA-FR-HVEH** **Edit** opens the change request where it is written: the draft in its New Artifact tab, or the change in its change workspace tab.
 15. **CRA-FR-WIVJ** The document column shows a **profile block** under the text. It names the implementation profile and the review profiles of the change request, the areas of the task, and the pass budget of the project.
 16. **CRA-FR-KTEJ** A profile shows its backend, and its model where the profile names one as `<backend>:<model>`. A profile that the change request does not override reads `project default`. The project defaults come from `"get project agentic stage integrations"`.

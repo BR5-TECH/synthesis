@@ -7,7 +7,7 @@ description: Plan the tasks of a feature as change requests - decide how few cha
 
 A change request is one task of a feature: the text that a coding agent implements in one run, on its own branch, and that the author approves before the run starts. The coding agent sees only the change request, the project, and its specifications. It does not see this discussion. Thus the change request must hold everything that the run needs to know about what to build and how the author will judge it.
 
-This skill tells you how to go from an approved feature to a small set of change requests that the author agrees with. The author then creates the tasks from them.
+This skill tells you how to go from a feature to a small set of change requests that the author agrees with. The author then creates the tasks from them.
 
 ## The main rule
 
@@ -21,7 +21,7 @@ A defect, or a task that has no change request, takes the change itself: name it
 
 ## Procedure
 
-1. **Check the feature.** The feature must be approved: a feature that is not approved gets no tasks and no runs. Read its approval in the Factory state. Where this conversation is not about the feature, each row names it (see the main rule). Read its stories and scenarios, and the HLD features that it cites. Read its existing tasks and the change requests that have no task yet, so that you do not plan the same work twice.
+1. **Check the feature.** Read its approval in the Factory state. You can plan a feature that is not approved: the action that creates its tasks also approves it. No run starts before that. Say in your rationale that the feature is not approved yet. Where this conversation is not about the feature, each row names it (see the main rule). Read its stories and scenarios, and the HLD features that it cites. Read its existing tasks and the change requests that have no task yet, so that you do not plan the same work twice.
 2. **Decide how many.** Start with one change request for the whole feature. Read `references/splitting.md` for the few reasons to split. Most features need one or two, and some need three. Each change request delivers whole scenarios, can be reviewed and merged alone, and leaves the project in a working state.
 3. **Write each prompt.** Use the template of `references/change-request-writing.md`. State what the system must do and which qualities it must have. Cite the story and the scenarios that the change request delivers. Leave the low-level design to the implementation agent.
 4. **Check the overlap.** Two change requests that change the same area cannot run in parallel without a conflict. Make them one change request, or give them an order.
@@ -52,4 +52,4 @@ A defect, or a task that has no change request, takes the change itself: name it
 - A step-by-step plan of the implementation, or names of files and functions that you guessed.
 - A `create_issue` row for the task, next to its `new_change` row.
 - A scenario that no change request covers, with no note in the rationale.
-- Change requests for a feature that is not approved.
+- A request to approve the feature before you plan it. The author approves it together with its tasks.

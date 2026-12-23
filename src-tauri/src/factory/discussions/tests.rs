@@ -146,7 +146,8 @@ fn the_change_request_surface_sees_the_feature_and_its_change_requests() {
             id
         })
         .collect();
-    let first = vec![ids[0].clone()];
+    // An id that names nothing any more is no part of the order that the agent reads.
+    let first = vec!["d-dropped".to_string(), ids[0].clone()];
     crate::factory::orchestrator::ops_publish::set_change_request_order(
         &app, &BUFFER, &fx, &ids[1], first,
     )

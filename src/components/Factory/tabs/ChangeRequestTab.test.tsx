@@ -7,7 +7,14 @@ import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const listeners = new Map<string, Set<(event: { payload: unknown }) => void>>();
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    const held = listeners.get(name) ?? new Set();
+    listeners.set(name, held.add(handler));
+    return () => held.delete(handler);
+  }),
+}));
 const logInfo = vi.fn();
 const logWarn = vi.fn();
 vi.mock("../../../logging", async (importOriginal) => {
@@ -57,6 +64,8 @@ const TARGET: FactoryTabTarget = { kind: "change_request", itemId: "f1" };
 let state: FactoryState;
 let integrations: ProjectAgenticStageIntegrations;
 let approveError: unknown;
+let draftWord: string;
+let draftText: (id: string) => Promise<{ body: string; checksum: string }>;
 let applyError: unknown;
 let linkError: unknown;
 let openspecActive: boolean;
@@ -66,6 +75,9 @@ const openChange = vi.fn();
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
 
 beforeEach(() => {
+  listeners.clear();
+  draftWord = "Draft";
+  draftText = (id) => Promise.resolve({ body: `Text of ${id}`, checksum: "c" });
   resetLogBufferForTest();
   resetFactoryTabsForTest();
   resetTabViewsForTest();
@@ -145,9 +157,9 @@ beforeEach(() => {
       case "set_factory_item_profile":
         return Promise.resolve(item(String(args.itemId), "task"));
       case "open_draft":
-        return Promise.resolve({ id: args.id, name: `Draft ${String(args.id)}`, promptPath: "prompt.md", status: "active", createdAt: "", updatedAt: "" });
+        return Promise.resolve({ id: args.id, name: `${draftWord} ${String(args.id)}`, promptPath: "prompt.md", status: "active", createdAt: "", updatedAt: "" });
       case "load_draft_file_contents":
-        return Promise.resolve({ body: `Text of ${String(args.id)}`, checksum: "c" });
+        return draftText(String(args.id));
       case "read_openspec_change":
         return Promise.resolve({
           name: "add-scan",
@@ -288,6 +300,23 @@ describe("the document column", () => {
     expect(await within(doc).findByRole("heading", { name: "Draft d-t2" })).toBeInTheDocument();
     expect(await within(doc).findByText("Text of d-t2")).toBeInTheDocument();
     expect(doc.querySelector("textarea, [contenteditable='true']")).toBeNull();
+  });
+
+  it("CRA-FR-ZKUH: a draft that changes while it shows is read again, and the old text stays until the new one arrives", async () => {
+    state.unpublished = [{ featureId: "f1", draftId: "d-new", after: [], itemId: null }];
+    renderTab();
+    await userEvent.click(await row("draft:d-new"));
+    const doc = await screen.findByTestId("cra-document");
+    expect(await within(doc).findByText("Text of d-new")).toBeInTheDocument();
+    let answer: (value: { body: string; checksum: string }) => void = () => {};
+    draftText = () => new Promise((resolve) => (answer = resolve));
+    draftWord = "Renamed";
+    act(() => listeners.get("drafts-changed")!.forEach((handler) => handler({ payload: null })));
+    await waitFor(() => expect(screen.getByTestId("cra-row-draft:d-new")).toHaveTextContent("Renamed d-new"));
+    expect(within(doc).getByText("Text of d-new")).toBeInTheDocument();
+    await act(async () => answer({ body: "The merged text", checksum: "d" }));
+    expect(await within(doc).findByText("The merged text")).toBeInTheDocument();
+    expect(within(doc).getByRole("heading", { name: "Renamed d-new" })).toBeInTheDocument();
   });
 
   it("CRA-FR-KRXA, CRA-FR-HVEH: an OpenSpec change renders its artifacts, and Edit opens its change workspace", async () => {

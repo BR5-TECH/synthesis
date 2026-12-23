@@ -496,8 +496,15 @@ fn unpublished_entry(
     change: &crate::factory::orchestrator::store::UnpublishedChangeRequest,
 ) -> Option<Assembled> {
     let prompt = crate::drafts::read_draft_prompt(&s.root, &change.draft_id).ok()?;
-    let order =
-        if change.after.is_empty() { "nothing".to_string() } else { change.after.join(", ") };
+    // FOR-FR-HJIP: an id that names no change request of the set and no plan item
+    // has no effect, for example the one of a dropped change request.
+    let waiting = s.unpublished();
+    let live = |id: &&String| {
+        s.plan.item(id).is_some()
+            || waiting.iter().any(|u| u.feature_id == change.feature_id && u.draft_id == **id)
+    };
+    let after: Vec<&str> = change.after.iter().filter(live).map(String::as_str).collect();
+    let order = if after.is_empty() { "nothing".to_string() } else { after.join(", ") };
     let text = format!(
         "Change request {}. It has no task yet. It waits for: {order}.\n\n{}\n",
         change.draft_id, prompt.content

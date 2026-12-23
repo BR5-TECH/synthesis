@@ -239,7 +239,8 @@ fn modify(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<ModifyDraftField
 }
 
 /// PPT-FR-IOEE: refuse a new ticket for a task whose parent is a feature, unless
-/// the row says that the author asked for a ticket alone.
+/// the row says that the author asked for a ticket alone. A row with no Type, or
+/// with a Type that maps to no kind, is a ticket too.
 pub fn check_ticket(
     row: &PlanRowArg,
     at: usize,
@@ -247,7 +248,8 @@ pub fn check_ticket(
     issue_type: Option<&str>,
     parent: Option<&ParentRef>,
 ) -> Result<(), PlanRefusal> {
-    if row.ticket_only == Some(true) || kind_of(basis, issue_type) != Some(IssueKind::Task) {
+    let ticket = matches!(kind_of(basis, issue_type), None | Some(IssueKind::Task));
+    if row.ticket_only == Some(true) || !ticket {
         return Ok(());
     }
     let under_feature = match parent {

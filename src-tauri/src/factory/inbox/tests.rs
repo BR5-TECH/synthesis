@@ -159,6 +159,9 @@ fn change_requests_with_no_task_make_one_reminder_for_each_feature() {
     let mut fx = Fx::new();
     fx.store.unpublished =
         vec![Change::new("f1", "d-1"), Change::new("f2", "d-2"), Change::new("f1", "d-3")];
+    // A change request whose task exists does not wait for one.
+    let made = |f: &str, d: &str| Change { item_id: Some("t".into()), ..Change::new(f, d) };
+    fx.store.unpublished.extend([made("f1", "d-4"), made("f3", "d-5")]);
     fx.gaps.unplanned = vec!["A-9".into()];
     let items = fx.derive();
     let set = items.iter().find(|i| i.kind == InboxKind::ChangeSet).unwrap();

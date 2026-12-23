@@ -78,6 +78,10 @@ pub struct UnpublishedChangeRequest {
     /// for an issue that the first one made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_attempt_at: Option<String>,
+    /// FOR-FR-JWAH, GDP-FR-LQWE: the title of each attempt. The author can
+    /// rename the change between two of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attempt_titles: Vec<String>,
     /// FOR-FR-JWAH, GDP-FR-RXUD: the issue that a failed attempt made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue: Option<crate::delivery::github::edits::CreatedIssue>,

@@ -108,8 +108,9 @@ fn a_draft_is_recorded_once_for_its_feature() {
     assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
 }
 
-// FOR-FR-OBVS: the state leaves out a record whose draft is not active, whose
-// draft does not exist, or whose draft a plan item links.
+// FOR-FR-OBVS, FOR-FR-MDXF: the state leaves out a record whose draft is not
+// active, whose draft does not exist, or whose draft a plan item links. The pass
+// after an archive tells the surfaces, though no status changed.
 #[test]
 fn the_state_leaves_out_a_draft_that_is_gone_archived_or_linked() {
     let h = github();
@@ -121,12 +122,19 @@ fn the_state_leaves_out_a_draft_that_is_gone_archived_or_linked() {
     for id in [&kept, &archived, &linked, &"d-missing".to_string()] {
         record_unpublished_change_request(&app, &BUFFER, &fx, "issue-2", id).unwrap();
     }
+    let pass = || super::recompute::recompute_impl(&app, &BUFFER, &fx);
+    pass();
+    let seen = listen(&app, FACTORY_CHANGED);
+    pass();
+    assert_eq!(seen.lock().unwrap().len(), 0);
     crate::drafts::set_draft_status_impl(
         &h.root(),
         &archived,
         crate::drafts::DraftStatus::Archived,
     )
     .unwrap();
+    pass();
+    assert_eq!(seen.lock().unwrap().len(), 1);
     let cr = ChangeRequestRef::Draft { draft_id: linked.clone() };
     link_change_request_impl(&app, &BUFFER, &fx, "issue-3", cr).unwrap();
     assert_eq!(unpublished(&h, &fx), vec![view("issue-2", &kept)]);
@@ -283,16 +291,17 @@ fn a_create_that_stops_continues_and_makes_no_second_task() {
 }
 
 // FOR-FR-JWAH, GDP-FR-LQWE: GitHub made the issue and its answer was lost. The
-// same call again finds that issue.
+// same call again finds that issue, also where the author renamed the change.
 #[test]
 fn a_lost_answer_makes_no_second_task() {
     let h = github();
     let fx = FakeEffects::default();
-    change(&h, &fx, "issue-2", "A", "Text.");
+    let id = change(&h, &fx, "issue-2", "A", "Text.");
     let before = h.fake.lock().issues.len();
     h.fake.lock().create_lost = true;
     let answer = create(&h, &fx, "issue-2", &[], true).unwrap();
     assert_eq!(answer.error.unwrap().code, "github_outcome_unknown");
+    crate::drafts::rename_draft_impl(&h.root(), &id, "B").unwrap();
     assert!(create(&h, &fx, "issue-2", &[], true).unwrap().complete);
     assert_eq!(h.fake.lock().issues.len(), before + 1);
 }

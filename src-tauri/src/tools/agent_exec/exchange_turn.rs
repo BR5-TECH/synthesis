@@ -108,6 +108,18 @@ pub(super) async fn apply<S: LogSink + Clone + Send + Sync + 'static>(
     if execution.process_outcome != ProcessOutcome::Completed || !answered {
         return Ok(None);
     }
+    apply_change_set(sink, scope, ticket, directory, turn_kind).await
+}
+
+/// Fetch and apply the branch, whatever the turn ended with. A remote CLI turn
+/// brings back the edits of a turn that did not complete (REX-FR-UHPR).
+pub(super) async fn apply_change_set<S: LogSink + Clone + Send + Sync + 'static>(
+    sink: &S,
+    scope: Option<&ExchangeScope>,
+    ticket: &ExchangeTicket,
+    directory: &Path,
+    turn_kind: TurnKind,
+) -> Result<Option<ExchangeApplied>, AgentExecutionError> {
     let Some(scope) = scope.cloned() else { return Ok(None) };
     let turn = exchange_turn(turn_kind);
     let log_sink = sink;

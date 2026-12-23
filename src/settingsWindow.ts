@@ -38,6 +38,7 @@ export const GLOBAL_SECTION_KEYS = [
   "docker",
   "isolation",
   "remote",
+  "compute",
 ] as const;
 export type GlobalSectionKey = (typeof GLOBAL_SECTION_KEYS)[number];
 
@@ -55,6 +56,7 @@ export const PROJECT_SECTION_KEYS = [
   "plugins",
   "agents",
   "docker",
+  "execution",
   "graduation",
   "indexing",
 ] as const;

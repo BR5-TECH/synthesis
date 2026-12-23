@@ -9,6 +9,7 @@
 use std::time::Instant;
 
 use super::*;
+use crate::agentic::CodexAuthMode;
 
 impl AgentCliExecutor {
     /// EAC-FR-06. Routed through `FsAccess` rather than a bare path predicate,
@@ -306,4 +307,54 @@ where
         return Some(resume_unavailable(started));
     }
     None
+}
+
+/// What a session that comes back says about the launch that made it.
+pub(super) fn stamp_session(
+    execution: &mut AgentExecution,
+    vendor: &str,
+    codex_auth_mode: Option<CodexAuthMode>,
+) {
+    // EAC-FR-IGXZ: a Codex session says which mode it ran under, whatever
+    // the envelope reported, so a later resume can tell.
+    if let (Some(mode), Some(session)) = (codex_auth_mode, execution.session.as_mut()) {
+        session.continuation_token = Some(mode.as_str().to_string());
+    }
+    // EAC-FR-WLOC: every returned session names the vendor that ran it,
+    // whatever the envelope reported.
+    let ran = Some(vendor.to_string());
+    if let Some(session) = execution.session.as_mut() {
+        session.vendor = ran.clone();
+    }
+    if let Some(session) = execution.response.as_mut().and_then(|r| r.session.as_mut()) {
+        session.vendor = ran;
+    }
+}
+
+/// EAC-FR-30's last clause. One pinned vendor cannot fail a resume: asked
+/// to continue a session it no longer holds, it starts a fresh one and
+/// reports success (`CDX-FR-22`). The only thing that distinguishes the
+/// two is the identity the run came back with, so that is what decides
+/// it rather than the run's own verdict — otherwise a caller believes it
+/// continued a conversation that in fact began again with no memory.
+pub(super) fn note_resume<S>(
+    sink: &S,
+    execution: &mut AgentExecution,
+    vendor: &str,
+    asked: Option<&str>,
+) where
+    S: LogSink + Clone + Send + Sync + 'static,
+{
+    let got = execution.session.as_ref().and_then(|s| s.session_id.as_deref());
+    let (Some(asked), Some(got)) = (asked, got) else { return };
+    if asked != got {
+        logging::log_warn(
+            sink,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "agent session resumption did not continue the requested session",
+            log_fields! { "vendor" => vendor },
+        );
+        execution.resume_unavailable = true;
+    }
 }

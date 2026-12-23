@@ -4,6 +4,7 @@
 // was a single file.
 
 export * from "./assist";
+export * from "./compute";
 export * from "./core";
 export * from "./flowPlan";
 export * from "./delivery";

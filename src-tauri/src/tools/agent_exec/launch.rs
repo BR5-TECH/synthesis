@@ -9,7 +9,10 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use super::final_event::FinalEventRule;
-use super::launch_outcome::{cancelled_before_launch, resume_refusal, resume_unavailable};
+use super::launch_outcome::{
+    cancelled_before_launch, note_resume, resume_refusal, resume_unavailable, stamp_session,
+};
+use super::remote;
 use super::*;
 
 impl AgentCliExecutor {
@@ -135,7 +138,13 @@ impl AgentCliExecutor {
         // EAC-FR-SNMS: a graduation launch under Microsandbox runs in the
         // scope's VM. Decided before anything is mounted, because the mount set
         // differs (EAC-FR-BJLI).
-        let sandboxed = self.sandbox_settings(context, &request)?;
+        // EAC-FR-RMTG: a remote launch uses no isolation of this machine. A
+        // launch that only brings earlier edits back runs here (REX-FR-CJSE).
+        let remote = self.remote.as_ref().filter(|remote| !remote.stay_local);
+        let sandboxed = match remote {
+            Some(_) => None,
+            None => self.sandbox_settings(context, &request)?,
+        };
 
         // --- 5. Launch material, from AIC and nowhere else -------------------
         let credential =
@@ -165,6 +174,10 @@ impl AgentCliExecutor {
                 );
                 return Ok(resume_unavailable(started));
             }
+        }
+
+        if remote.is_some() {
+            remote::refuse(devcontainer.is_some(), codex_auth_mode)?;
         }
 
         // EAC-FR-ZKMR: the execution directory alone decides the shape. Where
@@ -310,7 +323,8 @@ impl AgentCliExecutor {
         // EAC-FR-BJLI: a sandbox launch gets the same grant, file mounts and Git
         // environment included, so a turn in a VM reads its change set as a
         // turn in a container does.
-        if !masked {
+        // REX-FR-DIRT: a remote machine has the clone with its own metadata.
+        if !masked && remote.is_none() {
             let granted = if sandboxed.is_some() {
                 // EAC-FR-TMQS: the store as a generated directory.
                 self.sandbox_repository_mounts(
@@ -379,16 +393,13 @@ impl AgentCliExecutor {
                 dind_settings.under_microsandbox,
             );
         // EAC-FR-GOAR: a dev container gets Docker from its own config only.
-        let mut dind = if masked || sandboxed.is_some() || devcontainer.is_some() {
+        let local_only = sandboxed.is_none() && devcontainer.is_none() && remote.is_none();
+        let mut dind = if masked || !local_only {
             docker_in_docker::DockerInDockerAdditions::default()
         } else {
             docker_in_docker::additions(&context.docker_in_docker)?
         };
-        if context.docker_in_docker.enabled
-            && !masked
-            && sandboxed.is_none()
-            && devcontainer.is_none()
-        {
+        if context.docker_in_docker.enabled && !masked && local_only {
             logging::log_info(
                 sink,
                 &BUFFER,
@@ -416,7 +427,7 @@ impl AgentCliExecutor {
         // EAC-FR-SNMS: a sandbox launch reaches no Docker runtime here. The
         // verified Docker backend is read only by its export fallback.
         let runtime = match (&sandboxed, devcontainer) {
-            (None, None) => Some(self.runtime_for(context.store)?),
+            (None, None) if remote.is_none() => Some(self.runtime_for(context.store)?),
             _ => None,
         };
         if let Some(runtime) = &runtime {
@@ -532,11 +543,41 @@ impl AgentCliExecutor {
         // and the value below is never placed in its vector.
         let assigned_session_id = descriptor::new_session_id();
 
+        // EAC-FR-RMTG: the machine, ready for this turn, or the session of it
+        // that is not read.
+        let opening = remote::Opening {
+            vendor: &vendor,
+            image: &image,
+            execution_directory: &execution_directory,
+            exchange: request.exchange.as_ref(),
+            launch_files: &argv_files,
+            resume: resume_session.is_some(),
+            cancel: request.cancellation.clone(),
+        };
+        let opened = match remote::open_turn(self.remote.as_ref(), sink, opening).await {
+            // REX-FR-DKBT: a cancel is not a failure of the machine.
+            Err(error) if remote::is_cancel(&error) => return Ok(cancelled_before_launch(started)),
+            opened => opened?,
+        };
+        let mut remote_turn = match opened {
+            remote::Opened::Local => None,
+            remote::Opened::Turn(turn) => Some(turn),
+            remote::Opened::ResumeUnavailable => return Ok(resume_unavailable(started)),
+        };
+
         // EAC-FR-PSOV / EAC-FR-GPVY: the endpoint URL of the runtime, and the
         // host mapping a Docker launch on Linux needs for it.
-        let served_url = served.as_ref().map(|served| {
-            served.wire(sandboxed.is_some(), devcontainer.is_some(), &mut dind.extra_hosts)
-        });
+        let served_url = match (remote_turn.as_mut(), served.as_ref()) {
+            (Some(turn), Some(served)) => match turn.served_url(served.port).await {
+                Err(error) if remote::is_cancel(&error) => {
+                    return Ok(cancelled_before_launch(started))
+                }
+                url => Some(url?),
+            },
+            _ => served.as_ref().map(|served| {
+                served.wire(sandboxed.is_some(), devcontainer.is_some(), &mut dind.extra_hosts)
+            }),
+        };
         let vendor_args = descriptor.argv(&descriptor::ArgvRequest {
             model_id: model_id.as_deref(),
             effort_id: effort_id.as_deref(),
@@ -576,7 +617,7 @@ impl AgentCliExecutor {
         // CLI backend renders it into the `docker run` vector below; the Docker
         // Engine backend creates and starts the same specification over its own
         // connection.
-        let container = descriptor::ContainerSpec {
+        let mut container = descriptor::ContainerSpec {
             name: container_name.clone(),
             image: image.clone(),
             host_uid,
@@ -592,6 +633,10 @@ impl AgentCliExecutor {
             entrypoint: None,
             network: descriptor::NETWORK,
         };
+        if let Some(turn) = &remote_turn {
+            let local = [session_state_dir.as_deref(), launch_files_dir.as_deref()];
+            turn.place(&vendor, &mut container, &mount_source, local)?;
+        }
         // EAC-FR-DWBS: the VM of this launch's scope, named from the project
         // and the queue.
         let vm = request
@@ -714,8 +759,42 @@ impl AgentCliExecutor {
         let turn_clock =
             super::turn_clock::TurnClock::new(served.as_ref().and_then(|s| s.clock()), limit);
         let runtime_limit = turn_clock.runtime_limit();
+        // The identity is asserted back only where the executor supplied it: on
+        // a resumed turn the session is the vendor's own, and there is nothing
+        // of ours for it to have to match.
+        // REX-FR-REAT: a session that is read again was started with the
+        // identity of the launch that started it.
+        let expected_session_id = match &remote_turn {
+            Some(turn) if turn.attached() => turn.expected_session_id(),
+            _ => (descriptor.assigns_session_id() && resume_session.is_none())
+                .then(|| assigned_session_id.clone()),
+        };
+        let attached = remote_turn.as_ref().is_some_and(|turn| turn.attached());
         let (mut outcome, container_removed) =
             match (&runtime, &sandboxed, &vm, &request.sandbox_scope) {
+                // EAC-FR-RMTG: one session on the remote machine.
+                _ if remote_turn.is_some() => {
+                    let turn = remote_turn.as_mut().expect("matched above");
+                    let run = remote::RemoteRun {
+                        vendor: &vendor,
+                        turn_kind: request.turn_kind,
+                        container: &container,
+                        env_names: &env_names,
+                        env: &env,
+                        stdin: &stdin_bytes,
+                        timeout: remote::machine_limit(limit, runtime_limit),
+                        cancel: run_cancel.clone(),
+                        observer: &observer,
+                        final_event,
+                        expected_session_id: expected_session_id.clone(),
+                    };
+                    match turn_clock.bounded(turn.run(sink, run), &run_cancel).await {
+                        Err(error) if remote::is_cancel(&error) => {
+                            return Ok(cancelled_before_launch(started))
+                        }
+                        ran => ran?,
+                    }
+                }
                 // EAC-FR-GOAR: one exec in the scope's dev container, which stays.
                 _ if devcontainer.is_some() => {
                     let run = super::devcontainer_launch::DevcontainerRun {
@@ -802,12 +881,6 @@ impl AgentCliExecutor {
         }
 
         // --- 8. What the run means --------------------------------------------
-        // The identity is asserted back only where the executor supplied it: on
-        // a resumed turn the session is the vendor's own, and there is nothing
-        // of ours for it to have to match.
-        let expected_session_id = (descriptor.assigns_session_id() && resume_session.is_none())
-            .then_some(assigned_session_id.as_str());
-
         // EAC-FR-MSFR: a run the turn clock ended timed out.
         outcome.end = turn_clock.end_of(outcome.end, request.cancellation.is_cancelled());
         let ended_after_final_event = outcome.end == RunEnd::EndedAfterFinalEvent;
@@ -816,7 +889,7 @@ impl AgentCliExecutor {
             outcome,
             started,
             container_removed,
-            expected_session_id,
+            expected_session_id.as_deref(),
             request.task.result_contract,
         );
         // EAC-FR-KBVA: a failed run, and a run that exited non-zero, carry
@@ -834,44 +907,14 @@ impl AgentCliExecutor {
                     protocol::vendor_failure_line(&message, &observer.secret_refs())
                 });
         }
-        // EAC-FR-IGXZ: a Codex session says which mode it ran under, whatever
-        // the envelope reported, so a later resume can tell.
-        if let (Some(mode), Some(session)) = (codex_auth_mode, execution.session.as_mut()) {
-            session.continuation_token = Some(mode.as_str().to_string());
-        }
-        // EAC-FR-WLOC: every returned session names the vendor that ran it,
-        // whatever the envelope reported.
-        let ran = Some(vendor.clone());
-        if let Some(session) = execution.session.as_mut() {
-            session.vendor = ran.clone();
-        }
-        if let Some(session) = execution.response.as_mut().and_then(|r| r.session.as_mut()) {
-            session.vendor = ran;
-        }
+        stamp_session(&mut execution, &vendor, codex_auth_mode);
         if ended_after_final_event {
             super::finish::warn_stopped_after_answer(sink, &vendor, &container_name);
         }
 
-        // EAC-FR-30's last clause. One pinned vendor cannot fail a resume: asked
-        // to continue a session it no longer holds, it starts a fresh one and
-        // reports success (`CDX-FR-22`). The only thing that distinguishes the
-        // two is the identity the run came back with, so that is what decides
-        // it rather than the run's own verdict — otherwise a caller believes it
-        // continued a conversation that in fact began again with no memory.
-        if let (Some(asked), Some(got)) =
-            (resume_session, execution.session.as_ref().and_then(|s| s.session_id.as_deref()))
-        {
-            if asked != got {
-                logging::log_warn(
-                    sink,
-                    &BUFFER,
-                    &[Domain::Ai, Domain::Backend],
-                    "agent session resumption did not continue the requested session",
-                    log_fields! { "vendor" => vendor.as_str() },
-                );
-                execution.resume_unavailable = true;
-            }
-        }
+        // A session that was attached to is not a resume of another one.
+        let asked = resume_session.filter(|_| !attached);
+        note_resume(sink, &mut execution, &vendor, asked);
 
         logging::log_info(
             sink,
@@ -892,6 +935,17 @@ impl AgentCliExecutor {
                 "duration_ms" => execution.duration_ms,
             },
         );
+        // REX-FR-PUSH: the changes come back before the turn is finished.
+        let turn = remote_turn.as_mut();
+        match remote::finish_turn(turn, sink, &request, &execution_directory, &execution).await {
+            // The session record stays, so a later turn brings the result back.
+            Err(error) if remote::is_cancel(&error) => {
+                let session = execution.session.take();
+                execution = AgentExecution { session, ..cancelled_before_launch(started) };
+            }
+            brought => brought?,
+        }
+
         // EAC-FR-THUT: the run's own channel says how the run ended, so a
         // watched turn that was stopped does not just end mid-command. The
         // line holds counts and codes alone, so it needs no mask.

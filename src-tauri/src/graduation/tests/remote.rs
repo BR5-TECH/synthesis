@@ -1,0 +1,280 @@
+//! Which turn leaves this computer, and which run continues by itself
+//! (`../../../../specifications/core/REX-remote-execution.md`).
+
+use std::sync::Arc;
+
+use super::*;
+use crate::compute::commands::ComputeState;
+use crate::compute::folders::HostFolder;
+use crate::compute::ledger::{Ledger, SessionRecord};
+use crate::compute::manager::{ComputeManager, SshConnector};
+use crate::compute::registry::{ProviderKind, ProviderRecord, Registry};
+use crate::compute::tests::MemorySecrets;
+use crate::compute::ERR_PROVIDER_MISSING;
+use crate::project_settings::execution_target::{
+    write_execution_target_to, ExecutionTarget, ImageDelivery, TargetKind,
+};
+use crate::tools::agent_exec::exchange_turn::ExchangeScope;
+use crate::tools::agent_exec::protocol::{AgentTaskRequest, Cancellation, ExecutionControls};
+use crate::tools::agent_exec::sandbox::SandboxScope;
+
+impl Fixture {
+    /// The compute state of the application over `ledger`, with one SSH host
+    /// and one VM vendor in the settings.
+    fn compute(&self, ledger: Arc<Ledger>) {
+        let secrets = Arc::new(MemorySecrets::default());
+        let manager = ComputeManager::new(
+            ledger,
+            Registry::new(secrets.clone()),
+            secrets,
+            Arc::new(SshConnector),
+        );
+        self.app.manage(ComputeState::with(Arc::new(manager)));
+        let provider = |id: &str, kind| ProviderRecord {
+            id: id.to_string(),
+            label: id.to_string(),
+            kind,
+            ..Default::default()
+        };
+        self.app
+            .state::<crate::global_settings::GlobalSettingsStore>()
+            .save_compute_providers(vec![
+                provider("box", ProviderKind::Ssh),
+                provider("cloud", ProviderKind::Hetzner),
+            ])
+            .expect("providers");
+    }
+
+    fn project_fs(&self) -> crate::fs::RootFs {
+        let access = self.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
+        crate::fs::RootFs::new(self.root(), access)
+    }
+}
+
+fn turn_of(fx: &Fixture, turn_kind: TurnKind) -> AgentExecutionRequest {
+    AgentExecutionRequest {
+        stage_overrides: None,
+        steering: None,
+        permissions: None,
+        author_desk: None,
+        pull_request_desk: None,
+        exchange: Some(ExchangeScope {
+            run_id: "run-1".to_string(),
+            remote: Arc::new(crate::git_exchange::test_support::BareRemote {
+                path: fx.root(),
+                token: None,
+                calls: Default::default(),
+            }),
+            ignored: Arc::new(|_| false),
+        }),
+        sandbox_scope: Some(SandboxScope { queue_key: "stream-1".to_string() }),
+        turn_kind,
+        execution_directory: fx.root(),
+        // The launch is decided before the task is read.
+        task: AgentTaskRequest {
+            protocol_version: 1,
+            instruction: "Do it.".to_string(),
+            input: None,
+            result_contract: None,
+            resume: None,
+            execution: ExecutionControls {
+                timeout_ms: 60_000,
+                cancellation: Cancellation::CallerControlled,
+            },
+        },
+        cancellation: Default::default(),
+        activity: None,
+        durable_output: None,
+        supplementary_mount: None,
+        milestone_seed: None,
+        addressable_ids: Vec::new(),
+    }
+}
+
+// REX-FR-TRGT, REX-FR-LOCL, REX-FR-KIND, REX-FR-BULD, CPV-FR-ONEP: which turn
+// goes to another machine, with which provider and which image way.
+#[test]
+fn a_turn_leaves_this_computer_only_under_a_remote_target() {
+    use ImageDelivery::{Build, Ship};
+    use TargetKind::{Local, RemoteSsh, RemoteVm};
+    use TurnKind::{PrMaintenance, Review, SemanticRebase, Work};
+    let fx = Fixture::new();
+    fx.compute(Arc::new(Ledger::in_memory()));
+    let root = fx.project_fs();
+
+    // The provider and whether the image is built, or the code of a refusal.
+    type Expected = Result<Option<(&'static str, bool)>, &'static str>;
+    let rows: [(TargetKind, &str, ImageDelivery, TurnKind, Expected); 9] = [
+        (Local, "box", Ship, Work, Ok(None)),
+        (RemoteSsh, "box", Ship, Work, Ok(Some(("box", false)))),
+        (RemoteSsh, "box", Build, Review, Ok(Some(("box", true)))),
+        (RemoteVm, "cloud", Ship, Work, Ok(Some(("cloud", false)))),
+        (RemoteVm, "gone", Ship, Work, Err(ERR_PROVIDER_MISSING)),
+        (RemoteVm, "box", Ship, Work, Err(ERR_PROVIDER_MISSING)),
+        (RemoteSsh, "cloud", Ship, Work, Err(ERR_PROVIDER_MISSING)),
+        (RemoteSsh, "box", Ship, SemanticRebase, Ok(None)),
+        (RemoteSsh, "box", Ship, PrMaintenance, Ok(None)),
+    ];
+    for (kind, provider, image_delivery, turn_kind, expected) in rows {
+        let target =
+            ExecutionTarget { kind, provider_id: Some(provider.to_string()), image_delivery };
+        write_execution_target_to(&root, &target).expect("a target");
+
+        let launch = crate::graduation::remote_run::launch_of(
+            &fx.app,
+            &fx.project_key(),
+            &root,
+            &turn_of(&fx, turn_kind),
+        );
+
+        let got = match &launch {
+            Ok(None) => Ok(None),
+            Ok(Some(launch)) => Ok(Some((launch.provider.id.as_str(), launch.builds.is_some()))),
+            Err(AgentExecutionError::RemoteFailed(error)) => Err(error.code),
+            Err(other) => panic!("{other:?}"),
+        };
+        assert_eq!(got, expected, "{kind:?} {provider} {turn_kind:?}");
+    }
+}
+
+fn within_the_deadline(done: impl Fn() -> bool, failure: &str) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !done() {
+        assert!(std::time::Instant::now() < deadline, "{failure}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+// REX-FR-QUIT, REX-FR-KILL: the exit of the application and a discard mark the
+// run, so that its remote turn knows what the cancel means.
+#[test]
+fn an_exit_and_a_discard_mark_the_run() {
+    let fx = Fixture::new();
+    let stream = fx.stream("panel");
+    let run = fx.enqueue(&stream, "Write the panel.");
+
+    crate::graduation::interrupt_running(
+        &fx.app,
+        GraduationInterruptionReason::ApplicationShutdown,
+    );
+
+    assert!(crate::tools::agent_exec::remote::is_detached(&run.id));
+    assert!(!crate::tools::agent_exec::remote::is_discarded(&run.id));
+    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
+        .expect("discarded");
+    assert!(crate::tools::agent_exec::remote::is_discarded(&run.id));
+}
+
+// CPV-FR-DEST, REX-FR-LKAA: the deletion of a stream ends what it holds on
+// other machines.
+#[test]
+fn the_deletion_of_a_stream_ends_its_remote_folders() {
+    let fx = Fixture::new();
+    let ledger = Arc::new(Ledger::in_memory());
+    fx.compute(ledger.clone());
+    let stream = fx.stream("panel");
+    // The folder of a provider that is gone needs no connection.
+    let folder = HostFolder {
+        provider_id: "gone".to_string(),
+        project_key: fx.project_key(),
+        stream_key: stream.id.clone(),
+        path: "/home/agent/.synthesis/streams/s".to_string(),
+        ended: false,
+    };
+    ledger.change(|data| data.folders.push(folder)).expect("a folder");
+
+    crate::streams::delete_work_stream(fx.app.clone(), stream.id, true, true, Default::default())
+        .expect("the stream is deleted");
+
+    within_the_deadline(|| ledger.read().folders.is_empty(), "the folder record stays");
+}
+
+// REX-FR-KILL, REX-FR-LKAA: the end of a run forgets its sessions, and a run
+// with no stream ends its folder too.
+#[test]
+fn the_end_of_a_run_ends_what_it_left_on_other_machines() {
+    let fx = Fixture::new();
+    let ledger = Arc::new(Ledger::in_memory());
+    fx.compute(ledger.clone());
+    let stream = fx.stream("panel");
+    let mut run = fx.enqueue(&stream, "Write the panel.");
+    run.stream_id = String::new();
+    run.direct_target = Some(crate::graduation::DirectTarget {
+        worktree_path: "/work/tree".to_string(),
+        worktree_name: "tree".to_string(),
+        branch: "topic".to_string(),
+    });
+    // What a provider that is gone held needs no connection.
+    let folder = HostFolder {
+        provider_id: "gone".to_string(),
+        project_key: run.project_key.clone(),
+        stream_key: format!("{}\u{1f}{}", run.queue_key(), run.id),
+        path: "/home/agent/.synthesis/streams/s".to_string(),
+        ended: false,
+    };
+    let session = SessionRecord {
+        provider_id: "gone".to_string(),
+        project_key: run.project_key.clone(),
+        run_id: run.id.clone(),
+        session: "synth-1".to_string(),
+        ..Default::default()
+    };
+    ledger
+        .change(|data| {
+            data.folders.push(folder);
+            data.sessions.push(session);
+        })
+        .expect("what the run left");
+
+    crate::graduation::exchange_cleanup::delete_run_exchange_branch(&fx.app, &run);
+
+    within_the_deadline(
+        || ledger.read().sessions.is_empty() && ledger.read().folders.is_empty(),
+        "the records stay",
+    );
+}
+
+// REX-FR-AUTO: the first queue read after a start continues a run that has a
+// session it did not read, and leaves a run that has none.
+#[test]
+fn the_first_queue_read_continues_a_run_with_an_unread_session() {
+    let fx = Fixture::new();
+    let ledger = Arc::new(Ledger::in_memory());
+    fx.compute(ledger.clone());
+    fx.app.state::<GraduationState>().set_loop_enabled(false);
+    let stopped = |name: &str| {
+        let stream = fx.stream(name);
+        let mut run = fx.enqueue(&stream, "Write the panel.");
+        run.state = GraduationRunState::Interrupted;
+        run.interruption = Some(GraduationInterruption {
+            reason: GraduationInterruptionReason::ApplicationShutdown,
+            at: crate::notes::now_rfc3339(),
+            detail: String::new(),
+            resume_requested_at: None,
+        });
+        crate::graduation::save_run(&fx.app, &mut run).expect("saved");
+        run
+    };
+    let plain = stopped("plain");
+    let remote = stopped("remote");
+    ledger
+        .put_session(SessionRecord {
+            project_key: remote.project_key.clone(),
+            run_id: remote.id.clone(),
+            part: "work".to_string(),
+            session: "synth-1".to_string(),
+            started: true,
+            ..Default::default()
+        })
+        .expect("a session");
+    let left = |id: &str| {
+        let run = fx.reload(id);
+        run.interruption.is_some_and(|stop| stop.resume_requested_at.is_none())
+            && run.state == GraduationRunState::Interrupted
+    };
+
+    crate::graduation::list_graduation_queue(fx.app.clone(), Default::default()).expect("a queue");
+
+    within_the_deadline(|| !left(&remote.id), "the run did not continue");
+    assert!(left(&plain.id), "a run with no session waits for the author");
+}

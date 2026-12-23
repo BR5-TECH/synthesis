@@ -40,6 +40,7 @@ fn run_at(state: GraduationRunState) -> GraduationRun {
         checkpoint: GraduationCheckpoint::default(),
         observability: GraduationObservability::default(),
         escalation: None,
+        remote: None,
         steering: Vec::new(),
         live_turn: None,
         work_backend: None,
@@ -61,6 +62,32 @@ fn run_at(state: GraduationRunState) -> GraduationRun {
         stage_overrides: None,
         created_at: "2026-01-01T00:00:00Z".into(),
         updated_at: "2026-01-01T00:00:00Z".into(),
+    }
+}
+
+// REX-FR-AUTO: only a run that an exit or a crash stopped continues by itself.
+#[test]
+fn only_a_stop_of_the_application_continues_by_itself() {
+    use GraduationInterruptionReason as R;
+    use GraduationRunState as S;
+    for (state, reason, expected) in [
+        (S::Interrupted, R::ApplicationShutdown, true),
+        (S::Interrupted, R::ExecutionAbandoned, true),
+        (S::Interrupted, R::RemoteFailed, false),
+        (S::Failed, R::ApplicationShutdown, false),
+    ] {
+        let mut run = run_at(state);
+        run.interruption = Some(GraduationInterruption {
+            reason,
+            at: "2026-01-01T00:00:00Z".into(),
+            detail: String::new(),
+            resume_requested_at: None,
+        });
+        assert_eq!(
+            crate::graduation::remote_run::stopped_by_the_application(&run),
+            expected,
+            "{reason:?}"
+        );
     }
 }
 

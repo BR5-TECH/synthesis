@@ -195,6 +195,9 @@ fn a_relaunch_points_a_swept_reviewing_run_at_the_review() {
     }
 }
 
+/// REX-FR-DKBT: a remote turn that was cancelled answers as cancelled, so its
+/// run keeps the reason as here.
+///
 /// GRD-FR-MDQZ: a stop is reported as what it was. The author's pause and every
 /// other stop ask different things of them.
 #[test]

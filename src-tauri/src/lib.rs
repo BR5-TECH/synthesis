@@ -31,6 +31,7 @@ pub mod changes;
 pub mod child_group;
 pub mod command_thread;
 pub mod comments;
+pub mod compute;
 pub mod dashboard;
 pub mod delegation;
 pub mod delivery;
@@ -160,6 +161,8 @@ pub fn run() {
         // The registry of descriptions is NOT here — it lives in the
         // user-global store above (GSS-FR-22).
         .manage(github_tokens::GithubTokens::default())
+        // CPV-compute-providers.md: the machines of remote runs.
+        .manage(compute::commands::ComputeState::default())
         // GAC-FR-SNEK: the vault store of the GitHub App keys, and the kept
         // installation tokens of this process.
         .manage(github_apps::GithubApps::default())
@@ -325,6 +328,8 @@ pub fn run() {
             github_publication::metadata_refresh::listen_for_token_changes(app.handle());
             // FOR-FR-MDXF: the Factory computes its statuses again on each change of a source.
             factory::orchestrator::recompute::listen(app.handle());
+            // CPV-FR-ORPH, CPV-FR-HBEA: the orphan scan and the VM timer.
+            compute::commands::start(app.handle());
             Ok(())
         })
         // SNV-FR-24 / SNV-FR-25 / SNV-FR-26: route menu activations. New folder,
@@ -901,6 +906,18 @@ pub fn run() {
             mcp::commands::cancel_mcp_sign_in,
             mcp::commands::sign_out_mcp_server,
             mcp::commands::set_mcp_server_enabled,
+            compute::commands::list_compute_providers,
+            compute::commands::save_compute_provider,
+            compute::commands::remove_compute_provider,
+            compute::commands::test_compute_provider,
+            compute::commands::confirm_compute_host_key,
+            compute::commands::confirm_compute_spend,
+            compute::commands::list_compute_machines,
+            compute::commands::destroy_compute_machine,
+            compute::commands::list_orphan_machines,
+            compute::commands::destroy_orphan_machine,
+            project_settings::execution_target::load_execution_target,
+            project_settings::execution_target::save_execution_target,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

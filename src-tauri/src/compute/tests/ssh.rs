@@ -1,0 +1,81 @@
+//! The one SSH path against an SSH server on this computer.
+
+use std::sync::Arc;
+
+use super::ssh_server;
+use crate::agentic::SecretString;
+use crate::compute::keys;
+use crate::compute::shell::{capture, Input, RemoteShell};
+use crate::compute::ssh::{connect, SshTarget};
+use crate::compute::{ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AUTH};
+
+fn target(port: u16, key: &str, fingerprint: Option<String>) -> SshTarget {
+    SshTarget {
+        host: "127.0.0.1".to_string(),
+        port,
+        user: "agent".to_string(),
+        private_key: Arc::new(SecretString::new(key.to_string())),
+        passphrase: None,
+        fingerprint,
+    }
+}
+
+// CPV-FR-HKEY, CPV-FR-MISM, CPV-FR-TSSH, CPV-FR-ERRS: no authentication happens
+// with an unconfirmed or a different host key, and the first one reports the
+// fingerprint to confirm.
+#[tokio::test]
+async fn no_login_happens_before_the_host_key_matches() {
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    let key = client.private.expose();
+
+    let (error, seen) = connect(&target(server.port, key, None)).await.err().unwrap();
+    assert_eq!(error.code, ERR_HOST_KEY_UNCONFIRMED);
+    assert_eq!(seen.as_deref(), Some(server.fingerprint.as_str()));
+    let other = Some("SHA256:other".to_string());
+    let (error, _) = connect(&target(server.port, key, other)).await.err().unwrap();
+    assert_eq!(error.code, ERR_HOST_KEY_MISMATCH);
+    assert!(server.logins.lock().unwrap().is_empty());
+
+    let stranger = keys::generate("stranger").unwrap();
+    let pinned = Some(server.fingerprint.clone());
+    let refused = connect(&target(server.port, stranger.private.expose(), pinned)).await;
+    assert_eq!(refused.err().unwrap().0.code, ERR_SSH_AUTH);
+}
+
+// CPV-FR-ONEP, REX-FR-SERV: a script gets its input and gives its two streams
+// and its status, and a reverse tunnel reaches a port of this computer.
+#[tokio::test]
+async fn a_script_runs_and_a_reverse_tunnel_reaches_this_computer() {
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    let pinned = Some(server.fingerprint.clone());
+    let shell = connect(&target(server.port, client.private.expose(), pinned)).await.ok().unwrap();
+
+    // The login shell gets no quote, new line, backslash, or `!` of the script.
+    let script = "printf '%s|' \"it's\" 'a\\b' '!x'\nexit 0";
+    let quoted = capture(&shell, script, Input::None).await.unwrap();
+    assert_eq!(quoted.stdout, b"it's|a\\b|!x|");
+    let command = server.commands.lock().unwrap().last().cloned().unwrap();
+    let words = command.strip_prefix("exec sh -c '").and_then(|c| c.strip_suffix('\''));
+    assert!(!words.expect("a `sh` command").contains(['\'', '\\', '!', '\n']), "{command}");
+
+    let input = Input::Bytes(b"one\ntwo\n".to_vec());
+    let answer = capture(&shell, "cat; echo problem >&2; exit 3", input).await.unwrap();
+    assert_eq!((answer.status, answer.stdout.as_slice()), (3, &b"one\ntwo\n"[..]));
+    assert_eq!(answer.stderr, b"problem\n");
+
+    let local = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let local_port = local.local_addr().unwrap().port();
+    let served = tokio::spawn(async move {
+        use tokio::io::AsyncWriteExt;
+        let (mut socket, _) = local.accept().await.unwrap();
+        socket.write_all(b"served").await.unwrap();
+    });
+    let tunnel = shell.reverse_tunnel(local_port, None).await.unwrap();
+    let mut text = String::new();
+    let mut far = tokio::net::TcpStream::connect(("127.0.0.1", tunnel.remote_port)).await.unwrap();
+    tokio::io::AsyncReadExt::read_to_string(&mut far, &mut text).await.unwrap();
+    assert_eq!(text, "served");
+    served.await.unwrap();
+}

@@ -76,6 +76,7 @@ mod launch_outcome;
 pub mod live_containers;
 mod milestone;
 mod observer;
+pub mod remote;
 mod repository;
 mod sandbox_launch;
 mod sandbox_store;
@@ -541,6 +542,8 @@ pub enum AgentExecutionError {
     /// every pre-launch member, the agent ran: nothing of its work reached the
     /// execution directory.
     ExchangeFailed(ExchangeFailure),
+    /// REX-FR-REST: the remote machine of the turn failed.
+    RemoteFailed(crate::compute::ComputeError),
 }
 
 /// GBX-FR-BFVX, GBX-FR-NOQC: why the exchange failed after a turn.
@@ -610,6 +613,7 @@ impl AgentExecutionError {
             AgentExecutionError::DevcontainerLaunchFailed(_) => "devcontainer_launch_failed",
             AgentExecutionError::ProtocolLaunchFailed(_) => "protocol_launch_failed",
             AgentExecutionError::ExchangeFailed(_) => "exchange_failed",
+            AgentExecutionError::RemoteFailed(_) => "remote_failed",
         }
     }
 }
@@ -772,6 +776,8 @@ pub struct AgentCliExecutor {
     /// EAC-FR-NBVE: what a protocol turn is run through. `None` is the
     /// production set; a test names its own.
     protocol: Option<Arc<acp_turn::ProtocolCollaborators>>,
+    /// EAC-FR-RMTG: the remote target of this launch, where it has one.
+    remote: Option<Arc<remote::RemoteLaunch>>,
 }
 
 /// EAC-FR-FNFV: what [`AgentCliExecutor::repository_mounts`] grants one launch:
@@ -791,11 +797,19 @@ impl Default for AgentCliExecutor {
             devcontainer_pool: None,
             live_containers: live_containers::production(),
             protocol: None,
+            remote: None,
         }
     }
 }
 
 impl AgentCliExecutor {
+    /// The same executor running its container turns on a remote machine
+    /// (EAC-FR-RMTG).
+    pub fn with_remote(mut self, remote: Option<Arc<remote::RemoteLaunch>>) -> Self {
+        self.remote = remote;
+        self
+    }
+
     pub fn new(runtime: Arc<dyn DockerRuntime>) -> Self {
         AgentCliExecutor {
             runtime: RuntimeBinding::Fixed(runtime),
@@ -807,6 +821,7 @@ impl AgentCliExecutor {
             devcontainer_pool: None,
             live_containers: live_containers::production(),
             protocol: None,
+            remote: None,
         }
     }
 

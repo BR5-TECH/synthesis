@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fs;
 
+mod compute_providers;
 mod github_apps;
 mod preferences;
 pub use preferences::*;
@@ -145,6 +146,8 @@ pub struct PersistedState {
     pub github_tokens: Vec<crate::github_tokens::GithubTokenRecord>,
     /// GSS-FR-DBCD: the GitHub App registry. No key and no token is here.
     pub github_apps: Vec<crate::github_apps::GithubAppRecord>,
+    /// GSS-FR-CPRV: the compute providers, with no secret.
+    pub compute_providers: Vec<crate::compute::registry::ProviderRecord>,
     /// GSS-FR-14: the agentic integration registry, one record per configured
     /// CLI vendor: its binary path and how it was found, its last successful
     /// verification, its model list, and the model and effort chosen for it.

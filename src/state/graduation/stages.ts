@@ -321,6 +321,8 @@ export function interruptionCause(reason: GraduationInterruptionReason): string 
       return "the agent turn could not start";
     case "exchange_failed":
       return "the exchange branch failed";
+    case "remote_failed":
+      return "the remote machine failed";
     case "retryable_failure":
       return "the cause was not recorded";
   }

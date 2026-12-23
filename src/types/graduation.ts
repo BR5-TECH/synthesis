@@ -196,7 +196,8 @@ export type GraduationInterruptionReason =
   | "agent_terminated"
   | "unreadable_answer"
   | "launch_failed"
-  | "exchange_failed";
+  | "exchange_failed"
+  | "remote_failed";
 
 /** GRD-FR-XVUD: why an interrupted run stopped and what it waits for. */
 export interface GraduationInterruption {
@@ -782,6 +783,8 @@ export interface GraduationRun {
   targetHold?: TargetHold | null;
   projectKey: string;
   state: GraduationRunState;
+  /** REX-FR-VIEW: absent on a run with the local target. */
+  remote?: import("./compute").RemoteRunView | null;
   /** GRD-FR-HQPD: chosen when the run was enqueued, applied at its dispatch. */
   standingWork: StandingWork;
   /** GRD-FR-RJFC: the message the commit that choice makes takes. */

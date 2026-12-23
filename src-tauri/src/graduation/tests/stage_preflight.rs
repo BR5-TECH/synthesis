@@ -67,3 +67,35 @@ fn a_stage_vendor_without_an_image_refuses_the_start() {
         assert_eq!(crate::graduation::image_preflight(&fx.app), Ok(()), "{stage}");
     }
 }
+
+/// REX-FR-BULD, REX-FR-SHIP: a remote machine that builds its image needs no
+/// Docker on this computer. A shipped image comes from this computer.
+#[test]
+fn only_a_remote_build_starts_with_no_docker_here() {
+    use crate::project_settings::execution_target::{
+        write_execution_target_to, ExecutionTarget, ImageDelivery, TargetKind,
+    };
+    let fx = Fixture::new();
+    fx.allow_execution();
+    // A backend that was never verified.
+    let store = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
+    store.save_docker_backend(&Default::default()).expect("a backend");
+    let access = fx.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
+    let root = crate::fs::RootFs::new(fx.root(), access);
+    let refused = Err(ERR_DOCKER_BACKEND_UNVERIFIED.to_string());
+
+    for (kind, image_delivery, expected) in [
+        (TargetKind::Local, ImageDelivery::Build, refused.clone()),
+        (TargetKind::RemoteSsh, ImageDelivery::Ship, refused.clone()),
+        (TargetKind::RemoteVm, ImageDelivery::Ship, refused.clone()),
+        (TargetKind::RemoteSsh, ImageDelivery::Build, Ok(())),
+        (TargetKind::RemoteVm, ImageDelivery::Build, Ok(())),
+    ] {
+        let target = ExecutionTarget { kind, provider_id: None, image_delivery };
+        write_execution_target_to(&root, &target).expect("a target");
+
+        let answered = crate::graduation::image_preflight(&fx.app);
+
+        assert_eq!(answered, expected, "{kind:?} {image_delivery:?}");
+    }
+}

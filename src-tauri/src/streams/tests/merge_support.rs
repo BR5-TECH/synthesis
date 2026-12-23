@@ -311,6 +311,7 @@ pub(super) fn save_plain_run(
         checkpoint: GraduationCheckpoint::default(),
         observability: GraduationObservability::default(),
         escalation: None,
+        remote: None,
         steering: Vec::new(),
         live_turn: None,
         work_backend: None,

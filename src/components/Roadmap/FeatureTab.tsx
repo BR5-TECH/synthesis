@@ -19,7 +19,7 @@ import { logWarn } from "../../logging";
 import { factoryColumn, factoryKindColumn } from "../../state/discussionColumn";
 import { setFeatureOutlineWidth, useFeatureOutlineWidth } from "../../state/featureOutline";
 import { loadFactoryPlan } from "../../state/factoryPlan";
-import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
+import { showFactoryDone, showFactoryRefusal, showStatusNotSet } from "../../state/factoryToasts";
 import { openFeatureChangeRequests, openProjectFile, relabelFactoryTab, roadmapTarget } from "../../state/factoryTabs";
 import { useProjectAgents } from "../../state/agentRegistry";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../../types";
@@ -177,22 +177,25 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   const deliveredOutside = item?.deliveredOutside === true;
   // RMP-FR-WOTA: stories in a Flow description have no file and no issue to open.
   const inFlowDescription = stories.data.source === "file" && stories.data.path === null;
-  const decide = async () => {
+  // The act of the press: a Retry repeats it, whatever the item is by then.
+  const decide = async (approve: boolean) => {
     if (decidingRef.current) return;
     decidingRef.current = true;
     setDeciding(true);
     try {
-      if (approved) {
-        await api.revokeFactoryApproval(itemId);
+      if (!approve) {
+        const answer = await api.revokeFactoryApproval(itemId);
+        if (showStatusNotSet(answer, () => void decide(approve))) return;
         showFactoryDone("Approval revoked", "The feature stays in the plan.");
       } else {
         const now = await api.getFactoryState();
-        await api.approveFactoryItem(itemId, now.planRevision);
+        const answer = await api.approveFactoryItem(itemId, now.planRevision);
+        if (showStatusNotSet(answer, () => void decide(approve))) return;
         showFactoryDone("Feature approved");
       }
     } catch (e) {
-      logWarn(["frontend"], "plan feature decision refused", { approved });
-      showFactoryRefusal(approved ? "Approval not revoked" : "Feature not approved", e);
+      logWarn(["frontend"], "plan feature decision refused", { approve });
+      showFactoryRefusal(approve ? "Feature not approved" : "Approval not revoked", e);
     } finally {
       decidingRef.current = false;
       setDeciding(false);
@@ -234,7 +237,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
               className={approved ? "btn btn--sm" : "btn btn--primary btn--sm"}
               disabled={deciding || (deliveredOutside && !approved)}
               title={deliveredOutside && !approved ? "GitHub reports this feature as done, so it takes no approval." : undefined}
-              onClick={() => void decide()}
+              onClick={() => void decide(!approved)}
             >
               {approved ? "Revoke approval" : "Approve"}
             </button>

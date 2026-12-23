@@ -15,6 +15,7 @@ use super::orchestrator::model::{
     AutonomyScope, FactoryItem, FactoryState, FeatureStories, Hold, PauseReason, ProfileRole,
     ProposalDecision, QueueChange, QueuePreview, StartResult,
 };
+use super::orchestrator::ready::{self, ApprovalAnswer, ReadyEffect};
 use super::orchestrator::{ops_adhoc, ops_control, ops_items, start};
 use super::spend::model::{Spend, SpendLimit, SpendScope};
 use super::FactoryError;
@@ -33,8 +34,8 @@ pub fn approve_factory_item(
     app: AppHandle,
     item_id: String,
     plan_revision: String,
-) -> Result<FactoryItem, FactoryError> {
-    ops_items::approve_impl(&app, &BUFFER, &LiveEffects, &item_id, &plan_revision)
+) -> Result<ApprovalAnswer, FactoryError> {
+    ready::approve_and_mark(&app, &BUFFER, &LiveEffects, &item_id, &plan_revision)
 }
 
 /// FOR-FR-WGVT: `"revoke factory approval (item_id)"`.
@@ -43,8 +44,15 @@ pub fn approve_factory_item(
 pub fn revoke_factory_approval(
     app: AppHandle,
     item_id: String,
-) -> Result<FactoryItem, FactoryError> {
-    ops_items::revoke_impl(&app, &BUFFER, &LiveEffects, &item_id)
+) -> Result<ApprovalAnswer, FactoryError> {
+    ready::revoke_and_mark(&app, &BUFFER, &LiveEffects, &item_id)
+}
+
+/// FOR-FR-MNAD: `"get ready effect (item_id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn get_ready_effect(app: AppHandle, item_id: String) -> Result<ReadyEffect, FactoryError> {
+    ready::effect_impl(&app, &BUFFER, &LiveEffects, &item_id)
 }
 
 /// FOR-FR-SDXP: `"link change request (item_id, change_request)"`.

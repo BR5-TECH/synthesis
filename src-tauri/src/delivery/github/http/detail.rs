@@ -125,6 +125,9 @@ pub(super) fn detail_of(value: &Value, project_id: &str) -> Option<IssueDetail> 
     })
 }
 
+/// The most pages of assignable people that one read takes: 1000 people.
+const ASSIGNABLE_PAGES: usize = 10;
+
 impl GithubTracker {
     /// GDP-FR-QFQF: every label name of the repository, page by page.
     pub(super) fn labels(&self) -> Result<Vec<String>, String> {
@@ -212,6 +215,40 @@ impl GithubTracker {
         let name = crate::github_publication::client::urlencode(label);
         let path = format!("{}/issues/{number}/labels/{name}", self.repo_path());
         self.rest_settled("DELETE", &path, None, 404)
+    }
+
+    /// GDP-FR-IPZP: create a label. It is sent once more only after a temporary
+    /// failure, and a 422 then says that the first attempt made it. The colour
+    /// is the neutral grey of GitHub.
+    pub(super) fn label_created(&self, name: &str) -> Result<(), String> {
+        let path = format!("{}/labels", self.repo_path());
+        self.rest_settled("POST", &path, Some(json!({ "name": name, "color": "ededed" })), 422)
+    }
+
+    /// GDP-FR-OWYX: add or remove assignees of an issue.
+    pub(super) fn assignees_changed(
+        &self,
+        method: &str,
+        number: u64,
+        logins: &[String],
+    ) -> Result<(), String> {
+        let path = format!("{}/issues/{number}/assignees", self.repo_path());
+        self.rest(method, &path, Some(json!({ "assignees": logins }))).map(|_| ())
+    }
+
+    /// GDP-FR-QFQF: the logins that an issue can be assigned to, page by page.
+    pub(super) fn assignable(&self) -> Result<Vec<String>, String> {
+        let mut out = Vec::new();
+        for page in 1..=ASSIGNABLE_PAGES {
+            let path = format!("{}/assignees?per_page=100&page={page}", self.repo_path());
+            let value = self.rest("GET", &path, None)?;
+            let people = value.as_array().ok_or_else(|| ERR_REQUEST_FAILED.to_string())?;
+            out.extend(people.iter().map(|p| str_of(p, "login")).filter(|l| !l.is_empty()));
+            if people.len() < 100 {
+                break;
+            }
+        }
+        Ok(out)
     }
 
     /// GDP-FR-KOWL: set the `Status` of a Project item.

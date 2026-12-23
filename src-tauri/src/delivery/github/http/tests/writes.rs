@@ -344,3 +344,30 @@ fn project_item_writes_are_graphql_mutations() {
         .iter()
         .all(|v| v.headers["authorization"] == (format!("Bearer {SECRET}"), true)));
 }
+
+/// GDP-FR-OWYX, GDP-FR-IPZP, GDP-FR-QFQF: the assignee writes send the logins,
+/// also in the body of a `DELETE`. A new label has a name and a colour. The
+/// assignable people are read page by page until a page is not full.
+#[test]
+fn assignees_and_labels_send_their_fields() {
+    let full: Vec<Value> = (0..100).map(|n| json!({ "login": format!("u{n}") })).collect();
+    let (t, r) =
+        recorded(vec![json!({}), json!({}), json!({}), json!(full), json!([{ "login": "last" }])]);
+    let logins = ["ada".to_string(), "mira".to_string()];
+    t.add_assignees(7, &logins).unwrap();
+    t.remove_assignees(7, &logins).unwrap();
+    t.create_label("spec debt").unwrap();
+    let people = t.list_assignable().unwrap();
+    assert_eq!((people.len(), people.last().map(String::as_str)), (101, Some("last")));
+    let body = Some(json!({ "assignees": ["ada", "mira"] }));
+    assert_eq!(
+        sent(&r),
+        [
+            rest("POST", "/issues/7/assignees", body.clone()),
+            rest("DELETE", "/issues/7/assignees", body),
+            rest("POST", "/labels", Some(json!({ "name": "spec debt", "color": "ededed" }))),
+            rest("GET", "/assignees?per_page=100&page=1", None),
+            rest("GET", "/assignees?per_page=100&page=2", None),
+        ]
+    );
+}

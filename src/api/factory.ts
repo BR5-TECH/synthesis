@@ -9,6 +9,8 @@
 import { invoke } from "./invoke";
 import type { Discussion } from "../types/comments";
 import type {
+  ApprovalAnswer,
+  ReadyEffect,
   ChangeRequestRef,
   FactoryAutonomyScope,
   FactoryDiscussionTarget,
@@ -39,11 +41,14 @@ export const getFactoryState = () => invoke<FactoryState>("get_factory_state");
 
 /** FOR-FR-QIHM: `"approve factory item (item_id, plan_revision)"`. */
 export const approveFactoryItem = (itemId: string, planRevision: string) =>
-  invoke<FactoryItem>("approve_factory_item", { itemId, planRevision });
+  invoke<ApprovalAnswer>("approve_factory_item", { itemId, planRevision });
 
 /** FOR-FR-WGVT: `"revoke factory approval (item_id)"`. */
 export const revokeFactoryApproval = (itemId: string) =>
-  invoke<FactoryItem>("revoke_factory_approval", { itemId });
+  invoke<ApprovalAnswer>("revoke_factory_approval", { itemId });
+
+/** FOR-FR-MNAD: `"get ready effect (item_id)"`. */
+export const getReadyEffect = (itemId: string) => invoke<ReadyEffect>("get_ready_effect", { itemId });
 
 /** FOR-FR-SDXP: `"link change request (item_id, change_request)"`. */
 export const linkChangeRequest = (itemId: string, changeRequest: ChangeRequestRef) =>

@@ -15,17 +15,15 @@ function first(selector: string): string {
 }
 
 describe("the issue view stylesheet (MIV)", () => {
-  it("MIV-FR-HGGS: the view is centred over the canvas at 90% of its width and height, on the elevated ground, with no scrim", () => {
+  it("MIV-FR-HGGS: the view stands 20px and 24px inside the canvas, with no scrim and no transform that would move a fixed menu", () => {
     const rule = first(".miv-sheet");
     expect(decl(rule, "position")).toBe("absolute");
-    expect(decl(rule, "width")).toBe("90%");
-    expect(decl(rule, "height")).toBe("90%");
-    expect(decl(rule, "top")).toBe("50%");
-    expect(decl(rule, "left")).toBe("50%");
-    expect(decl(rule, "transform")).toBe("translate(-50%, -50%)");
-    expect(decl(rule, "background")).toBe("var(--bg-elevated)");
+    expect(decl(rule, "inset")).toBe("var(--sp-5) var(--sp-6)");
+    expect(decl(rule, "transform")).toBeNull();
+    expect(decl(rule, "background")).toBe("var(--bg-canvas)");
     expect(decl(rule, "border")).toBe("1px solid var(--border-2)");
-    expect(sheet("kit/issue-view.css")).not.toMatch(/::backdrop|scrim/);
+    expect(decl(rule, "border-radius")).toBe("var(--r-lg)");
+    expect(sheet("kit/issue-view.css")).not.toMatch(/::backdrop|scrim-/);
   });
 
   it("MIV-FR-HGAQ: the dialogs of the canvas open above the view", () => {
@@ -34,10 +32,15 @@ describe("the issue view stylesheet (MIV)", () => {
     expect(dialog).toBeGreaterThan(view);
   });
 
-  it("MIV-FR-THGX: a main column and a 280px sidebar, and one column where the view is narrower than 720px", () => {
+  it("MIV-FR-BYHD, MIV-FR-IIMQ, MIV-FR-RWHK: 296px beside the text, one shared column of 320px, and below the text under 720px", () => {
+    expect(decl(first('.miv-body-grid[data-layout="wide"] .miv-side'), "width")).toBe("296px");
+    const shared = first('.miv-body-grid[data-layout="stacked"] .miv-sides');
+    expect(decl(shared, "width")).toBe("320px");
+    expect(decl(shared, "flex-direction")).toBe("column");
     expect(decl(first(".miv-sheet"), "container-type")).toBe("inline-size");
-    expect(decl(first(".miv-body-grid"), "grid-template-columns")).toBe("minmax(0, 1fr) 280px");
-    expect(css).toMatch(/@container \(max-width: 720px\)\s*\{\s*\.miv-body-grid \{ grid-template-columns: minmax\(0, 1fr\);/);
+    // The narrow rules stand last, or the base rules of the same weight win and the text has no height.
+    const own = sheet("kit/issue-view.css");
+    expect(own.lastIndexOf("@container")).toBeGreaterThan(own.lastIndexOf("\n.miv-"));
   });
 
   it("MIV-FR-DDAF: a fenced code block keeps its whitespace, scrolls in place of a wrap, and labels its language at the trailing edge", () => {
@@ -50,14 +53,11 @@ describe("the issue view stylesheet (MIV)", () => {
     expect(decl(label, "right")).toBe("var(--sp-2)");
   });
 
-  it("MIV layout notes: the header is 40px on the panel ground; the title is 20px of the UI role with weight 600; the sidebar has a border at its leading edge", () => {
-    expect(decl(first(".miv-head"), "min-height")).toBe("40px");
-    expect(decl(first(".miv-head"), "background")).toBe("var(--bg-panel)");
+  it("MIV layout notes: the header, the measure of the text, the title, and a property row take the sizes of the design", () => {
+    expect(decl(first(".miv-head"), "min-height")).toBe("44px");
     expect(decl(first(".miv-main__inner"), "max-width")).toBe("760px");
-    expect(decl(first(".miv-title"), "font-size")).toBe("calc(var(--font-ui-size) * 20 / 13)");
-    expect(decl(first(".miv-title"), "font-weight")).toBe("600");
-    const side = blocksFor(css, ".miv-side").find((b) => decl(b, "overflow") === "auto") ?? "";
-    expect(decl(side, "border-left")).toBe("1px solid var(--border-1)");
+    expect(decl(first(".miv-main__inner"), "box-sizing")).toBe("border-box");
+    expect(decl(first(".miv-title"), "font-size")).toBe("var(--fs-doc-2xl)");
     expect(sheet("kit/issue-view.css")).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
 });

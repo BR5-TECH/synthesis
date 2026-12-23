@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import {
   ancestorsOf,
   boardHolderOf,
+  boardSequence,
   CONTAINER_HEADER_H,
   findItem,
   isContainerKind,
@@ -12,6 +13,7 @@ import {
   type FlowDocument,
   type FlowItem,
 } from "../../state/flowDocument";
+import { logInfo } from "../../logging";
 import type { FlowViolation } from "../../types";
 import { ActionControl } from "../ActionControl";
 import { MapPlanReviewLayer } from "../MapPlanProposal";
@@ -28,6 +30,8 @@ import { KIND_GLYPHS, kindLabel } from "./kindGlyphs";
 import { SelectionPanel } from "./SelectionPanel";
 import { useCanvasHandle, type FlowCanvasHandle } from "./useCanvasHandle";
 import { useFlowCanvas, type FlowCanvasProps } from "./useFlowCanvas";
+import { DiscardQuestion, Question } from "./issueView/DiscardQuestion";
+import { START_COLUMNS } from "./issueView/host";
 import { IssueView } from "./issueView/IssueView";
 import { useIssueView } from "./issueView/useIssueView";
 import type { ItemEditHandlers } from "./panelSections";
@@ -36,7 +40,7 @@ import { useCanvasWheel } from "./useCanvasWheel";
 
 export type { CreatedDraftOutcome, FlowCanvasProps, FlowViewState } from "./useFlowCanvas";
 export type { FlowCanvasHandle, FlowTaskRequest } from "./useCanvasHandle";
-export type { IssueViewContext, IssueViewHost, IssueViewParts } from "./issueView/host";
+export type { IssueViewContext, IssueViewDiscussion, IssueViewHost, IssueViewParts } from "./issueView/host";
 export { FlowExcerptsContext } from "./excerptContext";
 export {
   fileBinding,
@@ -90,7 +94,6 @@ function ViolationList({
 export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle> }) {
   const c = useFlowCanvas(props);
   const a = useItemActions(c, props);
-  useCanvasHandle(c, props.ref);
   const { doc, session, delivery, project, frames, view, inert, source } = c;
   // MDL-FR-GDUP: the host reads the leaf states for the roll-up of its toolbar.
   const statesOut = useRef(props.onDeliveryStates);
@@ -148,6 +151,7 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
   const iv = useIssueView(c, props.issueView, (id) =>
     doc !== null && findItem(doc, id) !== undefined && !source.proposal.ghosts.has(id),
   );
+  useCanvasHandle(c, props.ref, (id) => iv.openFor(id, false), iv.dismiss);
 
   // MDL-FR-HULA .. MDL-FR-JBEL: the **Discuss** menu of an item. It opens
   // nowhere while a name is being edited, or while the issue view, which
@@ -223,12 +227,14 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
       onOpenTracker: a.openTracker,
       onOpenReference: a.openReferenced,
       ...(keys ? { menu: keys } : {}),
+      ...(c.board && props.onDiscuss ? { onDiscuss: () => props.onDiscuss?.(item) } : {}),
+      ...(c.board ? { onRemove: () => a.requestRemove(item.id, true) } : {}),
     };
   };
 
   /** The edits of a selected item, for its panel or its issue view. */
   const editHandlersOf = (item: FlowItem): ItemEditHandlers => ({
-    onRemove: () => a.requestRemove(item.id),
+    onRemove: () => a.requestRemove(item.id, c.board),
     onDescribe: (text) => a.describe(item.id, text),
     onKind: (kind) => a.requestKind(item.id, kind),
     onLinkDraft: (id) => a.linkDraft(item.id, id),
@@ -239,13 +245,53 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
     onAddReference: (id) => a.addReference(item.id, id),
     onRemoveReference: (id) => a.removeReference(item.id, id),
     onOpenReference: a.openReferenced,
+    onBlocker: (blockerId, blocks) => a.setBlocker(item.id, blockerId, blocks),
     ...(c.board ? { onOpenDraft: a.openDraft } : {}),
   });
 
   /** MIV-FR-PGEC / MIV-FR-ZQAX: select an item, show it, and open its issue view. */
-  const showItem = (id: string) => {
-    if (!c.revealItem(id)) return;
-    iv.openFor(id);
+  const showItem = (id: string) => iv.openFor(id, true, () => c.revealItem(id));
+  /** The item of the open view. Unsaved text can hold a view of an item that is not the selection (MIV-FR-PMCA). */
+  const viewItem = iv.shown && doc ? findItem(doc, iv.shown.id) : undefined;
+
+  /** MIV-FR-HIHD: the step to the item `by` places from the open one, or undefined at an end. */
+  const openId = iv.shown?.id ?? null;
+  const sequence = useMemo(
+    () =>
+      openId !== null && doc && c.stored
+        ? boardSequence(doc, c.stored, (id) => c.omitted.has(id) || source.proposal.ghosts.has(id))
+        : [],
+    [openId, doc, c.stored, c.omitted, source.proposal.ghosts],
+  );
+  const stepTo = (by: 1 | -1): (() => void) | undefined => {
+    const at = openId === null ? -1 : sequence.indexOf(openId);
+    const id = at < 0 ? undefined : sequence[at + by];
+    if (id === undefined) return undefined;
+    return () => {
+      logInfo(["frontend"], "issue view steps to another item", { by });
+      iv.openFor(id, false, () => c.revealItem(id));
+    };
+  };
+  /** MIV-FR-CGYO: the name of the milestone that holds an item. */
+  const milestoneOf = (id: string): string | null => {
+    if (!doc) return null;
+    const facts = source.tracker.get(id);
+    // An issue names its own milestone. An item of a file is in the milestone that holds it.
+    const holder = facts
+      ? facts.milestoneItemId
+      : ancestorsOf(doc, id).find((a) => findItem(doc, a)?.kind === "milestone");
+    return holder ? findItem(doc, holder)?.name || "Unnamed" : null;
+  };
+
+  /**
+   * MIV-FR-ZXWQ: the discussion of the open item. The host reads the open item
+   * after the view shows it, so the column is empty until then. It does not go
+   * away, which would reset what the author expanded (MIV-FR-IIMQ).
+   */
+  const discussionOf = (id: string) => {
+    const host = props.issueView;
+    if (host?.discussion?.itemId === id) return host.discussion;
+    return host?.hasDiscussion ? { itemId: id, count: 0, column: null } : undefined;
   };
 
   const statusNames = props.statusNames ?? NO_STATUS_NAMES;
@@ -610,41 +656,37 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
             )}
 
             {/* MIV-FR-SVXH .. MIV-FR-HGGS: the issue view covers the canvas. */}
-            {iv.shown && c.selected && (
+            {iv.shown && viewItem && (
               <IssueView
-                key={c.selected.id}
                 doc={doc}
-                item={c.selected}
-                facts={factsOf(c.selected)}
-                references={resolveReferences(c.selected.artifactIds, byId, project.loaded)}
+                item={viewItem}
+                facts={factsOf(viewItem)}
+                references={resolveReferences(viewItem.artifactIds, byId, project.loaded)}
                 artifacts={project.referenceable}
                 treeLoaded={project.loaded}
                 inert={inert}
-                handlers={editHandlersOf(c.selected)}
-                creating={a.creating === c.selected.id}
-                onRenameTo={(name) => a.rename(c.selected!.id, name)}
-                describeOnBlur={planMode}
-                kindFilter={planMode ? noMilestoneChange(c.selected) : undefined}
-                blockers={factsOf(c.selected).blockers.map((b) => {
-                  const blocker = findItem(doc, b.id);
-                  const ref = source.tracker.get(b.id)?.ref;
-                  return {
-                    id: b.id,
-                    name: b.name,
-                    kind: blocker?.kind ?? "task",
-                    ...(ref ? { number: ref.number } : {}),
-                  };
-                })}
-                takeFocus={iv.shown.focus}
+                handlers={editHandlersOf(viewItem)}
+                creating={a.creating === viewItem.id}
+                onRenameTo={(name) => a.rename(viewItem.id, name)}
+                kindFilter={planMode ? noMilestoneChange(viewItem) : undefined}
+                numberOf={(id) => source.tracker.get(id)?.ref.number}
+                texts={iv.texts}
+                onTextSaved={iv.settled}
+                approved={props.issueView?.approved?.(viewItem.id) ?? false}
+                focusSignal={iv.shown.focusSignal}
                 onOpenTracker={a.openTracker}
-                onDiscuss={props.onDiscuss ? () => props.onDiscuss!(c.selected!) : undefined}
+                milestone={milestoneOf(viewItem.id)}
+                onPrevious={stepTo(-1)}
+                onNext={stepTo(1)}
+                columns={props.issueView?.columns ?? START_COLUMNS}
+                discussion={discussionOf(viewItem.id)}
+                onShowOnMap={() => iv.close(() => c.revealItem(viewItem.id))}
                 onShowItem={showItem}
-                onClose={iv.close}
-                parts={
-                  props.issueView?.parts?.(c.selected, { showItem, openTracker: a.openTracker }) ?? {}
-                }
+                onClose={() => iv.close()}
+                parts={props.issueView?.parts?.(viewItem, { showItem, openTracker: a.openTracker }) ?? {}}
               />
             )}
+            {iv.question && <DiscardQuestion onDiscard={iv.question.discard} onStay={iv.question.stay} />}
 
             {edgeSelected && edgePanelAt && (
               <EdgePanel
@@ -749,20 +791,19 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
 
             {/* FLO-FR-45: removing a container that holds anything asks first. */}
             {a.pendingRemoval && (
-              <div className="flow-dialog" role="alertdialog" aria-label="Remove item" data-testid="flow-remove-confirm">
-                <p>
-                  Remove <strong>{a.pendingRemoval.name}</strong> and the {a.pendingRemoval.count}{" "}
-                  {a.pendingRemoval.count === 1 ? "item" : "items"} under it?
-                </p>
-                <div className="flow-dialog__actions">
-                  <button type="button" className="flow-btn" onClick={() => a.setPendingRemoval(null)}>
-                    Cancel
-                  </button>
-                  <button type="button" className="flow-btn flow-btn--danger-solid" onClick={a.confirmRemove}>
-                    Remove
-                  </button>
-                </div>
-              </div>
+              <Question
+                label="Remove item"
+                testId="flow-remove-confirm"
+                confirm="Remove"
+                onConfirm={a.confirmRemove}
+                onCancel={() => a.setPendingRemoval(null)}
+              >
+                Remove <strong>{a.pendingRemoval.name}</strong>
+                {a.pendingRemoval.count === 0
+                  ? " from the plan"
+                  : ` and the ${a.pendingRemoval.count} ${a.pendingRemoval.count === 1 ? "item" : "items"} under it`}
+                ?
+              </Question>
             )}
 
             {/* FLO-FR-HGIY: a kind change that removes a draft link or a footprint asks first. */}

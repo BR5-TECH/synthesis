@@ -336,8 +336,13 @@ fn graphql_errors_map_to_codes() {
     let found =
         data_of(json!({ "data": { "repository": null }, "errors": [{ "type": "NOT_FOUND" }] }));
     assert_eq!(found.unwrap(), json!({ "repository": null }));
-    let other = data_of(json!({ "data": { "x": 1 }, "errors": [{ "type": "FORBIDDEN" }] }));
+    let other = data_of(json!({ "data": { "x": 1 }, "errors": [{ "type": "UNPROCESSABLE" }] }));
     assert_eq!(other.unwrap_err(), ERR_REQUEST_FAILED);
+    // GDP-FR-WFIC: a refusal of the access reads as the HTTP status of one.
+    for refused in ["FORBIDDEN", "INSUFFICIENT_SCOPES"] {
+        let error = data_of(json!({ "data": null, "errors": [{ "type": refused }] })).unwrap_err();
+        assert_eq!(error, format!("{ERR_REQUEST_FAILED}#403"), "{refused}");
+    }
     assert_eq!(data_of(json!({ "data": null })).unwrap_err(), ERR_REQUEST_FAILED);
     assert_eq!(data_of(json!({})).unwrap_err(), ERR_REQUEST_FAILED);
 }

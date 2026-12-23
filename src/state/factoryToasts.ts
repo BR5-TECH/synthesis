@@ -3,6 +3,8 @@
  * FRG-FR-QOFK, `NTF-notifications.md` NTF-FR-TSRL): an Info toast for a
  * success, an Error toast for a refusal.
  */
+import { logWarn } from "../logging";
+import type { ApprovalAnswer } from "../types/factory";
 import { factoryErrorMessage } from "./factoryErrors";
 import { showToast } from "./toasts";
 
@@ -26,4 +28,26 @@ export function showFactoryRefusal(title: string, reason: unknown): void {
     },
     { priority: true },
   );
+}
+
+/**
+ * RMP-FR-MLJB / CRA-FR-GJSP: the approval or the revoke is made, and GitHub did
+ * not take the status. `retry` makes the same operation again.
+ */
+export function showStatusNotSet(answer: ApprovalAnswer, retry: () => void): boolean {
+  const { statusError } = answer;
+  if (!statusError) return false;
+  logWarn(["frontend", "remote"], "factory status not set on GitHub", { code: statusError.code });
+  showToast(
+    {
+      key: FACTORY_ACTION_KEY,
+      level: "Error",
+      title: answer.approval === "approved" ? "Approved, but not Ready on GitHub" : "Revoked, but still Ready on GitHub",
+      body: factoryErrorMessage(statusError),
+      address: null,
+      link: { label: "Retry", onActivate: retry },
+    },
+    { priority: true },
+  );
+  return true;
 }

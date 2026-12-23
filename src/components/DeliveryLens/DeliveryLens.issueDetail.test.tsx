@@ -46,7 +46,7 @@ const DOC = plan([
 ]);
 const trackerAt = (updatedAt: string) => [
   milestoneFacts("m1", 3),
-  issueFacts("f1", 42, { updatedAt }),
+  issueFacts("f1", 42, { updatedAt, labels: ["p1"] }),
   issueFacts("t1", 51, { status: "Done", state: "closed", closeReason: "completed" }),
   issueFacts("t2", 53),
 ];
@@ -131,68 +131,48 @@ describe("the detail read (MIV-FR-EDKQ, MIV-FR-DFVC, MIV-FR-BCOP)", () => {
     expect(reads()).toEqual([42, 42]);
   });
 
-  it("MIV-FR-DFVC, MIV-FR-HSRA: the fields show Loading… while the read runs, and the title and body show at once", async () => {
-    const read = deferred();
-    b.issue = () => read.promise;
+  it("MIV-FR-EDKQ: an answer that is newer than the plan loads the plan again from the cache, once", async () => {
+    b.issue = (n) => issueRead(n, { status: "Ready", updatedAt: "2026-11-09T00:00:00Z" });
     await openGithub();
-    const view = await viewOf("f1");
-    expect(within(view).getByTestId("miv-title")).toHaveTextContent("F1");
-    expect(within(view).getByTestId("miv-field-labels")).toHaveTextContent("Loading…");
-    expect(within(view).getByTestId("miv-field-milestone")).toHaveTextContent("Loading…");
-    expect(within(view).getByTestId("miv-sub-issues")).toHaveTextContent("Loading…");
-    read.resolve(issueRead(42, { labels: ["payments", "p1"], milestoneTitle: "Beta" }));
-    await waitFor(() => expect(within(view).getByTestId("miv-field-milestone")).toHaveTextContent("Beta"));
-    const labels = within(within(view).getByTestId("miv-field-labels")).getAllByText(/payments|p1/);
-    expect(labels.map((l) => l.textContent)).toEqual(["payments", "p1"]);
-    for (const l of labels) expect(l.className).toBe("badge miv-label");
+    const loads = () => callsOf(b, "load_github_delivery_plan");
+    const before = loads().length;
+    await viewOf("t2");
+    await waitFor(() => expect(loads()).toHaveLength(before + 1));
+    expect(loads()[before]).toEqual({ refresh: false });
+    await settle();
+    expect(loads()).toHaveLength(before + 1);
   });
 
-  it("MIV-FR-HSRA: no label and no milestone show None", async () => {
-    b.issue = (n) => issueRead(n);
-    await openGithub();
-    const view = await viewOf("f1");
-    await waitFor(() => expect(within(view).getByTestId("miv-field-labels")).toHaveTextContent("None"));
-    expect(within(view).getByTestId("miv-field-milestone")).toHaveTextContent("None");
-  });
-
-  it("MIV-FR-DFVC: an answer for an issue the view no longer shows is discarded", async () => {
+  it("MIV-FR-DFVC: the properties show the values of the plan while the read runs, and an older answer is discarded", async () => {
     const first = deferred();
     const second = deferred();
     b.issue = (n) => (n === 42 ? first.promise : second.promise);
     await openGithub();
-    await viewOf("f1");
-    const view = await viewOf("t2");
-    second.resolve(issueRead(53, { labels: ["second"] }));
-    await waitFor(() => expect(within(view).getByTestId("miv-field-labels")).toHaveTextContent("second"));
-    first.resolve(issueRead(42, { labels: ["first"] }));
+    const view = await viewOf("f1");
+    expect(within(view).getByTestId("miv-title")).toHaveTextContent("F1");
+    expect(within(view).getByTestId("miv-field-labels")).toHaveTextContent("p1");
+    expect(within(view).getByTestId("miv-sub-issues")).toHaveTextContent("Loading…");
+    await viewOf("t2");
+    second.resolve(issueRead(53, { subIssues: [77] }));
+    await within(issueView()).findByRole("button", { name: "Open acme/payments#77 on GitHub" });
+    first.resolve(issueRead(42, { subIssues: [51] }));
     await settle();
-    expect(within(issueView()).getByTestId("miv-field-labels")).toHaveTextContent("second");
-    expect(within(issueView()).getByTestId("miv-field-labels")).not.toHaveTextContent("first");
+    expect(within(issueView()).queryByRole("button", { name: "Open #51 T1" })).toBeNull();
   });
 
-  it("MIV-FR-BCOP: a stale answer shows its milestone and sub-issues, and says the labels could not be read", async () => {
+  it.each([
+    ["a stale answer shows its sub-issues", true],
+    ["a refusal says that they could not be read", false],
+  ])("MIV-FR-BCOP: %s", async (_, stale) => {
     b.issue = (n) =>
-      issueRead(
-        n,
-        { milestoneTitle: "Beta", subIssues: [51], labels: [] },
-        { stale: true, error: { code: "github_unreachable", message: "GitHub could not be reached." }, readAt: "x" },
-      );
+      stale
+        ? issueRead(n, { subIssues: [51] }, { stale: true, error: { code: "github_unreachable", message: "x" }, readAt: "x" })
+        : Promise.reject({ code: "tracker_item_not_found", message: "Not in the plan." });
     await openGithub();
     const view = await viewOf("f1");
     await waitFor(() =>
-      expect(within(view).getByTestId("miv-field-labels")).toHaveTextContent("Labels could not be read"),
+      expect(within(view).getByTestId("miv-sub-issues")).toHaveTextContent(stale ? "T1" : "Could not be read"),
     );
-    expect(within(view).getByTestId("miv-field-milestone")).toHaveTextContent("Beta");
-    expect(within(within(view).getByTestId("miv-sub-issues")).getByRole("button", { name: "Open #51 T1" })).toBeInTheDocument();
-  });
-
-  it("MIV-FR-BCOP: a refusal shows Could not be read in Labels, Milestone, and Sub-issues", async () => {
-    b.issue = () => Promise.reject({ code: "tracker_item_not_found", message: "Not in the plan." });
-    await openGithub();
-    const view = await viewOf("f1");
-    for (const id of ["miv-field-labels", "miv-field-milestone", "miv-sub-issues"]) {
-      await waitFor(() => expect(within(view).getByTestId(id)).toHaveTextContent("Could not be read"));
-    }
   });
 });
 
@@ -215,11 +195,10 @@ describe("the sub-issues (MIV-FR-ZQAX, MIV-FR-TZKJ)", () => {
   });
 
   it("MIV-FR-TZKJ: the section is absent where the answer holds no sub-issue, and for a milestone", async () => {
-    b.issue = (n) => issueRead(n, { labels: ["x"] });
+    b.issue = (n) => issueRead(n);
     await openGithub();
     const view = await viewOf("f1");
-    await waitFor(() => expect(within(view).getByTestId("miv-field-labels")).toHaveTextContent("x"));
-    expect(within(view).queryByTestId("miv-sub-issues")).toBeNull();
+    await waitFor(() => expect(within(view).queryByTestId("miv-sub-issues")).toBeNull());
     const milestone = await viewOf("m1");
     expect(within(milestone).queryByTestId("miv-sub-issues")).toBeNull();
     expect(within(milestone).queryByTestId("miv-field-labels")).toBeNull();

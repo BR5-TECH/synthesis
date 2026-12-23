@@ -434,6 +434,17 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     // AGC-FR-UOPJ, MPR-FR-HRUK: and the plan references, read from disk now.
     let plan_fingerprints = if origin.is_map() {
         map_context::extend_map_material(app, roots, &document_budget, &mut input);
+        // MPR-FR-WOVI: and the item of the plan that the turn is about.
+        if let Some(discussion) = resolve_origin(roots, &origin) {
+            map_focus::extend_map_focus(
+                app,
+                roots,
+                &document_budget,
+                &discussion,
+                trigger.comment_id().unwrap_or(""),
+                &mut input,
+            );
+        }
         plan_references::extend_plan_references(
             app,
             roots,

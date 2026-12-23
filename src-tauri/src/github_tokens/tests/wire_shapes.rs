@@ -91,7 +91,7 @@ fn the_token_creation_url_carries_the_scopes_the_operations_need() {
         .collect();
     // An equality check, not a `contains`: a silently appended scope (say
     // `admin:org`) would ask the author to mint a far broader credential.
-    assert_eq!(scopes, std::collections::HashSet::from(["repo", "workflow"]));
+    assert_eq!(scopes, std::collections::HashSet::from(["repo", "workflow", "project"]));
 }
 
 #[test]

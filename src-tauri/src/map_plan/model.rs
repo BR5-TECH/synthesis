@@ -52,6 +52,18 @@ pub struct RowError {
     /// MPR-FR-MKZB: whether a retry can succeed. Computed at each read.
     #[serde(default)]
     pub retryable: bool,
+    /// MPR-FR-RTGH: the field that changed on GitHub since the proposal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<Box<RowConflict>>,
+}
+
+/// MPR-FR-RTGH: a field that is not as it was at the proposal. `current` is the
+/// value that GitHub holds, for the title, the Type, and the Status alone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RowConflict {
+    pub field: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
 }
 
 /// MPR-FR-TVOR: what the attempts of a `create_issue` or `modify_issue` row
@@ -73,6 +85,10 @@ pub struct RowProgress {
     /// GDP-FR-WIJB: the `updated_at` of the issue after the last field write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at_after: Option<String>,
+    /// MPR-FR-KYHC: an attempt set the Ready status, and the approval of the
+    /// item was refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_error: Option<RowError>,
 }
 
 /// MPR contract: what an accepted row produced.
@@ -98,6 +114,10 @@ pub struct RowResult {
     /// accept. Absent where the row was accepted as the agent proposed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edited_fields: Option<Vec<String>>,
+    /// MPR-FR-KYHC: the row set the Ready status, and the approval of the item
+    /// was refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_error: Option<RowError>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -172,6 +172,10 @@ pub struct MapViewPreferences {
     pub inspector_open: Option<bool>,
     /// Whether the Discussion column is hidden.
     pub discussion_hidden: Option<bool>,
+    /// MIV-FR-QVSU: whether the properties column of the issue view is hidden.
+    pub issue_properties_hidden: Option<bool>,
+    /// MIV-FR-QVSU: whether the discussion column of the issue view shows.
+    pub issue_discussion_shown: Option<bool>,
 }
 
 /// DPN-FR-AREM: the saved state of the Documents panel.
@@ -281,6 +285,8 @@ mod tests {
                 unplanned: None,
                 inspector_open: Some(false),
                 discussion_hidden: Some(true),
+                issue_properties_hidden: Some(true),
+                issue_discussion_shown: Some(true),
             }),
             documents_panel: Some(DocumentsPanelPreferences {
                 filter: "guide".to_string(),

@@ -3,14 +3,13 @@
  * MDL-FR-KKYH): the repository, the time of the last read, and **Refresh** of
  * a GitHub plan, and the band menu (MDL-FR-JRGK, MDL-FR-QIXG, MDL-FR-QAJN).
  */
-import { useEffect, useRef, useState } from "react";
-
 import { openTrackerLink } from "../../api/delivery";
 import { errorLogCode } from "../../errorLogCode";
 import { logInfo, logWarn } from "../../logging";
 import { deliveryErrorMessage } from "../../state/deliveryErrors";
 import { showToast } from "../../state/toasts";
 import { Icon } from "../icons";
+import { OverflowMenu, type OverflowMenuEntry } from "../OverflowMenu";
 import { readTimeText } from "./Notices";
 
 /** MDL-FR-BZHY: the tooltip of the link to the GitHub Project. */
@@ -55,70 +54,11 @@ export function FlowPathLink({ path, onReveal }: { path: string; onReveal?: () =
   );
 }
 
-export interface BandMenuEntry {
-  label: string;
-  onSelect: () => void;
-}
+export type BandMenuEntry = OverflowMenuEntry;
 
 /** The band menu, a transient surface of the tab (ACT-FR-12). */
 export function BandMenu({ entries }: { entries: BandMenuEntry[] }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("pointerdown", onDown);
-    return () => window.removeEventListener("pointerdown", onDown);
-  }, [open]);
-  return (
-    <div
-      ref={root}
-      className="dlens-menu"
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
-          e.stopPropagation();
-          setOpen(false);
-        }
-      }}
-    >
-      <button
-        type="button"
-        className="btn btn--ghost btn--sm btn--icon dlens-menu__toggle"
-        aria-label="Plan actions"
-        title="Plan actions"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <svg className="icon" viewBox="0 0 24 24" width={14} height={14} aria-hidden="true">
-          <circle cx="5" cy="12" r="1" />
-          <circle cx="12" cy="12" r="1" />
-          <circle cx="19" cy="12" r="1" />
-        </svg>
-      </button>
-      {open && (
-        <div className="menu dlens-menu__list" role="menu" aria-label="Plan actions">
-          {entries.map((entry) => (
-            <button
-              key={entry.label}
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              onClick={() => {
-                setOpen(false);
-                entry.onSelect();
-              }}
-            >
-              {entry.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  return <OverflowMenu label="Plan actions" entries={entries} />;
 }
 
 /** MDL-FR-KKYH: what the band of a GitHub plan adds before its menu. */

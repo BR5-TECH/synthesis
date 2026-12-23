@@ -409,3 +409,42 @@ fn a_reprepare_does_not_name_an_unknown_create() {
     assert!(body.contains("#2"), "{body}");
     assert!(!body.contains("Maybe"), "{body}");
 }
+
+// MPR-FR-KYHC, FOR-FR-SGCY: the approval follows the Status in the attempt that
+// writes it, also where a later field of the row fails. The retry does not
+// follow it again, so a decision of the author in between stays.
+#[test]
+fn a_retry_follows_the_status_that_the_first_attempt_wrote() {
+    use crate::factory::orchestrator::store::{home, load};
+    let plan = setup();
+    plan.h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
+        source: crate::delivery::settings::DeliverySourceChoice::Github,
+        ..Default::default()
+    });
+    let approvals = || load(&home(&plan.app()).unwrap()).unwrap().approvals.len();
+    let ready = vec![modify_row("up", 2, vec![change("status", json!("Ready"))])];
+    accept(&plan, &record(&plan, ready), "up").unwrap();
+    assert_eq!(approvals(), 1);
+    let back = RowChange { before: json!("Ready"), ..change("status", json!("Todo")) };
+    let mut row = modify_row("back", 2, vec![back, change("hld", json!(["A-1"]))]);
+    if let RowFields::ModifyIssue(f) = &mut row.fields {
+        f.base_updated_at = plan.h.cache().unwrap().issue(2).unwrap().updated_at.clone();
+    }
+    let proposal = record(&plan, vec![row]);
+    fail_writes(&plan, 1, ERR_UNAVAILABLE);
+    let failed = accept(&plan, &proposal, "back").unwrap();
+    assert_eq!(row_of(&failed, "back").progress.as_ref().unwrap().fields_done, ["status"]);
+    assert_eq!(approvals(), 0, "the Status is written");
+    heal(&plan);
+    crate::factory::orchestrator::ops_items::approve_impl(
+        &plan.app(),
+        &crate::logging::BUFFER,
+        &crate::factory::orchestrator::effects::LiveEffects,
+        "issue-2",
+        &crate::factory::orchestrator::plan::read_plan(&plan.app()).unwrap().revision,
+    )
+    .unwrap();
+    let done = retry(&plan, &proposal, "back").unwrap();
+    assert_eq!(row_of(&done, "back").state, RowState::Accepted);
+    assert_eq!(approvals(), 1, "the retry writes no Status, so it follows none");
+}

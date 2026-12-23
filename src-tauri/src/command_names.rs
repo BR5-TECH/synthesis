@@ -335,6 +335,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "get_factory_state",
     "approve_factory_item",
     "revoke_factory_approval",
+    "get_ready_effect",
     "link_change_request",
     "publish_change_request",
     "add_factory_adhoc_item",

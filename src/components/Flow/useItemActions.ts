@@ -7,6 +7,8 @@ import {
   addFlowReference,
   addFootprintEntry,
   addItemArtifact,
+  connect,
+  connectRefusal,
   docOrUnchanged,
   findItem,
   isContainerKind,
@@ -30,6 +32,7 @@ import {
   type FlowItemKind,
   type KindDroppedField,
 } from "../../state/flowDocument";
+import { refusalMessage } from "./refusals";
 import { showToast } from "../../state/toasts";
 import { errorText } from "./geometry";
 import type { CreatedDraftOutcome, FlowCanvasProps, FlowCanvasState } from "./useFlowCanvas";
@@ -113,7 +116,8 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
    * asks first, naming how many items go with it. In a plan binding the host
    * asks how to remove, and removes (MDL-FR-XQGD).
    */
-  const requestRemove = (id: string) => {
+  /** `ask`: the caller promises a question, also for an item that holds nothing (MIV-FR-PVSL). */
+  const requestRemove = (id: string, ask = false) => {
     const item = doc ? findItem(doc, id) : undefined;
     if (!doc || !item || inert) return;
     const { itemCount } = removalScope(doc, id);
@@ -121,7 +125,7 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
       c.source.requestRemoval({ itemId: id, name: item.name, kind: item.kind, count: itemCount });
       return;
     }
-    if (isContainerKind(item.kind) && itemCount > 0) {
+    if (ask || (isContainerKind(item.kind) && itemCount > 0)) {
       setPendingRemoval({ itemId: id, name: item.name, count: itemCount });
       return;
     }
@@ -134,6 +138,20 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
     if (!p) return;
     edit((d) => removeItem(d, p.itemId));
     c.setSelection([]);
+  };
+
+  /** MIV-FR-VRSS: add or remove the `blocks` edge from `blockerId` to an item. */
+  const setBlocker = (id: string, blockerId: string, blocks: boolean): string | null => {
+    if (!doc || inert) return null;
+    if (!blocks) {
+      const edge = doc.edges.find((e) => e.type === "blocks" && e.from === blockerId && e.to === id);
+      if (edge) edit((d) => removeEdge(d, edge.id));
+      return null;
+    }
+    const refusal = connectRefusal(doc, blockerId, id);
+    if (refusal) return refusalMessage(doc, "connect", refusal).text;
+    edit((d) => docOrUnchanged(d, connect(d, blockerId, id)));
+    return null;
   };
 
   /** FLO-FR-CEVI / FLO-FR-GZCH: an edge's type and direction. */
@@ -287,6 +305,7 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
     retypeEdge,
     reverse,
     dropEdge,
+    setBlocker,
     openReferenced,
     openTracker,
     createDraftFor,

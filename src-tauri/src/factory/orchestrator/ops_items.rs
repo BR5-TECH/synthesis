@@ -25,7 +25,7 @@ use super::oplog::Op;
 use super::plan::PlanSource;
 use super::snapshot::Snapshot;
 use super::status::change_request_of;
-use super::store::{update, Approval, ChangeLink, HldReview, ProfileOverride};
+use super::store::{update, Approval, ChangeLink, HldReview, ProfileOverride, StateFile};
 
 pub(super) fn not_approvable() -> FactoryError {
     FactoryError::new(ERR_NOT_APPROVABLE, "This kind of item takes no approval.")
@@ -68,6 +68,59 @@ pub(super) fn after_change<R: Runtime>(
     item_of(&snapshot, item_id)
 }
 
+/// FOR-FR-NYEM, FOR-FR-QIHM: the approval that the item takes now, or why it
+/// takes none. It writes nothing.
+pub(super) fn approval_of(snapshot: &Snapshot, item_id: &str) -> Result<Approval, FactoryError> {
+    let (fingerprint, hld_hashes) = match snapshot.store.adhoc_item(item_id) {
+        // FOR-FR-HYDQ: an ad-hoc item has a draft, no feature, and no HLD
+        // citation. A deleted draft is `unknown_draft`.
+        Some(adhoc) => {
+            require_known(snapshot, &ChangeRequestRef::Draft { draft_id: adhoc.draft_id.clone() })?;
+            (adhoc_fingerprint(&snapshot.root, adhoc), BTreeMap::new())
+        }
+        None => {
+            let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
+            if item.kind.is_container() && item.kind != Kind::Feature {
+                return Err(not_approvable());
+            }
+            // FOR-FR-RBYU: work delivered outside the Factory takes no approval.
+            if snapshot.view.item(item_id).is_some_and(|i| i.delivered_outside) {
+                return Err(FactoryError::new(
+                    ERR_DELIVERED_OUTSIDE,
+                    "GitHub reports this item as done, so it takes no approval.",
+                ));
+            }
+            let leaf = matches!(item.kind, Kind::Task | Kind::Defect);
+            if leaf
+                && change_request_of(item, snapshot.plan.state(item_id), &snapshot.store).is_none()
+            {
+                return Err(FactoryError::new(
+                    ERR_NO_CHANGE_REQUEST,
+                    "The item has no change request.",
+                ));
+            }
+            let fingerprint = fingerprint_of(&snapshot.root, &snapshot.plan, &snapshot.store, item)
+                .ok_or_else(not_approvable)?;
+            (fingerprint, hld_hashes(snapshot, &index_of(snapshot), item_id))
+        }
+    };
+    Ok(Approval {
+        item_id: item_id.to_string(),
+        fingerprint,
+        hld_hashes,
+        at: crate::notes::now_rfc3339(),
+    })
+}
+
+/// FOR-FR-QIHM: an approval of a changed scope replaces the old one.
+/// FOR-FR-ZNDW: its HLD hashes are the latest, so the earlier reviews of the
+/// item end.
+pub(super) fn put_approval(state: &mut StateFile, approval: Approval) {
+    state.approvals.retain(|a| a.item_id != approval.item_id);
+    state.reviews.retain(|r| r.item_id != approval.item_id);
+    state.approvals.push(approval);
+}
+
 /// FOR-FR-QIHM: `approve_factory_item(item_id, plan_revision)`.
 pub fn approve_impl<R: Runtime>(
     app: &AppHandle<R>,
@@ -76,60 +129,27 @@ pub fn approve_impl<R: Runtime>(
     item_id: &str,
     plan_revision: &str,
 ) -> Result<FactoryItem, FactoryError> {
+    approve_at(app, buffer, effects, item_id, Some(plan_revision))
+}
+
+/// [`approve_impl`], which with no revision approves the item of the plan as
+/// it is now (FOR-FR-JNUT: the edit of the status made the plan current).
+pub(super) fn approve_at<R: Runtime>(
+    app: &AppHandle<R>,
+    buffer: &'static LogBuffer,
+    effects: &dyn FactoryEffects<R>,
+    item_id: &str,
+    plan_revision: Option<&str>,
+) -> Result<FactoryItem, FactoryError> {
     let op = Op::start(app, buffer, "approve_factory_item");
     let run = || {
         let snapshot = Snapshot::take(app, effects)?;
-        snapshot.plan.require_revision(plan_revision)?;
-        let (fingerprint, hashes) = match snapshot.store.adhoc_item(item_id) {
-            // FOR-FR-HYDQ: an ad-hoc item has a draft, no feature, and no HLD
-            // citation. A deleted draft is `unknown_draft`.
-            Some(adhoc) => {
-                require_known(
-                    &snapshot,
-                    &ChangeRequestRef::Draft { draft_id: adhoc.draft_id.clone() },
-                )?;
-                (adhoc_fingerprint(&snapshot.root, adhoc), BTreeMap::new())
-            }
-            None => {
-                let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
-                if item.kind.is_container() && item.kind != Kind::Feature {
-                    return Err(not_approvable());
-                }
-                // FOR-FR-RBYU: work delivered outside the Factory takes no approval.
-                if snapshot.view.item(item_id).is_some_and(|i| i.delivered_outside) {
-                    return Err(FactoryError::new(
-                        ERR_DELIVERED_OUTSIDE,
-                        "GitHub reports this item as done, so it takes no approval.",
-                    ));
-                }
-                let leaf = matches!(item.kind, Kind::Task | Kind::Defect);
-                if leaf
-                    && change_request_of(item, snapshot.plan.state(item_id), &snapshot.store)
-                        .is_none()
-                {
-                    return Err(FactoryError::new(
-                        ERR_NO_CHANGE_REQUEST,
-                        "The item has no change request.",
-                    ));
-                }
-                let fingerprint =
-                    fingerprint_of(&snapshot.root, &snapshot.plan, &snapshot.store, item)
-                        .ok_or_else(not_approvable)?;
-                (fingerprint, hld_hashes(&snapshot, &index_of(&snapshot), item_id))
-            }
-        };
+        if let Some(revision) = plan_revision {
+            snapshot.plan.require_revision(revision)?;
+        }
+        let approval = approval_of(&snapshot, item_id)?;
         update(&snapshot.home, |state| {
-            // FOR-FR-QIHM: an approval of a changed scope replaces the old one.
-            // FOR-FR-ZNDW: its HLD hashes are the latest, so the earlier
-            // reviews of the item end.
-            state.approvals.retain(|a| a.item_id != item_id);
-            state.reviews.retain(|r| r.item_id != item_id);
-            state.approvals.push(Approval {
-                item_id: item_id.to_string(),
-                fingerprint,
-                hld_hashes: hashes,
-                at: crate::notes::now_rfc3339(),
-            });
+            put_approval(state, approval);
             Ok(())
         })?;
         after_change(app, snapshot, item_id)

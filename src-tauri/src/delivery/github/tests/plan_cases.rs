@@ -300,7 +300,8 @@ fn each_item_carries_its_tracker_facts() {
             "ref": { "kind": "milestone", "number": 2,
                      "url": "https://github.com/acme/widgets/milestone/2" },
             "state": "open", "closeReason": null, "updatedAt": "2026-01-02T00:00:02Z",
-            "status": null, "claimEligible": false, "externalBlockers": [], "assignees": []
+            "status": null, "claimEligible": false, "externalBlockers": [], "assignees": [],
+            "labels": [], "milestoneItemId": null
         })
     );
     assert_eq!(
@@ -310,7 +311,8 @@ fn each_item_carries_its_tracker_facts() {
             "ref": { "kind": "issue", "number": 1,
                      "url": "https://github.com/acme/widgets/issues/1" },
             "state": "open", "closeReason": null, "updatedAt": "2026-01-01T00:00:01Z",
-            "status": "Ready", "claimEligible": true, "externalBlockers": [], "assignees": []
+            "status": "Ready", "claimEligible": true, "externalBlockers": [], "assignees": [],
+            "labels": [], "milestoneItemId": null
         })
     );
     assert_eq!(value[2]["closeReason"], "completed");

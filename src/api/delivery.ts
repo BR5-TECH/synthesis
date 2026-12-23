@@ -17,6 +17,7 @@ import type {
   DeliveryExportResult,
   GithubDeliveryEdit,
   GithubDeliveryPlan,
+  GithubEditAnswer,
   GithubPlanIssueRead,
   PublishResult,
 } from "../types/delivery";
@@ -47,9 +48,9 @@ export const loadDeliveryMilestones = (refresh: boolean) =>
 export const loadGithubDeliveryPlan = (refresh: boolean) =>
   invoke<GithubDeliveryPlan>("load_github_delivery_plan", { refresh });
 
-/** GDP-FR-VNNU: `"apply github delivery edit (edit)"`. */
-export const applyGithubDeliveryEdit = (edit: GithubDeliveryEdit) =>
-  invoke<GithubDeliveryPlan>("apply_github_delivery_edit", { edit });
+/** GDP-FR-VNNU, GDP-FR-GBDF: `"apply github delivery edit (edit, seen)"`. */
+export const applyGithubDeliveryEdit = (edit: GithubDeliveryEdit, seen?: { value: string | null }) =>
+  invoke<GithubEditAnswer>("apply_github_delivery_edit", seen === undefined ? { edit } : { edit, seen });
 
 /** GDP-FR-WQEN / GDP-FR-KRMB: `"read github plan issue (number)"`. */
 export const readGithubPlanIssue = (number: number) =>

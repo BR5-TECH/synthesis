@@ -426,9 +426,9 @@ fn a_row_with_no_change_left_is_accepted_without_a_write() {
     assert!(stored.changes.is_empty());
 }
 
-/// MPR-FR-EDST, MPR-FR-RTGH: the base time of the proposal stays, so an edited
-/// row fails with `changed_on_tracker` where the issue changed on GitHub, and
-/// nothing is written.
+/// MPR-FR-EDST, MPR-FR-RTGH: the values of the proposal stay, so an edited row
+/// fails with `changed_on_tracker` where one of its fields changed on GitHub,
+/// and nothing is written.
 #[test]
 fn an_edited_row_still_fails_on_a_changed_issue() {
     let plan = setup();
@@ -437,6 +437,7 @@ fn an_edited_row_still_fails_on_a_changed_issue() {
         fields.base_updated_at = "2020-01-01T00:00:00Z".into();
     }
     let proposal = record(&plan, vec![stale]);
+    plan.h.fake.lock().issues.iter_mut().find(|i| i.number == 2).unwrap().title = "Mine".into();
     let decided = accept_with(&plan, &proposal, "m", json!({ "body": "Edited" })).unwrap();
     let row = row_of(&decided, "m");
     assert_eq!(row.state, RowState::Failed);

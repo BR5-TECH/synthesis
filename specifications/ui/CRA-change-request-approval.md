@@ -30,6 +30,7 @@ The tab where the author approves the change requests of one feature (per `docs/
 20. **CRA-FR-FNIK** **Approve change request** invokes `"approve factory item (item_id, plan_revision)"` with the revision the tab read. On success, the row shows `approved` and the selection moves to the next row that waits for approval.
 21. **CRA-FR-BMYQ** A refusal of approval renders inline in the decision bar, in words: `stale_plan` as in CRA-FR-XXEZ, `no_change_request` as "This task has no change request yet", and `not_approvable` as "This item cannot be approved".
 22. **CRA-FR-MBBV** **Reject** on an approved change request invokes `"revoke factory approval (item_id)"`. On one that is not approved, it opens the docked discussion with the composer focused and a quote of the change request title, and writes nothing.
+22. **CRA-FR-GJSP** An approval or a revoke whose answer has `status_error` is made. The tab shows the toast of `RMP-roadmap-proposal.md` RMP-FR-MLJB for it.
 23. **CRA-FR-VFUY** **Discuss with @agent** shows the docked discussion where it is hidden and focuses its composer, on the terms of `DDS-draft-discussion.md` DDS-FR-JWNC.
 24. **CRA-FR-BBIN** The decision bar carries the line "A change of scope resets the approval. A change of order keeps it." in the quieter text tone.
 25. **CRA-FR-TQQS** A row whose approval is `scope_changed` shows, in the document column, a line that the text changed after approval and that the author approves it again. It shows no diff of the change.

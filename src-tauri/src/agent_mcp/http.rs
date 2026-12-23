@@ -29,7 +29,22 @@ use crate::logging::{self, Domain, Unpublished, BUFFER};
 /// AME-FR-UQMD: bind the listeners, then serve them on a thread of their own.
 pub(super) fn start() -> Result<EndpointHandle, EndpointUnavailable> {
     let unavailable = |cause: String| EndpointUnavailable { cause };
-    let loopback = std::net::TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0))
+    let bind =
+        |port| std::net::TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port));
+    // AME-FR-UQMD, EXA-FR-HMHO: the saved port, or a free one where another
+    // program has it.
+    let preferred = super::PREFERRED_PORT.load(std::sync::atomic::Ordering::SeqCst);
+    let loopback = bind(preferred)
+        .or_else(|error| {
+            logging::log_warn(
+                &Unpublished,
+                &BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "agent MCP endpoint could not use its saved port",
+                log_fields! { "port" => preferred, "cause" => error.to_string() },
+            );
+            bind(0)
+        })
         .map_err(|e| unavailable(format!("bind 127.0.0.1: {e}")))?;
     let port = loopback.local_addr().map_err(|e| unavailable(e.to_string()))?.port();
     let mut listeners = vec![loopback];
@@ -226,6 +241,7 @@ async fn respond(shared: &Shared, request: Request<Incoming>) -> Response<Body> 
     }
     let has_origin = parts.headers.contains_key(hyper::header::ORIGIN);
     let limit = grant.tools.body_limit();
+    let connection = grant.tools.is_connection();
     let handler = GrantHandler { grant };
     let service = StreamableHttpService::new(
         move || Ok(handler.clone()),
@@ -237,7 +253,15 @@ async fn respond(shared: &Shared, request: Request<Incoming>) -> Response<Body> 
             .with_allowed_hosts(shared.hosts.iter().cloned())
             .enforce_origin_validation(),
     );
+    let authorization = parts.headers.get(hyper::header::AUTHORIZATION).cloned();
     let response = service.handle(Request::from_parts(parts, Full::new(body))).await;
+    // EXA-FR-QSHG: a connection that the author removed during the call gets no
+    // result of it.
+    let still = authorization.as_ref().and_then(|value| value.to_str().ok());
+    if connection && shared.admits(still).is_none() {
+        super::refused("unauthorized");
+        return status_reply(401);
+    }
     match response.status().as_u16() {
         403 if has_origin => super::refused("forbidden_origin"),
         403 => super::refused("forbidden_host"),

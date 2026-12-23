@@ -49,6 +49,7 @@ pub mod draft_watcher;
 pub mod drafts;
 pub mod edit_redirect;
 pub mod embeddings;
+pub mod external_agents;
 pub mod factory;
 pub mod flow_delivery;
 pub mod flow_overlap;
@@ -276,6 +277,8 @@ pub fn run() {
             tls::load_at_start(app.handle());
             // MCS-FR-NOKX, MCS-FR-KEEF: MCP status changes reach the window and the log.
             mcp::install(app.handle());
+            // EXA-FR-GSGW: the connections of external agents.
+            external_agents::install(app.handle());
             // EMB-FR-VXIS: read the embeddings settings. The model loads, and
             // downloads, only when the Global switch is on.
             embeddings::on_app_started(app.handle());
@@ -897,6 +900,10 @@ pub fn run() {
             embeddings::start_reindex,
             model_downgrades::load_model_downgrade_suppressions,
             model_downgrades::save_model_downgrade_suppression,
+            external_agents::commands::list_external_connections,
+            external_agents::commands::create_external_connection,
+            external_agents::commands::remove_external_connection,
+            external_agents::commands::save_current_external_port,
             mcp::commands::list_mcp_servers,
             mcp::commands::save_mcp_server,
             mcp::commands::remove_mcp_server,

@@ -9,14 +9,17 @@ use std::sync::Arc;
 use rig::tool::{ToolExecutionError, ToolOutput};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData,
-    Implementation, ListToolsResult, MetaObject, PaginatedRequestParams, ServerCapabilities,
-    ServerConfig, Tool, ToolAnnotations,
+    GetSkillRequestParams, GetSkillResult, Implementation, ListResourcesResult, ListSkillsResult,
+    ListToolsResult, MetaObject, PaginatedRequestParams, ReadResourceRequestParams,
+    ReadResourceResponse, ReadResourceResult, ResourceContents, ServerCapabilities, ServerConfig,
+    Skill, Tool, ToolAnnotations,
 };
 use rmcp::service::RequestContext;
 use rmcp::{RoleServer, ServerHandler};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
+use super::skills::{mime_type, resource_of, SkillSource};
 use super::{AgentTools, Grant, Granted, ToolAnswer, ToolCall, SERVER_NAME, TURN_ENDED};
 use crate::log_fields;
 use crate::logging::{self, Domain, Unpublished, BUFFER};
@@ -41,7 +44,9 @@ pub(super) struct GrantHandler {
 
 /// AME-FR-ZOQN: one `tools/list` entry with its annotations.
 pub(super) fn annotated(mut tool: Tool) -> Tool {
-    let read_only = crate::agent_conversations::is_read_only_tool(&tool.name);
+    let name = tool.name.as_ref();
+    let read_only = crate::agent_conversations::is_read_only_tool(name)
+        || crate::tools::external_discussions::READ_ONLY.contains(&name);
     tool.annotations = Some(ToolAnnotations::new().read_only(read_only).destructive(false));
     tool
 }
@@ -158,6 +163,30 @@ impl GrantHandler {
     }
 }
 
+impl GrantHandler {
+    /// AME-FR-OLKK, AME-FR-GPRQ: read the skills of the grant in the context of
+    /// its project, on a thread that can block. Another grant has none.
+    async fn skills<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&dyn SkillSource) -> T + Send + 'static,
+    ) -> Result<T, ErrorData> {
+        let (Granted::Agent(agent), Some(source)) = (&self.grant.tools, self.grant.tools.skills())
+        else {
+            return Err(ErrorData::new(
+                rmcp::model::ErrorCode::METHOD_NOT_FOUND,
+                "Method not found",
+                None,
+            ));
+        };
+        let project = agent.project_id().to_string();
+        tokio::task::spawn_blocking(move || {
+            crate::project_scope::context::run_in_project(&project, || work(source.as_ref()))
+        })
+        .await
+        .map_err(|_| ErrorData::internal_error("The skills could not be read", None))
+    }
+}
+
 /// Run `call` on a new thread with a runtime of its own. The end of the
 /// connection drops the call. A tool can block its thread, so no thread of the
 /// endpoint runs it.
@@ -245,7 +274,12 @@ impl Drop for WaitWatch {
 
 impl ServerHandler for GrantHandler {
     fn get_info(&self) -> ServerConfig {
-        let mut info = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
+        let tools = ServerCapabilities::builder().enable_tools();
+        // AME-FR-OLKK: a connection grant alone has skills.
+        let mut info = ServerConfig::new(match self.grant.tools.skills() {
+            Some(_) => tools.enable_resources().enable_skills().build(),
+            None => tools.build(),
+        });
         info.server_info = Implementation::new(SERVER_NAME, env!("CARGO_PKG_VERSION"));
         if let Granted::Agent(agent) = &self.grant.tools {
             info.instructions = agent.instructions();
@@ -281,5 +315,55 @@ impl ServerHandler for GrantHandler {
                 Err(ErrorData::invalid_params("Unknown tool", None))
             }
         }
+    }
+
+    async fn list_skills(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListSkillsResult, ErrorData> {
+        Ok(ListSkillsResult::with_all_items(self.skills(|source| source.list()).await?))
+    }
+
+    async fn get_skill(
+        &self,
+        request: GetSkillRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetSkillResult, ErrorData> {
+        let uri = request.uri;
+        let found: Option<Skill> = self.skills(move |source| source.get(&uri)).await?;
+        found
+            .map(GetSkillResult::new)
+            .ok_or_else(|| ErrorData::invalid_params("Unknown skill", None))
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        let skills = self.skills(|source| source.list()).await?;
+        Ok(ListResourcesResult::with_all_items(skills.iter().map(resource_of).collect()))
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        let uri = request.uri.clone();
+        let found = self.skills(move |source| source.read(&uri)).await?;
+        let bytes = found.ok_or_else(|| ErrorData::invalid_params("Unknown resource", None))?;
+        let contents = match String::from_utf8(bytes) {
+            Ok(text) => {
+                ResourceContents::text(text, &request.uri).with_mime_type(mime_type(&request.uri))
+            }
+            Err(binary) => {
+                use base64::Engine as _;
+                let text = base64::engine::general_purpose::STANDARD.encode(binary.as_bytes());
+                ResourceContents::blob(text, &request.uri)
+            }
+        };
+        Ok(ReadResourceResult::new(vec![contents]).into())
     }
 }

@@ -98,6 +98,7 @@ mod delivery;
 mod dispatch;
 pub mod document_language;
 mod estimate;
+mod external_set;
 mod factory_context;
 mod failures;
 mod feature_context;
@@ -153,6 +154,7 @@ use delegate_tool::*;
 use delivery::*;
 pub use dispatch::*;
 pub use estimate::*;
+pub(crate) use external_set::{external_tools, external_tools_ungated};
 pub use failures::*;
 pub use groups::*;
 pub use image_probe::*;
@@ -612,18 +614,7 @@ fn conversation_tools<R: tauri::Runtime>(
             })
         });
     if openspec {
-        tools.push(erase_tool(crate::tools::openspec_list_specs::ListOpenSpecSpecsTool::new(
-            app.clone(),
-            session,
-        )));
-        tools.push(erase_tool(crate::tools::openspec_read_spec::ReadOpenSpecSpecTool::new(
-            app.clone(),
-            session,
-        )));
-        tools.push(erase_tool(crate::tools::openspec_list_changes::ListOpenSpecChangesTool::new(
-            app.clone(),
-            session,
-        )));
+        tools.extend(openspec_read_tools(app, session));
     }
     // CVL-FR-08: a discussion origin is attached `ask_discussion_questions`
     // beside the nine, and an anchored comment origin is attached none — a

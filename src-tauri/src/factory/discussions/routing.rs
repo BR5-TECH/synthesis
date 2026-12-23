@@ -47,7 +47,7 @@ pub fn slot_notice(slot: FactorySlot) -> String {
     )
 }
 
-fn nicknames<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+pub(crate) fn nicknames<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
     let Ok(root) = crate::factory::settings::project_root(app) else { return Vec::new() };
     let key = app.open_project_state().map(|p| p.slot_key()).unwrap_or_default();
     crate::factory::orchestrator::roles::roster(app, &root, &key)

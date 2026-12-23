@@ -113,6 +113,10 @@ http-body-util = "0.1"
 tower-service = "0.3"
 # AME-FR-WAOV: the token that `rmcp` cancels when the connection of a call closes.
 tokio-util = "0.7"
+# AME-FR-AQXQ, AME-FR-VHJG: the frontmatter of a skill as JSON, and its URI. The
+# YAML crate is the one that `rmcp` reads frontmatter with.
+yaml_serde = "0.10"
+percent-encoding = "2"
 # AME-FR-XLJK: the 32 random bytes of a launch grant's token.
 getrandom = "0.3"
 # CVL-FR-TQRD: the body type of the HTTP client `rig` is given, which the

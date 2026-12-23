@@ -394,6 +394,25 @@ fn a_proposal_not_written_by_an_agent_is_not_reprepared() {
     assert_eq!(comments(&plan).len(), before.len() + 1);
 }
 
+/// AGC-FR-HIOA, MPR-FR-LJRO: a proposal of an external agent gets the comment of
+/// the request, and the request is recorded, but no turn starts.
+#[test]
+fn a_request_to_an_external_agent_starts_no_turn() {
+    let plan = setup();
+    let external = crate::external_agents::participant("c1", "claude");
+    let proposal = record_map_plan_proposal(
+        &plan.app(),
+        &plan.discussion,
+        vec![stale_row("m", 2)],
+        ProposalComment { author: external, ..comment() },
+    )
+    .unwrap();
+    let decided = accept(&plan, &proposal, "m").unwrap();
+    assert!(decided.reprepare_requested_at.is_some());
+    assert!(comments(&plan).last().unwrap().body.contains("@claude, read this issue again"));
+    assert!(turns(&plan).is_empty());
+}
+
 /// MPR-FR-NWEZ: the comment that a request appends names a failed new issue and
 /// a failed new draft by their titles, and a failed change by its number.
 #[test]

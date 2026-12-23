@@ -8,11 +8,12 @@ The four tools that give an external agent a place to work in: a discussion of t
 
 ## Functional requirements
 1. **XDT-FR-MVVA** The set is four `rig` portable tools that conform to `TLC-tool-conventions.md`: `list_discussions`, `read_discussion`, `open_discussion`, and `post_comment`. The first two are read-only.
-2. **XDT-FR-WMED** `list_discussions` returns the unresolved discussions with no fragment target, the newest comment first, each with its id, its target, its title, its count of comments, and the time of its newest comment. An optional `target` limits the answer to one target. The answer holds at most 50 discussions and says when it left some out.
+2. **XDT-FR-WMED** `list_discussions` returns the unresolved discussions with no fragment target, the newest comment first, each as the contract surface shows it. The title is the first line of the first comment, cut at 120 characters. An optional `target` limits the answer to one target. The answer holds at most 50 discussions and says when it left some out.
 3. **XDT-FR-IECV** `read_discussion` takes a `discussion_id` and returns the target and the comments in their order, each with its id, its author handle, whether the author is a person or an agent, its time, its text, and its proposals.
 4. **XDT-FR-PYXP** Each proposal in the answer has its kind, its id, and its state: `waiting`, `accepted`, `rejected`, `mixed`, or `closed`. `mixed` says that the author accepted a part of it. `closed` says that it can take no decision more.
+5. **XDT-FR-YMRU** A queue proposal shows only while it waits, because a decision removes it (per `../core/FOR-factory-orchestrator.md` FOR-FR-JNZO). A run start proposal is `waiting` while each item that it names is `ready`, and `closed` otherwise.
 5. **XDT-FR-DIOB** An optional `after_comment_id` limits the comments to the ones after it. An unknown id is the **unknown comment** refusal.
-6. **XDT-FR-SUFD** `open_discussion` takes a `target` and returns the id of a discussion. For a `factory` target it returns the current discussion of that target (per `../core/FDS-factory-discussions.md` FDS-FR-CNWP). For each other target it opens a new discussion with the given `comment` as its first comment.
+6. **XDT-FR-SUFD** `open_discussion` takes a `target` and returns the id of a discussion. For a `factory` target it returns the current discussion of that target (per `../core/FDS-factory-discussions.md` FDS-FR-CNWP) and appends the `comment` where one is given. For each other target it opens a new discussion with the given `comment` as its first comment.
 7. **XDT-FR-UZFQ** A target is a change of the project (a draft), an artifact file, an OpenSpec change, the Map, or a Factory surface. A target that does not exist is the **unknown target** refusal, which names what is missing.
 8. **XDT-FR-AQNE** `post_comment` appends one comment of the external agent to the discussion. A blank text, and a text over 20,000 characters, is the **bad comment** refusal.
 9. **XDT-FR-XMUW** No call of these tools starts an agent turn, also when the text holds the nickname of an agent.
@@ -24,7 +25,7 @@ The four tools that give an external agent a place to work in: a discussion of t
 ### The descriptions
 > `list_discussions`: List the open discussions of the project, newest first, with what each one is about. Use it to continue a discussion in place of opening a second one.
 
-> `read_discussion`: Read one discussion: its comments, and the state of each proposal in it. Use it to learn what the author decided about your proposals. The author decides when they want to, so a proposal can wait for a long time.
+> `read_discussion`: Read one discussion: its comments, and the state of each proposal in it. Use it to learn what the author decided about your proposals. The author decides when they want to, so a proposal can wait for a long time. A queue proposal that is not in the list any more was decided: read the Factory state for the result.
 
 > `open_discussion`: Open a discussion about a change, a file, an OpenSpec change, the Map, or a Factory surface, and get its id. You need an id for each tool that proposes something. It starts no agent.
 

@@ -21,6 +21,7 @@ use crate::logging::{self, Domain, Unpublished, BUFFER};
 
 mod handler;
 mod http;
+pub mod skills;
 pub mod turn;
 
 /// AME-FR-TPCE: the variable of the launch environment that holds the token.
@@ -99,6 +100,10 @@ pub trait AgentTools: Send + Sync {
     fn instructions(&self) -> Option<String> {
         None
     }
+    /// AME-FR-OLKK: the skills of the grant, where it has any.
+    fn skills(&self) -> Option<Arc<dyn skills::SkillSource>> {
+        None
+    }
 }
 
 /// AME-FR-JNOZ: what a grant serves.
@@ -109,6 +114,17 @@ enum Granted {
 }
 
 impl Granted {
+    fn is_connection(&self) -> bool {
+        matches!(self, Granted::Agent(agent) if agent.kind() == "connection")
+    }
+
+    fn skills(&self) -> Option<Arc<dyn skills::SkillSource>> {
+        match self {
+            Granted::Launch(_) => None,
+            Granted::Agent(agent) => agent.skills(),
+        }
+    }
+
     /// AME-FR-QVGE.
     fn body_limit(&self) -> usize {
         match self {
@@ -171,7 +187,16 @@ impl Shared {
     /// AME-FR-HYVI: the live grant that an `Authorization` value names.
     fn admits(&self, authorization: Option<&str>) -> Option<Arc<Grant>> {
         let key = token_key(bearer_token(authorization)?);
-        lock(&self.grants).get(&key).cloned()
+        if let Some(grant) = lock(&self.grants).get(&key) {
+            return Some(Arc::clone(grant));
+        }
+        // AME-FR-JNOZ: a connection grant lives as long as its connection.
+        let tools = CONNECTIONS.get()?(&key)?;
+        Some(Arc::new(Grant {
+            tools: Granted::Agent(tools),
+            order: tokio::sync::Mutex::new(()),
+            ended: Arc::default(),
+        }))
     }
 }
 
@@ -182,7 +207,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     }
 }
 
-fn token_key(token: &str) -> [u8; 32] {
+pub(crate) fn token_key(token: &str) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     Sha256::digest(token.as_bytes()).into()
 }
@@ -213,10 +238,7 @@ impl EndpointHandle {
     }
 
     fn grant_of(&self, tools: Granted) -> Result<LaunchGrant, EndpointUnavailable> {
-        let mut bytes = [0u8; 32];
-        getrandom::fill(&mut bytes)
-            .map_err(|e| EndpointUnavailable { cause: format!("no random token: {e}") })?;
-        let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let token = new_token()?;
         let key = token_key(&token);
         let grant = Grant {
             tools,
@@ -255,6 +277,39 @@ impl std::fmt::Debug for LaunchGrant {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("LaunchGrant(..)")
     }
+}
+
+/// A new token: 32 random bytes, as hexadecimal text.
+pub(crate) fn new_token() -> Result<String, EndpointUnavailable> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes)
+        .map_err(|e| EndpointUnavailable { cause: format!("no random token: {e}") })?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// AME-FR-UQMD: the port that the endpoint uses where it is free, `0` for none.
+static PREFERRED_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+
+/// EXA-FR-DRNT: set the port before the endpoint starts.
+pub fn prefer_port(port: Option<u16>) {
+    PREFERRED_PORT.store(port.unwrap_or(0), std::sync::atomic::Ordering::SeqCst);
+}
+
+/// How the endpoint finds the tools of a connection grant from the key of a
+/// token. The connections live in the settings of the application, so a removed
+/// one gets `401` at once (EXA-FR-QSHG).
+pub type ConnectionLookup = Box<dyn Fn(&[u8; 32]) -> Option<Arc<dyn AgentTools>> + Send + Sync>;
+
+static CONNECTIONS: OnceLock<ConnectionLookup> = OnceLock::new();
+
+/// Set the lookup, once, at the start of the application.
+pub fn install_connections(lookup: ConnectionLookup) {
+    let _ = CONNECTIONS.set(lookup);
+}
+
+/// The port of the endpoint, where it runs.
+pub fn running_port() -> Option<u16> {
+    lock(ENDPOINT.get()?).as_ref().map(|endpoint| endpoint.port())
 }
 
 static ENDPOINT: OnceLock<Mutex<Option<Arc<EndpointHandle>>>> = OnceLock::new();

@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use super::errors::{announce, error, store_unavailable};
 use super::model::{MapPlanError, MapPlanProposal, MapPlanRow, RowFields, RowState};
 use super::recording::open_store;
-use super::reprepare::{dispatch_turn, join, proposer, TurnRequest};
+use super::reprepare::{join, proposer, start_turn, TurnRequest};
 use super::store;
 use crate::comments::{Participant, Stamp};
 use crate::delivery::github::ERR_CHANGED_ON_TRACKER;
@@ -256,8 +256,7 @@ fn request<R: tauri::Runtime>(
         nickname: handle,
         trigger_comment_id: comment_id,
     };
-    dispatch_turn(app, &turn)
-        .map_err(|failure| error(&failure, "The agent turn did not start."))?;
+    start_turn(app, store, proposal, &turn)?;
     proposal.follow_up_requested_at = Some(now);
     if let Err(e) = store::write(store, proposal) {
         proposal.follow_up_requested_at = None;

@@ -227,6 +227,12 @@ pub struct PersistedState {
     /// of tables in the shape of `.synthesis/project.toml`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub personal_mcp_servers: Vec<toml::Table>,
+    /// GSS-FR-KIXN: the connections of external agents and the saved port of
+    /// the MCP server. No token is in it.
+    #[serde(
+        skip_serializing_if = "crate::external_agents::connections::SavedConnections::is_empty"
+    )]
+    pub external_connections: crate::external_agents::connections::SavedConnections,
     /// Per-project slots, keyed by project (GSS-FR-18). A `BTreeMap` so the
     /// serialised file has a stable key order rather than churning on save.
     pub projects: std::collections::BTreeMap<String, ProjectSlot>,
@@ -239,6 +245,7 @@ mod agent_group;
 mod agentic_stages;
 mod document_limit;
 mod embeddings;
+mod external_connections;
 mod extracted_text_limit;
 mod history_limit;
 mod legacy;

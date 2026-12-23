@@ -569,6 +569,11 @@ pub struct GraduationRun {
     /// GRD-FR-GGNZ / GXD-FR-LTVQ: the turn dispatched now, if any.
     #[serde(default)]
     pub live_turn: Option<super::live_turn::LiveTurn>,
+    /// GXD-FR-CFSM: the backend of the latest work turn the run dispatched.
+    /// It stays after the turn returns. A record written before the field
+    /// existed reads as `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_backend: Option<super::live_turn::LiveBackend>,
     /// GRD-FR-GGNZ / GXD-FR-PQRM: the permissions that wait for the author.
     #[serde(default)]
     pub pending_permissions: Vec<super::live_turn::PendingPermission>,
@@ -767,6 +772,7 @@ impl GraduationRun {
             escalation: None,
             steering: Vec::new(),
             live_turn: None,
+            work_backend: None,
             pending_permissions: Vec::new(),
             agent_notes: Vec::new(),
             follow_ups: Vec::new(),

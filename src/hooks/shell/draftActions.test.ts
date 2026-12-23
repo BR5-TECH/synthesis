@@ -48,6 +48,20 @@ beforeEach(() => {
   });
 });
 
+describe("createDraft (GRU-FR-WTWI)", () => {
+  it("GRU-FR-WTWI, GRU-FR-GLSO, DRS-FR-MUWV: a follow-up draft names the run it follows, opens its tab, and starts nothing", async () => {
+    const { deps, createDraft } = actions();
+
+    await createDraft({ followsRunId: "r1" });
+
+    expect(calls("create_draft")).toEqual([
+      ["create_draft", { name: null, folder: null, followsRunId: "r1" }],
+    ]);
+    expect(invokeMock.mock.calls.filter((c) => String(c[0]).startsWith("start_"))).toEqual([]);
+    expect(deps.activateTab).toHaveBeenCalled();
+  });
+});
+
 describe("createNamedDraft (FLO-FR-NRBV)", () => {
   it("FLO-FR-NRBV: a created draft is returned with its id and name, and no tab opens", async () => {
     const { deps, createNamedDraft } = actions();

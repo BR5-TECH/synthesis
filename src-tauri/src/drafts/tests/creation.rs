@@ -140,6 +140,7 @@ fn creating_a_draft_settles_no_version_and_announces_none() {
     let created = tauri::async_runtime::block_on(create_draft(
         Some("spec".into()),
         None,
+        None,
         app.handle().clone(),
         Default::default(),
     ))
@@ -610,8 +611,32 @@ fn creating_a_draft_on_an_unconfirmed_main_branch_is_not_refused() {
     let created = tauri::async_runtime::block_on(create_draft(
         Some("spec".into()),
         None,
+        None,
         app.handle().clone(),
         Default::default(),
     ));
     assert!(created.is_ok(), "{created:?}");
+}
+
+// DRS-FR-MUWV: the followed run is stored at creation and every later write of
+// the record keeps it. An empty id and any other creation store none.
+#[test]
+fn a_draft_keeps_the_run_that_it_follows() {
+    let dir = project();
+    let root = &crate::fs::RootFs::for_root(dir.path());
+
+    let followed = create_draft_following(root, None, None, Some("run-1")).unwrap().draft;
+    rename_draft_impl(root, &followed.id, "Next task").unwrap();
+    set_draft_status_impl(root, &followed.id, DraftStatus::Archived).unwrap();
+    assert_eq!(
+        open_draft_impl(root, &followed.id).unwrap().follows_run_id.as_deref(),
+        Some("run-1")
+    );
+
+    for draft in [
+        create_draft_following(root, None, None, Some("")).unwrap().draft,
+        create_draft_at_root(root, None).unwrap().draft,
+    ] {
+        assert_eq!(open_draft_impl(root, &draft.id).unwrap().follows_run_id, None);
+    }
 }

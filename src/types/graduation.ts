@@ -366,6 +366,8 @@ export interface GraduationCheckpoint {
   verdictRefusals: number;
   /** GXD-FR-TJRV: the phase the run resumes at. */
   resumePart?: "work" | "review" | "proof" | null;
+  /** GXD-FR-GBBC: the vendor session a resumed turn continues. */
+  resume?: { vendor?: string | null } | null;
   /** GRL-FR-QZFB: the code of the blocker last raised. */
   blockedCode?: string | null;
   /** GRL-FR-QZFB: how many times in a row that code was raised. */
@@ -851,6 +853,8 @@ export interface GraduationRun {
   steering?: SteeringEntry[];
   /** GRD-FR-GGNZ: present while a turn of the run is dispatched. */
   liveTurn?: LiveTurn | null;
+  /** GXD-FR-CFSM: the backend of the latest work turn the run dispatched. */
+  workBackend?: LiveBackend | null;
   /** AWK-FR-BVSO: assisted work on the pull request of the run. */
   assist?: RunAssist | null;
   /** GRD-FR-AZER: the permission requests that wait for the author. */

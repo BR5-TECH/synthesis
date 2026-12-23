@@ -192,6 +192,9 @@ pub(super) async fn execute<R: tauri::Runtime>(
     );
     let began = live.is_some();
     if let Some(live) = live {
+        if let Some(backend) = live.work_backend() {
+            run.work_backend = Some(backend);
+        }
         crate::graduation::live_turn::begin(&run.id, generation, live);
         let _ = crate::graduation::save_run_logged(app, run, "begin_live_turn");
     }

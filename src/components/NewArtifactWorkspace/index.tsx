@@ -907,6 +907,7 @@ export function NewArtifactWorkspace({
         <GraduationStart
           draftId={draftId}
           draftName={name}
+          followsRunId={record?.followsRunId}
           onClose={() => setStarting(false)}
           onStarted={(run) => {
             setStarting(false);

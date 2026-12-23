@@ -68,11 +68,19 @@ export const listDrafts = () => invoke<DraftHierarchy>("list_drafts");
  * goes — the drafts folder the draft is filed in (DRP-FR-26). A draft carries no
  * project destination: where its specification lands is the graduation agent's
  * choice from the captured prompt (NAW-FR-19).
+ *
+ * DRS-FR-MUWV: `followsRunId` names the graduation run that the draft follows.
  */
-export const createDraft = (args: { name?: string | null; folder?: string | null }) =>
+export const createDraft = (args: {
+  name?: string | null;
+  folder?: string | null;
+  followsRunId?: string | null;
+}) =>
   invoke<DraftCreated>("create_draft", {
     name: args.name ?? null,
     folder: args.folder ?? null,
+    // Absent where the draft follows no run.
+    followsRunId: args.followsRunId ?? undefined,
   });
 
 // --- The organisation of the drafts root (DRP-FR-22 … DRP-FR-28) ----------

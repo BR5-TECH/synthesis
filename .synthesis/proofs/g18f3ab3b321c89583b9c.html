@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof of delivery: Follow-ups on work</title>
+<style>
+  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1d232b; --soft:#59636f; --line:#d5dbe2; --panel:#f5f7f9; --del:#fdecec; --ins:#e7f6ec; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14181d; --fg:#e4e8ee; --soft:#a1abb7; --line:#303842; --panel:#1b2128; --del:#3a2024; --ins:#1a3325; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:32px 20px 56px; }
+  h1 { font-size:26px; line-height:1.25; margin:0 0 24px; }
+  h2 { font-size:19px; margin:36px 0 10px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { font-size:16px; margin:24px 0 6px; }
+  p { margin:8px 0; }
+  ul { padding-left:20px; }
+  li { margin:5px 0; }
+  .soft { color:var(--soft); }
+  .pair { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:12px; }
+  .side { min-width:0; border:1px solid var(--line); border-radius:6px; background:var(--panel); }
+  .side > b { display:block; padding:5px 10px; border-bottom:1px solid var(--line); font-size:13px; }
+  pre { margin:0; padding:8px 10px; font:12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+  del, ins { display:block; padding:0 4px; }
+  del { background:var(--del); text-decoration:line-through; }
+  ins { background:var(--ins); text-decoration:none; border-left:3px solid currentColor; }
+  code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:0.92em; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--panel); }
+  blockquote { margin:8px 0; padding:6px 14px; border-left:3px solid var(--line); background:var(--panel); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>A run at rest now offers Follow-up task and Open terminal</h1>
+
+<h2>What the author asked for</h2>
+<p>If a run does not give the correct result, the author needs a simple way to act on it. A run at rest in the Runs panel must offer two more actions:</p>
+<ul>
+  <li><b>Follow-up task</b> makes an empty draft. Later, that draft runs on top of the same run, in the same branch and worktree.</li>
+  <li><b>Open terminal</b> opens a host shell or an agent CLI in the checkout of the run.</li>
+</ul>
+<p>A button that cannot work must stay in its place, be disabled, and give its reason in words.</p>
+
+<h2>What the work did</h2>
+<ul>
+  <li><b>Two new buttons.</b> Runs that are completed, blocked, interrupted, awaiting author, discarded or failed show them. You can continue on a run without leaving the IDE.</li>
+  <li><b>Follow-up task.</b> It makes an empty draft, opens it, and starts no run. The draft remembers the run.</li>
+  <li><b>Start dialog.</b> For such a draft, the dialog names the earlier run and preselects its stream, or <b>Work directly</b> in its worktree. You can change the choice.</li>
+  <li><b>Open terminal.</b> The menu has <b>Host shell</b> and <b>Agent CLI</b>. The new tab opens in the checkout of the run and takes focus.</li>
+  <li><b>Agent of a run.</b> Each run now records the agent that did its latest work. <b>Agent CLI</b> uses that agent.</li>
+  <li><b>Reasons.</b> Each disabled button or entry shows why, as text. The buttons and the menu work with the keyboard.</li>
+  <li><b>Specifications.</b> Nine specification files now state the new rules.</li>
+</ul>
+
+<h2>Before and after</h2>
+<p class="soft">Lines marked <code>−</code> and struck through were removed. Lines marked <code>+</code> with a side bar were added. Some long lines are shortened with “…”.</p>
+
+<h3>1. The action row of a resting run</h3>
+<p class="soft">From the wireframe in <code>specifications/ui/GRU-graduation-runs.md</code>.</p>
+<div class="pair">
+  <div class="side"><b>Before</b><pre><del>− [ Revert ]  [ Archive ]</del></pre></div>
+  <div class="side"><b>After</b><pre><ins>+ [ Follow-up task ] [ Open terminal ▾ ] [ Revert ]</ins></pre></div>
+</div>
+
+<h3>2. The rule that the panel starts no work</h3>
+<div class="pair">
+  <div class="side"><b>Before</b><pre><del>− RUN-FR-09  This panel starts nothing.</del>  It renders and controls work the
+  backend already holds …
+<del>− GRU-FR-GLSO  This section offers no affordance to start a run.</del></pre></div>
+  <div class="side"><b>After</b><pre><ins>+ RUN-FR-09  This panel starts no run.</ins>  It renders and controls work the
+  backend already holds …
+<ins>+ Follow-up task of a run only creates a draft, and Open terminal
+  opens the author's own terminal …</ins>
+<ins>+ GRU-FR-GLSO  This section offers no affordance to start a run:
+  Follow-up task only creates a draft.</ins></pre></div>
+</div>
+
+<h3>3. A draft remembers the run it follows</h3>
+<div class="pair">
+  <div class="side"><b>Before</b><pre><del>− create_draft(name?, folder?)</del>
+
+(no field for a followed run)</pre></div>
+  <div class="side"><b>After</b><pre><ins>+ create_draft(name?, folder?, follows_run_id?)</ins>
+
+<ins>+ follows_run_id: the graduation run
++ this draft follows, or null</ins></pre></div>
+</div>
+
+<h3>4. The start dialog preselects the place</h3>
+<div class="pair">
+  <div class="side"><b>Before</b><pre>The dialog opens with its usual first
+choice of destination and stream.
+It says nothing about an earlier run.</pre></div>
+  <div class="side"><b>After (follow-up draft)</b><pre><ins>+ This change follows the run “…”, which
+  worked in the work stream “…”.
+  → Running stream, that stream</ins>
+<ins>+ This change follows the run “…”, which
+  worked in the worktree “…”.
+  → Work directly</ins></pre></div>
+</div>
+<p>If the place cannot be preselected, the dialog keeps its usual first choice and says why: the stream was removed, its working copy is gone, the worktree is not the active worktree, or the run could not be read. You cannot confirm until the preselection is settled. A choice that you make before then stays.</p>
+
+<h3>5. The Open terminal menu (new)</h3>
+<div class="pair">
+  <div class="side"><b>Before</b><pre>A run had no terminal action.</pre></div>
+  <div class="side"><b>After</b><pre><ins>+ Open terminal ▾
+    Host shell
+    &lt;agent of the run&gt;   (Agent CLI)</ins></pre></div>
+</div>
+<p>The terminal opens on the stream of the run if it has one. If not, it opens on the worktree of the run.</p>
+
+<h3>6. When a button or entry is disabled</h3>
+<table>
+  <thead><tr><th>Case</th><th>What is disabled</th><th>Words that you see</th></tr></thead>
+  <tbody>
+    <tr><td>Stream removed</td><td>Both buttons</td><td>The work stream of this run was removed.</td></tr>
+    <tr><td>Working copy gone</td><td>Both buttons</td><td>The working copy of this run is gone.</td></tr>
+    <tr><td>Worktree gone</td><td>Both buttons</td><td>The worktree of this run is gone.</td></tr>
+    <tr><td>Direct run, worktree not active</td><td>Follow-up task</td><td>The worktree of this run is not the active worktree.</td></tr>
+    <tr><td>Place still loading, or not readable</td><td>Both buttons</td><td>Reading where this run worked. / Where this run worked could not be read.</td></tr>
+    <tr><td>Protocol agent</td><td>Agent CLI entry</td><td>This run used a protocol agent, which has no agent CLI.</td></tr>
+    <tr><td>No agent on record</td><td>Agent CLI entry</td><td>This run records no agent.</td></tr>
+    <tr><td>Agent not available on the target</td><td>Agent CLI entry</td><td>That the agent is not available for this target, or the reason that the target gives.</td></tr>
+  </tbody>
+</table>
+
+<h3>7. The run keeps the agent that did its work</h3>
+<p class="soft">Before, the run record named the agent in <code>live_turn</code> only during a turn.</p>
+<div class="pair">
+  <div class="side"><b>Before</b><pre>let began = live.is_some();
+if let Some(live) = live {
+    live_turn::begin(&amp;run.id, generation, live);
+    let _ = save_run_logged(app, run, …);
+}</pre></div>
+  <div class="side"><b>After</b><pre>let began = live.is_some();
+if let Some(live) = live {
+<ins>+   if let Some(backend) = live.work_backend() {
++       run.work_backend = Some(backend);
++   }</ins>
+    live_turn::begin(&amp;run.id, generation, live);
+    let _ = save_run_logged(app, run, …);
+}</pre></div>
+</div>
+<p>Only a work turn or a merge work turn sets this value. A review turn does not change it.</p>
+
+<h3>8. Windows</h3>
+<div class="pair">
+  <div class="side"><b>Before</b><pre><del>− TRM-FR-DQYZ  On Windows, the Terminals toggle, the panel, the New
+  terminal menu, and the terminal tab are not rendered.</del></pre></div>
+  <div class="side"><b>After</b><pre><ins>+ TRM-FR-DQYZ  On Windows, the Terminals toggle, the panel, the New
+  terminal menu, the terminal tab, and Open terminal of a run are not
+  rendered.</ins></pre></div>
+</div>
+
+<h2>How it was checked</h2>
+<p><b>Verdict of the last review: ready.</b> It has no findings. Its rationale:</p>
+<blockquote>
+<p>The change set delivers every requirement of the prompt. Both buttons show for the six resting states, for stream runs and for direct runs. A follow-up draft stores the run, and the start dialog preselects its stream, or Work directly in its worktree. The Open terminal menu uses the terminal target of the run and the CLI vendor that did its work. Each disabled case shows its reason in words, and the specifications agree with the code. The check record holds every required check, and the logs agree with it. The carried end-to-end check is valid: the files that changed after it are specifications, frontend files, and Rust tests outside that module. I read the code and the tests and ran no check. I could not confirm the browser check from the record; it is only in the account of the work turn. One small remark that needs no new pass: the comment on <code>createDraft</code> in <code>src/hooks/shell/draftActions.ts</code> still says that the Drafts panel is the only entry point.</p>
+</blockquote>
+<p><b>Decision by the author.</b> Question: “The reviews found defects that are not yet fixed. How must the run continue?” Answer: <b>Fix all findings</b> — “Fix all review findings, add the missing tests, check the screens in a browser, and run the checks again.” The findings of those earlier reviews were not given to this proof, so this page does not list them.</p>
+<p><b>Tests in the change.</b> New or extended tests cover the states that show the buttons, the disabled reasons, the menu, the start dialog preselection, and the creation of a follow-up draft. This page did not run them.</p>
+
+<h2>What was not done</h2>
+<p>No requested feature is known to be missing. These points are open or go beyond the words of the request:</p>
+<ul>
+  <li><b>Browser check not confirmed.</b> The reviewer found it only in the account of the work turn, not in the check record. The change also updates the mock data of the browser harness. Try both buttons in the real application, above all the two terminal entries.</li>
+  <li><b>One old code comment.</b> The comment on <code>createDraft</code> in <code>src/hooks/shell/draftActions.ts</code> still says that the Drafts panel is the only entry point. That is no longer true.</li>
+  <li><b>Runs without the buttons.</b> A PR summary run shows neither button, also at rest. A run with no stream and no pinned worktree shows neither. The Factory Run tab offers neither. The request did not name these cases.</li>
+  <li><b>Older runs.</b> A run from an earlier version uses the agent of its saved session. If it has none, <b>Agent CLI</b> is disabled with a reason.</li>
+</ul>
+
+</main>
+</body>
+</html>

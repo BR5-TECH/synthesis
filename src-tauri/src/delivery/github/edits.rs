@@ -31,6 +31,7 @@ mod extra;
 mod fields;
 mod people;
 mod resume;
+mod row_check;
 mod rows;
 mod seen;
 

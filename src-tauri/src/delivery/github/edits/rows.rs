@@ -42,6 +42,8 @@ pub(crate) struct IssueChangeRow {
     pub number: u64,
     /// MPR-FR-RTGH: the `updated_at` of the issue at the proposal.
     pub base_updated_at: String,
+    /// MPR-FR-RTGH: each changed field with its value at the proposal.
+    pub before: Vec<(String, serde_json::Value)>,
     pub title: Option<String>,
     pub body: Option<String>,
     pub issue_type: Option<String>,
@@ -354,6 +356,7 @@ impl TrackerEdit<'_> {
     ) -> Result<(), DeliveryError> {
         let id = issue_id(row.number);
         let n = row.number;
+        let row = &IssueChangeRow { base_updated_at: self.check_row(row)?, ..row.clone() };
         if let Some(title) = &row.title {
             self.run_field(row, done, "title", |e, at| {
                 e.apply(&GithubDeliveryEdit::Rename {

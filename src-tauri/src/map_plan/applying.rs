@@ -358,6 +358,7 @@ fn modify_write(
         }
     }
     for change in &fields.changes {
+        row.before.push((change.field.clone(), change.before.clone()));
         let text = || change.after.as_str().map(str::to_string);
         match change.field.as_str() {
             "title" => row.title = Some(text().ok_or_else(invalid)?),

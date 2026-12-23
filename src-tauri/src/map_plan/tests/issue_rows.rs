@@ -343,8 +343,59 @@ fn a_row_that_sets_ready_asks_for_the_approval() {
     let result = serde_json::to_value(row.result.unwrap()).unwrap();
     assert_eq!(result["approvalError"]["code"], "no_change_request");
     assert_eq!(approved(), ["issue-2"]);
-    let back = vec![modify_row("back", 2, vec![change("status", json!("Todo"))])];
+    let back = vec![modify_row(
+        "back",
+        2,
+        vec![RowChange { before: json!("Ready"), ..change("status", json!("Todo")) }],
+    )];
     let proposal = record(&plan, back);
     accept(&plan, &proposal, "back").unwrap();
     assert!(approved().is_empty(), "back from Ready removes the approval");
+}
+
+/// MPR-FR-RTGH, GDP-FR-GBDF: a row fails only where a field that it changes is
+/// not as it was at the proposal. A comment and a change of another field do
+/// not fail it. A change of the Status does not move `updated_at`.
+#[test]
+fn a_row_compares_the_fields_that_it_changes() {
+    use crate::delivery::github::tests::fake::Harness;
+    type Touch = fn(&Harness);
+    fn issue(h: &Harness, set: fn(&mut crate::delivery::github::adapter::TrackerIssue)) {
+        let mut s = h.fake.lock();
+        let issue = s.issues.iter_mut().find(|i| i.number == 3).unwrap();
+        issue.updated_at = "2027-01-01T00:00:00Z".into();
+        set(issue);
+    }
+    let was =
+        |field: &str, before: Value, after: Value| RowChange { before, ..change(field, after) };
+    let title = || was("title", json!("Issue 3"), json!("New"));
+    let table: Vec<(&str, RowChange, Touch, bool)> = vec![
+        ("a comment", title(), |h| issue(h, |_| ()), true),
+        ("another field", title(), |h| issue(h, |i| i.body = "Other".into()), true),
+        ("the title", title(), |h| issue(h, |i| i.title = "Mine".into()), false),
+        (
+            "the milestone",
+            was("milestone", json!({ "number": 1, "title": "Milestone 1" }), Value::Null),
+            |h| issue(h, |i| i.milestone = None),
+            false,
+        ),
+        ("the labels", label_change(&["bug"], &[]), |h| issue(h, |_| ()), true),
+        (
+            "the status",
+            was("status", json!("Ready"), json!("In Progress")),
+            |h| h.fake.lock().board.iter_mut().find(|b| b.0 == "ITEM_3").unwrap().1 = None,
+            false,
+        ),
+        ("a priority", was("priority", Value::Null, json!("high")), |h| issue(h, |_| ()), false),
+    ];
+    for (name, change, touch, accepted) in table {
+        let plan = setup();
+        let proposal = record(&plan, vec![modify_row("m", 3, vec![change])]);
+        touch(&plan.h);
+        let decided = accept(&plan, &proposal, "m").unwrap();
+        let row = row_of(&decided, "m");
+        let code = row.error.as_ref().map(|e| e.code.as_str());
+        assert_eq!(code, (!accepted).then_some("changed_on_tracker"), "{name}");
+        assert_eq!(plan.h.fake.writes().is_empty(), !accepted, "{name}");
+    }
 }

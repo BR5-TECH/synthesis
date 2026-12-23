@@ -19,12 +19,14 @@ import {
   type ReactNode,
 } from "react";
 
+import { getFactoryState } from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import { requestPendingFocus } from "../../state/discussionFocus";
 import { deliveryLensData } from "../../state/delivery/lensData";
 import { deriveSpecLinks } from "../../state/delivery/specLinks";
 import { deliveryNodeOf } from "../../state/specMap/nodeRefs";
 import { DiscussionToggle, selectIssueThread, useIssueDiscussion } from "../MapDiscussion";
+import { useFactoryLoad } from "../Factory/useFactoryLoad";
 import { useElementSize } from "../SpecMap/useElementSize";
 import { FlowSessionStore } from "../../state/flowSessions";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
@@ -268,7 +270,10 @@ function ActiveLens({
     issueShown && discussion !== undefined ? openNode : null,
     githubSourceOf(source) !== null,
   );
+  // MIV-FR-LSAS: the approval of the open item.
+  const factory = useFactoryLoad("factory_state", getFactoryState, { enabled: issueShown, events: ["factory"] });
   const issueView: IssueViewHost = {
+    approved: (itemId) => factory.data?.items.find((i) => i.itemId === itemId)?.approval === "approved",
     blocked: reviewOpen,
     initialOpen: data.issueView,
     onOpenChange: onIssueViewChange,

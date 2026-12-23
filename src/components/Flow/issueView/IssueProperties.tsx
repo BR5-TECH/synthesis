@@ -23,7 +23,7 @@ import { DraftSection, FootprintSection, ISSUE_LOOK } from "../panelSections";
 import { usePlanProperties } from "../properties/context";
 import type { PropertyOption } from "../properties/PropertyPicker";
 import { PropertyRow } from "../properties/PropertyRow";
-import { listStatus, statusPicker, statusText } from "../properties/StatusControl";
+import { listStatus, openStatusPicker, statusPicker, statusText } from "../properties/StatusControl";
 import type { IssueViewProps } from "./IssueView";
 
 /** One field of the properties that is no property row: its name, and its content beside it. */
@@ -57,7 +57,6 @@ export function IssueProperties(props: IssueViewProps) {
   const inTracker = facts.tracker !== undefined;
   const editable = inTracker ? remote : true;
   const row = { itemId: item.id, disabled: inert };
-  const readCatalog = () => plan?.readCatalog();
 
   const statusWord = boardStatusWord({ tracker, state: facts.state?.state });
   const kinds = allowedKinds(doc, item.id).filter((k) => k === item.kind || (props.kindFilter?.(k) ?? true));
@@ -84,7 +83,7 @@ export function IssueProperties(props: IssueViewProps) {
             text={statusWord}
             empty="Set status…"
             valueText={statusText}
-            onOpen={readCatalog}
+            onOpen={() => openStatusPicker(plan, item.id)}
             picker={isIssue && plan && remote ? statusPicker(plan, item, facts, statusNames) : undefined}
           >
             {isIssue && !tracker.status ? null : <BoardStatus facts={facts} />}

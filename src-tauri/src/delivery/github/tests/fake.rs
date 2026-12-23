@@ -40,9 +40,9 @@ pub struct FakeState {
     pub types: Vec<String>,
     /// The label names of the repository.
     pub labels: Vec<String>,
-    /// The labels of each issue, by number.
     /// The logins that an issue can be assigned to.
     pub assignable: Vec<String>,
+    /// The labels of each issue, by number.
     pub issue_labels: std::collections::HashMap<u64, Vec<String>>,
     pub title: String,
     /// Every call, in order, by name and its main argument.

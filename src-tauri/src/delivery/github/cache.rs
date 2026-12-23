@@ -90,6 +90,14 @@ impl TrackerRead {
         })
     }
 
+    /// The `Status` of the Project item of issue `number`.
+    pub fn status_of(&self, number: u64) -> Option<&str> {
+        self.project.items.iter().find_map(|item| match &item.content {
+            ItemContent::Issue(i) if i.number == number && self.own(i) => item.status.as_deref(),
+            _ => None,
+        })
+    }
+
     pub fn milestone(&self, number: u64) -> Option<&TrackerMilestone> {
         self.milestones.iter().find(|m| m.number == number)
     }

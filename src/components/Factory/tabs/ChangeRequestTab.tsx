@@ -17,8 +17,9 @@ import { factoryErrorCode } from "../../../state/factoryErrors";
 import { loadFactoryPlan } from "../../../state/factoryPlan";
 import { takeTabView, useTabViewVersion } from "../../../state/factoryTabRequests";
 import { factoryTabId, relabelFactoryTab } from "../../../state/factoryTabs";
-import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
+import { showFactoryDone, showFactoryRefusal, showStatusNotSet } from "../../../state/factoryToasts";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../../../types";
+import type { ApprovalAnswer } from "../../../types/factory";
 import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
 import { SplitControls } from "../../DraftDiscussion/SplitControls";
 import { gridTemplate } from "../../DraftDiscussion/ratio";
@@ -179,15 +180,33 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
     }
   };
 
+  // CRA-FR-GJSP: the same operation again, for the item that it was made on.
+  const statusAgain = async ({ itemId, approval }: ApprovalAnswer) => {
+    try {
+      const answer =
+        approval === "approved"
+          ? await api.approveFactoryItem(itemId, (await api.getFactoryState()).planRevision)
+          : await api.revokeFactoryApproval(itemId);
+      if (!showStatusNotSet(answer, () => void statusAgain(answer))) {
+        showFactoryDone(approval === "approved" ? "Change request approved" : "Approval revoked");
+      }
+    } catch (e) {
+      logWarn(["frontend"], "change request status retry refused", { itemId, outcome: factoryErrorCode(e) });
+      showFactoryRefusal("Status not set on GitHub", e);
+    } finally {
+      state.refresh();
+    }
+  };
+
   // CRA-FR-FNIK / CRA-FR-BMYQ.
   const approve = async () => {
     if (!selected || !state.data || busy) return;
     setBusy(true);
     setRefusal(null);
     try {
-      await api.approveFactoryItem(selected.itemId, state.data.planRevision);
+      const answer = await api.approveFactoryItem(selected.itemId, state.data.planRevision);
       logInfo(["frontend"], "change request approved", { itemId: selected.itemId, outcome: "approved" });
-      showFactoryDone("Change request approved");
+      if (!showStatusNotSet(answer, () => void statusAgain(answer))) showFactoryDone("Change request approved");
       const next = nextToApprove(tasks, selected.itemId);
       if (next) setSelectedId(next);
     } catch (e) {
@@ -205,9 +224,9 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
     if (selected.approval === "approved") {
       setBusy(true);
       try {
-        await api.revokeFactoryApproval(selected.itemId);
+        const answer = await api.revokeFactoryApproval(selected.itemId);
         logInfo(["frontend"], "change request approval revoked", { itemId: selected.itemId, outcome: "revoked" });
-        showFactoryDone("Approval revoked");
+        if (!showStatusNotSet(answer, () => void statusAgain(answer))) showFactoryDone("Approval revoked");
       } catch (e) {
         logWarn(["frontend"], "change request revoke refused", { itemId: selected.itemId, outcome: factoryErrorCode(e) });
         showFactoryRefusal("Approval not revoked", e);

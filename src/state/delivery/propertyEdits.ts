@@ -26,7 +26,12 @@ export type PropertyField =
 export type PropertyState =
   | { phase: "saving" }
   /** `nonce` tells two saves apart, so each one shows `saved` for its time. */
-  | { phase: "saved"; nonce: number }
+  | {
+      phase: "saved";
+      nonce: number;
+      /** MIV-FR-KRIW: what the save did not do. It stays until the next change. */
+      notice?: string;
+    }
   | { phase: "failed"; message: string }
   /** MIV-FR-EVBM: the value of the tracker, and the value that the author chose. */
   | { phase: "conflict"; current: string | null; wanted: string | null };

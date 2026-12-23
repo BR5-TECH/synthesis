@@ -20,6 +20,7 @@ pub mod plan;
 pub mod plan_fields;
 pub mod plan_milestones;
 pub mod plan_reads;
+pub mod ready;
 
 use crate::project::OpenProject as _;
 use crate::project_scope::events::EmitToProject;
@@ -709,8 +710,9 @@ pub async fn apply_github_delivery_edit(
     app: AppHandle,
     edit: edits::GithubDeliveryEdit,
     seen: Option<edits::SeenValue>,
-) -> Result<GithubDeliveryPlan, DeliveryError> {
-    source::off_thread(move || edits::apply_edit_seen(&app, edit, seen).map(|(plan, _)| plan)).await
+) -> Result<ready::EditAnswer, DeliveryError> {
+    use crate::factory::orchestrator::effects::LiveEffects;
+    source::off_thread(move || ready::apply_author_edit(&app, &LiveEffects, edit, seen)).await
 }
 
 /// GDP contract surface: `"read github plan issue (number)"`

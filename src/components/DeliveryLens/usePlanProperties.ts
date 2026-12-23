@@ -6,12 +6,14 @@
  */
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import { readMapPlanCatalog } from "../../api";
+import { getReadyEffect, readMapPlanCatalog } from "../../api";
 import { errorLogCode } from "../../errorLogCode";
 import { logInfo, logWarn } from "../../logging";
 import { setItemDescription } from "../../state/flowDocument";
 import type { GithubPlanSession } from "../../state/delivery/githubPlan";
 import { propertyKey, type PropertyField } from "../../state/delivery/propertyEdits";
+import { factoryErrorCode } from "../../state/factoryErrors";
+import type { ReadyEffect } from "../../types/factory";
 import type { PlanCatalog } from "../../types/mapPlan";
 import type { PlanProperties } from "../Flow/properties/context";
 
@@ -48,6 +50,21 @@ export function useGithubPlanProperties(session: GithubPlanSession, onChangeToke
       });
   }, []);
 
+  // MIV-FR-ZFFS: the effect for the item whose status picker opened last.
+  const [effect, setEffect] = useState<{ itemId: string; is: ReadyEffect } | null>(null);
+  const effectSeq = useRef(0);
+  const readReadyEffect = useCallback((itemId: string) => {
+    const mine = ++effectSeq.current;
+    setEffect(null);
+    getReadyEffect(itemId)
+      .then((is) => {
+        if (mine === effectSeq.current) setEffect({ itemId, is });
+      })
+      .catch((e: unknown) => {
+        logWarn(["frontend"], "ready effect could not be read", { code: factoryErrorCode(e) });
+      });
+  }, []);
+
   return useMemo<PlanProperties>(() => {
     const at = { updatedAt: NOW };
     return {
@@ -56,6 +73,8 @@ export function useGithubPlanProperties(session: GithubPlanSession, onChangeToke
       catalog,
       catalogFailed: failed,
       readCatalog,
+      readyEffect: (itemId) => (effect?.itemId === itemId ? effect.is : undefined),
+      readReadyEffect,
       forbidden: writeForbidden,
       ...(onChangeToken ? { onChangeToken } : {}),
       setStatus: (itemId, status) => session.changeFacts({ kind: "set_status", itemId, status, ...at }),
@@ -85,5 +104,5 @@ export function useGithubPlanProperties(session: GithubPlanSession, onChangeToke
       sendAgain: (itemId, field) => session.sendAgain({ itemId, field }),
       keepTracker: (itemId, field) => session.keepTracker({ itemId, field }),
     };
-  }, [session, properties, writeForbidden, catalog, failed, readCatalog, onChangeToken]);
+  }, [session, properties, writeForbidden, catalog, failed, readCatalog, effect, readReadyEffect, onChangeToken]);
 }

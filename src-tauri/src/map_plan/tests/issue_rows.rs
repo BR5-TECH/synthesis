@@ -317,3 +317,34 @@ fn each_change_emits_the_event() {
     let events = seen.lock().unwrap().clone();
     assert!(events.iter().all(|e| *e == format!("{{\"discussionId\":\"{}\"}}", plan.discussion)));
 }
+
+/// MPR-FR-KYHC: an accepted row that sets Ready asks for the approval of the
+/// item, also with a retry. A refusal stays in the result, and the row is
+/// accepted. The rule itself has its table in `factory::orchestrator`.
+#[test]
+fn a_row_that_sets_ready_asks_for_the_approval() {
+    use crate::factory::orchestrator::store::{home, load};
+    let plan = setup();
+    plan.h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
+        source: crate::delivery::settings::DeliverySourceChoice::Github,
+        ..Default::default()
+    });
+    let approved = || {
+        let state = load(&home(&plan.app()).unwrap()).unwrap();
+        state.approvals.iter().map(|a| a.item_id.clone()).collect::<Vec<_>>()
+    };
+    let ready = |key: &str, n: u64| modify_row(key, n, vec![change("status", json!("Ready"))]);
+    let proposal = record(&plan, vec![ready("feature", 2), ready("task", 3)]);
+    let row = row_of(&accept(&plan, &proposal, "feature").unwrap(), "feature").clone();
+    assert_eq!(row.result.unwrap().approval_error, None);
+    assert_eq!(approved(), ["issue-2"]);
+    let row = row_of(&accept(&plan, &proposal, "task").unwrap(), "task").clone();
+    assert_eq!(row.state, RowState::Accepted);
+    let result = serde_json::to_value(row.result.unwrap()).unwrap();
+    assert_eq!(result["approvalError"]["code"], "no_change_request");
+    assert_eq!(approved(), ["issue-2"]);
+    let back = vec![modify_row("back", 2, vec![change("status", json!("Todo"))])];
+    let proposal = record(&plan, back);
+    accept(&plan, &proposal, "back").unwrap();
+    assert!(approved().is_empty(), "back from Ready removes the approval");
+}

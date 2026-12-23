@@ -72,6 +72,7 @@ The backend that reads and writes the project's delivery plan when its source is
 39. **GDP-FR-YCGM** `add_edge` with the type `blocks` refuses with `dependency_refused` and the reason, and writes nothing, where the edge joins an item to itself, to its ancestor, or to its descendant, or where it closes a dependency cycle.
 39. **GDP-FR-WFIC** A write that GitHub refuses with the status 403, or with a GraphQL error of type `FORBIDDEN` or `INSUFFICIENT_SCOPES`, and that is no rate limit (GDP-FR-MHKY), refuses with `github_write_forbidden`.
 40. **GDP-FR-KOWL** `set_status` sets the `Status` of an issue on the selected Project to the option of the given name. A name that is not an option of the Status field refuses the edit with `status_unknown`, and writes nothing.
+40. **GDP-FR-FDHQ** `apply_github_delivery_edit` with a `set_status` edit hands the old and the new status to `FOR-factory-orchestrator.md` (FOR-FR-JNUT, FOR-FR-SGCY) after the write. Where the approval is refused, the answer is the plan with `approval_error`, and the edit is not refused.
 41. **GDP-FR-RMNF** `set_parent` sets or removes the parent issue of an issue, and `set_milestone` sets or removes its milestone. Each is independent of the other and of the container of the item. `create_item` also takes optional `parent_id`, `milestone_id`, and `labels`. Where given, they replace the container rule of GDP-FR-NJJZ for the new issue.
 42. **GDP-FR-QFQF** The adapter reads the names of the labels of the polling repository, the logins that an issue of it can be assigned to, the Types it offers, the options of the Status field, and the full detail of one issue: title, body, labels, Type, milestone, parent, sub-issues, state, close reason, `Status`, blocked-by relations, and `updated_at`. These reads change nothing, and only the reads of GDP-FR-PBSD and GDP-FR-WQEN update the read cache.
 43. **GDP-FR-PBSD** For a proposal of `../tools/PPT-propose-plan-changes-tool.md`, each changed issue is read from GitHub and put into the read cache. Where a proposal names a milestone by number, or gives the title of a new milestone, every milestone of the repository is read from GitHub too, in one paged read, and put into the read cache. Where the cache changes, the change emits `"github delivery plan changed"`. A failed write of the cache does not stop the proposal.
@@ -197,6 +198,8 @@ GithubDeliveryEdit =
 ```
 
 `seen` is `{ value }`, the value of the field that the author saw, or `null` for an empty field (GDP-FR-GBDF). A kind is `epic`, `feature`, `task`, or `defect`, and a milestone is an item id. A refusal of such an edit with `changed_on_tracker` carries `conflict: { current }`, the value that the tracker holds now.
+
+The answer of `apply_github_delivery_edit` is the plan. After a `set_status` whose approval is refused, it also holds `approval_error`: `{ code, message }` (GDP-FR-FDHQ).
 
 `container_id` is an item id or `null` for the top level. `updated_at` is the value of the tracker facts that the edit was made against; an edge edit names the blocked item's value.
 

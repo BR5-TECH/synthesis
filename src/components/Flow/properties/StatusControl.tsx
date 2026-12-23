@@ -6,11 +6,24 @@ import { useContext, useRef, useState } from "react";
 
 import type { FlowItem } from "../../../state/flowDocument";
 import { boardDot, boardStatusWord, BoardStatusNamesContext, type BoardStatusNames } from "../boardStatus";
+import type { ReadyEffect } from "../../../types/factory";
 import { BoardStatus } from "../boardItems";
 import type { ItemFacts } from "../items";
 import { usePlanProperties, type PlanProperties } from "./context";
 import { PropertyPicker, type PropertyOption, type PropertyPickerProps } from "./PropertyPicker";
 import { PropertyProblem } from "./PropertyRow";
+
+/** MIV-FR-ZFFS: what the option of the Ready status says. */
+function readyNote(effect: ReadyEffect | undefined): string | undefined {
+  if (!effect?.approves) return undefined;
+  return effect.startsRun ? "approves, and starts a run" : "approves";
+}
+
+/** Read what the status picker shows. */
+export function openStatusPicker(plan: PlanProperties | null, itemId: string): void {
+  plan?.readCatalog();
+  plan?.readReadyEffect(itemId);
+}
 
 /** The picker of the status of an issue. */
 export function statusPicker(
@@ -21,16 +34,19 @@ export function statusPicker(
 ): Pick<PropertyPickerProps, "options" | "onPick" | "status" | "onRetry"> {
   const tracker = facts.tracker?.facts;
   const current = tracker?.status ?? null;
+  const effect = plan.readyEffect(item.id);
   const options: PropertyOption[] = (plan.catalog?.statuses ?? []).map((status) => ({
     id: status,
     label: status.toLowerCase(),
     selected: status === current,
     dot: (tracker && boardDot({ tracker: { ...tracker, state: "open", status } }, names)) ?? undefined,
+    note: status === effect?.status ? readyNote(effect) : undefined,
   }));
   return {
     options,
     onPick: (option) => {
-      if (option.id !== current) plan.setStatus(item.id, option.id);
+      // MIV-FR-ZFFS: the status that the item has can still approve it.
+      if (option.id !== current || option.note) plan.setStatus(item.id, option.id);
     },
     ...listStatus(plan, plan.catalog?.statuses),
   };
@@ -70,7 +86,7 @@ export function StatusControl({ item, facts, inert }: { item: FlowItem; facts: I
         aria-busy={saving}
         data-testid="card-status-control"
         onClick={() => {
-          if (!open) plan.readCatalog();
+          if (!open) openStatusPicker(plan, item.id);
           setOpen(!open);
         }}
         // Enter and Space are the control's, and not the card's.

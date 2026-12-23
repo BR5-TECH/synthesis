@@ -108,6 +108,13 @@ export function PropertyProblem({
 }: Pick<PropertyRowProps, "itemId" | "field" | "name" | "valueText">) {
   const plan = usePlanProperties();
   const state = plan?.stateOf(itemId, field);
+  if (plan && state?.phase === "saved" && state.notice) {
+    return (
+      <div className="prop__problem" role="alert" data-card-control="" data-phase="notice" data-testid={`property-problem-${field}`}>
+        <span className="prop__reason">{state.notice}</span>
+      </div>
+    );
+  }
   if (!plan || (state?.phase !== "failed" && state?.phase !== "conflict")) return null;
   return (
     <div className="prop__problem" role="alert" data-card-control="" data-phase={state.phase} data-testid={`property-problem-${field}`}>

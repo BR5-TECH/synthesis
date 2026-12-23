@@ -7,6 +7,7 @@
 import { createContext, useContext } from "react";
 
 import type { PropertyField, PropertyState } from "../../../state/delivery/propertyEdits";
+import type { ReadyEffect } from "../../../types/factory";
 import type { PlanCatalog } from "../../../types/mapPlan";
 
 export interface PlanProperties {
@@ -18,6 +19,10 @@ export interface PlanProperties {
   catalogFailed: boolean;
   /** Read the lists, where they are not here. `again` reads them also where they are. */
   readCatalog: (again?: boolean) => void;
+  /** MIV-FR-ZFFS: what the Ready status does for an item, or undefined before the read. */
+  readyEffect: (itemId: string) => ReadyEffect | undefined;
+  /** MIV-FR-ZFFS: read it again, as the status picker opens. */
+  readReadyEffect: (itemId: string) => void;
   /** MIV-FR-QJDF: the token cannot write. */
   forbidden: boolean;
   onChangeToken?: () => void;

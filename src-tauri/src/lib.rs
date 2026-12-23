@@ -613,6 +613,7 @@ pub fn run() {
             factory::commands_orchestrator::get_factory_state,
             factory::commands_orchestrator::approve_factory_item,
             factory::commands_orchestrator::revoke_factory_approval,
+            factory::commands_orchestrator::get_ready_effect,
             factory::commands_orchestrator::link_change_request,
             factory::commands_orchestrator::publish_change_request,
             factory::commands_orchestrator::add_factory_adhoc_item,

@@ -11,8 +11,15 @@
 import { applyGithubDeliveryEdit, loadGithubDeliveryPlan } from "../../api/delivery";
 import { errorLogCode } from "../../errorLogCode";
 import { logInfo, logWarn } from "../../logging";
-import type { DeliveryError, GithubDeliveryEdit, GithubDeliveryPlan, TrackerFacts } from "../../types/delivery";
+import type {
+  DeliveryError,
+  GithubDeliveryEdit,
+  GithubDeliveryPlan,
+  GithubEditAnswer,
+  TrackerFacts,
+} from "../../types/delivery";
 import { deliveryErrorMessage } from "../deliveryErrors";
+import { factoryErrorMessage } from "../factoryErrors";
 import { parseFlowDocument, removeItem, type FlowDocument } from "../flowDocument";
 import { showToast } from "../toasts";
 import {
@@ -29,7 +36,7 @@ import {
 /** The two operations the plan session calls; a test replaces them. */
 export interface GithubPlanOps {
   load: (refresh: boolean) => Promise<GithubDeliveryPlan>;
-  apply: (edit: GithubDeliveryEdit, seen?: SeenValue) => Promise<GithubDeliveryPlan>;
+  apply: (edit: GithubDeliveryEdit, seen?: SeenValue) => Promise<GithubEditAnswer>;
 }
 
 const DEFAULT_OPS: GithubPlanOps = {
@@ -309,12 +316,18 @@ export class GithubPlanSession {
     if (property) this.setProperty(property, { phase: "saving" });
 
     const run = async (): Promise<GithubPlanAnswer> => {
+      let notice: string | undefined;
       for (const [at, raw] of change.edits.entries()) {
         const edit = this.fresh(raw);
         const seq = ++this.issued;
         try {
           const answer = await (seen[at] ? this.ops.apply(edit, seen[at]) : this.ops.apply(edit));
-          if (seq > this.applied) this.accept(answer, seq);
+          const { approvalError, ...plan } = answer;
+          if (approvalError) {
+            logWarn(["frontend", "remote"], "status saved and item not approved", { code: approvalError.code });
+            notice = `The status is saved. The item is not approved: ${factoryErrorMessage(approvalError)}`;
+          }
+          if (seq > this.applied) this.accept(plan, seq);
         } catch (e) {
           return this.refused(change, edit, e, options);
         }
@@ -323,7 +336,7 @@ export class GithubPlanSession {
         kinds: change.edits.map((e) => e.kind).join(","),
       });
       if (property && !this.changesAgain(property, change)) {
-        this.setProperty(property, { phase: "saved", nonce: ++this.saves });
+        this.setProperty(property, { phase: "saved", nonce: ++this.saves, ...(notice ? { notice } : {}) });
       }
       return { ok: true, document: this.state.doc ?? change.next };
     };

@@ -98,6 +98,10 @@ pub struct RowResult {
     /// accept. Absent where the row was accepted as the agent proposed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edited_fields: Option<Vec<String>>,
+    /// MPR-FR-KYHC: the row set the Ready status, and the approval of the item
+    /// was refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_error: Option<RowError>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -148,6 +148,11 @@ export interface GithubDeliveryPlan {
   error: DeliveryError | null;
 }
 
+/** GDP-FR-FDHQ: the plan after an edit, and why a Ready status did not approve the item. */
+export interface GithubEditAnswer extends GithubDeliveryPlan {
+  approvalError?: { code: string; message: string };
+}
+
 /** GDP contract surface: one edit. `containerId` is null for the top level. */
 export type GithubDeliveryEdit =
   | {

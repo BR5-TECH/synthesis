@@ -203,6 +203,18 @@ fn kind_of(attachment: &Attachment) -> String {
 mod tests {
     use super::*;
 
+    // XDT-FR-NJWT: another attachment shows as its kind alone.
+    #[test]
+    fn another_attachment_shows_as_its_kind() {
+        let picture = Attachment::Url {
+            url: "https://example.com/a.png".into(),
+            media_type: "image/png".into(),
+            label: Some("A picture".into()),
+        };
+        assert_eq!(kind_of(&picture), "url");
+        assert_eq!(kind_of(&Attachment::Synthesis), "synthesis");
+    }
+
     // XDT-FR-PYXP: the state of a proposal from its parts and its record.
     #[test]
     fn a_proposal_stands_where_its_parts_stand() {

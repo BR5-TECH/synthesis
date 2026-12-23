@@ -67,7 +67,7 @@ afterEach(cleanup);
 const logged = () => JSON.stringify(calls("append_log_records"));
 
 describe("External agents section", () => {
-  it("EXU-FR-JAJW, EXU-FR-FOSH, EXU-FR-CTXY, EXU-FR-PMYY, EXU-FR-ATLD, EXU-FR-ODPT: connects an agent and shows its token one time", async () => {
+  it("EXU-FR-JAJW, EXU-FR-UQTF, EXU-FR-FOSH, EXU-FR-CTXY, EXU-FR-PMYY, EXU-FR-ATLD, EXU-FR-ODPT: connects an agent and shows its token one time", async () => {
     const user = userEvent.setup();
     const copied = vi.spyOn(navigator.clipboard, "writeText");
     render(<ExternalAgentsSettings />);

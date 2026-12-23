@@ -19,7 +19,7 @@ fn a_turn_with_no_tool_server_fails_before_its_first_model_call() {
     assert_eq!(folded(&h, "spec.md", &thread.id).comments.len(), 1, "nothing is appended");
 }
 
-// CVL-FR-RWWP, CVL-FR-CHSF: a tool of the application is called through its MCP
+// CVL-FR-RWWP, CVL-FR-CHSF, TLC-FR-ZGWH: a tool of the application is called through its MCP
 // server, and a tool of a project's server and a tool that controls the loop are
 // not.
 #[test]

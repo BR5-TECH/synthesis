@@ -5,12 +5,14 @@ use std::sync::Arc;
 #[cfg(target_os = "linux")]
 use super::fake_programs;
 use super::MemorySecrets;
+#[cfg(target_os = "linux")]
+use crate::compute::cloud_init;
 use crate::compute::commands::remove_provider;
 use crate::compute::ledger::{Ledger, MachineRecord, SessionRecord, LEDGER_FILE};
 use crate::compute::manager::{ComputeManager, SshConnector};
 use crate::compute::provider::PriceQuote;
 use crate::compute::registry::{ProviderInput, ProviderKind, Registry};
-use crate::compute::{cloud_init, keys, ERR_PROVIDER_INVALID};
+use crate::compute::{keys, ERR_PROVIDER_INVALID};
 use crate::global_settings::GlobalSettingsStore;
 
 fn hetzner_input() -> ProviderInput {

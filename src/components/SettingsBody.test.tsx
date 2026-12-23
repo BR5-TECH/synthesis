@@ -26,6 +26,15 @@ describe("the section vocabulary", () => {
     expect(PROJECT_SECTIONS).toHaveLength(16);
   });
 
+  it("SET-FR-AECJ, EXU-FR-JUZX: External agents follows MCP servers and says who decides", () => {
+    const at = PROJECT_SECTIONS.findIndex(([key]) => key === "external-agents");
+    expect(PROJECT_SECTIONS[at - 1][0]).toBe("mcp");
+    expect(PROJECT_SECTIONS[at].slice(1)).toEqual([
+      "External agents",
+      "Connect an agent outside Synthesis, such as Claude Code, to this project. It can read the project and propose changes. You decide each proposal in Synthesis.",
+    ]);
+  });
+
   it("SET-FR-03: Delivery follows GitHub Project settings, then Factory, then Agent adapters", () => {
     const keys = PROJECT_SECTIONS.map(([key]) => key);
     const github = keys.indexOf("github-polling");

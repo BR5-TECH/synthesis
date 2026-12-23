@@ -100,7 +100,10 @@ pub async fn save_current_external_port(
 }
 
 /// EXA-FR-WCES, EXA-FR-FBSF: tell the window and the log, with the id alone.
-fn announce(app: &AppHandle, message: &str, id: &str) {
+pub(super) fn announce<R: tauri::Runtime>(app: &AppHandle<R>, message: &str, id: &str)
+where
+    AppHandle<R>: logging::LogSink + Clone + Send + 'static,
+{
     logging::log_info(app, &BUFFER, &DOMAINS, message, log_fields! { "connection" => id });
     let _ = app.emit_project(CHANGED, ());
 }

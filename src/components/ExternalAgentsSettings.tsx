@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
-import { onExternalConnectionsChanged } from "../events";
+import { onExternalConnectionsChanged } from "../externalAgentEvents";
 import { logInfo, logWarn } from "../logging";
 import type { ExternalConnection, ExternalConnections } from "../types";
 import { Modal } from "./DraftsPanelParts";

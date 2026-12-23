@@ -105,7 +105,7 @@ impl World {
     }
 }
 
-// EXA-FR-TXIH, EXA-FR-MDRH, EXA-FR-IFAM, AME-FR-ZOQN, TLC-FR-UBBX: the external
+// EXA-FR-TXIH, EXA-FR-MDRH, EXA-FR-IFAM, AME-FR-ZOQN, TLC-FR-UBBX, XDT-FR-MVVA: the external
 // set is exactly the stated one. No tool of it decides, approves, starts,
 // resumes, merges, or sets a limit, and each propose tool asks for its
 // discussion first.
@@ -360,6 +360,79 @@ fn a_connection_is_made_listed_and_removed() {
     assert_eq!(w.rpc("tools/list", json!({})).0, 200);
     connections::remove(&store, &id, &w.connection).unwrap();
     assert_eq!(w.rpc("tools/list", json!({})).0, 401);
+}
+
+// EXA-FR-VEGB, FSA-FR-29: a call reads files of the project alone, through a file
+// session that ends with the call.
+#[test]
+fn a_read_has_a_file_session_of_its_own() {
+    let w = World::new();
+    let (_, reply) = w.rpc(
+        "tools/call",
+        json!({ "name": "read_file", "arguments": { "path": "stories/f1.md" } }),
+    );
+    let result = &reply["result"];
+    assert_eq!(result["content"][0]["text"], "Given a story\n", "{reply}");
+    assert!(result["structuredContent"].is_null(), "AME-FR-PTSI: a document is text");
+    let outside = w.call("read_file", json!({ "path": "../secret" })).unwrap_err();
+    assert!(outside.contains("outside this project"), "{outside}");
+    assert_eq!(w.h.app.state::<crate::fs::FsAccessState>().agent_session_count(), 0);
+}
+
+// EXA-FR-GSGW: the endpoint runs from the start of the application where a
+// connection exists.
+#[test]
+fn the_endpoint_starts_with_the_application_where_a_connection_exists() {
+    let settings = TempDir::new().unwrap();
+    let app = tauri::test::mock_app();
+    let store = GlobalSettingsStore::with_path(settings.path().join("synthesis.toml"));
+    store
+        .update_external_connections(|saved| {
+            saved.connections.push(connections::ConnectionRecord::default());
+            Ok::<_, String>(())
+        })
+        .unwrap()
+        .unwrap();
+    app.manage(store);
+    assert_eq!(agent_mcp::running_port(), None);
+    super::install(app.handle());
+    for _ in 0..4000 {
+        if agent_mcp::running_port().is_some() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("the endpoint did not start");
+}
+
+// EXA-FR-WCES, EXA-FR-FBSF, XDT-FR-OODZ: a use and a change of a connection are
+// announced, and no record holds a token, a name, or a text.
+#[test]
+fn the_window_is_told_and_the_log_holds_no_content() {
+    use tauri::Listener as _;
+    let w = World::new();
+    let told = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = std::sync::Arc::clone(&told);
+    w.h.app.listen_any(super::commands::CHANGED, move |_| {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    let id =
+        w.open(json!({ "kind": "artifact", "path": "stories/f1.md" }), Some("a private sentence"));
+    w.read(&id);
+    assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 1, "one store in a minute");
+    super::commands::announce(&w.h.handle(), "external connection removed", &w.connection);
+    assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 2);
+    let everything = crate::logging::LogFilter::default();
+    let page =
+        crate::logging::BUFFER.query(&everything, None, crate::logging::BUFFER_CAPACITY).unwrap();
+    let records = page.records;
+    let log: Vec<String> =
+        records.iter().map(|r| format!("{} {}", r.message, json!(r.fields))).collect();
+    let log = log.join("\n");
+    assert!(log.contains("open_discussion") && log.contains(&w.connection));
+    for private in [w.token.as_str(), "a private sentence", "\"claude\"", "stories/f1.md"] {
+        assert!(!log.contains(private), "{private}");
+    }
 }
 
 // EXA-FR-RLPK: the last use is stored at most one time each minute.

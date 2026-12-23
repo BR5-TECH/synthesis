@@ -44,7 +44,7 @@
   border-radius: var(--r-sm);
   background: var(--bg-sunken);
   font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-1);
-  overflow-wrap: anywhere; user-select: text;
+  overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
 }
 .external-agent-copy__state { grid-column: 1 / -1; font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .external-agent-copy__state:empty { display: none; }

@@ -122,6 +122,7 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
         target_branch: None,
         pull_request: None,
         pr_note: None,
+        assist: None,
         input: CapturedGraduationInput {
             draft_id: "d1".into(),
             draft_name: "draft".into(),

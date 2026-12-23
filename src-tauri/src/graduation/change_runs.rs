@@ -87,6 +87,18 @@ impl GraduationRun {
         self.openspec.as_ref().is_some_and(|data| data.phase == PHASE_REWORK)
     }
 
+    /// AWK-FR-NEPD: the OpenSpec data that rules the turns of the run. A
+    /// maintainer attempt has none, because the change of an apply run is
+    /// archived before its push.
+    pub(crate) fn ruling_openspec(&self) -> Option<&RunOpenSpec> {
+        self.openspec.as_ref().filter(|_| self.attempt().is_none())
+    }
+
+    /// Whether the turns of the run apply an OpenSpec change (AWK-FR-NEPD).
+    pub(crate) fn applies_change(&self) -> bool {
+        self.ruling_openspec().is_some_and(|data| data.phase == PHASE_APPLY)
+    }
+
     /// OCR-FR-VHQW: an apply run or a rework run.
     pub fn is_change_run(&self) -> bool {
         self.is_change_apply() || self.is_change_rework()
@@ -166,6 +178,7 @@ pub(crate) fn active_openspec_run(
         .find(|run| {
             run.stream_id == stream_id
                 && !run.state.is_terminal()
+                && !run.work_is_done()
                 && run.openspec.as_ref().is_some_and(|data| data.change == change)
         })
         .map(|run| run.id.clone())

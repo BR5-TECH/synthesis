@@ -69,6 +69,12 @@ pub struct QueueIndexEntry {
     /// Empty on every other run.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pr_head: String,
+    /// AWK-FR-FTYA, AWK-FR-YBNV: assisted work keeps the run without a slot.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub slot_free: bool,
+    /// GRD-FR-DPQX: the work of the run is done (`GraduationRun::work_is_done`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub work_done: bool,
 }
 
 impl QueueIndexEntry {
@@ -91,7 +97,13 @@ impl QueueIndexEntry {
 
     /// GRD-FR-KKKN: whether this run holds a project slot.
     pub fn holds_slot(&self) -> bool {
-        holds_slot_in(self.state, self.dispatched, self.pr_summary || self.merge)
+        !self.slot_free && holds_slot_in(self.state, self.dispatched, self.pr_summary || self.merge)
+    }
+
+    /// GRD-FR-DPQX: whether the work of the run is done. A record of an older
+    /// build holds no flag, and its state answers.
+    pub fn work_is_done(&self) -> bool {
+        self.work_done || self.state.work_is_done()
     }
 }
 

@@ -18,6 +18,7 @@ fn run_at(state: GraduationRunState) -> GraduationRun {
         target_branch: None,
         pull_request: None,
         pr_note: None,
+        assist: None,
         input: CapturedGraduationInput {
             draft_id: "d1".into(),
             draft_name: "Editor scroll".into(),

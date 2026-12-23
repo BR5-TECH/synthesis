@@ -33,13 +33,13 @@ pub(super) enum PlanNext {
 /// turns of part `work` of an apply run may: the work turn, its plan update
 /// correction turn, and its plan correction turn.
 pub(super) fn admits_plan_update(run: &GraduationRun, part: &str) -> bool {
-    run.is_change_apply() && part == phases::PART_WORK
+    run.applies_change() && part == phases::PART_WORK
 }
 
 /// OPU-FR-EPXL: a `plan` finding of a review of any run but an apply run is
 /// read as `work`.
 pub(super) fn normalized(run: &GraduationRun, mut verdict: ReviewVerdict) -> ReviewVerdict {
-    if !run.is_change_apply() {
+    if !run.applies_change() {
         for finding in verdict.findings.iter_mut().filter(|f| f.is_plan()) {
             finding.kind = Some(FindingKind::Work);
         }
@@ -50,7 +50,7 @@ pub(super) fn normalized(run: &GraduationRun, mut verdict: ReviewVerdict) -> Rev
 /// OPU-FR-FDCW: whether a verdict of an apply review holds a new `plan`
 /// finding, or answers `unresolved` for an open one.
 pub(super) fn holds_plan_finding(run: &GraduationRun, verdict: &ReviewVerdict) -> bool {
-    run.is_change_apply()
+    run.applies_change()
         && verdict.verdict == ReviewOutcome::Revise
         && (verdict.findings.iter().any(|f| f.is_plan())
             || run.checkpoint.open_findings().iter().any(|record| {
@@ -165,7 +165,7 @@ pub(super) fn prepare_scratch<R: tauri::Runtime>(
     run: &GraduationRun,
     worktree: &Path,
 ) {
-    if !run.is_change_apply() {
+    if !run.applies_change() {
         return;
     }
     if let Err(reason) = scratch::ensure_excluded(worktree) {
@@ -232,7 +232,7 @@ pub(super) fn after_answer<R: tauri::Runtime>(
     worktree: &Path,
     execution: &AgentExecution,
 ) -> PlanNext {
-    if !run.is_change_apply() {
+    if !run.applies_change() {
         return PlanNext::Gate;
     }
     // The saved correction is spent: its turn has answered.

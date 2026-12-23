@@ -26,7 +26,7 @@ pub async fn validation<R: tauri::Runtime>(
     run: &mut GraduationRun,
     checkout: &Path,
 ) -> Result<Option<ChangeValidation>, ()> {
-    let Some(change) = run.openspec.as_ref().map(|data| data.change.clone()) else {
+    let Some(change) = run.ruling_openspec().map(|data| data.change.clone()) else {
         return Ok(None);
     };
     let owned = app.clone();
@@ -92,7 +92,7 @@ pub fn gate_verdict(
     ends_as_ready: bool,
     validation: Option<&ChangeValidation>,
 ) -> ReviewVerdict {
-    let (Some(data), Some(validation)) = (run.openspec.as_ref(), validation) else {
+    let (Some(data), Some(validation)) = (run.ruling_openspec(), validation) else {
         return verdict;
     };
     // GRL-FR-EQDL: the gate of an apply run names the validation among its

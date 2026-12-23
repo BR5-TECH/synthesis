@@ -25,9 +25,9 @@ pub(super) fn patch_run<R: tauri::Runtime>(
     Ok(true)
 }
 
-/// The runs of a stream that can end in a pull request: completed, and neither
-/// a merge, a pull, a rework nor a PR summary run. Read from the order index,
-/// then one record each.
+/// The runs of a stream that can end in a pull request: their work is done, and
+/// they are neither a merge, a pull, a rework nor a PR summary run. Read from the
+/// order index, then one record each.
 pub(super) fn stream_runs<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream_id: &str,
@@ -44,13 +44,44 @@ pub(super) fn stream_runs<R: tauri::Runtime>(
         .iter()
         .filter(|entry| {
             entry.stream_id == stream_id
-                && entry.state == GraduationRunState::Completed
+                && entry.work_is_done()
                 && !entry.merge
                 && !entry.pr_summary
         })
         .filter_map(|entry| runs::load_run(app, &entry.run_id).ok())
         .filter(super::applies)
         .collect()
+}
+
+/// RPR-FR-KWCA: put a run in the state that its pull request gives: a
+/// `completed` run with an `open` one waits, and a `waiting` run with a merged or
+/// closed one completes. A maintainer attempt ends with it (AWK-FR-TJOQ).
+pub(super) fn settle_run_state<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run_id: &str) {
+    let Ok(mut run) = runs::load_run(app, run_id) else {
+        return;
+    };
+    let Some(state) = run.pull_request.as_ref().map(|held| held.state) else {
+        return;
+    };
+    let open = state == PullRequestState::Open;
+    let moved = if !open && run.attempt().is_some() {
+        crate::graduation::assist::end_with_pull_request(app, run_id)
+    } else if open && run.state == GraduationRunState::Completed {
+        transitions::transition(app, &mut run, GraduationRunState::Waiting)
+    } else if !open && (run.state == GraduationRunState::Waiting || run.work_is_done()) {
+        transitions::transition(app, &mut run, GraduationRunState::Completed)
+    } else {
+        Ok(())
+    };
+    if let Err(reason) = moved {
+        logging::log_warn(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "pull request state could not move a run",
+            log_fields! { "run_id" => run_id.to_string(), "reason" => reason },
+        );
+    }
 }
 
 /// RPR-FR-AWLL: whether a run takes `pull_request` as the pull request it ended
@@ -92,8 +123,9 @@ pub(super) fn record_pull_request<R: tauri::Runtime>(
             true
         })?;
         if written {
-            changed.push(id);
+            changed.push(id.clone());
         }
+        settle_run_state(app, &id);
     }
     if let Err(reason) =
         crate::streams::record_stream_pull_request(app, stream_id, Some(pull_request.clone()))

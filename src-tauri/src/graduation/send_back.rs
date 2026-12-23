@@ -34,7 +34,7 @@ fn input_of(completed: &GraduationRun, instruction: &str) -> CapturedGraduationI
 
 /// GRD-FR-BWZO: whether the work of a run can be sent back.
 fn correctable(run: &GraduationRun) -> bool {
-    run.state == GraduationRunState::Completed
+    run.state.work_is_done()
         && !run.stream_id.is_empty()
         && !run.is_direct()
         && !run.is_merge()

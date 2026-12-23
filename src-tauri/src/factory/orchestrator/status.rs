@@ -202,8 +202,8 @@ fn status_of_run(run: &RunFact) -> Option<ItemStatus> {
         S::Failed => ItemStatus::Failed,
         // FOR-FR-WXPU, FOR-FR-FASX: a completed run is `merged` where its pull
         // request reads `merged`, and `awaiting_merge` in every other case.
-        S::Completed if pull_request_merged(run) => ItemStatus::Merged,
-        S::Completed => ItemStatus::AwaitingMerge,
+        S::Completed | S::Waiting if pull_request_merged(run) => ItemStatus::Merged,
+        S::Completed | S::Waiting => ItemStatus::AwaitingMerge,
         S::Discarded => return None,
     })
 }

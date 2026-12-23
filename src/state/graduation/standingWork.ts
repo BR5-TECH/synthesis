@@ -16,6 +16,7 @@ import type {
 import type { WorkStreamSummary } from "../../types/streams";
 import { splitTyped } from "./messages";
 import { isTerminalRun } from "./runState";
+import { isWorkDone } from "../../types/graduation";
 
 /** GSD-FR-TBQX: `commit` is the resting position. */
 export const DEFAULT_STANDING_WORK: StandingWork = "commit";
@@ -108,7 +109,7 @@ export function defaultCommitMessage(
   for (let i = runs.length - 1; i >= 0; i -= 1) {
     const run = runs[i];
     // A merge run has no draft name to offer (GRU-FR-ZKYU).
-    if (run.streamId === streamId && !run.merge && !isTerminalRun(run.state)) {
+    if (run.streamId === streamId && !run.merge && !isTerminalRun(run.state) && !isWorkDone(run)) {
       return run.input.draftName;
     }
   }

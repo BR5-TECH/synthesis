@@ -31,6 +31,7 @@ export * from "./remoteConnectivity";
 export * from "./drafts";
 export * from "./editRedirect";
 export * from "./newDraftProposals";
+export * from "./assistedWork";
 export * from "./git";
 export * from "./httpRequest";
 export * from "./githubPolling";

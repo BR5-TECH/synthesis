@@ -17,6 +17,7 @@ import { waitsForPermission } from "./liveTurn";
 import { holdsOpenToolEscalation, liveUntilOf } from "./liveEscalation";
 import type { NotificationLevel } from "../toasts";
 import type { QuestionDraftAnswer } from "../questionAnswerDrafts";
+import { assistRestHeadline, attemptTriggerWords } from "./assist";
 
 /** The questions this run is waiting on, or none. */
 export function questionsOf(run: GraduationRun) {
@@ -79,6 +80,9 @@ export function raisesForRun(run: GraduationRun): boolean {
   if (run.state === "interrupted") {
     return run.interruption ? isFailureStop(run.interruption.reason) : false;
   }
+  if (startedAttempt(run) !== null) return true;
+  // A run raises for its committed work once: not again after each attempt.
+  if (run.state === "waiting") return !run.assist?.lastAction;
   return (
     run.state === "awaiting_author" ||
     run.state === "blocked" ||
@@ -86,6 +90,22 @@ export function raisesForRun(run: GraduationRun): boolean {
     run.state === "discarded" ||
     run.state === "failed"
   );
+}
+
+/** NTF-FR-KSAW: when the attempt that now works on the run started, or null. */
+function startedAttempt(run: GraduationRun): string | null {
+  const last = run.assist?.lastAction;
+  if (!run.assist?.attempt || last?.kind !== "attempt_started") return null;
+  return run.state === "queued" || run.state === "working" || run.state === "reviewing"
+    ? last.at
+    : null;
+}
+
+/** NTF-FR-MERG: the pull request that a completed run merged with, or null. */
+export function mergedPullRequest(run: GraduationRun): number | null {
+  return run.state === "completed" && run.pullRequest?.state === "merged"
+    ? run.pullRequest.number
+    : null;
 }
 
 /**
@@ -149,9 +169,13 @@ export function raiseEntry(run: GraduationRun): string {
       waitsForPermission(run),
     ]);
   }
+  // NTF-FR-KSAW: one entry for an attempt, whatever state it passes.
+  const attempt = startedAttempt(run);
+  if (attempt !== null) return JSON.stringify([run.id, "assist_attempt", attempt]);
   return JSON.stringify([
     run.id,
     run.state,
+    mergedPullRequest(run),
     run.rest?.reason ?? null,
     run.rest?.at ?? null,
     run.escalation?.raisedAt ?? null,
@@ -236,6 +260,8 @@ function interruptedStatement(run: GraduationRun, title: string): string {
  */
 function awaitingStatement(run: GraduationRun, title: string): string {
   if (run.escalation) return `“${title}” is waiting for your answer.`;
+  // GRU-FR-CMXR: a rest of assisted work needs the author.
+  if (assistRestHeadline(run)) return `Assisted work on “${title}” stopped and needs you.`;
   if (totalTimeLimitRestOf(run)) return `“${title}” stopped at its total time limit.`;
   // GRU-FR-WVDV: a run whose required checks did not pass says so.
   if (checksNotPassedRestOf(run)) return `“${title}” stopped: its required checks did not pass.`;
@@ -256,6 +282,11 @@ export function raiseStatement(run: GraduationRun): string {
       ? `The agent of “${title}” waits for your answer.`
       : `“${title}” is waiting for your answer.`;
   }
+  if (startedAttempt(run) !== null) {
+    return `An agent started on the pull request of “${title}”: ${attemptTriggerWords(run)}.`;
+  }
+  const merged = mergedPullRequest(run);
+  if (merged !== null) return `Pull request #${merged} of “${title}” is merged.`;
   if (run.merge) {
     switch (run.state) {
       case "awaiting_author":
@@ -280,6 +311,8 @@ export function raiseStatement(run: GraduationRun): string {
       return awaitingStatement(run, title);
     case "blocked":
       return `“${title}” is blocked.`;
+    case "waiting":
+      return `“${title}” is committed on ${run.streamName} and waits for its pull request.`;
     case "completed":
       // GRU-FR-DQSA: a PR summary run commits nothing; it writes its result.
       if (run.prSummary) return `“${title}” wrote the pull request summary.`;

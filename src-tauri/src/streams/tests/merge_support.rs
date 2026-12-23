@@ -287,6 +287,7 @@ pub(super) fn save_plain_run(
         target_branch: None,
         pull_request: None,
         pr_note: None,
+        assist: None,
         standing_work_message: None,
         standing_work_outcome: None,
         input: CapturedGraduationInput {

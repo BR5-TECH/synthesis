@@ -48,6 +48,7 @@ import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-pl
 import { deliveryInvoke } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
 import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
+import { assistedWorkSeeds, setAssistanceStopped } from "./mock-assisted-work";
 import { installRunLogHooks, readCallDetail, readOutline, readRows, runLogRun, runLogSeeds } from "./mock-run-log";
 import { timelineActivitySeeds, timelineRunSeeds } from "./mock-run-timeline";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
@@ -7512,6 +7513,8 @@ graduationRuns.push(makeStreamRun(OPENSPEC_DEMO_RUN_FIELDS));
 graduationRuns.push(makeStreamRun(reworkRunFields()), makeStreamRun(applyRunFields()));
 // FRT-factory-run-tab.md / GRU-FR-DRXO..IHCV: the runs of the Factory stand-in. See mock-factory-runs.ts.
 graduationRuns.push(...factoryRunSeeds(makeStreamRun));
+// AWK-assisted-work.md: runs that wait on a pull request. See mock-assisted-work.ts.
+graduationRuns.push(...assistedWorkSeeds(makeStreamRun));
 /**
  * UI audit knob: change a seeded run from the console, then publish the change
  * as the backend does. For example, a long question on a live escalation:
@@ -9728,6 +9731,13 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           patch.graduationPassBudget === undefined
             ? projectConfig.graduationPassBudget
             : patch.graduationPassBudget,
+        // PSS-FR-WQKD: omitted leaves a setting as stored; `null` clears it.
+        assistedWork:
+          patch.assistedWork === undefined ? projectConfig.assistedWork : patch.assistedWork,
+        assistAttempts:
+          patch.assistAttempts === undefined
+            ? projectConfig.assistAttempts
+            : patch.assistAttempts,
         graduationStageTimeLimitMs:
           patch.graduationStageTimeLimitMs === undefined
             ? projectConfig.graduationStageTimeLimitMs
@@ -10729,6 +10739,17 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return { ...created };
     }
 
+    // AWK-FR-XNAG, AWK-FR-ZCUP, AWK-FR-KRNE, GPP-FR-RHWE: see mock-assisted-work.ts.
+    case "stop_run_assistance":
+    case "resume_run_assistance": {
+      const run = graduationRuns.find((r: any) => r.id === a.runId);
+      setAssistanceStopped(run, cmd === "stop_run_assistance");
+      return graduationChanged(run, { keepObservability: true });
+    }
+    case "get_assisted_work_availability":
+      return { reason: harnessFlag("noGithubToken") ? "no_github_token" : null };
+    case "watch_run_pull_requests":
+      return undefined;
     case "list_graduation_queue":
       return {
         projectKey: "/Users/demo/dev/acme",

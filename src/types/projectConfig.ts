@@ -48,6 +48,10 @@ export interface ProjectConfig {
    * 10. `null` is the unset state, which takes the default of 2 (PSS-FR-YDCA).
    */
   graduationPassBudget?: number | null;
+  /** PSS-FR-WQKD: whether the maintainer agent works. `null` is unset, which is off. */
+  assistedWork?: boolean | null;
+  /** PSS-FR-WQKD: the attempts one pull request gets, 1 to 10. `null` is unset, which is 3. */
+  assistAttempts?: number | null;
   /**
    * PSS-FR-HVSM: how long one graduation turn may run, in milliseconds. A
    * whole multiple of 1,800,000 from 1,800,000 to 172,800,000. `null` is the
@@ -103,6 +107,9 @@ export interface ProjectConfigPatch {
   graduationStageTimeLimitMs?: number | null;
   graduationTotalTimeLimitMs?: number | null;
   graduationQuestionWaitMs?: number | null;
+  /** PSS-FR-WQKD: omitted leaves each as stored, `null` clears it to unset. */
+  assistedWork?: boolean | null;
+  assistAttempts?: number | null;
   /** PSS-FR-HVUZ: omitted leaves it as stored; `auto` removes the key. */
   openspecMode?: OpenSpecModeSetting;
 }

@@ -3,6 +3,7 @@
 // names, so `from "../types"` resolves here exactly as it did when this
 // was a single file.
 
+export * from "./assist";
 export * from "./core";
 export * from "./flowPlan";
 export * from "./delivery";

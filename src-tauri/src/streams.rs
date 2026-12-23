@@ -32,6 +32,7 @@ mod pull_apply;
 mod pull_reconcile;
 mod removal;
 mod semantic;
+pub(crate) use semantic::holds_marker;
 mod semantic_turn;
 mod state;
 mod store;

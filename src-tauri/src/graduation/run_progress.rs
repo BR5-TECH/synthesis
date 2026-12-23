@@ -43,7 +43,7 @@ fn is_executing(state: GraduationRunState) -> bool {
 /// GRD-FR-ZHNV: how an operation ends for the state the run entered.
 fn end_state_of(state: GraduationRunState) -> OperationState {
     match state {
-        GraduationRunState::Completed => OperationState::Finished,
+        GraduationRunState::Completed | GraduationRunState::Waiting => OperationState::Finished,
         GraduationRunState::Failed => OperationState::Failed,
         _ => OperationState::Cancelled,
     }

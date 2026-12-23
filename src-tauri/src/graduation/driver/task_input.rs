@@ -206,6 +206,10 @@ pub struct GraduationTaskInput {
     /// GRL-FR-AXSN: the run's open finding set, on each work and review turn.
     #[serde(default)]
     pub open_findings: Vec<OpenFindingTaskEntry>,
+    /// AWK-FR-IOWZ: the pull request context of a maintainer attempt. Its text
+    /// comes from other people and tools.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maintenance: Option<crate::graduation::MaintenanceInput>,
     /// GRL-FR-OFRC: what was wrong with the re-check of the refused answer, on
     /// its correction turn alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -519,9 +523,10 @@ pub fn compose_input(run: &GraduationRun, part: &str, purpose: &str) -> Graduati
     };
     GraduationTaskInput {
         merge,
+        maintenance: run.attempt().and_then(|attempt| attempt.context.clone()),
         pr_summary: None,
         // GRL-FR-MXXA: every turn of an OpenSpec run names its change.
-        openspec: run.openspec.as_ref().map(OpenSpecTaskContext::of),
+        openspec: run.ruling_openspec().map(OpenSpecTaskContext::of),
         // GRL-FR-CDNI: set by the review alone, once its checkout stands.
         openspec_validation: None,
         // GRL-FR-BHGJ: set by the review of an apply run alone.

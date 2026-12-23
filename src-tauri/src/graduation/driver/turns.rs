@@ -460,6 +460,11 @@ pub(super) fn commit_stopped_turn<R: tauri::Runtime>(
     run: &mut GraduationRun,
     worktree: &Path,
 ) -> Option<bool> {
+    // AWK-FR-AUXP: an attempt commits after its review alone, so its work stays
+    // in the working copy of the stream.
+    if run.attempt().is_some() {
+        return None;
+    }
     // GRD-FR-VAUE: the commit an abandoned turn makes is held to the same pin.
     let pinned = crate::graduation::commit_target_ok(run, worktree);
     if !pinned {
@@ -583,6 +588,10 @@ pub(super) fn discarded_meanwhile<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
 ) -> bool {
+    // AWK-FR-SAKY: nothing of an ended attempt is settled or committed.
+    if crate::graduation::assist::ended_meanwhile(app, &run.id) {
+        return true;
+    }
     let ended =
         crate::graduation::load_run(app, &run.id).is_ok_and(|stored| stored.state.is_terminal());
     if ended {
@@ -833,7 +842,14 @@ pub(super) fn resume_for(run: &GraduationRun, part: &str) -> Option<SessionRef> 
     if part != phases::PART_WORK {
         return None;
     }
-    let resume = run.checkpoint.resume.as_ref()?;
+    // AWK-FR-OSMC: the first work turn of an attempt resumes the run's session.
+    let first_of_attempt =
+        run.attempt().is_some_and(|a| run.work_turns == a.work_turns_at_start + 1);
+    let resume = run
+        .checkpoint
+        .resume
+        .as_ref()
+        .or_else(|| run.checkpoint.work_session.as_ref().filter(|_| first_of_attempt))?;
     let session_id = resume.session_id.clone()?;
     Some(SessionRef {
         session_id: Some(session_id),

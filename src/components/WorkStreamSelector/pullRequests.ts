@@ -18,6 +18,7 @@ import { errorLogCode } from "../../errorLogCode";
 import { logWarn } from "../../logging";
 import { hasPullRequestEnd } from "../../state/graduation";
 import type { GraduationRun, RunPullRequestStatus, WorkStreamSummary } from "../../types";
+import { isDoneState } from "../../types/graduation";
 
 /** What a row knows about the pull request of its stream. */
 export interface StreamPullRequest {
@@ -29,12 +30,12 @@ export interface StreamPullRequest {
   unreadable: boolean;
 }
 
-/** WSS-FR-PLYQ: the newest `completed` run of each stream, by stream id. */
+/** WSS-FR-PLYQ: the newest `completed` or `waiting` run of each stream, by stream id. */
 export function newestCompletedRuns(runs: GraduationRun[]): Map<string, string> {
   const found = new Map<string, string>();
   // The project's run order is oldest first, so a later run replaces an earlier.
   for (const run of runs) {
-    if (run.state === "completed" && hasPullRequestEnd(run)) found.set(run.streamId, run.id);
+    if (isDoneState(run.state) && hasPullRequestEnd(run)) found.set(run.streamId, run.id);
   }
   return found;
 }
@@ -118,9 +119,9 @@ export function useStreamPullRequests(
     void onGraduationRunChanged((payload) => {
       if (!live) return;
       const ofStream = [...runIds.current].find(([, runId]) => runId === payload.runId);
-      // A run that just completed is not in the map yet, so a `completed`
+      // A run whose work is just done is not in the map yet, so such an
       // event reads the queue again to find it.
-      if (ofStream || payload.state === "completed") readAll();
+      if (ofStream || isDoneState(payload.state)) readAll();
     }).then((fn) => {
       if (live) unlisten = fn;
       else fn();

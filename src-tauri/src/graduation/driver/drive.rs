@@ -7,6 +7,7 @@ use super::turns::*;
 use super::verdicts::*;
 use super::*;
 use crate::graduation::logs::{self, GraduationLogLevel, GraduationLogProducer, StructuredEvent};
+use crate::graduation::ReviewFinding;
 #[cfg(test)]
 use crate::project_scope::ProjectStores;
 
@@ -150,6 +151,8 @@ fn drive_blocking<R: tauri::Runtime>(
         });
         release_logs(app, run_id);
     }
+    // AWK-FR-SAKY: an attempt that ended while its turn ran is cleaned now.
+    crate::graduation::assist::settle_ended(app, run_id);
     // GRD-FR-KZPT: what an ended merge run owns goes once nothing stands in it.
     // The loop is marked finished first, because a run this process still drives
     // is not reclaimed (GRD-FR-PFMD).
@@ -280,6 +283,11 @@ async fn drive<R: tauri::Runtime>(
             );
             return;
         }
+    }
+
+    // AWK-FR-AUXP: a maintainer attempt brings the stream up to date first.
+    if !crate::graduation::assist::prepare_attempt(app, &mut run, &worktree) {
+        return;
     }
 
     // GRS-FR-EIXS: a required stream that cannot be written stops the run before
@@ -835,6 +843,16 @@ async fn review_turn<R: tauri::Runtime>(
         if run.is_change_rework() {
             return super::rework_finish::finish(app, run, worktree, summary, &verdict);
         }
+        // AWK-FR-PVGT: an attempt commits, pushes and waits again. It makes no
+        // proof step (AWK-FR-NEPD).
+        if run.attempt().is_some() {
+            return match crate::graduation::assist::finish_attempt(app, run, worktree) {
+                crate::graduation::assist::Finished::Done => Step::Stop,
+                crate::graduation::assist::Finished::Markers(paths) => {
+                    revise_for_markers(app, run, paths)
+                }
+            };
+        }
         // GRD-FR-UUGP: a draft run that is not a direct run keeps the run
         // summary of its `ready` review. An advisory end is a `revise` verdict,
         // which carries none.
@@ -847,6 +865,37 @@ async fn review_turn<R: tauri::Runtime>(
         }
         return Step::Stop;
     }
+    revise_or_rest(app, run, &verdict)
+}
+
+/// AWK-FR-EDVC: a `ready` review left a conflict marker, so the verdict is one
+/// that asks for the paths to be settled.
+fn revise_for_markers<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &mut GraduationRun,
+    paths: Vec<String>,
+) -> Step {
+    let mut verdict = ReviewVerdict {
+        prior_findings: run
+            .observability
+            .passes
+            .last()
+            .map(|record| record.prior_findings.clone())
+            .unwrap_or_default(),
+        verdict: ReviewOutcome::Revise,
+        rationale: "A conflict marker still stands in a path Git could not merge.".to_string(),
+        findings: vec![ReviewFinding {
+            id: None,
+            kind: None,
+            severity: ReviewSeverity::Critical,
+            description: format!("A conflict marker still stands in {}.", paths.join(", ")),
+            affected_files: paths,
+            correction: "Settle each of these paths so that one version stands and no conflict marker remains."
+                .to_string(),
+        }],
+    };
+    let pass = run.pass();
+    run.checkpoint.record_findings(pass, &mut verdict, false);
     revise_or_rest(app, run, &verdict)
 }
 

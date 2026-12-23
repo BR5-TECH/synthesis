@@ -78,6 +78,7 @@ mod pull_request_end;
 mod queue;
 mod read_failure;
 mod record;
+pub(crate) mod remote_run;
 mod run_notes;
 mod run_notes_commands;
 mod run_progress;
@@ -180,6 +181,10 @@ pub fn interrupt_running<R: tauri::Runtime>(
         state.cancel_all(reason);
         return;
     };
+    // REX-FR-QUIT: this stop leaves each remote session as it is.
+    for run in &queue.runs {
+        crate::tools::agent_exec::remote::detach_run(&run.id);
+    }
     state.cancel_all(reason);
     for run in queue.runs {
         // GRD-FR-TWMA: a stop reaches a running turn. A `blocked` run holds its

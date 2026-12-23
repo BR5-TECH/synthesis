@@ -699,4 +699,18 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "cancel_mcp_sign_in",
     "sign_out_mcp_server",
     "set_mcp_server_enabled",
+    // CPV-compute-providers.md.
+    "list_compute_providers",
+    "save_compute_provider",
+    "remove_compute_provider",
+    "test_compute_provider",
+    "confirm_compute_host_key",
+    "confirm_compute_spend",
+    "list_compute_machines",
+    "destroy_compute_machine",
+    "list_orphan_machines",
+    "destroy_orphan_machine",
+    // REX-remote-execution.md.
+    "load_execution_target",
+    "save_execution_target",
 ];

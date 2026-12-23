@@ -568,6 +568,7 @@ fn review_resumes_in_place(reason: GraduationInterruptionReason) -> bool {
         || matches!(
             reason,
             GraduationInterruptionReason::LaunchFailed
+                | GraduationInterruptionReason::RemoteFailed
                 | GraduationInterruptionReason::ExecutionAbandoned
         )
 }
@@ -901,7 +902,7 @@ mod tests {
         // decision here.
         let expected = |reason: R| match reason {
             R::AuthorPause | R::ApplicationShutdown | R::ProjectChanged => (true, true),
-            R::LaunchFailed | R::ExecutionAbandoned => (false, true),
+            R::LaunchFailed | R::RemoteFailed | R::ExecutionAbandoned => (false, true),
             R::RetryableFailure
             | R::LogPersistenceFailed
             | R::ExecutionTimeout
@@ -923,6 +924,7 @@ mod tests {
             R::AgentTerminated,
             R::UnreadableAnswer,
             R::ExchangeFailed,
+            R::RemoteFailed,
         ] {
             let (in_place, review) = expected(reason);
             assert_eq!(stops_in_place(reason), in_place, "{reason:?} stops in place");

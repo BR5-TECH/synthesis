@@ -1,0 +1,110 @@
+/**
+ * Compute providers and remote execution
+ * (`../../specifications/core/CPV-compute-providers.md`,
+ * `../../specifications/core/REX-remote-execution.md`).
+ */
+
+export type ProviderKind = "ssh" | "hetzner";
+
+export interface PriceQuote {
+  hourly: number;
+  currency: string;
+}
+
+/** CPV-FR-REGI: one provider record. It holds no secret. */
+export interface ComputeProvider {
+  id: string;
+  label: string;
+  kind: ProviderKind;
+  host: string;
+  port: number;
+  user: string;
+  hostFingerprint?: string;
+  serverType: string;
+  location: string;
+  image: string;
+  idleTimeoutMinutes: number;
+  maxLifetimeMinutes: number;
+  maxMachines: number;
+  confirmedPrice?: PriceQuote;
+  maskedHint: string;
+  /** CPV-FR-ONEP: the application creates and destroys the machines of this provider. */
+  provisions: boolean;
+}
+
+/** What the author enters. An absent secret keeps the stored one. */
+export interface ComputeProviderInput {
+  id?: string;
+  label: string;
+  kind: ProviderKind;
+  host: string;
+  port: number;
+  user: string;
+  serverType: string;
+  location: string;
+  image: string;
+  idleTimeoutMinutes: number;
+  maxLifetimeMinutes: number;
+  maxMachines: number;
+  secret?: string;
+  passphrase?: string;
+}
+
+/** CPV-FR-TSSH, CPV-FR-THTZ. */
+export interface ComputeProviderTest {
+  fingerprint: string | null;
+  confirmed: boolean;
+  system: string | null;
+  missing: string[];
+  price: PriceQuote | null;
+}
+
+/** One VM the application holds. */
+export interface ComputeMachine {
+  id: string;
+  providerId: string;
+  providerLabel: string;
+  projectName: string;
+  streamName: string;
+  address: string | null;
+  ready: boolean;
+  hourly: number;
+  currency: string;
+  createdAtMs: number;
+  expiresAtMs: number;
+}
+
+/** CPV-FR-ORPH. */
+export interface OrphanMachine {
+  providerId: string;
+  providerLabel: string;
+  vendorId: string;
+  name: string;
+  address: string | null;
+  createdAt: string | null;
+}
+
+export type ExecutionTargetKind = "local" | "remote_ssh" | "remote_vm";
+export type ImageDelivery = "ship" | "build";
+
+export interface ExecutionTarget {
+  kind: ExecutionTargetKind;
+  providerId: string | null;
+  imageDelivery: ImageDelivery;
+}
+
+export interface ExecutionTargetState {
+  target: ExecutionTarget;
+  devcontainer: boolean;
+  codexLoginFolder: boolean;
+  providers: ComputeProvider[];
+}
+
+/** REX-FR-VIEW: what a run shows of its remote target. */
+export interface RemoteRunView {
+  target: ExecutionTargetKind;
+  providerLabel: string;
+  phase: string;
+  detail: string;
+  machineId: string | null;
+}

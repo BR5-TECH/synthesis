@@ -26,6 +26,8 @@ pub(super) fn delete_run_exchange_branch<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
 ) {
+    // REX-FR-KILL: a run that ended reads no remote session.
+    super::remote_run::end_run(app, run);
     let directory = exchange_directory(app, run);
     let remote = crate::git_exchange::GithubExchangeRemote {
         app: app.clone(),
@@ -33,9 +35,11 @@ pub(super) fn delete_run_exchange_branch<R: tauri::Runtime>(
     };
     let (app, run_id) = (app.clone(), run.id.clone());
     tauri::async_runtime::spawn_blocking(move || {
-        // The delete writes its own record for each outcome (GBX-FR-PZLR).
-        let _ = crate::git_exchange::delete_exchange_branch(
-            &app, &BUFFER, &remote, &directory, &run_id,
-        );
+        // REX-FR-KILL: a push of the run that is in progress ends first, or it
+        // makes the branch again. The delete writes its own record for each
+        // outcome (GBX-FR-PZLR).
+        let _ = crate::tools::agent_exec::remote::after_pushes(&run_id, || {
+            crate::git_exchange::delete_exchange_branch(&app, &BUFFER, &remote, &directory, &run_id)
+        });
     });
 }

@@ -1,0 +1,169 @@
+//! An SSH server on this computer: it runs each `exec` in `sh`, and it serves
+//! reverse tunnels, as the server of a machine does.
+
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+
+use russh::keys::PublicKey;
+use russh::server::{self, Auth, ChannelOpenHandle, Msg, Session};
+use russh::{Channel, ChannelId, ChannelMsg};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+use crate::compute::keys;
+
+pub(super) struct TestServer {
+    pub(super) port: u16,
+    pub(super) fingerprint: String,
+    /// The users that reached authentication.
+    pub(super) logins: Arc<Mutex<Vec<String>>>,
+    /// The commands that the login shell got.
+    pub(super) commands: Arc<Mutex<Vec<String>>>,
+}
+
+struct Handler {
+    accepted: PublicKey,
+    logins: Arc<Mutex<Vec<String>>>,
+    commands: Arc<Mutex<Vec<String>>>,
+    channels: std::collections::HashMap<ChannelId, Channel<Msg>>,
+}
+
+impl server::Handler for Handler {
+    type Error = russh::Error;
+
+    async fn auth_publickey(
+        &mut self,
+        user: &str,
+        key: server::VerifiedPublicKey<'_>,
+    ) -> Result<Auth, Self::Error> {
+        self.logins.lock().unwrap().push(user.to_string());
+        Ok(match key.public_key.key_data() == self.accepted.key_data() {
+            true => Auth::Accept,
+            false => Auth::reject(),
+        })
+    }
+
+    async fn channel_open_session(
+        &mut self,
+        channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.channels.insert(channel.id(), channel);
+        reply.accept().await;
+        Ok(())
+    }
+
+    async fn exec_request(
+        &mut self,
+        id: ChannelId,
+        data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let Some(channel) = self.channels.remove(&id) else {
+            return Ok(());
+        };
+        session.channel_success(id)?;
+        let script = String::from_utf8_lossy(data).into_owned();
+        self.commands.lock().unwrap().push(script.clone());
+        tokio::spawn(run(channel, script));
+        Ok(())
+    }
+
+    async fn tcpip_forward(
+        &mut self,
+        _address: &str,
+        port: &mut u32,
+        session: &mut Session,
+    ) -> Result<bool, Self::Error> {
+        let Ok(listener) = tokio::net::TcpListener::bind(("127.0.0.1", *port as u16)).await else {
+            return Ok(false);
+        };
+        let (handle, port) = (session.handle(), *port);
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let Ok(channel) =
+                    handle.channel_open_forwarded_tcpip("127.0.0.1", port, "127.0.0.1", 1).await
+                else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut stream = channel.into_stream();
+                    let _ = tokio::io::copy_bidirectional(&mut socket, &mut stream).await;
+                });
+            }
+        });
+        Ok(true)
+    }
+}
+
+async fn run(channel: Channel<Msg>, script: String) {
+    let mut child = tokio::process::Command::new("sh")
+        .args(["-c", &script])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("sh");
+    let mut stdin = child.stdin.take();
+    let mut stdout = child.stdout.take().expect("piped");
+    let mut stderr = child.stderr.take().expect("piped");
+    let (mut read, write) = channel.split();
+    tokio::spawn(async move {
+        while let Some(message) = read.wait().await {
+            match message {
+                ChannelMsg::Data { data } => {
+                    if let Some(pipe) = stdin.as_mut() {
+                        let _ = pipe.write_all(&data).await;
+                    }
+                }
+                ChannelMsg::Eof => stdin = None,
+                _ => {}
+            }
+        }
+    });
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let _ = tokio::join!(stdout.read_to_end(&mut out), stderr.read_to_end(&mut err));
+    let status = child.wait().await.expect("wait").code().unwrap_or(255) as u32;
+    let _ = write.data_bytes(out).await;
+    let _ = write.extended_data_bytes(1, err).await;
+    let _ = write.exit_status(status).await;
+    let _ = write.eof().await;
+    let _ = write.close().await;
+}
+
+/// Start a server that accepts the client key `accepted`.
+pub(super) async fn start(accepted: &str) -> TestServer {
+    let host = keys::generate("test-host").unwrap();
+    let host_key = keys::decode(host.private.expose(), None).unwrap();
+    let fingerprint = keys::fingerprint_of_line(&host.public).unwrap();
+    let accepted = PublicKey::from_openssh(accepted).unwrap();
+    let mut config = server::Config::default();
+    config.keys = vec![host_key];
+    config.auth_rejection_time = std::time::Duration::ZERO;
+    config.auth_rejection_time_initial = Some(std::time::Duration::ZERO);
+    let config = Arc::new(config);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let logins = Arc::new(Mutex::new(Vec::new()));
+    let seen = logins.clone();
+    let commands = Arc::new(Mutex::new(Vec::new()));
+    let heard = commands.clone();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let handler = Handler {
+                accepted: accepted.clone(),
+                logins: seen.clone(),
+                commands: heard.clone(),
+                channels: Default::default(),
+            };
+            let config = config.clone();
+            tokio::spawn(async move {
+                if let Ok(session) = server::run_stream(config, stream, handler).await {
+                    let _ = session.await;
+                }
+            });
+        }
+    });
+    TestServer { port, fingerprint, logins, commands }
+}

@@ -29,6 +29,7 @@ import { useMainWindowState } from "./hooks/useMainWindowState";
 import { useAppOverlays } from "./hooks/useAppOverlays";
 import { useAppNotifications } from "./hooks/useAppNotifications";
 import { usePublicationMetadataStartupToast } from "./hooks/usePublicationMetadataStartupToast";
+import { useOrphanMachinesToast } from "./hooks/useOrphanMachinesToast";
 import { NotificationToasts } from "./components/NotificationToasts";
 import { useThemePreference } from "./hooks/useThemePreference";
 import { useFontRoles } from "./hooks/useFontRoles";
@@ -503,6 +504,9 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
   usePublicationMetadataStartupToast(
     s.projectPath ? `${s.projectPath}\u0000${s.activeWorktree?.path ?? s.projectPath}` : null,
   );
+
+  // RXU-FR-ORPT: VMs that the startup scan found with no record.
+  useOrphanMachinesToast(s.projectPath);
 
   // GIT-FR-QMYB: the window's one push — running state, transcript, and the
   // branch's standing — lives above the keyed shell subtree, so the top-chrome

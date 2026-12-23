@@ -4,6 +4,7 @@
 // was a single file.
 
 export * from "./assist";
+export * from "./compute";
 export * from "./core";
 export * from "./flowPlan";
 export * from "./delivery";
@@ -23,6 +24,7 @@ export * from "./statistics";
 export * from "./graduation";
 export * from "./planUpdates";
 export * from "./graduationLogs";
+export * from "./runPullRequest";
 export * from "./streams";
 export * from "./voice";
 export * from "./agentActivity";

@@ -94,8 +94,18 @@ impl<R: tauri::Runtime> GraduationDispatch<R> for AgentCliDispatch {
             // Resolved here rather than by the loop, so the loop holds nothing
             // that could route around the seam.
             let parts = LaunchParts::resolve(app)?;
+            // REX-FR-TRGT: the execution target of the project.
+            let remote = match app.open_project_state().and_then(|s| s.require_root().ok()) {
+                Some(root) => {
+                    crate::graduation::remote_run::launch_of(app, project_key, &root, &request)?
+                }
+                None => None,
+            };
             let context = parts.context(project_key);
-            AgentCliExecutor::default().execute_agent_cli(app, &context, request).await
+            AgentCliExecutor::default()
+                .with_remote(remote)
+                .execute_agent_cli(app, &context, request)
+                .await
         })
     }
 

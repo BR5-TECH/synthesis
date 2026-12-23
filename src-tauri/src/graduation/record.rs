@@ -187,6 +187,8 @@ pub enum GraduationInterruptionReason {
     LaunchFailed,
     /// GBX-FR-BFVX: the git branch exchange failed after a protocol turn.
     ExchangeFailed,
+    /// REX-FR-REST: the remote machine of the turn failed.
+    RemoteFailed,
 }
 
 impl GraduationInterruptionReason {
@@ -204,6 +206,7 @@ impl GraduationInterruptionReason {
             Self::UnreadableAnswer => "unreadable_answer",
             Self::LaunchFailed => "launch_failed",
             Self::ExchangeFailed => "exchange_failed",
+            Self::RemoteFailed => "remote_failed",
         }
     }
 
@@ -275,6 +278,9 @@ pub struct GraduationBlocker {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraduationCheckpoint {
+    /// REX-FR-CKPT: the machine and the session of a remote turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<super::remote_run::RemoteCheckpoint>,
     /// GXD-FR-GMDI: the pass the run stands at.
     ///
     /// **This is the one place the pass is counted.** It advances at exactly one
@@ -559,6 +565,9 @@ pub struct GraduationRun {
     pub observability: observability::GraduationObservability,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub escalation: Option<GraduationEscalation>,
+    /// REX-FR-VIEW: the machine of the run, where its target is remote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<super::remote_run::RemoteRunView>,
     /// GRD-FR-GGNZ / RST-FR-VYNG: the run's steering log.
     #[serde(default)]
     pub steering: Vec<super::live_turn::SteeringEntry>,
@@ -766,6 +775,7 @@ impl GraduationRun {
             checkpoint: GraduationCheckpoint::default(),
             observability: observability::GraduationObservability::default(),
             escalation: None,
+            remote: None,
             steering: Vec::new(),
             live_turn: None,
             work_backend: None,

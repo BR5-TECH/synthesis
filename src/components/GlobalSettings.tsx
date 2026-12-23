@@ -22,6 +22,7 @@ import { DevcontainerCliSettings } from "./DevcontainerCliSettings";
 import { DockerSettings } from "./DockerSettings";
 import { IsolationSettings } from "./IsolationSettings";
 import { IndexingSettings } from "./IndexingSettings";
+import { ComputeSettings } from "./compute/ComputeSettings";
 import { RemoteConnectivitySettings } from "./RemoteConnectivitySettings";
 import { FontRoleControls } from "./FontRoleControls";
 import { GithubApps } from "./GithubApps";
@@ -125,6 +126,9 @@ export const GLOBAL_SECTIONS: [GlobalSectionKey, string][] = [
   // everything in it applies immediately and it holds no dirty state. It
   // presents no field for a token or a key (GLS-FR-XDUJ).
   ["remote", "Remote connectivity"],
+  // RXU-FR-SECT: the compute providers of remote implementation runs. Each
+  // change applies at once, so the section holds no dirty state.
+  ["compute", "Compute"],
 ];
 
 // Shared with the shell top-chrome theme selector (SNV-FR-15) so the two
@@ -841,6 +845,7 @@ export function GlobalSettings({
           operation, so the section never contributes to the window's
           save-before-close sweep (GLS-FR-13, SWN-FR-08). */}
       {section === "remote" && <RemoteConnectivitySettings />}
+      {section === "compute" && <ComputeSettings />}
       {section === "agents" && (
         <PersonalAgents
           editorRequest={agentEditorRequest}

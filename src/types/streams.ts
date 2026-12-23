@@ -6,7 +6,8 @@
  * that lives longer than one run. Runs execute in it and commit onto it.
  */
 
-import type { GraduationEscalation, RunPullRequest } from "./graduation";
+import type { GraduationEscalation } from "./graduation";
+import type { RunPullRequest } from "./runPullRequest";
 
 /** WKS-FR-QMTV: what one stream is. */
 export interface WorkStream {

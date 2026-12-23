@@ -20,6 +20,7 @@ import {
   type GraduationFocusRequest,
 } from "./GraduationLoopSliders";
 import { ProjectAgentEnvironment } from "./ProjectAgentEnvironment";
+import { ProjectExecution } from "./compute/ProjectExecution";
 import { GraduationSettings } from "./GraduationSettings";
 import { ProjectIndexingSettings } from "./ProjectIndexingSettings";
 import { McpServersSettings } from "./McpServersSettings";
@@ -104,6 +105,12 @@ export const PROJECT_SECTIONS: [ProjectSectionKey, string, string][] = [
   // no dirty state (SET-FR-WTOS, SET-FR-YMRV); its concurrency limit is a
   // pending change the window writes with its other pending changes
   // (SET-FR-HQKK).
+  // RXU-FR-TRGT: where the implementation turns run. It persists at once.
+  [
+    "execution",
+    "Execution",
+    "Where the implementation runs of this project work: on this computer or on a remote machine.",
+  ],
   [
     "graduation",
     "Implementation",
@@ -463,6 +470,7 @@ export function Settings({
           Each action writes at once, so it takes no part in the
           save-before-close sweep (MSS-FR-GMHC). */}
       {section === "mcp" && <McpServersSettings />}
+      {section === "execution" && <ProjectExecution key={contentRoot} />}
 
       {/* SET-FR-QCUJ through SET-FR-VGQB: the Indexing section persists at
           once, so it takes no part in the save-before-close sweep. */}
@@ -523,6 +531,7 @@ export function Settings({
         section !== "factory" &&
         section !== "agents" &&
         section !== "mcp" &&
+        section !== "execution" &&
         section !== "indexing" && (
         <div
           className="card"

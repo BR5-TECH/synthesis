@@ -41,6 +41,7 @@ import {
 import { FilterableSelect } from "./FilterableSelect";
 import { SkillsSelector } from "./SkillsSelector";
 import { AgentVoiceFields } from "./AgentVoiceFields";
+import { AgentCardFields, useAgentCardEditing } from "./AgentCardFields";
 import { Icon } from "./icons";
 import type {
   Agent,
@@ -71,6 +72,8 @@ interface PersonaEditorProps {
   scope: AgentScope;
   /** The agent being edited, or null for a fresh persona. */
   agent: Agent | null;
+  /** The edited agent as last read, for a card made while the editor is open. */
+  latest?: Agent;
   /**
    * AGT-FR-14 / AGT-FR-15: the catalog of the provider active for the open
    * project, or null when none resolves. The editor offers its models and
@@ -81,7 +84,15 @@ interface PersonaEditorProps {
   onSaved: (agent: Agent) => void;
 }
 
-function PersonaEditor({ scope, agent, catalog, onCancel, onSaved }: PersonaEditorProps) {
+function PersonaEditor({
+  scope,
+  agent,
+  latest,
+  catalog,
+  onCancel,
+  onSaved,
+}: PersonaEditorProps) {
+  const cardEditing = useAgentCardEditing(scope, agent, latest);
   const [nickname, setNickname] = useState(agent?.nickname ?? "");
   const [title, setTitle] = useState(agent?.title ?? "");
   const models: ModelOption[] = catalog?.models ?? [];
@@ -180,7 +191,8 @@ function PersonaEditor({ scope, agent, catalog, onCancel, onSaved }: PersonaEdit
   // disable the confirm action.
   // AGT-FR-14 / AGT-FR-17: no provider, or no available model chosen, keeps
   // the confirm action disabled, so no create or update call is made.
-  const canConfirm = !nicknameError && catalog !== null && modelId !== "" && !busy;
+  const canConfirm =
+    !nicknameError && catalog !== null && modelId !== "" && cardEditing.valid && !busy;
 
   const confirm = () => {
     if (!canConfirm) return;
@@ -201,6 +213,8 @@ function PersonaEditor({ scope, agent, catalog, onCancel, onSaved }: PersonaEdit
       // AGT-FR-JRWE: the opt-outs of either scope, with the stored paths that
       // this project does not hold kept as they are.
       disabledSkills,
+      // AGT-FR-NPWD: a card the author did not change is not sent.
+      card: cardEditing.draft,
       reasoning: reasoningChoiceFor(reasoning),
     };
     setBusy(true);
@@ -274,7 +288,7 @@ function PersonaEditor({ scope, agent, catalog, onCancel, onSaved }: PersonaEdit
         {agent ? `Edit @${agent.nickname}` : `New ${SCOPE_LABEL[scope]} agent`}
       </h3>
 
-      {/* AGT-FR-12: exactly nine controls, in this order, for either scope.
+      {/* AGT-FR-12: the controls, in this order, for either scope.
           The skills selector shows its project group for a Project agent
           alone (AGT-FR-KVDA, AGT-FR-WTSR). The model and the
           reasoning among them are this agent's own — nothing here reads the AI
@@ -395,6 +409,9 @@ function PersonaEditor({ scope, agent, catalog, onCancel, onSaved }: PersonaEdit
         disabled={disabledSkills}
         onDisabledChange={setDisabledSkills}
       />
+
+      {/* AGT-FR-ULTK / AGT-FR-BEYV: the agent card, last. */}
+      <AgentCardFields isNew={!agent} editing={cardEditing} />
 
       {error && (
         <span className="picker-error" data-testid="agent-editor-error">
@@ -687,6 +704,7 @@ export function AgentsSection({
         <PersonaEditor
           scope={scope}
           agent={editing.agent}
+          latest={entries?.find((e) => e.agent.id === editing.agent?.id)?.agent}
           catalog={catalog}
           onCancel={() => setEditing(null)}
           onSaved={() => {

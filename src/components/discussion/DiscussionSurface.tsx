@@ -73,6 +73,7 @@ import {
   type OwnerAvailability,
 } from "./DiscussionParts";
 import { UnreadDivider, UnreadIndicator } from "./UnreadMarks";
+import { useDelegationCards } from "./useDelegationCards";
 import { useDiscussionFollow } from "./useDiscussionFollow";
 import { useThreadMenu } from "./useThreadMenu";
 import { useParticipantLabel } from "../../state/projectIdentity";
@@ -172,6 +173,8 @@ export interface DiscussionSurfaceProps {
 export function DiscussionSurface(props: DiscussionSurfaceProps) {
   const participantLabel = useParticipantLabel();
   const { discussion: thread, owner, agents } = props;
+  // DLC-FR-MQMI: the delegated work of this discussion, by its place.
+  const delegated = useDelegationCards(thread.id, thread.comments, props.visibleFrom ?? 0);
   const stream = props.variant === "stream";
   const embedded = props.variant === "embedded";
   const availability = props.availability ?? "available";
@@ -362,10 +365,12 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
   const beforeComment = (commentId: string, index: number): React.ReactNode => {
     const outer = props.beforeComment?.(commentId, index);
     const divider = dividerAbove(commentId);
-    if (!outer && !divider) return null;
+    const cards = delegated.before(index);
+    if (!outer && !divider && !cards) return null;
     return (
       <>
         {outer}
+        {cards}
         {divider}
       </>
     );
@@ -498,6 +503,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
               pendingTurns={pendingTurns}
               toolCallsByRow={toolCallsByRow}
               onCancelTurn={onCancelTurn}
+              afterComments={delegated.after}
               liveBubble={liveBubble}
               footer={
                 <>
@@ -523,7 +529,12 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
               threadActions={messageActions}
               beforeComment={beforeComment}
               visibleFrom={props.visibleFrom ?? 0}
-              afterComments={dividerAtEnd}
+              afterComments={
+                <>
+                  {delegated.after}
+                  {dividerAtEnd}
+                </>
+              }
               liveBubble={liveBubble}
               footer={
                 <>

@@ -230,8 +230,10 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
                 .as_ref()
                 .is_ok_and(|reply| reply.tool_calls.is_empty() && answer_is_discarded(plan));
         // CVL-FR-NOHO: an answer the provider wrote and billed, with no spoken part.
+        // DLG-FR-APWG: a sub-agent's reply is read by no one aloud.
         let no_spoken_part = !placeholder
             && !discarded
+            && plan.sub_agent.is_none()
             && outcome.as_ref().is_ok_and(|reply| {
                 reply_is_usable(reply, at_bound, &request.tools)
                     && reply_is_final(

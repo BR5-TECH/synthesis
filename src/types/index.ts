@@ -26,6 +26,7 @@ export * from "./graduationLogs";
 export * from "./streams";
 export * from "./voice";
 export * from "./agentActivity";
+export * from "./delegation";
 export * from "./seeds";
 export * from "./progress";
 export * from "./projectConfig";

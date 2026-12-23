@@ -95,6 +95,10 @@ pub struct ProjectSlot {
     /// Unset reads as 60.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_group_join_timeout_secs: Option<u32>,
+    /// PSS-FR-RBDQ: the time limit of one delegated task, in seconds. Unset
+    /// reads as 300. A scalar, so it stays before the arrays and tables below.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delegation_time_limit_secs: Option<u32>,
     /// GSS-FR-CDYK: the reference documents this project selects — an ordered
     /// list of `{ kind, path }`, empty until a source is added. References only:
     /// never a document's content, its extracted text, or an index.

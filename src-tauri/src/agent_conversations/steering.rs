@@ -195,6 +195,14 @@ impl TurnRegistry {
         std::mem::take(&mut live.steering)
     }
 
+    /// DLG-FR-HBVN: whether the turn holds the comment that ended its speech and
+    /// its model did not read it yet.
+    pub(super) fn has_unread_speech_end(&self, turn_id: &str) -> bool {
+        self.lock().live.get(turn_id).is_some_and(|live| {
+            live.steering.iter().any(|item| matches!(item, SteeringItem::SpeechEnd(_)))
+        })
+    }
+
     /// Whether the turn holds a steering message the loop did not append yet.
     pub(super) fn has_steering(&self, turn_id: &str) -> bool {
         self.lock().live.get(turn_id).is_some_and(|live| !live.steering.is_empty())

@@ -1,5 +1,6 @@
 /* Browser-side stand-in for the Tauri IPC bridge, for UI/visual auditing only. */
 
+import { cardOf, delegationCommand } from "./mock-delegation";
 import { toUnifiedEvent, unifiedInvoke } from "./mock-unified-discussions";
 import {
   NOT_HANDLED,
@@ -4430,6 +4431,8 @@ type MockAgent = {
   instructions: string;
   /** AGR-FR-IGIL: the selected project skill paths of a Project agent. */
   skills?: string[];
+  /** AGR-FR-KPNV: the stored agent card; absent reads as the fallback. */
+  card?: { name: string; description: string; edited: boolean; skills: unknown[] };
   createdAt: string;
   updatedAt: string;
   reasoning: { kind: string; effort?: string } | null;
@@ -4544,7 +4547,7 @@ const scopeOf = (agent: MockAgent) =>
   projectScopeIds.includes(agent.id) ? "project" : "personal";
 
 const describeAgent = (agent: MockAgent) => ({
-  agent,
+  agent: { ...agent, card: cardOf(agent) },
   scope: scopeOf(agent),
   availability: availabilityOf(agent),
 });
@@ -9504,6 +9507,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     fire: fireBus,
   });
   if (decomposition !== NOT_HANDLED) return decomposition;
+  const delegation = delegationCommand(cmd, a);
+  if (delegation) return delegation.value;
   switch (cmd) {
     // SSC-synthesis-status-chrome.md. `?oldcopies` starts with a project whose
     // code branch still tracks old copies, so that the top chrome shows them.
@@ -13236,6 +13241,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           skills: a.scope === "project" ? (draft.skills ?? []) : [],
           reasoning: draft.reasoning ?? null,
           updatedAt: new Date().toISOString(),
+          // AGR-FR-JBEY: a draft with a card stores it as the author's card.
+          card: draft.card ? { ...draft.card, edited: true } : x.card,
         };
         return updated;
       });
@@ -13250,6 +13257,17 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return agentsOfScope(String(a.scope));
     case "list_project_agents":
       return projectAgents();
+    case "regenerate_agent_card": {
+      const found = agentsRegistry.find((x) => x.id === a.id);
+      if (!found) throw "agent_not_found";
+      found.card = {
+        name: found.nickname,
+        description: `Made again: ${found.title || found.nickname}.`,
+        edited: false,
+        skills: [{ name: "Gap analysis", description: "Finds what a design does not say." }],
+      };
+      return { ...found };
+    }
     /* DSL-FR-PEHR: the project skills of the seeded project, in path order,
        for the Project-skills selector of a Project agent's editor
        (AGT-FR-KVDA). Never a built-in skill. */

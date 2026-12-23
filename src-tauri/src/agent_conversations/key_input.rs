@@ -41,6 +41,16 @@ pub(super) fn key_input_of(tool: &str, arguments: &serde_json::Value) -> Option<
     if tool.starts_with(crate::mcp::tool::NAME_PREFIX) {
         return crate::mcp::tool::key_input_for(tool).map(|value| cut_key_input(&value));
     }
+    // DLT-FR-TBFB: a delegation shows who it gave a task to.
+    if tool == super::delegate_tool::DELEGATE_TOOL_NAME {
+        let agents: Vec<&str> = arguments
+            .get("tasks")?
+            .as_array()?
+            .iter()
+            .filter_map(|task| task.get("agent").and_then(serde_json::Value::as_str))
+            .collect();
+        return (!agents.is_empty()).then(|| cut_key_input(&agents.join(", ")));
+    }
     key_arguments(tool)
         .iter()
         .filter_map(|name| arguments.get(*name).and_then(serde_json::Value::as_str))

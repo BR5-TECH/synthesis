@@ -51,6 +51,8 @@ export interface StreamMessagesProps {
   /** CTA-FR-BJWN: each pending row's tool list, keyed by the turn it reads. */
   toolCallsByRow?: ReadonlyMap<string, readonly TurnToolCall[]>;
   onCancelTurn: (turnId: string) => void;
+  /** What stands after the last comment and before the pending rows. */
+  afterComments?: React.ReactNode;
   /** CVP-FR-TGPV: the live bubble of voice mode, after the comments. */
   liveBubble?: React.ReactNode;
   /**
@@ -170,6 +172,8 @@ export function StreamMessages(props: StreamMessagesProps) {
             />
           </Fragment>
         ))}
+
+        {props.afterComments}
 
         {/* CTA-FR-ZOLW: a turn that has not answered yet, in the position its
             answer will take. DDS-FR-TGWY: a dot and one lowercase word, and the

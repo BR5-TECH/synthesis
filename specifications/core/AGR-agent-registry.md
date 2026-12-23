@@ -4,7 +4,7 @@
 **HLD:** DR-2
 
 ## Intent
-The backend home for the author's **conversational agents**: the named personas Synthesis may hold a conversation with on their behalf, each carrying a nickname it is addressed by, optionally a title naming the role it is there to take, a model, the reasoning that model can be asked for, and optionally the instructions it works under. An agent names no provider: the model is one that the AI API provider active for the open project serves (`AAP-ai-api-integrations.md` AAP-FR-APRV), so changing the active provider moves every agent to the new provider's endpoint and credential at once. A persona has one of two **scopes**. A **Project agent** is stored in the project, is committed to the `synthesis` branch, and is shared by every contributor, so a team argues with the same reviewer under the same instructions. A **Personal agent** is stored on the author's machine and follows the author into every project, because the reviewer an author has taught to argue about specifications is worth having in every repository they open. This module owns both kinds of definition, the uniqueness of a nickname inside a scope, the rule that a Project agent shadows a Personal agent of the same nickname, and the resolution of a typed nickname to the agent a project means by it; the conversations themselves are `AGC-agent-conversations.md`'s. Out of scope: holding a conversation, assembling a request, and calling a model, none of which happens here — this module describes who may be spoken to and never speaks to them; anything an agent could *do* beyond answering, since a persona here carries no tool, no filesystem reach, and no ability to run a command, which is what separates it from the agent backends of `AIC-agentic-integrations.md` — an agent's two skill lists only change which skills the skill tools every turn already has return; and any credential, since the key behind the active provider is `AAP-ai-api-integrations.md`'s alone.
+The backend home for the author's **conversational agents**: the named personas Synthesis may hold a conversation with on their behalf, each carrying a nickname it is addressed by, optionally a title naming the role it is there to take, a model, the reasoning that model can be asked for, and optionally the instructions it works under. An agent names no provider: the model is one that the AI API provider active for the open project serves (`AAP-ai-api-integrations.md` AAP-FR-APRV), so changing the active provider moves every agent to the new provider's endpoint and credential at once. A persona has one of two **scopes**. A **Project agent** is stored in the project, is committed to the `synthesis` branch, and is shared by every contributor, so a team argues with the same reviewer under the same instructions. A **Personal agent** is stored on the author's machine and follows the author into every project, because the reviewer an author has taught to argue about specifications is worth having in every repository they open. This module owns both kinds of definition, the uniqueness of a nickname inside a scope, the rule that a Project agent shadows a Personal agent of the same nickname, and the resolution of a typed nickname to the agent a project means by it; the conversations themselves are `AGC-agent-conversations.md`'s. Out of scope: holding a conversation, assembling a request, and calling a model, none of which happens here — this module describes who may be spoken to and never speaks to them; anything an agent could *do* by itself, since a persona here carries no tool, no filesystem reach, and no ability to run a command, which is what separates it from the agent backends of `AIC-agentic-integrations.md` — an agent's two skill lists only change which skills the skill tools every turn already has return, and what a turn does for a persona, delegation to other agents among it, belongs to `AGC-agent-conversations.md` and `DLG-agent-delegation.md`; and any credential, since the key behind the active provider is `AAP-ai-api-integrations.md`'s alone.
 
 ## Contract surface
 The module owns the Personal agent registry inside the user-global store (`GSS-global-settings-storage.md` GSS-FR-30), the Project agent files inside the project's `.synthesis/` (`PSS-project-settings-storage.md` PSS-FR-AGFL), and the Tauri commands below. Names match `../ui/AGT-agents.md` byte-for-byte.
@@ -27,12 +27,20 @@ Agent {
                                                   //   (AGR-FR-IGIL); always [] for a Personal agent
   disabled_skills:      string[],                 // paths of the synthesis skills this agent may not
                                                   //   use (AGR-FR-HMVQ); held by both scopes
+  card:                 AgentCard,                // the agent card (AGR-FR-KPNV)
   created_at,           // RFC 3339 UTC; "" for a Project agent
   updated_at            // RFC 3339 UTC; "" for a Project agent
 }
+
+AgentCard {
+  name:        string,
+  description: string,
+  skills:      { name: string, description: string }[],
+  edited:      boolean           // true when the author wrote this card
+}
 ```
 
-`AgentDraft` is that same record without `id`, `created_at`, and `updated_at`, and is what `create_agent` and `update_agent` carry.
+`AgentDraft` is that same record without `id`, `created_at`, and `updated_at`, and is what `create_agent` and `update_agent` carry. Its `card` is `{ name, description, skills } | null`, where null keeps the stored card.
 
 ### Scope, availability, and the roster record
 An agent has one scope. A Project agent is read from the open project; a Personal agent is read from the user-global store.
@@ -68,6 +76,9 @@ Writes (the scope names the store the write goes to):
 - `"create agent"` → `create_agent(scope, draft)` → `Agent`, or a typed error (`nickname_empty`, `nickname_invalid`, `nickname_reserved`, `nickname_taken`, `provider_unconfigured`, `provider_not_verified`, `unknown_model`, `reasoning_unsupported`, `unknown_effort`, `reasoning_mandatory`, and `no_project_open` for the Project scope).
 - `"update agent"` → `update_agent(scope, id, draft)` → `Agent`, or a typed `agent_not_found` alongside every error `create_agent` returns.
 - `"delete agent"` → `delete_agent(scope, id)` → `ProjectAgent[]`, the agents of that scope as they stand afterwards, in the order of the matching read.
+- `"regenerate agent card"` → `regenerate_agent_card(scope, id)` → `Agent`, or a typed `agent_not_found` or `card_generation_failed` (AGR-FR-NBRZ).
+
+`create_agent` and `update_agent` also return `card_invalid` (AGR-FR-HXCD).
 
 ### Events
 - `"agents changed"` — carries no payload, emitted after a create, an update, or a delete of an agent of either scope succeeds (AGR-FR-ZRJD). It names no agent and carries no agent content.
@@ -76,7 +87,7 @@ Writes (the scope names the store the write goes to):
 - `resolve_project_agent(nickname)` — returns the `Agent` the open project's roster resolves that nickname to, or a typed refusal (`agent_not_found`, `agent_unavailable`). Called by `AGC-agent-conversations.md` when a turn is dispatched, which then resolves the provider through `resolve_agent_provider` (`AAP-ai-api-integrations.md` AAP-FR-APRV).
 
 ## Functional requirements
-1. **AGR-FR-01** An agent is a conversational persona and nothing more: a nickname, an optional title, a model, a reasoning choice, optional instructions, an optional voice, the synthesis skills it turns off, and, for a Project agent, a selection of project skills. No field of it names a tool, a command, or a permission, and the only paths it holds are the two skill lists, which grant no reach beyond the skill tools every turn has (AGR-FR-IGIL, AGR-FR-HMVQ). Nothing defined here can act on a project.
+1. **AGR-FR-01** An agent is a conversational persona and nothing more: a nickname, an optional title, a model, a reasoning choice, optional instructions, an optional voice, the synthesis skills it turns off, an agent card, and, for a Project agent, a selection of project skills. No field of it names a tool, a command, or a permission, and the only paths it holds are the two skill lists, which grant no reach beyond the skill tools every turn has (AGR-FR-IGIL, AGR-FR-HMVQ). Nothing defined here can act on a project.
 2. **AGR-FR-02** The Personal agents are user-global. A definition lives in `app_data_dir()/synthesis.toml` (`GSS-global-settings-storage.md` GSS-FR-30) beside the AI API providers it is served by, is never written into a project's `.synthesis/`, and is available before any project has been opened, so `list_personal_agents` answers on a machine with no project open.
 3. **AGR-FR-03** An agent's `id` is opaque, generated at creation, and stable for its lifetime. A generated id is never `synthesis`, the id of the Synthesis participant (per `CMS-comments-storage.md` CMS-FR-MKEV). It is derived from neither the nickname nor any other field, so renaming an agent leaves its id unchanged.
 4. **AGR-FR-04** A nickname is non-empty, carries no whitespace and no `@`, is not the reserved handle `all` in any case, and is stored exactly as the author typed it. The constraint applies to both scopes. Every part of it exists because a nickname is typed inline into a message to address the agent (per `../ui/AGT-agents.md` AGT-FR-24): one carrying a space could not be told from the words after it, one carrying an `@` could not be told from the sigil that introduces it, and `all` is the handle that addresses every agent on the project's roster (per `../ui/AGT-agents.md` AGT-FR-35). A nickname carrying whitespace or an `@` is `nickname_invalid`, an empty one is `nickname_empty`, and `all` in any case is `nickname_reserved`.
@@ -113,6 +124,20 @@ Writes (the scope names the store the write goes to):
 33. **AGR-FR-HMVQ** An agent's `disabled_skills` is the list of the synthesis skills it may not use, each named by its `path` (`DSL-dynamic-skills-loading.md` DSL-FR-12). A Project agent and a Personal agent both hold it. Each conversational turn of that agent uses this list as the `disabled_paths` of its skill filter (DSL-FR-VJZD).
 34. **AGR-FR-WDZT** The default `disabled_skills` of every agent is the empty list, so every synthesis skill is available to it. A Project agent file or a Personal agent record with no `disabled_skills` key reads back with an empty list, and no migration writes one.
 35. **AGR-FR-CJPB** `create_agent` and `update_agent` store the `disabled_skills` of either scope with the normalisation of AGR-FR-GBJL. No entry is checked against the skill registry, so a Personal agent keeps the paths it turned off in other projects. An entry that names no synthesis skill has no effect.
+
+### Agent cards
+36. **AGR-FR-KPNV** Every agent has an agent card: a name, a description, and skills. An agent with no stored card reads with the fallback card (AGR-FR-QRUT).
+37. **AGR-FR-QRUT** The fallback card has the nickname as its name and the title as its description, or `Conversation agent @<nickname>.` with no title. It has one skill, the title, or no skill with no title.
+38. **AGR-FR-WDMA** After a create, and after an update that changes the nickname, the title, or the instructions, or of an agent with no generated card, the registry stores the fallback card and then generates a card. An edited card is never replaced this way.
+39. **AGR-FR-TQGE** The save returns without waiting for the generation. When the generation fails for any reason, the fallback card stays and the save is not failed.
+40. **AGR-FR-CMVS** A generation is one model call with no tools, on the model of the agent and the AI API provider of the project. Its input is the nickname, the title, and the instructions alone. It has a limit of 60 seconds.
+41. **AGR-FR-ZHKP** A generated card is written only when the agent still exists, its card is not edited, and its nickname, title, and instructions are those of the call. The write emits `"agents changed"`.
+42. **AGR-FR-JBEY** A draft with a `card` stores that card with `edited` true. A draft with a null `card` keeps the stored card.
+43. **AGR-FR-NBRZ** "regenerate agent card" generates a card, waits for it, and stores it with `edited` false, also over an edited card. A failed generation returns `card_generation_failed` and changes nothing.
+44. **AGR-FR-HXCD** A card name has 1 to 100 characters and a description up to 600. A card has up to 8 skills, each with a name of 1 to 60 and a description of up to 200 characters. A generated card is cut to these limits.
+45. **AGR-FR-SFLA** The card of a Project agent is in its agent file and is shared with the project. The card of a Personal agent is in the user-global store and stays on this machine.
+46. **AGR-FR-EOQM** A card holds a name, a description, and skills, and no provider, URL, or key. The generation prompt forbids a credential. No log record holds card text or instructions.
+
 
 ## Non-functional requirements
 - Every command completes without network access: both stores and the availability computation are reads of stored state, so an agent roster renders instantly and offline.

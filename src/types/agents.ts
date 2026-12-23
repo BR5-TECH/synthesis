@@ -8,6 +8,25 @@ import { ReasoningChoice } from "./agentic";
 
 // --- Conversational agents (agents.rs / AGR-agent-registry.md) -------------
 
+/** AGR-FR-KPNV: one skill of an agent card. */
+export interface AgentCardSkill {
+  name: string;
+  description: string;
+}
+
+/** What a draft carries of a card (AGR-FR-JBEY). */
+export interface AgentCardDraft {
+  name: string;
+  description: string;
+  skills: AgentCardSkill[];
+}
+
+/** AGR-FR-KPNV: the agent card. Every read of the backend fills it. */
+export interface AgentCard extends AgentCardDraft {
+  /** True when the author wrote this card. */
+  edited: boolean;
+}
+
 /**
  * AGR-FR-01: a described persona and nothing more — a nickname it is addressed
  * by, a model the active AI API provider serves, the reasoning that model can be
@@ -50,6 +69,8 @@ export interface Agent {
    * holds one (AGR-FR-QKOV), so an absent value means no project skill.
    */
   skills?: string[];
+  /** AGR-FR-KPNV. */
+  card?: AgentCard;
   /**
    * AGR-FR-HMVQ: the paths of the synthesis skills this agent turns off. Both
    * scopes hold it. The backend omits the key while the list is empty, so an
@@ -82,6 +103,8 @@ export interface AgentDraft {
   /** AGR-FR-HMVQ: the synthesis skill paths the agent turns off, for either
    * scope (AGT-FR-JRWE). */
   disabledSkills?: string[];
+  /** AGR-FR-JBEY: the card the author wrote. Null keeps the stored card. */
+  card?: AgentCardDraft | null;
   reasoning: ReasoningChoice | null;
 }
 

@@ -5,7 +5,7 @@ An author talks to a team of agents by voice, and the agents work on the answer.
 ## What you are given
 
 - `<language>` — the language of the update.
-- `<activity>` — the tool calls that are active now, one on each line. A line can name an advisor, which is an agent that advises another agent. The list can be empty.
+- `<activity>` — the tool calls that are active now, one on each line. A line can name an advisor, which is an agent that works for another agent: it advises it, or it does one part of its work. The list can be empty.
 
 ## Rules
 

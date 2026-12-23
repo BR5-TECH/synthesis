@@ -14,6 +14,7 @@ import type { GraduationCapacity, WorkStreamSummary } from "../types";
 import { GraduationStart } from "./GraduationStart";
 import { otherCommand } from "../test/invokeMocks";
 import { resetLogBufferForTest } from "../logging";
+import { chooseRunningStream } from "../test/graduationStartHarness";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
@@ -117,9 +118,9 @@ const position = (value: string) =>
 const capacityReads = () =>
   invoked.mock.calls.filter(([command]) => command === "get_graduation_capacity").length;
 
-/** Wait until the dialog has read the streams and the capacity. */
+/** Choose Running stream, and wait until the dialog has read the capacity. */
 async function settled() {
-  await waitFor(() => expect(picker()).toBeInTheDocument());
+  await chooseRunningStream();
   await waitFor(() => expect(capacityReads()).toBeGreaterThan(0));
   // One more turn, so the answer of the capacity read is rendered.
   await act(async () => {});
@@ -261,7 +262,7 @@ describe("a capacity that is not read", () => {
 
 describe("a new stream", () => {
   const chooseNew = async () => {
-    await userEvent.click(screen.getByRole("radio", { name: "After current work" }));
+    await userEvent.click(screen.getByRole("radio", { name: "New stream" }));
     await screen.findByTestId("graduation-new-stream-branch");
     await userEvent.type(await screen.findByRole("textbox", { name: "Name" }), "fresh");
   };
@@ -284,28 +285,63 @@ describe("a new stream", () => {
     });
   });
 
-  it("GSD-FR-QGTC, GSD-FR-LHQY: it asks the choice where the limit is full, and sends it", async () => {
+  it("GSD-FR-QGTC, GSD-FR-LHQY: a full limit is stated, but no choice is asked and the run carries the resting position", async () => {
     capacity = capacityOf(1, 1);
     const { onStarted } = draw();
     await settled();
+    // An answer given for a running stream is not sent for the new stream.
+    await userEvent.click(position("commit_and_push"));
+    await userEvent.type(screen.getByRole("textbox", { name: /Commit message/ }), "Land it");
     await chooseNew();
     await waitFor(() => expect(slotNote()).toBeInTheDocument());
     expect(slotNote()).toHaveTextContent(
       /The new stream is free, but the project already works its limit of 1 implementation run\. This run waits for a project slot\./,
     );
-    await userEvent.click(position("commit_and_push"));
-    await userEvent.type(
-      screen.getByRole("textbox", { name: /Commit message/ }),
-      "Land it",
-    );
+    expect(choice()).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /Commit message/ })).toBeNull();
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(invoked).toHaveBeenCalledWith("start_graduation", {
       draftId: "d-1",
       streamId: "made",
-      standingWork: "commit_and_push",
-      standingWorkMessage: "Land it",
+      standingWork: "commit",
+      standingWorkMessage: null,
       openspecChange: null,
+    });
+  });
+
+  it("GSD-FR-TZGT: a retry on the created stream asks no choice while only the limit is full, and asks it for another stream", async () => {
+    capacity = capacityOf(1, 1);
+    const base = invoked.getMockImplementation()!;
+    let refuse = true;
+    invoked.mockImplementation(async (command, args, options) => {
+      if (command === "create_work_stream") {
+        streams = [...streams, stream("made")];
+        return { id: "made" };
+      }
+      if (command === "start_graduation" && refuse) throw "docker_backend_unverified";
+      return base(command, args, options);
+    });
+    const { onStarted } = draw();
+    await settled();
+    await chooseNew();
+    await userEvent.click(graduate());
+    await screen.findByTestId("graduation-start-error");
+    await waitFor(() => expect(picker()).toHaveValue("made"));
+    expect(slotNote()).toBeInTheDocument();
+    expect(choice()).toBeNull();
+    await userEvent.selectOptions(picker(), "editor-work");
+    expect(choice()).toBeInTheDocument();
+    await userEvent.selectOptions(picker(), "made");
+    refuse = false;
+    await userEvent.click(graduate());
+    await waitFor(() => expect(onStarted).toHaveBeenCalled());
+    const starts = invoked.mock.calls.filter(([command]) => command === "start_graduation");
+    expect(starts).toHaveLength(2);
+    expect(starts[1][1]).toMatchObject({
+      streamId: "made",
+      standingWork: "commit",
+      standingWorkMessage: null,
     });
   });
 });

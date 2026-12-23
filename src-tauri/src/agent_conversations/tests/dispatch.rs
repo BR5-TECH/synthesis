@@ -476,6 +476,7 @@ fn a_delivered_comment_carries_the_title_the_agent_answered_under() {
         model_id: "m".into(),
         instructions: String::new(),
         reasoning: Some(ReasoningChoice::Effort { effort: "high".into() }),
+        card: None,
     };
     agents::update_agent_impl(
         &h.store(),
@@ -839,6 +840,7 @@ fn a_turn_resolves_the_project_agent_before_a_personal_agent_of_the_same_nicknam
             model_id: "m".into(),
             instructions: "Project instructions.".into(),
             reasoning: Some(ReasoningChoice::Effort { effort: "high".into() }),
+            card: None,
         },
     )
     .expect("project agent");

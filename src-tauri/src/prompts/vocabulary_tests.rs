@@ -11,8 +11,10 @@ use super::instruction_text;
 
 /// Every prompt that the application sends to a model or an execution agent.
 const PROMPTS: &[(&str, &str)] = &[
+    ("agent-card.md", include_str!("../../../resources/prompts/agent-card.md")),
     ("comment.md", include_str!("../../../resources/prompts/comment.md")),
     ("compact.md", include_str!("../../../resources/prompts/compact.md")),
+    ("delegation.md", include_str!("../../../resources/prompts/delegation.md")),
     ("discuss-artifact.md", include_str!("../../../resources/prompts/discuss-artifact.md")),
     ("discuss-change.md", include_str!("../../../resources/prompts/discuss-change.md")),
     ("discuss-document.md", include_str!("../../../resources/prompts/discuss-document.md")),
@@ -26,6 +28,7 @@ const PROMPTS: &[(&str, &str)] = &[
     ("group-classifier.md", include_str!("../../../resources/prompts/group-classifier.md")),
     ("group-meta.md", include_str!("../../../resources/prompts/group-meta.md")),
     ("group-synthesis.md", include_str!("../../../resources/prompts/group-synthesis.md")),
+    ("sub-agent.md", include_str!("../../../resources/prompts/sub-agent.md")),
     ("translate-transcript.md", include_str!("../../../resources/prompts/translate-transcript.md")),
     (
         "voice-progress-update.md",

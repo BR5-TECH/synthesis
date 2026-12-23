@@ -85,6 +85,7 @@ use crate::scanning;
 // is read by `crate::tools::propose_prompt_changes`.
 
 mod advisors;
+mod agent_cards;
 mod authority;
 mod builders;
 mod cancellation;
@@ -92,6 +93,7 @@ mod change_material;
 mod citation_markers;
 mod compaction;
 mod context_figures;
+mod delegate_tool;
 mod delivery;
 mod dispatch;
 pub mod document_language;
@@ -127,6 +129,7 @@ mod served_model;
 mod slots;
 mod speech;
 mod steering;
+mod sub_agent;
 mod tool_dispatch;
 pub(crate) mod tool_wiring;
 mod translation;
@@ -134,12 +137,16 @@ mod turn_body;
 mod wire;
 
 use advisors::*;
+pub(crate) use agent_cards::{generate_card_in_background, regenerate_card};
+pub use agent_cards::{AGENT_CARD_PROMPT_TEMPLATE, ERR_CARD_GENERATION_FAILED};
 pub use authority::*;
 pub use builders::*;
 pub use cancellation::*;
 pub(crate) use citation_markers::strip_citation_markers;
 use citation_markers::strip_reply_citation_markers;
 pub use context_figures::*;
+pub use delegate_tool::DELEGATION_PROMPT_TEMPLATE;
+use delegate_tool::*;
 use delivery::*;
 pub use dispatch::*;
 pub use estimate::*;
@@ -154,6 +161,8 @@ use plan_card::*;
 pub use progress_update::*;
 use prose_tool_calls::*;
 use slots::*;
+pub use sub_agent::SUB_AGENT_PROMPT_TEMPLATE;
+use sub_agent::*;
 // The memories are read and written in this module only, so the re-export is
 // private. The two seams a test clears them through are reached the same way.
 use change_material::*;

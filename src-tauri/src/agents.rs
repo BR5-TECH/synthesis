@@ -25,7 +25,6 @@
 
 use crate::project_scope::events::EmitToProject;
 use serde::{Deserialize, Serialize};
-use tauri::State;
 
 use crate::ai_api::{self, ReasoningChoice};
 use crate::fs::RootFs;
@@ -33,7 +32,22 @@ use crate::global_settings::GlobalSettingsStore;
 use crate::notes::{new_note_id, now_rfc3339};
 use crate::project::ProjectState;
 
+pub mod card;
+pub mod commands;
 pub mod project_store;
+
+pub use card::{AgentCard, CardDraft, CardSkill, ERR_CARD_INVALID};
+pub use commands::{
+    create_agent, delete_agent, list_personal_agents, list_project_agents, update_agent,
+};
+
+/// One write of the agent stores at a time, so the background write of a
+/// generated card (AGR-FR-ZHKP) never loses a newer edit.
+static AGENT_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn write_lock() -> std::sync::MutexGuard<'static, ()> {
+    AGENT_WRITE.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// AGR-FR-ZRJD: emitted after a create, an update, or a delete of an agent of
 /// either scope succeeds, so every window showing agents reads them again. It
@@ -143,6 +157,10 @@ pub struct Agent {
     /// would land inside it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<ReasoningChoice>,
+    /// AGR-FR-KPNV: the agent card. Every read fills it (AGR-FR-QRUT). A table,
+    /// so it stays after every scalar.
+    #[serde(skip_serializing_if = "AgentCard::is_unset")]
+    pub card: AgentCard,
 }
 
 /// What `create_agent` and `update_agent` carry: an [`Agent`] without the three
@@ -171,6 +189,9 @@ pub struct AgentDraft {
     /// by [`normalise_skills`] before anything is written (AGR-FR-CJPB).
     pub disabled_skills: Vec<String>,
     pub reasoning: Option<ReasoningChoice>,
+    /// AGR-FR-JBEY: the card the author wrote. `None` keeps the stored card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<CardDraft>,
 }
 
 /// Whether an agent can currently be spoken to (AGR-FR-16).
@@ -329,7 +350,11 @@ pub fn availability_of(
 /// back without it. The synthesis opt-outs stay (AGR-FR-HMVQ).
 pub fn load_personal(store: &GlobalSettingsStore) -> Result<Vec<Agent>, String> {
     let mut agents = store.load_agent_registry()?;
-    agents.iter_mut().for_each(|agent| agent.skills.clear());
+    agents.iter_mut().for_each(|agent| {
+        agent.skills.clear();
+        agent.card =
+            card::effective(std::mem::take(&mut agent.card), &agent.nickname, &agent.title);
+    });
     Ok(agents)
 }
 
@@ -555,6 +580,67 @@ fn agent_id_from(mut next: impl FnMut() -> String) -> String {
     }
 }
 
+/// AGR-FR-JBEY, AGR-FR-WDMA: the card a save stores. An author card stands, an
+/// edited card stays, and a changed persona gets the fallback card, which the
+/// caller then replaces by a generated one.
+fn card_after_save(
+    previous: Option<&Agent>,
+    draft: &AgentDraft,
+    title: &str,
+) -> Result<AgentCard, String> {
+    if let Some(written) = &draft.card {
+        return card::from_draft(written);
+    }
+    Ok(match previous {
+        Some(old)
+            if old.card.edited
+                || (old.nickname == draft.nickname
+                    && old.title == title
+                    && old.instructions == draft.instructions) =>
+        {
+            old.card.clone()
+        }
+        _ => card::fallback(&draft.nickname, title),
+    })
+}
+
+/// AGR-FR-WDMA: whether a generated card is still owed to `agent`: its card is
+/// the fallback one and the author did not write it (AGR-FR-WDMA).
+pub fn wants_generated_card(agent: &Agent) -> bool {
+    !agent.card.edited && agent.card == card::fallback(&agent.nickname, &agent.title)
+}
+
+/// The record one draft makes. `skills` is empty for a Personal agent
+/// (AGR-FR-QKOV), which keeps its opt-outs (AGR-FR-HMVQ, AGR-FR-CJPB).
+fn record_of(
+    id: String,
+    scope: AgentScope,
+    draft: &AgentDraft,
+    title: String,
+    card: AgentCard,
+    (created_at, updated_at): (String, String),
+) -> Agent {
+    Agent {
+        id,
+        nickname: draft.nickname.clone(),
+        title,
+        model_id: draft.model_id.clone(),
+        instructions: draft.instructions.clone(),
+        voice: draft.voice.trim().to_string(),
+        voice_speed_percent: draft.voice_speed_percent,
+        voice_style: draft.voice_style.trim().to_string(),
+        skills: match scope {
+            AgentScope::Personal => Vec::new(),
+            AgentScope::Project => normalise_skills(&draft.skills),
+        },
+        disabled_skills: normalise_skills(&draft.disabled_skills),
+        created_at,
+        updated_at,
+        reasoning: draft.reasoning.clone(),
+        card,
+    }
+}
+
 /// AGR-FR-09: validate the whole draft before writing anything, so a rejected
 /// creation leaves the store byte-for-byte as it was.
 pub fn create_agent_impl(
@@ -568,29 +654,14 @@ pub fn create_agent_impl(
     // what every reader of it — a comment's snapshot, a compiled prompt, the
     // editor reopened — sees.
     let title = normalise_title(&draft.title);
+    let _write = write_lock();
     match scope {
         AgentScope::Personal => {
             let mut agents = load_personal(store)?;
             validate_draft(store, project_key, &agents, draft, None)?;
+            let card = card_after_save(None, draft, &title)?;
             let now = now_rfc3339();
-            let agent = Agent {
-                id: new_agent_id(),
-                nickname: draft.nickname.clone(),
-                title,
-                model_id: draft.model_id.clone(),
-                instructions: draft.instructions.clone(),
-                voice: draft.voice.trim().to_string(),
-                voice_speed_percent: draft.voice_speed_percent,
-                voice_style: draft.voice_style.trim().to_string(),
-                // AGR-FR-QKOV: a Personal agent has no project skill selection,
-                // and a draft that carries one is stored without it.
-                skills: Vec::new(),
-                // AGR-FR-HMVQ, AGR-FR-CJPB: a Personal agent keeps its opt-outs.
-                disabled_skills: normalise_skills(&draft.disabled_skills),
-                created_at: now.clone(),
-                updated_at: now,
-                reasoning: draft.reasoning.clone(),
-            };
+            let agent = record_of(new_agent_id(), scope, draft, title, card, (now.clone(), now));
             agents.push(agent.clone());
             save_personal(store, agents)?;
             Ok(agent)
@@ -599,25 +670,11 @@ pub fn create_agent_impl(
             let root = require_worktree(worktree)?;
             let existing = project_store::list(root)?.agents;
             validate_draft(store, project_key, &existing, draft, None)?;
-            let id = new_agent_id();
-            let skills = normalise_skills(&draft.skills);
-            let disabled_skills = normalise_skills(&draft.disabled_skills);
-            project_store::write(root, &id, draft, &title, &skills, &disabled_skills)?;
-            Ok(Agent {
-                id,
-                nickname: draft.nickname.clone(),
-                title,
-                model_id: draft.model_id.clone(),
-                instructions: draft.instructions.clone(),
-                voice: draft.voice.trim().to_string(),
-                voice_speed_percent: draft.voice_speed_percent,
-                voice_style: draft.voice_style.trim().to_string(),
-                skills,
-                disabled_skills,
-                created_at: String::new(),
-                updated_at: String::new(),
-                reasoning: draft.reasoning.clone(),
-            })
+            let card = card_after_save(None, draft, &title)?;
+            let stamps = (String::new(), String::new());
+            let agent = record_of(new_agent_id(), scope, draft, title, card, stamps);
+            project_store::write(root, &agent)?;
+            Ok(agent)
         }
     }
 }
@@ -634,28 +691,16 @@ pub fn update_agent_impl(
     draft: &AgentDraft,
 ) -> Result<Agent, String> {
     let title = normalise_title(&draft.title);
+    let _write = write_lock();
     match scope {
         AgentScope::Personal => {
             let mut agents = load_personal(store)?;
             let index = agents.iter().position(|a| a.id == id).ok_or(ERR_AGENT_NOT_FOUND)?;
             validate_draft(store, project_key, &agents, draft, Some(id))?;
-            let updated = Agent {
-                id: agents[index].id.clone(),
-                nickname: draft.nickname.clone(),
-                title,
-                model_id: draft.model_id.clone(),
-                instructions: draft.instructions.clone(),
-                voice: draft.voice.trim().to_string(),
-                voice_speed_percent: draft.voice_speed_percent,
-                voice_style: draft.voice_style.trim().to_string(),
-                // AGR-FR-QKOV.
-                skills: Vec::new(),
-                // AGR-FR-HMVQ, AGR-FR-CJPB.
-                disabled_skills: normalise_skills(&draft.disabled_skills),
-                created_at: agents[index].created_at.clone(),
-                updated_at: now_rfc3339(),
-                reasoning: draft.reasoning.clone(),
-            };
+            let old = &agents[index];
+            let card = card_after_save(Some(old), draft, &title)?;
+            let stamps = (old.created_at.clone(), now_rfc3339());
+            let updated = record_of(old.id.clone(), scope, draft, title, card, stamps);
             agents[index] = updated.clone();
             save_personal(store, agents)?;
             Ok(updated)
@@ -663,30 +708,68 @@ pub fn update_agent_impl(
         AgentScope::Project => {
             let root = require_worktree(worktree)?;
             let existing = project_store::list(root)?.agents;
-            if !existing.iter().any(|a| a.id == id) {
-                return Err(ERR_AGENT_NOT_FOUND.into());
-            }
+            let old = existing.iter().find(|a| a.id == id).ok_or(ERR_AGENT_NOT_FOUND)?;
             validate_draft(store, project_key, &existing, draft, Some(id))?;
-            let skills = normalise_skills(&draft.skills);
-            let disabled_skills = normalise_skills(&draft.disabled_skills);
-            project_store::write(root, id, draft, &title, &skills, &disabled_skills)?;
-            Ok(Agent {
-                id: id.to_string(),
-                nickname: draft.nickname.clone(),
-                title,
-                model_id: draft.model_id.clone(),
-                instructions: draft.instructions.clone(),
-                voice: draft.voice.trim().to_string(),
-                voice_speed_percent: draft.voice_speed_percent,
-                voice_style: draft.voice_style.trim().to_string(),
-                skills,
-                disabled_skills,
-                created_at: String::new(),
-                updated_at: String::new(),
-                reasoning: draft.reasoning.clone(),
-            })
+            let card = card_after_save(Some(old), draft, &title)?;
+            let stamps = (String::new(), String::new());
+            let updated = record_of(id.to_string(), scope, draft, title, card, stamps);
+            project_store::write(root, &updated)?;
+            Ok(updated)
         }
     }
+}
+
+/// One agent of one scope, as it is stored now.
+pub fn find_in_scope(
+    store: &GlobalSettingsStore,
+    worktree: Option<&RootFs>,
+    scope: AgentScope,
+    id: &str,
+) -> Result<Agent, String> {
+    let agents = match scope {
+        AgentScope::Personal => load_personal(store)?,
+        AgentScope::Project => project_store::list(require_worktree(worktree)?)?.agents,
+    };
+    agents.into_iter().find(|a| a.id == id).ok_or_else(|| ERR_AGENT_NOT_FOUND.into())
+}
+
+/// The persona fields a generated card was made from (AGR-FR-CMVS).
+pub fn card_inputs(agent: &Agent) -> (String, String, String) {
+    (agent.nickname.clone(), agent.title.clone(), agent.instructions.clone())
+}
+
+/// AGR-FR-ZHKP, AGR-FR-NBRZ: store a generated card. With `analysed`, the card
+/// is written only while the agent still holds those inputs and its card is not
+/// edited; with `None`, the author asked for it and it replaces any card.
+/// `Ok(None)` where nothing was written.
+pub fn apply_generated_card(
+    store: &GlobalSettingsStore,
+    worktree: Option<&RootFs>,
+    scope: AgentScope,
+    id: &str,
+    generated: AgentCard,
+    analysed: Option<&(String, String, String)>,
+) -> Result<Option<Agent>, String> {
+    let _write = write_lock();
+    let mut agent = match find_in_scope(store, worktree, scope, id) {
+        Ok(agent) => agent,
+        Err(e) if e == ERR_AGENT_NOT_FOUND && analysed.is_some() => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    if analysed.is_some_and(|inputs| agent.card.edited || *inputs != card_inputs(&agent)) {
+        return Ok(None);
+    }
+    agent.card = generated;
+    match scope {
+        AgentScope::Personal => {
+            let mut agents = load_personal(store)?;
+            let Some(slot) = agents.iter_mut().find(|a| a.id == id) else { return Ok(None) };
+            *slot = agent.clone();
+            save_personal(store, agents)?;
+        }
+        AgentScope::Project => project_store::write(require_worktree(worktree)?, &agent)?,
+    }
+    Ok(Some(agent))
 }
 
 /// AGR-FR-11: remove one definition of one scope and return the agents of that
@@ -698,14 +781,18 @@ pub fn delete_agent_impl(
     scope: AgentScope,
     id: &str,
 ) -> Result<Vec<ProjectAgent>, String> {
-    match scope {
-        AgentScope::Personal => {
-            let mut agents = load_personal(store)?;
-            agents.retain(|a| a.id != id);
-            save_personal(store, agents)?;
-        }
-        AgentScope::Project => {
-            project_store::remove(require_worktree(worktree)?, id)?;
+    {
+        // AGR-FR-ZHKP: a card write that is under way must not put the agent back.
+        let _write = write_lock();
+        match scope {
+            AgentScope::Personal => {
+                let mut agents = load_personal(store)?;
+                agents.retain(|a| a.id != id);
+                save_personal(store, agents)?;
+            }
+            AgentScope::Project => {
+                project_store::remove(require_worktree(worktree)?, id)?;
+            }
         }
     }
     list_scope_impl(store, project_key, worktree, scope)
@@ -748,157 +835,6 @@ pub fn resolve_project_agent(
 // ---------------------------------------------------------------------------
 // Tauri commands (AGR contract surface)
 // ---------------------------------------------------------------------------
-
-/// Record the outcome of a write. Only the operation, the scope, the agent's id,
-/// and a typed error code are logged — never a nickname, a title, or the
-/// instructions, which are the author's own content.
-fn log_write<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    operation: &str,
-    scope: AgentScope,
-    id: &str,
-    outcome: &Result<(), &str>,
-) {
-    use crate::logging::{log_info, log_warn, Domain, BUFFER};
-    let scope = match scope {
-        AgentScope::Project => "project",
-        AgentScope::Personal => "personal",
-    };
-    match outcome {
-        Ok(()) => log_info(
-            app,
-            &BUFFER,
-            &[Domain::Backend],
-            "agent written",
-            crate::log_fields! { "operation" => operation, "scope" => scope, "agentId" => id },
-        ),
-        Err(code) => log_warn(
-            app,
-            &BUFFER,
-            &[Domain::Backend],
-            "agent write refused",
-            crate::log_fields! { "operation" => operation, "scope" => scope, "reason" => *code },
-        ),
-    }
-}
-
-/// The open project's worktree, or `None` when no project is open.
-fn open_worktree(project: &ProjectState) -> Option<RootFs> {
-    project.require_synthesis_root().ok()
-}
-
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn list_personal_agents(
-    store: State<'_, GlobalSettingsStore>,
-    project: crate::project_scope::Scoped<'_, ProjectState>,
-) -> Result<Vec<ProjectAgent>, String> {
-    list_personal_agents_impl(&store, &project.slot_key(), open_worktree(&project).as_ref())
-}
-
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn list_project_agents<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    store: State<'_, GlobalSettingsStore>,
-    project: crate::project_scope::Scoped<'_, ProjectState>,
-) -> Result<Vec<ProjectAgent>, String> {
-    let key = require_project(&project)?;
-    let worktree = open_worktree(&project).ok_or(ERR_NO_PROJECT_OPEN)?;
-    let (roster, skipped) = roster_of(&store, &key, &worktree)?;
-    // PSS-FR-AGRD: a skipped file is handled, so it is invisible unless it is
-    // recorded. Only the file names are logged, never their content.
-    for name in skipped {
-        crate::logging::log_warn(
-            &app,
-            &crate::logging::BUFFER,
-            &[crate::logging::Domain::Backend],
-            "a project agent file was skipped",
-            crate::log_fields! { "file" => name },
-        );
-    }
-    Ok(roster)
-}
-
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn create_agent<R: tauri::Runtime>(
-    scope: AgentScope,
-    draft: AgentDraft,
-    app: tauri::AppHandle<R>,
-    store: State<'_, GlobalSettingsStore>,
-    project: crate::project_scope::Scoped<'_, ProjectState>,
-) -> Result<Agent, String> {
-    let result = create_agent_impl(
-        &store,
-        &project.slot_key(),
-        open_worktree(&project).as_ref(),
-        scope,
-        &draft,
-    );
-    let id = result.as_ref().map(|a| a.id.as_str()).unwrap_or("");
-    log_write(&app, "create", scope, id, &result.as_ref().map(|_| ()).map_err(String::as_str));
-    let agent = result?;
-    let _ = app.emit_project(AGENTS_CHANGED, ());
-    Ok(agent)
-}
-
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn update_agent<R: tauri::Runtime>(
-    scope: AgentScope,
-    id: String,
-    draft: AgentDraft,
-    app: tauri::AppHandle<R>,
-    store: State<'_, GlobalSettingsStore>,
-    project: crate::project_scope::Scoped<'_, ProjectState>,
-) -> Result<Agent, String> {
-    let result = update_agent_impl(
-        &store,
-        &project.slot_key(),
-        open_worktree(&project).as_ref(),
-        scope,
-        &id,
-        &draft,
-    );
-    log_write(&app, "update", scope, &id, &result.as_ref().map(|_| ()).map_err(String::as_str));
-    let agent = result?;
-    let _ = app.emit_project(AGENTS_CHANGED, ());
-    Ok(agent)
-}
-
-/// AGR-FR-11: deleting an agent also cancels every turn in flight for it
-/// (AGC-FR-20) — an agent that no longer exists should not go on answering. A
-/// Project agent's turns are cancelled in the open project; a Personal agent's
-/// in every project.
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn delete_agent<R: tauri::Runtime>(
-    scope: AgentScope,
-    id: String,
-    app: tauri::AppHandle<R>,
-    store: State<'_, GlobalSettingsStore>,
-    project: crate::project_scope::Scoped<'_, ProjectState>,
-    turns: crate::project_scope::Scoped<'_, crate::agent_conversations::TurnRegistry>,
-    progress: crate::project_scope::Scoped<'_, crate::progress::ProgressRegistry>,
-) -> Result<Vec<ProjectAgent>, String> {
-    let key = project.slot_key();
-    let result = delete_agent_impl(&store, &key, open_worktree(&project).as_ref(), scope, &id);
-    log_write(&app, "delete", scope, &id, &result.as_ref().map(|_| ()).map_err(String::as_str));
-    let agents = result?;
-    let cancel_in = match scope {
-        AgentScope::Project => Some(key.as_str()),
-        AgentScope::Personal => None,
-    };
-    crate::agent_conversations::cancel_turns_for_agent(&app, &turns, &progress, &id, cancel_in);
-    let _ = app.emit_project(AGENTS_CHANGED, ());
-    Ok(agents)
-}
-
-/// AGR-FR-22: the roster answers only while a project is open.
-fn require_project(project: &ProjectState) -> Result<String, String> {
-    project.anchor().ok_or_else(|| ERR_NO_PROJECT_OPEN.into())
-}
 
 #[cfg(test)]
 mod disabled_skills_tests;

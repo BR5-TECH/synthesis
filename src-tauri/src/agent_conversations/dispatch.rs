@@ -114,6 +114,8 @@ pub(super) struct TurnPlan {
     pub(super) plan_fingerprints: Option<plan_references::AssembledFingerprints>,
     /// ERP-FR-CMMA, ERP-FR-CRJL: the trigger comment; `None` for a speech turn.
     pub(super) trigger_comment_id: Option<String>,
+    /// DLG-FR-BWUU: the delegated task that a sub-agent turn serves.
+    pub(super) sub_agent: Option<sub_agent::SubAgentBinding>,
 }
 
 /// AGC-FR-24: `@<nickname> is thinking about <draft name>…` for a draft,
@@ -507,6 +509,9 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             }
         }
     }
+    // DLG-FR-DJSK, DLG-FR-TBQN: a delegating turn with another ready agent
+    // reads who can take a task, and is attached the tool below.
+    let delegates = attach_delegation(app, roots, project_key, &agent, &setup, &turn, &mut input);
     // Read before the origin is moved into the plan below.
     let origin_kind = origin.kind();
     // CVL-FR-DNCX: the calls of one agent in one discussion share a cache key.
@@ -603,9 +608,14 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             &agent.title,
             &language_rules(&app.state::<GlobalSettingsStore>(), language.name),
         );
-        match setup.as_ref().and_then(|s| s.instructions_suffix.as_deref()) {
+        let base = match setup.as_ref().and_then(|s| s.instructions_suffix.as_deref()) {
             Some(suffix) => format!("{base}\n\n{suffix}"),
             None => base,
+        };
+        // DLG-FR-DKCH, DLG-FR-DENC: the rules stand with the tool.
+        match delegates {
+            true => with_delegation_rules(base),
+            false => base,
         }
     };
     // AGC-FR-HVQD: the advisors tool of a Meta turn. It is bound to this turn and
@@ -626,6 +636,20 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             setup: advisors,
             calls: Arc::clone(calls),
         }));
+    }
+    if delegates {
+        insert_delegate_tool(
+            &mut tools,
+            DelegateBinding {
+                app: app.clone(),
+                roots: roots.owned(),
+                project_key: project_key.to_string(),
+                origin: origin.clone(),
+                turn_id: turn.id.clone(),
+                coordinator: agent.nickname.clone(),
+                cancelled: Arc::clone(&cancelled),
+            },
+        );
     }
     // A test can add tools of its own, last, for the paths no real tool can
     // drive. Each has a name of an MCP tool, which stands last too.
@@ -730,6 +754,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         attachments,
         plan_fingerprints,
         trigger_comment_id,
+        sub_agent: None,
     };
 
     let app = app.clone();
@@ -779,30 +804,6 @@ pub(super) fn resolved_during_turn(plan: &TurnPlan) -> bool {
     resolve_origin(plan.roots.borrowed(), &plan.origin).is_some_and(|d| {
         d.resolved || plan.resolution_baseline.is_some_and(|base| d.resolving_events() > base)
     })
-}
-
-/// AGC-FR-YBJC: register the tool list source of `plan`. An advisor turn
-/// appends no comment, so it registers none.
-fn register_tool_source<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: &TurnPlan) {
-    if role_of(plan) == Some(GroupRole::Advisor) {
-        return;
-    }
-    let captured = crate::project_scope::context::current();
-    let app = app.clone();
-    let turn_id = plan.turn_id.clone();
-    let source: comments::ToolListSource = Arc::new(move || {
-        crate::project_scope::context::run_captured(captured.clone(), || {
-            let turns = app.project_store::<TurnRegistry>();
-            let (calls, appending) = turns.contribution_calls_of(&turn_id);
-            contribution_tool_calls(&calls, appending.as_deref())
-        })
-    });
-    comments::set_turn_tool_source(
-        plan.origin.discussion_id(),
-        &plan.author,
-        &plan.turn_id,
-        source,
-    );
 }
 
 /// The whole life of one turn after dispatch has returned.
@@ -884,6 +885,11 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
         }
     };
 
+    // DLG-FR-FDIF: the delegation records how a sub-agent turn ended.
+    if let Some(task) = &plan.sub_agent {
+        task.finish(&turns, &plan.turn_id, &outcome);
+    }
+
     // CVL-FR-18: whether repeating the call could plausibly have helped, decided
     // by the path that ended the turn rather than read back off the failure
     // value — `timed_out` names two deadlines and only one of them is retryable.
@@ -961,6 +967,11 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
             }),
         },
     );
+    // DLG-FR-OAMJ: a sub-agent turn took no steering message and is part of
+    // the turn that waits for it.
+    if plan.sub_agent.is_some() {
+        return;
+    }
     // MPR-FR-BCKW, MPR-FR-KDTQ: a follow-up that this turn deferred is checked
     // again now that the turn does not run. A proposal can belong to any
     // discussion, and the check costs nothing where nothing waits.

@@ -441,6 +441,7 @@ pub(crate) fn apply_row<R: Runtime>(
         settings: &target.settings,
         read: &mut read,
         plan: &plan,
+        seen: None,
     };
     // GDP-FR-HWLN: a resumed milestone create took a milestone that exists.
     let mut adopted = false;

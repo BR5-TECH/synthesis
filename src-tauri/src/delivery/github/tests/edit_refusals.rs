@@ -137,9 +137,13 @@ fn a_pull_request_is_not_an_existing_issue() {
     }
     let app = h.handle();
     let target = delivery_target(&app).unwrap();
-    let refused =
-        apply_for_target(&app, &target, &E::AddExistingIssue { number: 60, container_id: None })
-            .unwrap_err();
+    let refused = apply_for_target(
+        &app,
+        &target,
+        &E::AddExistingIssue { number: 60, container_id: None },
+        None,
+    )
+    .unwrap_err();
     assert_eq!(refused.code, ERR_TRACKER_ITEM_NOT_FOUND);
     assert_eq!(h.fake.calls(), ["read_issue 60"]);
 }
@@ -229,7 +233,7 @@ fn a_partial_edit_names_its_cause() {
         milestone_id: None,
         labels: Vec::new(),
     };
-    let refused = apply_for_target(&app, &target, &create).unwrap_err();
+    let refused = apply_for_target(&app, &target, &create, None).unwrap_err();
     assert_eq!(refused.code, ERR_PARTIAL_EDIT);
     assert!(refused.message.contains(&cause));
     assert_eq!(

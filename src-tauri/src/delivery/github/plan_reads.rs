@@ -37,31 +37,14 @@ use super::cache::TrackerRead;
 use super::plan::{build_plan, issue_id, BuiltPlan};
 use super::*;
 
+mod catalog;
+pub use catalog::{
+    map_plan_catalog, plan_catalog, CatalogIssue, CatalogMilestone, MapPlanCatalog, PlanCatalog,
+};
+pub(crate) use catalog::{plan_catalog_blocking, plan_issue_list};
+
 /// The longest snippet of a search hit, in characters.
 const SNIPPET_CHARS: usize = 160;
-
-/// One milestone of the plan catalog.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct CatalogMilestone {
-    pub number: u64,
-    pub title: String,
-    /// `open` or `closed`.
-    pub state: String,
-}
-
-/// What a plan can be changed to: the names that an edit accepts.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct PlanCatalog {
-    /// Every milestone of the repository, open and closed.
-    pub milestones: Vec<CatalogMilestone>,
-    /// The issue Types the repository offers. Where that read fails, the Types
-    /// that the plan issues carry.
-    pub types: Vec<String>,
-    /// The options of the Project `Status` field, in the order of the field.
-    pub statuses: Vec<String>,
-    /// The label names of the repository, or `None` where they cannot be read.
-    pub labels: Option<Vec<String>>,
-}
 
 /// One plan issue as a list shows it. `labels` is empty: the read cache holds
 /// no labels, and [`read_plan_issue_detail`] fills them.
@@ -481,49 +464,6 @@ fn log_read<R: Runtime>(
     }
 }
 
-/// PIR-FR-DFKG: the catalog of the plan. The milestones and the Status options
-/// come from the read cache. The Types and the labels come from one GitHub
-/// read each. A label read that fails gives `labels: None`; a Type read that
-/// fails gives the Types of the plan issues. It refuses where the plan itself
-/// cannot be read.
-pub async fn plan_catalog<R: Runtime>(app: AppHandle<R>) -> Result<PlanCatalog, DeliveryError> {
-    source::off_thread(move || plan_catalog_blocking(&app)).await
-}
-
-/// MPR-FR-CTLG: one plan issue as a picker lists it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct CatalogIssue {
-    pub number: u64,
-    pub title: String,
-    /// The number of the parent issue, where the parent is in the repository.
-    pub parent: Option<u64>,
-}
-
-/// MPR-FR-CTLG: the plan catalog with the plan issues, for the pickers of an
-/// edit of a plan proposal.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct MapPlanCatalog {
-    #[serde(flatten)]
-    pub catalog: PlanCatalog,
-    pub issues: Vec<CatalogIssue>,
-}
-
-/// MPR-FR-CTLG, MPR-FR-EDVL: the plan issues, from the read cache. A parent that
-/// an edit names must be one of them.
-pub(crate) fn plan_issue_list<R: Runtime>(
-    app: &AppHandle<R>,
-) -> Result<Vec<CatalogIssue>, DeliveryError> {
-    let (_, read, built) = plan_of(app)?;
-    Ok(plan_issues(&read, &built)
-        .into_iter()
-        .map(|(issue, _)| CatalogIssue {
-            number: issue.number,
-            title: issue.title.clone(),
-            parent: own_parent(&read, issue),
-        })
-        .collect())
-}
-
 /// MPR-FR-EDST: a plan issue as the plan holds it now, for the values before of
 /// an edited row. The read cache has no labels, so only where `with_labels` is
 /// true GitHub is read. The flag in the answer is true where the labels are
@@ -548,85 +488,6 @@ pub(crate) fn plan_issue_now<R: Runtime>(
                 "The issue is not part of the delivery plan.",
             )
         })
-}
-
-/// MPR-FR-CTLG: the plan catalog with the plan issues.
-pub async fn map_plan_catalog<R: Runtime>(
-    app: AppHandle<R>,
-) -> Result<MapPlanCatalog, DeliveryError> {
-    source::off_thread(move || {
-        Ok(MapPlanCatalog { catalog: plan_catalog_blocking(&app)?, issues: plan_issue_list(&app)? })
-    })
-    .await
-}
-
-/// The catalog of the plan, on the thread of the caller (MPR-FR-EDVL).
-pub(crate) fn plan_catalog_blocking<R: Runtime>(
-    app: &AppHandle<R>,
-) -> Result<PlanCatalog, DeliveryError> {
-    let started = Instant::now();
-    let (_, read, built) = plan_of(app)?;
-    let adapter = connect(app);
-    let labels = match adapter.as_ref().map(|a| a.list_labels()) {
-        Ok(Ok(labels)) => Some(labels),
-        Ok(Err(code)) => {
-            log(app, LogLevel::Warn, "plan labels not read", crate::log_fields! { "code" => code });
-            None
-        }
-        Err(e) => {
-            log(
-                app,
-                LogLevel::Warn,
-                "plan labels not read",
-                crate::log_fields! { "code" => &e.code },
-            );
-            None
-        }
-    };
-    let offered = adapter.as_ref().ok().and_then(|a| a.list_issue_types().ok());
-    let types = offered.unwrap_or_else(|| {
-        let mut used: Vec<String> = Vec::new();
-        for (issue, _) in plan_issues(&read, &built) {
-            if let Some(t) = &issue.issue_type {
-                if !used.contains(t) {
-                    used.push(t.clone());
-                }
-            }
-        }
-        used
-    });
-    let catalog = PlanCatalog {
-        milestones: read
-            .milestones
-            .iter()
-            .map(|m| CatalogMilestone {
-                number: m.number,
-                title: m.title.clone(),
-                state: m.state.clone(),
-            })
-            .collect(),
-        types,
-        statuses: read
-            .project
-            .status_field
-            .as_ref()
-            .map(|f| f.options.iter().map(|o| o.name.clone()).collect())
-            .unwrap_or_default(),
-        labels,
-    };
-    log(
-        app,
-        LogLevel::Debug,
-        "plan catalog read",
-        crate::log_fields! {
-            "milestones" => catalog.milestones.len(),
-            "types" => catalog.types.len(),
-            "statuses" => catalog.statuses.len(),
-            "labels_read" => catalog.labels.is_some(),
-            "ms" => started.elapsed().as_millis() as u64,
-        },
-    );
-    Ok(catalog)
 }
 
 fn detail_from_github(detail: IssueDetail) -> PlanIssueDetail {
@@ -731,6 +592,13 @@ fn read_plan_issue_blocking<R: Runtime>(
     match fetched {
         Ok(Some(detail)) => {
             log(app, LogLevel::Debug, "plan issue read", crate::log_fields! { "ms" => ms });
+            // GDP-FR-WQEN: a plan that shows older values takes the new ones.
+            let old = detail.updated_at != cached_detail.updated_at
+                || detail.status != cached_detail.status;
+            if let (true, Ok(adapter)) = (old, connect(app)) {
+                let status = [(number, detail.status.clone())];
+                cache_fresh_issues(app, &target, adapter.as_ref(), &status);
+            }
             Ok(PlanIssueRead {
                 issue: detail_from_github(detail),
                 stale: false,
@@ -991,7 +859,7 @@ fn cache_fresh_issues<R: Runtime>(
         Ok(changed) => log(
             app,
             LogLevel::Debug,
-            "plan issues cached after a proposal read",
+            "plan issues cached after a read",
             crate::log_fields! { "issues" => statuses.len(), "changed" => changed },
         ),
         Err(error) => log(

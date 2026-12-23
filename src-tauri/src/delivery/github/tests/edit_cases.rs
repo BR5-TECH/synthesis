@@ -21,7 +21,7 @@ fn edit(h: &Harness, e: E) -> Result<GithubDeliveryPlan, DeliveryError> {
 fn create(h: &Harness, e: E) -> Result<(GithubDeliveryPlan, Option<String>), DeliveryError> {
     let app = h.handle();
     let target = delivery_target(&app)?;
-    apply_for_target(&app, &target, &e)
+    apply_for_target(&app, &target, &e, None)
 }
 
 /// A loaded plan, so the read cache exists.
@@ -400,12 +400,10 @@ fn blocks_edges_are_blocked_by_relations() {
     };
     // The blocked item's stamp is checked, not the blocker's.
     assert_eq!(edit(&h, add(stamp(&plan, "issue-1"))).unwrap_err().code, ERR_CHANGED_ON_TRACKER);
-    let p = edit(&h, add(stamp(&plan, "issue-3"))).unwrap();
-    assert!(h.fake.writes().contains(&"add_blocked_by 3 1".to_string()));
-    assert!(
-        p.notices.omitted_relations.iter().any(|o| o.blocked_item_id == "issue-3"),
-        "a lineage relation is omitted"
-    );
+    // GDP-FR-YCGM: the plan would leave out a relation in a lineage.
+    let refused = edit(&h, add(stamp(&plan, "issue-3"))).unwrap_err();
+    assert_eq!(refused.code, ERR_DEPENDENCY_REFUSED);
+    assert!(h.fake.writes().is_empty());
     h.fake.board_issue(issue(4, Some("Task")), None);
     let p = load_plan_impl(&h.handle(), true).unwrap();
     let at = stamp(&p, "issue-4");
@@ -700,6 +698,7 @@ fn all_tracker_access_goes_through_the_adapter() {
         settings: &DeliverySettings::default(),
         read: &mut read,
         plan: &plan,
+        seen: None,
     }
     .apply(&E::Rename { item_id: "issue-1".into(), name: "A".into(), updated_at: stamp })
     .unwrap();

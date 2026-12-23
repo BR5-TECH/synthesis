@@ -139,7 +139,7 @@ fn skips_field(error: &DeliveryError) -> bool {
 
 impl<R: Runtime> Run<'_, R> {
     fn edit(&mut self, edit: GithubDeliveryEdit) -> Result<Option<String>, DeliveryError> {
-        let (plan, id) = apply_for_target(self.app, self.target, &edit)?;
+        let (plan, id) = apply_for_target(self.app, self.target, &edit, None)?;
         self.plan = Some(plan);
         Ok(id)
     }

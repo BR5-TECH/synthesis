@@ -11,20 +11,30 @@
 import { applyGithubDeliveryEdit, loadGithubDeliveryPlan } from "../../api/delivery";
 import { errorLogCode } from "../../errorLogCode";
 import { logInfo, logWarn } from "../../logging";
-import type { GithubDeliveryEdit, GithubDeliveryPlan } from "../../types/delivery";
+import type { DeliveryError, GithubDeliveryEdit, GithubDeliveryPlan, TrackerFacts } from "../../types/delivery";
 import { deliveryErrorMessage } from "../deliveryErrors";
 import { parseFlowDocument, removeItem, type FlowDocument } from "../flowDocument";
 import { showToast } from "../toasts";
+import {
+  patchedFacts,
+  propertyKey,
+  propertyOf,
+  seenOf,
+  wantedOf,
+  type PropertyRef,
+  type PropertyState,
+  type SeenValue,
+} from "./propertyEdits";
 
 /** The two operations the plan session calls; a test replaces them. */
 export interface GithubPlanOps {
   load: (refresh: boolean) => Promise<GithubDeliveryPlan>;
-  apply: (edit: GithubDeliveryEdit) => Promise<GithubDeliveryPlan>;
+  apply: (edit: GithubDeliveryEdit, seen?: SeenValue) => Promise<GithubDeliveryPlan>;
 }
 
 const DEFAULT_OPS: GithubPlanOps = {
   load: (refresh) => loadGithubDeliveryPlan(refresh),
-  apply: (edit) => applyGithubDeliveryEdit(edit),
+  apply: (edit, seen) => applyGithubDeliveryEdit(edit, seen),
 };
 
 /** MDL-FR-PUCM: one change of the canvas, as the plan binding hands it over. */
@@ -32,6 +42,16 @@ export interface GithubPlanChange {
   edits: GithubDeliveryEdit[];
   next: FlowDocument;
   itemIds: string[];
+}
+
+/** How a change shows its outcome. */
+export interface ChangeOptions {
+  /** A refusal stays off the items, for a caller that shows it in place (MDL-FR-PUKL). */
+  quiet?: boolean;
+  /** MDL-FR-YSCU: the change shows its state at this property, not at the item. */
+  property?: PropertyRef;
+  /** MIV-FR-EVBM: the value the author saw, where it is not the value that shows now. */
+  seen?: SeenValue;
 }
 
 export type GithubPlanAnswer = { ok: true; document: FlowDocument } | { ok: false; error: string };
@@ -55,7 +75,15 @@ export interface GithubPlanState {
   pending: ReadonlySet<string>;
   /** MDL-FR-PUCM / MDL-FR-HNLP: the error text to show on an item. */
   itemErrors: Readonly<Record<string, string>>;
+  /** MIV-FR-UBZD: the tracker facts to show: the last answer with the pending edits applied. */
+  tracker: readonly TrackerFacts[];
+  /** MIV-FR-UBZD .. MIV-FR-EVBM: the state of the last edit of each property, by `propertyKey`. */
+  properties: Readonly<Record<string, PropertyState>>;
+  /** MIV-FR-QJDF: GitHub refused a write of this token. A read of GitHub clears it. */
+  writeForbidden: boolean;
 }
+
+const NO_FACTS: readonly TrackerFacts[] = [];
 
 /** A `document` of an answer is a Flow document of version 3, as JSON (GDP contract). */
 function toDocument(raw: unknown): FlowDocument | null {
@@ -79,7 +107,13 @@ export class GithubPlanSession {
     loadError: null,
     pending: new Set(),
     itemErrors: {},
+    tracker: NO_FACTS,
+    properties: {},
+    writeForbidden: false,
   };
+  /** The last change of each property, for Retry and for the answer to a conflict. */
+  private lastChanges = new Map<string, { change: GithubPlanChange; doc: FlowDocument | null }>();
+  private saves = 0;
   private listeners = new Set<() => void>();
   private version = 0;
   /** MDL-FR-LZIE: the order the requests went out in; a newer answer wins. */
@@ -157,6 +191,7 @@ export class GithubPlanSession {
       const answer = await this.ops.load(refresh);
       if (seq <= this.applied) return true;
       this.accept(answer, seq);
+      if (refresh && !answer.stale && this.state.writeForbidden) this.set({ writeForbidden: false });
       logInfo(["frontend", "remote"], "github delivery plan loaded", {
         refresh,
         items: this.state.doc?.items.length ?? 0,
@@ -193,6 +228,7 @@ export class GithubPlanSession {
     this.applied = seq;
     this.set({
       answer,
+      tracker: this.factsNow(answer),
       doc,
       loadError: null,
       // MDL-FR-PUCM: while edits are pending, the plan they give stays shown.
@@ -213,6 +249,27 @@ export class GithubPlanSession {
     return now ? { ...edit, updatedAt: now } : edit;
   }
 
+  /** The facts of `answer` with each change that is not answered yet. */
+  private factsNow(answer: GithubDeliveryPlan | null = this.state.answer): readonly TrackerFacts[] {
+    if (!answer) return NO_FACTS;
+    const edits = this.waiting.flatMap((c) => c.edits);
+    if (edits.length === 0) return answer.tracker;
+    return answer.tracker.map((facts) => edits.reduce(patchedFacts, facts));
+  }
+
+  private setProperty(ref: PropertyRef, state: PropertyState | null): void {
+    const { [propertyKey(ref)]: _old, ...rest } = this.state.properties;
+    this.set({ properties: state === null ? rest : { ...rest, [propertyKey(ref)]: state } });
+  }
+
+  /** Whether a later change of the same property is on its way. */
+  private changesAgain(ref: PropertyRef, change: GithubPlanChange): boolean {
+    const key = propertyKey(ref);
+    return this.waiting.some(
+      (c) => c !== change && c.edits.some((e) => propertyKey(propertyOf(e) ?? { itemId: "", field: "title" }) === key),
+    );
+  }
+
   private mark(ids: readonly string[], delta: 1 | -1): void {
     for (const id of ids) {
       const n = (this.pendingCount.get(id) ?? 0) + delta;
@@ -227,28 +284,47 @@ export class GithubPlanSession {
    * refusal. `quiet` keeps a refusal off the items, for a caller that shows it
    * in place (MDL-FR-PUKL).
    */
-  change = (change: GithubPlanChange, options: { quiet?: boolean } = {}): Promise<GithubPlanAnswer> => {
+  change = (change: GithubPlanChange, options: ChangeOptions = {}): Promise<GithubPlanAnswer> => {
+    const { property } = options;
+    // GDP-FR-GBDF: what the author sees when they make the change.
+    const seen = property
+      ? change.edits.map((e) => {
+          const facts = this.state.tracker.find((t) => t.itemId === property.itemId);
+          const own = seenOf(e, this.state.shown, facts);
+          return own && (options.seen ?? own);
+        })
+      : [];
+    if (property) this.lastChanges.set(propertyKey(property), { change, doc: this.state.doc });
     this.queued += 1;
     this.waiting.push(change);
     this.mark(change.itemIds, 1);
     const itemErrors = { ...this.state.itemErrors };
     for (const id of change.itemIds) delete itemErrors[id];
-    this.set({ shown: change.next, pending: new Set(this.pendingCount.keys()), itemErrors });
+    this.set({
+      shown: change.next,
+      pending: new Set(this.pendingCount.keys()),
+      itemErrors,
+      tracker: this.factsNow(),
+    });
+    if (property) this.setProperty(property, { phase: "saving" });
 
     const run = async (): Promise<GithubPlanAnswer> => {
-      for (const raw of change.edits) {
+      for (const [at, raw] of change.edits.entries()) {
         const edit = this.fresh(raw);
         const seq = ++this.issued;
         try {
-          const answer = await this.ops.apply(edit);
+          const answer = await (seen[at] ? this.ops.apply(edit, seen[at]) : this.ops.apply(edit));
           if (seq > this.applied) this.accept(answer, seq);
         } catch (e) {
-          return this.refused(change, edit, e, options.quiet === true);
+          return this.refused(change, edit, e, options);
         }
       }
       logInfo(["frontend", "remote"], "github delivery edit applied", {
         kinds: change.edits.map((e) => e.kind).join(","),
       });
+      if (property && !this.changesAgain(property, change)) {
+        this.setProperty(property, { phase: "saved", nonce: ++this.saves });
+      }
       return { ok: true, document: this.state.doc ?? change.next };
     };
 
@@ -258,6 +334,7 @@ export class GithubPlanSession {
       this.mark(change.itemIds, -1);
       this.set({
         pending: new Set(this.pendingCount.keys()),
+        tracker: this.factsNow(),
         ...(this.queued === 0 ? { shown: this.state.doc } : {}),
       });
     });
@@ -269,7 +346,7 @@ export class GithubPlanSession {
     change: GithubPlanChange,
     edit: GithubDeliveryEdit,
     e: unknown,
-    quiet: boolean,
+    options: ChangeOptions,
   ): GithubPlanAnswer {
     const code = errorLogCode(e);
     logWarn(["frontend", "remote"], "github delivery edit refused", { kind: edit.kind, code });
@@ -278,7 +355,19 @@ export class GithubPlanSession {
     // made after it and not answered yet stays shown until it answers.
     const later = this.waiting.filter((c) => c !== change);
     this.set({ shown: later.length > 0 ? later[later.length - 1].next : this.state.doc });
-    if (!quiet) {
+    const { property } = options;
+    if (property) {
+      // MDL-FR-YSCU: the outcome shows at the property.
+      const conflict = (e as Partial<DeliveryError> | null)?.conflict;
+      if (code === "github_write_forbidden") {
+        this.setProperty(property, null);
+        this.set({ writeForbidden: true });
+      } else if (conflict) {
+        this.setProperty(property, { phase: "conflict", current: conflict.current, wanted: wantedOf(edit) });
+      } else {
+        this.setProperty(property, { phase: "failed", message: text });
+      }
+    } else if (!options.quiet) {
       const doc = this.state.doc;
       const shownOn = change.itemIds.filter((id) => doc?.items.some((i) => i.id === id));
       if (shownOn.length > 0) {
@@ -294,11 +383,43 @@ export class GithubPlanSession {
       }
     }
     // MDL-FR-HNLP: the plan is read again, and the edit is not applied again.
-    if (code === "changed_on_tracker") void this.load(true);
+    // An edit of one property left the value of the tracker in the read cache.
+    if (code === "changed_on_tracker") void this.load(!property);
     // GDP-FR-MSVS: the writes a partial edit made stay, so the plan shows them.
     if (code === "partial_edit") void this.load(false);
     return { ok: false, error: text };
   }
+
+  /**
+   * MIV-FR-UBZD: change one property of an issue that the plan document does
+   * not hold: its status, its labels, its assignees, or its milestone.
+   */
+  changeFacts = (edit: GithubDeliveryEdit, options: Pick<ChangeOptions, "seen"> = {}): void => {
+    const property = propertyOf(edit);
+    const next = this.state.shown;
+    if (!property || !next) return;
+    void this.change({ edits: [edit], next, itemIds: [property.itemId] }, { ...options, property });
+  };
+
+  /**
+   * MIV-FR-YFKK / MIV-FR-EVBM: send the last change of a property again. After
+   * a conflict it names the value of the tracker as the value seen.
+   */
+  sendAgain = (property: PropertyRef): void => {
+    const last = this.lastChanges.get(propertyKey(property));
+    const state = this.state.properties[propertyKey(property)];
+    const shown = this.state.shown;
+    if (!last || !shown || (state?.phase !== "failed" && state?.phase !== "conflict")) return;
+    // The plan to show at once is the plan of that change only while no other answer came.
+    const next = last.doc === this.state.doc ? last.change.next : shown;
+    void this.change(
+      { ...last.change, next },
+      { property, ...(state.phase === "conflict" ? { seen: { value: state.current } } : {}) },
+    );
+  };
+
+  /** MIV-FR-EVBM: keep the value of the tracker, and drop the change. */
+  keepTracker = (property: PropertyRef): void => this.setProperty(property, null);
 
   /** MDL-FR-XQGD: the removal the author chose in the remove dialog. */
   remove = (

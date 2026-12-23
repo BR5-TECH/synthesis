@@ -53,6 +53,14 @@ use plan::{build_plan, Notices, PlanTrackerFacts};
 
 /// GDP-FR-GBDF.
 pub const ERR_CHANGED_ON_TRACKER: &str = "changed_on_tracker";
+/// GDP-FR-WFIC: the token cannot write to the repository or to the Project.
+pub const ERR_WRITE_FORBIDDEN: &str = "github_write_forbidden";
+/// GDP-FR-OWYX: GitHub ignored a change of the assignees.
+pub const ERR_ASSIGNEE_REFUSED: &str = "assignee_refused";
+/// GDP-FR-IPZP: the name of a new label is empty or too long.
+pub const ERR_LABEL_INVALID: &str = "label_invalid";
+/// GDP-FR-YCGM: a `blocks` edge that the plan cannot hold.
+pub const ERR_DEPENDENCY_REFUSED: &str = "dependency_refused";
 /// GDP-FR-CNVO.
 pub const ERR_ISSUE_TYPE_UNAVAILABLE: &str = "issue_type_unavailable";
 /// GDP-FR-EJTS, GDP-FR-NJJZ.
@@ -694,14 +702,15 @@ pub async fn load_github_delivery_plan(
     source::off_thread(move || load_plan_impl(&app, refresh)).await
 }
 
-/// GDP contract surface: `"apply github delivery edit (edit)"`.
+/// GDP contract surface: `"apply github delivery edit (edit, seen)"`.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn apply_github_delivery_edit(
     app: AppHandle,
     edit: edits::GithubDeliveryEdit,
+    seen: Option<edits::SeenValue>,
 ) -> Result<GithubDeliveryPlan, DeliveryError> {
-    source::off_thread(move || edits::apply_edit_impl(&app, edit)).await
+    source::off_thread(move || edits::apply_edit_seen(&app, edit, seen).map(|(plan, _)| plan)).await
 }
 
 /// GDP contract surface: `"read github plan issue (number)"`

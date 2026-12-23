@@ -219,6 +219,8 @@ export interface PlanCatalog {
   types: string[];
   statuses: string[];
   labels: string[] | null;
+  /** The logins that an issue can be assigned to; null where they cannot be read, absent for a Flow file. */
+  assignees?: string[] | null;
   /** The plan issues, for the parent picker. */
   issues: { number: number; title: string; parent?: number | null }[];
 }

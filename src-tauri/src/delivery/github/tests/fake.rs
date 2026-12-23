@@ -41,6 +41,8 @@ pub struct FakeState {
     /// The label names of the repository.
     pub labels: Vec<String>,
     /// The labels of each issue, by number.
+    /// The logins that an issue can be assigned to.
+    pub assignable: Vec<String>,
     pub issue_labels: std::collections::HashMap<u64, Vec<String>>,
     pub title: String,
     /// Every call, in order, by name and its main argument.
@@ -166,6 +168,7 @@ impl FakeTracker {
                 types: vec!["Epic".into(), "Feature".into(), "Task".into(), "Bug".into()],
                 labels: vec!["bug".into(), "docs".into(), "Needs Review".into()],
                 issue_labels: std::collections::HashMap::new(),
+                assignable: vec!["ada".into(), "mira".into()],
                 title: "Roadmap".into(),
                 calls: Vec::new(),
                 writes_before_failure: None,
@@ -606,6 +609,30 @@ impl TrackerAdapter for FakeTracker {
                 held.push(label.clone());
             }
         }
+        Ok(())
+    }
+
+    fn create_label(&self, name: &str) -> Result<(), String> {
+        self.write(format!("create_label {name}"))?.labels.push(name.to_string());
+        Ok(())
+    }
+
+    fn list_assignable(&self) -> Result<Vec<String>, String> {
+        Ok(self.read("list_assignable".into())?.assignable.clone())
+    }
+
+    fn add_assignees(&self, number: u64, logins: &[String]) -> Result<(), String> {
+        let mut s = self.write(format!("add_assignees {number} {}", logins.join(",")))?;
+        // As GitHub does: a login that cannot be assigned is ignored in silence.
+        let known: Vec<String> =
+            logins.iter().filter(|l| s.assignable.contains(l)).cloned().collect();
+        s.issue_mut(number)?.assignees.extend(known);
+        Ok(())
+    }
+
+    fn remove_assignees(&self, number: u64, logins: &[String]) -> Result<(), String> {
+        let mut s = self.write(format!("remove_assignees {number} {}", logins.join(",")))?;
+        s.issue_mut(number)?.assignees.retain(|l| !logins.contains(l));
         Ok(())
     }
 

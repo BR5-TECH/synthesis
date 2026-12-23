@@ -13,6 +13,8 @@ import { Icon } from "../icons";
 import { isInteractive } from "./geometry";
 import { externalBlockers, ItemName, type ItemFacts, type ItemHandlers } from "./items";
 import { kindLabel } from "./kindGlyphs";
+import { CardActions } from "./CardActions";
+import { CardStatusProblem, StatusControl } from "./properties/StatusControl";
 
 /** DBR-FR-DZSU: the kind chip: three letters in the colours of the kind. */
 export function KindChip({ kind }: { kind: FlowItem["kind"] }) {
@@ -333,6 +335,7 @@ function LiveCard(props: BoardCardProps) {
               onOpen={handlers.onOpenTracker}
             />
           )}
+          <CardActions item={item} facts={facts} inert={inert} handlers={handlers} />
         </div>
         <ItemName
           item={item}
@@ -343,10 +346,11 @@ function LiveCard(props: BoardCardProps) {
           renameOnEnd={props.renameOnEnd}
         />
         <div className="dm-card__meta">
-          <BoardStatus facts={facts} />
+          <StatusControl item={item} facts={facts} inert={inert} />
           <BoardMarks item={item} facts={facts} handlers={handlers} />
           <BoardAssignee facts={facts} />
         </div>
+        <CardStatusProblem item={item} />
         <ErrorStrip item={item} error={facts.error} />
       </div>
       <button

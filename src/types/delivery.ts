@@ -114,6 +114,10 @@ export interface TrackerFacts {
   externalBlockers: { number: number; title: string; url: string }[];
   /** GDP-FR-QGFO: the assignee logins of an issue, in GitHub order. Absent reads as none. */
   assignees?: string[];
+  /** GDP-FR-QGFO: the label names of an issue. Absent reads as none. */
+  labels?: string[];
+  /** GDP-FR-QGFO: the item of the issue's own milestone, whatever its container. */
+  milestoneItemId?: string | null;
 }
 
 /** GDP-FR-XWES: the notices of a GitHub plan. */
@@ -180,6 +184,16 @@ export type GithubDeliveryEdit =
       updatedAt: string;
     }
   | { kind: "add_existing_issue"; number: number; containerId: string | null }
+  /** GDP-FR-KOWL. */
+  | { kind: "set_status"; itemId: string; status: string; updatedAt: string }
+  /** GDP-FR-ICDW: names of labels that exist. */
+  | { kind: "set_labels"; itemId: string; add: string[]; remove: string[]; updatedAt: string }
+  /** GDP-FR-IPZP: create a label and add it. */
+  | { kind: "create_label"; itemId: string; name: string; updatedAt: string }
+  /** GDP-FR-OWYX: logins. */
+  | { kind: "set_assignees"; itemId: string; add: string[]; remove: string[]; updatedAt: string }
+  /** GDP-FR-RMNF: a milestone item, or null for none. */
+  | { kind: "set_milestone"; itemId: string; milestoneId: string | null; updatedAt: string }
   | { kind: "set_references"; itemId: string; artifactIds: string[] }
   | { kind: "set_footprint"; itemId: string; footprint: string[] }
   | { kind: "link_draft"; itemId: string; draftId: string }
@@ -236,6 +250,8 @@ export interface DeliveryError {
   report?: FlowValidationReport;
   /** DSR-FR-ULON, GDP-FR-MSVS: the tracker items a failed call created. */
   createdUrls?: string[];
+  /** GDP-FR-GBDF: for `changed_on_tracker` of one field, the value that the tracker holds now. */
+  conflict?: { current: string | null };
 }
 
 /** DMS-FR-DMWD: one item's entry in a layout scope. */

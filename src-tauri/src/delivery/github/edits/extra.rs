@@ -61,7 +61,7 @@ impl TrackerEdit<'_> {
     }
 
     /// The number of the issue item `id`, or a refusal where it is no issue.
-    fn issue_number(&self, id: &str) -> Result<u64, DeliveryError> {
+    pub(super) fn issue_number(&self, id: &str) -> Result<u64, DeliveryError> {
         match self.item(id)? {
             PlanRef::Issue(n) => Ok(n),
             PlanRef::Milestone(_) => Err(kind_unsupported()),

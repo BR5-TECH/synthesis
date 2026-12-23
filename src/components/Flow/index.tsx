@@ -30,6 +30,7 @@ import { KIND_GLYPHS, kindLabel } from "./kindGlyphs";
 import { SelectionPanel } from "./SelectionPanel";
 import { useCanvasHandle, type FlowCanvasHandle } from "./useCanvasHandle";
 import { useFlowCanvas, type FlowCanvasProps } from "./useFlowCanvas";
+import { DiscardQuestion } from "./issueView/DiscardQuestion";
 import { START_COLUMNS } from "./issueView/host";
 import { IssueView } from "./issueView/IssueView";
 import { useIssueView } from "./issueView/useIssueView";
@@ -226,6 +227,8 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
       onOpenTracker: a.openTracker,
       onOpenReference: a.openReferenced,
       ...(keys ? { menu: keys } : {}),
+      ...(c.board && props.onDiscuss ? { onDiscuss: () => props.onDiscuss?.(item) } : {}),
+      ...(c.board ? { onRemove: () => a.requestRemove(item.id) } : {}),
     };
   };
 
@@ -242,14 +245,14 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
     onAddReference: (id) => a.addReference(item.id, id),
     onRemoveReference: (id) => a.removeReference(item.id, id),
     onOpenReference: a.openReferenced,
+    onBlocker: (blockerId, blocks) => a.setBlocker(item.id, blockerId, blocks),
     ...(c.board ? { onOpenDraft: a.openDraft } : {}),
   });
 
   /** MIV-FR-PGEC / MIV-FR-ZQAX: select an item, show it, and open its issue view. */
-  const showItem = (id: string) => {
-    if (!c.revealItem(id)) return;
-    iv.openFor(id);
-  };
+  const showItem = (id: string) => iv.openFor(id, true, () => c.revealItem(id));
+  /** The item of the open view. Unsaved text can hold a view of an item that is not the selection (MIV-FR-PMCA). */
+  const viewItem = iv.shown && doc ? findItem(doc, iv.shown.id) : undefined;
 
   /** MIV-FR-HIHD: the step to the item `by` places from the open one, or undefined at an end. */
   const openId = iv.shown?.id ?? null;
@@ -266,14 +269,18 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
     if (id === undefined) return undefined;
     return () => {
       logInfo(["frontend"], "issue view steps to another item", { by });
-      if (c.revealItem(id)) iv.openFor(id, false);
+      iv.openFor(id, false, () => c.revealItem(id));
     };
   };
   /** MIV-FR-CGYO: the name of the milestone that holds an item. */
   const milestoneOf = (id: string): string | null => {
     if (!doc) return null;
-    const holder = ancestorsOf(doc, id).find((a) => findItem(doc, a)?.kind === "milestone");
-    return holder === undefined ? null : findItem(doc, holder)?.name || "Unnamed";
+    const facts = source.tracker.get(id);
+    // An issue names its own milestone. An item of a file is in the milestone that holds it.
+    const holder = facts
+      ? facts.milestoneItemId
+      : ancestorsOf(doc, id).find((a) => findItem(doc, a)?.kind === "milestone");
+    return holder ? findItem(doc, holder)?.name || "Unnamed" : null;
   };
 
   /**
@@ -649,49 +656,36 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
             )}
 
             {/* MIV-FR-SVXH .. MIV-FR-HGGS: the issue view covers the canvas. */}
-            {iv.shown && c.selected && (
+            {iv.shown && viewItem && (
               <IssueView
                 doc={doc}
-                item={c.selected}
-                facts={factsOf(c.selected)}
-                references={resolveReferences(c.selected.artifactIds, byId, project.loaded)}
+                item={viewItem}
+                facts={factsOf(viewItem)}
+                references={resolveReferences(viewItem.artifactIds, byId, project.loaded)}
                 artifacts={project.referenceable}
                 treeLoaded={project.loaded}
                 inert={inert}
-                handlers={editHandlersOf(c.selected)}
-                creating={a.creating === c.selected.id}
-                onRenameTo={(name) => a.rename(c.selected!.id, name)}
-                describeOnBlur={planMode}
-                kindFilter={planMode ? noMilestoneChange(c.selected) : undefined}
-                blockers={factsOf(c.selected).blockers.map((b) => {
-                  const blocker = findItem(doc, b.id);
-                  const ref = source.tracker.get(b.id)?.ref;
-                  return {
-                    id: b.id,
-                    name: b.name,
-                    kind: blocker?.kind ?? "task",
-                    ...(ref ? { number: ref.number } : {}),
-                  };
-                })}
+                handlers={editHandlersOf(viewItem)}
+                creating={a.creating === viewItem.id}
+                onRenameTo={(name) => a.rename(viewItem.id, name)}
+                kindFilter={planMode ? noMilestoneChange(viewItem) : undefined}
+                numberOf={(id) => source.tracker.get(id)?.ref.number}
+                texts={iv.texts}
+                approved={props.issueView?.approved?.(viewItem.id) ?? false}
                 focusSignal={iv.shown.focusSignal}
                 onOpenTracker={a.openTracker}
-                milestone={milestoneOf(c.selected.id)}
+                milestone={milestoneOf(viewItem.id)}
                 onPrevious={stepTo(-1)}
                 onNext={stepTo(1)}
                 columns={props.issueView?.columns ?? START_COLUMNS}
-                discussion={discussionOf(c.selected.id)}
-                onShowOnMap={() => {
-                  const id = c.selected!.id;
-                  iv.close();
-                  c.revealItem(id);
-                }}
+                discussion={discussionOf(viewItem.id)}
+                onShowOnMap={() => iv.close(() => c.revealItem(viewItem.id))}
                 onShowItem={showItem}
-                onClose={iv.close}
-                parts={
-                  props.issueView?.parts?.(c.selected, { showItem, openTracker: a.openTracker }) ?? {}
-                }
+                onClose={() => iv.close()}
+                parts={props.issueView?.parts?.(viewItem, { showItem, openTracker: a.openTracker }) ?? {}}
               />
             )}
+            {iv.question && <DiscardQuestion onDiscard={iv.question.discard} onStay={iv.question.stay} />}
 
             {edgeSelected && edgePanelAt && (
               <EdgePanel

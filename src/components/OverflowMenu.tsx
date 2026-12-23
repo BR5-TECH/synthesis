@@ -3,8 +3,10 @@
  * it. It is a transient surface of the tab (ACT-FR-12). The band of the
  * Delivery lens and the header of the issue view use it.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 
+import { menuPlacement, type MenuPlacement } from "./FilterableSelect";
 import { Icon } from "./icons";
 
 export interface OverflowMenuEntry {
@@ -14,25 +16,41 @@ export interface OverflowMenuEntry {
   danger?: boolean;
 }
 
+const MENU_WIDTH = 180;
+
 export function OverflowMenu({
   label,
   entries,
   toggleClassName = "",
+  floating = false,
 }: {
   /** The tooltip and the accessible name of the control and of the menu. */
   label: string;
   entries: readonly OverflowMenuEntry[];
   toggleClassName?: string;
+  /** The list shows above everything, for a control in a surface that clips or scales. */
+  floating?: boolean;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<MenuPlacement | null>(null);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const items = () => [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+  const items = () => [...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+  useLayoutEffect(() => {
+    if (!open || !floating) return;
+    const at = toggle.current?.getBoundingClientRect();
+    if (!at || !list.current) return;
+    setPlace(
+      menuPlacement(at, { width: window.innerWidth, height: window.innerHeight }, list.current.scrollHeight + 2, MENU_WIDTH),
+    );
+  }, [open, floating]);
   useEffect(() => {
     if (!open) return;
     items()[0]?.focus();
     const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!root.current?.contains(target) && !list.current?.contains(target)) setOpen(false);
     };
     // The capture phase: a surface that keeps its presses to itself still closes the menu.
     window.addEventListener("pointerdown", onDown, true);
@@ -51,39 +69,41 @@ export function OverflowMenu({
       setOpen(false);
       return;
     }
-    const list = items();
-    const at = list.indexOf(document.activeElement as HTMLElement);
+    const all = items();
+    const at = all.indexOf(document.activeElement as HTMLElement);
     const next =
       e.key === "ArrowDown"
-        ? (at + 1) % list.length
+        ? (at + 1) % all.length
         : e.key === "ArrowUp"
-          ? (at - 1 + list.length) % list.length
+          ? (at - 1 + all.length) % all.length
           : e.key === "Home"
             ? 0
             : e.key === "End"
-              ? list.length - 1
+              ? all.length - 1
               : null;
     if (next === null) return;
     e.preventDefault();
-    list[next]?.focus();
+    all[next]?.focus();
   };
 
-  return (
-    <div ref={root} className="dlens-menu" onKeyDown={onKeyDown}>
-      <button
-        ref={toggle}
-        type="button"
-        className={`btn btn--ghost btn--sm btn--icon dlens-menu__toggle ${toggleClassName}`.trim()}
-        aria-label={label}
-        title={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <Icon.More size={14} />
-      </button>
-      {open && (
-        <div className="menu dlens-menu__list" role="menu" aria-label={label}>
+  const menu = (
+        <div
+      ref={list}
+      className={floating ? "menu dlens-menu__list dlens-menu__list--floating" : "menu dlens-menu__list"}
+      role="menu"
+      aria-label={label}
+      {...(floating
+        ? {
+            // The canvas reads a press in here as a press on its chrome.
+            "data-flow-chrome": "",
+            onPointerDown: (e) => e.stopPropagation(),
+            onPointerUp: (e) => e.stopPropagation(),
+            style: place
+              ? { left: place.left, minWidth: MENU_WIDTH, ...(place.above ? { bottom: place.edge } : { top: place.edge }) }
+              : { visibility: "hidden" },
+          }
+        : {})}
+    >
           {entries.map((entry) => (
             <div key={entry.label} role="none">
               {entry.danger && <div className="menu-sep" role="separator" />}
@@ -103,7 +123,23 @@ export function OverflowMenu({
             </div>
           ))}
         </div>
-      )}
+  );
+
+  return (
+    <div ref={root} className="dlens-menu" onKeyDown={onKeyDown}>
+      <button
+        ref={toggle}
+        type="button"
+        className={`btn btn--ghost btn--sm btn--icon dlens-menu__toggle ${toggleClassName}`.trim()}
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon.More size={14} />
+      </button>
+      {open && (floating ? createPortal(menu, document.body) : menu)}
     </div>
   );
 }

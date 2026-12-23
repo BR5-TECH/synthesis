@@ -17,7 +17,7 @@ use crate::delivery::machine_state::{
     read_delivery_overlay, write_delivery_overlay, DeliveryOverlay, RelatesEdge,
 };
 use crate::delivery::settings::{DeliverySettings, IssueKind, TypeMapping};
-use crate::delivery::DeliveryError;
+use crate::delivery::{DeliveryError, FieldConflict};
 use crate::flow_validation::model::{EdgeType, Hierarchy, Kind};
 use crate::logging::LogLevel;
 
@@ -26,13 +26,20 @@ use super::cache::TrackerRead;
 use super::plan::{build_plan, issue_id, milestone_id, parse_item_id, BuiltPlan, PlanRef};
 use super::*;
 
+mod apply;
 mod extra;
 mod fields;
+mod people;
 mod resume;
 mod rows;
+mod seen;
 
 pub(crate) use resume::CreateResume;
 pub use resume::{CreatedIssue, PartialWrite};
+
+pub(crate) use apply::apply_for_target;
+pub use apply::{apply_edit_impl, apply_edit_seen, apply_edit_with_id};
+pub use seen::{Seen, SeenValue};
 
 pub(crate) use rows::{
     apply_row, IssueChangeRow, MilestoneChangeRow, MilestoneResume, NewIssueRow, NewMilestoneRow,
@@ -145,6 +152,22 @@ pub enum GithubDeliveryEdit {
         remove: Vec<String>,
         updated_at: String,
     },
+    /// GDP-FR-OWYX: `add` and `remove` are logins.
+    SetAssignees {
+        item_id: String,
+        #[serde(default)]
+        add: Vec<String>,
+        #[serde(default)]
+        remove: Vec<String>,
+        updated_at: String,
+    },
+    /// GDP-FR-IPZP: create a label and add it to the issue. No agent tool
+    /// makes this edit.
+    CreateLabel {
+        item_id: String,
+        name: String,
+        updated_at: String,
+    },
     /// GDP-FR-MVAA.
     CloseItem {
         item_id: String,
@@ -235,6 +258,8 @@ impl GithubDeliveryEdit {
             Self::RemoveItem { .. } => "remove_item",
             Self::AddExistingIssue { .. } => "add_existing_issue",
             Self::SetLabels { .. } => "set_labels",
+            Self::SetAssignees { .. } => "set_assignees",
+            Self::CreateLabel { .. } => "create_label",
             Self::CloseItem { .. } => "close_item",
             Self::SetStatus { .. } => "set_status",
             Self::SetParent { .. } => "set_parent",
@@ -279,6 +304,19 @@ fn not_found() -> DeliveryError {
 
 fn changed_on_tracker() -> DeliveryError {
     refusal(ERR_CHANGED_ON_TRACKER, "The item changed on the tracker. Look again and retry.")
+}
+
+/// GDP-FR-WFIC: the typed error of a write. A 403 on a write says that the
+/// token cannot write there.
+fn write_error(code: &str) -> DeliveryError {
+    match code.split_once('#') {
+        Some((_, "403")) => refusal(
+            ERR_WRITE_FORBIDDEN,
+            "The token cannot write this to GitHub. It needs write access to the repository and to \
+             the Project.",
+        ),
+        _ => github_error(code),
+    }
 }
 
 fn kind_unsupported() -> DeliveryError {
@@ -338,9 +376,9 @@ impl Writes {
                 self.made += 1;
                 Ok(value)
             }
-            Err(code) if self.made == 0 => Err(github_error(&code)),
+            Err(code) if self.made == 0 => Err(write_error(&code)),
             Err(code) => {
-                let cause = github_error(&code);
+                let cause = write_error(&code);
                 let mut error = DeliveryError::new(
                     ERR_PARTIAL_EDIT,
                     format!(
@@ -362,6 +400,9 @@ pub struct TrackerEdit<'a> {
     pub settings: &'a DeliverySettings,
     pub read: &'a mut TrackerRead,
     pub plan: &'a BuiltPlan,
+    /// GDP-FR-GBDF: what the author saw, or `None` for the check of
+    /// `updated_at`.
+    pub seen: Option<Seen>,
 }
 
 /// GDP-FR-NJJZ: the nearest container of `container_id`, or of an ancestor,
@@ -442,6 +483,9 @@ impl TrackerEdit<'_> {
                 stamp
             }
         };
+        if let Some(seen) = self.seen.clone() {
+            return self.check_seen(item, &seen);
+        }
         if stamp != updated_at {
             return Err(changed_on_tracker());
         }
@@ -507,6 +551,12 @@ impl TrackerEdit<'_> {
                 .map(Some),
             GithubDeliveryEdit::SetLabels { item_id, add, remove, updated_at } => {
                 self.set_labels(item_id, add, remove, updated_at).map(|_| None)
+            }
+            GithubDeliveryEdit::SetAssignees { item_id, add, remove, updated_at } => {
+                self.set_assignees(item_id, add, remove, updated_at).map(|_| None)
+            }
+            GithubDeliveryEdit::CreateLabel { item_id, name, updated_at } => {
+                self.create_label(item_id, name, updated_at).map(|_| None)
             }
             GithubDeliveryEdit::CloseItem { item_id, reason, updated_at } => {
                 self.close_item(item_id, *reason, updated_at).map(|_| None)
@@ -626,8 +676,11 @@ impl TrackerEdit<'_> {
                         "A milestone cannot block or be blocked.",
                     ));
                 };
-                self.check_fresh(PlanRef::Issue(blocked), updated_at)?;
                 let add = matches!(edit, GithubDeliveryEdit::AddEdge { .. });
+                self.check_fresh(PlanRef::Issue(blocked), updated_at)?;
+                if add {
+                    self.check_dependency(from, to)?;
+                }
                 self.with_refresh(&[PlanRef::Issue(blocked)], |e, w| match add {
                     true => w.run(e.adapter.add_blocked_by(blocked, blocking)),
                     false => w.run(e.adapter.remove_blocked_by(blocked, blocking)),
@@ -854,88 +907,4 @@ impl TrackerEdit<'_> {
         self.refresh(&[PlanRef::Issue(number)]);
         result.map(|_| id)
     }
-}
-
-/// GDP-FR-VNNU, GDP-FR-YBHD, GDP-FR-IRDD: apply one edit for the target. The
-/// caller holds the turn of the edit queue. It returns the plan and the id of
-/// a new item.
-pub(crate) fn apply_for_target<R: Runtime>(
-    app: &AppHandle<R>,
-    target: &GithubTarget,
-    edit: &GithubDeliveryEdit,
-) -> Result<(GithubDeliveryPlan, Option<String>), DeliveryError> {
-    let store = machine_store(app)?;
-    if edit.is_overlay() {
-        let mut overlay =
-            read_delivery_overlay(app, buffer_of(app), &store, &target.project_node_id)?;
-        apply_overlay_edit(&mut overlay, edit);
-        write_delivery_overlay(app, buffer_of(app), &store, &target.project_node_id, &overlay)?;
-        return Ok((load_target(app, target, false)?, None));
-    }
-    let mut read = match cached(app, target)? {
-        Some(read) => read,
-        None => shared_read(app, target)?,
-    };
-    let overlay = read_delivery_overlay(app, buffer_of(app), &store, &target.project_node_id)?;
-    let plan = build_plan(&read, &target.settings, &overlay, &target.statuses);
-    let adapter = connect(app)?;
-    let before = read.clone();
-    let result = TrackerEdit {
-        adapter: adapter.as_ref(),
-        project_id: &target.project_node_id,
-        settings: &target.settings,
-        read: &mut read,
-        plan: &plan,
-    }
-    .apply(edit);
-    if read != before {
-        store_edit(app, target, &read)?;
-    }
-    let new_id = result?;
-    Ok((answer(app, target, &read, false, None)?, new_id))
-}
-
-/// GDP-FR-VNNU, GDP-FR-QHQR: `apply_github_delivery_edit(edit)` on the calling
-/// thread.
-pub fn apply_edit_impl<R: Runtime>(
-    app: &AppHandle<R>,
-    edit: GithubDeliveryEdit,
-) -> Result<GithubDeliveryPlan, DeliveryError> {
-    apply_edit_with_id(app, edit).map(|(plan, _)| plan)
-}
-
-/// GDP-FR-VNNU, GDP-FR-UDOL: [`apply_edit_impl`], which also answers the id
-/// of a new item.
-pub fn apply_edit_with_id<R: Runtime>(
-    app: &AppHandle<R>,
-    edit: GithubDeliveryEdit,
-) -> Result<(GithubDeliveryPlan, Option<String>), DeliveryError> {
-    let started = Instant::now();
-    let name = edit.name();
-    log(
-        app,
-        LogLevel::Debug,
-        "github delivery edit started",
-        crate::log_fields! { "edit" => name },
-    );
-    let result = delivery_target(app).and_then(|target| {
-        let state = app.project_store::<GithubDeliveryState>();
-        let _turn = state.edits.enter();
-        apply_for_target(app, &target, &edit)
-    });
-    match &result {
-        Ok(_) => log(
-            app,
-            LogLevel::Info,
-            "github delivery edit applied",
-            crate::log_fields! { "edit" => name, "ms" => started.elapsed().as_millis() as u64 },
-        ),
-        Err(e) => log(
-            app,
-            LogLevel::Warn,
-            "github delivery edit refused",
-            crate::log_fields! { "edit" => name, "code" => &e.code, "ms" => started.elapsed().as_millis() as u64 },
-        ),
-    }
-    result
 }

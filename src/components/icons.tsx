@@ -176,6 +176,13 @@ export const Icon = {
       <circle cx="9" cy="17" r="2" />
     </I>
   ),
+  /** MIV-FR-LENY: edit a text in its place. */
+  Edit: (p: IconProps) => (
+    <I {...p}>
+      <path d="M4 20l1-4L16 5l3 3L8 19z" />
+      <path d="M14 7l3 3" />
+    </I>
+  ),
   /** The control of an overflow menu. */
   More: (p: IconProps) => (
     <I {...p}>

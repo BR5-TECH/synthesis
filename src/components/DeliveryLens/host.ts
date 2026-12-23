@@ -16,7 +16,7 @@ export interface DeliveryHost {
    */
   claims?: GithubPollingController | null;
   /** MDL-FR-XMQU / MDL-FR-WAOZ: open a section of Project settings. */
-  onOpenProjectSettings?: (section: "delivery" | "github-polling") => void;
+  onOpenProjectSettings?: (section: "delivery" | "github-polling" | "project") => void;
   /** MDL-FR-DHHW / LIB-FR-18: reveal the Flow file in the Project panel, and open no tab. */
   onRevealInProject?: (artifactId: string) => void;
   /** FLO-FR-NRBV / NAW-FR-03: create the draft of a plan task. */

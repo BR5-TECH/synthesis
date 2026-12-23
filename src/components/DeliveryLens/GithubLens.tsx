@@ -4,7 +4,7 @@
  * canvas of `FLO-flow.md` with a plan binding, the notices, the band, and the
  * dialogs of a GitHub plan.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Ref } from "react";
 
 import * as api from "../../api";
 import { errorLogCode } from "../../errorLogCode";
@@ -24,7 +24,7 @@ import {
   type IssueViewContext,
   type IssueViewHost,
 } from "../Flow";
-import { GithubIssueDetails, SubIssues, useGithubIssueDetail, type PlanIssue } from "./IssueDetailFields";
+import { SubIssues, useGithubIssueDetail, type PlanIssue } from "./IssueDetailFields";
 import type { BoardStatusFilter } from "../Flow/boardFilter";
 import { BandMenu, GithubBandFacts } from "./BandMenu";
 import {
@@ -38,6 +38,9 @@ import {
 import type { DeliveryHost } from "./host";
 import { useProposalBoard, withoutGhosts } from "./useProposalBoard";
 import { AddExistingIssue, ClaimActions } from "./ItemPanel";
+import { propertyOf } from "../../state/delivery/propertyEdits";
+import { PlanPropertiesContext } from "../Flow/properties/context";
+import { useGithubPlanProperties } from "./usePlanProperties";
 import { StaleNotice, StructureNotice, UnmappedNotice } from "./Notices";
 
 type GithubSource = Extract<DeliverySource, { kind: "github" }>;
@@ -95,7 +98,10 @@ export interface GithubLensProps {
 export function GithubLens(props: GithubLensProps) {
   const { source, session, data, host } = props;
   useSyncExternalStore(session.subscribe, session.getVersion);
-  const { answer, shown, loading, loadError, pending, itemErrors } = session.snapshot();
+  const { answer, shown, loading, loadError, pending, itemErrors, tracker: shownFacts } = session.snapshot();
+  const openSettings = host.onOpenProjectSettings;
+  const changeToken = useMemo(() => (openSettings ? () => openSettings("project") : undefined), [openSettings]);
+  const properties = useGithubPlanProperties(session, changeToken);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [addingTop, setAddingTop] = useState(false);
@@ -106,7 +112,7 @@ export function GithubLens(props: GithubLensProps) {
   }, [session]);
 
   const repository = `${source.repository.owner}/${source.repository.name}`;
-  const tracker = useMemo(() => new Map((answer?.tracker ?? []).map((t) => [t.itemId, t])), [answer]);
+  const tracker = useMemo(() => new Map(shownFacts.map((t) => [t.itemId, t])), [shownFacts]);
   const settings = host.claims?.view?.settings;
   const statusNames = useMemo(
     () => ({ ready: settings?.readyStatus ?? null, inProgress: settings?.inProgressStatus ?? null }),
@@ -133,6 +139,19 @@ export function GithubLens(props: GithubLensProps) {
       ? { itemId: openFacts.itemId, number: openFacts.ref.number, updatedAt: openFacts.updatedAt }
       : null,
   );
+  // MIV-FR-EDKQ: the backend put a newer issue into the read cache, so the plan takes it.
+  const read = detail?.status === "ready" && !detail.read.stale ? detail.read.issue : null;
+  const newer =
+    read !== null &&
+    openFacts !== undefined &&
+    openFacts.ref.number === read.number &&
+    (read.updatedAt !== openFacts.updatedAt || read.status !== openFacts.status);
+  const asked = useRef<unknown>(null);
+  useEffect(() => {
+    if (!newer || asked.current === read) return;
+    asked.current = read;
+    void session.load(false);
+  }, [newer, read, session]);
   const issueByNumber = useMemo(() => {
     const out = new Map<number, string>();
     for (const t of tracker.values()) if (t.ref.kind === "issue") out.set(t.ref.number, t.itemId);
@@ -159,8 +178,6 @@ export function GithubLens(props: GithubLensProps) {
           inert={false}
         />
       ),
-      // MIV-FR-NBHF: Labels and Milestone apply to an issue.
-      details: isIssue ? <GithubIssueDetails detail={shown} /> : undefined,
       specs: props.panelSpecs(item.id),
       below: (
         <>
@@ -201,14 +218,21 @@ export function GithubLens(props: GithubLensProps) {
     document,
     states: answer?.states ?? null,
     overlaps: answer?.overlaps ?? null,
-    tracker: answer?.tracker ?? [],
+    tracker: shownFacts,
     repository,
     pending,
     itemErrors,
     proposal,
     layouts: data.layouts,
     // DBR-FR-WKNI: a ghost card is not part of the plan, so an edit never carries it.
-    onEdit: (change) => session.change(withoutGhosts(change, proposal.ghosts)),
+    onEdit: (change) => {
+      // MDL-FR-YSCU: an edit of the open issue view shows its state at the property.
+      const property = change.edits.length > 0 ? propertyOf(change.edits[0]) : null;
+      return session.change(
+        withoutGhosts(change, proposal.ghosts),
+        property && property.itemId === openItem ? { property } : {},
+      );
+    },
     // MDL-FR-XQGD: a removal opens the remove dialog.
     onRemoveRequest: (request) =>
       open({ kind: "remove", itemId: request.itemId, name: request.name, itemKind: request.kind, count: request.count }),
@@ -394,6 +418,7 @@ export function GithubLens(props: GithubLensProps) {
   }
 
   return (
+    <PlanPropertiesContext.Provider value={properties}>
     <div className="dlens-plan">
       <div className="dlens-canvas">
         {body}
@@ -449,5 +474,6 @@ export function GithubLens(props: GithubLensProps) {
         />
       )}
     </div>
+    </PlanPropertiesContext.Provider>
   );
 }

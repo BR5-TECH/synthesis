@@ -273,6 +273,7 @@ function ActiveLens({
     initialOpen: data.issueView,
     onOpenChange: onIssueViewChange,
     columns: { ...state.issueColumns, onChange: store.setIssueColumns },
+    texts: data.texts,
     hasDiscussion: discussion !== undefined,
     discussion: issueDiscussion,
   };

@@ -16,10 +16,10 @@ import type { Reference } from "../geometry";
 import type { ItemFacts } from "../items";
 import { kindLabel } from "../kindGlyphs";
 import type { ItemEditHandlers } from "../panelSections";
-import type { IssueViewColumns, IssueViewDiscussion, IssueViewParts } from "./host";
+import type { IssueViewColumns, IssueViewDiscussion, IssueViewParts, UnsavedTexts } from "./host";
 import { IssueHeader, PropertiesSummary } from "./IssueHeader";
 import { IssueMain } from "./IssueMain";
-import { IssueProperties, type BlockerRow } from "./IssueProperties";
+import { IssueProperties } from "./IssueProperties";
 import { WidthSplitter } from "./WidthSplitter";
 
 /** MIV-FR-BYHD / MIV-FR-IIMQ: from this window width the columns stand side by side. */
@@ -37,11 +37,13 @@ export interface IssueViewProps {
   creating: boolean;
   /** MIV-FR-XMMS: rename the item to `name`. */
   onRenameTo: (name: string) => void;
-  /** MDL-FR-XJBV: a description is one edit when its field closes. */
-  describeOnBlur: boolean;
   kindFilter?: (kind: FlowItemKind) => boolean;
-  /** MIV-FR-PGEC: the plan items that block the item. */
-  blockers: BlockerRow[];
+  /** The number of an item in the tracker, or undefined where it has none. */
+  numberOf: (itemId: string) => number | undefined;
+  /** MIV-FR-PMCA: the descriptions that are not saved. */
+  texts: UnsavedTexts;
+  /** MIV-FR-LSAS: the Factory approved the item. */
+  approved: boolean;
   /** MIV-FR-HOAE: advances each time the view opens and takes the focus; 0 takes none. */
   focusSignal: number;
   onOpenTracker: (url: string) => void;

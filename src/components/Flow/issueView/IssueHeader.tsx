@@ -10,6 +10,8 @@ import { Icon } from "../../icons";
 import { OverflowMenu, type OverflowMenuEntry } from "../../OverflowMenu";
 import { BoardAddress, BoardStatus, KindChip } from "../boardItems";
 import type { ItemFacts } from "../items";
+import { LOCAL_FIELDS, type PropertyField } from "../../../state/delivery/propertyEdits";
+import { usePlanProperties } from "../properties/context";
 
 const ICON_BUTTON = "btn btn--ghost btn--sm btn--icon miv-icon";
 
@@ -20,6 +22,43 @@ export function PropertiesSummary({ facts, milestone }: { facts: ItemFacts; mile
       <BoardStatus facts={facts} />
       {milestone !== null && <span className="miv-summary__milestone">{milestone}</span>}
     </>
+  );
+}
+
+const FIELDS: readonly PropertyField[] = [
+  "status",
+  "assignees",
+  "labels",
+  "milestone",
+  "kind",
+  "blockedBy",
+  "references",
+  "title",
+  "description",
+  "due",
+  "draft",
+  "footprint",
+];
+
+/** MIV-FR-ODWE: what happens to the last change of the item. */
+function SaveText({ itemId }: { itemId: string }) {
+  const plan = usePlanProperties();
+  let saving: PropertyField | null = null;
+  let saved: { field: PropertyField; nonce: number } | null = null;
+  for (const field of FIELDS) {
+    const state = plan?.stateOf(itemId, field);
+    if (state?.phase === "saving") saving = field;
+    if (state?.phase === "saved" && state.nonce > (saved?.nonce ?? 0)) saved = { field, nonce: state.nonce };
+  }
+  const to = (field: PropertyField) => (LOCAL_FIELDS.has(field) ? "" : ` to ${plan?.tracker}`);
+  return (
+    <span className="miv-head__save" role="status" data-testid="miv-save-state">
+      {saving !== null ? (
+        `Saving${to(saving)}…`
+      ) : saved !== null ? (
+        <span key={saved.nonce} className="prop__saved">{`Saved${to(saved.field)}`}</span>
+      ) : null}
+    </span>
   );
 }
 
@@ -89,11 +128,7 @@ export function IssueHeader(props: IssueHeaderProps) {
           <PropertiesSummary facts={facts} milestone={props.milestone} />
         </button>
       )}
-      {facts.pending && (
-        <span className="badge badge--live" title="This change is on its way to GitHub" data-testid="miv-pending">
-          pending
-        </span>
-      )}
+      <SaveText itemId={item.id} />
       <span className="miv-head__actions">
         {props.actions}
         <button

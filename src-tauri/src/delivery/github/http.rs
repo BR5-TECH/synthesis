@@ -359,6 +359,13 @@ impl GithubTracker {
 /// Pure.
 pub fn data_of(value: Value) -> Result<Value, String> {
     let errors = value.get("errors").and_then(Value::as_array).cloned().unwrap_or_default();
+    // GDP-FR-WFIC: a refusal of the access reads as the HTTP status of one.
+    let refused = |e: &Value| {
+        matches!(e.get("type").and_then(Value::as_str), Some("FORBIDDEN" | "INSUFFICIENT_SCOPES"))
+    };
+    if errors.iter().any(refused) {
+        return Err(format!("{ERR_REQUEST_FAILED}#403"));
+    }
     if errors.iter().any(|e| e.get("type").and_then(Value::as_str) != Some("NOT_FOUND")) {
         return Err(ERR_REQUEST_FAILED.to_string());
     }
@@ -922,6 +929,22 @@ impl TrackerAdapter for GithubTracker {
 
     fn add_labels(&self, number: u64, labels: &[String]) -> Result<(), String> {
         self.labels_added(number, labels)
+    }
+
+    fn create_label(&self, name: &str) -> Result<(), String> {
+        self.label_created(name)
+    }
+
+    fn list_assignable(&self) -> Result<Vec<String>, String> {
+        self.assignable()
+    }
+
+    fn add_assignees(&self, number: u64, logins: &[String]) -> Result<(), String> {
+        self.assignees_changed("POST", number, logins)
+    }
+
+    fn remove_assignees(&self, number: u64, logins: &[String]) -> Result<(), String> {
+        self.assignees_changed("DELETE", number, logins)
     }
 
     fn remove_label(&self, number: u64, label: &str) -> Result<(), String> {

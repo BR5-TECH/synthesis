@@ -138,6 +138,8 @@
 .dlens-menu { position: relative; flex: none; }
 .dlens-menu__toggle { flex: none; }
 .dlens-menu__list { position: absolute; top: calc(100% + var(--sp-1)); right: 0; z-index: var(--z-overlay); }
+/* A list above everything, for a control in a surface that clips or scales. */
+.dlens-menu__list.dlens-menu__list--floating { position: fixed; top: auto; right: auto; }
 .dlens-menu__list .menu-item { width: 100%; border: 0; background: transparent; font: inherit; font-size: var(--fs-ui-sm); text-align: left; }
 .dlens-menu__list .menu-item:hover,
 .dlens-menu__list .menu-item:focus-visible { outline: none; background: var(--bg-active); }
@@ -402,3 +404,38 @@
 @media (prefers-reduced-motion: reduce) {
   .dm-dot[data-s="in progress"] { animation: none; }
 }
+
+/* DBR-FR-EGPC: the status of a card as a control. Its ground reaches out, so
+   the dot stays on the text edge of the card. */
+.dm-status {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--ctl-h-xs);
+  margin-left: calc(-1 * var(--sp-1-5));
+  padding: 0 var(--sp-1-5);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.dm-status:hover,
+.dm-status[aria-expanded="true"] { background: var(--bg-hover); }
+.dm-status:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.dm-status[aria-busy="true"] { opacity: 0.6; }
+.dm-card__face .prop__problem,
+.dm-group__head .prop__problem { padding: var(--sp-1) 0 0; font-size: var(--fs-ui-xs); }
+
+/* DBR-FR-BIEZ: the two controls that the hover and the focus show. They stay
+   in the document for the keyboard. */
+.dm-card__actions { display: inline-flex; flex: none; gap: 2px; margin-left: auto; opacity: 0; }
+.dm-card__actions + .dm-card__side { margin-left: 0; }
+.dm-card:hover .dm-card__actions,
+.dm-card:focus-within .dm-card__actions,
+.flow-ctr__head:hover .dm-card__actions,
+.flow-ctr__head:focus-within .dm-card__actions,
+.dm-card__actions:has([aria-expanded="true"]) { opacity: 1; }
+.btn.dm-card__action { width: var(--ctl-sq); height: var(--ctl-h-xs); color: var(--fg-3); }
+.btn.dm-card__action:hover { color: var(--fg-1); }

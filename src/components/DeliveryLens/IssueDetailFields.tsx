@@ -1,7 +1,6 @@
 /**
  * `MIV-map-issue-view.md` MIV-FR-EDKQ .. MIV-FR-TZKJ: what the issue view of a
- * GitHub plan reads of one issue: its labels, its milestone, and its
- * sub-issues, through `"read github plan issue (number)"`.
+ * GitHub plan reads of one issue: its sub-issues, through `"read github plan issue (number)"`.
  */
 import { useEffect, useState } from "react";
 
@@ -12,7 +11,6 @@ import type { FlowItem } from "../../state/flowDocument";
 import type { GithubPlanIssueRead, ItemDeliveryState, TrackerFacts } from "../../types";
 import type { IssueViewContext } from "../Flow";
 import { BoardStatus, KindChip } from "../Flow/boardItems";
-import { SideField } from "../Flow/issueView/IssueProperties";
 
 /** The issue whose detail the open issue view reads. */
 export interface DetailTarget {
@@ -67,47 +65,6 @@ export function useGithubIssueDetail(target: DetailTarget | null): IssueDetail |
 }
 
 const NOT_READ = "Could not be read";
-
-/** MIV-FR-HSRA / MIV-FR-BCOP: the **Labels** and **Milestone** fields. */
-export function GithubIssueDetails({ detail }: { detail: IssueDetail | null }) {
-  let labels: React.ReactNode;
-  let milestone: React.ReactNode;
-  if (detail === null || detail.status === "loading") {
-    labels = milestone = <span className="miv-none">Loading…</span>;
-  } else if (detail.status === "failed") {
-    labels = milestone = <span className="miv-none">{NOT_READ}</span>;
-  } else {
-    const { issue, stale } = detail.read;
-    labels = stale ? (
-      <span className="miv-none">Labels could not be read</span>
-    ) : issue.labels.length === 0 ? (
-      <span className="miv-none">None</span>
-    ) : (
-      <span className="miv-labels">
-        {issue.labels.map((label) => (
-          <span key={label} className="badge miv-label">
-            {label}
-          </span>
-        ))}
-      </span>
-    );
-    milestone = issue.milestoneTitle ? (
-      <span className="miv-milestone">{issue.milestoneTitle}</span>
-    ) : (
-      <span className="miv-none">None</span>
-    );
-  }
-  return (
-    <>
-      <SideField label="Labels" testId="miv-field-labels">
-        {labels}
-      </SideField>
-      <SideField label="Milestone" testId="miv-field-milestone">
-        {milestone}
-      </SideField>
-    </>
-  );
-}
 
 /** A plan item the sub-issue list can name. */
 export interface PlanIssue {

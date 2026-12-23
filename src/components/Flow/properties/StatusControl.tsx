@@ -1,0 +1,102 @@
+/**
+ * The status of an issue as a control: the options that both the property row
+ * and a card offer (MIV-FR-VRXV), and the control of a card (DBR-FR-EGPC).
+ */
+import { useContext, useRef, useState } from "react";
+
+import type { FlowItem } from "../../../state/flowDocument";
+import { boardDot, boardStatusWord, BoardStatusNamesContext, type BoardStatusNames } from "../boardStatus";
+import { BoardStatus } from "../boardItems";
+import type { ItemFacts } from "../items";
+import { usePlanProperties, type PlanProperties } from "./context";
+import { PropertyPicker, type PropertyOption, type PropertyPickerProps } from "./PropertyPicker";
+import { PropertyProblem } from "./PropertyRow";
+
+/** The picker of the status of an issue. */
+export function statusPicker(
+  plan: PlanProperties,
+  item: FlowItem,
+  facts: ItemFacts,
+  names: BoardStatusNames,
+): Pick<PropertyPickerProps, "options" | "onPick" | "status" | "onRetry"> {
+  const tracker = facts.tracker?.facts;
+  const current = tracker?.status ?? null;
+  const options: PropertyOption[] = (plan.catalog?.statuses ?? []).map((status) => ({
+    id: status,
+    label: status.toLowerCase(),
+    selected: status === current,
+    dot: (tracker && boardDot({ tracker: { ...tracker, state: "open", status } }, names)) ?? undefined,
+  }));
+  return {
+    options,
+    onPick: (option) => {
+      if (option.id !== current) plan.setStatus(item.id, option.id);
+    },
+    ...listStatus(plan, plan.catalog?.statuses),
+  };
+}
+
+/** Whether a list of the catalog is on its way, could not be read, or is here. */
+export function listStatus(
+  plan: PlanProperties,
+  list: readonly unknown[] | null | undefined,
+): Pick<PropertyPickerProps, "status" | "onRetry"> {
+  if (list) return {};
+  const failed = plan.catalogFailed || (plan.catalog !== null && !list);
+  return { status: failed ? "failed" : "loading", onRetry: () => plan.readCatalog(true) };
+}
+
+/** DBR-FR-EGPC: the status of a card or a group, as a control in a GitHub plan. */
+export function StatusControl({ item, facts, inert }: { item: FlowItem; facts: ItemFacts; inert: boolean }) {
+  const plan = usePlanProperties();
+  const names = useContext(BoardStatusNamesContext);
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  if (!plan || plan.forbidden || inert || facts.tracker?.facts.ref.kind !== "issue") {
+    return <BoardStatus facts={facts} />;
+  }
+  const word = boardStatusWord({ tracker: facts.tracker.facts }) ?? "";
+  const saving = plan.stateOf(item.id, "status")?.phase === "saving";
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="dm-status"
+        aria-label={`Status: ${word}. Change`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-busy={saving}
+        data-testid="card-status-control"
+        onClick={() => {
+          if (!open) plan.readCatalog();
+          setOpen(!open);
+        }}
+        // Enter and Space are the control's, and not the card's.
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+        }}
+      >
+        <BoardStatus facts={facts} />
+      </button>
+      {open && (
+        <PropertyPicker
+          {...statusPicker(plan, item, facts, names)}
+          label="Status"
+          anchor={button}
+          onClose={(restoreFocus) => {
+            setOpen(false);
+            if (restoreFocus) button.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** DBR-FR-EGPC: the failure or the conflict of the last status change, on the card. */
+export function CardStatusProblem({ item }: { item: FlowItem }) {
+  return <PropertyProblem itemId={item.id} field="status" name="Status" valueText={statusText} />;
+}
+
+export const statusText = (value: string | null) => (value === null ? "no status" : value.toLowerCase());

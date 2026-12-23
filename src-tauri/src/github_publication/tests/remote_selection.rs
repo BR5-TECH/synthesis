@@ -546,8 +546,8 @@ fn a_refused_certificate_is_named_before_a_repository_condition() {
 }
 
 // GHP-FR-NFDY, GTC-FR-HZXW: a limited check is no unreadable repository. Its
-// refusal carries the time, stands before a refusal of the token, and is not
-// kept for a later check.
+// refusal carries the time and is not kept for a later check. It stands after a
+// missing token and before what the token cannot do.
 #[test]
 fn a_limited_check_says_when_requests_can_start_again() {
     let origin = [configured("origin", "https://github.com/acme/limited")];
@@ -565,7 +565,9 @@ fn a_limited_check_says_when_requests_can_start_again() {
         false,
     ));
     assert_eq!(remotes::refusal_for(&classified), wire);
-    assert_eq!(remotes::refusal_reason(wire), classified[0].reason.clone().unwrap());
+    assert!(remotes::refusal_reason(wire).contains("GitHub limits the requests"));
+    classified.extend(remotes::classify_with(&origin, None, &FakeGithub::publishable(), false));
+    assert_eq!(remotes::refusal_for(&classified), ERR_TOKEN_UNAVAILABLE);
 
     let after = remotes::classify_with(&origin, Some("s"), &FakeGithub::publishable(), true);
     assert_eq!(after[0].eligibility, RemoteEligibility::Eligible);

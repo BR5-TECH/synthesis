@@ -34,6 +34,15 @@ fn a_limit_answer_is_known_from_its_status_headers_and_body() {
             "",
             limit(Some(7), false),
         ),
+        ("a wait that is no number", 403, vec![("retry-after", "soon")], "", limit(None, false)),
+        ("a wait of 0", 429, vec![("retry-after", "0")], "", limit(None, false)),
+        (
+            "a wait too long",
+            429,
+            vec![("retry-after", "18446744073709551615")],
+            "",
+            limit(Some(86_400), false),
+        ),
         ("403 refused", 403, vec![("x-ratelimit-remaining", "12")], "{}", None),
         ("401", 401, spent("1700000030"), "", None),
         ("404", 404, vec![], secondary, None),
@@ -75,6 +84,19 @@ fn a_hold_stops_its_requests_until_its_end() {
     gate.succeeded(&key, Lane::Search, Some(secs(30)), now);
     assert_eq!(gate.held(&key, Lane::Search, now), Some(now + 30_000));
     assert_eq!(gate.held(&key, Lane::Rest, now), None, "a spent window stops its own lane");
+    let spent = Limit { named: Some(secs(30)), spent: true };
+    gate.limited(&key, Lane::Graphql, spent, now);
+    assert_eq!(gate.held(&key, Lane::Graphql, now), Some(now + 30_000));
+    assert_eq!(gate.held(&key, Lane::Rest, now), None, "also after a limit answer");
+
+    // Requests that were on their way when the hold started are no further
+    // answers, and a shorter hold does not cut a longer one.
+    let burst = ("api.github.com".to_string(), 3);
+    for _ in 0..4 {
+        assert_eq!(gate.limited(&burst, Lane::Rest, unnamed, now).until, now + 60_000);
+    }
+    let short = Limit { named: Some(secs(5)), spent: false };
+    assert_eq!(gate.limited(&burst, Lane::Rest, short, now).until, now + 60_000);
 }
 
 // GTC-FR-TPOZ
@@ -96,8 +118,6 @@ fn a_path_names_the_requests_that_share_a_limit() {
 #[test]
 fn a_limit_error_carries_its_time_and_reads_in_words() {
     assert_eq!(limited_wire(NOW), "github_rate_limited: 2023-11-14T22:13:20Z");
-    assert_eq!(bare_code(&limited_wire(NOW)), ERR_RATE_LIMITED);
-    assert_eq!(bare_code("github_unreachable"), "github_unreachable");
     assert_eq!(limited_text("github_rate_limited_twice"), None);
     let soon = limited_text(&limited_wire(now_ms() / 1000 + 600)).expect("words");
     assert!(soon.contains("in 10 minutes") || soon.contains("in 9 minutes"), "{soon}");
@@ -168,9 +188,10 @@ fn says_limited(error: &str) -> bool {
 // as a refused token, and sends nothing before its end.
 #[test]
 fn no_client_sends_while_github_limits_the_credential() {
-    for (name, call) in clients() {
-        let limited = || reply(403, &[("retry-after", "3000")], b"{}");
-        let server = Loopback::serve(vec![limited(), limited()]);
+    // Every server stands before the first call, so each has a port of its own.
+    let limited = || reply(403, &[("retry-after", "3000")], b"{}");
+    let served = clients().into_iter().map(|client| (client, Loopback::serve(vec![limited()])));
+    for ((name, call), server) in served.collect::<Vec<_>>() {
         let base = server.url("");
 
         for attempt in ["the limit answer", "the held request"] {
@@ -185,6 +206,10 @@ fn no_client_sends_while_github_limits_the_credential() {
     let holds: Vec<_> =
         records.iter().filter(|r| r.message.contains("requests are held")).collect();
     assert_eq!(holds.len(), clients().len());
+    let fields = &holds[0].fields;
+    assert_eq!((&fields["cause"], &fields["status"]), (&"limit_answer".into(), &403.into()));
+    assert!(fields["host"].as_str().is_some_and(|host| host.starts_with("127.0.0.1:")));
+    assert!(fields["until"].as_str().is_some_and(|until| until.ends_with('Z')));
     assert!(!format!("{holds:?}").contains(SECRET));
 }
 
@@ -205,7 +230,7 @@ fn an_answer_200_can_start_a_hold() {
     let spent = [("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", reset.as_str())];
     let server = Loopback::serve(vec![reply(200, &spent, b"{}")]);
     let read = || {
-        crate::git::pull_requests::client::get_at(&server.url(""), SECRET, "/repos/acme/app/pulls")
+        crate::git::pull_requests::client::get_at(&server.url(""), "other", "/repos/acme/app/pulls")
     };
     assert!(read().is_ok(), "the answer itself is a success");
     assert!(says_limited(&format!("{:?}", read().unwrap_err())));

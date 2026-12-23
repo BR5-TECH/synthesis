@@ -247,10 +247,9 @@ impl SessionSlot {
                     ));
                 } else {
                     session.last_error = Some(error_text(&failure.code));
-                    session.last_error_code =
-                        Some(crate::github_gate::bare_code(&failure.code).to_string());
+                    session.last_error_code = Some(failure.code.clone());
                 }
-                Settled::Failed(crate::github_gate::bare_code(&failure.code).to_string())
+                Settled::Failed(failure.code)
             }
         }
     }

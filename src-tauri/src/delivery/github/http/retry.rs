@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::github_gate::{limit_of, names_graphql_limit, FIRST_HOLD};
+use crate::github_gate::{limit_of, limit_of_graphql, names_graphql_limit, Limit, FIRST_HOLD};
 use crate::github_polling::records::{ERR_GITHUB_UNREACHABLE, ERR_REQUEST_FAILED};
 
 use super::GithubTracker;
@@ -53,16 +53,28 @@ pub struct Answer {
     /// The headers by lower-case name.
     pub headers: Vec<(String, String)>,
     pub body: String,
+    /// GTC-FR-ZYFG: the Unix second at which the hold of a limit answer ends,
+    /// as the gate keeps it.
+    pub held_until: Option<u64>,
 }
 
 impl Answer {
     /// A 200 answer with `body`.
     pub fn ok(body: String) -> Self {
-        Answer { status: 200, headers: Vec::new(), body }
+        Answer { status: 200, body, ..Answer::default() }
     }
 
     fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    }
+
+    /// GDP-FR-CJVB: the wait until the hold of this limit answer ends.
+    fn wait_of(&self, limit: Limit, now: u64) -> Duration {
+        match self.held_until {
+            Some(until) => Duration::from_secs(until.saturating_sub(now).max(1)),
+            // GTC-FR-ZYFG: a limit that names no time is held for one minute.
+            None => limit.named.unwrap_or(FIRST_HOLD),
+        }
     }
 }
 
@@ -114,8 +126,7 @@ pub fn status_fault(answer: &Answer, now: u64) -> Fault {
         ERR_REQUEST_FAILED
     };
     let named_wait = match limit {
-        // GTC-FR-ZYFG: a limit that names no time is held for one minute.
-        Some(limit) => Some(limit.named.unwrap_or(FIRST_HOLD)),
+        Some(limit) => Some(answer.wait_of(limit, now)),
         None if code == ERR_UNAVAILABLE => answer
             .header("retry-after")
             .and_then(|v| v.trim().parse::<u64>().ok())
@@ -139,13 +150,14 @@ pub fn transport_fault(error: &crate::http::HttpError, now: u64) -> Fault {
     }
 }
 
-/// GDP-FR-MHKY: a GraphQL answer whose errors name a rate limit. Pure.
-pub fn graphql_fault(value: &Value) -> Option<Fault> {
+/// GDP-FR-MHKY: a GraphQL answer whose errors name a rate limit. `value` is the
+/// body of `answer`. Pure.
+pub fn graphql_fault(value: &Value, answer: &Answer, now: u64) -> Option<Fault> {
     names_graphql_limit(value).then(|| Fault {
         code: ERR_RATE_LIMITED.to_string(),
         status: Some(200),
         graphql_type: Some("RATE_LIMITED".to_string()),
-        named_wait: Some(FIRST_HOLD),
+        named_wait: Some(answer.wait_of(limit_of_graphql(|name| answer.header(name), now), now)),
     })
 }
 

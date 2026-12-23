@@ -114,8 +114,15 @@ fn a_refused_create_gives_the_reason() {
         Err(GithubWriteFailure::Invalid("No commits between main and feat/one".into())),
         Err(GithubWriteFailure::Unreachable),
         Err(GithubWriteFailure::Rejected),
+        // PRT-FR-MZPP
+        Err(GithubWriteFailure::RateLimited(4_000_000_000)),
     ];
-    for part in ["No commits between", "not known if the change was made", "GitHub App helper"] {
+    for part in [
+        "No commits between",
+        "not known if the change was made",
+        "GitHub App helper",
+        "until 2096-10-02T07:06:40Z",
+    ] {
         let text = refused(&world, CREATE_TOOL, arguments());
         assert!(text.contains(part), "{text}");
     }

@@ -209,7 +209,8 @@ fn a_failed_read_keeps_the_last_state() {
 // streams. Nothing more is sent, the watch neither, and the rest is unread.
 #[test]
 fn a_limit_or_a_refused_token_stops_the_reads_that_are_left() {
-    for error in ["github_rate_limited: 2030-01-01T00:00:00Z", "github_token_rejected"] {
+    let limit = "github_rate_limited: 2030-01-01T00:00:00Z";
+    for (error, asked) in [(limit, true), ("github_token_rejected", true), (limit, false)] {
         let fx = Fixture::new();
         let (_stream, run, remote) = ended_in_pull_request(&fx);
         complete(&fx, &ready_run(&fx, &fx.stream("viewer")));
@@ -218,11 +219,16 @@ fn a_limit_or_a_refused_token_stops_the_reads_that_are_left() {
         let reads = || remote.calls().iter().filter(|call| *call == DETAIL).count();
         let before = reads();
 
-        let answer =
-            crate::graduation::refresh_stream_pull_requests(fx.app.clone(), Default::default())
-                .expect("an answer");
+        if asked {
+            let answer =
+                crate::graduation::refresh_stream_pull_requests(fx.app.clone(), Default::default())
+                    .expect("an answer");
+            assert_eq!(answer.unread, 2, "{error}");
+        } else {
+            crate::graduation::refresh_open_pull_requests_in_background(&fx.app);
+        }
 
-        assert_eq!((answer.unread, reads() - before), (2, 1), "{error}");
+        assert_eq!(reads() - before, 1, "{error}, asked {asked}");
         assert!(fx.reload(&run.id).assist.is_none(), "{error}: the watch read nothing");
     }
 }
@@ -242,10 +248,15 @@ fn a_refused_pull_request_waits_in_the_background_until_the_author_asks() {
     background();
     assert_eq!(reads() - start, 1, "the second background read is left out");
 
+    crate::graduation::refresh_stream_pull_requests(fx.app.clone(), Default::default())
+        .expect("an answer");
+    background();
+    assert_eq!(reads() - start, 2, "the author asked, and the refusal stands");
+
     remote.set_state(101, "open");
     refresh(&fx, &run).expect("a status");
     background();
-    assert_eq!(reads() - start, 3, "an answer ends the wait");
+    assert_eq!(reads() - start, 4, "an answer ends the wait");
 }
 
 // RPR-FR-ONCM, AWK-FR-BVSO: the poll of GitHub reads each open pull request in

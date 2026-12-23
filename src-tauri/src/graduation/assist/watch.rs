@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use super::super::pull_request_end::gateway::{self, Site};
-use super::super::pull_request_end::refusals;
+use super::super::pull_request_end::refusals::{self, Read};
 use super::super::*;
 use super::{attempt, triggers};
 use crate::project::OpenProject as _;
@@ -109,7 +109,7 @@ fn watch_stream<R: tauri::Runtime>(
         return Ok(());
     };
     let project_key = queue::project_key(app);
-    if refusals::waits(&project_key, held.number) {
+    if refusals::waits(&project_key, Read::Watch, held.number) {
         return Ok(());
     }
     let site = Site { root, project_key };
@@ -118,7 +118,7 @@ fn watch_stream<R: tauri::Runtime>(
         Ok(answer) => answer,
         Err(reason) => {
             // AWK-FR-HGPA: the last answer stays, and nothing starts.
-            refusals::note_failure(&site.project_key, held.number, &reason);
+            refusals::note_failure(&site.project_key, Read::Watch, held.number, &reason);
             logging::log_warn(
                 app,
                 &BUFFER,
@@ -133,7 +133,7 @@ fn watch_stream<R: tauri::Runtime>(
             return Err(reason);
         }
     };
-    refusals::clear(&site.project_key, held.number);
+    refusals::clear(&site.project_key, Read::Watch, held.number);
     let Some(state) = pull_request_end::state_of(&answer.state) else {
         return Ok(());
     };

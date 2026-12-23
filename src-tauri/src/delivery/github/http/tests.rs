@@ -290,7 +290,7 @@ fn an_absent_project_maps_to_its_code() {
     assert_eq!(code(absent(json!([{ "type": "NOT_FOUND" }]))), ERR_PROJECT_UNAVAILABLE);
     assert_eq!(code(absent(json!([{ "type": "FORBIDDEN" }]))), ERR_PROJECT_UNAVAILABLE);
     assert_eq!(code(json!({ "data": { "node": null } })), ERR_PROJECT_UNAVAILABLE);
-    assert_eq!(code(absent(json!([{ "type": "RATE_LIMITED" }]))), ERR_REQUEST_FAILED);
+    assert_eq!(code(absent(json!([{ "type": "SOMETHING_ELSE" }]))), ERR_REQUEST_FAILED);
     let mut no_items = page(&[], None);
     no_items["data"]["node"]["items"] = Value::Null;
     assert_eq!(code(no_items), ERR_REQUEST_FAILED);

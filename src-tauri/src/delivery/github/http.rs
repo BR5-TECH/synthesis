@@ -128,12 +128,13 @@ impl GithubTracker {
         if let Some(transport) = &self.transport {
             return transport.lock().unwrap_or_else(|e| e.into_inner()).answer(request.test_view());
         }
-        let response = crate::github_gate::exchange(request.statuses_as_responses())?;
+        let (response, held_until) = crate::github_gate::exchange(request.statuses_as_responses())?;
         let headers = retry::READ_HEADERS
             .iter()
             .filter_map(|name| response.header(name).map(|v| (name.to_string(), v.to_string())))
             .collect();
-        Ok(Answer { status: response.status, headers, body: response.text()?.to_string() })
+        let body = response.text()?.to_string();
+        Ok(Answer { status: response.status, headers, body, held_until })
     }
 
     /// GDP-FR-MHKY: one attempt. A 4xx or 5xx answer is a typed failure.
@@ -141,12 +142,12 @@ impl GithubTracker {
     fn attempt(
         &self,
         request: crate::http::Request,
-    ) -> Result<Result<String, Fault>, crate::http::HttpError> {
+    ) -> Result<Result<Answer, Fault>, crate::http::HttpError> {
         let answer = self.exchange(request)?;
         if answer.status >= 400 {
             return Ok(Err(retry::status_fault(&answer, self.pacer.now())));
         }
-        Ok(Ok(answer.body))
+        Ok(Ok(answer))
     }
 
     /// Whether this adapter created the issue with the number or node id
@@ -178,15 +179,15 @@ impl GithubTracker {
 
     /// One attempt of a GraphQL request: its whole answer.
     fn graphql_once(&self, query: &str, variables: &Value) -> Result<Value, Fault> {
-        let body = match self.attempt(self.graphql_request(query, variables.clone())) {
-            Ok(Ok(body)) => body,
+        let answer = match self.attempt(self.graphql_request(query, variables.clone())) {
+            Ok(Ok(answer)) => answer,
             Ok(Err(fault)) => return Err(fault),
             Err(crate::http::HttpError::Body) => return Err(Fault::new(ERR_GITHUB_UNREACHABLE)),
             Err(e) => return Err(retry::transport_fault(&e, self.pacer.now())),
         };
         let value: Value =
-            serde_json::from_str(&body).map_err(|_| Fault::new(ERR_REQUEST_FAILED))?;
-        match retry::graphql_fault(&value) {
+            serde_json::from_str(&answer.body).map_err(|_| Fault::new(ERR_REQUEST_FAILED))?;
+        match retry::graphql_fault(&value, &answer, self.pacer.now()) {
             Some(fault) => Err(fault),
             None => Ok(value),
         }
@@ -239,7 +240,7 @@ impl GithubTracker {
     /// One attempt of a REST request. An answer with no body reads as `null`.
     fn rest_once(&self, method: &str, path: &str, payload: &Option<Value>) -> Result<Value, Fault> {
         match self.attempt(self.rest_request(method, path, payload.clone())) {
-            Ok(Ok(body)) => Ok(serde_json::from_str(&body).unwrap_or(Value::Null)),
+            Ok(Ok(answer)) => Ok(serde_json::from_str(&answer.body).unwrap_or(Value::Null)),
             Ok(Err(fault)) => Err(fault),
             Err(crate::http::HttpError::Body) => Ok(Value::Null),
             Err(e) => Err(retry::transport_fault(&e, self.pacer.now())),

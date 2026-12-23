@@ -80,6 +80,7 @@ fn status(code: u16, headers: &[(&str, &str)], body: &str) -> Result<Answer, Htt
         status: code,
         headers: headers.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect(),
         body: body.into(),
+        held_until: None,
     })
 }
 
@@ -102,8 +103,8 @@ fn created(number: u64, title: &str, created_at: &str) -> Value {
 
 const REPO: &str = "https://api.github.com/repos/acme/widgets";
 
-// GDP-FR-MHKY: each failed answer gets its type from the status, the rate
-// limit headers, and the body.
+// GDP-FR-MHKY: each failed answer gets its type. Which answer is a limit
+// answer is the rule of `github_gate`.
 #[test]
 fn a_failed_answer_is_typed() {
     let now = 1_000;
@@ -111,18 +112,6 @@ fn a_failed_answer_is_typed() {
         status_fault(&status(code, headers, body).unwrap(), now)
     };
     assert_eq!(fault(429, &[], "").code, ERR_RATE_LIMITED);
-    let reset = fault(403, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "1030")], "");
-    assert_eq!(
-        (reset.code.as_str(), reset.named_wait),
-        (ERR_RATE_LIMITED, Some(Duration::from_secs(30)))
-    );
-    let after = fault(403, &[("retry-after", "7")], "");
-    assert_eq!(
-        (after.code.as_str(), after.named_wait),
-        (ERR_RATE_LIMITED, Some(Duration::from_secs(7)))
-    );
-    let secondary = fault(403, &[], r#"{"message":"You have exceeded a secondary rate limit"}"#);
-    assert_eq!(secondary.code, ERR_RATE_LIMITED);
     for code in [500, 502, 503, 504] {
         assert_eq!(fault(code, &[], "").code, ERR_UNAVAILABLE, "status {code}");
     }
@@ -146,12 +135,13 @@ fn a_request_with_no_answer_and_a_graphql_limit_are_typed() {
     );
     let tls = HttpError::Tls(crate::tls::TlsFailure::new("h", crate::tls::TlsCause::Expired));
     assert!(!transport_fault(&tls, 0).temporary());
-    let limited = graphql_fault(&json!({ "errors": [{ "type": "RATE_LIMITED" }] })).unwrap();
+    let fault = |value: Value| graphql_fault(&value, &Answer::default(), 0);
+    let limited = fault(json!({ "errors": [{ "type": "RATE_LIMITED" }] })).unwrap();
     assert_eq!(
         (limited.code.as_str(), limited.graphql_type.as_deref()),
         (ERR_RATE_LIMITED, Some("RATE_LIMITED"))
     );
-    assert_eq!(graphql_fault(&json!({ "errors": [{ "type": "NOT_FOUND" }] })), None);
+    assert_eq!(fault(json!({ "errors": [{ "type": "NOT_FOUND" }] })), None);
 }
 
 // GDP-FR-CJVB: the random wait is at most 1 s before the first resend, and it
@@ -378,12 +368,19 @@ fn a_create_with_an_unreadable_answer_is_outcome_unknown() {
 fn a_long_limit_stops_the_request_and_a_held_one_waits_for_its_end() {
     let types = || json!({ "data": { "repository": { "issueTypes": { "nodes": [] } } } });
     let held = |rest: u64| Err(HttpError::GithubLimited(1_700_000_000 + rest));
-    let graphql = Ok(Answer::ok(json!({ "errors": [{ "type": "RATE_LIMITED" }] }).to_string()));
+    let graphql = |headers: &[(&str, &str)]| {
+        status(200, headers, &json!({ "errors": [{ "type": "RATE_LIMITED" }] }).to_string())
+    };
+    let spent = [("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "1700003000")];
+    // A second limit in a row: the gate doubled its hold.
+    let doubled = status(429, &[], "").map(|a| Answer { held_until: Some(1_700_000_120), ..a });
     for (name, first, waits) in [
         ("named", status(429, &[("retry-after", "61")], ""), None),
         ("held long", held(3000), None),
         ("unnamed", status(429, &[], ""), Some(60)),
-        ("graphql", graphql, Some(60)),
+        ("graphql", graphql(&[]), Some(60)),
+        ("graphql with a reset", graphql(&spent), None),
+        ("held twice as long", doubled, None),
         ("held", held(12), Some(12)),
     ] {
         let h = harness(vec![first], vec![types()]);

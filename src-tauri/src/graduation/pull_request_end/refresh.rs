@@ -11,7 +11,8 @@ use std::sync::Mutex;
 
 use super::super::*;
 use super::gateway::{self, Site};
-use super::{records, refusals};
+use super::records;
+use super::refusals::{self, Read};
 use crate::project::OpenProject as _;
 
 /// One read of the open pull requests at a time.
@@ -58,7 +59,7 @@ pub(super) fn read_state<R: tauri::Runtime>(
     let detail = match gateway.pull_request(app, &site, held.number) {
         Ok(detail) => detail,
         Err(reason) => {
-            refusals::note_failure(project_key, held.number, &reason);
+            refusals::note_failure(project_key, Read::State, held.number, &reason);
             logging::log_warn(
                 app,
                 &BUFFER,
@@ -73,7 +74,7 @@ pub(super) fn read_state<R: tauri::Runtime>(
             return Err(reason);
         }
     };
-    refusals::clear(project_key, held.number);
+    refusals::clear(project_key, Read::State, held.number);
     let state = state_of(&detail.state).ok_or_else(|| "unknown_state".to_string())?;
     if state == held.state && !always {
         return Ok(());
@@ -258,7 +259,7 @@ fn read_streams<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> StreamsRead {
         };
         match held.state {
             PullRequestState::Open => {
-                if read.stopped || refusals::waits(&key, held.number) {
+                if read.stopped || refusals::waits(&key, Read::State, held.number) {
                     read.unread += 1;
                 } else if let Err(reason) = read_state(app, &key, &stream.id, held, false) {
                     read.unread += 1;

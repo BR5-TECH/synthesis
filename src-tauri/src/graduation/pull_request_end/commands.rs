@@ -31,7 +31,7 @@ pub fn refresh_run_pull_request<R: tauri::Runtime>(
         } else {
             // RPR-FR-FZRA: the author asked. A read that fails is logged and
             // keeps the last state.
-            super::refusals::clear(&run.project_key, held.number);
+            super::refusals::clear_project(&run.project_key);
             let _ = refresh::read_state(&app, &run.project_key, &run.stream_id, held, true);
         }
     }

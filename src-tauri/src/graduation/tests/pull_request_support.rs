@@ -46,6 +46,8 @@ pub(super) struct Remote {
     /// What the watch reads. An empty head or target tip is the real one.
     pub(super) watch: Mutex<PullRequestRead>,
     pub(super) watch_error: Mutex<Option<String>>,
+    /// The number of the pull request of each read of the watch.
+    pub(super) watched: Mutex<Vec<u64>>,
     pub(super) texts: Mutex<Result<MaintenanceTexts, String>>,
     pub(super) unavailable: Mutex<Option<String>>,
     /// The act to run during the next call of the named kind.
@@ -67,6 +69,7 @@ impl Default for Remote {
             heads: Default::default(),
             watch: Default::default(),
             watch_error: Default::default(),
+            watched: Default::default(),
             texts: Mutex::new(Ok(MaintenanceTexts::default())),
             unavailable: Default::default(),
             during: Default::default(),
@@ -241,6 +244,7 @@ impl PullRequestGateway<Runtime> for Remote {
         site: &Site,
         number: u64,
     ) -> Result<WatchAnswer, String> {
+        self.watched.lock().unwrap().push(number);
         if let Some(error) = self.watch_error.lock().unwrap().clone() {
             return Err(error);
         }

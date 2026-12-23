@@ -25,6 +25,8 @@ pub const FIRST_HOLD: Duration = Duration::from_secs(60);
 /// GTC-FR-ZYFG: the longest hold where GitHub names no time. A window of the
 /// primary limit is one hour, so a reset is never further away either.
 const LONGEST_HOLD: Duration = Duration::from_secs(3600);
+/// GTC-FR-ZYFG: the longest wait of a `Retry-After` that is kept.
+const LONGEST_NAMED: Duration = Duration::from_secs(24 * 3600);
 
 /// GTC-FR-SQEX: what a limit answer says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,15 +72,26 @@ pub fn limit_of<'a>(
     body: &str,
     now: u64,
 ) -> Option<Limit> {
-    let after = header("retry-after").and_then(|v| v.trim().parse::<u64>().ok());
+    let after = header("retry-after");
+    // A value that is no number of seconds, or 0, names no time.
+    let named = after
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .map(|seconds| Duration::from_secs(seconds).min(LONGEST_NAMED));
     let window = spent_window(&header, now);
     let secondary = || body.to_ascii_lowercase().contains("secondary rate limit");
     let limited =
         status == 429 || (status == 403 && (window.is_some() || after.is_some() || secondary()));
     limited.then(|| match after {
-        Some(after) => Limit { named: Some(Duration::from_secs(after)), spent: false },
+        Some(_) => Limit { named, spent: false },
         None => Limit { named: window.flatten(), spent: window.is_some() },
     })
+}
+
+/// GTC-FR-SQEX: the limit of a GraphQL answer that names `RATE_LIMITED`. Pure.
+pub fn limit_of_graphql<'a>(header: impl Fn(&str) -> Option<&'a str>, now: u64) -> Limit {
+    let window = spent_window(&header, now);
+    Limit { named: window.flatten(), spent: window.is_some() }
 }
 
 /// GTC-FR-TPOZ: the requests that share one primary limit.
@@ -147,14 +160,24 @@ impl Gate {
     /// GTC-FR-ZYFG: start the hold of a limit answer.
     fn limited(&self, key: &Key, lane: Lane, limit: Limit, now: u64) -> Started {
         self.with(key, |holds| {
-            let wait = limit.named.unwrap_or_else(|| {
-                let doubled = FIRST_HOLD.saturating_mul(1 << holds.unnamed.min(10));
-                holds.unnamed += 1;
-                doubled.min(LONGEST_HOLD)
-            });
-            let until = now + wait.as_millis() as u64;
-            let held = if limit.spent { &mut holds.lanes[lane as usize] } else { &mut holds.all };
-            *held = until.max(*held);
+            let held = if limit.spent { holds.lanes[lane as usize] } else { holds.all };
+            let wait = match limit.named {
+                Some(named) => named,
+                // The answer to a request that was on its way when the hold
+                // started is no further answer.
+                None if held > now => Duration::ZERO,
+                None => {
+                    let doubled = FIRST_HOLD.saturating_mul(1 << holds.unnamed.min(10));
+                    holds.unnamed += 1;
+                    doubled.min(LONGEST_HOLD)
+                }
+            };
+            let until = held.max(now + wait.as_millis() as u64);
+            if limit.spent {
+                holds.lanes[lane as usize] = until;
+            } else {
+                holds.all = until;
+            }
             Started { until, spent: limit.spent }
         })
     }
@@ -222,17 +245,26 @@ pub(crate) fn send_marked(request: Request, mark: u64) -> Result<Response, HttpE
     }
 }
 
-/// Send `request` through the gate and give the answer with any status, a limit
-/// answer too, for a caller that types and resends a failure itself.
-pub(crate) fn exchange(request: Request) -> Result<Response, HttpError> {
+/// Send `request` through the gate and give the answer with any status, for a
+/// caller that types and resends a failure itself. A limit answer comes with the
+/// Unix second at which its hold ends.
+pub(crate) fn exchange(request: Request) -> Result<(Response, Option<u64>), HttpError> {
     let mark = mark_of(request.authorization());
-    exchange_marked(request, mark).map(|(response, _)| response)
+    exchange_marked(request, mark)
+        .map(|(response, started)| (response, started.map(|started| seconds(started.until))))
 }
 
 fn exchange_marked(request: Request, mark: u64) -> Result<(Response, Option<Started>), HttpError> {
     let (host, path) = request.host_and_path().ok_or(HttpError::Transport)?;
     let (key, lane) = ((host, mark), Lane::of(&path));
     if let Some(until) = GATE.held(&key, lane, now_ms()) {
+        logging::log_debug(
+            &Unpublished,
+            &BUFFER,
+            &[Domain::Backend, Domain::Remote],
+            "a github request was not sent during a hold",
+            log_fields! { "host" => key.0 },
+        );
         return Err(HttpError::GithubLimited(seconds(until)));
     }
     let response = request.statuses_as_responses().send()?;
@@ -269,7 +301,7 @@ fn learn(
     let limit = if response.status >= 400 {
         limit_of(response.status, header, &String::from_utf8_lossy(&response.body), now / 1000)
     } else if lane == Lane::Graphql && graphql_limited(response.text().unwrap_or_default()) {
-        Some(Limit { named: window.flatten(), spent: window.is_some() })
+        Some(limit_of_graphql(header, now / 1000))
     } else {
         None
     };
@@ -290,16 +322,6 @@ fn learn(
 /// second `until`.
 pub fn limited_wire(until: u64) -> String {
     format!("{ERR_RATE_LIMITED}: {}", crate::notes::format_rfc3339_utc(until as i64))
-}
-
-/// The typed code of `error`, with no time after it. Any other error comes back
-/// as it is.
-pub fn bare_code(error: &str) -> &str {
-    if is_limited(error) {
-        ERR_RATE_LIMITED
-    } else {
-        error
-    }
 }
 
 /// Whether `error` is the typed error of a limit, with or without its time.

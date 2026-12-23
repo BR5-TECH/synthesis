@@ -12,8 +12,18 @@ use std::time::{Duration, Instant};
 const FIRST_WAIT: Duration = Duration::from_secs(5 * 60);
 const LONGEST_WAIT: Duration = Duration::from_secs(60 * 60);
 
-/// The project and the number of a pull request.
-type Key = (String, u64);
+/// What a background read asks GitHub for. The watch reads more than the state,
+/// so its refusal does not delay the state, and an answer of one does not end the
+/// wait of the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Read {
+    State,
+    Watch,
+}
+
+/// The project, the read, and the number of a pull request. The number is
+/// `None` for a refused token, which holds for each pull request.
+type Key = (String, Read, Option<u64>);
 
 #[derive(Default)]
 struct Refusals(HashMap<Key, (u32, Instant)>);
@@ -48,29 +58,33 @@ pub(crate) fn stops_the_rest(reason: &str) -> bool {
 }
 
 /// RPR-FR-FZRA: whether the background leaves out this pull request now.
-pub(crate) fn waits(project_key: &str, number: u64) -> bool {
-    refusals().waits(&(project_key.to_string(), number), Instant::now())
+pub(crate) fn waits(project_key: &str, read: Read, number: u64) -> bool {
+    let (held, now) = (refusals(), Instant::now());
+    let key = |number| (project_key.to_string(), read, number);
+    held.waits(&key(Some(number)), now) || held.waits(&key(None), now)
 }
 
 /// Note a failed read. Only a refusal starts a wait: a limit has the hold of the
 /// request gate, and a broken connection says nothing about the pull request.
-pub(crate) fn note_failure(project_key: &str, number: u64, reason: &str) {
-    let code = code_of(reason);
-    if code == crate::git::pull_requests::ERR_GITHUB_TOKEN_REJECTED
-        || code == crate::git::pull_requests::ERR_PULL_REQUEST_NOT_FOUND
-    {
-        refusals().refused((project_key.to_string(), number), Instant::now());
-    }
+pub(crate) fn note_failure(project_key: &str, read: Read, number: u64, reason: &str) {
+    let of = match code_of(reason) {
+        crate::git::pull_requests::ERR_GITHUB_TOKEN_REJECTED => None,
+        crate::git::pull_requests::ERR_PULL_REQUEST_NOT_FOUND => Some(number),
+        _ => return,
+    };
+    refusals().refused((project_key.to_string(), read, of), Instant::now());
 }
 
-/// A read answered, or the author asked for one.
-pub(crate) fn clear(project_key: &str, number: u64) {
-    refusals().0.remove(&(project_key.to_string(), number));
+/// A read answered, so the token and the pull request are good for it.
+pub(crate) fn clear(project_key: &str, read: Read, number: u64) {
+    let mut held = refusals();
+    held.0.remove(&(project_key.to_string(), read, Some(number)));
+    held.0.remove(&(project_key.to_string(), read, None));
 }
 
-/// The author asked for a read of every stream of the project.
+/// The author asked for a read in the project.
 pub(crate) fn clear_project(project_key: &str) {
-    refusals().0.retain(|(key, _), _| key != project_key);
+    refusals().0.retain(|(key, _, _), _| key != project_key);
 }
 
 #[cfg(test)]
@@ -82,7 +96,7 @@ mod tests {
     #[test]
     fn each_refusal_doubles_the_wait_up_to_one_hour() {
         let mut refusals = Refusals::default();
-        let key = || ("p".to_string(), 7);
+        let key = || ("p".to_string(), Read::State, Some(7));
         let mut now = Instant::now();
         assert!(!refusals.waits(&key(), now));
         for minutes in [5, 10, 20, 40, 60, 60] {
@@ -92,6 +106,9 @@ mod tests {
             assert!(!refusals.waits(&key(), end), "{minutes}");
             now = end;
         }
-        assert!(!refusals.waits(&("p".to_string(), 8), now), "another pull request");
+        assert!(
+            !refusals.waits(&("p".to_string(), Read::State, Some(8)), now),
+            "another pull request"
+        );
     }
 }

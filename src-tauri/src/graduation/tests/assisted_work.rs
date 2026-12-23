@@ -285,6 +285,32 @@ fn a_read_that_asks_for_no_work_starts_no_agent() {
     assert_eq!(w.watch().state, GraduationRunState::Queued, "on applies at once");
 }
 
+// RPR-FR-LAWK, RPR-FR-FZRA: the watch stops at a limit and at a refused token,
+// and leaves out what GitHub refused. A broken connection stops nothing.
+#[test]
+fn the_watch_stops_where_github_refuses_it() {
+    for (error, first, second) in [
+        ("github_rate_limited: 2030-01-01T00:00:00Z", 1, 1),
+        ("github_token_rejected", 1, 0),
+        ("pull_request_not_found", 2, 0),
+        ("github_unreachable", 2, 2),
+    ] {
+        let w = Waiting::new();
+        let other = w.fx.stream("viewer");
+        std::fs::write(other.worktree().join("more.txt"), "work\n").unwrap();
+        super::change_runs::commit_all(&other.worktree(), "More work");
+        let other = complete(&w.fx, &ready_run(&w.fx, &other));
+        assert_eq!(other.state, GraduationRunState::Waiting, "{error}");
+        *w.remote.watch_error.lock().unwrap() = Some(error.to_string());
+
+        for expected in [first, second] {
+            w.remote.watched.lock().unwrap().clear();
+            w.watch();
+            assert_eq!(w.remote.watched.lock().unwrap().len(), expected, "{error}");
+        }
+    }
+}
+
 // AWK-FR-MPSU, AWK-FR-SDHM, AWK-FR-YBNV, AWK-FR-ZKTI: a key starts one attempt,
 // a new trigger past the limit rests the run with no slot, and Continue grants
 // new attempts.

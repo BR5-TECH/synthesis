@@ -78,7 +78,7 @@ fn a_session_that_is_gone_gives_its_edits_back() {
 // turn to apply, also where the machine missed its cancel.
 #[test]
 fn a_missed_cancel_of_a_review_leaves_no_edits() {
-    let mut world = world("pkill");
+    let mut world = world("pkill -TERM");
     world.turn_kind = TurnKind::Review;
     world.set_state("hold");
     std::thread::scope(|scope| {
@@ -101,7 +101,7 @@ fn a_missed_cancel_of_a_review_leaves_no_edits() {
 // next, and the third turn goes on without them.
 #[test]
 fn edits_that_do_not_come_back_stop_two_turns() {
-    let world = world("pkill");
+    let world = world("pkill -TERM");
     world.leave_edits_on_the_machine();
     // The remote refuses the three returns of the edits, and no later push.
     let hook = world.bare.path().join("hooks/pre-receive");
@@ -132,7 +132,7 @@ fn edits_that_do_not_come_back_stop_two_turns() {
 #[test]
 fn a_change_that_cannot_apply_is_told_one_time() {
     for case in ["completed", "cancelled", "earlier"] {
-        let world = world(if case == "earlier" { "pkill" } else { "" });
+        let world = world(if case == "earlier" { "pkill -TERM" } else { "" });
         let own = || write(&world.harness.workspace(), "partial.txt", "the author\n");
 
         if case == "earlier" {
@@ -237,7 +237,7 @@ fn a_discarded_run_brings_nothing_back() {
 #[test]
 fn edits_that_are_lost_with_the_vm_are_told() {
     for destroyed_here in [true, false] {
-        let mut world = world("pkill");
+        let mut world = world("pkill -TERM");
         world.held_vm();
         world.leave_edits_on_the_machine();
         let vm = world.vm.clone().expect("a provisioned provider");
@@ -268,7 +268,7 @@ fn edits_that_are_lost_with_the_vm_are_told() {
 #[test]
 fn a_run_that_moved_brings_its_edits_from_the_old_machine() {
     for answers in [true, false] {
-        let mut world = world("pkill");
+        let mut world = world("pkill -TERM");
         world.leave_edits_on_the_machine();
         world.local = true;
 

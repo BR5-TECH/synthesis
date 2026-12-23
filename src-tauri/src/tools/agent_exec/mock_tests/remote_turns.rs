@@ -649,7 +649,7 @@ fn a_failed_copy_of_the_run_folders_does_not_apply_the_change_twice() {
 // back before it starts.
 #[test]
 fn a_cancel_that_the_machine_missed_is_tried_again() {
-    let world = world("pkill");
+    let world = world("pkill -TERM");
     world.set_state("hold");
 
     std::thread::scope(|scope| {

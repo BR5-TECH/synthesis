@@ -65,6 +65,71 @@ fn a_refused_removal_is_tried_again_at_the_next_read() {
     assert!(stream_now(&fx, &stream.id).is_none(), "the next read removed it");
 }
 
+// RPR-FR-GXVM, RPR-FR-ONCM, RPR-FR-SRPD: the read of every stream needs no
+// `waiting` run. It removes the stream of a merged pull request, and a read
+// that fails is counted and stops no other read.
+#[test]
+fn a_refresh_of_the_streams_reads_each_one_and_counts_the_unread() {
+    let fx = Fixture::new();
+    let (unreadable, _run, remote) = ended_in_pull_request(&fx);
+    let merged = fx.stream("viewer");
+    std::fs::write(merged.worktree().join("more.txt"), "work\n").unwrap();
+    super::change_runs::commit_all(&merged.worktree(), "More work");
+    let mut run = complete(&fx, &ready_run(&fx, &merged));
+    assert_eq!(run.pull_request.as_ref().map(|p| p.number), Some(102));
+    // A run that an earlier build left `completed` with an open pull request.
+    run.state = GraduationRunState::Completed;
+    runs::save_run(&fx.app, &mut run).unwrap();
+    remote.fail_read(101, "github_unreachable");
+    remote.set_state(102, "merged");
+
+    let answer =
+        crate::graduation::refresh_stream_pull_requests(fx.app.clone(), Default::default())
+            .expect("an answer");
+
+    assert_eq!(answer.unread, 1);
+    assert!(stream_now(&fx, &merged.id).is_none(), "the merged stream is removed");
+    assert_eq!(
+        stream_now(&fx, &unreadable.id).and_then(|s| s.pull_request).map(|p| p.state),
+        Some(PullRequestState::Open)
+    );
+}
+
+// RPR-FR-GXVM: a refresh that starts while a background read runs waits for it
+// and reads again, so it sees a merge that the background read was too early for.
+#[test]
+fn a_refresh_during_a_background_read_reads_again() {
+    let fx = Fixture::new();
+    let (stream, _run, remote) = ended_in_pull_request(&fx);
+    // The watch of the waiting runs is not part of this scenario.
+    *remote.watch_error.lock().unwrap() = Some("github_unreachable".to_string());
+    let details = |remote: &Remote| remote.calls().iter().filter(|call| *call == DETAIL).count();
+    let before = details(&remote);
+    let (inside_tx, inside_rx) = std::sync::mpsc::channel::<()>();
+    let (asked_tx, asked_rx) = std::sync::mpsc::channel::<()>();
+    let github = remote.clone();
+    remote.during(DETAIL, move || {
+        github.set_state(101, "merged");
+        inside_tx.send(()).unwrap();
+        asked_rx.recv().unwrap();
+    });
+
+    let app = fx.app.clone();
+    let background = std::thread::spawn(move || {
+        crate::graduation::refresh_open_pull_requests_in_background(&app);
+    });
+    inside_rx.recv().unwrap();
+    asked_tx.send(()).unwrap();
+    let answer =
+        crate::graduation::refresh_stream_pull_requests(fx.app.clone(), Default::default())
+            .expect("an answer");
+    background.join().unwrap();
+
+    assert_eq!(answer.unread, 0);
+    assert_eq!(details(&remote) - before, 2, "the refresh made its own read");
+    assert!(stream_now(&fx, &stream.id).is_none(), "the refresh saw the merge");
+}
+
 // RPR-FR-LQTB: a run that completes after the merge keeps the stream while its
 // own pull request is not merged, also where its push failed, because the branch
 // is then the only copy of its commits.

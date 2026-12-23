@@ -1,6 +1,6 @@
 //! The commands of the pull request end (`RPR-run-pull-request.md` contract
-//! surface): `get_run_pull_request`, `refresh_run_pull_request` and
-//! `create_run_pull_request`.
+//! surface): `get_run_pull_request`, `refresh_run_pull_request`,
+//! `refresh_stream_pull_requests` and `create_run_pull_request`.
 
 use super::super::*;
 use super::{refresh, status_of};
@@ -33,6 +33,24 @@ pub fn refresh_run_pull_request<R: tauri::Runtime>(
         }
     }
     runs::load_run(&app, &run_id).map(|run| status_of(&run))
+}
+
+/// RPR-FR-GXVM: read the pull request state of every stream of the project now,
+/// and answer when the read is done.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn refresh_stream_pull_requests<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<StreamPullRequestRefresh, String> {
+    let unread = refresh::refresh_streams_now(&app);
+    logging::log_info(
+        &app,
+        &BUFFER,
+        &[Domain::Backend, Domain::Remote],
+        "the pull requests of the streams were read on request",
+        log_fields! { "unread" => unread },
+    );
+    Ok(StreamPullRequestRefresh { unread })
 }
 
 /// RPR-FR-TPMQ: run the pull request end of a completed run again. A run that

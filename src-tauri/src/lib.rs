@@ -510,6 +510,7 @@ pub fn run() {
             graduation::get_graduation_run,
             graduation::get_run_pull_request,
             graduation::refresh_run_pull_request,
+            graduation::refresh_stream_pull_requests,
             graduation::create_run_pull_request,
             graduation::stop_run_assistance,
             graduation::resume_run_assistance,

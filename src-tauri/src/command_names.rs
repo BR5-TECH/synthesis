@@ -225,6 +225,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "get_graduation_run",
     "get_run_pull_request",
     "refresh_run_pull_request",
+    "refresh_stream_pull_requests",
     "create_run_pull_request",
     "stop_run_assistance",
     "resume_run_assistance",

@@ -505,6 +505,12 @@ export interface RunPullRequestStatus {
   prNote: PullRequestNote | null;
 }
 
+/** RPR-FR-GXVM: what `refresh_stream_pull_requests` answers. */
+export interface StreamPullRequestRefresh {
+  /** How many pull request states could not be read. */
+  unread: number;
+}
+
 /** GRD-FR-KZPT: how a merge run's result reaches the base branch. */
 export type GraduationMergePublication =
   | { kind: "uncommitted" }

@@ -92,7 +92,8 @@ impl Remote {
         self.heads.lock().unwrap().insert(branch.to_string(), head.to_string());
     }
 
-    /// Run `act` during the next call of `call`: `push` or `texts`.
+    /// Run `act` during the next call of `call`: `push`, `texts` or `detail`.
+    /// A `detail` call answers the state from before `act`.
     pub(super) fn during(&self, call: &'static str, act: impl FnOnce() + Send + 'static) {
         *self.during.lock().unwrap() = Some((call, Box::new(act)));
     }
@@ -301,6 +302,7 @@ impl PullRequestGateway<Runtime> for Remote {
             .find(|known| known.number == number)
             .cloned()
             .ok_or_else(|| crate::git::pull_requests::ERR_PULL_REQUEST_NOT_FOUND.to_string())?;
+        self.run_during(DETAIL);
         if let Some(error) = known.read_error.clone() {
             return Err(error);
         }

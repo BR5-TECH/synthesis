@@ -48,6 +48,17 @@ fn tracker(host: &str) -> GithubTracker {
     )
 }
 
+/// One read of the adapter against the local server at `api`. A wait over 60 s
+/// stops it, so it does not sleep.
+pub(crate) fn read_at(api: &str, secret: &str) -> Result<Value, String> {
+    let mut tracker = GithubTracker::new(
+        TrackerRepository { host: "github.com".into(), owner: "a".into(), name: "b".into() },
+        secret.into(),
+    );
+    tracker.api = api.to_string();
+    tracker.rest("GET", "/user", None)
+}
+
 /// One raw issue value of a GraphQL answer.
 fn raw_issue(number: u64) -> Value {
     json!({
@@ -337,11 +348,11 @@ fn graphql_errors_map_to_codes() {
 fn a_failed_request_maps_to_a_fixed_code() {
     use crate::http::HttpError;
     for other in [HttpError::Timeout, HttpError::Transport, HttpError::Redirect, HttpError::Body] {
-        assert_eq!(retry::transport_fault(&other).code, ERR_GITHUB_UNREACHABLE, "{other:?}");
+        assert_eq!(retry::transport_fault(&other, 0).code, ERR_GITHUB_UNREACHABLE, "{other:?}");
     }
     let tls = crate::tls::TlsFailure::new("ghe.example.com", crate::tls::TlsCause::Expired);
     let wire = tls.wire();
-    assert_eq!(retry::transport_fault(&HttpError::Tls(tls)).code, wire);
+    assert_eq!(retry::transport_fault(&HttpError::Tls(tls), 0).code, wire);
 }
 
 /// GDP-FR-ZGJB: every request goes to the GraphQL or REST base of the

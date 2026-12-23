@@ -22,6 +22,7 @@ fn code(failure: GithubFailure) -> String {
     match failure {
         GithubFailure::NotFound => crate::git::pull_requests::ERR_PULL_REQUEST_NOT_FOUND.into(),
         GithubFailure::Rejected => crate::git::pull_requests::ERR_GITHUB_TOKEN_REJECTED.into(),
+        GithubFailure::RateLimited(until) => crate::github_gate::limited_wire(until),
         _ => crate::github_tokens::ERR_GITHUB_UNREACHABLE.into(),
     }
 }

@@ -777,6 +777,7 @@ fn resolve_draft_publication_conflict_impl<R: tauri::Runtime>(
                 eligibility: RemoteEligibility::Eligible,
                 reason: None,
                 tls_failure: None,
+                limited_until: None,
             };
             // GHP-FR-YPGL: the saved choice travels to the new attempt, which
             // replaces the old one in a single write.

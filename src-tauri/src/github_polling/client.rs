@@ -199,7 +199,7 @@ impl HttpGithubProjects {
 /// verbatim, because the client's own message can echo the request it made.
 fn graphql(url: &str, secret: &str, query: &str, variables: Value) -> Result<Value, String> {
     let payload = json!({ "query": query, "variables": variables });
-    let response = crate::http::Request::post(url, TIMEOUT)
+    let request = crate::http::Request::post(url, TIMEOUT)
         .bearer(secret)
         .header("Accept", "application/vnd.github+json")
         .header("Content-Type", "application/json")
@@ -207,10 +207,12 @@ fn graphql(url: &str, secret: &str, query: &str, variables: Value) -> Result<Val
         // GPP-FR-BOQX: the issue type field sits behind this feature flag on
         // some GitHub deployments; it is harmless where it is not needed.
         .header("GraphQL-Features", "issue_types")
-        .json(&payload)
-        .send();
-    let response = match response {
+        .json(&payload);
+    let response = match crate::github_gate::send(request) {
         Ok(response) => response,
+        Err(crate::http::HttpError::GithubLimited(until)) => {
+            return Err(crate::github_gate::limited_wire(until))
+        }
         Err(crate::http::HttpError::Status(_)) => return Err(ERR_REQUEST_FAILED.to_string()),
         // AAP-FR-LRTC: a refused certificate is its own typed error.
         Err(e) => return Err(e.tls_wire().unwrap_or_else(|| ERR_GITHUB_UNREACHABLE.to_string())),

@@ -8,6 +8,7 @@
  * request and the toast of a new worktree say the same thing about one code.
  */
 import type { StackStep } from "../../types";
+import { rateLimitMessage } from "../../rateLimitError";
 import { parseRejection } from "../Git/errors";
 
 const CAUSE_WORDS: Record<string, string> = {
@@ -32,6 +33,9 @@ export function stackCauseWords(error: unknown): string {
   if (code === "stack_rejected") {
     return detail ? `GitHub refused the change of the stack: ${detail}` : "GitHub refused the change of the stack";
   }
+  // GTC-FR-HZXW: the words stand inside a sentence, so they end with no point.
+  const limited = rateLimitMessage(error);
+  if (limited) return limited.replace(/\.$/, "");
   return CAUSE_WORDS[code] ?? `the stack operation failed (${code || "no cause"})`;
 }
 

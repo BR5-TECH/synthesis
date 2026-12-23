@@ -6,6 +6,7 @@
  * draft, which is the thing they most need to know. Nothing here is a colour or
  * a tone: a refusal is legible without colour discrimination (DCR-FR-28).
  */
+import { rateLimitMessage } from "../../rateLimitError";
 import { COMMENT_IDENTITY_ERRORS, PROMPT_PROPOSAL_ERRORS, PROPOSAL_ERRORS } from "../../types";
 import type { DraftChangeProposal } from "../../types";
 
@@ -140,6 +141,9 @@ export function newDraftMessage(error: unknown, fallback: string): string {
 
 /** CMS-FR-12: the identity refusals that a decision takes from the comment it appends. */
 function identityBlockText(code: string): string | null {
+  // GTC-FR-HZXW: a rate limit says when requests can start again.
+  const limited = rateLimitMessage(code);
+  if (limited) return `${limited} Nothing was changed.`;
   switch (code) {
     case COMMENT_IDENTITY_ERRORS.selectionRequired:
       return "Choose which GitHub token this project uses before deciding.";

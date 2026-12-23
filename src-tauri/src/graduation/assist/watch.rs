@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use super::super::pull_request_end::gateway::{self, Site};
+use super::super::pull_request_end::refusals;
 use super::super::*;
 use super::{attempt, triggers};
 use crate::project::OpenProject as _;
@@ -34,7 +35,12 @@ pub(crate) fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         streams.entry(run.stream_id.as_str()).or_default().push(run);
     }
     for (stream_id, runs) in streams {
-        watch_stream(app, stream_id, &runs);
+        if let Err(reason) = watch_stream(app, stream_id, &runs) {
+            // RPR-FR-LAWK: GitHub limits the token or refuses it.
+            if refusals::stops_the_rest(&reason) {
+                return;
+            }
+        }
     }
 }
 
@@ -86,28 +92,33 @@ fn settle_left_over<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &Graduati
     }
 }
 
-/// One read for the runs of one stream, which hold one pull request.
+/// One read for the runs of one stream, which hold one pull request. The error
+/// is the typed error of the read.
 fn watch_stream<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream_id: &str,
     runs: &[&GraduationRun],
-) {
+) -> Result<(), String> {
     let active = runs.iter().find(|run| run.attempt().is_some());
     // AWK-FR-TVWE: only the newest waiting run can start an attempt.
     let lead = runs.iter().rev().find(|run| run.state == GraduationRunState::Waiting);
     let Some(held) = active.or(lead).and_then(|run| run.pull_request.clone()) else {
-        return;
+        return Ok(());
     };
     let Some(root) = app.open_project_state().and_then(|state| state.root()) else {
-        return;
+        return Ok(());
     };
     let project_key = queue::project_key(app);
+    if refusals::waits(&project_key, held.number) {
+        return Ok(());
+    }
     let site = Site { root, project_key };
     let gateway = gateway::resolve(app);
     let answer = match gateway.watch_read(app, &site, held.number) {
         Ok(answer) => answer,
         Err(reason) => {
             // AWK-FR-HGPA: the last answer stays, and nothing starts.
+            refusals::note_failure(&site.project_key, held.number, &reason);
             logging::log_warn(
                 app,
                 &BUFFER,
@@ -119,15 +130,16 @@ fn watch_stream<R: tauri::Runtime>(
                     "code" => crate::git::pull_requests::error_code(&reason).to_string(),
                 },
             );
-            return;
+            return Err(reason);
         }
     };
+    refusals::clear(&site.project_key, held.number);
     let Some(state) = pull_request_end::state_of(&answer.state) else {
-        return;
+        return Ok(());
     };
     if state != PullRequestState::Open {
         pull_request_end::apply_state(app, stream_id, &held, state);
-        return;
+        return Ok(());
     }
     let settings = super::settings_of(app);
     let unavailable = gateway.assist_unavailable(app, &site).is_some();
@@ -162,6 +174,7 @@ fn watch_stream<R: tauri::Runtime>(
     if let Some(lead) = lead.filter(|_| active.is_none() && settings.enabled && !unavailable) {
         attempt::start_if_due(app, &lead.id, settings.attempts);
     }
+    Ok(())
 }
 
 /// AWK-FR-BVSO: write what the read shows to one run, where it changed.

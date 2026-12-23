@@ -128,7 +128,7 @@ impl GithubTracker {
         if let Some(transport) = &self.transport {
             return transport.lock().unwrap_or_else(|e| e.into_inner()).answer(request.test_view());
         }
-        let response = request.statuses_as_responses().send()?;
+        let response = crate::github_gate::exchange(request.statuses_as_responses())?;
         let headers = retry::READ_HEADERS
             .iter()
             .filter_map(|name| response.header(name).map(|v| (name.to_string(), v.to_string())))
@@ -182,7 +182,7 @@ impl GithubTracker {
             Ok(Ok(body)) => body,
             Ok(Err(fault)) => return Err(fault),
             Err(crate::http::HttpError::Body) => return Err(Fault::new(ERR_GITHUB_UNREACHABLE)),
-            Err(e) => return Err(retry::transport_fault(&e)),
+            Err(e) => return Err(retry::transport_fault(&e, self.pacer.now())),
         };
         let value: Value =
             serde_json::from_str(&body).map_err(|_| Fault::new(ERR_REQUEST_FAILED))?;
@@ -242,7 +242,7 @@ impl GithubTracker {
             Ok(Ok(body)) => Ok(serde_json::from_str(&body).unwrap_or(Value::Null)),
             Ok(Err(fault)) => Err(fault),
             Err(crate::http::HttpError::Body) => Ok(Value::Null),
-            Err(e) => Err(retry::transport_fault(&e)),
+            Err(e) => Err(retry::transport_fault(&e, self.pacer.now())),
         }
     }
 
@@ -946,4 +946,4 @@ fn due_on(due: Option<&str>) -> Value {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

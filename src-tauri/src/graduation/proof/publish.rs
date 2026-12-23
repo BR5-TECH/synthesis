@@ -178,6 +178,12 @@ pub struct HttpPages {
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 impl HttpPages {
+    /// The client for the API base `api`, so a test can answer from a local server.
+    #[cfg(test)]
+    pub(crate) fn at(api: &str) -> Self {
+        HttpPages { api: api.to_string() }
+    }
+
     pub fn for_host(host: &str) -> Self {
         HttpPages { api: crate::github_tokens::github_api_base(host) }
     }
@@ -189,6 +195,14 @@ impl HttpPages {
             .header("User-Agent", "synthesis")
             .statuses_as_responses()
     }
+}
+
+/// GTC-FR-YESM: one request through the gate of GitHub.
+fn send(request: crate::http::Request) -> Result<crate::http::Response, String> {
+    crate::github_gate::send(request).map_err(|error| match error {
+        crate::http::HttpError::GithubLimited(until) => crate::github_gate::limited_wire(until),
+        _ => crate::github_tokens::ERR_GITHUB_UNREACHABLE.to_string(),
+    })
 }
 
 /// GTC: a GitHub answer as one of the typed errors, never the text of the
@@ -222,10 +236,7 @@ impl PagesApi for HttpPages {
         target: &PagesRepository,
     ) -> Result<Option<PagesSource>, String> {
         let url = format!("{}/repos/{}/{}/pages", self.api, target.owner, target.repo);
-        let response = self
-            .call(secret, crate::http::Request::get(&url, TIMEOUT))
-            .send()
-            .map_err(|_| crate::github_tokens::ERR_GITHUB_UNREACHABLE.to_string())?;
+        let response = send(self.call(secret, crate::http::Request::get(&url, TIMEOUT)))?;
         match Some(response.status) {
             Some(404) => Ok(None),
             Some(200) => Ok(source_of(&json_of(&response)?)),
@@ -247,10 +258,7 @@ impl PagesApi for HttpPages {
             target.repo,
             crate::github_publication::client::urlencode(branch)
         );
-        let response = self
-            .call(secret, crate::http::Request::get(&url, TIMEOUT))
-            .send()
-            .map_err(|_| crate::github_tokens::ERR_GITHUB_UNREACHABLE.to_string())?;
+        let response = send(self.call(secret, crate::http::Request::get(&url, TIMEOUT)))?;
         match Some(response.status) {
             Some(404) => Ok(None),
             Some(200) => {
@@ -276,11 +284,8 @@ impl PagesApi for HttpPages {
         if let Some(sha) = write.sha {
             payload["sha"] = serde_json::Value::String(sha.to_string());
         }
-        let response = self
-            .call(secret, crate::http::Request::put(&url, TIMEOUT))
-            .json(&payload)
-            .send()
-            .map_err(|_| crate::github_tokens::ERR_GITHUB_UNREACHABLE.to_string())?;
+        let call = self.call(secret, crate::http::Request::put(&url, TIMEOUT));
+        let response = send(call.json(&payload))?;
         match Some(response.status) {
             Some(200 | 201) => Ok(()),
             // GTC-FR-JWOL: GitHub refuses a write to a protected branch on its

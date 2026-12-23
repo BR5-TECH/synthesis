@@ -95,7 +95,8 @@ fn the_relay_check_classifies_a_status_and_a_body_that_is_too_long() {
 }
 
 // AAP-FR-UXUI, GTS-FR-04: the token verifier reads 401 and 403 as a refused
-// token and another status as no useful answer. A success gives the login and
+// token and another status as no useful answer. A limit is no refused token
+// (GTS-FR-UZKP). A success gives the login and
 // the scopes.
 #[test]
 fn the_token_verifier_classifies_a_status_and_reads_a_success() {

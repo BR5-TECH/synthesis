@@ -15,6 +15,7 @@ mod commands;
 pub(crate) mod gateway;
 mod records;
 mod refresh;
+pub(crate) mod refusals;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};

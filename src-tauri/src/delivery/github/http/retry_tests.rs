@@ -139,13 +139,13 @@ fn a_failed_answer_is_typed() {
 // error is a rate limit.
 #[test]
 fn a_request_with_no_answer_and_a_graphql_limit_are_typed() {
-    assert!(transport_fault(&HttpError::Timeout).temporary());
+    assert!(transport_fault(&HttpError::Timeout, 0).temporary());
     assert_eq!(
-        transport_fault(&HttpError::Transport).code,
+        transport_fault(&HttpError::Transport, 0).code,
         crate::github_polling::records::ERR_GITHUB_UNREACHABLE
     );
     let tls = HttpError::Tls(crate::tls::TlsFailure::new("h", crate::tls::TlsCause::Expired));
-    assert!(!transport_fault(&tls).temporary());
+    assert!(!transport_fault(&tls, 0).temporary());
     let limited = graphql_fault(&json!({ "errors": [{ "type": "RATE_LIMITED" }] })).unwrap();
     assert_eq!(
         (limited.code.as_str(), limited.graphql_type.as_deref()),
@@ -155,7 +155,7 @@ fn a_request_with_no_answer_and_a_graphql_limit_are_typed() {
 }
 
 // GDP-FR-CJVB: the random wait is at most 1 s before the first resend, and it
-// doubles up to 20 s. A wait that GitHub names is kept, up to 60 s.
+// doubles up to 20 s. A wait that GitHub names is kept.
 #[test]
 fn the_wait_doubles_and_respects_a_named_wait() {
     let s = Duration::from_secs;
@@ -166,7 +166,7 @@ fn the_wait_doubles_and_respects_a_named_wait() {
     assert_eq!(wait_before(2, 0.0, None), s(0));
     assert_eq!(wait_before(2, 0.5, None), Duration::from_millis(500));
     assert_eq!(wait_before(2, 1.0, Some(s(30))), s(30));
-    assert_eq!(wait_before(2, 1.0, Some(s(600))), s(60));
+    assert_eq!(wait_before(2, 1.0, Some(s(600))), s(600));
     assert_eq!(wait_before(4, 1.0, Some(Duration::from_millis(100))), s(4));
 }
 
@@ -371,13 +371,40 @@ fn a_create_with_an_unreadable_answer_is_outcome_unknown() {
     assert_eq!(h.sent().len(), 1);
 }
 
+// GDP-FR-CJVB, GTC-FR-ZYFG: a wait that is over 60 s stops the request at once,
+// so nothing is sent while GitHub limits the token. A limit that names no time
+// waits one minute. A held request waits for the rest of its hold.
+#[test]
+fn a_long_limit_stops_the_request_and_a_held_one_waits_for_its_end() {
+    let types = || json!({ "data": { "repository": { "issueTypes": { "nodes": [] } } } });
+    let held = |rest: u64| Err(HttpError::GithubLimited(1_700_000_000 + rest));
+    let graphql = Ok(Answer::ok(json!({ "errors": [{ "type": "RATE_LIMITED" }] }).to_string()));
+    for (name, first, waits) in [
+        ("named", status(429, &[("retry-after", "61")], ""), None),
+        ("held long", held(3000), None),
+        ("unnamed", status(429, &[], ""), Some(60)),
+        ("graphql", graphql, Some(60)),
+        ("held", held(12), Some(12)),
+    ] {
+        let h = harness(vec![first], vec![types()]);
+        let read = h.tracker.list_issue_types();
+        assert_eq!(read.is_ok(), waits.is_some(), "{name}: {read:?}");
+        let expected: Vec<Duration> = waits.map(Duration::from_secs).into_iter().collect();
+        assert_eq!(h.waits(), expected, "{name}");
+        assert_eq!(h.sent().len(), 1 + expected.len(), "{name}");
+    }
+    let error = crate::delivery::github::github_error("github_rate_limited#3000");
+    assert_eq!(error.code, ERR_RATE_LIMITED);
+    assert!(error.message.contains("in 50 minutes"), "{}", error.message);
+}
+
 // GDP-FR-FQSA: the waits of one request add up to 90 s at most. A request
 // whose next wait passes that stops with its error.
 #[test]
 fn the_waits_of_one_request_stay_in_the_budget() {
     let limited = || status(429, &[("retry-after", "60")], "");
     let h = harness(vec![limited(), limited(), limited()], vec![json!({ "data": {} })]);
-    assert_eq!(h.tracker.list_issue_types().unwrap_err(), ERR_RATE_LIMITED);
+    assert_eq!(h.tracker.list_issue_types().unwrap_err(), format!("{ERR_RATE_LIMITED}#60"));
     assert_eq!(h.waits(), [Duration::from_secs(60)]);
     assert_eq!(h.sent().len(), 2);
     assert_eq!(WAIT_BUDGET, Duration::from_secs(90));
@@ -389,9 +416,9 @@ fn the_waits_of_one_request_stay_in_the_budget() {
 fn the_lookup_inside_a_create_is_not_sent_again() {
     let h = harness(
         vec![
-            status(429, &[], ""),
+            status(429, &[("retry-after", "3")], ""),
             Ok(Answer::ok(json!({ "login": "octo" }).to_string())),
-            status(429, &[], ""),
+            status(429, &[("retry-after", "3")], ""),
             Ok(Answer::ok(json!([]).to_string())),
             Ok(Answer::ok(created(50, "T", "2023-11-14T22:13:20Z").to_string())),
         ],
@@ -460,14 +487,17 @@ fn a_second_create_with_no_answer_is_not_sent_a_third_time() {
 // ends `github_rate_limited`.
 #[test]
 fn a_create_that_stays_rate_limited_looks_before_each_resend() {
-    let mut scripted =
-        vec![status(429, &[], ""), Ok(Answer::ok(json!({ "login": "octo" }).to_string()))];
+    let limited = || status(429, &[("retry-after", "3")], "");
+    let mut scripted = vec![limited(), Ok(Answer::ok(json!({ "login": "octo" }).to_string()))];
     for _ in 0..3 {
         scripted.push(Ok(Answer::ok(json!([]).to_string())));
-        scripted.push(status(429, &[], ""));
+        scripted.push(limited());
     }
     let h = harness(scripted, vec![]);
-    assert_eq!(h.tracker.create_issue(&new_issue("T")).unwrap_err(), ERR_RATE_LIMITED);
+    assert_eq!(
+        h.tracker.create_issue(&new_issue("T")).unwrap_err(),
+        format!("{ERR_RATE_LIMITED}#3")
+    );
     let sent = h.sent();
     assert_eq!(sent.iter().filter(|(m, _)| m == "POST").count(), MAX_ATTEMPTS as usize);
     assert_eq!(sent.iter().filter(|(_, u)| u.contains("/issues?")).count(), 3);

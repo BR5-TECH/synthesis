@@ -205,6 +205,49 @@ fn a_failed_read_keeps_the_last_state() {
     assert_eq!(*events.lock().unwrap(), 0);
 }
 
+// RPR-FR-LAWK, RPR-FR-GXVM: a limit or a refused token ends the read of all the
+// streams. Nothing more is sent, the watch neither, and the rest is unread.
+#[test]
+fn a_limit_or_a_refused_token_stops_the_reads_that_are_left() {
+    for error in ["github_rate_limited: 2030-01-01T00:00:00Z", "github_token_rejected"] {
+        let fx = Fixture::new();
+        let (_stream, run, remote) = ended_in_pull_request(&fx);
+        complete(&fx, &ready_run(&fx, &fx.stream("viewer")));
+        remote.fail_read(101, error);
+        remote.fail_read(102, error);
+        let reads = || remote.calls().iter().filter(|call| *call == DETAIL).count();
+        let before = reads();
+
+        let answer =
+            crate::graduation::refresh_stream_pull_requests(fx.app.clone(), Default::default())
+                .expect("an answer");
+
+        assert_eq!((answer.unread, reads() - before), (2, 1), "{error}");
+        assert!(fx.reload(&run.id).assist.is_none(), "{error}: the watch read nothing");
+    }
+}
+
+// RPR-FR-FZRA: after a refusal the background leaves the pull request out, and a
+// read that the author asks for ends the wait.
+#[test]
+fn a_refused_pull_request_waits_in_the_background_until_the_author_asks() {
+    let fx = Fixture::new();
+    let (_stream, run, remote) = ended_in_pull_request(&fx);
+    let reads = || remote.calls().iter().filter(|call| *call == DETAIL).count();
+    let background = || crate::graduation::refresh_open_pull_requests_in_background(&fx.app);
+    let start = reads();
+    remote.fail_read(101, "pull_request_not_found");
+
+    background();
+    background();
+    assert_eq!(reads() - start, 1, "the second background read is left out");
+
+    remote.set_state(101, "open");
+    refresh(&fx, &run).expect("a status");
+    background();
+    assert_eq!(reads() - start, 3, "an answer ends the wait");
+}
+
 // RPR-FR-ONCM, AWK-FR-BVSO: the poll of GitHub reads each open pull request in
 // the background, and a change of state emits `graduation run changed` for the
 // run. A read that finds no change writes nothing and emits nothing.

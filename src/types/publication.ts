@@ -24,6 +24,7 @@ export type PublicationErrorCode =
   | "attempt_in_progress"
   | "no_attempt"
   | "github_unreachable"
+  | "github_rate_limited"
   | "issue_create_failed"
   | "issue_update_failed"
   | "no_publication_record"
@@ -242,7 +243,8 @@ export type PublicationRemoteEligibility =
   | "issues_create_forbidden"
   | "token_unavailable"
   | "host_mismatch"
-  | "tls_untrusted";
+  | "tls_untrusted"
+  | "github_rate_limited";
 
 export interface PublicationRemote {
   name: string;

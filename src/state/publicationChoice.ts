@@ -6,6 +6,7 @@
  * One function, so the band of a standing attempt and a record of Draft
  * Information say the same thing about the same choice.
  */
+import { rateLimitMessage } from "../rateLimitError";
 import { tlsErrorMessage } from "../tlsError";
 import {
   GITHUB_HOST_MISMATCH_MESSAGE,
@@ -106,6 +107,9 @@ export function publicationErrorText(raw: string): string {
   // AAP-FR-LRTC: a refused certificate names its host and its cause.
   const tls = tlsErrorMessage(raw);
   if (tls) return tls;
+  // GTC-FR-HZXW: a rate limit says when requests can start again.
+  const limited = rateLimitMessage(raw);
+  if (limited) return limited;
   const text = raw.startsWith("Error: ") ? raw.slice(7) : raw;
   const known = PUBLICATION_ERROR_TEXT[text.trim()];
   return known ? `${known} (${text.trim()})` : raw;

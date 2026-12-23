@@ -3,7 +3,6 @@
 
 use super::pull_request_support::*;
 use super::*;
-use crate::git::pull_requests::ERR_PULL_REQUEST_NOT_FOUND;
 use crate::graduation::pull_request_end::gateway::MaintenanceTexts;
 use crate::graduation::{
     AssistActionKind, AssistMode, AssistWaitReason, FailedCheck, MaintenanceReview,
@@ -278,7 +277,7 @@ fn a_read_that_asks_for_no_work_starts_no_agent() {
     assert_eq!(mode(&idle(w.watch())), Some(AssistMode::Unavailable));
 
     *w.remote.unavailable.lock().unwrap() = None;
-    *w.remote.watch_error.lock().unwrap() = Some(ERR_PULL_REQUEST_NOT_FOUND.to_string());
+    *w.remote.watch_error.lock().unwrap() = Some("github_unreachable".to_string());
     let kept = idle(w.watch());
     assert_eq!(reason(&kept), Some(AssistWaitReason::CheckFailed));
 

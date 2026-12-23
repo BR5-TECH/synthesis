@@ -2,7 +2,7 @@
  * The change request tab (`CRA-change-request-approval.md`).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -418,6 +418,22 @@ describe("the decision bar", () => {
     await waitFor(() => expect((screen.getByTestId("cra-row-t5") as HTMLElement).getAttribute("aria-selected")).toBe("true"));
     expect(logInfo).toHaveBeenCalledWith(["frontend"], "change request approved", { itemId: "t2", outcome: "approved" });
     expect(visibleToasts().some((t) => t.title === "Change request approved")).toBe(true);
+  });
+
+  it("CRA-FR-GJSP, RMP-FR-MLJB: an approval whose status GitHub did not take is made, and Retry makes it again", async () => {
+    const usual = invokeMock.getMockImplementation()!;
+    const refused = { ...item("t2", "task"), approval: "approved", statusError: { code: "github_unreachable", message: "GitHub is unreachable." } };
+    const answers: unknown[] = [refused, { ...refused, statusError: undefined }];
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) =>
+      cmd === "approve_factory_item" ? Promise.resolve(answers.shift()) : usual(cmd, args),
+    );
+    renderTab();
+    await screen.findByTestId("cra-document");
+    await userEvent.click(screen.getByRole("button", { name: "Approve change request" }));
+    await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ title: "Approved, but not Ready on GitHub", body: "GitHub is unreachable." }));
+    act(() => visibleToasts()[0].link!.onActivate());
+    await waitFor(() => expect(visibleToasts()[0]?.title).toBe("Change request approved"));
+    expect(calls("approve_factory_item").map((c) => (c as { itemId: string }).itemId)).toEqual(["t2", "t2"]);
   });
 
   it("CRA-FR-BMYQ: a refusal renders inline in words", async () => {

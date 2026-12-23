@@ -127,6 +127,36 @@ describe("changes of a property (MIV-FR-VRXV, MIV-FR-AAXE, MIV-FR-UBZD)", () => 
   });
 
   it.each([
+    [{ status: "Ready", approves: true, startsRun: true }, "approves, and starts a run"],
+    [{ status: "Ready", approves: true, startsRun: false }, "approves"],
+    [{ status: "Ready", approves: false, startsRun: false }, ""],
+  ])("MIV-FR-ZFFS: the option of the Ready status says what it does (%o)", async (effect, note) => {
+    b.on.get_ready_effect = () => effect;
+    await open();
+    openPicker("Status");
+    await waitFor(async () => expect(await options()).toEqual(["backlog", `ready${note}`, "in progress"]));
+    expect(callsOf(b, "get_ready_effect")).toEqual([{ itemId: "t1" }]);
+  });
+
+  it("MIV-FR-ZFFS, MIV-FR-KRIW: Ready again approves an item that is Ready; a refused approval keeps the status and says why", async () => {
+    tracker = tracker.map((t) => (t.itemId === "t1" ? { ...t, status: "Ready" } : t));
+    b.on.get_ready_effect = () => ({ status: "Ready", approves: true, startsRun: false });
+    b.apply = () => ({
+      ...githubAnswer(DOC, { tracker }),
+      approvalError: { code: "no_change_request", message: "The item has no change request." },
+    });
+    await open();
+    openPicker("Status");
+    fireEvent.click(await screen.findByRole("option", { name: /ready.*approves/ }));
+    expect(await within(row("status")).findByRole("alert")).toHaveTextContent(
+      "The status is saved. The item is not approved: The item has no change request.",
+    );
+    expect(sent()).toHaveLength(1);
+    expect(row("status")).toHaveTextContent("ready");
+    expect(within(row("status")).queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it.each([
     ["Assignees", "ada", { kind: "set_assignees", add: ["ada"], remove: [] }],
     ["Labels", "ui-ux", { kind: "set_labels", add: ["ui-ux"], remove: [] }],
     ["Labels", "core", { kind: "set_labels", add: [], remove: ["core"] }],

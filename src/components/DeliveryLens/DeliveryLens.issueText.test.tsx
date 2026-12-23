@@ -104,6 +104,13 @@ describe("the description editor (MIV-FR-LENY, MIV-FR-PUEB, MIV-FR-DGAJ)", () =>
     expect(within(issueView()).getByTestId("flow-item-description-t1")).toHaveTextContent("New body");
   });
 
+  it("MIV-FR-LSAS: a change of the text of an approved item says that it needs a new approval", async () => {
+    b.on.get_factory_state = () => ({ items: [{ itemId: "t1", approval: "approved" }] });
+    await open();
+    type("New body");
+    await waitFor(() => expect(bar()).toHaveTextContent("A new description needs a new approval."));
+  });
+
   it("MIV-FR-DGAJ: a refused save keeps the editor with its text and shows the reason; Cancel discards the text", async () => {
     b.apply = () => Promise.reject({ code: "github_unreachable", message: "GitHub is unreachable." });
     await open();

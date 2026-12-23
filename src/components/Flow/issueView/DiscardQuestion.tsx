@@ -34,12 +34,14 @@ export function Question({
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
+  /** What had the focus before the question took it. */
+  const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
+    opener.current ??= document.activeElement as HTMLElement | null;
     cancel.current?.focus({ preventScroll: true });
     return () => {
       // The answer moved the focus already, or its control is gone.
-      if (document.activeElement === document.body && opener?.isConnected) opener.focus({ preventScroll: true });
+      if (document.activeElement === document.body && opener.current?.isConnected) opener.current.focus({ preventScroll: true });
     };
   }, []);
   return (

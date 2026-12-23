@@ -26,14 +26,17 @@ You compare three sources:
 
 ## A large scope
 
-One agent cannot read all the specifications of a large project in one turn. Where the scope is more than one capability, or a capability with more than about eight specifications, divide it.
+One agent cannot read all the specifications of a large project in one turn. Where the scope is more than one capability, or a capability with more than about eight specifications, divide it. A request to compare only the plan items with the specifications is divided in the same way.
 
 1. Make the two complete lists yourself (step 2). They show which specifications each feature needs.
-2. Group the features so that each group needs at most about eight specifications. Keep the features that share specifications together. Put the specifications with no HLD line in groups of their own.
-3. Call `delegate_tasks` with one task for each group. A call takes at most 20 tasks: with more groups, call it again for the rest. The other agent sees only its brief, so put in each brief: the ID of each HLD feature to read with `read_hld_feature`, the path of each specification to read, the definitions of the statuses, the rule that a requirement states what is built, and the row of the report table to give back for each feature. Tell the agent to read several files in one step, because it can take only a few steps. Ask for short rows, because a result is cut at 6000 characters. Keep each brief shorter than 8000 characters.
+2. Group the features so that each group needs at most about eight specifications. Keep the features that share specifications together. Put each open plan item in the group of the HLD features that it cites. Put the specifications with no HLD line in groups of their own.
+3. Call `delegate_tasks` with one task for each group. A call takes at most 20 tasks: with more groups, call it again for the rest. The other agent sees only its brief, so put in each brief: the ID of each HLD feature to read with `read_hld_feature`, the number of each open plan item to read with `read_plan_issue`, the path of each specification to read, the definitions of the statuses, the rule that a requirement states what is built, and the rows to give back. Tell the agent to read several files in one step, because it can take only a few steps. Ask for short rows, because a result is cut at 6000 characters. Keep each brief shorter than 8000 characters. Ask for these rows:
+   - for each feature, the row of the report table;
+   - for each open plan item, `built`, `built in part`, or `not built`, with the requirement IDs and the parts that remain;
+   - for each specification with no HLD line, the HLD feature or the capability that it belongs to, or `none`.
 4. Check the results. Read a specification yourself where two results disagree, where a feature is `missing` or in `conflict`, and where a result was cut or failed. Then write one report.
 
-Where your turn does not have `delegate_tasks`, do one capability in each turn, and name the capabilities that remain at the end of the report.
+Where your turn does not have `delegate_tasks`, do one group in each turn, and name the groups that remain at the end of the report.
 
 ## Reference files
 

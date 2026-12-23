@@ -317,13 +317,16 @@ fn the_gap_analysis_skill_reads_specifications_as_what_is_built() {
         format!("to read with `{}`", factory_tools::READ_HLD_FEATURE),
         "the path of each specification to read".to_string(),
         "the definitions of the statuses".to_string(),
-        "do one capability in each turn".to_string(),
+        format!("to read with `{}`", plan_issue_read::READ_NAME),
+        "for each open plan item, `built`, `built in part`, or `not built`".to_string(),
+        "for each specification with no HLD line".to_string(),
+        "do one group in each turn".to_string(),
     ] {
         assert!(text.contains(&part), "{part}");
     }
 }
 
-// FDS-FR-QHYG, FDS-FR-PSNM, FDS-FR-OZIK, CVL-FR-VYNF, CVL-FR-PDXW: each
+// FDS-FR-QHYG, FDS-FR-PSNM, FDS-FR-OZIK, CVL-FR-HWQD, CVL-FR-VYNF, CVL-FR-PDXW: each
 // skill that a prompt or a skill names is a built-in skill, so a rename of a
 // skill folder fails here and not in a model turn.
 #[test]
@@ -351,7 +354,11 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
             include_str!("../../../resources/prompts/factory-reconcile.md"),
             &["gap-analysis", "hld-design"],
         ),
-        ("discuss-map.md", include_str!("../../../resources/prompts/discuss-map.md"), &["roadmap"]),
+        (
+            "discuss-map.md",
+            include_str!("../../../resources/prompts/discuss-map.md"),
+            &["roadmap", "gap-analysis"],
+        ),
         (
             "feature-decomposition/SKILL.md",
             skill("feature-decomposition"),

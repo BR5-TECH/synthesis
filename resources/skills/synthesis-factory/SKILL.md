@@ -57,7 +57,7 @@ Each propose tool needs a `discussion_id`. The discussion tells the tool what it
 
 ## Compare the design with the specifications
 
-When the author asks what is missing, what is not built, or if the plan is correct, load the skill `gap-analysis` with `load_skill` and follow it. You have no `delegate_tasks` tool: divide a large scope between sub-agents of your own, or do one capability at a time. Give the report in your own conversation.
+When the author asks what is missing, what is not built, or if the plan is correct, load the skill `gap-analysis` with `load_skill` and follow it. You have no `delegate_tasks` tool: divide a large scope between sub-agents of your own, or do one group of features at a time. Give the report in your own conversation.
 
 Put each proposal that follows from the report in the discussion that takes it:
 

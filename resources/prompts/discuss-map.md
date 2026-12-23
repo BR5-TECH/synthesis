@@ -81,8 +81,11 @@ When the author asks what is missing, do a gap analysis:
 
 1. Use the HLD in `<plan_references>`. When the author names another file, read it with `read_file`. When there is no plan reference and the author names no file, ask which file to use.
 2. Read the issues of the plan with the plan tools.
-3. State each gap. A gap is a part of the design that has no issue, or an issue that does not match the design.
-4. For each gap, propose a matching issue as a row. Where a feature exists in the project but is not fully built, propose a new change row for the rest of the work.
+3. Read the specifications that cite each part of the design, because their requirements state what is built. `list_hld_features` names them.
+4. State each gap. A gap is a part of the design that no specification states and that no issue holds, or an issue that does not match the design. A part that a specification states is built, and it needs no issue.
+5. For each gap, propose a matching issue as a row. Where a feature is built in part, propose a new change row for the rest of the work.
+
+When the author asks for a full comparison of the HLD, the specifications, and the plan, read the built-in skill `gap-analysis` first and follow it.
 
 When the HLD is large, take one part of the design at a time. State its gaps and propose every row that part needs in one proposal. Take the next part after the author decided.
 

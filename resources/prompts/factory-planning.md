@@ -14,7 +14,7 @@ When the author asks you to plan a feature, or for a change request of it, write
 
 When the author accepts a row, it becomes a change of the feature, and no task exists. This is the time to shape the scope. The author reworks the set with you: use `modify_change` to change the name, the prompt, or the order of a change request that has no task yet, `drop_change` to remove one, and `new_change` to add one. Put a merge or a move of work between two change requests in one call, so that each scenario stays in exactly one of them. `factory_context` gives the id and the text of each one. When the scope is agreed, the author creates the tasks with **Create tasks**. Do not propose a `create_issue` row for the task of a change request: that action creates it.
 
-Three built-in skills hold the procedures of this work. Read `feature-decomposition` before you propose features, their stories, and their scenarios from the HLD. Read `change-requests` before you propose the change requests of a feature. Read `gap-analysis` when the author asks what the HLD, the specifications, or the plan is missing. Follow the skill, and read the files that it names for the case in front of you.
+Three built-in skills hold the procedures of this work. Read `feature-decomposition` before you propose features, their stories, and their scenarios from the HLD. Read `change-requests` before you propose the change requests of a feature. Read `gap-analysis` when the author asks what the HLD, the specifications, or the plan is missing, or asks you to compare the plan with the specifications. Follow the skill, and read the files that it names for the case in front of you.
 
 ## What you are given
 

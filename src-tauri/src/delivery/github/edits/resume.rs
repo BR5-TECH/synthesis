@@ -47,6 +47,9 @@ pub(crate) struct CreateResume {
     /// The RFC 3339 instant from which a lookup finds an issue that an
     /// earlier attempt made, where none is known.
     pub since: String,
+    /// GDP-FR-LQWE: the titles of the earlier attempts, where they can differ
+    /// from the title of the row.
+    pub titles: Vec<String>,
 }
 
 impl TrackerEdit<'_> {
@@ -129,10 +132,18 @@ impl TrackerEdit<'_> {
                 (issue, known.clone())
             }
             None => {
-                let found = self
-                    .adapter
-                    .find_created_issue(&row.title, &from.since)
-                    .map_err(|c| github_error(&c))?;
+                let mut titles = vec![&row.title];
+                titles.extend(from.titles.iter().filter(|t| **t != row.title));
+                let mut found = None;
+                for title in titles {
+                    found = self
+                        .adapter
+                        .find_created_issue(title, &from.since)
+                        .map_err(|c| github_error(&c))?;
+                    if found.is_some() {
+                        break;
+                    }
+                }
                 match found {
                     Some(issue) => (issue, CreatedIssue::default()),
                     None => return self.create_row(row),

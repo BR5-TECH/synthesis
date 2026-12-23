@@ -9,11 +9,13 @@ import { logWarn } from "../../logging";
 import type { MapPlanProposal, MapPlanRow } from "../../types";
 import type { RowStatus } from "../../state/mapPlan/derive";
 import { Icon } from "../icons";
-import type { MapPlanHost } from "./host";
+import { useMapPlan, type MapPlanHost } from "./host";
 import { EditedMark } from "./editContext";
 import { StatusWord } from "./parts";
 import { blockWord, closedWord, errorText, milestoneStateWord, orphanSentence } from "./words";
-import { isRetryable, notApprovedText, rowTitle } from "../../state/mapPlan/derive";
+import { openFeatureChangeRequests } from "../../state/factoryTabs";
+import { featureOfRow, isDraftRow, isRetryable, notApprovedText, rowTitle } from "../../state/mapPlan/derive";
+import { unpublishedRowId } from "../Factory/tabs/craModel";
 
 export interface FooterActions {
   accept: () => void;
@@ -33,8 +35,16 @@ function openLink(url: string) {
   });
 }
 
+/** MPV-FR-PIQU / MPV-FR-BRYT: what an applied draft row did. */
+const DRAFT_DONE = {
+  new_draft: "Created the change",
+  modify_draft: "Updated the change",
+  drop_draft: "Archived the change",
+} as const;
+
 /** MPV-FR-PIQU: the outcome of an applied row. */
 function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
+  const { store } = useMapPlan();
   // MPV-FR-NCHG: a changed issue that applied no change sent nothing to GitHub.
   if (row.kind === "modify_issue" && Array.isArray(row.result?.appliedChanges) && row.result.appliedChanges.length === 0) {
     return (
@@ -45,15 +55,30 @@ function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
     );
   }
   const edited = (row.result?.editedFields?.length ?? 0) > 0;
-  if (row.kind === "new_draft") {
-    const draftId = row.result?.draftId;
+  if (isDraftRow(row)) {
+    const draftId = row.kind === "drop_draft" ? undefined : row.result?.draftId;
+    const featureId = featureOfRow(row);
     return (
       <div className="pp-out">
-        <span>Created the change</span>
+        <span>{DRAFT_DONE[row.kind]}</span>
         {edited && <EditedMark field="row" />}
         {draftId && host?.openDraft && (
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => host.openDraft?.(draftId)}>
             Open change
+          </button>
+        )}
+        {/* MPV-FR-BRYT: where the author shapes the set and creates the tasks. */}
+        {featureId && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={() => {
+              // The sheet covers the document of the change request tab itself.
+              store.closeReview(true);
+              openFeatureChangeRequests(featureId, draftId ? unpublishedRowId(draftId) : null);
+            }}
+          >
+            Open change requests
           </button>
         )}
       </div>
@@ -264,6 +289,12 @@ export function RowFooter({
       {blocked && (
         <div className="pp-out" id={reasonId}>
           {blocked}
+        </div>
+      )}
+      {/* MPV-FR-WKWS: the tasks come later, when the author agrees with the set. */}
+      {row.kind === "new_draft" && featureOfRow(row) && (
+        <div className="pp-out" data-testid="pp-no-task">
+          Accept creates a change. It creates no task.
         </div>
       )}
       <div className="pp-act">

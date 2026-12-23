@@ -12,6 +12,7 @@ pub mod model;
 pub mod oplog;
 pub mod ops_adhoc;
 pub mod ops_control;
+pub mod ops_create_tasks;
 pub mod ops_items;
 pub mod ops_publish;
 pub mod plan;
@@ -30,6 +31,8 @@ pub mod waits;
 #[cfg(test)]
 mod tests_adhoc;
 #[cfg(test)]
+mod tests_create_tasks;
+#[cfg(test)]
 pub(crate) mod tests_fake;
 #[cfg(test)]
 mod tests_fingerprint_ops;
@@ -37,8 +40,6 @@ mod tests_fingerprint_ops;
 mod tests_github;
 #[cfg(test)]
 mod tests_ops;
-#[cfg(test)]
-mod tests_publish;
 #[cfg(test)]
 mod tests_ready;
 #[cfg(test)]

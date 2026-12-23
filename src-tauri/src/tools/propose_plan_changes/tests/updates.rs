@@ -384,7 +384,9 @@ fn an_update_row_takes_the_alias_of_new_change() {
             "modify_issue",
             "create_milestone",
             "modify_milestone",
-            "new_change"
+            "new_change",
+            "modify_change",
+            "drop_change"
         ])
     );
     assert!(!row.to_string().contains("new_draft"), "{row}");

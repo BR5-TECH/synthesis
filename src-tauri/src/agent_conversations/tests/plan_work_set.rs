@@ -264,7 +264,7 @@ fn templates() -> [(&'static str, &'static str); 10] {
     ]
 }
 
-// CVL-FR-NPZB, CVL-FR-QMFS, CVL-FR-TWEX: each of the ten prompts has one
+// CVL-FR-NPZB, CVL-FR-QMFS, CVL-FR-TWEX, CVL-FR-YPIX: each of the ten prompts has one
 // section "Plan work and the HLD" that names each tool of the plan-work set,
 // tells the agent to say that it could not read or change the plan where the
 // plan tools are absent, and describes both ways: from the HLD to a new plan
@@ -291,6 +291,7 @@ fn each_prompt_describes_the_plan_work_and_the_ten_agree_on_the_words() {
         ] {
             assert!(section.contains(&format!("`{tool}`")), "{name} does not name {tool}");
         }
+        assert!(section.contains("start as `new_change` rows, usually one or two"), "{name}");
         for heading in ["### From the HLD to a new plan", "### From an existing plan to the HLD"] {
             assert!(section.contains(heading), "{name} lacks the heading {heading}");
         }

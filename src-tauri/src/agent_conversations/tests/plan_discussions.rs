@@ -115,7 +115,7 @@ fn the_state_of_a_file_discussion_holds_the_rows_of_its_proposals() {
         fields: crate::map_plan::RowFields::NewDraft(crate::map_plan::NewDraftFields {
             name: "Payments".into(),
             body: "Build it.".into(),
-            item: None,
+            ..Default::default()
         }),
         state: crate::map_plan::RowState::Waiting,
         blocked_by: None,
@@ -148,7 +148,7 @@ fn the_state_of_a_file_discussion_holds_the_rows_of_its_proposals() {
     crate::map_plan::accept_row(&h.app.handle().clone(), &thread.id, &proposal.id, "a")
         .expect("an accept");
     let state = state_of(&build_input(roots, &origin, &trigger));
-    assert!(state.contains("\"Payments\": accepted (change created)"), "{state}");
+    assert!(state.contains("\"Payments\": accepted (change created, id "), "{state}");
 }
 
 // CVL-FR-JMEP: the prompts of the file, draft, note, and change discussions and
@@ -214,7 +214,7 @@ fn the_estimate_of_a_file_discussion_counts_the_rows_of_its_proposals() {
         fields: crate::map_plan::RowFields::NewDraft(crate::map_plan::NewDraftFields {
             name: "Payments for every region of the plan".into(),
             body: "Build it.".into(),
-            item: None,
+            ..Default::default()
         }),
         state: crate::map_plan::RowState::Waiting,
         blocked_by: None,

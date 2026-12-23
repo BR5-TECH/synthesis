@@ -37,6 +37,7 @@ impl Fx {
             hunks: &self.hunks,
             gaps: &self.gaps,
             queue_proposals: &self.queue,
+            unpublished: &[],
             now: "2026-12-20T00:00:00Z",
         };
         let entries = HashMap::new();
@@ -86,6 +87,7 @@ fn each_kind_has_exactly_one_adapter() {
             "approvals",
             "hld",
             "queue_proposals",
+            "change_sets",
             "merges",
             "follow_ups",
             "agent_notes"
@@ -132,6 +134,7 @@ fn the_core_gives_ids_groups_and_order() {
         hunks: &[],
         gaps: &fx.gaps,
         queue_proposals: &[],
+        unpublished: &[],
         now: "n",
     };
     let registry = [Adapter {

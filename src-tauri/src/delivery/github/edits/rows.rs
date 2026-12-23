@@ -108,9 +108,26 @@ pub(crate) struct MilestoneChangeRow {
     pub fields_done: Vec<String>,
 }
 
+/// FOR-FR-EWIO, FOR-FR-JWAH: the task of a change request. Its Type is the
+/// create Type of a task, and its parent and milestone come from its feature,
+/// as `create_item` gives them (GDP-FR-UDOL).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NewTaskRow {
+    pub feature_id: String,
+    pub title: String,
+    pub body: String,
+    /// The HLD line of the body (GDP-FR-XLST).
+    pub hld: Vec<String>,
+    /// GDP-FR-RXUD, GDP-FR-LQWE: where a second attempt starts.
+    pub resume: Option<CreateResume>,
+    /// GDP-FR-LQWE: the issues that a lookup never takes.
+    pub taken: Vec<u64>,
+}
+
 /// One accepted row, ready to write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RowWrite {
+    CreateTask(NewTaskRow),
     Create(NewIssueRow),
     Modify(IssueChangeRow),
     CreateMilestone(NewMilestoneRow),
@@ -136,6 +153,24 @@ impl TrackerEdit<'_> {
                 ERR_ISSUE_TYPE_UNAVAILABLE,
                 "The repository does not offer the Type of the row.",
             )
+        })
+    }
+
+    /// FOR-FR-EWIO: the issue row of a task.
+    fn task_row(&self, task: &NewTaskRow) -> Result<NewIssueRow, DeliveryError> {
+        let (parent, milestone) = self.places(Some(&task.feature_id), None, None)?;
+        Ok(NewIssueRow {
+            title: task.title.clone(),
+            body: Some(task.body.clone()),
+            issue_type: self.create_type(IssueKind::Task)?,
+            milestone,
+            parent,
+            labels: Vec::new(),
+            hld: task.hld.clone(),
+            release: None,
+            priority: None,
+            resume: task.resume.clone(),
+            taken: task.taken.clone(),
         })
     }
 
@@ -449,6 +484,14 @@ pub(crate) fn apply_row<R: Runtime>(
     // GDP-FR-HWLN: a resumed milestone create took a milestone that exists.
     let mut adopted = false;
     let result = match write {
+        RowWrite::CreateTask(task) => edit.task_row(task).and_then(|row| {
+            edit.adapter.exclude_from_lookup(&row.taken);
+            let created = match &row.resume {
+                Some(from) => edit.resume_create(&row, from),
+                None => edit.create_row(&row),
+            };
+            created.map(|(number, url)| RowApplied { number, url: Some(url), fields: Vec::new() })
+        }),
         RowWrite::Create(row) => {
             edit.adapter.exclude_from_lookup(&row.taken);
             let created = match &row.resume {

@@ -83,5 +83,7 @@ pub fn kind_name(fields: &RowFields) -> &'static str {
         RowFields::CreateMilestone(_) => "create_milestone",
         RowFields::ModifyMilestone(_) => "modify_milestone",
         RowFields::NewDraft(_) => "new_draft",
+        RowFields::ModifyDraft(_) => "modify_draft",
+        RowFields::DropDraft(_) => "drop_draft",
     }
 }

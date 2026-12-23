@@ -12,9 +12,11 @@ use super::hld::ChangeRequestRef;
 use super::inbox::model::InboxItem;
 use super::orchestrator::effects::LiveEffects;
 use super::orchestrator::model::{
-    AutonomyScope, FactoryItem, FactoryState, FeatureStories, Hold, PauseReason, ProfileRole,
-    ProposalDecision, QueueChange, QueuePreview, StartResult,
+    AutonomyScope, ChangeRequestOrder, FactoryItem, FactoryState, FeatureStories,
+    FeatureTasksAnswer, Hold, PauseReason, ProfileRole, ProposalDecision, QueueChange,
+    QueuePreview, StartResult,
 };
+use super::orchestrator::ops_create_tasks::CreateTasks;
 use super::orchestrator::ready::{self, ApprovalAnswer, ReadyEffect};
 use super::orchestrator::{ops_adhoc, ops_control, ops_items, start};
 use super::spend::model::{Spend, SpendLimit, SpendScope};
@@ -66,20 +68,28 @@ pub fn link_change_request(
     ops_items::link_change_request_impl(&app, &BUFFER, &LiveEffects, &item_id, change_request)
 }
 
-/// FOR-FR-NVRM, FOR-FR-EWIO: `"publish change request (feature_id, draft_id)"`.
+/// FOR-FR-NVRM to FOR-FR-YVYL: `"create feature tasks (feature_id,
+/// plan_revision, order, approve)"`. Only the author's surface calls it
+/// (FOR-FR-PSZE): no agent tool reaches it.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn publish_change_request(
+pub fn create_feature_tasks(
     app: AppHandle,
     feature_id: String,
-    draft_id: String,
-) -> Result<FactoryItem, FactoryError> {
-    super::orchestrator::ops_publish::publish_change_request_impl(
+    plan_revision: String,
+    order: Vec<ChangeRequestOrder>,
+    approve: bool,
+) -> Result<FeatureTasksAnswer, FactoryError> {
+    super::orchestrator::ops_create_tasks::create_feature_tasks_impl(
         &app,
         &BUFFER,
         &LiveEffects,
-        &feature_id,
-        &draft_id,
+        CreateTasks {
+            feature_id: &feature_id,
+            plan_revision: &plan_revision,
+            order: &order,
+            approve,
+        },
     )
 }
 

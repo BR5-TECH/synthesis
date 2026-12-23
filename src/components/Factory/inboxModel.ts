@@ -29,6 +29,7 @@ export const KIND_LOOK: Readonly<Record<InboxKind, { badge: string; tone: Tone; 
   hld_hunk: { badge: "HLD hunks", tone: null, action: "Review" },
   queue_proposal: { badge: "queue", tone: null, action: "Review" },
   hld_gaps: { badge: "HLD gaps", tone: null, action: "Review" },
+  change_set: { badge: "no task yet", tone: null, action: "Review" },
   follow_up: { badge: "follow-up", tone: null, action: "Review" },
   agent_note: { badge: "note", tone: "warn", action: "Open" },
 };
@@ -61,6 +62,9 @@ export function inboxRoute(item: InboxItem, index: HldIndex | null): FactoryRout
     case "change_request":
       // CRA-FR-TSGD: the first change request of the row is selected in the tab of its feature.
       return { kind: "change_request", itemId: item.itemIds[0] ?? item.itemId ?? null };
+    case "change_set":
+      // INB-FR-PJWW: the change request tab of the feature.
+      return { kind: "change_request", itemId: item.itemId };
     case "batch_start":
       return { kind: "batch_decision", itemId: item.itemId, itemIds: item.itemIds };
     case "merge":
@@ -131,6 +135,13 @@ export function agentWaitsFact(item: InboxItem, nowMs: number): string | null {
   if (item.kind !== "run_question") return null;
   const minutes = minutesLeft(item.liveUntil, nowMs);
   return minutes !== null && minutes > 0 ? `agent waits · ${minutesLeftWords(minutes)}` : null;
+}
+
+/** INB-FR-PJWW: the title of a row. A waiting change set names its feature and the count of its change requests. */
+export function rowTitle(item: InboxItem): string {
+  if (item.kind !== "change_set") return item.title;
+  const n = item.waitingCount;
+  return `${item.title}: ${n} ${n === 1 ? "change request has" : "change requests have"} no task yet`;
 }
 
 /** One group of the inbox with its rows, in the order of the answer. */

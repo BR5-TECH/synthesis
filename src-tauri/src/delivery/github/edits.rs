@@ -44,7 +44,7 @@ pub use seen::{Seen, SeenValue};
 
 pub(crate) use rows::{
     apply_row, IssueChangeRow, MilestoneChangeRow, MilestoneResume, NewIssueRow, NewMilestoneRow,
-    RowWrite,
+    NewTaskRow, RowWrite,
 };
 
 /// GDP-FR-MVAA: the reason `close_item` closes an issue with.
@@ -725,6 +725,29 @@ impl TrackerEdit<'_> {
         Ok(())
     }
 
+    /// GDP-FR-UDOL: the create Type of a kind, or none in a repository with no
+    /// Types, for the kind of the untyped choice alone.
+    fn create_type(&self, kind: IssueKind) -> Result<Option<String>, DeliveryError> {
+        let types = self.adapter.list_issue_types().map_err(|c| github_error(&c))?;
+        let wanted = self.settings.create_types.of(kind).to_string();
+        if types.is_empty() {
+            if self.settings.untyped.and_then(|u| u.kind()) != Some(kind) {
+                return Err(refusal(
+                    ERR_ISSUE_TYPE_UNAVAILABLE,
+                    "The repository offers no issue Type for this kind.",
+                ));
+            }
+            return Ok(None);
+        }
+        if types.contains(&wanted) {
+            return Ok(Some(wanted));
+        }
+        Err(refusal(
+            ERR_ISSUE_TYPE_UNAVAILABLE,
+            "The repository does not offer the create Type of this kind.",
+        ))
+    }
+
     /// GDP-FR-UDOL, GDP-FR-CNVO, GDP-FR-RMNF: create an item and return its id.
     fn create(&mut self, args: CreateArgs<'_>) -> Result<String, DeliveryError> {
         let CreateArgs {
@@ -758,26 +781,7 @@ impl TrackerEdit<'_> {
             self.read.replace_milestone(created);
             return Ok(id);
         };
-        let types = self.adapter.list_issue_types().map_err(|c| github_error(&c))?;
-        let wanted = self.settings.create_types.of(issue_kind).to_string();
-        let issue_type = if types.is_empty() {
-            // A repository with no Types takes an untyped issue, for the kind of
-            // the untyped choice alone.
-            if self.settings.untyped.and_then(|u| u.kind()) != Some(issue_kind) {
-                return Err(refusal(
-                    ERR_ISSUE_TYPE_UNAVAILABLE,
-                    "The repository offers no issue Type for this kind.",
-                ));
-            }
-            None
-        } else if types.contains(&wanted) {
-            Some(wanted)
-        } else {
-            return Err(refusal(
-                ERR_ISSUE_TYPE_UNAVAILABLE,
-                "The repository does not offer the create Type of this kind.",
-            ));
-        };
+        let issue_type = self.create_type(issue_kind)?;
         let (parent, milestone) = self.places(container_id, parent_id, milestone_item)?;
         let labels = self.canonical_labels(labels)?;
         self.write_new_issue(

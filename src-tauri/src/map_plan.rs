@@ -11,6 +11,7 @@ mod applying;
 pub mod catalog;
 mod commands;
 mod deciding;
+mod draft_rows;
 mod edits;
 mod errors;
 mod fingerprints;

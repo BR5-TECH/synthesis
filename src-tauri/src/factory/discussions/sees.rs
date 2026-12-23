@@ -130,8 +130,10 @@ pub fn assemble<R: Runtime>(
             }
         }
         FactorySurface::ChangeRequest => {
-            // FDS-FR-YUXW.
-            if let Some(id) = subject {
+            // FDS-FR-YUXW: the subject of the surface is a feature.
+            if let Some(id) = subject.filter(|id| is_feature(reader, id)) {
+                out.extend(change_set_entries(reader, id, selection));
+            } else if let Some(id) = subject {
                 out.extend(change_request_entry(reader, id));
                 if let Some(parent) = parent_feature(reader, id) {
                     out.extend(item_entry(reader, &parent));
@@ -420,6 +422,94 @@ fn parent_feature<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Option<S
     let s = reader.snapshot.as_ref()?;
     let parent = s.plan.item(item_id)?.parent_id.clone()?;
     (s.plan.item(&parent)?.kind == Kind::Feature).then_some(parent)
+}
+
+fn is_feature<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> bool {
+    let item = reader.snapshot.as_ref().and_then(|s| s.plan.item(item_id));
+    item.is_some_and(|i| i.kind == Kind::Feature)
+}
+
+/// FDS-FR-YUXW: the change requests of a feature as the planning agent sees
+/// them: the feature with its stories, the selected change request, each other
+/// one with no task and then with a task, the edges, the overlaps, and the HLD
+/// features that the feature cites.
+fn change_set_entries<R: Runtime>(
+    reader: &Reader<'_, R>,
+    feature_id: &str,
+    selection: &FactorySelection,
+) -> Vec<Assembled> {
+    let mut out: Vec<Assembled> = item_entry(reader, feature_id).into_iter().collect();
+    // The stories of an issue are its body, which the item holds already.
+    let held = out.first().map(|a| a.text.clone()).unwrap_or_default();
+    out.extend(stories_entry(reader, feature_id).filter(|s| !held.contains(s.text.trim())));
+    let Some(s) = reader.snapshot.as_ref() else { return out };
+    let tasks: Vec<String> = s
+        .plan
+        .document
+        .items
+        .iter()
+        .filter(|i| i.parent_id.as_deref() == Some(feature_id))
+        .filter(|i| matches!(i.kind, Kind::Task | Kind::Defect))
+        .map(|i| i.id.clone())
+        .collect();
+    let mut set: Vec<(bool, Assembled)> = Vec::new();
+    for change in s.unpublished().iter().filter(|u| u.feature_id == feature_id) {
+        let selected = selection.draft_id.as_deref() == Some(change.draft_id.as_str());
+        set.extend(unpublished_entry(s, change).map(|e| (selected, e)));
+    }
+    for id in &tasks {
+        let entry = change_request_entry(reader, id).or_else(|| item_entry(reader, id));
+        set.extend(entry.map(|e| (selection.item_id.as_deref() == Some(id.as_str()), e)));
+    }
+    set.sort_by_key(|(selected, _)| !selected);
+    out.extend(set.into_iter().map(|(selected, mut e)| {
+        if selected {
+            e.text.insert_str(0, "The author selected this change request.\n");
+        }
+        e
+    }));
+    let edges: Vec<String> = s
+        .plan
+        .document
+        .edges
+        .iter()
+        .filter(|e| tasks.contains(&e.from) || tasks.contains(&e.to))
+        .map(|e| format!("- {} {} {}\n", e.from, word(&e.edge_type), e.to))
+        .collect();
+    out.push(entry(
+        "edges",
+        format!("Dependency edges ({})", edges.len()),
+        Some(feature_id.to_string()),
+        edges.concat(),
+    ));
+    out.extend(overlap_entry(reader, &tasks));
+    for feature in cited(reader, feature_id) {
+        out.extend(hld_entry(reader, &feature));
+    }
+    out
+}
+
+/// FDS-FR-YUXW: a change request that has no task yet, with its id, which the
+/// rows `modify_change` and `drop_change` name.
+fn unpublished_entry(
+    s: &Snapshot,
+    change: &crate::factory::orchestrator::store::UnpublishedChangeRequest,
+) -> Option<Assembled> {
+    let prompt = crate::drafts::read_draft_prompt(&s.root, &change.draft_id).ok()?;
+    let after = s.order_of(change);
+    // MPR-FR-INZT: no rework is possible once the issue or the task exists.
+    let state = if change.item_id.is_some() || change.issue.is_some() {
+        "The creation of its task started and did not end. You cannot change it."
+    } else {
+        "It has no task yet."
+    };
+    let order = if after.is_empty() { "nothing".to_string() } else { after.join(", ") };
+    let text = format!(
+        "Change request {}. {state} It waits for: {order}.\n\n{}\n",
+        change.draft_id, prompt.content
+    );
+    let label = format!("Change request {} (no task yet)", prompt.draft.name);
+    Some(entry("change_request", label, Some(change.draft_id.clone()), text))
 }
 
 /// FDS-FR-YUXW, FDS-FR-QYRM: the change request text of an item.

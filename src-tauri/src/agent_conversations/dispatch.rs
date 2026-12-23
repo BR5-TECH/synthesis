@@ -422,6 +422,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     // overlaps, which need the run queue only the application holds.
     flow_context::extend_flow_material(app, roots, &document_budget, &mut input);
     // AGC-FR-HFLM: a Factory turn's material is its Sees list.
+    super::feature_context::extend_change_feature(app, &origin, &mut input);
     super::factory_context::extend_factory_material(
         app,
         roots,

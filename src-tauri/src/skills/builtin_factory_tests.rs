@@ -181,9 +181,10 @@ fn the_feature_body_example_follows_the_feature_form() {
     assert!(text.contains(&format!("`{OP_CREATE}` row of `{}`", propose_plan_changes::NAME)));
 }
 
-// DSL-FR-YEDR: a change request is one `new_change` row with a name and a
-// body, never a `create_issue` row for its task, because the publication
-// creates the task (per `FOR-factory-orchestrator.md` FOR-FR-EWIO).
+// DSL-FR-YEDR, DSL-FR-XESR, FDS-FR-ZGXD: a change request is one `new_change`
+// row with a name and a body, never a `create_issue` row for its task, because
+// the author creates the task (per `FOR-factory-orchestrator.md` FOR-FR-EWIO).
+// The skills and the prompts that plan a feature ask for few of them.
 #[test]
 fn the_change_requests_skill_writes_a_change_request_as_a_new_change_row() {
     let text = skill("change-requests");
@@ -192,6 +193,15 @@ fn the_change_requests_skill_writes_a_change_request_as_a_new_change_row() {
     assert!(text.contains(&format!("Do not propose a `{OP_CREATE}` row for the task")));
     assert!(reference("change-requests", "references/lifecycle.md")
         .contains("the feature as its parent"));
+    for text in [
+        reference("change-requests", "references/splitting.md"),
+        reference("roadmap", "references/intent.md"),
+        include_str!("../../../resources/prompts/discuss-map.md"),
+        include_str!("../../../resources/prompts/factory-planning.md"),
+        include_str!("../../../resources/prompts/factory-floor.md"),
+    ] {
+        assert!(text.contains("one or two"), "{}", &text[..60]);
+    }
     for (name, _) in SKILLS {
         for (path, body) in skill_texts(name) {
             assert!(!body.contains(OP_DRAFT_ALIAS), "{path} names the internal row kind");
@@ -234,7 +244,7 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
     // HLI-FR-XBRW).
     let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations"];
     // PPT-FR-JCPZ: the field of a `new_change` row that names its item.
-    let row_fields = ["parent_issue"];
+    let row_fields = ["parent_issue", "ticket_only"];
     let all: String =
         SKILLS.iter().flat_map(|(name, _)| skill_texts(name)).map(|(_, t)| t).collect();
     for tool in tools {

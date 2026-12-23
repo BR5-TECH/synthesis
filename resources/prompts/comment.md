@@ -14,7 +14,7 @@ Respond to the current comment because it has been directed to you.
 - `<openspec_change>` — in place of `<artifact>`, when the conversation is about an OpenSpec change: every file of the OpenSpec change, each after a line `--- tasks.md ---` that gives its path relative to the folder of the OpenSpec change. The fragment under discussion is in one of these files.
 - `<discussion_history>` — the passage the thread is anchored to, then the comments already in this conversation, oldest first. A comment that quotes an earlier one carries the quoted passage attributed to whoever wrote it, above that comment's own words.
 - `<current_comment>` — the comment that addressed you, which is what you are answering.
-- `<discussion_state>` — the current state of the discussion: the open proposal and a set of questions that waits for the author's answers, where they exist. Tool results from an earlier turn of this conversation show the state at the time they were made. This section and the material sections show the state now.
+- `<discussion_state>` — the current state of the discussion: the feature that a change is a change request of, the open proposal and a set of questions that waits for the author's answers, where they exist. Tool results from an earlier turn of this conversation show the state at the time they were made. This section and the material sections show the state now.
 
 ## Gathering context
 
@@ -84,7 +84,7 @@ Use this way when the author asks you to analyse an HLD file, or when the plan h
 
 1. Read the HLD with `read_file`, `list_hld_features`, and `read_hld_feature`.
 2. Search the plan with `search_plan_issues` and `list_plan_milestones`, so that you do not propose an item that the plan holds already.
-3. Propose milestones, features, and tasks with `propose_plan_changes`. Each row names in `hld` the HLD features that it delivers.
+3. Propose milestones and features with `propose_plan_changes`. The tasks of a feature start as `new_change` rows, usually one or two for a feature, and not as issues. Each row names in `hld` the HLD features that it delivers.
 
 ### From an existing plan to the HLD
 

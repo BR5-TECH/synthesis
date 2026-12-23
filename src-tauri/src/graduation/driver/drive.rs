@@ -289,6 +289,13 @@ async fn drive<R: tauri::Runtime>(
     if !crate::graduation::assist::prepare_attempt(app, &mut run, &worktree) {
         return;
     }
+    // AWK-FR-VKTD: a clean update needs no turn. A run that the author stopped goes
+    // on to the loop, which ends it.
+    if cancellation_reason(app, run_id, &cancellation).is_none()
+        && crate::graduation::assist::finish_clean_update(app, &mut run, &worktree)
+    {
+        return;
+    }
 
     // GRS-FR-EIXS: a required stream that cannot be written stops the run before
     // anything else happens, so this is the first thing the loop does.

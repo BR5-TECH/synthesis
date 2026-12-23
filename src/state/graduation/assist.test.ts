@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { assistWords } from "../../components/Factory/tabs/mgdModel";
 import { makeRun } from "../../test/graduationFixtures";
 import type { RunAssist, RunPullRequest } from "../../types";
+import { lastActionWords } from "./assist";
 import { raiseEntry, raisesForRun, raiseStatement } from "./escalations";
 import { actionsFor, stateLabel } from "./runState";
 import { conditionSentence } from "./stages";
@@ -69,6 +70,8 @@ describe("a waiting run and its assisted work", () => {
       conditionSentence(makeRun("r", "waiting", { assist: assist({ waitReason }) }));
     expect(words("check_needs_author")).toBe("A check was cancelled or needs your approval");
     expect(words("checks_unreadable")).toBe("GitHub does not let the token read the checks");
+    // AWK-FR-VKTD: no agent acted.
+    expect(lastActionWords("branch_updated")).not.toContain("agent");
     const limit = makeRun("r", "awaiting_author", { rest: rest("assist_attempt_limit") });
     expect(conditionSentence(limit)).toContain("Continue grants a new set");
   });
@@ -95,6 +98,18 @@ describe("a waiting run and its assisted work", () => {
 
     expect([first, queued, back, merged].map(raisesForRun)).toEqual([true, true, false, true]);
     expect(raiseEntry(working)).toBe(raiseEntry(queued));
+    // AWK-FR-VKTD: a moved target raises only once an agent works on it.
+    const moved = { kind: "base_moved" as const };
+    const cases = [
+      ["waits_for_agent", [moved], false],
+      ["branch_behind", [moved], false],
+      ["agent_updating_branch", [moved], true],
+      ["waits_for_agent", [{ kind: "conflict" as const }, moved], true],
+    ] as const;
+    for (const [waitReason, triggers, raises] of cases) {
+      const over = { attempt: { triggers: [...triggers] }, lastAction: started, waitReason };
+      expect(raisesForRun({ ...queued, assist: assist(over) }), waitReason).toBe(raises);
+    }
     expect(raiseStatement(queued)).toBe("An agent started on the pull request of “Run r”: a failed check.");
     expect(raiseStatement(merged)).toBe("Pull request #7 of “Run r” is merged.");
     const stopped = makeRun("r", "awaiting_author", { rest: rest("assist_repeated_failure") });

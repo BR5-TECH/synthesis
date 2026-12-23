@@ -18,7 +18,7 @@ use crate::project_settings::assisted_work::AssistSettings;
 
 pub(crate) use attempt::{continue_rest, end_with_pull_request, ended_meanwhile, settle_ended};
 pub use commands::*;
-pub(crate) use finish::{finish_attempt, Finished};
+pub(crate) use finish::{finish_attempt, finish_clean_update, Finished};
 pub(crate) use prepare::prepare_attempt;
 pub(crate) use watch::watch;
 

@@ -95,7 +95,12 @@ export function raisesForRun(run: GraduationRun): boolean {
 /** NTF-FR-KSAW: when the attempt that now works on the run started, or null. */
 function startedAttempt(run: GraduationRun): string | null {
   const last = run.assist?.lastAction;
-  if (!run.assist?.attempt || last?.kind !== "attempt_started") return null;
+  const triggers = run.assist?.attempt?.triggers;
+  if (!triggers || last?.kind !== "attempt_started") return null;
+  // The application itself updates a branch that has no conflict (AWK-FR-VKTD), so
+  // a moved target alone raises only once an agent works on it.
+  const onlyMoved = triggers.length > 0 && triggers.every(({ kind }) => kind === "base_moved");
+  if (onlyMoved && run.assist?.waitReason !== "agent_updating_branch") return null;
   return run.state === "queued" || run.state === "working" || run.state === "reviewing"
     ? last.at
     : null;

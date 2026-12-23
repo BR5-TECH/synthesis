@@ -51,6 +51,9 @@ pub enum AssistActionKind {
     NoChange,
     AuthorPushed,
     Stopped,
+    /// AWK-FR-VKTD: the application brought the branch up to its target, with no
+    /// agent.
+    BranchUpdated,
     /// AWK-FR-BKVP, AWK-FR-QRUZ: the attempt ended before its first turn, and can
     /// start again later.
     Postponed,
@@ -65,6 +68,7 @@ impl AssistActionKind {
             Self::NoChange => "no_change",
             Self::AuthorPushed => "author_pushed",
             Self::Stopped => "stopped",
+            Self::BranchUpdated => "branch_updated",
             Self::Postponed => "postponed",
         }
     }
@@ -171,6 +175,10 @@ pub struct AssistAttempt {
     /// Set before the first write of the preparation, so a preparation that a
     /// crash cut is not read as work of the author (AWK-FR-HWSB).
     pub preparing: bool,
+    /// AWK-FR-VKTD: no agent works on this attempt. The preparation decides it
+    /// one time. An attempt that an earlier build prepared reads false, because
+    /// its agent can have changed the working copy.
+    pub clean_update: bool,
     /// The second parent of the commit of this attempt (AWK-FR-EDVC).
     pub merge_parent: Option<String>,
     /// The base commit of the run before the attempt, put back at its end.

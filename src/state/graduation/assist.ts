@@ -36,6 +36,7 @@ const ACTION_WORDS: Record<AssistActionKind, string> = {
   pushed: "the agent pushed a commit",
   push_refused: "the push was refused",
   no_change: "the agent changed nothing",
+  branch_updated: "the branch was brought up to date with its target",
   author_pushed: "you pushed to the branch",
   stopped: "assistance stopped",
   postponed: "the attempt was put off, and starts again later",
@@ -72,7 +73,7 @@ export function attemptsWords(used: number, limit: number): string {
   return `${used} of ${limit} ${limit === 1 ? "attempt" : "attempts"} used`;
 }
 
-/** GRU-FR-PWAT: the last agent action, in words. */
+/** GRU-FR-PWAT: the last action, in words. */
 export function lastActionWords(kind: AssistActionKind): string {
   return ACTION_WORDS[kind];
 }

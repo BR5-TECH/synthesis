@@ -22,6 +22,7 @@ import type {
   ProofPage,
   ProofStatus,
   RunPullRequestStatus,
+  StreamPullRequestRefresh,
   PrSummaryMode,
   StandingWork,
   GraduationLogCursor,
@@ -463,6 +464,10 @@ export const getRunPullRequest = (runId: string) =>
 /** RPR-FR-ONCM: read the state of the run's pull request now. */
 export const refreshRunPullRequest = (runId: string) =>
   invoke<RunPullRequestStatus>("refresh_run_pull_request", { runId });
+
+/** RPR-FR-GXVM: read the pull request state of every stream now. */
+export const refreshStreamPullRequests = () =>
+  invoke<StreamPullRequestRefresh>("refresh_stream_pull_requests");
 
 /**
  * RPR-FR-TPMQ: run the pull request end again for a completed run that holds no

@@ -81,3 +81,11 @@ pub struct RunPullRequestStatus {
     pub pull_request: Option<RunPullRequest>,
     pub pr_note: Option<PullRequestNote>,
 }
+
+/// RPR-FR-GXVM: what `refresh_stream_pull_requests` answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamPullRequestRefresh {
+    /// How many pull request states could not be read.
+    pub unread: u32,
+}

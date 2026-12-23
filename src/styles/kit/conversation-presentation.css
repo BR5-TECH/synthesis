@@ -228,6 +228,16 @@
   max-height: 320px; overflow-y: auto; overflow-x: hidden;
 }
 .stream-select__empty { padding: 8px; }
+/* WSS-FR-ZTQB: New stream leads the line, and Refresh stands at its end. */
+.stream-select__foot { display: flex; align-items: center; justify-content: space-between; }
+.stream-select__refresh { flex: none; }
+/* WSS-FR-HNYC: busy in place. `wt-spin` is in header.css. */
+.stream-select__refresh[data-busy="true"] { opacity: .65; cursor: default; }
+.stream-select__refresh[data-busy="true"] svg { animation: wt-spin 900ms linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .stream-select__refresh[data-busy="true"] svg { animation: none; }
+}
+.stream-select__refresh-problem { margin: 0; padding: 4px 8px; }
 .stream-select__notice {
   display: flex; align-items: flex-start; gap: 8px;
   padding: 6px 8px; border-radius: var(--r-xs);

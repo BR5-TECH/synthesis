@@ -10754,6 +10754,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return { reason: harnessFlag("noGithubToken") ? "no_github_token" : null };
     case "watch_run_pull_requests":
       return undefined;
+    // RPR-FR-GXVM: http://localhost:5199/?streamRefreshUnread shows the failure line.
+    case "refresh_stream_pull_requests":
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      return { unread: harnessFlag("streamRefreshUnread") ? 2 : 0 };
     case "list_graduation_queue":
       return {
         projectKey: "/Users/demo/dev/acme",

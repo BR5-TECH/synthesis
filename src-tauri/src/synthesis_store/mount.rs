@@ -10,12 +10,14 @@ use std::path::PathBuf;
 
 use tauri::Manager;
 
+use super::live_work::{live_work, LiveWork};
 use super::migration::{self, Input};
 use super::repo::{self, Readiness};
 use super::state::SynthesisState;
 use super::status::{MigrationBlocker, MigrationPhase, SyncPhase, SyncState};
 use super::sync::{self, Host, Timing, WorkerConfig};
 use super::{journal_path_in, store_dir_in};
+use crate::graduation::GraduationState;
 use crate::log_fields;
 use crate::logging::{self, Domain};
 use crate::project::OpenProject as _;
@@ -252,13 +254,32 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         code: &str,
         blocker: MigrationBlocker,
     ) {
+        self.blocked_with(state, project, code, blocker, log_fields! { "blocker" => code });
+    }
+
+    /// SBM-FR-VKTD: the blocker `run_active`, with the live work in its record.
+    fn blocked_by(
+        &self,
+        state: &SynthesisState,
+        project: &crate::project::ProjectState,
+        work: &LiveWork,
+    ) {
+        let code = migration::RUN_ACTIVE;
+        let blocker = migration::run_active_blocker();
+        self.blocked_with(state, project, code, blocker, work.fields(code));
+    }
+
+    fn blocked_with(
+        &self,
+        state: &SynthesisState,
+        project: &crate::project::ProjectState,
+        code: &str,
+        blocker: MigrationBlocker,
+        fields: logging::Fields,
+    ) {
         self.clear_store_root(project);
         state.install_worker(None);
-        self.record(
-            logging::LogLevel::Warn,
-            "the synthesis branch migration cannot run",
-            log_fields! { "blocker" => code },
-        );
+        self.record(logging::LogLevel::Warn, "the synthesis branch migration cannot run", fields);
         state.set(self.app, |status| {
             status.migration.state = MigrationPhase::Blocked;
             status.migration.step = None;
@@ -314,14 +335,24 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
     ) {
         // A stream branch under `synthesis/` blocks the ref `synthesis`, so the
         // rename of migration step 1 runs before the fetch (SBM-FR-RPHN).
-        if migration::has_legacy_refs(primary) && self.run_active() {
-            self.blocked(state, project, migration::RUN_ACTIVE, migration::run_active_blocker());
-            return;
-        }
-        let on_renamed = |renamed: &[(String, String)]| {
-            crate::streams::on_branches_renamed(self.app, renamed);
+        let renamed = {
+            // SBM-FR-NCWY: no run starts between the check and the rename. The
+            // fetch below does not need this hold.
+            let runs = self.app.try_project_store::<GraduationState>();
+            let _still = runs.as_ref().map(|runs| runs.hold_still());
+            match live_work(self.app).filter(|_| migration::has_legacy_refs(primary)) {
+                Some(work) => Err(work),
+                None => Ok(migration::rename_legacy_refs(primary, &|names| self.renamed(names))),
+            }
         };
-        let adopted = migration::rename_legacy_refs(primary, &on_renamed)
+        let renamed = match renamed {
+            Ok(renamed) => renamed,
+            Err(work) => {
+                self.blocked_by(state, project, &work);
+                return;
+            }
+        };
+        let adopted = renamed
             .and_then(|()| repo::fetch_branch(primary, remote_name, token.as_deref()))
             .and_then(|tip| tip.ok_or_else(|| "no_branch".to_string()))
             .and_then(|tip| repo::create_branch_at(primary, tip))
@@ -370,7 +401,6 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         remote: Option<String>,
     ) {
         let journal = journal_path_in(base, anchor);
-        let run_active = self.run_active();
         state.set(self.app, |status| {
             status.migration.state = MigrationPhase::Running;
             status.migration.step = Some("Checking the repository".into());
@@ -385,9 +415,12 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             let words = words.to_string();
             state.set(self.app, |status| status.migration.step = Some(words));
         };
-        let on_renamed = |renamed: &[(String, String)]| {
-            crate::streams::on_branches_renamed(self.app, renamed);
-        };
+        let on_renamed = |names: &[(String, String)]| self.renamed(names);
+        // SBM-FR-NCWY: no run starts between the check and the end of the steps.
+        // The hold ends before the mount, which starts other modules again.
+        let runs = self.app.try_project_store::<GraduationState>();
+        let still = runs.as_ref().map(|runs| runs.hold_still());
+        let work = live_work(self.app);
         let input = Input {
             content,
             offset,
@@ -395,11 +428,13 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             author,
             store_dir,
             journal: &journal,
-            run_active,
+            run_active: work.is_some(),
             progress: &progress,
             on_renamed: &on_renamed,
         };
-        match migration::migrate(&input) {
+        let outcome = migration::migrate(&input);
+        drop(still);
+        match outcome {
             Ok(()) => {
                 self.record(
                     logging::LogLevel::Info,
@@ -414,14 +449,18 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             }
             Err(blocker) => {
                 let code = blocker.code.clone();
-                self.blocked(state, project, &code, blocker);
+                match work.filter(|_| code == migration::RUN_ACTIVE) {
+                    Some(work) => self.blocked_by(state, project, &work),
+                    None => self.blocked(state, project, &code, blocker),
+                }
             }
         }
     }
 
-    /// Whether a run or a stream operation is active now.
-    fn run_active(&self) -> bool {
-        crate::graduation::any_run_active(self.app)
+    /// SBM-FR-PMZL: bring the records of streams and runs to the new names.
+    fn renamed(&self, names: &[(String, String)]) {
+        crate::streams::on_branches_renamed(self.app, names);
+        crate::graduation::on_branches_renamed(self.app, names);
     }
 
     /// Make the storage root the hidden worktree and start the background
@@ -543,3 +582,6 @@ pub fn open_store_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Pa
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+#[cfg(test)]
+mod live_work_tests;

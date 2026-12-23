@@ -8,12 +8,12 @@ use tauri::{Listener, Manager};
 
 use super::*;
 use crate::project::ProjectState;
+use crate::synthesis_store::journal_path_in;
 use crate::synthesis_store::migration::tests::{
     commit_the_removal, legacy_world, remove_identity, tracked,
 };
 use crate::synthesis_store::repo::{create_orphan_branch, ensure_worktree, local_tip};
 use crate::synthesis_store::tests::{add_bare_remote, init_repo, World};
-use crate::synthesis_store::{journal_path_in, MigrationBlocker};
 
 const DRAFT: &str = ".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml";
 
@@ -191,10 +191,9 @@ fn a_finished_journal_is_removed_and_the_branch_is_mounted() {
     assert!(opened.project().store_root().is_some());
 }
 
-// SBM-FR-RPHN: adoption renames the local refs under `synthesis/` before the
-// fetch, and drops the remote-tracking refs that would block the branch.
-#[test]
-fn adoption_renames_the_legacy_refs_before_it_fetches() {
+/// A project with a stream branch of the old prefix, whose remote holds the
+/// `synthesis` branch of a colleague.
+pub(super) fn world_to_adopt() -> World {
     let world = World::new();
     let repo = world.repo();
     let bare = add_bare_remote(&repo, world.dir.path());
@@ -211,6 +210,15 @@ fn adoption_renames_the_legacy_refs_before_it_fetches() {
     let head = repo.head().unwrap().peel_to_commit().unwrap();
     repo.branch("synthesis/stream/x", &head, false).unwrap();
     repo.reference("refs/remotes/origin/synthesis/stream/x", head.id(), false, "test").unwrap();
+    drop(head);
+    world
+}
+
+// SBM-FR-RPHN: adoption renames the local refs under `synthesis/` before the
+// fetch, and drops the remote-tracking refs that would block the branch.
+#[test]
+fn adoption_renames_the_legacy_refs_before_it_fetches() {
+    let world = world_to_adopt();
     let opened = open(&world);
 
     opened.mount(&world);
@@ -223,14 +231,6 @@ fn adoption_renames_the_legacy_refs_before_it_fetches() {
     assert!(local_tip(&repo).is_some(), "the remote branch is adopted");
     assert_eq!(opened.status().migration.state, MigrationPhase::Adopted);
     assert!(opened.project().store_root().is_some());
-}
-
-// SBM-FR-RPHN, SBM-FR-WEXC: a run that is active blocks the rename.
-#[test]
-fn a_blocker_names_what_the_author_must_do() {
-    let blocker: MigrationBlocker = migration::run_active_blocker();
-    assert_eq!(blocker.code, migration::RUN_ACTIVE);
-    assert!(!blocker.message.is_empty() && !blocker.action.is_empty());
 }
 
 // SBM-FR-WQNB: a request that comes while a mount runs is kept, and the running

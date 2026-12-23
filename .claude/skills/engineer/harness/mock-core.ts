@@ -10157,6 +10157,16 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           stageCondition: "stopped",
           updatedAt: "2026-05-14T09:12:00.000Z",
         },
+        // PST-FR-QHUA: a PR summary run has no draft and carries its own title.
+        {
+          runId: "run-1b8",
+          draftId: "",
+          title: "Summarize docs/hld-update",
+          state: "failed",
+          stage: "done",
+          stageCondition: "stopped",
+          updatedAt: "2026-05-13T09:12:00.000Z",
+        },
       ]);
     // DSH-FR-14: four counts. `fetchableCommits` is deliberately `null` — the
     // branch has nothing to be behind — so the unavailable rendering is

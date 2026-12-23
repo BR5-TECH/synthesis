@@ -400,3 +400,21 @@ fn a_record_without_the_flag_reads_as_not_temporary() {
     let stream: WorkStream = serde_json::from_str(json).expect("parsed");
     assert!(!stream.temporary);
 }
+
+// SBM-FR-NZVI: a stream takes the new name of its branch and of its base branch.
+#[test]
+fn a_stream_takes_the_new_names_of_its_branches() {
+    let fx = Fixture::new();
+    let lower = fx.create("lower", None).unwrap();
+    let upper = fx.create("upper", Some(&lower.branch)).unwrap();
+
+    on_branches_renamed(&fx.app, &[(lower.branch.clone(), "moved/lower".into())]);
+
+    let lower_now = stream_by_id(&fx.app, &lower.id).unwrap();
+    assert_eq!(
+        (lower_now.branch.as_str(), &lower_now.base_branch),
+        ("moved/lower", &lower.base_branch)
+    );
+    let upper_now = stream_by_id(&fx.app, &upper.id).unwrap();
+    assert_eq!((&upper_now.branch, upper_now.base_branch.as_str()), (&upper.branch, "moved/lower"));
+}

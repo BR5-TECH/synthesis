@@ -176,3 +176,27 @@ fn a_run_whose_draft_no_longer_resolves_is_still_returned() {
         "and a draft that does resolve is named by its stored record"
     );
 }
+
+// PST-FR-QHUA: a run with no draft carries its own title, and a draft run
+// carries none.
+#[test]
+fn a_run_with_no_draft_carries_its_own_title() {
+    let mut summary = running_run("r-s", "", "2026-05-15T08:00:00Z");
+    summary.pr_summary = Some(crate::graduation::PrSummaryData {
+        name: crate::graduation::pr_summary_title("feature"),
+        head: "feature".into(),
+        base: "main".into(),
+        mode: Default::default(),
+        head_tip: None,
+        merge_base: None,
+        inputs: Vec::new(),
+        result: None,
+    });
+    let mut change = running_run("r-c", "", "2026-05-15T07:00:00Z");
+    change.openspec =
+        Some(crate::graduation::RunOpenSpec::of_phase(crate::graduation::PHASE_APPLY, "add-login"));
+    let draft = running_run("r-d", "d1", "2026-05-15T06:00:00Z");
+    let items = agent_runs_from(&[summary, change, draft], &HashMap::new());
+    let titles: Vec<_> = items.iter().map(|item| item.title.as_deref()).collect();
+    assert_eq!(titles, [Some("Summarize feature"), Some("Apply add-login"), None]);
+}

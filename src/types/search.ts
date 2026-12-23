@@ -149,6 +149,8 @@ export interface AgentRunItem {
   draftId: string;
   /** Absent for a run whose source draft no longer resolves. */
   draftName?: string;
+  /** PST-FR-QHUA: the run's own title. Present only for a run with no draft. */
+  title?: string;
   /** PST-FR-33: the work stream the run belongs to. */
   streamId: string;
   /** That stream's own name. */

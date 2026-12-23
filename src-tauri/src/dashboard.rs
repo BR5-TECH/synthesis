@@ -164,6 +164,9 @@ pub struct AgentRunItem {
     /// resolves — such a run is still returned, carrying its `draft_id`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft_name: Option<String>,
+    /// PST-FR-QHUA: the run's own title, for a run that has no draft.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// PST-FR-33: the work stream the run belongs to. A position means nothing
     /// without the queue it is a position of, and the queue is the stream's.
     pub stream_id: String,
@@ -445,6 +448,7 @@ fn agent_runs_from(
             run_id: run.id.clone(),
             draft_id: run.input.draft_id.clone(),
             draft_name: draft_names.get(&run.input.draft_id).cloned(),
+            title: run.own_title(),
             stream_id: run.stream_id.clone(),
             stream_name: run.target_label(),
             state: run.state,

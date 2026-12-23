@@ -162,6 +162,10 @@ impl<'a> Session<'a> {
         )
         .map_err(|failure| self.read_failed(failure))?;
         let mut fields = status::header(&pull, &self.identity.actor);
+        // PRT-FR-JWFL: a title is free text that other people can write.
+        if self.desk.binding.access == super::Access::State {
+            fields.remove("title");
+        }
         fields.insert("checks".into(), checks);
         fields.insert("reviews".into(), status::decisions(&reviews.items));
         Ok(fields)

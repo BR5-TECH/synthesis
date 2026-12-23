@@ -51,19 +51,18 @@ fn a_direct_run_and_a_pull_run_have_their_own_branch() {
         binding_for(&fx.app, &pull, TurnKind::MergeWork).expect("a binding").own_branch,
         "local"
     );
-    // GXD-FR-XHRB: each kind of turn has its own set.
-    for (kind, access) in [
-        (TurnKind::Work, Access::Full),
-        (TurnKind::MergeWork, Access::Full),
-        (TurnKind::Review, Access::Read),
-        (TurnKind::MergeReview, Access::Read),
+    // GXD-FR-XHRB, AWK-FR-VFLD: each kind of turn has its own set, and a turn of
+    // an attempt reads no comment and writes nothing.
+    for (kind, attempt, access) in [
+        (TurnKind::Work, false, Access::Full),
+        (TurnKind::MergeWork, false, Access::Full),
+        (TurnKind::Review, false, Access::Read),
+        (TurnKind::MergeReview, false, Access::Read),
+        (TurnKind::Work, true, Access::State),
+        (TurnKind::Review, true, Access::State),
     ] {
+        pull.assist.get_or_insert_default().attempt = attempt.then(Default::default);
         assert_eq!(binding_for(&fx.app, &pull, kind).unwrap().access, access);
-    }
-    // AWK-FR-VFLD: no turn of an attempt reads a comment or writes.
-    pull.assist.get_or_insert_default().attempt = Some(Default::default());
-    for kind in [TurnKind::Work, TurnKind::MergeWork, TurnKind::Review, TurnKind::MergeReview] {
-        assert_eq!(binding_for(&fx.app, &pull, kind).unwrap().access, Access::State);
     }
 }
 

@@ -23,6 +23,11 @@ fn a_launch_gets_the_set_of_its_access() {
     let state = tools_with(&world, binding(Access::State));
     assert_eq!(names(&state), [GET_TOOL]);
     assert!(state.call(COMMENTS_TOOL, json!({})).is_none());
+    let titled = |tools| match answer(tools, GET_TOOL, json!({})) {
+        ToolAnswer::Data(data) => data.get("title").is_some(),
+        ToolAnswer::Refused(text) => panic!("refused: {text}"),
+    };
+    assert!(titled(&read) && !titled(&state), "a title is free text of other people");
     assert!(world.changes().is_empty());
 }
 

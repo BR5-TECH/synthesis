@@ -217,7 +217,7 @@ pub(super) fn checks(
 
 /// PRT-FR-VGAQ: each reviewer once, with their newest decision. GitHub gives
 /// the reviews oldest first.
-pub(super) fn decisions(reviews: &[Value]) -> Value {
+pub(crate) fn decisions(reviews: &[Value]) -> Value {
     let mut newest: Vec<(String, &str)> = Vec::new();
     for review in reviews {
         let state = match text(review, "state") {

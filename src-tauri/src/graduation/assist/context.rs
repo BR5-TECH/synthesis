@@ -3,8 +3,6 @@
 //! is data only (AWK-FR-LHBF). No text of a comment or a review is here
 //! (AWK-FR-QRUZ).
 
-use serde_json::Value;
-
 use super::super::*;
 
 /// AWK-FR-IOWZ: the logs that are read for one attempt.
@@ -15,34 +13,6 @@ const LOG_EXCERPT_CHARS: usize = 8_000;
 const AFTER_ERROR_CHARS: usize = 1_000;
 /// What GitHub Actions writes before each error in a log.
 const ERROR_MARK: &str = "##[error]";
-
-/// AWK-FR-QZLN: what the newest decisions of the reviewers say. They are shown,
-/// and they start nothing.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Decisions {
-    pub(super) approvals: u32,
-    pub(super) changes_requested: bool,
-}
-
-/// The newest approval or request for changes of each reviewer counts. A
-/// dismissed review counts for none. GitHub gives the oldest first.
-pub(super) fn decisions(reviews: &[Value]) -> Decisions {
-    let text = |value: &Value, key: &str| -> String {
-        value.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
-    };
-    let mut newest: std::collections::BTreeMap<String, String> = Default::default();
-    for review in reviews {
-        let state = text(review, "state");
-        if matches!(state.as_str(), "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED") {
-            newest.insert(review.get("user").map(|u| text(u, "login")).unwrap_or_default(), state);
-        }
-    }
-    let count = |state: &str| newest.values().filter(|held| *held == state).count();
-    Decisions {
-        approvals: count("APPROVED") as u32,
-        changes_requested: count("CHANGES_REQUESTED") > 0,
-    }
-}
 
 /// AWK-FR-IOWZ: the text around the last error that the log marks, else the end
 /// of the log, and whether something was cut.
@@ -70,24 +40,6 @@ pub(super) fn add_logs(input: &mut MaintenanceInput, logs: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
-    // AWK-FR-QZLN: the newest decision of each reviewer counts, and a dismissed
-    // or a comment review counts for none.
-    #[test]
-    fn the_newest_decision_of_each_reviewer_counts() {
-        let review =
-            |login: &str, state: &str| json!({ "user": { "login": login }, "state": state });
-        let found = decisions(&[
-            review("a", "CHANGES_REQUESTED"),
-            review("a", "APPROVED"),
-            review("c", "CHANGES_REQUESTED"),
-            review("c", "DISMISSED"),
-        ]);
-        assert_eq!(found, Decisions { approvals: 1, changes_requested: false });
-        let found = decisions(&[review("b", "CHANGES_REQUESTED"), review("b", "COMMENTED")]);
-        assert_eq!(found, Decisions { approvals: 0, changes_requested: true });
-    }
 
     // AWK-FR-IOWZ: an excerpt stands around the last marked error, else it is the
     // end of the log. What was cut or not read is said.
@@ -109,6 +61,12 @@ mod tests {
                 "a mark before the clean-up",
                 format!("{noise}the cause\n##[error]exit code 1\n{noise}"),
                 "the cause\n##[error]exit code 1",
+                true,
+            ),
+            (
+                "an earlier mark",
+                format!("##[error]first\n{noise}\n##[error]last"),
+                "##[error]last",
                 true,
             ),
         ] {

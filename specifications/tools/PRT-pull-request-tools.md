@@ -9,7 +9,7 @@ Five tools that let an agent on a coding-agent CLI work on a pull request: creat
 
 ### The set
 1. **PRT-FR-KPBF** The tools are `create_pull_request`, `get_pull_request`, `read_pull_request_comments`, `update_pull_request`, and `comment_on_pull_request` of the server `synthesis`, served tools in the sense of `TLC-tool-conventions.md` TLC-FR-OEYJ. Their names, descriptions, and input schemas are the fixed text of the contract surface.
-2. **PRT-FR-JWFL** A launch gets the **full set**, the **read set**, which is `get_pull_request` and `read_pull_request_comments` alone, or the **state set**, which is `get_pull_request` alone. The caller of the launch chooses it (per `EAC-execute-agent-cli.md` EAC-FR-RUZC).
+2. **PRT-FR-JWFL** A launch gets the **full set**, the **read set**, which is `get_pull_request` and `read_pull_request_comments` alone, or the **state set**, which is `get_pull_request` alone, with no `title` in its answer. The caller of the launch chooses it (per `EAC-execute-agent-cli.md` EAC-FR-RUZC).
 3. **PRT-FR-IHUX** The tools of a launch are bound to one **pull request desk**: the project, the repository checkout, the **own branch** of the launch, and the default base branch. No argument names a repository, a host, or a directory.
 
 ### Who acts

@@ -139,6 +139,33 @@ mod tests {
             ),
             (PullRequestRead { behind: true, ..read() }, vec!["base:t"], W::WaitsForMerge),
             (PullRequestRead { changes_requested: true, ..read() }, vec![], W::ChangesRequested),
+            // A check that runs delays the failed checks alone.
+            (
+                PullRequestRead {
+                    failed_checks: failed(),
+                    running_checks: true,
+                    mergeable: Some(false),
+                    ..read()
+                },
+                vec!["conflict:h:t"],
+                W::CheckFailed,
+            ),
+            // AWK-FR-ABAJ, AWK-FR-DZHY: the order of the reasons.
+            (
+                PullRequestRead { unreadable_checks: true, failed_checks: failed(), ..read() },
+                vec!["check:h:a", "check:h:b"],
+                W::CheckFailed,
+            ),
+            (
+                PullRequestRead { unreadable_checks: true, pending_checks: true, ..read() },
+                vec![],
+                W::WaitsForChecks,
+            ),
+            (
+                PullRequestRead { author_checks: true, pending_checks: true, ..read() },
+                vec![],
+                W::CheckNeedsAuthor,
+            ),
         ];
         for (read, keys, reason) in cases {
             let found: Vec<String> = triggers_of(&read).into_iter().map(|t| t.key).collect();
@@ -146,6 +173,42 @@ mod tests {
             assert_eq!(wait_reason_of(&read), reason, "{read:?}");
             // AWK-FR-MPSU: a key that started an attempt starts none again.
             assert!(new_triggers(&read, &found).is_empty(), "{read:?}");
+        }
+    }
+
+    // AWK-FR-DZHY: the current attempt is named first, else what the read shows.
+    #[test]
+    fn a_current_attempt_names_the_wait_reason() {
+        use AssistTriggerKind::{BaseMoved, Conflict, FailedCheck};
+        use AssistWaitReason as W;
+        use GraduationRunState::{Queued, Working};
+        let shown = PullRequestRead { pending_checks: true, ..read() };
+        for (state, kinds, prepared, ending, expected) in [
+            (Queued, vec![FailedCheck], false, None, W::WaitsForAgent),
+            (Working, vec![Conflict, FailedCheck], true, None, W::AgentFixingCheck),
+            (Working, vec![BaseMoved, Conflict], true, None, W::AgentFixingConflict),
+            (Working, vec![BaseMoved], true, None, W::AgentUpdatingBranch),
+            (Working, vec![BaseMoved], true, Some(AssistActionKind::Stopped), W::WaitsForChecks),
+        ] {
+            let mut run = GraduationRun::new_for_test("g1", "d1", "2026-11-10T09:00:00Z");
+            assert_eq!(wait_reason(&run), W::CreatingPullRequest);
+            run.state = state;
+            run.pull_request = Some(RunPullRequest {
+                number: 7,
+                url: String::new(),
+                state: PullRequestState::Open,
+                head: "h".into(),
+                base: "main".into(),
+                created_at: String::new(),
+                state_checked_at: String::new(),
+            });
+            let assist = run.assist.get_or_insert_default();
+            assist.read = Some(shown.clone());
+            let trigger = |kind| AssistTrigger { kind, key: String::new() };
+            let triggers = kinds.into_iter().map(trigger).collect();
+            assist.attempt =
+                Some(AssistAttempt { triggers, prepared, ending, ..Default::default() });
+            assert_eq!(wait_reason(&run), expected);
         }
     }
 }

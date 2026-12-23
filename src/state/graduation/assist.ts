@@ -37,7 +37,7 @@ const ACTION_WORDS: Record<AssistActionKind, string> = {
   no_change: "the agent changed nothing",
   author_pushed: "you pushed to the branch",
   stopped: "assistance stopped",
-  postponed: "GitHub did not answer, so the attempt starts later",
+  postponed: "the attempt was put off, and starts again later",
 };
 
 const TRIGGER_WORDS: Record<AssistTriggerKind, string> = {

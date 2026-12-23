@@ -189,6 +189,10 @@ fn watch_read_of(target: &Target, number: u64) -> Result<WatchAnswer, String> {
         let base = crate::git::pull_requests::protection::encode_branch(&read.target_branch);
         let branch = target.get(&format!("{}/branches/{base}", target.repository))?;
         read.target_tip = text(&branch, &["commit", "sha"]);
+        // The tip is part of the key of a trigger, so an empty one is no answer.
+        if read.target_tip.is_empty() {
+            return Err(crate::github_tokens::ERR_GITHUB_UNREACHABLE.to_string());
+        }
     }
 
     let checks =
@@ -212,9 +216,14 @@ fn watch_read_of(target: &Target, number: u64) -> Result<WatchAnswer, String> {
         .collect();
 
     let (reviews, _) = target.pages(&format!("{}/pulls/{number}/reviews", target.repository))?;
-    let decisions = context::decisions(&reviews);
-    read.approvals = decisions.approvals;
-    read.changes_requested = decisions.changes_requested;
+    // The decisions are shown, and they start nothing (AWK-FR-QRUZ).
+    let decisions = crate::tools::pull_request_tools::status::decisions(&reviews);
+    let count = |state: &str| {
+        let all = decisions.as_array().into_iter().flatten();
+        all.filter(|decision| text(decision, &["state"]) == state).count()
+    };
+    read.approvals = count("approved") as u32;
+    read.changes_requested = count("changes_requested") > 0;
     Ok(WatchAnswer { state: state.to_string(), read })
 }
 
@@ -230,6 +239,22 @@ pub(crate) fn check_logs<R: tauri::Runtime>(
         return Ok(Vec::new());
     }
     let target = target(app, site)?;
+    check_logs_of(&target, checks, |failure| {
+        logging::log_warn(
+            app,
+            &BUFFER,
+            &[Domain::Backend, Domain::Remote],
+            "assisted work could not read the log of a check",
+            log_fields! { "number" => number, "code" => failure },
+        );
+    })
+}
+
+fn check_logs_of(
+    target: &Target,
+    checks: &[FailedCheck],
+    report: impl Fn(String),
+) -> Result<Vec<String>, String> {
     let mut logs = Vec::new();
     for check in checks.iter().take(context::MAX_LOGS) {
         let log = check.job_id.map(|job| {
@@ -241,13 +266,7 @@ pub(crate) fn check_logs<R: tauri::Runtime>(
             Some(Ok(log)) => log,
             Some(Err(failure @ GithubFailure::RateLimited(_))) => return Err(code(failure)),
             Some(Err(failure)) => {
-                logging::log_warn(
-                    app,
-                    &BUFFER,
-                    &[Domain::Backend, Domain::Remote],
-                    "assisted work could not read the log of a check",
-                    log_fields! { "number" => number, "code" => code(failure) },
-                );
+                report(code(failure));
                 String::new()
             }
             None => String::new(),
@@ -266,6 +285,8 @@ mod tests {
     struct Scripted {
         pull: Value,
         checks: Result<Value, GithubFailure>,
+        statuses: Result<Value, GithubFailure>,
+        logs: Vec<Result<String, GithubFailure>>,
         reads: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     }
 
@@ -277,7 +298,7 @@ mod tests {
                 "pulls/5" => Ok(self.pull.clone()),
                 "branches/release/1%23x" => Ok(json!({ "commit": { "sha": "t1" } })),
                 "commits/h1/check-runs" => self.checks.clone(),
-                "commits/h1/status" => Ok(json!({ "statuses": [] })),
+                "commits/h1/status" => self.statuses.clone(),
                 "pulls/5/reviews" => Ok(json!([
                     { "state": "CHANGES_REQUESTED", "user": { "login": "lee" } },
                     { "state": "APPROVED", "user": { "login": "kim" } },
@@ -285,25 +306,36 @@ mod tests {
                 other => panic!("an unexpected read: {other}"),
             }
         }
+
+        fn get_text(&self, _secret: &str, path: &str) -> Result<String, GithubFailure> {
+            let mut reads = self.reads.lock().unwrap();
+            reads.push(path.to_string());
+            self.logs[reads.len() - 1].clone()
+        }
+    }
+
+    impl Default for Scripted {
+        fn default() -> Self {
+            Scripted {
+                pull: json!({ "state": "open", "mergeable": true, "head": { "sha": "h1" },
+                              "base": { "ref": "release/1#x" } }),
+                checks: runs(&[]),
+                statuses: Ok(json!({ "statuses": [] })),
+                logs: Vec::new(),
+                reads: Default::default(),
+            }
+        }
+    }
+
+    fn target_of(client: Scripted) -> (Target, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        let reads = std::sync::Arc::clone(&client.reads);
+        let repository = "/repos/acme/platform".to_string();
+        (Target { client: Box::new(client), secret: String::new(), repository }, reads)
     }
 
     /// One read of the pull request 5, with the paths that it asked for.
-    fn read_of(
-        merge: Value,
-        checks: Result<Value, GithubFailure>,
-    ) -> (Result<PullRequestRead, String>, Vec<String>) {
-        let mut pull = json!({ "state": "open", "head": { "sha": "h1" },
-                               "base": { "ref": "release/1#x" } });
-        for (key, value) in merge.as_object().unwrap() {
-            pull[key] = value.clone();
-        }
-        let reads = std::sync::Arc::default();
-        let client = Scripted { pull, checks, reads: std::sync::Arc::clone(&reads) };
-        let target = Target {
-            client: Box::new(client),
-            secret: String::new(),
-            repository: "/repos/acme/platform".to_string(),
-        };
+    fn read_of(client: Scripted) -> (Result<PullRequestRead, String>, Vec<String>) {
+        let (target, reads) = target_of(client);
         let answer = watch_read_of(&target, 5).map(|answer| answer.read);
         let reads = reads.lock().unwrap().clone();
         (answer, reads)
@@ -356,7 +388,11 @@ mod tests {
                 "t1",
             ),
         ] {
-            let (read, reads) = read_of(merge.clone(), runs(&[]));
+            let mut client = Scripted::default();
+            for (key, value) in merge.as_object().unwrap() {
+                client.pull[key] = value.clone();
+            }
+            let (read, reads) = read_of(client);
             let read = read.expect("read");
             assert_eq!(
                 (read.head_sha.as_str(), read.target_branch.as_str()),
@@ -370,34 +406,93 @@ mod tests {
     }
 
     // AWK-FR-EABR, AWK-FR-AGWF, AWK-FR-ABAJ, AWK-FR-HGPA: what each end of a check
-    // means. A refused read is not "no failed check", and a limit fails the read.
+    // means, from either source. A refused source is not "no failed check", and a
+    // limit fails the read.
     #[test]
     fn the_checks_say_who_can_settle_them() {
-        let done = "completed";
-        let read = |checks| read_of(json!({ "mergeable": true }), checks).0;
-        let ends = runs(&[
-            ("a", done, "failure"),
-            ("b", done, "timed_out"),
-            ("c", done, "startup_failure"),
-            ("d", done, "cancelled"),
-            ("e", done, "success"),
-        ]);
-        let found = read(ends).unwrap();
-        let failed: Vec<_> = found.failed_checks.iter().map(|c| (&*c.name, c.job_id)).collect();
-        assert_eq!(failed, [("a", Some(0)), ("b", Some(1)), ("c", Some(2))]);
-        assert!(found.author_checks && !found.pending_checks && !found.unreadable_checks);
-
-        for end in ["cancelled", "action_required", "stale"] {
-            let found = read(runs(&[("a", done, end)])).unwrap();
-            assert!(found.author_checks && found.failed_checks.is_empty(), "{end}");
+        // What is found: repairable, for the author, pending, running, unreadable.
+        let flags = |read: &PullRequestRead| {
+            [
+                !read.failed_checks.is_empty(),
+                read.author_checks,
+                read.pending_checks,
+                read.running_checks,
+                read.unreadable_checks,
+            ]
+        };
+        for (status, conclusion, expected) in [
+            ("completed", "success", [false, false, false, false, false]),
+            ("completed", "failure", [true, false, false, false, false]),
+            ("completed", "timed_out", [true, false, false, false, false]),
+            ("completed", "startup_failure", [true, false, false, false, false]),
+            ("completed", "cancelled", [false, true, false, false, false]),
+            ("completed", "action_required", [false, true, false, false, false]),
+            ("completed", "stale", [false, true, false, false, false]),
+            ("queued", "", [false, false, true, true, false]),
+            ("in_progress", "", [false, false, true, true, false]),
+            ("waiting", "", [false, false, true, false, false]),
+        ] {
+            let checks = runs(&[("a", status, conclusion)]);
+            let read = read_of(Scripted { checks, ..Default::default() }).0.expect("read");
+            assert_eq!(flags(&read), expected, "{status} {conclusion}");
+            assert!(read.failed_checks.iter().all(|c| c.job_id == Some(0)), "{conclusion}");
         }
-        for (status, running) in [("queued", true), ("in_progress", true), ("waiting", false)] {
-            let found = read(runs(&[("a", status, "")])).unwrap();
-            assert_eq!((found.pending_checks, found.running_checks), (true, running), "{status}");
+        for (state, expected) in [
+            ("success", [false, false, false, false, false]),
+            ("failure", [true, false, false, false, false]),
+            ("error", [true, false, false, false, false]),
+            ("pending", [false, false, true, false, false]),
+        ] {
+            let statuses = Ok(json!({ "statuses": [{ "context": "a", "state": state }] }));
+            let read = read_of(Scripted { statuses, ..Default::default() }).0.expect("read");
+            assert_eq!(flags(&read), expected, "commit status {state}");
+            assert!(read.failed_checks.iter().all(|c| c.job_id.is_none()), "{state}");
         }
         for refused in [GithubFailure::Rejected, GithubFailure::NotFound] {
-            assert!(read(Err(refused)).unwrap().unreadable_checks);
+            for client in [
+                Scripted { checks: Err(refused.clone()), ..Default::default() },
+                Scripted { statuses: Err(refused.clone()), ..Default::default() },
+            ] {
+                let read = read_of(client).0.expect("read");
+                assert_eq!(flags(&read), [false, false, false, false, true], "{refused:?}");
+            }
         }
-        assert!(read(Err(GithubFailure::RateLimited(1))).unwrap_err().contains("rate_limited"));
+        let limited = Err(GithubFailure::RateLimited(1));
+        let read = read_of(Scripted { checks: limited, ..Default::default() }).0;
+        assert!(read.unwrap_err().contains("rate_limited"));
+    }
+
+    // AWK-FR-IOWZ, AWK-FR-BKVP: at most five logs are read. One that cannot be read
+    // is empty, and a limit ends the reads.
+    #[test]
+    fn the_logs_of_the_first_checks_are_read() {
+        let log = |text: &str| Ok(text.to_string());
+        let jobs = |ids: &[Option<u64>]| -> Vec<FailedCheck> {
+            ids.iter().map(|id| FailedCheck { job_id: *id, ..Default::default() }).collect()
+        };
+        for (name, checks, logs, expected, reads) in [
+            ("seven checks", jobs(&[Some(1); 7]), vec![log("l"); 7], Some(vec!["l"; 5]), 5),
+            ("a commit status", jobs(&[None, Some(2)]), vec![log("l")], Some(vec!["", "l"]), 1),
+            (
+                "an expired log",
+                jobs(&[Some(1), Some(2)]),
+                vec![Err(GithubFailure::NotFound), log("l")],
+                Some(vec!["", "l"]),
+                2,
+            ),
+            (
+                "a limit",
+                jobs(&[Some(1), Some(2), Some(3)]),
+                vec![log("l"), Err(GithubFailure::RateLimited(1))],
+                None,
+                2,
+            ),
+        ] {
+            let (target, seen) = target_of(Scripted { logs, ..Default::default() });
+            let found = check_logs_of(&target, &checks, |_| ()).ok();
+            let expected = expected.map(|all| all.iter().map(|l| l.to_string()).collect());
+            assert_eq!(found, expected, "{name}");
+            assert_eq!(seen.lock().unwrap().len(), reads, "{name}");
+        }
     }
 }

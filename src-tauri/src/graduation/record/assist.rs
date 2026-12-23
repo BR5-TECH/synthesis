@@ -49,7 +49,8 @@ pub enum AssistActionKind {
     NoChange,
     AuthorPushed,
     Stopped,
-    /// AWK-FR-BKVP: GitHub did not answer, so the attempt starts again later.
+    /// AWK-FR-BKVP, AWK-FR-QRUZ: the attempt ended before its first turn, and can
+    /// start again later.
     Postponed,
 }
 
@@ -239,5 +240,29 @@ impl RunAssist {
     /// Record what assistance did, with the time.
     pub fn note(&mut self, kind: AssistActionKind, at: String) {
         self.last_action = Some(AssistAction { kind, at });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // AWK-FR-QRUZ: a record of an earlier build still loads, without the text of
+    // its reviews.
+    #[test]
+    fn a_record_with_a_review_loads_without_its_text() {
+        let old = serde_json::json!({
+            "waitReason": "agent_fixing_review",
+            "read": { "requestedChanges": [{ "reviewId": 7, "author": "kim" }] },
+            "attempt": {
+                "triggers": [{ "kind": "changes_requested", "key": "review:7" }],
+                "context": { "triggers": ["changes_requested"], "target_branch": "main",
+                             "target_tip": "t",
+                             "reviews": [{ "author": "kim", "body": "Run it." }] },
+            },
+        });
+        let old: RunAssist = serde_json::from_value(old).expect("it loads");
+        assert_eq!(old.wait_reason, Some(AssistWaitReason::ChangesRequested));
+        assert!(!serde_json::to_string(&old).unwrap().contains("Run it."));
     }
 }

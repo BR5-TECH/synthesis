@@ -96,7 +96,7 @@ export function assistedWorkSeeds(makeStreamRun: (over: any) => any) {
     }),
     seed(makeStreamRun, "g-wait-unread", "Name the export folder", {
       pullRequest: pullRequest(246, "synthesis-work/stream/export"),
-      assist: assist({ attemptsUsed: 0, waitReason: "checks_unreadable" }),
+      assist: assist({ attemptsUsed: 0, waitReason: "checks_unreadable", lastAction: null }),
     }),
     seed(makeStreamRun, "g-wait-limit", "Move the worktree cleanup", {
       state: "awaiting_author",

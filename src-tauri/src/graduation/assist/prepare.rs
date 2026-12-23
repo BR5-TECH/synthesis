@@ -158,6 +158,10 @@ fn postpone<R: tauri::Runtime>(
     let Ok(mut fresh) = runs::load_run(app, &run.id) else {
         return false;
     };
+    // AWK-FR-SAKY: what ended the attempt meanwhile has written the run.
+    if fresh.attempt().is_none_or(|attempt| attempt.ending.is_some()) {
+        return false;
+    }
     let assist = fresh.assist.get_or_insert_default();
     assist.postponed += 1;
     if assist.postponed >= MAX_POSTPONED {

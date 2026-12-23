@@ -48,6 +48,7 @@ pub(super) struct Remote {
     pub(super) watch_error: Mutex<Option<String>>,
     /// The number of the pull request of each read of the watch.
     pub(super) watched: Mutex<Vec<u64>>,
+    pub(super) fetch_error: Mutex<Option<String>>,
     /// The logs of the failed checks, which are the last read of a preparation.
     pub(super) logs: Mutex<Result<Vec<String>, String>>,
     pub(super) unavailable: Mutex<Option<String>>,
@@ -71,6 +72,7 @@ impl Default for Remote {
             watch: Default::default(),
             watch_error: Default::default(),
             watched: Default::default(),
+            fetch_error: Default::default(),
             logs: Mutex::new(Ok(Vec::new())),
             unavailable: Default::default(),
             during: Default::default(),
@@ -236,6 +238,9 @@ impl PullRequestGateway<Runtime> for Remote {
         head: &str,
         base: &str,
     ) -> Result<RemoteTips, String> {
+        if let Some(error) = self.fetch_error.lock().unwrap().clone() {
+            return Err(error);
+        }
         Ok(RemoteTips { head: self.head(head), base: tip_of(site, base).unwrap_or_default() })
     }
 

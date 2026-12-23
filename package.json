@@ -38,7 +38,7 @@
     "swagger-ui-react": "5.36.0",
     "tiptap-markdown": "^0.9.0",
     "yaml": "^2.9.0",
-    "zod": "3.25.76"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",

@@ -10,17 +10,21 @@ import { useEffect, useRef } from "react";
 import { logDebug } from "../../logging";
 import { requestPendingFocus } from "../../state/discussionFocus";
 import type { MapPlanReviewStore } from "../../state/mapPlan/reviewStore";
-import type { Discussion } from "../../types";
+import type { Discussion, MapPlanProposal } from "../../types";
 
 export function useProposalArrivals(
   thread: Discussion | undefined,
   /** Null follows nothing, as no thread does. */
   review: MapPlanReviewStore | null,
   onOpen: (() => void) | undefined,
+  /** MPV-FR-KHDK: whether the surface shows the proposal as a card. */
+  asCard?: (proposal: MapPlanProposal) => boolean,
 ): void {
   const seen = useRef<{ threadId: string | null; comments: Set<string> }>({ threadId: null, comments: new Set() });
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
+  const cardRef = useRef(asCard);
+  cardRef.current = asCard;
   useEffect(() => {
     if (!thread || !review) {
       seen.current = { threadId: null, comments: new Set() };
@@ -37,7 +41,7 @@ export function useProposalArrivals(
       for (const attachment of comment.attachments) {
         if (attachment.kind !== "mapPlanProposal") continue;
         logDebug(["frontend"], "map plan proposal comment arrived", { update: attachment.update !== undefined });
-        review.arrived(thread.id, attachment.proposalId, () => openRef.current?.());
+        review.arrived(thread.id, attachment.proposalId, () => openRef.current?.(), (proposal) => cardRef.current?.(proposal) ?? false);
       }
     }
   }, [thread, review]);

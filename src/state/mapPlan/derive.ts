@@ -7,6 +7,7 @@
  * one source.
  */
 import type { MapPlanProposal, MapPlanRow, ProposalUpdateCounts, RowChange } from "../../types";
+import { factoryErrorMessage } from "../factoryErrors";
 
 export type RowOp = "changed" | "added" | "withdrawn" | "draft";
 export type RowStatus = "pending" | "applying" | "applied" | "rejected" | "failed";
@@ -235,6 +236,24 @@ export function ghostCards(
     });
   }
   return ghosts;
+}
+
+/** MPV-FR-YZIZ: a row that set the Ready status and did not approve the item, or null. */
+export function notApprovedText(row: MapPlanRow): string | null {
+  const error = row.result?.approvalError;
+  return error ? `The item is not approved: ${factoryErrorMessage(error)}` : null;
+}
+
+/** MPV-FR-KHDK: every row of the proposal changes the plan item `itemId`. */
+export function changesOnlyItem(proposal: MapPlanProposal, itemId: string): boolean {
+  return (
+    proposal.rows.length > 0 &&
+    proposal.rows.every(
+      (row) =>
+        row.kind === "modify_issue" &&
+        (proposal.source === "file" ? String(row.fields.number) : `issue-${row.fields.number}`) === itemId,
+    )
+  );
 }
 
 /** DBR-FR-PMGS: the plan item id of a row, for the selected ring, or null. */

@@ -7,7 +7,7 @@
  * The hook reads the threads while the view is open, also when the column is
  * hidden, because the toggle in the header shows their message count.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { listMapDiscussions, openMapDiscussion } from "../../api";
 import { identityBlockFor } from "../../hooks/useComments";
@@ -20,11 +20,12 @@ import {
   type ColumnKey,
 } from "../../state/discussionColumn";
 import { mapThreadKey, sameMapNode } from "../../state/specMap/discussion";
+import { changesOnlyItem } from "../../state/mapPlan/derive";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
-import type { AttachmentInput, Discussion, DiscussionTarget, MapNodeRef } from "../../types";
+import type { AttachmentInput, Discussion, DiscussionTarget, MapNodeRef, ProposalUpdateCounts } from "../../types";
 import { DiscussionColumn, discussionsLoadFailures } from "../DraftDiscussion/DiscussionColumn";
 import type { IssueViewDiscussion } from "../Flow";
-import { useMapPlan } from "../MapPlanProposal";
+import { OpenItemContext, useMapPlan, type OpenItem } from "../MapPlanProposal";
 import { mapTabLabel, openingCopy } from "./Column";
 import { useProposalArrivals } from "./useProposalArrivals";
 import { useThreadReveal } from "./useThreadReveal";
@@ -74,11 +75,22 @@ function IssueDiscussionColumn({
   useEffect(() => {
     planReview.setActiveDiscussion(shownId);
   }, [planReview, shownId]);
-  useProposalArrivals(shown, planReview, () => {
+  const toMapColumn = useCallback(() => {
     if (shownId === null) return;
     store.selectDiscussionThread(shownId);
     store.setDiscussionVisible(true);
-  });
+  }, [store, shownId]);
+  useProposalArrivals(shown, planReview, toMapColumn, (proposal) => changesOnlyItem(proposal, node.id));
+
+  // MPV-FR-KHDK: the comment that carries each proposal last shows its card.
+  const comments = shown?.comments;
+  const openItem = useMemo<OpenItem>(() => {
+    const newest = new Map<string, ProposalUpdateCounts | undefined>();
+    for (const a of (comments ?? []).flatMap((c) => c.attachments)) {
+      if (a.kind === "mapPlanProposal") newest.set(a.proposalId, a.update);
+    }
+    return { itemId: node.id, newest, beforeReview: toMapColumn };
+  }, [comments, node.id, toMapColumn]);
 
   // MIV-FR-ZXWQ: each message has the item as its focus.
   const attachments = useMemo<AttachmentInput[]>(() => [{ kind: "mapNode", node }], [node]);
@@ -97,6 +109,7 @@ function IssueDiscussionColumn({
   }, [node, planTool]);
   const block = identityBlockFor(discussions.identityError);
   return (
+    <OpenItemContext.Provider value={openItem}>
     <DiscussionColumn
       column={column}
       target={MAP_TARGET}
@@ -126,6 +139,7 @@ function IssueDiscussionColumn({
       opening={opening}
       loadFailures={discussionsLoadFailures(discussions)}
     />
+    </OpenItemContext.Provider>
   );
 }
 

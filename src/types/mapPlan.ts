@@ -56,6 +56,8 @@ export interface MapPlanRowResult {
   appliedChanges?: unknown;
   /** MPR-FR-EDST: the names of the fields that the author edited at the accept. */
   editedFields?: string[];
+  /** MPR-FR-KYHC: the row set the Ready status, and the item is not approved. */
+  approvalError?: MapPlanRowError;
 }
 
 /** MPR-FR-YCHW: the fields of a new issue. */
@@ -90,7 +92,10 @@ export interface RowChange {
     | "status"
     | "description"
     | "due"
-    | "state";
+    | "state"
+    | "release"
+    | "priority"
+    | "hld";
   before: unknown;
   after: unknown;
   /** Labels only: the names the change adds. */

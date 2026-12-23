@@ -28,6 +28,7 @@ import {
   firstSelection,
   isRetryable,
   nextPendingKey,
+  notApprovedText,
   rowId,
   rowItemId,
   rowStatuses,
@@ -50,6 +51,8 @@ interface Arrival {
   discussionId: string;
   proposalId: string;
   onOpen?: () => void;
+  /** MPV-FR-KHDK: the discussion shows the proposal as a card, so no sheet opens. */
+  asCard?: (proposal: MapPlanProposal) => boolean;
 }
 
 export interface ReviewSnapshot {
@@ -330,8 +333,13 @@ export class MapPlanReviewStore {
    * `pending` row, the sheet opens it on its own. `onOpen` runs just before,
    * so the Map tab can show the Delivery lens.
    */
-  arrived = (discussionId: string, proposalId: string, onOpen?: () => void): void => {
-    this.arrival = { discussionId, proposalId, ...(onOpen ? { onOpen } : {}) };
+  arrived = (
+    discussionId: string,
+    proposalId: string,
+    onOpen?: () => void,
+    asCard?: (proposal: MapPlanProposal) => boolean,
+  ): void => {
+    this.arrival = { discussionId, proposalId, ...(onOpen ? { onOpen } : {}), ...(asCard ? { asCard } : {}) };
     this.want(discussionId);
     if (this.proposalOf(discussionId, proposalId) === null) {
       // The event of the change can come before the comment or after it; a read
@@ -351,6 +359,10 @@ export class MapPlanReviewStore {
     if (!proposal.rows.some((r) => r.state === "waiting")) return;
     // MPV-FR-GRTP: a sheet that shows the proposal already redraws in place.
     if (this.state.review?.proposalId === proposal.id) return;
+    if (arrival.asCard?.(proposal)) {
+      logInfo(["frontend"], "map plan proposal shown as a card", { rows: proposal.rows.length });
+      return;
+    }
     arrival.onOpen?.();
     logInfo(["frontend"], "map plan review opened on its own", { rows: proposal.rows.length });
     this.openReview(discussionId, proposal.id, true);
@@ -459,7 +471,7 @@ export class MapPlanReviewStore {
       // MPV-FR-WKVL: a retry reports as an accept does.
       const applies = action === "accept" || action === "retry";
       if (applies && decided?.state === "accepted") {
-        showToast({ key, level: "Info", title: "Plan change applied", body: appliedSentence(decided), address: null });
+        showToast({ key, level: "Info", title: "Plan change applied", body: [appliedSentence(decided), notApprovedText(decided)].filter(Boolean).join(" "), address: null });
       } else if (applies && decided?.state === "failed") {
         showToast({ key, level: "Error", title: "Plan change failed", body: decided.error?.message ?? "", address: null });
       }

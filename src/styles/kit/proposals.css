@@ -20,6 +20,28 @@
   padding: 1px 4px; border-radius: var(--r-xs); background: var(--bg-sunken); color: var(--fg-3);
 }
 
+/* ---------- The proposal card of the issue view (MPV-FR-YNYR): the shape of the question card ---------- */
+.pp-card { container-type: inline-size; }
+.pp-card__body { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+.pp-card__row { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.pp-card .pp-fields { grid-template-columns: 64px minmax(0, 1fr); }
+.pp-card .pp-fields__k {
+  font: 400 var(--fs-src-xs)/1.5 var(--font-mono); letter-spacing: 0; text-transform: lowercase;
+}
+.pp-card .pp-v { max-width: 100%; overflow-wrap: anywhere; }
+.pp-card__foot { flex-wrap: wrap; align-items: center; gap: var(--sp-2); outline: none; }
+.pp-card__foot:focus-visible { box-shadow: inset var(--shadow-focus); }
+.pp-card__out { font-size: var(--fs-ui-sm); color: var(--fg-2); min-width: 0; }
+.pp-card__out:empty { display: none; }
+.pp-card__out:not(:empty) { flex: 1 1 0; }
+.pp-card__outcome { display: flex; align-items: baseline; gap: var(--sp-2); }
+.pp-card__outcome > span { min-width: 0; overflow-wrap: anywhere; }
+.pp-card__outcome i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); transform: translateY(-1px); }
+.pp-card__outcome[data-s="applied"] i { background: var(--ok); }
+.pp-card__line { display: block; margin-top: var(--sp-1); }
+.pp-card__note { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.pp-card__review { margin-left: auto; }
+
 /* ---------- Status: dot + coloured lowercase word (as drafts: pending, accepted, rejected) ---------- */
 .pp-st { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex: none; font-size: var(--fs-ui-sm); white-space: nowrap; }
 .pp-st i { width: 6px; height: 6px; border-radius: 50%; flex: none; }

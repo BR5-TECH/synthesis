@@ -13,7 +13,7 @@ import type { MapPlanHost } from "./host";
 import { EditedMark } from "./editContext";
 import { StatusWord } from "./parts";
 import { blockWord, closedWord, errorText, milestoneStateWord, orphanSentence } from "./words";
-import { isRetryable, rowTitle } from "../../state/mapPlan/derive";
+import { isRetryable, notApprovedText, rowTitle } from "../../state/mapPlan/derive";
 
 export interface FooterActions {
   accept: () => void;
@@ -154,7 +154,15 @@ export function RowFooter({
       </div>
     );
   }
-  if (status === "applied") return <Applied row={row} host={host} />;
+  if (status === "applied") {
+    const notApproved = notApprovedText(row);
+    return (
+      <>
+        {notApproved && <div className="pp-out">{notApproved}</div>}
+        <Applied row={row} host={host} />
+      </>
+    );
+  }
   if (status === "rejected") {
     return (
       <>

@@ -14,7 +14,7 @@ import { PropertyPicker, type PropertyOption, type PropertyPickerProps } from ".
 import { PropertyProblem } from "./PropertyRow";
 
 /** MIV-FR-ZFFS: what the option of the Ready status says. */
-function readyNote(effect: ReadyEffect | undefined): string | undefined {
+export function readyNote(effect: ReadyEffect | undefined): string | undefined {
   if (!effect?.approves) return undefined;
   return effect.startsRun ? "approves, and starts a run" : "approves";
 }

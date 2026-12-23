@@ -67,6 +67,7 @@ export function retryFailedLabel(count: number): string {
 export function plainValue(value: unknown, none = "none"): string {
   if (value === null || value === undefined || value === "") return none;
   if (typeof value === "string" || typeof value === "number") return String(value);
+  if (Array.isArray(value)) return value.length > 0 ? value.join(", ") : none;
   if (typeof value === "object") {
     const { title, name, number, issue } = value as Record<string, unknown>;
     if (typeof title === "string") return title;
@@ -85,6 +86,9 @@ export const FIELD_ORDER: readonly { field: RowChange["field"]; label: string }[
   { field: "parent", label: "Parent" },
   { field: "status", label: "Status" },
   { field: "labels", label: "Labels" },
+  { field: "release", label: "Release" },
+  { field: "priority", label: "Priority" },
+  { field: "hld", label: "HLD" },
   { field: "close", label: "State" },
 ];
 

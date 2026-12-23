@@ -729,6 +729,8 @@
    clear of the foot bar rather than under it. The value is the height of a
    foot with one row of buttons. */
 .graduation__run { scroll-padding-bottom: 56px; }
+/* A reason can put a second line in the foot. */
+.graduation__run:has(.graduation__place-reason) { scroll-padding-bottom: 84px; }
 
 /* GRU-FR-QLRQ: the route to the time limit sits inside the stop notice, on
    the line it explains, rather than in the foot bar beside the run's actions. */
@@ -744,3 +746,18 @@
 .graduation-start__agent { min-width: 0; }
 .graduation-start__agent-line { margin: 0; color: var(--fg-2); }
 .graduation-start__agent-refusal { margin: var(--sp-1) 0 0; color: var(--danger); }
+
+/* GRU-FR-SHQM: a disabled Follow-up task or Open terminal stays focusable, and
+   its reason stands after the buttons. It shares their line where there is
+   room, so a short region still shows it, and takes a line of its own where
+   there is not. */
+.graduation__actions .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.graduation__place-reason {
+  flex: 1 1 240px;
+  order: 1;
+  margin: 0;
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-3);
+}
+/* The reason in the menu is read whole, not cut at the menu's width. */
+.graduation__place-menu-reason { white-space: normal; }

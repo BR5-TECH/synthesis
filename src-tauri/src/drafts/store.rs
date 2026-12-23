@@ -205,6 +205,7 @@ pub(super) fn hierarchy_from(
             status: DraftStatus::Active,
             created_at: String::new(),
             updated_at: String::new(),
+            follows_run_id: None,
             github_issue: None,
             sequence: None,
             superseded: None,

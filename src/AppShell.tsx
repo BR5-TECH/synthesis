@@ -684,6 +684,11 @@ export function AppShell(props: AppShellProps) {
             onHide={s.hideBottom}
             // GRU-FR-RZDI: the section routes to a run's source draft.
             onOpenDraft={(draftId) => void s.openDraftById(draftId)}
+            // GRU-FR-WTWI / GRU-FR-DQCQ: the two buttons of a resting run.
+            runPlaces={{
+              onFollowUp: (runId) => s.createDraft({ followsRunId: runId }),
+              onOpenTerminal: s.openTerminalTab,
+            }}
             // GRU-FR-QLRQ / SWN-FR-13: a run stopped at its time limit routes
             // to the Project group's section that sets the limit.
             onOpenSettings={(address) => s.openSettings(address)}

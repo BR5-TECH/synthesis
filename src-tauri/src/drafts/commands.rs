@@ -67,6 +67,7 @@ pub fn list_drafts(
 pub async fn create_draft<R: tauri::Runtime>(
     name: Option<String>,
     folder: Option<String>,
+    follows_run_id: Option<String>,
     app: tauri::AppHandle<R>,
 ) -> Result<DraftCreated, String>
 where
@@ -75,7 +76,21 @@ where
     run_write(app, "create_draft", move |app| {
         let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
-        let created = create_draft_impl(&root, name.as_deref(), folder.as_deref())?;
+        let created = create_draft_following(
+            &root,
+            name.as_deref(),
+            folder.as_deref(),
+            follows_run_id.as_deref(),
+        )?;
+        if let Some(run_id) = &created.draft.follows_run_id {
+            crate::logging::log_info(
+                &app,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "draft created to follow a run",
+                crate::log_fields! { "draft_id" => created.draft.id.clone(), "run_id" => run_id.clone() },
+            );
+        }
         announce(&app, DraftChange::to(&created.draft.id, vec![created.file.clone()]));
         // DHS-FR-22 is deliberately silent here: creating a draft settles no version
         // (DHS-FR-07), so there is no entry for a surface to hear about and an event

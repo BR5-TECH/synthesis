@@ -73,6 +73,7 @@ pub fn create_github_shadow_draft(
         status: DraftStatus::GithubShadow,
         created_at: now.clone(),
         updated_at: now,
+        follows_run_id: None,
         github_issue: Some(link),
         sequence: None,
         superseded: None,

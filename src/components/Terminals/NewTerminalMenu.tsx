@@ -14,11 +14,11 @@ import { errorCode, targetKey, upsertTerminal } from "../../state/terminals";
 import { kindName, reasonText, roleName, type TargetRole } from "../../state/terminalGroups";
 import type { KindAvailability, TerminalError, TerminalSummary, TerminalTarget } from "../../types";
 import { Icon } from "../icons";
+import { placeUnder, useOutsideClose } from "./menuFrame";
 
 const KIND_ORDER = ["host_shell", "container_shell", "microsandbox_shell", "agent_cli"] as const;
 const BUSY_LINE = "An implementation run is working in this target.";
 const EDGE = 8;
-const GAP = 4;
 
 function roleOf(target: TerminalTarget): TargetRole {
   if (target.target.kind === "work_stream") return "stream";
@@ -194,21 +194,9 @@ export function NewTerminalMenu({
   const active = useMemo(() => targets?.find((t) => roleOf(t) === "active") ?? null, [targets]);
   const others = useMemo(() => targets?.filter((t) => roleOf(t) !== "active") ?? [], [targets]);
 
-  // The menu aligns its trailing edge with the button, stays inside the window,
-  // and opens above the button where the space below is too small.
   useLayoutEffect(() => {
     const frame = frameRef.current;
-    if (!frame) return;
-    const box = anchor.getBoundingClientRect();
-    const width = frame.offsetWidth;
-    const height = frame.offsetHeight;
-    const left = Math.max(EDGE, Math.min(box.right - width, window.innerWidth - width - EDGE));
-    const below = box.bottom + GAP;
-    const above = box.top - GAP - height;
-    const bottomLimit = window.innerHeight - height - EDGE;
-    // Below where it fits, else above where it fits, else as low as the window lets it.
-    const top = below <= bottomLimit ? below : above >= EDGE ? above : Math.min(below, bottomLimit);
-    setPos({ left, top: Math.max(EDGE, top) });
+    if (frame) setPos(placeUnder(anchor, frame));
   }, [anchor, loaded, loadFailed, failure]);
 
   // TRM-FR-PVTT: the focus goes to the first available kind of the active
@@ -226,18 +214,9 @@ export function NewTerminalMenu({
   }, [loaded, placed]);
 
   // TRM-FR-JZPT: an activation outside the menu and its submenu closes both.
-  // The opening button toggles the menu itself, so it does not count.
+  useOutsideClose(frameRef, anchor, () => closeRef.current(false));
+
   useEffect(() => {
-    const outside = (target: EventTarget | null) => {
-      const node = target as Node | null;
-      return !!node && !frameRef.current?.contains(node) && !anchor.contains(node);
-    };
-    const onPointer = (e: Event) => {
-      if (outside(e.target)) closeRef.current(false);
-    };
-    const onFocus = (e: FocusEvent) => {
-      if (outside(e.target)) closeRef.current(false);
-    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -250,16 +229,8 @@ export function NewTerminalMenu({
       }
       closeRef.current(true);
     };
-    document.addEventListener("mousedown", onPointer, true);
-    document.addEventListener("contextmenu", onPointer, true);
-    document.addEventListener("focusin", onFocus, true);
     window.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("mousedown", onPointer, true);
-      document.removeEventListener("contextmenu", onPointer, true);
-      document.removeEventListener("focusin", onFocus, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
+    return () => window.removeEventListener("keydown", onKey, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor]);
 

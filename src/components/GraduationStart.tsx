@@ -73,6 +73,7 @@ import {
 } from "./GraduationStart/proposeChange";
 import { deriveChangeName, isValidChangeName } from "../state/openspec/changeName";
 import { useGraduationQueueRuns } from "./GraduationStart/queue";
+import { useFollowedRun } from "./GraduationStart/follows";
 import { refusalText, splitRefusal } from "./WorkStreamSelector/refusals";
 import { reportDockerSocketRefusal } from "../state/dockerSocketRefusal";
 import { useInlineWriteGuard } from "./MainBranchWrite";
@@ -91,6 +92,8 @@ const DIRECT_REFUSALS = [
 export interface GraduationStartProps {
   draftId: string;
   draftName: string;
+  /** DRS-FR-MUWV: the run the draft follows, where it follows one. */
+  followsRunId?: string | null;
   onClose: () => void;
   onStarted: (run: GraduationRun) => void;
 }
@@ -98,11 +101,14 @@ export interface GraduationStartProps {
 export function GraduationStart({
   draftId,
   draftName,
+  followsRunId,
   onClose,
   onStarted,
 }: GraduationStartProps) {
   const [streams, setStreams] = useState<WorkStreamSummary[] | null>(null);
   const [streamId, setStreamId] = useState<string>("");
+  /** GSD-FR-ERPB: every listed stream, a stream with no working copy included. */
+  const [listedStreams, setListedStreams] = useState<WorkStreamSummary[]>([]);
   /** GSD-FR-BZHW: where the run works. */
   const [destination, setDestination] = useState<Destination>("stream");
   /** GSD-FR-QGTC / GSD-FR-UQZH: the name of New stream and of Factory work queue. */
@@ -113,6 +119,8 @@ export function GraduationStart({
   const [activeDetached, setActiveDetached] = useState(false);
   /** GSD-FR-YCOM: the worktrees and branches could not be read. */
   const [branchesFailed, setBranchesFailed] = useState(false);
+  /** GSD-FR-TKIF: the path of the active worktree, once read. */
+  const [activePath, setActivePath] = useState<string | "reading" | "failed">("reading");
   const [nameError, setNameError] = useState<string | null>(null);
   /** GSD-FR-FQQP: what the active worktree says, read when Work directly is chosen. */
   const [preflight, setPreflight] = useState<DirectGraduationPreflight | null>(null);
@@ -135,7 +143,7 @@ export function GraduationStart({
     useState<StandingWork>(DEFAULT_STANDING_WORK);
   const [message, setMessage] = useState("");
   /** GSD-FR-HVDN: the runs the default of the message is read from. */
-  const queueRuns = useGraduationQueueRuns(draftId);
+  const { runs: queueRuns, failed: queueFailed } = useGraduationQueueRuns(draftId);
   /** The stream the message was last defaulted for, and whether the author typed since. */
   const defaultedFor = useRef<string | null>(null);
   const messageEdited = useRef(false);
@@ -168,6 +176,24 @@ export function GraduationStart({
   const [changeError, setChangeError] = useState<string | null>(null);
   /** GSD-FR-DCLQ: a propose run is made only while the mode is active. */
   const proposing = openspecMode.active && graduateAs === "propose";
+  /** GSD-FR-RAFP: the place of the followed run, preselected one time. */
+  const followed = useFollowedRun({
+    followsRunId,
+    runs: queueRuns ?? (queueFailed ? "failed" : "reading"),
+    streams: unreadable ? "failed" : streams === null ? "reading" : listedStreams,
+    activeWorktreePath: activePath,
+    modeSettled: openspecMode.settled,
+    onStream: (id) => {
+      nameTakesFocus.current = false;
+      selectStream(id);
+      setDestination("stream");
+    },
+    onDirect: () => {
+      nameTakesFocus.current = false;
+      setDestination("direct");
+    },
+    onImplement: () => setGraduateAs("implement"),
+  });
 
   // GSD-FR-WMTD / SNV-FR-56: it is the one overlay while it stands, and Escape
   // dismisses it — from the keyboard, wherever focus is, on the terms every
@@ -191,10 +217,17 @@ export function GraduationStart({
   // waits for the mode read too, so focus does not jump after it arrives. A
   // control the author already moved to keeps focus.
   useEffect(() => {
-    if (streams === null || !openspecMode.settled || holdsFocus()) return;
+    if (streams === null || !openspecMode.settled || !followed.settled || holdsFocus()) return;
     const first = openspecMode.active ? graduateAsRef.current : null;
-    (first ?? pickerRef.current ?? nameRef.current ?? closeRef.current)?.focus();
-  }, [streams, openspecMode.settled, openspecMode.active]);
+    // GSD-FR-HRBJ: a preselected Work directly has no field, so its segment
+    // takes focus.
+    const preselected = followsRunId
+      ? dialogRef.current?.querySelector<HTMLElement>(
+          '.graduation-start__destination [aria-checked="true"]',
+        )
+      : null;
+    (first ?? pickerRef.current ?? nameRef.current ?? preselected ?? closeRef.current)?.focus();
+  }, [streams, openspecMode.settled, openspecMode.active, followed.settled, followsRunId]);
 
   // GSD-FR-JYRP: a refusal renders at the foot of a body that scrolls, so it
   // is brought into view. A refusal the author cannot see reads as a Graduate
@@ -213,6 +246,7 @@ export function GraduationStart({
         // no working copy to run in, so it is not one this window offers.
         const usable = found.filter(({ stream }) => !stream.isMissing);
         setStreams(usable);
+        setListedStreams(found);
         // GSD-FR-GYOY: the stream a run holds now, else the first live stream.
         setStreamId((usable.find((s) => s.stream.busyRunId) ?? usable[0])?.stream.id ?? "");
         // GSD-FR-BZHW: the dialog rests on New stream, also where the project
@@ -286,6 +320,7 @@ export function GraduationStart({
         if (!live) return;
         const active = listing.worktrees.find((entry) => entry.isActive);
         setActiveDetached(Boolean(active?.isDetached));
+        setActivePath(active?.path ?? "failed");
         setActiveBranch(active && !active.isDetached ? (active.branch ?? null) : null);
         // A listing with no active worktree names no branch to start from.
         setBranchesFailed(!active);
@@ -300,6 +335,7 @@ export function GraduationStart({
         if (!live) return;
         setActiveBranch(null);
         setBranchesFailed(true);
+        setActivePath("failed");
       });
     return () => {
       live = false;
@@ -313,12 +349,12 @@ export function GraduationStart({
 
   // GSD-FR-QVYA: a move the dialog made itself can remove or disable the
   // control that held focus. The first field of the new destination takes it.
-  // Before the mode read settles, the first focus is not set yet, and the
-  // effect that sets it does so.
+  // Before the mode read and the preselection of a followed run settle, the
+  // first focus is not set yet, and the effect that sets it does so.
   useEffect(() => {
     if (!movedItself.current) return;
     movedItself.current = false;
-    if (!openspecMode.settled || holdsFocus()) return;
+    if (!openspecMode.settled || !followed.settled || holdsFocus()) return;
     (pickerRef.current ?? nameRef.current ?? closeRef.current)?.focus();
   }, [destination]);
 
@@ -399,13 +435,14 @@ export function GraduationStart({
   }, [proposing, destination, streams]);
 
   // GSD-FR-RRBM: a detached active worktree disables New stream, so a
-  // dialog that rests on it moves to the next choice that is offered.
+  // dialog that rests on it moves to the next choice that is offered. The
+  // preselection of a followed run comes first (GSD-FR-TKIF).
   useEffect(() => {
-    if (activeDetached && destination === "new" && streams !== null) {
+    if (followed.settled && activeDetached && destination === "new" && streams !== null) {
       moveDestination(streams.length > 0 ? "stream" : "factory");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDetached, destination, streams]);
+  }, [followed.settled, activeDetached, destination, streams]);
 
   const startRef = useRef<() => Promise<void>>(async () => {});
   const startInFlight = useRef(false);
@@ -571,6 +608,8 @@ export function GraduationStart({
     !writeGuard.blocked &&
     // GSD-FR-DCLQ: the dialog knows what it starts once the status read settles.
     openspecMode.settled &&
+    // GSD-FR-HRBJ: and where it starts once a followed run's place is settled.
+    followed.settled &&
     (!proposing || (isValidChangeName(changeName) && destination !== "direct")) &&
     (destination === "stream"
       ? Boolean(streamId)
@@ -622,6 +661,17 @@ export function GraduationStart({
             commits it there when a review lets it through.
           </p>
 
+          {/* GSD-FR-HRBJ: the followed run and the preselected place. */}
+          {followed.statement && (
+            <p
+              className="graduation-start__notice"
+              role="status"
+              data-testid="graduation-start-follows"
+            >
+              {followed.statement}
+            </p>
+          )}
+
           {/* GSD-FR-YDJG / GSD-FR-RMIL: the agent of each stage. */}
           <StageAgentLines refusal={backendRefusal} />
 
@@ -660,7 +710,10 @@ export function GraduationStart({
             <GraduateAsChoice
               value={graduateAs}
               disabled={busy}
-              onChange={selectGraduateAs}
+              onChange={(value) => {
+                followed.choseMode(value === "implement");
+                selectGraduateAs(value);
+              }}
               selectedRef={graduateAsRef}
             />
           )}
@@ -687,7 +740,10 @@ export function GraduationStart({
                   ? "The active worktree is not on a branch, so the run has no branch to start from."
                   : null
               }
-              onChange={selectDestination}
+              onChange={(value, via) => {
+                followed.chosePlace();
+                selectDestination(value, via);
+              }}
             />
           )}
 
@@ -706,7 +762,10 @@ export function GraduationStart({
                   ref={pickerRef}
                   value={streamId}
                   disabled={busy}
-                  onChange={(event) => selectStream(event.target.value)}
+                  onChange={(event) => {
+                    followed.chosePlace();
+                    selectStream(event.target.value);
+                  }}
                 >
                   {streams.map(({ stream, queuedRunCount }) => (
                     <option key={stream.id} value={stream.id}>

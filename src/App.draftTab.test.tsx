@@ -21,6 +21,8 @@ import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
 import { pickSelector } from "./test/selectors";
 import { resetPanelReveals } from "./state/panelReveal";
 import { treeCommand } from "./test/treeCommands";
+import { makeQueue, makeRun } from "./test/graduationFixtures";
+import { summary } from "./test/streamFixtures";
 import type { TreeNode } from "./types";
 import {
   createDraftFromPanel,
@@ -508,6 +510,26 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
       updatedAt: "2026-07-31T10:00:00Z",
     };
   }
+
+  it("GRU-FR-FITU, GRU-FR-WTWI: Follow-up task in the Runs panel creates a draft of that run and opens its tab", async () => {
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === "list_graduation_queue") return makeQueue([makeRun("r1", "blocked")]);
+      if (cmd === "list_work_streams") return [summary({ id: "s-1" })];
+      return defaultInvoke(cmd, args as Record<string, unknown>);
+    });
+    render(<App />);
+    await enterIde();
+    await userEvent.click(screen.getByRole("button", { name: "Runs" }));
+    const button = await screen.findByRole("button", { name: "Follow-up task" });
+    await waitFor(() => expect(button).not.toHaveAttribute("aria-disabled"));
+
+    await userEvent.click(button);
+
+    expect(await screen.findByRole("button", { name: "Change actions" })).toBeInTheDocument();
+    expect(invokeMock.mock.calls.find((c) => c[0] === "create_draft")?.[1]).toMatchObject({
+      followsRunId: "r1",
+    });
+  });
 
   it("NAW-FR-19: graduating keeps the tab and opens the run in the Runs panel", async () => {
     // NAW-FR-20 / GRU-FR-MYFA: a graduation enqueues a run; the draft is not

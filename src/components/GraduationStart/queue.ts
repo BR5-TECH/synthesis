@@ -5,7 +5,8 @@
  * The hook reads `list_graduation_queue` when the dialog opens and again on
  * every "graduation queue changed" event. A read that fails leaves the runs
  * unread, and the commit message then has no default. The dialog shows no
- * refusal for it.
+ * refusal for it. A draft that follows a run says that the run could not be
+ * read (GSD-FR-ERPB).
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,10 +19,15 @@ import type { GraduationRun } from "../../types";
 
 /**
  * GSD-FR-HVDN: the project's runs in run order, or `null` while they are
- * unread. A late answer of an older read never replaces a newer one.
+ * unread. A late answer of an older read never replaces a newer one. `failed`
+ * says that the newest read gave no runs.
  */
-export function useGraduationQueueRuns(draftId: string): GraduationRun[] | null {
+export function useGraduationQueueRuns(draftId: string): {
+  runs: GraduationRun[] | null;
+  failed: boolean;
+} {
   const [runs, setRuns] = useState<GraduationRun[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const sequence = useRef(0);
   const live = useRef(true);
 
@@ -34,9 +40,11 @@ export function useGraduationQueueRuns(draftId: string): GraduationRun[] | null 
         logWarn(["frontend"], "the graduation queue read returned nothing", {
           draftId,
         });
+        setFailed(true);
         return;
       }
       setRuns(found.runs);
+      setFailed(false);
     } catch (reason) {
       if (!live.current || mine !== sequence.current) return;
       // The typed code alone: a refusal's detail can carry project paths.
@@ -45,6 +53,7 @@ export function useGraduationQueueRuns(draftId: string): GraduationRun[] | null 
         draftId,
         code,
       });
+      setFailed(true);
     }
   }, [draftId]);
 
@@ -68,5 +77,5 @@ export function useGraduationQueueRuns(draftId: string): GraduationRun[] | null 
     };
   }, [readQueue, draftId]);
 
-  return runs;
+  return { runs, failed };
 }

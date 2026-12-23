@@ -158,7 +158,7 @@ fn drive_asking(
 fn a_permission_waits_on_the_run_until_the_author_answers() {
     let fx = Fixture::new();
     let run = protocol_run(&fx);
-    let (_, observed) = drive_asking(&fx, &run, true);
+    let (driven, observed) = drive_asking(&fx, &run, true);
     let observed = observed.lock().unwrap();
     assert!(observed.had_desk, "GXD-FR-GBBC: the run's permission desk");
     assert!(observed.had_steering, "GXD-FR-GBBC: the run's steering inbox");
@@ -176,6 +176,11 @@ fn a_permission_waits_on_the_run_until_the_author_answers() {
             transport: "acp_websocket".into(),
         }
     );
+    // GXD-FR-CFSM: the dispatch of the work turn writes its backend on the run,
+    // and the run holds it after the turn returns.
+    assert_eq!(during.work_backend.as_ref(), Some(&live.backend));
+    assert_eq!(driven.work_backend.as_ref(), Some(&live.backend));
+    assert!(driven.live_turn.is_none());
     assert_eq!(during.pending_permissions.len(), 1);
     let pending = &during.pending_permissions[0];
     assert_eq!((pending.id.as_str(), pending.title.as_str()), ("perm-1", "Run tests"));

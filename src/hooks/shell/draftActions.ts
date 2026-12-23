@@ -119,6 +119,8 @@ export function createDraftTabActions(
       // supplies a folder; every other entry point supplies none and the
       // draft is created at the drafts root.
       folder: seed.folder ?? null,
+      // GRU-FR-WTWI: the run that a follow-up draft remembers.
+      followsRunId: seed.followsRunId,
     });
     // NAW-FR-06 / DRS-FR-06: a draft is created holding one Markdown file, and
     // the tab opens on it — so the selection is recorded before the workspace

@@ -8,6 +8,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { forgetEverything } from "../../state/graduationSelection";
+import { summary } from "../../test/streamFixtures";
 import {
   makeEscalation,
   makeMergeRun,
@@ -62,6 +63,22 @@ describe("the run region", () => {
         .getAllByTestId("graduation-row")
         .map((row) => row.getAttribute("aria-label")),
     ).toEqual(["Zulu", "Alpha", "Mike"]);
+  });
+
+  it("GRU-FR-FITU: a run at rest in the section offers the routes the shell gave", async () => {
+    backend.queue = makeQueue([makeRun("r1", "blocked")]);
+    const base = invoked.getMockImplementation()!;
+    invoked.mockImplementation(async (command, args) =>
+      command === "list_work_streams" ? [summary({ id: "s-1" })] : base(command, args),
+    );
+    const onFollowUp = vi.fn();
+    await open({ places: { onFollowUp, onOpenTerminal: vi.fn() } });
+
+    const button = await screen.findByRole("button", { name: "Follow-up task" });
+    await waitFor(() => expect(button).not.toHaveAttribute("aria-disabled"));
+    await userEvent.click(button);
+
+    expect(onFollowUp).toHaveBeenCalledWith("r1");
   });
 
   it("GRU-FR-UKNC: the selected run names the stream it runs in", async () => {

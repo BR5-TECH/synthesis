@@ -120,15 +120,19 @@ describe("the resting control (WSS-FR-JVUF, WSS-FR-DGAG)", () => {
 });
 
 describe("the listing (WSS-FR-SOAS, WSS-FR-XZRD, WSS-FR-JBYF)", () => {
-  it("WSS-FR-SOAS: a row names the stream, its branch, its lead and its queue", async () => {
-    backend([summary({}, { aheadOfBase: 4, queuedRunCount: 2 })]);
+  it("WSS-FR-SOAS, WSS-FR-SJKS, WSS-FR-RWLB: a row names the stream, its short branch, its lead and its queue, and describes itself with the whole branch", async () => {
+    backend([summary({}, { aheadOfBase: 4, behindBase: 1, queuedRunCount: 2 })]);
     renderSelector();
     const menu = await openMenu();
     expect(within(menu).getByText("editor work")).toBeInTheDocument();
-    expect(within(menu).getByText("synthesis-work/stream/editor-work")).toBeInTheDocument();
+    expect(within(menu).getByText("…/stream/editor-work")).toHaveAttribute(
+      "title",
+      "synthesis-work/stream/editor-work",
+    );
+    expect(within(menu).getByText("2 runs queued")).toBeInTheDocument();
     expect(
-      within(menu).getByText("4 ahead of main · 0 behind · 2 queued"),
-    ).toBeInTheDocument();
+      within(menu).getByRole("menuitem", { name: "Open the work stream editor work" }),
+    ).toHaveAccessibleDescription(/^synthesis-work\/stream\/editor-work\s*· 4 ahead, 1 behind main$/);
   });
 
   it("WSS-FR-XZRD: opening reports the opening, so every other overlay closes", async () => {
@@ -178,26 +182,28 @@ describe("the listing (WSS-FR-SOAS, WSS-FR-XZRD, WSS-FR-JBYF)", () => {
 });
 
 describe("a stream a run holds (WSS-FR-PSXK, WSS-FR-YCAL)", () => {
-  it("WSS-FR-PSXK: a busy stream names the draft of the run and offers no action", async () => {
-    backend([summary({ busyRunId: "g7" })], { g7: "Editor scroll fix" });
+  it("WSS-FR-PSXK, WSS-FR-SJKS, WSS-FR-FUHC: a busy stream names the draft of the run, does not count that run as queued, and offers no action", async () => {
+    backend(
+      [summary({ busyRunId: "g7" }, { aheadOfBase: 2, behindBase: 1, queuedRunCount: 1 })],
+      { g7: "Editor scroll fix" },
+    );
     renderSelector();
     const menu = await openMenu();
     expect(
-      await within(menu).findByText(/Busy — “Editor scroll fix” is working in it/),
+      await within(menu).findByText("“Editor scroll fix” is working in it"),
     ).toBeInTheDocument();
+    expect(within(menu).getByTestId("stream-badge-w1")).toHaveTextContent("Busy");
     expect(within(menu).queryByText(/g7/)).toBeNull();
-    // The busy line REPLACES the actions, so nothing is offered that would be
-    // refused rather than being offered disabled.
-    expect(within(menu).queryByRole("button", { name: "Delete stream" })).toBeNull();
+    expect(within(within(menu).getByTestId("stream-row-w1")).queryAllByRole("button")).toEqual([]);
   });
 
-  it("WSS-FR-PSXK: a busy stream whose draft name cannot be read names no run id", async () => {
-    backend([summary({ busyRunId: "g7" })]);
+  it("WSS-FR-PSXK, WSS-FR-FUHC: a busy stream whose draft name cannot be read names no run id, and counts the runs that wait", async () => {
+    backend([summary({ busyRunId: "g7" }, { queuedRunCount: 3 })]);
     renderSelector();
     const menu = await openMenu();
     await waitFor(() => expect(calls("get_graduation_run")).toHaveLength(1));
     expect(
-      within(menu).getByText(/Busy — a run is working in it/),
+      within(menu).getByText("A run is working in it · 2 queued"),
     ).toBeInTheDocument();
     expect(within(menu).queryByText(/g7/)).toBeNull();
   });
@@ -239,15 +245,13 @@ describe("a stream a run holds (WSS-FR-PSXK, WSS-FR-YCAL)", () => {
     ).toMatch(/A run holds this stream or waits in its queue/);
   });
 
-  it("WSS-FR-OQYG: a missing stream says so, and its other actions are gone or disabled", async () => {
+  it("WSS-FR-OQYG: a missing stream says so and offers no action", async () => {
     backend([summary({ isMissing: true })]);
     const { onActivate } = renderSelector();
     const menu = await openMenu();
-    expect(within(menu).getByText(/Missing/)).toBeInTheDocument();
-    for (const name of [/Delete stream/, /Update stream/]) {
-      expect(within(menu).queryByRole("button", { name })).toBeNull();
-    }
-    expect(within(menu).getByRole("button", { name: "Create a PR" })).toBeDisabled();
+    expect(within(menu).getByText("Missing")).toBeInTheDocument();
+    expect(within(menu).getByText("Its working copy is gone.")).toBeInTheDocument();
+    expect(within(within(menu).getByTestId("stream-row-w1")).queryAllByRole("button")).toEqual([]);
     await userEvent.click(
       within(menu).getByRole("menuitem", { name: /Open the work stream/ }),
     );
@@ -429,7 +433,7 @@ describe("deleting a stream (WSS-FR-UFZP)", () => {
     );
   });
 
-  it("WSS-FR-RWLB: the confirmation of a stream takes the focus to its own row, and not to the first row", async () => {
+  it("WSS-FR-RWLB, WSS-FR-HLNM: the confirmation of a stream takes the focus to its own row, and changes no other row", async () => {
     backend([summary({ id: "w0", name: "first" }), summary()]);
     renderSelector();
     await openMenu();
@@ -439,6 +443,8 @@ describe("deleting a stream (WSS-FR-UFZP)", () => {
 
     await within(row).findByRole("button", { name: "Cancel" });
     await waitFor(() => expect(row.contains(document.activeElement)).toBe(true));
+    expect(within(row).queryByTestId("stream-delete-w1")).toBeNull();
+    expect(screen.getByTestId("stream-delete-w0")).toBeInTheDocument();
   });
 
   it("WSS-FR-UFZP: Cancel on the unmerged warning removes nothing", async () => {

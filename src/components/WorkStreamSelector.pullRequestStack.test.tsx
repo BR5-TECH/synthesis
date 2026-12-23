@@ -77,7 +77,7 @@ describe("Create a PR of a row with an open pull request (WSS-FR-OBZK)", () => {
     openPulls = async () => [pullRequest(77, { headBranch: BRANCH })];
     const row = await openRow();
     const button = within(row).getByTestId("stream-create-pr-w1");
-    await waitFor(() => expect(button).toBeDisabled());
+    await waitFor(() => expect(button).toHaveAttribute("aria-disabled", "true"));
     expect(button).toHaveAccessibleDescription(
       "Pull request #77 is already open for this branch.",
     );
@@ -89,21 +89,21 @@ describe("Create a PR of a row with an open pull request (WSS-FR-OBZK)", () => {
     const row = await openRow();
     // The shared read has answered, and its answer is in the row.
     await act(() => refreshOpenPullRequests());
-    expect(within(row).getByTestId("stream-create-pr-w1")).toBeEnabled();
+    expect(within(row).getByTestId("stream-create-pr-w1")).not.toHaveAttribute("aria-disabled");
   });
 
   it("WSS-FR-OBZK: a read that still runs blocks nothing", async () => {
     openPulls = () => new Promise(() => {});
     const row = await openRow();
     await waitFor(() => expect(calls("list_pull_requests")).toHaveLength(1));
-    expect(within(row).getByTestId("stream-create-pr-w1")).toBeEnabled();
+    expect(within(row).getByTestId("stream-create-pr-w1")).not.toHaveAttribute("aria-disabled");
   });
 
   it("WSS-FR-OBZK: a closed pull request of the stream's branch blocks nothing", async () => {
     openPulls = async () => [pullRequest(77, { headBranch: BRANCH, state: "closed" })];
     const row = await openRow();
     await act(() => refreshOpenPullRequests());
-    expect(within(row).getByTestId("stream-create-pr-w1")).toBeEnabled();
+    expect(within(row).getByTestId("stream-create-pr-w1")).not.toHaveAttribute("aria-disabled");
   });
 });
 
@@ -115,7 +115,8 @@ describe("Create a PR of a row on a stack (WSS-FR-ALEU)", () => {
     const button = within(row).getByTestId("stream-create-pr-w1");
     await userEvent.click(button);
 
-    await waitFor(() => expect(button).toHaveTextContent("Reading the stack…"));
+    await waitFor(() => expect(button).toHaveAccessibleName("Reading the stack…"));
+    expect(button).toHaveAttribute("aria-busy", "true");
     expect(calls("get_branch_stack")[0][1]).toEqual({ branch: BRANCH });
     expect(onCreatePullRequest).not.toHaveBeenCalled();
     await userEvent.click(button);
@@ -173,8 +174,8 @@ describe("Create a PR of a row on a stack (WSS-FR-ALEU)", () => {
     await userEvent.click(screen.getByTestId("stream-selector"));
     const menu = await screen.findByTestId("stream-menu");
     await waitFor(() =>
-      expect(within(menu).getByTestId("stream-create-pr-w1")).not.toHaveTextContent(
-        "Reading the stack…",
+      expect(within(menu).getByTestId("stream-create-pr-w1")).toHaveAccessibleName(
+        "Create a PR",
       ),
     );
     expect(onCreatePullRequest).not.toHaveBeenCalled();

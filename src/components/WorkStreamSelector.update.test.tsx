@@ -11,7 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { WorkStreamSelector, refusalText } from "./WorkStreamSelector";
@@ -97,45 +97,34 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the Update action on a stream row (WSS-FR-TKMB, WSS-FR-HZVQ)", () => {
-  it("WSS-FR-TKMB, WSS-FR-KHGP: the row offers Update between Create a PR and Delete", async () => {
+  it("WSS-FR-TKMB, WSS-FR-KHGP, WSS-FR-LRFG: the row offers Create a PR, Update and Delete in that order, each with a tooltip the listing does not cut", async () => {
     const row = await openRow([behind({ aheadOfBase: 2 })]);
-    const labels = within(row)
+    const tips = within(row)
       .getAllByRole("button")
-      .map((button) => button.textContent?.trim())
-      .filter((label) => label && /^(Merge stream|Create a PR|Update stream|Delete stream)$/.test(label));
-
-    expect(labels).toEqual([
-      "Create a PR",
-      "Update stream",
-      "Delete stream",
-    ]);
+      .map((button) => {
+        act(() => button.focus());
+        const tip = within(row).getByRole("tooltip");
+        expect(button).toHaveAccessibleName(tip.textContent ?? "");
+        expect(tip).toHaveAttribute("data-floating");
+        return tip.textContent;
+      });
+    expect(tips).toEqual(["Create a PR", "Update stream", "Delete stream"]);
   });
 
-  it("WSS-FR-TKMB: the three actions stand in one centered group", async () => {
-    const row = await openRow([behind({ aheadOfBase: 2 })]);
-    const group = within(row).getByTestId("stream-create-pr-w1").parentElement;
-    expect(group).toHaveClass("stream-select__row-actions--idle");
-    expect(within(group as HTMLElement).getAllByRole("button")).toHaveLength(3);
-  });
+  it.each([
+    ["up to date", { behindBase: 0 }, "This stream is up to date with main."],
+    ["queued on", { behindBase: 3, queuedRunCount: 2 }, "Runs are queued on this stream."],
+    ["with no readable base", { baseTipRevision: "" }, "This stream cannot be compared with main."],
+  ])("WSS-FR-HZVQ, WSS-FR-LRFG: on a stream %s, Update takes the focus, says why, and starts nothing", async (_state, over, reason) => {
+    const row = await openRow([summary({}, over)]);
+    const button = within(row).getByTestId("stream-update-w1");
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription(reason);
 
-  it("WSS-FR-HZVQ: Update is enabled only where the stream is behind its base", async () => {
-    const row = await openRow([behind()]);
-    expect(within(row).getByTestId("stream-update-w1")).toBeEnabled();
-
-    cleanup();
-    const upToDate = await openRow([summary({}, { behindBase: 0 })]);
-    const disabled = within(upToDate).getByTestId("stream-update-w1");
-    expect(disabled).toBeDisabled();
-    // WSS-FR-RWLB: and it says why in words rather than by the greyed control.
-    expect(disabled).toHaveAttribute("title", expect.stringMatching(/up to date/i));
-  });
-
-  it("WSS-FR-HZVQ: Update is disabled while runs are queued on the stream", async () => {
-    const row = await openRow([behind({ queuedRunCount: 2 })]);
-    const disabled = within(row).getByTestId("stream-update-w1");
-
-    expect(disabled).toBeDisabled();
-    expect(disabled).toHaveAttribute("title", expect.stringMatching(/queued/i));
+    act(() => button.focus());
+    expect(within(row).getByRole("tooltip")).toHaveTextContent(`Update stream${reason}`);
+    await userEvent.click(button);
+    expect(within(row).queryByTestId("stream-update-window-w1")).toBeNull();
   });
 });
 
@@ -358,49 +347,48 @@ describe("what an update refuses (WSS-FR-CJYE, WSS-FR-QSAF, WSS-FR-ZWCB)", () =>
 });
 
 describe("an update that is running (WSS-FR-BDMU, WSS-FR-XRHT)", () => {
-  it("WSS-FR-BDMU: the row says it is updating and offers Cancel update", async () => {
-    const row = await openRow([
-      behind({ update: updateRecord("running", { strategy: "rebase_source" }) }),
-    ]);
+  it("WSS-FR-BDMU, WSS-FR-XRHT: the row says it is updating, offers Cancel update, and offers no Update until the cancellation settles", async () => {
+    const row = await openRow(
+      [behind({ update: updateRecord("running", { strategy: "rebase_source" }) })],
+      { cancel_work_stream_update: () => undefined },
+    );
 
     expect(within(row).getByTestId("stream-update-running-w1").textContent).toMatch(
-      /Updating by rebase/,
+      /^Updating\. By rebase$/,
     );
     await userEvent.click(within(row).getByTestId("stream-update-cancel-w1"));
     await waitFor(() =>
       expect(calls("cancel_work_stream_update")).toHaveLength(1),
     );
     expect(calls("cancel_work_stream_update")[0][1]).toEqual({ streamId: "w1" });
+    expect(within(row).getByTestId("stream-badge-w1")).toHaveTextContent("Updating");
+    expect(within(row).queryByTestId("stream-update-w1")).toBeNull();
     // WSS-FR-BDMU: and never an operation on a graduation run.
     expect(calls("pause_graduation_run")).toHaveLength(0);
     expect(calls("discard_graduation_run")).toHaveLength(0);
-  });
-
-  it("WSS-FR-XRHT: Update is unavailable while an update is running", async () => {
-    const updatingRow = await openRow([
-      behind({ aheadOfBase: 2, update: updateRecord("running") }),
-    ]);
-    expect(within(updatingRow).queryByTestId("stream-update-w1")).toBeNull();
   });
 
   it("WSS-FR-BDMU: a settled report leaves no turn on the row, and another stream's is ignored", async () => {
     const row = await openRow([behind({ update: updateRecord("running") })]);
     const emit = handlers.find(
       ([name]) => name === "work-stream-update-progress",
-    )?.[1];
+    );
+    expect(emit).toBeDefined();
     const report = (over: Record<string, unknown>) =>
-      emit?.({
-        payload: {
-          projectKey: "p",
-          streamId: "w1",
-          attemptId: "u1",
-          strategy: "merge_source",
-          turn: 1,
-          turnsMax: 3,
-          reconcilingPaths: ["only-this-one.md"],
-          ...over,
-        },
-      });
+      act(() =>
+        emit![1]({
+          payload: {
+            projectKey: "p",
+            streamId: "w1",
+            attemptId: "u1",
+            strategy: "merge_source",
+            turn: 1,
+            turnsMax: 3,
+            reconcilingPaths: ["only-this-one.md"],
+            ...over,
+          },
+        }),
+      );
 
     // A settled report carries turn 0 and must not make the row claim a turn.
     report({ turn: 0 });
@@ -412,11 +400,15 @@ describe("an update that is running (WSS-FR-BDMU, WSS-FR-XRHT)", () => {
     expect(row.textContent).not.toMatch(/some-other-stream\.md/);
   });
 
-  it("WSS-FR-XRHT: a second confirmation while one update is in flight starts nothing", async () => {
-    const row = await openRow([behind({ update: updateRecord("running") })]);
-    // The row offers no way to start a second one at all.
-    expect(within(row).queryByTestId("stream-update-w1")).toBeNull();
-    expect(calls("update_work_stream")).toHaveLength(0);
+  it("WSS-FR-XRHT: an update that this window just started leaves Cancel update alone, before the listing holds its record", async () => {
+    const row = await openRow([behind()], {
+      update_work_stream: () => new Promise(() => {}),
+    });
+    await userEvent.click(within(row).getByTestId("stream-update-w1"));
+    await userEvent.click(within(row).getByTestId("stream-update-merge-source-w1"));
+
+    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancel update"]);
+    expect(calls("update_work_stream")).toHaveLength(1);
   });
 
   it("WSS-FR-BDMU: the progress event names the turn and the paths it reconciles", async () => {
@@ -458,7 +450,7 @@ describe("an update that stopped (WSS-FR-FVKO, WSS-FR-GTQL, WSS-FR-PMYA)", () =>
       }),
     ]);
 
-    expect(within(row).getByTestId("stream-update-state-w1")).toHaveTextContent(
+    expect(within(row).getByTestId("stream-badge-w1")).toHaveTextContent(
       "Update stopped",
     );
     expect(row.textContent).toMatch(/could not settle 1 path/);

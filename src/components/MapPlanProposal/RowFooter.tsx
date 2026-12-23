@@ -74,7 +74,7 @@ function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
             className="btn btn--ghost btn--sm"
             onClick={() => {
               // The sheet covers the document of the change request tab itself.
-              store.closeReview();
+              store.closeReview(true);
               openFeatureChangeRequests(featureId, draftId ? unpublishedRowId(draftId) : null);
             }}
           >

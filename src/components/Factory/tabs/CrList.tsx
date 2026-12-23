@@ -154,10 +154,12 @@ export function CrList({
 }: CrListProps) {
   const [adding, setAdding] = useState(false);
   // CRA-FR-TSGD: a row that an open selects can be out of view in a long list.
+  // The tasks can arrive after the unpublished rows, and they push the row down.
+  const loaded = tasks.length > 0;
   const rows = useRef<HTMLUListElement>(null);
   useEffect(() => {
     rows.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
-  }, [selectedId]);
+  }, [selectedId, loaded]);
   const label = (id: string) => labels.get(id) ?? id;
   const overlapOf = (id: string) => overlaps.filter((o) => o.a === id || o.b === id).map((o) => (o.a === id ? o.b : o.a));
   return (

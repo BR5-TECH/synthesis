@@ -21,7 +21,9 @@
 }
 
 /* ---------- The proposal card of the issue view (MPV-FR-YNYR): the shape of the question card ---------- */
-.pp-card { container-type: inline-size; }
+.pp-card { flex: 1 1 100%; min-width: 0; }
+/* The card is read and decided in place, so the height cap of a list of attachments does not cut it. */
+.comment__attachments:has(> .pp-card) { max-height: none; overflow: visible; }
 .pp-card__body { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
 .pp-card__row { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .pp-card .pp-fields { grid-template-columns: 64px minmax(0, 1fr); }
@@ -39,7 +41,7 @@
 .pp-card__outcome i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); transform: translateY(-1px); }
 .pp-card__outcome[data-s="applied"] i { background: var(--ok); }
 .pp-card__line { display: block; margin-top: var(--sp-1); }
-.pp-card__note { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.pp-card__note { flex: 1 0 100%; order: 1; font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .pp-card__review { margin-left: auto; }
 
 /* ---------- Status: dot + coloured lowercase word (as drafts: pending, accepted, rejected) ---------- */

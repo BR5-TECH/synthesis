@@ -89,12 +89,12 @@ export function ProposalCard({
     }
   };
   const decide = (action: "accept" | "reject") =>
-    void run(() => store.decideAll(proposal.discussionId, proposal.id, action));
+    void run(() => store.decideAll(proposal.discussionId, proposal.id, action, true));
   const failed = proposal.rows.filter((r) => r.state === "failed");
   const retry = () =>
     void run(async () => {
       for (const row of failed.filter(isRetryable)) {
-        await store.decide(proposal.discussionId, proposal.id, row.key, "retry");
+        await store.decide(proposal.discussionId, proposal.id, row.key, "retry", true);
       }
     });
   const refusals = proposal.rows.flatMap((r) => snap.refusals.get(rowId(proposal.id, r.key)) ?? []);
@@ -148,7 +148,7 @@ export function ProposalCard({
             <button type="button" className="btn btn--default btn--sm" onClick={() => decide("reject")}>
               Reject
             </button>
-            {note && <span className="pp-card__note">{note}</span>}
+            {note && <span className="pp-card__note">Accept {note}</span>}
           </>
         )}
         {status === "failed" && failed.some(isRetryable) && (

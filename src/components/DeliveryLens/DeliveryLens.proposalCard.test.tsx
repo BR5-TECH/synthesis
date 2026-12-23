@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/event", async () => ({
 
 import { resetLogBufferForTest } from "../../logging";
 import { resetDiscussionColumns } from "../../state/discussionColumn";
-import { resetToasts } from "../../state/toasts";
+import { resetToasts, visibleToasts } from "../../state/toasts";
 import type { Discussion, MapPlanProposal, MapPlanRow } from "../../types";
 import { callsOf } from "../../test/flowCanvasHarness";
 import { clickItem, issueView, queryIssueView } from "../../test/flowFixtures";
@@ -97,7 +97,7 @@ describe("the proposal card (MPV-FR-KHDK, MPV-FR-YNYR, MPV-FR-EHQM)", () => {
     expect(shown).toHaveTextContent("change");
     expect(shown).toHaveTextContent("Todo");
     expect(shown).toHaveTextContent("+ hld");
-    expect(await within(shown).findByText("approves, and starts a run")).toBeInTheDocument();
+    expect(await within(shown).findByText("Accept approves, and starts a run")).toBeInTheDocument();
     expect(within(issueView()).queryByTestId("map-plan-entry")).toBeNull();
     expect(screen.queryByTestId("pp-sheet")).toBeNull();
   });
@@ -138,6 +138,7 @@ describe("the decision on the card (MPV-FR-ROZD, MPV-FR-JNFH, MPV-FR-YZIZ)", () 
     await waitFor(async () => expect(within(await card()).getByRole("status")).toHaveTextContent(word));
     expect(callsOf(b, cmd)).toEqual([expect.objectContaining({ discussionId: "a", proposalId: "p1", rowKey: "r1" })]);
     expect((await card()).querySelector(".pp-card__foot")).toHaveFocus();
+    expect(visibleToasts()).toEqual([]);
   });
 
   it("MPV-FR-JNFH: a row that failed names the fields that are not applied, and Retry applies them", async () => {

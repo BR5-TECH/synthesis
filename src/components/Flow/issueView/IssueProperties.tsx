@@ -64,7 +64,7 @@ export function IssueProperties(props: IssueViewProps) {
   return (
     <div className="miv-props" data-testid="miv-side">
       {plan?.forbidden && inTracker && (
-        <div className="prop__problem prop__problem--column" role="status" data-testid="properties-read-only">
+        <div className="prop__problem" role="status" data-testid="properties-read-only">
           <span className="prop__reason">This token cannot write to {plan.tracker}.</span>
           {plan.onChangeToken && (
             <button type="button" className="btn btn--default btn--sm" onClick={plan.onChangeToken}>

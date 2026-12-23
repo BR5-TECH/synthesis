@@ -57,9 +57,9 @@ pub struct DeliveryError {
     #[serde(skip)]
     pub stop: Option<Box<EditStop>>,
     /// GDP-FR-GBDF: for `changed_on_tracker` of one field, the value that the
-    /// tracker holds now.
+    /// tracker holds now. Boxed, so the error stays small.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub conflict: Option<FieldConflict>,
+    pub conflict: Option<Box<FieldConflict>>,
 }
 
 /// GDP-FR-GBDF: the value of a field on the tracker, or `None` where the field

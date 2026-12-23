@@ -58,9 +58,10 @@ impl Seen {
     }
 }
 
-fn changed_to(current: Option<String>) -> DeliveryError {
+/// `changed_on_tracker` with the value that the tracker holds now.
+pub(super) fn changed_to(current: Option<String>) -> DeliveryError {
     let mut error = changed_on_tracker();
-    error.conflict = Some(FieldConflict { current });
+    error.conflict = Some(Box::new(FieldConflict { current }));
     error
 }
 

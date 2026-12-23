@@ -5,6 +5,7 @@
 use serde_json::Value;
 
 use super::rows::IssueChangeRow;
+use super::seen::changed_to;
 use super::*;
 use crate::delivery::github::plan_fields::split_hld;
 
@@ -16,12 +17,6 @@ fn text(value: &str) -> Option<String> {
 
 fn number(value: &Value, key: &str) -> Option<u64> {
     value.as_u64().or_else(|| value.get(key).and_then(Value::as_u64))
-}
-
-fn stale(current: Option<String>) -> DeliveryError {
-    let mut error = changed_on_tracker();
-    error.conflict = Some(FieldConflict { current });
-    error
 }
 
 impl TrackerEdit<'_> {
@@ -62,7 +57,7 @@ impl TrackerEdit<'_> {
                     _ => (false, None),
                 };
                 if !same {
-                    return Err(stale(current));
+                    return Err(changed_to(current));
                 }
             }
         }
@@ -76,7 +71,7 @@ impl TrackerEdit<'_> {
                 .status;
             self.read.set_status(row.number, now.clone());
             if before.as_str().and_then(text) != now {
-                return Err(stale(now));
+                return Err(changed_to(now));
             }
         }
         Ok(fresh.updated_at)

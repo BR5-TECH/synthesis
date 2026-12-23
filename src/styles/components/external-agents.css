@@ -34,7 +34,7 @@
 .external-agent-dialog__field + .external-agents__problem { margin-top: var(--sp-2); }
 .external-agent-dialog__done { display: flex; flex-direction: column; gap: var(--sp-3); }
 .external-agent-dialog__done p { margin: 0; }
-.external-agent-dialog__other { margin: var(--sp-2) 0 0; font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-1); }
+.external-agent-dialog__choice { align-self: flex-start; }
 
 /* A value stands under its label and wraps, so the whole of it can be read
    and selected. */
@@ -45,7 +45,9 @@
   border-radius: var(--r-sm);
   background: var(--bg-sunken);
   font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-1);
-  overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
+  /* The configuration is long, and the dialog must fit the smallest window. */
+  max-height: 220px; overflow: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
 }
 .external-agent-copy__state { grid-column: 1 / -1; font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .external-agent-copy__state:empty { display: none; }

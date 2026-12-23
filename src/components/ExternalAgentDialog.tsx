@@ -12,7 +12,7 @@ import * as api from "../api";
 import { logInfo, logWarn } from "../logging";
 import type { CreatedConnection } from "../types";
 import { Modal } from "./DraftsPanelParts";
-import { claudeCommand, errorCode, failureText, freeName } from "./externalAgentsText";
+import { claudeCommand, errorCode, failureText, freeName, stdioConfig } from "./externalAgentsText";
 
 function CopyRow({ label, value, first }: { label: string; value: string; first?: boolean }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -49,6 +49,61 @@ function CopyRow({ label, value, first }: { label: string; value: string; first?
         {state === "copied" ? "Copied" : state === "failed" ? "Select the text and copy it." : ""}
       </span>
     </div>
+  );
+}
+
+const CHOICES = [
+  ["claude", "Claude Code"],
+  ["stdio", "Local command"],
+  ["other", "Other"],
+] as const;
+type Choice = (typeof CHOICES)[number][0];
+
+/** EXU-FR-CTXY: the connection data, for one kind of app at a time. */
+function ConnectionData({ created }: { created: CreatedConnection }) {
+  // Null until the author chooses, so only the first view takes the focus.
+  const [chosen, setChosen] = useState<Choice | null>(null);
+  const choice = chosen ?? "claude";
+  return (
+    <>
+      <div className="dm-seg external-agent-dialog__choice" role="radiogroup" aria-label="Kind of app">
+        {CHOICES.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={choice === value}
+            className="dm-seg__btn"
+            data-active={choice === value || undefined}
+            onClick={() => setChosen(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {choice === "claude" && (
+        <CopyRow label="Command" value={claudeCommand(created)} first={chosen === null} />
+      )}
+      {/* EXU-FR-GPRM */}
+      {choice === "stdio" && (
+        <>
+          <p className="t-ui-sm">
+            For an app that starts its MCP servers with a command, such as Claude Desktop. Add this
+            to the MCP configuration of the app. It uses mcp-proxy, which needs uv on this
+            computer.
+          </p>
+          <CopyRow label="Configuration" value={stdioConfig(created)} />
+        </>
+      )}
+      {/* EXU-FR-AMTG */}
+      {choice === "other" && (
+        <>
+          <p className="t-ui-sm">For an app that connects to an MCP server over HTTP.</p>
+          <CopyRow label="URL" value={created.url} />
+          <CopyRow label="Token" value={created.token} />
+        </>
+      )}
+    </>
   );
 }
 
@@ -105,10 +160,7 @@ export function ExternalAgentDialog({
             <p className="t-ui-sm">
               Copy this now. Synthesis does not show the token again.
             </p>
-            <CopyRow label="Claude Code" value={claudeCommand(created)} first />
-            <h3 className="external-agent-dialog__other">Another agent</h3>
-            <CopyRow label="URL" value={created.url} />
-            <CopyRow label="Token" value={created.token} />
+            <ConnectionData created={created} />
           </div>
           <div className="modal__actions">
             <button type="button" className="btn btn--primary" onClick={onClose}>

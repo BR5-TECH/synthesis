@@ -37,6 +37,8 @@
 .fac-cr__row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .fac-cr__task { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .fac-cr__row-title { font-size: var(--fs-ui-md); }
+.fac-cr__row-after { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-cr__create { flex: none; align-self: flex-start; }
 .fac-cr__edges { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--border-1); }
 .fac-cr__edge-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 .fac-cr__notice { margin: 0; font-size: var(--fs-ui-sm); color: var(--warn); }
@@ -71,6 +73,17 @@
 .fac-link__id { margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .fac-link__note { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .fac-link__error { margin: 0; font-size: var(--fs-ui-sm); color: var(--danger); }
+
+/* CRA-FR-UZPE: the create dialog. The list scrolls, and the foot and the actions stay in view. */
+.fac-create { display: flex; flex-direction: column; min-height: 0; max-height: min(640px, 80vh); }
+.fac-create__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.fac-create__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.fac-create__change { display: flex; flex-direction: column; gap: var(--sp-1); }
+.fac-create__name { margin: 0; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
+.fac-create__waits { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0 0 0 var(--sp-3); border: 0; min-width: 0; }
+.fac-create__waits legend { padding: 0; margin-bottom: var(--sp-1); font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-create__foot { flex: none; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) 18px; border-top: 1px solid var(--border-1); }
+.fac-create__starts { margin: 0; font-size: var(--fs-ui-sm); color: var(--warn); }
 .fac-cr__bar { flex: none; flex-wrap: wrap; align-items: center; }
 .fac-cr__bar-line { margin: 0 auto 0 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .fac-cr__refusal { margin: 0; flex-basis: 100%; text-align: right; font-size: var(--fs-ui-sm); color: var(--danger); }

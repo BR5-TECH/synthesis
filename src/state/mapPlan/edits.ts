@@ -213,7 +213,7 @@ export function effectiveRow(row: MapPlanRow, draft: RowEdits | undefined, base:
   if (row.kind === "new_draft") {
     return {
       ...row,
-      fields: { name: edits.name ?? row.fields.name, body: edits.prompt ?? row.fields.body },
+      fields: { ...row.fields, name: edits.name ?? row.fields.name, body: edits.prompt ?? row.fields.body },
     };
   }
   if (row.kind === "create_issue") {

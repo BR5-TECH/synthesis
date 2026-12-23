@@ -52,7 +52,7 @@ export interface FeatureTabLayout {
 export interface ChangeRequestEntry {
   key: string;
   title: string;
-  /** The mark of the entry, such as `not published`. */
+  /** The mark of the entry, such as `no task yet`. */
   mark: string | null;
 }
 

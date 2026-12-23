@@ -3,7 +3,7 @@
  * field changes, its body diff, and its footer.
  */
 import type { MapPlanProposal, MapPlanRow } from "../../types";
-import type { RowStatus } from "../../state/mapPlan/derive";
+import { isDraftRow, type RowStatus } from "../../state/mapPlan/derive";
 import { BodyDiffView } from "./BodyDiff";
 import { EditableFields, HeadingEdit } from "./EditFields";
 import { EditContext, EditedMark, type EditContextValue } from "./editContext";
@@ -77,7 +77,7 @@ export function Detail({
           </div>
           <HeadingEdit row={row} />
           {/* MPV-FR-LOYY: the item that the change is a change request of. */}
-          {row.kind === "new_draft" && row.fields.item && (
+          {isDraftRow(row) && row.fields.item && (
             <p className="pp-detail__item">Change request of {row.fields.item.name}</p>
           )}
         </div>
@@ -86,7 +86,12 @@ export function Detail({
             {discard}
           </div>
         )}
-        {edit.editable ? <EditableFields row={row} /> : <Fields proposal={proposal} row={row} />}
+        {/* MPV-FR-FLED: a new change edits its name and its prompt beside each; its order is read-only. */}
+        {edit.editable && row.kind !== "new_draft" ? (
+          <EditableFields row={row} />
+        ) : (
+          <Fields proposal={proposal} row={row} />
+        )}
         {noChange && status === "pending" && (
           <div className="pp-note" data-testid="pp-no-change">
             No field is left to change. Accept sends nothing to GitHub.

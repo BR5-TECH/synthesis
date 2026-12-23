@@ -11,6 +11,7 @@ import type { Discussion } from "../types/comments";
 import type {
   ApprovalAnswer,
   ReadyEffect,
+  ChangeRequestOrder,
   ChangeRequestRef,
   FactoryAutonomyScope,
   FactoryDiscussionTarget,
@@ -24,6 +25,7 @@ import type {
   FactorySettings,
   FactoryState,
   FeatureStories,
+  FeatureTasksAnswer,
   HldGaps,
   HldIndex,
   HldTrace,
@@ -54,9 +56,13 @@ export const getReadyEffect = (itemId: string) => invoke<ReadyEffect>("get_ready
 export const linkChangeRequest = (itemId: string, changeRequest: ChangeRequestRef) =>
   invoke<FactoryItem>("link_change_request", { itemId, changeRequest });
 
-/** FOR-FR-NVRM / FOR-FR-EWIO: `"publish change request (feature_id, draft_id)"`. */
-export const publishChangeRequest = (featureId: string, draftId: string) =>
-  invoke<FactoryItem>("publish_change_request", { featureId, draftId });
+/** FOR-FR-NVRM to FOR-FR-YVYL: `"create feature tasks (feature_id, plan_revision, order, approve)"`. */
+export const createFeatureTasks = (
+  featureId: string,
+  planRevision: string,
+  order: ChangeRequestOrder[],
+  approve: boolean,
+) => invoke<FeatureTasksAnswer>("create_feature_tasks", { featureId, planRevision, order, approve });
 
 /** FOR-FR-MSQP: `"set factory autonomy (scope, level)"`. A null level removes a milestone's own level. */
 export const setFactoryAutonomy = (scope: FactoryAutonomyScope, level: FactoryLevel | null) =>

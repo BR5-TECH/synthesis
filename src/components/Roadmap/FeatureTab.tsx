@@ -20,12 +20,12 @@ import { factoryColumn, factoryKindColumn } from "../../state/discussionColumn";
 import { setFeatureOutlineWidth, useFeatureOutlineWidth } from "../../state/featureOutline";
 import { loadFactoryPlan } from "../../state/factoryPlan";
 import { showFactoryDone, showFactoryRefusal, showStatusNotSet } from "../../state/factoryToasts";
-import { openFeatureChangeRequests, openProjectFile, relabelFactoryTab, roadmapTarget } from "../../state/factoryTabs";
+import { openFeatureChangeRequests, openFeaturePlanning, openProjectFile, relabelFactoryTab, roadmapTarget } from "../../state/factoryTabs";
 import { useProjectAgents } from "../../state/agentRegistry";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../../types";
 import { nicknameOf } from "../Editor/hld/useHldEditor";
 import { useFactoryLoad } from "../Factory/useFactoryLoad";
-import { unpublishedRowId } from "../Factory/tabs/craModel";
+import { NO_TASK_MARK, planRequest, unpublishedRowId } from "../Factory/tabs/craModel";
 import { tasksOf } from "../Factory/tabs/tabModel";
 import { useCrTitles, useDraftNames } from "../Factory/tabs/useCrTitles";
 import { useDiscussionSplit } from "../DraftDiscussion";
@@ -121,6 +121,7 @@ async function openIssue(itemId: string): Promise<void> {
 /** RMP-FR-VHAE / RMP-FR-WOTA: the feature tab of a feature that is in the plan. */
 export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   const { itemId } = target;
+  const agents = useProjectAgents();
   const loadStories = useCallback(() => api.loadFeatureStories(itemId), [itemId]);
   const stories = useFactoryLoad("feature_stories", loadStories, { enabled: true, key: itemId, events: ["factory"] });
   const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled: true, events: ["factory"] });
@@ -144,13 +145,13 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   );
   const titles = useCrTitles(tasks);
   const draftIds = useMemo(
-    () => (state.data?.unpublished ?? []).filter((u) => u.featureId === itemId).map((u) => u.draftId),
+    () => (state.data?.unpublished ?? []).filter((u) => u.featureId === itemId && u.itemId === null).map((u) => u.draftId),
     [state.data, itemId],
   );
   const draftNames = useDraftNames(draftIds);
   const changeRequests: ChangeRequestEntry[] = [
     ...tasks.map((t) => ({ key: t.itemId, title: titles.get(t.itemId) ?? plan.data?.byId.get(t.itemId)?.name ?? t.itemId, mark: null })),
-    ...draftIds.map((id) => ({ key: unpublishedRowId(id), title: draftNames.get(id) ?? id, mark: "not published" })),
+    ...draftIds.map((id) => ({ key: unpublishedRowId(id), title: draftNames.get(id) ?? id, mark: NO_TASK_MARK })),
   ];
   const subject = useMemo<FeatureSubject | null>(() => {
     if (!stories.data) return null;
@@ -173,6 +174,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
     );
   }
   const approved = item?.approval === "approved";
+  const planner = nicknameOf(agents, state.data?.roles.planning ?? null) ?? "planner";
   // FOR-FR-RBYU: a feature that GitHub reports as done takes no approval.
   const deliveredOutside = item?.deliveredOutside === true;
   // RMP-FR-WOTA: stories in a Flow description have no file and no issue to open.
@@ -224,9 +226,20 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
         changeRequests={{ entries: changeRequests, onOpen: (key) => openFeatureChangeRequests(itemId, key) }}
         actions={
           <>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFeatureChangeRequests(itemId)}>
-              Change requests
-            </button>
+            {/* RMP-FR-YVXU / RMP-FR-ECNC: a feature with nothing planned offers its planning. */}
+            {state.data && plan.data && changeRequests.length === 0 ? (
+              <button
+                type="button"
+                className="btn btn--sm"
+                onClick={() => void openFeaturePlanning(itemId, planRequest(name))}
+              >
+                Plan with @{planner}…
+              </button>
+            ) : (
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFeatureChangeRequests(itemId)}>
+                Change requests
+              </button>
+            )}
             {!inFlowDescription && (
               <button type="button" className="btn btn--ghost btn--sm" onClick={() => void openStories()}>
                 Open stories

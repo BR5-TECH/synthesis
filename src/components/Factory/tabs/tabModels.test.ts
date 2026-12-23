@@ -28,7 +28,8 @@ import {
   draftOfRowId,
   linkRefusal,
   nextToApprove,
-  publishRefusal,
+  createRefusal,
+  createTasksLabel,
   unpublishedRowId,
 } from "./craModel";
 import {
@@ -149,21 +150,28 @@ describe("the change request model", () => {
     expect(countLine([item("a", "task"), item("b", "task", { approval: "proposed" })])).toBe("2 change requests · 1 approved");
   });
 
-  it("CRA-FR-DICC, CRA-FR-RCBB: the count line names the unpublished change requests where any, and their rows have ids of their own", () => {
+  it("CRA-FR-DICC, CRA-FR-RCBB: the count line names the change requests with no task where any, and their rows have ids of their own", () => {
     const items = [item("a", "task"), item("b", "task", { approval: "proposed" })];
     expect(countLine(items, 0)).toBe("2 change requests · 1 approved");
-    expect(countLine(items, 2)).toBe("2 change requests · 1 approved · 2 not published");
+    expect(countLine(items, 2)).toBe("2 change requests · 1 approved · 2 with no task yet");
     expect(unpublishedRowId("d-1")).toBe("draft:d-1");
     expect(draftOfRowId("draft:d-1")).toBe("d-1");
     expect(draftOfRowId("t1")).toBeNull();
     expect(draftOfRowId(null)).toBeNull();
   });
 
-  it("CRA-FR-KQLN: each refusal of a publication in words", () => {
-    expect(publishRefusal({ code: "publish_unsupported" })).toBe("This plan is not on GitHub.");
-    expect(publishRefusal({ code: "unknown_draft" })).toBe("This draft is no longer a change request of this feature.");
-    expect(publishRefusal({ code: "link_failed" })).toContain("Link change request");
-    expect(publishRefusal({ code: "x" })).toBe("The publication was refused.");
+  it("CRA-FR-IVNM, CRA-FR-DKZS: each refusal of the creation in words, and the words of the backend for another", () => {
+    expect(createRefusal({ code: "order_cycle" })).toBe("These change requests wait for each other.");
+    expect(createRefusal({ code: "nothing_to_create" })).toBe("This feature has no change request without a task.");
+    expect(createRefusal({ code: "delivered_outside" })).toBe("GitHub reports this feature as done.");
+    expect(createRefusal({ code: "stale_plan" })).toMatch(/^The plan changed since you read it/);
+    expect(createRefusal({ code: "x", message: "Why." })).toBe("Why.");
+  });
+
+  it("CRA-FR-RFPI: the create button names one task, several, and an action that did not end", () => {
+    expect(createTasksLabel(1, false)).toBe("Create task…");
+    expect(createTasksLabel(3, false)).toBe("Create 3 tasks…");
+    expect(createTasksLabel(2, true)).toBe("Finish creating tasks…");
   });
 
   it("CRA-FR-FNIK: the next row that waits, from the top again", () => {

@@ -19,6 +19,7 @@ const KNOWN = new Set([
   "approve_factory_item",
   "revoke_factory_approval",
   "link_change_request",
+  "create_feature_tasks",
   "set_factory_autonomy",
   "start_factory_runs",
   "restart_factory_item",
@@ -65,6 +66,11 @@ describe("Factory command wrappers", () => {
       "link_change_request",
       () => factory.linkChangeRequest("t1", { kind: "draft", draftId: "d1" }),
       { itemId: "t1", changeRequest: { kind: "draft", draftId: "d1" } },
+    ],
+    [
+      "create_feature_tasks",
+      () => factory.createFeatureTasks("f1", "rev-1", [{ draftId: "d1", after: ["t1"] }], true),
+      { featureId: "f1", planRevision: "rev-1", order: [{ draftId: "d1", after: ["t1"] }], approve: true },
     ],
     [
       "set_factory_autonomy",

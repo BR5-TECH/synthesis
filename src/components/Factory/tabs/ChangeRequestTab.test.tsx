@@ -24,7 +24,7 @@ import { InPlaceReviewScope, resetMapPlanFallbackForTest } from "../../MapPlanPr
 import { resetLogBufferForTest } from "../../../logging";
 import { resetAgentRegistry } from "../../../state/agentRegistry";
 import { resetDiscussionColumns } from "../../../state/discussionColumn";
-import { getDiscussionSession } from "../../../state/discussionSession";
+import { getDiscussionSession, setComposerBody } from "../../../state/discussionSession";
 import { requestTabView, resetTabViewsForTest } from "../../../state/factoryTabRequests";
 import {
   configureFactoryShell,
@@ -45,7 +45,7 @@ const DOC = {
   items: [
     ...PLAN_DOC.items.map((i) => (i.id === "t2" ? { ...i, footprint: ["src/form.ts"] } : i)),
     { id: "t5", kind: "task" as const, name: "Card scan", parentId: "f1" },
-    // CRA-FR-KQLN: the task that a publication creates. It shows once the state holds it.
+    // CRA-FR-KQLN: the task that the create action makes. It shows once the state holds it.
     { id: "t9", kind: "task" as const, name: "Coverage", parentId: "f1" },
   ],
   edges: [{ id: "e1", from: "t1", to: "t2", type: "blocks" as const }],
@@ -509,115 +509,183 @@ describe("the discussion and the keys", () => {
   });
 });
 
-describe("unpublished change requests", () => {
-  let publishError: unknown;
+describe("change requests with no task", () => {
+  let createAnswers: ((args: Record<string, unknown>) => unknown)[];
+  /** FOR-FR-EWIO: the draft becomes the change request of a new task of the feature. */
+  const createTask = (itemId: string, draftId: string) => {
+    state.items.push(
+      item(itemId, "task", { hld: ["FA-1"], approval: "proposed", status: "not_approved", changeRequest: { kind: "draft", draftId } }),
+    );
+    state.order.push(itemId);
+  };
+  const complete = () => {
+    createTask("t9", "d-new");
+    state.unpublished = [];
+    return {
+      tasks: [{ draftId: "d-new", itemId: "t9" }, { draftId: "d-two", itemId: null }],
+      complete: true,
+      error: null,
+      statusError: null,
+    };
+  };
   beforeEach(() => {
     resetMapPlanFallbackForTest();
-    publishError = null;
+    createAnswers = [];
     state.unpublished = [
-      { featureId: "f1", draftId: "d-new" },
-      { featureId: "f2", draftId: "d-x" },
+      { featureId: "f1", draftId: "d-new", after: [], itemId: null },
+      { featureId: "f1", draftId: "d-two", after: ["d-new", "t2", "d-gone"], itemId: null },
+      { featureId: "f2", draftId: "d-x", after: [], itemId: null },
     ];
     const base = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
-      if (cmd !== "publish_change_request") return base(cmd, args);
-      if (publishError) return Promise.reject(publishError);
-      // FOR-FR-EWIO: the draft becomes the change request of a new task of the feature.
-      const task = item("t9", "task", { hld: ["FA-1"], approval: "proposed", status: "not_approved", changeRequest: { kind: "draft", draftId: String(args.draftId) } });
-      state.unpublished = state.unpublished.filter((u) => u.draftId !== args.draftId);
-      state.items.push(task);
-      state.order.push("t9");
-      return Promise.resolve(task);
+      if (cmd !== "create_feature_tasks") return base(cmd, args);
+      const answer = createAnswers.shift();
+      return Promise.resolve().then(() => (answer ?? complete)(args));
     });
   });
-
-  it("CRA-FR-RCBB, CRA-FR-DICC: the list shows each unpublished change request of the feature after the tasks, and the count line names them", async () => {
+  const openDialog = async () => {
     renderTab();
-    const draftRow = await row("draft:d-new");
-    expect(within(draftRow).getByText("not published")).toHaveClass("badge--warn");
-    await waitFor(() => expect(draftRow).toHaveTextContent("Draft d-new"));
+    await row("draft:d-two");
+    await waitFor(() => expect(screen.getByTestId("cra-row-draft:d-two")).toHaveTextContent("Draft d-two"));
+    await userEvent.click(screen.getByTestId("cra-create"));
+    return screen.findByRole("dialog");
+  };
+
+  it("CRA-FR-RCBB, CRA-FR-DICC, CRA-FR-RFPI: the list shows each change request with no task after the tasks, with its order, the count line, and the create button", async () => {
+    renderTab();
+    const first = await row("draft:d-new");
+    expect(within(first).getByText("no task yet")).toHaveClass("badge--warn");
+    await waitFor(() => expect(first).toHaveTextContent("Draft d-new"));
+    // An order names what the author can read. An id that names nothing is left out.
+    await waitFor(() => expect(screen.getByTestId("cra-row-draft:d-two")).toHaveTextContent("after Draft d-new, Draft d-t2"));
     expect(screen.queryByTestId("cra-row-draft:d-x")).toBeNull();
     const rows = screen.getAllByRole("option").map((o) => o.getAttribute("data-testid"));
-    expect(rows.indexOf("cra-row-draft:d-new")).toBe(rows.length - 1);
-    expect(screen.getByTestId("cra-count")).toHaveTextContent("3 change requests · 1 approved · 1 not published");
+    expect(rows.slice(-2)).toEqual(["cra-row-draft:d-new", "cra-row-draft:d-two"]);
+    expect(screen.getByTestId("cra-count")).toHaveTextContent("3 change requests · 1 approved · 2 with no task yet");
+    expect(screen.getByTestId("cra-create")).toHaveTextContent("Create 2 tasks…");
   });
 
-  it("CRA-FR-DBOX: a selected unpublished change request shows its draft with Edit, and its bar offers Publish as task and no Reject or Approve", async () => {
+  it("CRA-FR-DBOX, CRA-FR-SHLH: a selected change request with no task shows its draft with Edit, no Reject or Approve, and is what the agent sees", async () => {
     renderTab();
     await userEvent.click(await row("draft:d-new"));
     const doc = await screen.findByTestId("cra-document");
     expect(await within(doc).findByText("Text of d-new")).toBeInTheDocument();
     expect(within(doc).getByRole("button", { name: "Edit" })).toBeInTheDocument();
     const bar = screen.getByTestId("cra-decision-bar");
-    expect(within(bar).getByRole("button", { name: "Publish as task" })).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: /^Discuss with @/ })).toBeInTheDocument();
     expect(within(bar).queryByRole("button", { name: "Reject" })).toBeNull();
     expect(within(bar).queryByRole("button", { name: "Approve change request" })).toBeNull();
     expect(screen.queryByTestId("cra-profile")).toBeNull();
+    await waitFor(() =>
+      expect(calls("get_factory_discussion_context").map((c) => c.selection)).toContainEqual(
+        expect.objectContaining({ draftId: "d-new" }),
+      ),
+    );
   });
 
-  it("CRA-FR-KQLN, CRA-FR-TKQW: Publish as task publishes the draft, and the new task row is selected and waits for approval", async () => {
-    renderTab();
-    await userEvent.click(await row("draft:d-new"));
-    await userEvent.click(screen.getByTestId("cra-publish"));
-    expect(calls("publish_change_request")).toEqual([{ featureId: "f1", draftId: "d-new" }]);
-    const task = await row("t9");
-    await waitFor(() => expect(task).toHaveAttribute("aria-selected", "true"));
-    expect(within(task).getByText("to approve")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByTestId("cra-row-draft:d-new")).toBeNull());
-    expect(logInfo).toHaveBeenCalledWith(["frontend"], "change request published", { itemId: "t9", outcome: "published" });
-  });
-
-  it("CRA-FR-KQLN: the new task stays selected while the state read after the publication is still on its way", async () => {
-    renderTab();
-    await userEvent.click(await row("draft:d-new"));
-    const base = invokeMock.getMockImplementation()!;
-    let release: () => void = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
-      if (cmd !== "get_factory_state") return base(cmd, args);
-      // The state as it was before the publication, until the test releases the new one.
-      const before = structuredClone(state);
-      return held.then(() => structuredClone(state)).then((after) => (after.items.length > before.items.length ? after : before));
-    });
-    await userEvent.click(screen.getByTestId("cra-publish"));
-    await waitFor(() => expect(calls("publish_change_request")).toHaveLength(1));
-    await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "change request published", { itemId: "t9", outcome: "published" }));
-    expect(screen.getByTestId("cra-row-t2")).toHaveAttribute("aria-selected", "false");
-    expect(screen.getByTestId("cra-row-t1")).toHaveAttribute("aria-selected", "false");
-    release();
-    await waitFor(() => expect(screen.getByTestId("cra-row-t9")).toHaveAttribute("aria-selected", "true"));
-  });
-
-  it("CRA-FR-KQLN: an unknown_draft refusal stays in the bar after the refused row leaves the list", async () => {
-    renderTab();
-    await userEvent.click(await row("draft:d-new"));
-    publishError = { code: "unknown_draft", message: "x" };
-    state.unpublished = state.unpublished.filter((u) => u.draftId !== "d-new");
-    await userEvent.click(screen.getByTestId("cra-publish"));
-    await waitFor(() => expect(screen.queryByTestId("cra-row-draft:d-new")).toBeNull());
-    expect(screen.getByTestId("cra-refusal")).toHaveTextContent("This draft is no longer a change request of this feature.");
-    await userEvent.click(await row("t1"));
-    expect(screen.queryByTestId("cra-refusal")).toBeNull();
-  });
-
-  it("CRA-FR-KQLN: a refused publication says why in the decision bar, and the row stays", async () => {
-    renderTab();
-    await userEvent.click(await row("draft:d-new"));
-    for (const [code, words] of [
-      ["publish_unsupported", "This plan is not on GitHub."],
-      ["unknown_draft", "This draft is no longer a change request of this feature."],
-    ]) {
-      publishError = { code, message: code };
-      await userEvent.click(screen.getByTestId("cra-publish"));
-      expect(await screen.findByTestId("cra-refusal")).toHaveTextContent(words);
-    }
-    expect(screen.getByTestId("cra-row-draft:d-new")).toHaveAttribute("aria-selected", "true");
-    const records = logWarn.mock.calls.filter((c) => c[1] === "change request publication refused");
-    expect(records.map((c) => c[2])).toEqual([
-      { featureId: "f1", outcome: "publish_unsupported" },
-      { featureId: "f1", outcome: "unknown_draft" },
+  it("CRA-FR-UZPE, CRA-FR-KQLN, CRA-FR-TKQW: the dialog starts with the stored order, sends what the author confirms, and the first new task is selected", async () => {
+    const dialog = await openDialog();
+    const second = within(within(dialog).getByTestId("cra-create-d-two"));
+    expect(second.getByRole("checkbox", { name: "Draft d-new" })).toBeChecked();
+    expect(second.getByRole("checkbox", { name: "Draft d-t2" })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: "Approve the tasks" })).toBeChecked();
+    await userEvent.click(second.getByRole("checkbox", { name: "Draft d-t2" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
+    expect(calls("create_feature_tasks")).toEqual([
+      {
+        featureId: "f1",
+        planRevision: "rev-1",
+        order: [{ draftId: "d-new", after: [] }, { draftId: "d-two", after: ["d-new"] }],
+        approve: true,
+      },
     ]);
+    await waitFor(() => expect(screen.getByTestId("cra-row-t9")).toHaveAttribute("aria-selected", "true"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "1 task created" });
+    expect(logInfo).toHaveBeenCalledWith(["frontend"], "feature tasks created", { featureId: "f1", count: 2, approve: true, outcome: "created" });
+  });
+
+  it("CRA-FR-PPQR: the dialog says what the approval does, and nothing where the author turns it off", async () => {
+    state.items[0] = { ...state.items[0], approval: "proposed", level: "next_gate" };
+    const dialog = await openDialog();
+    expect(within(dialog).getByText("The feature is not approved. This approves it too.")).toBeInTheDocument();
+    expect(within(dialog).getByText("The tasks that wait for nothing start at once.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Approve the tasks" }));
+    expect(within(dialog).queryByText(/This approves it too/)).toBeNull();
+    expect(within(dialog).queryByText(/start at once/)).toBeNull();
+  });
+
+  it("CRA-FR-DKZS, CRA-FR-RFPI: an answer that is not complete keeps the dialog, marks what exists, and Continue calls again with the plan as it is now", async () => {
+    createAnswers = [
+      () => {
+        createTask("t9", "d-new");
+        state.unpublished[0] = { ...state.unpublished[0], itemId: "t9" };
+        state.planRevision = "rev-2";
+        return {
+          tasks: [{ draftId: "d-new", itemId: "t9" }, { draftId: "d-two", itemId: null }],
+          complete: false,
+          error: { code: "github_unreachable", message: "GitHub did not answer.", draftId: "d-two" },
+          statusError: null,
+        };
+      },
+    ];
+    const dialog = await openDialog();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
+    expect(await within(dialog).findByTestId("cra-create-refusal")).toHaveTextContent("GitHub did not answer.");
+    expect(within(within(dialog).getByTestId("cra-create-d-new")).getByText("created")).toBeInTheDocument();
+    expect(within(within(dialog).getByTestId("cra-create-d-two")).queryByText("created")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("cra-create")).toHaveTextContent("Finish creating tasks…"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls("create_feature_tasks").map((c) => c.planRevision)).toEqual(["rev-1", "rev-2"]);
+  });
+
+  it("CRA-FR-IVNM: a refusal stays in the dialog, in words, and nothing is lost", async () => {
+    createAnswers = [
+      () => Promise.reject({ code: "order_cycle", message: "x" }),
+      () => Promise.reject({ code: "stale_plan", message: "x" }),
+    ];
+    const dialog = await openDialog();
+    const create = within(dialog).getByRole("button", { name: "Create 2 tasks" });
+    await userEvent.click(create);
+    expect(await within(dialog).findByTestId("cra-create-refusal")).toHaveTextContent("These change requests wait for each other.");
+    await userEvent.click(create);
+    await waitFor(() => expect(within(dialog).getByTestId("cra-create-refusal")).toHaveTextContent(/^The plan changed since you read it/));
+    expect(logWarn).toHaveBeenCalledWith(["frontend"], "feature tasks refused", { featureId: "f1", count: 2, approve: true, outcome: "order_cycle" });
+  });
+
+  it("CRA-FR-GJSP: tasks that GitHub did not mark as Ready show the status toast, and Retry approves them again", async () => {
+    createAnswers = [() => ({ ...complete(), statusError: { code: "github_unreachable", message: "No answer." } })];
+    const dialog = await openDialog();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
+    await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ level: "Error", title: "Approved, but not Ready on GitHub" }));
+    act(() => visibleToasts()[0].link!.onActivate());
+    await waitFor(() => expect(calls("approve_factory_item").map((c) => c.itemId)).toEqual(["f1", "t9"]));
+  });
+
+  it("CRA-FR-JPVI: a feature with nothing planned offers the planning agent, with a text in an empty composer and nothing sent", async () => {
+    state.unpublished = [];
+    state.items = [state.items[0]];
+    state.order = [];
+    const id = "fd-f1";
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) =>
+      cmd === "open_factory_discussion"
+        ? Promise.resolve({ id, target: args.target, fragmentTarget: null, comments: [], resolved: false, createdAt: "", updatedAt: "" })
+        : base(cmd, args),
+    );
+    renderTab();
+    const empty = await screen.findByTestId("cra-nothing-planned");
+    expect(empty).toHaveTextContent("This feature has no change request yet.");
+    expect(screen.queryByTestId("cra-create")).toBeNull();
+    const plan = within(empty).getByRole("button", { name: /^Plan with @/ });
+    await userEvent.click(plan);
+    await waitFor(() => expect(getDiscussionSession(id).body).toMatch(/^Plan the change requests of "Card capture"/));
+    act(() => setComposerBody(id, "My own words"));
+    await userEvent.click(plan);
+    await waitFor(() => expect(calls("open_factory_discussion").length).toBeGreaterThan(2));
+    expect(getDiscussionSession(id).body).toBe("My own words");
+    expect(invokeMock.mock.calls.some(([cmd]) => cmd === "add_comment")).toBe(false);
   });
 
   it("CRA-FR-TSGD: an open that names a task keeps it selected while the plan is still read after the state", async () => {
@@ -636,14 +704,14 @@ describe("unpublished change requests", () => {
     expect(draftRow).toHaveAttribute("aria-selected", "false");
   });
 
-  it("CRA-FR-TSGD: an open that names an unpublished change request selects it", async () => {
+  it("CRA-FR-TSGD: an open that names a change request with no task selects it", async () => {
     requestTabView(factoryTabId(TARGET), "draft:d-new");
     renderTab();
     const draftRow = await row("draft:d-new");
     await waitFor(() => expect(draftRow).toHaveAttribute("aria-selected", "true"));
   });
 
-  it("CRA-FR-WMAS: J and K move the selection between the task rows and the unpublished rows", async () => {
+  it("CRA-FR-WMAS: J and K move the selection between the task rows and the rows with no task", async () => {
     renderTab();
     await userEvent.click(await row("t5"));
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "j" });

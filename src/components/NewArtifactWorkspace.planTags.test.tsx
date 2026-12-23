@@ -16,7 +16,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async () => () => {}),
 }));
 
+import { FeatureTag } from "./NewArtifactWorkspace/FeatureTag";
 import { PlanTags } from "./NewArtifactWorkspace/PlanTags";
+import { resetTabViewsForTest, takeTabView } from "../state/factoryTabRequests";
+import { configureFactoryShell, factoryTabId, type FactoryShellRoutes } from "../state/factoryTabs";
 import { FLUSH_DELAY_MS, resetLogBufferForTest } from "../logging";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDraftDiscussions } from "../state/draftDiscussion";
@@ -57,6 +60,55 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   cleanup();
+});
+
+describe("FeatureTag", () => {
+  const state = (unpublished: unknown[]) => ({ unpublished, items: [], order: [], queueProposals: [] });
+  const waiting = (featureId: string, draftId: string) => ({ featureId, draftId, after: [], itemId: null });
+  const wire = (unpublished: unknown[]) =>
+    invokeMock.mockImplementation((cmd: string) => {
+      switch (cmd) {
+        case "append_log_records":
+          return Promise.resolve();
+        case "get_factory_state":
+          return Promise.resolve(state(unpublished));
+        case "get_delivery_source":
+          return Promise.resolve({ kind: "file", flowId: "p.flow", path: "p.flow" });
+        case "load_artifact_contents_by_id":
+          return Promise.resolve({
+            body: JSON.stringify({ version: 3, name: "P", items: [{ id: "f1", kind: "feature", name: "Agent profiles" }], edges: [] }),
+            checksum: "c",
+          });
+        default:
+          return Promise.reject(new Error(`unexpected command ${cmd}`));
+      }
+    });
+  afterEach(() => {
+    configureFactoryShell(null);
+    resetTabViewsForTest();
+  });
+
+  it("NAW-FR-CQDF: a change request with no task names its feature and its place, and opens the change request tab on it", async () => {
+    wire([waiting("f1", "d1"), waiting("f2", "d3"), waiting("f1", "d2")]);
+    const openTab = vi.fn();
+    configureFactoryShell({ openTab } as unknown as FactoryShellRoutes);
+    render(<FeatureTag draftId="d2" />);
+    const tag = await screen.findByTestId("draft-feature-tag");
+    await waitFor(() => expect(tag).toHaveTextContent("Change request of Agent profiles · 2 of 2"));
+    fireEvent.click(tag);
+    const target = { kind: "change_request", itemId: "f1" } as const;
+    expect(openTab).toHaveBeenCalledWith(target, "Change request");
+    expect(takeTabView(factoryTabId(target))).toBe("draft:d2");
+  });
+
+  it("NAW-FR-CQDF: a draft that belongs to no feature shows no tag and reads no plan", async () => {
+    wire([waiting("f2", "d3")]);
+    render(<FeatureTag draftId="d2" />);
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("get_factory_state"));
+    await act(async () => {});
+    expect(screen.queryByTestId("draft-feature-tag")).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("get_delivery_source");
+  });
 });
 
 describe("PlanTags", () => {

@@ -10,7 +10,7 @@ import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import type { FactoryItem, QueuePreview } from "../../../types";
-import { badgeClass, countLine, crBadge, unpublishedRowId } from "./craModel";
+import { badgeClass, countLine, crBadge, NO_TASK_MARK, unpublishedRowId } from "./craModel";
 import { EdgeDiagram } from "./EdgeDiagram";
 import type { Edge, Overlap, ProposedEdge } from "./tabModel";
 
@@ -20,7 +20,9 @@ export interface CrListProps {
   labels: ReadonlyMap<string, string>;
   titles: ReadonlyMap<string, string>;
   /** CRA-FR-RCBB: the unpublished change requests of the feature, with their draft names. */
-  unpublished: readonly { draftId: string; title: string }[];
+  unpublished: readonly { draftId: string; title: string; after: string[] }[];
+  /** CRA-FR-RFPI: the button that opens the create dialog, or null where nothing waits for a task. */
+  create: { label: string; onOpen: (button: HTMLButtonElement) => void } | null;
   selectedId: string | null;
   edges: readonly Edge[];
   proposed: readonly ProposedEdge[];
@@ -138,6 +140,7 @@ export function CrList({
   labels,
   titles,
   unpublished,
+  create,
   selectedId,
   edges,
   proposed,
@@ -203,14 +206,25 @@ export function CrList({
                 onClick={() => onSelect(rowId)}
               >
                 <span className="fac-cr__row-head">
-                  <span className="badge badge--warn">not published</span>
+                  <span className="badge badge--warn">{NO_TASK_MARK}</span>
                 </span>
                 <span className="fac-cr__row-title">{cr.title}</span>
+                {cr.after.length > 0 && <span className="fac-cr__row-after">after {cr.after.join(", ")}</span>}
               </button>
             </li>
           );
         })}
       </ul>
+      {create && (
+        <button
+          type="button"
+          className="btn btn--primary btn--sm fac-cr__create"
+          onClick={(e) => create.onOpen(e.currentTarget)}
+          data-testid="cra-create"
+        >
+          {create.label}
+        </button>
+      )}
       <section className="fac-cr__edges" aria-label="Dependency edges">
         <p className="t-eyebrow">Dependency edges{proposed.length > 0 ? " · proposed" : ""}</p>
         <EdgeDiagram

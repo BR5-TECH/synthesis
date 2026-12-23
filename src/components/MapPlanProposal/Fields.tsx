@@ -4,11 +4,11 @@
  */
 import { useContext, type ReactNode } from "react";
 
-import type { MapPlanProposal, MapPlanRow, RowChange, TrackerFacts } from "../../types";
+import type { MapPlanProposal, MapPlanRow, OrderRef, RowChange, TrackerFacts } from "../../types";
 import { rowTitle } from "../../state/mapPlan/derive";
 import { boardDot, BoardStatusNamesContext } from "../Flow/boardStatus";
 import { Icon } from "../icons";
-import { closedWord, FIELD_ORDER, MILESTONE_FIELD_ORDER, milestoneCounts, plainValue } from "./words";
+import { closedWord, DRAFT_FIELD_ORDER, FIELD_ORDER, MILESTONE_FIELD_ORDER, milestoneCounts, plainValue } from "./words";
 
 type Tone = "old" | "new";
 
@@ -59,6 +59,17 @@ function parentRowTitle(proposal: MapPlanProposal, value: unknown): string | nul
   return named ? rowTitle(named) : "a new issue";
 }
 
+/** MPV-FR-LQLS / MPV-FR-HSIW: the names of what must merge first, or `none`. */
+function orderNames(proposal: MapPlanProposal, value: unknown): string {
+  const refs = Array.isArray(value) ? (value as OrderRef[]) : [];
+  const names = refs.map((ref) => {
+    if (!("row" in ref)) return ref.name;
+    const named = proposal.rows.find((r) => r.key === ref.row);
+    return named ? rowTitle(named) : "a new change";
+  });
+  return names.length > 0 ? names.join(", ") : "none";
+}
+
 /** One side of a field change, or nothing where the side is empty. */
 function side(proposal: MapPlanProposal, change: RowChange, tone: Tone): ReactNode {
   const value = tone === "old" ? change.before : change.after;
@@ -82,6 +93,8 @@ function side(proposal: MapPlanProposal, change: RowChange, tone: Tone): ReactNo
         </Value>
       );
     }
+    case "after":
+      return <Value tone={tone}>{orderNames(proposal, value)}</Value>;
     case "due":
       return (
         <Value tone={tone} mono>
@@ -95,7 +108,7 @@ function side(proposal: MapPlanProposal, change: RowChange, tone: Tone): ReactNo
 
 /** MPV-FR-CCDM / MPV-FR-JBNC / MPV-FR-LYKS: the value cell of one change. */
 export function ChangeValue({ proposal, change }: { proposal: MapPlanProposal; change: RowChange }) {
-  if (change.field === "title" || change.field === "description") {
+  if (change.field === "title" || change.field === "name" || change.field === "description") {
     return (
       <div className="pp-fields__v pp-fields__v--stack">
         <span className="pp-text-old">{plainValue(change.before)}</span>
@@ -227,6 +240,14 @@ export function Fields({ proposal, row }: { proposal: MapPlanProposal; row: MapP
     });
   } else if (row.kind === "create_issue") {
     entries = createdFields(proposal, row);
+  } else if (row.kind === "modify_draft") {
+    entries = DRAFT_FIELD_ORDER.flatMap(({ field, label }) => {
+      const change = row.fields.changes.find((c) => c.field === field);
+      return change ? [{ label, value: <ChangeValue proposal={proposal} change={change} /> }] : [];
+    });
+  } else if (row.kind === "new_draft" && (row.fields.after?.length ?? 0) > 0) {
+    const names = orderNames(proposal, row.fields.after);
+    entries = [{ label: "After", value: <div className="pp-fields__v"><Value tone="new">{names}</Value></div> }];
   }
   if (entries.length === 0) return null;
   return (

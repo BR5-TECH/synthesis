@@ -113,7 +113,7 @@ function Fold({ blocks, label }: { blocks: BodyBlock[]; label?: string }) {
 
 /** The old and the new body of a row, or null when the row shows no body. */
 export function bodiesOf(row: MapPlanRow): { before: string | null; after: string | null } | null {
-  if (row.kind === "modify_issue") {
+  if (row.kind === "modify_issue" || row.kind === "modify_draft") {
     const change = row.fields.changes.find((c) => c.field === "body");
     if (!change) return null;
     const text = (v: unknown) => (typeof v === "string" ? v : null);
@@ -124,6 +124,7 @@ export function bodiesOf(row: MapPlanRow): { before: string | null; after: strin
   }
   // MPV-FR-MSKC: a milestone row shows its description in the grid of fields.
   if (row.kind === "create_milestone" || row.kind === "modify_milestone") return null;
+  if (row.kind === "drop_draft") return null;
   return row.fields.body.trim() !== "" ? { before: null, after: row.fields.body } : null;
 }
 
@@ -143,7 +144,7 @@ export function BodyDiffView({ row }: { row: MapPlanRow }) {
   // MPV-FR-BDED: an editable row always offers its body, also where the agent changed none.
   const editable = ctx !== null && ctx.editable && (row.kind === "create_issue" || row.kind === "modify_issue" || row.kind === "new_draft");
   if ((!bodies || !diff) && !editable) return null;
-  const field = row.kind === "new_draft" ? "prompt" : "body";
+  const field = row.kind === "new_draft" || row.kind === "modify_draft" ? "prompt" : "body";
   const edited = ctx?.edited.includes(field) ?? false;
   const name = row.kind === "modify_issue" ? `#${row.fields.number}` : row.kind === "new_draft" ? "new change" : "new issue";
   const count = !bodies || !diff ? "no change" : bodies.before === null ? "new description" : bodyCountLabel(diff);

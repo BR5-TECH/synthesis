@@ -3,7 +3,7 @@
  * the badge of a row, the count line, the next row to approve, the place and
  * kind of a change request, and the words of each refusal.
  */
-import { factoryErrorCode } from "../../../state/factoryErrors";
+import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErrors";
 import type { ChangeRequestRef, FactoryItem } from "../../../types";
 
 /** CRA-FR-OHWR: the badge of a row. */
@@ -30,11 +30,11 @@ export function badgeClass(badge: CrBadge): string {
   }
 }
 
-/** CRA-FR-DICC: `N change requests · N approved`, then `· N not published` where any. */
+/** CRA-FR-DICC: `N change requests · N approved`, then `· N with no task yet` where any. */
 export function countLine(items: readonly FactoryItem[], unpublished = 0): string {
   const approved = items.filter((i) => crBadge(i) === "approved").length;
   const line = `${items.length} ${items.length === 1 ? "change request" : "change requests"} · ${approved} approved`;
-  return unpublished > 0 ? `${line} · ${unpublished} not published` : line;
+  return unpublished > 0 ? `${line} · ${unpublished} with no task yet` : line;
 }
 
 /** CRA-FR-RCBB: the row id of an unpublished change request, apart from each item id. */
@@ -44,18 +44,36 @@ export const unpublishedRowId = (draftId: string): string => `draft:${draftId}`;
 export const draftOfRowId = (rowId: string | null): string | null =>
   rowId?.startsWith("draft:") ? rowId.slice("draft:".length) : null;
 
-/** CRA-FR-KQLN: a refusal of a publication, in words. */
-export function publishRefusal(reason: unknown): string {
+/** CRA-FR-RCBB: the mark of a change request with no task. */
+export const NO_TASK_MARK = "no task yet";
+
+/** CRA-FR-RFPI: the button at the foot of the list, and the act of the dialog without its ellipsis. */
+export function createTasksLabel(count: number, unfinished: boolean): string {
+  if (unfinished) return "Finish creating tasks…";
+  return count === 1 ? "Create task…" : `Create ${count} tasks…`;
+}
+
+/** CRA-FR-IVNM: a refusal of the creation, or the failure that stopped it, in words. */
+export function createRefusal(reason: unknown): string {
   switch (factoryErrorCode(reason)) {
-    case "publish_unsupported":
-      return "This plan is not on GitHub.";
+    case "stale_plan":
+      return STALE_PLAN;
+    case "order_cycle":
+      return "These change requests wait for each other.";
+    case "nothing_to_create":
+      return "This feature has no change request without a task.";
+    case "delivered_outside":
+      return "GitHub reports this feature as done.";
     case "unknown_draft":
-      return "This draft is no longer a change request of this feature.";
-    case "link_failed":
-      return "The task is created, and its draft link failed. Link the draft with Link change request….";
+      return "One of these change requests is no longer part of this feature. Close this and open it again.";
     default:
-      return "The publication was refused.";
+      return factoryErrorMessage(reason);
   }
+}
+
+/** CRA-FR-JPVI / RMP-FR-ECNC: the text that asks the planning agent for the change requests of a feature. */
+export function planRequest(featureName: string): string {
+  return `Plan the change requests of "${featureName}". Use as few as the work allows, and say why.`;
 }
 
 /**

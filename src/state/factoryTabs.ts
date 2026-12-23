@@ -14,8 +14,8 @@ import * as api from "../api";
 import { logDebug, logInfo } from "../logging";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../types";
 import { openBatchDecision } from "./batchDecision";
-import { setComposerBody } from "./discussionSession";
-import { requestPendingFocus } from "./discussionFocus";
+import { getDiscussionSession, setComposerBody } from "./discussionSession";
+import { focusDiscussion, requestPendingFocus } from "./discussionFocus";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets, type RunTabView } from "./factoryRoutes";
 import { featureOf, loadFactoryPlan } from "./factoryPlan";
 import { requestTabView } from "./factoryTabRequests";
@@ -189,6 +189,26 @@ export function openFeatureChangeRequests(featureId: string, rowId: string | nul
   const target: FactoryTabTarget = { kind: "change_request", itemId: featureId };
   if (rowId) requestTabView(factoryTabId(target), rowId);
   openFactoryTab(target);
+}
+
+/**
+ * CRA-FR-JPVI / RMP-FR-ECNC: open or focus the change request tab of a feature
+ * with `text` in the composer of its discussion, which takes the focus. A text
+ * that the author already wrote there stays. Nothing is sent.
+ */
+export async function openFeaturePlanning(featureId: string, text: string): Promise<boolean> {
+  logInfo(["frontend"], "feature planning asked", { featureId });
+  try {
+    const target: FactoryDiscussionTarget = { kind: "factory", surface: "change_request", subject: featureId };
+    const discussion = await api.openFactoryDiscussion(target);
+    if (getDiscussionSession(discussion.id).body.trim() === "") setComposerBody(discussion.id, text);
+    openFeatureChangeRequests(featureId);
+    if (focusDiscussion(discussion.id, "composer") === "closed") requestPendingFocus(discussion.id, "composer");
+    return true;
+  } catch (e) {
+    showFactoryRefusal("Planning not opened", e);
+    return false;
+  }
 }
 
 /**

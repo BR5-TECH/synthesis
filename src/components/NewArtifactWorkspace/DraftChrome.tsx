@@ -23,6 +23,7 @@ import { ProofButton } from "../ProofButton";
 import { SplitControls, type SplitRatio } from "../DraftDiscussion";
 import { DraftPublicationTag } from "../DraftPublication";
 import { GithubShadowTag } from "./GithubShadow";
+import { FeatureTag } from "./FeatureTag";
 import { PlanTags } from "./PlanTags";
 import type { OpenableArtifact } from "../../types";
 import type { DraftRename } from "./useDraftRename";
@@ -193,6 +194,8 @@ export function DraftChrome({
       {shadow && shadowIssue && (
         <GithubShadowTag draftId={draftId} issue={shadowIssue} />
       )}
+      {/* NAW-FR-CQDF: the feature that this draft is a change request of. */}
+      <FeatureTag draftId={draftId} />
       {/* NAW-FR-TXKN: the delivery plan items this draft is worked for. */}
       <PlanTags
         draftId={draftId}

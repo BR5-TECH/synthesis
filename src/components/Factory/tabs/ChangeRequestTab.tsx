@@ -3,9 +3,9 @@
  * requests of one feature in one list, the edges and the overlaps between them,
  * the text of the selected change request with its agents, and the decision
  * bar where the author approves it. The docked Factory discussion of the
- * surface `change_request` stands at the trailing side. An unpublished change
- * request of the feature has a row of its own and is published as a task
- * (CRA-FR-RCBB, CRA-FR-DBOX, CRA-FR-KQLN).
+ * surface `change_request` stands at the trailing side. A change request with no
+ * task yet has a row of its own (CRA-FR-RCBB, CRA-FR-DBOX), and one action
+ * creates the tasks of the whole set (CRA-FR-RFPI, CRA-FR-KQLN).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
@@ -16,10 +16,10 @@ import { factoryColumn, factoryKindColumn } from "../../../state/discussionColum
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { loadFactoryPlan } from "../../../state/factoryPlan";
 import { takeTabView, useTabViewVersion } from "../../../state/factoryTabRequests";
-import { factoryTabId, relabelFactoryTab } from "../../../state/factoryTabs";
+import { factoryTabId, openFeaturePlanning, relabelFactoryTab } from "../../../state/factoryTabs";
 import { showFactoryDone, showFactoryRefusal, showStatusNotSet } from "../../../state/factoryToasts";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../../../types";
-import type { ApprovalAnswer } from "../../../types/factory";
+import type { ApprovalAnswer, FeatureTasksAnswer } from "../../../types/factory";
 import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
 import { SplitControls } from "../../DraftDiscussion/SplitControls";
 import { gridTemplate } from "../../DraftDiscussion/ratio";
@@ -28,15 +28,17 @@ import { nicknameOf } from "../../Editor/hld/useHldEditor";
 import { useFactoryLoad } from "../useFactoryLoad";
 import {
   approvalRefusal,
+  createTasksLabel,
   draftOfRowId,
   nextToApprove,
-  publishRefusal,
+  planRequest,
   SCOPE_LINE,
   STALE_PLAN,
   unpublishedRowId,
   waitsForApproval,
 } from "./craModel";
 import { CrDocument, ProfileBlock } from "./CrDocument";
+import { CreateTasksDialog } from "./CreateTasksDialog";
 import { CrList } from "./CrList";
 import { LinkChangeRequestDialog } from "./LinkChangeRequestDialog";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
@@ -81,6 +83,8 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   // CRA-FR-HCKK: the task whose link dialog is open, or null.
   const [linkFor, setLinkFor] = useState<string | null>(null);
   const linkButton = useRef<HTMLButtonElement>(null);
+  // CRA-FR-RFPI: the button that opened the create dialog, while it is open.
+  const [creating, setCreating] = useState<HTMLButtonElement | null>(null);
 
   const tasks = useMemo(
     () => (state.data ? tasksOf(state.data, plan.data, subject) : []),
@@ -88,18 +92,29 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   );
   const labels = useMemo(() => (state.data ? taskLabels(state.data, plan.data) : new Map<string, string>()), [state.data, plan.data]);
   const titles = useCrTitles(tasks);
-  // CRA-FR-RCBB: the unpublished change requests of the feature.
-  const unpublishedIds = useMemo(
-    () => (state.data?.unpublished ?? []).filter((u) => u.featureId === subject).map((u) => u.draftId),
+  // CRA-FR-RCBB: the change requests of the feature whose tasks are not all created.
+  const pending = useMemo(
+    () => (state.data?.unpublished ?? []).filter((u) => u.featureId === subject),
     [state.data, subject],
   );
-  const draftNames = useDraftNames(unpublishedIds);
-  const unpublished = unpublishedIds.map((draftId) => ({ draftId, title: draftNames.get(draftId) ?? draftId }));
+  const pendingIds = useMemo(() => pending.map((u) => u.draftId), [pending]);
+  const draftNames = useDraftNames(pendingIds);
+  // One that has a task already shows as the row of that task.
+  const unpublishedIds = useMemo(() => pending.filter((u) => u.itemId === null).map((u) => u.draftId), [pending]);
   const rowIds = useMemo(
     () => [...tasks.map((t) => t.itemId), ...unpublishedIds.map(unpublishedRowId)],
     [tasks, unpublishedIds],
   );
   const rowTitle = (id: string) => titles.get(id) ?? plan.data?.byId.get(id)?.name ?? id;
+  const draftTitle = (draftId: string) => draftNames.get(draftId) ?? draftId;
+  const nameOf = (id: string) => (pendingIds.includes(id) ? draftTitle(id) : rowTitle(id));
+  const unpublished = pending
+    .filter((u) => u.itemId === null)
+    .map((u) => ({
+      draftId: u.draftId,
+      title: draftTitle(u.draftId),
+      after: u.after.filter((id) => pendingIds.includes(id) || plan.data?.byId.has(id)).map(nameOf),
+    }));
   const ids = useMemo(() => tasks.map((t) => t.itemId), [tasks]);
   const edges = useMemo(() => edgesAmong(plan.data, ids), [plan.data, ids]);
   const proposed = useMemo(() => (state.data ? proposedAmong(state.data, ids, edges) : []), [state.data, ids, edges]);
@@ -114,7 +129,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
     const wanted = takeTabView(tabId);
     if (wanted) choose(wanted);
   }, [tabId, version]);
-  // CRA-FR-KQLN: the task that a publication made, until the state holds it.
+  // CRA-FR-KQLN: the first new task, until the state holds it.
   const published = useRef<string | null>(null);
   useEffect(() => {
     // The task rows come from the plan, so no default is chosen before it is read:
@@ -245,25 +260,44 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
     showDiscussion();
   };
 
-  // CRA-FR-KQLN.
-  const publish = async () => {
-    if (!selectedDraft || busy) return;
-    setBusy(true);
-    setRefusal(null);
+  // CRA-FR-GJSP: GitHub did not take a status of the new tasks. A press approves each of them again.
+  const approveAgain = async (itemIds: string[]) => {
+    if (retrying.current) return;
+    retrying.current = true;
     try {
-      const task = await api.publishChangeRequest(subject, selectedDraft);
-      logInfo(["frontend"], "change request published", { itemId: task.itemId, outcome: "published" });
-      showFactoryDone("Change request published", "It is a task of the feature now. Approve it to start the work.");
-      published.current = task.itemId;
-      setSelectedId(task.itemId);
+      let last: ApprovalAnswer | null = null;
+      for (const itemId of itemIds) {
+        const answer = await api.approveFactoryItem(itemId, (await api.getFactoryState()).planRevision);
+        if (!last?.statusError) last = answer;
+      }
+      if (last && !showStatusNotSet(last, () => void approveAgain(itemIds))) showFactoryDone("Tasks approved");
     } catch (e) {
-      logWarn(["frontend"], "change request publication refused", { featureId: subject, outcome: factoryErrorCode(e) });
-      setRefusal(publishRefusal(e));
+      logWarn(["frontend"], "feature tasks status retry refused", { featureId: subject, outcome: factoryErrorCode(e) });
+      showFactoryRefusal("Status not set on GitHub", e);
     } finally {
-      setBusy(false);
+      retrying.current = false;
       state.refresh();
-      plan.refresh();
     }
+  };
+
+  // CRA-FR-KQLN: the whole action ended.
+  const created = (answer: FeatureTasksAnswer, approved: boolean) => {
+    const ids = answer.tasks.map((t) => t.itemId).filter((id): id is string => id !== null);
+    setCreating(null);
+    const count = ids.length === 1 ? "1 task created" : `${ids.length} tasks created`;
+    if (answer.statusError) {
+      const { statusError } = answer;
+      const task = { itemId: ids[0] ?? subject, approval: "approved", statusError } as ApprovalAnswer;
+      showStatusNotSet(task, () => void approveAgain([subject, ...ids]));
+    } else {
+      showFactoryDone(count, approved ? "They are approved and in the work queue." : "Approve them to start the work.");
+    }
+    if (ids[0]) {
+      published.current = ids[0];
+      choose(ids[0]);
+    }
+    state.refresh();
+    plan.refresh();
   };
 
   // CRA-FR-WMAS.
@@ -308,6 +342,11 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
           labels={labels}
           titles={new Map(tasks.map((t) => [t.itemId, rowTitle(t.itemId)]))}
           unpublished={unpublished}
+          create={
+            pending.length === 0
+              ? null
+              : { label: createTasksLabel(pending.length, pending.some((u) => u.itemId !== null)), onOpen: setCreating }
+          }
           selectedId={selectedId}
           edges={edges}
           proposed={proposed}
@@ -361,7 +400,27 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
                   />
                 </>
               ) : (
-                <p className="rmp-note">This feature has no task yet.</p>
+                plan.data && (
+                  <div className="fac-cr__empty" data-testid="cra-nothing-planned">
+                    <p className="fac-cr__empty-line">This feature has no change request yet.</p>
+                    <p className="fac-cr__note">
+                      Ask @{planner} for a proposal. You shape the change requests first, and create the tasks when you agree
+                      with them.
+                    </p>
+                    <div className="fac-cr__empty-actions">
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--sm"
+                        onClick={() => {
+                          if (split.view.hidden) split.toggleDiscussion();
+                          void openFeaturePlanning(subject, planRequest(head.name));
+                        }}
+                      >
+                        Plan with @{planner}…
+                      </button>
+                    </div>
+                  </div>
+                )
               )}
             </div>
             <footer className="modal__actions fac-cr__bar" data-testid="cra-decision-bar">
@@ -374,17 +433,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
               <button type="button" className="btn btn--ghost btn--sm" onClick={showDiscussion}>
                 Discuss with @{planner}
               </button>
-              {selectedDraft ? (
-                <button
-                  type="button"
-                  className="btn btn--primary btn--sm"
-                  disabled={busy}
-                  onClick={() => void publish()}
-                  data-testid="cra-publish"
-                >
-                  Publish as task
-                </button>
-              ) : (
+              {!selectedDraft && (
                 <button type="button" className="btn btn--ghost btn--sm" disabled={!selected || busy} onClick={() => void reject()}>
                   Reject
                 </button>
@@ -409,11 +458,13 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
             column={column}
             selection={{
               ...(selected ? { itemId: selected.itemId } : {}),
+              ...(selectedDraft ? { draftId: selectedDraft } : {}),
               ...(subjectItem?.hld[0] ? { featureId: subjectItem.hld[0] } : {}),
             }}
             fallbackSees={[
               ...(selected && selectedLabel ? [{ kind: "item", label: citation(selected, selectedLabel), ref: selected.itemId }] : []),
               { kind: "feature", label: `${label} · ${tasks.length} CRs`, ref: subject },
+              ...(selectedDraft ? [{ kind: "change_request", label: draftTitle(selectedDraft), ref: selectedDraft }] : []),
               { kind: "edges", label: "edges", ref: null },
               ...overlaps
                 .filter((o) => selected && (o.a === selected.itemId || o.b === selected.itemId))
@@ -424,12 +475,32 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
             focusSignal={focus}
             noun="change request"
             ownerLabel="Change request"
-            subject={selectedLabel ?? "the change requests"}
+            subject={selectedLabel ?? (selectedDraft ? draftTitle(selectedDraft) : "the change requests")}
             testId="cra-discussion"
             seed={seed}
           />
         </div>
       </div>
+      {creating && (
+        <CreateTasksDialog
+          featureId={subject}
+          featureName={head.name}
+          featureApproved={subjectItem?.approval === "approved"}
+          startsAtOnce={subjectItem?.level === "next_gate" && state.data.paused === null}
+          changes={pending.map((u) => ({ ...u, title: draftTitle(u.draftId) }))}
+          tasks={tasks
+            .filter((t) => !["merged", "dropped"].includes(t.status) && !pending.some((u) => u.itemId === t.itemId))
+            .map((t) => ({ itemId: t.itemId, title: rowTitle(t.itemId) }))}
+          planRevision={revision}
+          onClose={() => setCreating(null)}
+          onChanged={() => {
+            state.refresh();
+            plan.refresh();
+          }}
+          onCreated={created}
+          returnFocus={creating}
+        />
+      )}
       {/* CRA-FR-HCKK: outside the document column, so its keys are not the keys of CRA-FR-WMAS. */}
       {linkFor !== null && (
         <LinkChangeRequestDialog

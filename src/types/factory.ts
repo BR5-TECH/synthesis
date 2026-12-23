@@ -147,7 +147,7 @@ export interface FactoryState {
   /** FOR-FR-TXHL: task and defect ids in queue order. */
   order: string[];
   queueProposals: QueueProposal[];
-  /** FOR-FR-OBVS: the drafts of features that no task links yet. */
+  /** FOR-FR-OBVS: the change requests of features whose tasks are not all created. */
   unpublished: UnpublishedChangeRequest[];
   roles: FactoryRoles;
 }
@@ -156,6 +156,26 @@ export interface FactoryState {
 export interface UnpublishedChangeRequest {
   featureId: string;
   draftId: string;
+  /** FOR-FR-HJIP: the drafts and the plan items that must merge first. */
+  after: string[];
+  /** FOR-FR-JWAH: the task, where it exists and the action that made it did not end. */
+  itemId: string | null;
+}
+
+/** FOR contract surface: `ChangeRequestOrder`. */
+export interface ChangeRequestOrder {
+  draftId: string;
+  after: string[];
+}
+
+/** FOR contract surface: `FeatureTasksAnswer`. */
+export interface FeatureTasksAnswer {
+  tasks: { draftId: string; itemId: string | null }[];
+  complete: boolean;
+  /** FOR-FR-JWAH: the failure that stopped the action. */
+  error: { code: string; message: string; draftId: string | null } | null;
+  /** FOR-FR-AXWL: the first status that GitHub did not take. */
+  statusError: { code: string; message: string } | null;
 }
 
 /** FOR-FR-MSQP: the scope of an autonomy level. */
@@ -219,6 +239,7 @@ export type InboxKind =
   | "queue_proposal"
   | "merge"
   | "hld_gaps"
+  | "change_set"
   | "follow_up"
   | "agent_note";
 
@@ -377,6 +398,8 @@ export interface FactoryDiscussionTarget {
 /** FDS-FR-ZAOO: what the author selected on the surface when a comment was posted. */
 export interface FactorySelection {
   itemId?: string;
+  /** An unpublished change request of the feature of the surface. */
+  draftId?: string;
   featureId?: string;
   runId?: string;
   story?: string;

@@ -61,6 +61,7 @@ pub type FactoryFacts = (HashMap<String, ChangeTarget>, HashMap<String, OpenChan
 /// and the change requests that wait for their task. A feature takes each new
 /// change, and a task or a defect only while it has none.
 pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFacts {
+    use crate::factory::orchestrator::store::UnpublishedChangeRequest;
     use crate::factory::orchestrator::{effects::LiveEffects, model::FactoryItemKind, snapshot};
     let Ok(snapshot) = snapshot::Snapshot::take(app, &LiveEffects) else {
         return FactoryFacts::default();
@@ -79,8 +80,9 @@ pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFac
             Some((i.item_id.clone(), ChangeTarget { item, open }))
         })
         .collect();
-    let waiting: Vec<_> =
-        snapshot.unpublished().into_iter().filter(|u| u.item_id.is_none()).collect();
+    // MPR-FR-INZT: an accept refuses a rework once the task or its issue exists.
+    let open = |u: &UnpublishedChangeRequest| u.item_id.is_none() && u.issue.is_none();
+    let waiting: Vec<_> = snapshot.unpublished().into_iter().filter(open).collect();
     let prompts: HashMap<String, crate::drafts::DraftPrompt> = waiting
         .iter()
         .filter_map(|u| {

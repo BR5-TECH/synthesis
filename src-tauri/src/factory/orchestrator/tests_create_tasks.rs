@@ -306,6 +306,31 @@ fn a_lost_answer_makes_no_second_task() {
     assert_eq!(h.fake.lock().issues.len(), before + 1);
 }
 
+// GDP-FR-LQWE: GitHub refused the first attempt and made nothing. A later task
+// with the same title has its own change request, so a retry does not take it.
+#[test]
+fn a_retry_does_not_take_the_task_of_another_change() {
+    use crate::drafts::{set_draft_status_impl, DraftStatus};
+    let h = github();
+    let fx = FakeEffects::default();
+    let first = change(&h, &fx, "issue-2", "A", "Text.");
+    {
+        let mut s = h.fake.lock();
+        s.writes_before_failure = Some(s.writes);
+    }
+    assert!(!create(&h, &fx, "issue-2", &[], true).unwrap().complete);
+    h.fake.lock().writes_before_failure = None;
+    set_draft_status_impl(&h.root(), &first, DraftStatus::Archived).unwrap();
+    change(&h, &fx, "issue-2", "A", "Text.");
+    let other = create(&h, &fx, "issue-2", &[], true).unwrap();
+    assert!(other.complete);
+    set_draft_status_impl(&h.root(), &first, DraftStatus::Active).unwrap();
+    crate::drafts::rename_draft_impl(&h.root(), &first, "B").unwrap();
+    let again = create(&h, &fx, "issue-2", &[], true).unwrap();
+    assert!(again.complete, "{:?}", again.error);
+    assert_ne!(again.tasks[0].item_id, other.tasks[0].item_id);
+}
+
 // FOR-FR-YVYL, FOR-FR-LLEM, FOR-FR-FDHE, FOR-FR-NVRM: a Flow plan takes all
 // tasks and edges, and approves them. A refusal leaves the file as it was.
 #[test]

@@ -178,6 +178,18 @@ impl Snapshot {
             .collect()
     }
 
+    /// FOR-FR-HJIP: the ids that an unpublished change request waits for. An id
+    /// that names no change request of the set and no plan item has no effect,
+    /// for example the one of a dropped change request.
+    pub fn order_of(&self, change: &super::store::UnpublishedChangeRequest) -> Vec<String> {
+        let set = self.unpublished();
+        let live = |id: &&String| {
+            self.plan.item(id).is_some()
+                || set.iter().any(|u| u.feature_id == change.feature_id && u.draft_id == **id)
+        };
+        change.after.iter().filter(live).cloned().collect()
+    }
+
     /// FOR-FR-NZVU: the role slots of the settings, resolved.
     pub fn roles<R: Runtime>(&self, app: &AppHandle<R>) -> ResolvedRoles {
         resolve_roles(&self.settings.roles, &roster(app, &self.root, &self.home.project_key))

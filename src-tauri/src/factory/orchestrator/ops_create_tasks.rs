@@ -178,8 +178,8 @@ impl<R: Runtime> Action<'_, R> {
         let draft_id = self.set[at].draft_id.clone();
         let fail = |e: FactoryError| StepError::new((e, Some(draft_id.clone())));
         if self.set[at].item_id.is_none() {
-            let root = self.snapshot()?.root;
-            let prompt = crate::drafts::read_draft_prompt(&root, &draft_id)
+            let now = self.snapshot()?;
+            let prompt = crate::drafts::read_draft_prompt(&now.root, &draft_id)
                 .map_err(|_| fail(unknown_draft()))?;
             // GDP-FR-LQWE: a second attempt first looks for the issue that the
             // first one made.
@@ -206,7 +206,7 @@ impl<R: Runtime> Action<'_, R> {
                 body: prompt.content.trim_end().to_string(),
                 hld: hld.to_vec(),
                 resume,
-                taken: self.taken(at),
+                taken: self.taken(at, &now),
             });
             let created = crate::delivery::github::delivery_target(self.app)
                 .and_then(|target| apply_row(self.app, &target, &write));
@@ -232,17 +232,20 @@ impl<R: Runtime> Action<'_, R> {
         Ok(())
     }
 
-    /// GDP-FR-LQWE: the issues of the other change requests of the set, which a
-    /// lookup never takes.
-    fn taken(&self, at: usize) -> Vec<u64> {
+    /// GDP-FR-LQWE: the issues that a lookup never takes: those of the other
+    /// change requests of the set, and each one that has a change request.
+    fn taken(&self, at: usize, now: &Snapshot) -> Vec<u64> {
+        let issue = |id: &str| match parse_item_id(id) {
+            Some(PlanRef::Issue(number)) => Some(number),
+            _ => None,
+        };
+        let linked = now.view.items.iter().filter(|i| i.change_request.is_some());
         self.set
             .iter()
             .enumerate()
             .filter(|(i, _)| *i != at)
-            .filter_map(|(_, u)| match parse_item_id(u.item_id.as_deref()?) {
-                Some(PlanRef::Issue(number)) => Some(number),
-                _ => None,
-            })
+            .filter_map(|(_, u)| issue(u.item_id.as_deref()?))
+            .chain(linked.filter_map(|i| issue(&i.item_id)))
             .chain(
                 self.set
                     .iter()

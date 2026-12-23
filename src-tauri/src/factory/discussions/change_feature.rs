@@ -55,8 +55,9 @@ fn siblings(snapshot: &Snapshot, feature_id: &str, draft_id: &str) -> Vec<String
     let mut lines: Vec<String> = Vec::new();
     for u in unpublished.iter().filter(|u| u.feature_id == feature_id && u.draft_id != draft_id) {
         let mut line = format!("- change {} \"{}\", no task yet", u.draft_id, name(&u.draft_id));
-        if !u.after.is_empty() {
-            line.push_str(&format!(", after {}", u.after.join(", ")));
+        let after = snapshot.order_of(u);
+        if !after.is_empty() {
+            line.push_str(&format!(", after {}", after.join(", ")));
         }
         lines.push(line);
     }
@@ -100,7 +101,14 @@ mod tests {
         for id in [&one, &two] {
             record_unpublished_change_request(&app, &BUFFER, &LiveEffects, "f1", id).unwrap();
         }
-        set_change_request_order(&app, &BUFFER, &LiveEffects, &two, vec![one.clone()]).unwrap();
+        set_change_request_order(
+            &app,
+            &BUFFER,
+            &LiveEffects,
+            &two,
+            vec!["d-dropped".into(), one.clone()],
+        )
+        .unwrap();
         attach_change_request(&app, &BUFFER, &LiveEffects, "t1", &task).unwrap();
         let of_one = change_feature(&app, &one).unwrap();
         assert_eq!((of_one.id.as_str(), of_one.name.as_str()), ("f1", "Secret feature"));

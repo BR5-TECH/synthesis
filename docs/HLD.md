@@ -875,7 +875,7 @@ The Factory is the lead capability. It is built on the other capabilities. It ad
 
 1. **Define.** The author and agents write the HLD.
 2. **Decompose.** A planning agent proposes releases, milestones, and features. The author approves each feature.
-3. **Plan.** An agent and the author shape the change requests of each approved feature. When the author agrees with the scope, each change request becomes a task.
+3. **Plan.** An agent and the author shape the change requests of each feature. When the author agrees with the scope, each change request becomes a task.
 4. **Build.** Coding agents implement the approved change requests in runs, in parallel where the plan allows.
 5. **Integrate.** The task branches merge into the base branch. The author decides each write to a main branch.
 6. **Release.** A release is complete when all its milestones and defects are done.

@@ -175,7 +175,7 @@ describe("the split (SMP-FR-SWCL)", () => {
 
 describe("the presets in the toolbar (SMP-FR-VDND)", () => {
   it("SMP-FR-VDND: the presets and the accelerator hint lead the toggle, and choosing a preset sets the split", async () => {
-    render(<DiscussionToggle store={store} labelled />);
+    render(<DiscussionToggle store={store} />);
     const split = screen.getByTestId("map-discussion-split");
     const toggle = screen.getByRole("button", { name: "Discussion" });
     expect(split.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -187,7 +187,7 @@ describe("the presets in the toolbar (SMP-FR-VDND)", () => {
   });
 
   it("SMP-FR-VDND: the presets stand down while the column is hidden", async () => {
-    render(<DiscussionToggle store={store} labelled />);
+    render(<DiscussionToggle store={store} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Discussion" }));
     expect(screen.queryByTestId("map-discussion-split")).toBeNull();
@@ -196,11 +196,20 @@ describe("the presets in the toolbar (SMP-FR-VDND)", () => {
     expect(screen.getByTestId("map-discussion-split")).toBeInTheDocument();
   });
 
+  it("SMP-FR-WNLR, SMP-FR-VDND: while an issue view shows, the presets go and the toggle acts on the view", () => {
+    render(<DiscussionToggle store={store} issueView />);
+    expect(screen.queryByTestId("map-discussion-split")).toBeNull();
+    const shown = store.snapshot().discussion.visible;
+    fireEvent.click(screen.getByRole("button", { name: "Discussion" }));
+    expect(store.snapshot().issueColumns.discussion).toBe(true);
+    expect(store.snapshot().discussion.visible).toBe(shown);
+  });
+
   it("SMP-FR-VDND: a narrow tab hides the hint, and a narrower one the presets, and the toggle stays", async () => {
-    const view = render(<DiscussionToggle store={store} labelled presets hint={false} />);
+    const view = render(<DiscussionToggle store={store} presets hint={false} />);
     expect(screen.getByRole("radiogroup")).toBeInTheDocument();
     expect(screen.queryByText(commandHint("\\"))).toBeNull();
-    view.rerender(<DiscussionToggle store={store} labelled presets={false} hint={false} />);
+    view.rerender(<DiscussionToggle store={store} presets={false} hint={false} />);
     expect(screen.queryByTestId("map-discussion-split")).toBeNull();
     expect(screen.getByRole("button", { name: "Discussion" })).toBeInTheDocument();
   });

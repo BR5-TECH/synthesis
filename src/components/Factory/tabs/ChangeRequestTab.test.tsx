@@ -2,7 +2,7 @@
  * The change request tab (`CRA-change-request-approval.md`).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -418,6 +418,28 @@ describe("the decision bar", () => {
     await waitFor(() => expect((screen.getByTestId("cra-row-t5") as HTMLElement).getAttribute("aria-selected")).toBe("true"));
     expect(logInfo).toHaveBeenCalledWith(["frontend"], "change request approved", { itemId: "t2", outcome: "approved" });
     expect(visibleToasts().some((t) => t.title === "Change request approved")).toBe(true);
+  });
+
+  it.each([
+    ["Approve change request", "t2", "approve_factory_item", "approved", "Approved, but not Ready on GitHub", "Change request approved"],
+    ["Reject", "t1", "revoke_factory_approval", "proposed", "Revoked, but still Ready on GitHub", "Approval revoked"],
+  ])("CRA-FR-GJSP, RMP-FR-MLJB: %s whose status GitHub did not take is made, and Retry makes it again", async (name, id, cmd, approval, title, done) => {
+    const usual = invokeMock.getMockImplementation()!;
+    const statusError = { code: "github_unreachable", message: "GitHub is unreachable." };
+    const answers = [{ ...item(id, "task"), approval, statusError }, { ...item(id, "task"), approval }];
+    invokeMock.mockImplementation((called: string, args?: Record<string, unknown>) =>
+      called === cmd ? Promise.resolve(answers.shift()) : usual(called, args),
+    );
+    renderTab();
+    await screen.findByTestId("cra-document");
+    await userEvent.click(await row(id));
+    await userEvent.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ title, body: "GitHub is unreachable." }));
+    const retry = visibleToasts()[0].link!.onActivate;
+    // A second press while the first runs sends nothing.
+    act(() => (retry(), retry()));
+    await waitFor(() => expect(visibleToasts()[0]?.title).toBe(done));
+    expect(calls(cmd).map((c) => (c as { itemId: string }).itemId)).toEqual([id, id]);
   });
 
   it("CRA-FR-BMYQ: a refusal renders inline in words", async () => {

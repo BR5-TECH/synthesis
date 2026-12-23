@@ -59,6 +59,9 @@ export interface ItemHandlers {
    * where the host offers **Discuss**, and then the item takes the focus.
    */
   menu?: MenuBindings;
+  /** DBR-FR-BIEZ: the actions that a card of the board shows on hover and focus. */
+  onDiscuss?: () => void;
+  onRemove?: () => void;
 }
 
 interface ItemViewBase {

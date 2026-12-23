@@ -455,6 +455,9 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       changed();
       return done;
     }
+    // FOR-FR-MNAD: Ready approves, and with `?readyStarts` it also starts a run.
+    case "get_ready_effect":
+      return { status: "Ready", approves: true, startsRun: new URLSearchParams(location.search).has("readyStarts") };
     case "revoke_factory_approval": {
       const done = setItem(a.itemId, { approval: "proposed", approvedAt: null, status: "not_approved" });
       changed();

@@ -3,7 +3,7 @@
  * surfaces (`TAB-tabs.md` TAB-FR-RHHY).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -250,6 +250,48 @@ describe("roadmap proposal tab", () => {
     expect(calls("revoke_factory_approval")).toEqual([{ itemId: "f1" }]);
     await userEvent.click(within(await card("F-4")).getByRole("button", { name: "Reopen" }));
     await waitFor(() => expect(calls("reopen_map_plan_row")[0]).toEqual(expect.objectContaining({ rowKey: "F-4" })));
+  });
+
+  it.each([
+    ["on the card", TARGET, true],
+    ["in the tab of the feature", { kind: "plan_feature", itemId: "f1" } as FactoryTabTarget, false],
+  ])("RMP-FR-MLJB: a revoke %s whose status GitHub did not take says so, and Retry revokes again", async (_where, target, onCard) => {
+    const usual = invokeMock.getMockImplementation()!;
+    const statusError = { code: "github_unreachable", message: "GitHub is unreachable." };
+    const answers = [{ itemId: "f1", approval: "proposed", statusError }, { itemId: "f1", approval: "proposed" }];
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) =>
+      cmd === "revoke_factory_approval"
+        ? Promise.resolve(answers.shift())
+        : cmd === "load_feature_stories"
+          ? Promise.resolve({ text: BODY, source: "file", path: null })
+          : usual(cmd, args),
+    );
+    renderTab(target);
+    const at = onCard ? within(await card("F-3")) : screen;
+    await userEvent.click(await at.findByRole("button", { name: "Revoke approval" }));
+    await waitFor(() =>
+      expect(visibleToasts()).toContainEqual(
+        expect.objectContaining({ title: "Revoked, but still Ready on GitHub", body: "GitHub is unreachable." }),
+      ),
+    );
+    act(() => visibleToasts().find((t) => t.link)!.link!.onActivate());
+    await waitFor(() => expect(visibleToasts().map((t) => t.title)).toContain("Approval revoked"));
+    expect(calls("revoke_factory_approval")).toEqual([{ itemId: "f1" }, { itemId: "f1" }]);
+    expect(calls("approve_factory_item")).toHaveLength(0);
+  });
+
+  it("RMP-FR-MLJB, RMP-FR-VIBD: an accept whose status GitHub did not take is an approval", async () => {
+    const usual = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) =>
+      cmd === "approve_factory_item"
+        ? Promise.resolve({ itemId: "n-F-2", approval: "approved", statusError: { code: "github_unreachable", message: "x" } })
+        : usual(cmd, args),
+    );
+    renderTab();
+    await userEvent.click(within(await card("F-2")).getByRole("button", { name: "Accept feature" }));
+    await waitFor(() => expect(visibleToasts().map((t) => t.title)).toContain("Approved, but not Ready on GitHub"));
+    expect(visibleToasts().map((t) => t.title)).not.toContain("Feature approved");
+    expect(within(await card("F-2")).queryByText("Added to the plan, not approved.")).toBeNull();
   });
 
   it("RMP-FR-HUZJ: Reject rejects the row; Move to sets the milestone as a row edit that Accept feature sends", async () => {

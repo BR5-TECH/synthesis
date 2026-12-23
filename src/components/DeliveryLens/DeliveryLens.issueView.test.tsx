@@ -33,6 +33,9 @@ import type { MapPlanReviewStore } from "../../state/mapPlan/reviewStore";
 import { callsOf } from "../../test/flowCanvasHarness";
 import {
   canvas,
+  chooseIssueAction,
+  renameInView,
+  REMOVE_ENTRY,
   clickItem,
   client,
   grip,
@@ -217,17 +220,6 @@ describe("closing the issue view (MIV-FR-HULC .. MIV-FR-HOAE)", () => {
     expect((document.querySelector(".flow-viewport") as HTMLElement).style.transform).toBe(transform);
   });
 
-  it("MIV-FR-LENY, MIV-FR-SWZY: Edit puts the focus in the description source, so Escape leaves the source and not the view", async () => {
-    await openGithub();
-    clickItem("t1");
-    const view = await screen.findByTestId("map-issue-view");
-    await userEvent.click(within(view).getByRole("button", { name: "Edit the description" }));
-    expect(within(view).getByRole("textbox", { name: "Description" })).toHaveFocus();
-    await userEvent.keyboard("{Escape}");
-    expect(issueView()).toBeInTheDocument();
-    expect(within(issueView()).queryByRole("textbox", { name: "Description" })).toBeNull();
-  });
-
   it("MIV-FR-YPWK, MIV-FR-HOAE: the view opened by a click takes the focus; Close and Escape close it, keep the selection, and focus the card", async () => {
     await openGithub();
     clickItem("t1");
@@ -250,7 +242,7 @@ describe("closing the issue view (MIV-FR-HULC .. MIV-FR-HOAE)", () => {
     await openGithub();
     clickItem("t1");
     const view = await screen.findByTestId("map-issue-view");
-    await userEvent.click(within(view).getByRole("button", { name: "Rename" }));
+    renameInView();
     const field = within(view).getByRole("textbox", { name: "Item name" });
     await userEvent.clear(field);
     await userEvent.type(field, "Renamed");
@@ -261,20 +253,6 @@ describe("closing the issue view (MIV-FR-HULC .. MIV-FR-HOAE)", () => {
     expect(edits()).toHaveLength(0);
   });
 
-  it("MIV-FR-SWZY, MIV-FR-BEZE: Escape in the description source returns to the rich text and makes its one edit; the view stays open", async () => {
-    await openGithub();
-    clickItem("t1");
-    const view = await screen.findByTestId("map-issue-view");
-    await userEvent.click(within(view).getByRole("button", { name: "Edit the description" }));
-    const field = within(view).getByRole("textbox", { name: "Description" });
-    await userEvent.type(field, "New body");
-    fireEvent.keyDown(field, { key: "Escape" });
-    expect(issueView()).toBeInTheDocument();
-    expect(within(issueView()).queryByRole("textbox", { name: "Description" })).toBeNull();
-    await waitFor(() => expect(edits().filter((e) => e.kind === "set_description")).toHaveLength(1));
-    expect(edits()[0]).toMatchObject({ kind: "set_description", itemId: "t1", description: "New body" });
-  });
-
   it.each([
     ["the close control", () => fireEvent.click(within(issueView()).getByRole("button", { name: "Close" }))],
     ["a click on another card", () => clickItem("t3")],
@@ -282,7 +260,7 @@ describe("closing the issue view (MIV-FR-HULC .. MIV-FR-HOAE)", () => {
     await openGithub();
     clickItem("t1");
     const view = await screen.findByTestId("map-issue-view");
-    await userEvent.click(within(view).getByRole("button", { name: "Rename" }));
+    renameInView();
     const field = within(view).getByRole("textbox", { name: "Item name" });
     await userEvent.clear(field);
     await userEvent.type(field, "Renamed");
@@ -291,18 +269,6 @@ describe("closing the issue view (MIV-FR-HULC .. MIV-FR-HOAE)", () => {
     await settle();
     expect(edits().filter((e) => e.kind === "rename")).toHaveLength(1);
     expect(edits().find((e) => e.kind === "rename")).toMatchObject({ itemId: "t1", name: "Renamed" });
-  });
-
-  it("MIV-FR-BEZE: a description edit in progress is committed once when the view closes", async () => {
-    await openGithub();
-    clickItem("t1");
-    const view = await screen.findByTestId("map-issue-view");
-    await userEvent.click(within(view).getByRole("button", { name: "Edit the description" }));
-    await userEvent.type(within(view).getByRole("textbox", { name: "Description" }), "Body");
-    fireEvent.click(within(view).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(edits().filter((e) => e.kind === "set_description")).toHaveLength(1));
-    await settle();
-    expect(edits().filter((e) => e.kind === "set_description")).toHaveLength(1);
   });
 });
 
@@ -352,9 +318,9 @@ describe("the issue view with the lens and the review sheet (MIV-FR-RPAU, MIV-FR
   it("MIV-FR-HGAQ: Remove opens the remove dialog over the view; the view is no overlay and stays open", async () => {
     const r = await openGithub();
     clickItem("f1");
-    const view = await screen.findByTestId("map-issue-view");
+    await screen.findByTestId("map-issue-view");
     expect(r.onOverlayOpening).not.toHaveBeenCalled();
-    await userEvent.click(within(view).getByRole("button", { name: "Remove" }));
+    chooseIssueAction(REMOVE_ENTRY);
     const dialog = screen.getByTestId("delivery-remove-dialog");
     expect(issueView()).toBeInTheDocument();
     fireEvent.keyDown(dialog, { key: "Escape" });

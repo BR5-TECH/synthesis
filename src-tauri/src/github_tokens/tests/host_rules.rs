@@ -85,7 +85,7 @@ fn the_token_creation_page_is_on_the_host_with_the_scopes_pre_selected() {
             url.starts_with(&format!("{}/settings/tokens/new?", github_web_base(host))),
             "{url}"
         );
-        assert!(url.contains("scopes=repo,workflow"), "{url}");
+        assert!(url.contains("scopes=repo,workflow,project"), "{url}");
     }
     assert!(token_creation_url("github.com").starts_with("https://github.com/"));
 }

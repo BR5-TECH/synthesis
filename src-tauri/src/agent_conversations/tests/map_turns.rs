@@ -261,6 +261,7 @@ fn the_input_holds_each_row_with_its_state() {
             .unwrap();
     crate::map_plan::reject_row(&f.app(), &f.discussion_id, &proposal.id, "a").unwrap();
     crate::map_plan::accept_row(&f.app(), &f.discussion_id, &proposal.id, "b").unwrap();
+    f.h.fake.lock().issues.iter_mut().find(|i| i.number == 2).unwrap().title = "Mine".into();
     crate::map_plan::accept_row(&f.app(), &f.discussion_id, &proposal.id, "c").unwrap();
 
     f.h.fake.lock().calls.clear();

@@ -255,12 +255,14 @@ fn a_first_write_that_fails_has_its_own_error() {
 #[test]
 fn a_changed_issue_fails_the_row() {
     let plan = setup();
-    let mut stale = modify_row("m", 2, vec![change("title", json!("T"))]);
+    let title = RowChange { before: json!("Issue 2"), ..change("title", json!("T")) };
+    let mut stale = modify_row("m", 2, vec![title]);
     if let RowFields::ModifyIssue(f) = &mut stale.fields {
         f.base_updated_at = "2025-12-31T00:00:00Z".into();
     }
     let proposal =
         record(&plan, vec![stale, modify_row("n", 3, vec![change("title", json!("U"))])]);
+    plan.h.fake.lock().issues.iter_mut().find(|i| i.number == 2).unwrap().title = "Mine".into();
     let decided = accept(&plan, &proposal, "m").unwrap();
     let row = row_of(&decided, "m");
     assert_eq!(row.state, RowState::Failed);
@@ -316,4 +318,106 @@ fn each_change_emits_the_event() {
     crate::delivery::github::tests::wait_until("three events", || seen.lock().unwrap().len() >= 3);
     let events = seen.lock().unwrap().clone();
     assert!(events.iter().all(|e| *e == format!("{{\"discussionId\":\"{}\"}}", plan.discussion)));
+}
+
+/// MPR-FR-KYHC: an accepted row that sets Ready asks for the approval of the
+/// item. A refusal stays in the result, and the row is
+/// accepted. The rule itself has its table in `factory::orchestrator`.
+#[test]
+fn a_row_that_sets_ready_asks_for_the_approval() {
+    use crate::factory::orchestrator::store::{home, load};
+    let plan = setup();
+    plan.h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
+        source: crate::delivery::settings::DeliverySourceChoice::Github,
+        ..Default::default()
+    });
+    let approved = || {
+        let state = load(&home(&plan.app()).unwrap()).unwrap();
+        state.approvals.iter().map(|a| a.item_id.clone()).collect::<Vec<_>>()
+    };
+    let ready = |key: &str, n: u64| modify_row(key, n, vec![change("status", json!("Ready"))]);
+    let proposal = record(&plan, vec![ready("feature", 2), ready("task", 3)]);
+    let row = row_of(&accept(&plan, &proposal, "feature").unwrap(), "feature").clone();
+    assert_eq!(row.result.unwrap().approval_error, None);
+    assert_eq!(approved(), ["issue-2"]);
+    let row = row_of(&accept(&plan, &proposal, "task").unwrap(), "task").clone();
+    assert_eq!(row.state, RowState::Accepted);
+    let result = serde_json::to_value(row.result.unwrap()).unwrap();
+    assert_eq!(result["approvalError"]["code"], "no_change_request");
+    assert_eq!(approved(), ["issue-2"]);
+    let back = vec![modify_row(
+        "back",
+        2,
+        vec![RowChange { before: json!("Ready"), ..change("status", json!("Todo")) }],
+    )];
+    let proposal = record(&plan, back);
+    accept(&plan, &proposal, "back").unwrap();
+    assert!(approved().is_empty(), "back from Ready removes the approval");
+}
+
+/// MPR-FR-RTGH, GDP-FR-GBDF: a row fails only where a field that it changes is
+/// not as it was at the proposal. A comment and a change of another field do
+/// not fail it. A change of the Status does not move `updated_at`.
+#[test]
+fn a_row_compares_the_fields_that_it_changes() {
+    use crate::delivery::github::tests::fake::Harness;
+    type Touch = fn(&Harness);
+    fn issue(h: &Harness, set: fn(&mut crate::delivery::github::adapter::TrackerIssue)) {
+        let mut s = h.fake.lock();
+        let issue = s.issues.iter_mut().find(|i| i.number == 3).unwrap();
+        issue.updated_at = "2027-01-01T00:00:00Z".into();
+        set(issue);
+    }
+    let was =
+        |field: &str, before: Value, after: Value| RowChange { before, ..change(field, after) };
+    let comment: Touch = |h| issue(h, |_| ());
+    let title = || was("title", json!("Issue 3"), json!("New"));
+    let body = || was("body", json!("Body 3"), json!("New"));
+    let kind = || was("type", json!("Task"), json!("Bug"));
+    let parent = || was("parent", json!({ "issue": 2 }), Value::Null);
+    let milestone = || was("milestone", json!({ "number": 1, "title": "M" }), Value::Null);
+    let table: Vec<(&str, RowChange, Touch, bool)> = vec![
+        ("a comment", title(), comment, true),
+        ("another field", title(), |h| issue(h, |i| i.body = "Other".into()), true),
+        ("the title", title(), |h| issue(h, |i| i.title = "Mine".into()), false),
+        ("a comment, for the body", body(), comment, true),
+        ("the body", body(), |h| issue(h, |i| i.body = "Mine".into()), false),
+        ("the HLD line", body(), |h| issue(h, |i| i.body = "Body 3\n\nHLD: A-1".into()), true),
+        ("a comment, for the type", kind(), comment, true),
+        ("the type", kind(), |h| issue(h, |i| i.issue_type = None), false),
+        ("a comment, for the parent", parent(), comment, true),
+        ("the parent", parent(), |h| issue(h, |i| i.parent = None), false),
+        ("a comment, for the milestone", milestone(), comment, true),
+        ("the milestone", milestone(), |h| issue(h, |i| i.milestone = None), false),
+        ("the labels", label_change(&["bug"], &[]), comment, true),
+        ("a comment, for a close", close_change("completed"), comment, true),
+        ("the HLD ids", was("hld", Value::Null, json!(["A-1"])), comment, false),
+        (
+            "the status",
+            was("status", json!("Ready"), json!("In Progress")),
+            |h| h.fake.lock().board.iter_mut().find(|b| b.0 == "ITEM_3").unwrap().1 = None,
+            false,
+        ),
+        ("a priority", was("priority", Value::Null, json!("high")), comment, false),
+    ];
+    for (name, change, touch, accepted) in table {
+        let plan = setup();
+        let proposal = record(&plan, vec![modify_row("m", 3, vec![change])]);
+        touch(&plan.h);
+        let decided = accept(&plan, &proposal, "m").unwrap();
+        let row = row_of(&decided, "m");
+        let code = row.error.as_ref().map(|e| e.code.as_str());
+        assert_eq!(code, (!accepted).then_some("changed_on_tracker"), "{name}");
+        // The row names the field, and the value where it is short.
+        let conflict = row.error.as_ref().and_then(|e| e.conflict.clone());
+        assert_eq!(conflict.is_some(), !accepted, "{name}");
+        if name == "the title" {
+            let conflict = conflict.unwrap();
+            assert_eq!(
+                (conflict.field.as_str(), conflict.current.as_deref()),
+                ("title", Some("Mine"))
+            );
+        }
+        assert_eq!(plan.h.fake.writes().is_empty(), !accepted, "{name}");
+    }
 }

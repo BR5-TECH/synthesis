@@ -24,6 +24,7 @@ import {
   sameMapNode,
   type MapDiscussionState,
 } from "./discussion";
+import { initialIssueColumns, type IssueColumnsState } from "./issueColumns";
 import { loadLayoutPreferences } from "../layoutPreferences";
 import type { MapViewPreferences } from "../../types";
 import { persistMapView, savedFlag, savedLens, type MapViewField } from "./savedView";
@@ -128,6 +129,15 @@ export interface SpecMapState {
   planAdd: { parentId: string | null; kind: "feature" | "task" | "defect"; nonce: number } | null;
   /** SMP-FR-AUFA: the visibility, the split, and the thread of the Discussion column. */
   discussion: MapDiscussionState;
+  /** MIV-FR-QVSU / MIV-FR-BYHD: the two side columns of the issue view. */
+  issueColumns: IssueColumnsState;
+  /** SMP-FR-VCEU: a thread that a route revealed, until its column has looked for its item. */
+  threadReveal: { threadId: string; nonce: number } | null;
+  /**
+   * SMP-FR-VCEU: an item whose issue view opens with a thread, consumed by the
+   * lens. A null item closes the open view, because the Map column shows the thread.
+   */
+  issueReveal: { itemId: string | null; threadId: string; nonce: number } | null;
   /**
    * SMP-FR-DUUU: the item or milestone selected on the canvas of the Delivery
    * lens, as a node reference. The lens sets it, and the **Use selected node**
@@ -160,6 +170,9 @@ function initialState(): SpecMapState {
     planWork: null,
     planAdd: null,
     discussion: initialDiscussionState(),
+    issueColumns: initialIssueColumns(),
+    threadReveal: null,
+    issueReveal: null,
     deliveryNode: null,
   };
 }
@@ -245,6 +258,9 @@ export class SpecMapSessionStore {
     if (after.discussion.visible !== before.discussion.visible) {
       fields.discussionHidden = !after.discussion.visible;
     }
+    const [cols, was] = [after.issueColumns, before.issueColumns];
+    if (cols.properties !== was.properties) fields.issuePropertiesHidden = !cols.properties;
+    if (cols.discussion !== was.discussion) fields.issueDiscussionShown = cols.discussion;
     this.saveFields(fields);
   }
 
@@ -310,6 +326,13 @@ export class SpecMapSessionStore {
     if (hidden !== undefined && free("discussionHidden")) {
       patch.discussion = { ...this.state.discussion, visible: !hidden };
     }
+    const noProperties = savedFlag(view.issuePropertiesHidden);
+    const issueTalk = savedFlag(view.issueDiscussionShown);
+    const columns = {
+      ...(noProperties !== undefined && free("issuePropertiesHidden") ? { properties: !noProperties } : {}),
+      ...(issueTalk !== undefined && free("issueDiscussionShown") ? { discussion: issueTalk } : {}),
+    };
+    if (Object.keys(columns).length > 0) patch.issueColumns = { ...this.state.issueColumns, ...columns };
     if (Object.keys(patch).length === 0) return;
     logDebug(["frontend"], "the saved map view applies", {
       lens: patch.lens ?? "",
@@ -750,6 +773,55 @@ export class SpecMapSessionStore {
       node: null,
       ...(resolved ? { showResolved: true } : {}),
     });
+    this.set({ threadReveal: { threadId, nonce: ++this.nonce } });
+  };
+
+  /**
+   * SMP-FR-VCEU: the column that holds the Map threads found the revealed
+   * thread. A thread about an item of the delivery plan asks the Delivery lens
+   * for the issue view of that item. Every other thread stays in the column.
+   */
+  resolveThreadReveal = (thread: Pick<Discussion, "id" | "mapNode">): void => {
+    if (this.state.threadReveal?.threadId !== thread.id) return;
+    const node = thread.mapNode;
+    if (node?.lens !== "delivery") {
+      this.set({
+        threadReveal: null,
+        ...(this.state.lens === "delivery"
+          ? { issueReveal: { itemId: null, threadId: thread.id, nonce: ++this.nonce } }
+          : {}),
+      });
+      return;
+    }
+    this.set({
+      threadReveal: null,
+      lens: "delivery",
+      issueReveal: { itemId: node.id, threadId: thread.id, nonce: ++this.nonce },
+    });
+  };
+
+  consumeIssueReveal = (nonce: number): void => {
+    if (this.state.issueReveal?.nonce === nonce) this.set({ issueReveal: null });
+  };
+
+  /** MIV-FR-THGX / MIV-FR-BYHD: show or hide a side column of the issue view, or set the width. */
+  setIssueColumns = (patch: Partial<IssueColumnsState>): void => {
+    const held = this.state.issueColumns;
+    const next = { ...held, ...patch };
+    if (
+      next.properties === held.properties &&
+      next.discussion === held.discussion &&
+      next.discussionWidth === held.discussionWidth
+    ) {
+      return;
+    }
+    if (next.properties !== held.properties || next.discussion !== held.discussion) {
+      logInfo(["frontend"], "issue view columns changed", {
+        properties: next.properties,
+        discussion: next.discussion,
+      });
+    }
+    this.set({ issueColumns: next });
   };
 
   /**

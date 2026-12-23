@@ -16,6 +16,7 @@ pub mod ops_items;
 pub mod ops_publish;
 pub mod plan;
 pub mod queue_change;
+pub mod ready;
 pub mod recompute;
 pub mod roles;
 pub mod run_profiles;
@@ -35,10 +36,11 @@ mod tests_fingerprint_ops;
 #[cfg(test)]
 mod tests_github;
 #[cfg(test)]
-#[cfg(test)]
 mod tests_ops;
 #[cfg(test)]
 mod tests_publish;
+#[cfg(test)]
+mod tests_ready;
 #[cfg(test)]
 mod tests_start;
 #[cfg(test)]

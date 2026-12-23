@@ -466,6 +466,20 @@ export function useFlowCanvas({
     const at = absolutePosition(doc, layout, kept.id);
     if (at.x !== kept.x || at.y !== kept.y) centreOn(kept.id, view);
   });
+  // The same for the size of the canvas: a column beside it that shows or goes.
+  const recentre = useRef(() => {});
+  recentre.current = () => {
+    const kept = centred.current;
+    if (kept && view === kept.view) centreOn(kept.id, view);
+  };
+  const canvasShown = doc !== null && resolved !== null;
+  useEffect(() => {
+    const el = surfaceRef.current;
+    if (!canvasShown || !el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => recentre.current());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [canvasShown]);
 
   /**
    * FLO-FR-ZASL / FLO-FR-TDHR: collapse or expand a container. The layout
@@ -492,6 +506,8 @@ export function useFlowCanvas({
     if (el?.closest?.(chrome)) return;
     // FLO-FR-32: a press on a port draws a connection and selects nothing.
     if (el?.closest?.(".flow-port")) return;
+    // DBR-FR-EGPC / DBR-FR-BIEZ: a control of a card that opens no item selects none.
+    if (el?.closest?.("[data-card-control]")) return;
     const itemEl = el?.closest?.("[data-item-id]") as HTMLElement | null;
     const edgeEl = el?.closest?.("[data-edge-id]") as HTMLElement | null;
     if (itemEl?.dataset.itemId) {
@@ -882,6 +898,8 @@ export function useFlowCanvas({
     doc,
     layout,
     layoutReady: resolved !== null,
+    /** FLO-FR-21: the stored layout, or null before it is read. */
+    stored,
     resetLayout,
     inert,
     delivery,

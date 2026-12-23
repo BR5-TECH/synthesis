@@ -166,7 +166,12 @@ pub(super) fn base(number: u64) -> String {
     format!("2026-01-01T00:00:{number:02}Z")
 }
 
-pub(super) fn modify_row(key: &str, number: u64, changes: Vec<RowChange>) -> MapPlanRow {
+/// A change of an issue. A Status change with no value before takes the Status
+/// that the issue has at the start of `Harness::github_plan`.
+pub(super) fn modify_row(key: &str, number: u64, mut changes: Vec<RowChange>) -> MapPlanRow {
+    for change in changes.iter_mut().filter(|c| c.field == "status" && c.before.is_null()) {
+        change.before = json!(if number == 3 { "Ready" } else { "Todo" });
+    }
     row(
         key,
         RowFields::ModifyIssue(ModifyIssueFields {

@@ -19,12 +19,15 @@ import {
   type ReactNode,
 } from "react";
 
+import { getFactoryState } from "../../api";
 import { logInfo, logWarn } from "../../logging";
+import { requestPendingFocus } from "../../state/discussionFocus";
 import { deliveryLensData } from "../../state/delivery/lensData";
 import { deriveSpecLinks } from "../../state/delivery/specLinks";
 import { deliveryNodeOf } from "../../state/specMap/nodeRefs";
-import { DiscussionToggle } from "../MapDiscussion";
-import { useElementSize, useWindowWidth } from "../SpecMap/useElementSize";
+import { DiscussionToggle, selectIssueThread, useIssueDiscussion } from "../MapDiscussion";
+import { useFactoryLoad } from "../Factory/useFactoryLoad";
+import { useElementSize } from "../SpecMap/useElementSize";
 import { FlowSessionStore } from "../../state/flowSessions";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import type { FlowItem } from "../../state/flowDocument";
@@ -162,6 +165,24 @@ function ActiveLens({
     logInfo(["frontend"], "delivery lens shows a requested item", {});
   }, [reveal, canvasMounted, store]);
 
+  // SMP-FR-VCEU: open the issue view of the item of a revealed thread. A thread
+  // about anything else shows in the Map column, so an open view closes.
+  const issueReveal = state.issueReveal;
+  useEffect(() => {
+    if (!issueReveal || !canvasMounted || !canvas.current || !plan.doc) return;
+    store.consumeIssueReveal(issueReveal.nonce);
+    const item = plan.doc.items.find((i) => i.id === issueReveal.itemId);
+    logInfo(["frontend"], "delivery lens shows the item of a thread", { found: item !== undefined });
+    if (!item) {
+      canvas.current.closeIssue();
+      return;
+    }
+    selectIssueThread(deliveryNodeOf(item), issueReveal.threadId);
+    requestPendingFocus(issueReveal.threadId, "discussion");
+    store.setIssueColumns({ discussion: true });
+    canvas.current.openIssue(item.id);
+  }, [issueReveal, canvasMounted, plan.doc, store]);
+
   // MDL-FR-EEDO / SDL-FR-CFHH: add the task the Specifications lens asks for.
   const planWork = state.planWork;
   useEffect(() => {
@@ -226,18 +247,41 @@ function ActiveLens({
   useSyncExternalStore(review.subscribe, review.getVersion);
   const reviewOpen = review.snapshot().review !== null;
   // MIV-FR-RPAU: the open issue view outlives each mount of the canvas.
+  const [openIssue, setOpenIssue] = useState<string | null>(data.issueView);
   const onIssueViewChange = useCallback(
     (itemId: string | null) => {
       data.issueView = itemId;
+      setOpenIssue(itemId);
     },
     [data],
   );
+  // MIV-FR-ZXWQ / MIV-FR-TIRM: the open view holds the threads of its item, and
+  // the Map column gives way to it.
+  const openItem = openIssue === null ? undefined : plan.doc?.items.find((i) => i.id === openIssue);
+  const issueShown = canvasMounted && openItem !== undefined;
+  const openNode = useMemo(
+    () => (openItem ? deliveryNodeOf(openItem) : null),
+    // A plan read gives new items; the same reference keeps the column still.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [openItem?.id, openItem?.kind, openItem?.name],
+  );
+  const issueDiscussion = useIssueDiscussion(
+    store,
+    issueShown && discussion !== undefined ? openNode : null,
+    githubSourceOf(source) !== null,
+  );
+  // MIV-FR-LSAS: the approval of the open item.
+  const factory = useFactoryLoad("factory_state", getFactoryState, { enabled: issueShown, events: ["factory"] });
   const issueView: IssueViewHost = {
+    approved: (itemId) => factory.data?.items.find((i) => i.itemId === itemId)?.approval === "approved",
     blocked: reviewOpen,
     initialOpen: data.issueView,
     onOpenChange: onIssueViewChange,
+    columns: { ...state.issueColumns, onChange: store.setIssueColumns },
+    texts: data.texts,
+    hasDiscussion: discussion !== undefined,
+    discussion: issueDiscussion,
   };
-  const windowWidth = useWindowWidth();
   // SMP-FR-VDND: the width of the Map tab decides which split controls show.
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
   const tabWidth = useElementSize(rootEl).width;
@@ -397,7 +441,7 @@ function ActiveLens({
             <span className="smap-toolbar__spacer" />
             <DiscussionToggle
               store={store}
-              labelled={windowWidth >= 1000}
+              issueView={issueShown}
               presets={tabWidth >= 1000}
               hint={tabWidth >= 1180}
             />
@@ -413,7 +457,7 @@ function ActiveLens({
           {/* MPV-FR-CTTA: the review sheet covers the canvas area only. */}
           <MapPlanReviewLayer />
         </div>
-        {discussion}
+        {!issueShown && discussion}
       </div>
     </div>
   );

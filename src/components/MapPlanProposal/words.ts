@@ -43,6 +43,14 @@ export function errorText(row: MapPlanRow): string {
   const error = row.error;
   if (error === null) return "The change failed. Nothing was sent.";
   if (error.code === "changed_on_tracker") {
+    // MPV-FR-WQKV: the field that is not as the agent read it, and what GitHub has now.
+    if (error.conflict) {
+      const { field, current } = error.conflict;
+      const name = field === "body" ? "description" : field;
+      return current
+        ? `GitHub has “${current}” as the ${name} now. Nothing was sent.`
+        : `The ${name} changed on GitHub after it was read. Nothing was sent.`;
+    }
     const what = row.kind === "modify_milestone" ? "milestone" : "issue";
     return `GitHub refused the edit: the ${what} changed after it was read. Nothing was sent.`;
   }
@@ -67,6 +75,7 @@ export function retryFailedLabel(count: number): string {
 export function plainValue(value: unknown, none = "none"): string {
   if (value === null || value === undefined || value === "") return none;
   if (typeof value === "string" || typeof value === "number") return String(value);
+  if (Array.isArray(value)) return value.length > 0 ? value.join(", ") : none;
   if (typeof value === "object") {
     const { title, name, number, issue } = value as Record<string, unknown>;
     if (typeof title === "string") return title;
@@ -85,6 +94,9 @@ export const FIELD_ORDER: readonly { field: RowChange["field"]; label: string }[
   { field: "parent", label: "Parent" },
   { field: "status", label: "Status" },
   { field: "labels", label: "Labels" },
+  { field: "release", label: "Release" },
+  { field: "priority", label: "Priority" },
+  { field: "hld", label: "HLD" },
   { field: "close", label: "State" },
 ];
 

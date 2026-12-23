@@ -70,6 +70,18 @@ export interface FactoryItem {
   latestRun: FactoryLatestRun | null;
 }
 
+/** FOR-FR-AXWL: the item after an approval or a revoke, and why GitHub did not take its status. */
+export interface ApprovalAnswer extends FactoryItem {
+  statusError?: { code: string; message: string };
+}
+
+/** FOR-FR-MNAD: what the Ready status does for an item now. `status` is the name of the option. */
+export interface ReadyEffect {
+  status: string | null;
+  approves: boolean;
+  startsRun: boolean;
+}
+
 /** FOR-FR-YIZH: the phase of a run. */
 export type FactoryRunPhase = "work" | "review" | "proof";
 

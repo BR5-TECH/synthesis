@@ -56,6 +56,20 @@ pub struct DeliveryError {
     /// before. Boxed, so the error stays small. In process only.
     #[serde(skip)]
     pub stop: Option<Box<EditStop>>,
+    /// GDP-FR-GBDF: for `changed_on_tracker` of one field, the value that the
+    /// tracker holds now. Boxed, so the error stays small.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<Box<FieldConflict>>,
+}
+
+/// GDP-FR-GBDF: the value of a field on the tracker, or `None` where the field
+/// is empty.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FieldConflict {
+    pub current: Option<String>,
+    /// MPR-FR-RTGH: the field of a proposal row, in process only.
+    #[serde(skip)]
+    pub field: Option<String>,
 }
 
 /// GDP-FR-MSVS, GDP-FR-WIJB: why an edit of several writes stopped, and what
@@ -76,6 +90,7 @@ impl DeliveryError {
             report: None,
             created_urls: None,
             stop: None,
+            conflict: None,
         }
     }
 

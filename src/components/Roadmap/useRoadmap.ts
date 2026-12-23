@@ -14,7 +14,7 @@ import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import { factoryErrorCode } from "../../state/factoryErrors";
 import { loadFactoryPlan, type FactoryPlan } from "../../state/factoryPlan";
-import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
+import { showFactoryDone, showFactoryRefusal, showStatusNotSet } from "../../state/factoryToasts";
 import { useHldIndex } from "../../state/hldIndex";
 import type { DeliveryMilestones, FactoryState, HldGaps, HldIndex, MapPlanProposal } from "../../types";
 import { useMapPlan } from "../MapPlanProposal";
@@ -47,9 +47,9 @@ export interface Roadmap {
 }
 
 /** RMP-FR-AZRJ / RMP-FR-VIBD: approve a plan item with the plan revision of now. */
-async function approveNow(itemId: string): Promise<void> {
+async function approveNow(itemId: string) {
   const state = await api.getFactoryState();
-  await api.approveFactoryItem(itemId, state.planRevision);
+  return api.approveFactoryItem(itemId, state.planRevision);
 }
 
 export function useRoadmap(discussionId: string): Roadmap {
@@ -97,13 +97,13 @@ export function useRoadmap(discussionId: string): Roadmap {
   const approve = useCallback(async (itemId: string) => {
     if (!hold(itemId)) return;
     try {
-      await approveNow(itemId);
+      const answer = await approveNow(itemId);
       setNotApproved((s) => {
         const next = new Set(s);
         next.delete(itemId);
         return next;
       });
-      showFactoryDone("Feature approved");
+      if (!showStatusNotSet(answer, () => void approve(itemId))) showFactoryDone("Feature approved");
       logInfo(["frontend"], "roadmap feature approved", {});
     } catch (e) {
       setNotApproved((s) => new Set(s).add(itemId));
@@ -132,7 +132,8 @@ export function useRoadmap(discussionId: string): Roadmap {
   const revoke = useCallback(async (itemId: string) => {
     if (!hold(itemId)) return;
     try {
-      await api.revokeFactoryApproval(itemId);
+      const answer = await api.revokeFactoryApproval(itemId);
+      if (showStatusNotSet(answer, () => void revoke(itemId))) return;
       showFactoryDone("Approval revoked", "The feature stays in the plan.");
     } catch (e) {
       logWarn(["frontend"], "roadmap approval revoke refused", { code: factoryErrorCode(e) });

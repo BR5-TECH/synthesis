@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/api/event", async () => ({
 import { resetLogBufferForTest } from "../../logging";
 import { resetToasts, visibleToasts } from "../../state/toasts";
 import { callsOf } from "../../test/flowCanvasHarness";
-import { itemEl, panel, selectItem } from "../../test/flowFixtures";
+import { itemEl, panel, selectItem, chooseIssueAction, REMOVE_ENTRY } from "../../test/flowFixtures";
 import { resetListeners } from "../../test/flowMocks";
 import { item, plan } from "../../test/flowPlanFixtures";
 import {
@@ -96,7 +96,7 @@ describe("removing an item of a GitHub plan (MDL-FR-XQGD)", () => {
   it("MDL-FR-XQGD: a removal opens a dialog that names the item and the count under it, and Remove from board applies remove_item", async () => {
     const r = await openPlan();
     selectItem("f1");
-    await userEvent.click(within(panel()).getByRole("button", { name: /Remove/ }));
+    chooseIssueAction(REMOVE_ENTRY);
     expect(r.onOverlayOpening).toHaveBeenCalled();
     const dialog = screen.getByTestId("delivery-remove-dialog");
     expect(dialog).toHaveTextContent("Remove “F1”");
@@ -122,7 +122,7 @@ describe("removing an item of a GitHub plan (MDL-FR-XQGD)", () => {
   it("MDL-FR-XQGD: for a milestone the dialog states that the milestone closes, and Close as not planned applies that mode", async () => {
     await openPlan();
     selectItem("m1");
-    await userEvent.click(within(panel()).getByRole("button", { name: /Remove/ }));
+    chooseIssueAction(REMOVE_ENTRY);
     const dialog = screen.getByTestId("delivery-remove-dialog");
     expect(dialog).toHaveTextContent("The milestone closes on GitHub.");
     expect(dialog).toHaveTextContent("3 items are under it.");
@@ -135,7 +135,7 @@ describe("removing an item of a GitHub plan (MDL-FR-XQGD)", () => {
     b.apply = () => Promise.reject({ code: "request_failed", message: "GitHub refused the request." });
     await openPlan();
     selectItem("f1");
-    await userEvent.click(within(panel()).getByRole("button", { name: /Remove/ }));
+    chooseIssueAction(REMOVE_ENTRY);
     await userEvent.click(within(screen.getByTestId("delivery-remove-dialog")).getByRole("button", { name: "Remove from board" }));
     await waitFor(() => expect(callsOf(b, "apply_github_delivery_edit")).toHaveLength(1));
     // DBR-FR-CJSG: the error strip of the item carries the error text.
@@ -146,7 +146,7 @@ describe("removing an item of a GitHub plan (MDL-FR-XQGD)", () => {
   it("MDL-FR-XQGD: the dialog of an item with nothing under it says so", async () => {
     await openPlan();
     selectItem("t3");
-    await userEvent.click(within(panel()).getByRole("button", { name: /Remove/ }));
+    chooseIssueAction(REMOVE_ENTRY);
     const dialog = screen.getByTestId("delivery-remove-dialog");
     expect(dialog).toHaveTextContent("No item is under it.");
     expect(dialog).not.toHaveTextContent("items are under it");
@@ -155,11 +155,11 @@ describe("removing an item of a GitHub plan (MDL-FR-XQGD)", () => {
   it("MDL-FR-XQGD: Cancel and Escape change nothing", async () => {
     await openPlan();
     selectItem("t3");
-    await userEvent.click(within(panel()).getByRole("button", { name: /Remove/ }));
+    chooseIssueAction(REMOVE_ENTRY);
     await userEvent.click(within(screen.getByTestId("delivery-remove-dialog")).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByTestId("delivery-remove-dialog")).toBeNull();
     selectItem("t3");
-    await userEvent.click(within(panel()).getByRole("button", { name: /Remove/ }));
+    chooseIssueAction(REMOVE_ENTRY);
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByTestId("delivery-remove-dialog")).toBeNull();
     expect(callsOf(b, "apply_github_delivery_edit")).toHaveLength(0);

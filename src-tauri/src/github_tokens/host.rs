@@ -163,9 +163,10 @@ pub fn github_web_base(host: &str) -> String {
 ///
 /// `repo` covers pull-request work and HTTPS push and pull; `workflow` is needed
 /// because a push that touches `.github/workflows/**` is refused without it.
+/// `project` lets the plan change the Status of an issue on a GitHub Project.
 pub fn token_creation_url(host: &str) -> String {
     format!(
-        "{}/settings/tokens/new?scopes=repo,workflow&description=Synthesis",
+        "{}/settings/tokens/new?scopes=repo,workflow,project&description=Synthesis",
         github_web_base(host)
     )
 }

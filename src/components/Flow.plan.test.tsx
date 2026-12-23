@@ -425,10 +425,11 @@ describe("the band and the chrome of a plan binding (MDL-FR-KKYH, MDL-FR-NTVL)",
     await settle();
     clickItem("t1");
     const view = await screen.findByTestId("map-issue-view");
-    for (const name of ["Rename", "Edit the description", "Remove"]) {
+    for (const name of ["T1", "Edit description", /^References: /]) {
       expect(within(view).getByRole("button", { name })).toBeDisabled();
     }
-    expect(within(view).getByRole("combobox", { name: "Kind" })).toBeDisabled();
+    fireEvent.click(within(view).getByRole("button", { name: "More actions" }));
+    expect(within(view).queryByRole("menuitem", { name: /Remove/ })).toBeNull();
     expect(within(view).getByRole("combobox", { name: "Add path" })).toBeDisabled();
     expect(within(view).getByRole("button", { name: "Close" })).toBeEnabled();
   });

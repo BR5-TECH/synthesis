@@ -1,5 +1,5 @@
 /**
- * The header, the main column, and the sidebar of the issue view of the
+ * The header, the text column, and the properties of the issue view of the
  * Delivery lens, and the edits it holds
  * (`../../../specifications/ui/MIV-map-issue-view.md` MIV-FR-POMI ..
  * MIV-FR-HHQR).
@@ -18,9 +18,9 @@ vi.mock("@tauri-apps/api/event", async () => ({
 import { resetLogBufferForTest } from "../../logging";
 import { resetToasts } from "../../state/toasts";
 import { callsOf } from "../../test/flowCanvasHarness";
-import { clickItem, issueView, itemEl, queryIssueView } from "../../test/flowFixtures";
+import { chooseIssueAction, REMOVE_ENTRY, clickItem, openPicker, pick, renameInView, issueView, itemEl, queryIssueView } from "../../test/flowFixtures";
 import { resetListeners } from "../../test/flowMocks";
-import { item, plan } from "../../test/flowPlanFixtures";
+import { blocks, item, plan } from "../../test/flowPlanFixtures";
 import {
   claimsOf,
   clearLensStores,
@@ -39,19 +39,24 @@ import {
 } from "../../test/deliveryLensHarness";
 
 const FLOW = "plans/release.flow";
-const DOC = plan([
+const DOC = plan(
+  [
   item("m1", "milestone", { due: "2027-01-31" }),
   item("f1", "feature", { parentId: "m1", description: "Feature body" }),
   item("t1", "task", { parentId: "f1" }),
   item("t2", "task", { parentId: "f1", description: "Body of **T2**" }),
   item("t3", "task"),
-]);
+  ],
+  [blocks("e1", "t1", "t2")],
+);
 const TRACKER = [
   milestoneFacts("m1", 3),
-  issueFacts("f1", 42),
+  issueFacts("f1", 42, { milestoneItemId: "m1" }),
   issueFacts("t1", 51),
   issueFacts("t2", 53, {
     assignees: ["mia", "jo"],
+    labels: ["payments"],
+    milestoneItemId: "m1",
     status: "In Progress",
     claimEligible: true,
     externalBlockers: [{ number: 99, title: "Provider contract", url: "https://github.com/acme/legal/issues/99" }],
@@ -72,7 +77,6 @@ beforeEach(() => {
   b = deliveryBackend(DOC, githubAnswer(DOC, { tracker: TRACKER, states: STATES }));
   b.plan = () => githubAnswer(DOC, { tracker: TRACKER, states: STATES });
   b.apply = () => githubAnswer(DOC, { tracker: TRACKER, states: STATES });
-  b.issue = (n) => issueRead(n, { labels: ["payments"], milestoneTitle: "M1" });
 });
 
 afterEach(() => {
@@ -100,7 +104,7 @@ async function viewOf(id: string) {
   return view;
 }
 
-/** The labels of the sidebar fields, in order. */
+/** The names of the properties, in order. */
 const fieldLabels = (view: HTMLElement) =>
   [...within(view).getByTestId("miv-side").querySelectorAll(".miv-field__label, .flow-panel__label")].map(
     (el) => el.textContent,
@@ -109,8 +113,8 @@ const fieldLabels = (view: HTMLElement) =>
 const edits = () => callsOf(b, "apply_github_delivery_edit").map((c) => c.edit as Record<string, unknown>);
 
 describe("the header (MIV-FR-POMI)", () => {
-  it("MIV-FR-POMI: an issue shows its kind chip, its address, its status, Discuss, the claim action, and Close", async () => {
-    const r = await openGithub();
+  it("MIV-FR-POMI: an issue shows its kind chip, its address, the claim action, and Close, and no status while the properties show", async () => {
+    await openGithub();
     const view = await viewOf("t2");
     const head = view.querySelector(".miv-head") as HTMLElement;
     expect(within(head).getByTestId("flow-kind-chip")).toHaveTextContent("TSK");
@@ -120,12 +124,11 @@ describe("the header (MIV-FR-POMI)", () => {
     await waitFor(() =>
       expect(callsOf(b, "open_tracker_link")[0].url).toBe("https://github.com/acme/payments/issues/53"),
     );
-    expect(within(head).getByTestId("flow-card-status")).toHaveTextContent("in progress");
+    expect(within(head).queryByTestId("flow-card-status")).toBeNull();
     expect(within(head).getByRole("button", { name: "Claim and implement" })).toBeInTheDocument();
     expect(within(head).queryByTestId("miv-pending")).toBeNull();
-    await userEvent.click(within(head).getByRole("button", { name: "Discuss" }));
-    await waitFor(() => expect(r.store.snapshot().discussion.node).toMatchObject({ kind: "item", id: "t2" }));
     expect(within(head).getByRole("button", { name: "Close" })).toBeInTheDocument();
+    for (const icon of head.querySelectorAll(".miv-icon")) expect(icon).toHaveAttribute("title");
   });
 
   it("MIV-FR-POMI: a milestone shows its flag and no kind chip; an item of a file source has no address and no claim", async () => {
@@ -134,6 +137,9 @@ describe("the header (MIV-FR-POMI)", () => {
     const head = milestone.querySelector(".miv-head") as HTMLElement;
     expect(within(head).getByLabelText("Milestone")).toBeInTheDocument();
     expect(within(head).queryByTestId("flow-kind-chip")).toBeNull();
+    // MIV-FR-PVSL: only an issue has a link to copy.
+    fireEvent.click(within(head).getByRole("button", { name: "More actions" }));
+    expect(within(head).queryByRole("menuitem", { name: "Copy link" })).toBeNull();
     cleanup();
     clearLensStores();
     await openFile();
@@ -142,30 +148,37 @@ describe("the header (MIV-FR-POMI)", () => {
     expect(within(file).queryByRole("button", { name: "Claim and implement" })).toBeNull();
   });
 
-  it("MIV-FR-POMI, MDL-FR-PUCM: a pending edit shows the pending mark in the header", async () => {
+  it("MIV-FR-ODWE: the header says what happens to a change, and names GitHub only for what GitHub keeps", async () => {
     let release!: () => void;
     b.apply = () =>
       new Promise((resolve) => {
         release = () => resolve(githubAnswer(DOC, { tracker: TRACKER, states: STATES }));
       });
     await openGithub();
-    const view = await viewOf("t3");
-    fireEvent.change(within(view).getByRole("combobox", { name: "Kind" }), { target: { value: "defect" } });
-    expect(await within(issueView()).findByTestId("miv-pending")).toHaveTextContent("pending");
+    await viewOf("t3");
+    const save = () => within(issueView()).getByTestId("miv-save-state");
+    openPicker("Kind");
+    pick("Defect");
+    await waitFor(() => expect(save()).toHaveTextContent("Saving to GitHub…"));
     release();
-    await waitFor(() => expect(within(issueView()).queryByTestId("miv-pending")).toBeNull());
+    await waitFor(() => expect(save()).toHaveTextContent("Saved to GitHub"));
+    openPicker("References");
+    pick(/payments/i);
+    await waitFor(() => expect(save()).toHaveTextContent(/^Saving…$/));
+    release();
+    await waitFor(() => expect(save()).toHaveTextContent(/^Saved$/));
   });
 });
 
 describe("the main column (MIV-FR-XMMS, MIV-FR-LENY, MIV-FR-DYXQ)", () => {
-  it("MIV-FR-XMMS: the title with Rename, the description, the sub-issues, and Add existing issue, in this order", async () => {
+  it("MIV-FR-XMMS: the title, Edit description, the description, the sub-issues, and Add existing issue, in this order", async () => {
     b.issue = (n) => issueRead(n, { subIssues: [51] });
     await openGithub();
     const view = await viewOf("f1");
     const main = within(view).getByTestId("miv-main");
     const parts = [
       within(main).getByTestId("miv-title"),
-      within(main).getByRole("button", { name: "Rename" }),
+      within(main).getByRole("button", { name: "Edit description" }),
       within(main).getByTestId("flow-description-section"),
       await within(main).findByTestId("miv-sub-issues"),
       within(main).getByTestId("delivery-add-issue"),
@@ -185,7 +198,7 @@ describe("the main column (MIV-FR-XMMS, MIV-FR-LENY, MIV-FR-DYXQ)", () => {
     fireEvent.doubleClick(screen.getByTestId("flow-item-name-t3"));
     expect(screen.queryByRole("textbox", { name: "Item name" })).toBeNull();
     const view = await viewOf("t3");
-    await userEvent.click(within(view).getByRole("button", { name: "Rename" }));
+    renameInView();
     const field = within(view).getByRole("textbox", { name: "Item name" });
     expect(field).toHaveFocus();
     await userEvent.clear(field);
@@ -199,13 +212,12 @@ describe("the main column (MIV-FR-XMMS, MIV-FR-LENY, MIV-FR-DYXQ)", () => {
     await screen.findByTestId("flow-item-t1");
     await settle();
     const view = await viewOf("t3");
-    await userEvent.click(within(view).getByRole("button", { name: "Rename" }));
+    renameInView();
     const field = within(view).getByRole("textbox", { name: "Item name" });
     await userEvent.clear(field);
     await userEvent.type(field, "Strict name{Enter}");
     await waitFor(() => expect(edits().filter((e) => e.kind === "rename")).toHaveLength(1));
     expect(within(issueView()).queryByRole("textbox", { name: "Item name" })).toBeNull();
-    expect(within(issueView()).getByRole("button", { name: "Rename" })).toBeInTheDocument();
     await waitFor(() => expect(issueView()).toHaveFocus());
     await userEvent.keyboard("{Escape}");
     expect(queryIssueView()).toBeNull();
@@ -214,40 +226,19 @@ describe("the main column (MIV-FR-XMMS, MIV-FR-LENY, MIV-FR-DYXQ)", () => {
   it("MIV-FR-XMMS: a blank or unchanged name makes no edit", async () => {
     await openGithub();
     const view = await viewOf("t3");
-    await userEvent.click(within(view).getByRole("button", { name: "Rename" }));
+    renameInView();
     await userEvent.type(within(view).getByRole("textbox", { name: "Item name" }), "{Enter}");
-    await userEvent.click(within(view).getByRole("button", { name: "Rename" }));
+    renameInView();
     await userEvent.clear(within(view).getByRole("textbox", { name: "Item name" }));
     await userEvent.type(within(view).getByRole("textbox", { name: "Item name" }), "{Enter}");
     expect(edits()).toHaveLength(0);
   });
-
-  it("MIV-FR-LENY: the description shows as rich text; Edit shows its source and Done returns; no description says so", async () => {
-    await openGithub();
-    const view = await viewOf("t2");
-    expect(within(view).getByTestId("flow-item-description-t2").querySelector("strong")).toHaveTextContent("T2");
-    await userEvent.click(within(view).getByRole("button", { name: "Edit the description" }));
-    expect(within(view).getByRole("textbox", { name: "Description" })).toHaveValue("Body of **T2**");
-    await userEvent.click(within(view).getByRole("button", { name: "Done editing the description" }));
-    expect(within(view).queryByRole("textbox", { name: "Description" })).toBeNull();
-    const empty = await viewOf("t3");
-    expect(within(empty).getByText("No description.")).toBeInTheDocument();
-  });
-
-  it("MIV-FR-XMMS, DBR-FR-CJSG: the error of the item shows below its title", async () => {
-    b.apply = () => Promise.reject({ code: "request_failed", message: "GitHub refused the change." });
-    await openGithub();
-    const view = await viewOf("t3");
-    fireEvent.change(within(view).getByRole("combobox", { name: "Kind" }), { target: { value: "defect" } });
-    expect(await within(issueView()).findByTestId("flow-panel-error")).toHaveTextContent("GitHub refused the change.");
-  });
 });
 
-describe("the sidebar (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
-  it("MIV-FR-VHDP: the fields of an issue in their order, and Remove at the end on the danger tone", async () => {
+describe("the properties (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
+  it("MIV-FR-VHDP: the properties of an issue in their order", async () => {
     await openGithub();
     const view = await viewOf("t2");
-    await within(view).findByText("payments");
     expect(fieldLabels(view)).toEqual([
       "Status",
       "Assignees",
@@ -255,19 +246,16 @@ describe("the sidebar (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
       "Milestone",
       "Kind",
       "Blocked by",
+      "References",
       "Change",
       "Footprint",
-      "References",
     ]);
-    const buttons = within(within(view).getByTestId("miv-side")).getAllByRole("button");
-    expect(buttons[buttons.length - 1]).toHaveTextContent("Remove");
-    expect(buttons[buttons.length - 1]).toHaveClass("btn--danger");
-    expect(within(view).getByTestId("miv-field-assignees")).toHaveTextContent("@mia@jo");
+    expect(within(view).getByTestId("miv-field-assignees")).toHaveTextContent(/mia.*jo/);
   });
 
   it.each([
-    ["an issue with no assignee", "t3", { has: ["Assignees"], none: ["Due", "Blocked by"] }],
-    ["a milestone", "m1", { has: ["Due"], none: ["Assignees", "Labels", "Milestone", "Change", "Footprint"] }],
+    ["an issue with no assignee", "t3", { has: ["Assignees", "Blocked by"], none: ["Due"] }],
+    ["a milestone", "m1", { has: ["Due"], none: ["Assignees", "Labels", "Milestone", "Blocked by", "Change", "Footprint"] }],
     ["a feature", "f1", { has: ["Labels"], none: ["Change", "Footprint", "Due"] }],
   ])("MIV-FR-NBHF: for %s the fields that apply show and the others are absent", async (_, id, fields) => {
     await openGithub();
@@ -275,7 +263,7 @@ describe("the sidebar (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
     const labels = fieldLabels(view);
     for (const name of fields.has) expect(labels).toContain(name);
     for (const name of fields.none) expect(labels).not.toContain(name);
-    if (id === "t3") expect(within(view).getByTestId("miv-field-assignees")).toHaveTextContent("None");
+    if (id === "t3") expect(within(view).getByTestId("miv-field-assignees")).toHaveTextContent("Assign…");
   });
 
   it("MIV-FR-NBHF: an item of a file source has no Assignees, Labels, or Milestone", async () => {
@@ -296,7 +284,6 @@ describe("the sidebar (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
       expect(callsOf(b, "open_tracker_link").map((c) => c.url)).toContain("https://github.com/acme/legal/issues/99"),
     );
     const row = within(blocked).getByRole("button", { name: "Open #51 T1" });
-    expect(within(row).getByTestId("flow-kind-chip")).toHaveTextContent("TSK");
     await userEvent.click(row);
     await waitFor(() => expect(issueView()).toHaveAttribute("data-item", "t1"));
     expect(itemEl("t1")).toHaveAttribute("data-selected", "true");
@@ -318,15 +305,14 @@ describe("the sidebar (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
 });
 
 describe("the edits of the issue view (MIV-FR-HHQR)", () => {
-  it("MIV-FR-HHQR: a change of kind, a reference, and a footprint path go through the edits of the plan", async () => {
+  it("MIV-FR-HHQR: a change of kind goes through the edits of the plan", async () => {
     await openGithub();
     const view = await viewOf("t3");
-    fireEvent.change(within(view).getByRole("combobox", { name: "Kind" }), { target: { value: "defect" } });
+    openPicker("Kind");
+    pick("Defect");
     await waitFor(() => expect(edits()).toContainEqual(expect.objectContaining({ kind: "set_kind", itemId: "t3" })));
-    expect(within(issueView()).getByRole("combobox", { name: "Kind" })).not.toHaveValue("milestone");
-    expect(
-      [...within(issueView()).getByRole("combobox", { name: "Kind" }).querySelectorAll("option")].map((o) => o.value),
-    ).not.toContain("milestone");
+    openPicker("Kind");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).not.toContain("Milestone");
   });
 
   it("MIV-FR-HHQR: a due date of a milestone of a file source is written to the plan", async () => {
@@ -338,10 +324,20 @@ describe("the edits of the issue view (MIV-FR-HHQR)", () => {
     await waitFor(() => expect(due()).toHaveValue("2027-03-01"));
   });
 
-  it("MIV-FR-HHQR: Remove of an item of a file source with nothing under it removes it, and the view closes", async () => {
+  it("MIV-FR-HHQR, MIV-FR-PVSL: Remove of an item of a file source with nothing under it asks, removes it, and closes the view", async () => {
     await openFile();
-    const view = await viewOf("t3");
-    await userEvent.click(within(view).getByRole("button", { name: "Remove" }));
+    await viewOf("t3");
+    chooseIssueAction(REMOVE_ENTRY);
+    const question = await screen.findByTestId("flow-remove-confirm");
+    expect(question).toHaveTextContent(/from the plan\s?\?/);
+    expect(screen.getByTestId("flow-item-t3")).toBeInTheDocument();
+    // The question holds the focus, and Escape closes it alone.
+    expect(within(question).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("flow-remove-confirm")).toBeNull();
+    expect(queryIssueView()).not.toBeNull();
+    chooseIssueAction(REMOVE_ENTRY);
+    fireEvent.click(within(await screen.findByTestId("flow-remove-confirm")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(screen.queryByTestId("flow-item-t3")).toBeNull());
     expect(queryIssueView()).toBeNull();
   });

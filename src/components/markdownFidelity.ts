@@ -180,7 +180,8 @@ export function getMarkdown(editor: {
  *
  * `undoRedo` is off because undo and redo are served from the tab-wide history
  * (EDT-FR-22); two competing stacks would let ⌘Z reverse a body edit without the
- * tab knowing.
+ * tab knowing. A field that is no tab has no such history, and sets it
+ * (`MIV-map-issue-view.md` MIV-FR-PUEB).
  *
  * `diagramEditor` is false on the candidate of a review modal, which offers no
  * Edit button on its diagram fences (EDT-FR-MOQW).
@@ -192,14 +193,15 @@ export function markdownExtensions(
   extra: Extensions = [],
   {
     diagramEditor = true,
+    undoRedo = false,
     linkHost,
-  }: { diagramEditor?: boolean; linkHost?: () => LinkHost | null } = {},
+  }: { diagramEditor?: boolean; undoRedo?: boolean; linkHost?: () => LinkHost | null } = {},
 ): Extensions {
   return [
     // EDT-FR-YHKG: the Link extension opens nothing itself. `window.open` does
     // nothing in the WebView, so LinkNavigation follows a link instead.
     MarkdownStarterKit.configure({
-      undoRedo: false,
+      undoRedo: undoRedo ? {} : false,
       text: false,
       link: { openOnClick: false },
     }),

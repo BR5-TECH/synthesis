@@ -59,6 +59,12 @@ pub enum SteeringDelivery {
 }
 
 impl LiveTurn {
+    /// GXD-FR-CFSM: the backend that this turn gives the `work_backend` of its
+    /// run. A turn that does no work of the run gives none.
+    pub fn work_backend(&self) -> Option<LiveBackend> {
+        matches!(self.turn_kind.as_str(), "work" | "merge_work").then(|| self.backend.clone())
+    }
+
     /// GXD-FR-IOWL / RST-FR-PPUU: a CLI turn with the author tools is
     /// steerable, and its messages are delivered when the agent reads them.
     pub fn with_author_desk(mut self) -> Self {

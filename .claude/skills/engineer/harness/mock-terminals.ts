@@ -22,6 +22,9 @@ const flag = (name: string) =>
 const ACTIVE = { kind: "worktree", path: "/Users/demo/dev/acme" };
 const FEATURE = { kind: "worktree", path: "/Users/demo/dev/acme-feature" };
 const STREAM = { kind: "work_stream", streamId: "stream-auth" };
+// GRU-FR-DQCQ: the streams of the seeded graduation runs, so the menu of a run
+// finds its terminal target.
+const RUN_STREAMS = ["s-1", "s-4", "s-5", "s-6"].map((streamId) => ({ kind: "work_stream", streamId }));
 
 let sessions: Session[] = [];
 let nextId = 1;
@@ -146,7 +149,7 @@ export function terminalsInvoke(cmd: string, a: Record<string, any>): unknown {
   }
   switch (cmd) {
     case "list_terminal_targets":
-      return [ACTIVE, FEATURE, STREAM].map((target) => ({
+      return [ACTIVE, FEATURE, STREAM, ...RUN_STREAMS].map((target) => ({
         target,
         ...nameOf(target),
         isActiveWorktree: target === ACTIVE,

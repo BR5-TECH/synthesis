@@ -805,6 +805,7 @@ pub(crate) fn build_run(
         escalation: None,
         steering: Vec::new(),
         live_turn: None,
+        work_backend: None,
         pending_permissions: Vec::new(),
         agent_notes: Vec::new(),
         follow_ups: Vec::new(),

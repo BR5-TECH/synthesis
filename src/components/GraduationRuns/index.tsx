@@ -76,11 +76,14 @@ import {
 import { awaitsLiveSegment, stagesWithLogAccess } from "../../state/graduation/logScopes";
 import { type PressedAction } from "./actionRow";
 import { RunRegion } from "./region";
+import type { RunPlaceHandlers } from "./placeActions";
 import { GraduationRail } from "./rail";
 
 export interface GraduationRunsProps {
   /** GRU-FR-RZDI: the route to a run's source draft. */
   onOpenDraft?: (draftId: string) => void;
+  /** GRU-FR-FITU: the routes of **Follow-up task** and **Open terminal**. */
+  places?: RunPlaceHandlers;
   /**
    * A run the shell asked to be shown, from a notification or a draft row.
    *
@@ -107,6 +110,7 @@ export interface GraduationRunsProps {
 
 export function GraduationRuns({
   onOpenDraft,
+  places,
   selectRun,
   onSelectionChange,
   onOverlayOpening,
@@ -795,6 +799,7 @@ export function GraduationRuns({
             busy={busy}
             act={act}
             onOpenDraft={onOpenDraft}
+            places={places}
             onOpenSettings={onOpenSettings}
             onActivateStage={(stageId, pass = null) => {
               // GLW-FR-ALZI: the log window is one of the window's floating

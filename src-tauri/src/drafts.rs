@@ -173,6 +173,17 @@ pub fn create_draft_impl(
     name: Option<&str>,
     folder: Option<&str>,
 ) -> Result<DraftCreated, String> {
+    create_draft_following(root, name, folder, None)
+}
+
+/// DRS-FR-MUWV: [`create_draft_impl`] for a draft that follows the graduation
+/// run `follows_run_id`. The id is stored as given, and no run is read.
+pub fn create_draft_following(
+    root: &fs::RootFs,
+    name: Option<&str>,
+    folder: Option<&str>,
+    follows_run_id: Option<&str>,
+) -> Result<DraftCreated, String> {
     let now = now_rfc3339();
     // Resolved before anything is written: a `folder` naming no existing drafts
     // folder is a typed "not found" that creates nothing (DRS-FR-07).
@@ -214,6 +225,7 @@ pub fn create_draft_impl(
         status: DraftStatus::Active,
         created_at: now.clone(),
         updated_at: now,
+        follows_run_id: follows_run_id.filter(|id| !id.is_empty()).map(str::to_string),
         github_issue: None,
         sequence: None,
         superseded: None,

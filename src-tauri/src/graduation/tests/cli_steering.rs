@@ -78,6 +78,22 @@ fn the_author_tools_make_a_cli_turn_steerable_on_read() {
     assert_eq!(read.delivery, SteeringDelivery::Prompt);
 }
 
+// GXD-FR-CFSM: a `work` or `merge_work` turn gives the run its work backend,
+// and each other turn gives none.
+#[test]
+fn only_a_work_turn_gives_the_work_backend() {
+    for (kind, gives) in [
+        ("work", true),
+        ("merge_work", true),
+        ("review", false),
+        ("merge_review", false),
+        ("proof", false),
+    ] {
+        let turn = LiveTurn { turn_kind: kind.into(), ..cli_turn() };
+        assert_eq!(turn.work_backend(), gives.then(|| turn.backend.clone()), "{kind}");
+    }
+}
+
 // GXD-FR-LTVQ, GXD-FR-IOWL: the live turn of a CLI dispatch has the delivery
 // `on_read`, and is not steerable before its launch attaches the author tools.
 #[test]

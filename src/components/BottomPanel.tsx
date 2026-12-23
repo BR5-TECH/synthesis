@@ -23,7 +23,7 @@ import type {
 } from "../types";
 import type { SwitchOutcome } from "./WorktreeSelector";
 import { Icon } from "./icons";
-import { GraduationRuns } from "./GraduationRuns";
+import { GraduationRuns, type GraduationRunsProps } from "./GraduationRuns";
 import { Runs } from "./Runs";
 import { Logs } from "./Logs";
 import { Git } from "./Git";
@@ -54,6 +54,8 @@ interface BottomPanelProps {
   onCreatePullRequest?: (source: PullRequestSource) => void;
   /** GRU-FR-RZDI: open a run's source draft in a New Artifact tab. */
   onOpenDraft?: (draftId: string) => void;
+  /** GRU-FR-FITU: the routes of a resting run's two buttons. */
+  runPlaces?: GraduationRunsProps["places"];
   /** GRU-FR-QLRQ: open the Settings window on a named section address. */
   onOpenSettings?: (address: string) => void;
   /**
@@ -341,6 +343,7 @@ export function BottomPanel({
   onPullDiverged,
   onCreatePullRequest,
   onOpenDraft,
+  runPlaces,
   onOpenSettings,
   onOverlayOpening,
   selectGraduationRun,
@@ -574,6 +577,7 @@ export function BottomPanel({
               {!sectionReady ? null : section === "graduation" ? (
                 <GraduationRuns
                   onOpenDraft={(draftId) => onOpenDraft?.(draftId)}
+                  places={runPlaces}
                   onOpenSettings={onOpenSettings}
                   selectRun={selectGraduationRun ?? null}
                   onSelectionChange={setInView}

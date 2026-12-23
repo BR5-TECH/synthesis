@@ -87,6 +87,8 @@ export interface DraftRecord {
   status: DraftStatus;
   createdAt: string;
   updatedAt: string;
+  /** DRS-FR-MUWV: the graduation run this draft follows. */
+  followsRunId?: string | null;
   /** DRS-FR-XDWS: present on a GitHub-shadow draft alone. */
   githubIssue?: GithubIssueLink | null;
   /** DRS-FR-MXQF. */

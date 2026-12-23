@@ -94,6 +94,10 @@ pub struct DraftRecord {
     pub status: DraftStatus,
     pub created_at: String,
     pub updated_at: String,
+    /// DRS-FR-MUWV: the graduation run this draft follows. Written once, by
+    /// `create_draft`. A plain value, so it stands before every table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows_run_id: Option<String>,
     /// DRS-FR-XDWS: the GitHub issue a GitHub-shadow draft was claimed from.
     /// Present on a shadow draft alone, and never removed or rewritten.
     ///

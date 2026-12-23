@@ -211,7 +211,7 @@ fn a_status_change_shares_the_draft_and_a_save_does_not() {
         drafts::rename_draft(id, "renamed".into(), app.clone(), Default::default())
             .await
             .expect("renamed");
-        drafts::create_draft(Some("new".into()), None, app, Default::default())
+        drafts::create_draft(Some("new".into()), None, None, app, Default::default())
             .await
             .expect("created");
     });

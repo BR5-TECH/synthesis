@@ -76,6 +76,7 @@ import type {
 import { RunProgress } from "../RunProgress";
 import { OpenSpecFailureNotice } from "../OpenSpecFailureNotice";
 import { RunActionRow, type PressedAction, type RunAct } from "./actionRow";
+import type { RunPlaceHandlers } from "./placeActions";
 import { ChecksNotPassedRest } from "./checksRest";
 import { PlanRestNotice } from "./planRest";
 import { RunEscalationForm } from "./escalation";
@@ -121,6 +122,8 @@ export interface RunRegionProps {
   busy: boolean;
   act: RunAct;
   onOpenDraft?: (draftId: string) => void;
+  /** GRU-FR-FITU: absent where the surface offers no follow-up and no terminal. */
+  places?: RunPlaceHandlers;
   /** GRU-FR-QLRQ: opens a project settings section. */
   onOpenSettings?: (address: string) => void;
   /** GLW-FR-ALZI: the author activated a stage that holds a log. */
@@ -187,6 +190,7 @@ export function RunRegion({
   busy,
   act,
   onOpenDraft,
+  places,
   onOpenSettings,
   onActivateStage,
   onAnswered,
@@ -573,6 +577,7 @@ export function RunRegion({
           busy={busy}
           act={act}
           onOpenDraft={onOpenDraft}
+          places={places}
           onRestarted={onRestarted}
           refusal={refusal}
           refusalFailure={refusalFailure}

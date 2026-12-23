@@ -338,6 +338,23 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     );
   });
 
+  it("GSD-FR-RAFP: the start dialog of a follow-up draft takes the run that the record holds", async () => {
+    stub();
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args?: unknown) =>
+      cmd === "open_draft"
+        ? Promise.resolve({ ...draft(), followsRunId: "r1" })
+        : base(cmd, args),
+    );
+    renderWorkspace();
+    await screen.findByRole("button", { name: "Edit as Markdown source" });
+    await openActions();
+
+    await userEvent.click(screen.getByRole("menuitem", { name: "Implement" }));
+
+    expect(await screen.findByTestId("graduation-start-follows")).toBeInTheDocument();
+  });
+
   it("ACT-FR-QWNP, DDS-FR-JWNC: with the column hidden, Discuss brings it back and puts the caret in it", async () => {
     renderWorkspace();
     await screen.findByRole("button", { name: "Edit as Markdown source" });

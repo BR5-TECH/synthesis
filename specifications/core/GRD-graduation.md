@@ -310,6 +310,7 @@ GraduationRun {
                                  //   (RFC 3339 UTC, while a tool-form call waits; GXD-FR-QPXW)
   steering,                      // SteeringEntry[] of RST-run-steering.md; GRD-FR-GGNZ
   live_turn,                     // LiveTurn | null; GXD-FR-LTVQ
+  work_backend,                  // LiveBackend | null; GXD-FR-CFSM
   pending_permissions,           // PendingPermission[] of GXD-graduation-execution.md; GXD-FR-PQRM
   agent_notes,                   // AgentNote[] of RNF-run-notes-and-follow-ups.md; RNF-FR-HEJN
   follow_ups,                    // FollowUp[] of RNF-run-notes-and-follow-ups.md; RNF-FR-HEJN

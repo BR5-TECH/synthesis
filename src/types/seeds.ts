@@ -7,6 +7,8 @@
 export interface NewDraftSeed {
   /** Drafts-root-relative folder to file the draft in; absent is the root. */
   folder?: string;
+  /** DRS-FR-MUWV: the graduation run the draft follows. */
+  followsRunId?: string;
 }
 
 // Invocation context for the New File modal (NFI-new-file.md). Both entry points

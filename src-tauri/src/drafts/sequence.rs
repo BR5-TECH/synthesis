@@ -39,6 +39,7 @@ pub fn create_draft_with_prompt(
         status: DraftStatus::Active,
         created_at: now.clone(),
         updated_at: now,
+        follows_run_id: None,
         github_issue: None,
         sequence: Some(sequence),
         superseded: None,

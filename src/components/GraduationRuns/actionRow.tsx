@@ -4,6 +4,9 @@
  * GRU-FR-DVWY, GRU-FR-WDWB, GRU-FR-KQPE, GRU-FR-ZMHB, GRU-FR-PVXD,
  * GRU-FR-CLFA).
  *
+ * The row also holds **Follow-up task** and **Open terminal** of a run at rest
+ * (GRU-FR-FITU).
+ *
  * The row's controls, the refusal of an act one of them issued, and where
  * keyboard focus goes when that act settles stand here together, beside the
  * controls the rules are about.
@@ -20,6 +23,7 @@ import {
   isChangeRun,
   isResume,
   isTerminalRun,
+  offersPlaceActions,
   planThreadOf,
   removalStatement,
   runsRemovedByDiscard,
@@ -33,6 +37,7 @@ import type {
   RunPullRequestStatus,
 } from "../../types";
 import { OpenSpecFailureNotice } from "../OpenSpecFailureNotice";
+import { RunPlaceActions, type RunPlaceHandlers } from "./placeActions";
 import { RestartRegionControl } from "./restart";
 import { openOpenSpecChange } from "../../state/openspec/changeRoutes";
 
@@ -86,6 +91,8 @@ export interface RunActionRowProps {
   onRestartOpened: () => void;
   /** GRU-FR-QHZO / GRU-FR-DSAJ: the answer of a create or a refresh of the pull request. */
   onPullRequestStatus?: (status: RunPullRequestStatus) => void;
+  /** GRU-FR-FITU: absent where the surface offers no follow-up and no terminal. */
+  places?: RunPlaceHandlers;
 }
 
 export function RunActionRow({
@@ -101,6 +108,7 @@ export function RunActionRow({
   openRestart,
   onRestartOpened,
   onPullRequestStatus,
+  places,
 }: RunActionRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const refusalRef = useRef<HTMLDivElement & HTMLParagraphElement>(null);
@@ -137,7 +145,8 @@ export function RunActionRow({
     const target =
       offered(pressed.action) ??
       offered(COUNTERPART[pressed.action]) ??
-      row.querySelector<HTMLElement>("button:not(:disabled)");
+      // GRU-FR-SHQM: a control held with `aria-disabled` comes after.
+      row.querySelector<HTMLElement>('button:not(:disabled):not([aria-disabled="true"])');
     target?.focus();
   }, [busy, run.id, pressedRef]);
 
@@ -148,168 +157,179 @@ export function RunActionRow({
   }, [refusal]);
 
   const from = (action: RunAction): PressedAction => ({ runId: run.id, action });
+  const actions = actionsFor(run);
+  // The first control that ends the run or starts it again.
+  const found = actions.findIndex((a) => a === "revert" || a === "restart" || a === "discard");
+  const endings = found < 0 ? actions.length : found;
+
+  const control = (action: RunAction) => {
+    switch (action) {
+      case "open-draft":
+        // GRU-FR-ZMHB: it only navigates, so it stays enabled.
+        return (
+          <button
+            key={action}
+            type="button"
+            className="btn btn--sm btn--default"
+            data-action={action}
+            onClick={() => onOpenDraft?.(run.input.draftId)}
+          >
+            Open change
+          </button>
+        );
+      case "pause":
+        return (
+          <button
+            key={action}
+            type="button"
+            className="btn btn--sm btn--default"
+            data-action={action}
+            disabled={busy}
+            onClick={() =>
+              act("Paused the run.", () => api.pauseGraduationRun(run.id), from(action))
+            }
+          >
+            Pause
+          </button>
+        );
+      case "continue":
+        return (
+          <button
+            key={action}
+            type="button"
+            className="btn btn--sm btn--primary"
+            data-action={action}
+            disabled={busy}
+            onClick={() =>
+              act(
+                "Continued the run.",
+                () => api.continueGraduationRun(run.id),
+                from(action),
+                undefined,
+                // GRU-FR-BPNJ: a plan rest states its own refusals.
+                (raw) => continueRefusalMessage(run, raw),
+              )
+            }
+          >
+            {isResume(run) ? "Resume" : "Continue"}
+          </button>
+        );
+      case "create-pr":
+        // GRU-FR-QHZO: the pull request end runs again, and a refusal
+        // renders beside this row (GRU-FR-KQPE).
+        return (
+          <button
+            key={action}
+            type="button"
+            className="btn btn--sm btn--default"
+            data-action={action}
+            disabled={busy}
+            onClick={() =>
+              act(
+                "Created the pull request.",
+                () => api.createRunPullRequest(run.id).then(onPullRequestStatus),
+                from(action),
+              )
+            }
+          >
+            Create pull request
+          </button>
+        );
+      case "refresh-pr":
+        // GRU-FR-DSAJ: one read of the state now.
+        return (
+          <button
+            key={action}
+            type="button"
+            className="btn btn--sm btn--default"
+            data-action={action}
+            disabled={busy}
+            onClick={() =>
+              act(
+                "Read the state of the pull request.",
+                () => api.refreshRunPullRequest(run.id).then(onPullRequestStatus),
+                from(action),
+              )
+            }
+          >
+            Refresh pull request
+          </button>
+        );
+      case "revert":
+        return (
+          <button
+            key={action}
+            type="button"
+            className="btn btn--sm btn--default"
+            data-action={action}
+            disabled={busy}
+            onClick={() =>
+              removedByRevert.length > 0
+                ? setConfirming("revert")
+                : act(
+                    "Reverted the run's commits.",
+                    () => api.revertGraduationRun(run.id),
+                    from(action),
+                  )
+            }
+          >
+            Revert
+          </button>
+        );
+      case "discard":
+        return (
+          <button
+            key={action}
+            type="button"
+            className="btn btn--sm btn--danger"
+            data-action={action}
+            disabled={busy}
+            onClick={() =>
+              removed.length > 0
+                ? setConfirming("discard")
+                : act(
+                    "Discarded the run.",
+                    () => api.discardGraduationRun(run.id),
+                    from(action),
+                  )
+            }
+          >
+            Discard run
+          </button>
+        );
+      case "answer":
+        // The form above is where an escalation is answered, so the
+        // action row carries no second route to it.
+        return null;
+      case "restart":
+        return canRestart(run) ? (
+          <RestartRegionControl
+            // Keyed by the run as well as by the act: a control
+            // holding an open confirmation must not be handed to
+            // the next run the author selects.
+            key={`${action}-${run.id}`}
+            run={run}
+            busy={busy}
+            act={act}
+            onRestarted={onRestarted}
+            openRequested={openRestart}
+            onOpenRequestTaken={onRestartOpened}
+          />
+        ) : null;
+      default:
+        return null;
+    }
+  };
 
   return (
     <>
       <div className="graduation__actions" ref={rowRef}>
-        {actionsFor(run).map((action) => {
-          switch (action) {
-            case "open-draft":
-              // GRU-FR-ZMHB: it only navigates, so it stays enabled.
-              return (
-                <button
-                  key={action}
-                  type="button"
-                  className="btn btn--sm btn--default"
-                  data-action={action}
-                  onClick={() => onOpenDraft?.(run.input.draftId)}
-                >
-                  Open change
-                </button>
-              );
-            case "pause":
-              return (
-                <button
-                  key={action}
-                  type="button"
-                  className="btn btn--sm btn--default"
-                  data-action={action}
-                  disabled={busy}
-                  onClick={() =>
-                    act("Paused the run.", () => api.pauseGraduationRun(run.id), from(action))
-                  }
-                >
-                  Pause
-                </button>
-              );
-            case "continue":
-              return (
-                <button
-                  key={action}
-                  type="button"
-                  className="btn btn--sm btn--primary"
-                  data-action={action}
-                  disabled={busy}
-                  onClick={() =>
-                    act(
-                      "Continued the run.",
-                      () => api.continueGraduationRun(run.id),
-                      from(action),
-                      undefined,
-                      // GRU-FR-BPNJ: a plan rest states its own refusals.
-                      (raw) => continueRefusalMessage(run, raw),
-                    )
-                  }
-                >
-                  {isResume(run) ? "Resume" : "Continue"}
-                </button>
-              );
-            case "create-pr":
-              // GRU-FR-QHZO: the pull request end runs again, and a refusal
-              // renders beside this row (GRU-FR-KQPE).
-              return (
-                <button
-                  key={action}
-                  type="button"
-                  className="btn btn--sm btn--default"
-                  data-action={action}
-                  disabled={busy}
-                  onClick={() =>
-                    act(
-                      "Created the pull request.",
-                      () => api.createRunPullRequest(run.id).then(onPullRequestStatus),
-                      from(action),
-                    )
-                  }
-                >
-                  Create pull request
-                </button>
-              );
-            case "refresh-pr":
-              // GRU-FR-DSAJ: one read of the state now.
-              return (
-                <button
-                  key={action}
-                  type="button"
-                  className="btn btn--sm btn--default"
-                  data-action={action}
-                  disabled={busy}
-                  onClick={() =>
-                    act(
-                      "Read the state of the pull request.",
-                      () => api.refreshRunPullRequest(run.id).then(onPullRequestStatus),
-                      from(action),
-                    )
-                  }
-                >
-                  Refresh pull request
-                </button>
-              );
-            case "revert":
-              return (
-                <button
-                  key={action}
-                  type="button"
-                  className="btn btn--sm btn--default"
-                  data-action={action}
-                  disabled={busy}
-                  onClick={() =>
-                    removedByRevert.length > 0
-                      ? setConfirming("revert")
-                      : act(
-                          "Reverted the run's commits.",
-                          () => api.revertGraduationRun(run.id),
-                          from(action),
-                        )
-                  }
-                >
-                  Revert
-                </button>
-              );
-            case "discard":
-              return (
-                <button
-                  key={action}
-                  type="button"
-                  className="btn btn--sm btn--danger"
-                  data-action={action}
-                  disabled={busy}
-                  onClick={() =>
-                    removed.length > 0
-                      ? setConfirming("discard")
-                      : act(
-                          "Discarded the run.",
-                          () => api.discardGraduationRun(run.id),
-                          from(action),
-                        )
-                  }
-                >
-                  Discard run
-                </button>
-              );
-            case "answer":
-              // The form above is where an escalation is answered, so the
-              // action row carries no second route to it.
-              return null;
-            case "restart":
-              return canRestart(run) ? (
-                <RestartRegionControl
-                  // Keyed by the run as well as by the act: a control
-                  // holding an open confirmation must not be handed to
-                  // the next run the author selects.
-                  key={`${action}-${run.id}`}
-                  run={run}
-                  busy={busy}
-                  act={act}
-                  onRestarted={onRestarted}
-                  openRequested={openRestart}
-                  onOpenRequestTaken={onRestartOpened}
-                />
-              ) : null;
-            default:
-              return null;
-          }
-        })}
+        {actions.slice(0, endings).map(control)}
+        {/* GRU-FR-FITU: after the pull request controls. */}
+        {places && offersPlaceActions(run) && (
+          <RunPlaceActions key={run.id} run={run} places={places} />
+        )}
+        {actions.slice(endings).map(control)}
         {/* GRU-FR-LTWN: a completed propose run opens the change it wrote, on
             its stream, and an apply run or a rework run opens its change in
             every state. It only navigates, so it stays enabled. GRU-FR-IKEQ:

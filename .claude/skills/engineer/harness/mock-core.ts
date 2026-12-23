@@ -7461,6 +7461,8 @@ function makeStreamRun(over: any) {
     archived: false,
     workTurns: 1,
     reviewTurns: 0,
+    // GXD-FR-CFSM: the agent that **Open terminal** offers.
+    workBackend: { kind: "cli", vendor: "claude_code" },
     checkpoint: {
       pass: 1,
       changedPaths: [],
@@ -10308,6 +10310,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         destinationRoot: a.destinationRoot,
         createdAt: now,
         updatedAt: now,
+        // DRS-FR-MUWV: the run a follow-up draft remembers.
+        ...(a.followsRunId ? { followsRunId: a.followsRunId } : {}),
       };
       draftRecords[id] = record;
       draftFiles[id] = [file];

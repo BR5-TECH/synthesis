@@ -78,6 +78,14 @@ fn a_failed_poll_keeps_the_rows_and_marks_them_stale() {
     assert_eq!(view.last_error, Some(error_text(ERR_REQUEST_FAILED)));
     assert_eq!(view.last_success_at.as_deref(), Some(NOW));
 
+    // GPP-FR-SUFH, GTC-FR-HZXW: a limit keeps its time for the interface.
+    let limited = "github_rate_limited: 2096-10-02T07:06:40Z";
+    let ticket = started(&mut slot, &key);
+    slot.settle_poll(&ticket, Err(PollFailure::code(limited)), NOW);
+    let view = view_of(&slot, &key);
+    assert_eq!(view.last_error_code.as_deref(), Some(limited));
+    assert!(view.last_error.is_some_and(|text| text.contains("GitHub limits the requests")));
+
     let ticket = started(&mut slot, &key);
     slot.settle_poll(
         &ticket,

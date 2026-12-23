@@ -12,12 +12,13 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::github_gate::{limit_of, limit_of_graphql, names_graphql_limit, Limit, FIRST_HOLD};
 use crate::github_polling::records::{ERR_GITHUB_UNREACHABLE, ERR_REQUEST_FAILED};
 
 use super::GithubTracker;
 
-/// GDP-FR-MHKY: a rate limit of GitHub.
-pub const ERR_RATE_LIMITED: &str = "github_rate_limited";
+/// GDP-FR-MHKY: a limit answer of GitHub, or a request that the gate held.
+pub use crate::github_gate::ERR_RATE_LIMITED;
 /// GDP-FR-MHKY: a 500, 502, 503, or 504 answer.
 pub const ERR_UNAVAILABLE: &str = "github_unavailable";
 /// GDP-FR-WMQK: a create whose answer did not come, so GitHub can have made
@@ -36,7 +37,8 @@ pub const MAX_ATTEMPTS: u32 = 4;
 const FIRST_LIMIT: Duration = Duration::from_secs(1);
 /// GDP-FR-CJVB: no random wait is longer than this.
 const LIMIT_CEILING: Duration = Duration::from_secs(20);
-/// GDP-FR-CJVB: no wait that GitHub names is kept longer than this.
+/// GDP-FR-CJVB: a longer named wait stops the request, because a resend before
+/// its end is a request while GitHub limits the token.
 const NAMED_CEILING: Duration = Duration::from_secs(60);
 /// GDP-FR-CJVB: the waits of one request add up to this at most. A request
 /// whose next wait passes it stops with its error, so a decision does not hold
@@ -51,16 +53,25 @@ pub struct Answer {
     /// The headers by lower-case name.
     pub headers: Vec<(String, String)>,
     pub body: String,
+    /// GTC-FR-ZYFG: the wait until the hold of a limit answer ends, as the gate
+    /// keeps it.
+    pub held_for: Option<Duration>,
 }
 
 impl Answer {
     /// A 200 answer with `body`.
     pub fn ok(body: String) -> Self {
-        Answer { status: 200, headers: Vec::new(), body }
+        Answer { status: 200, body, ..Answer::default() }
     }
 
     fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    }
+
+    /// GDP-FR-CJVB: the wait until the hold of this limit answer ends. A limit
+    /// that names no time is held for one minute (GTC-FR-ZYFG).
+    fn wait_of(&self, limit: Limit) -> Duration {
+        self.held_for.or(limit.named).unwrap_or(FIRST_HOLD)
     }
 }
 
@@ -87,11 +98,13 @@ impl Fault {
         matches!(self.code.as_str(), ERR_RATE_LIMITED | ERR_UNAVAILABLE | ERR_GITHUB_UNREACHABLE)
     }
 
-    /// The code that the caller gets. A refusal names its status after `#`,
-    /// so the message can name it (GDP-FR-MHKY).
+    /// The code that the caller gets. A refusal names its status after `#`, and
+    /// a rate limit names the seconds of its wait, so the message can name them
+    /// (GDP-FR-MHKY, GTC-FR-HZXW).
     pub fn wire(&self) -> String {
-        match (self.code.as_str(), self.status) {
-            (ERR_REQUEST_FAILED, Some(status)) => format!("{ERR_REQUEST_FAILED}#{status}"),
+        match (self.code.as_str(), self.status, self.named_wait) {
+            (ERR_REQUEST_FAILED, Some(status), _) => format!("{ERR_REQUEST_FAILED}#{status}"),
+            (ERR_RATE_LIMITED, _, Some(wait)) => format!("{ERR_RATE_LIMITED}#{}", wait.as_secs()),
             _ => self.code.clone(),
         }
     }
@@ -101,51 +114,48 @@ impl Fault {
 /// time in seconds, which `x-ratelimit-reset` is measured against. Pure.
 pub fn status_fault(answer: &Answer, now: u64) -> Fault {
     let status = answer.status;
-    let retry_after = answer.header("retry-after").and_then(|v| v.trim().parse::<u64>().ok());
-    let exhausted = answer.header("x-ratelimit-remaining").map(str::trim) == Some("0");
-    let reset = answer
-        .header("x-ratelimit-reset")
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .map(|at| at.saturating_sub(now));
-    let secondary = answer.body.to_ascii_lowercase().contains("secondary rate limit");
-    let rate_limited =
-        status == 429 || (status == 403 && (exhausted || retry_after.is_some() || secondary));
-    let code = if rate_limited {
+    let limit = limit_of(status, |name| answer.header(name), &answer.body, now);
+    let code = if limit.is_some() {
         ERR_RATE_LIMITED
     } else if matches!(status, 500 | 502 | 503 | 504) {
         ERR_UNAVAILABLE
     } else {
         ERR_REQUEST_FAILED
     };
-    let named = retry_after.or(if exhausted { reset } else { None });
-    Fault {
-        code: code.to_string(),
-        status: Some(status),
-        graphql_type: None,
-        named_wait: if code == ERR_REQUEST_FAILED { None } else { named.map(Duration::from_secs) },
-    }
+    let named_wait = match limit {
+        Some(limit) => Some(answer.wait_of(limit)),
+        None if code == ERR_UNAVAILABLE => answer
+            .header("retry-after")
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .map(Duration::from_secs),
+        None => None,
+    };
+    Fault { code: code.to_string(), status: Some(status), graphql_type: None, named_wait }
 }
 
 /// GDP-FR-MHKY: the type of a request that gave no answer. A TLS refusal
-/// keeps its own code and is not temporary. Pure.
-pub fn transport_fault(error: &crate::http::HttpError) -> Fault {
+/// keeps its own code and is not temporary. A request that the gate held names
+/// the rest of its hold, from `now`. Pure.
+pub fn transport_fault(error: &crate::http::HttpError, now: u64) -> Fault {
+    if let crate::http::HttpError::GithubLimited(until) = error {
+        let rest = Duration::from_secs(until.saturating_sub(now).max(1));
+        return Fault { named_wait: Some(rest), ..Fault::new(ERR_RATE_LIMITED) };
+    }
     match error.tls_wire() {
         Some(wire) => Fault::new(&wire),
         None => Fault::new(ERR_GITHUB_UNREACHABLE),
     }
 }
 
-/// GDP-FR-MHKY: a GraphQL answer whose errors name a rate limit. Pure.
-pub fn graphql_fault(value: &Value) -> Option<Fault> {
-    let errors = value.get("errors").and_then(Value::as_array)?;
-    errors.iter().find(|e| e.get("type").and_then(Value::as_str) == Some("RATE_LIMITED")).map(
-        |_| Fault {
-            code: ERR_RATE_LIMITED.to_string(),
-            status: Some(200),
-            graphql_type: Some("RATE_LIMITED".to_string()),
-            named_wait: None,
-        },
-    )
+/// GDP-FR-MHKY: a GraphQL answer whose errors name a rate limit. `value` is the
+/// body of `answer`. Pure.
+pub fn graphql_fault(value: &Value, answer: &Answer, now: u64) -> Option<Fault> {
+    names_graphql_limit(value).then(|| Fault {
+        code: ERR_RATE_LIMITED.to_string(),
+        status: Some(200),
+        graphql_type: Some("RATE_LIMITED".to_string()),
+        named_wait: Some(answer.wait_of(limit_of_graphql(|name| answer.header(name), now))),
+    })
 }
 
 /// GDP-FR-WMQK: which failures send a request again.
@@ -178,7 +188,7 @@ pub fn wait_before(next: u32, fraction: f64, named: Option<Duration>) -> Duratio
     let limit = FIRST_LIMIT.saturating_mul(1u32 << step).min(LIMIT_CEILING);
     let random = limit.mul_f64(fraction.clamp(0.0, 1.0));
     match named {
-        Some(named) => random.max(named.min(NAMED_CEILING)),
+        Some(named) => random.max(named),
         None => random,
     }
 }
@@ -246,7 +256,8 @@ impl GithubTracker {
                 Ok(value) => return Ok(value),
                 Err(fault) => fault,
             };
-            let again = attempt < MAX_ATTEMPTS && resend.allows(&fault);
+            let near = fault.named_wait.is_none_or(|wait| wait <= NAMED_CEILING);
+            let again = attempt < MAX_ATTEMPTS && near && resend.allows(&fault);
             let wait = again
                 .then(|| wait_before(attempt + 1, self.pacer.fraction(), fault.named_wait))
                 .filter(|wait| waited + *wait <= WAIT_BUDGET);

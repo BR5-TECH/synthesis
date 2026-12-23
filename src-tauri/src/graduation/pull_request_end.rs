@@ -15,6 +15,7 @@ mod commands;
 pub(crate) mod gateway;
 mod records;
 mod refresh;
+pub(crate) mod refusals;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -25,6 +26,7 @@ use gateway::{PullRequestGateway, Site};
 pub use commands::*;
 pub use refresh::refresh_open_pull_requests_in_background;
 pub(crate) use refresh::{apply_state, state_of};
+pub use refusals::forget_pull_request_refusals;
 
 /// RPR-FR-TPMQ: the run is not one that ends in a pull request, or its stream
 /// is gone.

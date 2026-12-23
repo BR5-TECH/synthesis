@@ -35,7 +35,7 @@ A GitHub App is an identity of its own on GitHub: what it does belongs to `my-ap
 18. **GAC-FR-VHJY** `verify_github_app` and `remove_github_app` drop each kept token and each kept `404` of that App. `add_github_app` drops each kept `404` of its host.
 19. **GAC-FR-MWAM** An App that fails for any reason except "not installed" ends `resolve_app_token` with its typed error. The module does not continue with the next App, and it never answers `None` for such a failure.
     - *Why:* A caller that reads `None` acts as the author, and a broken key must not silently change who acts.
-20. **GAC-FR-TIIW** GitHub's `401` is `github_app_rejected`. A suspended installation is `github_app_suspended`. A vault that does not answer, or holds no key for the record, is `keychain_unavailable`. A network failure and every other answer are `github_unreachable`.
+20. **GAC-FR-TIIW** GitHub's `401` is `github_app_rejected`. A suspended installation is `github_app_suspended`. A vault that does not answer, or holds no key for the record, is `keychain_unavailable`. A limit answer and a held request are `github_rate_limited` (per `GTC-git.md` GTC-FR-SQEX, GTC-FR-HZXW). A network failure and every other answer are `github_unreachable`.
 21. **GAC-FR-OVBP** The module reads no meaning into the form or the length of an installation token.
 22. **GAC-FR-DLXI** Each add, verify, remove, installation read, and token request logs one record with the App record id, the host, the result or the typed error, and the duration.
 
@@ -45,8 +45,8 @@ A GitHub App is an identity of its own on GitHub: what it does belongs to `my-ap
 Names match `../ui/GHA-github-authentication.md` byte-for-byte:
 
 - `"list github apps"` → `list_github_apps()` → `GithubAppRecord[]`, ordered by `added_at`.
-- `"add github app (label, app id, private key, host)"` → `add_github_app(label, app_id, private_key, host)` → `GithubAppRecord`. Errors: `invalid_host`, `github_app_id_invalid`, `github_app_key_invalid`, `duplicate_github_app`, `duplicate_label`, `github_app_rejected`, `github_unreachable`, `keychain_unavailable`.
-- `"verify github app"` → `verify_github_app(id)` → `GithubAppRecord`. Errors: `unknown_github_app`, `github_unreachable`, `keychain_unavailable`.
+- `"add github app (label, app id, private key, host)"` → `add_github_app(label, app_id, private_key, host)` → `GithubAppRecord`. Errors: `invalid_host`, `github_app_id_invalid`, `github_app_key_invalid`, `duplicate_github_app`, `duplicate_label`, `github_app_rejected`, `github_rate_limited`, `github_unreachable`, `keychain_unavailable`.
+- `"verify github app"` → `verify_github_app(id)` → `GithubAppRecord`. Errors: `unknown_github_app`, `github_rate_limited`, `github_unreachable`, `keychain_unavailable`.
 - `"rename github app"` → `rename_github_app(id, label)` → `GithubAppRecord`. Errors: `unknown_github_app`, `duplicate_label`.
 - `"remove github app"` → `remove_github_app(id)`. Errors: `keychain_unavailable`.
 

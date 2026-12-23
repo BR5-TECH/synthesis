@@ -23,6 +23,8 @@ pub const ERR_TOKEN_UNAVAILABLE: &str = "token_unavailable";
 pub const ERR_HOST_MISMATCH: &str = crate::github_tokens::ERR_HOST_MISMATCH;
 /// AAP-FR-LRTC: the TLS check refused GitHub's certificate.
 pub const ERR_TLS_UNTRUSTED: &str = "tls_untrusted";
+/// GTC-FR-HZXW: the code of `crate::github_gate`, with its time after it.
+pub const ERR_RATE_LIMITED: &str = "github_rate_limited";
 pub const ERR_ATTEMPT_IN_PROGRESS: &str = "attempt_in_progress";
 pub const ERR_NO_ATTEMPT: &str = "no_attempt";
 pub const ERR_GITHUB_UNREACHABLE: &str = "github_unreachable";
@@ -340,6 +342,9 @@ pub enum RemoteEligibility {
     /// The TLS check refused GitHub's certificate (AAP-FR-LRTC). The remote's
     /// own `reason` names the host and the cause.
     TlsUntrusted,
+    /// GitHub limits the requests of the token (GTC-FR-HZXW). The remote's own
+    /// `reason` says when they can start again.
+    GithubRateLimited,
 }
 
 impl RemoteEligibility {
@@ -354,6 +359,7 @@ impl RemoteEligibility {
             RemoteEligibility::TokenUnavailable => ERR_TOKEN_UNAVAILABLE,
             RemoteEligibility::HostMismatch => ERR_HOST_MISMATCH,
             RemoteEligibility::TlsUntrusted => ERR_TLS_UNTRUSTED,
+            RemoteEligibility::GithubRateLimited => ERR_RATE_LIMITED,
         }
     }
 
@@ -379,6 +385,9 @@ impl RemoteEligibility {
                 Some("The token of this project belongs to another GitHub host than this remote.")
             }
             RemoteEligibility::TlsUntrusted => Some("The certificate of GitHub is not trusted."),
+            RemoteEligibility::GithubRateLimited => {
+                Some("GitHub limits the requests of this token. Try again later.")
+            }
         }
     }
 }
@@ -407,15 +416,20 @@ pub struct PublicationRemote {
     /// refusal text carries it instead.
     #[serde(skip)]
     pub tls_failure: Option<crate::tls::TlsFailure>,
+    /// GTC-FR-HZXW: the Unix second at which the limit ends. Set only where
+    /// `eligibility` is `GithubRateLimited`, and not sent to the frontend.
+    #[serde(skip)]
+    pub limited_until: Option<u64>,
 }
 
 impl PublicationRemote {
     /// GHP-FR-ZRFP / AAP-FR-LRTC: the typed error a refusal on this remote
     /// returns. A refused certificate gives `tls_untrusted:<cause>:<host>`.
     pub fn refusal_code(&self) -> String {
-        match &self.tls_failure {
-            Some(failure) => failure.wire(),
-            None => self.eligibility.error_code().to_string(),
+        match (&self.tls_failure, self.limited_until) {
+            (Some(failure), _) => failure.wire(),
+            (None, Some(until)) => crate::github_gate::limited_wire(until),
+            (None, None) => self.eligibility.error_code().to_string(),
         }
     }
 }

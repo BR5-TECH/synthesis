@@ -67,6 +67,10 @@ fn probe_cached(
         }
     }
     let outcome = client.probe(secret, owner, repo);
+    // GTC-FR-HZXW: a limit says nothing about the repository.
+    if matches!(outcome, ProbeOutcome::RateLimited(_)) {
+        return outcome;
+    }
     if let Ok(mut cache) = probe_cache().lock() {
         cache.insert(key, (Instant::now(), outcome));
     }
@@ -236,9 +240,11 @@ pub fn classify_hosted(
                 eligibility: RemoteEligibility::NotGithub,
                 reason: RemoteEligibility::NotGithub.reason().map(str::to_string),
                 tls_failure: None,
+                limited_until: None,
             },
             Some(RemoteRepository { host, owner, repo }) => {
                 let mut tls_failure: Option<crate::tls::TlsFailure> = None;
+                let mut limited_until: Option<u64> = None;
                 let eligibility = match token {
                     None => RemoteEligibility::TokenUnavailable,
                     Some((_, token_host)) if token_host != host => RemoteEligibility::HostMismatch,
@@ -253,6 +259,10 @@ pub fn classify_hosted(
                                     cause,
                                 ));
                                 RemoteEligibility::TlsUntrusted
+                            }
+                            ProbeOutcome::RateLimited(until) => {
+                                limited_until = Some(until);
+                                RemoteEligibility::GithubRateLimited
                             }
                             ProbeOutcome::Publishable => RemoteEligibility::Eligible,
                             ProbeOutcome::IssuesUnreadable => RemoteEligibility::IssuesInaccessible,
@@ -274,8 +284,13 @@ pub fn classify_hosted(
                     reason: tls_failure
                         .as_ref()
                         .map(crate::tls::TlsFailure::describe)
+                        .or_else(|| {
+                            let wire = crate::github_gate::limited_wire(limited_until?);
+                            crate::github_gate::limited_text(&wire)
+                        })
                         .or_else(|| eligibility.reason().map(str::to_string)),
                     tls_failure,
+                    limited_until,
                 }
             }
         })
@@ -354,12 +369,16 @@ pub fn refusal_for(remotes: &[PublicationRemote]) -> String {
     let mut token_missing = false;
     let mut host_mismatch = false;
     let mut untrusted: Option<String> = None;
+    let mut limited: Option<String> = None;
     for remote in github {
         match remote.eligibility {
             RemoteEligibility::TokenUnavailable => token_missing = true,
             RemoteEligibility::HostMismatch => host_mismatch = true,
             RemoteEligibility::TlsUntrusted => {
                 untrusted.get_or_insert_with(|| remote.refusal_code());
+            }
+            RemoteEligibility::GithubRateLimited => {
+                limited.get_or_insert_with(|| remote.refusal_code());
             }
             RemoteEligibility::IssuesInaccessible => inaccessible = true,
             RemoteEligibility::IssuesCreateForbidden => forbidden = true,
@@ -371,7 +390,7 @@ pub fn refusal_for(remotes: &[PublicationRemote]) -> String {
         ERR_HOST_MISMATCH.to_string()
     } else if token_missing {
         ERR_TOKEN_UNAVAILABLE.to_string()
-    } else if let Some(wire) = untrusted {
+    } else if let Some(wire) = untrusted.or(limited) {
         wire
     } else if inaccessible {
         ERR_ISSUES_INACCESSIBLE.to_string()
@@ -394,6 +413,10 @@ pub fn refusal_reason(code: &str) -> String {
     // AAP-FR-LRTC: a refused certificate names its host and its cause.
     if let Some(failure) = crate::tls::TlsFailure::parse_wire(code) {
         return failure.describe();
+    }
+    // GTC-FR-HZXW: a limit names when requests can start again.
+    if let Some(text) = crate::github_gate::limited_text(code) {
+        return text;
     }
     let eligibility = match code {
         ERR_ISSUES_INACCESSIBLE => Some(RemoteEligibility::IssuesInaccessible),

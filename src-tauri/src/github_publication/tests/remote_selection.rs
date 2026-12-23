@@ -544,3 +544,31 @@ fn a_refused_certificate_is_named_before_a_repository_condition() {
     ));
     assert_eq!(remotes::refusal_for(&classified), "tls_untrusted:expired:api.github.com");
 }
+
+// GHP-FR-NFDY, GTC-FR-HZXW: a limited check is no unreadable repository. Its
+// refusal carries the time and is not kept for a later check. It stands after a
+// missing token and before what the token cannot do.
+#[test]
+fn a_limited_check_says_when_requests_can_start_again() {
+    let origin = [configured("origin", "https://github.com/acme/limited")];
+    let limited = FakeGithub::with_probe(ProbeOutcome::RateLimited(4_000_000_000));
+
+    let mut classified = remotes::classify_with(&origin, Some("s"), &limited, true);
+
+    let wire = "github_rate_limited: 2096-10-02T07:06:40Z";
+    assert_eq!(classified[0].eligibility, RemoteEligibility::GithubRateLimited);
+    assert!(classified[0].reason.as_ref().is_some_and(|r| r.contains("Try again in")));
+    classified.extend(remotes::classify_with(
+        &[configured("upstream", "https://github.com/acme/upstream")],
+        Some("s"),
+        &FakeGithub::with_probe(ProbeOutcome::IssuesUnreadable),
+        false,
+    ));
+    assert_eq!(remotes::refusal_for(&classified), wire);
+    assert!(remotes::refusal_reason(wire).contains("GitHub limits the requests"));
+    classified.extend(remotes::classify_with(&origin, None, &FakeGithub::publishable(), false));
+    assert_eq!(remotes::refusal_for(&classified), ERR_TOKEN_UNAVAILABLE);
+
+    let after = remotes::classify_with(&origin, Some("s"), &FakeGithub::publishable(), true);
+    assert_eq!(after[0].eligibility, RemoteEligibility::Eligible);
+}

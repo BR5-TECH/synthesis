@@ -6,6 +6,8 @@
  * refuse with the bare code as a string.
  */
 
+import { GITHUB_RATE_LIMITED, isRateLimitError, rateLimitMessage } from "../rateLimitError";
+
 /** Text for the codes that a bare string refusal can carry. */
 const CODE_TEXT: Record<string, string> = {
   no_project_open: "No project is open.",
@@ -29,6 +31,7 @@ export function factoryErrorCode(reason: unknown): string {
     if (typeof code === "string" && code !== "") return code;
   }
   if (typeof reason === "string" && /^[a-z_]+$/.test(reason)) return reason;
+  if (isRateLimitError(reason)) return GITHUB_RATE_LIMITED;
   // The text of a thrown Error is free text, so the log does not carry it.
   return "unknown";
 }
@@ -37,8 +40,12 @@ export function factoryErrorCode(reason: unknown): string {
 export function factoryErrorMessage(reason: unknown): string {
   if (reason && typeof reason === "object" && "message" in reason) {
     const message = (reason as { message: unknown }).message;
-    if (typeof message === "string" && message !== "") return CODE_TEXT[message] ?? message;
+    if (typeof message === "string" && message !== "")
+      return CODE_TEXT[message] ?? rateLimitMessage(message) ?? message;
   }
+  // GTC-FR-HZXW: a rate limit says when requests can start again.
+  const limited = rateLimitMessage(reason);
+  if (limited) return limited;
   const code = factoryErrorCode(reason);
   if (CODE_TEXT[code]) return CODE_TEXT[code];
   if (typeof reason === "string" && reason !== "") return reason;

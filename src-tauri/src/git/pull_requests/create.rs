@@ -47,6 +47,7 @@ pub(super) fn write_error(failure: GithubWriteFailure) -> String {
             }
         }
         GithubWriteFailure::Conflict => ERR_PULL_REQUEST_REJECTED.to_string(),
+        GithubWriteFailure::RateLimited(until) => crate::github_gate::limited_wire(until),
         GithubWriteFailure::Unreachable => github_tokens::ERR_GITHUB_UNREACHABLE.to_string(),
         GithubWriteFailure::TlsUntrusted(failure) => failure.wire(),
     }

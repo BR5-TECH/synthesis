@@ -98,7 +98,7 @@ impl MachineCommand<'_> {
 
 /// The last part of the output of a command, both streams together.
 #[derive(Default)]
-pub(super) struct Tail {
+pub(crate) struct Tail {
     bytes: Vec<u8>,
 }
 
@@ -111,7 +111,7 @@ impl Tail {
     }
 
     /// REX-FR-SXUK: the sentence that gives the cause of a failed step.
-    pub(super) fn cause(&self, secrets: &[&str]) -> String {
+    pub(crate) fn cause(&self, secrets: &[&str]) -> String {
         match self.masked(secrets) {
             text if text.is_empty() => " It gave no output.".to_string(),
             text => format!(" The last lines of its output:\n{text}"),
@@ -159,7 +159,7 @@ impl OutputSink for Tail {
 }
 
 /// REX-FR-SXUK: run `work`, and report how long it runs.
-pub(super) async fn with_elapsed<T>(
+pub(crate) async fn with_elapsed<T>(
     work: impl std::future::Future<Output = T>,
     label: &str,
     report: &(dyn Fn(&str) + Sync),

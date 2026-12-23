@@ -12,7 +12,7 @@ use super::{
     ERR_PROVIDER_INVALID, ERR_PROVIDER_MISSING, ERR_STORE, ERR_VAULT, MAX_LIFETIME_MINUTES,
 };
 use crate::agentic::SecretString;
-use crate::github_tokens::SecretStore;
+use crate::github_tokens::{SecretStore, SecretUnavailable};
 use crate::global_settings::GlobalSettingsStore;
 
 pub const PROVIDER_SECRETS: &[&str] = &["compute", "providers"];
@@ -37,6 +37,18 @@ impl ProviderKind {
     }
 }
 
+/// CPV-FR-PUVF: when the VM of a stream is not needed any more.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DestroyWhen {
+    /// The pull request is merged, or the run ended with none.
+    #[default]
+    Merged,
+    /// The work of the run is done, also where its pull request waits.
+    WorkDone,
+    LimitsOnly,
+}
+
 /// One provider. It holds no secret.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -53,6 +65,11 @@ pub struct ProviderRecord {
     pub server_type: String,
     pub location: String,
     pub image: String,
+    /// REX-FR-SKRK: the architecture of the server type, as the last
+    /// connection test read it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub architecture: Option<String>,
+    pub destroy_when: DestroyWhen,
     pub idle_timeout_minutes: u32,
     pub max_lifetime_minutes: u32,
     pub max_machines: u32,
@@ -90,6 +107,7 @@ pub struct ProviderInput {
     pub server_type: String,
     pub location: String,
     pub image: String,
+    pub destroy_when: DestroyWhen,
     pub idle_timeout_minutes: u32,
     pub max_lifetime_minutes: u32,
     pub max_machines: u32,
@@ -136,6 +154,21 @@ fn vendor_adapter(
     })
 }
 
+/// A secret store that answers one token and stores nothing.
+struct OneToken(SecretString);
+
+impl SecretStore for OneToken {
+    fn set(&self, _: &str, _: &str) -> Result<(), SecretUnavailable> {
+        Err(SecretUnavailable("read only".into()))
+    }
+    fn get(&self, _: &str) -> Result<Option<String>, SecretUnavailable> {
+        Ok(Some(self.0.expose().to_string()))
+    }
+    fn delete(&self, _: &str) -> Result<(), SecretUnavailable> {
+        Err(SecretUnavailable("read only".into()))
+    }
+}
+
 pub struct Registry {
     pub secrets: Arc<dyn SecretStore>,
     pub adapters: Adapters,
@@ -176,6 +209,16 @@ impl Registry {
 
     pub fn passphrase(&self, id: &str) -> Result<Option<SecretString>, ComputeError> {
         Ok(self.secrets.get(&passphrase_id(id)).map_err(|_| vault())?.map(SecretString::new))
+    }
+
+    /// The adapter of a record with a token that is not stored.
+    pub fn adapter_with_token(
+        &self,
+        record: &ProviderRecord,
+        token: &str,
+    ) -> Result<Arc<dyn ComputeProvider>, ComputeError> {
+        let secrets = Arc::new(OneToken(SecretString::new(token.trim().to_string())));
+        (self.adapters)(&Registry { secrets, adapters: self.adapters.clone() }, record)
     }
 
     /// The adapter of one record (CPV-FR-ONEP).
@@ -300,6 +343,7 @@ fn validate(
             .unwrap_or_else(|| format!("cp-{}", crate::notes::new_note_id())),
         label: label.to_string(),
         kind: input.kind,
+        destroy_when: input.destroy_when,
         idle_timeout_minutes: or(input.idle_timeout_minutes, DEFAULT_IDLE_MINUTES),
         max_lifetime_minutes: lifetime,
         max_machines: or(input.max_machines, DEFAULT_MAX_MACHINES),
@@ -332,6 +376,9 @@ fn validate(
             if !plain(&record.server_type) || !plain(&record.location) || !plain(&record.image) {
                 return Err(invalid("Use letters, digits, and dashes in the server settings."));
             }
+            record.architecture = previous
+                .filter(|p| p.server_type == record.server_type)
+                .and_then(|p| p.architecture.clone());
             // A change of the price or of the limits asks for a new confirmation.
             record.confirmed_price = previous
                 .filter(|p| {

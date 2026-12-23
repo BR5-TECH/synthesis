@@ -2,18 +2,19 @@
 
 use std::sync::Arc;
 
-use super::{ssh_server, FixedConnector, LocalMachine, MemorySecrets};
+use super::{ssh_server, FakeProvider, FixedConnector, LocalMachine, MemorySecrets};
 use crate::compute::commands::{remove_provider, save_provider, test_provider};
 use crate::compute::keys;
 use crate::compute::ledger::{Ledger, MachineRecord, SessionRecord};
 use crate::compute::manager::ComputeManager;
+use crate::compute::provider::{ComputeProvider, VendorMachine};
 use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord, Registry};
-use crate::compute::ERR_PROVIDER_IN_USE;
+use crate::compute::{ComputeError, ERR_PROVIDER_IN_USE, ERR_TOKEN_REJECTED};
 use crate::github_tokens::SecretStore as _;
 use crate::global_settings::GlobalSettingsStore;
 use crate::tools::agent_exec::remote::retry_ends;
 
-// CPV-FR-TSSH, CPV-FR-HKEY, CPV-FR-DELP, CPV-FR-EDIT: the test of a new host gives the
+// CPV-FR-TSSH, CPV-FR-HKEY, CPV-FR-DELP: the test of a new host gives the
 // fingerprint to confirm, the test of a confirmed host reports the system, and
 // a provider with a held VM stays.
 #[tokio::test]
@@ -58,15 +59,6 @@ async fn a_test_reports_the_host_and_a_provider_with_a_vm_stays() {
     let settings = GlobalSettingsStore::in_memory();
     let refused = remove_provider(&manager, &settings, "box").unwrap_err();
     assert_eq!(refused.code, ERR_PROVIDER_IN_USE);
-    // A new token can be of another vendor project, which holds no such VM.
-    let change = ProviderInput {
-        id: Some("box".to_string()),
-        kind: ProviderKind::Hetzner,
-        secret: Some("another-token".to_string()),
-        ..Default::default()
-    };
-    let refused = save_provider(&manager, &settings, change).unwrap_err();
-    assert_eq!(refused.code, ERR_PROVIDER_IN_USE);
 
     // CPV-FR-DELP: edits on a host of the provider keep it too, and their
     // record waits for a provider that is not there.
@@ -89,4 +81,63 @@ async fn a_test_reports_the_host_and_a_provider_with_a_vm_stays() {
     assert_eq!(refused.code, ERR_PROVIDER_IN_USE);
     retry_ends(&manager, &[], vec![session]).await;
     assert_eq!(ledger.read().sessions.len(), 1);
+}
+
+// CPV-FR-EDIT: a new token replaces the stored one only where it reaches each
+// held VM. So a token that the vendor revoked can be replaced.
+#[tokio::test]
+async fn a_new_token_must_reach_the_held_vms() {
+    let secrets = Arc::new(MemorySecrets::default());
+    let vendor = Arc::new(FakeProvider::default());
+    let mut registry = Registry::new(secrets.clone());
+    // The vendor knows two projects, and rejects each other token.
+    registry.adapters = Arc::new({
+        let vendor = vendor.clone();
+        move |registry, record| match registry.secret(&record.id)?.expose() {
+            "same-project" => Ok(vendor.clone() as Arc<dyn ComputeProvider>),
+            "other-project" => Ok(Arc::new(FakeProvider::default())),
+            _ => Err(ComputeError::new(ERR_TOKEN_REJECTED, "Rejected.")),
+        }
+    });
+    let manager = ComputeManager::new(
+        Arc::new(Ledger::in_memory()),
+        registry,
+        secrets.clone(),
+        FixedConnector::new(LocalMachine::new(Vec::new())),
+    );
+    let settings = GlobalSettingsStore::in_memory();
+    let input = |id: Option<&String>, token: &str| ProviderInput {
+        id: id.cloned(),
+        label: "Cloud".to_string(),
+        kind: ProviderKind::Hetzner,
+        secret: Some(token.to_string()),
+        ..Default::default()
+    };
+    let id = save_provider(&manager, &settings, input(None, "revoked")).await.unwrap().id;
+    vendor.machines.lock().unwrap().push(VendorMachine {
+        vendor_id: "v1".to_string(),
+        name: "synth-1".to_string(),
+        address: None,
+        running: true,
+        labels: Default::default(),
+        created_at: None,
+    });
+    let machine = MachineRecord {
+        id: "synth-1".to_string(),
+        provider_id: id.clone(),
+        vendor_id: Some("v1".to_string()),
+        ..Default::default()
+    };
+    manager.ledger.change(|data| data.machines.push(machine)).unwrap();
+
+    for (token, refusal) in [
+        ("other-project", Some(ERR_PROVIDER_IN_USE)),
+        ("unknown", Some(ERR_TOKEN_REJECTED)),
+        ("same-project", None),
+    ] {
+        let saved = save_provider(&manager, &settings, input(Some(&id), token)).await;
+        assert_eq!(saved.err().map(|error| error.code), refusal, "{token}");
+        let stored = secrets.get(&id).unwrap().unwrap();
+        assert_eq!(stored, if refusal.is_some() { "revoked" } else { token }, "{token}");
+    }
 }

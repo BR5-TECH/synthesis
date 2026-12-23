@@ -1,6 +1,7 @@
 //! Preparation of the machine: its tools and the vendor image
 //! (REX-FR-TOOL .. REX-FR-BNDS).
 
+use std::collections::BTreeMap;
 use std::pin::Pin;
 use std::process::Stdio;
 use std::task::{Context, Poll};
@@ -12,6 +13,7 @@ use tokio::io::{AsyncRead, ReadBuf};
 use super::super::runtime::{BoxFuture, CancellationToken};
 use super::script::Folders;
 use super::step::{step, with_elapsed, MachineCommand, Tail, SHORT_STEP};
+use crate::compute::setup::{missing_tools, INSTALL_TOOLS};
 use crate::compute::shell::{capture, quote, Input, RemoteShell};
 use crate::compute::{
     ComputeError, ERR_IMAGE_ARCH, ERR_IMAGE_MISSING, ERR_IMAGE_PREPARE, ERR_TIMEOUT,
@@ -32,6 +34,29 @@ pub enum Delivery {
     Ship,
     /// `None` where the image has no Dockerfile in the project.
     Build(Option<BuildSpec>),
+}
+
+/// The image way of the project, with the Dockerfile of each vendor image that
+/// has one that a machine can build.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImageWay {
+    Ship,
+    Build(BTreeMap<String, BuildSpec>),
+    /// REX-FR-ZRCG.
+    Auto(BTreeMap<String, BuildSpec>),
+}
+
+impl ImageWay {
+    pub(crate) fn delivery(&self, vendor: &str) -> Delivery {
+        match self {
+            Self::Ship => Delivery::Ship,
+            Self::Build(builds) => Delivery::Build(builds.get(vendor).cloned()),
+            Self::Auto(builds) => match builds.get(vendor) {
+                Some(build) => Delivery::Build(Some(build.clone())),
+                None => Delivery::Ship,
+            },
+        }
+    }
 }
 
 /// The Dockerfile and the context, relative to the project root.
@@ -82,6 +107,29 @@ pub(super) fn no_dockerfile() -> ComputeError {
         ERR_IMAGE_MISSING,
         "The image has no Dockerfile in the project, so it cannot be built on the machine.",
     )
+}
+
+/// REX-FR-ARCH, REX-FR-SKRK: `machine` is the architecture that Docker names.
+/// Only the machine of a vendor has a server type that the author can change.
+pub(super) fn check_architecture(
+    local: &LocalImage,
+    machine: &str,
+    provisioned: bool,
+) -> Result<(), ComputeError> {
+    if local.architecture.is_empty() || local.architecture == machine {
+        return Ok(());
+    }
+    let image = &local.architecture;
+    let other = match provisioned {
+        true => format!(", or a server type with the architecture {image} in Global settings"),
+        false => String::new(),
+    };
+    Err(ComputeError::new(
+        ERR_IMAGE_ARCH,
+        format!(
+            "The image is built for {image}, and the machine is {machine}. Choose the Build way in Project settings{other}."
+        ),
+    ))
 }
 
 fn no_local_docker() -> ComputeError {
@@ -299,33 +347,6 @@ impl Long<'_> {
     }
 }
 
-const CHECK_TOOLS: &str = r#"for t in tmux git docker; do command -v "$t" >/dev/null 2>&1 || echo "$t"; done
-if command -v docker >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then echo docker-access; fi"#;
-
-/// REX-FR-INST: the one install procedure of a provisioned VM. It holds no
-/// secret. A first boot can still run its own package work, so it waits.
-const INSTALL_TOOLS: &str = r#"set -e
-export DEBIAN_FRONTEND=noninteractive
-if command -v cloud-init >/dev/null 2>&1; then cloud-init status --wait >/dev/null 2>&1 || true; fi
-need=""
-command -v tmux >/dev/null 2>&1 || need="$need tmux"
-command -v git >/dev/null 2>&1 || need="$need git"
-command -v docker >/dev/null 2>&1 || need="$need docker.io"
-if [ -n "$need" ]; then
-  apt-get -o DPkg::Lock::Timeout=600 update -q
-  case "$need " in *" docker.io "*)
-    if apt-cache show docker-buildx >/dev/null 2>&1; then need="$need docker-buildx"; fi ;;
-  esac
-  apt-get -o DPkg::Lock::Timeout=600 install -y -q $need
-fi
-docker info >/dev/null 2>&1 || systemctl start docker"#;
-
-/// The tools the machine lacks, one name each.
-pub(crate) async fn missing_tools(shell: &dyn RemoteShell) -> Result<Vec<String>, ComputeError> {
-    let answer = capture(shell, CHECK_TOOLS, Input::None).await?;
-    Ok(answer.text().lines().map(str::to_string).collect())
-}
-
 /// REX-FR-TOOL / REX-FR-NOIN. `folder` is the turn folder on the machine.
 pub(super) async fn tools(
     shell: &dyn RemoteShell,
@@ -367,6 +388,8 @@ fn digest(text: &str) -> String {
 /// its key changed (REX-FR-CACH).
 pub(super) struct ImageJob<'a> {
     pub shell: &'a dyn RemoteShell,
+    /// The machine is a VM of a vendor.
+    pub provisioned: bool,
     pub home: &'a str,
     pub folders: &'a Folders,
     pub image: &'a str,
@@ -399,15 +422,7 @@ impl ImageJob<'_> {
                 let local = self.local.inspect(self.image).await?.ok_or_else(not_built_here)?;
                 let (_, remote) =
                     self.query("docker version --format '{{.Server.Arch}}'", "ship").await?;
-                if !local.architecture.is_empty() && local.architecture != remote {
-                    return Err(ComputeError::new(
-                        ERR_IMAGE_ARCH,
-                        format!(
-                            "The image is built for {}, and the machine is {remote}. Choose the Build way in Project settings.",
-                            local.architecture
-                        ),
-                    ));
-                }
+                check_architecture(&local, &remote, self.provisioned)?;
                 (format!("ship {}", local.id), "ship")
             }
             Delivery::Build(spec) => {
@@ -508,52 +523,46 @@ mod tests {
         use super::super::*;
         use crate::compute::tests::{fake_programs, LocalMachine};
 
-        /// `apt-get` of the VM: it records the install and makes the programs.
+        /// `apt-get` of the VM: it records the install and makes `tmux`.
         const APT_GET: &str = r#"#!/bin/sh
 case "$*" in *update*) exit 0 ;; esac
-for word in "$@"; do
-  case "$word" in
-    tmux|docker.io) printf '#!/bin/sh\nexit 0\n' >"$BIN/${word%.io}"; chmod +x "$BIN/${word%.io}" ;;
-  esac
-done
+printf '#!/bin/sh\nexit 0\n' >"$BIN/tmux"
+chmod +x "$BIN/tmux"
 echo "$@" >"$STATE/installed"
 "#;
 
-        // REX-FR-INST, REX-FR-BULD: a provisioned VM gets `buildx` with its Docker
-        // where the distribution has that package.
+        // REX-FR-INST: a tool that went from a VM comes back before the turn, and
+        // the tools are checked again after it. Which packages the procedure
+        // installs is proven with the procedure itself.
         #[tokio::test]
-        async fn a_new_vm_gets_buildx_where_the_distribution_has_it() {
-            for (has_buildx, packages) in
-                [(true, "tmux docker.io docker-buildx"), (false, "tmux docker.io")]
-            {
-                let root = tempfile::tempdir().unwrap();
-                let apt_cache =
-                    if has_buildx { "#!/bin/sh\nexit 0\n" } else { "#!/bin/sh\nexit 1\n" };
-                let programs =
-                    [("apt-get", APT_GET), ("apt-cache", apt_cache), ("git", "#!/bin/sh\n")];
-                let bin = fake_programs(root.path(), &programs);
-                // Only these programs of this computer are on the VM.
-                let path = std::env::var_os("PATH").unwrap();
-                for name in ["sh", "timeout", "mkdir", "cat", "chmod"] {
-                    let real = std::env::split_paths(&path)
-                        .map(|dir| dir.join(name))
-                        .find(|file| file.is_file())
-                        .expect(name);
-                    std::os::unix::fs::symlink(real, bin.join(name)).unwrap();
-                }
-                let text = |path: &std::path::Path| path.display().to_string();
-                let env = [("PATH", text(&bin)), ("BIN", text(&bin)), ("STATE", text(root.path()))]
-                    .map(|(name, value)| (name.to_string(), value))
-                    .to_vec();
-                let machine = LocalMachine::new(env);
-                let folder = text(&root.path().join("turn"));
-
-                let cancel = CancellationToken::new();
-                tools(machine.as_ref(), true, &folder, &cancel, &|_| {}, &|_, _| {}).await.unwrap();
-
-                let installed = std::fs::read_to_string(root.path().join("installed")).unwrap();
-                assert!(installed.trim_end().ends_with(&format!("-q {packages}")), "{installed}");
+        async fn a_vm_gets_a_missing_tool_before_a_turn() {
+            let root = tempfile::tempdir().unwrap();
+            const OK: &str = "#!/bin/sh\nexit 0\n";
+            let programs = ["apt-cache", "git", "docker", "tar", "pkill", "base64", "sha256sum"]
+                .map(|name| (name, OK));
+            let programs: Vec<_> = programs.into_iter().chain([("apt-get", APT_GET)]).collect();
+            let bin = fake_programs(root.path(), &programs);
+            // Only these programs of this computer are on the VM.
+            let path = std::env::var_os("PATH").unwrap();
+            for name in ["sh", "timeout", "mkdir", "cat", "chmod"] {
+                let real = std::env::split_paths(&path)
+                    .map(|dir| dir.join(name))
+                    .find(|file| file.is_file())
+                    .expect(name);
+                std::os::unix::fs::symlink(real, bin.join(name)).unwrap();
             }
+            let text = |path: &std::path::Path| path.display().to_string();
+            let env = [("PATH", text(&bin)), ("BIN", text(&bin)), ("STATE", text(root.path()))]
+                .map(|(name, value)| (name.to_string(), value))
+                .to_vec();
+            let machine = LocalMachine::new(env);
+            let folder = text(&root.path().join("turn"));
+
+            let cancel = CancellationToken::new();
+            tools(machine.as_ref(), true, &folder, &cancel, &|_| {}, &|_, _| {}).await.unwrap();
+
+            let installed = std::fs::read_to_string(root.path().join("installed")).unwrap();
+            assert!(installed.contains("-q tmux"), "{installed}");
         }
     }
 }

@@ -17,7 +17,7 @@ use crate::git_exchange::test_support::{commit_all, read, write, BareRemote};
 use crate::git_exchange::{ExchangeEndpoint, ExchangeError, ExchangeRemote, ERR_NO_REMOTE};
 use crate::github_tokens::SecretStore as _;
 use crate::tools::agent_exec::exchange_turn::ExchangeScope;
-use crate::tools::agent_exec::remote::prepare::{BuildSpec, LocalImage, LocalImages};
+use crate::tools::agent_exec::remote::prepare::{BuildSpec, ImageWay, LocalImage, LocalImages};
 use crate::tools::agent_exec::remote::{detach_run, Reconnect, RemoteLaunch, RemoteStatus};
 use crate::tools::agent_exec::sandbox::SandboxScope;
 
@@ -36,7 +36,9 @@ case "$1" in
   info) [ ! -f "$S/no-access" ]; exit ;;
   version) echo amd64; exit 0 ;;
   image) [ -f "$S/image" ] || exit 1; [ "$3" = --format ] && echo '["claude"]'; exit 0 ;;
-  load) cat >/dev/null; : >"$S/image"; echo load >>"$S/loads"; exit 0 ;;
+  load)
+    [ -f "$S/load-fails" ] && { echo "unexpected EOF" >&2; exit 1; }
+    cat >/dev/null; : >"$S/image"; echo load >>"$S/loads"; exit 0 ;;
   buildx) [ ! -f "$S/no-buildx" ]; exit ;;
   build)
     [ -f "$S/build-fails" ] && { echo "no space left on device" >&2; exit 1; }
@@ -167,8 +169,7 @@ struct World {
     phases: Arc<Phases>,
     /// What this computer holds of the image.
     local_image: Option<&'static str>,
-    /// `Some` for the Build way.
-    builds: Option<BTreeMap<String, BuildSpec>>,
+    image_way: ImageWay,
     /// The project moved back to this computer.
     local: bool,
     /// The project has no git remote that the application can use.
@@ -245,7 +246,7 @@ fn world(cut: &'static str) -> World {
         ledger: Arc::new(Ledger::in_memory()),
         phases: Arc::default(),
         local_image: Some("amd64"),
-        builds: None,
+        image_way: ImageWay::Ship,
         local: false,
         no_git_remote: false,
         turn_kind: TurnKind::Work,
@@ -300,7 +301,7 @@ impl World {
             stream_name: "Feature".to_string(),
             run_id: run_id.to_string(),
             part: "work".to_string(),
-            builds: self.builds.clone(),
+            image_way: self.image_way.clone(),
             local_images: Arc::new(Images(self.local_image)),
             side_folders: vec![".synthesis-checks".to_string(), ".synthesis-plan".to_string()],
             status: self.phases.clone(),
@@ -349,10 +350,11 @@ impl World {
         self.ledger.change(|data| data.machines.push(machine)).unwrap();
     }
 
-    /// The Build way, which needs no image on this computer.
+    /// The automatic way with a Dockerfile, which needs no image on this
+    /// computer.
     fn build_the_image(&mut self) {
         let build = BuildSpec { dockerfile: "Dockerfile".to_string(), context: ".".to_string() };
-        self.builds = Some(BTreeMap::from([("claude_code".to_string(), build)]));
+        self.image_way = ImageWay::Auto(BTreeMap::from([("claude_code".to_string(), build)]));
         self.local_image = None;
         write(&self.harness.workspace(), "Dockerfile", "FROM one\n");
         let repository = git2::Repository::open(self.harness.workspace()).unwrap();
@@ -620,6 +622,8 @@ fn a_machine_that_is_not_ready_runs_no_agent() {
         };
         assert_eq!(error.code, code, "{error:?}");
         assert!(error.message.contains(hint), "{error:?}");
+        // REX-FR-ARCH: the host of the author has no server type to change.
+        assert!(!error.message.contains("server type"), "{error:?}");
         assert!(world.state("runs").is_none() && world.state("loads").is_none(), "{code}");
     }
 }
@@ -645,7 +649,7 @@ fn a_failed_copy_of_the_run_folders_does_not_apply_the_change_twice() {
 // back before it starts.
 #[test]
 fn a_cancel_that_the_machine_missed_is_tried_again() {
-    let world = world("pkill");
+    let world = world("pkill -TERM");
     world.set_state("hold");
 
     std::thread::scope(|scope| {

@@ -43,11 +43,14 @@ impl TargetKind {
     }
 }
 
-/// REX-FR-SHIP, REX-FR-BULD: how the vendor image reaches the machine.
+/// REX-FR-ZRCG, REX-FR-SHIP, REX-FR-BULD: how the vendor image reaches the
+/// machine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ImageDelivery {
+    /// Build where the project has a Dockerfile, and ship where it has none.
     #[default]
+    Auto,
     Ship,
     Build,
 }
@@ -280,6 +283,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = crate::fs::RootFs::for_root(dir.path());
         assert_eq!(load_execution_target_from(&root), ExecutionTarget::default());
+        assert_eq!(ExecutionTarget::default().image_delivery, ImageDelivery::Auto);
         let target = ExecutionTarget {
             kind: TargetKind::RemoteVm,
             provider_id: Some("hz".to_string()),

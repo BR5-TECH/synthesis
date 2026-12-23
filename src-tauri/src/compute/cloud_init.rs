@@ -8,21 +8,29 @@ use super::keys::KeyPair;
 pub const HEARTBEAT_FILE: &str = "/var/lib/synthesis/heartbeat";
 /// The file the watchdog touches while a turn session runs.
 pub const ACTIVE_FILE: &str = "/var/lib/synthesis/active";
+/// CPV-FR-WTWS: the file with the end of the rescue time, in Unix seconds.
+pub const ENDS_FILE: &str = "/var/lib/synthesis/ends";
 /// The prefix of each turn session name.
 pub const SESSION_PREFIX: &str = "synth-";
 
 /// The watchdog script. It powers the VM off when the application is silent
 /// and no turn ran for the idle time, or when the VM is older than its maximum
-/// lifetime.
+/// lifetime and has no rescue time. After a boot it waits, so that the
+/// application can reach a VM that it powered on.
 pub fn watchdog(idle_minutes: u32, lifetime_minutes: u32) -> String {
     format!(
         r#"#!/bin/sh
+up=$(cut -d. -f1 "${{UPTIME_FILE:-/proc/uptime}}" 2>/dev/null || echo 300)
+[ "$up" -ge 300 ] || exit 0
 now=$(date +%s)
 born=$(stat -c %Y /var/lib/synthesis/born 2>/dev/null || echo "$now")
 beat=$(stat -c %Y {HEARTBEAT_FILE} 2>/dev/null || echo "$born")
 if tmux ls 2>/dev/null | grep -q '^{SESSION_PREFIX}'; then touch {ACTIVE_FILE}; fi
 ran=$(stat -c %Y {ACTIVE_FILE} 2>/dev/null || echo "$born")
-if [ $((now - born)) -ge {lifetime} ] || {{ [ $((now - beat)) -ge {idle} ] && [ $((now - ran)) -ge {idle} ]; }}; then
+ends=$((born + {lifetime}))
+later=$(cat {ENDS_FILE} 2>/dev/null)
+if [ "${{later:-0}}" -gt "$ends" ] 2>/dev/null; then ends=$later; fi
+if [ "$now" -ge "$ends" ] || {{ [ $((now - beat)) -ge {idle} ] && [ $((now - ran)) -ge {idle} ]; }}; then
   ${{POWEROFF:-poweroff}}
 fi
 "#,

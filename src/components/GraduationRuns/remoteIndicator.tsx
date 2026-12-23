@@ -1,15 +1,26 @@
 /**
  * The remote indicator of a run region (RXU-FR-INDI, RXU-FR-PHAS,
- * RXU-FR-COST).
+ * RXU-FR-COST, RXU-FR-WXGU).
  */
+import { useState } from "react";
+
+import * as api from "../../api";
 import { useCountdownClock } from "../../hooks/useCountdownClock";
+import { logWarn } from "../../logging";
 import type { GraduationRun } from "../../types";
 import {
+  computeErrorCode,
+  computeErrorMessage,
+  costSoFar,
+  endFailureText,
+  endText,
   formatHourly,
-  formatTimeLeft,
+  LOSES,
+  machineStateLabel,
   phaseLabel,
   TARGET_LABELS,
 } from "../compute/computeText";
+import { DestroyMachineButton } from "../compute/DestroyMachineButton";
 import { useComputeMachines } from "../compute/useComputeData";
 
 /** The states in which a turn of the run can execute. */
@@ -17,12 +28,26 @@ const TURN_STATES: ReadonlyArray<GraduationRun["state"]> = ["working", "reviewin
 
 export function RemoteIndicator({ run }: { run: GraduationRun }) {
   const remote = run.remote;
-  const [machines] = useComputeMachines(Boolean(remote?.machineId));
+  const [machines, reload] = useComputeMachines(Boolean(remote?.machineId));
+  const [error, setError] = useState<string | null>(null);
   const machine = remote ? machines.find((m) => m.id === remote.machineId) : undefined;
   const nowMs = useCountdownClock(
     machine ? [new Date(machine.expiresAtMs).toISOString()] : [],
   );
   if (!remote) return null;
+
+  const destroy = async (id: string) => {
+    setError(null);
+    try {
+      await api.destroyComputeMachine(id);
+    } catch (reason) {
+      logWarn(["frontend", "remote"], "compute machine of a run not destroyed", {
+        code: computeErrorCode(reason),
+      });
+      setError(computeErrorMessage(reason));
+    }
+    reload();
+  };
 
   const active = TURN_STATES.includes(run.state);
   const phase = active ? remote.phase : "idle";
@@ -47,9 +72,23 @@ export function RemoteIndicator({ run }: { run: GraduationRun }) {
         <p className="compute-run__note">{remote.detail}</p>
       )}
       {machine && (
-        <p className="compute-run__cost" data-testid="graduation-remote-cost">
-          VM {formatHourly(machine.hourly, machine.currency)} · ends in{" "}
-          {formatTimeLeft(machine.expiresAtMs, nowMs)}
+        <div className="compute-run__machine">
+          <p className="compute-run__cost" data-testid="graduation-remote-cost">
+            VM: {machineStateLabel(machine.state)}.{" "}
+            {formatHourly(machine.hourly, machine.currency)}, {costSoFar(machine, nowMs)} so far,{" "}
+            {endText(machine, nowMs)}.
+          </p>
+          <DestroyMachineButton
+            name={machine.id}
+            loss={LOSES[machine.loses]}
+            label="Destroy VM"
+            onDestroy={() => destroy(machine.id)}
+          />
+        </div>
+      )}
+      {(error || machine?.endFailure) && (
+        <p className="compute-machine__failure" role="alert">
+          {error ?? endFailureText(machine?.endFailure ?? "")}
         </p>
       )}
     </section>

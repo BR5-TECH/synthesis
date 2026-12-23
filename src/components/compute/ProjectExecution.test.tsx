@@ -61,10 +61,11 @@ describe("Project settings, Execution", () => {
       expect(note).toHaveTextContent(part);
     }
     expect(screen.getByText(/Microsandbox and the local isolation settings/)).toBeVisible();
+    expect(await radio(/^Automatic/)).toBeChecked();
     await user.click(await radio(/^Build/));
     await waitFor(() =>
       expect(saved()).toEqual([
-        { kind: "remote_vm", providerId: "cp-hz", imageDelivery: "ship" },
+        { kind: "remote_vm", providerId: "cp-hz", imageDelivery: "auto" },
         { kind: "remote_vm", providerId: "cp-hz", imageDelivery: "build" },
       ]),
     );
@@ -79,7 +80,7 @@ describe("Project settings, Execution", () => {
     await user.click(await radio(/provisioned VM/));
 
     await waitFor(() =>
-      expect(saved()).toEqual([{ kind: "remote_vm", providerId: "cp-2", imageDelivery: "ship" }]),
+      expect(saved()).toEqual([{ kind: "remote_vm", providerId: "cp-2", imageDelivery: "auto" }]),
     );
   });
 
@@ -121,7 +122,7 @@ describe("Project settings, Execution", () => {
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "cp-ssh-2");
     await waitFor(() => expect(screen.getByRole("status")).toBeEmptyDOMElement());
-    expect(saved()).toEqual([{ kind: "remote_ssh", providerId: "cp-ssh-2", imageDelivery: "ship" }]);
+    expect(saved()).toEqual([{ kind: "remote_ssh", providerId: "cp-ssh-2", imageDelivery: "auto" }]);
   });
 
   it("RXU-FR-DEVC: a dev container project has no choice and says why", async () => {

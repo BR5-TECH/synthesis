@@ -11,6 +11,9 @@ export interface PriceQuote {
   currency: string;
 }
 
+/** CPV-FR-PUVF: when the VM of a stream is not needed any more. */
+export type DestroyWhen = "merged" | "work_done" | "limits_only";
+
 /** CPV-FR-REGI: one provider record. It holds no secret. */
 export interface ComputeProvider {
   id: string;
@@ -23,6 +26,9 @@ export interface ComputeProvider {
   serverType: string;
   location: string;
   image: string;
+  /** The architecture of the server type, after a connection test. */
+  architecture?: string;
+  destroyWhen: DestroyWhen;
   idleTimeoutMinutes: number;
   maxLifetimeMinutes: number;
   maxMachines: number;
@@ -43,6 +49,7 @@ export interface ComputeProviderInput {
   serverType: string;
   location: string;
   image: string;
+  destroyWhen: DestroyWhen;
   idleTimeoutMinutes: number;
   maxLifetimeMinutes: number;
   maxMachines: number;
@@ -57,7 +64,39 @@ export interface ComputeProviderTest {
   system: string | null;
   missing: string[];
   price: PriceQuote | null;
+  architecture: string | null;
 }
+
+/** CPV-FR-SYAH: one server type of a vendor. */
+export interface ServerType {
+  name: string;
+  /** As Docker names it: `amd64` or `arm64`. */
+  architecture: string;
+  cores: number;
+  memoryGb: number;
+  currency: string;
+  locations: { name: string; hourly: number; offered: boolean }[];
+}
+
+/** CPV-FR-VEWK, with the states before and after the life of a VM. */
+export type MachineState =
+  | "creating"
+  | "running_turn"
+  | "holds_edits"
+  | "idle"
+  | "powered_off"
+  | "unreachable"
+  | "ending";
+
+/** CPV-FR-FRJR: why a VM ends. */
+export type MachineEndReason =
+  | "run_ended"
+  | "idle"
+  | "quit"
+  | "lifetime"
+  | "stream"
+  | "author"
+  | "unusable";
 
 /** One VM the application holds. */
 export interface ComputeMachine {
@@ -67,11 +106,30 @@ export interface ComputeMachine {
   projectName: string;
   streamName: string;
   address: string | null;
-  ready: boolean;
+  state: MachineState;
+  /** When the application looked at the VM for the last time. */
+  checkedAtMs: number | null;
+  /** RXU-FR-HSBT: what a destroy loses. */
+  loses: "nothing" | "turn" | "edits";
   hourly: number;
   currency: string;
   createdAtMs: number;
   expiresAtMs: number;
+  endsBy: MachineEndReason;
+  /** The code of the last failed delete. */
+  endFailure: string | null;
+  /** CPV-FR-SDMQ: the author can remove the record. */
+  forgettable: boolean;
+}
+
+/** CPV-FR-AGSD: what the author must hear about the VMs. */
+export interface ComputeNotice {
+  id: string;
+  kind: "orphans_found" | "orphans_destroyed" | "destroy_failed" | "edits_waiting";
+  names: string[];
+  projectName: string;
+  hourly: number | null;
+  currency: string;
 }
 
 /** CPV-FR-ORPH. */
@@ -82,10 +140,12 @@ export interface OrphanMachine {
   name: string;
   address: string | null;
   createdAt: string | null;
+  /** Which installation of the application made it. */
+  owner: "this" | "other" | "unknown";
 }
 
 export type ExecutionTargetKind = "local" | "remote_ssh" | "remote_vm";
-export type ImageDelivery = "ship" | "build";
+export type ImageDelivery = "auto" | "ship" | "build";
 
 export interface ExecutionTarget {
   kind: ExecutionTargetKind;

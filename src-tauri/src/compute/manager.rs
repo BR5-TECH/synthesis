@@ -1,5 +1,10 @@
-//! The life of each machine: acquire, connect, heartbeat, expire, destroy,
-//! and the orphan scan (CPV-FR-RECD .. CPV-FR-GONE).
+//! The life of each machine: acquire, connect, and destroy (CPV-FR-RECD ..
+//! CPV-FR-GONE). `lifetime` ends the machines, `survey` reads their state, and
+//! `orphans` finds those with no record.
+
+mod lifetime;
+mod orphans;
+mod survey;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -7,17 +12,24 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use super::cloud_init::{self, HEARTBEAT_FILE, ROTATE_HOST_KEY};
-use super::ledger::{Ledger, MachineRecord};
+pub use self::lifetime::ENDS_AFTER_TRIES;
+use self::orphans::Scan;
+pub use self::orphans::{Orphan, Owner};
+pub use self::survey::MachineState;
+use self::survey::Observed;
+use super::cloud_init::{self, ROTATE_HOST_KEY};
+use super::ledger::{EndReason, Ledger, MachineRecord};
 use super::provider::{
-    ComputeProvider, MachineRequest, VendorMachine, LABEL_MANAGED, LABEL_PROJECT, LABEL_STREAM,
+    ComputeProvider, MachineRequest, PriceQuote, LABEL_ENDS, LABEL_MANAGED, LABEL_OWNER,
+    LABEL_PROJECT, LABEL_STREAM,
 };
 use super::registry::{ProviderRecord, Registry};
-use super::shell::{self, Input, RemoteShell, Shell, ShellFuture};
+use super::setup;
+use super::shell::{self, Input, Shell, ShellFuture};
 use super::ssh::{self, SshTarget};
 use super::{
     keys, ComputeError, ERR_CANCELLED, ERR_HOST_KEY_UNCONFIRMED, ERR_MACHINE_DESTROYED,
-    ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_PROVISIONING_FAILED, ERR_SPEND, ERR_VAULT,
+    ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_PROVISIONING_FAILED, ERR_SPEND, ERR_STORE, ERR_VAULT,
 };
 use crate::agentic::SecretString;
 use crate::github_tokens::SecretStore;
@@ -50,7 +62,12 @@ impl Connector for SshConnector {
 pub struct Timing {
     pub ready_limit: Duration,
     pub ssh_limit: Duration,
+    /// The pause before a new try of a transient provisioning failure.
     pub retry_delay: Duration,
+    /// One connection try to a VM that starts, and the pause after it. A VM
+    /// with no network yet answers nothing, so a try is short.
+    pub connect_try: Duration,
+    pub connect_pause: Duration,
 }
 
 impl Default for Timing {
@@ -59,6 +76,8 @@ impl Default for Timing {
             ready_limit: Duration::from_secs(300),
             ssh_limit: Duration::from_secs(300),
             retry_delay: Duration::from_secs(5),
+            connect_try: Duration::from_secs(5),
+            connect_pause: Duration::from_secs(1),
         }
     }
 }
@@ -102,6 +121,10 @@ pub struct ComputeManager {
     streams: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The maximum number of VMs is checked and used in one step.
     counting: Mutex<()>,
+    /// CPV-FR-VEWK: what the last check of each VM found.
+    observed: Mutex<HashMap<String, Observed>>,
+    /// CPV-FR-ORPH: what the last scan found.
+    scan: Mutex<Scan>,
 }
 
 pub fn system_now_ms() -> u64 {
@@ -184,6 +207,8 @@ impl ComputeManager {
             busy: Mutex::new(HashMap::new()),
             streams: Mutex::default(),
             counting: Mutex::default(),
+            observed: Mutex::default(),
+            scan: Mutex::default(),
         }
     }
 
@@ -227,18 +252,24 @@ impl ComputeManager {
     /// CPV-FR-IDLE: whether a turn runs on the machine, or a result or edits
     /// on it are not here. The ledger says the second, so it also holds where
     /// the VM does not answer and where no process of the application reads
-    /// the turn.
+    /// the turn. A turn session that the ledger does not know counts too
+    /// (CPV-FR-VEWK).
     pub fn is_idle(&self, machine_id: &str) -> bool {
-        !self.is_busy(machine_id) && !self.holds_results(machine_id)
+        !self.is_busy(machine_id) && !self.holds_work(machine_id)
     }
 
-    fn holds_results(&self, machine_id: &str) -> bool {
+    /// Whether a turn session runs there, or left a result or edits there.
+    pub fn holds_work(&self, machine_id: &str) -> bool {
+        self.holds_results(machine_id) || self.runs_unknown_turn(machine_id)
+    }
+
+    pub fn holds_results(&self, machine_id: &str) -> bool {
         let sessions = self.ledger.read().sessions;
         sessions.iter().any(|s| s.machine_id == machine_id && s.holds_machine())
     }
 
     /// REX-FR-UREN: whether the machine holds edits that are lost with it.
-    fn holds_edits(&self, machine_id: &str) -> bool {
+    pub fn holds_edits(&self, machine_id: &str) -> bool {
         let sessions = self.ledger.read().sessions;
         sessions.iter().any(|s| s.machine_id == machine_id && s.holds_edits())
     }
@@ -388,7 +419,14 @@ impl ComputeManager {
             // Busy from here, so the timer does not end it under this turn.
             self.mark_busy(&machine.id);
             match self.reuse(request, &adapter, &machine).await {
-                Ok(Some(lease)) => return Ok(lease),
+                Ok(Some(lease)) => {
+                    // CPV-FR-FRJR: the turn came before the delete.
+                    return self
+                        .ledger
+                        .update_machine(&machine.id, |held| held.end = None)
+                        .map(|()| lease)
+                        .inspect_err(|_| self.release(&machine.id));
+                }
                 Ok(None) => self.release(&machine.id),
                 Err(error) => {
                     self.release(&machine.id);
@@ -397,7 +435,7 @@ impl ComputeManager {
             }
             // A VM that is gone, stopped, too old, or half made is replaced.
             let edits = self.holds_edits(&machine.id);
-            self.destroy(&machine.id, adapter.clone()).await?;
+            self.end(&machine.id, EndReason::Unusable, adapter.clone()).await?;
             // REX-FR-UREN: the author hears of the lost edits before a new VM.
             if edits {
                 return Err(edits_lost());
@@ -423,6 +461,10 @@ impl ComputeManager {
         adapter: &Arc<dyn ComputeProvider>,
         machine: &MachineRecord,
     ) -> Result<Option<Lease>, ComputeError> {
+        // CPV-FR-FRJR: the author, the stream, or the lifetime ended this one.
+        if machine.end.as_ref().is_some_and(|end| !end.reason.yields_to_a_turn()) {
+            return Ok(None);
+        }
         let status = match machine.vendor_id.clone() {
             Some(id) => {
                 let adapter = adapter.clone();
@@ -431,7 +473,10 @@ impl ComputeManager {
             None => None,
         };
         let Some(vendor) = status else { return Ok(None) };
-        if !machine.ready || (self.now_ms)() >= machine.lifetime_end_ms() {
+        let now = (self.now_ms)();
+        // CPV-FR-WTWS: the rescue time is only for what the VM still holds.
+        let rescued = now < machine.lifetime_end_ms() && self.holds_results(&machine.id);
+        if !machine.ready || (now >= machine.planned_end_ms() && !rescued) {
             return Ok(None);
         }
         // The watchdog can have powered off a VM whose turn result is not
@@ -456,34 +501,52 @@ impl ComputeManager {
         Ok(Some(self.lease_of(request.provider, machine, target, shell)))
     }
 
+    /// What refuses a new VM before any call to the vendor, or its price.
+    pub fn may_provision(&self, provider: &ProviderRecord) -> Result<PriceQuote, ComputeError> {
+        // CPV-FR-DSNX.
+        if !self.ledger.durable {
+            return Err(ComputeError::new(
+                ERR_STORE,
+                "The application cannot record a VM on this computer, so it creates none. Check the free disk space and the rights of the application data folder, then start the application again.",
+            ));
+        }
+        self.below_the_maximum(provider)?;
+        provider.confirmed_price.clone().ok_or_else(|| {
+            ComputeError::new(
+                ERR_SPEND,
+                "Confirm the price and the limits in Global settings, in the Compute section.",
+            )
+        })
+    }
+
+    fn below_the_maximum(&self, provider: &ProviderRecord) -> Result<(), ComputeError> {
+        let machines = self.ledger.read().machines;
+        let held = machines.iter().filter(|m| m.provider_id == provider.id).count();
+        if held < provider.max_machines as usize {
+            return Ok(());
+        }
+        Err(ComputeError::new(
+            ERR_MACHINE_LIMIT,
+            format!(
+                "The provider already holds {held} VMs, its maximum. Destroy one, or raise the maximum."
+            ),
+        ))
+    }
+
     async fn provision(
         &self,
         request: &Request<'_>,
         adapter: Arc<dyn ComputeProvider>,
     ) -> Result<Lease, ComputeError> {
         let provider = request.provider;
-        let price = provider.confirmed_price.clone().ok_or_else(|| {
-            ComputeError::new(
-                ERR_SPEND,
-                "Confirm the price and the limits in Global settings, in the Compute section.",
-            )
-        })?;
+        let price = self.may_provision(provider)?;
         if (request.cancelled)() {
             return Err(cancelled());
         }
         // CPV-FR-LIMT: the count and the new record are one step for all
         // streams. No await runs while it holds.
         let counting = self.counting.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let held =
-            self.ledger.read().machines.iter().filter(|m| m.provider_id == provider.id).count();
-        if held >= provider.max_machines as usize {
-            return Err(ComputeError::new(
-                ERR_MACHINE_LIMIT,
-                format!(
-                    "The provider already holds {held} VMs, its maximum. Destroy one, or raise the maximum."
-                ),
-            ));
-        }
+        self.below_the_maximum(provider)?;
         (request.phase)("provisioning", "Creating a VM");
         let id = format!("synth-{}", label_value(&crate::notes::new_note_id()));
         let client = keys::generate(&id)?;
@@ -509,7 +572,7 @@ impl ComputeManager {
             last_used_ms: now,
             ..Default::default()
         };
-        self.put(&machine)?;
+        self.ledger.change(|data| data.machines.push(machine.clone()))?;
         drop(counting);
         self.mark_busy(&id);
         let outcome =
@@ -523,9 +586,7 @@ impl ComputeManager {
                 self.release(&id);
                 log_failed("compute provisioning failed", &id, &error);
                 // CPV-FR-FAIL: nothing that was made stays.
-                if let Err(left) = self.destroy(&id, adapter).await {
-                    log_failed("compute machine could not be destroyed", &id, &left);
-                }
+                let _ = self.end(&id, EndReason::Unusable, adapter).await;
                 Err(error)
             }
         }
@@ -543,6 +604,8 @@ impl ComputeManager {
             (LABEL_MANAGED.to_string(), "true".to_string()),
             (LABEL_PROJECT.to_string(), label_value(&machine.project_key)),
             (LABEL_STREAM.to_string(), label_value(&machine.stream_key)),
+            (LABEL_OWNER.to_string(), self.ledger.owner.clone()),
+            (LABEL_ENDS.to_string(), (machine.planned_end_ms() / 1000).to_string()),
         ]);
         let create = MachineRequest {
             name: machine.id.clone(),
@@ -555,11 +618,17 @@ impl ComputeManager {
             blocking(move || adapter.provision(&create)).await?
         };
         machine.vendor_id = Some(vendor.vendor_id.clone());
-        self.put(machine)?;
+        if let Err(error) = self.put_held(machine) {
+            // The record went during the create call, so nothing else names
+            // this VM.
+            let id = vendor.vendor_id.clone();
+            blocking(move || adapter.destroy(&id)).await?;
+            return Err(error);
+        }
         (request.phase)("provisioning", "Waiting for the VM to start");
         let address = self.wait_ready(request, adapter.clone(), vendor.vendor_id.clone()).await?;
         machine.address = Some(address);
-        self.put(machine)?;
+        self.put_held(machine)?;
         (request.phase)("connecting", "Waiting for SSH");
         let mut target = self.vm_target(machine)?;
         let shell = self.first_connection(request, &machine.id, &target).await?;
@@ -570,9 +639,15 @@ impl ComputeManager {
             .map_err(|_| ComputeError::new(ERR_NOT_READY, "The VM did not answer in time."))??;
         let fingerprint = keys::fingerprint_of_line(&rotated.text())?;
         machine.host_fingerprint = Some(fingerprint.clone());
-        machine.ready = true;
-        self.put(machine)?;
+        self.put_held(machine)?;
         target.fingerprint = Some(fingerprint);
+        // CPV-FR-JHUQ: only a complete VM is ready.
+        setup::complete(shell.as_ref(), request.cancelled, &|detail| {
+            (request.phase)("provisioning", detail)
+        })
+        .await?;
+        machine.ready = true;
+        self.put_held(machine)?;
         Ok((target, shell))
     }
 
@@ -616,7 +691,13 @@ impl ComputeManager {
             if (request.cancelled)() {
                 return Err(cancelled());
             }
-            match self.connector.connect(target).await {
+            let tried =
+                tokio::time::timeout(self.timing.connect_try, self.connector.connect(target))
+                    .await
+                    .unwrap_or_else(|_| {
+                        Err(ComputeError::new(ERR_NOT_READY, "The VM did not answer SSH yet."))
+                    });
+            match tried {
                 Ok(shell) => return Ok(shell),
                 Err(error) if started.elapsed() >= self.timing.ssh_limit => {
                     log_failed("compute first connection failed", machine_id, &error);
@@ -625,16 +706,27 @@ impl ComputeManager {
                         "The VM did not answer SSH in time. Use Continue to try again.",
                     ));
                 }
-                Err(_) => tokio::time::sleep(self.timing.retry_delay).await,
+                Err(_) => tokio::time::sleep(self.timing.connect_pause).await,
             }
         }
     }
 
-    fn put(&self, machine: &MachineRecord) -> Result<(), ComputeError> {
-        self.ledger.change(|data| {
-            data.machines.retain(|m| m.id != machine.id);
-            data.machines.push(machine.clone());
-        })
+    /// Write the record of a VM that is being made. The author can destroy it
+    /// meanwhile. A record that went does not come back then.
+    fn put_held(&self, machine: &MachineRecord) -> Result<(), ComputeError> {
+        let mut held = false;
+        self.ledger.update_machine(&machine.id, |record| {
+            let end = record.end.take();
+            held = end.as_ref().is_none_or(|end| end.reason.yields_to_a_turn());
+            *record = MachineRecord { end, ..machine.clone() };
+        })?;
+        match held {
+            true => Ok(()),
+            false => Err(ComputeError::new(
+                ERR_MACHINE_DESTROYED,
+                "The VM was destroyed while it was made. Use Continue to make a new one.",
+            )),
+        }
     }
 
     /// Destroy a VM at the vendor, then remove its record and its key. A
@@ -649,6 +741,7 @@ impl ComputeManager {
         };
         let name = machine.id.clone();
         let vendor_id = machine.vendor_id.clone();
+        let being_made = self.is_busy(machine_id);
         blocking(move || {
             let id = match vendor_id {
                 Some(id) => Some(id),
@@ -656,6 +749,12 @@ impl ComputeManager {
             };
             match id {
                 Some(id) => adapter.destroy(&id),
+                // The create call has no answer yet, and it can still make the
+                // VM. The record stays, so that the VM is found.
+                None if being_made => Err(ComputeError::new(
+                    ERR_NOT_READY,
+                    "The VM is still being made. The application destroys it when the vendor answers.",
+                )),
                 None => Ok(()),
             }
         })
@@ -668,8 +767,9 @@ impl ComputeManager {
     /// Remove the record, the key, and the sessions of a VM that is gone. A
     /// session with edits stays as lost, until the author heard of it
     /// (REX-FR-UREN).
-    fn forget(&self, machine_id: &str) -> Result<(), ComputeError> {
+    pub(super) fn forget(&self, machine_id: &str) -> Result<(), ComputeError> {
         let _ = self.machine_secrets.delete(machine_id);
+        self.observations().remove(machine_id);
         self.ledger.change(|data| {
             data.machines.retain(|m| m.id != machine_id);
             data.sessions.retain_mut(|s| {
@@ -693,123 +793,5 @@ impl ComputeManager {
         };
         let gone = matches!(blocking(move || adapter.status(&id)).await, Ok(None));
         gone && self.forget(machine_id).is_ok()
-    }
-
-    async fn beat(
-        &self,
-        machine: &MachineRecord,
-        shell: &dyn RemoteShell,
-    ) -> Result<(), ComputeError> {
-        let script = format!("touch {HEARTBEAT_FILE}");
-        let touch = shell::check(shell, &script, Input::None, "heartbeat");
-        tokio::time::timeout(STEP_LIMIT, touch)
-            .await
-            .map_err(|_| {
-                ComputeError::new(ERR_NOT_READY, format!("{} did not answer.", machine.id))
-            })?
-            .map(|_| ())
-    }
-
-    /// Write the heartbeat of each held VM (CPV-FR-HBEA).
-    pub async fn heartbeat(&self) {
-        for machine in self.ledger.read().machines.into_iter().filter(|m| m.ready) {
-            let outcome = async {
-                let shell = self.connector.connect(&self.vm_target(&machine)?).await?;
-                self.beat(&machine, shell.as_ref()).await
-            }
-            .await;
-            if let Err(error) = outcome {
-                log_failed("compute heartbeat failed", &machine.id, &error);
-            }
-        }
-    }
-
-    /// CPV-FR-DEST / CPV-FR-GONE: destroy each VM whose time ended, and drop
-    /// each record whose VM the vendor no longer holds.
-    pub async fn reap(&self, providers: &[ProviderRecord]) -> bool {
-        let mut changed = false;
-        for listed in self.ledger.read().machines {
-            let Some(provider) = providers.iter().find(|p| p.id == listed.provider_id) else {
-                continue;
-            };
-            // A turn takes a VM under this lock, so none takes it while this
-            // pass decides and destroys. A VM that a turn takes now, or that is
-            // made now, waits for the next pass.
-            let lock = self.stream_lock(&provider.id, &listed.project_key, &listed.stream_key);
-            let Ok(_held) = lock.try_lock() else { continue };
-            let Some(machine) = self.ledger.machine(&listed.id) else { continue };
-            let now = (self.now_ms)();
-            let expired = now >= machine.lifetime_end_ms()
-                || (self.is_idle(&machine.id) && now >= machine.expires_at_ms());
-            if self.is_busy(&machine.id) && !expired {
-                continue;
-            }
-            let Ok(adapter) = self.registry.adapter(provider) else { continue };
-            let gone = match (&machine.vendor_id, expired) {
-                (Some(id), false) => {
-                    let (adapter, id) = (adapter.clone(), id.clone());
-                    matches!(blocking(move || adapter.status(&id)).await, Ok(None))
-                }
-                _ => false,
-            };
-            if gone {
-                changed |= self.forget(&machine.id).is_ok();
-            } else if expired {
-                match self.destroy(&machine.id, adapter).await {
-                    Ok(()) => changed = true,
-                    Err(error) => log_failed("compute expiry failed", &machine.id, &error),
-                }
-            }
-        }
-        changed
-    }
-
-    /// CPV-FR-ORPH: the labelled VMs of each provider with no ledger record.
-    pub async fn orphans(
-        &self,
-        providers: &[ProviderRecord],
-    ) -> Vec<(ProviderRecord, VendorMachine)> {
-        let mut found = Vec::new();
-        for provider in providers.iter().filter(|p| p.kind.provisions()) {
-            let listed = match self.registry.adapter(provider) {
-                Ok(adapter) => blocking(move || adapter.list()).await,
-                Err(error) => Err(error),
-            };
-            match listed {
-                Ok(machines) => {
-                    let known = self.ledger.read().machines;
-                    found.extend(
-                        machines
-                            .into_iter()
-                            .filter(|m| !known.iter().any(|k| k.id == m.name))
-                            .map(|m| (provider.clone(), m)),
-                    );
-                }
-                Err(error) => log_failed("compute orphan scan failed", &provider.id, &error),
-            }
-        }
-        found
-    }
-
-    /// Destroy every VM of one stream (CPV-FR-DEST).
-    pub async fn destroy_stream(
-        &self,
-        providers: &[ProviderRecord],
-        project_key: &str,
-        stream_key: &str,
-    ) {
-        let machines = self.ledger.read().machines;
-        for machine in machines
-            .into_iter()
-            .filter(|m| m.project_key == project_key && m.stream_key == stream_key)
-        {
-            let Some(provider) = providers.iter().find(|p| p.id == machine.provider_id) else {
-                continue;
-            };
-            let Ok(adapter) = self.registry.adapter(provider) else { continue };
-            if let Err(error) = self.destroy(&machine.id, adapter).await {
-                log_failed("compute stream cleanup failed", &machine.id, &error);
-            }
-        }
     }
 }

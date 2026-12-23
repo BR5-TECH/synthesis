@@ -38,6 +38,7 @@ import {
 import { clearToasts, releaseToastsForRoot } from "../state/toasts";
 import { logDebug, logInfo } from "../logging";
 import { dockerSocketRaise, onDockerSocketRefusal } from "../state/dockerSocketRefusal";
+import { failedDestroyRaise, onFailedDestroy } from "../state/computeNotices";
 import { modelDowngradeRaise } from "../state/modelDowngrades";
 import { setSelectionFollowsTab } from "../state/selectionFollowsTab";
 import { useRunRaises } from "./useRunRaises";
@@ -480,6 +481,17 @@ export function useAppNotifications(deps: AppNotificationDeps) {
         const { projectKey: key, worktree: tree } = rootRef.current;
         if (!key || !tree) return;
         void raiseNotification(dockerSocketRaise(path, key, tree));
+      }),
+    [],
+  );
+
+  /** RXU-FR-ORPT: a VM that the vendor does not delete costs money. */
+  useEffect(
+    () =>
+      onFailedDestroy((notice) => {
+        const { projectKey: key, worktree: tree } = rootRef.current;
+        if (!key || !tree) return;
+        void raiseNotification(failedDestroyRaise(notice, key, tree));
       }),
     [],
   );

@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::compute::{
-    ERR_IMAGE_MISSING, ERR_IMAGE_PREPARE, ERR_MACHINE_DESTROYED, ERR_SSH_UNREACHABLE,
+    ERR_IMAGE_ARCH, ERR_IMAGE_MISSING, ERR_IMAGE_PREPARE, ERR_MACHINE_DESTROYED,
+    ERR_SSH_UNREACHABLE,
 };
 
 fn until(condition: impl Fn() -> bool, turn_ended: impl Fn() -> bool) {
@@ -123,20 +124,30 @@ fn a_cancel_during_provisioning_leaves_no_vm() {
     assert_eq!(ended.process_outcome, ProcessOutcome::Cancelled, "{ended:?}");
     assert_eq!(*vm.destroyed.lock().unwrap(), ["v1"]);
     assert!(world.ledger.read().machines.is_empty());
+    // REX-FR-NIYX: the snapshot went while the VM started.
+    let remote = git2::Repository::open_bare(world.bare.path()).unwrap();
+    assert_eq!(remote.branches(None).unwrap().count(), 1);
 }
 
-// REX-FR-SKRK: a refusal that this computer can see makes no VM.
+// REX-FR-SKRK, REX-FR-ZRCG: a refusal that this computer can see makes no VM.
 #[test]
 fn a_refusal_on_this_computer_makes_no_vm() {
-    for (builds, hint) in [(None, "Build way"), (Some(BTreeMap::new()), "no Dockerfile")] {
+    let nothing = BTreeMap::new;
+    for (image_way, local_image, code, hint) in [
+        (ImageWay::Ship, None, ERR_IMAGE_MISSING, "Build way"),
+        (ImageWay::Auto(nothing()), None, ERR_IMAGE_MISSING, "Build way"),
+        (ImageWay::Build(nothing()), None, ERR_IMAGE_MISSING, "no Dockerfile"),
+        // The vendor says that its machine is an `amd64`.
+        (ImageWay::Ship, Some("arm64"), ERR_IMAGE_ARCH, "server type with the architecture arm64"),
+    ] {
         let mut world = world("");
         let vm = world.provisioned();
-        world.local_image = None;
-        world.builds = builds;
+        world.local_image = local_image;
+        world.image_way = image_way;
 
         let error = world.failure("run-1");
 
-        assert_eq!(error.code, ERR_IMAGE_MISSING, "{error:?}");
+        assert_eq!(error.code, code, "{error:?}");
         assert!(error.message.contains(hint), "{error:?}");
         assert!(vm.creates.lock().unwrap().is_empty(), "{hint}");
         assert!(world.connector.targets.lock().unwrap().is_empty(), "{hint}");
@@ -338,4 +349,18 @@ fn the_end_of_a_stream_removes_its_folder_on_the_host() {
 
     block_on(crate::compute::commands::tick(&launch.manager, providers));
     assert!(!folder.exists() && world.ledger.read().folders.is_empty());
+}
+
+// REX-FR-MRCX: the image goes while the machine clones. A failed image ends a
+// clone that hangs, and it is the cause that the author reads.
+#[test]
+fn a_failed_image_ends_the_clone_beside_it() {
+    let world = world("");
+    world.set_state("load-fails");
+    *world.machine.unanswered.lock().unwrap() = "checkout -q -f -B synthesis-turn";
+
+    let error = world.failure("run-1");
+
+    assert_eq!(error.code, ERR_IMAGE_PREPARE, "{error:?}");
+    assert!(error.message.contains("unexpected EOF"), "{error:?}");
 }

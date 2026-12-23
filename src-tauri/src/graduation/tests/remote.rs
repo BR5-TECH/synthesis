@@ -6,16 +6,19 @@ use std::sync::Arc;
 use super::*;
 use crate::compute::commands::ComputeState;
 use crate::compute::folders::HostFolder;
-use crate::compute::ledger::{Ledger, SessionRecord};
+use crate::compute::ledger::{EndReason, Ledger, MachineRecord, SessionRecord};
 use crate::compute::manager::{ComputeManager, SshConnector};
-use crate::compute::registry::{ProviderKind, ProviderRecord, Registry};
+use crate::compute::registry::{DestroyWhen, ProviderKind, ProviderRecord, Registry};
 use crate::compute::tests::MemorySecrets;
-use crate::compute::ERR_PROVIDER_MISSING;
+use crate::compute::{ComputeError, ERR_PROVIDER_MISSING, ERR_TOKEN_REJECTED};
+use crate::graduation::record::{PullRequestState, RunPullRequest};
+use crate::graduation::remote_run::vm_ends;
 use crate::project_settings::execution_target::{
     write_execution_target_to, ExecutionTarget, ImageDelivery, TargetKind,
 };
 use crate::tools::agent_exec::exchange_turn::ExchangeScope;
 use crate::tools::agent_exec::protocol::{AgentTaskRequest, Cancellation, ExecutionControls};
+use crate::tools::agent_exec::remote::prepare::Delivery;
 use crate::tools::agent_exec::sandbox::SandboxScope;
 
 impl Fixture {
@@ -23,12 +26,11 @@ impl Fixture {
     /// and one VM vendor in the settings.
     fn compute(&self, ledger: Arc<Ledger>) {
         let secrets = Arc::new(MemorySecrets::default());
-        let manager = ComputeManager::new(
-            ledger,
-            Registry::new(secrets.clone()),
-            secrets,
-            Arc::new(SshConnector),
-        );
+        let mut registry = Registry::new(secrets.clone());
+        // The vendor of a test answers nothing, so an end stays on its record.
+        registry.adapters =
+            Arc::new(|_, _| Err(ComputeError::new(ERR_TOKEN_REJECTED, "No vendor here.")));
+        let manager = ComputeManager::new(ledger, registry, secrets, Arc::new(SshConnector));
         self.app.manage(ComputeState::with(Arc::new(manager)));
         let provider = |id: &str, kind| ProviderRecord {
             id: id.to_string(),
@@ -95,7 +97,7 @@ fn turn_of(fx: &Fixture, turn_kind: TurnKind) -> AgentExecutionRequest {
 // goes to another machine, with which provider and which image way.
 #[test]
 fn a_turn_leaves_this_computer_only_under_a_remote_target() {
-    use ImageDelivery::{Build, Ship};
+    use ImageDelivery::{Auto, Build, Ship};
     use TargetKind::{Local, RemoteSsh, RemoteVm};
     use TurnKind::{PrMaintenance, Review, SemanticRebase, Work};
     let fx = Fixture::new();
@@ -104,11 +106,13 @@ fn a_turn_leaves_this_computer_only_under_a_remote_target() {
 
     // The provider and whether the image is built, or the code of a refusal.
     type Expected = Result<Option<(&'static str, bool)>, &'static str>;
-    let rows: [(TargetKind, &str, ImageDelivery, TurnKind, Expected); 9] = [
+    let rows: [(TargetKind, &str, ImageDelivery, TurnKind, Expected); 10] = [
         (Local, "box", Ship, Work, Ok(None)),
         (RemoteSsh, "box", Ship, Work, Ok(Some(("box", false)))),
         (RemoteSsh, "box", Build, Review, Ok(Some(("box", true)))),
         (RemoteVm, "cloud", Ship, Work, Ok(Some(("cloud", false)))),
+        // The project has no Dockerfile.
+        (RemoteVm, "cloud", Auto, Work, Ok(Some(("cloud", false)))),
         (RemoteVm, "gone", Ship, Work, Err(ERR_PROVIDER_MISSING)),
         (RemoteVm, "box", Ship, Work, Err(ERR_PROVIDER_MISSING)),
         (RemoteSsh, "cloud", Ship, Work, Err(ERR_PROVIDER_MISSING)),
@@ -129,7 +133,10 @@ fn a_turn_leaves_this_computer_only_under_a_remote_target() {
 
         let got = match &launch {
             Ok(None) => Ok(None),
-            Ok(Some(launch)) => Ok(Some((launch.provider.id.as_str(), launch.builds.is_some()))),
+            Ok(Some(launch)) => Ok(Some((
+                launch.provider.id.as_str(),
+                launch.image_way.delivery("claude_code") != Delivery::Ship,
+            ))),
             Err(AgentExecutionError::RemoteFailed(error)) => Err(error.code),
             Err(other) => panic!("{other:?}"),
         };
@@ -189,8 +196,9 @@ fn the_deletion_of_a_stream_ends_its_remote_folders() {
     within_the_deadline(|| ledger.read().folders.is_empty(), "the folder record stays");
 }
 
-// REX-FR-KILL, REX-FR-LKAA: the end of a run forgets its sessions, and a run
-// with no stream ends its folder too.
+// REX-FR-KILL, REX-FR-LKAA, CPV-FR-FRJR: the end of a run forgets its sessions,
+// a run with no stream ends its folder too, and the end of its VM is recorded
+// before the vendor hears of it.
 #[test]
 fn the_end_of_a_run_ends_what_it_left_on_other_machines() {
     let fx = Fixture::new();
@@ -219,14 +227,31 @@ fn the_end_of_a_run_ends_what_it_left_on_other_machines() {
         session: "synth-1".to_string(),
         ..Default::default()
     };
+    let machine = MachineRecord {
+        id: "synth-vm".to_string(),
+        provider_id: "cloud".to_string(),
+        project_key: run.project_key.clone(),
+        stream_key: run.queue_key(),
+        ready: true,
+        created_at_ms: crate::compute::manager::system_now_ms(),
+        lifetime_minutes: 480,
+        ..Default::default()
+    };
     ledger
         .change(|data| {
             data.folders.push(folder);
             data.sessions.push(session);
+            data.machines.push(machine);
         })
         .expect("what the run left");
+    let end = || ledger.machine("synth-vm").and_then(|machine| machine.end);
 
     crate::graduation::exchange_cleanup::delete_run_exchange_branch(&fx.app, &run);
+    assert_eq!(end(), None, "a queued run needs its VM");
+
+    run.state = GraduationRunState::Completed;
+    crate::graduation::exchange_cleanup::delete_run_exchange_branch(&fx.app, &run);
+    assert_eq!(end().map(|end| end.reason), Some(EndReason::RunEnded));
 
     within_the_deadline(
         || ledger.read().sessions.is_empty() && ledger.read().folders.is_empty(),
@@ -277,4 +302,53 @@ fn the_first_queue_read_continues_a_run_with_an_unread_session() {
 
     within_the_deadline(|| !left(&remote.id), "the run did not continue");
     assert!(left(&plain.id), "a run with no session waits for the author");
+}
+
+// CPV-FR-PUVF, CPV-FR-AUDK: which state of a run ends its VM, for each end
+// choice, and which other run of its queue keeps the VM.
+#[test]
+fn a_vm_ends_with_its_run_as_the_provider_says() {
+    use DestroyWhen::{LimitsOnly, Merged, WorkDone};
+    use GraduationRunState::{Completed, Discarded, Failed, Interrupted, Queued, Waiting};
+    let run = |id: &str, stream: &str, state| GraduationRun {
+        id: id.to_string(),
+        stream_id: stream.to_string(),
+        state,
+        ..super::merge_input::bare_draft_run()
+    };
+    let with_open = |state| GraduationRun {
+        pull_request: Some(RunPullRequest {
+            number: 1,
+            url: String::new(),
+            state: PullRequestState::Open,
+            head: String::new(),
+            base: String::new(),
+            created_at: String::new(),
+            state_checked_at: String::new(),
+        }),
+        ..run("r1", "s1", state)
+    };
+    let alone = |state| run("r1", "s1", state);
+    for (when, ended, other, expected) in [
+        (Merged, alone(Completed), None, true),
+        (Merged, with_open(Completed), None, false),
+        (Merged, with_open(Waiting), None, false),
+        (Merged, alone(Discarded), None, true),
+        (Merged, alone(Failed), None, false),
+        (Merged, alone(Interrupted), None, false),
+        (WorkDone, with_open(Waiting), None, true),
+        (WorkDone, alone(Discarded), None, true),
+        (LimitsOnly, alone(Discarded), None, false),
+        (Merged, alone(Completed), Some(run("r2", "s1", Queued)), false),
+        (Merged, alone(Completed), Some(run("r2", "s1", Waiting)), false),
+        (Merged, alone(Completed), Some(run("r2", "s1", Completed)), true),
+        (Merged, alone(Completed), Some(run("r2", "s2", Queued)), true),
+        (WorkDone, alone(Completed), Some(run("r2", "s1", Waiting)), true),
+        (WorkDone, alone(Completed), Some(run("r2", "s1", Queued)), false),
+    ] {
+        let note = format!("{when:?} {:?} {:?}", ended.state, other.as_ref().map(|o| o.state));
+        let runs = std::iter::once(ended.clone()).chain(other).collect();
+        let queue = GraduationQueue { runs, ..Default::default() };
+        assert_eq!(vm_ends(when, &ended, &queue), expected, "{note}");
+    }
 }

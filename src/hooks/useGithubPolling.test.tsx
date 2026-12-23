@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 
 import { useGithubPolling, type GithubPollingOptions } from "./useGithubPolling";
 import { pollingView } from "../test/githubPollingFixtures";
+import { makeQueue, makeRun } from "../test/graduationFixtures";
 import type { GithubPollingView } from "../types";
 
 const invokeMock = vi.fn();
@@ -31,6 +32,8 @@ let state: GithubPollingView;
 let pollImpl: () => Promise<GithubPollingView>;
 let claimImpl: (n: number) => Promise<unknown>;
 let retryImpl: (n: number) => Promise<unknown>;
+/** The state of the one run that `list_graduation_queue` answers. */
+let runState: "waiting" | "completed";
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd);
 /** The order in which the claim flow's commands ran. */
@@ -44,6 +47,7 @@ beforeEach(() => {
   pollImpl = async () => state;
   claimImpl = async () => ({ draftId: "gh-42", draftName: "Add retry" });
   retryImpl = async () => ({ draftId: "gh-17", draftName: "Old claim" });
+  runState = "completed";
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (cmd: string, args?: { issueNumber?: number }) => {
     order.push(cmd);
@@ -56,6 +60,8 @@ beforeEach(() => {
         return claimImpl(args!.issueNumber!);
       case "retry_github_claim":
         return retryImpl(args!.issueNumber!);
+      case "list_graduation_queue":
+        return makeQueue([makeRun("r1", runState)]);
       default:
         return undefined;
     }
@@ -115,6 +121,27 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     await advance(60 * 60_000);
     expect(calls("poll_github_ready_tasks")).toHaveLength(0);
     expect(calls("get_github_polling_state").length).toBeGreaterThan(0);
+  });
+
+  it("GPP-FR-RHWE: one timer reads the runs that wait, where no poll is enabled, at the stored interval, else every 5 minutes", async () => {
+    for (const [projectNodeId, intervalMinutes, held, reads, polls] of [
+      [null, null, "waiting", 2, 0],
+      [null, 15, "waiting", 1, 0],
+      ["P1", null, "waiting", 2, 0],
+      [null, null, "completed", 0, 0],
+      ["P1", 5, "waiting", 0, 2],
+    ] as const) {
+      const row = `${projectNodeId} ${intervalMinutes} ${held}`;
+      runState = held;
+      state = pollingView({ settings: { projectNodeId, intervalMinutes, readyStatus: null, inProgressStatus: null, blockedStatus: null } });
+      invokeMock.mockClear();
+      mount();
+      await flush();
+      await advance(5 * 60_000);
+      expect(calls("watch_run_pull_requests"), row).toHaveLength(reads);
+      expect(calls("poll_github_ready_tasks"), row).toHaveLength(polls);
+      cleanup();
+    }
   });
 
   it("GIT-FR-CVSB: no selected Project starts no poll", async () => {

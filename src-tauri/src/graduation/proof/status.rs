@@ -165,7 +165,7 @@ fn is_making<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &GraduationRun) 
     }
     match run.state {
         GraduationRunState::Proving => true,
-        GraduationRunState::Completed => app
+        state if state.work_is_done() => app
             .try_project_store::<GraduationState>()
             .is_some_and(|state| state.is_looping(&run.id)),
         _ => false,

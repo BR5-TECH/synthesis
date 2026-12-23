@@ -33,7 +33,7 @@ pub(super) fn acting_as(actor: &Actor) -> Value {
     }
 }
 
-pub(super) fn state_of(pull: &Value) -> &'static str {
+pub(crate) fn state_of(pull: &Value) -> &'static str {
     if pull.get("merged_at").is_some_and(|at| !at.is_null()) {
         "merged"
     } else if text(pull, "state") == "open" {
@@ -73,7 +73,7 @@ pub(super) fn header(pull: &Value, actor: &Actor) -> Map<String, Value> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Check {
+pub(crate) enum Check {
     Passed,
     Failed,
     Pending,
@@ -130,52 +130,86 @@ fn read_list(
     Ok((all, true))
 }
 
-/// PRT-FR-NGSI, PRT-FR-VZFG: the checks of the commit `sha`. A source that the
-/// credential cannot read is left out, and any other failure fails the call.
+/// One check of a commit, from either source of GitHub.
+pub(crate) struct CheckRow {
+    pub(crate) name: String,
+    pub(crate) state: Check,
+    pub(crate) url: Option<String>,
+    /// The id of a check run, which is the job id of a GitHub Actions run.
+    pub(crate) id: Option<u64>,
+    /// The conclusion of a check run, or the state of a commit status.
+    pub(crate) conclusion: String,
+}
+
+/// The checks of one commit. `refused` counts the sources that the credential
+/// cannot read, and `cut` says that rows were left out.
+pub(crate) struct CheckRows {
+    pub(crate) rows: Vec<CheckRow>,
+    pub(crate) refused: usize,
+    pub(crate) cut: bool,
+}
+
+/// PRT-FR-NGSI: every check of the commit `sha`. A source that the credential
+/// cannot read is left out, and any other failure fails the call.
+pub(crate) fn check_rows(
+    client: &dyn GithubPullRequests,
+    secret: &str,
+    repository: &str,
+    sha: &str,
+) -> Result<CheckRows, GithubFailure> {
+    let sources = [
+        ("check-runs", "check_runs", "name", "html_url", run_check as fn(&Value) -> Check),
+        ("status", "statuses", "context", "target_url", status_check),
+    ];
+    let mut found = CheckRows { rows: Vec::new(), refused: 0, cut: false };
+    for (endpoint, key, name, url, read) in sources {
+        let path = format!("{repository}/commits/{sha}/{endpoint}");
+        match read_list(client, secret, &path, key) {
+            Ok((rows, more)) => {
+                found.cut |= more;
+                let is_run = endpoint == "check-runs";
+                found.rows.extend(rows.iter().map(|row| CheckRow {
+                    name: text(row, name).to_string(),
+                    state: read(row),
+                    url: row.get(url).and_then(Value::as_str).map(str::to_string),
+                    id: is_run.then(|| row.get("id").and_then(Value::as_u64)).flatten(),
+                    conclusion: text(row, if is_run { "conclusion" } else { "state" }).to_string(),
+                }));
+            }
+            Err(GithubFailure::Rejected | GithubFailure::NotFound) => found.refused += 1,
+            Err(other) => return Err(other),
+        }
+    }
+    Ok(found)
+}
+
+/// PRT-FR-NGSI, PRT-FR-VZFG: the checks of the commit `sha`, as the pull request
+/// answer holds them.
 pub(super) fn checks(
     client: &dyn GithubPullRequests,
     secret: &str,
     repository: &str,
     sha: &str,
 ) -> Result<Value, GithubFailure> {
-    let sources = [
-        ("check-runs", "check_runs", "name", "html_url", run_check as fn(&Value) -> Check),
-        ("status", "statuses", "context", "target_url", status_check),
-    ];
-    let mut items = Vec::new();
-    let mut found = Vec::new();
-    let (mut refused, mut cut) = (0, false);
-    for (endpoint, key, name, url, read) in sources {
-        let path = format!("{repository}/commits/{sha}/{endpoint}");
-        match read_list(client, secret, &path, key) {
-            Ok((rows, more)) => {
-                cut |= more;
-                for row in &rows {
-                    let check = read(row);
-                    found.push(check);
-                    items.push(json!({
-                        "name": text(row, name),
-                        "state": check.name(),
-                        "url": row.get(url).filter(|v| v.is_string()),
-                    }));
-                }
-            }
-            Err(GithubFailure::Rejected | GithubFailure::NotFound) => refused += 1,
-            Err(other) => return Err(other),
-        }
-    }
-    let state = if refused == 2 {
+    let found = check_rows(client, secret, repository, sha)?;
+    let has = |state| found.rows.iter().any(|row| row.state == state);
+    let state = if found.refused == 2 {
         "unavailable"
-    } else if found.contains(&Check::Failed) {
+    } else if has(Check::Failed) {
         "failing"
-    } else if found.contains(&Check::Pending) {
+    } else if has(Check::Pending) {
         "pending"
-    } else if found.is_empty() {
+    } else if found.rows.is_empty() {
         "none"
     } else {
         "passing"
     };
-    Ok(json!({ "state": state, "partial": refused == 1 || cut, "items": items }))
+    let items: Vec<Value> = found
+        .rows
+        .iter()
+        .map(|row| json!({ "name": row.name, "state": row.state.name(), "url": row.url }))
+        .collect();
+    Ok(json!({ "state": state, "partial": found.refused == 1 || found.cut, "items": items }))
 }
 
 /// PRT-FR-VGAQ: each reviewer once, with their newest decision. GitHub gives

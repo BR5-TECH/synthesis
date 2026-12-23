@@ -256,7 +256,7 @@ pub fn restart_item_impl<R: Runtime>(
         }
         let old = latest_run(&snapshot.store, item_id, &snapshot.runs)
             .filter(|(_, run)| {
-                !matches!(run.state, GraduationRunState::Completed | GraduationRunState::Discarded)
+                !run.state.work_is_done() && run.state != GraduationRunState::Discarded
             })
             .map(|(id, run)| (id, run.sent_back.then(|| run.stream_id.clone())));
         if let Some((run_id, sent_back_on)) = &old {

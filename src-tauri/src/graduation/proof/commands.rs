@@ -62,14 +62,13 @@ pub fn restart_proof_step_with<R: tauri::Runtime>(
     let state = app.try_project_store::<GraduationState>();
     let guard = state.as_ref().map(|state| state.write_guard());
     let mut run = load_for_proof(app, run_id)?;
-    let checked =
-        if run.state != GraduationRunState::Completed || run.proof.state != ProofState::Missing {
-            Err(ERR_PROOF_NOT_MISSING)
-        } else if target_of(app, &run).is_none() {
-            Err(ERR_PROOF_TARGET_GONE)
-        } else {
-            draft_of_restart(app, &run)
-        };
+    let checked = if !run.state.work_is_done() || run.proof.state != ProofState::Missing {
+        Err(ERR_PROOF_NOT_MISSING)
+    } else if target_of(app, &run).is_none() {
+        Err(ERR_PROOF_TARGET_GONE)
+    } else {
+        draft_of_restart(app, &run)
+    };
     let draft_id = match checked {
         Ok(draft_id) => draft_id,
         Err(code) => {

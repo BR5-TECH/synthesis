@@ -28,12 +28,22 @@ pub fn next_eligible<'a>(queue: &'a GraduationQueue, key: &str) -> Option<&'a Gr
     eligible_members(queue, key).into_iter().next()
 }
 
-/// GRD-FR-BNTC: the run that holds a queue, wherever it stands in the order.
+/// GRD-FR-BNTC: the run that holds a queue and can work in it, wherever it
+/// stands in the order.
 ///
 /// A run holds its queue from its first dispatch until it is `completed` or
-/// `discarded`, so a run at rest holds it as a run at work does.
+/// `discarded`, so a run at rest holds it as a run at work does. A `waiting`
+/// run holds it too, but it works in nothing (GRD-FR-WTGN), so it is not
+/// answered here: [`held_by_waiting`] names that hold.
 pub fn holder_of_queue<'a>(queue: &'a GraduationQueue, key: &str) -> Option<&'a GraduationRun> {
-    queue.runs.iter().find(|run| run.queue_key() == key && run.holds_queue())
+    queue.runs.iter().find(|run| {
+        run.queue_key() == key && run.holds_queue() && run.state != GraduationRunState::Waiting
+    })
+}
+
+/// GRD-FR-WTGN: whether a `waiting` run holds the queue.
+pub fn held_by_waiting(queue: &GraduationQueue, key: &str) -> bool {
+    queue.runs.iter().any(|run| run.queue_key() == key && run.state == GraduationRunState::Waiting)
 }
 
 /// GRD-FR-EGWS: every member of a queue that may start, earliest first.
@@ -46,7 +56,13 @@ pub fn eligible_members<'a>(queue: &'a GraduationQueue, key: &str) -> Vec<&'a Gr
     if let Some(holder) = holder_of_queue(queue, key) {
         return if holder.is_eligible() { vec![holder] } else { Vec::new() };
     }
-    queue.runs.iter().filter(|run| run.queue_key() == key && run.is_eligible()).collect()
+    let waits = held_by_waiting(queue, key);
+    queue
+        .runs
+        .iter()
+        .filter(|run| run.queue_key() == key && run.is_eligible())
+        .filter(|run| !waits || run.may_start_behind_waiting())
+        .collect()
 }
 
 /// GRD-FR-NYSH: every run the scheduler may start now, oldest first in the
@@ -58,12 +74,21 @@ pub fn eligible_members<'a>(queue: &'a GraduationQueue, key: &str) -> Vec<&'a Gr
 /// scheduler starts the first one it can and then passes over that queue, so
 /// each queue still starts one run at a time.
 pub fn dispatch_candidates(queue: &GraduationQueue) -> Vec<&GraduationRun> {
-    let held: std::collections::BTreeSet<String> =
-        queue.runs.iter().filter(|run| run.holds_queue()).map(|run| run.queue_key()).collect();
+    let keys = |holds: fn(&GraduationRun) -> bool| -> std::collections::BTreeSet<String> {
+        queue.runs.iter().filter(|run| holds(run)).map(|run| run.queue_key()).collect()
+    };
+    let held = keys(|run| run.holds_queue() && run.state != GraduationRunState::Waiting);
+    let waiting = keys(|run| run.state == GraduationRunState::Waiting);
     queue
         .runs
         .iter()
-        .filter(|run| run.is_eligible() && (run.holds_queue() || !held.contains(&run.queue_key())))
+        .filter(|run| {
+            let key = run.queue_key();
+            run.is_eligible()
+                && (run.holds_queue()
+                    || (!held.contains(&key)
+                        && (!waiting.contains(&key) || run.may_start_behind_waiting())))
+        })
         .collect()
 }
 
@@ -102,7 +127,10 @@ pub fn queued_counts_by_stream(
         // A direct run on an ordinary worktree names no stream and counts for
         // none; a direct run on a stream's working copy counts for that stream
         // (WKS-FR-YBST).
-        if entry.state.is_terminal() || entry.stream_id.is_empty() {
+        if entry.state.is_terminal()
+            || entry.state == GraduationRunState::Waiting
+            || entry.stream_id.is_empty()
+        {
             continue;
         }
         *counts.entry(entry.stream_id).or_insert(0) += 1;
@@ -204,7 +232,10 @@ pub(super) fn non_terminal_run_for_draft<'a>(
     queue: &'a GraduationQueue,
     draft_id: &str,
 ) -> Option<&'a GraduationRun> {
-    queue.runs.iter().find(|r| r.input.draft_id == draft_id && !r.state.is_terminal())
+    queue
+        .runs
+        .iter()
+        .find(|r| r.input.draft_id == draft_id && !r.state.is_terminal() && !r.work_is_done())
 }
 
 /// The most recent run for a draft, terminal or not.

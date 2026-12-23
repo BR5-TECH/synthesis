@@ -96,6 +96,7 @@ fn change_exists<R: tauri::Runtime>(
         queue.runs.iter().any(|run| {
             run.stream_id == stream.id
                 && !run.state.is_terminal()
+                && !run.work_is_done()
                 && run.openspec.as_ref().is_some_and(|data| data.change == name)
         })
     });

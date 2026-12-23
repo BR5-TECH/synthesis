@@ -13,6 +13,7 @@ import { openProofOverlay } from "../../state/proofOverlay";
 import { missingReason, proofCode, proofRefusal } from "../../state/proofText";
 import type { GraduationRun, ProofStatus } from "../../types";
 import { proofSize } from "../ProofViewer";
+import { isDoneState } from "../../types/graduation";
 
 /**
  * GRU-FR-GEAT: why a saved proof of the run `runId` cannot be opened, or `null`
@@ -55,7 +56,7 @@ export function ProofLine({ run, onChanged }: { run: GraduationRun; onChanged: (
   if (!proof || proof.state === "off" || proof.state === "pending") return null;
 
   if (proof.state === "missing") {
-    if (run.state !== "completed") return null;
+    if (!isDoneState(run.state)) return null;
     const again = async () => {
       setBusy(true);
       setRefusal(null);

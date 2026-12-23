@@ -12,12 +12,17 @@ The surface an author watches a graduation run on. It is a section of the Runs b
 2. **GRU-FR-KWNI** A stream run states its target branch in words, `Pull request target: <branch>`, in every state, from `target_branch` of the run (per `../core/RPR-run-pull-request.md` RPR-FR-SRXY).
 2. **GRU-FR-IMYZ** The section reads `"get run pull request (run id)"` for a selected stream run when the run is selected and again on each `"graduation run changed"` event that names it. The answer holds the target branch, the pull request and the note.
 2. **GRU-FR-UUPT** A run with no stream, a pull run, a rework run and a PR summary run render no target branch and no pull request line (per `../core/RPR-run-pull-request.md` RPR-FR-SOHA).
-2. **GRU-FR-DLMZ** A `completed` run that holds a `pull_request` renders a **pull request line**: `Pull request #<number> is open`, `is merged`, or `is closed without a merge`, with its address as escaped plain text. The same line stands on every run of the stream that ended in that pull request.
+2. **GRU-FR-DLMZ** A `waiting` or `completed` run that holds a `pull_request` renders a **pull request line**: `Pull request #<number> is open`, `is merged`, or `is closed without a merge`, with its address as escaped plain text. The same line stands on every run of the stream that ended in that pull request.
 2. **GRU-FR-MJKP** A run whose pull request is `merged` says that the application removes the stream. A run whose pull request is `closed` says that the stream stays, and offers **Create pull request** (GRU-FR-QHZO).
 2. **GRU-FR-UFPW** A `completed` run of a stream that holds neither a pull request nor a `pr_note` says in words that no pull request exists yet. It offers no **Create pull request**.
 2. **GRU-FR-RSNM** A `completed` run that holds a `pr_note` renders a **push-only line**. It says that no pull request was made, gives the reason in the words of `WSS-work-stream-selector.md` WSS-FR-PXYB, and offers **Create pull request** (GRU-FR-QHZO).
 2. **GRU-FR-QHZO** **Create pull request** invokes `"create run pull request (run id)"` and, while the call runs, disables the controls that act on the run (GRU-FR-ZMHB). A success replaces the push-only line with the pull request line. A refusal, including `pull_request_not_applicable`, renders beside the action row (GRU-FR-KQPE).
 2. **GRU-FR-DSAJ** A run that holds a `pull_request` offers **Refresh pull request**, which invokes `"refresh run pull request (run id)"` and renders the new state on the line. The line states when the state was last read.
+2. **GRU-FR-HNQE** A `waiting` run reads **Waiting**, on its row and in its region, in words beside any colour. It offers **Refresh pull request** and the actions of GRU-FR-DSAJ and GRU-FR-KTBD. It offers no **Pause**, **Continue** or **Discard run**. Its pass strip says that the pull request waits, and never that the run is complete. It stays in the In-flight view of `GRH-graduation-history.md`.
+2. **GRU-FR-PWAT** A run with `assist` renders an **assistance line** with the wait reason in words, for example "waits for checks", "agent fixing a failed check" or "waits for review", then the attempts as `N of M attempts used`, and the last agent action with its time. While the run works on an attempt, the line stays.
+2. **GRU-FR-FUXL** The assistance line says in words where no agent acts: assistance is off for the project, stopped for this run, or unavailable.
+2. **GRU-FR-KTBD** A run that holds an `open` pull request offers **Stop assistance**, or **Resume assistance** where it is stopped. They invoke `"stop run assistance (run id)"` and `"resume run assistance (run id)"`. A refusal renders beside the action row (GRU-FR-KQPE).
+2. **GRU-FR-CMXR** A run at rest with `assist_attempt_limit`, `assist_repeated_failure` or `assist_stream_dirty` states that reason in a headline and offers **Continue** and **Stop assistance**. The headline of the first says that Continue grants a new set of attempts.
 2. **GRU-FR-MLPX** A read of the pull request that fails leaves the line as it was and says in words that the state could not be read. A failed refresh renders its refusal beside the action row (GRU-FR-KQPE).
 2. **GRU-FR-KIKF** A run stays listed in the rail, and its region stays readable, whatever branch or worktree is active (per `../core/RPR-run-pull-request.md` RPR-FR-YPYY). A change of branch or worktree changes no target branch.
 2. **GRU-FR-NRUK** The target branch line, the pull request line, the push-only line, **Create pull request** and **Refresh pull request** are reachable by keyboard. Each line is a status region, so a change of state is announced in words.
@@ -192,6 +197,7 @@ The surface an author watches a graduation run on. It is a section of the Runs b
 - `"get run pull request (run id)"` (`get_run_pull_request(run_id)`), `"refresh run pull request (run id)"` (`refresh_run_pull_request(run_id)`) and `"create run pull request (run id)"` (`create_run_pull_request(run_id)`), owned by `../core/RPR-run-pull-request.md`
 - `read_graduation_logs`
 - `continue_graduation_run`
+- `"stop run assistance (run id)"` (`stop_run_assistance(run_id)`) and `"resume run assistance (run id)"` (`resume_run_assistance(run_id)`), owned by `../core/AWK-assisted-work.md`
 - `pause_graduation_run`
 - `set_graduation_auto_start`
 - `reorder_graduation_run`

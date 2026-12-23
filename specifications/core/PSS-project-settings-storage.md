@@ -104,7 +104,7 @@ GraduationLoopSettings {
 }
 ```
 
-`null` is the unset state of PSS-FR-YDCA, in which the graduation loop uses its own default. In `project.toml` the keys are `graduationPassBudget`, `graduationStageTimeLimitMs` and `graduationTotalTimeLimitMs`. Typed errors of `save_project_config`: `graduation_pass_budget_invalid`, `graduation_stage_time_limit_invalid`, `graduation_total_time_limit_invalid` (PSS-FR-LFUZ).
+`null` is the unset state of PSS-FR-YDCA, in which the graduation loop uses its own default. The settings of assisted work ride in the same payload, as `assisted_work: boolean | null` and `assist_attempts: integer | null` (PSS-FR-WQKD). In `project.toml` the keys are `graduationPassBudget`, `graduationStageTimeLimitMs` and `graduationTotalTimeLimitMs`. Typed errors of `save_project_config`: `graduation_pass_budget_invalid`, `graduation_stage_time_limit_invalid`, `graduation_total_time_limit_invalid` (PSS-FR-LFUZ).
 
 The OpenSpec mode setting rides in the same payload:
 
@@ -254,6 +254,7 @@ The registry reads `list_installed_plugins` and `list_agent_adapters` are owned 
 40. **PSS-FR-YDCA** Each graduation loop setting is **unset or stored**. An unset setting has no key in `project.toml` and takes its default. A stored value outside its bounds, not an integer, or not a valid step is repaired to unset on read. A malformed file stays the typed error of PSS-FR-10.
 40. **PSS-FR-OWGI** A `save_project_config` payload that names no graduation loop setting leaves it as it stands. A payload that names one as `null` clears it to unset. A payload that names one with a valid value stores it.
 40. **PSS-FR-LFUZ** A `save_project_config` payload that names a graduation loop setting with a value that is not valid is refused whole with the typed error of that setting, and nothing is written.
+40. **PSS-FR-WQKD** The project-public store holds the two settings of assisted work (per `AWK-assisted-work.md` AWK-FR-BHTR): `assistedWork`, a boolean, unset as off, and `assistAttempts`, 1 to 10, unset as 3. A payload that names neither leaves them; `null` clears one. A number out of range is refused with `assist_attempts_invalid`, and nothing is written.
 40. **PSS-FR-IMDN** The project-public store holds the **OpenSpec mode setting**: `auto` or `off` (per `OSM-openspec-mode.md` OSM-FR-UILN). `auto` is the unset state and has no key in `project.toml`. `off` is stored as `openspecMode = "off"`.
 40. **PSS-FR-JXKK** A stored `openspecMode` that is not the text `off` reads as `auto`, and the next write of the project-public store drops it.
 40. **PSS-FR-HVUZ** A `save_project_config` payload that names no `openspec_mode` leaves the setting as it stands. A payload that names `off` stores it, and a payload that names `auto` removes the key. Any other value is refused whole with `openspec_mode_invalid`, and nothing is written.

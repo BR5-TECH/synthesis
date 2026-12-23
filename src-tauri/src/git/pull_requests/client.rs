@@ -73,6 +73,13 @@ pub(crate) trait GithubPullRequests: Send + Sync {
     /// return the JSON body of a successful answer.
     fn get_json(&self, secret: &str, path: &str) -> Result<Value, GithubFailure>;
 
+    /// GET `path` and return the body as text, as the log of a job is
+    /// (AWK-FR-IOWZ). An implementation that reads no text answers
+    /// `Unreachable`.
+    fn get_text(&self, _secret: &str, _path: &str) -> Result<String, GithubFailure> {
+        Err(GithubFailure::Unreachable)
+    }
+
     /// POST `body` as JSON to `path` (starting with `/`) on `api.github.com`
     /// and return the JSON body of a successful answer. An implementation that
     /// cannot write answers `Unreachable`.
@@ -179,6 +186,10 @@ impl GithubPullRequests for HttpGithubPullRequests {
         get_at(API, secret, path)
     }
 
+    fn get_text(&self, secret: &str, path: &str) -> Result<String, GithubFailure> {
+        text_at(API, secret, path)
+    }
+
     fn for_host(&self, host: &str) -> Option<Box<dyn GithubPullRequests>> {
         Some(Box::new(HostedGithubPullRequests {
             api: crate::github_tokens::github_api_base(host),
@@ -208,6 +219,10 @@ impl GithubPullRequests for HostedGithubPullRequests {
 
     fn get_json(&self, secret: &str, path: &str) -> Result<Value, GithubFailure> {
         get_at(&self.api, secret, path)
+    }
+
+    fn get_text(&self, secret: &str, path: &str) -> Result<String, GithubFailure> {
+        text_at(&self.api, secret, path)
     }
 
     fn graphql(
@@ -287,6 +302,18 @@ pub(crate) fn write_at(
         422 => Err(GithubWriteFailure::Invalid(invalid_reason(text))),
         _ => Err(GithubWriteFailure::Unreachable),
     }
+}
+
+/// GET `path` and return the body as text.
+fn text_at(api: &str, secret: &str, path: &str) -> Result<String, GithubFailure> {
+    if !path.starts_with('/') {
+        return Err(GithubFailure::Unreachable);
+    }
+    let url = format!("{api}{path}");
+    let response = request(crate::http::Request::get(&url, REQUEST_TIMEOUT), secret, path)
+        .send()
+        .map_err(|error| classify(&error))?;
+    response.text().map(str::to_string).map_err(|_| GithubFailure::Unreachable)
 }
 
 pub(crate) fn get_at(api: &str, secret: &str, path: &str) -> Result<Value, GithubFailure> {

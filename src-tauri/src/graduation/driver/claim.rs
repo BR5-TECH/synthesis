@@ -70,6 +70,7 @@ pub(super) fn claim<R: tauri::Runtime>(
     let marked = if is_streamless_queue_key(stream_id) {
         Ok(())
     } else {
+        release_waiting_mark(app, stream_id, run_id);
         crate::streams::claim_stream(app, stream_id, run_id)
     };
     if let Err(reason) = marked {
@@ -98,6 +99,32 @@ pub(super) fn claim<R: tauri::Runtime>(
     Some(LoopTicket { cancellation, loop_id })
 }
 
+/// GRD-FR-HNDO: a stream that names a `waiting` run as its holder gives the
+/// mark to the run that starts behind it.
+fn release_waiting_mark<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stream_id: &str,
+    run_id: &str,
+) {
+    let holder = crate::streams::stream_by_id(app, stream_id).and_then(|s| s.busy_run_id);
+    let Some(holder) = holder.filter(|holder| holder != run_id) else {
+        return;
+    };
+    let waits = crate::graduation::load_run(app, &holder)
+        .is_ok_and(|run| run.state == GraduationRunState::Waiting);
+    if waits {
+        if let Err(reason) = crate::streams::release_stream(app, stream_id, &holder) {
+            logging::log_warn(
+                app,
+                &crate::logging::BUFFER,
+                &[Domain::Backend],
+                "graduation could not take a stream from a waiting run",
+                log_fields! { "run_id" => run_id.to_string(), "reason" => reason },
+            );
+        }
+    }
+}
+
 /// GRD-FR-BNTC, GRD-FR-KKKN: from the run order's index, the runs that hold a
 /// project slot and the run, other than this one, that holds this queue.
 fn stored_holds<R: tauri::Runtime>(
@@ -121,7 +148,11 @@ fn stored_holds<R: tauri::Runtime>(
         .runs
         .iter()
         .find(|entry| {
-            entry.holds_queue() && entry.run_id != run_id && entry.queue_key() == queue_key
+            // GRD-FR-HNDO: a `waiting` run does no work in the queue.
+            entry.holds_queue()
+                && entry.state != GraduationRunState::Waiting
+                && entry.run_id != run_id
+                && entry.queue_key() == queue_key
         })
         .map(|entry| entry.run_id.clone());
     (holders, other)

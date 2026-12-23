@@ -14,7 +14,7 @@ mod args;
 mod definitions;
 pub(crate) mod live;
 mod refusal;
-mod status;
+pub(crate) mod status;
 mod work;
 
 use std::path::PathBuf;

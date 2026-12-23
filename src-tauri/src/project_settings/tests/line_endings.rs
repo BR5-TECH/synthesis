@@ -167,6 +167,9 @@ fn project_config_serialises_camel_case_with_lowercase_conventions() {
             "graduationStageTimeLimitMs": null,
             "graduationTotalTimeLimitMs": null,
             "graduationQuestionWaitMs": null,
+            // PSS-FR-WQKD: the two settings of assisted work ride there too.
+            "assistedWork": null,
+            "assistAttempts": null,
             // PSS-FR-HVUZ: the OpenSpec mode setting rides there too.
             "openspecMode": null,
         })

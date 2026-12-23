@@ -26,6 +26,7 @@ use crate::tools::agent_exec::{
 mod a2a_escalation;
 mod activity_stream;
 mod archive_support;
+mod assisted_work;
 mod blocking;
 mod change_action_requests;
 mod change_apply;

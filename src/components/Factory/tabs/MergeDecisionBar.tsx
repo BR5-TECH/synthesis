@@ -14,6 +14,8 @@ export interface MergeDecisionBarProps {
   pullRequest: RunPullRequest | null;
   note: PullRequestNote | null;
   facts: string;
+  /** MGD-FR-XKAW: what assisted work does with the run, or null. */
+  assistLine?: string | null;
   /** MGD-FR-EAYS: the words of a pull request that merged, or null. */
   mergedLine: string | null;
   /** MGD-FR-ANGW: the read of the state failed, so the last state stays. */
@@ -35,6 +37,7 @@ export function MergeDecisionBar({
   pullRequest,
   note,
   facts,
+  assistLine = null,
   mergedLine,
   readFailed,
   busy,
@@ -82,6 +85,11 @@ export function MergeDecisionBar({
       <p className="fac-mgd__facts" data-testid="mgd-facts">
         {facts}
       </p>
+      {assistLine && (
+        <p className="fac-mgd__state" role="status" data-testid="mgd-assist">
+          {assistLine}
+        </p>
+      )}
       {state === "merged" && mergedLine && (
         <p className="fac-mgd__state" role="status" data-testid="mgd-merged">
           {mergedLine}

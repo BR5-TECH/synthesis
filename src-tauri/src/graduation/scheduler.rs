@@ -144,7 +144,7 @@ pub fn graduation_capacity_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> G
                 let claimed = app
                     .try_project_store::<GraduationState>()
                     .is_some_and(|state| state.holder_of(&run.queue_key()).is_some());
-                if held || claimed || run.holds_queue() || !seen.insert(run.queue_key()) {
+                if held || claimed || run.holds_slot() || !seen.insert(run.queue_key()) {
                     continue;
                 }
                 waiting_for_slot.push(run.id.clone());

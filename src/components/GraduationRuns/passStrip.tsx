@@ -242,7 +242,10 @@ function endWords(run: GraduationRun, end: EntryState): string {
     case "waiting":
       return "after a ready review";
     case "done":
-      return "the run is complete";
+      // GRU-FR-HNQE: a run that waits for its pull request is not complete.
+      return run.state === "waiting"
+        ? "the pull request waits"
+        : "the run is complete";
     case "failed":
       return "the run failed";
     case "stopped":

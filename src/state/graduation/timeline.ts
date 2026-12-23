@@ -15,6 +15,7 @@ import type { TurnSteps } from "./snapshot";
 import { holdsOpenToolEscalation } from "./liveEscalation";
 import { interruptionCause, passOf, stageDescriptorsFor } from "./stages";
 import { isPlanRestRecord } from "./planRest";
+import { isDoneState } from "../../types/graduation";
 
 /** RTL-FR-LPTR: what one entry of the timeline shows. */
 export type EntryState =
@@ -255,7 +256,7 @@ export function stripPasses(run: GraduationRun, views: readonly PassView[]): Str
 /** RTL-FR-GVKW: how many passes the run can still make after the present one. */
 export function passesLeft(run: GraduationRun, views: readonly PassView[]): number {
   const view = views[views.length - 1];
-  if (!view || ["completed", "failed", "discarded"].includes(run.state)) return 0;
+  if (!view || ["completed", "waiting", "failed", "discarded"].includes(run.state)) return 0;
   // Such a review sends the run to its end.
   if (view.verdict === "ready" || view.verdict === "advisory") return 0;
   return Math.max(0, (run.checkpoint?.passLimit ?? 0) - view.pass);
@@ -359,7 +360,7 @@ export function proofEntryState(run: GraduationRun): EntryState | null {
 
 /** RTL-FR-GJAC: where the end of a run stands. */
 export function endEntryState(run: GraduationRun, views: readonly PassView[]): EntryState {
-  if (run.state === "completed") return "done";
+  if (isDoneState(run.state)) return "done";
   if (run.state === "failed") return "failed";
   if (run.state === "discarded") return "stopped";
   // A `ready` review whose result could not be written: the run rests after it.

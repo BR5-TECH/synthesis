@@ -37,11 +37,20 @@ fn saved_run(fx: &Fixture, name: &str) -> (GraduationRun, crate::streams::WorkSt
 
 // POD-FR-FBSH, POD-FR-DZLU, POD-FR-COMT: a restart of a missing page makes a
 // new proof step on the branch of the run. The status is `making` while the
-// turn runs. The run stays `completed`, and the stored proof is written.
+// turn runs. The run keeps its state, and the stored proof is written.
+// GRD-FR-DPQX: a `waiting` run is the same as a `completed` run here.
 #[test]
-fn a_restart_stores_the_page_and_the_run_stays_completed() {
+fn a_restart_stores_the_page_and_the_run_keeps_its_state() {
+    for state in [GraduationRunState::Completed, GraduationRunState::Waiting] {
+        restart_stores_the_page(state);
+    }
+}
+
+fn restart_stores_the_page(state: GraduationRunState) {
     let fx = fixture_with_proof(Some(true));
-    let (run, stream) = missing_run(&fx);
+    let (mut run, stream) = missing_run(&fx);
+    run.state = state;
+    save_run(&fx.app, &mut run).unwrap();
     let app = fx.app.clone();
     let draft = run.input.draft_id.clone();
     let older = crate::drafts::proof::StoredProofRecord {
@@ -68,10 +77,10 @@ fn a_restart_stores_the_page_and_the_run_stays_completed() {
     let started = restart_proof_step_with(&fx.app, &run.id, dispatch.clone(), true)
         .expect("the restart is accepted");
 
-    assert_eq!(started.state, GraduationRunState::Completed);
+    assert_eq!(started.state, state);
     assert_eq!(started.proof.state, ProofState::Running);
     let done = fx.reload(&run.id);
-    assert_eq!(done.state, GraduationRunState::Completed);
+    assert_eq!(done.state, state);
     assert_eq!(done.proof.state, ProofState::Saved);
     assert_eq!(*during.lock().unwrap(), Some(crate::graduation::proof::ProofStatusState::Making));
     let stored = stored_of(&fx, &run).unwrap();

@@ -14,11 +14,12 @@ fn create_again(fx: &Fixture, run: &GraduationRun) -> Result<RunPullRequestStatu
     crate::graduation::create_run_pull_request(fx.app.clone(), run.id.clone(), Default::default())
 }
 
-// RPR-FR-SOHA, RPR-FR-TCDJ, RPR-FR-PVKG, RPR-FR-MILL, RPR-FR-QQZA, RPR-FR-LXUO: a
-// run that completes archives its change on the stream branch, then pushes that
-// branch, then creates one pull request to its target branch. The push carries
-// the archive commit. The target branch does not move. The run and the stream
-// record hold the pull request.
+// RPR-FR-SOHA, RPR-FR-TCDJ, RPR-FR-PVKG, RPR-FR-MILL, RPR-FR-QQZA, RPR-FR-LXUO,
+// RPR-FR-KWCA, GRD-FR-WTGN: a run that completes archives its change on the
+// stream branch, then pushes that branch, then creates one pull request to its
+// target branch. The push carries the archive commit. The target branch does not
+// move. The run and the stream record hold the pull request, and the run waits
+// for it.
 #[test]
 fn the_end_archives_then_pushes_then_creates_one_pull_request() {
     let (fx, _runner, _) = archive_fixture(ALL_DONE);
@@ -58,7 +59,7 @@ fn the_end_archives_then_pushes_then_creates_one_pull_request() {
         (stream.branch.as_str(), stream.base_branch.as_str())
     );
     assert_eq!(done.pr_note, None);
-    assert_eq!(done.state, GraduationRunState::Completed);
+    assert_eq!(done.state, GraduationRunState::Waiting);
     assert_eq!(stream_now(&fx, &stream.id).expect("the stream").pull_request, Some(held));
     assert_eq!(tip(&fx, &stream.base_branch), base_before, "the target branch did not move");
 }
@@ -79,7 +80,7 @@ fn a_draft_run_that_completes_ends_in_a_pull_request_with_its_run_summary() {
 
     let done = fx.drive(&run, dispatch);
 
-    assert_eq!(done.state, GraduationRunState::Completed);
+    assert_eq!(done.state, GraduationRunState::Waiting);
     assert_eq!(
         remote.created(),
         [(

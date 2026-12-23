@@ -25,6 +25,10 @@ static PR_SUMMARY_SOURCE: &str =
     include_str!("../../../../resources/prompts/graduation/pr-summary.md");
 /// GXD-FR-KOEX / POD-FR-KCGG: the instruction the proof turn carries.
 static PROOF_SOURCE: &str = include_str!("../../../../resources/prompts/graduation/proof.md");
+/// AWK-FR-LHBF, GRL-FR-QMTV: the blocks a turn of a maintainer attempt carries
+/// after its instruction.
+static MAINTAINER_SOURCE: &str =
+    include_str!("../../../../resources/prompts/graduation/maintainer.md");
 /// What an undispatchable tool call is answered with.
 static REFUSALS_SOURCE: &str = include_str!("../../../../resources/prompts/graduation/refusals.md");
 /// GRL-FR-GADT, GRL-FR-FYKL, GRL-FR-APHV: the two blocks of a propose run.
@@ -60,6 +64,8 @@ pub static OPENSPEC_REWORK: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(OPENSPEC_REWORK_SOURCE));
 pub static PROOF_PROMPT: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(PROOF_SOURCE));
+static MAINTAINER: LazyLock<String> =
+    LazyLock::new(|| crate::prompts::instruction_text(MAINTAINER_SOURCE));
 pub static REFUSALS: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(REFUSALS_SOURCE));
 
@@ -101,8 +107,23 @@ pub fn instruction_for_run(run: &crate::graduation::GraduationRun, part: &str) -
 /// an OpenSpec run carry the block of their phase after the standing
 /// instruction, with the change name filled in.
 pub fn instruction_text_for_run(run: &crate::graduation::GraduationRun, part: &str) -> String {
+    let base = with_openspec_block(run, part);
+    let key = match part {
+        super::phases::PART_WORK => "Maintainer work",
+        super::phases::PART_REVIEW => "Maintainer review",
+        _ => return base,
+    };
+    if run.attempt().is_none() {
+        return base;
+    }
+    let block = phase_block(&MAINTAINER, key, ["Maintainer work", "Maintainer review"]);
+    format!("{}\n\n{}\n", base.trim_end(), block)
+}
+
+/// The instruction of a part, with the block of an OpenSpec change run.
+fn with_openspec_block(run: &crate::graduation::GraduationRun, part: &str) -> String {
     let base = instruction_for_run(run, part).to_string();
-    let Some(data) = run.openspec.as_ref() else {
+    let Some(data) = run.ruling_openspec() else {
         return base;
     };
     let (source, stem): (&str, &str) = match data.phase.as_str() {

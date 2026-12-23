@@ -16,7 +16,8 @@ pub const REST_CHECKS_NOT_PASSED: &str = "checks_not_passed";
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraduationRest {
-    /// `total_time_limit` or `checks_not_passed`.
+    /// `total_time_limit` or `checks_not_passed`, a reason of the plan update,
+    /// or one of the reasons of assisted work ([`REST_ASSIST_REASONS`]).
     pub reason: String,
     /// RFC 3339 UTC.
     pub at: String,
@@ -62,6 +63,29 @@ pub struct GraduationRest {
     /// origin `review`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub findings: Option<Vec<ReviewFinding>>,
+}
+
+/// AWK-FR-SDHM: the attempt limit of the pull request is spent.
+pub const REST_ASSIST_ATTEMPT_LIMIT: &str = "assist_attempt_limit";
+/// AWK-FR-WLOE: an attempt made no new commit, so the failure stays.
+pub const REST_ASSIST_REPEATED_FAILURE: &str = "assist_repeated_failure";
+/// AWK-FR-GQJS: the stream holds work that no attempt made.
+pub const REST_ASSIST_STREAM_DIRTY: &str = "assist_stream_dirty";
+
+/// AWK-FR-YBNV: the reasons a run rests on assisted work.
+pub const REST_ASSIST_REASONS: [&str; 3] =
+    [REST_ASSIST_ATTEMPT_LIMIT, REST_ASSIST_REPEATED_FAILURE, REST_ASSIST_STREAM_DIRTY];
+
+impl GraduationRest {
+    /// AWK-FR-YBNV: a rest of assisted work, with its typed reason.
+    pub fn assist(reason: &str, at: String) -> Self {
+        Self { reason: reason.to_string(), at, ..Self::default() }
+    }
+
+    /// Whether the rest is one of assisted work.
+    pub fn is_assist(&self) -> bool {
+        REST_ASSIST_REASONS.contains(&self.reason.as_str())
+    }
 }
 
 /// GRD-FR-PYJN, OPU-FR-CLYW: the cause a rest names, a check cause or a

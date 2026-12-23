@@ -20,6 +20,11 @@ import {
   timedPollingEnabled,
 } from "../state/githubPolling";
 import type { GithubPollingView } from "../types";
+import {
+  readRunPullRequests,
+  RUN_WATCH_DEFAULT_MS,
+  useRunPullRequestWatch,
+} from "./useRunPullRequestWatch";
 
 /** The action in flight on one issue's row (GIT-FR-TZUI). */
 export type ReadyTaskAction = "claim" | "retry";
@@ -204,17 +209,28 @@ export function useGithubPolling({
    * interval, the Project, or the configuration's validity changes — which the
    * view learns from `"github polling changed"` — and stopped with the
    * project.
+   *
+   * GPP-FR-RHWE: while a run waits and no poll is enabled, the same timer reads
+   * the pull requests of the runs alone.
    */
   const enabled = timedPollingEnabled(view);
   const minutes = view?.settings.intervalMinutes ?? null;
   const projectNodeId = view?.settings.projectNodeId ?? null;
+  const ready = view !== null;
+  const waits = useRunPullRequestWatch({
+    projectKey: active ? projectKey : null,
+    contentRootEpoch,
+    ready,
+    scheduled: enabled,
+  });
+  const scheduled = enabled || (ready && waits);
   useEffect(() => {
-    if (!active || !projectKey || !enabled) return;
-    const ms = intervalMs(minutes);
-    if (ms === null) return;
-    const timer = setInterval(() => void poll("timer"), ms);
+    if (!active || !projectKey || !scheduled) return;
+    const ms = intervalMs(minutes) ?? RUN_WATCH_DEFAULT_MS;
+    const tick = () => (enabled ? void poll("timer") : readRunPullRequests());
+    const timer = setInterval(tick, ms);
     return () => clearInterval(timer);
-  }, [active, projectKey, contentRootEpoch, enabled, minutes, projectNodeId, poll]);
+  }, [active, projectKey, contentRootEpoch, scheduled, enabled, minutes, projectNodeId, poll]);
 
   /**
    * GIT-FR-OGHO: every change of the view is re-read. The notification raise

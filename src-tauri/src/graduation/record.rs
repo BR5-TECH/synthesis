@@ -3,6 +3,7 @@
 use super::*;
 
 mod answers;
+mod assist;
 mod checks;
 mod escalation;
 mod ledger;
@@ -14,6 +15,7 @@ mod rest;
 mod review;
 mod route;
 pub use answers::*;
+pub use assist::*;
 pub use checks::*;
 pub use escalation::*;
 pub use ledger::*;
@@ -29,7 +31,7 @@ pub use route::*;
 // The state machine (GRD-FR-QJHM)
 // ---------------------------------------------------------------------------
 
-/// GRD-FR-QJHM: the ten states a run stands in.
+/// GRD-FR-QJHM: the eleven states a run stands in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GraduationRunState {
@@ -43,13 +45,17 @@ pub enum GraduationRunState {
     /// GRD-FR-YTVE: the work is committed, and the proof turn writes the proof
     /// of delivery (`POD-proof-of-delivery.md`).
     Proving,
+    /// GRD-FR-WTGN: the work is done, and the pull request of the run is made
+    /// or is open.
+    Waiting,
     /// An escalation, or a review that did not settle, waits on the author.
     AwaitingAuthor,
     /// A condition the author clears.
     Blocked,
     /// Stopped, or resting on a retryable failure.
     Interrupted,
-    /// Terminal: the work is committed on the stream.
+    /// Terminal: the work is committed on the stream, and no open pull request
+    /// waits for a merge.
     Completed,
     /// Terminal.
     Discarded,
@@ -64,6 +70,7 @@ impl GraduationRunState {
             Self::Working => "working",
             Self::Reviewing => "reviewing",
             Self::Proving => "proving",
+            Self::Waiting => "waiting",
             Self::AwaitingAuthor => "awaiting_author",
             Self::Blocked => "blocked",
             Self::Interrupted => "interrupted",
@@ -79,8 +86,8 @@ impl GraduationRunState {
     }
 
     /// GRD-FR-BNTC: a run holds its queue from its first dispatch until it is
-    /// `completed` or `discarded`. It holds it while it works, and while it
-    /// rests in `blocked`, `awaiting_author`, `interrupted` and `failed`. The
+    /// `completed` or `discarded`. It holds it while it works, while it is
+    /// `waiting` (GRD-FR-WTGN), and while it rests in `blocked`, `awaiting_author`, `interrupted` and `failed`. The
     /// kinds of run that a failure frees are in [`holds_queue_in`].
     ///
     /// A `queued` run is not listed: it holds the queue only after a first
@@ -91,6 +98,7 @@ impl GraduationRunState {
             Self::Working
                 | Self::Reviewing
                 | Self::Proving
+                | Self::Waiting
                 | Self::Blocked
                 | Self::AwaitingAuthor
                 | Self::Interrupted
@@ -99,9 +107,9 @@ impl GraduationRunState {
     }
 
     /// GRD-FR-KKKN: a run holds a project slot wherever it holds its queue,
-    /// except in `failed`, which holds the queue and no slot.
+    /// except in `failed` and `waiting`, which hold the queue and no slot.
     pub fn holds_slot(self) -> bool {
-        self.holds_queue() && self != Self::Failed
+        self.holds_queue() && !matches!(self, Self::Failed | Self::Waiting)
     }
 
     /// GRD-FR-QJHM: whether the state is one the run's own loop is driving.
@@ -109,9 +117,16 @@ impl GraduationRunState {
         matches!(self, Self::Working | Self::Reviewing | Self::Proving)
     }
 
-    /// GRD-FR-DXWL: a draft a non-terminal run holds is locked.
+    /// GRD-FR-DPQX: whether the work of the run is done: it is `completed` or
+    /// `waiting`.
+    pub fn work_is_done(self) -> bool {
+        matches!(self, Self::Completed | Self::Waiting)
+    }
+
+    /// GRD-FR-DXWL: a draft a run that has not ended and whose work is not done
+    /// holds is locked (GRD-FR-DPQX).
     pub fn locks_draft(self) -> bool {
-        !self.is_terminal()
+        !self.is_terminal() && !self.work_is_done()
     }
 
     /// GRD-FR-EGWS: the states a stream's queue starts a run from.
@@ -364,6 +379,10 @@ pub struct GraduationCheckpoint {
     /// The vendor session a resumed turn continues.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<GraduationResumeRef>,
+    /// AWK-FR-OSMC: the session of the run's last work turn, which the first
+    /// turn of a maintainer attempt resumes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_session: Option<GraduationResumeRef>,
     /// GRL-FR-HWLD: the correction a refused answer waits for. Saved before the
     /// correction turn is dispatched, and cleared when that turn has ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -488,6 +507,10 @@ pub struct GraduationRun {
     /// RPR-FR-WWSJ: why this completed run holds no pull request.
     #[serde(default)]
     pub pr_note: Option<PullRequestNote>,
+    /// AWK-FR-BVSO: the watch and the attempts of assisted work. Absent on a
+    /// run that never waited for a pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assist: Option<RunAssist>,
     /// GRD-FR-RJFC: the message a commit the choice makes takes. A run that
     /// carries none commits under its own name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -718,6 +741,7 @@ impl GraduationRun {
             target_branch: None,
             pull_request: None,
             pr_note: None,
+            assist: None,
             standing_work_message: None,
             standing_work_outcome: None,
             input: CapturedGraduationInput {
@@ -776,8 +800,43 @@ impl GraduationRun {
     }
 
     /// GRD-FR-KKKN: whether this run is holding a project slot right now.
+    ///
+    /// AWK-FR-FTYA, AWK-FR-YBNV: a run that waits to start an attempt, and a
+    /// run that rests on assisted work, hold none.
     pub fn holds_slot(&self) -> bool {
-        holds_slot_in(self.state, self.dispatched, self.is_pr_summary() || self.is_merge())
+        !self.is_assist_slot_free()
+            && holds_slot_in(self.state, self.dispatched, self.is_pr_summary() || self.is_merge())
+    }
+
+    /// AWK-FR-FTYA, AWK-FR-YBNV: whether assisted work keeps this run without a
+    /// project slot.
+    pub fn is_assist_slot_free(&self) -> bool {
+        let waits_for_dispatch = self.state == GraduationRunState::Queued
+            && self.attempt().is_some_and(|attempt| !attempt.prepared);
+        let rests = self.state == GraduationRunState::AwaitingAuthor
+            && self.rest.as_ref().is_some_and(GraduationRest::is_assist);
+        waits_for_dispatch || rests
+    }
+
+    /// GRD-FR-HNDO: whether the run can start in a queue that only `waiting`
+    /// runs hold: a send-back, an apply, or a rework of the same stream.
+    pub fn may_start_behind_waiting(&self) -> bool {
+        self.sent_back_from_run_id.is_some() || self.is_change_apply() || self.is_change_rework()
+    }
+
+    /// The attempt that runs or waits for its dispatch.
+    pub fn attempt(&self) -> Option<&AssistAttempt> {
+        self.assist.as_ref().and_then(|assist| assist.attempt.as_ref())
+    }
+
+    /// GRD-FR-DPQX: whether the work of the run is done, also while a
+    /// maintainer attempt works on its pull request.
+    pub fn work_is_done(&self) -> bool {
+        self.state.work_is_done()
+            || (!self.state.is_terminal()
+                && self.assist.as_ref().is_some_and(|a| {
+                    a.attempt.is_some() || self.rest.as_ref().is_some_and(GraduationRest::is_assist)
+                }))
     }
 
     /// GRD-FR-BSNI: whether this run works directly in a worktree.
@@ -804,6 +863,7 @@ impl GraduationRun {
     pub fn is_dispatched_direct(&self) -> bool {
         self.is_direct()
             && !self.state.is_terminal()
+            && self.state != GraduationRunState::Waiting
             && (self.base_commit.is_some() || self.holds_queue())
     }
 
@@ -869,6 +929,6 @@ impl GraduationRun {
 
     /// GRD-FR-DXWL: whether this run locks its draft.
     pub fn locks_draft(&self) -> bool {
-        self.state.locks_draft()
+        self.state.locks_draft() && !self.work_is_done()
     }
 }

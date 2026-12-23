@@ -4,7 +4,8 @@
  */
 
 import type { GraduationRun, GraduationRunState } from "../../types/graduation";
-import { holdsQueue, isAgentWork, isTerminalRun } from "../../types/graduation";
+import { holdsQueue, isAgentWork, isTerminalRun, isWorkDone } from "../../types/graduation";
+import { holdsOpenPullRequest } from "./assist";
 import { isMergeRun, mergeProvenanceLine } from "./merge";
 import { isPrSummaryRun, prSummaryProvenanceLine } from "./prSummary";
 import { isChangeRun } from "./openspecRuns";
@@ -30,6 +31,9 @@ export function stateLabel(state: GraduationRunState): string {
       return "Blocked";
     case "interrupted":
       return "Interrupted";
+    case "waiting":
+      // GRU-FR-HNQE: the work is done and the pull request is not merged.
+      return "Waiting";
     case "completed":
       return "Completed";
     case "discarded":
@@ -69,6 +73,8 @@ export type RunAction =
   | "answer"
   | "create-pr"
   | "refresh-pr"
+  | "stop-assistance"
+  | "resume-assistance"
   | "revert"
   | "restart"
   | "discard";
@@ -81,6 +87,8 @@ const ACTION_ORDER: RunAction[] = [
   "answer",
   "create-pr",
   "refresh-pr",
+  "stop-assistance",
+  "resume-assistance",
   "revert",
   "restart",
   "discard",
@@ -128,6 +136,10 @@ export function actionsFor(run: GraduationRun): RunAction[] {
     case "interrupted":
       offered.add("continue").add("discard");
       break;
+    case "waiting":
+      // GRU-FR-HNQE: no Pause, no Continue and no Discard run.
+      if (run.pullRequest) offered.add("refresh-pr");
+      break;
     case "completed":
       // GRU-FR-QHZO / GRU-FR-DSAJ: a run that holds a pull request offers a
       // refresh, and one that holds none, or whose pull request closed with no
@@ -150,6 +162,16 @@ export function actionsFor(run: GraduationRun): RunAction[] {
     case "failed":
       offered.add("discard");
       break;
+  }
+  // GRU-FR-KTBD / GRD-FR-EWTN: a run whose pull request is open is not
+  // discarded. Once its work is done, the author stops or resumes assistance.
+  if (holdsOpenPullRequest(run)) {
+    offered.delete("discard");
+    if (isWorkDone(run)) {
+      // GRU-FR-DSAJ: also a run at rest on assisted work reads its pull request.
+      offered.add("refresh-pr");
+      offered.add(run.assist?.stopped ? "resume-assistance" : "stop-assistance");
+    }
   }
   // GRU-FR-DVWY / GRD-FR-BLCR: revert is offered for every run that made
   // commits, does no agent work, and is not queued — the queue may start a

@@ -188,6 +188,19 @@ impl GraduationState {
         }
     }
 
+    /// SBM-FR-NCWY: no run starts and no command writes a run record while the
+    /// answer is held. The order, the write hold first, is that of a discard.
+    pub fn hold_still(&self) -> (std::sync::MutexGuard<'_, ()>, std::sync::MutexGuard<'_, ()>) {
+        let write = self.write_guard();
+        (write, self.dispatch_guard())
+    }
+
+    /// Whether [`GraduationState::hold_still`] is held now.
+    #[cfg(test)]
+    pub(crate) fn is_held_still(&self) -> bool {
+        self.lock.try_lock().is_err() && self.dispatch_lock.try_lock().is_err()
+    }
+
     /// GRD-FR-BNTC, GRD-FR-KKKN: claim a queue and a project slot for a run,
     /// atomically, where the stored runs hold no slot.
     pub fn claim(
@@ -434,6 +447,20 @@ impl GraduationState {
             .lock()
             .map(|loops| loops.values().any(|entry| entry.queue_key == queue_key))
             .unwrap_or(false)
+    }
+
+    /// SBM-FR-CWBS: a run that this process works in now. A loop that a command
+    /// stopped counts until it returns (GRD-FR-QWLP).
+    pub fn live_run(&self) -> Option<String> {
+        // One lock after the other, never both, so no lock order applies.
+        let claimed = {
+            let running = self.running.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            running.values().next().map(|held| held.run_id.clone())
+        };
+        claimed.or_else(|| {
+            let loops = self.loops.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            loops.keys().next().cloned()
+        })
     }
 
     /// How many runs of this process hold a claim right now.

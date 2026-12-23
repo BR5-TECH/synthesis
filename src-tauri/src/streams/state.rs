@@ -212,6 +212,16 @@ impl StreamState {
         }
     }
 
+    /// SBM-FR-CWBS: the stream update or the pull that this process does now. An
+    /// update job counts from its claim, before it takes the guard.
+    pub fn live_reconciliation(&self) -> Option<Reconciliation> {
+        if let Some(kind) = self.reconciling().as_ref().map(|held| held.kind) {
+            return Some(kind);
+        }
+        let jobs = self.update_jobs.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        (!jobs.is_empty()).then_some(Reconciliation::Update)
+    }
+
     /// Whether an update of this stream is running.
     pub fn is_updating(&self, stream_id: &str) -> bool {
         self.is_reconciling(stream_id, Reconciliation::Update)

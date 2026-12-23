@@ -470,7 +470,7 @@ export function Dashboard({
               <DashRow
                 key={item.runId}
                 live={item.state === "working"}
-                name={item.draftName ?? item.draftId}
+                name={item.draftName ?? item.title ?? item.draftId}
                 badge={{ label: item.state.replace(/_/g, " "), tone: runTone(item.state) }}
                 meta={item.stage}
                 onClick={() => (onOpenRun ? onOpenRun(item.runId) : onOpenRuns())}

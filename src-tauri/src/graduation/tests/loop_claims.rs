@@ -21,19 +21,22 @@ fn claim_plain(state: &GraduationState, queue: &str, run: &str) -> bool {
     state.claim(queue, run, false, GraduationConcurrency::limited(4), CancellationToken::new())
 }
 
-// GRD-FR-QWLP: a loop whose claim a command released still stands in its run
-// and its queue. No claim is taken there until the loop ends, and the end of
+// GRD-FR-QWLP, SBM-FR-CWBS: a loop whose claim a command released still stands
+// in its run and its queue, and it is live. No claim is taken there until the loop ends, and the end of
 // an older loop touches neither the claim nor the entry of a later one.
 #[test]
 fn a_loop_holds_its_run_and_queue_until_it_ends_and_its_end_touches_no_later_loop() {
     let state = GraduationState::default();
+    assert_eq!(state.live_run(), None);
     let first = claim_loop(&state, "w1", "g1").expect("the first loop claims");
+    assert_eq!(state.live_run().as_deref(), Some("g1"));
     assert_ne!(first, state::NO_LOOP);
 
     // A pause or a discard releases the claim while the loop still stops.
     state.release_loop_claim("w1", "g1", first);
     assert!(!state.is_driving("g1"));
     assert!(state.is_looping("g1") && state.is_loop_in_queue("w1"));
+    assert_eq!(state.live_run().as_deref(), Some("g1"), "a loop that still stops is live");
     assert_eq!(claim_loop(&state, "w1", "g1"), None, "the same run");
     assert_eq!(claim_loop(&state, "w1", "g2"), None, "another run of the queue");
     assert!(!claim_plain(&state, "w1", "g2"), "a plain claim in the queue");
@@ -54,6 +57,7 @@ fn a_loop_holds_its_run_and_queue_until_it_ends_and_its_end_touches_no_later_loo
     state.release_loop_claim("w1", "g1", second);
     state.end_loop("g1", second);
     assert!(!state.is_driving("g1") && !state.is_looping("g1") && !state.is_loop_in_queue("w1"));
+    assert_eq!(state.live_run(), None);
 }
 
 // GRD-FR-QWLP: a claim that drives no loop is not released by a loop's

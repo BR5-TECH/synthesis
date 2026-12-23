@@ -432,7 +432,9 @@ describe("Library filesystem tree", () => {
     const universal = ["Delete", "Copy", "Rename", "Artifact Type"];
 
     // Spec file: Notes present. New Artifact is folder-only so absent (LCM-FR-08).
-    fireEvent.contextMenu(await screen.findByText("LIB-library.md"));
+    await screen.findByText("specifications");
+    await waitForTree();
+    fireEvent.contextMenu(screen.getByText("LIB-library.md"));
     let menu = document.querySelector(".menu") as HTMLElement;
     expect(within(menu).getByText("Notes")).toBeInTheDocument();
     for (const label of universal) {

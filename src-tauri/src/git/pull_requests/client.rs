@@ -5,10 +5,12 @@
 //! operation testable without a network: the production implementation is the
 //! only code in this module tree that opens a socket.
 
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use serde_json::Value;
 
+use super::conditional::Answers;
 use crate::http::HttpError;
 
 /// The API base of `github.com`. A request to another host goes through a client
@@ -35,8 +37,11 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) enum GithubFailure {
     /// HTTP 404 or 410: GitHub has no such resource for this token.
     NotFound,
-    /// HTTP 401 or 403: GitHub refused the token.
+    /// HTTP 401, or a 403 that is no limit answer: GitHub refused the token.
     Rejected,
+    /// GitHub limits the credential until this Unix second (GTC-FR-HZXW). A
+    /// held request was not sent.
+    RateLimited(u64),
     /// HTTP 400 or 410 of a stacks endpoint: the host does not know the stacks
     /// API or its API version (GTS-FR-NWVR, GTC-FR-TBQW).
     Unsupported,
@@ -55,8 +60,11 @@ pub(crate) enum GithubFailure {
 pub(crate) enum GithubWriteFailure {
     /// HTTP 404 or 410: GitHub has no such repository for this token.
     NotFound,
-    /// HTTP 401 or 403: GitHub refused the token.
+    /// HTTP 401, or a 403 that is no limit answer: GitHub refused the token.
     Rejected,
+    /// GitHub limits the credential until this Unix second (GTC-FR-HZXW). A
+    /// held request was not sent.
+    RateLimited(u64),
     /// HTTP 422: GitHub refused the content. Carries the reasons GitHub gave.
     Invalid(String),
     /// HTTP 409: another request changes the same resource (GTC-FR-KQVA).
@@ -159,6 +167,7 @@ pub(crate) fn classify(error: &HttpError) -> GithubFailure {
         HttpError::Status(401 | 403) => GithubFailure::Rejected,
         HttpError::Status(404 | 410) => GithubFailure::NotFound,
         HttpError::Tls(failure) => GithubFailure::TlsUntrusted(failure.clone()),
+        HttpError::GithubLimited(until) => GithubFailure::RateLimited(*until),
         _ => GithubFailure::Unreachable,
     }
 }
@@ -274,7 +283,7 @@ pub(crate) fn write_at(
         WriteMethod::Post => crate::http::Request::post(&url, REQUEST_TIMEOUT),
         WriteMethod::Patch => crate::http::Request::patch(&url, REQUEST_TIMEOUT),
     };
-    let response = request(call, secret, path)
+    let call = request(call, secret, path)
         .header("Content-Type", "application/json")
         .json(body)
         // A non-2xx answer is a response, so the body of a 422 can be read for
@@ -283,12 +292,12 @@ pub(crate) fn write_at(
         .statuses_as_responses()
         // A redirected POST may come back as a GET, whose answer is not the
         // pull request. A redirect is a failure to create, not a success.
-        .max_redirects(0)
-        .send()
-        .map_err(|error| match error {
-            HttpError::Tls(failure) => GithubWriteFailure::TlsUntrusted(failure),
-            _ => GithubWriteFailure::Unreachable,
-        })?;
+        .max_redirects(0);
+    let response = crate::github_gate::send(call).map_err(|error| match error {
+        HttpError::Tls(failure) => GithubWriteFailure::TlsUntrusted(failure),
+        HttpError::GithubLimited(until) => GithubWriteFailure::RateLimited(until),
+        _ => GithubWriteFailure::Unreachable,
+    })?;
     let status = response.status;
     let text = response.text().map_err(|_| GithubWriteFailure::Unreachable)?;
     match status {
@@ -310,9 +319,8 @@ fn text_at(api: &str, secret: &str, path: &str) -> Result<String, GithubFailure>
         return Err(GithubFailure::Unreachable);
     }
     let url = format!("{api}{path}");
-    let response = request(crate::http::Request::get(&url, REQUEST_TIMEOUT), secret, path)
-        .send()
-        .map_err(|error| classify(&error))?;
+    let call = request(crate::http::Request::get(&url, REQUEST_TIMEOUT), secret, path);
+    let response = crate::github_gate::send(call).map_err(|error| classify(&error))?;
     response.text().map(str::to_string).map_err(|_| GithubFailure::Unreachable)
 }
 
@@ -323,16 +331,27 @@ pub(crate) fn get_at(api: &str, secret: &str, path: &str) -> Result<Value, Githu
         return Err(GithubFailure::Unreachable);
     }
     let url = format!("{api}{path}");
-    let response = request(crate::http::Request::get(&url, REQUEST_TIMEOUT), secret, path)
-        .send()
-        .map_err(|error| match error {
+    let mut call = request(crate::http::Request::get(&url, REQUEST_TIMEOUT), secret, path);
+    // GTC-FR-CHVG: an answer that did not change comes back as a 304.
+    static ANSWERS: LazyLock<Answers> = LazyLock::new(Answers::default);
+    let key = (crate::github_gate::mark_of(secret.as_bytes()), url);
+    let stored = ANSWERS.get(&key);
+    if let Some(stored) = &stored {
+        call = call.header("If-None-Match", &stored.etag);
+    }
+    let response = crate::github_gate::send(call).map_err(|error| match error {
         HttpError::Status(400 | 410) if crate::github_tokens::is_stacks_path(path) => {
             GithubFailure::Unsupported
         }
         other => classify(&other),
     })?;
+    if let Some(stored) = stored.filter(|_| response.status == 304) {
+        return serde_json::from_str(&stored.body).map_err(|_| GithubFailure::Unreachable);
+    }
     let body = response.text().map_err(|_| GithubFailure::Unreachable)?;
-    serde_json::from_str(body).map_err(|_| GithubFailure::Unreachable)
+    let value = serde_json::from_str(body).map_err(|_| GithubFailure::Unreachable)?;
+    ANSWERS.put(key, response.header("etag"), body);
+    Ok(value)
 }
 
 /// The reasons of a 422 answer, joined: the `message` of GitHub's body and each

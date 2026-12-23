@@ -22,6 +22,7 @@ import type {
   GithubReadyTask,
   GithubShadowDraftRow,
 } from "../types";
+import { rateLimitMessage } from "../rateLimitError";
 import { Icon } from "./icons";
 
 /** What the shell hands the Git panel for this section. */
@@ -340,7 +341,8 @@ export function ReadyTasks({ polling, onOpenProjectSettings, onOpenDraft }: Read
             {view.stale && (
               <div className="ready-tasks__stale" data-testid="ready-tasks-stale-note">
                 <p className="ready-tasks__error t-ui-sm" role="alert">
-                  {view.lastError ??
+                  {rateLimitMessage(view.lastErrorCode) ??
+                    view.lastError ??
                     githubPollingErrorMessage(view.lastErrorCode ?? "")}
                 </p>
                 <p className="t-ui-xs t-muted">

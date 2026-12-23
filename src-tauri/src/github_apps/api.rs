@@ -49,6 +49,8 @@ pub enum AppApiError {
     /// The installation is suspended.
     Suspended,
     TlsUntrusted(crate::tls::TlsFailure),
+    /// GitHub limits the App until this Unix second (GTC-FR-HZXW).
+    Limited(u64),
     Unreachable,
 }
 
@@ -114,22 +116,44 @@ impl GithubAppApi for HttpGithubAppApi {
     }
 }
 
+/// GTC-FR-YESM: who signed `jwt`. Each request has a new JWT, so the App names
+/// the credential at the request gate. A text that is no JWT names itself.
+fn issuer_of(jwt: &str) -> String {
+    use base64::Engine as _;
+    let claims = jwt.split('.').nth(1).and_then(|part| {
+        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(part).ok()?;
+        serde_json::from_slice::<Value>(&bytes).ok()
+    });
+    let issuer = claims.as_ref().and_then(|claims| claims.get("iss")).and_then(Value::as_str);
+    issuer.unwrap_or(jwt).to_string()
+}
+
+/// One read as the App `app_id`, with a JWT that no other call has.
+#[cfg(test)]
+pub(crate) fn app_facts_at(api: &str, app_id: u64, issued: u64) -> Result<AppFacts, AppApiError> {
+    use base64::Engine as _;
+    let claims = json!({ "iss": app_id.to_string(), "iat": issued }).to_string();
+    let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(claims);
+    app_at(api, &SecretString::new(format!("e30.{claims}.x")))
+}
+
 /// One request. The status classes come back as they are; the text of a
 /// failure never does, because it can echo the request.
 fn send(request: Request, jwt: &SecretString) -> Result<(u16, Value), AppApiError> {
-    let response = request
+    let request = request
         .bearer(jwt.expose())
         // GitHub redirects a repository that was renamed or moved.
         .credential_to_same_host()
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", GITHUB_API_VERSION)
         .header("User-Agent", "synthesis")
-        .statuses_as_responses()
-        .send()
-        .map_err(|error| match error {
-            HttpError::Tls(failure) => AppApiError::TlsUntrusted(failure),
-            _ => AppApiError::Unreachable,
-        })?;
+        .statuses_as_responses();
+    let mark = crate::github_gate::mark_of(issuer_of(jwt.expose()).as_bytes());
+    let response = crate::github_gate::send_marked(request, mark).map_err(|error| match error {
+        HttpError::Tls(failure) => AppApiError::TlsUntrusted(failure),
+        HttpError::GithubLimited(until) => AppApiError::Limited(until),
+        _ => AppApiError::Unreachable,
+    })?;
     let body = response.text().ok().and_then(|text| serde_json::from_str(text).ok());
     match response.status {
         401 => Err(AppApiError::Rejected),
@@ -233,7 +257,7 @@ fn permissions_of(value: &Value) -> BTreeMap<String, String> {
 }
 
 /// The Unix time of `YYYY-MM-DDThh:mm:ssZ`, the one form GitHub writes.
-pub(super) fn unix_seconds(text: &str) -> Option<i64> {
+pub(crate) fn unix_seconds(text: &str) -> Option<i64> {
     let (date, time) = text.strip_suffix('Z')?.split_once('T')?;
     let three = |text: &str, by: char| -> Option<[i64; 3]> {
         let mut parts = text.split(by).map(|part| part.parse::<i64>().ok());

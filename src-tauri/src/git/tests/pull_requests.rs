@@ -594,7 +594,7 @@ fn the_detail_of_an_unknown_number_is_pull_request_not_found() {
     );
 }
 
-// GTC-FR-ZIHE
+// GTC-FR-ZIHE, GTC-FR-SQEX, GTC-FR-HZXW: a limit is no refused token.
 #[test]
 fn a_token_github_refuses_is_github_token_rejected() {
     let f = repo_with_origin(PLATFORM);
@@ -604,6 +604,11 @@ fn a_token_github_refuses_is_github_token_rejected() {
     assert_eq!(
         detail(&f, &github, &token_ready(), own_buffer(), 1).unwrap_err(),
         ERR_GITHUB_TOKEN_REJECTED
+    );
+    github.answer("/repos/acme/platform/pulls/2", Err(GithubFailure::RateLimited(4_000_000_000)));
+    assert_eq!(
+        detail(&f, &github, &token_ready(), own_buffer(), 2).unwrap_err(),
+        "github_rate_limited: 2096-10-02T07:06:40Z"
     );
 }
 

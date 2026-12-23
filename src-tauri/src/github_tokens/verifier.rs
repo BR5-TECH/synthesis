@@ -43,6 +43,9 @@ pub struct GithubIdentity {
 pub enum VerifyError {
     Rejected,
     Unreachable(String),
+    /// GTS-FR-UZKP: GitHub limits the token until this Unix second, which says
+    /// nothing about the token.
+    Limited(u64),
     /// The TLS check refused GitHub's certificate (AAP-FR-HZTB).
     TlsUntrusted(crate::tls::TlsFailure),
 }
@@ -69,22 +72,24 @@ impl GithubVerifier for HttpGithubVerifier {
 /// One `GET user_api` with `secret`. [`HttpGithubVerifier`] gives the address
 /// of the host; a test gives the address of a local server.
 pub(crate) fn verify_at(user_api: &str, secret: &str) -> Result<VerifiedIdentity, VerifyError> {
-    let response = crate::http::Request::get(user_api, std::time::Duration::from_secs(15))
+    let request = crate::http::Request::get(user_api, std::time::Duration::from_secs(15))
         .bearer(secret)
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", crate::github_tokens::GITHUB_API_VERSION)
         // GitHub rejects an API request with no User-Agent outright, which
         // would otherwise read as "the token is bad".
-        .header("User-Agent", "synthesis")
-        .send();
+        .header("User-Agent", "synthesis");
 
-    let response = match response {
+    let response = match crate::github_gate::send(request) {
         Ok(r) => r,
         // AAP-FR-UXUI: a 4xx/5xx arrives here as a status error rather than
         // an `Ok`.
         Err(crate::http::HttpError::Status(code)) => return Err(verify_failure_for_status(code)),
         Err(crate::http::HttpError::Tls(failure)) => {
             return Err(VerifyError::TlsUntrusted(failure))
+        }
+        Err(crate::http::HttpError::GithubLimited(until)) => {
+            return Err(VerifyError::Limited(until))
         }
         Err(e) => return Err(VerifyError::Unreachable(e.to_string())),
     };

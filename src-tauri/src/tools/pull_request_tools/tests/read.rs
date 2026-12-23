@@ -84,6 +84,12 @@ fn unreadable_checks_leave_the_rest() {
     assert_eq!((&status["checks"]["state"], &status["number"]), (&json!("unavailable"), &json!(7)));
     world.fail("/commits/abc/status", GithubFailure::Unreachable);
     assert!(refused(&world, GET_TOOL, json!({})).contains("could not be reached"));
+
+    // PRT-FR-MZPP: a limit is no refused read, and its text names the time.
+    world.fail("/commits/abc/check-runs", GithubFailure::RateLimited(1_900_000_000));
+    let text = refused(&world, GET_TOOL, json!({}));
+    assert!(text.contains("until 2030-03-17T17:46:40Z"), "{text}");
+    assert!(text.contains("continue your work"), "{text}");
 }
 
 // PRT-FR-NGSI, PRT-FR-VZFG: a failed check on a later page counts, and a list

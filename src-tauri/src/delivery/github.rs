@@ -216,14 +216,20 @@ pub(crate) fn log<R: Runtime>(app: &AppHandle<R>, level: LogLevel, message: &str
 /// The typed error of a GitHub code of `GPP-github-polling.md` (GPP-FR-SUFH)
 /// or of GitHub publication.
 pub fn github_error(code: &str) -> DeliveryError {
+    // GTC-FR-HZXW: the typed error of the other GitHub modules holds a time.
+    if let Some(text) = crate::github_gate::limited_text(code).filter(|_| !code.contains('#')) {
+        return DeliveryError::new(crate::github_gate::ERR_RATE_LIMITED, text);
+    }
     // GDP-FR-MHKY: a refusal names its HTTP status after `#`.
     let (code, status) = match code.split_once('#') {
         Some((code, status)) => (code, Some(status)),
         None => (code, None),
     };
     let text = match code {
+        // GTC-FR-HZXW: a rate limit names the seconds of its wait there.
         http::retry::ERR_RATE_LIMITED => {
-            "GitHub limited the rate of requests. Try again in a minute.".to_string()
+            let wait = status.and_then(|seconds| seconds.parse().ok());
+            return DeliveryError::new(code, crate::github_gate::limited_words(wait));
         }
         http::retry::ERR_UNAVAILABLE => "GitHub is not available now. Try again.".to_string(),
         http::retry::ERR_OUTCOME_UNKNOWN => "GitHub did not answer the create, so the issue can \

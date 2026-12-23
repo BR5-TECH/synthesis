@@ -35,6 +35,8 @@ pub enum ProbeOutcome {
     CreateForbidden,
     /// The TLS check refused GitHub's certificate (AAP-FR-LRTC).
     TlsUntrusted(crate::tls::TlsCause),
+    /// GitHub limits the token until this Unix second (GTC-FR-HZXW).
+    RateLimited(u64),
 }
 
 /// An issue's parent, as GitHub reports it (GHP-FR-CMPR).
@@ -247,7 +249,7 @@ fn request(secret: &str, call: crate::http::Request) -> crate::http::Request {
 }
 
 fn get(secret: &str, url: &str) -> Result<crate::http::Response, HttpError> {
-    request(secret, crate::http::Request::get(url, TIMEOUT)).send()
+    crate::github_gate::send(request(secret, crate::http::Request::get(url, TIMEOUT)))
 }
 
 fn send_json(
@@ -263,7 +265,9 @@ fn send_json(
         "DELETE" => crate::http::Request::delete(url, TIMEOUT),
         _ => crate::http::Request::post(url, TIMEOUT),
     };
-    request(secret, call).header("Content-Type", "application/json").json(&payload).send()
+    crate::github_gate::send(
+        request(secret, call).header("Content-Type", "application/json").json(&payload),
+    )
 }
 
 /// GHP-FR-DHXK: a transport error never reaches a caller verbatim.
@@ -282,15 +286,24 @@ pub fn transport_code(err: &HttpError) -> &'static str {
     }
 }
 
-/// [`transport_code`], except that a refused certificate becomes the typed error
-/// `tls_untrusted` with its host and cause (AAP-FR-LRTC).
-fn transport_error(err: &HttpError) -> String {
-    err.tls_wire().unwrap_or_else(|| transport_code(err).to_string())
+/// The typed error that keeps its own text for every caller: `tls_untrusted`
+/// with its host and cause (AAP-FR-LRTC), or `github_rate_limited` with its time
+/// (GTC-FR-HZXW).
+fn own_wire(err: &HttpError) -> Option<String> {
+    match err {
+        HttpError::GithubLimited(until) => Some(crate::github_gate::limited_wire(*until)),
+        other => other.tls_wire(),
+    }
 }
 
-/// The typed error `tls_untrusted` for a refused certificate, or `fallback`.
+/// [`transport_code`], except for an error of [`own_wire`].
+fn transport_error(err: &HttpError) -> String {
+    own_wire(err).unwrap_or_else(|| transport_code(err).to_string())
+}
+
+/// The typed error of [`own_wire`], or `fallback`.
 fn transport_or(err: &HttpError, fallback: &str) -> String {
-    err.tls_wire().unwrap_or_else(|| fallback.to_string())
+    own_wire(err).unwrap_or_else(|| fallback.to_string())
 }
 
 /// GHP-FR-RQDV: the scopes a response reports, or `None` where it reports none
@@ -448,6 +461,7 @@ impl GithubIssues for HttpGithubIssues {
             Ok(response) => response,
             // AAP-FR-LRTC: a refused certificate is not an unreadable repository.
             Err(HttpError::Tls(failure)) => return ProbeOutcome::TlsUntrusted(failure.cause),
+            Err(HttpError::GithubLimited(until)) => return ProbeOutcome::RateLimited(until),
             Err(_) => return ProbeOutcome::IssuesUnreadable,
         };
         // Taken before the body, which consumes the response. A classic token

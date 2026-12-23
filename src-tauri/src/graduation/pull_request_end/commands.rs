@@ -29,7 +29,10 @@ pub fn refresh_run_pull_request<R: tauri::Runtime>(
         if held.state == PullRequestState::Merged {
             refresh::remove_merged_stream(&app, &run.stream_id);
         } else {
-            refresh::read_state(&app, &run.project_key, &run.stream_id, held, true);
+            // RPR-FR-FZRA: the author asked. A read that fails is logged and
+            // keeps the last state.
+            super::refusals::clear_project(&run.project_key);
+            let _ = refresh::read_state(&app, &run.project_key, &run.stream_id, held, true);
         }
     }
     runs::load_run(&app, &run_id).map(|run| status_of(&run))

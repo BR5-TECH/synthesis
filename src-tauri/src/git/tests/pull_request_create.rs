@@ -156,6 +156,11 @@ fn the_refusals_of_github_map_to_typed_errors() {
         (GithubWriteFailure::Rejected, ERR_GITHUB_TOKEN_REJECTED.to_string()),
         (GithubWriteFailure::NotFound, ERR_GITHUB_TOKEN_REJECTED.to_string()),
         (GithubWriteFailure::Unreachable, github_tokens::ERR_GITHUB_UNREACHABLE.to_string()),
+        // GTC-FR-HZXW
+        (
+            GithubWriteFailure::RateLimited(4_000_000_000),
+            "github_rate_limited: 2096-10-02T07:06:40Z".to_string(),
+        ),
     ];
     for (failure, expected) in cases {
         let github = FakeGithub::new();

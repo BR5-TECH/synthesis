@@ -5,6 +5,7 @@ import { FocusTrapDialog } from "./FocusTrapDialog";
 import { Icon } from "./icons";
 import { LoadFailureLine } from "./LoadFailureLine";
 import { TextEntryDialog } from "./TextEntryDialog";
+import { rateLimitMessage } from "../rateLimitError";
 import { tlsErrorMessage } from "../tlsError";
 import {
   DEFAULT_GITHUB_HOST,
@@ -32,6 +33,9 @@ export function tokenErrorMessage(e: unknown): string {
   // AAP-FR-LRTC: a refused certificate names its host and its cause.
   const tls = tlsErrorMessage(raw);
   if (tls) return tls;
+  // GTC-FR-HZXW: a rate limit says when requests can start again.
+  const limited = rateLimitMessage(raw);
+  if (limited) return limited;
   switch (raw) {
     // GHA-FR-10: the three rejections are deliberately distinguishable — a bad
     // token, a network that never answered, and a keychain that refused are

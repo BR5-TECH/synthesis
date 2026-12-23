@@ -43,7 +43,10 @@ pub fn http_failure(error: &crate::http::HttpError) -> String {
         HttpError::Status(401 | 403) => ERR_REJECTED.into(),
         HttpError::Timeout => ERR_TIMED_OUT.into(),
         HttpError::Tls(failure) => failure.wire(),
-        HttpError::Transport | HttpError::Client => ERR_UNREACHABLE.into(),
+        // Only the gate of GitHub gives a limit, and no agent goes through it.
+        HttpError::Transport | HttpError::Client | HttpError::GithubLimited(_) => {
+            ERR_UNREACHABLE.into()
+        }
         HttpError::Status(_) | HttpError::Redirect | HttpError::TooLarge | HttpError::Body => {
             ERR_NOT_AN_A2A_AGENT.into()
         }

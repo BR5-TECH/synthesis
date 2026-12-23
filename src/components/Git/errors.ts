@@ -9,6 +9,7 @@
  * panel says the same thing about the same code.
  */
 
+import { rateLimitMessage } from "../../rateLimitError";
 import { tlsErrorMessage } from "../../tlsError";
 import { GITHUB_HOST_MISMATCH_MESSAGE } from "../../types/github";
 
@@ -105,6 +106,9 @@ export function rejectionMessage(
   // AAP-FR-LRTC: a refused certificate names its host and its cause.
   const tls = tlsErrorMessage(code);
   if (tls) return tls;
+  // GTC-FR-HZXW: a rate limit says when requests can start again.
+  const limited = rateLimitMessage(error);
+  if (limited) return limited;
   const branch = subject.branch ? `Branch ${subject.branch}` : "This branch";
   switch (code) {
     case GIT_ERRORS.notARepository:

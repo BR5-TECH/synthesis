@@ -32,7 +32,7 @@ Five tools that let an agent on a coding-agent CLI work on a pull request: creat
 14. **PRT-FR-XQDN** `get_pull_request` answers with the `PullRequestStatus` of the contract surface. `mergeable` is `unknown` while GitHub has no result.
 15. **PRT-FR-NGSI** `checks` combines the latest check runs and commit statuses that GitHub reports for the head commit. Two checks with the same name both count. Its state is `failing` where one failed, else `pending` where one is not complete, else `passing`, and `none` where there is no check.
 16. **PRT-FR-BADS** A check counts as failed with the conclusion `failure`, `timed_out`, `cancelled`, `action_required`, `startup_failure`, or `stale`, or with the commit status `failure` or `error`.
-17. **PRT-FR-VZFG** Where GitHub refuses the read of the checks with `403` or `404`, `checks.state` is `unavailable` and the rest of the answer stays. `checks.partial` is true where only one of the two sources is refused, or where a source holds more than 1000 checks.
+17. **PRT-FR-VZFG** Where GitHub refuses the read of the checks with a `404`, or a `403` that is no limit answer (per `../core/GTC-git.md` GTC-FR-SQEX), `checks.state` is `unavailable` and the rest of the answer stays. `checks.partial` is true where only one of the two sources is refused, or where a source holds more than 1000 checks.
 18. **PRT-FR-VGAQ** `reviews` names each reviewer once with the state of their newest review that is `approved`, `changes_requested`, or `dismissed`. A `dismissed` reviewer is not listed.
 19. **PRT-FR-AMGA** `read_pull_request_comments` answers with the comments, the reviews that have a text, and the review comments, oldest first, with the fields of the contract surface.
 20. **PRT-FR-RBTZ** One answer holds at most the newest 100 items and 60000 characters of text, and at most 4000 characters of one text. `truncated` is true where something was left out.
@@ -49,6 +49,7 @@ Five tools that let an agent on a coding-agent CLI work on a pull request: creat
     - *Why:* A write that stops in the middle leaves a pushed branch or a pull request that nobody knows of.
 27. **PRT-FR-EAYN** A call with an unknown field, a wrong type, or a value outside the limits is refused before any request. The text names the field and the rule.
 28. **PRT-FR-TLUW** A refusal is one plain sentence that says what happened and what the agent can do. It holds no token. It can hold the reason that GitHub gave for a refused write.
+28. **PRT-FR-MZPP** A call that GitHub limits is refused with a text that says so and names the time when requests can start again (per `../core/GTC-git.md` GTC-FR-HZXW). The text tells the agent to continue without the call.
 29. **PRT-FR-WPDU** No call fails the turn or changes its outcome.
 30. **PRT-FR-VXXB** Each call logs its start and its end with the tool name, the project key, the repository, the number, the kind of `acting_as`, the result or the error code, and the duration. No record holds a title, a body, or a comment.
 

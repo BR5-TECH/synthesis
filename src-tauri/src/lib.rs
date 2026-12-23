@@ -57,6 +57,7 @@ pub mod fs;
 pub mod git;
 pub mod git_exchange;
 pub mod github_apps;
+pub mod github_gate;
 pub mod github_polling;
 pub mod github_publication;
 pub mod github_tokens;

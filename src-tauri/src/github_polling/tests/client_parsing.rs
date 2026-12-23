@@ -30,7 +30,7 @@ fn the_project_shape_is_read_from_the_node_query() {
     ] {
         assert_eq!(client::shape_of(&unavailable), Err(ERR_PROJECT_UNAVAILABLE.into()));
     }
-    let broken = json!({ "data": null, "errors": [{ "type": "RATE_LIMITED", "message": "x" }] });
+    let broken = json!({ "data": null, "errors": [{ "type": "SOMETHING_ELSE", "message": "x" }] });
     assert_eq!(client::shape_of(&broken), Err(ERR_REQUEST_FAILED.into()));
 }
 

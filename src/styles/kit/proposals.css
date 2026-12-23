@@ -130,6 +130,7 @@
 .pp-act .btn--link { color: var(--accent); }
 .pp-act .btn--link:hover { background: var(--bg-hover); color: var(--accent-hover); }
 .pp-out { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.pp-out:has(> .btn) { flex-wrap: wrap; }
 .pp-out .mono { font-family: var(--font-mono); font-size: var(--fs-src-xs); }
 .pp-err {
   display: flex; align-items: flex-start; gap: 6px; padding: 6px var(--sp-2); border-radius: var(--r-xs);

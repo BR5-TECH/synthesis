@@ -18,6 +18,7 @@ import { featureOutlineWidth, OUTLINE_MAX, OUTLINE_MIN, resetFeatureOutlineForTe
 import { takeTabView, resetTabViewsForTest } from "../../state/factoryTabRequests";
 import { configureFactoryShell, factoryTabId, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../state/factoryTabs";
 import { resetHldIndexForTest } from "../../state/hldIndex";
+import { getDiscussionSession } from "../../state/discussionSession";
 import { resetToasts } from "../../state/toasts";
 import { factoryState, gaps, hldIndex, item, PLAN_DOC } from "../../test/factoryFixtures";
 import type { Discussion, FactoryState, FactoryTabTarget, MapPlanProposal } from "../../types";
@@ -257,6 +258,7 @@ describe("feature tab", () => {
     expect(invokeMock).toHaveBeenCalledWith("open_factory_discussion", {
       target: { kind: "factory", surface: "change_request", subject: "f1" },
     });
+    expect(getDiscussionSession("fd-f1").body).toMatch(/^Plan the change requests of "Card capture"/);
   });
 
   it("RMP-FR-YUBK: the review sheet of a plan proposal of the discussion shows over the text of the feature tab", async () => {

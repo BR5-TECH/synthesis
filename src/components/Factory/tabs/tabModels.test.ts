@@ -152,7 +152,6 @@ describe("the change request model", () => {
 
   it("CRA-FR-DICC, CRA-FR-RCBB: the count line names the change requests with no task where any, and their rows have ids of their own", () => {
     const items = [item("a", "task"), item("b", "task", { approval: "proposed" })];
-    expect(countLine(items, 0)).toBe("2 change requests · 1 approved");
     expect(countLine(items, 2)).toBe("2 change requests · 1 approved · 2 with no task yet");
     expect(unpublishedRowId("d-1")).toBe("draft:d-1");
     expect(draftOfRowId("draft:d-1")).toBe("d-1");

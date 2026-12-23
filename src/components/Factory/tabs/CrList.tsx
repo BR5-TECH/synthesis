@@ -4,7 +4,7 @@
  * the edge diagram with its proposed edges, **Accept edges**, and **Add edge…**
  * with the preview of its effect before the author confirms it.
  */
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
@@ -153,6 +153,11 @@ export function CrList({
   onKeyDown,
 }: CrListProps) {
   const [adding, setAdding] = useState(false);
+  // CRA-FR-TSGD: a row that an open selects can be out of view in a long list.
+  const rows = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    rows.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedId]);
   const label = (id: string) => labels.get(id) ?? id;
   const overlapOf = (id: string) => overlaps.filter((o) => o.a === id || o.b === id).map((o) => (o.a === id ? o.b : o.a));
   return (
@@ -165,7 +170,7 @@ export function CrList({
           {countLine(tasks, unpublished.length)}
         </p>
       </div>
-      <ul className="fac-cr__rows" role="listbox" aria-label="Change requests of the feature">
+      <ul ref={rows} className="fac-cr__rows" role="listbox" aria-label="Change requests of the feature">
         {tasks.map((task) => {
           const badge = crBadge(task);
           const others = overlapOf(task.itemId);

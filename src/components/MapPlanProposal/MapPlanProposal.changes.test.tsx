@@ -109,6 +109,7 @@ describe("the change requests of a feature in a proposal", () => {
     const target = { kind: "change_request", itemId: "f1" } as const;
     expect(openTab).toHaveBeenCalledWith(target, "Change request");
     expect(takeTabView(factoryTabId(target))).toBe(selects);
+    expect(screen.queryByTestId("pp-sheet")).toBeNull();
   });
 
   it("MPV-FR-XNOL: a failed rework names the edit of the author, and never GitHub", () => {

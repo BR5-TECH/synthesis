@@ -11,6 +11,21 @@
 
 import { NOT_HANDLED } from "./mock-github-polling";
 
+/** `?factoryManyTasks`: open tasks of Card capture with long names, one of them with no space. */
+export const MANY_TASKS = (
+  typeof location !== "undefined" && new URLSearchParams(location.search).has("factoryManyTasks")
+    ? Array.from({ length: 14 }, (_, i) => i + 20)
+    : []
+).map((n) => ({
+  id: `t${n}`,
+  kind: "task",
+  name:
+    n === 21
+      ? "specifications/core/PST-project-storage-and-card-token-retention-and-rotation-policy.md"
+      : `Keep the token of the card in the vault of the merchant and rotate it on day ${n} of each month`,
+  parentId: "f1",
+}));
+
 /** FLO-FR-03: the plan, in the shape `serializeFlowDocument` writes. */
 export const FLOW_PLAN = {
   version: 3,
@@ -110,6 +125,7 @@ export const FLOW_PLAN = {
       description: "## Description\n\nLet the merchant answer a chargeback with evidence before the deadline of the card scheme.",
       parentId: "m2",
     },
+    ...MANY_TASKS,
   ],
   edges: [
     { id: "e1", from: "t1", to: "t2", type: "blocks" },

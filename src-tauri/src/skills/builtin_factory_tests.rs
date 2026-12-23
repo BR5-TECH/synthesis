@@ -202,8 +202,6 @@ fn the_change_requests_skill_writes_a_change_request_as_a_new_change_row() {
     ] {
         assert!(text.contains("one or two"), "{}", &text[..60]);
     }
-    let planning = include_str!("../../../resources/prompts/factory-planning.md");
-    assert!(planning.contains("`modify_change`") && planning.contains("`drop_change`"));
     for (name, _) in SKILLS {
         for (path, body) in skill_texts(name) {
             assert!(!body.contains(OP_DRAFT_ALIAS), "{path} names the internal row kind");

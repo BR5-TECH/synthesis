@@ -9,7 +9,7 @@ import { logWarn } from "../../logging";
 import type { MapPlanProposal, MapPlanRow } from "../../types";
 import type { RowStatus } from "../../state/mapPlan/derive";
 import { Icon } from "../icons";
-import type { MapPlanHost } from "./host";
+import { useMapPlan, type MapPlanHost } from "./host";
 import { EditedMark } from "./editContext";
 import { StatusWord } from "./parts";
 import { blockWord, closedWord, errorText, milestoneStateWord, orphanSentence } from "./words";
@@ -44,6 +44,7 @@ const DRAFT_DONE = {
 
 /** MPV-FR-PIQU: the outcome of an applied row. */
 function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
+  const { store } = useMapPlan();
   // MPV-FR-NCHG: a changed issue that applied no change sent nothing to GitHub.
   if (row.kind === "modify_issue" && Array.isArray(row.result?.appliedChanges) && row.result.appliedChanges.length === 0) {
     return (
@@ -71,7 +72,11 @@ function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
           <button
             type="button"
             className="btn btn--ghost btn--sm"
-            onClick={() => openFeatureChangeRequests(featureId, draftId ? unpublishedRowId(draftId) : null)}
+            onClick={() => {
+              // The sheet covers the document of the change request tab itself.
+              store.closeReview();
+              openFeatureChangeRequests(featureId, draftId ? unpublishedRowId(draftId) : null);
+            }}
           >
             Open change requests
           </button>

@@ -7,7 +7,7 @@
  * while the action runs moves nothing under the author. An answer that is not
  * complete keeps the dialog open, and **Continue** makes the same call again.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
@@ -22,6 +22,8 @@ export interface PendingChange {
   title: string;
   after: string[];
   itemId: string | null;
+  /** The plan items outside the feature that the stored order names. They stay choices, so no order goes without a word. */
+  outside: { itemId: string; title: string }[];
 }
 
 export interface CreateTasksDialogProps {
@@ -48,7 +50,8 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
   const [tasks] = useState(props.tasks);
   const [order, setOrder] = useState(() => {
     const known = new Set([...props.changes.map((c) => c.draftId), ...props.tasks.map((t) => t.itemId)]);
-    return new Map(props.changes.map((c) => [c.draftId, c.after.filter((id) => id !== c.draftId && known.has(id))]));
+    const names = (c: PendingChange, id: string) => known.has(id) || c.outside.some((o) => o.itemId === id);
+    return new Map(props.changes.map((c) => [c.draftId, c.after.filter((id) => id !== c.draftId && names(c, id))]));
   });
   const [approve, setApprove] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -57,6 +60,13 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
   const [again, setAgain] = useState(false);
   // CRA-FR-DKZS: an answer came that is not complete.
   const [partial, setPartial] = useState(false);
+
+  // The button is disabled while the call runs, so it loses the focus. A call that
+  // did not end the action gives it back: the next act of the author is there.
+  const act = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (refusal !== null && !busy) act.current?.focus();
+  }, [refusal, busy]);
 
   const toggle = (draftId: string, id: string) =>
     setOrder((held) => {
@@ -97,9 +107,14 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
     onChanged();
   };
 
+  // CRA-FR-DKZS: the answer shows here, so the dialog stays while the call runs.
+  const close = () => {
+    if (!busy) onClose();
+  };
+
   const title = `${createTasksLabel(changes.length, false).replace("…", "")} of ${props.featureName}`;
   return (
-    <Modal label={title} onClose={onClose} returnFocus={props.returnFocus} closeOnScrim={false}>
+    <Modal label={title} onClose={close} returnFocus={props.returnFocus} closeOnScrim={false}>
       <div className="fac-create" data-testid="cra-create-dialog">
         <div className="modal__head">
           <h2 className="modal__title">{title}</h2>
@@ -110,12 +125,13 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
               const options = [
                 ...changes.filter((c) => c.draftId !== change.draftId).map((c) => ({ id: c.draftId, name: c.title })),
                 ...tasks.filter((t) => t.itemId !== change.itemId).map((t) => ({ id: t.itemId, name: t.title })),
+                ...change.outside.map((t) => ({ id: t.itemId, name: t.title })),
               ];
               const waits = order.get(change.draftId) ?? [];
               return (
                 <li key={change.draftId} className="fac-create__change" data-testid={`cra-create-${change.draftId}`}>
                   <p className="fac-create__name">
-                    {change.title}
+                    <span>{change.title}</span>
                     {change.itemId && <span className="badge badge--ok">created</span>}
                   </p>
                   {options.length > 0 && (
@@ -156,10 +172,10 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
           )}
         </div>
         <div className="modal__actions">
-          <button type="button" className="btn btn--ghost" onClick={onClose}>
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={close}>
             {partial ? "Close" : "Cancel"}
           </button>
-          <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void create()}>
+          <button ref={act} type="button" className="btn btn--primary" disabled={busy} onClick={() => void create()}>
             {busy ? "Creating…" : partial ? "Continue" : createTasksLabel(changes.length, false).replace("…", "")}
           </button>
         </div>

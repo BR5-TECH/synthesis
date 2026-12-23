@@ -23,6 +23,9 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
         );
         item.item_id = Some(feature.to_string());
         item.waiting_count = 1;
+        // FRG-FR-YHJH: the component filter reads the HLD features of the item.
+        let cited = base.items.iter().find(|i| i.item_id == feature);
+        item.feature_ids = cited.map(|i| i.hld.clone()).unwrap_or_default();
         out.push(item);
     }
     out

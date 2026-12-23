@@ -85,6 +85,14 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   const linkButton = useRef<HTMLButtonElement>(null);
   // CRA-FR-RFPI: the button that opened the create dialog, while it is open.
   const [creating, setCreating] = useState<HTMLButtonElement | null>(null);
+  // WebKit does not focus a clicked button, so the tab root holds the focus after
+  // a click in the dialog. The button takes it back once the dialog is gone.
+  const returnTo = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (creating) return;
+    returnTo.current?.focus();
+    returnTo.current = null;
+  }, [creating]);
 
   const tasks = useMemo(
     () => (state.data ? tasksOf(state.data, plan.data, subject) : []),
@@ -487,12 +495,21 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
           featureName={head.name}
           featureApproved={subjectItem?.approval === "approved"}
           startsAtOnce={subjectItem?.level === "next_gate" && state.data.paused === null}
-          changes={pending.map((u) => ({ ...u, title: draftTitle(u.draftId) }))}
+          changes={pending.map((u) => ({
+            ...u,
+            title: draftTitle(u.draftId),
+            outside: u.after
+              .filter((id) => plan.data?.byId.has(id) && !tasks.some((t) => t.itemId === id))
+              .map((id) => ({ itemId: id, title: rowTitle(id) })),
+          }))}
           tasks={tasks
             .filter((t) => !["merged", "dropped"].includes(t.status) && !pending.some((u) => u.itemId === t.itemId))
             .map((t) => ({ itemId: t.itemId, title: rowTitle(t.itemId) }))}
           planRevision={revision}
-          onClose={() => setCreating(null)}
+          onClose={() => {
+            returnTo.current = creating;
+            setCreating(null);
+          }}
           onChanged={() => {
             state.refresh();
             plan.refresh();

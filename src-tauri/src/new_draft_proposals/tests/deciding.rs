@@ -244,6 +244,39 @@ fn an_update_whose_comment_fails_restores_both_files() {
     assert_eq!(after, was);
 }
 
+/// Propose and accept one part of the draft, in a discussion of its own.
+fn accept_part(
+    app: &tauri::AppHandle<tauri::test::MockRuntime>,
+    root: &fs::RootFs,
+    draft_id: &str,
+    name: &str,
+    position: i64,
+) -> String {
+    let target = DiscussionTarget::Draft { draft_id: draft_id.to_string() };
+    let stamp = comments::Stamp { by: &human(), at: "2026-01-01T00:00:00Z" };
+    let body = "@arch split it".to_string();
+    let thread =
+        comments::open_discussion_in(root, root, &target, None, body, Vec::new(), stamp).unwrap();
+    let input = NewDraftInput {
+        draft_id,
+        name,
+        body: "Part.\n",
+        position,
+        total: 2,
+        rationale: "<spoken>A part.</spoken>",
+        agent: &agent(),
+        target: ThreadRef::discussion(draft_id),
+        thread_id: &thread.id,
+    };
+    let made = record_new_draft_proposal(app, root, root, input).unwrap();
+    let accept = NewDraftDecision::Accept;
+    decide_new_draft_in_process(app, root, root, &made.id, accept, None, &human())
+        .unwrap()
+        .created_draft
+        .unwrap()
+        .id
+}
+
 /// DCP-FR-TZPN, FOR-FR-HJIP: a part of an unpublished change request is one too,
 /// after the accepted part before it.
 #[test]
@@ -254,36 +287,30 @@ fn a_part_of_a_change_request_stays_with_the_feature() {
     let h = crate::factory::orchestrator::tests_fake::flow_harness();
     let (app, root) = (h.handle(), h.root());
     let draft_id = drafts::create_draft_impl(&root, Some("Big"), None).unwrap().draft.id;
-    let target = DiscussionTarget::Draft { draft_id: draft_id.clone() };
-    let stamp = comments::Stamp { by: &human(), at: "2026-01-01T00:00:00Z" };
-    let body = "@arch split it".to_string();
-    let thread =
-        comments::open_discussion_in(&root, &root, &target, None, body, Vec::new(), stamp).unwrap();
     record_unpublished_change_request(&app, &crate::logging::BUFFER, &LiveEffects, "f1", &draft_id)
         .unwrap();
-    let accept = |name: &str, position: i64| {
-        let input = NewDraftInput {
-            draft_id: &draft_id,
-            name,
-            body: "Part.\n",
-            position,
-            total: 2,
-            rationale: "<spoken>A part.</spoken>",
-            agent: &agent(),
-            target: ThreadRef::discussion(&draft_id),
-            thread_id: &thread.id,
-        };
-        let made = record_new_draft_proposal(&app, &root, &root, input).unwrap();
-        let accept = NewDraftDecision::Accept;
-        decide_new_draft_in_process(&app, &root, &root, &made.id, accept, None, &human())
-            .unwrap()
-            .created_draft
-            .unwrap()
-            .id
-    };
+    let accept = |name: &str, position: i64| accept_part(&app, &root, &draft_id, name, position);
     let (one, two) = (accept("One", 1), accept("Two", 2));
     let stored = load(&home(&app).unwrap()).unwrap().unpublished;
     let of = |id: &str| stored.iter().find(|u| u.draft_id == id).unwrap();
     assert_eq!((of(&one).feature_id.as_str(), of(&one).after.len()), ("f1", 0));
     assert_eq!((of(&two).feature_id.as_str(), &of(&two).after), ("f1", &vec![one]));
+}
+
+/// DCP-FR-TZPN: a feature that left the plan refuses the change request, and the
+/// acceptance and its draft stay.
+#[test]
+fn a_part_of_a_feature_that_is_gone_stays_a_draft() {
+    use crate::factory::orchestrator::store::{home, load, update, UnpublishedChangeRequest};
+    let h = crate::factory::orchestrator::tests_fake::flow_harness();
+    let (app, root) = (h.handle(), h.root());
+    let draft_id = drafts::create_draft_impl(&root, Some("Big"), None).unwrap().draft.id;
+    update(&home(&app).unwrap(), |state| {
+        state.unpublished.push(UnpublishedChangeRequest::new("f-gone", &draft_id));
+        Ok(())
+    })
+    .unwrap();
+    let created = accept_part(&app, &root, &draft_id, "One", 1);
+    assert!(drafts::draft_record(&root, &created).is_ok());
+    assert_eq!(load(&home(&app).unwrap()).unwrap().unpublished.len(), 1);
 }

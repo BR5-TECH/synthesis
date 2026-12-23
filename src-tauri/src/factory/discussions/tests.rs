@@ -146,6 +146,11 @@ fn the_change_request_surface_sees_the_feature_and_its_change_requests() {
             id
         })
         .collect();
+    let first = vec![ids[0].clone()];
+    crate::factory::orchestrator::ops_publish::set_change_request_order(
+        &app, &BUFFER, &fx, &ids[1], first,
+    )
+    .unwrap();
     let sel = FactorySelection { draft_id: Some(ids[1].clone()), ..FactorySelection::default() };
     let reader = Reader::new(&app, &fx);
     let entries = assemble(&reader, S::ChangeRequest, Some("f1"), &sel);
@@ -167,9 +172,13 @@ fn the_change_request_surface_sees_the_feature_and_its_change_requests() {
         ]
     );
     let text = section_text(&entries);
-    for part in
-        ["Given a story", "Prompt of One.", "Add the login form.", "- t1 blocks t2", &ids[0]]
-    {
+    for part in [
+        "Given a story",
+        "Prompt of One.",
+        "Add the login form.",
+        "- t1 blocks t2",
+        &format!("It waits for: {}.", ids[0]),
+    ] {
         assert!(text.contains(part), "{part}: {text}");
     }
 }
@@ -300,9 +309,13 @@ fn each_slot_prompt_states_the_limits() {
 fn the_planning_prompt_says_how_a_change_request_is_written() {
     const REWORK: &str = "the author creates the tasks with **Create tasks**";
     let planning = prompt_template(FactorySlot::Planning);
-    for needle in
-        ["`new_change` row", "as few change requests as", "`drop_change` to remove", REWORK]
-    {
+    for needle in [
+        "`new_change` row",
+        "as few change requests as",
+        "`modify_change` to change",
+        "`drop_change` to remove",
+        REWORK,
+    ] {
         assert!(planning.contains(needle), "the planning prompt lacks {needle}");
     }
     for slot in [FactorySlot::Floor, FactorySlot::Reconcile] {

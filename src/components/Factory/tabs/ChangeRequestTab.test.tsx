@@ -47,6 +47,7 @@ const DOC = {
     { id: "t5", kind: "task" as const, name: "Card scan", parentId: "f1" },
     // CRA-FR-KQLN: the task that the create action makes. It shows once the state holds it.
     { id: "t9", kind: "task" as const, name: "Coverage", parentId: "f1" },
+    { id: "t10", kind: "task" as const, name: "Second", parentId: "f1" },
   ],
   edges: [{ id: "e1", from: "t1", to: "t2", type: "blocks" as const }],
 };
@@ -511,22 +512,21 @@ describe("the discussion and the keys", () => {
 
 describe("change requests with no task", () => {
   let createAnswers: ((args: Record<string, unknown>) => unknown)[];
-  /** FOR-FR-EWIO: the draft becomes the change request of a new task of the feature. */
-  const createTask = (itemId: string, draftId: string) => {
+  const TASK_OF: Record<string, string> = { "d-new": "t9", "d-two": "t10" };
+  /** FOR-FR-EWIO: the draft becomes the change request of a new task of the feature, once. */
+  const createTask = (draftId: string) => {
+    const itemId = TASK_OF[draftId];
+    if (state.items.some((i) => i.itemId === itemId)) return itemId;
     state.items.push(
       item(itemId, "task", { hld: ["FA-1"], approval: "proposed", status: "not_approved", changeRequest: { kind: "draft", draftId } }),
     );
     state.order.push(itemId);
+    return itemId;
   };
   const complete = () => {
-    createTask("t9", "d-new");
+    const tasks = ["d-new", "d-two"].map((draftId) => ({ draftId, itemId: createTask(draftId) }));
     state.unpublished = [];
-    return {
-      tasks: [{ draftId: "d-new", itemId: "t9" }, { draftId: "d-two", itemId: null }],
-      complete: true,
-      error: null,
-      statusError: null,
-    };
+    return { tasks, complete: true, error: null, statusError: null };
   };
   beforeEach(() => {
     resetMapPlanFallbackForTest();
@@ -601,24 +601,53 @@ describe("change requests with no task", () => {
     ]);
     await waitFor(() => expect(screen.getByTestId("cra-row-t9")).toHaveAttribute("aria-selected", "true"));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "1 task created" });
+    expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "2 tasks created" });
     expect(logInfo).toHaveBeenCalledWith(["frontend"], "feature tasks created", { featureId: "f1", count: 2, approve: true, outcome: "created" });
   });
 
-  it("CRA-FR-PPQR: the dialog says what the approval does, and nothing where the author turns it off", async () => {
-    state.items[0] = { ...state.items[0], approval: "proposed", level: "next_gate" };
+  it.each([
+    { name: "nothing true", feature: {}, paused: false, approves: false, starts: false },
+    { name: "a feature with no approval", feature: { approval: "proposed" as const }, paused: false, approves: true, starts: false },
+    { name: "run to next gate", feature: { level: "next_gate" as const }, paused: false, approves: false, starts: true },
+    { name: "run to next gate with a pause", feature: { level: "next_gate" as const }, paused: true, approves: false, starts: false },
+  ])("CRA-FR-PPQR: the dialog states each effect that is true, for $name", async ({ feature, paused, approves, starts }) => {
+    state.items[0] = { ...state.items[0], ...feature };
+    state.paused = paused ? { reason: "author", at: "x" } : null;
     const dialog = await openDialog();
-    expect(within(dialog).getByText("The feature is not approved. This approves it too.")).toBeInTheDocument();
-    expect(within(dialog).getByText("The tasks that wait for nothing start at once.")).toBeInTheDocument();
+    const lines = () => [/^The feature is not approved\. This approves it too\.$/, /^The tasks that wait for nothing start at once\.$/].map((t) => within(dialog).queryByText(t) !== null);
+    expect(lines()).toEqual([approves, starts]);
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Approve the tasks" }));
-    expect(within(dialog).queryByText(/This approves it too/)).toBeNull();
-    expect(within(dialog).queryByText(/start at once/)).toBeNull();
+    expect(lines()).toEqual([false, false]);
+  });
+
+  it("CRA-FR-UZPE: a merged task is no choice, and an order on a task of another feature stays", async () => {
+    state.items[1] = { ...state.items[1], status: "merged" };
+    state.unpublished[0] = { ...state.unpublished[0], after: ["t3"] };
+    const dialog = await openDialog();
+    const first = within(within(dialog).getByTestId("cra-create-d-new"));
+    expect(first.queryByRole("checkbox", { name: "Draft d-t1" })).toBeNull();
+    expect(first.getByRole("checkbox", { name: "Refund API" })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
+    await waitFor(() => expect(calls("create_feature_tasks")).toHaveLength(1));
+    expect((calls("create_feature_tasks")[0].order as { after: string[] }[])[0].after).toEqual(["t3"]);
+  });
+
+  it("CRA-FR-DKZS: the dialog does not close while the call runs, so its answer always shows", async () => {
+    let answer: (value: unknown) => void = () => {};
+    createAnswers = [() => new Promise((resolve) => (answer = resolve))];
+    const dialog = await openDialog();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled());
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await act(async () => answer(complete()));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("CRA-FR-DKZS, CRA-FR-RFPI: an answer that is not complete keeps the dialog, marks what exists, and Continue calls again with the plan as it is now", async () => {
     createAnswers = [
       () => {
-        createTask("t9", "d-new");
+        createTask("d-new");
         state.unpublished[0] = { ...state.unpublished[0], itemId: "t9" };
         state.planRevision = "rev-2";
         return {
@@ -651,7 +680,10 @@ describe("change requests with no task", () => {
     expect(await within(dialog).findByTestId("cra-create-refusal")).toHaveTextContent("These change requests wait for each other.");
     await userEvent.click(create);
     await waitFor(() => expect(within(dialog).getByTestId("cra-create-refusal")).toHaveTextContent(/^The plan changed since you read it/));
+    await waitFor(() => expect(create).toHaveFocus());
     expect(logWarn).toHaveBeenCalledWith(["frontend"], "feature tasks refused", { featureId: "f1", count: 2, approve: true, outcome: "order_cycle" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByTestId("cra-create")).toHaveFocus();
   });
 
   it("CRA-FR-GJSP: tasks that GitHub did not mark as Ready show the status toast, and Retry approves them again", async () => {
@@ -660,7 +692,7 @@ describe("change requests with no task", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
     await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ level: "Error", title: "Approved, but not Ready on GitHub" }));
     act(() => visibleToasts()[0].link!.onActivate());
-    await waitFor(() => expect(calls("approve_factory_item").map((c) => c.itemId)).toEqual(["f1", "t9"]));
+    await waitFor(() => expect(calls("approve_factory_item").map((c) => c.itemId)).toEqual(["f1", "t9", "t10"]));
   });
 
   it("CRA-FR-JPVI: a feature with nothing planned offers the planning agent, with a text in an empty composer and nothing sent", async () => {
@@ -675,12 +707,15 @@ describe("change requests with no task", () => {
         : base(cmd, args),
     );
     renderTab();
+    await userEvent.click(await screen.findByTestId("cra-discussion-toggle"));
+    expect(document.querySelector(".rmp-tab__split")).toHaveAttribute("data-discussion", "hidden");
     const empty = await screen.findByTestId("cra-nothing-planned");
     expect(empty).toHaveTextContent("This feature has no change request yet.");
     expect(screen.queryByTestId("cra-create")).toBeNull();
     const plan = within(empty).getByRole("button", { name: /^Plan with @/ });
     await userEvent.click(plan);
     await waitFor(() => expect(getDiscussionSession(id).body).toMatch(/^Plan the change requests of "Card capture"/));
+    expect(document.querySelector(".rmp-tab__split")).toHaveAttribute("data-discussion", "shown");
     act(() => setComposerBody(id, "My own words"));
     await userEvent.click(plan);
     await waitFor(() => expect(calls("open_factory_discussion").length).toBeGreaterThan(2));

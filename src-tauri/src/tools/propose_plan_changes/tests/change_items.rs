@@ -94,21 +94,35 @@ fn a_task_of_a_feature_needs_a_change_request() {
 fn the_change_requests_of_a_feature_can_be_reworked() {
     let f = Fixture::new();
     let (a, b) = (open_change(&f, "A"), open_change(&f, "B"));
+    crate::factory::orchestrator::ops_publish::set_change_request_order(
+        &f.plan.app(),
+        &crate::logging::BUFFER,
+        &crate::factory::orchestrator::effects::LiveEffects,
+        &a,
+        vec![b.clone(), "issue-3".to_string()],
+    )
+    .unwrap();
     let mut new = draft("n");
     new["parent_issue"] = json!(2);
     new["after"] = json!(["m", b.clone(), 3]);
     f.rows(json!([
-        { "key": "m", "op": "modify_change", "change": a, "name": "A", "body": "New.\n" },
+        { "key": "m", "op": "modify_change", "change": a, "name": "A", "body": "New.\n", "after": [] },
         { "key": "d", "op": "drop_change", "change": b },
         new,
     ]))
     .unwrap();
     let proposal = f.proposals().pop().unwrap();
-    let RowFields::ModifyDraft(m) = &proposal.rows[0].fields else { panic!("a changed row") };
-    assert_eq!((m.draft_id.as_str(), m.item.id.as_str()), (a.as_str(), "issue-2"));
-    let changed: Vec<(&str, &Value, &Value)> =
-        m.changes.iter().map(|c| (c.field.as_str(), &c.before, &c.after)).collect();
-    assert_eq!(changed, [("body", &json!("Old.\n"), &json!("New.\n"))], "the name is the same");
+    let m = serde_json::to_value(&proposal.rows[0]).unwrap();
+    assert_eq!((&m["kind"], &m["fields"]["draftId"]), (&json!("modify_draft"), &json!(a)));
+    assert_eq!(m["fields"]["item"]["id"], json!("issue-2"));
+    // The name is the same, so it is no change. An empty list removes the order.
+    let task = &f.plan.h.fake.lock().issues.iter().find(|i| i.number == 3).unwrap().title.clone();
+    let order = json!([{ "draft": b, "name": "B" }, { "item": "issue-3", "name": task }]);
+    let expected = json!([
+        { "field": "body", "before": "Old.\n", "after": "New.\n" },
+        { "field": "after", "before": order, "after": [] },
+    ]);
+    assert_eq!(m["fields"]["changes"], expected);
     let RowFields::DropDraft(d) = &proposal.rows[1].fields else { panic!("a dropped row") };
     assert_eq!((d.draft_id.as_str(), d.name.as_str()), (b.as_str(), "B"));
     let wire = serde_json::to_value(&proposal.rows[2]).unwrap();
@@ -185,4 +199,48 @@ fn a_new_change_in_a_discussion_of_a_feature_belongs_to_it() {
         let item = fields.item.clone().unwrap();
         assert_eq!((item.id.as_str(), item.kind.as_deref()), ("issue-2", Some("feature")));
     }
+}
+
+// PPT-FR-GEYG, PPT-FR-IOEE, PPT-FR-WSPA, PPT-FR-KOTV: an update is checked against
+// the rows that the open proposal keeps.
+#[test]
+fn an_update_reads_the_change_rows_that_the_proposal_keeps() {
+    let f = Fixture::new();
+    let a = open_change(&f, "A");
+    let mut feature = create("f", "New feature");
+    feature["type"] = json!("Feature");
+    let mut second = draft("n2");
+    second["after"] = json!(["n1"]);
+    let modify = json!({ "key": "m", "op": "modify_change", "change": a, "name": "A2" });
+    f.rows(json!([feature, draft("n1"), second, modify])).unwrap();
+    let mut task = create("t", "Task");
+    task["type"] = json!("Task");
+    task["parent_row"] = json!("f");
+    let after = |key: &str| {
+        let mut row = draft("x");
+        row["after"] = json!([key]);
+        row
+    };
+    let drop = json!({ "op": "drop_change", "change": a });
+    let action =
+        |action: &str, key: &str, row: Value| json!({ "action": action, "key": key, "row": row });
+    let withdraw = json!({ "action": "withdraw", "key": "n1" });
+    for (name, updates, code) in [
+        ("a change that a kept row names", json!([action("add", "d", drop)]), "bad_rows"),
+        (
+            "a task under a kept feature row",
+            json!([action("add", "t", task)]),
+            "task_needs_change_request",
+        ),
+        (
+            "an order on a withdrawn row",
+            json!([withdraw, action("add", "x", after("n1"))]),
+            "bad_order",
+        ),
+    ] {
+        assert_eq!(refused(f.updates(updates)).code, code, "{name}");
+    }
+    f.updates(json!([action("add", "x", after("m"))])).unwrap();
+    let wire = serde_json::to_value(f.row("x")).unwrap();
+    assert_eq!(wire["fields"]["after"], json!([{ "row": "m" }]));
 }

@@ -56,8 +56,9 @@ fn new_row(key: &str, after: Vec<OrderRef>) -> MapPlanRow {
 
 /// MPR-FR-NVRH, MPR-FR-GVOD, MPR-FR-YQBK, MPR-FR-VMXC, DHS-FR-FMUR,
 /// DHS-FR-08: accepting the row writes the name, the prompt, and the order. The
-/// prompt before it is the `Original`, and the new one is a version. No request
-/// goes to GitHub.
+/// prompt before it is the `Original`, and the new one is a version with no
+/// hunk. No request goes to GitHub. A second accepted text settles no second
+/// `Original`, and a text that the prompt holds already settles nothing.
 #[test]
 fn accepting_a_changed_change_request_writes_it() {
     let plan = setup();
@@ -80,8 +81,24 @@ fn accepting_a_changed_change_request_writes_it() {
     let now = crate::drafts::read_draft_prompt(&root, &a).unwrap();
     assert_eq!((now.draft.name.as_str(), now.content.as_str()), ("A with S3", "New.\n"));
     assert_eq!(unpublished(&plan)[0].after, [b, "issue-3".to_string()]);
-    let history = crate::draft_history::list_impl(&root, &a).unwrap();
-    assert_eq!(history.entries.len(), 2, "the Original and the accepted text");
+    let versions = || {
+        let list = crate::draft_history::list_impl(&root, &a).unwrap();
+        let mut entries = list.entries;
+        entries.sort_by_key(|e| e.seq);
+        entries.iter().map(|e| serde_json::to_value(&e.source).unwrap()).collect::<Vec<Value>>()
+    };
+    assert_eq!(versions().len(), 2, "the Original and the accepted text");
+    assert_eq!(versions()[0]["kind"], json!("original"));
+    assert_eq!(versions()[1]["proposalId"], json!(proposal.id));
+    assert_eq!(versions()[1]["hunkId"], Value::Null);
+    for (after, count) in [("Newer.\n", 3), ("Newer.\n", 3)] {
+        let changes = vec![from_to("body", json!("New.\n"), json!(after))];
+        let next = record(&plan, vec![modify("m", &a, changes)]);
+        let decided = accept(&plan, &next, "m").unwrap();
+        assert_eq!(row_of(&decided, "m").state, RowState::Accepted);
+        assert_eq!(versions().len(), count);
+        assert_eq!(versions().iter().filter(|v| v["kind"] == json!("original")).count(), 1);
+    }
 }
 
 /// MPR-FR-NVRH: a name or a prompt that is not the one of the proposal fails
@@ -118,6 +135,59 @@ fn a_drop_archives_the_change_request() {
     let gone = row_of(&accept(&plan, &proposal, "again").unwrap(), "again").clone();
     let error = gone.error.unwrap();
     assert_eq!((error.code.as_str(), error.retryable), ("change_unavailable", false));
+}
+
+/// MPR-FR-INZT: a change request that has a task, and one that a run holds, take
+/// no rework, and nothing is written.
+#[test]
+fn a_change_request_with_a_task_or_a_run_takes_no_rework() {
+    use crate::factory::orchestrator::store::{home, update};
+    for held_by in ["task", "run"] {
+        let plan = setup();
+        let a = change_request(&plan, "A", "Text.\n");
+        let home = home(&plan.app()).unwrap();
+        if held_by == "task" {
+            update(&home, |state| {
+                state.unpublished[0].item_id = Some("issue-3".into());
+                Ok(())
+            })
+            .unwrap();
+        } else {
+            let mut run =
+                crate::graduation::GraduationRun::new_for_test("g1", &a, "2026-12-01T09:00:00Z");
+            run.project_key = home.project_key.clone();
+            crate::graduation::save_run(&plan.app(), &mut run).unwrap();
+        }
+        let changes = vec![from_to("body", json!("Text.\n"), json!("New.\n"))];
+        let proposal = record(&plan, vec![modify("m", &a, changes), drop_row("d", &a)]);
+        for key in ["m", "d"] {
+            let row = row_of(&accept(&plan, &proposal, key).unwrap(), key).clone();
+            assert_eq!(row.error.unwrap().code, "change_unavailable", "{held_by} {key}");
+        }
+        let now = crate::drafts::read_draft_prompt(&plan.h.root(), &a).unwrap();
+        assert_eq!(now.content, "Text.\n", "{held_by}");
+        assert_eq!(now.draft.status, crate::drafts::DraftStatus::Active, "{held_by}");
+    }
+}
+
+/// MPR-FR-GVOD, MPR-FR-EDTS: the author does not edit a rework before the accept.
+#[test]
+fn a_rework_takes_no_edit() {
+    let plan = setup();
+    let a = change_request(&plan, "A", "Text.\n");
+    let changes = vec![from_to("name", json!("A"), json!("B"))];
+    let proposal = record(&plan, vec![modify("m", &a, changes), drop_row("d", &a)]);
+    let edits: crate::map_plan::RowEdits = serde_json::from_value(json!({ "name": "C" })).unwrap();
+    for key in ["m", "d"] {
+        let refused = crate::map_plan::accept_row_with_edits(
+            &plan.app(),
+            &plan.discussion,
+            &proposal.id,
+            key,
+            Some(&edits),
+        );
+        assert_eq!(refused.unwrap_err().code, "field_invalid", "{key}");
+    }
 }
 
 /// MPR-FR-YQBK: the order between two rows is stored when both are accepted, in

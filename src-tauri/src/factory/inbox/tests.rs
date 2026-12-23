@@ -161,6 +161,9 @@ fn change_requests_with_no_task_make_one_reminder_for_each_feature() {
         vec![Change::new("f1", "d-1"), Change::new("f2", "d-2"), Change::new("f1", "d-3")];
     fx.gaps.unplanned = vec!["A-9".into()];
     let items = fx.derive();
+    let set = items.iter().find(|i| i.kind == InboxKind::ChangeSet).unwrap();
+    let cited = &fx.items.iter().find(|i| i.item_id == "f1").unwrap().hld;
+    assert_eq!((set.title.as_str(), &set.feature_ids), ("F1", cited));
     let reminders: Vec<(InboxKind, Option<&str>, usize)> = items
         .iter()
         .filter(|i| i.group == InboxGroup::Reminders)

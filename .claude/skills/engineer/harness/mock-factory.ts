@@ -20,9 +20,13 @@
  * creates the tasks under the feature with `?deliveryGithub`, and in the state
  * alone without it. `?factoryCreatePartial` stops its first call after the
  * first task. The feature f5 has no change request, for the planning entry.
+ * `?factoryManyTasks` adds 14 open tasks with long names to f1
+ * (`mock-flow-plan.ts`), `?changeSetProposal` adds the change request d-5 to it
+ * (`mock-change-set.ts`), and `?factoryNextGate` sets the level `next_gate`.
  */
 
 import { deliveryIsGithub } from "./mock-delivery";
+import { MANY_TASKS } from "./mock-flow-plan";
 import { NOT_HANDLED } from "./mock-github-polling";
 import { createGithubTask } from "./mock-github-plan";
 import { T7_LIVE_UNTIL, T7_RESTS, runNoteInboxRows } from "./mock-factory-runs";
@@ -125,8 +129,9 @@ let state: Item = {
     item("f4", "feature", "waiting", { hld: ["PAY-4"], level: "batch" }),
     item("t8", "task", "ready", { hld: ["PAY-4"], changeRequest: draft("d-payout"), level: "batch" }),
     item("f5", "feature", "not_approved", { hld: ["PAY-5"], approval: "scope_changed" }),
+    ...MANY_TASKS.map((t) => item(t.id, "task", "not_approved", { hld: ["PAY-1"] })),
   ],
-  order: ["t1", "x1", "t7", "t2", "t3", "t4", "t5", "t6", "t8"],
+  order: ["t1", "x1", "t7", "t2", "t3", "t4", "t5", "t6", "t8", ...MANY_TASKS.map((t) => t.id)],
   // CRA-FR-WGYA: a proposed edge between two tasks of Card capture.
   queueProposals: [
     { id: "qp-1", change: [{ kind: "add_edge", from: "t2", to: "t3" }], agentId: "planner", commentRef: "c-1", planRevision: "rev-1", at: minutesAgo(20) },
@@ -135,6 +140,7 @@ let state: Item = {
   unpublished: [
     { featureId: "f1", draftId: "d-2", after: [], itemId: null },
     { featureId: "f1", draftId: "d-1", after: ["d-2"], itemId: null },
+    ...(flag("changeSetProposal") ? [{ featureId: "f1", draftId: "d-5", after: [], itemId: null }] : []),
   ],
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
 };
@@ -338,6 +344,23 @@ function inbox() {
       since: minutesAgo(300),
     },
   );
+  // INB-FR-PJWW: a set of change requests with no task yet, one row for each feature.
+  for (const featureId of new Set<string>(state.unpublished.map((u: Item) => u.featureId))) {
+    rows.push({
+      id: `cs:${featureId}`,
+      kind: "change_set",
+      group: "reminders",
+      title: "Card capture",
+      itemId: featureId,
+      itemIds: [],
+      featureIds: state.items.find((i: Item) => i.itemId === featureId)?.hld ?? [],
+      runId: null,
+      proposalRef: null,
+      askedBy: null,
+      waitingCount: state.unpublished.filter((u: Item) => u.featureId === featureId).length,
+      since: minutesAgo(0),
+    });
+  }
   // DIB-FR-OTGI / DIB-FR-WQQN: a warning of run-t7 that waits, the last kind.
   rows.push(...runNoteInboxRows("agent_note"));
   return rows;
@@ -424,6 +447,21 @@ const setItem = (itemId: string, patch: Item) => {
 export function addFactoryFeature(itemId: string, hld: string[]): void {
   if (state.items.some((i: Item) => i.itemId === itemId)) return;
   state = { ...state, items: [...state.items, item(itemId, "feature", "not_approved", { hld })] };
+  changed();
+}
+
+if (flag("factoryNextGate")) {
+  state.autonomy.project = "next_gate";
+  for (const i of state.items) if (i.level === "step") i.level = "next_gate";
+}
+
+/** MPR-FR-GVOD / FOR-FR-KZHC: set the order of a change request with no task, add it, or drop it (`after` null). */
+export function reworkUnpublished(featureId: string, draftId: string, after: string[] | null): void {
+  const kept = state.unpublished.filter((u: Item) => u.draftId !== draftId);
+  const held = state.unpublished.find((u: Item) => u.draftId === draftId);
+  if (after === null) state.unpublished = kept;
+  else if (held) held.after = after;
+  else state.unpublished = [...kept, { featureId, draftId, after, itemId: null }];
   changed();
 }
 

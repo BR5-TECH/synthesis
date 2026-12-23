@@ -60,11 +60,9 @@ fn change(h: &Harness, fx: &FakeEffects, feature: &str, name: &str, prompt: &str
     id
 }
 
+/// The order as the frontend sends it.
 fn waits(draft_id: &str, after: &[&str]) -> ChangeRequestOrder {
-    ChangeRequestOrder {
-        draft_id: draft_id.into(),
-        after: after.iter().map(|a| a.to_string()).collect(),
-    }
+    serde_json::from_value(serde_json::json!({ "draftId": draft_id, "after": after })).unwrap()
 }
 
 /// The action with the revision of the plan now.
@@ -92,15 +90,19 @@ fn number(item_id: Option<&String>) -> u64 {
 
 // FOR-FR-KZHC, FOR-FR-OBVS, FOR-FR-KXZU: a record is kept in the Factory
 // state, a second record of the same pair adds nothing, and the state
-// returns it.
+// returns it. A new record emits "factory changed", and the same one again
+// emits nothing.
 #[test]
 fn a_draft_is_recorded_once_for_its_feature() {
     let h = github();
     let fx = FakeEffects::default();
     let app = h.handle();
     let id = draft(&h, "Coverage", "What the system must do.");
-    record_unpublished_change_request(&app, &BUFFER, &fx, "issue-2", &id).unwrap();
-    record_unpublished_change_request(&app, &BUFFER, &fx, "issue-2", &id).unwrap();
+    let seen = listen(&app, FACTORY_CHANGED);
+    for _ in 0..2 {
+        record_unpublished_change_request(&app, &BUFFER, &fx, "issue-2", &id).unwrap();
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
     assert_eq!(load(&home(&app).unwrap()).unwrap().unpublished, vec![pair("issue-2", &id)]);
     assert_eq!(unpublished(&h, &fx), vec![view("issue-2", &id)]);
     assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
@@ -160,15 +162,7 @@ fn a_create_refuses_before_it_writes() {
     assert_eq!(create(&h, &fx, "issue-2", &[], true).unwrap_err().code, "delivered_outside");
 }
 
-// FOR-FR-NVRM: a feature with no unpublished change request.
-#[test]
-fn a_feature_with_nothing_to_create_is_refused() {
-    let h = github();
-    let err = create(&h, &FakeEffects::default(), "issue-2", &[], true).unwrap_err();
-    assert_eq!(err.code, "nothing_to_create");
-}
-
-// FOR-FR-EWIO, FOR-FR-LLEM, FOR-FR-FDHE, FOR-FR-HJIP, FOR-FR-NYEM: one action
+// FOR-FR-NVRM, FOR-FR-EWIO, FOR-FR-LLEM, FOR-FR-FDHE, FOR-FR-HJIP, FOR-FR-NYEM: one action
 // makes each task under the feature, with the prompt and the HLD line as its
 // body, links its draft, writes the order as an edge, and approves the feature
 // and the tasks. The records then go, and the surfaces read the state again.
@@ -233,41 +227,59 @@ fn the_author_can_create_without_an_approval() {
     assert_eq!(item.waits_on, ["issue-3"]);
 }
 
-// FOR-FR-JWAH, FOR-FR-FDHE, FOR-FR-OBVS: the action can stop at each write.
-// Nothing is approved before the last edge exists, and the same call again
-// ends it with two tasks and one edge.
+// FOR-FR-JWAH, FOR-FR-FDHE, FOR-FR-OBVS, FOR-FR-LLEM, FOR-FR-AXWL: the action
+// can stop at each write. The answer and the state name what exists, nothing is
+// approved before the last edge exists, and the same call again ends it with two
+// tasks and each edge once. A Ready status that GitHub does not take stops
+// nothing: the approvals stay, and the answer carries the error.
 #[test]
 fn a_create_that_stops_continues_and_makes_no_second_task() {
-    let mut stops = 0;
+    let mut stops = Vec::new();
     for writes in 0.. {
         let h = github();
         let fx = FakeEffects::default();
         let a = change(&h, &fx, "issue-2", "A", "Text.");
         let b = change(&h, &fx, "issue-2", "B", "Text.");
         let before = h.fake.lock().issues.len();
-        let order = [waits(&b, &[&a])];
+        let order = [waits(&b, &[&a, "issue-3"])];
         {
             let mut s = h.fake.lock();
             s.writes_before_failure = Some(s.writes + writes);
         }
         let answer = create(&h, &fx, "issue-2", &order, true).unwrap();
         h.fake.lock().writes_before_failure = None;
+        let wire = serde_json::to_value(&answer).unwrap();
         if answer.complete {
+            assert!(wire["statusError"]["code"].is_string(), "{wire}");
+            assert_eq!(wire["error"], serde_json::Value::Null);
+            for id in ["issue-2"]
+                .into_iter()
+                .chain(answer.tasks.iter().filter_map(|t| t.item_id.as_deref()))
+            {
+                assert_eq!(approval(&h, &fx, id), ApprovalState::Approved, "{id}");
+            }
+            assert!(unpublished(&h, &fx).is_empty());
             break;
         }
-        stops += 1;
-        assert!(answer.error.is_some(), "after {writes} writes");
+        // The change request that the failure is about, or none for an edge.
+        stops.push(wire["error"]["draftId"].as_str().map(|id| if id == a { "a" } else { "b" }));
         assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::Proposed, "after {writes} writes");
-        assert_eq!(unpublished(&h, &fx).len(), 2, "after {writes} writes");
+        let held = serde_json::to_value(unpublished(&h, &fx)).unwrap();
+        for (at, draft_id) in [&a, &b].into_iter().enumerate() {
+            assert_eq!(held[at]["draftId"], serde_json::json!(draft_id), "after {writes} writes");
+            assert_eq!(held[at]["itemId"], wire["tasks"][at]["itemId"], "after {writes} writes");
+        }
         load_plan_impl(&h.handle(), true).unwrap();
         let again = create(&h, &fx, "issue-2", &[], true).unwrap();
         assert!(again.complete, "after {writes} writes: {:?}", again.error);
         let s = h.fake.lock();
         assert_eq!(s.issues.len(), before + 2, "after {writes} writes");
         let edges: usize = s.issues.iter().map(|i| i.blocked_by.len()).sum();
-        assert_eq!(edges, 1, "after {writes} writes");
+        assert_eq!(edges, 2, "after {writes} writes");
     }
-    assert!(stops >= 5, "the creates, the parents, and the edge can each stop: {stops}");
+    // Each task takes three writes, and each edge takes one.
+    let (a, b) = (Some("a"), Some("b"));
+    assert_eq!(stops, [a, a, a, b, b, b, None, None]);
 }
 
 // FOR-FR-JWAH, GDP-FR-LQWE: GitHub made the issue and its answer was lost. The
@@ -285,19 +297,23 @@ fn a_lost_answer_makes_no_second_task() {
     assert_eq!(h.fake.lock().issues.len(), before + 1);
 }
 
-// FOR-FR-YVYL, FOR-FR-LLEM, FOR-FR-FDHE: a Flow plan takes all tasks and edges
-// in one write, and approves them.
+// FOR-FR-YVYL, FOR-FR-LLEM, FOR-FR-FDHE, FOR-FR-NVRM: a Flow plan takes all
+// tasks and edges, and approves them. A refusal leaves the file as it was.
 #[test]
-fn a_flow_plan_takes_the_tasks_in_one_write() {
+fn a_flow_plan_takes_the_tasks_and_the_edges() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     let a = change(&h, &fx, "f1", "A", "First paragraph.\n\nMore.");
     let b = change(&h, &fx, "f1", "B", "Text.");
+    let file = || h.root().read_text(h.root().path().join(FLOW)).unwrap();
+    let before = file();
+    let cycle = [waits(&a, &[&b]), waits(&b, &[&a])];
+    assert_eq!(create(&h, &fx, "f1", &cycle, true).unwrap_err().code, "order_cycle");
+    assert_eq!(file(), before);
     let answer = create(&h, &fx, "f1", &[waits(&b, &[&a, "t2"])], true).unwrap();
     assert!(answer.complete);
     let ids: Vec<String> = answer.tasks.iter().filter_map(|t| t.item_id.clone()).collect();
-    let text = h.root().read_text(h.root().path().join(FLOW)).unwrap();
-    let doc = crate::flow_validation::model::parse_valid(&text).unwrap();
+    let doc = crate::flow_validation::model::parse_valid(&file()).unwrap();
     let item = |id: &str| doc.items.iter().find(|i| i.id == id).unwrap();
     assert_eq!(item(&ids[0]).description.as_deref(), Some("First paragraph."));
     assert_eq!(item(&ids[0]).parent_id.as_deref(), Some("f1"));

@@ -146,6 +146,35 @@ fn the_journal_and_its_prior_payload_are_written_before_any_entry_file() {
     assert_eq!(load_impl(&f.root, &original_id).unwrap_err(), ERR_ENTRY_NOT_FOUND);
 }
 
+/// DHS-FR-FMUR: a prompt that cannot be written stays, and leaves no version. The
+/// same text lands whole once the folder takes a write.
+#[test]
+fn a_failed_accepted_text_leaves_the_prompt_and_no_version() {
+    if crate::fs::permission_probe::skip_without_enforcement(
+        "a_failed_accepted_text_leaves_the_prompt_and_no_version",
+        crate::fs::permission_probe::Injection::Write,
+    ) {
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    f.write_prompt(ORIGINAL_TEXT);
+    let write = || {
+        let by = agent();
+        record_accepted_text(&f.handle(), &f.root, &f.root, &f.draft_id, PROPOSED, ("p-1", &by))
+    };
+    let files = drafts::draft_dir(&f.root, &f.draft_id).expect("dir").join("files");
+    let mode = std::fs::metadata(&files).expect("metadata").permissions();
+    std::fs::set_permissions(&files, std::fs::Permissions::from_mode(0o555)).expect("read-only");
+    let refused = write().unwrap_err();
+    std::fs::set_permissions(&files, mode).expect("writable again");
+    assert_eq!(refused, ERR_WRITE_FAILED);
+    assert_eq!(f.prompt(), ORIGINAL_TEXT);
+    assert_eq!(f.history_files(), Vec::<String>::new());
+    assert!(write().unwrap().is_some());
+    assert_eq!((f.prompt().as_str(), f.list().entries.len()), (PROPOSED, 2));
+}
+
 #[test]
 fn a_failed_prompt_write_rolls_the_whole_acceptance_back() {
     // DHS-FR-17 (DHS-FR-17, DHS-FR-19). The read-only `files/` below is what

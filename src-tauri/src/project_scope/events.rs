@@ -18,7 +18,7 @@ pub fn is_application_event(event: &str) -> bool {
     const APPLICATION_EVENTS: &[&str] = &[
         "agents-changed",
         "compute-changed",
-        "compute-orphans-found",
+        "compute-notices-changed",
         "github-tokens-changed",
         "log-records-appended",
         "model-downgrade-detected",

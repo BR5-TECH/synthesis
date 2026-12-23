@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { RemoteIndicator } from "./remoteIndicator";
 import { computeMachine } from "../../test/computeFixtures";
@@ -27,14 +28,22 @@ beforeEach(() => {
   invokeMock.mockImplementation((command: string) => {
     if (command === "append_log_records") return Promise.resolve();
     if (command === "list_compute_machines") {
-      return Promise.resolve([computeMachine({ expiresAtMs: Date.now() + 3 * 3_600_000 })]);
+      return Promise.resolve([
+        computeMachine({
+          state: "running_turn",
+          loses: "turn",
+          createdAtMs: Date.now() - 90 * 60_000,
+          expiresAtMs: Date.now() + 3 * 3_600_000,
+        }),
+      ]);
     }
+    if (command === "destroy_compute_machine") return Promise.resolve();
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
 });
 
 describe("the remote indicator of a run", () => {
-  it("RXU-FR-INDI, RXU-FR-PHAS, RXU-FR-COST: names the target, the phase and the cost of the VM", async () => {
+  it("RXU-FR-INDI, RXU-FR-PHAS, RXU-FR-COST, RXU-FR-WETN: names the target, the phase and the cost of the VM", async () => {
     render(<RemoteIndicator run={{ ...makeRun("r1", "working"), remote }} />);
 
     expect(screen.getByRole("region", { name: "Remote execution" })).toHaveTextContent(
@@ -46,7 +55,23 @@ describe("the remote indicator of a run", () => {
     expect(screen.getByText(/go to a machine that is not this computer/)).toBeVisible();
     expect(screen.getByText(remote.detail)).toBeVisible();
     expect(await screen.findByTestId("graduation-remote-cost")).toHaveTextContent(
-      /EUR 0\.0120\/h · ends in (3 h 0 min|2 h 59 min)/,
+      /Running a turn\. EUR 0\.0120\/h, EUR 0\.02 so far, ends in (3 h 0 min|2 h 59 min) \(maximum lifetime\)/,
+    );
+  });
+
+  it("RXU-FR-WXGU, RXU-FR-HSBT: the destroy button says what is lost before it destroys the VM", async () => {
+    const user = userEvent.setup();
+    render(<RemoteIndicator run={{ ...makeRun("r1", "working"), remote }} />);
+    const destroyed = () =>
+      invokeMock.mock.calls.filter(([name]) => name === "destroy_compute_machine");
+
+    await user.click(await screen.findByRole("button", { name: "Destroy vm-1" }));
+    expect(screen.getByText("A turn runs on this VM. Its work is lost.")).toBeVisible();
+    expect(destroyed()).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Confirm destroy vm-1" }));
+    await waitFor(() =>
+      expect(destroyed()).toEqual([["destroy_compute_machine", { id: "vm-1" }]]),
     );
   });
 

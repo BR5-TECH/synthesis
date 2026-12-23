@@ -9,10 +9,14 @@ pub mod hetzner;
 pub mod keys;
 pub mod ledger;
 pub mod manager;
+pub mod notices;
 pub mod provider;
+pub mod quit;
 pub mod registry;
+pub mod setup;
 pub mod shell;
 pub mod ssh;
+pub mod views;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -33,6 +37,7 @@ pub const ERR_SSH_AUTH: &str = "ssh_auth_failed";
 pub const ERR_HOST_KEY_MISMATCH: &str = "host_key_mismatch";
 pub const ERR_HOST_KEY_UNCONFIRMED: &str = "host_key_unconfirmed";
 pub const ERR_NOT_READY: &str = "machine_not_ready";
+pub const ERR_SETUP: &str = "machine_setup_failed";
 pub const ERR_MACHINE_DESTROYED: &str = "machine_destroyed";
 pub const ERR_IMAGE_MISSING: &str = "image_missing";
 pub const ERR_IMAGE_ARCH: &str = "image_architecture";

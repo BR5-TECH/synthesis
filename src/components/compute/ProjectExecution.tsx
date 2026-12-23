@@ -25,10 +25,15 @@ import { useComputeChanged } from "./useComputeData";
 const TARGETS: ReadonlyArray<[ExecutionTargetKind, string]> = [
   ["local", "Implementation turns run on this computer."],
   ["remote_ssh", "Turns run on a host that you already have."],
-  ["remote_vm", "The application creates a VM at a cloud vendor and destroys it when it is idle."],
+  ["remote_vm", "The application creates a VM at a cloud vendor and destroys it when it is not needed."],
 ];
 
 const DELIVERIES: ReadonlyArray<[ImageDelivery, string, string]> = [
+  [
+    "auto",
+    "Automatic",
+    "Build where the project has a Dockerfile, and send the image where it has none.",
+  ],
   ["ship", "Ship", "Send the image of this computer to the machine."],
   ["build", "Build", "Build the Dockerfile of the project on the machine."],
 ];

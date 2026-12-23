@@ -43,11 +43,14 @@ impl TargetKind {
     }
 }
 
-/// REX-FR-SHIP, REX-FR-BULD: how the vendor image reaches the machine.
+/// REX-FR-ZRCG, REX-FR-SHIP, REX-FR-BULD: how the vendor image reaches the
+/// machine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ImageDelivery {
+    /// Build where the project has a Dockerfile, and ship where it has none.
     #[default]
+    Auto,
     Ship,
     Build,
 }

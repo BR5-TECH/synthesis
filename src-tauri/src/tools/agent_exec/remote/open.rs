@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::super::exchange_turn::{self, ExchangeScope};
+use super::super::runtime::CancellationToken;
 use super::super::AgentExecutionError;
 use super::discard::gate_of;
 use super::finish::{LEFT_THERE, NO_RUN_FOLDERS};
@@ -13,7 +14,8 @@ use super::prepare::{self, Delivery, ImageJob};
 use super::script::{self, Folders};
 use super::step::{step, MachineCommand, Tail, LONG_STEP, SHORT_STEP};
 use super::{
-    cancelled, detached, digest, remote_failed, side, Opened, Opening, RemoteLaunch, RemoteTurn,
+    cancelled, detached, digest, is_cancel, remote_failed, side, Opened, Opening, RemoteLaunch,
+    RemoteTurn,
 };
 use crate::agentic::SecretString;
 use crate::compute::folders::HostFolder;
@@ -21,7 +23,7 @@ use crate::compute::ledger::SessionRecord;
 use crate::compute::manager::Request;
 use crate::compute::shell::{self, quote, Input};
 use crate::compute::{ComputeError, ERR_MACHINE_DESTROYED, ERR_REMOTE_COMMAND};
-use crate::git_exchange::ExchangeEndpoint;
+use crate::git_exchange::{ExchangeEndpoint, ExchangeTicket};
 use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
 
@@ -31,12 +33,47 @@ const HOME: &str =
     r#"mkdir -p "$HOME/.synthesis" && chmod 700 "$HOME/.synthesis" && printf %s "$HOME""#;
 
 impl RemoteLaunch {
-    /// How the image of this launch reaches the machine.
-    fn delivery(&self, vendor: &str) -> Delivery {
-        match &self.builds {
-            None => Delivery::Ship,
-            Some(builds) => Delivery::Build(builds.get(vendor).cloned()),
+    /// The architecture of the VMs of the provider, where it makes them. The
+    /// record holds it after a connection test.
+    async fn vm_architecture(&self) -> Option<String> {
+        if !self.provider.kind.provisions() || self.provider.architecture.is_some() {
+            return self.provider.architecture.clone();
         }
+        let adapter = self.manager.registry.adapter(&self.provider).ok()?;
+        // The provisioning reports a vendor that does not answer.
+        let quote = tokio::task::spawn_blocking(move || adapter.quote()).await.ok()?.ok()?;
+        quote.architecture
+    }
+
+    /// REX-FR-NIYX: whether this turn needs a new VM and has no earlier edits
+    /// that must come back before the snapshot.
+    fn starts_fresh(&self) -> bool {
+        let ledger = self.manager.ledger.read();
+        let held = ledger.machines.iter().any(|m| {
+            m.provider_id == self.provider.id
+                && m.project_key == self.project_key
+                && m.stream_key == self.stream_key
+        });
+        self.provider.kind.provisions() && !held && self.sessions().is_empty()
+    }
+
+    /// REX-FR-EXCH: push the snapshot of the execution directory.
+    async fn push<S>(
+        &self,
+        sink: &S,
+        opening: &Opening<'_>,
+    ) -> Result<ExchangeTicket, AgentExecutionError>
+    where
+        S: LogSink + Clone + Send + Sync + 'static,
+    {
+        // GRD-FR-LCWE: the delete of the branch of a discarded run waits for
+        // this push, and no push starts after it.
+        let gate = gate_of(&self.run_id);
+        let _push = gate.push.lock().await;
+        if gate.discarded() {
+            return Err(cancelled().into());
+        }
+        exchange_turn::prepare(sink, opening.exchange, opening.execution_directory).await
     }
 
     /// REX-FR-SKRK: all that needs only this computer, so that a refusal makes
@@ -46,10 +83,12 @@ impl RemoteLaunch {
         opening: &Opening<'_>,
     ) -> Result<ExchangeEndpoint, AgentExecutionError> {
         let endpoint = endpoint(opening.exchange, opening.execution_directory).await?;
-        match self.delivery(opening.vendor) {
+        match self.image_way.delivery(opening.vendor) {
             Delivery::Ship => {
-                if self.local_images.inspect(opening.image).await?.is_none() {
-                    return Err(prepare::not_built_here().into());
+                let local = self.local_images.inspect(opening.image).await?;
+                let local = local.ok_or_else(prepare::not_built_here)?;
+                if let Some(machine) = self.vm_architecture().await {
+                    prepare::check_architecture(&local, &machine)?;
                 }
             }
             Delivery::Build(None) => return Err(prepare::no_dockerfile().into()),
@@ -113,29 +152,46 @@ impl RemoteLaunch {
             false => Some(self.check_here(&opening).await?),
         };
         let status = self.status.clone();
-        let cancel = opening.cancel.clone();
-        let lease = self
-            .manager
-            .acquire(&Request {
-                provider: &self.provider,
-                project_key: &self.project_key,
-                stream_key: &self.stream_key,
-                stream_name: &self.stream_name,
-                cancelled: &move || cancel.is_cancelled(),
-                phase: &move |phase, detail| status.report(phase, detail, None),
-            })
-            .await
-            .map_err(|error| {
-                if opening.cancel.is_cancelled() {
-                    self.mark_to_end();
-                    return cancelled();
+        // A push that fails ends the provisioning too, and so does a cancel.
+        let stop = opening.cancel.linked();
+        let fresh = checked.is_some() && self.starts_fresh();
+        let is_stopped = || stop.is_cancelled();
+        let phase = |phase: &str, detail: &str| status.report(phase, detail, None);
+        let request = Request {
+            provider: &self.provider,
+            project_key: &self.project_key,
+            stream_key: &self.stream_key,
+            stream_name: &self.stream_name,
+            cancelled: &is_stopped,
+            phase: &phase,
+        };
+        let push = async {
+            if !fresh {
+                return Ok(None);
+            }
+            self.push(sink, &opening).await.map(Some).inspect_err(|_| stop.cancel())
+        };
+        let (acquired, pushed) = tokio::join!(self.manager.acquire(&request), push);
+        let ticket = match pushed {
+            Ok(ticket) => ticket,
+            Err(error) => {
+                if let Ok(lease) = &acquired {
+                    self.manager.release(&lease.machine_id);
                 }
-                // The acquisition told of the lost edits.
-                if error.code == ERR_MACHINE_DESTROYED {
-                    self.forget_lost();
-                }
-                error
-            })?;
+                return Err(error);
+            }
+        };
+        let lease = acquired.map_err(|error| {
+            if opening.cancel.is_cancelled() {
+                self.mark_to_end();
+                return cancelled();
+            }
+            // The acquisition told of the lost edits.
+            if error.code == ERR_MACHINE_DESTROYED {
+                self.forget_lost();
+            }
+            error
+        })?;
         // A name of its own, so that a late end of an earlier session of this
         // part cannot reach this one.
         let parts = [&self.project_key, &self.run_id, &self.part, &crate::notes::new_note_id()];
@@ -160,7 +216,7 @@ impl RemoteLaunch {
             detached: false,
             note: String::new(),
         });
-        match turn.make_ready(sink, &opening, checked).await {
+        match turn.make_ready(sink, &opening, checked, ticket).await {
             Ok(true) => Ok(Opened::Turn(turn)),
             Ok(false) => Ok(Opened::ResumeUnavailable),
             Err(error) => {
@@ -181,6 +237,7 @@ impl RemoteTurn {
         sink: &S,
         opening: &Opening<'_>,
         checked: Option<ExchangeEndpoint>,
+        pushed: Option<ExchangeTicket>,
     ) -> Result<bool, AgentExecutionError>
     where
         S: LogSink + Clone + Send + Sync + 'static,
@@ -233,7 +290,7 @@ impl RemoteTurn {
             Some(endpoint) => endpoint,
             None => launch.check_here(opening).await?,
         };
-        self.prepare(sink, opening, &home, &endpoint).await?;
+        self.prepare(sink, opening, &home, &endpoint, pushed).await?;
         Ok(true)
     }
 
@@ -265,6 +322,7 @@ impl RemoteTurn {
         opening: &Opening<'_>,
         home: &str,
         endpoint: &ExchangeEndpoint,
+        pushed: Option<ExchangeTicket>,
     ) -> Result<(), AgentExecutionError>
     where
         S: LogSink + Clone + Send + Sync + 'static,
@@ -297,22 +355,58 @@ impl RemoteTurn {
             .await?;
 
         // REX-FR-EXCH: the snapshot goes through the project remote.
-        report("Sending the code through the git remote");
-        let ticket = {
-            // GRD-FR-LCWE: the delete of the branch of a discarded run waits
-            // for this push, and no push starts after it.
-            let gate = gate_of(&launch.run_id);
-            let _push = gate.push.lock().await;
-            if gate.discarded() {
-                return Err(cancelled().into());
+        let ticket = match pushed {
+            Some(ticket) => ticket,
+            None => {
+                report("Sending the code through the git remote");
+                launch.push(sink, opening).await?
             }
-            exchange_turn::prepare(sink, opening.exchange, opening.execution_directory).await?
         };
         self.record.base_commit = ticket.base_commit.clone();
         self.record.branch = ticket.branch.clone();
         self.record.repository_url = ticket.repository_url.clone();
+        let (side, names) = side::pack(opening.execution_directory, &launch.side_folders)?;
+        self.record.side_files = names;
         // REX-FR-REAT: recorded before the session can start.
         self.save_record()?;
+        // REX-FR-MRCX: a build needs the clone, and a shipped image does not.
+        // The end of one of the two ends the other.
+        let stop = cancel.linked();
+        let ships = matches!(launch.image_way.delivery(opening.vendor), Delivery::Ship);
+        let code = async {
+            let copied = self.copy_code(opening, endpoint, &ticket, side, &stop, &failed).await;
+            copied.inspect_err(|_| stop.cancel())
+        };
+        let image = async {
+            let made = self.make_image(sink, opening, home, endpoint, &stop, &failed).await;
+            made.inspect_err(|_| stop.cancel())
+        };
+        if !ships {
+            code.await?;
+            return image.await;
+        }
+        let (copied, made) = tokio::join!(code, image);
+        // The failure that came first is the cause of the cancel of the other.
+        match (copied, made) {
+            (Err(copied), Err(made)) if is_cancel(&copied) => Err(made),
+            (copied, made) => copied.and(made),
+        }
+    }
+
+    /// Clone the snapshot and copy the files of the turn to the machine. `side`
+    /// is the archive of the run folders.
+    async fn copy_code(
+        &self,
+        opening: &Opening<'_>,
+        endpoint: &ExchangeEndpoint,
+        ticket: &ExchangeTicket,
+        side: Vec<u8>,
+        cancel: &CancellationToken,
+        failed: prepare::StepFailed<'_>,
+    ) -> Result<(), AgentExecutionError> {
+        let launch = &self.launch;
+        let shell = self.lease.shell.as_ref();
+        let folder = &self.record.dir;
         let workspace = script::prepare_workspace(
             &self.folders,
             &endpoint.transfer_url,
@@ -320,8 +414,7 @@ impl RemoteTurn {
             &ticket.branch,
             &ticket.base_commit,
         );
-        let clone =
-            MachineCommand { shell: shell.as_ref(), folder: &folder, cancel, limit: LONG_STEP };
+        let clone = MachineCommand { shell, folder, cancel, limit: LONG_STEP };
         let mut output = Tail::default();
         let cloned = clone.run(&workspace, Input::Bytes(token_line(endpoint)), &mut output).await?;
         if cloned != 0 {
@@ -337,11 +430,8 @@ impl RemoteTurn {
             .into());
         }
 
-        let (side, names) = side::pack(opening.execution_directory, &launch.side_folders)?;
-        self.record.side_files = names;
-        self.save_record()?;
         let upload = script::upload_side_folders(&self.folders, &launch.side_folders);
-        let copy = shell::check(shell.as_ref(), &upload, Input::Bytes(side), "run folders");
+        let copy = shell::check(shell, &upload, Input::Bytes(side), "run folders");
         step(cancel, LONG_STEP, copy).await?;
 
         if !opening.launch_files.is_empty() {
@@ -351,26 +441,42 @@ impl RemoteTurn {
             let target = quote(&format!("{folder}/files"));
             let unpack =
                 format!("mkdir -p {target} && chmod 755 {target} && tar -C {target} -xf -");
-            let copy = shell::check(shell.as_ref(), &unpack, Input::Bytes(files), "launch files");
+            let copy = shell::check(shell, &unpack, Input::Bytes(files), "launch files");
             step(cancel, SHORT_STEP, copy).await?;
         }
+        Ok(())
+    }
 
+    /// Ship the image of the launch, or build it from the cloned branch.
+    async fn make_image<S>(
+        &self,
+        sink: &S,
+        opening: &Opening<'_>,
+        home: &str,
+        endpoint: &ExchangeEndpoint,
+        cancel: &CancellationToken,
+        failed: prepare::StepFailed<'_>,
+    ) -> Result<(), AgentExecutionError>
+    where
+        S: LogSink + Clone + Send + Sync + 'static,
+    {
+        let launch = &self.launch;
         launch.log(sink, "prepare image", &self.lease.machine_id);
-        let delivery = launch.delivery(opening.vendor);
+        let delivery = launch.image_way.delivery(opening.vendor);
         let status = launch.status.clone();
         let lease = self.lease.clone();
         let secrets = [endpoint.token.as_ref().map(SecretString::expose).unwrap_or_default()];
         ImageJob {
-            shell: shell.as_ref(),
+            shell: self.lease.shell.as_ref(),
             home,
             folders: &self.folders,
             image: opening.image,
             delivery: &delivery,
             local: launch.local_images.as_ref(),
             cancel,
-            folder: &folder,
+            folder: &self.record.dir,
             secrets: &secrets,
-            failed: &failed,
+            failed,
         }
         .prepare(move |detail: &str| status.report("preparing", detail, Some(&lease)))
         .await?;

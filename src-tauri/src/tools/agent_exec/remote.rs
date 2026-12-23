@@ -29,9 +29,10 @@ pub use self::discard::is_discarded;
 pub use self::discard::{after_pushes, mark_discarded, unmark_discarded};
 use self::follow::{Followed, Frames, SessionEnd};
 use self::open::{endpoint, token_line};
-use self::prepare::{BuildSpec, LocalImages};
+use self::prepare::{ImageWay, LocalImages};
 use self::script::Folders;
 use self::step::{step, SHORT_STEP};
+pub(crate) use self::step::{with_elapsed, Tail};
 use super::descriptor::ContainerSpec;
 use super::exchange_turn::ExchangeScope;
 use super::final_event::{FinalEventRule, FinalEventWatch};
@@ -102,9 +103,7 @@ pub struct RemoteLaunch {
     pub run_id: String,
     /// The part of the loop, which with the run names the session.
     pub part: String,
-    /// `None` ships the local image. `Some` builds it on the machine, from the
-    /// Dockerfile of each vendor image that has one (REX-FR-BULD).
-    pub builds: Option<BTreeMap<String, BuildSpec>>,
+    pub image_way: ImageWay,
     pub local_images: Arc<dyn LocalImages>,
     /// REX-FR-SIDE: the folders of the run that the exchange does not carry.
     pub side_folders: Vec<String>,

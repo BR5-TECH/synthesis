@@ -10,9 +10,13 @@ use super::{ComputeError, ERR_CANCELLED, ERR_NOT_READY};
 pub const LABEL_MANAGED: &str = "synthesis-managed";
 pub const LABEL_PROJECT: &str = "synthesis-project";
 pub const LABEL_STREAM: &str = "synthesis-stream";
+/// The installation that made the VM.
+pub const LABEL_OWNER: &str = "synthesis-owner";
+/// The end of the maximum lifetime, in Unix seconds.
+pub const LABEL_ENDS: &str = "synthesis-ends";
 
 /// How often [`ComputeProvider::wait_ready`] asks for the status.
-const POLL: Duration = Duration::from_secs(3);
+const POLL: Duration = Duration::from_secs(2);
 
 /// What a provider is asked to create. It holds no secret: `user_data` holds
 /// only the injected bootstrap host key (CPV-FR-BOOT).
@@ -43,11 +47,57 @@ pub struct PriceQuote {
     pub currency: String,
 }
 
+/// CPV-FR-THTZ: what the check of the settings of a provider gives.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Quote {
+    pub price: PriceQuote,
+    /// The architecture as Docker names it: `amd64` or `arm64`.
+    pub architecture: Option<String>,
+}
+
+/// CPV-FR-SYAH: one type of machine that the vendor offers.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerType {
+    pub name: String,
+    pub architecture: String,
+    pub cores: u64,
+    pub memory_gb: f64,
+    pub currency: String,
+    pub locations: Vec<ServerTypeLocation>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerTypeLocation {
+    pub name: String,
+    pub hourly: f64,
+    /// Whether a new machine can have this type here.
+    pub offered: bool,
+}
+
 /// CPV-FR-PORT: a source of machines. A new vendor implements this and nothing
 /// else (CPV-FR-ONEP). Each call blocks, so callers use a blocking thread.
 pub trait ComputeProvider: Send + Sync {
-    /// The hourly price, after a check of the credential and the settings.
-    fn quote(&self) -> Result<PriceQuote, ComputeError>;
+    /// The price and the architecture, after a check of the credential and the
+    /// settings.
+    fn quote(&self) -> Result<Quote, ComputeError>;
+
+    /// CPV-FR-SYAH. Empty where the kind has no types.
+    fn server_types(&self) -> Result<Vec<ServerType>, ComputeError> {
+        Ok(Vec::new())
+    }
+
+    /// CPV-FR-ZSIQ: remove the access keys of the installation `owner` at the
+    /// vendor, except those whose name `in_use` accepts. It asks after it read
+    /// the keys, so a key that a provisioning makes now stays.
+    fn remove_left_keys(
+        &self,
+        _owner: &str,
+        _in_use: &dyn Fn(&str) -> bool,
+    ) -> Result<(), ComputeError> {
+        Ok(())
+    }
 
     /// Create the machine, or answer the machine of this name (CPV-FR-IDEM).
     fn provision(&self, request: &MachineRequest) -> Result<VendorMachine, ComputeError>;
@@ -115,8 +165,9 @@ impl SshHost {
 }
 
 impl ComputeProvider for SshHost {
-    fn quote(&self) -> Result<PriceQuote, ComputeError> {
-        Ok(PriceQuote { hourly: 0.0, currency: String::new() })
+    fn quote(&self) -> Result<Quote, ComputeError> {
+        let price = PriceQuote { hourly: 0.0, currency: String::new() };
+        Ok(Quote { price, architecture: None })
     }
 
     fn provision(&self, request: &MachineRequest) -> Result<VendorMachine, ComputeError> {

@@ -8,6 +8,7 @@
 import { invoke } from "./invoke";
 import type {
   ComputeMachine,
+  ComputeNotice,
   ComputeProvider,
   ComputeProviderInput,
   ComputeProviderTest,
@@ -15,6 +16,8 @@ import type {
   ExecutionTargetState,
   OrphanMachine,
   PriceQuote,
+  ProviderKind,
+  ServerType,
 } from "../types/compute";
 
 export const listComputeProviders = () => invoke<ComputeProvider[]>("list_compute_providers");
@@ -35,6 +38,22 @@ export const confirmComputeSpend = (id: string, price: PriceQuote) =>
   invoke<ComputeProvider>("confirm_compute_spend", { id, price });
 
 export const listComputeMachines = () => invoke<ComputeMachine[]>("list_compute_machines");
+
+/** CPV-FR-SYAH. `secret` is a token that is not saved yet. */
+export const listComputeServerTypes = (
+  kind: ProviderKind,
+  id: string | null,
+  secret: string | null,
+) => invoke<ServerType[]>("list_compute_server_types", { kind, id, secret });
+
+/** CPV-FR-VSVE: ask the vendor and each VM now. */
+export const checkComputeMachines = () => invoke<ComputeMachine[]>("check_compute_machines");
+
+export const listComputeNotices = () => invoke<ComputeNotice[]>("list_compute_notices");
+
+/** CPV-FR-SDMQ. */
+export const forgetComputeMachine = (id: string) =>
+  invoke<void>("forget_compute_machine", { id });
 
 export const destroyComputeMachine = (id: string) =>
   invoke<void>("destroy_compute_machine", { id });

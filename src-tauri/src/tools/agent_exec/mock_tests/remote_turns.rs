@@ -17,7 +17,7 @@ use crate::git_exchange::test_support::{commit_all, read, write, BareRemote};
 use crate::git_exchange::{ExchangeEndpoint, ExchangeError, ExchangeRemote, ERR_NO_REMOTE};
 use crate::github_tokens::SecretStore as _;
 use crate::tools::agent_exec::exchange_turn::ExchangeScope;
-use crate::tools::agent_exec::remote::prepare::{BuildSpec, LocalImage, LocalImages};
+use crate::tools::agent_exec::remote::prepare::{BuildSpec, ImageWay, LocalImage, LocalImages};
 use crate::tools::agent_exec::remote::{detach_run, Reconnect, RemoteLaunch, RemoteStatus};
 use crate::tools::agent_exec::sandbox::SandboxScope;
 
@@ -167,8 +167,7 @@ struct World {
     phases: Arc<Phases>,
     /// What this computer holds of the image.
     local_image: Option<&'static str>,
-    /// `Some` for the Build way.
-    builds: Option<BTreeMap<String, BuildSpec>>,
+    image_way: ImageWay,
     /// The project moved back to this computer.
     local: bool,
     /// The project has no git remote that the application can use.
@@ -245,7 +244,7 @@ fn world(cut: &'static str) -> World {
         ledger: Arc::new(Ledger::in_memory()),
         phases: Arc::default(),
         local_image: Some("amd64"),
-        builds: None,
+        image_way: ImageWay::Ship,
         local: false,
         no_git_remote: false,
         turn_kind: TurnKind::Work,
@@ -300,7 +299,7 @@ impl World {
             stream_name: "Feature".to_string(),
             run_id: run_id.to_string(),
             part: "work".to_string(),
-            builds: self.builds.clone(),
+            image_way: self.image_way.clone(),
             local_images: Arc::new(Images(self.local_image)),
             side_folders: vec![".synthesis-checks".to_string(), ".synthesis-plan".to_string()],
             status: self.phases.clone(),
@@ -349,10 +348,11 @@ impl World {
         self.ledger.change(|data| data.machines.push(machine)).unwrap();
     }
 
-    /// The Build way, which needs no image on this computer.
+    /// The automatic way with a Dockerfile, which needs no image on this
+    /// computer.
     fn build_the_image(&mut self) {
         let build = BuildSpec { dockerfile: "Dockerfile".to_string(), context: ".".to_string() };
-        self.builds = Some(BTreeMap::from([("claude_code".to_string(), build)]));
+        self.image_way = ImageWay::Auto(BTreeMap::from([("claude_code".to_string(), build)]));
         self.local_image = None;
         write(&self.harness.workspace(), "Dockerfile", "FROM one\n");
         let repository = git2::Repository::open(self.harness.workspace()).unwrap();

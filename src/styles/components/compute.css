@@ -11,6 +11,17 @@
   color: var(--fg-1);
 }
 
+.compute-heading--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.compute-heading__text {
+  margin: 0;
+  font: inherit;
+}
+
 .compute-list {
   display: flex;
   flex-direction: column;
@@ -83,16 +94,62 @@
 
 .compute-machine {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-2) var(--sp-3);
   padding: var(--sp-2) 0;
   border-bottom: 1px solid var(--border-1);
 }
 .compute-machine__what {
   display: flex;
-  flex: 1;
+  flex: 1 1 220px;
   flex-direction: column;
   min-width: 0;
+}
+.compute-machine__cost {
+  display: flex;
+  flex-direction: column;
+}
+.compute-machine__state {
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-2);
+}
+.compute-machine__failure {
+  margin: 0;
+  font-size: var(--fs-ui-xs);
+  line-height: var(--lh-normal);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+/* The buttons and the sentence are items of the row. So the sentence gets a
+   line of its own, and the button stays below the pointer for the second press. */
+.compute-destroy {
+  display: contents;
+}
+.compute-destroy__loss {
+  order: 1;
+  flex-basis: 100%;
+  text-align: right;
+  font-size: var(--fs-ui-xs);
+  line-height: var(--lh-normal);
+  color: var(--fg-1);
+}
+.compute-destroy__loss:empty {
+  position: absolute;
+}
+.compute-destroy .btn[aria-disabled="true"],
+.compute-heading--row .btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.compute-run__machine {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
 }
 .compute-machine__cost,
 .compute-run__cost {

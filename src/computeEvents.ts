@@ -8,6 +8,6 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 export const onComputeChanged = (handler: () => void): Promise<UnlistenFn> =>
   listen("compute-changed", () => handler());
 
-/** CPV-FR-ORPH: the startup scan found VMs with no record. */
-export const onComputeOrphansFound = (handler: (count: number) => void): Promise<UnlistenFn> =>
-  listen<{ count: number }>("compute-orphans-found", (event) => handler(event.payload.count));
+/** CPV-FR-AGSD: what the author must hear about the VMs changed. */
+export const onComputeNoticesChanged = (handler: () => void): Promise<UnlistenFn> =>
+  listen("compute-notices-changed", () => handler());

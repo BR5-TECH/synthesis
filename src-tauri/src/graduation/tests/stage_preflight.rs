@@ -68,7 +68,7 @@ fn a_stage_vendor_without_an_image_refuses_the_start() {
     }
 }
 
-/// REX-FR-BULD, REX-FR-SHIP: a remote machine that builds its image needs no
+/// REX-FR-ZRCG, REX-FR-SHIP: a remote machine that builds its image needs no
 /// Docker on this computer. A shipped image comes from this computer.
 #[test]
 fn only_a_remote_build_starts_with_no_docker_here() {
@@ -90,6 +90,8 @@ fn only_a_remote_build_starts_with_no_docker_here() {
         (TargetKind::RemoteVm, ImageDelivery::Ship, refused.clone()),
         (TargetKind::RemoteSsh, ImageDelivery::Build, Ok(())),
         (TargetKind::RemoteVm, ImageDelivery::Build, Ok(())),
+        // The project has no Dockerfile.
+        (TargetKind::RemoteVm, ImageDelivery::Auto, refused.clone()),
     ] {
         let target = ExecutionTarget { kind, provider_id: None, image_delivery };
         write_execution_target_to(&root, &target).expect("a target");

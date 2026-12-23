@@ -289,8 +289,8 @@ fn block_after<'s>(source: &'s str, marker: &str) -> &'s str {
     panic!("the block after `{marker}` closes");
 }
 
-// EAC-FR-ABHG, EAC-FR-XPCH: both exit paths stop every sandbox VM and remove
-// every agent container: the exit through the exit gate (`finish_exit_for`)
+// EAC-FR-ABHG, EAC-FR-XPCH, SNV-FR-YCAR: both exit paths stop every sandbox VM,
+// remove every agent container, and end the remote VMs with no work: the exit through the exit gate (`finish_exit_for`)
 // and the `ExitRequested` arm of the run loop, which also sees an exit that did
 // not pass through the gate.
 #[test]
@@ -302,7 +302,9 @@ fn both_exit_paths_stop_the_sandboxes_and_remove_the_containers() {
         ("lib.rs", block_after(LIB, "tauri::RunEvent::ExitRequested { api, code, .. }")),
     ];
     for (file, body) in paths {
-        for call in ["stop_all_before_exit(app)", "remove_all_before_exit(app)"] {
+        for call in
+            ["stop_all_before_exit(app)", "remove_all_before_exit(app)", "quit::before_exit(app"]
+        {
             assert_eq!(
                 body.matches(call).count(),
                 1,

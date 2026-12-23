@@ -79,13 +79,11 @@ pub(crate) fn image_preflight<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> R
     if !needs_docker {
         return Ok(());
     }
-    // REX-FR-BULD: a remote machine that builds its image needs no Docker here.
+    // REX-FR-ZRCG: a remote machine that builds its image needs no Docker here.
     // A remote machine has no local Docker socket.
     let target = crate::project_settings::execution_target::load_execution_target_from(&root);
     let remote = target.kind != crate::project_settings::execution_target::TargetKind::Local;
-    if remote
-        && target.image_delivery == crate::project_settings::execution_target::ImageDelivery::Build
-    {
+    if remote && builds_there(&root, target.image_delivery, &vendors) {
         return Ok(());
     }
     // GSS-FR-40: the machine's Docker backend must say verified.
@@ -97,4 +95,21 @@ pub(crate) fn image_preflight<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> R
         super::socket_preflight::docker_socket_preflight(app, &root, &store)?;
     }
     Ok(())
+}
+
+/// Whether the machine builds the image of each vendor.
+fn builds_there(
+    root: &crate::fs::RootFs,
+    delivery: crate::project_settings::execution_target::ImageDelivery,
+    vendors: &[String],
+) -> bool {
+    use crate::project_settings::execution_target::{remote_builds, ImageDelivery};
+    match delivery {
+        ImageDelivery::Ship => false,
+        ImageDelivery::Build => true,
+        ImageDelivery::Auto => {
+            let builds = remote_builds(root);
+            vendors.iter().all(|vendor| builds.contains_key(vendor))
+        }
+    }
 }

@@ -1,21 +1,22 @@
 //! The remote side of a run: the launch of its turns on the execution target of
 //! the project, and what the run shows of it (`../core/REX-remote-execution.md`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::{GraduationInterruptionReason, GraduationQueue, GraduationRun, GraduationRunState};
+use crate::compute::ledger::EndReason;
 use crate::compute::manager::{ComputeManager, Lease};
-use crate::compute::registry::ProviderRecord;
+use crate::compute::registry::{DestroyWhen, ProviderRecord};
 use crate::compute::{ComputeError, ERR_PROVIDER_MISSING};
 use crate::global_settings::GlobalSettingsStore;
 use crate::project_settings::execution_target::{
     load_execution_target_from, remote_builds, ImageDelivery, TargetKind,
 };
-use crate::tools::agent_exec::remote::prepare::HostImages;
+use crate::tools::agent_exec::remote::prepare::{HostImages, ImageWay};
 use crate::tools::agent_exec::remote::{end_sessions, RemoteLaunch, RemoteStatus};
 use crate::tools::agent_exec::{AgentExecutionError, AgentExecutionRequest, TurnKind};
 
@@ -170,21 +171,86 @@ fn folder_key(queue_key: &str, run_id: &str) -> String {
     }
 }
 
-/// A run that ended reads no session, so each one stops.
+/// CPV-FR-PUVF, CPV-FR-AUDK: whether the VM of the queue of `run` ends with it.
+pub(super) fn vm_ends(when: DestroyWhen, run: &GraduationRun, queue: &GraduationQueue) -> bool {
+    use GraduationRunState::{Completed, Discarded, Waiting};
+    let open = run
+        .pull_request
+        .as_ref()
+        .is_some_and(|held| held.state == super::record::PullRequestState::Open);
+    let ended = match when {
+        DestroyWhen::LimitsOnly => false,
+        DestroyWhen::Merged => run.state == Discarded || (run.state == Completed && !open),
+        DestroyWhen::WorkDone => run.state == Discarded || run.state.work_is_done(),
+    };
+    // Another run of the queue uses the VM, now or when its turn comes.
+    let needed = |other: &GraduationRun| {
+        other.id != run.id
+            && other.queue_key() == run.queue_key()
+            && !other.state.is_terminal()
+            && !(when == DestroyWhen::WorkDone && other.state == Waiting)
+    };
+    ended && !queue.runs.iter().any(needed)
+}
+
+/// Mark the VM of a run that ended. The mark is durable, so the VM ends also
+/// where the application stops now. Gives whether it marked one.
+fn mark_vm_end<R: Runtime>(
+    app: &AppHandle<R>,
+    manager: &ComputeManager,
+    providers: &[ProviderRecord],
+    run: &GraduationRun,
+) -> bool {
+    let key = run.queue_key();
+    let machines = manager.ledger.read().machines;
+    let held = machines.iter().find(|m| m.project_key == run.project_key && m.stream_key == key);
+    let when = held
+        .and_then(|machine| providers.iter().find(|p| p.id == machine.provider_id))
+        .map(|provider| provider.destroy_when);
+    let (Some(when), Some(queue)) = (when, super::queue::project_queue(app)) else {
+        return false;
+    };
+    let ends = vm_ends(when, run, &queue);
+    if ends {
+        manager.request_stream_end(&run.project_key, &key, EndReason::RunEnded);
+    }
+    crate::logging::log_info(
+        app,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend, crate::logging::Domain::Remote],
+        "compute machine at the end of a run",
+        crate::log_fields! {
+            "run_id" => run.id.as_str(),
+            "state" => run.state.as_str(),
+            "ends" => ends,
+        },
+    );
+    ends
+}
+
+/// A run that ended reads no session, so each one stops. Its VM ends with it
+/// where the provider says so.
 pub(crate) fn end_run<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) {
     let Some((manager, providers)) = providers_of(app) else {
         return;
     };
+    let vm_ends = mark_vm_end(app, &manager, &providers, run);
     let records = manager.ledger.sessions_of_run(&run.project_key, &run.id);
     let own = folder_key(&run.queue_key(), &run.id);
     let project_key = run.project_key.clone();
     // REX-FR-LKAA: a run with no stream has no stream that ends.
     let own = (own != run.queue_key()).then_some(own);
-    if records.is_empty() && own.is_none() {
+    if records.is_empty() && own.is_none() && !vm_ends {
         return;
     }
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
         end_sessions(&manager, &providers, records).await;
+        if vm_ends {
+            // Now, and not at the next pass of the timer.
+            manager.reap(&providers).await;
+            crate::compute::commands::announce(&app);
+        }
         if let Some(own) = own {
             manager.end_host_folders(&providers, &project_key, &own).await;
         }
@@ -260,8 +326,11 @@ pub(crate) fn launch_of<R: Runtime>(
         }
         provider
     };
-    let builds: Option<BTreeMap<_, _>> =
-        (target.image_delivery == ImageDelivery::Build).then(|| remote_builds(project_root));
+    let image_way = match target.image_delivery {
+        ImageDelivery::Ship => ImageWay::Ship,
+        ImageDelivery::Build => ImageWay::Build(remote_builds(project_root)),
+        ImageDelivery::Auto => ImageWay::Auto(remote_builds(project_root)),
+    };
     let status = RunStatus {
         app: app.clone(),
         manager: manager.clone(),
@@ -284,7 +353,7 @@ pub(crate) fn launch_of<R: Runtime>(
             .unwrap_or_default(),
         run_id,
         part: request.turn_kind.as_str().to_string(),
-        builds,
+        image_way,
         local_images: Arc::new(HostImages(crate::docker::resolve_docker_backend(&store).ok())),
         side_folders: vec![
             super::driver::checks_folder::DIR.to_string(),

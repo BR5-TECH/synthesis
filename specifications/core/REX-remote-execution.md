@@ -18,7 +18,7 @@ Remote execution is a new place to run the turns of an implementation run, not a
 
 ### Machine preparation
 7. **REX-FR-TOOL** Before a turn the application checks that the machine has `tmux`, `git`, `docker`, `tar`, `timeout`, `pkill`, `base64`, and `sha256sum`, and that the SSH user can use Docker.
-8. **REX-FR-INST** In the setup of a provisioned VM (per `CPV-compute-providers.md` CPV-FR-JHUQ) the application installs the missing tools, the CA certificates, and the Docker `buildx` plugin over SSH with one fixed procedure, and checks them again. It tries the package commands 3 times. Before each turn it installs again what is missing. The procedure holds no secret.
+8. **REX-FR-INST** In the setup of a provisioned VM (per `CPV-compute-providers.md` CPV-FR-JHUQ) the application installs the missing tools, the CA certificates, and, where the distribution has a package of it, the Docker `buildx` plugin with one fixed procedure, and checks them again. It tries the package commands 3 times. Before each turn it installs what is missing. The procedure holds no secret.
 9. **REX-FR-NOIN** On an `ssh` host the application installs nothing. A missing tool fails the turn with `tool_missing`, which names each missing tool and what to do.
 10. **REX-FR-ZRCG** The image way `auto` is the default. It is `build` where the image has a Dockerfile that the machine can build from the cloned branch, and `ship` where it has none. The start of a run needs Docker on this computer only for `ship`.
 11. **REX-FR-SHIP** With the image way `ship`, the application sends the local image to the machine over SSH and loads it into Docker there.

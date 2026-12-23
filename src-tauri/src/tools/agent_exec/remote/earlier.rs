@@ -15,7 +15,7 @@ use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
 
 impl RemoteLaunch {
-    fn sessions(&self) -> Vec<SessionRecord> {
+    pub(super) fn sessions(&self) -> Vec<SessionRecord> {
         self.manager.ledger.sessions_of_run(&self.project_key, &self.run_id)
     }
 

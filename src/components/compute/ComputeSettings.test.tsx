@@ -33,8 +33,10 @@ beforeEach(() => {
         name: "synthesis-old",
         address: null,
         createdAt: null,
+        owner: "other",
       },
     ],
+    list_compute_server_types: () => [],
   };
   invokeMock.mockReset();
   invokeMock.mockImplementation((command: string, args: Record<string, unknown>) =>
@@ -56,10 +58,13 @@ describe("Global settings, Compute", () => {
     expect(await card("Build server")).toHaveTextContent("agent@build.example.com:22");
     expect(await card("Cloud")).toHaveTextContent("Hetzner bills a server that is powered off");
     expect(screen.getByText(/Microsandbox and the local isolation settings/)).toBeVisible();
-    expect(await screen.findByText(/EUR 0\.0120\/h · ends in (2 h 0 min|1 h 59 min)/)).toBeVisible();
+    const machine = await screen.findByRole("listitem", { name: "vm-1" });
+    expect(machine).toHaveTextContent(/ends in (2 h 0 min|1 h 59 min) \(maximum lifetime\)/);
+    expect(screen.getByText(/Another installation of the application made this VM/)).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Destroy vm-1" }));
     expect(calls("destroy_compute_machine")).toEqual([]);
+    expect(within(machine).getByText("Nothing is lost.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Confirm destroy vm-1" }));
     await user.click(screen.getByRole("button", { name: "Destroy synthesis-old" }));
     await user.click(screen.getByRole("button", { name: "Confirm destroy synthesis-old" }));
@@ -80,6 +85,7 @@ describe("Global settings, Compute", () => {
           system: null,
           missing: [],
           price: { hourly: 0.012, currency: "EUR" },
+          architecture: "amd64",
         };
       }
       return confirmed
@@ -145,5 +151,75 @@ describe("Global settings, Compute", () => {
     const [{ provider }] = calls("save_compute_provider") as [{ provider: object }];
     expect(provider).toMatchObject({ id: "cp-ssh", host: "build.example.com" });
     expect(provider).toMatchObject({ secret: undefined, passphrase: undefined });
+  });
+
+  it("RXU-FR-FDEF, RXU-FR-VYZV: a VM that the vendor does not delete says why and can be forgotten, and a check shows the new state", async () => {
+    const user = userEvent.setup();
+    let machine = computeMachine({
+      state: "ending",
+      endsBy: "author",
+      endFailure: "token_rejected",
+      forgettable: true,
+    });
+    answers.list_compute_machines = () => [machine];
+    answers.check_compute_machines = () => {
+      machine = { ...machine, state: "unreachable" };
+      return [machine];
+    };
+    answers.forget_compute_machine = () => undefined;
+    render(<ComputeSettings />);
+
+    const row = within(await screen.findByRole("listitem", { name: "vm-1" }));
+    expect(row.getByRole("alert")).toHaveTextContent("the vendor rejects the API token");
+
+    await user.click(screen.getByRole("button", { name: "Check now" }));
+    expect(await row.findByText(/Does not answer/)).toBeVisible();
+
+    await user.click(row.getByRole("button", { name: "Remove the record of vm-1" }));
+    expect(row.getByText(/can still exist and cost money/)).toBeVisible();
+    expect(calls("forget_compute_machine")).toEqual([]);
+    await user.click(row.getByRole("button", { name: "Confirm removal of the record of vm-1" }));
+    await waitFor(() => expect(calls("forget_compute_machine")).toEqual([{ id: "vm-1" }]));
+  });
+
+  it("RXU-FR-FORM, RXU-FR-MKQW, RXU-FR-PKDG: a new Hetzner provider lists the server types of its token and saves the end choice", async () => {
+    const user = userEvent.setup();
+    const type = (name: string, architecture: string, offered: boolean) => ({
+      name,
+      architecture,
+      cores: 4,
+      memoryGb: 8,
+      currency: "EUR",
+      locations: [{ name: "fsn1", hourly: 0.012, offered }],
+    });
+    answers.list_compute_server_types = () => [
+      type("cx33", "amd64", true),
+      type("cx43", "amd64", false),
+      type("cax21", "arm64", true),
+    ];
+    answers.save_compute_provider = () => hetznerProvider();
+    render(<ComputeSettings />);
+
+    await user.click(await screen.findByRole("button", { name: "Add Hetzner" }));
+    const form = within(screen.getByRole("form", { name: "Add Hetzner provider" }));
+    // With no token there is no list, so the type is text.
+    expect(form.getByRole("textbox", { name: "Server type" })).toHaveValue("cx33");
+    await user.type(form.getByLabelText("Label"), "Cloud");
+    await user.type(form.getByLabelText("API token"), "tok");
+    await user.click(form.getByRole("button", { name: "List the server types" }));
+    const types = await form.findByRole("combobox", { name: "Server type" });
+    expect(calls("list_compute_server_types")).toEqual([
+      { kind: "hetzner", id: null, secret: "tok" },
+    ]);
+    expect(within(types).getByRole("option", { name: /cx43.*not available/ })).toBeDisabled();
+
+    await user.selectOptions(types, "cax21");
+    expect(form.getByRole("combobox", { name: "Destroy the VM" })).toHaveValue("merged");
+    await user.selectOptions(form.getByRole("combobox", { name: "Destroy the VM" }), "work_done");
+    await user.click(form.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(calls("save_compute_provider")).toHaveLength(1));
+    const [{ provider }] = calls("save_compute_provider") as [{ provider: object }];
+    expect(provider).toMatchObject({ serverType: "cax21", destroyWhen: "work_done" });
   });
 });

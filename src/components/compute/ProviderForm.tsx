@@ -3,7 +3,14 @@
  */
 import { useId, useState, type FormEvent } from "react";
 
-import type { ComputeProvider, ComputeProviderInput, ProviderKind } from "../../types/compute";
+import type {
+  ComputeProvider,
+  ComputeProviderInput,
+  DestroyWhen,
+  ProviderKind,
+} from "../../types/compute";
+import { DESTROY_WHEN } from "./computeText";
+import { ServerTypeField } from "./ServerTypeField";
 
 interface ProviderFormProps {
   kind: ProviderKind;
@@ -27,6 +34,7 @@ function initial(kind: ProviderKind, provider?: ComputeProvider): ComputeProvide
     serverType: provider?.serverType || "cx33",
     location: provider?.location || "fsn1",
     image: provider?.image || "docker-ce",
+    destroyWhen: provider?.destroyWhen ?? "merged",
     idleTimeoutMinutes: provider?.idleTimeoutMinutes ?? 30,
     maxLifetimeMinutes: provider?.maxLifetimeMinutes ?? 480,
     maxMachines: provider?.maxMachines ?? 2,
@@ -35,7 +43,7 @@ function initial(kind: ProviderKind, provider?: ComputeProvider): ComputeProvide
   };
 }
 
-type TextKey = "label" | "host" | "user" | "serverType" | "location" | "image";
+type TextKey = "label" | "host" | "user" | "location" | "image";
 type NumberKey = "port" | "idleTimeoutMinutes" | "maxLifetimeMinutes" | "maxMachines";
 
 export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }: ProviderFormProps) {
@@ -146,9 +154,40 @@ export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }
             />
           </div>
           <div className="compute-form__row">
-            {text("serverType", "Server type")}
             {text("location", "Location")}
             {text("image", "Image")}
+          </div>
+          <ServerTypeField
+            kind={kind}
+            providerId={provider?.id ?? null}
+            secret={input.secret ?? ""}
+            location={input.location}
+            value={input.serverType}
+            onChange={(serverType) => setInput((prev) => ({ ...prev, serverType }))}
+          />
+          <div className="docker-field">
+            <label className="t-label" htmlFor={`${id}-destroy-when`}>
+              Destroy the VM
+            </label>
+            <select
+              id={`${id}-destroy-when`}
+              className="input"
+              value={input.destroyWhen}
+              aria-describedby={`${id}-destroy-note`}
+              onChange={(e) =>
+                setInput((prev) => ({ ...prev, destroyWhen: e.target.value as DestroyWhen }))
+              }
+            >
+              {DESTROY_WHEN.map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </select>
+            <p className="t-ui-xs" id={`${id}-destroy-note`}>
+              The idle timeout and the maximum lifetime apply with each choice. A VM that has no
+              turn ends after the idle timeout, also while a pull request waits.
+            </p>
           </div>
         </>
       )}

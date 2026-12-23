@@ -33,6 +33,7 @@ const testedSettings = (p: ComputeProvider) =>
     p.location,
     p.image,
     p.maskedHint,
+    p.destroyWhen,
     p.idleTimeoutMinutes,
     p.maxLifetimeMinutes,
     p.maxMachines,
@@ -110,7 +111,12 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
     }
   };
 
-  const limits = `A VM ends after ${provider.idleTimeoutMinutes} minutes with no turn, and after ${provider.maxLifetimeMinutes} minutes at most. At most ${provider.maxMachines} VMs exist at one time.`;
+  const ends: Record<typeof provider.destroyWhen, string> = {
+    merged: "when the pull request of its run is merged, ",
+    work_done: "when the work of its run is done, ",
+    limits_only: "",
+  };
+  const limits = `A VM ends ${ends[provider.destroyWhen]}after ${provider.idleTimeoutMinutes} minutes with no turn, and after ${provider.maxLifetimeMinutes} minutes at most. At most ${provider.maxMachines} VMs exist at one time.`;
 
   return (
     <li className="compute-card" aria-label={provider.label}>
@@ -142,7 +148,9 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
       <p className="compute-card__facts">
         {ssh
           ? `${provider.user}@${provider.host}:${provider.port}`
-          : `${provider.serverType} · ${provider.location} · ${provider.image}`}
+          : [provider.serverType, provider.architecture, provider.location, provider.image]
+              .filter(Boolean)
+              .join(" · ")}
         {" · "}
         {ssh ? "key" : "token"} {provider.maskedHint}
       </p>
@@ -187,7 +195,9 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
         {test?.price && (
           <div className="compute-confirm">
             <p className="t-ui-xs">
-              The token works. One VM costs {formatHourly(test.price.hourly, test.price.currency)}.
+              The token works. One VM costs {formatHourly(test.price.hourly, test.price.currency)},
+              with its IPv4 address
+              {test.architecture ? `, and has the architecture ${test.architecture}` : ""}.
               {!provider.confirmedPrice && ` ${limits}`}
             </p>
             {!provider.confirmedPrice && (

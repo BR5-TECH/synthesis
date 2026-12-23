@@ -17,11 +17,13 @@ use crate::github_tokens::{SecretStore, SecretUnavailable};
 
 mod commands;
 mod hetzner;
+mod lifetime;
 mod manager;
 mod provider_fake;
 mod registry;
 mod ssh;
 mod ssh_server;
+mod world;
 
 pub(crate) use provider_fake::FakeProvider;
 

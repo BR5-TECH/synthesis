@@ -922,7 +922,11 @@ pub fn run() {
             compute::commands::test_compute_provider,
             compute::commands::confirm_compute_host_key,
             compute::commands::confirm_compute_spend,
+            compute::commands::list_compute_server_types,
             compute::commands::list_compute_machines,
+            compute::commands::check_compute_machines,
+            compute::commands::forget_compute_machine,
+            compute::commands::list_compute_notices,
             compute::commands::destroy_compute_machine,
             compute::commands::list_orphan_machines,
             compute::commands::destroy_orphan_machine,
@@ -944,6 +948,9 @@ pub fn run() {
                     api.prevent_exit();
                     return;
                 }
+                // CPV-FR-HZUP: also on an exit that did not pass through the
+                // exit gate. There nobody can answer, so a busy VM stays.
+                compute::quit::before_exit(app, compute::quit::Busy::Keep);
                 // TRS-FR-OTLH: no terminal process outlives the application.
                 terminals::service::end_all(app);
                 // EAC-FR-ABHG: every sandbox VM stops on this path too. After

@@ -164,11 +164,15 @@ export function ComputeSettings() {
       <MachineList
         machines={machines}
         orphans={orphans}
+        onCheck={() => act("check_machines", async () => void (await api.checkComputeMachines()))}
         onDestroy={(machine) =>
-          void act("destroy_machine", () => api.destroyComputeMachine(machine.id))
+          act("destroy_machine", () => api.destroyComputeMachine(machine.id))
+        }
+        onForget={(machine) =>
+          act("forget_machine", () => api.forgetComputeMachine(machine.id))
         }
         onDestroyOrphan={(orphan) =>
-          void act("destroy_orphan", () =>
+          act("destroy_orphan", () =>
             api.destroyOrphanMachine(orphan.providerId, orphan.vendorId),
           )
         }

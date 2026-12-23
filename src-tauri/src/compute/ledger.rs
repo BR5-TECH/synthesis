@@ -11,6 +11,45 @@ use super::{ComputeError, ERR_STORE};
 use crate::fs::RootFs;
 
 pub const LEDGER_FILE: &str = "compute-machines.json";
+/// The id of this installation, apart from the ledger, so that a damaged
+/// ledger does not make strangers of the VMs of this installation.
+const OWNER_FILE: &str = "compute-installation";
+
+/// CPV-FR-FRJR: why a VM ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EndReason {
+    /// CPV-FR-PUVF.
+    RunEnded,
+    Idle,
+    /// CPV-FR-HZUP.
+    Quit,
+    Lifetime,
+    Stream,
+    Author,
+    /// It is half made, stopped, or too old, so no turn can use it.
+    Unusable,
+}
+
+impl EndReason {
+    /// Whether a turn that takes the VM first keeps it.
+    pub fn yields_to_a_turn(self) -> bool {
+        matches!(self, Self::RunEnded | Self::Idle | Self::Quit)
+    }
+}
+
+/// CPV-FR-FRJR: the end of a VM that the vendor did not confirm yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EndRequest {
+    pub reason: EndReason,
+    /// The deletes that failed.
+    #[serde(default)]
+    pub tries: u32,
+    /// The code of the last failure.
+    #[serde(default)]
+    pub failure: Option<String>,
+}
 
 /// One provisioned VM.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -34,6 +73,10 @@ pub struct MachineRecord {
     pub lifetime_minutes: u32,
     pub created_at_ms: u64,
     pub last_used_ms: u64,
+    /// CPV-FR-FRJR.
+    pub end: Option<EndRequest>,
+    /// CPV-FR-WTWS: the end of the rescue time.
+    pub rescue_until_ms: Option<u64>,
 }
 
 impl MachineRecord {
@@ -43,8 +86,14 @@ impl MachineRecord {
         idle.min(self.lifetime_end_ms())
     }
 
-    pub fn lifetime_end_ms(&self) -> u64 {
+    /// The end of the maximum lifetime, with no rescue time.
+    pub fn planned_end_ms(&self) -> u64 {
         self.created_at_ms + u64::from(self.lifetime_minutes) * 60_000
+    }
+
+    /// The instant at which the VM ends in each case.
+    pub fn lifetime_end_ms(&self) -> u64 {
+        self.planned_end_ms().max(self.rescue_until_ms.unwrap_or_default())
     }
 }
 
@@ -124,13 +173,27 @@ pub struct LedgerData {
 }
 
 pub struct Ledger {
+    /// CPV-FR-LABL: the id of this installation.
+    pub owner: String,
+    /// CPV-FR-DSNX: whether a VM can be recorded here.
+    pub durable: bool,
     store: Option<(RootFs, PathBuf)>,
     data: Mutex<LedgerData>,
 }
 
 impl Ledger {
     pub fn in_memory() -> Self {
-        Self { store: None, data: Mutex::new(LedgerData::default()) }
+        Self {
+            owner: "in-memory".to_string(),
+            durable: true,
+            store: None,
+            data: Mutex::new(LedgerData::default()),
+        }
+    }
+
+    /// The stand-in for a ledger that cannot be opened. It takes no VM.
+    pub fn not_durable() -> Self {
+        Self { durable: false, ..Self::in_memory() }
     }
 
     /// The ledger in the folder `dir`. A file that cannot be read gives an
@@ -138,6 +201,15 @@ impl Ledger {
     pub fn open(dir: &std::path::Path) -> Result<Self, ComputeError> {
         let access = crate::fs::FsAccess::builder().allow_root(dir).build().map_err(store_error)?;
         let fs = RootFs::new(dir.to_path_buf(), std::sync::Arc::new(access));
+        let owner_path = dir.join(OWNER_FILE);
+        let owner = match fs.read_text(&owner_path) {
+            Ok(text) if !text.trim().is_empty() => text.trim().to_string(),
+            _ => {
+                let owner = super::manager::label_value(&crate::notes::new_note_id());
+                fs.write_text_atomic(&owner_path, &owner).map_err(store_error)?;
+                owner
+            }
+        };
         let path = dir.join(LEDGER_FILE);
         let data = match fs.read_text(&path) {
             Ok(text) => serde_json::from_str(&text).unwrap_or_else(|error| {
@@ -153,7 +225,7 @@ impl Ledger {
             }),
             Err(_) => LedgerData::default(),
         };
-        Ok(Self { store: Some((fs, path)), data: Mutex::new(data) })
+        Ok(Self { owner, durable: true, store: Some((fs, path)), data: Mutex::new(data) })
     }
 
     fn lock(&self) -> MutexGuard<'_, LedgerData> {
@@ -176,6 +248,15 @@ impl Ledger {
         }
         *data = next;
         Ok(answer)
+    }
+
+    /// Change the record of a VM, where the ledger still holds one.
+    pub fn update_machine(
+        &self,
+        id: &str,
+        apply: impl FnOnce(&mut MachineRecord),
+    ) -> Result<(), ComputeError> {
+        self.change(|data| data.machines.iter_mut().find(|m| m.id == id).map(apply)).map(|_| ())
     }
 
     pub fn machine(&self, id: &str) -> Option<MachineRecord> {

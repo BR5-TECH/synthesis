@@ -1,125 +1,21 @@
 //! The life of a machine, against the second provider and a scripted shell.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use futures_util::FutureExt as _;
 
-use super::{FakeProvider, FixedConnector, MemorySecrets};
+use super::world::{acquire, record, world, world_over, CLOCK, MINUTE};
 use crate::compute::ledger::{Ledger, SessionRecord};
-use crate::compute::manager::{ComputeManager, Request, Timing};
-use crate::compute::provider::{ComputeProvider, PriceQuote, LABEL_MANAGED, LABEL_STREAM};
-use crate::compute::registry::{ProviderKind, ProviderRecord, Registry};
-use crate::compute::shell::{Input, OutputSink, RemoteShell, ShellFuture, Tunnel};
-use crate::compute::{keys, ComputeError, ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_SPEND};
+use crate::compute::provider::{LABEL_ENDS, LABEL_MANAGED, LABEL_OWNER, LABEL_STREAM};
+use crate::compute::{ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_SETUP, ERR_SPEND, ERR_STORE};
 use crate::tools::agent_exec::remote::end_sessions;
-
-/// A shell that runs nothing: it records each script and answers as a new VM
-/// does.
-#[derive(Default)]
-struct Scripted {
-    scripts: Mutex<Vec<String>>,
-}
-
-impl RemoteShell for Scripted {
-    fn run<'a>(
-        &'a self,
-        script: &'a str,
-        _input: Input,
-        sink: &'a mut dyn OutputSink,
-    ) -> ShellFuture<'a, Result<u32, ComputeError>> {
-        Box::pin(async move {
-            self.scripts.lock().unwrap().push(script.to_string());
-            if script.contains("ssh-keygen") {
-                sink.stdout(keys::generate("rotated").unwrap().public.as_bytes());
-            }
-            Ok(0)
-        })
-    }
-
-    fn reverse_tunnel<'a>(
-        &'a self,
-        local_port: u16,
-        _preferred: Option<u16>,
-    ) -> ShellFuture<'a, Result<Tunnel, ComputeError>> {
-        Box::pin(async move { Ok(Tunnel { remote_port: local_port }) })
-    }
-}
-
-static CLOCK: AtomicU64 = AtomicU64::new(1_000_000);
-
-fn test_now() -> u64 {
-    CLOCK.load(Ordering::SeqCst)
-}
-
-const MINUTE: u64 = 60_000;
-
-struct World {
-    manager: ComputeManager,
-    provider: Arc<FakeProvider>,
-    connector: Arc<FixedConnector>,
-    shell: Arc<Scripted>,
-    machine_secrets: Arc<MemorySecrets>,
-}
-
-fn world() -> World {
-    let ledger = Arc::new(Ledger::in_memory());
-    let provider = Arc::new(FakeProvider::default());
-    *provider.ledger.lock().unwrap() = Some(ledger.clone());
-    let shell = Arc::new(Scripted::default());
-    let connector = FixedConnector::new(shell.clone());
-    let machine_secrets = Arc::new(MemorySecrets::default());
-    let mut registry = Registry::new(Arc::new(MemorySecrets::default()));
-    let adapter = provider.clone();
-    registry.adapters = Arc::new(move |_, _| Ok(adapter.clone() as Arc<dyn ComputeProvider>));
-    let mut manager =
-        ComputeManager::new(ledger, registry, machine_secrets.clone(), connector.clone());
-    manager.timing = Timing {
-        ready_limit: Duration::from_secs(5),
-        ssh_limit: Duration::from_millis(50),
-        retry_delay: Duration::from_millis(1),
-    };
-    manager.now_ms = test_now;
-    World { manager, provider, connector, shell, machine_secrets }
-}
-
-fn record() -> ProviderRecord {
-    ProviderRecord {
-        id: "cp-1".to_string(),
-        label: "Fake".to_string(),
-        kind: ProviderKind::Hetzner,
-        idle_timeout_minutes: 30,
-        max_lifetime_minutes: 480,
-        max_machines: 2,
-        confirmed_price: Some(PriceQuote { hourly: 0.012, currency: "EUR".to_string() }),
-        ..Default::default()
-    }
-}
-
-async fn acquire(
-    world: &World,
-    provider: &ProviderRecord,
-    stream: &str,
-) -> Result<crate::compute::manager::Lease, ComputeError> {
-    world
-        .manager
-        .acquire(&Request {
-            provider,
-            project_key: "/work/widgets",
-            stream_key: stream,
-            stream_name: "Feature",
-            cancelled: &|| false,
-            phase: &|_, _| {},
-        })
-        .await
-}
 
 // CPV-FR-PORT: each test here drives a second adapter of the port, with no
 // change to the manager or the SSH path.
 //
 // CPV-FR-RECD, CPV-FR-LABL, CPV-FR-EKEY, CPV-FR-BOOT, CPV-FR-ROTA, CPV-FR-STRM,
-// CPV-FR-NOSC: one VM serves the stream. Its record precedes the create call,
+// CPV-FR-NOSC, CPV-FR-JHUQ: one VM serves the stream. Its record precedes the create call,
 // its host key is pinned before the first connection and replaced over it, and
 // no secret is in the labels, the user-data key or the ledger.
 #[tokio::test]
@@ -134,7 +30,17 @@ async fn one_vm_is_provisioned_and_reused_for_a_stream() {
     assert_eq!(*world.provider.creates.lock().unwrap(), [(first.machine_id.clone(), true)]);
     let vendor = world.provider.machines.lock().unwrap()[0].clone();
     assert_eq!(vendor.labels[LABEL_MANAGED], "true");
+    assert_eq!(vendor.labels[LABEL_OWNER], world.manager.ledger.owner);
+    let machine = world.manager.ledger.machine(&first.machine_id).unwrap();
+    let ends = (machine.created_at_ms + 480 * MINUTE) / 1000;
+    assert_eq!(vendor.labels[LABEL_ENDS], ends.to_string());
     assert!(!vendor.labels[LABEL_STREAM].contains("stream-1"), "a label is a digest");
+
+    // The tools are there before the first turn has the VM.
+    let ran = world.shell.scripts.lock().unwrap().clone();
+    let at = |marker: &str| ran.iter().position(|script| script.contains(marker)).expect(marker);
+    assert!(at("ssh-keygen") < at("apt-get") && at("apt-get") < at("synthesis-watchdog.timer"));
+    assert!(at("synthesis-watchdog.timer") < at("touch /var/lib/synthesis/heartbeat"));
 
     let targets = world.connector.targets.lock().unwrap().clone();
     let injected = targets[0].1.clone().expect("pinned before the first connection");
@@ -149,8 +55,9 @@ async fn one_vm_is_provisioned_and_reused_for_a_stream() {
     assert!(!ledger.contains(&body) && !user_data.contains(&body), "the client key stays here");
 }
 
-// CPV-FR-FAIL, CPV-FR-SPND, CPV-FR-LIMT: a VM that never answers SSH is
-// destroyed, and no VM is made with no confirmed spend or above the maximum.
+// CPV-FR-FAIL, CPV-FR-JHUQ, CPV-FR-DSNX, CPV-FR-SPND, CPV-FR-LIMT: a VM that
+// never answers SSH, or whose setup fails, is destroyed. No VM is made with no
+// durable ledger, with no confirmed spend, or above the maximum.
 #[tokio::test]
 async fn a_failed_or_refused_provisioning_leaves_no_vm() {
     let world = world();
@@ -165,6 +72,24 @@ async fn a_failed_or_refused_provisioning_leaves_no_vm() {
     assert!(world.machine_secrets.0.lock().unwrap().is_empty());
 
     world.connector.refusals.store(0, Ordering::SeqCst);
+    for (step, marker, cause) in [
+        ("install", "apt-get", "no space left on device"),
+        ("check", "synthesis-watchdog.timer", "The watchdog of the VM does not run."),
+    ] {
+        *world.shell.answers.lock().unwrap() = vec![(marker, cause, 1)];
+        let failed = acquire(&world, &provider, "s1").await.err().unwrap();
+        assert_eq!(failed.code, ERR_SETUP, "{step}");
+        assert!(failed.message.contains(step) && failed.message.contains(cause), "{failed}");
+        assert!(world.provider.machines.lock().unwrap().is_empty(), "{step}");
+        assert!(world.manager.ledger.read().machines.is_empty(), "{step}");
+    }
+    world.shell.answers.lock().unwrap().clear();
+
+    let unsafe_world = world_over(Ledger::not_durable());
+    let refused = acquire(&unsafe_world, &provider, "s1").await.err().unwrap();
+    assert_eq!(refused.code, ERR_STORE);
+    assert!(unsafe_world.provider.creates.lock().unwrap().is_empty());
+
     // A full vendor is tried again (REX-FR-REST).
     world.provider.full.store(2, Ordering::SeqCst);
     acquire(&world, &provider, "s1").await.unwrap();
@@ -319,36 +244,4 @@ fn a_session_holds_its_vm_until_its_result_or_edits_are_here() {
         assert_eq!(world.manager.is_idle("synth-vm"), idle, "{started} {kill_pending} {lost}");
         world.manager.ledger.remove_session("synth-1").unwrap();
     }
-}
-
-// CPV-FR-ORPH, CPV-FR-DEST, CPV-FR-HBEA: a labelled VM with no record is an
-// orphan and is not destroyed by the scan, the heartbeat reaches each held VM,
-// and the end of a stream destroys its VMs.
-#[tokio::test]
-async fn orphans_are_listed_and_a_stream_end_destroys_its_vm() {
-    let world = world();
-    let provider = record();
-    let providers = [provider.clone()];
-    acquire(&world, &provider, "s1").await.unwrap();
-    world.provider.machines.lock().unwrap().push(crate::compute::provider::VendorMachine {
-        vendor_id: "v9".to_string(),
-        name: "synth-lost".to_string(),
-        address: None,
-        running: true,
-        labels: Default::default(),
-        created_at: None,
-    });
-
-    let orphans = world.manager.orphans(&providers).await;
-    assert_eq!(orphans.len(), 1);
-    assert_eq!(orphans[0].1.vendor_id, "v9");
-    assert!(world.provider.destroyed.lock().unwrap().is_empty());
-
-    world.manager.heartbeat().await;
-    let touched = world.shell.scripts.lock().unwrap().last().cloned().unwrap();
-    assert_eq!(touched, "touch /var/lib/synthesis/heartbeat");
-
-    world.manager.destroy_stream(&providers, "/work/widgets", "s1").await;
-    assert_eq!(*world.provider.destroyed.lock().unwrap(), ["v1"]);
-    assert!(world.manager.ledger.read().machines.is_empty());
 }

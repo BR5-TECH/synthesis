@@ -12,6 +12,7 @@ const providers: any[] = [
     serverType: "",
     location: "",
     image: "",
+    destroyWhen: "merged",
     idleTimeoutMinutes: 30,
     maxLifetimeMinutes: 480,
     maxMachines: 2,
@@ -28,6 +29,7 @@ const providers: any[] = [
     serverType: "cx33",
     location: "fsn1",
     image: "docker-ce",
+    destroyWhen: "merged",
     idleTimeoutMinutes: 30,
     maxLifetimeMinutes: 480,
     maxMachines: 2,
@@ -44,12 +46,42 @@ let machines: any[] = [
     projectName: "acme",
     streamName: "Editor scroll",
     address: "203.0.113.7",
-    ready: true,
+    state: "running_turn",
+    checkedAtMs: Date.now(),
+    loses: "turn",
     hourly: 0.012,
     currency: "EUR",
-    createdAtMs: Date.now() - HOUR,
+    createdAtMs: Date.now() - 1.5 * HOUR,
     expiresAtMs: Date.now() + 7 * HOUR,
+    endsBy: "lifetime",
+    endFailure: null,
+    forgettable: false,
   },
+  {
+    id: "synth-acme-77be01",
+    providerId: "cp-hz",
+    providerLabel: "Hetzner",
+    projectName: "acme",
+    streamName: "Panel",
+    address: "203.0.113.8",
+    state: "ending",
+    checkedAtMs: Date.now(),
+    loses: "nothing",
+    hourly: 0.012,
+    currency: "EUR",
+    createdAtMs: Date.now() - 9 * HOUR,
+    expiresAtMs: Date.now() - HOUR,
+    endsBy: "lifetime",
+    endFailure: "token_rejected",
+    forgettable: true,
+  },
+];
+
+const place = (hourly: number, offered = true) => [{ name: "fsn1", hourly, offered }];
+const serverTypes = [
+  { name: "cx33", architecture: "amd64", cores: 4, memoryGb: 8, currency: "EUR", locations: place(0.012) },
+  { name: "cx43", architecture: "amd64", cores: 8, memoryGb: 16, currency: "EUR", locations: place(0.0204, false) },
+  { name: "cax21", architecture: "arm64", cores: 4, memoryGb: 8, currency: "EUR", locations: place(0.0132) },
 ];
 
 let orphans: any[] = [
@@ -60,10 +92,11 @@ let orphans: any[] = [
     name: "synth-acme-old",
     address: "203.0.113.9",
     createdAt: "2026-12-01T10:00:00Z",
+    owner: "other",
   },
 ];
 
-let target: any = { kind: "local", providerId: null, imageDelivery: "ship" };
+let target: any = { kind: "local", providerId: null, imageDelivery: "auto" };
 const targetState = () => ({ target, devcontainer: false, codexLoginFolder: false, providers });
 
 export const remoteRunView = () => ({
@@ -94,6 +127,7 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
                 system: null,
                 missing: [],
                 price: { hourly: 0.012, currency: "EUR" },
+                architecture: "amd64",
               }
             : {
                 fingerprint: "SHA256:Yx3bq0Zr8m1fJ2wqkq0l9h7mUu6o2bV4c1dN5pQeR0s",
@@ -101,6 +135,7 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
                 system: null,
                 missing: [],
                 price: null,
+                architecture: null,
               },
       };
     case "confirm_compute_host_key":
@@ -108,6 +143,14 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
       return { value: providers[0] };
     case "list_compute_machines":
       return { value: [...machines] };
+    case "check_compute_machines":
+      machines = machines.map((m) => ({ ...m, checkedAtMs: Date.now() }));
+      return { value: [...machines] };
+    case "list_compute_server_types":
+      return { value: serverTypes };
+    case "list_compute_notices":
+      return { value: [] };
+    case "forget_compute_machine":
     case "destroy_compute_machine":
       machines = machines.filter((m) => m.id !== a.id);
       return { value: null };

@@ -52,6 +52,18 @@ pub struct RowError {
     /// MPR-FR-MKZB: whether a retry can succeed. Computed at each read.
     #[serde(default)]
     pub retryable: bool,
+    /// MPR-FR-RTGH: the field that changed on GitHub since the proposal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<Box<RowConflict>>,
+}
+
+/// MPR-FR-RTGH: a field that is not as it was at the proposal. `current` is the
+/// value that GitHub holds, for the title, the Type, and the Status alone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RowConflict {
+    pub field: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
 }
 
 /// MPR-FR-TVOR: what the attempts of a `create_issue` or `modify_issue` row

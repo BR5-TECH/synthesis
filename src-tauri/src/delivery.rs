@@ -67,6 +67,9 @@ pub struct DeliveryError {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FieldConflict {
     pub current: Option<String>,
+    /// MPR-FR-RTGH: the field of a proposal row, in process only.
+    #[serde(skip)]
+    pub field: Option<String>,
 }
 
 /// GDP-FR-MSVS, GDP-FR-WIJB: why an edit of several writes stopped, and what

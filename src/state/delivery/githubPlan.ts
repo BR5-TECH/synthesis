@@ -23,10 +23,12 @@ import { factoryErrorMessage } from "../factoryErrors";
 import { parseFlowDocument, removeItem, type FlowDocument } from "../flowDocument";
 import { showToast } from "../toasts";
 import {
+  FIELD_WORDS,
   patchedFacts,
   propertyKey,
   propertyOf,
   seenOf,
+  SET_FIELDS,
   wantedOf,
   type PropertyRef,
   type PropertyState,
@@ -105,6 +107,11 @@ function itemOfEdit(edit: GithubDeliveryEdit): string | null {
   return null;
 }
 
+interface SentChange {
+  change: GithubPlanChange;
+  doc: FlowDocument | null;
+}
+
 export class GithubPlanSession {
   private state: GithubPlanState = {
     answer: null,
@@ -118,8 +125,12 @@ export class GithubPlanSession {
     properties: {},
     writeForbidden: false,
   };
-  /** The last change of each property, for Retry and for the answer to a conflict. */
-  private lastChanges = new Map<string, { change: GithubPlanChange; doc: FlowDocument | null }>();
+  /** The last change of each property, for the answer to a conflict. */
+  private lastChanges = new Map<string, SentChange>();
+  /** MIV-FR-YFKK: the changes of each property that failed, for Retry. A set can hold more than one. */
+  private failures = new Map<string, { changes: SentChange[]; message: string }>();
+  /** MIV-FR-YFKK: where a failure can show: the open item, and the status on the cards. */
+  private onScreen: { item: string | null; cards: boolean } = { item: null, cards: false };
   private saves = 0;
   private listeners = new Set<() => void>();
   private version = 0;
@@ -198,7 +209,7 @@ export class GithubPlanSession {
       const answer = await this.ops.load(refresh);
       if (seq <= this.applied) return true;
       this.accept(answer, seq);
-      if (refresh && !answer.stale && this.state.writeForbidden) this.set({ writeForbidden: false });
+      if (refresh && !answer.stale && this.state.writeForbidden) this.allowWrites();
       logInfo(["frontend", "remote"], "github delivery plan loaded", {
         refresh,
         items: this.state.doc?.items.length ?? 0,
@@ -219,6 +230,37 @@ export class GithubPlanSession {
       if (this.loadsInFlight === 0) this.set({ loading: false });
     }
   };
+
+  /** MIV-FR-QJDF: a read of GitHub gives the controls back, and takes the refusals away. */
+  private allowWrites(): void {
+    const properties = Object.fromEntries(
+      Object.entries(this.state.properties).filter(([, state]) => state.phase !== "forbidden"),
+    );
+    this.set({ writeForbidden: false, properties });
+  }
+
+  /** The lens tells what it shows, so a failure that nothing shows becomes a toast. */
+  showing = (onScreen: { item: string | null; cards: boolean }): void => {
+    this.onScreen = onScreen;
+  };
+
+  /** MIV-FR-YFKK: say a failure that no surface shows. */
+  private sayUnseen(property: PropertyRef, body: string, retry: boolean): void {
+    const { item, cards } = this.onScreen;
+    if (item === property.itemId || (cards && property.field === "status")) return;
+    const name = this.state.doc?.items.find((i) => i.id === property.itemId)?.name ?? "";
+    showToast(
+      {
+        key: `github-property:${propertyKey(property)}`,
+        level: "Error",
+        title: `The ${FIELD_WORDS[property.field]} of ${name || "an item"} ${/s$/.test(FIELD_WORDS[property.field]) && property.field !== "status" ? "are" : "is"} not saved`,
+        body,
+        address: null,
+        ...(retry ? { link: { label: "Retry", onActivate: () => this.sendAgain(property) } } : {}),
+      },
+      { priority: true },
+    );
+  }
 
   /** MDL-FR-NRJM: Retry of the error state. */
   retry = (): Promise<boolean> => {
@@ -301,7 +343,10 @@ export class GithubPlanSession {
           return own && (options.seen ?? own);
         })
       : [];
-    if (property) this.lastChanges.set(propertyKey(property), { change, doc: this.state.doc });
+    if (property) {
+      this.lastChanges.set(propertyKey(property), { change, doc: this.state.doc });
+      this.failures.delete(propertyKey(property));
+    }
     this.queued += 1;
     this.waiting.push(change);
     this.mark(change.itemIds, 1);
@@ -336,7 +381,10 @@ export class GithubPlanSession {
         kinds: change.edits.map((e) => e.kind).join(","),
       });
       if (property && !this.changesAgain(property, change)) {
-        this.setProperty(property, { phase: "saved", nonce: ++this.saves, ...(notice ? { notice } : {}) });
+        // MIV-FR-YFKK: an earlier change of the same set failed after this one was made.
+        const failure = this.failures.get(propertyKey(property));
+        if (failure) this.setProperty(property, { phase: "failed", message: failure.message });
+        else this.setProperty(property, { phase: "saved", nonce: ++this.saves, ...(notice ? { notice } : {}) });
       }
       return { ok: true, document: this.state.doc ?? change.next };
     };
@@ -373,11 +421,20 @@ export class GithubPlanSession {
       // MDL-FR-YSCU: the outcome shows at the property.
       const conflict = (e as Partial<DeliveryError> | null)?.conflict;
       if (code === "github_write_forbidden") {
-        this.setProperty(property, null);
+        this.setProperty(property, { phase: "forbidden" });
         this.set({ writeForbidden: true });
+        this.sayUnseen(property, "The token cannot write to GitHub.", false);
       } else if (conflict) {
         this.setProperty(property, { phase: "conflict", current: conflict.current, wanted: wantedOf(edit) });
+        this.sayUnseen(property, "GitHub has another value. Open the item to choose one.", false);
       } else {
+        const key = propertyKey(property);
+        const held = SET_FIELDS.has(property.field) ? (this.failures.get(key)?.changes ?? []) : [];
+        // A later change of a property with one value takes the place of this one.
+        if (SET_FIELDS.has(property.field) || !this.changesAgain(property, change)) {
+          this.failures.set(key, { changes: [...held, { change, doc: this.state.doc }], message: text });
+        }
+        this.sayUnseen(property, text, true);
         this.setProperty(property, { phase: "failed", message: text });
       }
     } else if (!options.quiet) {
@@ -407,11 +464,11 @@ export class GithubPlanSession {
    * MIV-FR-UBZD: change one property of an issue that the plan document does
    * not hold: its status, its labels, its assignees, or its milestone.
    */
-  changeFacts = (edit: GithubDeliveryEdit, options: Pick<ChangeOptions, "seen"> = {}): void => {
+  changeFacts = (edit: GithubDeliveryEdit, options: Pick<ChangeOptions, "seen"> = {}): Promise<GithubPlanAnswer> | null => {
     const property = propertyOf(edit);
     const next = this.state.shown;
-    if (!property || !next) return;
-    void this.change({ edits: [edit], next, itemIds: [property.itemId] }, { ...options, property });
+    if (!property || !next) return null;
+    return this.change({ edits: [edit], next, itemIds: [property.itemId] }, { ...options, property });
   };
 
   /**
@@ -419,17 +476,23 @@ export class GithubPlanSession {
    * a conflict it names the value of the tracker as the value seen.
    */
   sendAgain = (property: PropertyRef): void => {
-    const last = this.lastChanges.get(propertyKey(property));
-    const state = this.state.properties[propertyKey(property)];
-    const shown = this.state.shown;
-    if (!last || !shown || (state?.phase !== "failed" && state?.phase !== "conflict")) return;
-    // The plan to show at once is the plan of that change only while no other answer came.
-    const next = last.doc === this.state.doc ? last.change.next : shown;
-    void this.change(
-      { ...last.change, next },
-      { property, ...(state.phase === "conflict" ? { seen: { value: state.current } } : {}) },
-    );
+    const key = propertyKey(property);
+    const state = this.state.properties[key];
+    const last = this.lastChanges.get(key);
+    if (state?.phase === "failed") {
+      for (const failed of this.failures.get(key)?.changes ?? []) this.sendChange(failed, property, {});
+    } else if (state?.phase === "conflict" && last) {
+      this.sendChange(last, property, { seen: { value: state.current } });
+    }
   };
+
+  private sendChange(sent: SentChange, property: PropertyRef, options: Pick<ChangeOptions, "seen">): void {
+    const shown = this.state.shown;
+    if (!shown) return;
+    // The plan to show at once is the plan of that change only while no other answer came.
+    const next = sent.doc === this.state.doc ? sent.change.next : shown;
+    void this.change({ ...sent.change, next }, { property, ...options });
+  }
 
   /** MIV-FR-EVBM: keep the value of the tracker, and drop the change. */
   keepTracker = (property: PropertyRef): void => this.setProperty(property, null);

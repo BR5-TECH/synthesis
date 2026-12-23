@@ -324,10 +324,14 @@ describe("the edits of the issue view (MIV-FR-HHQR)", () => {
     await waitFor(() => expect(due()).toHaveValue("2027-03-01"));
   });
 
-  it("MIV-FR-HHQR, MIV-FR-PVSL: Remove of an item of a file source with nothing under it removes it, and the view closes", async () => {
+  it("MIV-FR-HHQR, MIV-FR-PVSL: Remove of an item of a file source with nothing under it asks, removes it, and closes the view", async () => {
     await openFile();
     await viewOf("t3");
     chooseIssueAction(REMOVE_ENTRY);
+    const question = await screen.findByTestId("flow-remove-confirm");
+    expect(question).toHaveTextContent(/from the plan\s?\?/);
+    expect(screen.getByTestId("flow-item-t3")).toBeInTheDocument();
+    fireEvent.click(within(question).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(screen.queryByTestId("flow-item-t3")).toBeNull());
     expect(queryIssueView()).toBeNull();
   });

@@ -147,6 +147,15 @@ describe("the description editor (MIV-FR-LENY, MIV-FR-PUEB, MIV-FR-DGAJ)", () =>
     expect(sent()[1]).toMatchObject({ edit: { description: "First and more" }, seen: { value: "First" } });
   });
 
+  it("MIV-FR-QJDF: a token that cannot write is stated at the editor, and the text stays", async () => {
+    b.apply = () => Promise.reject({ code: "github_write_forbidden", message: "x" });
+    await open();
+    type("New body");
+    press("Save to GitHub");
+    expect(await within(bar()!).findByRole("alert")).toHaveTextContent("This token cannot write to GitHub.");
+    expect(viewDescriptionSource()).toHaveValue("New body");
+  });
+
   it("MIV-FR-YFKK, MIV-FR-PMCA: Retry after a refused save sends the text of now", async () => {
     const apply = b.apply;
     b.apply = () => Promise.reject({ code: "github_unreachable", message: "GitHub is unreachable." });
@@ -214,6 +223,21 @@ describe("unsaved text (MIV-FR-PMCA)", () => {
     });
     expect(question()).toBeNull();
     expect(sent()).toHaveLength(0);
+  });
+
+  it("MIV-FR-PMCA: a save that lands while the question shows goes on with the action", async () => {
+    const apply = b.apply;
+    let land!: () => void;
+    b.apply = (edit) => new Promise((resolve) => (land = () => resolve(apply(edit))));
+    await open();
+    type("New body");
+    press("Save to GitHub");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    fireEvent.click(within(issueView()).getByRole("button", { name: "Next item" }));
+    await waitFor(() => expect(question()).not.toBeNull());
+    land();
+    await waitFor(() => expect(issueView()).toHaveAttribute("data-item", "t2"));
+    expect(question()).toBeNull();
   });
 
   it("MIV-FR-PMCA: with no change nothing asks, and a lens switch keeps the unsaved text", async () => {

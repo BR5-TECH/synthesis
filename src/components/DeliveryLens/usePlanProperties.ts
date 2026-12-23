@@ -77,18 +77,18 @@ export function useGithubPlanProperties(session: GithubPlanSession, onChangeToke
       readReadyEffect,
       forbidden: writeForbidden,
       ...(onChangeToken ? { onChangeToken } : {}),
-      setStatus: (itemId, status) => session.changeFacts({ kind: "set_status", itemId, status, ...at }),
-      setAssignees: (itemId, add, remove) => session.changeFacts({ kind: "set_assignees", itemId, add, remove, ...at }),
-      setLabels: (itemId, add, remove) => session.changeFacts({ kind: "set_labels", itemId, add, remove, ...at }),
+      setStatus: (itemId, status) => void session.changeFacts({ kind: "set_status", itemId, status, ...at }),
+      setAssignees: (itemId, add, remove) => void session.changeFacts({ kind: "set_assignees", itemId, add, remove, ...at }),
+      setLabels: (itemId, add, remove) => void session.changeFacts({ kind: "set_labels", itemId, add, remove, ...at }),
       createLabel: (itemId, name) => {
-        session.changeFacts({ kind: "create_label", itemId, name, ...at });
-        // The new name is one of the names from now on, so the picker offers no second create.
-        if (held.current?.labels) {
+        // The new name is one of the names once GitHub has it, so the picker offers no second create.
+        void session.changeFacts({ kind: "create_label", itemId, name, ...at })?.then((answer) => {
+          if (!answer.ok || !held.current?.labels) return;
           held.current = { ...held.current, labels: [...held.current.labels, name] };
           setCatalog(held.current);
-        }
+        });
       },
-      setMilestone: (itemId, milestoneId) => session.changeFacts({ kind: "set_milestone", itemId, milestoneId, ...at }),
+      setMilestone: (itemId, milestoneId) => void session.changeFacts({ kind: "set_milestone", itemId, milestoneId, ...at }),
       describe: (itemId, text, base) => {
         const shown = session.snapshot().shown;
         if (!shown) return;

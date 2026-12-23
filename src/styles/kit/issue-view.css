@@ -418,6 +418,7 @@
 .prop__problem[data-phase="failed"] .prop__reason,
 .prop > .prop__problem:not([data-phase]) { color: var(--danger); }
 .prop__reason { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.miv-head__failed { color: var(--danger); }
 .miv-head__save { font-size: var(--fs-ui-sm); color: var(--fg-3); }
 
 /* MIV-FR-AAXE: the picker, above everything in the window. */

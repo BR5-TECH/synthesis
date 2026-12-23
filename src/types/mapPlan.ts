@@ -34,6 +34,8 @@ export interface MapPlanRowError {
   cause?: string;
   /** MPR-FR-MKZB: a retry can succeed. */
   retryable?: boolean;
+  /** MPR-FR-RTGH: the field that changed on GitHub since the proposal, with its value where it is short. */
+  conflict?: { field: string; current?: string };
 }
 
 /** MPR-FR-TVOR: what the attempts of a row wrote. */

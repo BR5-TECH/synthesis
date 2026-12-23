@@ -133,6 +133,11 @@ export function GithubLens(props: GithubLensProps) {
   // MIV-FR-EDKQ: the issue view of an issue reads its detail.
   const [openItem, setOpenItem] = useState<string | null>(props.issueView.initialOpen ?? null);
   const hostOpenChange = props.issueView.onOpenChange;
+  // MIV-FR-YFKK: a failure of an item that does not show becomes a toast.
+  useEffect(() => {
+    session.showing({ item: openItem, cards: true });
+    return () => session.showing({ item: null, cards: false });
+  }, [session, openItem]);
   const openFacts = openItem === null ? undefined : tracker.get(openItem);
   const detail = useGithubIssueDetail(
     openFacts && openFacts.ref.kind === "issue"

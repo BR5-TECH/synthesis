@@ -228,13 +228,13 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
       onOpenReference: a.openReferenced,
       ...(keys ? { menu: keys } : {}),
       ...(c.board && props.onDiscuss ? { onDiscuss: () => props.onDiscuss?.(item) } : {}),
-      ...(c.board ? { onRemove: () => a.requestRemove(item.id) } : {}),
+      ...(c.board ? { onRemove: () => a.requestRemove(item.id, true) } : {}),
     };
   };
 
   /** The edits of a selected item, for its panel or its issue view. */
   const editHandlersOf = (item: FlowItem): ItemEditHandlers => ({
-    onRemove: () => a.requestRemove(item.id),
+    onRemove: () => a.requestRemove(item.id, c.board),
     onDescribe: (text) => a.describe(item.id, text),
     onKind: (kind) => a.requestKind(item.id, kind),
     onLinkDraft: (id) => a.linkDraft(item.id, id),
@@ -671,6 +671,7 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
                 kindFilter={planMode ? noMilestoneChange(viewItem) : undefined}
                 numberOf={(id) => source.tracker.get(id)?.ref.number}
                 texts={iv.texts}
+                onTextSaved={iv.settled}
                 approved={props.issueView?.approved?.(viewItem.id) ?? false}
                 focusSignal={iv.shown.focusSignal}
                 onOpenTracker={a.openTracker}
@@ -792,8 +793,11 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
             {a.pendingRemoval && (
               <div className="flow-dialog" role="alertdialog" aria-label="Remove item" data-testid="flow-remove-confirm">
                 <p>
-                  Remove <strong>{a.pendingRemoval.name}</strong> and the {a.pendingRemoval.count}{" "}
-                  {a.pendingRemoval.count === 1 ? "item" : "items"} under it?
+                  Remove <strong>{a.pendingRemoval.name}</strong>
+                  {a.pendingRemoval.count === 0
+                    ? " from the plan"
+                    : ` and the ${a.pendingRemoval.count} ${a.pendingRemoval.count === 1 ? "item" : "items"} under it`}
+                  ?
                 </p>
                 <div className="flow-dialog__actions">
                   <button type="button" className="flow-btn" onClick={() => a.setPendingRemoval(null)}>

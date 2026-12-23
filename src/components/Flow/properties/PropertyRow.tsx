@@ -4,7 +4,7 @@
  * opens something stays a control of its own. MIV-FR-UBZD .. MIV-FR-EVBM: the
  * state of the last save shows in the row.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { PropertyField, PropertyState } from "../../../state/delivery/propertyEdits";
 import { Icon } from "../../icons";
@@ -38,6 +38,14 @@ export function PropertyRow(props: PropertyRowProps) {
   const button = useRef<HTMLButtonElement>(null);
   const state = usePlanProperties()?.stateOf(props.itemId, props.field);
   const can = props.picker !== undefined;
+  // MIV-FR-YPWK: the control goes away with a refused write, so the view takes its focus.
+  const had = useRef(can);
+  useEffect(() => {
+    if (had.current && !can && document.activeElement === document.body) {
+      row.current?.closest<HTMLElement>(".miv-sheet")?.focus({ preventScroll: true });
+    }
+    had.current = can;
+  }, [can]);
   return (
     <div className="miv-field prop" data-testid={props.testId}>
       <div ref={row} className="prop__row" data-open={open} data-can={can}>
@@ -62,7 +70,7 @@ export function PropertyRow(props: PropertyRowProps) {
         </span>
         <SaveMark state={state} chevron={can} />
       </div>
-      <PropertyProblem itemId={props.itemId} field={props.field} name={props.name} valueText={props.valueText} />
+      <PropertyProblem itemId={props.itemId} field={props.field} name={props.name} valueText={props.valueText} inColumn />
       {props.refusal && (
         <div className="prop__problem" role="alert">
           {props.refusal}
@@ -99,6 +107,15 @@ function SaveMark({ state, chevron }: { state: PropertyState | undefined; chevro
   );
 }
 
+const isOrAre = (name: string) => (/^(Assignees|Labels|References|Blockers)$/i.test(name) ? "are" : "is");
+
+/** The controls of a problem go away with it, so the control of the property takes the focus. */
+function keepFocus(control: HTMLElement): void {
+  const near = control.closest(".prop")?.querySelector<HTMLElement>(".prop__hit");
+  const card = control.closest('[data-testid^="flow-item-"]')?.querySelector<HTMLElement>('[data-testid="card-status-control"]');
+  (near ?? card ?? control.closest<HTMLElement>(".miv-sheet"))?.focus({ preventScroll: true });
+}
+
 /** MIV-FR-YFKK / MIV-FR-EVBM: why the last save of a property did not happen, and the ways on. */
 export function PropertyProblem({
   itemId,
@@ -106,13 +123,31 @@ export function PropertyProblem({
   name,
   valueText = (value) => value ?? "no value",
   onSendAgain,
+  inColumn = false,
 }: Pick<PropertyRowProps, "itemId" | "field" | "name" | "valueText"> & {
   /** Takes the place of the last change, where the value of now is another one. */
   onSendAgain?: () => void;
+  /** The column states a read-only token once, above its rows. */
+  inColumn?: boolean;
 }) {
   const plan = usePlanProperties();
   const again = onSendAgain ?? (() => plan?.sendAgain(itemId, field));
   const state = plan?.stateOf(itemId, field);
+  if (plan && state?.phase === "forbidden") {
+    if (inColumn) return null;
+    return (
+      <div className="prop__problem" role="alert" data-card-control="" data-phase="forbidden" data-testid={`property-problem-${field}`}>
+        <span className="prop__reason">
+          {name} {isOrAre(name)} not saved. This token cannot write to {plan.tracker}.
+        </span>
+        {plan.onChangeToken && (
+          <button type="button" className="btn btn--default btn--sm" onClick={plan.onChangeToken}>
+            Change token…
+          </button>
+        )}
+      </div>
+    );
+  }
   if (plan && state?.phase === "saved" && state.notice) {
     return (
       <div className="prop__problem" role="alert" data-card-control="" data-phase="notice" data-testid={`property-problem-${field}`}>
@@ -126,9 +161,12 @@ export function PropertyProblem({
       {state.phase === "failed" ? (
         <>
           <span className="prop__reason">
-            {name} is not saved. {state.message}
+            {name} {isOrAre(name)} not saved. {state.message}
           </span>
-          <button type="button" className="btn btn--default btn--sm" onClick={again}>
+          <button type="button" className="btn btn--default btn--sm" onClick={(e) => {
+              keepFocus(e.currentTarget);
+              again();
+            }}>
             Retry
           </button>
         </>
@@ -137,10 +175,16 @@ export function PropertyProblem({
           <span className="prop__reason">
             {plan.tracker} has {valueText(state.current)}.
           </span>
-          <button type="button" className="btn btn--default btn--sm" onClick={() => plan.keepTracker(itemId, field)}>
+          <button type="button" className="btn btn--default btn--sm" onClick={(e) => {
+              keepFocus(e.currentTarget);
+              plan.keepTracker(itemId, field);
+            }}>
             Keep {plan.tracker}
           </button>
-          <button type="button" className="btn btn--default btn--sm" onClick={again}>
+          <button type="button" className="btn btn--default btn--sm" onClick={(e) => {
+              keepFocus(e.currentTarget);
+              again();
+            }}>
             Set {valueText(state.wanted)}
           </button>
         </>

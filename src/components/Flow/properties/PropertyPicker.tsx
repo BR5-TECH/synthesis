@@ -160,6 +160,10 @@ export function PropertyPicker(props: PropertyPickerProps) {
       }
       onKeyDown={onKeyDown}
       onPointerDown={(e) => e.stopPropagation()}
+      // MIV-FR-AAXE: a press on an option leaves the focus where the keys are read.
+      onMouseDown={(e) => {
+        if (!(e.target as Element).closest("input, button")) e.preventDefault();
+      }}
       onPointerUp={(e) => e.stopPropagation()}
     >
       {filter !== undefined && (

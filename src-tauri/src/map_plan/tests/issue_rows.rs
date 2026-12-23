@@ -408,6 +408,16 @@ fn a_row_compares_the_fields_that_it_changes() {
         let row = row_of(&decided, "m");
         let code = row.error.as_ref().map(|e| e.code.as_str());
         assert_eq!(code, (!accepted).then_some("changed_on_tracker"), "{name}");
+        // The row names the field, and the value where it is short.
+        let conflict = row.error.as_ref().and_then(|e| e.conflict.clone());
+        assert_eq!(conflict.is_some(), !accepted, "{name}");
+        if name == "the title" {
+            let conflict = conflict.unwrap();
+            assert_eq!(
+                (conflict.field.as_str(), conflict.current.as_deref()),
+                ("title", Some("Mine"))
+            );
+        }
         assert_eq!(plan.h.fake.writes().is_empty(), !accepted, "{name}");
     }
 }

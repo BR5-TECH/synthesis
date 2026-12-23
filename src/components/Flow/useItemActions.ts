@@ -116,7 +116,8 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
    * asks first, naming how many items go with it. In a plan binding the host
    * asks how to remove, and removes (MDL-FR-XQGD).
    */
-  const requestRemove = (id: string) => {
+  /** `ask`: the caller promises a question, also for an item that holds nothing (MIV-FR-PVSL). */
+  const requestRemove = (id: string, ask = false) => {
     const item = doc ? findItem(doc, id) : undefined;
     if (!doc || !item || inert) return;
     const { itemCount } = removalScope(doc, id);
@@ -124,7 +125,7 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
       c.source.requestRemoval({ itemId: id, name: item.name, kind: item.kind, count: itemCount });
       return;
     }
-    if (isContainerKind(item.kind) && itemCount > 0) {
+    if (ask || (isContainerKind(item.kind) && itemCount > 0)) {
       setPendingRemoval({ itemId: id, name: item.name, count: itemCount });
       return;
     }

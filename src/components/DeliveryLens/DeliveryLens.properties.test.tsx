@@ -4,7 +4,7 @@
  * .. MIV-FR-ODWE; `DBR-delivery-board.md` DBR-FR-EGPC, DBR-FR-BIEZ).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@tauri-apps/api/core", async () => ({
@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/event", async () => ({
 }));
 
 import { resetLogBufferForTest } from "../../logging";
-import { resetToasts } from "../../state/toasts";
+import { resetToasts, visibleToasts } from "../../state/toasts";
 import type { TrackerFacts } from "../../types";
 import { patchedFacts } from "../../state/delivery/propertyEdits";
 import { callsOf } from "../../test/flowCanvasHarness";
@@ -271,6 +271,80 @@ describe("a change that does not land (MIV-FR-YFKK, MIV-FR-EVBM, MIV-FR-QJDF)", 
     fireEvent.click(within(row("status")).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(row("status")).toHaveTextContent("ready"));
     await waitFor(() => expect(screen.queryByTestId("property-problem-status")).toBeNull());
+  });
+
+  it("MIV-FR-YFKK, MIV-FR-XAKT: a success after a refused change of the same set does not hide the refusal, and Retry sends the refused one", async () => {
+    const apply = b.apply;
+    b.apply = (edit) =>
+      (edit.add as string[])[0] === "ui-ux" ? Promise.reject({ code: "github_unreachable", message: "GitHub is unreachable." }) : apply(edit);
+    b.on.read_map_plan_catalog = () => ({ ...CATALOG, labels: ["core", "ui-ux", "docs"] });
+    await open();
+    openPicker("Labels");
+    await screen.findByRole("option", { name: "ui-ux" });
+    pick("ui-ux");
+    pick("docs");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    await waitFor(() => expect(row("labels")).toHaveTextContent("Labels are not saved. GitHub is unreachable."));
+    expect(row("labels")).toHaveTextContent("docs");
+    expect(within(issueView()).getByTestId("miv-save-state")).toHaveTextContent("Not saved: labels");
+    b.apply = apply;
+    fireEvent.click(within(row("labels")).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    expect(sent()[2].edit).toMatchObject({ add: ["ui-ux"], remove: [] });
+    await waitFor(() => expect(screen.queryByTestId("property-problem-labels")).toBeNull());
+  });
+
+  it("MIV-FR-XAKT: a label that could not be created is offered as a new one again", async () => {
+    b.apply = () => Promise.reject({ code: "github_unreachable", message: "x" });
+    await open();
+    openPicker("Labels");
+    await screen.findByRole("option", { name: "core" });
+    const field = screen.getByRole("combobox", { name: "Filter or create a label" });
+    await userEvent.type(field, "spec-debt{Enter}");
+    await screen.findByTestId("property-problem-labels");
+    await userEvent.type(field, "spec-debt");
+    expect(await options()).toEqual(['Create label "spec-debt"']);
+  });
+
+  it("MIV-FR-YFKK: a refusal that lands after the view closed shows as a toast, and its Retry sends the change", async () => {
+    const apply = b.apply;
+    let refuse!: () => void;
+    b.apply = () => new Promise((_, reject) => (refuse = () => reject({ code: "github_unreachable", message: "GitHub is unreachable." })));
+    await open();
+    openPicker("Milestone");
+    pick("No milestone");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    fireEvent.click(within(issueView()).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(queryIssueView()).toBeNull());
+    refuse();
+    await waitFor(() =>
+      expect(visibleToasts()).toEqual([
+        expect.objectContaining({ title: "The milestone of T1 is not saved", body: "GitHub is unreachable." }),
+      ]),
+    );
+    b.apply = apply;
+    act(() => visibleToasts()[0].link!.onActivate());
+    await waitFor(() => expect(sent()).toHaveLength(2));
+  });
+
+  it("MIV-FR-QJDF: a card and the title state that the token cannot write", async () => {
+    b.apply = () => Promise.reject({ code: "github_write_forbidden", message: "x" });
+    await open();
+    fireEvent.click(within(itemEl("t2")).getByTestId("card-status-control"));
+    await options();
+    pick("ready");
+    const card = await within(itemEl("t2")).findByRole("alert");
+    expect(card).toHaveTextContent("Status is not saved. This token cannot write to GitHub.");
+    expect(within(card).getByRole("button", { name: "Change token…" })).toBeInTheDocument();
+  });
+
+  it("MIV-FR-AAXE: a press on an option with the mouse leaves the focus in the picker, so Escape closes it", async () => {
+    await open();
+    openPicker("Labels");
+    await userEvent.click(await screen.findByRole("option", { name: "ui-ux" }));
+    expect(screen.getByRole("combobox", { name: "Filter or create a label" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(picker()).toBeNull();
   });
 
   it.each([

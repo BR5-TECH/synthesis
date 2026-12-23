@@ -37,7 +37,6 @@ export function MarkdownField({
   const editor = useEditor({
     extensions: markdownExtensions([], { diagramEditor: false, undoRedo: true }),
     content: value,
-    autofocus: mode === "rich" ? "start" : false,
     editorProps: { attributes: { class: "doc miv-body md-field__doc", role: "textbox", "aria-label": label } },
     onUpdate: ({ editor: now, transaction }) => {
       if (!transaction.docChanged) return;
@@ -57,7 +56,9 @@ export function MarkdownField({
       held.current = value;
       editor.commands.setContent(value, { emitUpdate: false });
     }
-    editor.commands.focus(undefined, { scrollIntoView: false });
+    // Not the `focus` command: in WebKit it moves the DOM focus inside its own
+    // transaction, the focus dispatches another one, and the editor throws.
+    editor.view.dom.focus({ preventScroll: true });
     // Only a change of the mode moves the text over and takes the focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, mode]);

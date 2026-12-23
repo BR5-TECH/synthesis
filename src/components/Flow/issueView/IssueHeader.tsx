@@ -10,7 +10,7 @@ import { Icon } from "../../icons";
 import { OverflowMenu, type OverflowMenuEntry } from "../../OverflowMenu";
 import { BoardAddress, BoardStatus, KindChip } from "../boardItems";
 import type { ItemFacts } from "../items";
-import { LOCAL_FIELDS, type PropertyField } from "../../../state/delivery/propertyEdits";
+import { FIELD_WORDS, LOCAL_FIELDS, type PropertyField } from "../../../state/delivery/propertyEdits";
 import { usePlanProperties } from "../properties/context";
 
 const ICON_BUTTON = "btn btn--ghost btn--sm btn--icon miv-icon";
@@ -45,8 +45,10 @@ function SaveText({ itemId }: { itemId: string }) {
   const plan = usePlanProperties();
   let saving: PropertyField | null = null;
   let saved: { field: PropertyField; nonce: number } | null = null;
+  const failed: string[] = [];
   for (const field of FIELDS) {
     const state = plan?.stateOf(itemId, field);
+    if (state?.phase === "failed" || state?.phase === "conflict" || state?.phase === "forbidden") failed.push(FIELD_WORDS[field]);
     if (state?.phase === "saving") saving = field;
     if (state?.phase === "saved" && state.nonce > (saved?.nonce ?? 0)) saved = { field, nonce: state.nonce };
   }
@@ -55,6 +57,9 @@ function SaveText({ itemId }: { itemId: string }) {
     <span className="miv-head__save" role="status" data-testid="miv-save-state">
       {saving !== null ? (
         `Saving${to(saving)}…`
+      ) : failed.length > 0 ? (
+        // MIV-FR-ODWE: also where the row of the property does not show.
+        <span className="miv-head__failed">{`Not saved: ${failed.join(", ")}`}</span>
       ) : saved !== null ? (
         <span key={saved.nonce} className="prop__saved">{`Saved${to(saved.field)}`}</span>
       ) : null}

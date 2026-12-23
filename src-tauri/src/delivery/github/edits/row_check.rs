@@ -19,6 +19,15 @@ fn number(value: &Value, key: &str) -> Option<u64> {
     value.as_u64().or_else(|| value.get(key).and_then(Value::as_u64))
 }
 
+/// `changed_on_tracker` that names the field and the value that GitHub holds.
+fn stale(field: &str, current: Option<String>) -> DeliveryError {
+    let mut error = changed_to(current);
+    if let Some(conflict) = &mut error.conflict {
+        conflict.field = Some(field.to_string());
+    }
+    error
+}
+
 impl TrackerEdit<'_> {
     /// Read the issue of the row, and refuse with `changed_on_tracker` where a
     /// field that the row still has to write differs from its value at the
@@ -57,7 +66,7 @@ impl TrackerEdit<'_> {
                     _ => (false, None),
                 };
                 if !same {
-                    return Err(changed_to(current));
+                    return Err(stale(field, current));
                 }
             }
         }
@@ -71,7 +80,7 @@ impl TrackerEdit<'_> {
                 .status;
             self.read.set_status(row.number, now.clone());
             if before.as_str().and_then(text) != now {
-                return Err(changed_to(now));
+                return Err(stale("status", now));
             }
         }
         Ok(fresh.updated_at)

@@ -33,6 +33,8 @@ export type PropertyState =
       notice?: string;
     }
   | { phase: "failed"; message: string }
+  /** MIV-FR-QJDF: the token cannot write to the tracker. */
+  | { phase: "forbidden" }
   /** MIV-FR-EVBM: the value of the tracker, and the value that the author chose. */
   | { phase: "conflict"; current: string | null; wanted: string | null };
 
@@ -47,6 +49,24 @@ export const propertyKey = ({ itemId, field }: PropertyRef): string => `${itemId
 export interface SeenValue {
   value: string | null;
 }
+
+/** The properties that hold a set: two changes of one do not replace each other. */
+export const SET_FIELDS: ReadonlySet<PropertyField> = new Set(["assignees", "labels", "blockedBy"]);
+
+export const FIELD_WORDS: Readonly<Record<PropertyField, string>> = {
+  status: "status",
+  assignees: "assignees",
+  labels: "labels",
+  milestone: "milestone",
+  kind: "kind",
+  blockedBy: "blockers",
+  references: "references",
+  title: "title",
+  description: "description",
+  due: "due date",
+  draft: "change",
+  footprint: "footprint",
+};
 
 /** GDP-FR-YBHD: the properties that this machine keeps, and not GitHub. */
 export const LOCAL_FIELDS: ReadonlySet<PropertyField> = new Set(["references", "draft", "footprint"]);

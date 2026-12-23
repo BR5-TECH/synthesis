@@ -169,6 +169,7 @@ function DescriptionEditor({
   approved,
   bar,
   onEnd,
+  onTextSaved,
 }: IssueViewProps & { bar: HTMLElement | null; onEnd: () => void }) {
   const plan = usePlanProperties();
   // The text that the author started from is what a save compares with (GDP-FR-GBDF).
@@ -214,6 +215,7 @@ function DescriptionEditor({
     if (sent === null || state?.phase !== "saved") return;
     if (text === sent) {
       end();
+      onTextSaved?.();
       return;
     }
     texts.set(item.id, { text, base: sent });

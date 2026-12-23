@@ -42,6 +42,8 @@ export interface IssueViewProps {
   numberOf: (itemId: string) => number | undefined;
   /** MIV-FR-PMCA: the descriptions that are not saved. */
   texts: UnsavedTexts;
+  /** MIV-FR-PMCA: a save of the description landed, and no text is left to save. */
+  onTextSaved?: () => void;
   /** MIV-FR-LSAS: the Factory approved the item. */
   approved: boolean;
   /** MIV-FR-HOAE: advances each time the view opens and takes the focus; 0 takes none. */

@@ -126,6 +126,12 @@ export function useIssueView(
     logInfo(["frontend"], "issue view discards an unsaved description", {});
     go?.();
   };
+  /** MIV-FR-PMCA: the text is saved while the question shows, so the action of the author goes on. */
+  const settled = () => {
+    if (leaving === null) return;
+    setLeaving(null);
+    leaving.go();
+  };
   /** Stay with the text: the item is the selection again. */
   const stay = () => {
     setLeaving(null);
@@ -143,6 +149,7 @@ export function useIssueView(
         then?.();
       }),
     dismiss,
+    settled,
     texts,
     /** MIV-FR-PMCA: the question that shows, or null. */
     question: shown !== null && leaving !== null ? { discard, stay } : null,

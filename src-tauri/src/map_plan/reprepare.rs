@@ -233,8 +233,7 @@ pub fn request<R: tauri::Runtime>(
         nickname: handle,
         trigger_comment_id: comment_id,
     };
-    dispatch_turn(app, &turn)
-        .map_err(|failure| error(&failure, "The agent turn did not start."))?;
+    start_turn(app, store, proposal, &turn)?;
     proposal.reprepare_requested_at = Some(now);
     if let Err(e) = store::write(store, proposal) {
         proposal.reprepare_requested_at = None;
@@ -258,6 +257,21 @@ pub fn request_automatic<R: tauri::Runtime>(
         Ok(()) => log_operation(app, false, "reprepare", "requested", "automatic", ""),
         Err(e) => log_operation(app, true, "reprepare", "failed", "automatic", &e.code),
     }
+}
+
+/// AGC-FR-HIOA: start the turn of a request, except for a proposal of an
+/// external agent. That agent runs outside the application and reads the
+/// comment of the request when it wants to.
+pub(super) fn start_turn<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    store: &RootFs,
+    proposal: &MapPlanProposal,
+    turn: &TurnRequest,
+) -> Result<(), MapPlanError> {
+    if crate::external_agents::is_external(&proposing_agent(store, proposal)?) {
+        return Ok(());
+    }
+    dispatch_turn(app, turn).map_err(|failure| error(&failure, "The agent turn did not start."))
 }
 
 /// MPR-FR-NWEZ, MPR-FR-KDTQ: start the turn of the agent in the discussion of

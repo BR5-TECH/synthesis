@@ -452,6 +452,25 @@ pub fn rig_http_client() -> Result<(reqwest013::Client, TlsRecord), String> {
     Ok((client, record))
 }
 
+/// The client of the MCP server of this process (CVL-FR-RWWP). It uses no proxy
+/// and follows no redirect, so the token of a turn never leaves this machine.
+///
+/// Every turn uses the one client, because its trust store is slow to build.
+pub fn loopback_http_client() -> Result<reqwest013::Client, String> {
+    static CLIENT: OnceLock<reqwest013::Client> = OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let client = roots()
+        .reqwest013_builder(&TlsRecord::new())
+        .map_err(|e| e.to_string())?
+        .no_proxy()
+        .redirect(reqwest013::redirect::Policy::none())
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(CLIENT.get_or_init(|| client).clone())
+}
+
 /// The redirect error of a chain longer than `crate::http::MAX_REDIRECTS`.
 #[derive(Debug)]
 struct TooManyRedirects;

@@ -58,6 +58,12 @@ describe("what a typed failure says", () => {
       "The agent used its whole output limit before it answered.",
     );
   });
+
+  it("CTA-FR-MDTJ, CVL-FR-IDBZ: a turn with no tools has its own message", () => {
+    expect(turnFailureMessage("tools_unavailable")).toBe(
+      "The tools of Synthesis are not available. Try again.",
+    );
+  });
 });
 
 describe("the detail of a failed contribution", () => {

@@ -91,11 +91,11 @@ tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "process",
 # MCS-FR-SAQY to MCS-FR-SQWD. It sends through the `reqwest013` client that
 # `tls` builds, so an MCP server is trusted as every other host is
 # (MCS-FR-LZBV). Pure Rust: it links no host library (NLL).
-rmcp = { version = "3.10", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest", "auth", "reqwest"] }
+rmcp = { version = "3.17", default-features = false, features = ["client", "server", "transport-child-process", "transport-streamable-http-client-reqwest", "transport-streamable-http-server", "auth", "reqwest", "skill-digest"] }
 # MCS-FR-BLBG: a stdio MCP server leads its own process group, so that ending
 # the session also stops every process the server started. The same version
 # `rmcp` wraps its child processes with.
-process-wrap = { version = "10", features = ["tokio1"] }
+process-wrap = { version = "11", features = ["tokio1"] }
 # MCS-FR-PJNN: the credential store `rmcp` reads the OAuth state through is an
 # `async_trait` trait.
 async-trait = "0.1"
@@ -108,6 +108,15 @@ http = "1"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
+# AME-FR-DTWY: the server of `rmcp` is a `tower` service, called by the
+# listener of the endpoint.
+tower-service = "0.3"
+# AME-FR-WAOV: the token that `rmcp` cancels when the connection of a call closes.
+tokio-util = "0.7"
+# AME-FR-AQXQ, AME-FR-VHJG: the frontmatter of a skill as JSON, and its URI. The
+# YAML crate is the one that `rmcp` reads frontmatter with.
+yaml_serde = "0.10"
+percent-encoding = "2"
 # AME-FR-XLJK: the 32 random bytes of a launch grant's token.
 getrandom = "0.3"
 # CVL-FR-TQRD: the body type of the HTTP client `rig` is given, which the
@@ -297,8 +306,7 @@ tauri = { version = "2", features = ["test"] }
 tokio = { version = "1", features = ["test-util"] }
 # MCS-FR-BYBA, MCT-FR-OSXG: the tests connect to a real MCP server that runs
 # in the test process, over an in-memory pipe and over Streamable HTTP.
-rmcp = { version = "3.10", default-features = false, features = ["client", "server", "macros", "transport-streamable-http-server"] }
-tower-service = "0.3"
+rmcp = { version = "3.17", default-features = false, features = ["client", "server", "macros", "transport-streamable-http-server"] }
 
 # NTD-notification-delivery.md: the OS notification centre this module posts
 # into. Deliberately NOT `tauri-plugin-notification`, whose desktop path drops

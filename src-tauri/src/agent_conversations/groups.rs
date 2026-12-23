@@ -811,6 +811,15 @@ pub(super) fn role_of(plan: &TurnPlan) -> Option<GroupRole> {
     plan.group.as_ref().map(|g| g.role)
 }
 
+/// AGC-FR-DIZM: the tools whose calls the group holds.
+pub(super) const CAPTURED_TOOLS: [&str; 5] = [
+    crate::tools::ask_discussion_questions::NAME,
+    crate::tools::propose_draft_changes::NAME,
+    crate::tools::propose_prompt_changes::NAME,
+    crate::tools::propose_change_edits::NAME,
+    crate::tools::propose_new_change::NAME,
+];
+
 /// AGC-FR-DIZM: a tool that records a question set or a proposal, as an addressed
 /// agent of a synthesis group sees it. The call is held by the group instead of
 /// recorded, and it ends the turn on the flag that a recorded call sets
@@ -819,8 +828,7 @@ pub(super) fn capture_contributions(
     tools: Vec<rig::tool::DynamicTool>,
     state: &Arc<GroupState>,
     nickname: &str,
-    asked_questions: &Arc<AtomicBool>,
-    proposed: &Arc<AtomicBool>,
+    held: &Arc<AtomicBool>,
 ) -> Vec<rig::tool::DynamicTool> {
     use rig::tool::IntoToolOutput;
     tools
@@ -828,17 +836,11 @@ pub(super) fn capture_contributions(
         .map(|tool| {
             let definition = tool.definition();
             let name = definition.name.to_string();
-            let (flag, questions) = if name == crate::tools::ask_discussion_questions::NAME {
-                (Arc::clone(asked_questions), true)
-            } else if name == crate::tools::propose_draft_changes::NAME
-                || name == crate::tools::propose_prompt_changes::NAME
-                || name == crate::tools::propose_change_edits::NAME
-                || name == crate::tools::propose_new_change::NAME
-            {
-                (Arc::clone(proposed), false)
-            } else {
+            if !CAPTURED_TOOLS.contains(&name.as_str()) {
                 return tool;
-            };
+            }
+            let questions = name == crate::tools::ask_discussion_questions::NAME;
+            let flag = Arc::clone(held);
             let state = Arc::clone(state);
             let nickname = nickname.to_string();
             rig::tool::DynamicTool::new(

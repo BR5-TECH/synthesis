@@ -13,7 +13,7 @@ Exposed by `synthesis-core` alongside `BMI-bm25-indexing.md`'s `search`, and imp
 
 - **`list_skills(filter)`** → `[SkillDescriptor]` *(consumed by `../tools/SLT-skill-list-tool.md` and `../tools/LSK-load-skill-tool.md`)* — every eligible skill that `filter` admits, in path order. Returns a list and never an error (DSL-FR-15). Reads nothing from disk at call time and mutates nothing.
 - **`search_skills(query, limit, filter)`** → `[RankedSkill]` *(consumed by `../tools/SST-skill-search-tool.md`)* — the `limit` best-matching skills for `query` that `filter` admits, ordered by descending `score`. Returns a list and never an error (DSL-FR-16). Reads nothing from disk at call time and mutates nothing.
-- **`builtin_skill_file(folder_name, file)`** → `string | none` *(consumed by `../tools/LSK-load-skill-tool.md`)* — the embedded text of one file of one built-in skill, where `file` is relative to that skill's folder. Returns none for a file the build does not hold (DSL-FR-LFCA). Reads nothing from disk.
+- **`builtin_skill_file(folder_name, file)`** → `string | none` *(consumed by `../tools/LSK-load-skill-tool.md` and `AME-agent-mcp-endpoint.md`)* — the embedded text of one file of one built-in skill, where `file` is relative to that skill's folder. Returns none for a file the build does not hold (DSL-FR-LFCA). Reads nothing from disk.
 
 ### Tauri command
 - `"list project skills"` → `list_project_skills()` → `ProjectSkill[]` *(consumed by `../ui/AGT-agents.md`)* — every eligible synthesis skill and project skill of the open project's registry, in path order, or a typed `no_project_open` (DSL-FR-PEHR). It emits no event.

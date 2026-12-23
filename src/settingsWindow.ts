@@ -53,6 +53,7 @@ export const PROJECT_SECTION_KEYS = [
   "factory",
   "adapters",
   "mcp",
+  "external-agents",
   "plugins",
   "agents",
   "docker",

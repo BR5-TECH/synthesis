@@ -1,5 +1,5 @@
-//! AME-agent-mcp-endpoint.md: the rules of one request, without a socket, and
-//! one round trip through the real listener.
+//! AME-agent-mcp-endpoint.md: the rules of one request, through the real
+//! listener of the process.
 
 use std::io::{Read, Write};
 use std::sync::Arc;
@@ -26,17 +26,6 @@ impl ServedTools for Echo {
             }
         })
     }
-}
-
-/// [`super::answer`] for a request that does not wait.
-fn answer(
-    shared: &Shared,
-    method: &str,
-    path: &str,
-    authorization: Option<&str>,
-    body: Option<&[u8]>,
-) -> Reply {
-    super::answer(shared, method, path, authorization, body).now().expect("answered now")
 }
 
 /// A tool set of `echo` and `wait`. A `wait` call waits until the test sends
@@ -134,40 +123,35 @@ fn a_waiting_call_whose_grant_ends_is_answered_with_an_error() {
     drop(sender);
 }
 
-// AME-FR-WAOV: the request layer gives a waiting call to the HTTP layer and
-// does not answer it itself.
-#[test]
-fn the_request_layer_hands_a_waiting_call_on() {
-    let endpoint = endpoint();
-    let grant = endpoint.grant(Arc::new(Waiter::default())).unwrap();
-    let auth = bearer(&grant);
-    let answered =
-        super::answer(&endpoint.shared, "POST", MCP_PATH, Some(&auth), Some(&call_body("wait")));
-    assert!(matches!(answered, Answered::Later { ref tool, .. } if tool == "wait"));
-}
-
-fn endpoint() -> EndpointHandle {
-    EndpointHandle { port: 0, shared: Arc::new(Shared::default()) }
-}
-
 fn bearer(grant: &LaunchGrant) -> String {
     format!("Bearer {}", grant.token().expose())
 }
 
-fn rpc(endpoint: &EndpointHandle, grant: &LaunchGrant, body: Value) -> Reply {
-    let body = body.to_string();
-    answer(&endpoint.shared, "POST", MCP_PATH, Some(&bearer(grant)), Some(body.as_bytes()))
+/// One message of a client of an earlier revision, answered.
+fn rpc(grant: &LaunchGrant, body: Value) -> (u16, Value) {
+    let port = agent_mcp_endpoint().expect("the endpoint starts").port();
+    let (status, text) = post(port, Some(&bearer(grant)), body.to_string().as_bytes());
+    (status, serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+fn grant_of(tools: impl ServedTools + 'static) -> LaunchGrant {
+    agent_mcp_endpoint().expect("the endpoint starts").grant(Arc::new(tools)).expect("a grant")
 }
 
 /// One POST to a live endpoint on this machine, as an agent sends it. Test-only.
 pub(crate) fn post(port: u16, authorization: Option<&str>, body: &[u8]) -> (u16, String) {
+    let auth = authorization.map(|a| format!("Authorization: {a}\r\n")).unwrap_or_default();
+    send(port, "POST /mcp", "127.0.0.1", &auth, body)
+}
+
+/// One request with the given request line, `Host`, and further headers.
+fn send(port: u16, line: &str, host: &str, headers: &str, body: &[u8]) -> (u16, String) {
     let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connects");
     // A hang fails the test in seconds, not at the runner's limit.
     stream.set_read_timeout(Some(std::time::Duration::from_secs(20))).expect("a timeout");
     stream.set_write_timeout(Some(std::time::Duration::from_secs(20))).expect("a timeout");
-    let auth = authorization.map(|a| format!("Authorization: {a}\r\n")).unwrap_or_default();
     let head = format!(
-        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n{auth}Content-Length: {}\r\nConnection: close\r\n\r\n",
+        "{line} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream.write_all(head.as_bytes()).expect("writes the head");
@@ -180,29 +164,38 @@ pub(crate) fn post(port: u16, authorization: Option<&str>, body: &[u8]) -> (u16,
     (status, text)
 }
 
-// AME-FR-DTWY: one path, `POST` alone; `GET` is 405 and any other path 404.
+const LIST: &[u8] = br#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+
+// AME-FR-DTWY, AME-FR-PHOG: one path, `POST` alone, from a known host and from
+// no browser page.
 #[test]
-fn the_endpoint_serves_post_at_one_path() {
-    let endpoint = endpoint();
-    let grant = endpoint.grant(Arc::new(Echo)).unwrap();
-    let auth = bearer(&grant);
-    let body = br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
-    let status = |method: &str, path: &str| {
-        answer(&endpoint.shared, method, path, Some(&auth), Some(body)).status
-    };
-    assert_eq!(status("POST", "/mcp"), 200);
-    assert_eq!(status("GET", "/mcp"), 405);
-    assert_eq!(status("DELETE", "/mcp"), 404);
-    assert_eq!(status("POST", "/other"), 404);
-    assert_eq!(status("GET", "/"), 404);
+fn the_endpoint_serves_post_at_one_path_from_a_known_host() {
+    let grant = grant_of(Echo);
+    let port = agent_mcp_endpoint().unwrap().port();
+    let auth = format!("Authorization: {}\r\n", bearer(&grant));
+    let origin = format!("{auth}Origin: http://127.0.0.1\r\n");
+    let named = format!("host.docker.internal:{port}");
+    for (line, host, headers, expected) in [
+        ("POST /mcp", "127.0.0.1", &auth, 200),
+        ("POST /mcp", "localhost", &auth, 200),
+        ("POST /mcp", named.as_str(), &auth, 200),
+        ("POST /mcp", "host.microsandbox.internal", &auth, 200),
+        ("POST /mcp", "attacker.example", &auth, 403),
+        ("POST /mcp", "127.0.0.1", &origin, 403),
+        ("GET /mcp", "127.0.0.1", &auth, 405),
+        ("DELETE /mcp", "127.0.0.1", &auth, 404),
+        ("POST /other", "127.0.0.1", &auth, 404),
+        ("GET /", "127.0.0.1", &auth, 404),
+    ] {
+        assert_eq!(send(port, line, host, headers, LIST).0, expected, "{line} {host} {headers}");
+    }
 }
 
-// AME-FR-HYVI: a request with no live token gets 401 and reaches no tool.
+// AME-FR-HYVI: a request with no live token gets 401 with no body.
 #[test]
 fn a_request_without_a_live_token_is_unauthorized() {
-    let endpoint = endpoint();
-    let grant = endpoint.grant(Arc::new(Echo)).unwrap();
-    let body = br#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+    let grant = grant_of(Echo);
+    let port = agent_mcp_endpoint().unwrap().port();
     let token = grant.token().expose().to_string();
     for authorization in [
         None,
@@ -212,9 +205,8 @@ fn a_request_without_a_live_token_is_unauthorized() {
         Some(token.clone()),
         Some(format!("Basic {token}")),
     ] {
-        let reply =
-            answer(&endpoint.shared, "POST", MCP_PATH, authorization.as_deref(), Some(body));
-        assert_eq!(reply, Reply::status(401), "{authorization:?}");
+        let reply = post(port, authorization.as_deref(), LIST);
+        assert_eq!(reply, (401, String::new()), "{authorization:?}");
     }
 }
 
@@ -222,70 +214,67 @@ fn a_request_without_a_live_token_is_unauthorized() {
 // and a token gets 401 once its grant ends.
 #[test]
 fn a_grant_serves_until_it_ends_and_never_another_grant() {
-    let endpoint = endpoint();
-    let first = endpoint.grant(Arc::new(Echo)).unwrap();
-    let second = endpoint.grant(Arc::new(Echo)).unwrap();
+    let port = agent_mcp_endpoint().expect("the endpoint starts").port();
+    let first = grant_of(Echo);
+    let second = grant_of(Echo);
     assert_ne!(first.token().expose(), second.token().expose());
     assert_eq!(first.token().expose().len(), 64, "32 random bytes as hex");
-    let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
-    assert_eq!(rpc(&endpoint, &first, list.clone()).status, 200);
     let ended = bearer(&first);
+    assert_eq!(post(port, Some(&ended), LIST).0, 200);
     drop(first);
-    let body = list.to_string();
-    let reply = answer(&endpoint.shared, "POST", MCP_PATH, Some(&ended), Some(body.as_bytes()));
-    assert_eq!(reply, Reply::status(401));
-    assert_eq!(rpc(&endpoint, &second, list).status, 200);
+    assert_eq!(post(port, Some(&ended), LIST).0, 401);
+    assert_eq!(post(port, Some(&bearer(&second)), LIST).0, 200);
 }
 
-// AME-FR-RQPI, AME-FR-WIPR: `initialize`, `ping`, and `tools/list`.
+// AME-FR-ERCC, AME-FR-RQPI, AME-FR-WIPR, AME-FR-ZOQN: a client of an earlier
+// revision gets `initialize`, `ping`, and `tools/list`, with no session.
 #[test]
-fn initialize_ping_and_list_answer_the_grant() {
-    let endpoint = endpoint();
-    let grant = endpoint.grant(Arc::new(Echo)).unwrap();
-    let init = rpc(
-        &endpoint,
-        &grant,
-        json!({ "jsonrpc": "2.0", "id": 7, "method": "initialize",
-                "params": { "protocolVersion": "2025-11-25", "capabilities": {} } }),
-    );
-    let body = init.body.expect("a JSON body");
-    assert_eq!(body["id"], 7);
-    assert_eq!(body["result"]["serverInfo"]["name"], "synthesis");
-    assert_eq!(body["result"]["protocolVersion"], "2025-11-25");
-    assert!(body["result"]["capabilities"]["tools"].is_object());
-
-    let ping = rpc(&endpoint, &grant, json!({ "jsonrpc": "2.0", "id": "p", "method": "ping" }));
-    assert_eq!(ping.body.unwrap()["result"], json!({}));
-
-    let list = rpc(&endpoint, &grant, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
-    assert_eq!(list.body.unwrap()["result"]["tools"][0]["name"], "echo");
-}
-
-// AME-FR-DTWY: a notification gets 202 and no body.
-#[test]
-fn a_notification_gets_202() {
-    let endpoint = endpoint();
-    let grant = endpoint.grant(Arc::new(Echo)).unwrap();
-    let reply =
-        rpc(&endpoint, &grant, json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
-    assert_eq!(reply, Reply::status(202));
+fn initialize_ping_and_list_answer_an_earlier_client() {
+    let grant = grant_of(Echo);
+    for version in ["2025-06-18", "2025-11-25"] {
+        let (status, init) = rpc(
+            &grant,
+            json!({ "jsonrpc": "2.0", "id": 7, "method": "initialize",
+                    "params": { "protocolVersion": version, "capabilities": {},
+                                "clientInfo": { "name": "test", "version": "1" } } }),
+        );
+        assert_eq!(status, 200, "{init}");
+        assert_eq!(init["id"], 7);
+        assert_eq!(init["result"]["serverInfo"]["name"], "synthesis");
+        assert_eq!(init["result"]["protocolVersion"], version);
+        assert!(init["result"]["capabilities"]["tools"].is_object());
+        assert!(init["result"]["capabilities"]["resources"].is_null(), "AME-FR-OLKK");
+    }
+    for (name, read_only) in
+        [("read_milestones", true), ("read_decisions", true), ("update_milestones", false)]
+    {
+        let named = json!({ "name": name, "inputSchema": { "type": "object" } });
+        let tool = handler::annotated(serde_json::from_value(named).unwrap());
+        assert_eq!(tool.annotations.unwrap().read_only_hint, Some(read_only), "{name}");
+    }
+    let (_, ping) = rpc(&grant, json!({ "jsonrpc": "2.0", "id": "p", "method": "ping" }));
+    assert_eq!(ping["result"], json!({}));
+    let (_, list) = rpc(&grant, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
+    let tool = &list["result"]["tools"][0];
+    assert_eq!(tool["name"], "echo");
+    assert_eq!(tool["annotations"], json!({ "readOnlyHint": false, "destructiveHint": false }));
+    // AME-FR-DTWY: a notification gets 202 and no body.
+    let note = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+    assert_eq!(rpc(&grant, note), (202, Value::Null));
 }
 
 // AME-FR-RQPI, AME-FR-VCVJ, TLC-FR-YXTG: a call answers the tool's data or its refusal, and a
 // tool the grant does not serve, or a method outside the set, is an error.
 #[test]
 fn a_tool_call_answers_data_a_refusal_or_an_error() {
-    let endpoint = endpoint();
-    let grant = endpoint.grant(Arc::new(Echo)).unwrap();
+    let grant = grant_of(Echo);
     let call = |name: &str, arguments: Value| {
         rpc(
-            &endpoint,
             &grant,
             json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call",
                     "params": { "name": name, "arguments": arguments } }),
         )
-        .body
-        .expect("a JSON body")
+        .1
     };
     let accepted = call("echo", json!({ "say": "hi" }));
     assert_eq!(accepted["result"]["isError"], false);
@@ -297,29 +286,30 @@ fn a_tool_call_answers_data_a_refusal_or_an_error() {
     assert_eq!(refused["result"]["content"][0]["text"], "No.");
 
     assert_eq!(call("other", json!({}))["error"]["code"], -32602);
-    let unknown =
-        rpc(&endpoint, &grant, json!({ "jsonrpc": "2.0", "id": 4, "method": "resources/list" }));
-    assert_eq!(unknown.body.unwrap()["error"]["code"], -32601);
+    for method in ["resources/read", "skills/list", "nothing/here"] {
+        let params = json!({ "uri": "skill://builtin/a/SKILL.md" });
+        let (_, unknown) =
+            rpc(&grant, json!({ "jsonrpc": "2.0", "id": 4, "method": method, "params": params }));
+        assert_eq!(unknown["error"]["code"], -32601, "{method}");
+    }
     // AME-FR-VCVJ: no refusal ends the grant.
     assert_eq!(call("echo", json!({}))["result"]["isError"], false);
 }
 
-// AME-FR-QVGE: a body that is not one JSON-RPC message is an error, and a body
-// over the limit is 413.
+// AME-FR-QVGE: a body that is not one JSON-RPC message is an error.
 #[test]
-fn a_malformed_or_large_body_is_refused() {
-    let endpoint = endpoint();
-    let grant = endpoint.grant(Arc::new(Echo)).unwrap();
-    let auth = bearer(&grant);
-    let code = |body: &[u8]| {
-        let reply = answer(&endpoint.shared, "POST", MCP_PATH, Some(&auth), Some(body));
-        reply.body.expect("a JSON body")["error"]["code"].clone()
-    };
-    assert_eq!(code(b"not json"), -32700);
-    assert_eq!(code(br#"[{"jsonrpc":"2.0","id":1,"method":"ping"}]"#), -32600);
-    assert_eq!(code(br#"{"jsonrpc":"1.0","id":1,"method":"ping"}"#), -32600);
-    let too_large = answer(&endpoint.shared, "POST", MCP_PATH, Some(&auth), None);
-    assert_eq!(too_large, Reply::status(413));
+fn a_malformed_body_is_refused() {
+    let grant = grant_of(Echo);
+    let port = agent_mcp_endpoint().unwrap().port();
+    for (body, code) in [
+        (&b"not json"[..], -32700),
+        (br#"[{"jsonrpc":"2.0","id":1,"method":"ping"}]"#, -32600),
+        (br#"{"jsonrpc":"1.0","id":1,"method":"ping"}"#, -32600),
+    ] {
+        let (_, text) = post(port, Some(&bearer(&grant)), body);
+        let reply: Value = serde_json::from_str(&text).expect("a JSON body");
+        assert_eq!(reply["error"]["code"], code);
+    }
 }
 
 // AME-FR-UAKL, AME-FR-UQMD, AME-FR-DTWY, AME-FR-QVGE: the process endpoint
@@ -343,7 +333,7 @@ fn the_process_endpoint_answers_over_http_on_loopback() {
 
     let (status, _) = post(endpoint.port(), None, br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#);
     assert_eq!(status, 401);
-    let large = vec![b' '; BODY_LIMIT + 1];
+    let large = vec![b' '; LAUNCH_BODY_LIMIT + 1];
     assert_eq!(post(endpoint.port(), Some(&auth), &large).0, 413);
 }
 
@@ -352,14 +342,49 @@ fn the_process_endpoint_answers_over_http_on_loopback() {
 #[test]
 fn an_unauthorized_body_is_never_read() {
     let endpoint = agent_mcp_endpoint().expect("the endpoint starts");
-    let large = vec![b' '; BODY_LIMIT + 1];
+    let large = vec![b' '; LAUNCH_BODY_LIMIT + 1];
     assert_eq!(post(endpoint.port(), Some("Bearer nobody"), &large).0, 401);
     assert_eq!(post(endpoint.port(), None, &large).0, 401);
 }
 
-// AME-FR-JQSB, AME-FR-VQKD: the limits of the listener are the stated ones.
-#[test]
-fn the_listener_limits_are_the_stated_ones() {
-    assert_eq!(http::MAX_CONNECTIONS, 64);
-    assert_eq!(http::READ_TIMEOUT, std::time::Duration::from_secs(10));
+/// The tools of a connection whose call removes the connection.
+struct RemovedDuringCall(Arc<std::sync::atomic::AtomicBool>);
+
+impl AgentTools for RemovedDuringCall {
+    fn kind(&self) -> &'static str {
+        "connection"
+    }
+
+    fn project_id(&self) -> &str {
+        ""
+    }
+
+    fn definitions(&self) -> Vec<rig::completion::ToolDefinition> {
+        Vec::new()
+    }
+
+    fn call(&self, _name: &str, _arguments: Value) -> Option<AgentCall> {
+        let connected = Arc::clone(&self.0);
+        Some(Box::pin(async move {
+            connected.store(false, std::sync::atomic::Ordering::SeqCst);
+            Ok(rig::tool::ToolOutput::text("private"))
+        }))
+    }
 }
+
+// EXA-FR-QSHG: a connection that is removed during its call gets no result.
+#[test]
+fn a_connection_removed_during_a_call_gets_no_result() {
+    let connected = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let there = Arc::clone(&connected);
+    install_connections(Box::new(move |key| {
+        let live = there.load(std::sync::atomic::Ordering::SeqCst) && *key == token_key("t");
+        live.then(|| Arc::new(RemovedDuringCall(Arc::clone(&there))) as Arc<dyn AgentTools>)
+    }));
+    let port = agent_mcp_endpoint().unwrap().port();
+    assert_eq!(post(port, Some("Bearer t"), LIST).0, 200);
+    assert_eq!(post(port, Some("Bearer t"), &call_body("any")), (401, String::new()));
+    assert!(!connected.load(std::sync::atomic::Ordering::SeqCst), "the call ran");
+}
+
+mod turn_grants;

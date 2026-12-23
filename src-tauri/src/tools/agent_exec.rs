@@ -81,6 +81,7 @@ mod repository;
 mod sandbox_launch;
 mod sandbox_store;
 mod served;
+pub use served::host_aliases;
 mod turn_clock;
 
 use observer::{bounded_payload, directory_problem, merge_session, LaunchObserver};

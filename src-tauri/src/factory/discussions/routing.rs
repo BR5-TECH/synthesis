@@ -47,7 +47,7 @@ pub fn slot_notice(slot: FactorySlot) -> String {
     )
 }
 
-fn nicknames<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+pub(crate) fn nicknames<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
     let Ok(root) = crate::factory::settings::project_root(app) else { return Vec::new() };
     let key = app.open_project_state().map(|p| p.slot_key()).unwrap_or_default();
     crate::factory::orchestrator::roles::roster(app, &root, &key)
@@ -67,7 +67,10 @@ pub fn route_comment<R: Runtime>(app: &AppHandle<R>, discussion: &Discussion, co
     if !matches!(comment.author, Participant::Human { .. }) {
         return;
     }
-    if addresses_agent(&comment.body, &nicknames(app)) {
+    // FDS-FR-FZIK: an external agent is addressed by the name of its connection.
+    let mut names = nicknames(app);
+    names.extend(crate::external_agents::connection_names(app));
+    if addresses_agent(&comment.body, &names) {
         return;
     }
     // The outcome is logged by the dispatch.

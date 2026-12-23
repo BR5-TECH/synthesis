@@ -908,7 +908,7 @@ The Factory is the lead capability. It is built on the other capabilities. It ad
   - **Role slots.** Planning, the Factory Floor, reconcile, and architecture are role slots. A new project fills each slot with the one default agent of the author. The author can assign another agent persona to a slot later. One agent is enough. The IDE gives each slot a prompt of its own. Each thread is a project-level discussion (DR-3). It supports agent groups and skills (KN-2), like each other agent.
   - **Sees.** Each docked discussion shows what the agent sees. The line follows the selection of the author.
   - **Limits.** The agent follows the tools-only rules. It has no access to the source code and no shell. It reads the HLD, the specifications, the plan, the state of the runs, and the spend.
-  - **Tools.** The tools of the agent are the Factory operations that the desktop and the phone use. A write tool only makes a proposal. The one exception is pause: pause only lowers risk, so the agent can pause new runs with no confirmation. Only the author can resume. The agent has no tool to approve, to start a run, to set the autonomy level, to raise a limit, to merge, or to write to a main branch.
+  - **Tools.** The tools of the agent are the Factory operations that the desktop and the phone use. A write tool only makes a proposal. The one exception is pause: pause only lowers risk, so the agent can pause new runs with no confirmation. An external harness gets the same operations with the same limits (KN-6). Only the author can resume. The agent has no tool to approve, to start a run, to set the autonomy level, to raise a limit, to merge, or to write to a main branch.
   - **Decisions.** The author accepts, rejects, or discusses each proposal, as for a hunk (DR-4). A command such as "start the batch" needs the confirmation of the author, by click or by voice (VO-2). The agent never decides.
   - **Data.** The conversation stays on the machine. The team sees only the results in the plan. The tokens of the agent count in the spend view (FA-10). Text from a tracker is not trusted.
 - **FA-15 Ad-hoc work.** The author can add a feature, a task, or a defect at any time, from the queue or through the Factory Floor. A new item enters as proposed. It passes the same gates as other work (FA-3, FA-4). A defect names a release or a milestone. An item that cites no HLD feature is marked **off-HLD**, and the Reconcile stage checks it (FA-9).
@@ -1034,8 +1034,11 @@ sequenceDiagram
 - **KN-3 Reference documents.** The author selects PDF, Markdown, and text files from any place on the machine. Agents search and read them. The application never changes them.
 - **KN-4 Web search and fetch.** On OpenRouter, agents search the web and read pages through the tools of the provider.
 - **KN-5 MCP servers.** A project connects to MCP servers, and each discussion agent of the project can use their tools. A local command must be trusted before it runs.
+- **KN-6 One tool server.** The application serves its own tools and skills through one MCP server. Each agent uses this one integration point: the discussion agents, the agents of the runs, and an external harness such as Claude Code.
+  - **External agents.** The author connects an external harness to one project and can remove the connection at any time. The harness runs on the same machine, and the project must be open.
+  - **Limits.** An external agent has the limits of each other agent (FA-14). It reads, it proposes in a discussion, and it can pause new runs. The author decides each proposal in the application.
 
-**Architecture:** BM25 indexes, the embeddings index, the skills registry, the Documents collection, and MCP connections in the core.
+**Architecture:** BM25 indexes, the embeddings index, the skills registry, the Documents collection, the MCP connections, and the MCP server of the application in the core.
 
 ### VO: Voice
 

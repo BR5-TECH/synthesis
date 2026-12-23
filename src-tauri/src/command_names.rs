@@ -687,6 +687,10 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "load_model_downgrade_suppressions",
     "save_model_downgrade_suppression",
     // MCP servers (MCS-mcp-server-connections.md contract surface).
+    "list_external_connections",
+    "create_external_connection",
+    "remove_external_connection",
+    "save_current_external_port",
     "list_mcp_servers",
     "save_mcp_server",
     "remove_mcp_server",

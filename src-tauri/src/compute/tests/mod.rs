@@ -4,7 +4,6 @@
 //! (CPV-FR-ONEP).
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -192,7 +191,11 @@ impl super::manager::Connector for FixedConnector {
 }
 
 /// A folder with executable stand-ins for programs of a machine.
-pub(crate) fn fake_programs(dir: &std::path::Path, programs: &[(&str, &str)]) -> PathBuf {
+#[cfg(target_os = "linux")]
+pub(crate) fn fake_programs(
+    dir: &std::path::Path,
+    programs: &[(&str, &str)],
+) -> std::path::PathBuf {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     for (name, body) in programs {

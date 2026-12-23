@@ -22,6 +22,11 @@ pub(super) const DOCKER_HOST_ALIAS: &str = "host.docker.internal";
 /// by.
 pub(super) const SANDBOX_HOST_ALIAS: &str = super::sandbox::gateway::HOST_ALIAS;
 
+/// AME-FR-PHOG: the aliases that a launch reaches this machine by.
+pub fn host_aliases() -> impl Iterator<Item = &'static str> {
+    [DOCKER_HOST_ALIAS, SANDBOX_HOST_ALIAS].into_iter()
+}
+
 /// The served tools of one launch, while it runs.
 pub(super) struct Served {
     /// EAC-FR-ZCNC: ends the grant when the launch drops it.

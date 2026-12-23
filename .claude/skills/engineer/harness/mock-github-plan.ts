@@ -376,7 +376,7 @@ export function applyGithubEdit(
 
 /**
  * FOR-FR-EWIO: create a task in a container of the plan, with its draft
- * linked, as `publish_change_request` does. Answers the id of the task.
+ * linked, as `create_feature_tasks` does. Answers the id of the task.
  */
 export function createGithubTask(name: string, containerId: string, description: string, draftId: string): string {
   applyGithubEdit({ kind: "create_item", itemKind: "task", name, containerId, description });

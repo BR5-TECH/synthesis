@@ -421,13 +421,11 @@ fn apply_at<R: tauri::Runtime>(
             row.result = Some(*result);
             row.error = None;
             row.progress = None;
-            let named = match &row.fields {
-                RowFields::NewDraft(fields) => fields.item.as_ref().map(|i| i.id.clone()),
-                _ => None,
-            };
-            if let Some(draft_id) = draft {
+            if let (RowFields::NewDraft(fields), Some(draft_id)) = (&row.fields, draft) {
+                let named = fields.item.as_ref().map(|i| i.id.clone());
                 attach_draft(app, named, proposal.owner.as_ref(), &draft_id);
             }
+            super::draft_rows::store_orders(app, proposal, at);
         }
         Applied::Failed(failure, partial) => {
             let row = &mut proposal.rows[at];

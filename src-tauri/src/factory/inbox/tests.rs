@@ -141,6 +141,7 @@ impl Fx {
             hunks: &self.hunks,
             gaps: &self.gaps,
             queue_proposals: &self.queue,
+            unpublished: &self.store.unpublished,
             now: "2026-12-20T00:00:00Z",
         })
     }
@@ -148,6 +149,37 @@ impl Fx {
 
 fn kinds(items: &[InboxItem]) -> Vec<InboxKind> {
     items.iter().map(|i| i.kind).collect()
+}
+
+// DIB-FR-VBRZ, DIB-FR-JBAS, DIB-FR-WQQN: one reminder for each feature with
+// change requests that have no task yet, with their count.
+#[test]
+fn change_requests_with_no_task_make_one_reminder_for_each_feature() {
+    use crate::factory::orchestrator::store::UnpublishedChangeRequest as Change;
+    let mut fx = Fx::new();
+    fx.store.unpublished =
+        vec![Change::new("f1", "d-1"), Change::new("f2", "d-2"), Change::new("f1", "d-3")];
+    // A change request whose task exists does not wait for one.
+    let made = |f: &str, d: &str| Change { item_id: Some("t".into()), ..Change::new(f, d) };
+    fx.store.unpublished.extend([made("f1", "d-4"), made("f3", "d-5")]);
+    fx.gaps.unplanned = vec!["A-9".into()];
+    let items = fx.derive();
+    let set = items.iter().find(|i| i.kind == InboxKind::ChangeSet).unwrap();
+    let cited = &fx.items.iter().find(|i| i.item_id == "f1").unwrap().hld;
+    assert_eq!((set.title.as_str(), &set.feature_ids), ("F1", cited));
+    let reminders: Vec<(InboxKind, Option<&str>, usize)> = items
+        .iter()
+        .filter(|i| i.group == InboxGroup::Reminders)
+        .map(|i| (i.kind, i.item_id.as_deref(), i.waiting_count))
+        .collect();
+    assert_eq!(
+        reminders,
+        [
+            (InboxKind::HldGaps, None, 0),
+            (InboxKind::ChangeSet, Some("f1"), 2),
+            (InboxKind::ChangeSet, Some("f2"), 1),
+        ]
+    );
 }
 
 // DIB-FR-VRDP, DIB-FR-IJDO, DIB-FR-OVFP: a run question, a failed run with

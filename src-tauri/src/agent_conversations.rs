@@ -100,6 +100,7 @@ pub mod document_language;
 mod estimate;
 mod factory_context;
 mod failures;
+mod feature_context;
 mod flow_context;
 mod groups;
 mod image_probe;

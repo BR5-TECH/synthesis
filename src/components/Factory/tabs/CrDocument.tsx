@@ -22,6 +22,7 @@ import type {
 import { DocumentMarkdown } from "../../DocumentViewer/DocumentMarkdown";
 import { crKind, crPath } from "./craModel";
 import { profileOf, profileWords, sameReviewer } from "./tabModel";
+import { useDraftsRevision } from "./useDraftsRevision";
 
 /** The text of a change request, as read for the document column. */
 export interface CrText {
@@ -57,16 +58,25 @@ function useCrText(ref: ChangeRequestRef | null): { text: CrText | null; error: 
   const [text, setText] = useState<CrText | null>(null);
   const [error, setError] = useState<string | null>(null);
   const key = ref ? (ref.kind === "draft" ? `d:${ref.draftId}` : `o:${ref.change}`) : "";
+  // CRA-FR-ZKUH: an accepted proposal can change the text while it shows.
+  const drafts = useDraftsRevision();
+  const revision = ref?.kind === "draft" ? drafts : 0;
+  // Another change request starts empty. A new revision keeps the text until the
+  // next one arrives.
   useEffect(() => {
     setText(null);
     setError(null);
+  }, [key]);
+  useEffect(() => {
     if (!ref) return;
     let live = true;
     Promise.resolve()
       .then(() => readChangeRequest(ref))
       .then(
         (read) => {
-          if (live) setText(read);
+          if (!live) return;
+          setText(read);
+          setError(null);
         },
         (e: unknown) => {
           if (!live) return;
@@ -79,7 +89,7 @@ function useCrText(ref: ChangeRequestRef | null): { text: CrText | null; error: 
     };
     // The key names the change request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, revision]);
   return { text, error };
 }
 

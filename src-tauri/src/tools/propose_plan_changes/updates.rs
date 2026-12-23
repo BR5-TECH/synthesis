@@ -14,7 +14,7 @@ use serde::Deserialize;
 use super::basis::Basis;
 use super::rows::{
     self, bad_rows, invalid, Earlier, Needs, Refused, OPS, OP_CREATE, OP_CREATE_MILESTONE,
-    OP_DRAFT, OP_MODIFY, OP_MODIFY_MILESTONE,
+    OP_DRAFT, OP_DROP_CHANGE, OP_MODIFY, OP_MODIFY_CHANGE, OP_MODIFY_MILESTONE,
 };
 use super::{PlanRowArg, MAX_ROWS};
 use crate::map_plan::{MapPlanError, MapPlanProposal, MapPlanUpdate, RowFields, RowState};
@@ -123,6 +123,8 @@ fn op_of(fields: &RowFields) -> &'static str {
         RowFields::CreateMilestone(_) => OP_CREATE_MILESTONE,
         RowFields::ModifyMilestone(_) => OP_MODIFY_MILESTONE,
         RowFields::NewDraft(_) => OP_DRAFT,
+        RowFields::ModifyDraft(_) => OP_MODIFY_CHANGE,
+        RowFields::DropDraft(_) => OP_DROP_CHANGE,
     }
 }
 
@@ -252,7 +254,28 @@ fn check_rows_left(
     if left.len() > MAX_ROWS {
         return Err(bad_rows());
     }
+    // PPT-FR-GEYG: a change that two rows left name.
+    let kept = |key: &str| open.rows.iter().find(|r| r.key == key).map(|r| &r.fields);
+    let named = left.iter().filter_map(|(key, update, _)| {
+        match (update.and_then(|u| u.row.as_ref()), kept(key)) {
+            (Some(row), _) => row.change.as_deref(),
+            (None, Some(RowFields::ModifyDraft(f))) => Some(f.draft_id.as_str()),
+            (None, Some(RowFields::DropDraft(f))) => Some(f.draft_id.as_str()),
+            _ => None,
+        }
+    });
+    if super::changes::names_a_change_twice(named) {
+        return Err(super::changes::named_twice());
+    }
     let mut needs = Needs::default();
+    for (key, update, op) in &left {
+        let issue_type = match (update.and_then(|u| u.row.as_ref()), kept(key)) {
+            (Some(row), _) => row.type_name.as_deref(),
+            (None, Some(RowFields::CreateIssue(f))) => f.issue_type.as_deref(),
+            _ => None,
+        };
+        rows::note_facts(key, op, issue_type, &mut needs);
+    }
     let mut refused = Refused::new();
     // PPT-FR-DNJA: the rows of a Flow proposal are Flow rows.
     let flow = open.source == crate::map_plan::PlanSource::File;

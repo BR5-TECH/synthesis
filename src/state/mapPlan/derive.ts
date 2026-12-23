@@ -46,6 +46,10 @@ export function rowOp(row: MapPlanRow): RowOp {
       return "added";
     case "new_draft":
       return "draft";
+    case "modify_draft":
+      return "changed";
+    case "drop_draft":
+      return "withdrawn";
     case "create_milestone":
       return "added";
     case "modify_milestone":
@@ -104,6 +108,8 @@ export function decidedCount(proposal: MapPlanProposal): number {
 /** MPV-FR-ENVX: the reference of a row: `#18`, `new`, or null for a draft. */
 export function rowRef(row: MapPlanRow): string | null {
   if (row.kind === "modify_issue") return `#${row.fields.number}`;
+  // MPV-FR-HSIW: a reworked change request.
+  if (row.kind === "modify_draft" || row.kind === "drop_draft") return "change";
   if (row.kind === "modify_milestone") return `milestone ${row.fields.number}`;
   if (row.kind === "create_milestone") {
     return row.state === "accepted" && row.result?.milestoneNumber !== undefined
@@ -120,7 +126,20 @@ export function rowRef(row: MapPlanRow): string | null {
 
 /** The title or the name of a row. */
 export function rowTitle(row: MapPlanRow): string {
-  return row.kind === "new_draft" ? row.fields.name : row.fields.title;
+  return isDraftRow(row) ? row.fields.name : row.fields.title;
+}
+
+/** A row about a change: a new one, or the rework of a change request that has no task yet. */
+export function isDraftRow(
+  row: MapPlanRow,
+): row is Extract<MapPlanRow, { kind: "new_draft" | "modify_draft" | "drop_draft" }> {
+  return row.kind === "new_draft" || row.kind === "modify_draft" || row.kind === "drop_draft";
+}
+
+/** MPV-FR-WKWS / MPV-FR-BRYT: the feature that a draft row is about, or null. */
+export function featureOfRow(row: MapPlanRow): string | null {
+  if (!isDraftRow(row)) return null;
+  return row.fields.item?.kind === "feature" ? row.fields.item.id : null;
 }
 
 /** MPV-FR-WKNB: the rows counted by operation, zero counts left out. */

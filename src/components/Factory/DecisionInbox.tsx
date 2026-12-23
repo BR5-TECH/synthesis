@@ -22,6 +22,7 @@ import {
   inboxRoute,
   keepSelection,
   mergeFacts,
+  rowTitle,
   sections,
 } from "./inboxModel";
 
@@ -46,15 +47,16 @@ function inTextField(target: EventTarget | null): boolean {
 
 /** INB-FR-SIYJ: the muted line of a row. */
 function metaLine(item: InboxItem, plan: FactoryPlan | null, now: Date): string {
-  const planItem = item.itemId ? (plan?.byId.get(item.itemId)?.name ?? item.itemId) : null;
+  const planItem = item.itemId && item.kind !== "change_set" ? (plan?.byId.get(item.itemId)?.name ?? item.itemId) : null;
   return [
     item.featureIds.length > 0 ? item.featureIds.join(", ") : null,
     planItem,
     item.askedBy,
-    item.waitingCount > 0 ? `${item.waitingCount} ${item.waitingCount === 1 ? "task waits" : "tasks wait"}` : null,
+    item.waitingCount > 0 && item.kind !== "change_set" ? `${item.waitingCount} ${item.waitingCount === 1 ? "task waits" : "tasks wait"}` : null,
     // DIB-FR-OVFP: a merge row names the review verdict and the proof.
     ...mergeFacts(item),
-    ageOf(item.since, now) || null,
+    // DIB-FR-VBRZ: a change set has the instant of the call, so it has no age.
+    item.kind === "change_set" ? null : ageOf(item.since, now) || null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -218,7 +220,7 @@ export function DecisionInbox({
                       >
                         <span className={look.tone ? `badge badge--${look.tone}` : "badge"}>{look.badge}</span>
                         <span className="fac-inbox__text">
-                          <span className="dash-row__name">{item.title}</span>
+                          <span className="dash-row__name">{rowTitle(item)}</span>
                           {(meta || waits) && (
                             <span className="fac-inbox__meta">
                               {meta && <span className="fac-inbox__meta-text">{meta}</span>}

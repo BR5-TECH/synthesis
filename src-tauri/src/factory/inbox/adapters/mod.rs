@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use super::model::{InboxInputs, InboxKind, ProposalRef};
 
 mod approvals;
+mod change_sets;
 mod cost_gate;
 mod hld;
 mod queue_proposals;
@@ -25,6 +26,7 @@ pub const COST_GATE: &str = "cost_gate";
 pub const APPROVALS: &str = "approvals";
 pub const HLD: &str = "hld";
 pub const QUEUE_PROPOSALS: &str = "queue_proposals";
+pub const CHANGE_SETS: &str = "change_sets";
 pub const MERGES: &str = "merges";
 pub const FOLLOW_UPS: &str = "follow_ups";
 pub const AGENT_NOTES: &str = "agent_notes";
@@ -56,7 +58,7 @@ pub struct Adapter {
 }
 
 /// DIB-FR-YAIQ: the registry. A new source of decisions adds one entry.
-pub const ADAPTERS: [Adapter; 9] = [
+pub const ADAPTERS: [Adapter; 10] = [
     Adapter { name: RUN_QUESTIONS, kinds: &[InboxKind::RunQuestion], items: runs::run_questions },
     Adapter { name: FAILED_RUNS, kinds: &[InboxKind::FailedRun], items: runs::failed_runs },
     Adapter { name: COST_GATE, kinds: &[InboxKind::CostGate], items: cost_gate::items },
@@ -71,6 +73,7 @@ pub const ADAPTERS: [Adapter; 9] = [
         kinds: &[InboxKind::QueueProposal],
         items: queue_proposals::items,
     },
+    Adapter { name: CHANGE_SETS, kinds: &[InboxKind::ChangeSet], items: change_sets::items },
     Adapter { name: MERGES, kinds: &[InboxKind::Merge], items: runs::merges },
     Adapter { name: FOLLOW_UPS, kinds: &[InboxKind::FollowUp], items: run_entries::follow_ups },
     Adapter { name: AGENT_NOTES, kinds: &[InboxKind::AgentNote], items: run_entries::agent_notes },

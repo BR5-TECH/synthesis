@@ -144,3 +144,55 @@ fn a_factory_turn_goes_on_after_twelve_model_calls() {
     first_request(&h, &thread);
     assert_eq!(h.seam.call_count(), 13);
 }
+
+// AGC-FR-GLYA: a turn on a change request of a feature is sent the feature in
+// `discussion_state`.
+#[test]
+fn a_turn_on_a_change_request_is_sent_its_feature() {
+    use crate::factory::orchestrator::effects::LiveEffects;
+    let h = Harness::new(vec![Ok("ok".into())]);
+    h.mount();
+    h.create_agent("arch", "");
+    let root = h.root();
+    let app = h.app.handle().clone();
+    let access = app.state::<crate::fs::FsAccessState>().get().expect("access");
+    let project = app.state::<ProjectState>();
+    project.set_root_with_access(root.path().to_path_buf(), Some(access));
+    project.set_anchor(root.path().to_string_lossy().into_owned());
+    project.set_store(root.path().to_path_buf());
+    let plan = crate::factory::orchestrator::tests_fake::plan_body().to_string();
+    root.write_text_atomic("plan.flow", &plan).unwrap();
+    let settings = crate::delivery::settings::DeliverySettings {
+        source: crate::delivery::settings::DeliverySourceChoice::File {
+            flow_id: "plan.flow".into(),
+        },
+        ..Default::default()
+    };
+    crate::project_settings::save_delivery_settings_to(&root, &settings).unwrap();
+    let draft_id = crate::drafts::create_draft_impl(&root, Some("One"), None).unwrap().draft.id;
+    crate::factory::orchestrator::ops_publish::attach_change_request(
+        &app,
+        &crate::logging::BUFFER,
+        &LiveEffects,
+        "f1",
+        &draft_id,
+    )
+    .unwrap();
+    let thread = crate::comments::open_discussion_unchecked(
+        &root,
+        &DiscussionTarget::Draft { draft_id },
+        None,
+        "@arch check it".into(),
+        Vec::new(),
+        &human("ada"),
+        "2026-03-01T10:00:00Z",
+    )
+    .unwrap();
+    let turn = h
+        .dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[0].id)
+        .expect("dispatch");
+    wait_for_terminal(&h, &turn.id);
+    let request = h.seam.requests().into_iter().next().expect("one request").0;
+    let state = request.input.iter().find(|s| s.tag == "discussion_state").expect("the state");
+    assert!(state.body.starts_with("This change is a change request of the feature f1"));
+}

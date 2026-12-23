@@ -111,7 +111,7 @@ fn a_draft_row_becomes_a_change_request_of_the_item_that_it_names() {
     let named = |key: &str, id: &str| {
         let mut row = draft_row(key, key, "What the system must do.\n");
         let RowFields::NewDraft(fields) = &mut row.fields else { unreachable!() };
-        fields.item = Some(ChangeItem { id: id.into(), name: "Item".into() });
+        fields.item = Some(ChangeItem { id: id.into(), name: "Item".into(), kind: None });
         row
     };
     let rows = vec![named("a", "issue-2"), named("b", "issue-3"), named("c", "issue-3")];

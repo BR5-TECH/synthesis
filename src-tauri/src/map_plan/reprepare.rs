@@ -126,6 +126,12 @@ fn subject(row: &MapPlanRow) -> String {
         RowFields::CreateMilestone(fields) => format!("the new milestone \"{}\"", fields.title),
         RowFields::ModifyMilestone(fields) => format!("milestone {}", fields.number),
         RowFields::NewDraft(fields) => format!("the new change \"{}\"", fields.name),
+        RowFields::ModifyDraft(fields) => {
+            format!("the update of the change {} \"{}\"", fields.draft_id, fields.name)
+        }
+        RowFields::DropDraft(fields) => {
+            format!("the drop of the change {} \"{}\"", fields.draft_id, fields.name)
+        }
     }
 }
 
@@ -164,13 +170,24 @@ pub fn request_body(proposal: &MapPlanProposal, handle: &str) -> String {
 /// MPR-FR-QIJF: the handle of the agent that proposed: the author of the
 /// comment of the proposal.
 pub(super) fn proposer(store: &RootFs, proposal: &MapPlanProposal) -> Result<String, MapPlanError> {
+    match proposing_agent(store, proposal)? {
+        Participant::Agent { handle, .. } => Ok(handle),
+        _ => Err(error(ERR_DISCUSSION_NOT_FOUND, "The comment of the proposal has no agent.")),
+    }
+}
+
+/// MPR-FR-QIJF: the participant that proposed.
+pub(super) fn proposing_agent(
+    store: &RootFs,
+    proposal: &MapPlanProposal,
+) -> Result<Participant, MapPlanError> {
     let missing = || error(ERR_DISCUSSION_NOT_FOUND, "The comment of the proposal has no agent.");
     let thread =
         super::owner::find_thread(store, proposal.owner.as_ref(), &proposal.discussion_id)?;
     let comment =
         thread.comments.iter().find(|c| c.id == proposal.comment_id).ok_or_else(missing)?;
     match &comment.author {
-        Participant::Agent { handle, .. } => Ok(handle.clone()),
+        agent @ Participant::Agent { .. } => Ok(agent.clone()),
         _ => Err(missing()),
     }
 }

@@ -11,6 +11,7 @@ use super::*;
 use crate::comments::{Opening, Participant, Stamp};
 use crate::delivery::github::tests::fake::{Harness, PROJECT};
 
+mod change_sets;
 mod decisions;
 mod drafts;
 mod edits;
@@ -134,7 +135,11 @@ pub(super) fn create_row(key: &str, fields: CreateIssueFields) -> MapPlanRow {
 pub(super) fn draft_row(key: &str, name: &str, body: &str) -> MapPlanRow {
     row(
         key,
-        RowFields::NewDraft(NewDraftFields { name: name.into(), body: body.into(), item: None }),
+        RowFields::NewDraft(NewDraftFields {
+            name: name.into(),
+            body: body.into(),
+            ..Default::default()
+        }),
     )
 }
 

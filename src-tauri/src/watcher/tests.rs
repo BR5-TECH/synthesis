@@ -660,6 +660,12 @@ fn a_content_edit_to_an_unclassified_file_moves_the_recently_edited_widget_not_a
         "the new artifact must produce a tree event — the barrier proving \
              the watcher is alive"
     );
+    // The dashboard event of the new artifact comes after its tree event, so the
+    // count is read once that event is in.
+    assert!(
+        wait_until(|| seen.load(std::sync::atomic::Ordering::SeqCst) > 0),
+        "the new artifact must move the widget"
+    );
     let after_structural = seen.load(std::sync::atomic::Ordering::SeqCst);
 
     std::fs::write(root.join("src/main.rs"), b"fn main() { /* edited */ }").unwrap();

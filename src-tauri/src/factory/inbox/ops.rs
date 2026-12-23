@@ -50,6 +50,7 @@ pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Asse
         })
         .unwrap_or_default();
     let now = crate::notes::now_rfc3339();
+    let unpublished = snapshot.unpublished();
     let inputs = InboxInputs {
         document: &snapshot.plan.document,
         items: &snapshot.view.items,
@@ -61,6 +62,7 @@ pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Asse
         hunks: &hunks,
         gaps: &gap,
         queue_proposals: &snapshot.store.queue_proposals,
+        unpublished: &unpublished,
         now: &now,
     };
     assemble(&AdapterInputs { base: &inputs, live_questions: &live, run_entries: &entries }, &read)

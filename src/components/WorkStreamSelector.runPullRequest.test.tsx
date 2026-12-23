@@ -98,11 +98,12 @@ async function openRow() {
 
 describe("the pull request of a row (WSS-FR-PLYQ, WSS-FR-PXYB, WSS-FR-KUHU, WSS-FR-PWJM)", () => {
   it.each([
-    ["open", "Pull request #42 to main is open."],
-    ["merged", "Pull request #42 to main is merged. The application removes the stream."],
-    ["closed", "Pull request #42 to main is closed without a merge. The stream stays."],
-  ] as const)("WSS-FR-PLYQ: a %s pull request reads in words, from get_run_pull_request of the newest completed run", async (state, words) => {
-    status = { targetBranch: "main", pullRequest: pr({ state }), prNote: null };
+    ["open", "main", "Pull request #42 is open"],
+    ["merged", "main", "Pull request #42 is merged. The application removes the stream."],
+    ["closed", "main", "Pull request #42 is closed without a merge. The stream stays."],
+    ["open", "release/2.1", "Pull request #42 to release/2.1 is open"],
+  ] as const)("WSS-FR-PLYQ: a pull request that is %s to %s reads in words, from get_run_pull_request of the newest completed run", async (state, targetBranch, words) => {
+    status = { targetBranch, pullRequest: pr({ state }), prNote: null };
     await renderSelector();
     const row = await openRow();
     const line = await within(row).findByTestId("stream-pr-state-w1");
@@ -128,14 +129,14 @@ describe("the pull request of a row (WSS-FR-PLYQ, WSS-FR-PXYB, WSS-FR-KUHU, WSS-
     expect(calls("get_run_pull_request")[0][1]).toEqual({ runId: "newest" });
   });
 
-  it("WSS-FR-RKNV: a stream with no completed run names its base branch as the target and shows no state", async () => {
+  it("WSS-FR-RKNV: a stream with no completed run shows no pull request line", async () => {
     runs = [];
     renderSelector();
     const row = await openRow();
-    expect(await within(row).findByTestId("stream-pr-target-w1")).toHaveTextContent(
-      "Pull request target: main",
-    );
-    expect(within(row).queryByTestId("stream-pr-state-w1")).toBeNull();
+    await waitFor(() => expect(calls("list_graduation_queue")).toHaveLength(1));
+    // Let the row take the answer of that read.
+    await act(async () => {});
+    expect(within(row).queryByText(/pull request/i)).toBeNull();
     expect(within(row).queryByRole("button", { name: /Open in Runs/ })).toBeNull();
     expect(calls("get_run_pull_request")).toHaveLength(0);
   });
@@ -155,7 +156,7 @@ describe("the pull request of a row (WSS-FR-PLYQ, WSS-FR-PXYB, WSS-FR-KUHU, WSS-
     expect(line.textContent).toBe(`No pull request to release/2.1: ${reason}`);
     expect(line.textContent).not.toContain(note);
     // The row keeps the action that opens the pull request by hand.
-    expect(within(row).getByTestId("stream-create-pr-w1")).toBeEnabled();
+    expect(within(row).getByTestId("stream-create-pr-w1")).not.toHaveAttribute("aria-disabled");
   });
 
   it("WSS-FR-PWJM: a merged pull request on a stream a run holds names the reason the removal waits", async () => {

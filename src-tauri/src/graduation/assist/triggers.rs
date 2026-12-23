@@ -50,9 +50,10 @@ pub(super) fn wait_reason_of(read: &PullRequestRead) -> AssistWaitReason {
     }
 }
 
-/// AWK-FR-DZHY: why a run waits. A current attempt is named first.
+/// AWK-FR-DZHY: why a run waits. A current attempt is named first, except a clean
+/// update, on which no agent works.
 pub(super) fn wait_reason(run: &GraduationRun) -> AssistWaitReason {
-    if let Some(attempt) = run.attempt().filter(|a| a.ending.is_none()) {
+    if let Some(attempt) = run.attempt().filter(|a| a.ending.is_none() && !a.clean_update) {
         return attempt_reason(run.state, attempt);
     }
     if run.pull_request.is_none() {
@@ -178,19 +179,22 @@ mod tests {
         }
     }
 
-    // AWK-FR-DZHY: the current attempt is named first, else what the read shows.
+    // AWK-FR-DZHY: the current attempt is named first, except a clean update, else
+    // what the read shows.
     #[test]
     fn a_current_attempt_names_the_wait_reason() {
         use AssistTriggerKind::{BaseMoved, Conflict, FailedCheck};
         use AssistWaitReason as W;
         use GraduationRunState::{Queued, Working};
         let shown = PullRequestRead { pending_checks: true, ..read() };
-        for (state, kinds, prepared, ending, expected) in [
-            (Queued, vec![FailedCheck], false, None, W::WaitsForAgent),
-            (Working, vec![Conflict, FailedCheck], true, None, W::AgentFixingCheck),
-            (Working, vec![BaseMoved, Conflict], true, None, W::AgentFixingConflict),
-            (Working, vec![BaseMoved], true, None, W::AgentUpdatingBranch),
-            (Working, vec![BaseMoved], true, Some(AssistActionKind::Stopped), W::WaitsForChecks),
+        let stopped = Some(AssistActionKind::Stopped);
+        for (state, kinds, prepared, clean_update, ending, expected) in [
+            (Queued, vec![FailedCheck], false, false, None, W::WaitsForAgent),
+            (Working, vec![Conflict, FailedCheck], true, false, None, W::AgentFixingCheck),
+            (Working, vec![BaseMoved, Conflict], true, false, None, W::AgentFixingConflict),
+            (Queued, vec![BaseMoved], true, false, None, W::AgentUpdatingBranch),
+            (Queued, vec![BaseMoved], true, true, None, W::WaitsForChecks),
+            (Working, vec![BaseMoved], true, false, stopped, W::WaitsForChecks),
         ] {
             let mut run = GraduationRun::new_for_test("g1", "d1", "2026-11-10T09:00:00Z");
             assert_eq!(wait_reason(&run), W::CreatingPullRequest);
@@ -208,8 +212,13 @@ mod tests {
             assist.read = Some(shown.clone());
             let trigger = |kind| AssistTrigger { kind, key: String::new() };
             let triggers = kinds.into_iter().map(trigger).collect();
-            assist.attempt =
-                Some(AssistAttempt { triggers, prepared, ending, ..Default::default() });
+            assist.attempt = Some(AssistAttempt {
+                triggers,
+                prepared,
+                clean_update,
+                ending,
+                ..Default::default()
+            });
             assert_eq!(wait_reason(&run), expected);
         }
     }

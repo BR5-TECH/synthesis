@@ -682,7 +682,7 @@ describe("a work stream's pull request from the shell (WSS-FR-PLYQ, WSS-FR-AWRS)
     await userEvent.click(await screen.findByTestId("stream-selector"));
     const row = await screen.findByTestId("stream-row-w1");
     expect(await within(row).findByTestId("stream-pr-state-w1")).toHaveTextContent(
-      "Pull request #5 to main is open.",
+      "Pull request #5 is open",
     );
     await userEvent.click(within(row).getByRole("button", { name: /Open the run of test stream in Runs/ }));
 

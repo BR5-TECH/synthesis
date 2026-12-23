@@ -17,6 +17,7 @@ import {
 } from "../../state/graduation";
 import type { WorkStreamSummary } from "../../types";
 import type { StreamPullRequest } from "./pullRequests";
+import { RowLine } from "./RowLine";
 
 /**
  * WSS-FR-PWJM: why the stream of a merged pull request is still listed. The
@@ -38,77 +39,50 @@ export function PullRequestLine({
   entry: StreamPullRequest | undefined;
   onOpenRun: (runId: string) => void;
 }) {
+  // WSS-FR-RKNV: a stream with no `completed` run shows no pull request line.
+  if (!entry) return null;
   const { stream } = summary;
-  const pullRequest = entry?.status?.pullRequest ?? null;
-  const note = entry?.status?.prNote ?? null;
-  const target = entry?.status?.targetBranch || stream.baseBranch;
-  // WSS-FR-RKNV: a stream with no `completed` run names its base branch as the
-  // target of its pull requests and shows no state.
-  const showsState = Boolean(pullRequest || note);
+  const pullRequest = entry.status?.pullRequest ?? null;
+  const note = entry.status?.prNote ?? null;
+  // WSS-FR-PLYQ: the target stands on the row only where it is not the base
+  // branch, which the facts line already names.
+  const runTarget = entry.status?.targetBranch;
+  const target = runTarget && runTarget !== stream.baseBranch ? runTarget : null;
+  // WSS-FR-AWRS: a row that shows a state or a note offers Open in Runs….
+  const openInRuns = (
+    <button
+      type="button"
+      className="stream-select__link"
+      data-testid={`stream-pr-open-run-${stream.id}`}
+      aria-label={`Open the run of ${stream.name} in Runs`}
+      onClick={() => onOpenRun(entry.runId)}
+    >
+      Open in Runs…
+    </button>
+  );
   return (
-    <div className="stream-select__pull-request" data-testid={`stream-pr-${stream.id}`}>
+    <>
       {pullRequest ? (
-        <p
-          className={
-            pullRequest.state === "open" ? "stream-select__meta" : "stream-select__meta t-muted"
-          }
-          role="status"
-          data-testid={`stream-pr-state-${stream.id}`}
-        >
-          {[`${pullRequestRowLine(pullRequest, target)}.`, pullRequestAfterword(pullRequest.state)]
+        <RowLine testId={`stream-pr-state-${stream.id}`} action={openInRuns}>
+          {[pullRequestRowLine(pullRequest, target), pullRequestAfterword(pullRequest.state)]
             .filter(Boolean)
-            .join(" ")}
-        </p>
+            .join(". ")}
+        </RowLine>
       ) : note ? (
-        <p
-          className="stream-select__meta"
-          role="status"
-          data-testid={`stream-pr-note-${stream.id}`}
-        >
+        <RowLine testId={`stream-pr-note-${stream.id}`} action={openInRuns}>
           {pushOnlyRowLine(note, target)}
-        </p>
-      ) : (
-        <p
-          className="stream-select__meta t-muted"
-          data-testid={`stream-pr-target-${stream.id}`}
-        >
-          Pull request target: {target}
-        </p>
-      )}
+        </RowLine>
+      ) : null}
       {/* WSS-FR-PWJM: the stream stays while the removal is refused. */}
       {pullRequest?.state === "merged" && (
-        <p
-          className="stream-select__meta t-muted"
-          role="status"
-          data-testid={`stream-pr-removal-${stream.id}`}
-        >
-          {removalHoldWords(summary)}
-        </p>
+        <RowLine testId={`stream-pr-removal-${stream.id}`}>{removalHoldWords(summary)}</RowLine>
       )}
       {/* WSS-FR-LYHH: a read that failed keeps the last state and says so. */}
-      {entry?.unreadable && (
-        <p
-          className="stream-select__meta t-muted"
-          role="status"
-          data-testid={`stream-pr-unreadable-${stream.id}`}
-        >
+      {entry.unreadable && (
+        <RowLine testId={`stream-pr-unreadable-${stream.id}`}>
           The state of the pull request could not be read.
-        </p>
+        </RowLine>
       )}
-      {/* WSS-FR-AWRS: a row that shows a state or a note offers Open in Runs…. */}
-      {showsState && entry && (
-        <div className="stream-select__row-actions">
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            data-testid={`stream-pr-open-run-${stream.id}`}
-            aria-label={`Open the run of ${stream.name} in Runs`}
-            onClick={() => onOpenRun(entry.runId)}
-          >
-            Open in Runs…
-          </button>
-        </div>
-      )}
-    </div>
+    </>
   );
 }

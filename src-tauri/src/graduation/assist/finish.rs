@@ -1,5 +1,6 @@
 //! The end of an attempt after a `ready` review (`AWK-assisted-work.md`
-//! AWK-FR-PVGT, AWK-FR-QIRL, AWK-FR-WLOE): commit, push with no force, wait.
+//! AWK-FR-PVGT, AWK-FR-QIRL, AWK-FR-WLOE), or of a clean update with no turn
+//! (AWK-FR-VKTD, AWK-FR-HJRM): commit, push with no force, wait.
 
 use std::path::Path;
 
@@ -13,6 +14,21 @@ pub(crate) enum Finished {
     Done,
     /// A conflict marker still stands in these paths, so nothing was committed.
     Markers(Vec<String>),
+}
+
+/// AWK-FR-VKTD: finish the attempt of `run` with no turn, where it is a clean
+/// update. Answers whether it was one, so the loop ends.
+pub(crate) fn finish_clean_update<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &mut GraduationRun,
+    worktree: &Path,
+) -> bool {
+    if !run.attempt().is_some_and(|attempt| attempt.clean_update) {
+        return false;
+    }
+    // A clean update has no conflicting path, so no marker sends it back.
+    let _ = finish_attempt(app, run, worktree);
+    true
 }
 
 /// Commit what the attempt made, push the stream branch, and let the run wait
@@ -34,7 +50,16 @@ pub(crate) fn finish_attempt<R: tauri::Runtime>(
     if !markers.is_empty() {
         return Finished::Markers(markers);
     }
-    let head = match commit(run, worktree, &attempt) {
+    // AWK-FR-SAKY: an attempt that ended already makes no commit.
+    if super::attempt::ended_meanwhile(app, &run.id) {
+        return Finished::Done;
+    }
+    let committed = if attempt.clean_update {
+        commit_merge(run, worktree, &attempt)
+    } else {
+        commit(run, worktree, &attempt)
+    };
+    let head = match committed {
         Ok(head) => head,
         Err(reason) => {
             logging::log_warn(
@@ -61,7 +86,11 @@ pub(crate) fn finish_attempt<R: tauri::Runtime>(
     }
     run.base_commit = attempt.original_base.clone();
     if head == attempt.start_head {
-        rest_unchanged(app, run);
+        if attempt.clean_update {
+            wait_up_to_date(app, run);
+        } else {
+            rest_unchanged(app, run);
+        }
         return Finished::Done;
     }
     push(app, run, &head);
@@ -137,12 +166,52 @@ fn commit(
     Ok(oid.to_string())
 }
 
+/// AWK-FR-VKTD: commit the merge of a clean update and answer the head of the
+/// stream after it.
+///
+/// The tree is the merge of the two commits, and not the working copy: no review
+/// reads it, so nothing that stands in the files can join it.
+fn commit_merge(
+    run: &GraduationRun,
+    worktree: &Path,
+    attempt: &AssistAttempt,
+) -> Result<String, String> {
+    let text = |e: git2::Error| e.message().to_string();
+    let repo = git2::Repository::open(worktree).map_err(text)?;
+    let _lock = crate::git::index_lock::IndexLock::try_acquire(&repo)?
+        .ok_or_else(|| "the repository index is held by another write".to_string())?;
+    let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(text)?;
+    let Some(parent) = attempt.merge_parent.as_deref() else {
+        return Ok(head.id().to_string());
+    };
+    let parent = git2::Oid::from_str(parent).map_err(text)?;
+    // AWK-FR-GVMY: the commit stands already, and waits for its push.
+    if repo.graph_descendant_of(head.id(), parent).map_err(text)? {
+        return Ok(head.id().to_string());
+    }
+    let merged = repo.find_commit(parent).map_err(text)?;
+    let mut index = repo.merge_commits(&head, &merged, None).map_err(text)?;
+    if index.has_conflicts() {
+        return Err("merge_conflict".to_string());
+    }
+    let tree = index.write_tree_to(&repo).and_then(|id| repo.find_tree(id)).map_err(text)?;
+    let signature = repo.signature().map_err(text)?;
+    let message = message_of(run, attempt);
+    let oid = repo
+        .commit(Some("HEAD"), &signature, &signature, &message, &tree, &[&head, &merged])
+        .map_err(text)?;
+    let committed = repo.find_object(oid, None).map_err(text)?;
+    repo.reset(&committed, git2::ResetType::Mixed, None).map_err(text)?;
+    repo.cleanup_state().map_err(text)?;
+    Ok(oid.to_string())
+}
+
 fn message_of(run: &GraduationRun, attempt: &AssistAttempt) -> String {
     let number = run.pull_request.as_ref().map(|held| held.number).unwrap_or_default();
     let has = |kind| attempt.triggers.iter().any(|t| t.kind == kind);
     let title = if has(AssistTriggerKind::FailedCheck) {
         "Fix the failed checks"
-    } else if has(AssistTriggerKind::Conflict) {
+    } else if has(AssistTriggerKind::Conflict) && !attempt.clean_update {
         "Resolve the merge conflicts"
     } else {
         "Update from the target branch"
@@ -162,6 +231,24 @@ fn rest_unchanged<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut Gradua
     let _ = transitions::transition(app, run, GraduationRunState::AwaitingAuthor);
 }
 
+/// AWK-FR-HJRM: the branch holds its target already, because GitHub reported an
+/// old state. The trigger keys stay, so the same report starts nothing again.
+fn wait_up_to_date<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut GraduationRun) {
+    let state = app.try_project_store::<GraduationState>();
+    let _write = state.as_ref().map(|state| state.write_guard());
+    // AWK-FR-XNAG: a stop that arrived meanwhile has written the run.
+    if super::attempt::ended_meanwhile(app, &run.id) {
+        return;
+    }
+    let assist = run.assist.get_or_insert_default();
+    assist.attempt = None;
+    assist.attempts_used = assist.attempts_used.saturating_sub(1);
+    assist.note(AssistActionKind::BranchUpdated, crate::notes::now_rfc3339());
+    assist.wait_reason = assist.read.as_ref().map(super::triggers::wait_reason_of);
+    super::log(app, run, "assisted work found the branch up to date", log_fields! {});
+    let _ = transitions::transition(app, run, GraduationRunState::Waiting);
+}
+
 /// AWK-FR-PVGT, AWK-FR-QIRL: push the stream branch, with no force. A failed
 /// push keeps the commit on the local branch, and the next read can start an
 /// attempt that pushes it.
@@ -179,15 +266,21 @@ fn push<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut GraduationRun, h
         return;
     }
     let assist = run.assist.get_or_insert_default();
-    let tried = assist.attempt.take().map(|a| a.triggers).unwrap_or_default();
+    let ended = assist.attempt.take().unwrap_or_default();
     let now = crate::notes::now_rfc3339();
     match &pushed {
         Ok(()) => {
-            assist.note(AssistActionKind::Pushed, now);
+            // AWK-FR-HJRM: no agent worked, so the attempt does not count.
+            if ended.clean_update {
+                assist.attempts_used = assist.attempts_used.saturating_sub(1);
+                assist.note(AssistActionKind::BranchUpdated, now);
+            } else {
+                assist.note(AssistActionKind::Pushed, now);
+            }
             assist.wait_reason = Some(AssistWaitReason::WaitsForChecks);
         }
         Err(_) => {
-            assist.handled_keys.retain(|key| !tried.iter().any(|t| &t.key == key));
+            assist.handled_keys.retain(|key| !ended.triggers.iter().any(|t| &t.key == key));
             assist.note(AssistActionKind::PushRefused, now);
             assist.wait_reason = assist.read.as_ref().map(super::triggers::wait_reason_of);
         }
@@ -203,7 +296,7 @@ fn push<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut GraduationRun, h
         app,
         run,
         "assisted work ended an attempt with a push",
-        log_fields! { "code" => code },
+        log_fields! { "code" => code, "clean_update" => ended.clean_update },
     );
     let _ = transitions::transition(app, run, GraduationRunState::Waiting);
 }

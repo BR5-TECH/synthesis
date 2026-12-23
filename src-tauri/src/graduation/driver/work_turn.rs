@@ -104,6 +104,14 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
                 continue;
             }
         };
+        // AWK-FR-OSMC: a session that cannot be resumed ran nothing, so the
+        // turn of the attempt starts again in a fresh one.
+        if run.attempt().is_some()
+            && matches!(&outcome, Ok(e) if e.resume_refused_before_launch())
+            && run.checkpoint.work_session.take().is_some()
+        {
+            continue;
+        }
         // OPU-FR-QKLX: a plan correction turn records no ordinary escalation.
         let escalations = kind != TurnKind::Plan(PlanCorrectionStep::Plan);
         let origin = GraduationEscalationOrigin::Work;
@@ -136,6 +144,10 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
             }
             return Step::Stop;
         };
+        // AWK-FR-OSMC: the next maintainer attempt resumes this session.
+        if let Some(session) = session_of(&execution) {
+            run.checkpoint.work_session = Some(session);
+        }
         // OPU-FR-DTYE: a plan correction turn resumes the last work session.
         if let Some(session) = session_of(&execution).filter(|_| run.is_change_apply()) {
             run.checkpoint.plan.last_work_session = Some(session);

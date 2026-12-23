@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::{validate_nickname, Agent, AgentDraft};
+use super::{validate_nickname, Agent, AgentCard};
 use crate::ai_api::ReasoningChoice;
 use crate::fs::{EntryKind, FsError, RootFs};
 
@@ -54,6 +54,10 @@ struct AgentFile {
     disabled_skills: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reasoning: Option<ReasoningChoice>,
+    /// AGR-FR-SFLA: the card is shared with the project as the agent is. A
+    /// table, so it stays after every scalar.
+    #[serde(skip_serializing_if = "AgentCard::is_unset")]
+    card: AgentCard,
 }
 
 /// What reading the folder found: the agents that loaded, and the names of the
@@ -80,7 +84,9 @@ pub fn is_valid_id(id: &str) -> bool {
 }
 
 fn agent_of(id: &str, file: AgentFile) -> Agent {
+    let card = super::card::effective(file.card, &file.nickname, &file.title);
     Agent {
+        card,
         id: id.to_string(),
         nickname: file.nickname,
         title: file.title,
@@ -133,32 +139,25 @@ pub fn list(root: &RootFs) -> Result<ProjectAgentFiles, String> {
     Ok(out)
 }
 
-/// PSS-FR-AGFL: write the one file of one agent atomically. The folder is
-/// created by the write itself (FSA-FR-05).
-pub fn write(
-    root: &RootFs,
-    id: &str,
-    draft: &AgentDraft,
-    title: &str,
-    skills: &[String],
-    disabled_skills: &[String],
-) -> Result<(), String> {
-    if !is_valid_id(id) {
+/// PSS-FR-AGFL: write the one file of one agent.
+pub fn write(root: &RootFs, agent: &Agent) -> Result<(), String> {
+    if !is_valid_id(&agent.id) {
         return Err(super::ERR_AGENT_NOT_FOUND.into());
     }
     let file = AgentFile {
-        nickname: draft.nickname.clone(),
-        title: title.to_string(),
-        model_id: draft.model_id.clone(),
-        instructions: draft.instructions.clone(),
-        voice: draft.voice.trim().to_string(),
-        voice_speed_percent: draft.voice_speed_percent,
-        voice_style: draft.voice_style.trim().to_string(),
-        skills: skills.to_vec(),
-        disabled_skills: disabled_skills.to_vec(),
-        reasoning: draft.reasoning.clone(),
+        nickname: agent.nickname.clone(),
+        title: agent.title.clone(),
+        model_id: agent.model_id.clone(),
+        instructions: agent.instructions.clone(),
+        voice: agent.voice.clone(),
+        voice_speed_percent: agent.voice_speed_percent,
+        voice_style: agent.voice_style.clone(),
+        skills: agent.skills.clone(),
+        disabled_skills: agent.disabled_skills.clone(),
+        reasoning: agent.reasoning.clone(),
+        card: agent.card.clone(),
     };
-    root.write_toml_atomic(agent_path(root, id), &file)
+    root.write_toml_atomic(agent_path(root, &agent.id), &file)
         .map_err(|e| format!("failed to write the project agent: {e}"))
 }
 

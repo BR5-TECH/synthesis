@@ -70,6 +70,7 @@ fn draft(nickname: &str) -> AgentDraft {
         model_id: "m".into(),
         instructions: String::new(),
         reasoning: None,
+        card: None,
     }
 }
 
@@ -162,6 +163,7 @@ fn a_created_agent_carries_an_id_two_timestamps_and_every_supplied_field() {
             model_id: "m".into(),
             instructions: "Argue about structure.".into(),
             reasoning: Some(ReasoningChoice::Effort { effort: "high".into() }),
+            card: None,
         },
     )
     .unwrap();
@@ -578,6 +580,7 @@ fn update_replaces_every_field_keeps_created_at_and_the_id_and_refuses_a_missing
             model_id: "m2".into(),
             instructions: "new".into(),
             reasoning: None,
+            card: None,
         },
     )
     .unwrap();
@@ -827,4 +830,49 @@ fn an_agent_keeps_its_voice_speed_and_style() {
     let old: Agent = toml::from_str("nickname = \"arch\"\n").unwrap();
     assert_eq!(old.voice_speed_percent, None);
     assert_eq!(old.voice_style, "");
+}
+
+// AGR-FR-WDMA, AGR-FR-JBEY, AGR-FR-QRUT, AGR-FR-ZHKP: which card each save
+// stores, and when a generated card is written.
+#[test]
+fn a_save_keeps_an_author_card_and_renews_an_unedited_one() {
+    let store = store();
+    with_openrouter(&store);
+    let mut d = draft("arch");
+    d.title = "Architect".into();
+    let created = create_agent_impl(&store, "", &d).unwrap();
+    assert_eq!(created.card, card::fallback("arch", "Architect"));
+    let inputs = card_inputs(&created);
+    let generated = AgentCard { description: "Generated.".into(), ..created.card.clone() };
+    let apply = |inputs| {
+        apply_generated_card(
+            &store,
+            None,
+            AgentScope::Personal,
+            &created.id,
+            generated.clone(),
+            Some(inputs),
+        )
+        .unwrap()
+    };
+    assert_eq!(apply(&inputs).unwrap().card.description, "Generated.");
+
+    // An unchanged persona keeps the card; a changed one gets the fallback.
+    let kept = update_agent_impl(&store, "", &created.id, &d).unwrap();
+    assert_eq!(kept.card, generated);
+    d.instructions = "Argue about structure.".into();
+    let renewed = update_agent_impl(&store, "", &created.id, &d).unwrap();
+    assert_eq!(renewed.card, card::fallback("arch", "Architect"));
+    // A card made from the old persona is not written.
+    assert_eq!(apply(&inputs), None);
+
+    // The author's card is edited, and stands through later changes.
+    d.card = Some(CardDraft { name: "Mine".into(), ..Default::default() });
+    let written = update_agent_impl(&store, "", &created.id, &d).unwrap();
+    assert!(written.card.edited && written.card.name == "Mine");
+    d.card = None;
+    d.instructions = "Something else.".into();
+    let after = update_agent_impl(&store, "", &created.id, &d).unwrap();
+    assert_eq!(after.card, written.card);
+    assert_eq!(apply(&card_inputs(&after)), None);
 }

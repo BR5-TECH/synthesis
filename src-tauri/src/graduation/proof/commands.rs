@@ -47,12 +47,11 @@ pub fn restart_proof_step_with<R: tauri::Runtime>(
     let state = app.try_project_store::<GraduationState>();
     let guard = state.as_ref().map(|state| state.write_guard());
     let mut run = load_for_proof(app, run_id)?;
-    let refusal =
-        if run.state != GraduationRunState::Completed || run.proof.state != ProofState::Missing {
-            Some(ERR_PROOF_NOT_MISSING)
-        } else {
-            None
-        };
+    let refusal = if !run.state.work_is_done() || run.proof.state != ProofState::Missing {
+        Some(ERR_PROOF_NOT_MISSING)
+    } else {
+        None
+    };
     let refusal = refusal.map(str::to_string).or_else(|| match target_of(app, &run) {
         Some(_) => None,
         None => Some(ERR_PROOF_TARGET_GONE.to_string()),

@@ -5,12 +5,14 @@ import { TokenIdentityLine, tokenErrorMessage } from "./GithubTokens";
 import { ProjectAiIntegrations } from "./AiIntegrations";
 import { ProjectAgents, type AgentEditorRequest } from "./Agents";
 import { ProjectAgentGroupSettings } from "./ProjectAgentGroupSettings";
+import { ProjectDelegationSettings } from "./ProjectDelegationSettings";
 import { DraftTemplateSection } from "./DraftTemplateSection";
 import { OpenSpecImageRequirement, OpenSpecSection } from "./OpenSpecSection";
 import { GithubPollingSection } from "./GithubPollingSection";
 import { DeliverySettingsSection } from "./DeliverySettingsSection";
 import { FactorySettingsSection } from "./FactorySettingsSection";
 import { GithubPublicationSettingsGroup } from "./GithubPublicationSettings";
+import { AssistedWorkSettings } from "./AssistedWorkSettings";
 import { GraduationSettingsSection } from "./GraduationSettingsSection";
 import { GraduationStageClis } from "./GraduationStageClis";
 import {
@@ -434,6 +436,8 @@ export function Settings({
           {/* SET-FR-WOSJ, SET-FR-AGRZ, SET-FR-VUHW: the agent group switch and
               the join timeout. They persist at once like everything else here. */}
           <ProjectAgentGroupSettings />
+          {/* SET-FR-GHNK: the delegation time limit, saved at once too. */}
+          <ProjectDelegationSettings />
           <ProjectAgents
             editorRequest={agentEditorRequest}
             onEditorRequestHandled={onAgentEditorRequestHandled}
@@ -481,6 +485,9 @@ export function Settings({
               rows. They persist at once, outside the sweep (SET-FR-NCSF). */}
           <GraduationStageClis />
           <GraduationSettingsSection />
+          {/* SET-FR-QDJW through SET-FR-BZEV: assisted work. It persists at
+              once, outside the sweep. */}
+          <AssistedWorkSettings />
         </>
       )}
 

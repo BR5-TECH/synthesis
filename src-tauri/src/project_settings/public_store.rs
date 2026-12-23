@@ -12,9 +12,10 @@
 //! store holds and what a read returns are unchanged.
 
 use super::{
-    graduation_loop, loop_settings, openspec_mode, project_toml_path, GraduationConcurrency,
-    LineEndings, ProjectConfig, ProjectState, DRAFT_TEMPLATE_KEY, ERR_MALFORMED_PROJECT_CONFIG,
-    GRADUATION_CONCURRENCY_KEY, LEGACY_STREAM_CONCURRENCY_KEY, LINE_ENDINGS_KEY,
+    assisted_work, graduation_loop, loop_settings, openspec_mode, project_toml_path,
+    GraduationConcurrency, LineEndings, ProjectConfig, ProjectState, DRAFT_TEMPLATE_KEY,
+    ERR_MALFORMED_PROJECT_CONFIG, GRADUATION_CONCURRENCY_KEY, LEGACY_STREAM_CONCURRENCY_KEY,
+    LINE_ENDINGS_KEY,
 };
 
 // ---------------------------------------------------------------------------
@@ -117,6 +118,8 @@ pub fn load_project_config_from(root: &crate::fs::RootFs) -> Result<ProjectConfi
             graduation_loop::TOTAL_TIME_LIMIT,
         ),
         graduation_question_wait_ms: graduation_loop::read(&table, graduation_loop::QUESTION_WAIT),
+        assisted_work: assisted_work::read_enabled(&table),
+        assist_attempts: assisted_work::read_attempts(&table),
         // PSS-FR-IMDN, PSS-FR-JXKK: always present, `auto` while unset.
         openspec_mode: Some(openspec_mode::read(&table).to_string()),
     })
@@ -138,6 +141,7 @@ pub fn save_project_config_to(
 ) -> Result<(), String> {
     // PSS-FR-LFUZ: a value that is not valid refuses the whole write first.
     graduation_loop::validate(&config)?;
+    assisted_work::validate(&config)?;
     // PSS-FR-HVUZ: so does an OpenSpec mode other than `auto` and `off`.
     openspec_mode::validate(&config)?;
     let mut table = load_public(root)?;
@@ -155,6 +159,7 @@ pub fn save_project_config_to(
     // separate section of the same whole-store write (PSS-FR-17).
     loop_settings::write_into(&mut table, &config);
     graduation_loop::write_into(&mut table, &config);
+    assisted_work::write_into(&mut table, &config);
     openspec_mode::write_into(&mut table, &config);
     match config.draft_template {
         None => {}
@@ -206,6 +211,7 @@ pub fn save_project_config<R: tauri::Runtime>(
         load_project_config_from(&root).ok().and_then(|stored| stored.graduation_concurrency_limit);
     let named = config.graduation_concurrency_limit;
     let openspec_named = config.openspec_mode.clone();
+    let assist_named = config.assisted_work.is_some() || config.assist_attempts.is_some();
     let loop_named = [
         config.graduation_pass_budget,
         config.graduation_stage_time_limit_ms,
@@ -221,6 +227,17 @@ pub fn save_project_config<R: tauri::Runtime>(
             crate::log_fields! { "reason" => reason.clone() },
         );
         return Err(reason);
+    }
+    // AWK-FR-BHTR: a change of the settings of assisted work applies at once.
+    if assist_named {
+        crate::logging::log_info(
+            &app,
+            &crate::logging::BUFFER,
+            &[crate::logging::Domain::Backend],
+            "assisted work settings saved",
+            crate::log_fields! {},
+        );
+        crate::graduation::refresh_open_pull_requests_in_background(&app);
     }
     // PSS-FR-HVUZ: a write that named the OpenSpec mode setting. The value is
     // one of two fixed words, never project content.

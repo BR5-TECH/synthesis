@@ -1,5 +1,6 @@
 /* Browser-side stand-in for the Tauri IPC bridge, for UI/visual auditing only. */
 
+import { cardOf, delegationCommand } from "./mock-delegation";
 import { toUnifiedEvent, unifiedInvoke } from "./mock-unified-discussions";
 import {
   NOT_HANDLED,
@@ -47,6 +48,7 @@ import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-pl
 import { deliveryInvoke } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
 import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
+import { assistedWorkSeeds, setAssistanceStopped } from "./mock-assisted-work";
 import { installRunLogHooks, readCallDetail, readOutline, readRows, runLogRun, runLogSeeds } from "./mock-run-log";
 import { timelineActivitySeeds, timelineRunSeeds } from "./mock-run-timeline";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
@@ -4429,6 +4431,8 @@ type MockAgent = {
   instructions: string;
   /** AGR-FR-IGIL: the selected project skill paths of a Project agent. */
   skills?: string[];
+  /** AGR-FR-KPNV: the stored agent card; absent reads as the fallback. */
+  card?: { name: string; description: string; edited: boolean; skills: unknown[] };
   createdAt: string;
   updatedAt: string;
   reasoning: { kind: string; effort?: string } | null;
@@ -4543,7 +4547,7 @@ const scopeOf = (agent: MockAgent) =>
   projectScopeIds.includes(agent.id) ? "project" : "personal";
 
 const describeAgent = (agent: MockAgent) => ({
-  agent,
+  agent: { ...agent, card: cardOf(agent) },
   scope: scopeOf(agent),
   availability: availabilityOf(agent),
 });
@@ -7511,6 +7515,8 @@ graduationRuns.push(makeStreamRun(OPENSPEC_DEMO_RUN_FIELDS));
 graduationRuns.push(makeStreamRun(reworkRunFields()), makeStreamRun(applyRunFields()));
 // FRT-factory-run-tab.md / GRU-FR-DRXO..IHCV: the runs of the Factory stand-in. See mock-factory-runs.ts.
 graduationRuns.push(...factoryRunSeeds(makeStreamRun));
+// AWK-assisted-work.md: runs that wait on a pull request. See mock-assisted-work.ts.
+graduationRuns.push(...assistedWorkSeeds(makeStreamRun));
 /**
  * UI audit knob: change a seeded run from the console, then publish the change
  * as the backend does. For example, a long question on a live escalation:
@@ -9503,6 +9509,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     fire: fireBus,
   });
   if (decomposition !== NOT_HANDLED) return decomposition;
+  const delegation = delegationCommand(cmd, a);
+  if (delegation) return delegation.value;
   switch (cmd) {
     // SSC-synthesis-status-chrome.md. `?oldcopies` starts with a project whose
     // code branch still tracks old copies, so that the top chrome shows them.
@@ -9725,6 +9733,13 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           patch.graduationPassBudget === undefined
             ? projectConfig.graduationPassBudget
             : patch.graduationPassBudget,
+        // PSS-FR-WQKD: omitted leaves a setting as stored; `null` clears it.
+        assistedWork:
+          patch.assistedWork === undefined ? projectConfig.assistedWork : patch.assistedWork,
+        assistAttempts:
+          patch.assistAttempts === undefined
+            ? projectConfig.assistAttempts
+            : patch.assistAttempts,
         graduationStageTimeLimitMs:
           patch.graduationStageTimeLimitMs === undefined
             ? projectConfig.graduationStageTimeLimitMs
@@ -10728,6 +10743,17 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return { ...created };
     }
 
+    // AWK-FR-XNAG, AWK-FR-ZCUP, AWK-FR-KRNE, GPP-FR-RHWE: see mock-assisted-work.ts.
+    case "stop_run_assistance":
+    case "resume_run_assistance": {
+      const run = graduationRuns.find((r: any) => r.id === a.runId);
+      setAssistanceStopped(run, cmd === "stop_run_assistance");
+      return graduationChanged(run, { keepObservability: true });
+    }
+    case "get_assisted_work_availability":
+      return { reason: harnessFlag("noGithubToken") ? "no_github_token" : null };
+    case "watch_run_pull_requests":
+      return undefined;
     case "list_graduation_queue":
       return {
         projectKey: "/Users/demo/dev/acme",
@@ -13219,6 +13245,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           skills: a.scope === "project" ? (draft.skills ?? []) : [],
           reasoning: draft.reasoning ?? null,
           updatedAt: new Date().toISOString(),
+          // AGR-FR-JBEY: a draft with a card stores it as the author's card.
+          card: draft.card ? { ...draft.card, edited: true } : x.card,
         };
         return updated;
       });
@@ -13233,6 +13261,17 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return agentsOfScope(String(a.scope));
     case "list_project_agents":
       return projectAgents();
+    case "regenerate_agent_card": {
+      const found = agentsRegistry.find((x) => x.id === a.id);
+      if (!found) throw "agent_not_found";
+      found.card = {
+        name: found.nickname,
+        description: `Made again: ${found.title || found.nickname}.`,
+        edited: false,
+        skills: [{ name: "Gap analysis", description: "Finds what a design does not say." }],
+      };
+      return { ...found };
+    }
     /* DSL-FR-PEHR: the project skills of the seeded project, in path order,
        for the Project-skills selector of a Project agent's editor
        (AGT-FR-KVDA). Never a built-in skill. */

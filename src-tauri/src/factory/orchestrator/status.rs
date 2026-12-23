@@ -26,6 +26,8 @@ pub struct RunFact {
     pub updated_at: String,
     /// GRD-FR-ZAMI: the discarded run this one was restarted from.
     pub restarted_from: Option<String>,
+    /// GRD-FR-VKEN: a send-back run.
+    pub sent_back: bool,
     /// GRD-FR-PZAK: the stream the run runs in.
     pub stream_id: String,
     /// GRD-FR-MRNQ: a merge run.
@@ -200,8 +202,8 @@ fn status_of_run(run: &RunFact) -> Option<ItemStatus> {
         S::Failed => ItemStatus::Failed,
         // FOR-FR-WXPU, FOR-FR-FASX: a completed run is `merged` where its pull
         // request reads `merged`, and `awaiting_merge` in every other case.
-        S::Completed if pull_request_merged(run) => ItemStatus::Merged,
-        S::Completed => ItemStatus::AwaitingMerge,
+        S::Completed | S::Waiting if pull_request_merged(run) => ItemStatus::Merged,
+        S::Completed | S::Waiting => ItemStatus::AwaitingMerge,
         S::Discarded => return None,
     })
 }

@@ -94,7 +94,7 @@ export function stageHoldsLogs(
  * progress or index this build cannot read, waits for nothing.
  */
 export function awaitsLiveSegment(run: GraduationRun): boolean {
-  if (isTerminalRun(run.state)) return false;
+  if (isTerminalRun(run.state) || run.state === "waiting") return false;
   if (!hasReadableProgress(run.observability)) return false;
   const indexes = indexesOf(run.logs);
   if (indexes.length === 0) return false;

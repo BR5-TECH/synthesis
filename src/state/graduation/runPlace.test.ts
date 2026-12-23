@@ -73,6 +73,7 @@ describe("runPlace", () => {
     ["working", false],
     ["reviewing", false],
     ["proving", false],
+    ["waiting", true],
     ["completed", true],
     ["blocked", true],
     ["interrupted", true],

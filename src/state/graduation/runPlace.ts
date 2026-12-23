@@ -46,6 +46,7 @@ export function runPlaceOf(run: GraduationRun): RunPlace | null {
 }
 
 const RESTING: ReadonlySet<GraduationRun["state"]> = new Set([
+  "waiting",
   "completed",
   "blocked",
   "interrupted",

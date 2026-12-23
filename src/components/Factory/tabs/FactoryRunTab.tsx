@@ -54,6 +54,8 @@ import { RunRail } from "./RunRail";
 import { FailureView, LiveOutput } from "./RunParts";
 import { citation, isAdhoc, itemName, profileOf, taskLabels } from "./tabModel";
 import { useRunTabData } from "./useRunTabData";
+import { isDoneState } from "../../../types/graduation";
+import { holdsOpenPullRequest } from "../../../state/graduation/assist";
 
 type RunTarget = Extract<FactoryTabTarget, { kind: "run" }>;
 
@@ -156,7 +158,8 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
   const noRestart = !item ? "This run belongs to no task of the plan." : RESTARTABLE.has(item.status) ? null : refusalWords(item.status);
   // FRT-FR-LVGG: a restart discards the latest run of the task where its work does not stand.
   const latest = item?.latestRun?.state ?? null;
-  const replaces = latest !== null && latest !== "completed" && latest !== "discarded";
+  const replaces =
+    latest !== null && latest !== "completed" && latest !== "waiting" && latest !== "discarded";
 
   // FRT-FR-BJFY: the label names the run of the tab, and says failed.
   const tabItem = state?.items.find((i) => i.runs.includes(target.runId)) ?? null;
@@ -214,7 +217,10 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
       const code = factoryErrorCode(e);
       logWarn(["frontend"], "factory run restart refused", { runId: selectedRunId, outcome: code });
       // FRT-FR-WPNA: these are decided before the discard; every other refusal comes after it.
-      const message = replaces && !REFUSED_BEFORE_DISCARD.has(code) ? `${refusalWords(code)} The earlier run is discarded. Start the task again from the work queue.` : refusalWords(code);
+      // FOR-FR-NZEI: a task whose correction is gone waits for its merge again, so the work queue does not start it.
+      const correction = Boolean(data.runs.get(item.latestRun?.runId ?? "")?.sentBackFromRunId);
+      const next = correction ? "Send the task back again from its merge tab." : "Start the task again from the work queue.";
+      const message = replaces && !REFUSED_BEFORE_DISCARD.has(code) ? `${refusalWords(code)} The earlier run is discarded. ${next}` : refusalWords(code);
       showFactoryRefusal("Run not restarted", { code, message });
     } finally {
       setBusy(false);
@@ -340,7 +346,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 <button type="button" className="btn btn--ghost btn--sm" disabled={busy || noRestart !== null} title={noRestart ?? undefined} onClick={() => setConfirming("restart")}>
                   Restart
                 </button>
-                <button type="button" className="btn btn--danger btn--sm" disabled={busy || run.state === "discarded" || run.state === "completed"} onClick={() => setConfirming("discard")}>
+                <button type="button" className="btn btn--danger btn--sm" disabled={busy || run.state === "discarded" || isDoneState(run.state) || holdsOpenPullRequest(run)} onClick={() => setConfirming("discard")}>
                   Discard
                 </button>
               </header>

@@ -30,11 +30,12 @@ import {
   runTitle,
 } from "../../state/graduation";
 import type { RunAction } from "../../state/graduation/runState";
-import type {
-  GraduationQueue,
-  GraduationRun,
-  OpenSpecFailure,
-  RunPullRequestStatus,
+import {
+  isWorkDone,
+  type GraduationQueue,
+  type GraduationRun,
+  type OpenSpecFailure,
+  type RunPullRequestStatus,
 } from "../../types";
 import { OpenSpecFailureNotice } from "../OpenSpecFailureNotice";
 import { RunPlaceActions, type RunPlaceHandlers } from "./placeActions";
@@ -66,6 +67,8 @@ export type RunAct = (
 const COUNTERPART: Partial<Record<RunAction, RunAction>> = {
   pause: "continue",
   continue: "pause",
+  "stop-assistance": "resume-assistance",
+  "resume-assistance": "stop-assistance",
 };
 
 export interface RunActionRowProps {
@@ -255,6 +258,45 @@ export function RunActionRow({
             Refresh pull request
           </button>
         );
+      case "stop-assistance":
+        // GRU-FR-KTBD: a current attempt ends with it.
+        return (
+          <button
+            key={action}
+            type="button"
+            className="btn btn--sm btn--default"
+            data-action={action}
+            disabled={busy}
+            onClick={() =>
+              act(
+                "Stopped assistance for the run.",
+                () => api.stopRunAssistance(run.id),
+                from(action),
+              )
+            }
+          >
+            Stop assistance
+          </button>
+        );
+      case "resume-assistance":
+        return (
+          <button
+            key={action}
+            type="button"
+            className="btn btn--sm btn--default"
+            data-action={action}
+            disabled={busy}
+            onClick={() =>
+              act(
+                "Resumed assistance for the run.",
+                () => api.resumeRunAssistance(run.id),
+                from(action),
+              )
+            }
+          >
+            Resume assistance
+          </button>
+        );
       case "revert":
         return (
           <button
@@ -336,7 +378,7 @@ export function RunActionRow({
             a rework run opens it with its request thread selected, and a run
             at rest on a plan rest with its plan thread (GRU-FR-TCSM). */}
         {run.openspec &&
-          (run.state === "completed" || isChangeRun(run)) &&
+          (isWorkDone(run) || isChangeRun(run)) &&
           run.streamId && (
           <button
             type="button"

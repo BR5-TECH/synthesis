@@ -153,16 +153,20 @@ fn a_direct_runs_name_is_one_line_in_its_commit_message() {
 
 // GRD-FR-PQMX, PVC-FR-ZQRE, PVC-FR-HMJD: a run that is not direct commits under
 // the first non-empty line of its prompt, with the change named in the body. A
-// prompt with no usable line falls back to `Implementation run`.
+// prompt with no usable line falls back to `Implementation run`. GRD-FR-WCPH: a
+// send-back run commits under `Correct` and its name, on one line.
 #[test]
 fn a_stream_runs_message_is_its_prompt_line_and_its_draft() {
-    for (prompt, title) in [
-        ("\n\n# Add the empty state\n\nMore detail.", "Add the empty state"),
-        ("###\n\nbody", "Implementation run"),
+    for (prompt, sent_back, title) in [
+        ("\n\n# Add the empty state\n\nMore detail.", false, "Add the empty state"),
+        ("###\n\nbody", false, "Implementation run"),
+        ("# Add the empty state", true, ""),
     ] {
         let fx = fixture();
         let stream = fx.stream("pqmx");
-        let run = fx.enqueue(&stream, prompt);
+        let mut run = fx.enqueue(&stream, prompt);
+        run.sent_back_from_run_id = sent_back.then(|| "earlier".to_string());
+        crate::graduation::save_run(&fx.app, &mut run).expect("a saved run");
 
         let run = fx.drive(
             &run,
@@ -172,10 +176,13 @@ fn a_stream_runs_message_is_its_prompt_line_and_its_draft() {
         assert_eq!(run.state, GraduationRunState::Completed, "{prompt:?}");
         let worktree = stream.worktree();
         assert_eq!(head_id(&worktree), run.commits[0], "{prompt:?}");
-        assert_eq!(
-            head_message(&worktree),
-            format!("{title}\n\nImplemented from the change \"{}\".", run.input.draft_name),
-        );
+        let name = &run.input.draft_name;
+        let expected = if sent_back {
+            format!("Correct {name}")
+        } else {
+            format!("{title}\n\nImplemented from the change \"{name}\".")
+        };
+        assert_eq!(head_message(&worktree), expected);
     }
 }
 

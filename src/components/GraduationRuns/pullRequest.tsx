@@ -24,7 +24,7 @@ import {
   pushOnlyLine,
   targetBranchLine,
 } from "../../state/graduation";
-import type { GraduationRun, RunPullRequestStatus } from "../../types";
+import { isWorkDone, type GraduationRun, type RunPullRequestStatus } from "../../types";
 
 export interface RunPullRequestRead {
   /** The run with the target branch, pull request and note of the last read laid over it. */
@@ -103,7 +103,7 @@ function readAt(iso: string): string {
 
 /**
  * GRU-FR-KWNI / GRU-FR-DLMZ / GRU-FR-UFPW / GRU-FR-RSNM: the target branch line
- * in every state, and, for a `completed` run, the pull request line, the
+ * in every state, and, for a run whose work is done, the pull request line, the
  * push-only line, or the statement that no pull request exists yet.
  */
 export function RunPullRequestLines({
@@ -118,7 +118,8 @@ export function RunPullRequestLines({
   const target = run.targetBranch;
   const pullRequest = run.pullRequest ?? null;
   const note = run.prNote ?? null;
-  const completed = run.state === "completed";
+  // A run that works on its pull request again keeps its lines.
+  const shows = isWorkDone(run) || pullRequest !== null;
   return (
     <div className="graduation__pull-request" data-testid="graduation-pull-request-lines">
       {target && (
@@ -126,7 +127,7 @@ export function RunPullRequestLines({
           {targetBranchLine(target)}
         </p>
       )}
-      {completed && pullRequest && (
+      {shows && pullRequest && (
         <div role="status" data-testid="graduation-pull-request">
           <p className="graduation__outcome">
             {pullRequestLine(pullRequest)}.{" "}
@@ -145,7 +146,7 @@ export function RunPullRequestLines({
           )}
         </div>
       )}
-      {completed && !pullRequest && note && (
+      {shows && !pullRequest && note && (
         <p
           className="graduation__warning"
           role="status"
@@ -154,7 +155,7 @@ export function RunPullRequestLines({
           {pushOnlyLine(note)}
         </p>
       )}
-      {completed && !pullRequest && !note && (
+      {shows && !pullRequest && !note && (
         <p className="t-meta" role="status" data-testid="graduation-pull-request-none">
           No pull request exists yet.
         </p>

@@ -15,13 +15,15 @@ The tab where the author reads the proof of delivery of a task and follows its p
 6. **MGD-FR-VQTP** Where the run has no proof, the viewer area says that the proof is missing and offers **Make the proof again**, which invokes `"restart proof step (run_id)"`. The pull request bar stays available.
 7. **MGD-FR-LNQZ** **Open diff** opens the Changes panel in its branch mode against the target branch of the run (per `CHG-changes.md`).
 8. **MGD-FR-EYSK** The **pull request bar** at the foot of the tab states the pull request in words: `Pull request #N is open`, `is merged`, `is closed`, or `No pull request yet`. One fact line shows the task branch, the target branch, the count of commits, the verdicts as `review N of M ready`, and the checks.
+8. **MGD-FR-XKAW** While the run is `waiting`, or works on an attempt of assisted work, the bar also states the wait reason and the attempts in the words of `GRU-graduation-runs.md` GRU-FR-PWAT.
 9. **MGD-FR-IACG** The tab reads `"get run pull request (run id)"` for the latest run of the task when it opens and on `"graduation run changed"`. The number in the bar is a link. Activating it opens the pull request in the system browser on the terms of MGD-FR-VNKF.
 10. **MGD-FR-DQNE** The bar holds **Publish proof to Pages**, **Send back**, **Read state now**, and the primary action **Open pull request**. **Open pull request** is disabled with its reason while the task has no pull request. No control of the tab merges a branch.
 11. **MGD-FR-ANGW** **Read state now** invokes `"refresh run pull request (run id)"` and shows the state that it returns. A read that fails keeps the last state and says so in words.
 12. **MGD-FR-MJJU** A run with a `pr_note` shows the reason in words under the bar: no remote, the remote is not on GitHub, no GitHub token, the push failed, the creation failed, or the archive was refused. **Create pull request** invokes `"create run pull request (run id)"`.
 13. **MGD-FR-EKHS** A pull request that reads `closed` says in words that it closed with no merge and that the task branch stays. The bar then offers **Create pull request** in place of **Open pull request** as its primary action.
 14. **MGD-FR-EAYS** A pull request that reads `merged` says in words which target branch it merged into and which task items it unblocks. The bar then holds **Open pull request** and **Publish proof to Pages** alone. The tab stays open on the proof.
-15. **MGD-FR-MWJB** **Send back** asks for a confirmation that says the task branch stays and a new run of the task starts, and then invokes `"start factory runs (item_ids, hold)"` for the task. It writes to no main branch.
+15. **MGD-FR-MWJB** **Send back** asks what is wrong, in one text field with the focus. It says that the task branch stays and that a new run corrects the work with this text. Its **Send back** is disabled while the text is blank. It invokes `"send back factory item (item_id, instruction)"`, and it writes to no main branch.
+15. **MGD-FR-QHTL** A refused send back says the reason in words and keeps the question open with the text and the focus in it. **Cancel** closes the question, starts nothing, and gives the focus back to **Send back**.
 16. **MGD-FR-MSOM** **Publish proof to Pages** invokes `"publish proof (run_id)"` after the confirmation of `MBW-main-branch-write.md` for the publication branch, and shows the address of the published page.
 17. **MGD-FR-LVQK** The tab re-reads the task on `"factory changed"`. A task whose pull request merged, or that was sent back in another surface, updates the bar and says what happened.
 18. **MGD-FR-MZKA** The tab hosts the docked Factory discussion of the surface `merge`, with the task as its subject (per `FFL-factory-floor.md`).
@@ -48,7 +50,7 @@ Run with a note:
 ## UI contract boundary
 - **Owned by the UI**: the restricted frame and its sandbox attributes, the link confirmation, the pull request bar and its wording, button enablement, and focus.
 - **Delegated to backend (abstract)**:
-  - `"get factory state"`, `"start factory runs (item_ids, hold)"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"get factory state"`, `"send back factory item (item_id, instruction)"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
   - `"get run pull request (run id)"`, `"refresh run pull request (run id)"`, `"create run pull request (run id)"`, and the event `"graduation run changed"` — owned by `../core/RPR-run-pull-request.md`.
   - `"read proof (run_id)"`, `"restart proof step (run_id)"`, and `"publish proof (run_id)"` — owned by `../core/POD-proof-of-delivery.md`.
   - `"get branch write guard (branch, refresh)"` and `"confirm main branch write (branch)"` — owned by `../core/GTC-git.md`, through `MBW-main-branch-write.md`, for the publication of a proof.

@@ -303,7 +303,7 @@ pub(super) fn unsettled(
 }
 
 /// A conflict marker at the start of a line, which is what Git writes.
-pub(super) fn holds_marker(bytes: &[u8]) -> bool {
+pub(crate) fn holds_marker(bytes: &[u8]) -> bool {
     bytes
         .split(|b| *b == b'\n')
         .any(|line| line.starts_with(b"<<<<<<< ") || line.starts_with(b">>>>>>> "))

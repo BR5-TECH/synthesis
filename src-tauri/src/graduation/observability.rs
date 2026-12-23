@@ -195,7 +195,7 @@ impl GraduationObservability {
             S::AwaitingAuthor => (self.current_stage, C::Waiting),
             S::Blocked => (self.current_stage, C::Blocked),
             S::Interrupted => (self.current_stage, if paused { C::Paused } else { C::Stopped }),
-            S::Completed => (V::Done, C::Complete),
+            S::Completed | S::Waiting => (V::Done, C::Complete),
             S::Discarded | S::Failed => (V::Done, C::Stopped),
         };
         self.current_stage = stage;

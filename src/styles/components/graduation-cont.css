@@ -251,7 +251,8 @@
    scroll it back. `.modal` hides its overflow, so the cap has to be here and
    the scrolling has to be on the body. */
 .modal.graduation-start {
-  width: 520px;
+  /* Wide enough for "Factory work queue" in bold in a quarter of the row. */
+  width: 560px;
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 96px);

@@ -24,6 +24,7 @@ use gateway::{PullRequestGateway, Site};
 
 pub use commands::*;
 pub use refresh::refresh_open_pull_requests_in_background;
+pub(crate) use refresh::{apply_state, state_of};
 
 /// RPR-FR-TPMQ: the run is not one that ends in a pull request, or its stream
 /// is gone.
@@ -80,6 +81,18 @@ pub(super) fn background<R: tauri::Runtime>(
     }
 }
 
+/// Whether a run ends in a pull request here. A test makes an end only on an
+/// application that bound a gateway.
+pub(super) fn can_make<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &GraduationRun) -> bool {
+    #[cfg(test)]
+    if !gateway::is_bound(app) {
+        return false;
+    }
+    #[cfg(not(test))]
+    let _ = app;
+    applies(run)
+}
+
 /// RPR-FR-SOHA: the one call every completion of a run makes, from the funnel
 /// of the run's state changes. It starts the end of a run that has one and
 /// returns at once.
@@ -122,7 +135,7 @@ pub(crate) fn run_end<R: tauri::Runtime>(
     run_id: &str,
 ) -> Result<RunPullRequestStatus, String> {
     let run = runs::load_run(app, run_id)?;
-    if run.state != GraduationRunState::Completed || !applies(&run) {
+    if !run.state.work_is_done() || !applies(&run) {
         return Err(ERR_PULL_REQUEST_NOT_APPLICABLE.to_string());
     }
     let turn = stream_turn(&run.stream_id);
@@ -164,6 +177,11 @@ pub(crate) fn run_end<R: tauri::Runtime>(
         }
         Err(note) => {
             records::record_note(app, &run.id, note)?;
+            // RPR-FR-WWSJ: nothing waits for a merge, so the run completes.
+            let mut noted = runs::load_run(app, &run.id)?;
+            if noted.state == GraduationRunState::Waiting {
+                transitions::transition(app, &mut noted, GraduationRunState::Completed)?;
+            }
             logging::log_warn(
                 app,
                 &BUFFER,

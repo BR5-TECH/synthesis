@@ -35,5 +35,6 @@ export * from "./liveTurn";
 export * from "./liveEscalation";
 export * from "./steering";
 export * from "./pullRequest";
+export * from "./assist";
 export * from "./runLog";
 export * from "./runPlace";

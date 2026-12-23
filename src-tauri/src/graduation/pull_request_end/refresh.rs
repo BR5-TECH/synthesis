@@ -18,7 +18,7 @@ static READING: AtomicBool = AtomicBool::new(false);
 
 /// RPR-FR-AWLL: the state a GitHub answer names, or `None` for a word that is
 /// no state of the three.
-pub(super) fn state_of(answer: &str) -> Option<PullRequestState> {
+pub(crate) fn state_of(answer: &str) -> Option<PullRequestState> {
     match answer {
         "open" => Some(PullRequestState::Open),
         "merged" => Some(PullRequestState::Merged),
@@ -98,6 +98,34 @@ pub(super) fn read_state<R: tauri::Runtime>(
     changed
 }
 
+/// RPR-FR-KWCA: record a state that the watch read, and remove the stream of a
+/// merged pull request (RPR-FR-SRPD).
+pub(crate) fn apply_state<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stream_id: &str,
+    held: &RunPullRequest,
+    state: PullRequestState,
+) {
+    let read =
+        RunPullRequest { state, state_checked_at: crate::notes::now_rfc3339(), ..held.clone() };
+    write_state(app, stream_id, &read);
+    logging::log_info(
+        app,
+        &BUFFER,
+        &[Domain::Backend, Domain::Remote],
+        "pull request state changed",
+        log_fields! {
+            "stream_id" => stream_id.to_string(),
+            "number" => held.number,
+            "from" => held.state.as_str().to_string(),
+            "to" => state.as_str().to_string(),
+        },
+    );
+    if state == PullRequestState::Merged {
+        remove_merged_stream(app, stream_id);
+    }
+}
+
 /// RPR-FR-AWLL, RPR-FR-LXUO: write a read state to every run of the stream that
 /// holds the pull request, and to the stream record in the same step where the
 /// record holds that pull request. Answers whether any record changed.
@@ -116,7 +144,10 @@ fn write_state<R: tauri::Runtime>(
             true
         });
         match written {
-            Ok(wrote) => changed |= wrote,
+            Ok(wrote) => {
+                changed |= wrote;
+                records::settle_run_state(app, &run.id);
+            }
             Err(reason) => logging::log_warn(
                 app,
                 &BUFFER,
@@ -144,10 +175,47 @@ fn write_state<R: tauri::Runtime>(
     changed
 }
 
+/// RPR-FR-LQTB: a run of the stream that has not ended, or a completed one whose
+/// own pull request does not read `merged`: its end can still be at work, or can
+/// have failed before the push. The runs that have not ended are read first, so
+/// a run that completes during this read is found by one of the two.
+fn run_after_merge<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stream_id: &str,
+) -> Option<String> {
+    let working = queue::project_queue(app).and_then(|queue| {
+        queue.runs.into_iter().find(|run| run.stream_id == stream_id && !run.state.is_terminal())
+    });
+    if let Some(run) = working {
+        return Some(run.id);
+    }
+    records::stream_runs(app, stream_id)
+        .into_iter()
+        .find(|run| {
+            // A loop that still stands in an ended attempt writes the stream.
+            run.attempt().is_some()
+                || run
+                    .pull_request
+                    .as_ref()
+                    .is_none_or(|held| held.state != PullRequestState::Merged)
+        })
+        .map(|run| run.id)
+}
+
 /// RPR-FR-SRPD: remove the stream of a merged pull request, with no check of
 /// unmerged commits. A refusal is logged, and the removal tries again at the
 /// next read.
 pub(super) fn remove_merged_stream<R: tauri::Runtime>(app: &tauri::AppHandle<R>, stream_id: &str) {
+    if let Some(run_id) = run_after_merge(app, stream_id) {
+        logging::log_debug(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "stream kept after its pull request merged: a later run is not merged",
+            log_fields! { "stream_id" => stream_id.to_string(), "run_id" => run_id },
+        );
+        return;
+    }
     match crate::streams::delete_stream_now(app, stream_id, false, false) {
         Ok(()) => logging::log_info(
             app,
@@ -186,6 +254,8 @@ pub(crate) fn refresh_open_pull_requests<R: tauri::Runtime>(app: &tauri::AppHand
             PullRequestState::Closed => {}
         }
     }
+    // AWK-FR-QZLN: the watch of the waiting runs reads on the same schedule.
+    crate::graduation::assist::watch(app);
 }
 
 /// Clears the flag of a read that is running, also when the read panics.

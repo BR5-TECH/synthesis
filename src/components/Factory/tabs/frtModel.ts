@@ -13,12 +13,13 @@ import {
 } from "../../../state/graduation";
 import type { FactoryItem, FactoryState, GraduationRun, Spend } from "../../../types";
 import { pausedBy, formatMoney, formatTokens } from "../factoryModel";
+import { isDoneState } from "../../../types/graduation";
 
 /** FRT-FR-RXBH: the badge of a rail row. */
 export type RailBadge = "asks you" | "working" | "reviewing" | "proving" | "failed" | "pull request";
 
 export function railBadge(run: GraduationRun, item: FactoryItem | null): RailBadge {
-  if (item?.status === "awaiting_merge" || run.state === "completed") return "pull request";
+  if (item?.status === "awaiting_merge" || isDoneState(run.state)) return "pull request";
   switch (run.state) {
     case "awaiting_author":
     case "blocked":
@@ -59,6 +60,7 @@ function phaseOf(run: GraduationRun): string {
       return "proof";
     case "queued":
       return "queued";
+    case "waiting":
     case "completed":
       return "done";
     default:

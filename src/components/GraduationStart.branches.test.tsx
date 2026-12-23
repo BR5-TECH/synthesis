@@ -41,6 +41,12 @@ const LISTING = {
   branches: [],
 };
 
+/** One live stream, as `list_work_streams` answers it. */
+const LIVE_STREAM = {
+  stream: { id: "w1", name: "editor work", branch: "synthesis-work/stream/w1", baseBranch: "main", isMissing: false },
+  queuedRunCount: 0,
+};
+
 beforeEach(() => {
   resetLogBufferForTest();
   branchesFail = false;
@@ -70,16 +76,16 @@ function draw() {
 
 const confirm = () => screen.getByTestId("graduation-start-confirm");
 
-async function choose(name: "After current work") {
+async function choose(name: "New stream") {
   await screen.findByTestId("graduation-destination");
   await userEvent.click(screen.getByRole("radio", { name }));
 }
 
-describe("the branch of After current work (GSD-FR-YCOM, GSD-FR-JCLL, GSD-FR-RRBM)", () => {
-  it("GSD-FR-YCOM: After current work states the failure under the branch line, and its confirm is unavailable with that reason", async () => {
+describe("the branch of New stream (GSD-FR-YCOM, GSD-FR-JCLL, GSD-FR-RRBM)", () => {
+  it("GSD-FR-YCOM: New stream states the failure under the branch line, and its confirm is unavailable with that reason", async () => {
     branchesFail = true;
     draw();
-    await choose("After current work");
+    await choose("New stream");
 
     const line = await screen.findByTestId("graduation-new-stream-branches-failed");
     expect(line).toHaveTextContent("The branches could not be read.");
@@ -92,7 +98,7 @@ describe("the branch of After current work (GSD-FR-YCOM, GSD-FR-JCLL, GSD-FR-RRB
   it("GSD-FR-YCOM: the failure is logged", async () => {
     branchesFail = true;
     draw();
-    await choose("After current work");
+    await choose("New stream");
     await screen.findByTestId("graduation-new-stream-branches-failed");
     flushLogs();
     const records = invokeMock.mock.calls
@@ -104,7 +110,7 @@ describe("the branch of After current work (GSD-FR-YCOM, GSD-FR-JCLL, GSD-FR-RRB
 
   it("GSD-FR-JCLL, GSD-FR-OCXC, GSD-FR-WJHN: with the branch read, the dialog names it as the start and the target, says the run is queued, and the confirm is available with an empty name", async () => {
     draw();
-    await choose("After current work");
+    await choose("New stream");
 
     const branch = await screen.findByTestId("graduation-new-stream-branch");
     expect(branch).toHaveTextContent("The run starts from main. The pull request will target main.");
@@ -118,27 +124,52 @@ describe("the branch of After current work (GSD-FR-YCOM, GSD-FR-JCLL, GSD-FR-RRB
     expect(confirm().getAttribute("aria-describedby") ?? "").not.toContain(BRANCHES_FAILED_ID);
   });
 
-  it("GSD-FR-RRBM: a detached active worktree disables After current work and says why", async () => {
+  it.each([
+    ["Running stream", [LIVE_STREAM], () => screen.getByRole("combobox", { name: "Work stream" })],
+    ["Factory work queue", [], () => screen.getByRole("textbox", { name: "Name" })],
+  ] as const)(
+    "GSD-FR-RRBM, GSD-FR-QVYA: a detached active worktree disables New stream, says why, and moves the choice and the focus to %s",
+    async (next, streams, field) => {
+      let answer: (listing: unknown) => void = () => {};
+      invokeMock.mockImplementation(async (command: string) => {
+        switch (command) {
+          case "list_work_streams":
+            return streams;
+          case "list_worktrees_and_branches":
+            return new Promise((resolve) => {
+              answer = resolve;
+            });
+          case "get_graduation_capacity":
+            return { limit: 2, inUse: 0, waitingForSlot: [] };
+          default:
+            return otherCommand(command);
+        }
+      });
+      draw();
+      // The dialog rests on New stream until the worktrees are read.
+      await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus());
+      answer({
+        ...LISTING,
+        worktrees: [{ ...LISTING.worktrees[0], branch: null, isDetached: true }],
+      });
+      const reason = await screen.findByTestId("graduation-new-reason");
+      expect(reason).toHaveTextContent("The active worktree is not on a branch");
+      expect(screen.getByRole("radio", { name: "New stream" })).toBeDisabled();
+      await waitFor(() => expect(screen.getByRole("radio", { name: next })).toBeChecked());
+      await waitFor(() => expect(field()).toHaveFocus());
+    },
+  );
+
+  it("GSD-FR-CXVA, GSD-FR-RRBM: the move off New stream keeps the refusal of the stream listing", async () => {
     invokeMock.mockImplementation(async (command: string) => {
-      switch (command) {
-        case "list_work_streams":
-          return [];
-        case "list_worktrees_and_branches":
-          return {
-            ...LISTING,
-            worktrees: [{ ...LISTING.worktrees[0], branch: null, isDetached: true }],
-          };
-        case "get_graduation_capacity":
-          return { limit: 2, inUse: 0, waitingForSlot: [] };
-        default:
-          return otherCommand(command);
+      if (command === "list_work_streams") throw "no_project_open";
+      if (command === "list_worktrees_and_branches") {
+        return { ...LISTING, worktrees: [{ ...LISTING.worktrees[0], branch: null, isDetached: true }] };
       }
+      return otherCommand(command);
     });
     draw();
-    const reason = await screen.findByTestId("graduation-new-reason");
-    expect(reason).toHaveTextContent("The active worktree is not on a branch");
-    expect(screen.getByRole("radio", { name: "After current work" })).toBeDisabled();
-    // The dialog moves off the disabled choice.
     await waitFor(() => expect(screen.getByRole("radio", { name: "Factory work queue" })).toBeChecked());
+    expect(screen.getByTestId("graduation-start-error")).toBeInTheDocument();
   });
 });

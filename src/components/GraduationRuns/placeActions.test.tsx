@@ -150,6 +150,7 @@ describe("the two buttons of a run at rest", () => {
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Open change",
       "Refresh pull request",
+      "Stop assistance",
       "Follow-up task",
       "Open terminal",
       "Revert",

@@ -144,8 +144,17 @@ pub fn continue_graduation_run<R: tauri::Runtime>(
     let _write = state.as_ref().map(|state| state.write_guard());
 
     let mut run = runs::load_run(&app, &run_id)?;
-    if run.state.is_terminal() {
+    if run.state.is_terminal() || run.state == GraduationRunState::Waiting {
         return Err(ERR_RUN_STATE_NOT_PERMITTED.into());
+    }
+    // AWK-FR-ZKTI: Continue on a rest of assisted work grants new attempts.
+    if run.state == GraduationRunState::AwaitingAuthor
+        && run.rest.as_ref().is_some_and(GraduationRest::is_assist)
+    {
+        assist::continue_rest(&app, &mut run)?;
+        drop(_write);
+        refresh_open_pull_requests_in_background(&app);
+        return Ok(runs::load_run(&app, &run_id)?);
     }
     // OFP-FR-ITUD, OFP-FR-TBHX: Continue of a run that rests on an OpenSpec
     // failure clears a kept `failed` CLI check, so the step runs again on a
@@ -533,7 +542,8 @@ pub fn revert_graduation_run<R: tauri::Runtime>(
     );
     // GRD-FR-BLCR: a run that has not ended ends with its work reverted, so no
     // turn continues on a branch that no longer holds that work.
-    if run.state.is_terminal() {
+    // GRD-FR-DPQX: a run whose work is done keeps its state.
+    if run.state.is_terminal() || run.work_is_done() {
         runs::save_run(&app, &mut run)?;
         // GRD-FR-LCWE: a reverted run has its exchange branch deleted. A run
         // that is not ended yet has it deleted by its discard below.
@@ -557,7 +567,12 @@ pub fn discard_graduation_run<R: tauri::Runtime>(
     let mut run = runs::load_run(&app, &run_id)?;
     // GRD-FR-RKWQ: a `failed` run is discarded like any other; it is the only
     // way its queue is released.
-    if matches!(run.state, GraduationRunState::Completed | GraduationRunState::Discarded) {
+    // GRD-FR-EWTN: a run whose pull request is open is not discarded.
+    let open = run.pull_request.as_ref().is_some_and(|held| held.state == PullRequestState::Open);
+    if matches!(run.state, GraduationRunState::Completed | GraduationRunState::Discarded)
+        || run.state == GraduationRunState::Waiting
+        || open
+    {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()));
     }
     if let Some(state) = app.try_project_store::<GraduationState>() {
@@ -639,6 +654,10 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     // stream and standing-work arguments are not read.
     if discarded.is_change_run() {
         return change_runs::restart_change_run(&app, &discarded);
+    }
+    // GRD-FR-UPGC: so does a send-back run, whose draft the run it corrects holds.
+    if discarded.sent_back_from_run_id.is_some() {
+        return send_back::restart_send_back_run(&app, &discarded);
     }
     queue::require_unlocked_draft(&app, &discarded.input.draft_id)?;
     // GSU-FR-NPFB / GRD-FR-PNMU: a discarded direct run restarts on the worktree
@@ -782,6 +801,7 @@ pub(crate) fn build_run(
         target_branch: None,
         pull_request: None,
         pr_note: None,
+        assist: None,
         standing_work_outcome: None,
         input,
         base_commit: None,
@@ -812,6 +832,7 @@ pub(crate) fn build_run(
         blocker: None,
         interruption: None,
         restarted_from_run_id: None,
+        sent_back_from_run_id: None,
         failure: None,
         merge: None,
         pr_summary: None,

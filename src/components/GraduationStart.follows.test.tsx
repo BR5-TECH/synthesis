@@ -35,6 +35,7 @@ const direct = makeRun("r1", "completed", { streamId: "", streamName: "", direct
 let streams: WorkStreamSummary[];
 let queue: Promise<GraduationQueue> | GraduationQueue;
 let openspec: boolean;
+let detached: boolean;
 /** The answer to the streams read, where a test holds it back. */
 let streamsAnswer: Promise<WorkStreamSummary[]> | null;
 
@@ -44,6 +45,7 @@ beforeEach(() => {
   streams = [summary({ id: "w1", name: "first" }), summary({ id: "w2", name: "second" })];
   queue = makeQueue([inStream]);
   openspec = false;
+  detached = false;
   streamsAnswer = null;
   invoked.mockReset();
   invoked.mockImplementation(async (command: string) => {
@@ -66,7 +68,7 @@ beforeEach(() => {
               name: "acme",
               branch: "main",
               headShortHash: "a91bc04",
-              isDetached: false,
+              isDetached: detached,
               isActive: true,
               isPrimary: true,
               isMissing: false,
@@ -75,7 +77,7 @@ beforeEach(() => {
           branches: [],
         };
       case "preflight_direct_graduation":
-        return { ...pinned, isDetached: false, dirtyPaths: [] };
+        return { ...pinned, isDetached: detached, dirtyPaths: [] };
       case "start_graduation":
         return { id: "g-2" };
       default:
@@ -126,6 +128,13 @@ describe("a draft that follows a run", () => {
     expect(radio("Implement directly")).toBeChecked();
   });
 
+  it("GSD-FR-QVYA: a preselected Work directly takes the first focus", async () => {
+    queue = makeQueue([direct]);
+    draw();
+    await settled("which worked in the worktree “acme”.");
+    await waitFor(() => expect(radio("Work directly")).toHaveFocus());
+  });
+
   it("GSD-FR-TKIF: a direct run stays preselected where the streams are read last", async () => {
     queue = makeQueue([direct]);
     let answer = (_: WorkStreamSummary[]) => {};
@@ -137,6 +146,24 @@ describe("a draft that follows a run", () => {
     await settled("which worked in the worktree “acme”.");
     expect(radio("Work directly")).toBeChecked();
   });
+
+  it.each(["queue", "streams"])(
+    "GSD-FR-TKIF, GSD-FR-RRBM: a direct run stays preselected on a detached worktree where the %s is read last",
+    async (last) => {
+      detached = true;
+      const runs = makeQueue([direct]);
+      queue = runs;
+      let answer = () => {};
+      if (last === "queue") queue = new Promise((resolve) => (answer = () => resolve(runs)));
+      else streamsAnswer = new Promise((resolve) => (answer = () => resolve(streams)));
+      draw();
+      await act(async () => {});
+      await act(async () => answer());
+      await settled("which worked in the worktree “acme”.");
+      expect(radio("Work directly")).toBeChecked();
+      expect(confirm()).toBeDisabled();
+    },
+  );
 
   it.each([
     ["the stream was removed", () => (streams = [streams[0]]), "That stream was removed."],
@@ -166,9 +193,8 @@ describe("a draft that follows a run", () => {
     arrange();
     draw();
     await settled(words);
-    expect(radio("Running stream")).toBeChecked();
-    expect(picker()).toHaveValue("w1");
-    expect(confirm()).toBeEnabled();
+    expect(radio("New stream")).toBeChecked();
+    await waitFor(() => expect(confirm()).toBeEnabled());
   });
 
   it.each([
@@ -181,7 +207,10 @@ describe("a draft that follows a run", () => {
     [
       "a stream",
       inStream,
-      () => userEvent.selectOptions(picker(), "w1"),
+      async () => {
+        await userEvent.click(radio("Running stream"));
+        await userEvent.selectOptions(picker(), "w1");
+      },
       () => expect(picker()).toHaveValue("w1"),
     ],
     [
@@ -194,7 +223,7 @@ describe("a draft that follows a run", () => {
       },
       () => {
         expect(radio("Propose OpenSpec change")).toBeChecked();
-        expect(radio("Running stream")).toBeChecked();
+        expect(radio("New stream")).toBeChecked();
       },
     ],
   ])(
@@ -230,6 +259,6 @@ describe("a draft that follows a run", () => {
     draw(null);
     await screen.findByTestId("graduation-destination");
     expect(screen.queryByTestId("graduation-start-follows")).toBeNull();
-    expect(picker()).toHaveValue("w1");
+    expect(radio("New stream")).toBeChecked();
   });
 });

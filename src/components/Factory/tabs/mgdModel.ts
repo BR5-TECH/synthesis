@@ -11,6 +11,8 @@ import type {
   RunPullRequest,
   RunPullRequestStatus,
 } from "../../../types";
+import { attemptsWords, waitReasonWords } from "../../../state/graduation/assist";
+import { isWorkDone } from "../../../types/graduation";
 
 /** MGD-FR-CPMO: the label of the tab. */
 export function mergeTabLabel(cite: string): string {
@@ -44,7 +46,21 @@ export function reviewWords(run: GraduationRun | null): string {
  */
 export function checksWords(run: GraduationRun | null): string {
   if (!run) return "checks not read";
-  return run.state === "completed" ? "checks pass" : "checks not finished";
+  return isWorkDone(run) ? "checks pass" : "checks not finished";
+}
+
+/**
+ * MGD-FR-XKAW: why a waiting run, or a run that works on an attempt of
+ * assisted work, waits, and the attempts it used. Null for every other run.
+ */
+export function assistWords(run: GraduationRun | null): string | null {
+  const assist = run?.assist;
+  if (!run || !assist || (run.state !== "waiting" && !assist.attempt)) return null;
+  const parts = [
+    assist.waitReason ? waitReasonWords(assist.waitReason) : null,
+    assist.attemptLimit > 0 ? attemptsWords(assist.attemptsUsed, assist.attemptLimit) : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length === 0 ? null : `Assisted work: ${parts.join(" · ")}`;
 }
 
 /**
@@ -125,8 +141,8 @@ export function closedElsewhere(item: FactoryItem | null): string | null {
   }
 }
 
-/** MGD-FR-MWJB: the confirmation of Send back. */
-export const SEND_BACK_LINE = "The task branch stays, and a new run of the task starts. Nothing is written to a main branch.";
+/** MGD-FR-MWJB: what Send back does, under its question. */
+export const SEND_BACK_LINE = "The task branch stays. A new run corrects the work with this text. Nothing is written to a main branch.";
 
 /** The pull request that the bar shows, from the answer of the read. */
 export const pullRequestOf = (status: RunPullRequestStatus | null): RunPullRequest | null => status?.pullRequest ?? null;

@@ -50,6 +50,7 @@ pub mod statistics;
 mod answers;
 mod archive_candidates;
 mod arrangement;
+pub(crate) mod assist;
 mod cascade;
 pub mod change_runs;
 mod commands;
@@ -81,6 +82,7 @@ mod run_notes_commands;
 mod run_progress;
 mod runs;
 mod scheduler;
+mod send_back;
 mod socket_preflight;
 mod stage_backends;
 mod standing;
@@ -93,6 +95,7 @@ mod write_check;
 
 pub use archive_candidates::{stream_archive_candidates, ArchiveCandidate};
 pub use arrangement::*;
+pub use assist::*;
 pub use change_runs::*;
 pub use commands::*;
 pub use commit::*;
@@ -137,6 +140,7 @@ pub use runs::{
     validate_escalation_request,
 };
 pub use scheduler::*;
+pub use send_back::start_send_back_run;
 pub use state::GraduationState;
 pub(crate) use steering::undeliver_queued;
 pub use steering::*;

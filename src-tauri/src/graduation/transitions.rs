@@ -18,11 +18,20 @@ pub fn transition<R: tauri::Runtime>(
     // its own, so a run the author discarded while it ran is terminal on disk
     // and still `working` here (GRD-FR-EWTN). A `failed` run alone moves once
     // more, to `discarded`, because the author discards it (GRD-FR-RKWQ).
-    if has_ended(run.state, next) {
+    let reopens = reopens(run, next);
+    if has_ended(run.state, next) && !reopens {
         return Ok(());
     }
     let stored = runs::load_run(app, &run.id).ok();
-    if stored.as_ref().is_some_and(|stored| has_ended(stored.state, next)) {
+    if stored.as_ref().is_some_and(|stored| has_ended(stored.state, next) && !reopens) {
+        return Ok(());
+    }
+    // AWK-FR-SAKY, GRD-FR-HRXA: a loop whose attempt ended holds a copy that
+    // does not read `waiting`, and writes nothing over the run that waits.
+    if stored.as_ref().is_some_and(|stored| stored.state == GraduationRunState::Waiting)
+        && run.state != GraduationRunState::Waiting
+        && next != GraduationRunState::Waiting
+    {
         return Ok(());
     }
     // GRD-FR-KSMB: agent work is entered from the queue or from agent work
@@ -44,6 +53,11 @@ pub fn transition<R: tauri::Runtime>(
         );
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", stored.state.as_str()));
     }
+    // RPR-FR-KWCA, RPR-FR-SOHA: a run whose work is done waits for its pull
+    // request, and the end that makes it starts from here.
+    let waits = waits_for_pull_request(app, run, next);
+    let next = if waits { GraduationRunState::Waiting } else { next };
+    let was = run.state;
     let held_queue = run.holds_queue();
     let paused = matches!(
         run.interruption.as_ref().map(|i| i.reason),
@@ -85,13 +99,13 @@ pub fn transition<R: tauri::Runtime>(
     // GRD-FR-LCWE: the exchange branch belongs to the run, so a run that
     // completes or is discarded has it deleted. A `failed` run keeps it until
     // the author discards the run.
-    if matches!(next, GraduationRunState::Completed | GraduationRunState::Discarded) {
+    if next.work_is_done() || next == GraduationRunState::Discarded {
         super::exchange_cleanup::delete_run_exchange_branch(app, run);
     }
     events::announce_queue(app, run);
     // GRD-FR-UESX: a run that ended and holds its queue no more can leave the
     // queue idle, and an idle queue's sandbox VM stops (EAC-FR-LQRI).
-    if next.is_terminal() && !run.holds_queue() {
+    if (next.is_terminal() && !run.holds_queue()) || next == GraduationRunState::Waiting {
         idle_sandbox::stop_sandbox_if_idle(app, run);
     }
     // GRD-FR-ZHNV: the run is reported while it executes and in no other state.
@@ -99,7 +113,8 @@ pub fn transition<R: tauri::Runtime>(
 
     // DRS-FR-KQTW: the draft's status follows the runs, so a run that ends
     // releases the lock it held. A merge run holds no draft.
-    if next.is_terminal() && !run.input.draft_id.is_empty() {
+    if (next.is_terminal() || next == GraduationRunState::Waiting) && !run.input.draft_id.is_empty()
+    {
         crate::drafts::announce(
             app,
             crate::drafts::DraftChange::to(&run.input.draft_id, Vec::new()),
@@ -125,12 +140,38 @@ pub fn transition<R: tauri::Runtime>(
     if run.is_change_rework() && next.is_terminal() {
         crate::graduation::reclaim_ended_rework_run(app, run);
     }
-    // RPR-FR-SOHA: a run that completes starts the pull request end. It is the
-    // last step, so the end reads the record this change wrote.
-    if next == GraduationRunState::Completed {
+    // RPR-FR-SOHA: a run whose work is done starts the pull request end. It is
+    // the last step, so the end reads the record this change wrote. A run that
+    // completes with a pull request had its end already.
+    let completes = next == GraduationRunState::Completed && was != GraduationRunState::Waiting;
+    if waits || (completes && run.pull_request.is_none()) {
         super::pull_request_end::start_after_completion(app, run);
     }
     Ok(())
+}
+
+/// RPR-FR-KWCA: a `completed` run that records an `open` pull request waits
+/// again.
+fn reopens(run: &GraduationRun, next: GraduationRunState) -> bool {
+    run.state == GraduationRunState::Completed
+        && next == GraduationRunState::Waiting
+        && run.pull_request.as_ref().is_some_and(|held| held.state == PullRequestState::Open)
+}
+
+/// GRD-FR-WTGN: whether the move to `next` ends the work of a run that ends in
+/// a pull request, so the run waits for it rather than completes.
+///
+/// A run that waits already, and a run whose pull request is merged or closed,
+/// completes.
+fn waits_for_pull_request<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &GraduationRun,
+    next: GraduationRunState,
+) -> bool {
+    next == GraduationRunState::Completed
+        && !run.state.work_is_done()
+        && run.pull_request.as_ref().is_none_or(|held| held.state == PullRequestState::Open)
+        && super::pull_request_end::can_make(app, run)
 }
 
 /// Whether a run in `state` can no longer move to `next`.
@@ -164,7 +205,8 @@ pub(super) fn enters_agent_work_from(state: GraduationRunState, next: Graduation
 ///
 /// A run at rest or ended is never put into agent work. A `queued` run is not
 /// put into agent work by a loop that a command stopped: that loop's copy can
-/// still read `working` after the author continued the run.
+/// still read `working` after the author continued the run. Such a loop also
+/// writes no `queued` over a run that waits or ended (AWK-FR-SAKY).
 pub(super) fn agent_work_refused<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stored: GraduationRunState,
@@ -174,8 +216,9 @@ pub(super) fn agent_work_refused<R: tauri::Runtime>(
     if !enters_agent_work_from(stored, next) {
         return true;
     }
-    next.is_agent_work()
-        && stored == GraduationRunState::Queued
+    let stale_queued = next == GraduationRunState::Queued
+        && matches!(stored, GraduationRunState::Waiting | GraduationRunState::Completed);
+    (stale_queued || (next.is_agent_work() && stored == GraduationRunState::Queued))
         && app
             .try_project_store::<GraduationState>()
             .is_some_and(|state| state.loop_stopped(run_id))

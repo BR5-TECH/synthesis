@@ -125,6 +125,8 @@ pub fn save_run<R: tauri::Runtime>(
             dispatched: run.dispatched,
             pr_summary: run.is_pr_summary(),
             pr_head: run.pr_summary.as_ref().map(|data| data.head.clone()).unwrap_or_default(),
+            slot_free: run.is_assist_slot_free(),
+            work_done: run.work_is_done(),
         };
         match index.runs.iter_mut().find(|e| e.run_id == run.id) {
             Some(existing) => *existing = entry,

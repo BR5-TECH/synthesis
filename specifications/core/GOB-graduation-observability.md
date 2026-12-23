@@ -50,7 +50,7 @@ awaiting_author             → the stage the run stood at, condition waiting
 blocked                     → the stage the run stood at, condition blocked
 interrupted                 → the stage the run stood at, condition paused
                               (author pause) or stopped (every other reason)
-completed                   → done,    condition complete
+waiting | completed         → done,    condition complete
 discarded | failed          → done,    condition stopped
 ```
 

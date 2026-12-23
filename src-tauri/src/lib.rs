@@ -32,6 +32,7 @@ pub mod child_group;
 pub mod command_thread;
 pub mod comments;
 pub mod dashboard;
+pub mod delegation;
 pub mod delivery;
 pub mod devcontainer;
 pub mod diagnostics;
@@ -510,6 +511,10 @@ pub fn run() {
             graduation::get_run_pull_request,
             graduation::refresh_run_pull_request,
             graduation::create_run_pull_request,
+            graduation::stop_run_assistance,
+            graduation::resume_run_assistance,
+            graduation::get_assisted_work_availability,
+            graduation::watch_run_pull_requests,
             graduation::get_graduation_capacity,
             graduation::read_graduation_logs,
             graduation::read_graduation_log_rows,
@@ -610,6 +615,7 @@ pub fn run() {
             factory::commands_orchestrator::set_factory_autonomy,
             factory::commands_orchestrator::start_factory_runs,
             factory::commands_orchestrator::restart_factory_item,
+            factory::commands_orchestrator::send_back_factory_item,
             factory::commands_orchestrator::pause_factory,
             factory::commands_orchestrator::resume_factory,
             factory::commands_orchestrator::set_factory_item_profile,
@@ -822,16 +828,22 @@ pub fn run() {
             ai_api::clear_ai_api_integration,
             ai_api::get_project_ai_api_integration,
             ai_api::set_project_ai_api_integration,
-            agents::list_personal_agents,
+            agents::commands::list_personal_agents,
             skills::list_project_skills,
-            agents::list_project_agents,
-            agents::create_agent,
-            agents::update_agent,
-            agents::delete_agent,
+            agents::commands::list_project_agents,
+            agents::commands::create_agent,
+            agents::commands::regenerate_agent_card,
+            agents::commands::update_agent,
+            agents::commands::delete_agent,
             agent_conversations::dispatch_agent_turn,
             agent_conversations::dispatch_agent_group,
             agent_groups::load_agent_group_settings,
             agent_groups::save_agent_group_settings,
+            delegation::commands::list_delegations,
+            delegation::commands::cancel_delegated_task,
+            delegation::commands::cancel_delegation,
+            delegation::settings::load_delegation_settings,
+            delegation::settings::save_delegation_settings,
             agent_conversations::dispatch_speech_turn,
             agent_conversations::steer_speech_turn,
             agent_conversations::end_speech_turn,

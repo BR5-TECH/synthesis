@@ -1,12 +1,12 @@
 /**
- * The fields of **After current work** and of **Factory work queue** inside the
+ * The fields of **New stream** and of **Factory work queue** inside the
  * start dialog
  * (`../../../specifications/ui/GSD-graduation-start-dialog.md` GSD-FR-QGTC,
  * GSD-FR-JCLL, GSD-FR-OCXC, GSD-FR-RRBM, GSD-FR-UQZH, GSD-FR-KLQD,
  * GSD-FR-YCOM, GSD-FR-WJHN).
  *
  * Both ask a name, whose placeholder is the draft's name and which an empty
- * field leaves to that name. After current work names the branch checked out in
+ * field leaves to that name. New stream names the branch checked out in
  * the active worktree, read only, because the run starts from it and its pull
  * request targets it. Factory work queue states that the choice approves the
  * item for the factory.
@@ -62,7 +62,7 @@ export interface NewStreamFieldsProps extends NameFieldProps {
   branchesFailed?: boolean;
 }
 
-/** **After current work**: a name, and the branch the run starts from. */
+/** **New stream**: a name, and the branch the run starts from. */
 export function NewStreamFields({
   branch,
   branchesFailed = false,

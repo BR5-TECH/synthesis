@@ -42,6 +42,7 @@ describe("CTA-FR-HEYB: the activity vocabulary", () => {
       ["load_skill", "Loading skill instructions…"],
       ["ask_user_comment", "Asking a clarifying question…"],
       ["ask_advisors", "Asking the advisors…"],
+      ["delegate_tasks", "Delegating the work…"],
       ["ask_discussion_questions", "Preparing questions for you…"],
       ["propose_change_edits", "Preparing change edits…"],
       ["propose_prompt_changes", "Preparing prompt changes…"],
@@ -61,7 +62,7 @@ describe("CTA-FR-HEYB: the activity vocabulary", () => {
     expect(Object.keys(TOOL_ACTIVITY_STATUS).sort()).toEqual(
       [...vocabulary.map(([tool]) => tool), ...LEGACY_NAMES.map(([legacy]) => legacy)].sort(),
     );
-    expect(Object.keys(TOOL_ACTIVITY_STATUS)).toHaveLength(22);
+    expect(Object.keys(TOOL_ACTIVITY_STATUS)).toHaveLength(23);
   });
 
   it("PVC-FR-JBPC, CTA-FR-HEYB: a call with a legacy name reads the status of its current name", () => {

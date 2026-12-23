@@ -65,6 +65,36 @@ fn a_refused_removal_is_tried_again_at_the_next_read() {
     assert!(stream_now(&fx, &stream.id).is_none(), "the next read removed it");
 }
 
+// RPR-FR-LQTB: a run that completes after the merge keeps the stream while its
+// own pull request is not merged, also where its push failed, because the branch
+// is then the only copy of its commits.
+#[test]
+fn a_merged_pull_request_keeps_the_stream_of_a_later_run() {
+    let fx = Fixture::new();
+    let (stream, run, remote) = ended_in_pull_request(&fx);
+    let later = ready_run(&fx, &stream);
+    remote.set_state(101, "merged");
+    refresh(&fx, &run).expect("a status");
+    assert!(stream_now(&fx, &stream.id).is_some(), "the later run works");
+
+    remote.fail_push("offline");
+    assert!(complete(&fx, &later).pull_request.is_none());
+    crate::graduation::refresh_open_pull_requests_in_background(&fx.app);
+    assert!(stream_now(&fx, &stream.id).is_some(), "the commits are on no remote");
+
+    remote.heal_push();
+    let made = crate::graduation::create_run_pull_request(
+        fx.app.clone(),
+        later.id.clone(),
+        Default::default(),
+    )
+    .expect("a new pull request");
+    assert_eq!(made.pull_request.map(|p| p.number), Some(102));
+    remote.set_state(102, "merged");
+    refresh(&fx, &later).expect("a status");
+    assert!(stream_now(&fx, &stream.id).is_none(), "each run is merged");
+}
+
 // RPR-FR-NQZY: a pull request that reads `closed` keeps the stream, its branch
 // and its working copy, and the run shows the state. A new pull request is then
 // created on the terms of RPR-FR-UCXK.
@@ -110,14 +140,16 @@ fn a_failed_read_keeps_the_last_state() {
     assert_eq!(*events.lock().unwrap(), 0);
 }
 
-// RPR-FR-ONCM: the poll of GitHub reads each open pull request in the
-// background, and a change of state emits `graduation run changed` for the run.
-// A read that finds no change writes nothing and emits nothing.
+// RPR-FR-ONCM, AWK-FR-BVSO: the poll of GitHub reads each open pull request in
+// the background, and a change of state emits `graduation run changed` for the
+// run. A read that finds no change writes nothing and emits nothing.
 #[test]
 fn the_poll_reads_open_pull_requests_and_a_change_emits_an_event() {
     let fx = Fixture::new();
     fx.app.manage(crate::github_polling::GithubPollingState::default());
     let (_stream, run, remote) = ended_in_pull_request(&fx);
+    // The first read of a waiting run records why it waits.
+    let _ = crate::github_polling::poll_impl(&fx.app);
     let events = run_events(&fx, &run.id);
     let before = fx.reload(&run.id);
 

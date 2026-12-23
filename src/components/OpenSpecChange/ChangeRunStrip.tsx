@@ -94,7 +94,7 @@ export function ChangeRunStrip({
   );
   // OCW-FR-FAEL: the check state of an apply run. A rework run states nothing.
   const checks = checkStateOf(run);
-  const terminal = isTerminalRun(run.state);
+  const terminal = isTerminalRun(run.state) || run.state === "waiting";
   const next = tasks?.nextTask?.trim() || null;
   const state = stateWords(run);
   const plan = planRestOf(run);

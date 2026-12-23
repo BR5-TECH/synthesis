@@ -550,6 +550,10 @@ export function agentErrorMessage(e: unknown): string {
       return "No AI API provider is configured. Configure one in Global settings → AI API.";
     case AGENT_ERRORS.providerNotVerified:
       return "No AI API provider is active for this project. Verify and activate one in Global settings → AI API.";
+    case AGENT_ERRORS.cardInvalid:
+      return "The agent card breaks a limit. Check its fields.";
+    case AGENT_ERRORS.cardGenerationFailed:
+      return "The card could not be made. Try again.";
     case AGENT_ERRORS.agentNotFound:
       return "That agent no longer exists.";
     case AGENT_ERRORS.agentUnavailable:

@@ -2,12 +2,15 @@
 //! scripted GitHub that records every call it receives, so a scenario needs no
 //! network, no token and no remote.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use super::*;
 use crate::git::pull_requests::create::NewPullRequest;
 use crate::git::{CreatedPullRequest, PullRequestDetail, PullRequestSummary};
-use crate::graduation::pull_request_end::gateway::{PullRequestGateway, Site, TestGateway};
+use crate::graduation::pull_request_end::gateway::{
+    MaintenanceTexts, PullRequestGateway, RemoteTips, Site, TestGateway, WatchAnswer,
+};
+use crate::graduation::{FailedCheck, PullRequestRead};
 
 pub(super) const PUSH: &str = "push";
 pub(super) const LIST: &str = "list";
@@ -24,8 +27,10 @@ struct Known {
     read_error: Option<String>,
 }
 
+/// An act that runs while one call of the scripted GitHub is made.
+type During = Box<dyn FnOnce() + Send>;
+
 /// What the scripted GitHub received and what it answers.
-#[derive(Default)]
 pub(super) struct Remote {
     calls: Mutex<Vec<String>>,
     pushed: Mutex<Vec<(String, String)>>,
@@ -36,9 +41,69 @@ pub(super) struct Remote {
     appears_on_exists: Mutex<Option<(u64, String, String)>>,
     known: Mutex<Vec<Known>>,
     next_number: Mutex<u64>,
+    /// The head of each pushed branch, as the remote holds it.
+    heads: Mutex<BTreeMap<String, String>>,
+    /// What the watch reads. An empty head or target tip is the real one.
+    pub(super) watch: Mutex<PullRequestRead>,
+    pub(super) watch_error: Mutex<Option<String>>,
+    pub(super) texts: Mutex<Result<MaintenanceTexts, String>>,
+    pub(super) unavailable: Mutex<Option<String>>,
+    /// The act to run during the next call of the named kind.
+    during: Mutex<Option<(&'static str, During)>>,
+}
+
+impl Default for Remote {
+    fn default() -> Self {
+        Self {
+            calls: Default::default(),
+            pushed: Default::default(),
+            created: Default::default(),
+            push_error: Default::default(),
+            list_error: Default::default(),
+            create_script: Default::default(),
+            appears_on_exists: Default::default(),
+            known: Default::default(),
+            next_number: Default::default(),
+            heads: Default::default(),
+            watch: Default::default(),
+            watch_error: Default::default(),
+            texts: Mutex::new(Ok(MaintenanceTexts::default())),
+            unavailable: Default::default(),
+            during: Default::default(),
+        }
+    }
+}
+
+fn tip_of(site: &Site, branch: &str) -> Option<String> {
+    let repo = git2::Repository::open(&site.root).ok()?;
+    let found = repo.find_branch(branch, git2::BranchType::Local).ok()?;
+    let id = found.get().peel_to_commit().ok()?.id();
+    Some(id.to_string())
 }
 
 impl Remote {
+    /// The head of `branch` on the remote.
+    pub(super) fn head(&self, branch: &str) -> String {
+        self.heads.lock().unwrap().get(branch).cloned().unwrap_or_default()
+    }
+
+    /// Move the remote head of `branch`, as a push by the author does.
+    pub(super) fn set_head(&self, branch: &str, head: &str) {
+        self.heads.lock().unwrap().insert(branch.to_string(), head.to_string());
+    }
+
+    /// Run `act` during the next call of `call`: `push` or `texts`.
+    pub(super) fn during(&self, call: &'static str, act: impl FnOnce() + Send + 'static) {
+        *self.during.lock().unwrap() = Some((call, Box::new(act)));
+    }
+
+    fn run_during(&self, call: &str) {
+        let act = self.during.lock().unwrap().take_if(|(named, _)| *named == call);
+        if let Some((_, act)) = act {
+            act();
+        }
+    }
+
     /// Every call, in order: `push`, `list`, `detail`, `create`.
     pub(super) fn calls(&self) -> Vec<String> {
         self.calls.lock().unwrap().clone()
@@ -52,6 +117,10 @@ impl Remote {
     /// The `(title, body, base, head)` of every creation.
     pub(super) fn created(&self) -> Vec<(String, String, String, String)> {
         self.created.lock().unwrap().clone()
+    }
+
+    pub(super) fn heal_push(&self) {
+        *self.push_error.lock().unwrap() = None;
     }
 
     pub(super) fn fail_push(&self, error: &str) {
@@ -141,10 +210,61 @@ impl PullRequestGateway<Runtime> for Remote {
             })
             .unwrap_or_default();
         self.pushed.lock().unwrap().push((branch.to_string(), tip));
+        self.run_during(PUSH);
         match self.push_error.lock().unwrap().clone() {
             Some(error) => Err(error),
-            None => Ok(()),
+            None => {
+                self.set_head(branch, &tip_of(site, branch).unwrap_or_default());
+                Ok(())
+            }
         }
+    }
+
+    fn assist_unavailable(&self, _app: &tauri::AppHandle<Runtime>, _site: &Site) -> Option<String> {
+        self.unavailable.lock().unwrap().clone()
+    }
+
+    fn fetch_tips(
+        &self,
+        _app: &tauri::AppHandle<Runtime>,
+        site: &Site,
+        head: &str,
+        base: &str,
+    ) -> Result<RemoteTips, String> {
+        Ok(RemoteTips { head: self.head(head), base: tip_of(site, base).unwrap_or_default() })
+    }
+
+    fn watch_read(
+        &self,
+        _app: &tauri::AppHandle<Runtime>,
+        site: &Site,
+        number: u64,
+    ) -> Result<WatchAnswer, String> {
+        if let Some(error) = self.watch_error.lock().unwrap().clone() {
+            return Err(error);
+        }
+        let known = self.known.lock().unwrap().iter().find(|k| k.number == number).cloned();
+        let known = known.ok_or_else(|| "pull_request_not_found".to_string())?;
+        let mut read = self.watch.lock().unwrap().clone();
+        if read.head_sha.is_empty() {
+            read.head_sha = self.head(&known.head);
+        }
+        if read.target_tip.is_empty() {
+            read.target_tip = tip_of(site, &known.base).unwrap_or_default();
+        }
+        Ok(WatchAnswer { state: known.state, read })
+    }
+
+    fn maintenance_texts(
+        &self,
+        _app: &tauri::AppHandle<Runtime>,
+        _site: &Site,
+        _number: u64,
+        _checks: &[FailedCheck],
+        _reviews: bool,
+    ) -> Result<MaintenanceTexts, String> {
+        self.run_during("texts");
+        self.texts.lock().unwrap().clone()
     }
 
     fn open_pull_requests(

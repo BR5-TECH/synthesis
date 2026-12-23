@@ -43,10 +43,7 @@ pub fn stream_archive_candidates<R: tauri::Runtime>(
     let index = store::read_queue_index(&fs, &base, &queue::project_key(app));
     let mut found: Vec<ArchiveCandidate> = Vec::new();
     for entry in index.runs.iter().filter(|entry| {
-        entry.stream_id == stream_id
-            && entry.state == GraduationRunState::Completed
-            && !entry.merge
-            && !entry.pr_summary
+        entry.stream_id == stream_id && entry.work_is_done() && !entry.merge && !entry.pr_summary
     }) {
         let Ok(run) = runs::load_run(app, &entry.run_id) else {
             logging::log_warn(

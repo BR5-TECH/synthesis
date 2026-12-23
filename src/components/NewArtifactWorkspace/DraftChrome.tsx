@@ -25,6 +25,7 @@ import { GithubShadowTag } from "./GithubShadow";
 import { PlanTags } from "./PlanTags";
 import type { OpenableArtifact } from "../../types";
 import type { DraftRename } from "./useDraftRename";
+import { isDoneState } from "../../types/graduation";
 
 export function DraftChrome({
   draftId,
@@ -164,7 +165,7 @@ export function DraftChrome({
       {/* NAW-FR-XDDQ: a graduated draft of a completed propose run opens the
           change that run wrote, on its stream. */}
       {graduation?.graduated &&
-        graduation.state === "completed" &&
+        isDoneState(graduation.state) &&
         graduation.openspecChange && (
           <button
             className="draft-workspace__graduation t-ui-xs"

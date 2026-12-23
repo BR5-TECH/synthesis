@@ -104,7 +104,7 @@ GraduationLoopSettings {
 }
 ```
 
-`null` is the unset state of PSS-FR-YDCA, in which the graduation loop uses its own default. In `project.toml` the keys are `graduationPassBudget`, `graduationStageTimeLimitMs` and `graduationTotalTimeLimitMs`. Typed errors of `save_project_config`: `graduation_pass_budget_invalid`, `graduation_stage_time_limit_invalid`, `graduation_total_time_limit_invalid` (PSS-FR-LFUZ).
+`null` is the unset state of PSS-FR-YDCA, in which the graduation loop uses its own default. The settings of assisted work ride in the same payload, as `assisted_work: boolean | null` and `assist_attempts: integer | null` (PSS-FR-WQKD). In `project.toml` the keys are `graduationPassBudget`, `graduationStageTimeLimitMs` and `graduationTotalTimeLimitMs`. Typed errors of `save_project_config`: `graduation_pass_budget_invalid`, `graduation_stage_time_limit_invalid`, `graduation_total_time_limit_invalid` (PSS-FR-LFUZ).
 
 The OpenSpec mode setting rides in the same payload:
 
@@ -145,6 +145,10 @@ Changes panel (per `../ui/DRP-drafts-panel.md`; project-local scope):
 Agent group settings (per `../ui/SET-project-settings.md` SET-FR-WOSJ, SET-FR-AGRZ; stored in the user-global per-project slot, PSS-FR-PARJ):
 - `"load agent group settings"` → `load_agent_group_settings` → `AgentGroupSettings`, with the switch on and the timeout 60 when nothing was written
 - `"save agent group settings"` → `save_agent_group_settings(settings)` → `AgentGroupSettings`, or the typed error `join_timeout_out_of_range` (PSS-FR-CQML)
+
+Delegation settings (per `../ui/SET-project-settings.md` SET-FR-GHNK; stored in the user-global per-project slot, PSS-FR-PARJ):
+- `"load delegation settings"` → `load_delegation_settings` → `DelegationSettings { time_limit_secs }`, 300 when nothing was written
+- `"save delegation settings"` → `save_delegation_settings(settings)` → `DelegationSettings`, or the typed error `time_limit_out_of_range` (PSS-FR-RBDQ)
 
 Docker-in-Docker (per `../ui/SET-project-settings.md` SET-FR-21; project-local scope):
 - `"load docker in docker settings"` → `load_docker_in_docker_settings`
@@ -250,6 +254,7 @@ The registry reads `list_installed_plugins` and `list_agent_adapters` are owned 
 40. **PSS-FR-YDCA** Each graduation loop setting is **unset or stored**. An unset setting has no key in `project.toml` and takes its default. A stored value outside its bounds, not an integer, or not a valid step is repaired to unset on read. A malformed file stays the typed error of PSS-FR-10.
 40. **PSS-FR-OWGI** A `save_project_config` payload that names no graduation loop setting leaves it as it stands. A payload that names one as `null` clears it to unset. A payload that names one with a valid value stores it.
 40. **PSS-FR-LFUZ** A `save_project_config` payload that names a graduation loop setting with a value that is not valid is refused whole with the typed error of that setting, and nothing is written.
+40. **PSS-FR-WQKD** The project-public store holds the two settings of assisted work (per `AWK-assisted-work.md` AWK-FR-BHTR): `assistedWork`, a boolean, unset as off, and `assistAttempts`, 1 to 10, unset as 3. A payload that names neither leaves them; `null` clears one. A number out of range is refused with `assist_attempts_invalid`, and nothing is written.
 40. **PSS-FR-IMDN** The project-public store holds the **OpenSpec mode setting**: `auto` or `off` (per `OSM-openspec-mode.md` OSM-FR-UILN). `auto` is the unset state and has no key in `project.toml`. `off` is stored as `openspecMode = "off"`.
 40. **PSS-FR-JXKK** A stored `openspecMode` that is not the text `off` reads as `auto`, and the next write of the project-public store drops it.
 40. **PSS-FR-HVUZ** A `save_project_config` payload that names no `openspec_mode` leaves the setting as it stands. A payload that names `off` stores it, and a payload that names `auto` removes the key. Any other value is refused whole with `openspec_mode_invalid`, and nothing is written.
@@ -287,6 +292,7 @@ The registry reads `list_installed_plugins` and `list_agent_adapters` are owned 
 60. **PSS-FR-MTJE** The application reads the Docker-in-Docker settings through one internal function that returns the stored values and the effective socket path: the stored path, or `default_socket_path` when the stored path is empty. `GSU-graduation-start.md` (GSU-FR-RQDS) and the graduation driver, which hands the settings to the executor (per `../tools/EAC-execute-agent-cli.md` EAC-FR-DKRS), are its callers. The function is not a Tauri command. The model, a task field and an agent output have no route to it.
 61. **PSS-FR-CQML** The project has **agent group settings**: a switch, on by default, and a join timeout in seconds, 60 by default. A value that was saved stays as it was saved. "load agent group settings" and "save agent group settings" read and write them. A save refuses a timeout below 5 or above 600.
 62. **PSS-FR-PARJ** Agent group settings are stored in the user-global per-project slot (per `GSS-global-settings-storage.md` GSS-FR-ARIP) and never in a file of the project. A project that is cloned to another machine starts with the switch on.
+63. **PSS-FR-RBDQ** The project has a **delegation time limit** in whole seconds, 300 by default. A save refuses a value below 30 or above 3600. It is stored in the user-global per-project slot and never in a file of the project.
 
 ## Non-functional requirements
 - All project settings load on project open without network access.

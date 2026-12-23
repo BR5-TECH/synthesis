@@ -25,9 +25,11 @@ import { gridTemplate } from "../../DraftDiscussion/ratio";
 import { isWebLink, proofSize, ProofViewer } from "../../ProofViewer";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useFactoryLoad } from "../useFactoryLoad";
+import { refusalWords } from "./btdModel";
 import { MergeDecisionBar } from "./MergeDecisionBar";
 import { publishWithConfirmation } from "./mergeFlow";
 import {
+  assistWords,
   closedElsewhere,
   factLine,
   mergedLine,
@@ -141,17 +143,19 @@ export function MergeTab({ target }: { target: MergeTarget }) {
   };
 
   // MGD-FR-MWJB.
-  const sendBack = async () => {
+  const sendBack = async (instruction: string) => {
     setBusy(true);
     try {
-      const result = await api.startFactoryRuns([itemId], []);
-      const refused = result.refused.find((r) => r.itemId === itemId);
-      logInfo(["frontend"], "factory task sent back", { ...fields, outcome: refused ? refused.reason : "started" });
-      if (refused) showFactoryRefusal("Not sent back", refused.reason);
-      else showFactoryDone("Sent back. A new run of the task starts.");
+      await api.sendBackFactoryItem(itemId, instruction);
+      logInfo(["frontend"], "factory task sent back", { ...fields, outcome: "started" });
+      showFactoryDone("Sent back. A new run corrects the work.");
+      return true;
     } catch (e) {
       logWarn(["frontend"], "factory task send back refused", { ...fields, outcome: factoryErrorCode(e) });
-      showFactoryRefusal("Not sent back", e);
+      const code = factoryErrorCode(e);
+      // MGD-FR-QHTL: the reason in words, and not the code of the core.
+      showFactoryRefusal("Not sent back", { code, message: refusalWords(code) });
+      return false;
     } finally {
       setBusy(false);
       state.refresh();
@@ -311,6 +315,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               pullRequest={pullRequest}
               note={status?.prNote ?? null}
               facts={factLine({ taskBranch: head, base, commits: run.data ? run.data.commits.length : null, run: run.data })}
+              assistLine={assistWords(run.data)}
               mergedLine={mergedLine(base, unblocks)}
               readFailed={readFailed ?? (read.error && status ? READ_FAILED_LINE : null)}
               busy={busy}
@@ -319,7 +324,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               onOpenPullRequest={setLink}
               onCreate={() => void createPullRequest()}
               onRefresh={() => void refreshState()}
-              onSendBack={() => void sendBack()}
+              onSendBack={sendBack}
               onPublish={() => void publish()}
             />
           )}

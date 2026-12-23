@@ -49,13 +49,13 @@ describe("the destination toggle", () => {
     render(<Harness />);
     const group = screen.getByRole("radiogroup", { name: "Where the run works" });
     expect(within(group).getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
+      "New stream",
       "Running stream",
-      "After current work",
       "Factory work queue",
       "Work directly",
     ]);
     expect(segment("Running stream")).toBeChecked();
-    expect(segment("After current work")).not.toBeChecked();
+    expect(segment("New stream")).not.toBeChecked();
     expect(segment("Factory work queue")).not.toBeChecked();
     expect(segment("Work directly")).not.toBeChecked();
   });
@@ -80,28 +80,28 @@ describe("the destination toggle", () => {
         <button type="button">after</button>
       </>,
     );
-    expect(screen.getAllByRole("radio").map((radio) => radio.tabIndex)).toEqual([-1, 0, -1, -1]);
+    expect(screen.getAllByRole("radio").map((radio) => radio.tabIndex)).toEqual([0, -1, -1, -1]);
     screen.getByRole("button", { name: "before" }).focus();
     await userEvent.tab();
-    expect(segment("After current work")).toHaveFocus();
+    expect(segment("New stream")).toHaveFocus();
     await userEvent.tab();
     expect(screen.getByRole("button", { name: "after" })).toHaveFocus();
   });
 
   it("GSD-FR-BZHW: the arrow keys choose and focus the next segment, and wrap at the ends", async () => {
     const onChange = vi.fn();
-    render(<Harness onChange={onChange} />);
-    segment("Running stream").focus();
+    render(<Harness initial="new" onChange={onChange} />);
+    segment("New stream").focus();
     await userEvent.keyboard("{ArrowRight}");
     // GSD-FR-WMTD: the dialog keeps focus on the toggle for an arrow choice.
-    expect(onChange).toHaveBeenLastCalledWith("new", "arrows");
-    expect(segment("After current work")).toBeChecked();
-    expect(segment("After current work")).toHaveFocus();
+    expect(onChange).toHaveBeenLastCalledWith("stream", "arrows");
+    expect(segment("Running stream")).toBeChecked();
+    expect(segment("Running stream")).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     expect(segment("Factory work queue")).toBeChecked();
     await userEvent.keyboard("{ArrowRight}{ArrowRight}");
-    expect(segment("Running stream")).toBeChecked();
-    expect(segment("Running stream")).toHaveFocus();
+    expect(segment("New stream")).toBeChecked();
+    expect(segment("New stream")).toHaveFocus();
     await userEvent.keyboard("{ArrowLeft}");
     expect(segment("Work directly")).toBeChecked();
     expect(segment("Work directly")).toHaveFocus();
@@ -111,28 +111,28 @@ describe("the destination toggle", () => {
 
   it("GSD-FR-BZHW: Home and End choose the first and the last segment", async () => {
     render(<Harness initial="new" />);
-    segment("After current work").focus();
+    segment("New stream").focus();
     await userEvent.keyboard("{End}");
     expect(segment("Work directly")).toBeChecked();
     expect(segment("Work directly")).toHaveFocus();
     await userEvent.keyboard("{Home}");
-    expect(segment("Running stream")).toBeChecked();
-    expect(segment("Running stream")).toHaveFocus();
+    expect(segment("New stream")).toBeChecked();
+    expect(segment("New stream")).toHaveFocus();
   });
 
   it("GSD-FR-BZHW, GSD-FR-LDGM: with no stream, Running stream is a disabled segment the keys pass over", async () => {
     render(<Harness initial="new" noStream />);
     expect(segment("Running stream")).toBeDisabled();
-    expect(segment("After current work")).toBeEnabled();
+    expect(segment("New stream")).toBeEnabled();
     expect(segment("Work directly")).toBeEnabled();
-    segment("After current work").focus();
+    segment("New stream").focus();
     await userEvent.keyboard("{ArrowLeft}");
     expect(segment("Work directly")).toBeChecked();
     await userEvent.keyboard("{ArrowRight}");
-    expect(segment("After current work")).toBeChecked();
+    expect(segment("New stream")).toBeChecked();
     await userEvent.keyboard("{Home}");
-    expect(segment("After current work")).toBeChecked();
-    expect(segment("After current work")).toHaveFocus();
+    expect(segment("New stream")).toBeChecked();
+    expect(segment("New stream")).toHaveFocus();
     await userEvent.click(segment("Running stream"));
     expect(segment("Running stream")).not.toBeChecked();
   });
@@ -144,19 +144,19 @@ describe("the destination toggle", () => {
         <Harness initial="stream" noStream />
       </>,
     );
-    expect(screen.getAllByRole("radio").map((radio) => radio.tabIndex)).toEqual([-1, 0, -1, -1]);
+    expect(screen.getAllByRole("radio").map((radio) => radio.tabIndex)).toEqual([0, -1, -1, -1]);
     screen.getByRole("button", { name: "before" }).focus();
     await userEvent.tab();
-    expect(segment("After current work")).toHaveFocus();
+    expect(segment("New stream")).toHaveFocus();
   });
 
   it("GSD-FR-BZHW: a value the dialog sets moves the tab stop with it", () => {
     const props = { disabled: false, noStream: false, onChange: () => {} };
     const { rerender } = render(<DestinationChoice value="new" {...props} />);
-    expect(segment("After current work").tabIndex).toBe(0);
+    expect(segment("New stream").tabIndex).toBe(0);
     rerender(<DestinationChoice value="stream" {...props} />);
     expect(segment("Running stream")).toBeChecked();
-    expect(screen.getAllByRole("radio").map((radio) => radio.tabIndex)).toEqual([0, -1, -1, -1]);
+    expect(screen.getAllByRole("radio").map((radio) => radio.tabIndex)).toEqual([-1, 0, -1, -1]);
   });
 
   it("GSD-FR-WMTD: the arrow keys, Home and End do not scroll the dialog", () => {
@@ -173,10 +173,10 @@ describe("the destination toggle", () => {
     for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
     await userEvent.click(segment("Work directly"));
     // React does not send a click to a disabled button, but it does send a key.
-    fireEvent.keyDown(segment("After current work"), { key: "ArrowRight" });
-    fireEvent.keyDown(segment("After current work"), { key: "End" });
+    fireEvent.keyDown(segment("New stream"), { key: "ArrowRight" });
+    fireEvent.keyDown(segment("New stream"), { key: "End" });
     expect(onChange).not.toHaveBeenCalled();
-    expect(chosen()).toBe(segment("After current work"));
+    expect(chosen()).toBe(segment("New stream"));
     expect(screen.getAllByRole("radio").every((radio) => radio.tabIndex === -1)).toBe(true);
   });
 });

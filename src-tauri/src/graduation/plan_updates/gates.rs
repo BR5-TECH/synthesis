@@ -22,7 +22,7 @@ fn live_runs<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<GraduationRun>
     store::read_queue_index(&fs, &base, &key)
         .runs
         .iter()
-        .filter(|entry| !entry.state.is_terminal())
+        .filter(|entry| !entry.state.is_terminal() && !entry.work_is_done())
         .filter_map(|entry| store::read_run_record(&fs, &base, &entry.run_id).ok())
         .collect()
 }

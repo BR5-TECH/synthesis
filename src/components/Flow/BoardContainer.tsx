@@ -13,7 +13,6 @@ import {
   BoardAddress,
   BoardAssignee,
   BoardMarks,
-  BoardStatus,
   ErrorStrip,
   KindChip,
   useBoardHeight,
@@ -24,6 +23,8 @@ import { descriptionExcerpt } from "./excerpt";
 import { isInteractive } from "./geometry";
 import { ItemName, type ItemFacts, type ItemHandlers } from "./items";
 import { kindLabel } from "./kindGlyphs";
+import { CardActions } from "./CardActions";
+import { CardStatusProblem, StatusControl } from "./properties/StatusControl";
 
 export interface BoardContainerProps {
   item: FlowItem;
@@ -146,6 +147,7 @@ export function BoardContainer(props: BoardContainerProps) {
             )}
             {item.due && <DueDate due={item.due} past={props.duePast} compact />}
             <BoardMarks item={item} facts={facts} handlers={handlers} />
+            <CardActions item={item} facts={facts} inert={inert} handlers={handlers} />
             <Count item={item} done={props.done} leaves={props.leaves} className="dm-lane__count" />
           </div>
           {about && (
@@ -173,6 +175,7 @@ export function BoardContainer(props: BoardContainerProps) {
               onOpen={handlers.onOpenTracker}
             />
           )}
+          <CardActions item={item} facts={facts} inert={inert} handlers={handlers} />
           {props.holdsItems && (
             <span className="dm-card__side">
               <Count item={item} done={props.done} leaves={props.leaves} />
@@ -189,10 +192,11 @@ export function BoardContainer(props: BoardContainerProps) {
           renameOnEnd={props.renameOnEnd}
         />
         <div className="dm-card__meta">
-          <BoardStatus facts={facts} />
+          <StatusControl item={item} facts={facts} inert={inert} />
           <BoardMarks item={item} facts={facts} handlers={handlers} />
           <BoardAssignee facts={facts} />
         </div>
+        <CardStatusProblem item={item} />
         <ErrorStrip item={item} error={facts.error} />
         {port}
       </div>

@@ -34,6 +34,8 @@ export interface MapPlanRowError {
   cause?: string;
   /** MPR-FR-MKZB: a retry can succeed. */
   retryable?: boolean;
+  /** MPR-FR-RTGH: the field that changed on GitHub since the proposal, with its value where it is short. */
+  conflict?: { field: string; current?: string };
 }
 
 /** MPR-FR-TVOR: what the attempts of a row wrote. */
@@ -43,6 +45,8 @@ export interface MapPlanRowProgress {
   issue?: { number: number; url: string; nodeId: string; projectItem: boolean; parent: boolean };
   fieldsDone?: string[];
   updatedAtAfter?: string;
+  /** MPR-FR-KYHC: as `approvalError` of the result, for a row that failed after its Status. */
+  approvalError?: MapPlanRowError;
 }
 
 /** MPR contract: what an accepted row produced. */
@@ -56,6 +60,8 @@ export interface MapPlanRowResult {
   appliedChanges?: unknown;
   /** MPR-FR-EDST: the names of the fields that the author edited at the accept. */
   editedFields?: string[];
+  /** MPR-FR-KYHC: the row set the Ready status, and the item is not approved. */
+  approvalError?: MapPlanRowError;
 }
 
 /** MPR-FR-YCHW: the fields of a new issue. */
@@ -90,7 +96,10 @@ export interface RowChange {
     | "status"
     | "description"
     | "due"
-    | "state";
+    | "state"
+    | "release"
+    | "priority"
+    | "hld";
   before: unknown;
   after: unknown;
   /** Labels only: the names the change adds. */
@@ -219,6 +228,8 @@ export interface PlanCatalog {
   types: string[];
   statuses: string[];
   labels: string[] | null;
+  /** The logins that an issue can be assigned to; null where they cannot be read, absent for a Flow file. */
+  assignees?: string[] | null;
   /** The plan issues, for the parent picker. */
   issues: { number: number; title: string; parent?: number | null }[];
 }

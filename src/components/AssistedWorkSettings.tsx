@@ -126,9 +126,10 @@ export function AssistedWorkSettings() {
         <span>Assisted work</span>
       </label>
       <p id="assisted-work-note" className="t-ui-xs t-muted" style={{ marginTop: 6 }}>
-        An agent watches the pull request of each run that waits. It fixes a
-        failed check, a merge conflict, a moved target branch and a review that
-        asks for changes. It never merges.
+        The application watches the pull request of each run that waits. It
+        updates a branch that must be up to date, and it starts an agent to fix
+        a failed check or a merge conflict. It never merges the pull request,
+        and it does not react to comments or reviews.
       </p>
       {unavailable && (
         <p className="t-ui-xs" role="status" data-testid="assisted-work-unavailable">

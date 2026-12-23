@@ -17,7 +17,7 @@ vi.mock("@tauri-apps/api/event", async () => ({
 import { resetLogBufferForTest } from "../../logging";
 import { resetToasts } from "../../state/toasts";
 import { resetListeners } from "../../test/flowMocks";
-import { itemEl, selectItem } from "../../test/flowFixtures";
+import { itemEl, renameInView, selectItem } from "../../test/flowFixtures";
 import { item, plan } from "../../test/flowPlanFixtures";
 import {
   claimsOf,
@@ -172,7 +172,7 @@ describe("the menu keys and the focus (MDL-FR-JBEL)", () => {
     fireEvent.doubleClick(screen.getByTestId("flow-item-name-t1"));
     expect(screen.queryByRole("textbox", { name: "Item name" })).toBeNull();
     selectItem("t1");
-    fireEvent.click(within(screen.getByTestId("map-issue-view")).getByRole("button", { name: "Rename" }));
+    renameInView();
     await screen.findByRole("textbox", { name: "Item name" });
     fireEvent.contextMenu(itemEl("f1"), { clientX: 30, clientY: 40 });
     expect(menu()).toBeNull();

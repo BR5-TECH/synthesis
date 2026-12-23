@@ -385,10 +385,6 @@ pub struct GraduationCheckpoint {
     /// The vendor session a resumed turn continues.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<GraduationResumeRef>,
-    /// AWK-FR-OSMC: the session of the run's last work turn, which the first
-    /// turn of a maintainer attempt resumes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub work_session: Option<GraduationResumeRef>,
     /// GRL-FR-HWLD: the correction a refused answer waits for. Saved before the
     /// correction turn is dispatched, and cleared when that turn has ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -29,6 +29,9 @@ use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
 
 mod api;
+#[cfg(test)]
+pub(crate) use api::app_facts_at;
+pub(crate) use api::unix_seconds;
 pub mod commands;
 mod key;
 
@@ -208,6 +211,7 @@ fn api_error(error: AppApiError) -> String {
         AppApiError::Rejected => ERR_APP_REJECTED.to_string(),
         AppApiError::Suspended => ERR_APP_SUSPENDED.to_string(),
         AppApiError::TlsUntrusted(failure) => failure.wire(),
+        AppApiError::Limited(until) => crate::github_gate::limited_wire(until),
         AppApiError::Unreachable => ERR_GITHUB_UNREACHABLE.to_string(),
     }
 }

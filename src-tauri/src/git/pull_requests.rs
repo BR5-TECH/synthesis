@@ -18,6 +18,7 @@
 //! a slow GitHub never holds the thread that serves `invoke` calls.
 
 pub(crate) mod client;
+mod conditional;
 pub(crate) mod create;
 pub(crate) mod link;
 mod model;
@@ -139,6 +140,7 @@ fn failure_error(failure: GithubFailure, missing: &str) -> String {
     match failure {
         GithubFailure::NotFound => missing.to_string(),
         GithubFailure::Rejected => ERR_GITHUB_TOKEN_REJECTED.to_string(),
+        GithubFailure::RateLimited(until) => crate::github_gate::limited_wire(until),
         GithubFailure::Unreachable | GithubFailure::Unsupported => {
             github_tokens::ERR_GITHUB_UNREACHABLE.to_string()
         }

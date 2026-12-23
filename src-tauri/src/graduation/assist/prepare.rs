@@ -7,7 +7,7 @@ use std::path::Path;
 
 use git2::{Oid, Repository};
 
-use super::super::pull_request_end::gateway::{self, MaintenanceTexts, Site};
+use super::super::pull_request_end::gateway::{self, Site};
 use super::super::*;
 use super::context;
 use crate::project::OpenProject as _;
@@ -29,6 +29,10 @@ pub(crate) fn prepare_attempt<R: tauri::Runtime>(
     let Some(mut attempt) = run.attempt().cloned() else {
         return true;
     };
+    if attempt.triggers.iter().any(|t| t.kind == AssistTriggerKind::ChangesRequested) {
+        let _ = super::attempt::end_with_review(app, &run.id);
+        return false;
+    }
     // AWK-FR-AUXP: before each dispatch, so no turn writes on another branch.
     let part =
         run.checkpoint.resume_part.clone().unwrap_or_else(|| driver::phases::PART_WORK.to_string());
@@ -57,11 +61,19 @@ pub(crate) fn prepare_attempt<R: tauri::Runtime>(
     }
     match prepared(app, run, worktree, attempt) {
         Ok(attempt) => {
+            let conflicts = attempt.context.as_ref().map_or(0, |c| c.conflicting_paths.len());
+            super::log(
+                app,
+                run,
+                "assisted work prepared an attempt",
+                log_fields! { "clean_update" => attempt.clean_update, "conflicts" => conflicts as i64 },
+            );
             let base = run.base_commit.clone();
             let ended = write_attempt(app, run, |fresh| {
                 fresh.base_commit = base;
                 let assist = fresh.assist.get_or_insert_default();
                 assist.attempt = Some(attempt);
+                assist.postponed = 0;
                 let reason = super::triggers::wait_reason(fresh);
                 fresh.assist.get_or_insert_default().wait_reason = Some(reason);
             });
@@ -72,6 +84,7 @@ pub(crate) fn prepare_attempt<R: tauri::Runtime>(
         Err(reason) if reason == STOPPED => false,
         // AWK-FR-XNAG: a failure of an ended attempt writes nothing over the end.
         Err(_) if super::attempt::ended_meanwhile(app, &run.id) => false,
+        Err(reason) if temporary(&reason) => postpone(app, run, reason),
         Err(reason) => blocked(app, run, reason),
     }
 }
@@ -127,6 +140,56 @@ fn write_attempt<R: tauri::Runtime>(
     runs::save_run_logged(app, &mut fresh, "assist::prepare_attempt")?;
     *run = fresh;
     Ok(ending.is_some())
+}
+
+/// AWK-FR-BKVP: how many preparations in a row can meet a GitHub that does not
+/// answer before the author must look.
+const MAX_POSTPONED: u32 = 3;
+
+/// AWK-FR-BKVP: whether a later try can succeed with no act of the author.
+fn temporary(reason: &str) -> bool {
+    let code = crate::git::pull_requests::error_code(reason);
+    code == crate::github_gate::ERR_RATE_LIMITED
+        || code == crate::github_tokens::ERR_GITHUB_UNREACHABLE
+}
+
+/// AWK-FR-BKVP: let the run wait again, as if the attempt had not started. The
+/// preparation reads GitHub before its first write, so nothing is left to clean.
+fn postpone<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &mut GraduationRun,
+    reason: String,
+) -> bool {
+    let state = app.try_project_store::<GraduationState>();
+    let _write = state.as_ref().map(|state| state.write_guard());
+    let Ok(mut fresh) = runs::load_run(app, &run.id) else {
+        return false;
+    };
+    // AWK-FR-SAKY: what ended the attempt meanwhile has written the run.
+    if fresh.attempt().is_none_or(|attempt| attempt.ending.is_some()) {
+        return false;
+    }
+    let assist = fresh.assist.get_or_insert_default();
+    assist.postponed += 1;
+    if assist.postponed >= MAX_POSTPONED {
+        assist.postponed = 0;
+        *run = fresh;
+        return blocked(app, run, reason);
+    }
+    let tried = assist.attempt.take().map(|a| a.triggers).unwrap_or_default();
+    assist.handled_keys.retain(|key| !tried.iter().any(|t| &t.key == key));
+    assist.attempts_used = assist.attempts_used.saturating_sub(1);
+    assist.note(AssistActionKind::Postponed, crate::notes::now_rfc3339());
+    assist.wait_reason = assist.read.as_ref().map(super::triggers::wait_reason_of);
+    super::log(
+        app,
+        &fresh,
+        "assisted work postponed an attempt: github did not answer",
+        log_fields! { "code" => crate::git::pull_requests::error_code(&reason).to_string() },
+    );
+    let _ = transitions::transition(app, &mut fresh, GraduationRunState::Waiting);
+    *run = fresh;
+    false
 }
 
 fn blocked<R: tauri::Runtime>(
@@ -201,7 +264,14 @@ fn prepared<R: tauri::Runtime>(
 ) -> Result<AssistAttempt, String> {
     let stream = crate::streams::stream_by_id(app, &run.stream_id)
         .ok_or_else(|| "stream_missing".to_string())?;
-    let target = run.target_branch.clone().ok_or_else(|| "no_target_branch".to_string())?;
+    // AWK-FR-EDVC: GitHub can have given the pull request another base after the
+    // run recorded its target.
+    let present = run.assist.as_ref().and_then(|a| a.read.as_ref()).map(|r| &r.target_branch);
+    let target = present
+        .filter(|branch| !branch.is_empty())
+        .or(run.target_branch.as_ref())
+        .cloned()
+        .ok_or_else(|| "no_target_branch".to_string())?;
     let number = run.pull_request.as_ref().map(|held| held.number).unwrap_or_default();
     let root = app.open_project_state().and_then(|state| state.root());
     let site = Site {
@@ -210,7 +280,8 @@ fn prepared<R: tauri::Runtime>(
     };
     let tips = gateway::resolve(app).fetch_tips(app, &site, &stream.branch, &target)?;
     // Each read of GitHub comes before the first write of the working copy.
-    let read = read_texts(app, run, &site, &attempt, number)?;
+    let checks = failed_checks(run, &attempt);
+    let logs = gateway::resolve(app).check_logs(app, &site, number, &checks)?;
     let repo = Repository::open(worktree).map_err(text)?;
     let oid = |id: &str| Oid::from_str(id).map_err(text);
     let (remote_head, target_tip) = (oid(&tips.head)?, oid(&tips.base)?);
@@ -252,7 +323,10 @@ fn prepared<R: tauri::Runtime>(
     attempt.merge_parent = merge_parent;
     attempt.start_head = tips.head.clone();
     attempt.target_tip = tips.base.clone();
-    attempt.context = Some(read.into_input(&attempt, target, conflicts));
+    // AWK-FR-VKTD: nothing to repair and nothing to resolve asks for no agent.
+    attempt.clean_update = conflicts.is_empty()
+        && !attempt.triggers.iter().any(|t| t.kind == AssistTriggerKind::FailedCheck);
+    attempt.context = Some(input_of(&attempt, target, conflicts, checks, &logs));
     attempt.prepared = true;
     attempt.preparing = false;
     run.base_commit = Some(base);
@@ -361,67 +435,42 @@ fn conflicting_paths(repo: &Repository) -> Result<Vec<String>, String> {
     Ok(paths)
 }
 
-/// What GitHub says about an attempt.
-struct Texts {
-    checks: Vec<FailedCheck>,
-    texts: MaintenanceTexts,
-}
-
-impl Texts {
-    /// AWK-FR-IOWZ: the context that each turn of the attempt carries.
-    fn into_input(
-        self,
-        attempt: &AssistAttempt,
-        target: String,
-        conflicting_paths: Vec<String>,
-    ) -> MaintenanceInput {
-        let mut triggers: Vec<AssistTriggerKind> =
-            attempt.triggers.iter().map(|t| t.kind).collect();
-        triggers.sort();
-        triggers.dedup();
-        let mut input = MaintenanceInput {
-            triggers,
-            target_branch: target,
-            target_tip: attempt.target_tip.clone(),
-            failed_checks: self
-                .checks
-                .into_iter()
-                .map(|check| MaintenanceCheck {
-                    name: check.name,
-                    conclusion: check.conclusion,
-                    url: check.url,
-                    log_excerpt: String::new(),
-                })
-                .collect(),
-            conflicting_paths,
-            reviews: self.texts.reviews,
-            review_comments: self.texts.comments,
-            truncated: self.texts.truncated,
-        };
-        context::bound(&mut input, self.texts.logs);
-        input
-    }
-}
-
-fn read_texts<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    run: &GraduationRun,
-    site: &Site,
-    attempt: &AssistAttempt,
-    number: u64,
-) -> Result<Texts, String> {
-    let has = |kind| attempt.triggers.iter().any(|t| t.kind == kind);
+/// The failed checks of the last read, where one of them started the attempt.
+fn failed_checks(run: &GraduationRun, attempt: &AssistAttempt) -> Vec<FailedCheck> {
     let read = run.assist.as_ref().and_then(|a| a.read.as_ref());
-    let checks: Vec<FailedCheck> = read
-        .filter(|_| has(AssistTriggerKind::FailedCheck))
+    read.filter(|_| attempt.triggers.iter().any(|t| t.kind == AssistTriggerKind::FailedCheck))
         .map(|read| read.failed_checks.clone())
-        .unwrap_or_default();
-    let texts = gateway::resolve(app).maintenance_texts(
-        app,
-        site,
-        number,
-        &checks,
-        has(AssistTriggerKind::ChangesRequested),
-    )?;
-    Ok(Texts { checks, texts })
+        .unwrap_or_default()
+}
+
+/// AWK-FR-IOWZ: the context that each turn of the attempt carries.
+fn input_of(
+    attempt: &AssistAttempt,
+    target_branch: String,
+    conflicting_paths: Vec<String>,
+    checks: Vec<FailedCheck>,
+    logs: &[String],
+) -> MaintenanceInput {
+    let mut triggers: Vec<AssistTriggerKind> = attempt.triggers.iter().map(|t| t.kind).collect();
+    triggers.sort();
+    triggers.dedup();
+    let failed_checks = checks
+        .into_iter()
+        .map(|check| MaintenanceCheck {
+            name: check.name,
+            conclusion: check.conclusion,
+            url: check.url,
+            log_excerpt: String::new(),
+        })
+        .collect();
+    let mut input = MaintenanceInput {
+        triggers,
+        target_branch,
+        target_tip: attempt.target_tip.clone(),
+        failed_checks,
+        conflicting_paths,
+        truncated: false,
+    };
+    context::add_logs(&mut input, logs);
+    input
 }

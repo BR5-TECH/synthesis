@@ -2,6 +2,7 @@
  * The words of the confirmation (MBW-FR-RXAR, MBW-FR-JZME, MBW-FR-UNAN).
  * No text here holds a token or file content.
  */
+import { rateLimitMessage } from "../../rateLimitError";
 import type { BranchWriteGuard, MainBranchWriteKind } from "../../types";
 
 /** MBW-FR-RXAR: what the author asked for, as the second sentence says it. */
@@ -49,6 +50,9 @@ export function protectedSentence(branch: string): string {
 
 /** MBW-FR-UNAN: the cause of a protection that could not be read. */
 export function protectionCause(error: string | undefined): string {
+  // GTC-FR-HZXW: a rate limit says when requests can start again.
+  const limited = rateLimitMessage(error);
+  if (limited) return limited;
   switch (error) {
     case "github_unreachable":
       return "GitHub is unreachable.";

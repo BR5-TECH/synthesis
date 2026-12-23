@@ -6,12 +6,14 @@
  * The refresh is the ordinary `"refresh worktrees and branches"`: it fetches,
  * re-reads the listing, and emits `"branches changed"`, which every reader of a
  * count listens to. It shows nothing: no toast, no line in the Git panel's
- * output area, no token picker.
+ * output area, no token picker. Each background refresh also starts the read of
+ * the pull requests of the streams (UFM-FR-KWDJ).
  */
 import { useEffect, useRef } from "react";
 
 import * as api from "../api";
 import { onBranchesChanged } from "../events";
+import { readRunPullRequests } from "../hooks/useRunPullRequestWatch";
 import { logDebug, logInfo } from "../logging";
 import type { RefreshOutcome } from "../types";
 import { errorCode } from "./updateFromMain";
@@ -113,6 +115,8 @@ export function useDefaultBranchRefresh({
       if (disposed || transferRef.current || refreshRunning()) return;
       if (!force && !refreshIsDue()) return;
       void runRefresh(reason);
+      // UFM-FR-KWDJ: independent of the fetch, and of any polling setting.
+      readRunPullRequests();
     };
     const startTimer = () => {
       if (timer !== null) return;

@@ -15,6 +15,8 @@ const BACKGROUND_COMMANDS = new Set([
   "list_removed_work_streams",
   // TRM-FR-LAZH: the read of the Terminals list, which an open project sends.
   "list_terminals",
+  // UFM-FR-KWDJ: the read that each background refresh starts.
+  "watch_run_pull_requests",
 ]);
 
 /**

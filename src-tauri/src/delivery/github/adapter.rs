@@ -360,6 +360,17 @@ pub trait TrackerAdapter: Send + Sync {
     /// GDP-FR-ICDW: remove one label from an issue.
     fn remove_label(&self, number: u64, label: &str) -> Result<(), String>;
 
+    /// GDP-FR-IPZP: create a label in the repository.
+    fn create_label(&self, name: &str) -> Result<(), String>;
+
+    /// GDP-FR-QFQF: the logins of the people that an issue can be assigned to.
+    fn list_assignable(&self) -> Result<Vec<String>, String>;
+
+    /// GDP-FR-OWYX. GitHub answers with success also where it ignores a login.
+    fn add_assignees(&self, number: u64, logins: &[String]) -> Result<(), String>;
+
+    fn remove_assignees(&self, number: u64, logins: &[String]) -> Result<(), String>;
+
     /// GDP-FR-UPXR, GDP-FR-JSPL: the single-select `Priority` field of the
     /// Project with its options, or `None` where the Project has none.
     fn read_priority_field(&self, project_id: &str) -> Result<Option<StatusFieldRead>, String>;

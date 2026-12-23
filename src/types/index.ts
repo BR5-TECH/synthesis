@@ -24,6 +24,7 @@ export * from "./statistics";
 export * from "./graduation";
 export * from "./planUpdates";
 export * from "./graduationLogs";
+export * from "./runPullRequest";
 export * from "./streams";
 export * from "./voice";
 export * from "./agentActivity";

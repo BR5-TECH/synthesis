@@ -66,7 +66,8 @@ impl SecretStore for FakeSecrets {
 /// mid-test — which is what a token being revoked on GitHub looks like.
 struct FakeVerifier {
     good: StdMutex<HashMap<String, VerifiedIdentity>>,
-    unreachable: bool,
+    /// The failure of every check, where GitHub gives no answer about a token.
+    down: Option<fn() -> VerifyError>,
 }
 
 impl FakeVerifier {
@@ -93,13 +94,16 @@ impl FakeVerifier {
                 scopes: scopes.iter().map(|s| s.to_string()).collect(),
             },
         );
-        Self { good: StdMutex::new(good), unreachable: false }
+        Self { good: StdMutex::new(good), down: None }
     }
     fn rejecting() -> Self {
-        Self { good: StdMutex::new(HashMap::new()), unreachable: false }
+        Self { good: StdMutex::new(HashMap::new()), down: None }
     }
     fn offline() -> Self {
-        Self { good: StdMutex::new(HashMap::new()), unreachable: true }
+        Self::down(|| VerifyError::Unreachable("no route to host".into()))
+    }
+    fn down(failure: fn() -> VerifyError) -> Self {
+        Self { good: StdMutex::new(HashMap::new()), down: Some(failure) }
     }
     fn accept(&self, secret: &str, login: &str, scopes: &[&str]) {
         self.good.lock().unwrap().insert(
@@ -120,8 +124,8 @@ impl FakeVerifier {
 
 impl GithubVerifier for FakeVerifier {
     fn verify(&self, _host: &str, secret: &str) -> Result<VerifiedIdentity, VerifyError> {
-        if self.unreachable {
-            return Err(VerifyError::Unreachable("no route to host".into()));
+        if let Some(failure) = self.down {
+            return Err(failure());
         }
         self.good.lock().unwrap().get(secret).cloned().ok_or(VerifyError::Rejected)
     }

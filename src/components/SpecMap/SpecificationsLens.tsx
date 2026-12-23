@@ -390,10 +390,9 @@ export function SpecificationsLens({
         discussionVisible={state.discussion.visible}
         discussionToggle={
           discussion !== undefined
-            ? (form, split) => (
+            ? (_form, split) => (
                 <DiscussionToggle
                   store={store}
-                  labelled={form !== "icons"}
                   presets={split.presets}
                   hint={split.hint}
                 />

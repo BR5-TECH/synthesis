@@ -11,12 +11,12 @@
  * the three say the same thing about the same state.
  */
 
+import type { GraduationRun } from "../../types/graduation";
 import type {
-  GraduationRun,
   PullRequestNote,
   RunPullRequest,
   RunPullRequestState,
-} from "../../types/graduation";
+} from "../../types/runPullRequest";
 import { changeRunPhase } from "./openspecRuns";
 
 /**

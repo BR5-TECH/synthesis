@@ -33,6 +33,7 @@ import { Icon } from "../icons";
 import { FocusChip } from "./FocusChip";
 import { useMapPlan } from "../MapPlanProposal";
 import { showDeliveryKeepingFocus, useProposalArrivals } from "./useProposalArrivals";
+import { useThreadReveal } from "./useThreadReveal";
 
 export interface MapColumnProps {
   store: SpecMapSessionStore;
@@ -58,7 +59,7 @@ function planToolNote(planTool: boolean): string {
 }
 
 /** SMP-FR-XGBI / SMP-FR-IHFM: the words of the opening composer. */
-function openingCopy(node: MapNodeRef | null, planTool: boolean): OpeningCopy {
+export function openingCopy(node: MapNodeRef | null, planTool: boolean): OpeningCopy {
   return {
     statement: (state: OpenState, resolved: number) => {
       if (node) {
@@ -116,6 +117,8 @@ export function MapDiscussionColumn({ store, selected, planTool }: MapColumnProp
   );
   const discussions = useDiscussions(MAP_TARGET, true, undefined, overrides);
   const threads = useMemo(() => discussions.discussions.map((d) => d.thread), [discussions.discussions]);
+
+  useThreadReveal(store, threads);
 
   // SMP-FR-IHFM: Discuss on a node asks for its latest open thread. Until the
   // answer, the column holds the opening composer of the node, and it keeps it

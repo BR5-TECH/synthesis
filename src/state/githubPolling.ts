@@ -5,6 +5,7 @@
  *
  * Kept free of React so each rule is tested as a function of the view alone.
  */
+import { rateLimitMessage } from "../rateLimitError";
 import { tlsErrorMessage } from "../tlsError";
 import { GITHUB_HOST_MISMATCH_MESSAGE } from "../types/github";
 import type {
@@ -80,6 +81,9 @@ export function githubPollingErrorMessage(error: unknown): string {
   // AAP-FR-LRTC: a refused certificate names its host and its cause.
   const tls = tlsErrorMessage(error);
   if (tls) return tls;
+  // GTC-FR-HZXW: a rate limit says when requests can start again.
+  const limited = rateLimitMessage(error);
+  if (limited) return limited;
   const code = refusalCode(error);
   return ERROR_TEXT[code] ?? `The GitHub operation failed (${code || "unknown error"}).`;
 }

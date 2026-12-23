@@ -845,14 +845,7 @@ pub(super) fn resume_for(run: &GraduationRun, part: &str) -> Option<SessionRef> 
     if part != phases::PART_WORK {
         return None;
     }
-    // AWK-FR-OSMC: the first work turn of an attempt resumes the run's session.
-    let first_of_attempt =
-        run.attempt().is_some_and(|a| run.work_turns == a.work_turns_at_start + 1);
-    let resume = run
-        .checkpoint
-        .resume
-        .as_ref()
-        .or_else(|| run.checkpoint.work_session.as_ref().filter(|_| first_of_attempt))?;
+    let resume = run.checkpoint.resume.as_ref()?;
     let session_id = resume.session_id.clone()?;
     Some(SessionRef {
         session_id: Some(session_id),

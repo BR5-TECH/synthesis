@@ -20,6 +20,11 @@ impl Refusal {
 
     /// The refusal of a typed error of the application.
     pub(super) fn of_code(error: &str) -> Self {
+        if let Some((_, until)) =
+            error.split_once(": ").filter(|_| crate::github_gate::is_limited(error))
+        {
+            return Self::limited_until(until);
+        }
         let code = error.split(':').next().unwrap_or(error).trim();
         let text = match code {
             ERR_NO_REMOTE_CONFIGURED => "The repository has no remote, so it has no pull requests.",
@@ -59,6 +64,7 @@ impl Refusal {
         match failure {
             GithubFailure::NotFound => missing,
             GithubFailure::Rejected => Self::rejected(actor),
+            GithubFailure::RateLimited(until) => Self::limited(until),
             GithubFailure::TlsUntrusted(failure) => Self::of_code(&failure.wire()),
             GithubFailure::Unreachable | GithubFailure::Unsupported => {
                 Self::of_code(github_tokens::ERR_GITHUB_UNREACHABLE)
@@ -69,6 +75,7 @@ impl Refusal {
     pub(super) fn of_write(failure: GithubWriteFailure, actor: &Actor) -> Self {
         match failure {
             GithubWriteFailure::NotFound | GithubWriteFailure::Rejected => Self::rejected(actor),
+            GithubWriteFailure::RateLimited(until) => Self::limited(until),
             GithubWriteFailure::Invalid(reason) if !reason.trim().is_empty() => Self::new(
                 "refused_by_github",
                 format!("GitHub refused the change: {}", reason.trim()),
@@ -84,6 +91,20 @@ impl Refusal {
                 )
             }
         }
+    }
+
+    /// PRT-FR-MZPP: GitHub limits the requests until the Unix second `until`.
+    fn limited(until: u64) -> Self {
+        Self::limited_until(&crate::notes::format_rfc3339_utc(until as i64))
+    }
+
+    fn limited_until(time: &str) -> Self {
+        Self::new(
+            crate::github_gate::ERR_RATE_LIMITED,
+            format!(
+                "GitHub limits the requests of this application until {time}, so the call was not completed. Do not wait for it: continue your work without this call."
+            ),
+        )
     }
 
     fn rejected(actor: &Actor) -> Self {

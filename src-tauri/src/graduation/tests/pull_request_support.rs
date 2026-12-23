@@ -8,7 +8,7 @@ use super::*;
 use crate::git::pull_requests::create::NewPullRequest;
 use crate::git::{CreatedPullRequest, PullRequestDetail, PullRequestSummary};
 use crate::graduation::pull_request_end::gateway::{
-    MaintenanceTexts, PullRequestGateway, RemoteTips, Site, TestGateway, WatchAnswer,
+    PullRequestGateway, RemoteTips, Site, TestGateway, WatchAnswer,
 };
 use crate::graduation::{FailedCheck, PullRequestRead};
 
@@ -46,7 +46,11 @@ pub(super) struct Remote {
     /// What the watch reads. An empty head or target tip is the real one.
     pub(super) watch: Mutex<PullRequestRead>,
     pub(super) watch_error: Mutex<Option<String>>,
-    pub(super) texts: Mutex<Result<MaintenanceTexts, String>>,
+    /// The number of the pull request of each read of the watch.
+    pub(super) watched: Mutex<Vec<u64>>,
+    pub(super) fetch_error: Mutex<Option<String>>,
+    /// The logs of the failed checks, which are the last read of a preparation.
+    pub(super) logs: Mutex<Result<Vec<String>, String>>,
     pub(super) unavailable: Mutex<Option<String>>,
     /// The act to run during the next call of the named kind.
     during: Mutex<Option<(&'static str, During)>>,
@@ -67,7 +71,9 @@ impl Default for Remote {
             heads: Default::default(),
             watch: Default::default(),
             watch_error: Default::default(),
-            texts: Mutex::new(Ok(MaintenanceTexts::default())),
+            watched: Default::default(),
+            fetch_error: Default::default(),
+            logs: Mutex::new(Ok(Vec::new())),
             unavailable: Default::default(),
             during: Default::default(),
         }
@@ -92,7 +98,8 @@ impl Remote {
         self.heads.lock().unwrap().insert(branch.to_string(), head.to_string());
     }
 
-    /// Run `act` during the next call of `call`: `push` or `texts`.
+    /// Run `act` during the next call of `call`: `push`, `logs` or `detail`.
+    /// A `detail` call answers the state from before `act`.
     pub(super) fn during(&self, call: &'static str, act: impl FnOnce() + Send + 'static) {
         *self.during.lock().unwrap() = Some((call, Box::new(act)));
     }
@@ -231,6 +238,9 @@ impl PullRequestGateway<Runtime> for Remote {
         head: &str,
         base: &str,
     ) -> Result<RemoteTips, String> {
+        if let Some(error) = self.fetch_error.lock().unwrap().clone() {
+            return Err(error);
+        }
         Ok(RemoteTips { head: self.head(head), base: tip_of(site, base).unwrap_or_default() })
     }
 
@@ -240,6 +250,7 @@ impl PullRequestGateway<Runtime> for Remote {
         site: &Site,
         number: u64,
     ) -> Result<WatchAnswer, String> {
+        self.watched.lock().unwrap().push(number);
         if let Some(error) = self.watch_error.lock().unwrap().clone() {
             return Err(error);
         }
@@ -255,16 +266,15 @@ impl PullRequestGateway<Runtime> for Remote {
         Ok(WatchAnswer { state: known.state, read })
     }
 
-    fn maintenance_texts(
+    fn check_logs(
         &self,
         _app: &tauri::AppHandle<Runtime>,
         _site: &Site,
         _number: u64,
         _checks: &[FailedCheck],
-        _reviews: bool,
-    ) -> Result<MaintenanceTexts, String> {
-        self.run_during("texts");
-        self.texts.lock().unwrap().clone()
+    ) -> Result<Vec<String>, String> {
+        self.run_during("logs");
+        self.logs.lock().unwrap().clone()
     }
 
     fn open_pull_requests(
@@ -301,6 +311,7 @@ impl PullRequestGateway<Runtime> for Remote {
             .find(|known| known.number == number)
             .cloned()
             .ok_or_else(|| crate::git::pull_requests::ERR_PULL_REQUEST_NOT_FOUND.to_string())?;
+        self.run_during(DETAIL);
         if let Some(error) = known.read_error.clone() {
             return Err(error);
         }

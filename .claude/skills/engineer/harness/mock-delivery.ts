@@ -169,9 +169,14 @@ export function deliveryInvoke(
     case "read_github_plan_issue":
       return githubIssueRead(Number(a.number));
     case "apply_github_delivery_edit": {
-      const refused = applyGithubEdit(a.edit);
-      if (refused) return Promise.reject(refused);
-      return githubPlanAnswer(settings);
+      // A wait, so the saving state shows.
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          const refused = applyGithubEdit(a.edit, a.seen as { value: string | null } | undefined);
+          if (refused) reject(refused);
+          else resolve(githubPlanAnswer(settings));
+        }, 400);
+      });
     }
     case "publish_delivery_to_github": {
       if (resolvedSource().kind !== "file") {

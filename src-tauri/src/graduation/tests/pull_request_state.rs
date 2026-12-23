@@ -65,6 +65,71 @@ fn a_refused_removal_is_tried_again_at_the_next_read() {
     assert!(stream_now(&fx, &stream.id).is_none(), "the next read removed it");
 }
 
+// RPR-FR-GXVM, RPR-FR-ONCM, RPR-FR-SRPD: the read of every stream needs no
+// `waiting` run. It removes the stream of a merged pull request, and a read
+// that fails is counted and stops no other read.
+#[test]
+fn a_refresh_of_the_streams_reads_each_one_and_counts_the_unread() {
+    let fx = Fixture::new();
+    let (unreadable, _run, remote) = ended_in_pull_request(&fx);
+    let merged = fx.stream("viewer");
+    std::fs::write(merged.worktree().join("more.txt"), "work\n").unwrap();
+    super::change_runs::commit_all(&merged.worktree(), "More work");
+    let mut run = complete(&fx, &ready_run(&fx, &merged));
+    assert_eq!(run.pull_request.as_ref().map(|p| p.number), Some(102));
+    // A run that an earlier build left `completed` with an open pull request.
+    run.state = GraduationRunState::Completed;
+    runs::save_run(&fx.app, &mut run).unwrap();
+    remote.fail_read(101, "github_unreachable");
+    remote.set_state(102, "merged");
+
+    let answer =
+        crate::graduation::refresh_stream_pull_requests(fx.app.clone(), Default::default())
+            .expect("an answer");
+
+    assert_eq!(answer.unread, 1);
+    assert!(stream_now(&fx, &merged.id).is_none(), "the merged stream is removed");
+    assert_eq!(
+        stream_now(&fx, &unreadable.id).and_then(|s| s.pull_request).map(|p| p.state),
+        Some(PullRequestState::Open)
+    );
+}
+
+// RPR-FR-GXVM: a refresh that starts while a background read runs waits for it
+// and reads again, so it sees a merge that the background read was too early for.
+#[test]
+fn a_refresh_during_a_background_read_reads_again() {
+    let fx = Fixture::new();
+    let (stream, _run, remote) = ended_in_pull_request(&fx);
+    // The watch of the waiting runs is not part of this scenario.
+    *remote.watch_error.lock().unwrap() = Some("github_unreachable".to_string());
+    let details = |remote: &Remote| remote.calls().iter().filter(|call| *call == DETAIL).count();
+    let before = details(&remote);
+    let (inside_tx, inside_rx) = std::sync::mpsc::channel::<()>();
+    let (asked_tx, asked_rx) = std::sync::mpsc::channel::<()>();
+    let github = remote.clone();
+    remote.during(DETAIL, move || {
+        github.set_state(101, "merged");
+        inside_tx.send(()).unwrap();
+        asked_rx.recv().unwrap();
+    });
+
+    let app = fx.app.clone();
+    let background = std::thread::spawn(move || {
+        crate::graduation::refresh_open_pull_requests_in_background(&app);
+    });
+    inside_rx.recv().unwrap();
+    asked_tx.send(()).unwrap();
+    let answer =
+        crate::graduation::refresh_stream_pull_requests(fx.app.clone(), Default::default())
+            .expect("an answer");
+    background.join().unwrap();
+
+    assert_eq!(answer.unread, 0);
+    assert_eq!(details(&remote) - before, 2, "the refresh made its own read");
+    assert!(stream_now(&fx, &stream.id).is_none(), "the refresh saw the merge");
+}
+
 // RPR-FR-LQTB: a run that completes after the merge keeps the stream while its
 // own pull request is not merged, also where its push failed, because the branch
 // is then the only copy of its commits.
@@ -138,6 +203,64 @@ fn a_failed_read_keeps_the_last_state() {
     assert_eq!(status.pull_request, before.pull_request);
     assert_eq!(fx.reload(&run.id).updated_at, before.updated_at, "nothing was written");
     assert_eq!(*events.lock().unwrap(), 0);
+}
+
+// RPR-FR-LAWK, RPR-FR-GXVM: a limit or a refused token ends the read of all the
+// streams. Nothing more is sent, the watch neither, and the rest is unread.
+#[test]
+fn a_limit_or_a_refused_token_stops_the_reads_that_are_left() {
+    let limit = "github_rate_limited: 2030-01-01T00:00:00Z";
+    for (error, asked) in [(limit, true), ("github_token_rejected", true), (limit, false)] {
+        let fx = Fixture::new();
+        let (_stream, run, remote) = ended_in_pull_request(&fx);
+        complete(&fx, &ready_run(&fx, &fx.stream("viewer")));
+        remote.fail_read(101, error);
+        remote.fail_read(102, error);
+        let reads = || remote.calls().iter().filter(|call| *call == DETAIL).count();
+        let before = reads();
+
+        if asked {
+            let answer =
+                crate::graduation::refresh_stream_pull_requests(fx.app.clone(), Default::default())
+                    .expect("an answer");
+            assert_eq!(answer.unread, 2, "{error}");
+        } else {
+            crate::graduation::refresh_open_pull_requests_in_background(&fx.app);
+        }
+
+        assert_eq!(reads() - before, 1, "{error}, asked {asked}");
+        assert!(fx.reload(&run.id).assist.is_none(), "{error}: the watch read nothing");
+    }
+}
+
+// RPR-FR-FZRA: after a refusal the background leaves the pull request out, and a
+// read that the author asks for ends the wait.
+#[test]
+fn a_refused_pull_request_waits_in_the_background_until_the_author_asks() {
+    let fx = Fixture::new();
+    let (_stream, run, remote) = ended_in_pull_request(&fx);
+    let reads = || remote.calls().iter().filter(|call| *call == DETAIL).count();
+    let background = || crate::graduation::refresh_open_pull_requests_in_background(&fx.app);
+    let start = reads();
+    remote.fail_read(101, "pull_request_not_found");
+
+    background();
+    background();
+    assert_eq!(reads() - start, 1, "the second background read is left out");
+
+    crate::graduation::refresh_stream_pull_requests(fx.app.clone(), Default::default())
+        .expect("an answer");
+    background();
+    assert_eq!(reads() - start, 2, "the author asked, and the refusal stands");
+
+    crate::graduation::forget_pull_request_refusals();
+    background();
+    assert_eq!(reads() - start, 3, "the tokens changed");
+
+    remote.set_state(101, "open");
+    refresh(&fx, &run).expect("a status");
+    background();
+    assert_eq!(reads() - start, 5, "an answer ends the wait");
 }
 
 // RPR-FR-ONCM, AWK-FR-BVSO: the poll of GitHub reads each open pull request in

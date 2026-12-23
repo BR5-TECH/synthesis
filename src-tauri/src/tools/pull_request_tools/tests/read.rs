@@ -1,4 +1,4 @@
-//! `get_pull_request` and `read_pull_request_comments`.
+//! `get_pull_request`.
 
 use super::*;
 
@@ -84,6 +84,12 @@ fn unreadable_checks_leave_the_rest() {
     assert_eq!((&status["checks"]["state"], &status["number"]), (&json!("unavailable"), &json!(7)));
     world.fail("/commits/abc/status", GithubFailure::Unreachable);
     assert!(refused(&world, GET_TOOL, json!({})).contains("could not be reached"));
+
+    // PRT-FR-MZPP: a limit is no refused read, and its text names the time.
+    world.fail("/commits/abc/check-runs", GithubFailure::RateLimited(1_900_000_000));
+    let text = refused(&world, GET_TOOL, json!({}));
+    assert!(text.contains("until 2030-03-17T17:46:40Z"), "{text}");
+    assert!(text.contains("continue your work"), "{text}");
 }
 
 // PRT-FR-NGSI, PRT-FR-VZFG: a failed check on a later page counts, and a list
@@ -130,54 +136,4 @@ fn each_reviewer_has_the_newest_decision() {
             { "reviewer": "ann", "state": "approved" },
         ])
     );
-}
-
-// PRT-FR-AMGA: the three kinds in the order of time, with the ids of a reply.
-#[test]
-fn the_comments_come_in_the_order_of_time() {
-    let world = world();
-    let user = json!({ "login": "ann" });
-    world.get(
-        "/issues/7/comments",
-        json!([{ "id": 1, "user": user, "created_at": "2026-01-03", "body": "c" }]),
-    );
-    world.get(
-        "/pulls/7/reviews",
-        json!([
-            { "id": 2, "user": null, "submitted_at": "2026-01-01", "body": "r", "state": "APPROVED" },
-            { "id": 3, "user": user, "submitted_at": "2026-01-01", "body": "", "state": "APPROVED" },
-        ]),
-    );
-    world.get(
-        "/pulls/7/comments",
-        json!([{
-            "id": 4, "user": user, "created_at": "2026-01-02", "body": "n",
-            "path": "a.rs", "line": 3, "in_reply_to_id": 9,
-        }]),
-    );
-    let answer = done(&world, COMMENTS_TOOL, json!({}));
-    assert_eq!(answer["truncated"], false);
-    assert_eq!(
-        answer["items"],
-        json!([
-            { "id": 2, "kind": "review", "author": "ghost", "created_at": "2026-01-01", "body": "r", "review_state": "approved" },
-            { "id": 4, "kind": "review_comment", "author": "ann", "created_at": "2026-01-02", "body": "n", "path": "a.rs", "line": 3, "in_reply_to": 9 },
-            { "id": 1, "kind": "comment", "author": "ann", "created_at": "2026-01-03", "body": "c" },
-        ])
-    );
-}
-
-// PRT-FR-RBTZ: the newest items stay, and each limit says that it cut.
-#[test]
-fn the_limits_keep_the_newest_items() {
-    let items = |count: usize, length: usize| -> Vec<Value> {
-        (0..count).map(|id| json!({ "id": id, "body": "é".repeat(length) })).collect()
-    };
-    let (kept, cut) = status::bounded(items(100, 600));
-    assert_eq!((kept.len(), cut), (100, false));
-    let (kept, cut) = status::bounded(items(101, 1));
-    assert_eq!((kept.len(), kept[0]["id"].clone(), cut), (100, json!(1), true));
-    let (kept, cut) = status::bounded(items(20, 4_001));
-    assert_eq!((kept.len(), kept[14]["id"].clone(), cut), (15, json!(19), true));
-    assert_eq!(kept[0]["body"].as_str().unwrap().chars().count(), 4_000);
 }

@@ -43,30 +43,29 @@ fn gts_ts05_a_revoked_token_becomes_invalid_and_stays_stored() {
     );
 }
 
+// GTS-FR-07, GTS-FR-UZKP: a flaky network and a rate limit are not evidence
+// about the token.
 #[test]
-fn an_unreachable_github_never_relabels_a_good_token_as_bad() {
-    // GTS-FR-07: a flaky network is not evidence about the token.
-    let store = GlobalSettingsStore::in_memory();
-    let secrets = std::sync::Arc::new(FakeSecrets::default());
-    secrets.set("a", "ghp_secret_1234").unwrap();
-    store
-        .save_github_token_registry(vec![GithubTokenRecord {
-            id: "a".into(),
-            label: "work".into(),
-            state: TokenState::Valid,
-            ..Default::default()
-        }])
-        .unwrap();
-    let tokens =
-        GithubTokens::new(Box::new(ArcSecrets(secrets)), Box::new(FakeVerifier::offline()));
+fn a_github_that_does_not_answer_about_a_token_never_relabels_it_as_bad() {
+    for (verifier, expected) in [
+        (FakeVerifier::offline(), ERR_GITHUB_UNREACHABLE),
+        (
+            FakeVerifier::down(|| VerifyError::Limited(4_000_000_000)),
+            "github_rate_limited: 2096-10-02T07:06:40Z",
+        ),
+    ] {
+        let Harness { store, tokens, secrets, .. } = harness(verifier);
+        secrets.set("a", "ghp_secret_1234").unwrap();
+        store
+            .save_github_token_registry(vec![GithubTokenRecord {
+                state: TokenState::Valid,
+                ..record("a", "work")
+            }])
+            .unwrap();
 
-    let err = validate_token_impl(&store, &tokens, "a").unwrap_err();
-    assert_eq!(err, ERR_GITHUB_UNREACHABLE);
-    assert_eq!(
-        store.load_github_token_registry().unwrap()[0].state,
-        TokenState::Valid,
-        "the record must be untouched when GitHub never answered"
-    );
+        assert_eq!(validate_token_impl(&store, &tokens, "a").unwrap_err(), expected);
+        assert_eq!(store.load_github_token_registry().unwrap()[0].state, TokenState::Valid);
+    }
 }
 
 #[test]

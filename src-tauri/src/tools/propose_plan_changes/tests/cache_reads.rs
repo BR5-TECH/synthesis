@@ -86,7 +86,7 @@ fn a_read_that_matches_the_cache_neither_writes_it_nor_announces_it() {
     assert!(seen.lock().unwrap().is_empty(), "{:?}", seen.lock().unwrap());
     assert!(cache_marked(&f), "the cache file was written again");
     assert_eq!(f.plan.h.cache(), cache);
-    let cached = records(LogLevel::Debug, "plan issues cached after a proposal read");
+    let cached = records(LogLevel::Debug, "plan issues cached after a read");
     assert_eq!(cached.last().unwrap().fields["changed"], json!(false));
 }
 

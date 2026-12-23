@@ -105,6 +105,7 @@ mod groups;
 mod image_probe;
 mod key_input;
 pub(crate) mod map_context;
+mod map_focus;
 mod material;
 mod native_calls;
 mod openrouter_carrier;

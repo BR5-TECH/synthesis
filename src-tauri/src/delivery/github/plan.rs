@@ -89,6 +89,10 @@ pub struct PlanTrackerFacts {
     pub external_blockers: Vec<ExternalBlocker>,
     /// GDP-FR-QGFO: the assignee logins of an issue; empty for a milestone.
     pub assignees: Vec<String>,
+    /// GDP-FR-QGFO: the label names of an issue; empty for a milestone.
+    pub labels: Vec<String>,
+    /// GDP-FR-QGFO: the item of the issue's own milestone, whatever its container.
+    pub milestone_item_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -433,6 +437,8 @@ pub fn build_plan(
             claim_eligible: false,
             external_blockers: Vec::new(),
             assignees: Vec::new(),
+            labels: Vec::new(),
+            milestone_item_id: None,
         });
         let state = if closed { TrackerState::Closed } else { TrackerState::Open };
         facts.insert(id, ItemTrackerFacts { state, ..ItemTrackerFacts::default() });
@@ -488,6 +494,8 @@ pub fn build_plan(
             claim_eligible: eligible,
             external_blockers: blockers,
             assignees: issue.assignees.clone(),
+            labels: issue.labels.clone(),
+            milestone_item_id: issue.milestone.map(milestone_id),
         });
     }
 

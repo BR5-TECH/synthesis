@@ -314,6 +314,21 @@ describe("states (GIT-FR-HNGQ, GIT-FR-RUAH, GIT-FR-EZFL)", () => {
     expect(screen.getByTestId("ready-tasks-stale-note")).toHaveTextContent(/Stale/);
   });
 
+  it("GIT-FR-RUAH, GTC-FR-HZXW: a limited poll names the end of the limit, not a wait that gets old", () => {
+    show(
+      controller({
+        view: pollingView({
+          stale: true,
+          lastErrorCode: "github_rate_limited: 2026-12-23T10:05:00Z",
+          lastError: "GitHub limits the requests of this token. Try again in 50 minutes.",
+        }),
+      }),
+    );
+    const note = screen.getByTestId("ready-tasks-stale-note");
+    expect(note).toHaveTextContent("They can start again at");
+    expect(note).not.toHaveTextContent("in 50 minutes");
+  });
+
   it("GIT-FR-EZFL: Refresh polls at once, with or without an interval", async () => {
     const polling = controller({
       view: pollingView({ settings: { projectNodeId: "P1", intervalMinutes: null, readyStatus: null, inProgressStatus: null, blockedStatus: null } }),

@@ -108,7 +108,7 @@ interface ViewportProps {
    */
   githubPolling?: GithubPollingController | null;
   /** MDL-FR-XMQU / MDL-FR-WAOZ: open a section of Project settings. */
-  onOpenProjectSettings?: (section: "delivery" | "github-polling") => void;
+  onOpenProjectSettings?: (section: "delivery" | "github-polling" | "project") => void;
   /** MDL-FR-DHHW / LIB-FR-18: reveal a file in the Project panel. */
   onRevealInProject?: (artifactId: string) => void;
   /** EDT-FR-GEHE: open a file as a click in the Project panel opens it. */

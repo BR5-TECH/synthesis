@@ -24,6 +24,7 @@
  * `retry_map_plan_row` accepts a retryable failed row.
  */
 
+import { PLAN_CATALOG } from "./mock-github-plan";
 import { NOT_HANDLED } from "./mock-github-polling";
 
 const ME = { kind: "human", login: "" };
@@ -242,6 +243,50 @@ if (flag("mapProposal")) {
 }
 
 /*
+ * MPV-FR-KHDK: with `?issueProposal` (use it with `?deliveryGithub`), a thread
+ * about Card capture (`f1`) holds a proposal that changes only that item, so
+ * the issue view shows it as a card. The plan of the harness has no item ids of
+ * GitHub, so the row names the item as a Flow row does. `?issueProposalFails`
+ * makes the first Accept fail after the labels, and a Retry then succeeds.
+ */
+if (flag("issueProposal")) {
+  const at = "2026-11-17T07:21:00Z";
+  proposals.push({
+    id: "pp-issue",
+    discussionId: "map-issue",
+    commentId: "map-issue-c2",
+    createdAt: at,
+    source: "file",
+    rows: [
+      row("r1", "modify_issue", {
+        number: "f1",
+        title: "Card capture",
+        baseUpdatedAt: at,
+        changes: [
+          { field: "body", before: BODY_BEFORE, after: BODY_AFTER },
+          { field: "labels", before: ["ui"], after: ["hld", "specifications"], added: ["hld", "specifications"], removed: ["ui"] },
+          { field: "status", before: "Backlog", after: "Ready" },
+        ].slice(flag("issueProposalBody") ? 0 : 1),
+      }),
+    ],
+  });
+  const said = (id: string, author: any, body: string, attachments: any[]) => ({ id, author, body, quotes: [], attachments, createdAt: at });
+  threads.push({
+    id: "map-issue",
+    target: { kind: "map" },
+    fragmentTarget: null,
+    mapNode: { lens: "delivery", kind: "item", id: "f1", label: "Card capture" },
+    comments: [
+      said("map-issue-c1", ME, "Is this ready to start?", []),
+      said("map-issue-c2", AGENT, "Yes. It has no blockers. I propose 2 changes to the issue.", [{ kind: "mapPlanProposal", proposalId: "pp-issue" }]),
+    ],
+    resolved: false,
+    createdAt: at,
+    updatedAt: at,
+  });
+}
+
+/*
  * CMT-FR-DOWZ: `?manyMapDiscussions` seeds 12 open Map discussions with tab
  * labels of different lengths and 2 resolved ones, so a browser check sees the
  * Map chooser in pages.
@@ -403,6 +448,10 @@ function decide(cmd: string, a: Record<string, any>): unknown {
     return Promise.reject({ code: "row_decided", message: "The row is decided." });
   } else if (cmd === "reject_map_plan_row") {
     r.state = "rejected";
+  } else if (flag("issueProposalFails") && p.id === "pp-issue") {
+    r.state = "failed";
+    r.error = { code: "partial_edit", cause: "github_unavailable", message: "GitHub is unavailable.", retryable: true };
+    r.progress = { fieldsDone: ["labels"] };
   } else if (flag("mapProposalFail")) {
     r.state = "failed";
     r.error = { code: "changed_on_tracker", message: "The item changed on the tracker." };
@@ -485,13 +534,7 @@ export function mapDiscussionsInvoke(cmd: string, a: Record<string, any>): unkno
       return own(a.discussionId) || proposals.some((p) => p.discussionId === a.discussionId)
         ? structuredClone(proposals.filter((p) => p.discussionId === a.discussionId)) : NOT_HANDLED;
     case "read_map_plan_catalog":
-      return {
-        milestones: [{ number: 1, title: "M1", state: "open" }],
-        types: ["Feature", "Bug"],
-        statuses: ["Backlog", "In progress", "Done"],
-        labels: ["bug", "docs"],
-        issues: [],
-      };
+      return PLAN_CATALOG;
     case "accept_map_plan_row":
     case "reject_map_plan_row":
     case "reopen_map_plan_row":

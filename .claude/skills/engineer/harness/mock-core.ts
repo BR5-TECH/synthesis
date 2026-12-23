@@ -10160,6 +10160,16 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           stageCondition: "stopped",
           updatedAt: "2026-05-14T09:12:00.000Z",
         },
+        // PST-FR-QHUA: a PR summary run has no draft and carries its own title.
+        {
+          runId: "run-1b8",
+          draftId: "",
+          title: "Summarize docs/hld-update",
+          state: "failed",
+          stage: "done",
+          stageCondition: "stopped",
+          updatedAt: "2026-05-13T09:12:00.000Z",
+        },
       ]);
     // DSH-FR-14: four counts. `fetchableCommits` is deliberately `null` — the
     // branch has nothing to be behind — so the unavailable rendering is
@@ -10757,6 +10767,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return { reason: harnessFlag("noGithubToken") ? "no_github_token" : null };
     case "watch_run_pull_requests":
       return undefined;
+    // RPR-FR-GXVM: http://localhost:5199/?streamRefreshUnread shows the failure line.
+    case "refresh_stream_pull_requests":
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      return { unread: harnessFlag("streamRefreshUnread") ? 2 : 0 };
     case "list_graduation_queue":
       return {
         projectKey: "/Users/demo/dev/acme",

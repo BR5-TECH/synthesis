@@ -99,6 +99,51 @@ const ASSIGNEES: Record<string, string[]> = { ep1: ["mia", "lee"], t1: ["mia"], 
 
 const STATUS: Record<string, string> = { t1: "In Progress", t2: "Ready", x1: "In Progress", t7: "In Progress", t8: "Todo" };
 
+/** GDP-FR-QGFO: the labels and the milestone of an issue, once an edit changed them. */
+const LABELS: Record<string, string[]> = {};
+const MILESTONES: Record<string, string | null> = {};
+const labelsOf = (id: string) => LABELS[id] ?? [["payments", "p1"], ["backend"], [], ["ux", "needs-design", "p2"]][issueOf(id) % 4];
+const holdingMilestone = (id: string): string | null => {
+  let at = doc.items.find((i) => i.id === id);
+  while (at && at.kind !== "milestone") at = doc.items.find((i) => i.id === at!.parentId);
+  return at?.id ?? null;
+};
+/** MPR-FR-CTLG: the lists of the pickers. */
+export const PLAN_CATALOG = {
+  milestones: [{ number: 1, title: "M1", state: "open" }],
+  types: ["Feature", "Task", "Bug"],
+  statuses: ["Todo", "Ready", "In Progress", "In review", "Done"],
+  labels: ["payments", "p1", "backend", "ux", "needs-design", "p2", "bug", "docs"],
+  assignees: ["ana", "jo", "kai", "lee", "mia"],
+  issues: [],
+};
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const changed = (list: string[], add: string[], remove: string[]) => [
+  ...list.filter((n) => !remove.some((r) => same(r, n))),
+  ...add.filter((n) => !list.some((k) => same(k, n))),
+];
+
+/**
+ * GDP-FR-GBDF .. GDP-FR-WFIC: how an edit of one property ends. `?propertyFails`
+ * refuses each first try, `?propertyConflict` answers that the tracker holds
+ * another value until the edit names it, and `?propertyForbidden` refuses all.
+ */
+const tried = new Set<string>();
+function refusedProperty(edit: any, seen: { value: string | null } | undefined) {
+  if (!seen) return null;
+  if (flag("propertyForbidden")) return { code: "github_write_forbidden", message: "The token cannot write this to GitHub." };
+  const key = `${edit.kind}:${edit.itemId ?? edit.to}`;
+  if (flag("propertyFails") && !tried.has(key)) {
+    tried.add(key);
+    return { code: "github_unreachable", message: "GitHub is unreachable." };
+  }
+  if (flag("propertyConflict") && edit.kind === "set_status" && seen.value !== "In review") {
+    STATUS[edit.itemId] = "In review";
+    return { code: "changed_on_tracker", message: "The item changed.", conflict: { current: "In review" } };
+  }
+  return null;
+}
+
 function tracker() {
   return doc.items.map((item) => {
     const number = issueOf(item.id);
@@ -118,6 +163,8 @@ function tracker() {
       externalBlockers:
         item.id === "t8" ? [{ number: 88, title: "Payout provider contract", url: "https://github.com/acme/legal/issues/88" }] : [],
       assignees: milestone ? [] : (ASSIGNEES[item.id] ?? []),
+      labels: milestone ? [] : labelsOf(item.id),
+      milestoneItemId: milestone ? null : item.id in MILESTONES ? MILESTONES[item.id] : holdingMilestone(item.id),
     };
   });
 }
@@ -208,7 +255,12 @@ function subtree(id: string): Set<string> {
 const touch = (id: string) => updated.set(id, new Date().toISOString());
 
 /** GDP-FR-VNNU: apply one edit to the plan in memory, or refuse it. */
-export function applyGithubEdit(edit: any): { code: string; message: string } | null {
+export function applyGithubEdit(
+  edit: any,
+  seen?: { value: string | null },
+): { code: string; message: string } | null {
+  const refused = refusedProperty(edit, seen);
+  if (refused) return refused;
   const find = (id: string) => doc.items.find((i) => i.id === id);
   const at = edit.itemId ? find(edit.itemId) : undefined;
   if (edit.itemId && !at && edit.kind !== "remove_item") {
@@ -229,6 +281,22 @@ export function applyGithubEdit(edit: any): { code: string; message: string } | 
       touch(id);
       return null;
     }
+    case "set_status":
+      STATUS[edit.itemId] = edit.status;
+      break;
+    case "set_labels":
+      LABELS[edit.itemId] = changed(labelsOf(edit.itemId), edit.add, edit.remove);
+      break;
+    case "create_label":
+      PLAN_CATALOG.labels.push(edit.name);
+      LABELS[edit.itemId] = changed(labelsOf(edit.itemId), [edit.name], []);
+      break;
+    case "set_assignees":
+      ASSIGNEES[edit.itemId] = changed(ASSIGNEES[edit.itemId] ?? [], edit.add, edit.remove);
+      break;
+    case "set_milestone":
+      MILESTONES[edit.itemId] = edit.milestoneId;
+      break;
     case "rename":
       if (String(edit.name).includes("conflict")) {
         touch(edit.itemId);

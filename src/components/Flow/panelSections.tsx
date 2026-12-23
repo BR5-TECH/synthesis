@@ -63,6 +63,11 @@ export interface ItemEditHandlers {
   onAddReference: (artifactId: string) => void;
   onRemoveReference: (artifactId: string) => void;
   onOpenReference: (artifact: ArtifactOption) => void;
+  /**
+   * MIV-FR-VRSS: make `blockerId` block the item, or take that away. Answers
+   * the reason of a refusal, or null.
+   */
+  onBlocker: (blockerId: string, blocks: boolean) => string | null;
 }
 
 /**

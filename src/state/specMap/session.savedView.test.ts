@@ -156,6 +156,15 @@ describe("a new map session starts from the saved view (SMP-FR-JVCU)", () => {
     expect(shown.store.snapshot().discussion.visible).toBe(true);
   });
 
+  it("MIV-FR-QVSU: the issue view starts with the properties and no discussion, or with the saved columns", async () => {
+    const fresh = await startSession();
+    expect(fresh.store.snapshot().issueColumns).toMatchObject({ properties: true, discussion: false });
+    resetLayoutPreferencesCache();
+    stored = { mapView: { issuePropertiesHidden: true, issueDiscussionShown: true } };
+    const kept = await startSession();
+    expect(kept.store.snapshot().issueColumns).toMatchObject({ properties: false, discussion: true });
+  });
+
   it("SMP-FR-JVCU, SMI-FR-QWOP: the saved state of the docked inspector is kept apart from the session's own choice", async () => {
     stored = { mapView: { inspectorOpen: false } };
     const { store } = await startSession();
@@ -209,7 +218,7 @@ describe("a new map session starts from the saved view (SMP-FR-JVCU)", () => {
 });
 
 describe("a change of the view is saved (SMP-FR-JVCU)", () => {
-  it("SMP-FR-JVCU: the lens, the toggles, and the Discussion column merge into the saved view, and other fields stay", async () => {
+  it("SMP-FR-JVCU, MIV-FR-QVSU: the lens, the toggles, the Discussion column, and the columns of the issue view merge into the saved view, and other fields stay", async () => {
     stored = { verticalPanelFraction: 0.3, mapView: { inspectorOpen: false } };
     const { store } = await startSession();
 
@@ -217,6 +226,8 @@ describe("a change of the view is saved (SMP-FR-JVCU)", () => {
     store.toggleDeps();
     store.toggleGaps();
     store.setDiscussionVisible(false);
+    store.setIssueColumns({ properties: false, discussion: true });
+    store.setIssueColumns({ discussionWidth: 400 });
     const record = await settle();
 
     expect(record.mapView).toEqual({
@@ -225,6 +236,8 @@ describe("a change of the view is saved (SMP-FR-JVCU)", () => {
       showDeps: false,
       gapsOnly: true,
       discussionHidden: true,
+      issuePropertiesHidden: true,
+      issueDiscussionShown: true,
     });
     expect(record.verticalPanelFraction).toBe(0.5);
   });

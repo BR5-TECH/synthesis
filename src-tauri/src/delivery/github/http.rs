@@ -128,12 +128,13 @@ impl GithubTracker {
         if let Some(transport) = &self.transport {
             return transport.lock().unwrap_or_else(|e| e.into_inner()).answer(request.test_view());
         }
-        let response = request.statuses_as_responses().send()?;
+        let (response, held_for) = crate::github_gate::exchange(request.statuses_as_responses())?;
         let headers = retry::READ_HEADERS
             .iter()
             .filter_map(|name| response.header(name).map(|v| (name.to_string(), v.to_string())))
             .collect();
-        Ok(Answer { status: response.status, headers, body: response.text()?.to_string() })
+        let body = response.text()?.to_string();
+        Ok(Answer { status: response.status, headers, body, held_for })
     }
 
     /// GDP-FR-MHKY: one attempt. A 4xx or 5xx answer is a typed failure.
@@ -141,12 +142,12 @@ impl GithubTracker {
     fn attempt(
         &self,
         request: crate::http::Request,
-    ) -> Result<Result<String, Fault>, crate::http::HttpError> {
+    ) -> Result<Result<Answer, Fault>, crate::http::HttpError> {
         let answer = self.exchange(request)?;
         if answer.status >= 400 {
             return Ok(Err(retry::status_fault(&answer, self.pacer.now())));
         }
-        Ok(Ok(answer.body))
+        Ok(Ok(answer))
     }
 
     /// Whether this adapter created the issue with the number or node id
@@ -178,15 +179,15 @@ impl GithubTracker {
 
     /// One attempt of a GraphQL request: its whole answer.
     fn graphql_once(&self, query: &str, variables: &Value) -> Result<Value, Fault> {
-        let body = match self.attempt(self.graphql_request(query, variables.clone())) {
-            Ok(Ok(body)) => body,
+        let answer = match self.attempt(self.graphql_request(query, variables.clone())) {
+            Ok(Ok(answer)) => answer,
             Ok(Err(fault)) => return Err(fault),
             Err(crate::http::HttpError::Body) => return Err(Fault::new(ERR_GITHUB_UNREACHABLE)),
-            Err(e) => return Err(retry::transport_fault(&e)),
+            Err(e) => return Err(retry::transport_fault(&e, self.pacer.now())),
         };
         let value: Value =
-            serde_json::from_str(&body).map_err(|_| Fault::new(ERR_REQUEST_FAILED))?;
-        match retry::graphql_fault(&value) {
+            serde_json::from_str(&answer.body).map_err(|_| Fault::new(ERR_REQUEST_FAILED))?;
+        match retry::graphql_fault(&value, &answer, self.pacer.now()) {
             Some(fault) => Err(fault),
             None => Ok(value),
         }
@@ -239,10 +240,10 @@ impl GithubTracker {
     /// One attempt of a REST request. An answer with no body reads as `null`.
     fn rest_once(&self, method: &str, path: &str, payload: &Option<Value>) -> Result<Value, Fault> {
         match self.attempt(self.rest_request(method, path, payload.clone())) {
-            Ok(Ok(body)) => Ok(serde_json::from_str(&body).unwrap_or(Value::Null)),
+            Ok(Ok(answer)) => Ok(serde_json::from_str(&answer.body).unwrap_or(Value::Null)),
             Ok(Err(fault)) => Err(fault),
             Err(crate::http::HttpError::Body) => Ok(Value::Null),
-            Err(e) => Err(retry::transport_fault(&e)),
+            Err(e) => Err(retry::transport_fault(&e, self.pacer.now())),
         }
     }
 
@@ -359,6 +360,13 @@ impl GithubTracker {
 /// Pure.
 pub fn data_of(value: Value) -> Result<Value, String> {
     let errors = value.get("errors").and_then(Value::as_array).cloned().unwrap_or_default();
+    // GDP-FR-WFIC: a refusal of the access reads as the HTTP status of one.
+    let refused = |e: &Value| {
+        matches!(e.get("type").and_then(Value::as_str), Some("FORBIDDEN" | "INSUFFICIENT_SCOPES"))
+    };
+    if errors.iter().any(refused) {
+        return Err(format!("{ERR_REQUEST_FAILED}#403"));
+    }
     if errors.iter().any(|e| e.get("type").and_then(Value::as_str) != Some("NOT_FOUND")) {
         return Err(ERR_REQUEST_FAILED.to_string());
     }
@@ -924,6 +932,22 @@ impl TrackerAdapter for GithubTracker {
         self.labels_added(number, labels)
     }
 
+    fn create_label(&self, name: &str) -> Result<(), String> {
+        self.label_created(name)
+    }
+
+    fn list_assignable(&self) -> Result<Vec<String>, String> {
+        self.assignable()
+    }
+
+    fn add_assignees(&self, number: u64, logins: &[String]) -> Result<(), String> {
+        self.assignees_changed("POST", number, logins)
+    }
+
+    fn remove_assignees(&self, number: u64, logins: &[String]) -> Result<(), String> {
+        self.assignees_changed("DELETE", number, logins)
+    }
+
     fn remove_label(&self, number: u64, label: &str) -> Result<(), String> {
         self.label_removed(number, label)
     }
@@ -946,4 +970,4 @@ fn due_on(due: Option<&str>) -> Value {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

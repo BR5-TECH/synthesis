@@ -22,7 +22,7 @@ import { resetToasts, visibleToasts } from "../../state/toasts";
 import type { DeliverySource } from "../../types/delivery";
 import { renameItem } from "../../state/flowDocument";
 import { callsOf } from "../../test/flowCanvasHarness";
-import { clickItem, itemEl, selectItem } from "../../test/flowFixtures";
+import { clickItem, itemEl, selectItem, renameInView } from "../../test/flowFixtures";
 import { emitEvent, resetListeners } from "../../test/flowMocks";
 import { blocks, item, plan } from "../../test/flowPlanFixtures";
 import {
@@ -37,7 +37,6 @@ import {
   settle,
   type DeliveryBackend,
 } from "../../test/deliveryLensHarness";
-import { CHANGED_ON_GITHUB } from "../../state/delivery/githubPlan";
 import type { GithubDeliveryPlan } from "../../types/delivery";
 
 const DOC = plan(
@@ -369,7 +368,7 @@ describe("the items of a GitHub plan (MDL-FR-JPYU, MDL-FR-ECPZ, MDL-FR-NTVL, MDL
     await openPlan();
     const status = within(itemEl("t2")).getByTestId("flow-card-status");
     expect(status).toHaveTextContent("ready");
-    expect(status.parentElement).toHaveClass("dm-card__meta");
+    expect(status.closest(".dm-card__meta")).not.toBeNull();
     // DBR-FR-TCPE: the dot comes from the Status, not from the delivery state of the item.
     expect(within(status).getByTestId("flow-status-dot")).toHaveAttribute("data-s", "ready");
     expect(within(itemEl("f1")).getByTestId("flow-card-status")).toHaveTextContent("in progress");
@@ -416,8 +415,7 @@ async function renameField(id: string) {
   clickItem(id);
   const view = await screen.findByTestId("map-issue-view");
   await waitFor(() => expect(view).toHaveAttribute("data-item", id));
-  fireEvent.click(within(view).getByRole("button", { name: "Rename" }));
-  return within(view).getByRole("textbox", { name: "Item name" });
+  return renameInView();
 }
 
 describe("edits of a GitHub plan (MDL-FR-PUCM, MDL-FR-XWGP, MDL-FR-HNLP)", () => {
@@ -446,19 +444,23 @@ describe("edits of a GitHub plan (MDL-FR-PUCM, MDL-FR-XWGP, MDL-FR-HNLP)", () =>
     expect(within(itemEl("x1")).queryByTestId("flow-pending")).toBeNull();
   });
 
-  it("MDL-FR-PUCM, MDL-FR-HNLP: a refusal with changed_on_tracker restores the plan, states it on the item, and loads with refresh true", async () => {
-    b.apply = () => Promise.reject({ code: "changed_on_tracker", message: "changed" });
+  it("MDL-FR-YSCU, MDL-FR-PUCM: a refused edit of the open issue view restores the plan and states it at the property, not on the card", async () => {
+    b.apply = () => Promise.reject({ code: "changed_on_tracker", message: "changed", conflict: { current: "Theirs" } });
     await openPlan();
-    const before = callsOf(b, "load_github_delivery_plan").length;
     const field = await renameField("x1");
+    await settle();
+    const before = callsOf(b, "load_github_delivery_plan").length;
     fireEvent.change(field, { target: { value: "Other" } });
     fireEvent.keyDown(field, { key: "Enter" });
-    // DBR-FR-CJSG: the error strip of the item carries the error text.
-    expect(await screen.findByTestId("flow-item-error-x1")).toHaveAttribute("title", CHANGED_ON_GITHUB);
+    expect(await screen.findByTestId("property-problem-title")).toHaveTextContent("GitHub has “Theirs”.");
+    expect(screen.queryByTestId("flow-item-error-x1")).toBeNull();
     expect(screen.getByTestId("flow-item-name-x1")).toHaveTextContent("X1");
+    // The backend holds the value of the tracker, so the plan loads from its cache.
     await waitFor(() => expect(callsOf(b, "load_github_delivery_plan").length).toBe(before + 1));
-    expect(last(callsOf(b, "load_github_delivery_plan"))).toEqual({ refresh: true });
-    expect(callsOf(b, "apply_github_delivery_edit")).toHaveLength(1);
+    expect(last(callsOf(b, "load_github_delivery_plan"))).toEqual({ refresh: false });
+    expect(callsOf(b, "apply_github_delivery_edit")).toEqual([
+      expect.objectContaining({ edit: expect.objectContaining({ kind: "rename" }), seen: { value: "X1" } }),
+    ]);
   });
 
   it("MDL-FR-XWGP: while an edit is pending the canvas takes another, and the second goes out after the first answers", async () => {

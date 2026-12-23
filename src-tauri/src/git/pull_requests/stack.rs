@@ -96,6 +96,7 @@ fn stacks_read_error(failure: GithubFailure) -> String {
         GithubFailure::NotFound => ERR_STACKS_NOT_ENABLED.to_string(),
         GithubFailure::Unsupported => ERR_STACK_UNAVAILABLE.to_string(),
         GithubFailure::Rejected => ERR_GITHUB_TOKEN_REJECTED.to_string(),
+        GithubFailure::RateLimited(until) => crate::github_gate::limited_wire(until),
         GithubFailure::Unreachable => github_tokens::ERR_GITHUB_UNREACHABLE.to_string(),
         GithubFailure::TlsUntrusted(failure) => failure.wire(),
     }
@@ -106,6 +107,7 @@ fn stack_write_error(failure: GithubWriteFailure) -> String {
     match failure {
         GithubWriteFailure::NotFound => ERR_STACK_UNAVAILABLE.to_string(),
         GithubWriteFailure::Rejected => ERR_GITHUB_TOKEN_REJECTED.to_string(),
+        GithubWriteFailure::RateLimited(until) => crate::github_gate::limited_wire(until),
         GithubWriteFailure::Conflict => ERR_STACK_BUSY.to_string(),
         GithubWriteFailure::Invalid(reason) if reason.trim().is_empty() => {
             ERR_STACK_REJECTED.to_string()

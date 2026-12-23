@@ -36,6 +36,7 @@ import {
 } from "../state/activeAgents";
 import { addressesEveryone, agentRoster } from "../components/agentTags";
 import { logDebug, logWarn } from "../logging";
+import { rateLimitMessage } from "../rateLimitError";
 import { hasTerminalRecord, hasTurnEnded, noteTerminalTurn } from "../state/discussionSession";
 import { dispatchComment } from "../state/agentGroupSwitch";
 import { useAgentRegistryRevision } from "../state/agentRegistry";
@@ -874,6 +875,9 @@ export function identityBlockFor(error: string | null): {
   opensPicker: boolean;
 } | null {
   if (error === null) return null;
+  // GTC-FR-HZXW: a rate limit says when requests can start again.
+  const limited = rateLimitMessage(error);
+  if (limited) return { message: limited, opensPicker: false };
   switch (error) {
     case COMMENT_IDENTITY_ERRORS.selectionRequired:
       return {

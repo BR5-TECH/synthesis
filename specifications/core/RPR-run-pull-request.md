@@ -23,7 +23,10 @@ A run of a work stream ends in a pull request. When the author starts the implem
 14. **RPR-FR-WWSJ** An end that records a `pr_note` moves its run from `waiting` to `completed`. Its work stays committed on the stream branch. The note is a typed code, never a free text. `create_run_pull_request(run_id)` runs the end again, and a success clears the note.
 15. **RPR-FR-AWLL** A run records the pull request as `pull_request`: `{ number, url, state, head, base, created_at, state_checked_at }`. `state` is `open`, `merged` or `closed`. `closed` means closed with no merge. Every run of the stream that ended in that pull request holds the same record.
 16. **RPR-FR-LXUO** The application also writes the newest pull request of a stream's runs to the stream record as `pull_request` (per `WKS-work-streams.md` WKS-FR-IJNP). Each recorded state change of a run's pull request updates the stream record in the same write.
-16. **RPR-FR-ONCM** The application reads the state of each run pull request that is `open` in the background, on the polling interval of `GPP-github-polling.md` GPP-FR-NLPG. `refresh_run_pull_request(run_id)` reads one now. A read that fails keeps the last state and sets nothing else. A change of state emits `"graduation run changed"` for each run it concerns. A `waiting` run whose stream record holds no `open` pull request is read by its own record.
+16. **RPR-FR-ONCM** The application reads the state of each run pull request that is `open` in the background, on the polling interval of `GPP-github-polling.md` GPP-FR-NLPG and with each background refresh of `../ui/UFM-update-from-main.md` UFM-FR-KWDJ. The second schedule needs no polling setting and no `waiting` run. `refresh_run_pull_request(run_id)` reads one now. A read that fails keeps the last state and sets nothing else. A change of state emits `"graduation run changed"` for each run it concerns. A `waiting` run whose stream record holds no `open` pull request is read by its own record.
+16. **RPR-FR-GXVM** `refresh_stream_pull_requests()` does the read of RPR-FR-ONCM for every stream of the project now, and answers when the read is done. It first waits for a background read that runs. It returns `unread`, the number of pull requests with no state read, which includes those that RPR-FR-LAWK left out. Any other failed read does not stop the read of the others.
+16. **RPR-FR-LAWK** A read of several pull requests, in the background or by RPR-FR-GXVM, stops at the first answer `github_rate_limited` or `github_token_rejected`. It sends no request for the pull requests that are left. The watch of `AWK-assisted-work.md` AWK-FR-QZLN stops with it.
+16. **RPR-FR-FZRA** A background read that GitHub refuses waits 5 minutes. Each further refusal doubles that, up to 1 hour. A 404 holds that pull request, and a 401 or 403 each one of the project. The read of the state and the watch of `AWK-assisted-work.md` wait apart. An answer, a change of a stored token, `refresh_run_pull_request` and `refresh_stream_pull_requests` end the wait.
 17. **RPR-FR-SRPD** When a pull request reads `merged`, the application first ends its runs on the terms of RPR-FR-KWCA. It then removes the stream of the run through the removal of `WKS-work-streams.md` WKS-FR-EIBC with no `stream_unmerged` check. The refusals of `stream_busy`, `stream_has_runs`, `stream_active` and `stream_dirty` still hold, and the removal tries again at the next read.
 17. **RPR-FR-LQTB** The removal of RPR-FR-SRPD keeps a stream that has a `completed` run of RPR-FR-SOHA whose own pull request does not read `merged`. The commits of that run came after the merge, so the stream branch can be their only copy.
 18. **RPR-FR-NQZY** When a pull request reads `closed`, the application ends its runs on the terms of RPR-FR-KWCA and keeps the stream, its branch and its working copy. The run shows the state. `create_run_pull_request` then creates a new pull request on the terms of RPR-FR-UCXK.
@@ -41,6 +44,7 @@ Names match `../ui/GRU-graduation-runs.md` byte-for-byte:
 
 - `"get run pull request (run id)"` → `get_run_pull_request(run_id)` → `RunPullRequestStatus`. No side effect.
 - `"refresh run pull request (run id)"` → `refresh_run_pull_request(run_id)` → `RunPullRequestStatus`. Side effects: the run record is updated, and the stream is removed where RPR-FR-SRPD applies.
+- `"refresh stream pull requests"` → `refresh_stream_pull_requests()` → `StreamPullRequestRefresh`. Side effects: those of `refresh_run_pull_request` for each stream of the project whose pull request is `open`, and the removal of RPR-FR-SRPD for each stream whose pull request is `merged` (RPR-FR-GXVM).
 - `"create run pull request (run id)"` → `create_run_pull_request(run_id)` → `RunPullRequestStatus`. Async. Side effects: archive commits on the stream branch, a push, a pull request on GitHub, and the run record.
 
 ### Events
@@ -53,6 +57,10 @@ RunPullRequestStatus {              // camelCase on the wire
   target_branch,                    // RPR-FR-SRXY
   pull_request,                     // RunPullRequest or null
   pr_note                           // PullRequestNote or null
+}
+
+StreamPullRequestRefresh {          // camelCase on the wire
+  unread                            // RPR-FR-GXVM: a count, 0 when each read answered
 }
 
 RunPullRequest {
@@ -71,6 +79,6 @@ PullRequestNote =                   // RPR-FR-JOEU, RPR-FR-DOAV, RPR-FR-PVKG, RP
 Typed errors: `target_branch_required`, `pull_request_not_applicable`, `unknown_run`, `change_has_pending`, `change_not_archivable`, `archive_failed`, `stream_dirty`.
 
 ## Non-functional requirements
-- The background read of RPR-FR-ONCM uses the polling interval of `GPP-github-polling.md` GPP-FR-NLPG and adds no timer of its own.
+- The background read of RPR-FR-ONCM uses the polling interval of `GPP-github-polling.md` GPP-FR-NLPG and the background refresh of `../ui/UFM-update-from-main.md`, and adds no timer of its own.
 - The end runs on a background thread and never blocks the run queue, a checkout or a switch of worktree.
 - Every behavior that needs GitHub is exercisable with a stub of the GitHub operations of `GTC-git.md`.

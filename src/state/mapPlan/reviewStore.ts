@@ -28,6 +28,7 @@ import {
   firstSelection,
   isRetryable,
   nextPendingKey,
+  notApprovedText,
   rowId,
   rowItemId,
   rowStatuses,
@@ -50,6 +51,8 @@ interface Arrival {
   discussionId: string;
   proposalId: string;
   onOpen?: () => void;
+  /** MPV-FR-KHDK: the discussion shows the proposal as a card, so no sheet opens. */
+  asCard?: (proposal: MapPlanProposal) => boolean;
 }
 
 export interface ReviewSnapshot {
@@ -330,8 +333,13 @@ export class MapPlanReviewStore {
    * `pending` row, the sheet opens it on its own. `onOpen` runs just before,
    * so the Map tab can show the Delivery lens.
    */
-  arrived = (discussionId: string, proposalId: string, onOpen?: () => void): void => {
-    this.arrival = { discussionId, proposalId, ...(onOpen ? { onOpen } : {}) };
+  arrived = (
+    discussionId: string,
+    proposalId: string,
+    onOpen?: () => void,
+    asCard?: (proposal: MapPlanProposal) => boolean,
+  ): void => {
+    this.arrival = { discussionId, proposalId, ...(onOpen ? { onOpen } : {}), ...(asCard ? { asCard } : {}) };
     this.want(discussionId);
     if (this.proposalOf(discussionId, proposalId) === null) {
       // The event of the change can come before the comment or after it; a read
@@ -351,6 +359,10 @@ export class MapPlanReviewStore {
     if (!proposal.rows.some((r) => r.state === "waiting")) return;
     // MPV-FR-GRTP: a sheet that shows the proposal already redraws in place.
     if (this.state.review?.proposalId === proposal.id) return;
+    if (arrival.asCard?.(proposal)) {
+      logInfo(["frontend"], "map plan proposal shown as a card", { rows: proposal.rows.length });
+      return;
+    }
     arrival.onOpen?.();
     logInfo(["frontend"], "map plan review opened on its own", { rows: proposal.rows.length });
     this.openReview(discussionId, proposal.id, true);
@@ -423,7 +435,14 @@ export class MapPlanReviewStore {
    * answered, false when it refused or nothing was sent. A decision on a row
    * whose call runs does nothing (MPV-FR-QOPR).
    */
-  decide = async (discussionId: string, proposalId: string, rowKey: string, action: Decision): Promise<boolean> => {
+  decide = async (
+    discussionId: string,
+    proposalId: string,
+    rowKey: string,
+    action: Decision,
+    /** MPV-FR-ROZD: the caller states the outcome in place, so no toast covers it. */
+    quiet = false,
+  ): Promise<boolean> => {
     const id = rowId(proposalId, rowKey);
     const row = this.proposalOf(discussionId, proposalId)?.rows.find((r) => r.key === rowKey);
     if (!row || this.state.busy.has(id)) return false;
@@ -458,8 +477,10 @@ export class MapPlanReviewStore {
       const key = `map-plan-row-${proposalId}-${rowKey}`;
       // MPV-FR-WKVL: a retry reports as an accept does.
       const applies = action === "accept" || action === "retry";
-      if (applies && decided?.state === "accepted") {
-        showToast({ key, level: "Info", title: "Plan change applied", body: appliedSentence(decided), address: null });
+      if (quiet) {
+        // The outcome shows at the control.
+      } else if (applies && decided?.state === "accepted") {
+        showToast({ key, level: "Info", title: "Plan change applied", body: [appliedSentence(decided), notApprovedText(decided)].filter(Boolean).join(" "), address: null });
       } else if (applies && decided?.state === "failed") {
         showToast({ key, level: "Error", title: "Plan change failed", body: decided.error?.message ?? "", address: null });
       }
@@ -468,7 +489,7 @@ export class MapPlanReviewStore {
       logWarn(["frontend"], "map plan row decision refused", { action, rowKind: row.kind, code: refusalCode(e) });
       const text = refusalText(e);
       this.setRefusal(id, text);
-      showToast({
+      if (!quiet) showToast({
         key: `map-plan-row-${proposalId}-${rowKey}`,
         level: "Error",
         title:
@@ -495,7 +516,12 @@ export class MapPlanReviewStore {
    * other, in proposal order. A pass that unblocks a row listed before its
    * parent is followed by another pass; each row is sent at most once.
    */
-  decideAll = async (discussionId: string, proposalId: string, action: "accept" | "reject"): Promise<string[]> => {
+  decideAll = async (
+    discussionId: string,
+    proposalId: string,
+    action: "accept" | "reject",
+    quiet = false,
+  ): Promise<string[]> => {
     const sent = new Set<string>();
     for (let progress = true; progress; ) {
       progress = false;
@@ -508,7 +534,7 @@ export class MapPlanReviewStore {
         const view = held ? this.viewOf(held).rows.find((r) => r.key === key) : undefined;
         if (action === "accept" && (view ?? row).blockedBy !== null) continue;
         sent.add(key);
-        if (await this.decide(discussionId, proposalId, key, action)) progress = true;
+        if (await this.decide(discussionId, proposalId, key, action, quiet)) progress = true;
       }
     }
     return [...sent];

@@ -2,19 +2,25 @@
 //! RPR-FR-SRPD, RPR-FR-NQZY).
 //!
 //! A merged pull request removes the stream of the run. A closed one keeps it.
-//! The background read rides on the poll of `GPP-github-polling.md`, which
-//! calls `refresh_open_pull_requests_in_background` on each of its ticks, so
-//! this module has no timer.
+//! The background read rides on the poll of `GPP-github-polling.md` and on the
+//! background refresh of `UFM-update-from-main.md` (UFM-FR-KWDJ). Both call
+//! `refresh_open_pull_requests_in_background`, so this module has no timer.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 use super::super::*;
 use super::gateway::{self, Site};
 use super::records;
+use super::refusals::{self, Read};
 use crate::project::OpenProject as _;
 
 /// One read of the open pull requests at a time.
 static READING: AtomicBool = AtomicBool::new(false);
+
+/// RPR-FR-GXVM: held for the length of a read of every stream, so a read that
+/// the author asked for waits for the one that runs.
+static READ: Mutex<()> = Mutex::new(());
 
 /// RPR-FR-AWLL: the state a GitHub answer names, or `None` for a word that is
 /// no state of the three.
@@ -40,21 +46,20 @@ pub(super) fn site_of<R: tauri::Runtime>(
 ///
 /// A read that fails keeps the last state and sets nothing else. `always`
 /// writes the time of the read also where the state did not change, which a
-/// read the author asked for does. Answers whether any record changed.
+/// read the author asked for does. The error is the typed error of the read.
 pub(super) fn read_state<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     project_key: &str,
     stream_id: &str,
     held: &RunPullRequest,
     always: bool,
-) -> bool {
+) -> Result<(), String> {
     let gateway = gateway::resolve(app);
-    let Some(site) = site_of(app, project_key) else {
-        return false;
-    };
+    let site = site_of(app, project_key).ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
     let detail = match gateway.pull_request(app, &site, held.number) {
         Ok(detail) => detail,
         Err(reason) => {
+            refusals::note_failure(project_key, Read::State, held.number, &reason);
             logging::log_warn(
                 app,
                 &BUFFER,
@@ -66,18 +71,17 @@ pub(super) fn read_state<R: tauri::Runtime>(
                     "code" => crate::git::pull_requests::error_code(&reason).to_string(),
                 },
             );
-            return false;
+            return Err(reason);
         }
     };
-    let Some(state) = state_of(&detail.state) else {
-        return false;
-    };
+    refusals::clear(project_key, Read::State, held.number);
+    let state = state_of(&detail.state).ok_or_else(|| "unknown_state".to_string())?;
     if state == held.state && !always {
-        return false;
+        return Ok(());
     }
     let read =
         RunPullRequest { state, state_checked_at: crate::notes::now_rfc3339(), ..held.clone() };
-    let changed = write_state(app, stream_id, &read);
+    write_state(app, stream_id, &read);
     if state != held.state {
         logging::log_info(
             app,
@@ -95,7 +99,7 @@ pub(super) fn read_state<R: tauri::Runtime>(
     if state == PullRequestState::Merged {
         remove_merged_stream(app, stream_id);
     }
-    changed
+    Ok(())
 }
 
 /// RPR-FR-KWCA: record a state that the watch read, and remove the stream of a
@@ -128,13 +132,12 @@ pub(crate) fn apply_state<R: tauri::Runtime>(
 
 /// RPR-FR-AWLL, RPR-FR-LXUO: write a read state to every run of the stream that
 /// holds the pull request, and to the stream record in the same step where the
-/// record holds that pull request. Answers whether any record changed.
+/// record holds that pull request.
 fn write_state<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream_id: &str,
     read: &RunPullRequest,
-) -> bool {
-    let mut changed = false;
+) {
     for run in records::stream_runs(app, stream_id) {
         if run.pull_request.as_ref().is_none_or(|held| held.number != read.number) {
             continue;
@@ -144,10 +147,7 @@ fn write_state<R: tauri::Runtime>(
             true
         });
         match written {
-            Ok(wrote) => {
-                changed |= wrote;
-                records::settle_run_state(app, &run.id);
-            }
+            Ok(_) => records::settle_run_state(app, &run.id),
             Err(reason) => logging::log_warn(
                 app,
                 &BUFFER,
@@ -161,18 +161,18 @@ fn write_state<R: tauri::Runtime>(
         .and_then(|stream| stream.pull_request)
         .is_some_and(|held| held.number == read.number);
     if on_stream {
-        match crate::streams::record_stream_pull_request(app, stream_id, Some(read.clone())) {
-            Ok(()) => changed = true,
-            Err(reason) => logging::log_warn(
+        if let Err(reason) =
+            crate::streams::record_stream_pull_request(app, stream_id, Some(read.clone()))
+        {
+            logging::log_warn(
                 app,
                 &BUFFER,
                 &[Domain::Backend],
                 "pull request state could not be written to a stream",
                 log_fields! { "stream_id" => stream_id.to_string(), "reason" => reason },
-            ),
+            );
         }
     }
-    changed
 }
 
 /// RPR-FR-LQTB: a run of the stream that has not ended, or a completed one whose
@@ -237,25 +237,58 @@ pub(super) fn remove_merged_stream<R: tauri::Runtime>(app: &tauri::AppHandle<R>,
     }
 }
 
+/// What one read of the streams found.
+#[derive(Default)]
+struct StreamsRead {
+    /// The pull requests whose state was not read.
+    unread: u32,
+    /// RPR-FR-LAWK: GitHub limits the token or refuses it, so nothing more is
+    /// sent.
+    stopped: bool,
+}
+
 /// RPR-FR-ONCM, RPR-FR-SRPD: read each open pull request of the project's
 /// streams, and try again the removal of each stream whose pull request merged
 /// and which a refusal kept.
-pub(crate) fn refresh_open_pull_requests<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+fn read_streams<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> StreamsRead {
     let key = queue::project_key(app);
+    let mut read = StreamsRead::default();
     for stream in crate::streams::live_streams(app) {
         let Some(held) = stream.pull_request.as_ref() else {
             continue;
         };
         match held.state {
             PullRequestState::Open => {
-                read_state(app, &key, &stream.id, held, false);
+                if read.stopped || refusals::waits(&key, Read::State, held.number) {
+                    read.unread += 1;
+                } else if let Err(reason) = read_state(app, &key, &stream.id, held, false) {
+                    read.unread += 1;
+                    read.stopped = refusals::stops_the_rest(&reason);
+                }
             }
             PullRequestState::Merged => remove_merged_stream(app, &stream.id),
             PullRequestState::Closed => {}
         }
     }
-    // AWK-FR-QZLN: the watch of the waiting runs reads on the same schedule.
-    crate::graduation::assist::watch(app);
+    read
+}
+
+/// RPR-FR-GXVM: read the pull request of every stream now, after the read that
+/// runs, if one does. Answers how many states could not be read. The watch of
+/// the waiting runs follows on a thread of its own, so the answer does not wait
+/// for it.
+pub(super) fn refresh_streams_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> u32 {
+    // RPR-FR-FZRA: the author asked, so each pull request is read.
+    refusals::clear_project(&queue::project_key(app));
+    let read = {
+        let _one = READ.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        read_streams(app)
+    };
+    if !read.stopped {
+        let handle = app.clone();
+        super::background(app, move || crate::graduation::assist::watch(&handle));
+    }
+    read.unread
 }
 
 /// Clears the flag of a read that is running, also when the read panics.
@@ -267,7 +300,7 @@ impl Drop for ReadingGuard {
     }
 }
 
-/// RPR-FR-ONCM: the hook of the poll of `GPP-github-polling.md`. It starts one
+/// RPR-FR-ONCM: the hook of the two schedules (GPP-FR-NLPG, UFM-FR-KWDJ). It starts one
 /// background read and returns at once. A read that is still running makes the
 /// next call do nothing.
 pub fn refresh_open_pull_requests_in_background<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
@@ -277,7 +310,15 @@ pub fn refresh_open_pull_requests_in_background<R: tauri::Runtime>(app: &tauri::
     let handle = app.clone();
     let started = super::background(app, move || {
         let _reading = ReadingGuard;
-        refresh_open_pull_requests(&handle);
+        let read = {
+            let _one = READ.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            read_streams(&handle)
+        };
+        // AWK-FR-QZLN: the watch of the waiting runs reads on the same schedule.
+        // RPR-FR-LAWK: it sends nothing where GitHub stopped this read.
+        if !read.stopped {
+            crate::graduation::assist::watch(&handle);
+        }
     });
     if !started {
         READING.store(false, Ordering::Release);

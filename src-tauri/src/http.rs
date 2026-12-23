@@ -64,6 +64,9 @@ pub enum HttpError {
     Body,
     /// The HTTP client could not be built.
     Client,
+    /// GitHub limits the credential until this Unix second (`GTC-git.md`
+    /// GTC-FR-HZXW). Only `crate::github_gate` gives it.
+    GithubLimited(u64),
 }
 
 impl HttpError {
@@ -95,6 +98,7 @@ impl std::fmt::Display for HttpError {
             HttpError::TooLarge => f.write_str("the response is too large"),
             HttpError::Body => f.write_str("the response body could not be read"),
             HttpError::Client => f.write_str("the HTTP client could not be built"),
+            HttpError::GithubLimited(_) => f.write_str("GitHub limits the requests"),
         }
     }
 }
@@ -276,6 +280,23 @@ impl Request {
     pub fn statuses_as_responses(mut self) -> Self {
         self.statuses_as_errors = false;
         self
+    }
+
+    /// Whether a 4xx or 5xx answer is an error of this request.
+    pub(crate) fn gives_statuses_as_errors(&self) -> bool {
+        self.statuses_as_errors
+    }
+
+    /// The value of the `Authorization` header, empty where there is none.
+    pub(crate) fn authorization(&self) -> &[u8] {
+        self.headers.get("authorization").map(HeaderValue::as_bytes).unwrap_or_default()
+    }
+
+    /// The host with its port, and the path, of the address of this request.
+    pub(crate) fn host_and_path(&self) -> Option<(String, String)> {
+        let url = Url::parse(&self.url).ok()?;
+        let port = url.port().map(|port| format!(":{port}")).unwrap_or_default();
+        Some((format!("{}{port}", url.host_str()?), url.path().to_string()))
     }
 
     /// AAP-FR-JGYD: with `true`, use no proxy, also when the system names one.

@@ -429,6 +429,7 @@ pub fn add_token_impl(
         Ok(identity) => identity,
         Err(VerifyError::Rejected) => return Err(ERR_INVALID_TOKEN.into()),
         Err(VerifyError::Unreachable(_)) => return Err(ERR_GITHUB_UNREACHABLE.into()),
+        Err(VerifyError::Limited(until)) => return Err(crate::github_gate::limited_wire(until)),
         Err(VerifyError::TlsUntrusted(failure)) => return Err(failure.wire()),
     };
 
@@ -519,6 +520,7 @@ pub fn validate_token_impl(
         // Leaving the record untouched is what keeps a flaky network from
         // relabelling a good token as bad.
         Err(VerifyError::Unreachable(_)) => return Err(ERR_GITHUB_UNREACHABLE.into()),
+        Err(VerifyError::Limited(until)) => return Err(crate::github_gate::limited_wire(until)),
         Err(VerifyError::TlsUntrusted(failure)) => return Err(failure.wire()),
     }
 

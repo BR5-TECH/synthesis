@@ -28,6 +28,7 @@ mod activity_stream;
 mod archive_support;
 mod assisted_work;
 mod blocking;
+mod branch_names;
 mod change_action_requests;
 mod change_apply;
 mod change_plan_continue;

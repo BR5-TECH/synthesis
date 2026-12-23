@@ -47,6 +47,9 @@ describe("the assisted work settings", () => {
     const toggle = await screen.findByRole("switch", { name: "Assisted work" });
     await waitFor(() => expect(toggle).toBeEnabled());
     expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(
+      /updates a branch.*agent to fix a failed check or a merge conflict.*never merges.*comments or reviews/,
+    );
 
     await userEvent.click(toggle);
     await waitFor(() => expect(toggle).toBeChecked());

@@ -115,6 +115,15 @@ impl GraduationRun {
         }
     }
 
+    /// PST-FR-QHUA: the title of a run that has no draft: a PR summary run, a
+    /// pull run, or an OpenSpec change run.
+    pub fn own_title(&self) -> Option<String> {
+        let summary = self.pr_summary.as_ref().map(|data| data.name.clone());
+        summary
+            .or_else(|| self.merge.as_ref().map(|data| data.name.clone()))
+            .or_else(|| self.change_run_title())
+    }
+
     /// OCR-FR-FZVF: the name a listing carries for the run: the title of an
     /// OpenSpec change run, or the draft's name.
     pub fn listing_name(&self) -> String {

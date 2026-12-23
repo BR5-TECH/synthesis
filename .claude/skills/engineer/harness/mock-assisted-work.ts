@@ -3,7 +3,10 @@
  *
  * - `g-wait-checks` waits for checks, with assistance on and one attempt used.
  * - `g-wait-fix` waits while the agent fixes a failed check.
+ * - `g-wait-updated` waits for checks after the application updated its branch.
  * - `g-wait-off` waits with assistance off for the project.
+ * - `g-wait-author` waits because a check was cancelled, after GitHub gave no answer.
+ * - `g-wait-unread` waits with checks that the token cannot read.
  * - `g-wait-limit` rests in `awaiting_author` because its attempts are spent.
  *
  * With `?noGithubToken` the setting states why it is unavailable (AWK-FR-KRNE).
@@ -75,6 +78,10 @@ export function assistedWorkSeeds(makeStreamRun: (over: any) => any) {
         attempt: { triggers: [{ kind: "failed_check" }] },
       }),
     }),
+    seed(makeStreamRun, "g-wait-updated", "Show the branch age", {
+      pullRequest: pullRequest(247, "synthesis-work/stream/age"),
+      assist: assist({ attemptsUsed: 0, lastAction: { kind: "branch_updated", at: AT } }),
+    }),
     seed(makeStreamRun, "g-wait-off", "Split the logging module", {
       pullRequest: pullRequest(243, "synthesis-work/stream/logging"),
       assist: assist({
@@ -83,6 +90,18 @@ export function assistedWorkSeeds(makeStreamRun: (over: any) => any) {
         waitReason: "check_failed",
         lastAction: null,
       }),
+    }),
+    seed(makeStreamRun, "g-wait-author", "Sort the project list", {
+      pullRequest: pullRequest(245, "synthesis-work/stream/sort"),
+      assist: assist({
+        attemptsUsed: 0,
+        waitReason: "check_needs_author",
+        lastAction: { kind: "postponed", at: AT },
+      }),
+    }),
+    seed(makeStreamRun, "g-wait-unread", "Name the export folder", {
+      pullRequest: pullRequest(246, "synthesis-work/stream/export"),
+      assist: assist({ attemptsUsed: 0, waitReason: "checks_unreadable", lastAction: null }),
     }),
     seed(makeStreamRun, "g-wait-limit", "Move the worktree cleanup", {
       state: "awaiting_author",

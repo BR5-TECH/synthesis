@@ -7,7 +7,8 @@
  * `completed` run. The hook reads when the dropdown opens and on each
  * `"graduation run changed"` event that names a run of a listed stream. A read
  * that fails keeps the last state and marks it unread. The surface never
- * invokes the refresh or the create operation (WSS-FR-PLYQ).
+ * invokes the refresh or the create operation of one run (WSS-FR-PLYQ);
+ * `streamRefresh.ts` reads every stream at once.
  */
 
 import { useEffect, useRef, useState } from "react";

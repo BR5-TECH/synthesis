@@ -4,10 +4,11 @@
  * shows; the review opens as a sheet over the Delivery canvas. The row of a
  * comment that updated the proposal names the counts of that update.
  */
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 
 import { formatRelative } from "../ProjectPicker";
 import {
+  changesOnlyItem,
   decidedCount,
   proposalStatus,
   rowStatuses,
@@ -18,6 +19,7 @@ import type { ProposalUpdateCounts } from "../../types";
 import { useMapPlan } from "./host";
 import { openFactoryTab } from "../../state/factoryTabs";
 import { StatusWord } from "./parts";
+import { OpenItemContext, ProposalCard } from "./ProposalCard";
 
 export function MapPlanEntry({
   discussionId,
@@ -35,6 +37,7 @@ export function MapPlanEntry({
   const { store, host } = useMapPlan();
   useSyncExternalStore(store.subscribe, store.getVersion);
   const snap = store.snapshot();
+  const openItem = useContext(OpenItemContext);
 
   useEffect(() => store.want(discussionId), [store, discussionId]);
   useEffect(() => {
@@ -55,6 +58,10 @@ export function MapPlanEntry({
   }
   const proposal = list.find((p) => p.id === proposalId);
   if (!proposal) return null;
+  // MPV-FR-KHDK: the newest comment that carries the proposal shows the card.
+  if (openItem && openItem.newest.get(proposalId) === update && changesOnlyItem(proposal, openItem.itemId)) {
+    return <ProposalCard proposal={proposal} proposer={proposer ?? snap.proposers.get(proposalId)} item={openItem} />;
+  }
 
   const status = proposalStatus(rowStatuses(proposal, snap.busy));
   const decided = decidedCount(proposal);

@@ -115,7 +115,16 @@ fn write_issue_row<R: tauri::Runtime>(app: &tauri::AppHandle<R>, write: RowWrite
         Err(mut e) => {
             let partial = e.take_partial();
             let cause = e.cause().map(str::to_string);
-            let mut error = RowError { code: e.code, message: e.message, cause, retryable: false };
+            let conflict = e.conflict.take().and_then(|c| {
+                let field = c.field?;
+                let shown = matches!(field.as_str(), "title" | "type" | "status");
+                Some(Box::new(super::model::RowConflict {
+                    current: c.current.filter(|_| shown),
+                    field,
+                }))
+            });
+            let mut error =
+                RowError { code: e.code, message: e.message, cause, retryable: false, conflict };
             error.retryable = super::rules::retryable(&error);
             Applied::Failed(error, partial.map(Box::new))
         }
@@ -358,6 +367,7 @@ fn modify_write(
         }
     }
     for change in &fields.changes {
+        row.before.push((change.field.clone(), change.before.clone()));
         let text = || change.after.as_str().map(str::to_string);
         match change.field.as_str() {
             "title" => row.title = Some(text().ok_or_else(invalid)?),

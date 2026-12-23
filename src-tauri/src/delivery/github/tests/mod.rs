@@ -14,6 +14,7 @@ pub(crate) mod fake;
 mod field_edits;
 mod milestone_edits;
 mod plan_cases;
+mod property_edits;
 
 use super::*;
 use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};

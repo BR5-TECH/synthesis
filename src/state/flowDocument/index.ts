@@ -36,6 +36,7 @@ export {
 } from "./containment";
 export { parseFlowDocument, type FlowParseResult } from "./parse";
 export { serializeFlowDocument } from "./serialize";
+export { boardSequence } from "./boardSequence";
 export {
   docOrUnchanged,
   type FlowEditResult,

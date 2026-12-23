@@ -7,6 +7,7 @@
 import { DeliveryViewStore } from "../deliveryViews";
 import { FlowLayoutStore } from "../flowLayouts";
 import type { SpecMapSessionStore } from "../specMap/session";
+import type { UnsavedTexts } from "../../components/Flow/issueView/host";
 import { GithubPlanSession, type GithubPlanOps } from "./githubPlan";
 
 export class DeliveryLensData {
@@ -23,6 +24,8 @@ export class DeliveryLensData {
   selection: string[] = [];
   /** MIV-FR-RPAU: the item whose issue view is open, or null. */
   issueView: string | null = null;
+  /** MIV-FR-PMCA: the descriptions of the issue view that are not saved, by item. */
+  readonly texts: UnsavedTexts = new Map();
 
   constructor(private readonly ops?: GithubPlanOps) {}
 

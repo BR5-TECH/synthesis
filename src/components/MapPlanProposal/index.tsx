@@ -12,6 +12,7 @@ import { useMapPlan } from "./host";
 import { ReviewSheet } from "./Sheet";
 
 export { MapPlanEntry } from "./Entry";
+export { OpenItemContext, type OpenItem } from "./ProposalCard";
 export { InPlaceReviewScope } from "./InPlaceScope";
 export {
   MapPlanContext,

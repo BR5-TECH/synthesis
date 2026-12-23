@@ -58,6 +58,7 @@ pub mod fs;
 pub mod git;
 pub mod git_exchange;
 pub mod github_apps;
+pub mod github_gate;
 pub mod github_polling;
 pub mod github_publication;
 pub mod github_tokens;
@@ -515,6 +516,7 @@ pub fn run() {
             graduation::get_graduation_run,
             graduation::get_run_pull_request,
             graduation::refresh_run_pull_request,
+            graduation::refresh_stream_pull_requests,
             graduation::create_run_pull_request,
             graduation::stop_run_assistance,
             graduation::resume_run_assistance,
@@ -617,6 +619,7 @@ pub fn run() {
             factory::commands_orchestrator::get_factory_state,
             factory::commands_orchestrator::approve_factory_item,
             factory::commands_orchestrator::revoke_factory_approval,
+            factory::commands_orchestrator::get_ready_effect,
             factory::commands_orchestrator::link_change_request,
             factory::commands_orchestrator::publish_change_request,
             factory::commands_orchestrator::add_factory_adhoc_item,

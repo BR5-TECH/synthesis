@@ -21,6 +21,8 @@ pub enum AssistWaitReason {
     CheckNeedsAuthor,
     /// AWK-FR-ABAJ: GitHub refused the read of the checks.
     ChecksUnreadable,
+    /// The branch must hold the newest base commit before the merge.
+    BranchBehind,
     WaitsForChecks,
     WaitsForReview,
     WaitsForMerge,
@@ -178,9 +180,6 @@ pub struct AssistAttempt {
     /// Set when something outside the attempt ended it (AWK-FR-SAKY). The loop
     /// that still stands in the run then cleans the working copy.
     pub ending: Option<AssistActionKind>,
-    /// The work turns the run had made before the attempt, so only its first
-    /// work turn resumes the session of the run (AWK-FR-OSMC).
-    pub work_turns_at_start: u32,
 }
 
 /// AWK-FR-IOWZ: one failed check as the agent reads it.

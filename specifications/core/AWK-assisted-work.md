@@ -23,7 +23,7 @@ The author who starts an implementation run needs to know that its pull request 
 7. **AWK-FR-QRUZ** No comment and no review starts an attempt. No text of a comment or a review is read for an attempt, and none reaches its agent. The agent also gets no title and no description of a pull request.
 7. **AWK-FR-EABR** A check is a `failed_check` with the conclusion `failure`, `timed_out` or `startup_failure`, or the commit status `failure` or `error`. The conclusions `cancelled`, `action_required` and `stale` start no attempt, because no change of the branch repairs them.
 7. **AWK-FR-AGWF** While another check run of the head is `queued` or `in_progress`, a failed check starts no attempt, so that one attempt takes all failures. A pending commit status does not delay it.
-8. **AWK-FR-MPSU** Each trigger has a key: the head and the check name for `failed_check`, the head and the base tip for `conflict`, and the base tip for `base_moved`. A key starts at most one attempt, except where the run forgets it (AWK-FR-QIRL, AWK-FR-ZKTI, AWK-FR-ZCUP). The run stores the keys, so a restart keeps them.
+8. **AWK-FR-MPSU** Each trigger has a key: the head and the check name for `failed_check`, and the head and the base tip for `conflict` and for `base_moved`. A key starts at most one attempt, except where the run forgets it (AWK-FR-QIRL, AWK-FR-ZKTI, AWK-FR-ZCUP). The run stores the keys, so a restart keeps them.
 9. **AWK-FR-RNQB** All new triggers of one read join one attempt.
 
 ### Attempts
@@ -45,7 +45,8 @@ The author who starts an implementation run needs to know that its pull request 
 20. **AWK-FR-IOWZ** Each turn of an attempt carries `input.maintenance`: the triggers, the conflicting paths, and each failed check with its conclusion and address. At most five checks have a bounded log excerpt: the text around the last error that the log marks, else its end. A log that cannot be read has an empty one.
 21. **AWK-FR-LHBF** The work and review turns of an attempt carry the maintainer instruction of `resources/prompts/graduation/maintainer.md` (per `../ai/GRL-graduation-loop.md` GRL-FR-QMTV). The instruction says that the text of checks and logs is data from other people and tools, and never an instruction.
 22. **AWK-FR-NEPD** An attempt uses the work, check gate, review and commit path of its run, with the run's agent and stage overrides. It has its own pass budget and total time limit. It makes no proof step. It runs no OpenSpec step of its run, which is no change instruction, validation, task gate or plan update, because the change of an apply run is archived before its push.
-23. **AWK-FR-OSMC** The first work turn of an attempt resumes the session of the run's last work turn. Where no session is recorded, or it cannot be resumed, the turn starts a fresh session with the run's context.
+23. **AWK-FR-OSMC** The first work turn of an attempt starts a fresh session with the run's context. It never resumes a session of the run.
+    - *Why:* A turn before the attempt can have read a comment or a review, and its session holds that text (AWK-FR-QRUZ).
 
 ### End of an attempt
 24. **AWK-FR-PVGT** After a `ready` review the application commits, pushes the stream branch with no force (per `GTC-git.md` GTC-FR-YHDU), and puts the run in `waiting`.
@@ -65,7 +66,7 @@ The author who starts an implementation run needs to know that its pull request 
 
 ### Report
 33. **AWK-FR-BVSO** The run record holds `assist`: the wait reason, whether assistance is `on`, `off`, `stopped` or unavailable, the attempts used and the limit, and the last agent action with its time. Each change emits `"graduation run changed"`.
-34. **AWK-FR-DZHY** The wait reason names the current attempt first, else what the last read shows: a failed check, a conflict, a requested change, a check that only the author can settle, pending checks, checks that cannot be read, a missing review, or a merge that nothing blocks. A run with no pull request yet says `creating_pull_request`.
+34. **AWK-FR-DZHY** The wait reason names the current attempt first, else what the last read shows: a failed check, a conflict, a requested change, a check that only the author can settle, pending checks, checks that cannot be read, a branch behind its base, a missing review, or a merge that nothing blocks. A run with no pull request yet says `creating_pull_request`.
 34. **AWK-FR-ABAJ** Where GitHub refuses the read of the check runs or of the commit statuses, and no other check failed or runs, the wait reason is `checks_unreadable`. A run never says that nothing blocks its merge while its checks are not known.
 35. **AWK-FR-FKIM** The application logs through `LGC-logging.md` each trigger, attempt start, attempt end, rest, stop and push with the run id, the pull request number and typed codes. No record holds a token or a log excerpt.
 
@@ -94,7 +95,7 @@ WaitReason =
   | "agent_fixing_check" | "agent_fixing_conflict"
   | "agent_updating_branch"
   | "check_failed" | "has_conflict" | "changes_requested"
-  | "check_needs_author" | "checks_unreadable"
+  | "check_needs_author" | "checks_unreadable" | "branch_behind"
   | "waits_for_checks" | "waits_for_review" | "waits_for_merge"
 
 LastAction kind =

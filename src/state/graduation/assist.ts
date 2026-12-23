@@ -25,6 +25,7 @@ const WAIT_WORDS: Record<AssistWaitReason, string> = {
   changes_requested: "a reviewer asks for changes",
   check_needs_author: "a check was cancelled or needs your approval",
   checks_unreadable: "GitHub does not let the token read the checks",
+  branch_behind: "the branch must be updated before the merge",
   waits_for_checks: "waits for checks",
   waits_for_review: "waits for review",
   waits_for_merge: "waits for the merge",

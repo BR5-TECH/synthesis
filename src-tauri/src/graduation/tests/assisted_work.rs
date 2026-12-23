@@ -114,7 +114,7 @@ fn move_target(w: &Waiting, path: &str, content: &str) {
 // AWK-FR-CWKF, AWK-FR-AUXP, AWK-FR-EDVC, AWK-FR-IOWZ, AWK-FR-LHBF, GRL-FR-QMTV,
 // AWK-FR-NEPD,
 // AWK-FR-OSMC, AWK-FR-PVGT, AWK-FR-UBXH, AWK-FR-VFLD, AWK-FR-WMEK, AWK-FR-RNQB,
-// AWK-FR-TVWE: each trigger gives one attempt that runs in the run's session,
+// AWK-FR-TVWE: each trigger gives one attempt that runs in a fresh session,
 // is reviewed, pushes a commit that holds the remote head, and waits again.
 #[test]
 fn each_trigger_gives_one_attempt_that_pushes_and_waits() {
@@ -160,7 +160,8 @@ fn each_trigger_gives_one_attempt_that_pushes_and_waits() {
         assert_eq!(done.base_commit, w.run.base_commit, "{case}: the run's base is back");
         let seen = dispatch.seen();
         assert_eq!(seen.len(), 2, "{case}: one work turn and one review, no proof");
-        assert_eq!(seen[0].resume_session.as_deref(), Some("first"), "{case}");
+        // AWK-FR-OSMC: the session of the run can hold a comment that it read.
+        assert!(seen.iter().all(|turn| turn.resume_session.is_none()), "{case}");
         assert!(seen[0].instruction.contains("This turn maintains a pull request"), "{case}");
         assert!(seen[1].instruction.contains("This review judges a maintenance"), "{case}");
         let input = &seen[0].input["maintenance"];

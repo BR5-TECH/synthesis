@@ -76,7 +76,6 @@ fn try_start<R: tauri::Runtime>(
             start_head: read.head_sha.clone(),
             target_tip: read.target_tip.clone(),
             original_base: run.base_commit.clone(),
-            work_turns_at_start: run.work_turns,
             ..Default::default()
         });
         reset_loop(&mut run);
@@ -98,7 +97,9 @@ fn now() -> String {
 }
 
 /// AWK-FR-NEPD: an attempt has a pass budget and a total time limit of its own,
-/// and carries nothing of the loop that came before it.
+/// and carries nothing of the loop that came before it. Its first turn starts a
+/// fresh session, because the session before it can hold the text of a comment or
+/// a review (AWK-FR-OSMC, AWK-FR-QRUZ).
 fn reset_loop(run: &mut GraduationRun) {
     let pass = run.pass() + 1;
     let checkpoint = &mut run.checkpoint;

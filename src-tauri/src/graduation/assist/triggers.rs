@@ -17,7 +17,7 @@ pub(super) fn triggers_of(read: &PullRequestRead) -> Vec<AssistTrigger> {
         add(AssistTriggerKind::Conflict, format!("conflict:{}:{}", read.head_sha, read.target_tip));
     }
     if read.behind {
-        add(AssistTriggerKind::BaseMoved, format!("base:{}", read.target_tip));
+        add(AssistTriggerKind::BaseMoved, format!("base:{}:{}", read.head_sha, read.target_tip));
     }
     triggers
 }
@@ -41,6 +41,8 @@ pub(super) fn wait_reason_of(read: &PullRequestRead) -> AssistWaitReason {
         AssistWaitReason::WaitsForChecks
     } else if read.unreadable_checks {
         AssistWaitReason::ChecksUnreadable
+    } else if read.behind {
+        AssistWaitReason::BranchBehind
     } else if read.blocked && read.approvals == 0 {
         AssistWaitReason::WaitsForReview
     } else {
@@ -134,10 +136,10 @@ mod tests {
             ),
             (
                 PullRequestRead { mergeable: Some(false), behind: true, ..read() },
-                vec!["conflict:h:t", "base:t"],
+                vec!["conflict:h:t", "base:h:t"],
                 W::HasConflict,
             ),
-            (PullRequestRead { behind: true, ..read() }, vec!["base:t"], W::WaitsForMerge),
+            (PullRequestRead { behind: true, ..read() }, vec!["base:h:t"], W::BranchBehind),
             (PullRequestRead { changes_requested: true, ..read() }, vec![], W::ChangesRequested),
             // A check that runs delays the failed checks alone.
             (

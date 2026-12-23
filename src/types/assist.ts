@@ -15,6 +15,7 @@ export type AssistWaitReason =
   | "changes_requested"
   | "check_needs_author"
   | "checks_unreadable"
+  | "branch_behind"
   | "waits_for_checks"
   | "waits_for_review"
   | "waits_for_merge";

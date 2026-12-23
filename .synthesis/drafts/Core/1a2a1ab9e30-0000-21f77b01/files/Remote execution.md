@@ -35,7 +35,14 @@ The design is hexagonal. A **compute provider** port gives the run a reachable m
 - The git credential on the remote machine is scoped to the project and reaches the machine only for the turn. It is never written into a persistent place on the machine.
 - The agent vendor credential goes to the machine for the turn only, over SSH, in memory or environment. It is never written to disk on the machine and never to user-data. No extra confirmation is needed at run start. The target settings state this. Codex in `login_folder` mode cannot be used remotely and the application says so when the target is set.
 - The turn runs inside tmux on the remote machine, as persistent terminal sessions do locally. A dropped SSH link does not stop the turn: the application reconnects with back-off and reattaches to the same session. The requirement holds also after an application restart.
-- The remote machine must hold tmux, git and Docker, and be able to reach the vendor image. Where something is missing, the run shows which part is missing and what to do. For a provisioned VM the application prepares what is missing. For an SSH host it only reports.
+### Preparing the machine
+- The remote machine must hold tmux, git and Docker, and the project's vendor image. Before the first turn the application checks each one. Where something is missing, the run shows the phase "preparing the machine", which part is missing, and what to do.
+- For a provisioned VM the application installs tmux, git and Docker over SSH after the first connection, on a stock vendor image, with a fixed and checked procedure. The procedure puts no secret in user-data. The implementer checks which images and features the Hetzner API offers (for example an image with Docker included) and may use them where they give the same result with less time.
+- For an SSH host the application installs nothing. It only reports what is missing.
+- The vendor image reaches the machine in one of two ways, and the author chooses in the target settings. **Ship** (default): the application sends the local image to the machine over SSH and loads it into Docker there. **Build**: the application builds the project's Dockerfile on the machine from the cloned branch. A third way, pull from a registry, is out of scope. A private registry credential is not needed in either way.
+- Image preparation shows progress, can be cancelled, and has bounded time. A failure gives a typed error that names the step: install, ship, build.
+- A prepared image stays in the Docker cache of the VM while the VM lives. A later run of the stream reuses it, unless the image reference, the image digest or the Dockerfile changed. Then the application ships or builds it again. A new VM after the idle timeout prepares the image again. A vendor snapshot of a prepared VM is out of scope.
+- Ship needs a local image. Where the image is not built on this machine, the run says so and offers the Build way.
 - A turn respects the stream queue and its write lock. Live output, steering, permission requests and cancel work as in a container turn. Cancel stops the whole remote process tree.
 
 ### VM lifetime and cost
@@ -69,7 +76,7 @@ The design is hexagonal. A **compute provider** port gives the run a reachable m
 ## Definition of done
 
 - A run on a plain SSH host completes and gives the same change set and result as a local run.
-- A run on a fresh Hetzner VM completes. The next run of the same stream reuses the VM. After the idle timeout the VM is gone at the vendor.
+- A run on a fresh Hetzner VM completes, with Docker, tmux, git and the vendor image prepared by the application, in both the Ship and the Build way. The next run of the same stream reuses the VM and the image with no new transfer. A changed Dockerfile makes the next run prepare the image again. After the idle timeout the VM is gone at the vendor.
 - After a forced kill of the application, the VM reaches its end of life without the application, and the orphan scan shows any VM that is left at the next start.
 - After the SSH link drops during a turn, and after an application restart during a turn, the run reconnects to the same tmux session and completes.
 - Cancel stops the remote process. A failed provisioning leaves no VM.

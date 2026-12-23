@@ -94,19 +94,30 @@ describe("External agents section", () => {
       await user.click(within(dialog).getByRole("button", { name: `Copy ${label}` }));
       await waitFor(() => expect(copied).toHaveBeenLastCalledWith(value));
     };
+    const choice = (name: string) => within(dialog).getByRole("radio", { name });
+    expect(choice("Claude Code")).toBeChecked();
     await copy("Command", command);
-    await user.click(within(dialog).getByRole("radio", { name: "Local command" }));
-    expect(within(dialog).getByRole("radio", { name: "Local command" })).toHaveFocus();
-    expect(within(dialog).getByText(/It uses mcp-proxy, which needs uv on this computer/)).toBeVisible();
+    await user.click(choice("Local command"));
+    expect(
+      within(dialog).getByText(
+        "For an app that starts its MCP servers with a command, such as Claude Desktop. Add this to the MCP configuration of the app. It uses mcp-proxy, which needs uv on this computer.",
+      ),
+    ).toBeVisible();
     await copy("Configuration", stdioConfig({ connection: connection("claude"), token: TOKEN, url: URL }));
-    await user.click(within(dialog).getByRole("radio", { name: "Other" }));
+    await user.click(choice("Other"));
+    expect(
+      within(dialog).getByText("For an app that connects to an MCP server over HTTP."),
+    ).toBeVisible();
     await copy("URL", URL);
     await copy("Token", TOKEN);
+    // Back at the first choice, the focus stays on the choice.
+    await user.click(choice("Claude Code"));
+    expect(choice("Claude Code")).toHaveFocus();
     // A click outside keeps the token on the screen.
     await user.click(dialog.parentElement as HTMLElement);
     expect(dialog).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
-    expect(screen.queryByText(TOKEN)).toBeNull();
+    expect(document.body.textContent).not.toContain(TOKEN);
     expect(opener).toHaveFocus();
     expect(await screen.findByRole("listitem", { name: "claude" })).toHaveTextContent("Not used yet");
     flushLogs();

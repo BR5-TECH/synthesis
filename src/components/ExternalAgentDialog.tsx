@@ -35,7 +35,10 @@ function CopyRow({ label, value, first }: { label: string; value: string; first?
   return (
     <div className="external-agent-copy">
       <span className="external-agent-copy__label">{label}</span>
-      <code className="external-agent-copy__value">{value}</code>
+      {/* It takes the focus, so the keyboard can scroll a long value. */}
+      <code className="external-agent-copy__value" tabIndex={0} role="group" aria-label={label}>
+        {value}
+      </code>
       <button
         ref={button}
         type="button"

@@ -49,5 +49,6 @@
   max-height: 220px; overflow: auto;
   white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
 }
+.external-agent-copy__value:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .external-agent-copy__state { grid-column: 1 / -1; font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .external-agent-copy__state:empty { display: none; }

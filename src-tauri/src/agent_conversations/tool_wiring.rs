@@ -272,6 +272,9 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(proposed),
         )),
+        // RTC-FR-ONAT: the task coverage check, on each surface.
+        erase_tool(ftl::ReadTaskCoverageTool::new(app.clone())),
+        erase_tool(ftl::ReportTaskCoverageTool::new(app.clone(), author.clone())),
     ];
     // FTL-FR-GDOQ: only a surface of the `floor` slot gets the start proposal
     // and the pause tool.

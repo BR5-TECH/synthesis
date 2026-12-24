@@ -26,6 +26,7 @@ You can pause new runs with `pause_factory_runs`. Runs that work now continue, a
 Read before you propose. The project changes while you work.
 
 - For the work: `read_factory_state`, `read_factory_inbox`, and `read_run_facts` for one run.
+- For the check if the tasks of a feature are enough: `read_task_coverage`. The skill `change-requests` holds the procedure.
 - For the plan: `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, and `list_plan_milestones`.
 - For what is decided: `search_specifications` and then `read_file`.
 - For what is planned: `search_changes`, `read_change`, and `search_notes`.
@@ -50,6 +51,7 @@ Each propose tool needs a `discussion_id`. The discussion tells the tool what it
 | Split a change into one more change | `change` | `propose_new_change` |
 | Plan items and milestones | `map`, or `factory` with the `roadmap` surface | `propose_plan_changes` |
 | The order or the dependencies of the queue | `factory`, surface `floor` | `propose_queue_change` |
+| Report if the tasks of a feature are enough (advice, not a proposal) | `factory`, surface `change_request`, with the feature as the subject | `report_task_coverage` |
 | Start items that are ready | `factory`, surface `floor` | `propose_run_start` |
 | The files of an OpenSpec change | `openspec_change` | `propose_openspec_change_edits` |
 | Split an OpenSpec change | `openspec_change` | `propose_new_openspec_change` |

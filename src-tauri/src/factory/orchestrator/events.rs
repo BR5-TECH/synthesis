@@ -1,6 +1,7 @@
 //! FOR-FR-MDXF: `"factory changed"`, emitted where a status, the
 //! `delivered_outside` mark of an item, the unpublished change requests, or the
-//! plan revision changed since the last emission of the project.
+//! plan revision changed since the last emission of the project. FOR-FR-NUTN:
+//! also where the set of old coverage results changed.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -31,6 +32,8 @@ pub struct Emitted {
     pub delivered_outside: Vec<String>,
     /// FOR-FR-OBVS: a drop, an archive, or a restore changes this list alone.
     pub unpublished: Vec<UnpublishedChangeRequest>,
+    /// TCV-FR-XPHA: the features whose coverage result is old.
+    pub old_coverage: Vec<String>,
     pub paused: bool,
 }
 
@@ -47,6 +50,7 @@ impl Emitted {
                 .map(|i| i.item_id.clone())
                 .collect(),
             unpublished: snapshot.unpublished(),
+            old_coverage: crate::factory::coverage::old_results(snapshot),
             paused: snapshot.store.pause.is_some(),
         }
     }

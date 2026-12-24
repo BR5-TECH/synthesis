@@ -15,7 +15,7 @@ import * as factoryEvents from "../../factoryEvents";
 import { listenProject } from "../../projectEvents";
 import { factoryErrorCode, factoryErrorMessage } from "../../state/factoryErrors";
 import { loadFactoryPlan, type FactoryPlan } from "../../state/factoryPlan";
-import type { FactorySettings, FactoryState, HldGaps, HldIndex, InboxItem, Spend, SpendScope } from "../../types";
+import type { FactorySettings, FactoryState, HldGaps, HldIndex, InboxItem, Spend, SpendScope, TaskCoverage } from "../../types";
 import type { ReconcileFinding } from "../../types/reconcile";
 import { useWidget, type WidgetErrorText, type WidgetState } from "../dashboardWidget";
 
@@ -37,6 +37,8 @@ export interface FactoryData {
   settings: Part<FactorySettings>;
   /** FRG-FR-SHHG: the Reconcile findings, for `N to reconcile`. */
   findings: Part<ReconcileFinding[]>;
+  /** TCC-FR-PNFF: the results of the task coverage checks. */
+  coverage: Part<TaskCoverage[]>;
 }
 
 /** Subscribe to `listeners`, and unsubscribe each one once on cleanup. */
@@ -60,6 +62,7 @@ export function useFactoryData(): FactoryData {
   const plan = useWidget<FactoryPlan | null>("factory_plan", loadFactoryPlan, FACTORY_ERROR_TEXT);
   const settings = useWidget<FactorySettings>("factory_settings", api.getFactorySettings, FACTORY_ERROR_TEXT);
   const findings = useWidget<ReconcileFinding[]>("reconcile_findings", api.listReconcileFindings, FACTORY_ERROR_TEXT);
+  const coverage = useWidget<TaskCoverage[]>("task_coverage", api.loadTaskCoverage, FACTORY_ERROR_TEXT);
 
   const { refresh: rState, reset: xState } = state;
   const { refresh: rIndex, reset: xIndex } = index;
@@ -68,6 +71,7 @@ export function useFactoryData(): FactoryData {
   const { refresh: rPlan, reset: xPlan } = plan;
   const { refresh: rSettings, reset: xSettings } = settings;
   const { refresh: rFindings, reset: xFindings } = findings;
+  const { refresh: rCoverage, reset: xCoverage } = coverage;
 
   const all = useCallback(() => {
     rState();
@@ -77,7 +81,8 @@ export function useFactoryData(): FactoryData {
     rPlan();
     rSettings();
     rFindings();
-  }, [rState, rIndex, rGaps, rInbox, rPlan, rSettings, rFindings]);
+    rCoverage();
+  }, [rState, rIndex, rGaps, rInbox, rPlan, rSettings, rFindings, rCoverage]);
 
   // DSH-FR-17: every loader is invoked at once and none is waited for.
   useEffect(() => all(), [all]);
@@ -91,6 +96,8 @@ export function useFactoryData(): FactoryData {
         rInbox();
         // FOR-FR-MDXF: a change of the plan's Flow file changes the revision.
         rPlan();
+        // TCC-FR-CAHA.
+        rCoverage();
       }),
       factoryEvents.onHldIndexChanged(() => {
         rIndex();
@@ -104,7 +111,7 @@ export function useFactoryData(): FactoryData {
       listenProject(events.DELIVERY_SOURCE_CHANGED, () => all()),
       listenProject(events.GITHUB_DELIVERY_PLAN_CHANGED, () => rPlan()),
     ],
-    [all, rState, rIndex, rGaps, rInbox, rPlan, rSettings, rFindings],
+    [all, rState, rIndex, rGaps, rInbox, rPlan, rSettings, rFindings, rCoverage],
   );
 
   // DSH-FR-19: a change of the active worktree discards each outstanding
@@ -119,13 +126,14 @@ export function useFactoryData(): FactoryData {
         xPlan();
         xSettings();
         xFindings();
+        xCoverage();
         all();
       }),
     ],
-    [all, xState, xIndex, xGaps, xInbox, xPlan, xSettings, xFindings],
+    [all, xState, xIndex, xGaps, xInbox, xPlan, xSettings, xFindings, xCoverage],
   );
 
-  return { state, index, gaps, inbox, plan, settings, findings };
+  return { state, index, gaps, inbox, plan, settings, findings, coverage };
 }
 
 /** A scope as a stable key, so a loader changes only where the scope changes. */

@@ -42,7 +42,7 @@ import {
 import { configureOpenSpecChangeRoutes } from "../../../state/openspec/changeRoutes";
 import { setModalOpening } from "../../../state/modalOpening";
 import { resetToasts, visibleToasts } from "../../../state/toasts";
-import { factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
+import { coverageResult, factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
 import type { FactoryState, FactoryTabTarget, ProjectAgenticStageIntegrations } from "../../../types";
 import { FactoryTabView } from "./FactoryTabView";
 import { openingKey } from "../floor/FactoryFloorColumn";
@@ -143,6 +143,8 @@ beforeEach(() => {
             { id: "d-c", name: "Broken form", status: "active", inconsistent: true, updatedAt: "" },
           ],
         });
+      case "load_task_coverage":
+        return Promise.resolve([]);
       case "get_openspec_status":
         return Promise.resolve({ active: openspecActive });
       case "link_change_request": {
@@ -724,6 +726,30 @@ describe("change requests with no task", () => {
     await waitFor(() => expect(calls("approve_factory_item").map((c) => c.itemId)).toEqual(["f1", "t9", "t10"]));
   });
 
+  it("CRA-FR-GXCS, TCC-FR-FGIJ, TCC-FR-GLYR, TCC-FR-CAHA, TCC-FR-XISE, TCC-FR-PCCX: the coverage card asks for the check, takes its own keys, and follows the event", async () => {
+    let results = [] as ReturnType<typeof coverageResult>[];
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
+      if (cmd === "load_task_coverage") return Promise.resolve(results);
+      if (cmd !== "open_factory_discussion") return base(cmd, args);
+      return Promise.resolve({ id: "fd-f1", target: args.target, fragmentTarget: null, comments: [], resolved: false, createdAt: "", updatedAt: "" });
+    });
+    renderTab();
+    const card = await screen.findByTestId("coverage-card");
+    expect(card).toHaveTextContent("Not checked");
+    expect(screen.getByRole("listbox").compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const check = within(card).getByRole("button", { name: /^Check with @/ });
+    check.focus();
+    await userEvent.keyboard("a");
+    expect(calls("approve_factory_item")).toEqual([]);
+    await userEvent.click(check);
+    await waitFor(() => expect(getDiscussionSession("fd-f1").body).toBe('Check if the change requests of "Card capture" are enough for its whole ticket.'));
+    expect(logInfo).toHaveBeenCalledWith(["frontend"], "task coverage check asked", { featureId: "f1", again: false });
+    results = [coverageResult()];
+    act(() => listeners.get("factory-changed")!.forEach((handler) => handler({ payload: null })));
+    expect(await within(card).findByText("3 gaps")).toBeInTheDocument();
+  });
+
   it("CRA-FR-JPVI: a feature with nothing planned offers the planning agent, with a text in an empty composer and nothing sent", async () => {
     state.unpublished = [];
     state.items = [state.items[0]];
@@ -741,6 +767,9 @@ describe("change requests with no task", () => {
     const empty = await screen.findByTestId("cra-nothing-planned");
     expect(empty).toHaveTextContent("This feature has no change request yet.");
     expect(screen.queryByTestId("cra-create")).toBeNull();
+    // TCC-FR-FGIJ: nothing to compare.
+    await waitFor(() => expect(calls("load_task_coverage").length).toBeGreaterThan(0));
+    expect(screen.queryByTestId("coverage-card")).toBeNull();
     const plan = within(empty).getByRole("button", { name: /^Plan with @/ });
     await userEvent.click(plan);
     await waitFor(() => expect(getDiscussionSession(id).body).toMatch(/^Plan the change requests of "Card capture"/));

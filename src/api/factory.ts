@@ -35,6 +35,7 @@ import type {
   Spend,
   SpendLimit,
   SpendScope,
+  TaskCoverage,
   StartResult,
 } from "../types/factory";
 
@@ -140,6 +141,9 @@ export const loadHldTrace = (featureId: string) =>
 
 /** HLI-FR-KMWT: `"load hld gaps"`. */
 export const loadHldGaps = () => invoke<HldGaps>("load_hld_gaps");
+
+/** TCV-FR-YUSN: `"load task coverage"`. */
+export const loadTaskCoverage = () => invoke<TaskCoverage[]>("load_task_coverage");
 
 /** FDS-FR-CNWP: `"open factory discussion (target)"`. */
 export const openFactoryDiscussion = (target: FactoryDiscussionTarget) =>

@@ -20,7 +20,7 @@ import { configureFactoryShell, factoryTabId, resetFactoryTabsForTest, type Fact
 import { resetHldIndexForTest } from "../../state/hldIndex";
 import { getDiscussionSession } from "../../state/discussionSession";
 import { resetToasts } from "../../state/toasts";
-import { factoryState, gaps, hldIndex, item, PLAN_DOC } from "../../test/factoryFixtures";
+import { coverageResult, factoryState, gaps, hldIndex, item, PLAN_DOC } from "../../test/factoryFixtures";
 import type { Discussion, FactoryState, FactoryTabTarget, MapPlanProposal } from "../../types";
 import { FactoryTabView } from "../Factory/tabs/FactoryTabView";
 import { InPlaceReviewScope, resetMapPlanFallbackForTest } from "../MapPlanProposal";
@@ -71,6 +71,8 @@ beforeEach(() => {
         return Promise.resolve({ kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" });
       case "open_draft":
         return Promise.resolve({ id: args.id, name: args.id === "d-cov" ? "Coverage check" : "Tokenize the card", promptPath: null });
+      case "load_task_coverage":
+        return Promise.resolve([coverageResult(), coverageResult({ featureId: "f2", status: "cut" })]);
       case "load_hld_gaps":
         return Promise.resolve(gaps());
       case "load_hld_index":
@@ -230,6 +232,21 @@ describe("feature tab", () => {
     const outline = await screen.findByRole("navigation", { name: "Feature outline" });
     await userEvent.click(await within(outline).findByTestId("rmp-cr-t1"));
     expect(takeTabView(factoryTabId({ kind: "change_request", itemId: "f1" }))).toBe("t1");
+  });
+
+  it("RMP-FR-JKKN, TCC-FR-FGIJ, TCC-FR-GLYR: the outline shows the coverage of this feature, and its action puts the request in the composer and sends nothing", async () => {
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) =>
+      cmd === "open_factory_discussion" ? Promise.resolve({ id: "fd-cov" }) : base(cmd, args),
+    );
+    renderTab();
+    const outline = await screen.findByRole("navigation", { name: "Feature outline" });
+    const card = await within(outline).findByTestId("coverage-card");
+    await within(card).findByText("3 gaps");
+    await userEvent.click(within(card).getByRole("button", { name: /^Check again with @/ }));
+    await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "f1" }, "Change request"));
+    expect(getDiscussionSession("fd-cov").body).toBe('Check if the change requests of "Card capture" are enough for its whole ticket.');
+    expect(invokeMock.mock.calls.some(([cmd]) => cmd === "add_comment")).toBe(false);
   });
 
   it("RMP-FR-YVXU: Change requests in the decision bar opens the change request tab of the feature", async () => {

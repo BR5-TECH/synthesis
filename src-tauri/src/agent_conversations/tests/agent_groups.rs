@@ -326,6 +326,8 @@ fn a_single_tag_makes_the_agent_meta_and_its_call_starts_the_advisors() {
     let advisor = requests.iter().find(|r| r.instructions.contains(ADVISOR_MARK)).expect("advisor");
     assert!(advisor.tools.iter().all(|t| !ADVISOR_WITHHELD_TOOLS.contains(&t.name.as_str())));
     assert!(advisor.tools.iter().all(|t| t.name.as_str() != "ask_advisors"));
+    // CVL-FR-HNGB: named as text, because the list above is the one of the code.
+    assert!(ADVISOR_WITHHELD_TOOLS.contains(&"report_task_coverage"));
     assert!(!advisor.tools.is_empty());
 
     // The advisor turns ended delivered and appended no comment.

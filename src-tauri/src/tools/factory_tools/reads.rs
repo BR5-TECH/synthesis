@@ -33,9 +33,9 @@ fn is_milestone(snapshot: &Snapshot, id: &str) -> bool {
 
 /// The fields that every read tool holds: the handle and the log buffer.
 #[derive(Clone)]
-struct Base<R: Runtime> {
-    app: AppHandle<R>,
-    buffer: &'static LogBuffer,
+pub(super) struct Base<R: Runtime> {
+    pub(super) app: AppHandle<R>,
+    pub(super) buffer: &'static LogBuffer,
 }
 
 macro_rules! read_tool {
@@ -98,6 +98,8 @@ macro_rules! read_tool {
         }
     };
 }
+
+pub(super) use read_tool;
 
 /// FTL contract surface: `read_factory_state` arguments.
 #[derive(Debug, Clone, Default, Deserialize)]

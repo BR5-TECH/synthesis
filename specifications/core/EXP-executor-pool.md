@@ -1,7 +1,7 @@
 # Executor pool
 
 **Spec code:** `EXP`
-**HLD:** GR-3, GR-5
+**HLD:** GR-5, GR-8
 
 ## Intent
 A project has a fleet of executors and uses it as a pool, so that more runs work at the same time than one machine can carry. An executor is the machine that holds the project, an SSH host, or a provider of virtual machines (VMs). This module keeps the pool, gives each run an executor, and gives a run another one where the first cannot take it. `REX-remote-execution.md` runs a turn on a remote executor, and `CPV-compute-providers.md` owns the machines. Out of scope: the parts of one run on different executors at the same time, a run that changes its executor while a turn runs, and the place where the project itself is.

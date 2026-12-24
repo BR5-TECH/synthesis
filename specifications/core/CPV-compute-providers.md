@@ -1,7 +1,7 @@
 # Compute providers
 
 **Spec code:** `CPV`
-**HLD:** GR-3
+**HLD:** GR-3, GR-8
 
 ## Intent
 A compute provider gives an implementation run a reachable machine and takes it back. The author uses a host that they already have, or lets the application provision a virtual machine (VM) at a cloud vendor. A provisioned VM costs money, so the application records, limits, and destroys each one. `REX-remote-execution.md` uses the machine.

@@ -1,7 +1,7 @@
 # Remote execution
 
 **Spec code:** `REX`
-**HLD:** GR-3
+**HLD:** GR-3, GR-8
 
 ## Intent
 Remote execution is a new place to run the turns of an implementation run, not a new kind of turn. An author who works in the IDE sends the turns to an SSH host or to a provisioned VM (per `CPV-compute-providers.md`), which are executors of the pool of the project (per `EXP-executor-pool.md`). The graduation loop, the turn result, and the way the run reads the change set stay as they are for a local run. Out of scope: direct code transfer over SSH, Microsandbox on the remote machine, dev container projects, a registry pull, and an interactive remote terminal.

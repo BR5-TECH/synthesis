@@ -1,7 +1,7 @@
 # Remote execution UI
 
 **Spec code:** `RXU`
-**HLD:** GR-3, GR-4
+**HLD:** GR-3, GR-4, GR-8
 
 ## Intent
 The surfaces on which the author adds compute providers, builds the pool of executors of a project, and watches where a run executes. Each surface states what leaves this machine, so the author knows the consequences before the first remote run. The backend rules are in `../core/CPV-compute-providers.md`, `../core/REX-remote-execution.md`, and `../core/EXP-executor-pool.md`.

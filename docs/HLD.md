@@ -23,7 +23,7 @@ The product follows these principles:
 - **AI is isolated during the discussion.** A discussion agent has no access to the source code, the raw files, or a shell. It uses only the tools that the application supplies. The planning agents of the Factory follow the same rule.
 - **Execution is unattended, but reviewed.** A coding agent works in an isolated sandbox. A second agent session reviews the work before the application commits it. After the review, a proof of delivery shows what changed.
 - **All work stays in Git.** The HLD, drafts, notes, change requests, and results are committed to the repository. A plan in a Flow file is committed too, and a plan in a tracker stays in the tracker. The team gets the work with a normal checkout.
-- **The work continues when the author is away.** The author sees, decides, and controls the work of the IDE from a phone. The relay that carries this traffic cannot read it.
+- **The work continues when the author is away.** In a remote environment, runs continue while the laptop is closed (RE-2). The author sees, decides, and controls the work of the IDE from a phone. The relay that carries this traffic cannot read it.
 
 <!-- %%% -->
 ## Users and roles
@@ -47,6 +47,7 @@ Synthesis has three main parts:
 - **The desktop application.** A Tauri 2 application with two processes. The **Synthesis UI** (React 19, TypeScript) runs in the webview. It has no direct access to the disk, to Git, or to the network. The **Synthesis core** (Rust) does all the work: files, Git, secrets, AI calls, agent sandboxes, and GitHub. The UI sends each request to the core as a command, and the core sends updates back as events.
 - **The agent sandbox.** A Docker container, a Microsandbox microVM, or the dev container of the project, on the computer of the author or remotely. A coding agent CLI runs in it and can write only to the working copy of its run.
 - **The Synthesis server.** A Rust service in a Linux container image. It has two halves. The **relay** connects IDE workers and remote clients, and routes encrypted traffic that it cannot read. The **application service** owns identity, teams, organizations, project access, and the project data that a remote client reads.
+- **The environment service.** An optional copy of the core with no window, on a computer of the author. The desktop shell connects to it and shows its projects (RE-1).
 
 ### Architecture principles
 
@@ -1061,6 +1062,7 @@ sequenceDiagram
 - **GR-5 Control a run.** Pause, continue, discard, and restart. Each project sets its concurrency limit, its time limits, and its pass budget.
 - **GR-6 Agent backends.** Claude Code and Codex are the built-in backends, each in the image that the project names. A protocol agent (A2A or ACP) can fill a role too. Each backend returns the same normalized result, so the run treats each backend in the same way (FA-17).
 - **GR-7 Proof of delivery.** After a `ready` review, the run of a draft, or the apply run of a change that came from a draft, starts one more agent step: the proof step. The agent makes one self-contained HTML page, a brief of the change that a person reads in 5 to 7 minutes. The page says what the work did and shows the before and after of the changed text. It can show at most two screenshots, where the work changed the UI. The page needs no other file to open and loads no script. A dedicated skill guides the agent (KN-2). The step follows the rules of each other turn: it runs in the sandbox, it writes only in the working copy of its run, and the host stores the page. A run with no draft, such as a direct run, has no proof step.
+- **GR-8 Executors.** A project has a pool of executors: the machine that holds the project, SSH hosts, and virtual machines of a cloud provider. A run goes to the first executor that has room, so more runs work at the same time than one machine can carry. The runs of one stream stay on one executor. A provider of virtual machines has cost limits, and the application ends each machine that it made.
   - **Where it is kept.** The page is stored beside its draft on the `synthesis` branch and is shared with the draft, so it outlives the branch of the run and each teammate with that branch can open it. The draft keeps the proof of its final successful run. When the project has GitHub Pages, the author can publish the page there. The author decides the publication, as for each write to a branch.
   - **Where the author sees it.** The draft tab, the tab of the OpenSpec change, the run region, and the merge item of the decision inbox (FA-7) open the proof. The IDE shows the page in a restricted viewer that runs no script, because the page is agent output.
   - **For the author alone.** No agent receives the page. A reviewer forms its verdict from the work.
@@ -1271,6 +1273,39 @@ sequenceDiagram
     R->>P: Same message, not read
 ```
 
+### RE: Remote environments
+
+**Value:** the author keeps the code, the tools, and the work of agents on a strong computer that is always on, and uses the IDE of a laptop as a window onto it. The work continues in full while the laptop is closed.
+
+- **RE-1 Work in an environment.** The author connects the IDE to a remote environment and opens a project there. The files, Git, drafts, discussions, runs, terminals, and settings of the project are on that computer, the host. Each screen works as for a local project.
+- **RE-2 Work with no laptop.** Runs, reviews, questions, and proofs continue on the host with no connected laptop. When the author comes back, the IDE connects by itself, shows the current state and the full logs, and says what ended in the meantime.
+- **RE-3 Several laptops.** The environment owns its settings and its secrets, so the author can use it from different laptops. The secrets are encrypted on the host. The author chooses if only the laptops hold the key, or the host too.
+- **RE-4 Two ways to connect.** A laptop connects through an SSH tunnel, or directly over TLS on the same network. A direct connection needs a pairing, and it is off by default.
+- **RE-5 The environment service.** The service is the core of the IDE with no window. The laptop installs it, updates it, and connects with one protocol for both ways. It runs on Linux and macOS. The laptop can run macOS, Linux, or Windows.
+
+An environment is not an executor (GR-8). An environment is the place where a project lives. An executor only runs the turns of a project. A project in an environment can use a pool of executors too. An environment serves one author and is not the team server (TM).
+
+**Architecture:** the core of the IDE built with no window system, a connection module with one protocol over two transports, and a router in the desktop shell.
+
+```mermaid
+sequenceDiagram
+    actor A as Author
+    participant L as IDE on the laptop
+    participant E as Environment service
+
+    A->>L: Open a project of the environment
+    L->>E: Connect (SSH or direct), open the project
+    A->>L: Start a run
+    L->>E: Start the run
+    E->>E: Work turn, checks
+    A--xL: Close the laptop
+    E->>E: Review, next pass, proof, commit, pull request
+    A->>L: Open the laptop
+    L->>E: Connect again
+    E-->>L: Current state, logs, and what ended
+```
+
+<!-- %% -->
 ### TM: Team server
 
 **Value:** a team has one model of people, devices, and project access. A project is shared with a person, a team, or an organization.
@@ -1386,7 +1421,7 @@ These questions must have an answer before the related features can start:
 - **Sign-in without a team server (TM-7).** Does a single author need a sign-in, or does the IDE work with no server?
 - **Exposed projects with several windows (RM-2, WS-7).** Does the IDE expose each open project window, or each project that the author selects in the settings?
 - **Relay availability (RM-1).** Version 1 has one relay instance with no shared state. When does the product need more than one?
-- **The headless worker (FA-16).** A worker on the Synthesis server can run the orchestrator. Which repository access, secrets, and sandbox does it use? Which projects does the author hand to it?
+- **The headless worker (FA-16).** A worker on the Synthesis server can run the orchestrator. The orchestrator also runs in a remote environment of the author (RE-2). Which repository access, secrets, and sandbox does it use? Which projects does the author hand to it?
 - **Size of proofs (GR-7).** A page with inline screenshots can be large, and each stored proof stays in the history of the `synthesis` branch. Does the project set a size limit or remove old proofs?
 - **Publication of proofs (GR-7).** GitHub Pages needs a write to a publication branch. Does the author publish each proof, or can the project publish all proofs after a merge?
 
@@ -1426,6 +1461,8 @@ These questions must have an answer before the related features can start:
 - **Flow:** a delivery plan of milestones, epics, features, tasks, and defects, with the edges between them.
 - **OpenSpec change:** a planned change in `openspec/changes/<name>/`, with a proposal, deltas, a design, and tasks.
 - **Project window:** one open project in its own OS window.
+- **Remote environment:** a computer that holds projects of the author and runs the environment service. The IDE of a laptop is a window onto it.
+- **Executor:** a machine that runs the agent turns of a project. A project has a pool of them.
 - **Relay:** the part of the server that routes encrypted messages between an IDE and its remote clients.
 - **Worker:** an IDE that is connected to the relay.
 - **Connection handle:** the opaque value that a paired phone uses to connect to its IDE.

@@ -582,6 +582,22 @@ export const Icon = {
       <path d="M4 12.5 9 17.5 20 6.5" />
     </I>
   ),
+  /* GRU-FR-ZLVN: acknowledging an agent note. The ring keeps it apart from the
+     plain `Check` that a copy shows beside it. */
+  Acknowledge: (p: IconProps) => (
+    <I data-icon="acknowledge" {...p}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12.5 11 15.5 16.5 9.5" />
+    </I>
+  ),
+  /* GRU-FR-WKJD: a new draft that follows from an agent note. An arrow, and not
+     a page with a plus, which is the `Diff` of a proposed edit. */
+  FollowUp: (p: IconProps) => (
+    <I data-icon="follow-up" {...p}>
+      <path d="M5 4v7a4 4 0 0 0 4 4h11" />
+      <path d="m15 10 5 5-5 5" />
+    </I>
+  ),
   /* NAW-FR-NVYZ: copying a draft's prompt to the clipboard. */
   Copy: (p: IconProps) => (
     <I {...p}>

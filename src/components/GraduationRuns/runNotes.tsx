@@ -1,11 +1,13 @@
 /**
  * The agent notes and the follow-ups of one run
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-LKDU,
- * GRU-FR-PKUH, GRU-FR-HZES, GRU-FR-HFOJ, GRU-FR-JVPU, GRU-FR-VNOS).
+ * GRU-FR-PKUH, GRU-FR-WKJD, GRU-FR-HFOJ, GRU-FR-JVPU, GRU-FR-NXBE,
+ * GRU-FR-VNOS).
  *
  * Two lists of the run region, read from the run record
  * (`../../../specifications/core/RNF-run-notes-and-follow-ups.md`). A note
- * offers **Acknowledge** and a copy control. A follow-up offers **Create draft** and **Dismiss**,
+ * offers **Acknowledge**, **Create follow-up** and a copy control
+ * (`agentNotesList.tsx`). A follow-up offers **Create draft** and **Dismiss**,
  * and an accepted one offers **Open draft**. The text of each entry is text of
  * an agent, so it renders as escaped text. A refusal renders on its row, and
  * the row keeps its state.
@@ -14,16 +16,16 @@
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
+import { errorLogCode } from "../../errorLogCode";
 import { logInfo, logWarn } from "../../logging";
 import { openDraftTab } from "../../state/decompositionRoutes";
-import { minutesLabel } from "../../state/graduation/currentTurn";
 import { graduationErrorMessage, splitTyped } from "../../state/graduation/messages";
 import { followUpEntryId, noteEntryId } from "../../state/graduation/runEntries";
 import { showToast } from "../../state/toasts";
 import type { AgentNote, FollowUp, FollowUpDecision, GraduationRun } from "../../types";
 import { Icon } from "../icons";
-import { CopyNoteButton } from "./CopyNoteButton";
-import { decisionTurnLabel } from "./escalationsLog";
+import { AgentNotesList } from "./agentNotesList";
+import { count, entryMeta, RowRefusal } from "./runEntryParts";
 
 /** The raw text of a refusal: a bare string, or the message of an error. */
 function rawOf(reason: unknown): string {
@@ -32,12 +34,14 @@ function rawOf(reason: unknown): string {
   return String(reason);
 }
 
-/** GRU-FR-VNOS: a refusal of `acknowledge_agent_note` or `decide_follow_up`, in words. */
+/** GRU-FR-VNOS: a refusal of a command of a note or a follow-up, in words. */
 export function notesRefusal(reason: unknown): string {
   const raw = rawOf(reason);
   switch (splitTyped(raw)[0]) {
     case "unknown_note":
       return "The run does not hold this note now.";
+    case "note_has_draft":
+      return "This note has a draft already.";
     case "unknown_follow_up":
       return "The run does not hold this follow-up now.";
     case "follow_up_decided":
@@ -50,37 +54,28 @@ export function notesRefusal(reason: unknown): string {
   }
 }
 
-/** GRU-FR-LKDU / GRU-FR-HFOJ: the turn, the pass, and the age of an entry. */
-function entryMeta(entry: { turnKind: string; pass: number; at: string }, nowMs: number): string {
-  const at = Date.parse(entry.at);
-  const parts = [decisionTurnLabel(entry.turnKind), `pass ${entry.pass}`];
-  if (!Number.isNaN(at)) {
-    const span = minutesLabel(at, nowMs);
-    parts.push(span === "under 1 min" ? "just now" : `${span} ago`);
-  }
-  return parts.join(" · ");
-}
-
-function count(n: number, one: string, many: string): string {
-  return n === 1 ? `1 ${one}` : `${n} ${many}`;
-}
-
 /**
  * The entries as the region shows them. The answer of an accepted command is
- * shown at once, also before the run is read again. The states only move
- * forward, so an entry of the answer replaces the entry of the run only while
- * that entry is still in its first state.
+ * shown at once, also before the run is read again. An entry only moves
+ * forward, so an answer replaces the entry of the run only while `behind` says
+ * that the run does not hold the change yet.
  */
-function withAnswers<T extends { id: string; state: string }>(
+function withAnswers<T extends { id: string }>(
   entries: readonly T[],
   answers: Readonly<Record<string, T>>,
-  first: string,
+  behind: (entry: T, answer: T) => boolean,
 ): T[] {
   return entries.map((entry) => {
     const answer = answers[entry.id];
-    return answer && entry.state === first ? answer : entry;
+    return answer && behind(entry, answer) ? answer : entry;
   });
 }
+
+/** GRU-FR-QOTB: an acknowledged note still moves forward when it gets a draft. */
+const noteBehind = (entry: AgentNote, answer: AgentNote) =>
+  entry.state === "new" || (!entry.draftId && Boolean(answer.draftId));
+
+const followUpBehind = (entry: FollowUp) => entry.state === "proposed";
 
 export interface RunNotesProps {
   run: GraduationRun;
@@ -110,8 +105,8 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
   const [refusals, setRefusals] = useState<Readonly<Record<string, string>>>({});
   const [noteAnswers, setNoteAnswers] = useState<Readonly<Record<string, AgentNote>>>({});
   const [followUpAnswers, setFollowUpAnswers] = useState<Readonly<Record<string, FollowUp>>>({});
-  const notes = withAnswers(run.agentNotes ?? [], noteAnswers, "new");
-  const followUps = withAnswers(run.followUps ?? [], followUpAnswers, "proposed");
+  const notes = withAnswers(run.agentNotes ?? [], noteAnswers, noteBehind);
+  const followUps = withAnswers(run.followUps ?? [], followUpAnswers, followUpBehind);
   if (notes.length === 0 && followUps.length === 0) return null;
 
   const openDraft = (draftId: string) => (onOpenDraft ? onOpenDraft(draftId) : openDraftTab(draftId));
@@ -163,7 +158,34 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
       logWarn(["frontend"], "agent note acknowledge refused", {
         runId: run.id,
         noteId: note.id,
-        code: splitTyped(rawOf(reason))[0],
+        code: errorLogCode(reason),
+      });
+    });
+  };
+
+  // GRU-FR-WKJD: the draft of a note opens as soon as it is made.
+  const createDraft = (note: AgentNote) => {
+    logInfo(["frontend"], "agent note draft asked", { runId: run.id, noteId: note.id });
+    perform(
+      noteEntryId(note.id),
+      () => api.createNoteDraft(run.id, note.id),
+      (answered) => {
+        const held = answered.agentNotes?.find((n) => n.id === note.id);
+        if (held) setNoteAnswers((all) => ({ ...all, [note.id]: held }));
+        const feature = held?.changeRequestFeatureId ?? null;
+        logInfo(["frontend"], "agent note draft created", {
+          runId: run.id,
+          noteId: note.id,
+          changeRequest: Boolean(feature),
+        });
+        if (feature) announceChangeRequest(run.id, note.id, feature);
+        if (held?.draftId) openDraft(held.draftId);
+      },
+    ).catch((reason) => {
+      logWarn(["frontend"], "agent note draft refused", {
+        runId: run.id,
+        noteId: note.id,
+        code: errorLogCode(reason),
       });
     });
   };
@@ -191,7 +213,7 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
         runId: run.id,
         followUpId: followUp.id,
         decision,
-        code: splitTyped(rawOf(reason))[0],
+        code: errorLogCode(reason),
       });
     });
   };
@@ -206,6 +228,8 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
           pending={pending}
           refusals={refusals}
           onAcknowledge={acknowledge}
+          onCreateDraft={createDraft}
+          onOpenDraft={openDraft}
         />
       )}
       {followUps.length > 0 && (
@@ -242,112 +266,18 @@ function announceDraft(followUp: FollowUp, openDraft: (draftId: string) => void)
   );
 }
 
-function RowRefusal({ text, testId }: { text: string | undefined; testId: string }) {
-  if (!text) return null;
-  return (
-    <p className="run-entry__refusal" role="alert" data-testid={testId}>
-      {text}
-    </p>
-  );
-}
-
-/** GRU-FR-LKDU / GRU-FR-PKUH. */
-function AgentNotesList({
-  runId,
-  notes,
-  nowMs,
-  pending,
-  refusals,
-  onAcknowledge,
-}: {
-  runId: string;
-  notes: AgentNote[];
-  nowMs: number;
-  pending: ReadonlySet<string>;
-  refusals: Readonly<Record<string, string>>;
-  onAcknowledge: (note: AgentNote) => void;
-}) {
-  const fresh = notes.filter((note) => note.state === "new").length;
-  return (
-    <section className="run-ledger" aria-label="Agent notes" data-testid="graduation-agent-notes">
-      <div className="run-ledger__head">
-        <h4 className="t-eyebrow">Agent notes</h4>
-        <span className="run-ledger__meta">
-          {count(notes.length, "note", "notes")}
-          {fresh > 0 ? ` · ${fresh} new` : ""}
-        </span>
-      </div>
-      <ul className="run-ledger__group">
-        {notes.map((note) => (
-          <AgentNoteRow
-            key={note.id}
-            runId={runId}
-            note={note}
-            nowMs={nowMs}
-            busy={pending.has(noteEntryId(note.id))}
-            refusal={refusals[noteEntryId(note.id)]}
-            onAcknowledge={onAcknowledge}
-          />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function AgentNoteRow({
-  runId,
-  note,
-  nowMs,
-  busy,
-  refusal,
-  onAcknowledge,
-}: {
-  runId: string;
-  note: AgentNote;
-  nowMs: number;
-  busy: boolean;
-  refusal: string | undefined;
-  onAcknowledge: (note: AgentNote) => void;
-}) {
-  // GRU-FR-HZES: a failed copy stays on the row until a later copy succeeds.
-  const [copyFailed, setCopyFailed] = useState(false);
-  return (
-    <li
-      className="run-entry"
-      data-entry-id={noteEntryId(note.id)}
-      tabIndex={-1}
-      data-testid={`graduation-agent-note-${note.id}`}
-    >
-      <div className="run-entry__line run-entry__line--note">
-        {/* GRU-FR-LKDU: the level in its word, the warning in the warning tone. */}
-        <span className={note.level === "warning" ? "badge badge--warn" : "badge"}>
-          {note.level === "warning" ? "warning" : "info"}
-        </span>
-        <span className="run-entry__meta t-meta">{entryMeta(note, nowMs)}</span>
-        <span className="run-entry__controls">
-          {note.state === "new" ? (
-            <button
-              type="button"
-              className="btn btn--sm btn--ghost"
-              // A busy button stays focusable, so the focus is not lost.
-              aria-disabled={busy || undefined}
-              onClick={() => onAcknowledge(note)}
-            >
-              Acknowledge
-            </button>
-          ) : (
-            <span className="run-entry__state t-meta">acknowledged</span>
-          )}
-          <CopyNoteButton runId={runId} note={note} onResult={(copied) => setCopyFailed(!copied)} />
-        </span>
-      </div>
-      <p className="run-entry__text">{note.text}</p>
-      <RowRefusal text={refusal} testId={`graduation-agent-note-refusal-${note.id}`} />
-      <RowRefusal
-        text={copyFailed ? "The note could not be copied." : undefined}
-        testId={`graduation-agent-note-copy-refusal-${note.id}`}
-      />
-    </li>
+/** GRU-FR-NXBE: the draft of a note is open, so the toast names the feature alone. */
+function announceChangeRequest(runId: string, noteId: string, feature: string): void {
+  showToast(
+    {
+      key: `note-draft:${runId}:${noteId}`,
+      level: "Info",
+      title: "Draft created",
+      body: `The draft of the note is also a change request of the feature ${feature}.`,
+      address: null,
+      link: null,
+    },
+    { priority: true },
   );
 }
 

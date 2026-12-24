@@ -48,6 +48,8 @@ fn note(id: &str, level: Level, state: NoteState, text: &str, at: &str) -> Agent
         at: at.into(),
         state,
         acknowledged_at: None,
+        draft_id: None,
+        change_request_feature_id: None,
     }
 }
 

@@ -61,19 +61,22 @@ it.each([
   expect(attaches()).toEqual([{ after: undefined, most: REMOTE_HISTORY_BYTES }]);
 
   serve("attach_terminal", (args) => {
+    if (args.after !== undefined && !held) return { state: "running", historyBytes: 0, position: 1014, continued: false };
     (FakeChannel.last as FakeChannel<unknown>).push(bytes(args.after ? "missed" : "whole"));
-    return { state: "running", historyBytes: 6, position: 1014, continued: held && args.after !== undefined };
+    return { state: "running", historyBytes: 6, position: 1014, continued: args.after !== undefined };
   });
   await act(async () => bus.get("project-continued")?.({ payload: { projectId: PROJECT } }));
   const again = { after: 1008, most: REMOTE_HISTORY_BYTES };
+  const shown = (of: typeof term) => of.written.map((data) => new TextDecoder().decode(data as Uint8Array)).join("");
   if (held) {
+    await waitFor(() => expect(shown(term)).toBe("old livemissed"));
     push(" more");
     expect(attaches().slice(1)).toEqual([again]);
     expect(term.disposed).toBe(false);
-    const shown = term.written.map((data) => new TextDecoder().decode(data as Uint8Array));
-    expect(shown.join("")).toBe("old livemissed more");
+    expect(shown(term)).toBe("old livemissed more");
   } else {
     await waitFor(() => expect(attaches().slice(1)).toEqual([again, { after: undefined, most: REMOTE_HISTORY_BYTES }]));
     expect(term.disposed).toBe(true);
+    await waitFor(() => expect(shown(fakeTerminals.slice(-1)[0])).toBe("whole"));
   }
 });

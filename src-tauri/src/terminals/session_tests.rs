@@ -97,6 +97,36 @@ fn attach_sends_history_then_live_output() {
     assert_eq!(sink.bytes(), b"before after");
 }
 
+// TRS-FR-KXTD, TRS-FR-VQNB, TRS-FR-MOLC: a tab that has the first output gets the rest. Where the
+// rest is gone or too much, it gets nothing and no channel, and attaches again.
+#[test]
+fn an_attach_gives_what_the_tab_does_not_have() {
+    for (name, back, most, expected, continued) in [
+        ("the rest", Some(6), None, "line-3+", true),
+        ("nothing new", Some(0), Some(5), "+", true),
+        ("too much", Some(6), Some(5), "", false),
+        ("gone", Some(100), None, "", false),
+        ("the last line", None, Some(8), "line-3+", false),
+    ] {
+        let session = Session::new(spec("t1"), TerminalState::Running, None);
+        session.push_output(b"line-1\nline-2\nline-3");
+        let first = session.attach(Arc::new(Recorder::default()), AttachWish::default());
+        let sink = Arc::new(Recorder::default());
+        let after = back.map(|back| first.position - back);
+        let attachment = session.attach(sink.clone(), AttachWish { after, most });
+        assert_eq!((attachment.position, attachment.continued), (first.position, continued));
+        session.push_output(b"+");
+        session.flush_due(Instant::now(), true);
+        assert_eq!(String::from_utf8(sink.bytes()).unwrap(), expected, "{name}");
+    }
+    // An earlier session with the same id does not fit by chance.
+    let position = |_| {
+        let session = Session::new(spec("t1"), TerminalState::Running, None);
+        session.attach(Arc::new(Recorder::default()), AttachWish::default()).position
+    };
+    assert_ne!(position(1), position(2));
+}
+
 // TRS-FR-HIIK: a new attach ends the earlier channel.
 #[test]
 fn a_new_attach_replaces_the_earlier_channel() {

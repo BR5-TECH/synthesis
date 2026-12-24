@@ -4,16 +4,21 @@
 use std::io;
 
 use zstd::stream::raw::{Decoder, Encoder, InBuffer, Operation, OutBuffer};
+use zstd::zstd_safe::{CParameter, DParameter};
 
 use super::{broken, PART};
 
 const LEVEL: i32 = 3;
+/// The memory of a stream, as a power of two. A side refuses more.
+const REACH: u32 = 20;
 
 pub struct Packer(Encoder<'static>);
 
 impl Packer {
     pub fn new() -> io::Result<Self> {
-        Encoder::new(LEVEL).map(Self)
+        let mut encoder = Encoder::new(LEVEL)?;
+        encoder.set_parameter(CParameter::WindowLog(REACH))?;
+        Ok(Self(encoder))
     }
 
     pub fn pack(&mut self, bytes: &[u8]) -> io::Result<Vec<u8>> {
@@ -38,7 +43,9 @@ pub struct Unpacker(Decoder<'static>);
 
 impl Unpacker {
     pub fn new() -> io::Result<Self> {
-        Decoder::new().map(Self)
+        let mut decoder = Decoder::new()?;
+        decoder.set_parameter(DParameter::WindowLogMax(REACH))?;
+        Ok(Self(decoder))
     }
 
     /// The bytes of one part. A part that grows past its limit ends the

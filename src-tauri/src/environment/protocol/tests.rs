@@ -60,7 +60,7 @@ fn frame(flags: u8, bytes: &[u8]) -> Vec<u8> {
 // Bytes that are no message end the connection.
 #[tokio::test]
 async fn bytes_that_are_too_many_or_no_message_are_refused() {
-    let grows = zstd::encode_all(&vec![0u8; PART + 1][..], 3).unwrap();
+    let grows = pack::Packer::new().unwrap().pack(&vec![0u8; PART + 1]).unwrap();
     let unknown = br#"{"t":"run_this"}"#;
     let head = (unknown.len() as u32).to_be_bytes();
     for (bytes, why) in [
@@ -68,13 +68,17 @@ async fn bytes_that_are_too_many_or_no_message_are_refused() {
         ([part(1, PART / 2), part(2, PART / 2), part(3, 1)].concat(), "a message is too large"),
         (part(1, 0), "a part is empty"),
         (part(1, PART + 1), "a part is too large"),
-        (frame(LAST | PACKED, &grows), "a part is too large"),
+        (frame(LAST | PACKED, &grows), "a part is packed too early"),
         (frame(LAST, &[0, 0, 0, 9]), "a message has no head"),
         (frame(LAST, &[&head[..], unknown].concat()), "a message is not known"),
     ] {
         let error = Inbox::new(&bytes[..], Outbox::default()).receive().await.unwrap_err();
         assert_eq!((error.kind(), error.to_string().as_str()), (io::ErrorKind::InvalidData, why));
     }
+    let bytes = frame(LAST | PACKED, &grows);
+    let mut trusts = Inbox::new(&bytes[..], Outbox::default());
+    trusts.trust();
+    assert_eq!(trusts.receive().await.unwrap_err().to_string(), "a part is too large");
 }
 
 // RNC-FR-JQOW: the messages of a build with no rules for slow networks, as it wrote
@@ -128,6 +132,8 @@ async fn a_secret_does_not_enter_the_compressed_stream() {
         (request, body.clone(), true),
         (Message::Unlock { key: "k".repeat(2_000) }, Vec::new(), true),
         (Message::VaultKey { key: "k".repeat(2_000) }, Vec::new(), true),
+        (Message::Rest { id: "1".to_string(), from: 5 }, body.clone(), true),
+        (Message::Pair { secret: "s".repeat(2_000), laptop: Laptop::default() }, Vec::new(), true),
         (channel, body, false),
     ] {
         let outbox = Outbox::default();
@@ -139,6 +145,33 @@ async fn a_secret_does_not_enter_the_compressed_stream() {
         assert_eq!(bytes[0] & PACKED == 0, is_plain, "{message:?}");
         assert_eq!(bytes.len() > 2_000, is_plain, "{message:?}");
         let mut inbox = Inbox::new(&bytes[..], Outbox::default());
+        inbox.trust();
         assert_eq!(inbox.receive().await.unwrap(), (message, body));
+    }
+}
+
+// RNC-FR-GVSU: of the events that wait, an equal one goes only where no other state
+// is after it. So the last state always arrives.
+#[tokio::test]
+async fn the_last_state_arrives() {
+    for (name, states, expected) in [
+        ("mcp-server-status-changed", "aab", "ab"),
+        ("mcp-server-status-changed", "aba", "aba"),
+        ("git-output-line", "aab", "aab"),
+    ] {
+        let outbox = Outbox::default();
+        for state in states.bytes() {
+            let event = Message::Event { name: name.to_string(), project: None, number: 0 };
+            outbox.send(event, vec![state]);
+        }
+        outbox.close();
+        let mut bytes = Vec::new();
+        outbox.write_to(&mut bytes).await.unwrap();
+        let mut inbox = Inbox::new(&bytes[..], Outbox::default());
+        let mut arrived = String::new();
+        while let Ok((_, body)) = inbox.receive().await {
+            arrived += &String::from_utf8(body).unwrap();
+        }
+        assert_eq!(arrived, expected, "{name} {states}");
     }
 }

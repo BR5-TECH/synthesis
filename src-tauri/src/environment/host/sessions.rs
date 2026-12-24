@@ -5,12 +5,13 @@
 //! connections come and go.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::{Mutex, MutexGuard};
 
 use super::answers::{Answer, Answers, Asked};
 use crate::environment::events::{NOTIFICATION, OPEN_URL};
 use crate::environment::kept::{self, Body, Kept};
 use crate::environment::protocol::{
-    Back, ComesBack, Known, Laptop, Message, Outbox, Packing, Parcel, Partials,
+    Back, ComesBack, Known, Laptop, Message, Outbox, Packing, Parcel, Partials, MOST_KNOWN,
 };
 
 /// How long the events of a lost laptop are kept, and how many bytes of them.
@@ -21,6 +22,9 @@ const PARTS_MS: u64 = 10 * 60_000;
 const MOST_PARTS: usize = 64 * 1024 * 1024;
 /// A laptop that is away for longer gets full answers again.
 const BODIES_MS: u64 = 60 * 60_000;
+/// An application that is away for longer does not come back. RNC-FR-ONCE: a laptop
+/// can sleep for days.
+const GONE_MS: u64 = 7 * 24 * 60 * 60_000;
 
 /// One connection.
 pub struct Session {
@@ -49,6 +53,8 @@ struct Part {
 #[derive(Default)]
 struct Caller {
     laptop: String,
+    /// The start of the ids of its requests.
+    prefix: String,
     /// The windows of the laptop, each with the project that it shows.
     windows: HashMap<String, Option<String>>,
     /// The events that the laptop did not say it heard.
@@ -74,8 +80,6 @@ pub struct Left {
 
 pub struct Joined {
     pub session: u64,
-    /// Of the earlier connection that this one ends.
-    pub ended: Option<Left>,
     pub continued: bool,
 }
 
@@ -87,13 +91,11 @@ pub struct Sessions {
     next: u64,
 }
 
-/// What to do with a request.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Request {
-    /// It is new, and this is its body.
-    Run(Vec<u8>),
-    /// It ran or runs, or the laptop sends it again.
+/// What a request can build on.
+enum Look {
+    /// It ran or runs, or its connection is over.
     Nothing,
+    New(Option<Body>),
 }
 
 impl Caller {
@@ -145,6 +147,11 @@ impl Caller {
     }
 }
 
+/// The name of a running application. `None` for one that asks one thing.
+fn caller_name(laptop: &str, session: &str) -> Option<String> {
+    (!session.is_empty()).then(|| format!("{laptop}/{session}"))
+}
+
 impl Session {
     pub fn new(laptop: Laptop, outbox: Outbox, partials: Partials) -> Self {
         Self { laptop, outbox, fits: true, direct: false, partials, caller: String::new() }
@@ -162,10 +169,24 @@ impl Sessions {
                 caller.events.clear();
                 caller.event_bytes = 0;
             }
-            away < BODIES_MS
+            if away > BODIES_MS {
+                caller.bodies = Kept::default();
+            }
+            if away > GONE_MS {
+                self.answers.forget(&caller.laptop, |id| id.starts_with(&caller.prefix));
+            }
+            away <= GONE_MS
         });
         let live = &self.live;
         self.answers.sweep(now, |laptop| live.values().any(|s| s.laptop.id == laptop));
+    }
+
+    /// RNC-FR-UFBV: end the earlier connection of the same application. Its channels
+    /// must end before the next connection makes new ones.
+    pub fn end_earlier(&mut self, laptop: &str, back: &ComesBack, now: u64) -> Option<Left> {
+        let caller = caller_name(laptop, &back.session)?;
+        let earlier = self.live.iter().find(|(_, s)| s.caller == caller).map(|(n, _)| *n)?;
+        self.leave(earlier, now)
     }
 
     /// A laptop connected. `welcome` makes the first message, and the events that
@@ -181,13 +202,11 @@ impl Sessions {
         self.next += 1;
         let number = self.next;
         let laptop = session.laptop.id.clone();
-        session.caller = match comes_back.session.as_str() {
-            "" => format!("{laptop}#{number}"),
-            session => format!("{laptop}/{session}"),
-        };
-        // RNC-FR-UFBV.
-        let earlier = self.live.iter().find(|(_, s)| s.caller == session.caller).map(|(n, _)| *n);
-        let ended = earlier.and_then(|earlier| self.leave(earlier, now));
+        let prefix = format!("{}-", comes_back.session);
+        session.caller = caller_name(&laptop, &comes_back.session)
+            .unwrap_or_else(|| format!("{laptop}#{number}"));
+        // Two connections can come at the same time.
+        self.end_earlier(&laptop, comes_back, now);
         let caller = self.callers.entry(session.caller.clone()).or_default();
         let away = caller.left_ms.take().map(|left| now.saturating_sub(left));
         let heard = comes_back.heard;
@@ -198,7 +217,8 @@ impl Sessions {
         if !continued {
             let (parts, bodies) =
                 (std::mem::take(&mut caller.parts), std::mem::take(&mut caller.bodies));
-            *caller = Caller { laptop: laptop.clone(), parts, bodies, ..Default::default() };
+            let laptop = laptop.clone();
+            *caller = Caller { laptop, prefix, parts, bodies, ..Default::default() };
         }
         let part = |(id, part): (&String, &Part)| Known {
             id: id.clone(),
@@ -207,9 +227,9 @@ impl Sessions {
         let mut known = Vec::new();
         if session.fits {
             known.extend(caller.parts.iter().map(part));
-            let own = format!("{}-", comes_back.session);
             let answers = self.answers.known(&laptop);
-            known.extend(answers.into_iter().filter(|known| known.id.starts_with(&own)));
+            known.extend(answers.into_iter().filter(|known| known.id.starts_with(&caller.prefix)));
+            known.truncate(MOST_KNOWN);
         }
         session.outbox.send(welcome(Back { continued, known }), Vec::new());
         if session.fits {
@@ -222,7 +242,7 @@ impl Sessions {
             }
         }
         self.live.insert(number, session);
-        Joined { session: number, ended, continued }
+        Joined { session: number, continued }
     }
 
     /// The connection is over. `None` where another one took its place before.
@@ -235,7 +255,9 @@ impl Sessions {
         caller.left_ms = Some(now);
         let left = caller.left(&session.laptop.id);
         if session.caller.contains('#') {
+            // It asked one thing, and it does not come back.
             self.callers.remove(&session.caller);
+            self.answers.forget(&session.laptop.id, |id| !id.contains('-'));
         }
         Some(left)
     }
@@ -375,15 +397,33 @@ impl Sessions {
         }
     }
 
-    /// RNC-FR-STRM: one message of a channel.
-    pub fn channel(&self, laptop: &str, window: &str, channel: u32, raw: bool, body: &[u8]) {
-        for session in self.live.values().filter(|session| session.laptop.id == laptop) {
+    /// The connections that take the streams of a window.
+    fn taking<'a>(&'a self, laptop: &'a str, window: &'a str) -> impl Iterator<Item = &'a Session> {
+        self.live.values().filter(move |session| {
             let caller = self.callers.get(&session.caller);
-            if caller.is_some_and(|caller| caller.windows.contains_key(window)) {
-                let message = Message::Channel { window: window.to_string(), channel, raw };
-                session.outbox.send(message, body.to_vec());
-            }
+            session.laptop.id == laptop && caller.is_some_and(|c| c.windows.contains_key(window))
+        })
+    }
+
+    pub fn is_taking(&self, laptop: &str, window: &str) -> bool {
+        self.taking(laptop, window).next().is_some()
+    }
+
+    /// RNC-FR-STRM: one message of a channel. Says if a laptop took it.
+    pub fn channel(
+        &self,
+        laptop: &str,
+        window: &str,
+        channel: u32,
+        raw: bool,
+        body: &[u8],
+    ) -> bool {
+        let mut took = false;
+        for session in self.taking(laptop, window) {
+            let message = Message::Channel { window: window.to_string(), channel, raw };
+            took |= session.outbox.send(message, body.to_vec());
         }
+        took
     }
 
     // ---- Requests ------------------------------------------------------------
@@ -408,44 +448,40 @@ impl Sessions {
         if !self.answers.has(laptop, id) {
             return false;
         }
-        if let Asked::Answered(Answer { ok, raw, base, mut body }) = self.answers.ask(laptop, id) {
-            // The laptop has the first part of another answer than this one.
-            let from = if from <= body.len() as u64 { from } else { 0 };
-            body.drain(..from as usize);
-            let message = Message::Answer { id: id.to_string(), ok, raw, base, from };
-            self.to_caller(laptop, id, message, body);
-        }
+        let (Answer { ok, raw, base, body }, from) = match self.answers.ask(laptop, id) {
+            Asked::Answered(answer) if from <= answer.body.len() as u64 => (answer, from),
+            // What the laptop has is a part of another answer than this one.
+            Asked::Answered(answer) | Asked::Dropped(answer) => (answer, 0),
+            Asked::New | Asked::Running => return true,
+        };
+        let message = Message::Answer { id: id.to_string(), ok, raw, base, from };
+        self.to_caller(laptop, id, message, body[from as usize..].to_vec());
         true
     }
 
-    /// A request arrived. `document` where its body is one that the next one can
-    /// build on (RNC-FR-PSWO).
-    pub fn request(
-        &mut self,
-        session: u64,
-        id: &str,
-        base: &Packing,
-        body: Vec<u8>,
-        document: bool,
-    ) -> Request {
+    fn look(&mut self, session: u64, id: &str, window: &str, base: &Packing) -> Look {
+        // Also for a request that runs already: this link is a new one.
+        self.know_window(session, window);
         let Some(laptop) = self.live.get(&session).map(|session| session.laptop.id.clone()) else {
-            return Request::Nothing;
+            return Look::Nothing;
         };
         if self.again(&laptop, id, 0) {
-            return Request::Nothing;
+            return Look::Nothing;
         }
-        let Some(caller) = self.caller(session) else { return Request::Nothing };
+        let Some(caller) = self.caller(session) else { return Look::Nothing };
         caller.parts.remove(id);
-        let whole = kept::unpack(body, base, |digest| caller.bodies.get(digest));
-        let Ok(Some(body)) = whole else {
-            self.to_caller(&laptop, id, Message::Whole { id: id.to_string() }, Vec::new());
-            return Request::Nothing;
+        Look::New(base.as_deref().and_then(|digest| caller.bodies.get(digest)))
+    }
+
+    /// Whether the request is still one to run.
+    fn run(&mut self, session: u64, id: &str, document: Option<(String, Body)>) -> bool {
+        let Some(laptop) = self.live.get(&session).map(|session| session.laptop.id.clone()) else {
+            return false;
         };
-        if document {
-            caller.bodies.put(kept::digest(&body), Body::new(body.clone()));
+        if let (Some((digest, body)), Some(caller)) = (document, self.caller(session)) {
+            caller.bodies.put(digest, body);
         }
-        self.answers.ask(&laptop, id);
-        Request::Run(body)
+        self.answers.ask(&laptop, id) == Asked::New
     }
 
     /// RNC-FR-ERJA: the rest of a request. Gives the whole request.
@@ -457,33 +493,16 @@ impl Sessions {
                 Some((part.message, part.body))
             }
             _ => {
-                let session = self.live.get(&session)?;
-                session.outbox.send(Message::Whole { id: id.to_string() }, Vec::new());
+                self.ask_whole(session, id);
                 None
             }
         }
     }
 
-    /// A request is done. `has` is the digest of the answer that the laptop has.
-    pub fn done(
-        &mut self,
-        now: u64,
-        caller: Option<&str>,
-        laptop: &str,
-        id: &str,
-        has: Option<&str>,
-        (ok, raw, body): (bool, bool, Vec<u8>),
-    ) {
-        let caller = caller.and_then(|caller| self.callers.get_mut(caller));
-        let (mut base, mut packed) = (None, None);
-        if let Some(caller) = caller.filter(|_| ok) {
-            let before = has.and_then(|digest| caller.bodies.get(digest));
-            (base, packed) = kept::pack(&body, before.as_deref().map(Vec::as_slice));
-            caller.bodies.put(kept::digest(&body), Body::new(body.clone()));
+    fn ask_whole(&self, session: u64, id: &str) {
+        if let Some(session) = self.live.get(&session) {
+            session.outbox.send(Message::Whole { id: id.to_string() }, Vec::new());
         }
-        let body = packed.unwrap_or(body);
-        self.answers.done(now, laptop, id, Answer { ok, raw, base, body });
-        self.again(laptop, id, 0);
     }
 
     /// The running application of a session that has the same build.
@@ -496,6 +515,68 @@ impl Sessions {
             self.answers.confirm(laptop, id);
         }
     }
+}
+
+fn lock(sessions: &Mutex<Sessions>) -> MutexGuard<'_, Sessions> {
+    sessions.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// A request arrived. Gives its body where it is new. `document` where the next one
+/// can build on it (RNC-FR-PSWO). Each terminal waits for the lock of the sessions, so
+/// no large body is worked on under it.
+pub fn accept(
+    sessions: &Mutex<Sessions>,
+    session: u64,
+    (id, window, base): (&str, &str, &Packing),
+    body: Vec<u8>,
+    document: bool,
+) -> Option<Vec<u8>> {
+    let Look::New(before) = lock(sessions).look(session, id, window, base) else { return None };
+    let Ok(Some(body)) = kept::unpack(body, base, |_| before) else {
+        lock(sessions).ask_whole(session, id);
+        return None;
+    };
+    let document = document.then(|| (kept::digest(&body), Body::new(body.clone())));
+    lock(sessions).run(session, id, document).then_some(body)
+}
+
+/// Who asked, and what it has.
+pub struct Asker {
+    pub laptop: String,
+    /// `None` for a laptop with another build.
+    pub caller: Option<String>,
+    pub id: String,
+    /// RNC-FR-NDIK: the digest of the answer that the laptop has.
+    pub has: Option<String>,
+}
+
+/// A request is done.
+pub fn finish(
+    sessions: &Mutex<Sessions>,
+    now: u64,
+    asker: &Asker,
+    (ok, raw, body): (bool, bool, Vec<u8>),
+) {
+    let Asker { laptop, caller, id, has } = asker;
+    let body = Body::new(body);
+    let caller = caller.as_deref().filter(|_| ok);
+    let before = caller.zip(has.as_deref()).and_then(|(caller, digest)| {
+        lock(sessions).callers.get_mut(caller).and_then(|caller| caller.bodies.get(digest))
+    });
+    let (base, packed) = match caller {
+        Some(_) => kept::pack(&body, before.as_deref().map(Vec::as_slice)),
+        None => (None, None),
+    };
+    let keeps = caller.map(|caller| (caller, kept::digest(&body)));
+    let mut sessions = lock(sessions);
+    if let Some((caller, digest)) = keeps {
+        if let Some(caller) = sessions.callers.get_mut(caller) {
+            caller.bodies.put(digest, body.clone());
+        }
+    }
+    let body = packed.map_or(body, Body::new);
+    sessions.answers.done(now, laptop, id, Answer { ok, raw, base, body });
+    sessions.again(laptop, id, 0);
 }
 
 #[cfg(test)]

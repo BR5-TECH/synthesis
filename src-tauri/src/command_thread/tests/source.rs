@@ -117,6 +117,9 @@ fn every_listed_command_runs_on_the_main_thread() {
         let command = command.unwrap_or_else(|| panic!("{name} is not a command"));
         assert!(!command.is_async, "{name} is async");
         assert_eq!(command.attribute, "#[tauri::command]", "{name}");
+        // RNC-FR-OZKD: the menus are those of the laptop.
+        let keeps_order = crate::command_names::keeps_order(name);
+        assert_eq!(keeps_order, !name.ends_with("_menu_state"), "{name} on a connection");
     }
 }
 

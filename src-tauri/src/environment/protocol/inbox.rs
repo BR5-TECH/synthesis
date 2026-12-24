@@ -45,18 +45,35 @@ pub struct Inbox<S> {
     open: Partials,
     most: usize,
     unpacker: Option<Unpacker>,
+    /// Test seam: the flags of all frames.
+    #[cfg(test)]
+    flags: u8,
 }
 
 impl<S: AsyncRead + Unpin> Inbox<S> {
     /// The start of a connection, which takes small messages alone.
     pub fn new(stream: S, outbox: Outbox) -> Self {
         let open = Partials::default();
-        Self { stream, outbox, open, most: MOST_BEFORE_GREETING, unpacker: None }
+        Self {
+            stream,
+            outbox,
+            open,
+            most: MOST_BEFORE_GREETING,
+            unpacker: None,
+            #[cfg(test)]
+            flags: 0,
+        }
     }
 
     /// The other side is known now, so it can send what the application sends.
     pub fn trust(&mut self) {
         self.most = MOST_BYTES;
+    }
+
+    /// Whether a frame had a flag that an earlier build does not know.
+    #[cfg(test)]
+    pub fn saw_new_frames(&self) -> bool {
+        self.flags & !LAST != 0
     }
 
     pub fn partials(&self) -> Partials {
@@ -83,10 +100,17 @@ impl<S: AsyncRead + Unpin> Inbox<S> {
             let mut frame = [0u8; 9];
             self.fill(&mut frame).await?;
             let flags = frame[0];
+            #[cfg(test)]
+            {
+                self.flags |= flags;
+            }
             let number = u32::from_be_bytes([frame[1], frame[2], frame[3], frame[4]]);
             let count = u32::from_be_bytes([frame[5], frame[6], frame[7], frame[8]]) as usize;
             if count > if flags & PACKED == 0 { PART } else { MOST_PACKED } {
                 return Err(broken("a part is too large"));
+            }
+            if flags & PACKED != 0 && self.most == MOST_BEFORE_GREETING {
+                return Err(broken("a part is packed too early"));
             }
             let last = flags & LAST != 0;
             if count == 0 && !last {

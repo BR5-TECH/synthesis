@@ -12,9 +12,11 @@ const resets = new Set<() => void>();
 export function sharedRead<T>(read: () => Promise<T>): () => Promise<T> {
   let running: Promise<T> | null = null;
   let next: Promise<T> | null = null;
+  let generation = 0;
   resets.add(() => {
     running = null;
     next = null;
+    generation += 1;
   });
   const start = (): Promise<T> => {
     const mine = read();
@@ -29,10 +31,13 @@ export function sharedRead<T>(read: () => Promise<T>): () => Promise<T> {
     if (!running) return start();
     if (!next) {
       const before = running;
+      const mine = generation;
       const follows = before
         .then(() => {}, () => {})
         .then(() => {
-          if (next === follows) next = null;
+          // Nobody waits for it after a reset.
+          if (mine !== generation) return before;
+          next = null;
           return start();
         });
       next = follows;

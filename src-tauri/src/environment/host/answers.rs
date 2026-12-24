@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use crate::environment::kept::Body;
 use crate::environment::protocol::{Known, Packing, LARGE};
 
 /// How long a large answer stays while its laptop is away. A small one stays until
@@ -16,7 +17,7 @@ pub struct Answer {
     /// The body as it goes through the connection. Its bytes stay the same, so a
     /// transfer can go on in the middle (RNC-FR-ERJA).
     pub base: Packing,
-    pub body: Vec<u8>,
+    pub body: Body,
 }
 
 enum Kept {
@@ -32,6 +33,8 @@ pub enum Asked {
     New,
     Running,
     Answered(Answer),
+    /// It ran, and this says that its answer is gone.
+    Dropped(Answer),
 }
 
 /// By laptop and request.
@@ -48,7 +51,7 @@ fn dropped() -> Answer {
         ok: false,
         raw: false,
         base: None,
-        body: serde_json::to_vec(error).unwrap_or_default(),
+        body: Body::new(serde_json::to_vec(error).unwrap_or_default()),
     }
 }
 
@@ -77,6 +80,11 @@ impl Answers {
         }
     }
 
+    /// Nobody will ask for these any more.
+    pub fn forget(&mut self, laptop: &str, is_gone: impl Fn(&str) -> bool) {
+        self.0.retain(|(owner, id), _| owner != laptop || !is_gone(id));
+    }
+
     pub fn has(&self, laptop: &str, id: &str) -> bool {
         self.0.contains_key(&key(laptop, id))
     }
@@ -96,7 +104,7 @@ impl Answers {
             }
             Some(Kept::Running) => Asked::Running,
             Some(Kept::Done(answer, _)) => Asked::Answered(answer.clone()),
-            Some(Kept::Dropped) => Asked::Answered(dropped()),
+            Some(Kept::Dropped) => Asked::Dropped(dropped()),
         }
     }
 
@@ -130,20 +138,23 @@ mod tests {
             assert_eq!(answers.ask("one", "r"), Asked::New);
             answers.sweep(DAYS, |_| false);
             assert_eq!(answers.ask("one", "r"), Asked::Running);
-            let answer = Answer { ok: true, raw: false, base: None, body: vec![1; size] };
+            let answer =
+                Answer { ok: true, raw: false, base: None, body: Body::new(vec![1; size]) };
             answers.done(0, "one", "r", answer.clone());
             answers.left(5, "one");
-            let expected = if stays { answer } else { dropped() };
+            let expected = if stays { Asked::Answered(answer) } else { Asked::Dropped(dropped()) };
             for _ in 0..2 {
                 answers.sweep(5 + age, |_| connected);
                 let again = answers.ask("one", "r");
-                assert_eq!(again, Asked::Answered(expected.clone()), "{size} after {age}");
+                assert_eq!(again, expected, "{size} after {age}");
             }
             assert_eq!(answers.known("one"), [Known { id: "r".to_string(), part: None }]);
             assert_eq!(answers.ask("two", "r"), Asked::New, "the id of another laptop");
             answers.confirm("one", "r");
             assert!(!answers.has("one", "r"));
         }
-        assert!(String::from_utf8(dropped().body).unwrap().contains("environment_answer_dropped:"));
+        assert!(String::from_utf8(dropped().body.to_vec())
+            .unwrap()
+            .contains("environment_answer_dropped:"));
     }
 }

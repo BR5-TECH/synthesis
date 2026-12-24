@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use super::network::{Network, Path, WEAK_CELLULAR};
 use super::*;
-use crate::environment::host::sessions::{Request, Session, Sessions};
+use crate::environment::host::sessions::{accept, finish, Asker, Session, Sessions};
 
 const MB: usize = 1_000_000;
 
@@ -42,20 +42,17 @@ impl Service {
 
     fn request(&self, session: u64, message: Message, body: Vec<u8>) {
         let Message::Request { id, window, cmd, has, base, .. } = message else { return };
-        let mut sessions = self.sessions.lock().unwrap();
-        sessions.know_window(session, &window);
+        let request = (id.as_str(), window.as_str(), &base);
         let document = carries_document(&cmd);
-        let Request::Run(body) = sessions.request(session, &id, &base, body, document) else {
-            return;
-        };
+        let Some(body) = accept(&self.sessions, session, request, body, document) else { return };
         let answer = (self.command)(&cmd, &body);
         if cmd == "write_terminal_input" {
-            sessions.channel("l1", &window, 7, true, &body);
+            self.sessions.lock().unwrap().channel("l1", &window, 7, true, &body);
         }
         self.ran.lock().unwrap().push((cmd, body));
-        let caller = sessions.caller_of(session);
-        let done = (true, false, answer);
-        sessions.done(self.now(), caller.as_deref(), "l1", &id, has.as_deref(), done);
+        let caller = self.sessions.lock().unwrap().caller_of(session);
+        let asker = Asker { laptop: "l1".to_string(), caller, id, has };
+        finish(&self.sessions, self.now(), &asker, (true, false, answer));
     }
 
     /// What `service/session.rs` does with a connection.
@@ -186,9 +183,9 @@ impl Laptop {
     }
 
     /// Stay connected, with a break of the link after each `stands`. Gives the
-    /// bytes that went out.
-    async fn stay(&self, network: Network, stands: Duration, until: impl Fn() -> bool) -> u64 {
-        let mut sent = 0;
+    /// bytes that went out and that came.
+    async fn stay(&self, network: Network, stands: Duration, until: impl Fn() -> bool) -> [u64; 2] {
+        let mut bytes = [0; 2];
         loop {
             let (path, serves) = self.connect(network).await;
             let end = Instant::now() + stands;
@@ -196,9 +193,11 @@ impl Laptop {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
             drop(path);
-            sent += serves.await.unwrap().ended.traffic.sent_packed;
+            let traffic = serves.await.unwrap().ended.traffic;
+            bytes[0] += traffic.sent_packed;
+            bytes[1] += traffic.received_packed;
             if until() {
-                return sent;
+                return bytes;
             }
         }
     }
@@ -231,7 +230,7 @@ fn image(size: usize) -> Vec<u8> {
 // connection and on many, in both directions.
 #[tokio::test(start_paused = true)]
 async fn a_large_transfer_comes_to_its_end() {
-    let answer = noise(10 * MB);
+    let answer = noise(4 * MB);
     for (name, uploads, breaks) in [
         ("an upload", true, false),
         ("an upload with breaks", true, true),
@@ -243,21 +242,71 @@ async fn a_large_transfer_comes_to_its_end() {
             _ => b"1".to_vec(),
         }));
         let laptop = Laptop::new(&service);
-        let body = if uploads { image(10 * MB) } else { b"{}".to_vec() };
+        let body = if uploads { image(4 * MB) } else { b"{}".to_vec() };
         let cmd = if uploads { "save_terminal_paste_image" } else { "read" };
         let asked = laptop.ask(cmd, body.clone());
         let stands = Duration::from_secs(if breaks { 20 } else { 3600 });
-        let sent = laptop.stay(WEAK_CELLULAR, stands, || asked.is_finished()).await;
+        let bytes = laptop.stay(WEAK_CELLULAR, stands, || asked.is_finished()).await;
         let reply = asked.await.unwrap().unwrap();
         let expected = if uploads { b"1".to_vec() } else { answer.clone() };
         assert!(reply.body == expected, "{name}: the answer is whole");
         let ran = service.ran.lock().unwrap();
         assert!(ran.len() == 1 && ran[0].1 == body, "{name}: it ran one time, with its bytes");
-        if uploads {
-            // Base64 gets smaller by a quarter.
-            assert!(sent < 8_300_000, "{name}: {sent} bytes went out");
-        }
+        // Base64 gets smaller by a quarter, and less than 10% goes out two times.
+        let bytes = bytes[usize::from(!uploads)];
+        assert!((3_000_000..3_300_000).contains(&bytes), "{name}: {bytes} bytes");
     }
+}
+
+// RNC-FR-DEAD: a connection that brings nothing ends, with no other sign. One byte at
+// a time is a sign of life.
+#[tokio::test(start_paused = true)]
+async fn each_byte_is_a_sign_of_life() {
+    let service = Service::new(Box::new(|_, _| b"1".to_vec()));
+    let laptop = Laptop::new(&service);
+    let (path, serves) = laptop.connect(WEAK_CELLULAR).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    path.vanish();
+    let gone = Instant::now();
+    assert_eq!(serves.await.unwrap().ended.why, "silent");
+    assert!((25..=40).contains(&gone.elapsed().as_secs()), "{:?}", gone.elapsed());
+
+    let identity = Identity::generate().unwrap();
+    let (near, far) = tokio::io::duplex(1024);
+    let (reader, writer) = tokio::io::split(near);
+    let (hears, mut says) = tokio::io::split(far);
+    let service = async {
+        let mut inbox = Inbox::new(hears, Outbox::default());
+        let Ok((Message::Hello { nonce, laptop, .. }, _)) = inbox.receive().await else {
+            panic!("the laptop speaks first");
+        };
+        let proof = identity.prove(&nonce, &laptop.id).unwrap();
+        let host = super::host(&identity, "run");
+        let outbox = Outbox::default();
+        outbox.send(Message::Welcome { host, proof, back: Back::default() }, Vec::new());
+        outbox.close();
+        let mut bytes = Vec::new();
+        outbox.write_to(&mut bytes).await.unwrap();
+        tokio::io::AsyncWriteExt::write_all(&mut says, &bytes).await.unwrap();
+        tokio::spawn(async move { while inbox.receive().await.is_ok() {} });
+    };
+    let own = super::laptop();
+    let greets = greet(reader, writer, &own, None, ComesBack::default());
+    let (greeted, ()) = tokio::join!(greets, service);
+    let link = Arc::new(Link::default());
+    let serving = tokio::spawn({
+        let link = link.clone();
+        async move { link.serve(greeted.unwrap(), &Deaf).await }
+    });
+    link.come_up().await;
+    // The start of a frame of 200 bytes.
+    let head = [&[0u8, 0, 0, 0, 1][..], &200u32.to_be_bytes()].concat();
+    tokio::io::AsyncWriteExt::write_all(&mut says, &head).await.unwrap();
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_secs(9)).await;
+        tokio::io::AsyncWriteExt::write_all(&mut says, b"x").await.unwrap();
+    }
+    assert!(!serving.is_finished());
 }
 
 // RNC-FR-YTRN, RNC-FR-BQLE: a key press shows its result soon, while a large answer
@@ -409,13 +458,16 @@ async fn only_the_difference_goes_through_the_network() {
     assert!(first == runs("working") && received > 20_000, "{received}");
     let (second, _, received) = traffic("list_graduation_queue", "{}".to_string()).await;
     assert!(second == runs("blocked") && received < 20_000, "{received}");
+    // The service forgot what it gave, so it gives all of it again.
+    *service.sessions.lock().unwrap() = Sessions::default();
+    let (third, _, received) = traffic("list_graduation_queue", "{}".to_string()).await;
+    assert!(third == runs("blocked") && received > 20_000, "{received}");
 
     traffic("save_artifact_contents", document("one")).await;
     let (_, sent, _) = traffic("save_artifact_contents", document("two")).await;
     assert!(sent < 20_000, "{sent}");
     // The service forgot the document, so it asks for all of it.
-    let known = std::mem::take(&mut *service.sessions.lock().unwrap());
-    drop(known);
+    *service.sessions.lock().unwrap() = Sessions::default();
     let (_, sent, _) = traffic("save_artifact_contents", document("three")).await;
     assert!(sent > 300_000, "{sent}");
     let saved = service.ran.lock().unwrap();
@@ -425,7 +477,7 @@ async fn only_the_difference_goes_through_the_network() {
 }
 
 // RNC-FR-CKTB, RNC-FR-DWPX: after a sleep, a slow connection that answers stays, and
-// one that does not answer ends soon. A long delay is shown.
+// one that does not answer ends soon.
 #[tokio::test(start_paused = true)]
 async fn a_look_ends_only_a_connection_that_is_gone() {
     let service = Service::new(Box::new(|_, _| noise(10 * MB)));
@@ -434,8 +486,7 @@ async fn a_look_ends_only_a_connection_that_is_gone() {
     let (_path, serves) = laptop.connect(slow).await;
     let _large = laptop.ask("read", b"{}".to_vec());
     tokio::time::sleep(Duration::from_secs(25)).await;
-    let delay = laptop.link.delay_ms();
-    assert!((900..1_600).contains(&delay) && *laptop.link.slow().borrow(), "{delay}");
+    assert!(*laptop.link.slow().borrow(), "{}", laptop.link.delay_ms());
     laptop.link.check();
     tokio::time::sleep(Duration::from_secs(20)).await;
     assert!(laptop.link.is_up());

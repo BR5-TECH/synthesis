@@ -20,7 +20,7 @@ const LINE_SEARCH_BYTES: usize = 64 * 1024;
 pub struct History {
     bytes: VecDeque<u8>,
     cap: usize,
-    /// TRS-FR-VQNB: the position after the last byte.
+    /// TRS-FR-KXTD: the position after the last byte.
     end: u64,
     /// TRS-FR-KKZU: the modes of every byte that the history dropped.
     dropped: ModeTracker,

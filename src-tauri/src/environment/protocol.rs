@@ -273,6 +273,8 @@ impl Message {
             | Self::Pair { .. }
             | Self::Unlock { .. }
             | Self::VaultKey { .. }
+            | Self::Welcome { .. }
+            | Self::Refused { .. }
             | Self::Request { .. }
             | Self::Rest { .. } => true,
             Self::Answer { base, .. } => base.is_some() || size > LARGE,
@@ -295,6 +297,10 @@ fn whole(message: &Message, body: &[u8]) -> Vec<u8> {
     bytes.extend_from_slice(body);
     bytes
 }
+
+/// RNC-FR-HELO: the most requests that the first message names. The laptop sends the
+/// others whole, and the service knows them by their ids.
+pub const MOST_KNOWN: usize = 500;
 
 /// The message, also where a part of its body did not arrive.
 fn unpack(mut bytes: Vec<u8>) -> io::Result<Parcel> {

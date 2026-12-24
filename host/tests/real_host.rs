@@ -376,24 +376,34 @@ async fn a_run_goes_on_while_the_laptop_is_closed() {
     // one comes to its end, and the window goes on.
     host.slow_down();
     author.laptop.forget_events();
-    let text: String = (0..60_000u64).map(|n| format!("{:048x}\n", n.pow(3) * 7919)).collect();
+    // Text that does not get smaller by much.
+    let mut state = 7u64;
+    let mut word = || {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        state >> 8
+    };
+    let text: String = (0..60_000).map(|_| format!("{:x}{:x}\n", word(), word())).collect();
     let made = author.ask("create_draft", json!({ "name": "large" })).await;
     let draft = &made["draft"];
     let file =
         json!({ "id": draft["id"], "path": draft["promptPath"].as_str().unwrap_or("prompt.md") });
     let mut save = file.clone();
     save["body"] = json!(text);
-    let breaks = || async {
-        tokio::time::sleep(Duration::from_secs(6)).await;
+    let mut answers = Vec::new();
+    for (cmd, args) in [("save_draft_file_contents", save), ("load_draft_file_contents", file)] {
+        let started = Instant::now();
+        let asked = author.ask(cmd, args);
+        tokio::pin!(asked);
+        tokio::select! {
+            _ = &mut asked => panic!("{cmd} ended before the break"),
+            () = tokio::time::sleep(Duration::from_secs(4)) => {}
+        }
         host.cut();
         host.mend();
-    };
-    let started = Instant::now();
-    tokio::join!(author.ask("save_draft_file_contents", save), breaks());
-    eprintln!("a save with a break took {:?}", started.elapsed());
-    let started = Instant::now();
-    let (read, ()) = tokio::join!(author.ask("load_draft_file_contents", file), breaks());
-    eprintln!("a read with a break took {:?}", started.elapsed());
+        answers.push(asked.await);
+        eprintln!("{cmd} with a break took {:?}", started.elapsed());
+    }
+    let read = &answers[1];
     assert!(read["body"].as_str() == Some(&text), "the text is whole");
     author.laptop.until_event("project-continued", |_| true).await;
 

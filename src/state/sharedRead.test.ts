@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+
+import { listGraduationQueue } from "../api/streams";
 import { resetSharedReadsForTest, sharedRead } from "./sharedRead";
 
-beforeEach(resetSharedReadsForTest);
-
 describe("a read that the surfaces of a window share", () => {
-  it("GRU-FR-QKSY, GRD-FR-EFAU: runs one at a time, and who asks in the meantime gets the next one", async () => {
+  it("runs one at a time, and who asks in the meantime gets the next one", async () => {
     const ends: { resolve: (value: string) => void; reject: (reason: string) => void }[] = [];
     const read = vi.fn(() => new Promise<string>((resolve, reject) => ends.push({ resolve, reject })));
     const shared = sharedRead(read);
@@ -26,5 +28,19 @@ describe("a read that the surfaces of a window share", () => {
     // With no read on its way, the next one starts at once.
     void shared();
     expect(read).toHaveBeenCalledTimes(4);
+
+    // A read that waits for its turn does not start in a later test.
+    const late = shared();
+    resetSharedReadsForTest();
+    ends[3].resolve("old");
+    expect(await late).toBe("old");
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  it("the run queue is such a read", () => {
+    invoke.mockReturnValue(new Promise(() => {}));
+    void listGraduationQueue();
+    void listGraduationQueue();
+    expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(["list_graduation_queue"]);
   });
 });

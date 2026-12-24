@@ -133,6 +133,55 @@ async fn a_request_keeps_its_id_over_a_lost_link() {
     assert_eq!(lost.await.unwrap().unwrap_err().code, ERR_RESTARTED);
 }
 
+// RNC-FR-DWPX: the limits of a slow connection, with the time in seconds.
+#[tokio::test(start_paused = true)]
+async fn a_slow_connection_is_named_for_a_while() {
+    let began = Instant::now();
+    let at = |seconds| began + Duration::from_secs(seconds);
+    let ms = |ms| Some(Duration::from_millis(ms));
+    let mut quality = Quality::default();
+    for (second, delay, waits, delay_ms, slow) in [
+        (0, ms(400), false, 400, false),
+        (10, ms(404), false, 401, true),
+        (20, ms(100), false, 325, true),
+        (29, None, false, 325, true),
+        (30, None, false, 325, false),
+        (31, None, true, 325, true),
+        (51, None, false, 325, false),
+    ] {
+        assert_eq!(quality.note(delay, waits, at(second)), slow, "second {second}");
+        assert_eq!(quality.delay_ms, Some(delay_ms), "second {second}");
+    }
+}
+
+// RNC-FR-JQOW: a service of another build gets the frames that each build reads. The
+// laptop hears of a window that closed with no link when it is back (RNV-FR-DTCH).
+#[tokio::test]
+async fn another_build_gets_plain_frames() {
+    let identity = Identity::generate().unwrap();
+    for same in [false, true] {
+        let mut host = host(&identity, "r");
+        host.build = if same { BUILD_ID.to_string() } else { "another".to_string() };
+        let (greeted, mut service) = connection(&identity, host).await;
+        let link = std::sync::Arc::new(Link::default());
+        link.detach("closed");
+        service.inbox.trust();
+        let serving = tokio::spawn({
+            let link = link.clone();
+            async move { link.serve(greeted.unwrap(), &Deaf).await }
+        });
+        link.come_up().await;
+        let mut messages = Vec::new();
+        for _ in 0..2 {
+            messages.push(service.inbox.receive().await.unwrap().0);
+        }
+        assert!(messages.contains(&Message::Detach { window: "closed".to_string() }));
+        assert_eq!(service.inbox.saw_new_frames(), same);
+        drop(service);
+        serving.await.unwrap();
+    }
+}
+
 // RNC-FR-WAIT: the sentence says if the command possibly ran.
 #[tokio::test(start_paused = true)]
 async fn a_request_with_no_link_fails_in_time() {

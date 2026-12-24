@@ -41,8 +41,9 @@ The backend module that runs the author's own interactive terminals. A terminal 
 
 ### Input, output and flow control
 22. **TRS-FR-HIIK** `attach_terminal` sends the whole history, with the mode sequences of TRS-FR-KKZU at its start, on the given channel first and then the live output, with no byte lost or sent twice between the two. A session has at most one attached channel. A new attach ends the earlier channel.
-22. **TRS-FR-VQNB** The output of a session has a position, which grows by one with each byte. It starts at a random number, so an earlier position does not fit a restored session. An attach with `after` sends only the output after that position, with no mode sequences, and says `continued`. Where the history does not hold it, the attach sends the history as TRS-FR-HIIK does.
-22. **TRS-FR-MOLC** An attach with `most` sends at most that number of bytes from the end of the history, from the start of a line. The mode sequences then include the modes of the bytes that it leaves out.
+22. **TRS-FR-KXTD** The output of a session has a position, which grows by one with each byte. It starts at a random number, so an earlier position does not fit a restored session.
+22. **TRS-FR-VQNB** An attach with `after` sends only the output after that position, with no mode sequences, and says `continued`. Where the history does not hold it, or it is more than `most`, the attach sends nothing and leaves no channel.
+22. **TRS-FR-MOLC** An attach with `most` and no `after` sends at most that number of bytes from the end of the history, from the start of a line. The mode sequences then include the modes of the bytes that it leaves out.
 23. **TRS-FR-PACY** The module sends output as binary frames of at most 64 KiB. A frame goes out at most 16 ms after its first byte was read.
 24. **TRS-FR-VYIB** While more than 1 MiB that the module sent on the attached channel is not acknowledged, the module stops reading the session's output. It reads again when the unacknowledged amount is 256 KiB or less. `acknowledge_terminal_output` reports the bytes the tab has consumed.
 25. **TRS-FR-KENG** While no channel is attached, the module keeps reading the session's output into the history, so a process never stops on a hidden or closed tab.

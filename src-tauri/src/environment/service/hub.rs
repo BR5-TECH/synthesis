@@ -16,9 +16,9 @@ use super::record::{Config, Ended, Projects};
 use super::vault::{Mode, Secrets};
 use crate::environment::events::{ENVIRONMENT_EVENTS, NOTIFICATION, OPEN_URL};
 use crate::environment::host::containers::Containers;
-use crate::environment::host::sessions::{self, Left, Session, Sessions};
+use crate::environment::host::sessions::{self, Asker, Session, Sessions};
 use crate::environment::pairing::Book;
-use crate::environment::protocol::{ComesBack, Host, Message, Packing, Parcel};
+use crate::environment::protocol::{ComesBack, Host, Message, Parcel};
 use crate::environment::tls::{random_text, Identity, Proof};
 use crate::log_fields;
 use crate::logging::{self, Domain, BUFFER};
@@ -231,11 +231,16 @@ impl Hub {
     /// where an earlier one stopped (RNC-FR-HMQE).
     pub fn join(&self, session: Session, back: &ComesBack, proof: Proof) -> (u64, bool) {
         let host = self.host();
-        let joined = lock(&self.sessions)
-            .join(session, back, (self.now_ms)(), |back| Message::Welcome { host, proof, back });
-        if let Some(ended) = joined.ended {
-            self.end_channels(ended);
+        let now = (self.now_ms)();
+        let ended = lock(&self.sessions).end_earlier(&session.laptop.id, back, now);
+        if let Some(ended) = ended {
+            self.end_channels(&ended.laptop, &ended.windows);
         }
+        let joined = lock(&self.sessions).join(session, back, now, |back| Message::Welcome {
+            host,
+            proof,
+            back,
+        });
         (joined.session, joined.continued)
     }
 
@@ -247,15 +252,18 @@ impl Hub {
         if self.projects().missed_since(&left.laptop, heard_ms) {
             self.change_projects(|projects| projects.forget_seen(&left.laptop, heard_ms));
         }
-        self.end_channels(left);
+        self.end_channels(&left.laptop, &left.windows);
     }
 
     /// RNV-FR-DTCH: nobody takes the output of these windows, so no program waits
-    /// for them.
-    fn end_channels(&self, left: Left) {
+    /// for them. A window that came back in the meantime keeps its channels.
+    fn end_channels(&self, laptop: &str, windows: &[String]) {
         let Some(app) = self.app() else { return };
-        let labels: Vec<String> =
-            left.windows.iter().map(|window| self.label(&left.laptop, window)).collect();
+        let gone: Vec<&String> = {
+            let sessions = lock(&self.sessions);
+            windows.iter().filter(|window| !sessions.is_taking(laptop, window)).collect()
+        };
+        let labels: Vec<String> = gone.iter().map(|window| self.label(laptop, window)).collect();
         crate::terminals::service::end_channels_of(app, &labels);
     }
 
@@ -317,10 +325,7 @@ impl Hub {
     /// The window closed, or shows no project now.
     pub fn hide(&self, session: u64, laptop: &str, window: &str) {
         if lock(&self.sessions).hide(session, window) {
-            self.end_channels(Left {
-                laptop: laptop.to_string(),
-                windows: vec![window.to_string()],
-            });
+            self.end_channels(laptop, &[window.to_string()]);
         }
     }
 
@@ -359,13 +364,19 @@ impl Hub {
     }
 
     /// RNC-FR-STRM: one message of a channel, from the hidden window `label`.
-    pub fn channel(&self, label: &str, channel: u32, body: &InvokeResponseBody) {
+    pub fn channel(self: &Arc<Self>, label: &str, channel: u32, body: &InvokeResponseBody) {
         let Some((laptop, window)) = lock(&self.labels).get(label).cloned() else { return };
         let (raw, bytes) = match body {
             InvokeResponseBody::Json(text) => (false, text.as_bytes()),
             InvokeResponseBody::Raw(bytes) => (true, &bytes[..]),
         };
-        lock(&self.sessions).channel(&laptop, &window, channel, raw, bytes);
+        if lock(&self.sessions).channel(&laptop, &window, channel, raw, bytes) {
+            return;
+        }
+        // An attach that was at work when the link was lost. Its terminal sends just
+        // now, so the channel ends after that.
+        let hub = self.clone();
+        tauri::async_runtime::spawn_blocking(move || hub.end_channels(&laptop, &[window]));
     }
 
     // ---- Commands ------------------------------------------------------------
@@ -448,17 +459,20 @@ impl Hub {
         let keeps_order = crate::command_names::keeps_order(&cmd);
         // The end of an earlier link of this laptop can still be at work.
         let _one = keeps_order.then(|| lock(&self.in_order));
-        let Some(body) = self.accept(session, &id, &window, &cmd, &base, body) else { return };
+        let document = crate::command_names::carries_document(&cmd);
+        let request = (id.as_str(), window.as_str(), &base);
+        let accepted = sessions::accept(&self.sessions, session, request, body, document);
+        let Some(body) = accepted else { return };
         let respond: Respond = {
-            let (hub, laptop) = (self.clone(), laptop.to_string());
+            let hub = self.clone();
             let caller = lock(&self.sessions).caller_of(session);
+            let asker = Asker { laptop: laptop.to_string(), caller, id, has };
             Box::new(move |outcome| {
                 let done = match outcome {
                     Ok((raw, body)) => (true, raw, body),
                     Err(error) => (false, false, serde_json::to_vec(&error).unwrap_or_default()),
                 };
-                let (now, has) = ((hub.now_ms)(), has.as_deref());
-                lock(&hub.sessions).done(now, caller.as_deref(), &laptop, &id, has, done);
+                sessions::finish(&hub.sessions, (hub.now_ms)(), &asker, done);
             })
         };
         let body = match raw {
@@ -494,26 +508,6 @@ impl Hub {
             return;
         }
         self.dispatch(&label, &cmd, body, headers, respond);
-    }
-
-    /// The body of a request that is new.
-    fn accept(
-        &self,
-        session: u64,
-        id: &str,
-        window: &str,
-        cmd: &str,
-        base: &Packing,
-        body: Vec<u8>,
-    ) -> Option<Vec<u8>> {
-        let document = crate::command_names::carries_document(cmd);
-        let mut sessions = lock(&self.sessions);
-        // Also for a request that runs already: this link is a new one.
-        sessions.know_window(session, window);
-        match sessions.request(session, id, base, body, document) {
-            sessions::Request::Run(body) => Some(body),
-            sessions::Request::Nothing => None,
-        }
     }
 
     // ---- Projects ------------------------------------------------------------

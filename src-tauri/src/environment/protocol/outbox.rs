@@ -1,6 +1,6 @@
 //! The end that sends (RNC-FR-STRM, RNC-FR-BQLE).
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -37,8 +37,8 @@ struct Sending {
 #[derive(Clone, Copy)]
 struct Event {
     number: u64,
-    /// Of an event that an equal one can stand for.
-    equal: Option<u64>,
+    /// Of an event that says only that something changed: its name and its content.
+    change: Option<(u64, u64)>,
 }
 
 /// The bytes of a connection, as the application sees them and on the network.
@@ -73,7 +73,8 @@ struct Lanes {
     /// Both sides have the same build.
     fits: bool,
     pace: Pace,
-    waiting_events: HashSet<u64>,
+    /// The last waiting change of each name (RNC-FR-GVSU).
+    waiting_changes: HashMap<u64, u64>,
     event_bytes: usize,
     /// The bytes that arrived here, and those that the other side knows of.
     heard: u64,
@@ -110,7 +111,7 @@ impl Default for Outbox {
             closed: false,
             fits: false,
             pace: Pace::default(),
-            waiting_events: HashSet::new(),
+            waiting_changes: HashMap::new(),
             event_bytes: 0,
             heard: 0,
             told: 0,
@@ -121,9 +122,9 @@ impl Default for Outbox {
     }
 }
 
-fn hash(name: &str, body: &[u8]) -> u64 {
+fn hash(value: impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
-    (name, body).hash(&mut hasher);
+    value.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -133,19 +134,20 @@ impl Lanes {
         self.next
     }
 
-    fn sending(&mut self, message: &Message, body: &[u8]) -> Sending {
+    fn sending(&mut self, message: &Message, bytes: Vec<u8>, size: usize) -> Sending {
         let event = match message {
-            Message::Event { name, number, .. } => {
-                let equal = only_says_changed(name).then(|| hash(name, body));
-                Some(Event { number: *number, equal })
+            Message::Event { name, project, number } => {
+                let body = &bytes[bytes.len() - size..];
+                let change = only_says_changed(name).then(|| (hash((name, project)), hash(body)));
+                Some(Event { number: *number, change })
             }
             _ => None,
         };
         Sending {
             number: self.number(),
-            bytes: whole(message, body),
+            bytes,
             sent: 0,
-            plain: message.stays_out(body.len()),
+            plain: message.stays_out(size),
             since: Instant::now(),
             event,
         }
@@ -161,9 +163,10 @@ impl Lanes {
             }
             _ => true,
         });
-        self.waiting_events.clear();
+        self.waiting_changes.clear();
         self.event_bytes = 0;
-        let resync = self.sending(&Message::Resync { number: last }, &[]);
+        let resync = Message::Resync { number: last };
+        let resync = self.sending(&resync, whole(&resync, &[]), 0);
         self.ordered.push_back(resync);
     }
 
@@ -223,8 +226,10 @@ impl Lanes {
         };
         if let Some(event) = sending.event.take() {
             self.event_bytes = self.event_bytes.saturating_sub(sending.bytes.len());
-            if let Some(equal) = event.equal {
-                self.waiting_events.remove(&equal);
+            if let Some((name, content)) = event.change {
+                if self.waiting_changes.get(&name) == Some(&content) {
+                    self.waiting_changes.remove(&name);
+                }
             }
         }
         sending.sent = end;
@@ -251,14 +256,19 @@ impl Outbox {
 
     /// Whether the connection still takes messages.
     pub fn send(&self, message: Message, body: Vec<u8>) -> bool {
+        // A large copy does not hold up the others.
+        let bytes = whole(&message, &body);
         let mut lanes = self.lanes();
         if lanes.closed {
             return false;
         }
-        let sending = lanes.sending(&message, &body);
+        let sending = lanes.sending(&message, bytes, body.len());
         if let Some(event) = sending.event {
-            if event.equal.is_some_and(|equal| !lanes.waiting_events.insert(equal)) {
-                return true;
+            // An equal one before another state says nothing of the last state.
+            if let Some((name, content)) = event.change {
+                if lanes.waiting_changes.insert(name, content) == Some(content) {
+                    return true;
+                }
             }
             lanes.event_bytes += sending.bytes.len();
         }

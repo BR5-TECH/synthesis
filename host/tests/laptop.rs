@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use synthesis_lib::compute::shell::{Input, OutputSink, RemoteShell, ShellFuture, Tunnel};
 use synthesis_lib::compute::{ComputeError, ERR_SSH_UNREACHABLE};
 use synthesis_lib::environment::laptop::reach::{Failure, Machine, Machines, Reader, Writer};
-use synthesis_lib::environment::laptop::rehearsal::invoke;
+use synthesis_lib::environment::laptop::rehearsal::{invoke, start};
 use synthesis_lib::environment::pairing::Code;
 use synthesis_lib::runtime::AppHandle;
 
@@ -156,7 +156,7 @@ impl Drop for Ends {
 }
 
 // RNC-FR-INST, RNC-FR-SSHX, RNC-FR-ROUT, RNC-FR-ADDR, RNC-FR-EVTS, RNC-FR-FILE,
-// RNC-FR-RETR, RNC-FR-SYNC, RNC-FR-HMQE, RNC-FR-PSSH, RNC-FR-WAYS, RNC-FR-LAPT, RNV-FR-COPY,
+// RNC-FR-RETR, RNC-FR-SYNC, RNC-FR-HMQE, RNC-FR-OZKD, RNC-FR-PSSH, RNC-FR-WAYS, RNC-FR-LAPT, RNV-FR-COPY,
 // RNV-FR-DTCH: the author adds a host, works in a project of it, loses the link,
 // comes back, and moves between the two ways.
 #[tokio::test(flavor = "multi_thread")]
@@ -299,6 +299,33 @@ async fn the_author_works_on_a_host() {
     host.reachable.store(true, Ordering::SeqCst);
     laptop.ask("main", "retry_environment", json!({ "environment": id })).await;
     laptop.until_state("connected", json!("ssh")).await;
+
+    // RNC-FR-OZKD: the keys of a window go out in the order of their calls.
+    let mut keys = json!({ "projectId": address });
+    keys["target"] = json!({ "kind": "worktree", "path": project });
+    keys["kind"] = json!("host_shell");
+    let terminal = laptop.ask("main", "create_terminal", keys.clone()).await;
+    keys["terminalId"] = terminal["id"].clone();
+    let line = "printf '%s' 0123456789abcdefghijklmnopqrstuvwxyz >keys; touch typed\n";
+    let calls: Vec<_> = line
+        .chars()
+        .map(|key| {
+            let mut args = keys.clone();
+            args["data"] = json!(key.to_string());
+            start(&laptop.app, "main", "write_terminal_input", args)
+        })
+        .collect();
+    for call in calls {
+        assert_eq!(call.await.unwrap(), Ok(()));
+    }
+    let typed = Path::new(&project).join("typed");
+    let ends = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !typed.exists() {
+        assert!(std::time::Instant::now() < ends, "the shell did not run the line");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let written = std::fs::read_to_string(Path::new(&project).join("keys")).unwrap();
+    assert_eq!(written, "0123456789abcdefghijklmnopqrstuvwxyz");
 
     // The window closes, and the project stays open on the host.
     laptop.ask("main", "close_project", json!({ "projectId": address })).await;

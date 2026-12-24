@@ -360,28 +360,30 @@ impl Link {
         raw: bool,
         body: Vec<u8>,
     ) -> Waiting {
-        let number = self.next.fetch_add(1, Ordering::SeqCst);
         let asks = format!("{cmd} {}", kept::digest(&body));
-        let mut state = self.state();
-        let has = state.answers.get(&asks);
+        // The work on a large body is not under the lock, because each terminal and
+        // the signs of life wait for it.
+        let name = (!raw && carries_document(cmd)).then(|| document_name(cmd, &body)).flatten();
         let (mut base, mut packed, mut saves) = (None, None, None);
-        if !raw && carries_document(cmd) {
-            if let Some(name) = document_name(cmd, &body) {
-                let before = state.documents.get(&name);
-                (base, packed) = kept::pack(&body, before.as_deref().map(Vec::as_slice));
-                saves = Some((name, Body::new(body.clone())));
-            }
+        if let Some(name) = name {
+            let before = self.state().documents.get(&name);
+            (base, packed) = kept::pack(&body, before.as_deref().map(Vec::as_slice));
+            saves = Some((name, Body::new(body.clone())));
         }
+        let has = self.state().answers.get(&asks);
+        let digest = has.as_deref().map(|body| kept::digest(body));
+        let body = packed.unwrap_or(body);
+        let mut state = self.state();
+        let number = self.next.fetch_add(1, Ordering::SeqCst);
         let message = Message::Request {
             id: self.id(number),
             window: window.to_string(),
             cmd: cmd.to_string(),
             raw,
             headers,
-            has: has.as_deref().map(|body| kept::digest(body)),
+            has: digest,
             base,
         };
-        let body = packed.unwrap_or(body);
         let (answer, answered) = oneshot::channel();
         let sent_to = match &state.outbox {
             Some(outbox) if outbox.send(message.clone(), body.clone()) => Some(state.run.clone()),
@@ -538,8 +540,8 @@ impl Link {
     }
 
     fn answer(&self, id: String, part: Part, from: u64) {
-        let mut state = self.state();
-        if let Some(open) = self.number(&id).and_then(|number| state.open.remove(&number)) {
+        let open = self.number(&id).and_then(|number| self.state().open.remove(&number));
+        if let Some(open) = open {
             let Open { answer, asks, has, saves, part: before, .. } = open;
             let mut body = match before {
                 Some(before) if from > 0 => before.body,
@@ -551,7 +553,9 @@ impl Link {
             let reply = match whole {
                 Ok(Some(body)) => {
                     if part.ok {
-                        state.answers.put(asks, Body::new(body.clone()));
+                        let kept = Body::new(body.clone());
+                        let mut state = self.state();
+                        state.answers.put(asks, kept);
                         if let Some((name, document)) = saves {
                             state.documents.put(name, document);
                         }
@@ -565,9 +569,7 @@ impl Link {
             };
             let _ = answer.send(reply);
         }
-        if let Some(outbox) = &state.outbox {
-            outbox.send(Message::Confirm { ids: vec![id] }, Vec::new());
-        }
+        self.send(Message::Confirm { ids: vec![id] }, Vec::new());
     }
 
     /// RNC-FR-PSWO: the service cannot use the difference or the part that it got.

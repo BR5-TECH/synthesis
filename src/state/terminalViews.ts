@@ -369,8 +369,8 @@ function rebuildSoon(entry: ViewEntry, reason: RebuildReason) {
 }
 
 /**
- * TRS-FR-VQNB: attaches the session after `position`. Where its history does not
- * hold that output any more, the terminal is made again.
+ * TRS-FR-VQNB: attaches the session after `position`. Where the output after it is
+ * gone or too much, no frame comes, and the terminal is made again.
  */
 async function attachAgain(entry: ViewEntry, position: number): Promise<void> {
   const generation = ++entry.generation;

@@ -347,12 +347,9 @@ impl Environment {
         let machine = match direct {
             None => all.machines().open(&app, host).await?,
             Some(address) => {
-                let ahead = match last {
-                    Some(Transport::Direct) => DIRECT_AGAIN_AHEAD,
-                    _ => DIRECT_AHEAD,
-                };
                 let direct = self.open_direct(address, &identity, &laptop, true);
-                match first_ready(direct, all.machines().open(&app, host), ahead).await? {
+                let ssh = all.machines().open(&app, host);
+                match first_ready(direct, ssh, ahead_of_ssh(last)).await? {
                     First::Direct(opened) => return Ok(opened),
                     First::Ssh(machine) => machine,
                 }
@@ -495,6 +492,13 @@ impl Environment {
     }
 }
 
+fn ahead_of_ssh(last: Option<Transport>) -> Duration {
+    match last {
+        Some(Transport::Direct) => DIRECT_AGAIN_AHEAD,
+        _ => DIRECT_AHEAD,
+    }
+}
+
 enum First<D, S> {
     Direct(D),
     Ssh(S),
@@ -547,6 +551,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_way_that_is_ready_first_is_used() {
         const GONE: &str = "environment_unreachable";
+        let ahead = [None, Some(Transport::Ssh), Some(Transport::Direct)].map(ahead_of_ssh);
+        assert_eq!(ahead.map(|ahead| ahead.as_millis()), [300, 300, 3_000]);
         let after = |ms, result: Result<&'static str, &'static str>| async move {
             tokio::time::sleep(Duration::from_millis(ms)).await;
             result.map_err(|code| Failure::new(code, "", false))
@@ -557,6 +563,14 @@ mod tests {
             ("refused at once", (10, Err(GONE)), (900, Ok("s")), 3_000, Ok("s"), 910),
             ("a slow direct one", (700, Ok("d")), (900, Ok("s")), 300, Ok("d"), 700),
             ("no SSH", (2_000, Ok("d")), (100, Err("ssh")), 300, Ok("d"), 2_000),
+            (
+                "another one late",
+                (2_000, Err(reach::ERR_IDENTITY)),
+                (100, Err("ssh")),
+                300,
+                Err(reach::ERR_IDENTITY),
+                2_000,
+            ),
             ("nothing", (3_000, Err(GONE)), (100, Err("ssh")), 300, Err("ssh"), 3_000),
             (
                 "another one",

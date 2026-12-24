@@ -289,13 +289,31 @@ impl Session {
     /// that the tab asks for, then lets live output follow.
     pub fn attach(&self, sink: Arc<dyn OutputSink>, wish: AttachWish) -> TerminalAttachment {
         let mut inner = self.lock();
-        let newer = wish.after.and_then(|position| inner.history.after(position));
-        let continued = newer.is_some();
-        let history = newer.unwrap_or_else(|| match wish.most {
-            Some(most) => inner.history.last(most),
-            None => inner.history.snapshot(),
-        });
         let position = inner.history.position();
+        let history = match wish.after {
+            Some(after) => {
+                let newer = inner.history.after(after);
+                let Some(newer) = newer.filter(|new| wish.most.is_none_or(|m| new.len() <= m))
+                else {
+                    // The tab makes its terminal again, and attaches it then.
+                    inner.attached = None;
+                    drop(inner);
+                    self.resume.notify_one();
+                    let state = self.state();
+                    return TerminalAttachment {
+                        state,
+                        history_bytes: 0,
+                        position,
+                        continued: false,
+                    };
+                };
+                newer
+            }
+            None => match wish.most {
+                Some(most) => inner.history.last(most),
+                None => inner.history.snapshot(),
+            },
+        };
         let mut flow = FlowControl::default();
         let mut ok = true;
         for frame in history.chunks(MAX_FRAME_BYTES) {
@@ -313,7 +331,7 @@ impl Session {
             state: self.state(),
             history_bytes: history.len(),
             position,
-            continued,
+            continued: wish.after.is_some(),
         }
     }
 

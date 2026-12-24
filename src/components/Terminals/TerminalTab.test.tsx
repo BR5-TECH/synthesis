@@ -73,6 +73,8 @@ describe("Terminal tab", () => {
     await mount();
     expect(fakeTerminals).toHaveLength(1);
     expect(commands("attach_terminal")[0].args.terminalId).toBe("a");
+    // RNU-FR-TLST: only a window of an environment asks for a part of the history.
+    expect(commands("attach_terminal")[0].args.most).toBeUndefined();
     act(() => FakeChannel.last!.push(new TextEncoder().encode("hello").buffer));
     expect(fakeTerminals[0].writtenText()).toBe("hello");
     await waitFor(() => expect(commands("acknowledge_terminal_output")[0]?.args).toEqual({ terminalId: "a", bytes: 5 }));

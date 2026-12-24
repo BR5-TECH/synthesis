@@ -132,8 +132,8 @@ export function coverageResult(extra: Partial<TaskCoverage> = {}): TaskCoverage 
     other: [{ text: "Works offline", state: "not_covered", ...none }],
     unused: ["d-2"],
     changeRequests: [
-      { id: "d-t1", itemId: "t1", name: "Refund API" },
-      { id: "d-2", itemId: null, name: "Rename the panel" },
+      { id: "d-t1", kind: "draft", itemId: "t1", name: "Refund API" },
+      { id: "d-2", kind: "draft", itemId: null, name: "Rename the panel" },
     ],
     missing: [],
     unread: [],

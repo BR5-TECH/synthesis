@@ -9,14 +9,15 @@ The backend of the task coverage check. The author wants to know if the change r
 ## Functional requirements
 
 ### The requirements of a ticket
-1. **TCV-FR-YCRF** The **ticket** of a feature is the text of its stories (per `FOR-factory-orchestrator.md` FOR-FR-EXVF). The **requirements** of a ticket are its scenarios, its acceptance criteria, and its qualities, in the order of the text. Each one has an id, a kind, a title, and its text. The same ticket always gives the same requirements.
+1. **TCV-FR-YCRF** The **requirements** of a ticket are its scenarios, its acceptance criteria, and its qualities, in the order of the text. Each one has an id, a kind, a title, and its text. The same ticket always gives the same requirements.
+1. **TCV-FR-UKYS** The **ticket** of a feature is the text of its stories (per `FOR-factory-orchestrator.md` FOR-FR-EXVF). For a Flow feature with a stories file, the description of the feature stands before that text.
 2. **TCV-FR-NLBS** A scenario is a scenario of the form of `../ui/RMP-roadmap-proposal.md` RMP-FR-KILY. Its id is `<story>.<n>`, with the id of its story and its place in that story from 1, for example `S2.1`. A scenario outside each story has the story id `S0`. Its title is the text after `Scenario:`.
-3. **TCV-FR-QWYF** An acceptance criterion (`AC<n>`) is a top-level list item under a heading that holds `acceptance criteria`. A quality (`Q<n>`) is one under a heading `Qualities`. A line that is all bold is a heading here, and case does not matter. The section ends at the next heading. A nested item belongs to its top-level item.
+3. **TCV-FR-QWYF** An acceptance criterion (`AC<n>`) is a top-level list item under a heading that holds `acceptance criteria`. A quality (`Q<n>`) is one under a heading `Qualities`. A line that is all bold or ends with a colon is a heading here. A deeper heading divides the section, and each other heading ends it. A nested item belongs to its top-level item.
 4. **TCV-FR-GLXE** The **missing parts** of a ticket are `stories` where it has no story, and else the id of each story that has no scenario.
-4. **TCV-FR-AAAI** The **unread parts** of a ticket can hold a requirement and are not in the form: a `Scenario Outline:`, `Scenario Template:`, or `Example:` line of a Gherkin fence, a section of TCV-FR-QWYF with text and no list item, and a fence that is not closed. Each one is named in words.
+4. **TCV-FR-AAAI** The **unread parts** of a ticket can hold a requirement and are not in the form: a line in any place that starts a scenario, an outline, or a template and is not read, an `Example:` line of a Gherkin fence, a section or its division with text and no list item, and an unclosed fence. Each one is named.
    - *Why:* a requirement that is lost without a word makes a false `enough`.
-5. **TCV-FR-CTIX** A ticket is **cut** where it has more than 20000 characters.
-   - *Why:* `read_plan_issue` cuts a longer ticket (per `../tools/PIR-plan-issue-read-tools.md` PIR-FR-GYHA), so the agent did not read all of it.
+5. **TCV-FR-CTIX** A ticket is **cut** where it has more than 19000 characters.
+   - *Why:* `read_plan_issue` cuts an issue at 20000 (per `../tools/PIR-plan-issue-read-tools.md` PIR-FR-GYHA), and the issue holds lines that are not in the ticket.
 
 ### The change requests of a feature
 6. **TCV-FR-TKSR** The **change requests** of a feature are those of its tasks and its defects that are not `dropped`, and its unpublished change requests (per `FOR-factory-orchestrator.md` FOR-FR-OBVS). Each has an id: the draft id or the name of the OpenSpec change. A task or a defect with no change request is **not judged**.
@@ -26,7 +27,7 @@ The backend of the task coverage check. The author wants to know if the change r
 8. **TCV-FR-OBKM** `record_task_coverage(feature_id, report)` takes a report that names the basis that the agent read. Another basis than the present one is refused with `stale_basis`, and nothing is stored.
 9. **TCV-FR-GRJP** A report answers each requirement of the ticket exactly one time, with a state: `covered`, `partial`, or `not_covered`. It can hold **other requirements**, which the agent found in the text of the ticket and which are not in the list, each with its text and the same answer.
 10. **TCV-FR-KGXZ** An answer `covered` or `partial` names one or more **sources** and gives evidence. A source is a change request of the feature, a task or a defect that has one, or the path of a specification of the project. An answer `partial` also says what is missing. An answer `not_covered` names no source.
-10. **TCV-FR-OKRW** The evidence of an answer is a quote: its words stand in the text of one of its sources, with no regard to case, space, and Markdown marks. Else the report is refused as TCV-FR-DOPS states.
+10. **TCV-FR-OKRW** The evidence of an answer is a quote: its whole words stand in the text of one of its sources, with no regard to case, space, and Markdown marks. It has at least 4 words or 20 characters, or it is a full line of the source. Else the report is refused as TCV-FR-DOPS states.
     - *Why:* a requirement that a specification states is built (per `HLI-hld-index.md` HLI-FR-RAUK), so it needs no task.
 11. **TCV-FR-DOPS** A report that breaks TCV-FR-GRJP or TCV-FR-KGXZ is refused with `bad_report` and the list of each problem with the id of its requirement. Nothing is stored.
 
@@ -34,10 +35,11 @@ The backend of the task coverage check. The author wants to know if the change r
 12. **TCV-FR-UNQH** The module computes the **status** from the ticket and the report: `cut` where the ticket is cut, else `incomplete` where it has missing parts or unread parts, else `gaps` where an answer is not `covered`, else `enough`.
 13. **TCV-FR-TNLP** A change request that no answer names as a source is **unused**. It does not change the status.
 14. **TCV-FR-GSUO** One result is stored for each feature, in one file beside the Factory state (per `FOR-factory-orchestrator.md` FOR-FR-NBWQ). A new report replaces the result. The file is on this machine alone and is never committed.
-15. **TCV-FR-YRVD** A result is **old** while its basis is not the present basis of its feature.
+15. **TCV-FR-YRVD** A result is **old** while its basis is not the present basis of its feature. The text of a change request whose item is `merged` does not count. A result is also old while an answer names a specification and its quote stands in none of its sources any more.
+    - *Why:* the run of a change request and the archive of an OpenSpec change edit its files, and the work is done.
 16. **TCV-FR-YUSN** `load_task_coverage()` returns the result of each feature of the plan that is not `merged` and not `dropped`, in plan order, with its status, whether it is old, its answers with the names of their change requests, its unused change requests, its missing and its unread parts, and the items that are not judged.
 17. **TCV-FR-XPHA** `"factory changed"` is emitted when a report is stored, and when the set of old results changes (per `FOR-factory-orchestrator.md` FOR-FR-NUTN).
-18. **TCV-FR-EPRR** A change on disk of a stories file or of an OpenSpec change that a result rests on makes the orchestrator look for old results again.
+18. **TCV-FR-EPRR** A change on disk of a stories file, of an OpenSpec change, or of a specification that a result rests on makes the orchestrator look for old results again.
 19. **TCV-FR-FANA** A result blocks nothing and starts nothing. No approval, no status of an item, no start, and no item of the decision inbox depends on it.
 20. **TCV-FR-LMOX** Each operation logs its start and its outcome. A stored report logs the feature id, the status, and the counts of answers and gaps. No record holds the text of a ticket, a requirement, or an evidence.
 
@@ -51,7 +53,7 @@ The backend of the task coverage check. The author wants to know if the change r
 
 ```
 Requirement { id, kind: "scenario" | "criterion" | "quality", title, text }
-ChangeRequestName { id, item_id, name }        // item_id: null while no task exists
+ChangeRequestName { id, kind: "draft" | "openspec", item_id, name }   // item_id: null while no task exists
 
 CoverageInput {
   feature_id, name, basis, cut, missing: string[], unread: string[],

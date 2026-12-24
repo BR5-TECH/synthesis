@@ -147,7 +147,7 @@ fn answer_schema(field: &str, description: &str) -> serde_json::Value {
             "items": { "type": "string" },
             "description": "What covers it: ids of change requests or of their tasks, or paths of specifications that state it already. Empty for `not_covered`.",
         },
-        "evidence": { "type": "string", "description": "A short quote, copied from the text of the source, at most 300 characters. Not for `not_covered`." },
+        "evidence": { "type": "string", "description": "A quote of 4 words or more, copied from the text of the source, at most 300 characters. Not for `not_covered`." },
         "missing": { "type": "string", "description": "What is not covered, at most 300 characters. Needed for `partial`." },
     });
     properties[field] = serde_json::json!({ "type": "string", "description": description });

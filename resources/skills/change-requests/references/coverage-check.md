@@ -6,8 +6,8 @@ You judge the text. Synthesis makes the list of requirements, checks that you an
 
 ## Procedure
 
-1. **Read the input.** Call `read_task_coverage` with the id of the feature. It gives the `basis`, each requirement of the ticket with an id and its text, the change requests of the feature, and the items that have no change request.
-2. **Read the whole ticket.** Read it with `read_plan_issue`, or read the stories file with `read_file`. The list holds the scenarios, the acceptance criteria, and the qualities. A requirement that stands in other text, for example in the scope, is not in the list: report it under `other`. Do not report the same requirement two times.
+1. **Read the input.** Call `read_task_coverage` with the id of the feature as the Factory state gives it, for example `issue-170`. The plan tools take the number alone, `170`. It gives the `basis`, each requirement of the ticket with an id and its text, the change requests of the feature, and the items that have no change request.
+2. **Read the whole ticket.** Read it with `read_plan_issue`, or read the stories file with `read_file`. Compare the list with the ticket. The list holds the scenarios, the acceptance criteria, and the qualities that Synthesis could read. Report each other requirement under `other`: one of the scope or of a sentence, and also a scenario or a criterion that the list does not hold. Do not report the same requirement two times.
 3. **Read each change request in full.** Read it with `read_change`, or read the files of an OpenSpec change. Do not judge a change request from its name.
 4. **Read the specifications that cite the HLD features of the feature.** A requirement that a specification states is built, and it needs no task.
 5. **Answer each requirement.** Use the states of the table below.
@@ -19,7 +19,7 @@ You judge the text. Synthesis makes the list of requirements, checks that you an
 
 | State | When |
 | --- | --- |
-| `covered` | One source, or several together, ask for the full requirement: each step and each limit of its text. Name them in `sources`, and copy the words from one of them into `evidence`. |
+| `covered` | One source, or several together, ask for the full requirement: each step and each limit of its text. Name only the ones that are needed in `sources`, and copy the words from one of them into `evidence`. |
 | `partial` | The sources ask for a part. Quote it in `evidence`, and say in `missing` what they do not ask for. |
 | `not_covered` | No change request and no specification asks for it. Name no source. |
 
@@ -28,8 +28,8 @@ A source is the id of a change request or of its task, or the path of a specific
 ## Rules
 
 - **The words must be there.** A change request that names the same subject does not cover a scenario. Look for the result of the scenario: the `Then` lines.
-- **A name is no evidence.** Copy the words from the text of the source, without a change and without `...`. Synthesis refuses a quote that is not there.
+- **A name is no evidence.** Copy 4 words or more from the text of the source, without a change and without `...`. Take the words that prove the requirement. Synthesis refuses a quote that is not there.
 - **An item with no change request covers nothing.** Say that it cannot be judged.
 - **No source code.** Compare text with text. Do not say how the work can be built.
 - **An incomplete ticket is a result.** Where the ticket has no stories, or a story has no scenario, say what is missing. Where `unread` names a part, that part is not in the form of a feature: read it, report what it requires under `other`, and offer to write it in the form. Offer to propose the missing text as an edit of the feature, from what its description says. Do not invent requirements.
-- **A ticket that is cut is never enough.** A ticket with more than 20000 characters is too long to read in full. Tell the author, and offer to divide the feature.
+- **A ticket that is cut is never enough.** A ticket with more than 19000 characters is too long to read in full. Tell the author, and offer to divide the feature.

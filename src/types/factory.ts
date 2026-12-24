@@ -369,7 +369,7 @@ export interface TaskCoverage {
   other: (CoverageAnswer & { text: string })[];
   /** TCV-FR-TNLP: the change requests that serve no requirement. */
   unused: string[];
-  changeRequests: { id: string; itemId: string | null; name: string }[];
+  changeRequests: { id: string; kind: "draft" | "openspec"; itemId: string | null; name: string }[];
   /** TCV-FR-GLXE: `stories`, or the ids of the stories with no scenario. */
   missing: string[];
   /** TCV-FR-AAAI: the parts that can hold a requirement and are not in the form. */

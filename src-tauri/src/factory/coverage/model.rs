@@ -1,5 +1,7 @@
 //! The shapes of `TCV-task-coverage.md` "Contract surface".
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::ticket::{Requirement, RequirementKind};
@@ -106,6 +108,8 @@ pub struct OtherAnswer {
 #[serde(rename_all = "camelCase")]
 pub struct ChangeRequestName {
     pub id: String,
+    /// `draft` or `openspec`.
+    pub kind: &'static str,
     pub item_id: Option<String>,
     pub name: String,
 }
@@ -142,12 +146,32 @@ pub struct CoverageInput {
     pub last: Option<LastResult>,
 }
 
+/// TCV-FR-OPVQ: the texts that a report rests on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Basis {
+    /// The scope fingerprint of the feature.
+    pub ticket: String,
+    /// `<kind>:<id>` of each change request with the hash of its text, and
+    /// `item:<id>` of each item that is not judged, with no hash.
+    pub parts: BTreeMap<String, String>,
+}
+
+impl Basis {
+    /// The one word that a report names.
+    pub fn token(&self) -> String {
+        let parts = self.parts.iter().map(|(key, hash)| format!("\n{key}:{hash}"));
+        crate::fs::sha256_bytes(parts.fold(self.ticket.clone(), |all, p| all + &p).as_bytes())
+    }
+}
+
 /// TCV-FR-GSUO: the stored result of one feature.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Record {
     pub feature_id: String,
-    pub basis: String,
+    #[serde(flatten)]
+    pub basis: Basis,
     pub status: CoverageStatus,
     pub at: String,
     pub agent: String,

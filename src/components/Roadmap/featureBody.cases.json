@@ -40,5 +40,11 @@
     "body": "### S1 Ask\n\n```gherkin\nScenario: one\n```\n\n## Notes\n\n```gherkin\nScenario: outside\n```\n",
     "scenarios": [["S1.1", "one"], ["S0.1", "outside"]],
     "missing": []
+  },
+  {
+    "name": "more words after the language of a fence",
+    "body": "### S1 Ask\n\n```gherkin title=x\nScenario: one\n```\n",
+    "scenarios": [["S1.1", "one"]],
+    "missing": []
   }
 ]

@@ -25,7 +25,7 @@ fn project() -> (Harness, FakeEffects, String) {
     let h = flow_harness();
     let fx = FakeEffects::default();
     h.write("stories/f1.md", TICKET);
-    h.write("openspec/changes/c-t1/proposal.md", "Do one. Secret quote.\n");
+    h.write("openspec/changes/c-t1/proposal.md", "Do one. A secret quote of the change.\n");
     let app = h.handle();
     let cr = ChangeRequestRef::Openspec { change: "c-t1".into() };
     link_change_request_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
@@ -38,7 +38,7 @@ fn project() -> (Harness, FakeEffects, String) {
 
 fn answers(second: Value) -> Value {
     json!([
-        { "id": "S1.1", "state": "covered", "sources": ["t1"], "evidence": "secret quote" },
+        { "id": "S1.1", "state": "covered", "sources": ["t1"], "evidence": "a secret quote of the change" },
         second,
     ])
 }
@@ -71,8 +71,8 @@ fn a_report_gives_one_result_of_the_feature() {
     let ids: Vec<&str> = input.requirements.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["S1.1", "S1.2"]);
     let names = json!([
-        { "id": "c-t1", "itemId": "t1", "name": "c-t1" },
-        { "id": draft, "itemId": null, "name": "Two" },
+        { "id": "c-t1", "kind": "openspec", "itemId": "t1", "name": "c-t1" },
+        { "id": draft, "kind": "draft", "itemId": null, "name": "Two" },
     ]);
     assert_eq!(serde_json::to_value(&input.change_requests).unwrap(), names);
     assert_eq!(input.not_judged[0].item_id, "t2");
@@ -88,7 +88,7 @@ fn a_report_gives_one_result_of_the_feature() {
         "featureId": "f1", "status": "gaps", "old": false, "agent": "planner",
         "requirements": [
             { "id": "S1.1", "kind": "scenario", "title": "secret one", "state": "covered",
-              "sources": ["c-t1"], "evidence": "secret quote", "missing": "" },
+              "sources": ["c-t1"], "evidence": "a secret quote of the change", "missing": "" },
             { "id": "S1.2", "kind": "scenario", "title": "two", "state": "not_covered",
               "sources": [], "evidence": "", "missing": "" },
         ],
@@ -97,7 +97,8 @@ fn a_report_gives_one_result_of_the_feature() {
     }]);
     assert_eq!(wire, expected);
 
-    let all = json!({ "id": "S1.2", "state": "covered", "sources": [draft], "evidence": "do two" });
+    let all =
+        json!({ "id": "S1.2", "state": "covered", "sources": [draft], "evidence": "Do two." });
     let next = report(&read(&h, &fx).basis, answers(all));
     record_impl(&h.handle(), &BUFFER, &fx, "f1", "planner", next).unwrap();
     let now = loaded(&h, &fx);
@@ -121,7 +122,11 @@ fn a_result_is_old_when_its_text_changed() {
     assert!(!old());
     for (path, before, after) in [
         ("stories/f1.md", TICKET, "### S1 Ask\n"),
-        ("openspec/changes/c-t1/proposal.md", "Do one. Secret quote.\n", "Do more.\n"),
+        (
+            "openspec/changes/c-t1/proposal.md",
+            "Do one. A secret quote of the change.\n",
+            "Do more.\n",
+        ),
     ] {
         h.write(path, after);
         assert!(old(), "{path}");
@@ -204,6 +209,44 @@ fn the_creation_of_the_tasks_keeps_the_result() {
     assert!(!now.old);
     let two = now.change_requests.iter().find(|c| c.id == draft).unwrap();
     assert!(two.item_id.is_some(), "the task exists");
+}
+
+// TCV-FR-YRVD, TCV-FR-EPRR, TCV-FR-OKRW: after the merge, the run and the archive
+// of an OpenSpec change make no result old, and its text can still be quoted. A
+// specification that a result names makes it old only when the quote is gone.
+#[test]
+fn a_merge_keeps_the_result_and_a_lost_quote_does_not() {
+    let (h, fx, _) = project();
+    h.write("specifications/core/A-a.md", "# Alpha\n\nThe second case is built here.\n");
+    let spec = "specifications/core/A-a.md";
+    let second = json!({ "id": "S1.2", "state": "covered", "sources": [spec], "evidence": "second case is built" });
+    let send = || {
+        let next = report(&read(&h, &fx).basis, answers(second.clone()));
+        record_impl(&h.handle(), &BUFFER, &fx, "f1", "planner", next).unwrap()
+    };
+    assert_eq!(send().status, CoverageStatus::Enough);
+    assert!(rests_on_any(&h.handle(), &[spec.to_string()]));
+    let old = |merged: bool| {
+        let mut snapshot = Snapshot::take(&h.handle(), &fx).unwrap();
+        if merged {
+            let t1 = snapshot.view.items.iter_mut().find(|i| i.item_id == "t1").unwrap();
+            t1.status = ItemStatus::Merged;
+        }
+        !old_results(&snapshot).is_empty()
+    };
+    h.write(spec, "# Alpha\n\nMore.\n\nThe second case is built here.\n");
+    assert!(!old(false), "the quote stands");
+    h.write(spec, "# Alpha\n");
+    assert!(old(false), "the quote is gone");
+    h.write(spec, "The second case is built here.\n");
+    // The merge archives the change, and its run edited it.
+    h.root().delete_under(h.root().path(), "openspec/changes/c-t1", true).unwrap();
+    h.write(
+        "openspec/changes/archive/2026-12-24-c-t1/proposal.md",
+        "Done. A secret quote of the change.\n",
+    );
+    assert!(old(false) && !old(true), "only the text of merged work is free");
+    assert_eq!(send().status, CoverageStatus::Enough, "a quote from the archive");
 }
 
 // TCV-FR-TKSR, TCV-FR-YUSN: a dropped task is no part of the check, and a

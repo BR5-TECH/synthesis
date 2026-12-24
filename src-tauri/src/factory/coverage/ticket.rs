@@ -6,8 +6,9 @@
 
 use serde::{Deserialize, Serialize};
 
-/// TCV-FR-CTIX: the bound of `read_plan_issue` (PIR-FR-GYHA).
-pub const TICKET_MAX_CHARS: usize = crate::tools::plan_issue_read::BODY_MAX_CHARS;
+/// TCV-FR-CTIX: below the bound of `read_plan_issue` (PIR-FR-GYHA), because the
+/// issue holds lines that are not in the ticket, for example its HLD line.
+pub const TICKET_MAX_CHARS: usize = crate::tools::plan_issue_read::BODY_MAX_CHARS - 1_000;
 /// The longest title of a requirement that the surface shows.
 const TITLE_MAX_CHARS: usize = 160;
 /// TCV-FR-NLBS: the story id of a scenario outside each story.
@@ -89,20 +90,34 @@ fn section_of(text: &str) -> Option<RequirementKind> {
 
 /// RMP-FR-KILY: a section of a feature body that ends the story before it.
 fn ends_story(level: usize, text: &str) -> bool {
+    level <= 3 || ends_section(text)
+}
+
+fn ends_section(text: &str) -> bool {
     let name = text.trim_end_matches(['.', ':']).to_lowercase();
-    level <= 3 || ["qualities", "out of scope", "open questions"].contains(&name.as_str())
+    ["qualities", "out of scope", "open questions"].contains(&name.as_str())
 }
 
-/// TCV-FR-QWYF: the text of a line that is all bold, which stands for a heading.
-fn bold_line(line: &str) -> Option<&str> {
-    let t = line.trim().trim_end_matches(':');
-    t.strip_prefix("**")?.strip_suffix("**").filter(|inner| !inner.contains("**"))
+/// TCV-FR-QWYF: the text of a line that stands for the heading of a section: it
+/// is all bold, or it ends with a colon.
+fn label_line(line: &str) -> Option<&str> {
+    let t = line.trim();
+    let bare = t.trim_end_matches(':');
+    let bold = bare.strip_prefix("**").and_then(|b| b.strip_suffix("**"));
+    let label = bold.or_else(|| t.ends_with(':').then_some(bare))?;
+    let label = label.trim_matches(['*', '_', ':', ' ']);
+    (list_item(line).is_none() && section_of(label).is_some()).then_some(label)
 }
 
-/// TCV-FR-AAAI: a Gherkin line that holds cases and is not in the form.
-fn is_unread_case(line: &str) -> bool {
-    let t = line.trim_start();
-    ["Scenario Outline:", "Scenario Template:", "Example:"].iter().any(|k| t.starts_with(k))
+/// TCV-FR-AAAI: a line that starts a scenario in some form, in any place.
+/// `Example:` is one only inside a Gherkin fence.
+fn is_case_line(line: &str, gherkin: bool) -> bool {
+    let t = line.trim_start_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    let starts = |name: &str| {
+        t.strip_prefix(name).is_some_and(|r| r.trim_start_matches(['*', '_', ' ']).starts_with(':'))
+    };
+    ["scenario", "scenario outline", "scenario template"].into_iter().any(starts)
+        || (gherkin && starts("example"))
 }
 
 /// The indent and the text of a list item, or `None`.
@@ -175,6 +190,12 @@ impl Reader {
         }
     }
 
+    /// TCV-FR-AAAI: a scenario that is not in the form is named, and not lost.
+    fn unread_case(&mut self, line: &str) {
+        self.open = false;
+        self.out.unread.push(title(line.trim()));
+    }
+
     fn start_section(&mut self, name: &str) {
         self.section = Some((name.to_string(), false, false));
     }
@@ -193,6 +214,7 @@ pub fn read_ticket(text: &str) -> Ticket {
     let mut r = Reader::default();
     let mut story: Option<String> = None;
     let mut section: Option<RequirementKind> = None;
+    let mut section_level = 0;
     let mut base: Option<usize> = None;
     let mut fence: Option<Fence> = None;
     let mut blank = false;
@@ -204,32 +226,40 @@ pub fn read_ticket(text: &str) -> Ticket {
             if ends {
                 r.open = r.open && !open.gherkin;
                 fence = None;
-            } else if !open.gherkin {
-                r.more(line);
-            } else if let Some(name) = line.trim_start().strip_prefix("Scenario:") {
+            } else if let Some(name) =
+                line.trim_start().strip_prefix("Scenario:").filter(|_| open.gherkin)
+            {
                 r.scenario(story.as_deref(), name.trim(), line);
-            } else if is_unread_case(line) {
-                r.open = false;
-                r.out.unread.push(title(line.trim()));
+            } else if is_case_line(line, open.gherkin) {
+                r.unread_case(line);
             } else {
                 r.more(line);
             }
             continue;
         }
         if let Some((marker, len, info)) = fence_of(line) {
-            let gherkin = matches!(info.to_lowercase().as_str(), "gherkin" | "feature");
+            // The first word of the info string is the language.
+            let end = info.find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'));
+            let language = info[..end.unwrap_or(info.len())].to_lowercase();
+            let gherkin = matches!(language.as_str(), "gherkin" | "feature");
             r.open = r.open && !gherkin;
             fence = Some(Fence { marker, len, gherkin });
             continue;
         }
-        let heading = heading_of(line);
-        let bold = bold_line(line).filter(|name| section_of(name).is_some());
-        // A bold line names a section and ends no story.
-        if let Some((level, name)) = heading.or(bold.map(|name| (6, name))) {
+        // A label names a section and ends no story.
+        if let Some((level, name)) = heading_of(line).or(label_line(line).map(|name| (6, name))) {
             r.open = false;
             base = None;
             r.end_section();
-            section = section_of(name);
+            // TCV-FR-QWYF: a deeper heading divides the section and does not end it.
+            let divides = level > section_level
+                && section_of(name).is_none()
+                && story_of(level, name).is_none()
+                && !ends_section(name);
+            if !divides {
+                section = section_of(name);
+                section_level = level;
+            }
             if section.is_some() {
                 r.start_section(name);
             }
@@ -241,6 +271,10 @@ pub fn read_ticket(text: &str) -> Ticket {
             } else if ends_story(level, name) {
                 story = None;
             }
+            continue;
+        }
+        if is_case_line(line, false) {
+            r.unread_case(line);
             continue;
         }
         let Some(kind) = section else { continue };
@@ -344,6 +378,28 @@ mod tests {
                 0,
                 vec!["Acceptance criteria has no list"],
             ),
+            (
+                "sub-headings",
+                "## Acceptance criteria\n\n### Backend\n- a\n\n#### Security\n- b\n\n## Notes\n- c",
+                2,
+                vec![],
+            ),
+            (
+                "a sub-heading with no list",
+                "## Acceptance criteria\n- a\n\n### Backend\ntext",
+                1,
+                vec!["Backend has no list"],
+            ),
+            ("a label", "Acceptance criteria:\n- a", 1, vec![]),
+            ("a fence with no language", "```\nScenario: two\n```", 0, vec!["Scenario: two"]),
+            ("lower case", "```gherkin\nscenario: two\n```", 0, vec!["scenario: two"]),
+            (
+                "no fence",
+                "**Scenario:** two\n- Scenario Outline: three",
+                0,
+                vec!["**Scenario:** two", "- Scenario Outline: three"],
+            ),
+            ("a sentence", "This scenario: is prose about a scenario.", 0, vec![]),
             ("empty section", "## Acceptance criteria\n\n## Notes\n\ntext", 0, vec![]),
             (
                 "open fence",

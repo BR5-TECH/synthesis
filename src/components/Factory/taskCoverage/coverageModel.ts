@@ -67,7 +67,7 @@ export function coverageNotes(result: TaskCoverage): string[] {
       ? [`No scenario in ${result.missing.join(", ")}.`]
       : [];
   return [
-    ...(result.status === "cut" ? ["The ticket is longer than 20,000 characters, so the agent cannot read all of it."] : []),
+    ...(result.status === "cut" ? ["The ticket is longer than 19,000 characters, so the agent cannot read all of it."] : []),
     ...missing,
     ...result.unread.map((part) => `Not in the form of a feature: ${part}`),
     ...result.unused.map((id) => `Serves no requirement: ${sourceName(result, id)}`),

@@ -62,6 +62,25 @@ fn words(text: &str) -> String {
     plain.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// TCV-FR-OKRW: the shortest quote, in words or in characters. A shorter one is
+/// accepted where it is a full line of the source.
+const QUOTE_MIN_WORDS: usize = 4;
+const QUOTE_MIN_CHARS: usize = 20;
+
+/// TCV-FR-OKRW: whether the quote stands in the text of a source.
+pub fn quote_stands(evidence: &str, text: &str) -> bool {
+    let quote = words(evidence);
+    if quote.is_empty() {
+        return false;
+    }
+    if text.lines().any(|line| words(line) == quote) {
+        return true;
+    }
+    let long =
+        quote.split(' ').count() >= QUOTE_MIN_WORDS || quote.chars().count() >= QUOTE_MIN_CHARS;
+    long && format!(" {} ", words(text)).contains(&format!(" {quote} "))
+}
+
 /// TCV-FR-KGXZ, RTC-FR-QZJV: one answer, with each problem under `label`.
 fn check(label: &str, body: AnswerBody, from: &Sources<'_>, problems: &mut Vec<String>) -> Checked {
     let text = |value: Option<String>| value.unwrap_or_default().trim().to_string();
@@ -90,13 +109,10 @@ fn check(label: &str, body: AnswerBody, from: &Sources<'_>, problems: &mut Vec<S
         }
         if evidence.is_empty() {
             say("give `evidence`: a short quote of the source");
-        } else if !sources.is_empty() {
-            let quote = words(&evidence);
-            if quote.is_empty()
-                || !sources.iter().any(|id| words(&(from.text)(id)).contains(&quote))
-            {
-                say("the words of `evidence` are not in the text of its source. Copy them from there");
-            }
+        } else if !sources.is_empty()
+            && !sources.iter().any(|id| quote_stands(&evidence, &(from.text)(id)))
+        {
+            say("the words of `evidence` are not in the text of its source, or they are fewer than 4. Copy them from there");
         }
     }
     if body.state == AnswerState::Partial && missing.is_empty() {
@@ -184,7 +200,12 @@ mod tests {
     const TICKET: &str = "### S1 Ask\n\n```gherkin\nScenario: one\nScenario: two\n```\n";
 
     fn change(id: &str, item_id: Option<&str>) -> ChangeRequestName {
-        ChangeRequestName { id: id.into(), item_id: item_id.map(Into::into), name: id.into() }
+        ChangeRequestName {
+            id: id.into(),
+            kind: "draft",
+            item_id: item_id.map(Into::into),
+            name: id.into(),
+        }
     }
 
     fn try_report(ticket: &str, report: Value) -> Result<Accepted, Vec<String>> {
@@ -195,13 +216,13 @@ mod tests {
             change_requests: &changes,
             not_judged: &not_judged,
             specifications: &specifications,
-            text: &|id| format!("# {id}\n\nIt **says**\nso."),
+            text: &|id| format!("# {id}\n\nIt **says**\nso every time.\n\nShort.\n"),
         };
         accept(&read_ticket(ticket), serde_json::from_value(report).unwrap(), &from)
     }
 
     fn covered(id: &str, source: &str) -> Value {
-        json!({ "id": id, "state": "covered", "sources": [source], "evidence": "It says so." })
+        json!({ "id": id, "state": "covered", "sources": [source], "evidence": "It says so every time." })
     }
 
     // TCV-FR-GRJP, TCV-FR-KGXZ, TCV-FR-OKRW, TCV-FR-DOPS, RTC-FR-BVJB, RTC-FR-QZJV: each rule
@@ -216,7 +237,7 @@ mod tests {
             ("twice", two.clone(), "S1.2: answer it one time."),
             (
                 "no source",
-                json!({ "id": "S1.1", "state": "covered", "evidence": "it says so" }),
+                json!({ "id": "S1.1", "state": "covered", "evidence": "it says so every" }),
                 "S1.1: name the",
             ),
             ("unknown source", covered("S1.1", "d-9"), "S1.1: d-9 is no change request"),
@@ -233,7 +254,7 @@ mod tests {
             ),
             (
                 "no missing part",
-                json!({ "id": "S1.1", "state": "partial", "sources": ["d-1"], "evidence": "it says so" }),
+                json!({ "id": "S1.1", "state": "partial", "sources": ["d-1"], "evidence": "it says so every" }),
                 "S1.1: say in `missing`",
             ),
             (
@@ -266,6 +287,25 @@ mod tests {
         }
     }
 
+    // TCV-FR-OKRW: a quote has whole words, and enough of them to be one.
+    #[test]
+    fn a_quote_is_more_than_a_word_of_the_text() {
+        let text = "# Refunds\n\n- The refund **completes** at once.\n\nNo limit.\n";
+        for (quote, stands) in [
+            ("the refund completes at once", true),
+            ("The refund\ncompletes at", true),
+            ("No limit", true),
+            ("refund", false),
+            ("the", false),
+            ("he refund completes at once", false),
+            ("completes at once ... no limit", true),
+            ("the refund waits for support", false),
+            ("**", false),
+        ] {
+            assert_eq!(quote_stands(quote, text), stands, "{quote:?}");
+        }
+    }
+
     // TCV-FR-UNQH, TCV-FR-TNLP, TCV-FR-KGXZ: the status comes from the ticket and
     // the answers. A task and its change request are one source, a specification
     // is one too, and a change request that no answer names is unused.
@@ -276,7 +316,7 @@ mod tests {
         let long = format!("{no_scenario}{}", "x".repeat(20_001));
         let spec = covered("S1.2", "specs/a.md");
         let none = json!({ "id": "S1.2", "state": "not_covered" });
-        let part = json!({ "id": "S1.2", "state": "partial", "sources": ["d-2"], "evidence": "it says so", "missing": "m" });
+        let part = json!({ "id": "S1.2", "state": "partial", "sources": ["d-2"], "evidence": "it says so every", "missing": "m" });
         let gap = json!([{ "text": "Fast.", "state": "not_covered" }]);
         for (name, ticket, second, other, status, unused) in [
             ("enough", TICKET, &spec, json!([]), "enough", vec!["d-2"]),

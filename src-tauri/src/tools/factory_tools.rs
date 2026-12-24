@@ -80,7 +80,7 @@ pub const PROPOSE_RUN_START_DESCRIPTION: &str = "Propose that the author starts 
 pub const PAUSE_FACTORY_RUNS_DESCRIPTION: &str = "Pause new runs of the Factory. Runs in flight continue. Only the author can resume. Use it when new runs would add risk.";
 
 /// RTC contract surface: the fixed descriptions (TLC-FR-05).
-pub const READ_TASK_COVERAGE_DESCRIPTION: &str = "Read what the task coverage check of one feature compares: each requirement of its ticket with an id, and the change requests of the feature. It also gives the `basis` that your report must name, and the last result. Read the text of each change request with `read_change` before you judge it.";
+pub const READ_TASK_COVERAGE_DESCRIPTION: &str = "Read what the task coverage check of one feature compares: each requirement of its ticket with an id, and the change requests of the feature. It also gives the `basis` that your report must name, and the last result. Read the text of each change request before you judge it: with `read_change` for the kind `draft`, and with `read_file` in `openspec/changes/<id>/` for the kind `openspec`.";
 pub const REPORT_TASK_COVERAGE_DESCRIPTION: &str = "Report the task coverage check of one feature: for each requirement, if a change request or a specification covers it. Answer every requirement of `read_task_coverage` one time. Synthesis computes the result and shows it to the author as advice. It approves nothing and blocks nothing. Your turn goes on: tell the author the result, and propose the changes that close the gaps.";
 
 /// FTL-FR-CWOF: the record of one call: the tool name, the outcome, and the

@@ -579,8 +579,8 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
               other: [{ text: "The checkout works with a screen reader", state: "not_covered", sources: [], evidence: "", missing: "" }],
               unused: ["d-1"],
               changeRequests: [
-                { id: "d-2", itemId: null, name: "Tokenize the card" },
-                { id: "d-1", itemId: null, name: "Rename the checkout panel" },
+                { id: "d-2", kind: "draft", itemId: null, name: "Tokenize the card" },
+                { id: "d-1", kind: "draft", itemId: null, name: "Rename the checkout panel" },
               ],
               missing: ["S2"],
               unread: ["Scenario Outline: many cards"],

@@ -22,9 +22,10 @@ use crate::flow_validation::model::{Item, Kind};
 use crate::logging::LogBuffer;
 
 use super::model::{
-    ChangeRequestName, CoverageInput, CoverageReport, LastResult, NotJudged, Record, TaskCoverage,
+    Basis, ChangeRequestName, CoverageInput, CoverageReport, LastResult, NotJudged, Record,
+    TaskCoverage,
 };
-use super::report::{accept, Sources};
+use super::report::{accept, quote_stands, Sources};
 use super::ticket::{read_ticket, Ticket};
 
 /// TCV-FR-GSUO: the results, beside the Factory state.
@@ -67,9 +68,16 @@ fn store(home: &FactoryHome, record: Record) -> Result<(), FactoryError> {
 
 /// TCV-FR-TKSR: the change requests of a feature, each with its item, and the
 /// items that are not judged.
+struct Request {
+    cr: ChangeRequestRef,
+    item_id: Option<String>,
+    /// TCV-FR-YRVD: the work is merged, so its text can change with no effect.
+    merged: bool,
+}
+
 #[derive(Default)]
 struct ChangeSet {
-    requests: Vec<(ChangeRequestRef, Option<String>)>,
+    requests: Vec<Request>,
     not_judged: Vec<NotJudged>,
 }
 
@@ -80,10 +88,21 @@ fn id_of(cr: &ChangeRequestRef) -> &str {
     }
 }
 
+fn kind_of(cr: &ChangeRequestRef) -> &'static str {
+    match cr {
+        ChangeRequestRef::Draft { .. } => "draft",
+        ChangeRequestRef::Openspec { .. } => "openspec",
+    }
+}
+
+fn key_of(cr: &ChangeRequestRef) -> String {
+    format!("{}:{}", kind_of(cr), id_of(cr))
+}
+
 impl ChangeSet {
-    fn add(&mut self, cr: ChangeRequestRef, item_id: Option<String>) {
-        if !self.requests.iter().any(|(known, _)| *known == cr) {
-            self.requests.push((cr, item_id));
+    fn add(&mut self, cr: ChangeRequestRef, item_id: Option<String>, merged: bool) {
+        if !self.requests.iter().any(|r| r.cr == cr) {
+            self.requests.push(Request { cr, item_id, merged });
         }
     }
 
@@ -97,17 +116,18 @@ impl ChangeSet {
         };
         let requests = self.requests.iter();
         requests
-            .map(|(cr, item_id)| ChangeRequestName {
-                id: id_of(cr).to_string(),
-                item_id: item_id.clone(),
-                name: name(cr),
+            .map(|r| ChangeRequestName {
+                id: id_of(&r.cr).to_string(),
+                kind: kind_of(&r.cr),
+                item_id: r.item_id.clone(),
+                name: name(&r.cr),
             })
             .collect()
     }
 
     /// TCV-FR-EPRR: the folders of the OpenSpec changes.
     fn folders(&self) -> impl Iterator<Item = String> + '_ {
-        self.requests.iter().filter_map(|(cr, _)| match cr {
+        self.requests.iter().filter_map(|r| match &r.cr {
             ChangeRequestRef::Openspec { change } => Some(format!("{OPENSPEC_CHANGES}/{change}/")),
             ChangeRequestRef::Draft { .. } => None,
         })
@@ -133,7 +153,10 @@ fn change_set(
             continue;
         };
         match &item.change_request {
-            Some(cr) => set.add(cr.clone(), Some(item.item_id.clone())),
+            Some(cr) => {
+                let merged = item.status == ItemStatus::Merged;
+                set.add(cr.clone(), Some(item.item_id.clone()), merged)
+            }
             // FOR-FR-JWAH: a task whose draft is not linked yet is that draft.
             None if publishing(&item.item_id) => {}
             None => set
@@ -143,35 +166,66 @@ fn change_set(
     }
     for u in unpublished.iter().filter(|u| u.feature_id == feature_id) {
         let cr = ChangeRequestRef::Draft { draft_id: u.draft_id.clone() };
-        set.add(cr, u.item_id.clone());
+        set.add(cr, u.item_id.clone(), false);
     }
     set
 }
 
 /// TCV-FR-OPVQ.
-fn basis_of(snapshot: &Snapshot, feature_id: &str, set: &ChangeSet) -> String {
-    let kind = |cr: &ChangeRequestRef| match cr {
-        ChangeRequestRef::Draft { .. } => "draft",
-        ChangeRequestRef::Openspec { .. } => "openspec",
-    };
+fn basis_of(snapshot: &Snapshot, feature_id: &str, set: &ChangeSet) -> Basis {
     let hash = |cr: &ChangeRequestRef| change_request_hash(&snapshot.root, cr);
-    let requests = set.requests.iter();
-    let mut parts: Vec<String> =
-        requests.map(|(cr, _)| format!("{}:{}:{}", kind(cr), id_of(cr), hash(cr))).collect();
-    parts.extend(set.not_judged.iter().map(|n| format!("item:{}", n.item_id)));
-    parts.sort();
-    parts.insert(0, snapshot.fingerprints.get(feature_id).cloned().unwrap_or_default());
-    crate::fs::sha256_bytes(parts.join("\n").as_bytes())
+    let requests = set.requests.iter().map(|r| (key_of(&r.cr), hash(&r.cr)));
+    let not_judged = set.not_judged.iter().map(|n| (format!("item:{}", n.item_id), String::new()));
+    Basis {
+        ticket: snapshot.fingerprints.get(feature_id).cloned().unwrap_or_default(),
+        parts: requests.chain(not_judged).collect(),
+    }
 }
 
-/// TCV-FR-OKRW: the text of a source, blank where it cannot be read.
+/// TCV-FR-YRVD: whether a text that the result rests on changed. The text of a
+/// merged change request does not count, because its run and its archive change
+/// it. A specification counts while a quote of the result stands in it.
+fn is_old(snapshot: &Snapshot, set: &ChangeSet, record: &Record) -> bool {
+    let now = basis_of(snapshot, &record.feature_id, set);
+    let merged: HashSet<String> =
+        set.requests.iter().filter(|r| r.merged).map(|r| key_of(&r.cr)).collect();
+    let same = |(key, hash): (&String, &String)| {
+        now.parts.get(key).is_some_and(|h| h == hash || merged.contains(key))
+    };
+    if record.basis.ticket != now.ticket
+        || record.basis.parts.len() != now.parts.len()
+        || !record.basis.parts.iter().all(same)
+    {
+        return true;
+    }
+    let is_request = |id: &String| set.requests.iter().any(|r| id_of(&r.cr) == id);
+    let checked = record.requirements.iter().map(|a| &a.checked);
+    checked.chain(record.other.iter().map(|o| &o.checked)).any(|c| {
+        !c.sources.iter().all(is_request)
+            && !c
+                .sources
+                .iter()
+                .any(|id| quote_stands(&c.evidence, &source_text(snapshot, set, id)))
+    })
+}
+
+/// TCV-FR-OKRW: the text of a source, blank where it cannot be read. A change
+/// that is archived keeps its text in the archive.
 fn source_text(snapshot: &Snapshot, set: &ChangeSet, id: &str) -> String {
     let root = &snapshot.root;
-    match set.requests.iter().map(|(cr, _)| cr).find(|cr| id_of(cr) == id) {
+    match set.requests.iter().map(|r| &r.cr).find(|cr| id_of(cr) == id) {
         Some(ChangeRequestRef::Draft { draft_id }) => {
             crate::drafts::read_draft_prompt(root, draft_id).map(|p| p.content).unwrap_or_default()
         }
-        Some(ChangeRequestRef::Openspec { change }) => openspec_change_text(root, change),
+        Some(ChangeRequestRef::Openspec { change }) => {
+            let text = openspec_change_text(root, change);
+            match crate::openspec::change::archived_as(root, change) {
+                Some(folder) if text.is_empty() => {
+                    openspec_change_text(root, &format!("archive/{folder}"))
+                }
+                _ => text,
+            }
+        }
         None => crate::fs::resolve_under(root.path(), id)
             .ok()
             .and_then(|path| root.read_text(path).ok())
@@ -193,9 +247,15 @@ fn is_live(snapshot: &Snapshot, feature_id: &str) -> bool {
         && !snapshot.view.status(feature_id).is_some_and(ItemStatus::is_finished)
 }
 
+/// TCV-FR-UKYS: the ticket, and the path of its stories file. The description of a
+/// Flow feature that has such a file is a part of the ticket too.
 fn ticket_of(snapshot: &Snapshot, item: &Item) -> (Ticket, Option<String>) {
     let stories = stories_of(&snapshot.root, &snapshot.plan.source, item);
-    (read_ticket(&stories.text), stories.path)
+    let text = match (&stories.path, &item.description) {
+        (Some(_), Some(description)) => format!("{description}\n\n{}", stories.text),
+        _ => stories.text,
+    };
+    (read_ticket(&text), stories.path)
 }
 
 /// TCV contract surface: `read_coverage_input(feature_id)`.
@@ -220,14 +280,14 @@ pub fn read_input<R: Runtime>(
             missing: ticket.missing,
             unread: ticket.unread,
             requirements: ticket.requirements,
-            change_requests: set.names(&snapshot),
-            not_judged: set.not_judged,
             last: last.map(|r| LastResult {
                 status: r.status,
-                old: r.basis != basis,
+                old: is_old(&snapshot, &set, &r),
                 open: r.open(),
             }),
-            basis,
+            change_requests: set.names(&snapshot),
+            not_judged: set.not_judged,
+            basis: basis.token(),
         })
     };
     let input: CoverageInput = run().map_err(|e| op.refuse(e))?;
@@ -272,7 +332,7 @@ pub fn record_impl<R: Runtime>(
         let (ticket, path) = ticket_of(&snapshot, item);
         let set = change_set(&snapshot, &snapshot.unpublished(), feature_id);
         let basis = basis_of(&snapshot, feature_id, &set);
-        if report.basis.trim() != basis {
+        if report.basis.trim() != basis.token() {
             return Err(RecordError::StaleBasis);
         }
         let specifications: HashSet<String> =
@@ -288,9 +348,16 @@ pub fn record_impl<R: Runtime>(
             text: &|id| source_text(&snapshot, &set, id),
         };
         let accepted = accept(&ticket, report, &from).map_err(RecordError::BadReport)?;
+        // TCV-FR-EPRR: the specifications that an answer names.
+        let all = accepted.requirements.iter().map(|a| &a.checked);
+        let all = all.chain(accepted.other.iter().map(|o| &o.checked));
+        let mut cited: Vec<String> = all.flat_map(|c| c.sources.clone()).collect();
+        cited.retain(|id| specifications.contains(id));
+        cited.sort();
+        cited.dedup();
         let record = Record {
             feature_id: feature_id.to_string(),
-            basis: basis.clone(),
+            basis,
             status: accepted.status,
             at: crate::notes::now_rfc3339(),
             agent: agent.to_string(),
@@ -299,12 +366,12 @@ pub fn record_impl<R: Runtime>(
             unused: accepted.unused,
             missing: ticket.missing,
             unread: ticket.unread,
-            rests_on: path.into_iter().chain(set.folders()).collect(),
+            rests_on: path.into_iter().chain(set.folders()).chain(cited).collect(),
         };
         store(&snapshot.home, record.clone())?;
         // TCV-FR-XPHA: the statuses do not change, so the event is forced.
         emit_if_changed(app, &snapshot, true);
-        Ok(shown(record, set, names, &basis))
+        Ok(shown(record, set, names, false))
     };
     match run() {
         Ok(result) => {
@@ -330,19 +397,14 @@ pub fn record_impl<R: Runtime>(
 }
 
 /// TCV contract surface `TaskCoverage`: a result with the names of now.
-fn shown(
-    record: Record,
-    set: ChangeSet,
-    names: Vec<ChangeRequestName>,
-    basis: &str,
-) -> TaskCoverage {
+fn shown(record: Record, set: ChangeSet, names: Vec<ChangeRequestName>, old: bool) -> TaskCoverage {
     let named = |id: &String| {
         record.unused.contains(id)
             || record.requirements.iter().any(|a| a.checked.sources.contains(id))
             || record.other.iter().any(|o| o.checked.sources.contains(id))
     };
     TaskCoverage {
-        old: record.basis != basis,
+        old,
         change_requests: names.into_iter().filter(|c| named(&c.id)).collect(),
         not_judged: set.not_judged,
         feature_id: record.feature_id,
@@ -379,9 +441,9 @@ pub fn load_impl<R: Runtime>(
                 continue;
             };
             let set = change_set(&snapshot, &unpublished, &item.id);
-            let basis = basis_of(&snapshot, &item.id, &set);
+            let old = is_old(&snapshot, &set, record);
             let names = set.names(&snapshot);
-            results.push(shown(record.clone(), set, names, &basis));
+            results.push(shown(record.clone(), set, names, old));
         }
         Ok(results)
     };
@@ -406,7 +468,7 @@ pub fn old_results(snapshot: &Snapshot) -> Vec<String> {
         .filter(|r| is_live(snapshot, &r.feature_id))
         .filter(|r| {
             let set = change_set(snapshot, &unpublished, &r.feature_id);
-            r.basis != basis_of(snapshot, &r.feature_id, &set)
+            is_old(snapshot, &set, r)
         })
         .map(|r| r.feature_id)
         .collect();

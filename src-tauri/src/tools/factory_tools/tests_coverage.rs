@@ -21,7 +21,8 @@ fn an_agent_reads_reports_and_gets_the_computed_status() {
         serde_json::to_value(read.run(args).unwrap()).unwrap()
     };
     let report = |feature: &str, basis: &Value, requirements: Value| {
-        let args = json!({ "feature_id": feature, "basis": basis, "requirements": requirements });
+        let other = json!([{ "text": "Fast.", "state": "not_covered" }]);
+        let args = json!({ "feature_id": feature, "basis": basis, "requirements": requirements, "other": other });
         tool.run(serde_json::from_value(args).unwrap())
     };
     let basis = input()["basis"].clone();
@@ -33,10 +34,12 @@ fn an_agent_reads_reports_and_gets_the_computed_status() {
     assert_eq!(report("f1", &json!("x"), gap.clone()).unwrap_err().code, "stale_basis");
     assert_eq!(report("t1", &basis, gap.clone()).unwrap_err().code, "unknown_feature");
     let done = serde_json::to_value(report("f1", &basis, gap).unwrap()).unwrap();
-    let expected =
-        json!({ "status": "gaps", "open": ["S1.1"], "unused": [], "notJudged": ["t1", "t2"] });
+    let expected = json!({ "status": "gaps", "open": ["S1.1", "Fast."], "unused": [], "notJudged": ["t1", "t2"] });
     assert_eq!(done, expected);
-    assert_eq!(input()["last"], json!({ "status": "gaps", "old": false, "open": ["S1.1"] }));
+    assert_eq!(
+        input()["last"],
+        json!({ "status": "gaps", "old": false, "open": ["S1.1", "Fast."] })
+    );
 }
 
 // RTC-FR-BVJB: a long list of problems is bounded and says so.

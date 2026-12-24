@@ -29,7 +29,7 @@ export function BehaviorList({ behaviors }: { behaviors: readonly BehaviorCheck[
         {behaviorWords(behaviors)}
       </button>
       {open && (
-        <ul className="fac-mgd__behavior-rows" id={listId} aria-label="What the review found" tabIndex={0}>
+        <ul role="list" className="fac-mgd__behavior-rows" id={listId} aria-label="What the review found" tabIndex={0}>
           {rows.map((row, index) => (
             <li key={index} className="fac-mgd__behavior">
               <span>{row.behavior}</span>

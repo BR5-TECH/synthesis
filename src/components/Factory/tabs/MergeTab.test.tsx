@@ -34,6 +34,7 @@ import { factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
 import { mainGuard, scriptedReads } from "../../../test/mainBranchWriteFixtures";
 import type { FactoryState, FactoryTabTarget, RunPullRequest, RunPullRequestStatus } from "../../../types";
 import { FactoryTabView } from "./FactoryTabView";
+import { behaviorWords } from "./mgdModel";
 
 const TARGET: FactoryTabTarget = { kind: "merge", itemId: "t1" };
 
@@ -239,6 +240,8 @@ describe("the pull request bar", () => {
       expect(within(b).getByRole("button", { name })).toBeEnabled();
     }
     expect(within(b).queryByRole("button", { name: /^Merge/ })).toBeNull();
+    // MGD-FR-LMLD: this run holds no behaviors.
+    expect(screen.queryByTestId("mgd-behaviors")).toBeNull();
   });
 
   it("MGD-FR-LZFV, MGD-FR-LMLD: the bar states what the review found, the open list starts with what is not clear, and no action is off", async () => {
@@ -260,6 +263,7 @@ describe("the pull request bar", () => {
     ]);
     expect(screen.getByRole("button", { name: "Open pull request" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Send back" })).toBeEnabled();
+    expect(behaviorWords([{ behavior: "a", state: "confirmed" }, { behavior: "b", state: "confirmed" }])).toBe("2 behaviors confirmed");
   });
 
   it("MGD-FR-IACG, MGD-FR-VNKF: the number is a link, and Open pull request asks first and names the address", async () => {

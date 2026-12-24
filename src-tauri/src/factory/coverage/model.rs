@@ -189,13 +189,13 @@ pub struct Record {
 }
 
 impl Record {
-    /// The ids of the requirements that are not covered.
+    /// RTC-FR-YEEM: the requirements that are not covered: the id of each one of
+    /// the ticket, and the text of each one that the agent found.
     pub fn open(&self) -> Vec<String> {
-        self.requirements
-            .iter()
-            .filter(|a| a.checked.state.is_open())
-            .map(|a| a.id.clone())
-            .collect()
+        let ticket = self.requirements.iter().map(|a| (&a.checked, &a.id));
+        let found = self.other.iter().map(|o| (&o.checked, &o.text));
+        let open = ticket.chain(found).filter(|(checked, _)| checked.state.is_open());
+        open.map(|(_, name)| name.clone()).collect()
     }
 }
 

@@ -89,11 +89,13 @@
 }
 .fac-mgd__chevron[data-open] { transform: rotate(45deg); }
 .fac-mgd__behavior-rows {
-  margin: 0; padding: 0 0 0 var(--sp-3); list-style: none; display: flex; flex-direction: column; gap: 6px;
+  margin: 0; padding: 3px 4px 3px var(--sp-3); list-style: none; display: flex; flex-direction: column; gap: 6px;
   max-height: min(220px, 30vh); overflow-y: auto; border-radius: var(--r-sm);
 }
+/* The Send back form needs the height in a small window, so the list gives it. */
+.fac-mgd__bar:has(.fac-mgd__send-back) .fac-mgd__behavior-rows { max-height: 96px; }
 .fac-mgd__behavior { display: flex; flex-direction: column; gap: 1px; font-size: var(--fs-ui-sm); color: var(--fg-1); overflow-wrap: anywhere; }
-.fac-mgd__behavior-state { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-mgd__behavior-state { font-size: var(--fs-ui-xs); color: var(--fg-2); }
 .fac-mgd__actions, .fac-mgd__confirm { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
 .fac-mgd__send-back { display: flex; flex-direction: column; gap: var(--sp-2); }
 /* A long text scrolls in the field. A field that grows pushes the buttons out of the column. */

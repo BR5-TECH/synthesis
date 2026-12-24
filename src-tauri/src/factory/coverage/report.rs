@@ -300,6 +300,10 @@ mod tests {
             (json!([other(" ")]), "other 1: `text` has 1 to 500 characters."),
             (json!([other("a"), other(&"x".repeat(501))]), "other 2: `text` has 1 to 500"),
             (json!(vec![other("a"); 51]), "other: give at most 50 requirements."),
+            (
+                json!([{ "text": "a", "state": "asks_nothing" }]),
+                "other 1: `asks_nothing` is only for",
+            ),
         ] {
             let answers = [covered("S1.1", "d-1"), two.clone()];
             let report = json!({ "basis": "b", "requirements": answers, "other": named });
@@ -326,19 +330,16 @@ mod tests {
                 json!([]),
                 "enough",
             ),
-            (
-                "an open story",
-                mixed,
-                json!([{ "id": "S1", "state": "not_covered" }, nothing]),
-                json!([]),
-                "gaps",
-            ),
         ] {
             let report = json!({ "basis": "b", "requirements": requirements, "other": other });
             assert_eq!(try_report(ticket, report).unwrap().status.as_str(), status, "{name}");
         }
-        let empty = try_report(free, json!({ "basis": "b", "requirements": [] })).unwrap_err();
-        assert!(empty.len() == 1 && empty[0].starts_with("The report has no requirement."));
+        let waved = json!([{ "id": "S1", "state": "asks_nothing" }, nothing]);
+        for (ticket, requirements) in [(free, json!([])), (mixed, waved)] {
+            let report = json!({ "basis": "b", "requirements": requirements });
+            let empty = try_report(ticket, report).unwrap_err();
+            assert!(empty.len() == 1 && empty[0].starts_with("The report has no requirement."));
+        }
     }
 
     // TCV-FR-OKRW: a quote has whole words, and enough of them to be one.

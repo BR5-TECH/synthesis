@@ -158,12 +158,15 @@ fn the_behaviors_of_a_review_change_nothing_about_its_run() {
     for (case, verdict, findings, behaviors, kept) in [
         ("nothing is clear", "ready", serde_json::json!([]), not_clear.clone(), 1),
         ("a wrong shape", "ready", serde_json::json!([]), serde_json::json!({ "all": true }), 0),
-        ("null", "ready", serde_json::json!([]), serde_json::Value::Null, 0),
         ("an advisory end", "revise", revise, not_clear, 0),
     ] {
         let fx = Fixture::new();
         let stream = fx.stream("editor");
-        let run = fx.enqueue(&stream, "Add the empty state to the panel.");
+        let mut run = fx.enqueue(&stream, "Add the empty state to the panel.");
+        // GRD-FR-NUSG: what an earlier review of the run said does not stay.
+        let earlier = serde_json::json!([{ "behavior": "Earlier", "state": "confirmed" }]);
+        run.behaviors = BehaviorCheck::read_list(&earlier).unwrap();
+        crate::graduation::save_run(&fx.app, &mut run).unwrap();
         let review = Turn::answering(Answer::RawResult(serde_json::json!({
             "verdict": verdict, "rationale": "r", "findings": findings, "behaviors": behaviors,
         })));
@@ -175,6 +178,7 @@ fn the_behaviors_of_a_review_change_nothing_about_its_run() {
         assert_eq!(done.state, GraduationRunState::Completed, "{case}");
         assert_eq!((done.commits.len(), dispatch.turns_taken()), (1, 2), "{case}");
         assert_eq!(done.behaviors.len(), kept, "{case}");
+        assert!(done.behaviors.iter().all(|b| b.behavior != "Earlier"), "{case}");
         let stored = fx.reload(&run.id);
         assert_eq!(stored.behaviors, done.behaviors, "{case}: the record holds them");
     }

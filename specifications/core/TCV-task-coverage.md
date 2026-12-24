@@ -37,7 +37,7 @@ The backend of the task coverage check. The author wants to know if the change r
 ### The result
 12. **TCV-FR-UNQH** The module computes the **status** from the ticket and the report: `cut` where the ticket is cut, else `gaps` where an answer is `partial` or `not_covered`, else `enough`.
 13. **TCV-FR-TNLP** A change request that no answer names as a source is **unused**. It does not change the status.
-14. **TCV-FR-GSUO** One result is stored for each feature, in one file beside the Factory state (per `FOR-factory-orchestrator.md` FOR-FR-NBWQ). A new report replaces the result. The file is on this machine alone and is never committed.
+14. **TCV-FR-GSUO** One result is stored for each feature, in one file beside the Factory state (per `FOR-factory-orchestrator.md` FOR-FR-NBWQ). A new report replaces the result. A stored result that the application cannot read is no result, and the others stay. The file is on this machine alone and is never committed.
 15. **TCV-FR-YRVD** A result is **old** while its basis is not the present basis of its feature. The text of a change request whose item is `merged` does not count. A result is also old while an answer names a specification that is gone, or while its quote stands in none of its sources any more.
     - *Why:* the run of a change request and the archive of an OpenSpec change edit its files, and the work is done.
 16. **TCV-FR-YUSN** `load_task_coverage()` returns the result of each feature of the plan that is not `merged` and not `dropped`, in plan order, with its status, whether it is old, its answers with the names of their change requests, its unused change requests, and the items that are not judged.

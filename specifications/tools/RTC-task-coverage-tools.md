@@ -9,7 +9,7 @@ The two tools with which a planning agent does the task coverage check of a feat
 ## Functional requirements
 1. **RTC-FR-QOPS** The set is two `rig` portable tools that conform to `TLC-tool-conventions.md`: `read_task_coverage` and `report_task_coverage`. The first is read-only. Each description and each parameter schema is the fixed text of the contract surface.
 2. **RTC-FR-ONAT** Both tools are attached to each turn on a `factory` target and to no other turn (per `../ai/CVL-conversation-loop.md` CVL-FR-ETSC). `report_task_coverage` is not attached to an advisor turn (per CVL-FR-HNGB) or to a sub-agent.
-3. **RTC-FR-YEEM** `read_task_coverage` takes the id of a feature and returns the `CoverageInput` of `../core/TCV-task-coverage.md`, with the last result of the feature as `last`: its status, whether it is old, and the ids of its requirements that are not covered. `last` is null where there is none.
+3. **RTC-FR-YEEM** `read_task_coverage` takes the id of a feature and returns the `CoverageInput` of `../core/TCV-task-coverage.md`, with the last result of the feature as `last`: its status, whether it is old, and its requirements that are not covered: the id of each one of the ticket, and the text of each one that the agent found. `last` is null where there is none.
 4. **RTC-FR-HRHR** `report_task_coverage` records the report through `record_task_coverage`. It returns the status that the application computed, the requirements that are not covered (an id, or the text of an other requirement), the unused change requests, and the items that are not judged.
 5. **RTC-FR-JZCN** `report_task_coverage` posts no comment and does not end the turn. The agent then answers the author, and it can propose the changes that close the gaps.
 6. **RTC-FR-BVJB** A blank evidence, a missing text that is not there, and each other rule of TCV-FR-GRJP and TCV-FR-KGXZ is the **bad report** refusal. The message lists each problem with the id of its requirement, at most 40 of them, and says how many more there are.
@@ -36,8 +36,8 @@ state = "covered" | "partial" | "not_covered" | "asks_nothing"   // TCV-FR-PVYK
 
 ### Output
 ```
-read_task_coverage   → CoverageInput with last: { status, old, open: id[] } | null
-report_task_coverage → { status, open: id[], unused: id[], not_judged: item_id[] }
+read_task_coverage   → CoverageInput with last: { status, old, open: (id | text)[] } | null
+report_task_coverage → { status, open: (id | text)[], unused: id[], not_judged: item_id[] }
 ```
 
 ### Refusals

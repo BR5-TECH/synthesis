@@ -143,7 +143,9 @@ fn says_scenarios(line: &str) -> bool {
 /// TCV-FR-AAAI: a line that starts a scenario in some form, in any place.
 /// `Example:` is one only inside a Gherkin fence.
 fn is_case_line(line: &str, gherkin: bool) -> bool {
-    let t = line.trim_start_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    let bare = |text: &str| text.trim_start_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    // The mark of a list item stands before the word: `1. Scenario:`.
+    let t = bare(list_item(line).map_or(line, |(_, item)| item));
     // A number or a mark can stand before the colon: `Scenario 2:`.
     let mark = |c: char| c.is_ascii_digit() || "*_ .#-".contains(c);
     let starts = |name: &str| {
@@ -256,7 +258,8 @@ impl Reader {
         if let Some(story) = self.story(story) {
             story.settled = true;
         }
-        let name = line.trim_start_matches(|c: char| !c.is_alphanumeric()).to_string();
+        let item = list_item(line).map_or(line, |(_, item)| item);
+        let name = item.trim_start_matches(|c: char| !c.is_alphanumeric()).to_string();
         self.part(&name, line);
     }
 
@@ -307,7 +310,9 @@ pub fn read_ticket(text: &str) -> Ticket {
     let mut fence: Option<Fence> = None;
     let mut blank = false;
     for line in text.lines() {
-        if let Some(s) = r.story(story.as_deref()) {
+        // TCV-FR-GLXE: the heading that ends a story is no part of its text.
+        let ends = fence.is_none() && heading_of(line).is_some_and(|(l, name)| ends_story(l, name));
+        if let Some(s) = r.story(story.as_deref()).filter(|_| !ends) {
             s.text.push_str(line);
             s.text.push('\n');
         }
@@ -449,7 +454,7 @@ pub fn read_ticket(text: &str) -> Ticket {
     }
     // TCV-FR-GLXE: a story with no scenario is one requirement, in its place.
     for s in std::mem::take(&mut r.stories).into_iter().rev().filter(|s| !s.settled) {
-        let (kind, text) = (RequirementKind::Story, s.text);
+        let (kind, text) = (RequirementKind::Story, s.text.trim().to_string());
         let requirement = Requirement { id: s.id, kind, title: title(&s.title), text };
         r.out.requirements.insert(s.at, requirement);
     }
@@ -544,8 +549,8 @@ mod tests {
             ("lower case", "```gherkin\nscenario: two\n```", vec!["P1 scenario: two"]),
             (
                 "no fence",
-                "**Scenario:** two\n- Scenario Outline: three",
-                vec!["P1 Scenario:** two", "P2 Scenario Outline: three"],
+                "**Scenario:** two\n- Scenario Outline: three\n1. Scenario: four",
+                vec!["P1 Scenario:** two", "P2 Scenario Outline: three", "P3 Scenario: four"],
             ),
             ("a scenario heading", "#### Scenario: two\n- a step", vec!["P1 Scenario: two"]),
             (
@@ -613,9 +618,9 @@ mod tests {
             ("inline code", "```a``` text\n\n## Acceptance criteria\n- a", vec!["AC1 a"]),
             ("words after", "  ## Acceptance criteria (draft)\n- [ ] a", vec!["AC1 [ ] a"]),
             (
-                "a story with no scenario",
-                "### S2 Decide\n\nSupport decides each refund.",
-                vec!["S2 Decide"],
+                "stories in their place",
+                "### S2 Decide\n\nText.\n\n### S3 Pay\n\nText.\n\n## Qualities\n- a",
+                vec!["S2 Decide", "S3 Pay", "Q1 a"],
             ),
         ] {
             let ticket = read_ticket(&format!("{story}{text}"));
@@ -627,10 +632,11 @@ mod tests {
                 .collect();
             assert_eq!(found, expected, "{name}");
         }
-        let kept =
-            read_ticket("## Acceptance criteria\n\n| a | b |\n\n#### Scenario: two\n- a step\n");
-        assert_eq!(kept.requirements[0].text, "| a | b |");
-        assert!(kept.requirements[1].text.ends_with("- a step"));
+        // The text of each is whole, and holds nothing of the next part.
+        let kept = read_ticket("### S2 Decide\n\nText.\n\n## Acceptance criteria\n\n| a | b |\n\n#### Scenario: two\n- a step\n");
+        let texts: Vec<&str> = kept.requirements.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(texts, ["Text.", "| a | b |", "#### Scenario: two\n- a step"]);
+        assert_eq!(read_ticket("```text\nopen").requirements[0].text, "open");
     }
 
     // TCV-FR-CTIX: one character over the bound of the plan tool is cut.

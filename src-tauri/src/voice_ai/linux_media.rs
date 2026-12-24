@@ -17,7 +17,7 @@ fn is_own_page(uri: &str) -> bool {
     uri.starts_with("tauri://localhost") || uri.starts_with("http://localhost:1420")
 }
 
-pub fn install(app: &tauri::AppHandle) {
+pub fn install(app: &crate::runtime::AppHandle) {
     let Some(window) = app.get_webview_window("main") else { return };
     let _ = window.with_webview(|platform| {
         let webview = platform.inner();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ExecutorLine } from "./executorLine";
@@ -55,16 +55,19 @@ describe("the executor of a run", () => {
       "Executor: This machine",
     );
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    shown.unmount();
 
+    // A run on a provider names it also where the pool holds this machine alone.
     state = executorPoolState([executorView()]);
-    render(<ExecutorLine run={makeRun("r1", "working", { executor: here })} onMoved={() => {}} />);
-    await waitFor(() =>
-      expect(
-        invokeMock.mock.calls.filter(([name]) => name === "load_executor_pool"),
-      ).toHaveLength(2),
+    shown.rerender(
+      <>
+        <ExecutorLine run={makeRun("r2", "working", { executor: here })} onMoved={() => {}} />
+        <ExecutorLine run={makeRun("r3", "working", { executor: onHost })} onMoved={() => {}} />
+      </>,
     );
-    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.getAllByRole("region").map((region) => region.textContent)).toEqual([
+      "Executor: Build server",
+    ]);
   });
 
   it("GRU-FR-WAIX: only a run that its executor stopped says that it continues by itself", async () => {
@@ -80,9 +83,13 @@ describe("the executor of a run", () => {
     shown.unmount();
 
     render(
-      <ExecutorLine run={makeRun("r1", "interrupted", stopped("author_pause"))} onMoved={() => {}} />,
+      <>
+        <ExecutorLine run={makeRun("r1", "interrupted", stopped("author_pause"))} onMoved={() => {}} />
+        <ExecutorLine run={makeRun("r2", "working", { executor: onHost })} onMoved={() => {}} />
+      </>,
     );
-    await screen.findByRole("button", { name: "Move to another executor" });
+    // A run that works offers no move.
+    expect(await screen.findAllByRole("button", { name: "Move to another executor" })).toHaveLength(1);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 

@@ -28,7 +28,7 @@ const SPEECH_DOMAINS: &[Domain] = &[Domain::Ai, Domain::Remote];
 /// The header of "append voice capture" and "feed voice activity".
 pub(crate) const SESSION_HEADER: &str = "x-voice-session";
 
-fn announce(app: &tauri::AppHandle, store: &GlobalSettingsStore) {
+fn announce(app: &crate::runtime::AppHandle, store: &GlobalSettingsStore) {
     if let Ok(integrations) = list_integrations(store) {
         app.integrations_changed(&integrations);
     }
@@ -36,7 +36,7 @@ fn announce(app: &tauri::AppHandle, store: &GlobalSettingsStore) {
 
 /// One record per configuration change, on success and on failure.
 fn log_change<T>(
-    app: &tauri::AppHandle,
+    app: &crate::runtime::AppHandle,
     message: &str,
     provider: &str,
     result: &Result<T, String>,
@@ -53,7 +53,7 @@ fn log_change<T>(
     }
 }
 
-fn log_failure(app: &tauri::AppHandle, message: &str, code: &str) {
+fn log_failure(app: &crate::runtime::AppHandle, message: &str, code: &str) {
     logging::log_error(
         app,
         &logging::BUFFER,
@@ -80,7 +80,7 @@ pub async fn verify_voice_ai_integration(
     api_key: Option<String>,
     stt_model: String,
     tts_model: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     voice: State<'_, VoiceAi>,
 ) -> Result<VoiceAiRecord, String> {
@@ -135,7 +135,7 @@ pub fn set_voice_ai_routes(
     provider: String,
     transcription_route: TranscriptionRoute,
     speech_route: Option<SpeechRoute>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     voice: State<'_, VoiceAi>,
 ) -> Result<VoiceAiRecord, String> {
@@ -151,7 +151,7 @@ pub fn set_voice_ai_routes(
 pub fn set_voice_ai_default_voice(
     provider: String,
     voice_name: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     voice: State<'_, VoiceAi>,
 ) -> Result<VoiceAiRecord, String> {
@@ -169,7 +169,7 @@ pub fn set_voice_ai_speech_options(
     provider: String,
     speed_percent: Option<u16>,
     style: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     voice: State<'_, VoiceAi>,
 ) -> Result<VoiceAiRecord, String> {
@@ -184,7 +184,7 @@ pub fn set_voice_ai_speech_options(
 #[project_scope_macros::blocking_command]
 pub fn set_active_voice_ai_integration(
     provider: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     voice: State<'_, VoiceAi>,
 ) -> Result<VoiceAiIntegrations, String> {
@@ -199,7 +199,7 @@ pub fn set_active_voice_ai_integration(
 #[project_scope_macros::blocking_command]
 pub fn clear_voice_ai_integration(
     provider: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     voice: State<'_, VoiceAi>,
 ) -> Result<VoiceAiIntegrations, String> {
@@ -242,7 +242,7 @@ pub async fn start_voice_capture(
     keyterms: Vec<String>,
     chunked: bool,
     provider: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     voice: State<'_, VoiceAi>,
 ) -> Result<VoiceCaptureStart, String> {
@@ -320,7 +320,7 @@ pub async fn append_voice_capture(
 #[tauri::command]
 pub async fn finish_voice_capture(
     session_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     voice: State<'_, VoiceAi>,
 ) -> Result<String, String> {
     let result = voice.finish_capture(&session_id).await;
@@ -341,7 +341,7 @@ pub async fn finish_voice_capture(
 #[tauri::command]
 pub async fn retry_voice_capture(
     session_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     voice: State<'_, VoiceAi>,
 ) -> Result<String, String> {
     logging::log_info(
@@ -385,7 +385,7 @@ pub async fn speak_voice_segment(
     voice_style: Option<String>,
     on_frame: Channel<InvokeResponseBody>,
     provider: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     voice: State<'_, VoiceAi>,
 ) -> Result<(), String> {
@@ -446,7 +446,7 @@ pub fn cancel_voice_speech(speech_id: String, voice: State<'_, VoiceAi>) -> Resu
 
 /// VOP-FR-BSNY: the task that sweeps idle sessions, for the life of the
 /// application.
-pub fn start_watchdog(app: tauri::AppHandle) {
+pub fn start_watchdog(app: crate::runtime::AppHandle) {
     use tauri::Manager;
     crate::project_scope::context::spawn(async move {
         loop {

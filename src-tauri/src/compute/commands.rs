@@ -533,8 +533,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) {
             // EXP-FR-DOWN, EXP-FR-BACK, EXP-FR-FREE.
             let back = manager.retry_set_aside(&providers).await;
             let changed = tick(&manager, &providers).await;
-            let waits = manager.ledger.read().placements.iter().any(|p| p.stopped.is_some());
-            if back || changed || waits {
+            if back || changed || crate::graduation::executors::any_waits(&manager) {
                 crate::graduation::executors::offer_all(&app);
             }
             if back || changed {

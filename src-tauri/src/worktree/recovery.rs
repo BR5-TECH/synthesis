@@ -136,7 +136,7 @@ pub fn active_root_state(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn leave_gone_worktree(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     watcher: crate::project_scope::Scoped<'_, ProjectWatcher>,
     store: State<'_, GlobalSettingsStore>,

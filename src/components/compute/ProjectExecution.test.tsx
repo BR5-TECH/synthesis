@@ -133,6 +133,22 @@ describe("Project settings, Execution", () => {
     expect(saved()[0].executors).toEqual([{ providerId: null, maxRuns: 12 }]);
   });
 
+  it("RXU-FR-TRGT: two changes that follow each other are both stored", async () => {
+    const user = userEvent.setup();
+    state = executorPoolState([executorView(), sshExecutor()]);
+    render(<ProjectExecution />);
+
+    await user.type(await screen.findByLabelText("Runs at one time"), "3");
+    // The click takes the focus from the field, so the limit is saved first.
+    await user.click(screen.getByRole("button", { name: "Move This machine down" }));
+
+    await waitFor(() => expect(saved()).toHaveLength(2));
+    expect(saved()[1].executors).toEqual([
+      { providerId: "cp-ssh" },
+      { providerId: null, maxRuns: 3 },
+    ]);
+  });
+
   it("RXU-FR-REFU: a refused save shows its correction and keeps the pool", async () => {
     const user = userEvent.setup();
     refusal = "codex_login_folder: Codex in login folder mode cannot run on another machine.";
@@ -153,7 +169,7 @@ describe("Project settings, Execution", () => {
 
     await user.click(await screen.findByRole("button", { name: "Open Compute settings" }));
 
-    expect(invokeMock.mock.calls.map(([name]) => name)).toContain("open_settings_window");
+    expect(invokeMock).toHaveBeenCalledWith("open_settings_window", { section: "global/compute" });
     expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
   });
 

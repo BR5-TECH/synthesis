@@ -13,8 +13,9 @@ use std::future::Future;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::runtime::AppHandle;
 use serde::Serialize;
-use tauri::{AppHandle, Runtime};
+use tauri::Runtime;
 use tokio::sync::oneshot;
 
 use super::metadata_cache::*;

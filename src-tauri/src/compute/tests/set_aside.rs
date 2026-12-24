@@ -5,10 +5,7 @@ use std::sync::atomic::Ordering;
 use super::world::{record, world, CLOCK, MINUTE};
 use crate::compute::registry::{ProviderKind, ProviderRecord};
 use crate::compute::set_aside::AsideKind;
-use crate::compute::{
-    ComputeError, ERR_CANCELLED, ERR_CAPACITY, ERR_IMAGE_MISSING, ERR_MACHINE_DESTROYED,
-    ERR_SSH_UNREACHABLE,
-};
+use crate::compute::{ComputeError, ERR_CAPACITY, ERR_IMAGE_MISSING, ERR_SSH_UNREACHABLE};
 
 fn failed(code: &'static str) -> ComputeError {
     ComputeError::new(code, "It failed.")
@@ -31,11 +28,6 @@ async fn a_provider_that_fails_is_set_aside_until_it_can_serve() {
     let providers = [vendor.clone(), host.clone()];
     let aside = &world.manager.aside;
     let now = || CLOCK.load(Ordering::SeqCst);
-
-    for code in [ERR_CANCELLED, ERR_MACHINE_DESTROYED] {
-        assert!(!aside.note(&host, "/a", &failed(code), 1, now()), "{code}");
-    }
-    assert_eq!(aside.of("box", "/a"), None);
 
     // A refusal is of one project, and no try of the application ends it.
     aside.note(&host, "/a", &failed(ERR_IMAGE_MISSING), 1, now());
@@ -60,9 +52,9 @@ async fn a_provider_that_fails_is_set_aside_until_it_can_serve() {
     for (provider, code, tries, rest) in
         [(&host, ERR_SSH_UNREACHABLE, 3, 2 * MINUTE), (&vendor, ERR_CAPACITY, 1, 5 * MINUTE)]
     {
-        aside.note(provider, "/a", &failed(code), tries, now() + rest);
+        aside.note(provider, "/a", &failed(code), tries, now() + 1 - rest);
         assert!(!world.manager.retry_set_aside(&providers).await, "{code}: too early");
-        aside.note(provider, "/a", &failed(code), tries, now().saturating_sub(rest));
+        aside.note(provider, "/a", &failed(code), tries, now() - rest);
         assert!(world.manager.retry_set_aside(&providers).await, "{code}");
     }
 }

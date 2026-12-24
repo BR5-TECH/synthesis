@@ -283,7 +283,7 @@ pub struct Vault {
     candidates: Mutex<Option<CandidateSource>>,
     /// Where a log record goes. Absent until the application installs one, so
     /// the module is usable in a unit test without a Tauri runtime.
-    sink: Mutex<Option<tauri::AppHandle>>,
+    sink: Mutex<Option<crate::runtime::AppHandle>>,
     /// Every record this module emitted, kept only in a test build.
     ///
     /// ASV-FR-28 — no log line may carry a secret, a path, an id, or a
@@ -327,7 +327,7 @@ impl Vault {
     }
 
     /// Point the module's log records at the running application.
-    pub fn install_log_sink(&self, handle: tauri::AppHandle) {
+    pub fn install_log_sink(&self, handle: crate::runtime::AppHandle) {
         if let Ok(mut slot) = self.sink.lock() {
             *slot = Some(handle);
         }

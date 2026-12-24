@@ -32,7 +32,7 @@ pub(crate) mod speech;
 pub(crate) mod speech_options;
 pub(crate) mod verify;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod linux_media;
 
 pub use activity::commands::*;
@@ -294,7 +294,7 @@ pub trait VoiceSink: Send + Sync {
     fn live_step(&self, _message: &str, _counts: &[(&str, usize)], _warn: bool) {}
 }
 
-impl VoiceSink for tauri::AppHandle {
+impl VoiceSink for crate::runtime::AppHandle {
     fn integrations_changed(&self, integrations: &VoiceAiIntegrations) {
         let _ = self.emit(VOICE_AI_CHANGED, integrations);
     }

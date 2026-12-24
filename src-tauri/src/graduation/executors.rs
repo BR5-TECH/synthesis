@@ -45,6 +45,11 @@ fn shown() -> MutexGuard<'static, HashMap<String, RunExecutor>> {
     SHOWN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+#[cfg(test)]
+pub(super) fn forget_shown_for_test() {
+    shown().clear();
+}
+
 /// Give one copy of a run its executor. A run that this process did not place
 /// keeps the stored one.
 pub(super) fn overlay(run: &mut GraduationRun) {
@@ -85,6 +90,16 @@ fn log_executor<R: Runtime>(
     );
 }
 
+fn debug_executor<R: Runtime>(app: &AppHandle<R>, message: &'static str, run_id: &str, code: &str) {
+    logging::log_debug(
+        app,
+        &BUFFER,
+        &[Domain::Backend, Domain::Remote],
+        message,
+        log_fields! { "run_id" => run_id, "code" => code },
+    );
+}
+
 /// EXP-FR-PLAC, EXP-FR-KEEP, EXP-FR-PREF: give the run its executor. `None`
 /// where no executor can take it, so the run stays queued (EXP-FR-WAIT).
 pub(super) fn place<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) -> Option<Placed> {
@@ -107,14 +122,25 @@ pub(super) fn place<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) -> Opti
             sessions if !sessions.is_empty() => Some(sessions[0].provider_id.clone()),
             _ => fleet.choose(&queue_key, None).unwrap_or_else(|| fleet.first()),
         },
-        _ => fleet.choose(&queue_key, earlier.as_ref().map(|p| p.provider_id.as_deref()))?,
+        _ => {
+            let preferred = earlier.as_ref().map(|p| p.provider_id.as_deref());
+            let chosen = fleet.choose(&queue_key, preferred);
+            if chosen.is_none() {
+                debug_executor(app, "no executor can take a queued run", &run.id, "waits");
+            }
+            chosen?
+        }
     };
     if earlier.is_some() || executor.is_some() || fleet.pool.has_provider() {
         let placement = Placement {
             project_key: fleet.project_key.clone(),
             queue_key,
             provider_id: executor.clone(),
-            stopped: earlier.and_then(|p| p.stopped).filter(|stopped| stopped.run_id == run.id),
+            // Past the limit only the author continued the run, so the count
+            // starts again.
+            stopped: earlier
+                .and_then(|p| p.stopped)
+                .filter(|stopped| stopped.run_id == run.id && stopped.tries < MOST_TRIES),
         };
         if let Err(error) = fleet.manager.ledger.place(placement) {
             log_executor(app, "executor not stored", &run.id, executor.as_deref(), error.code);
@@ -167,6 +193,9 @@ pub(super) fn note_outcome<R: Runtime>(
     }
 }
 
+/// EXP-FR-MANY: the stops in a row after which only the author continues a run.
+const MOST_TRIES: u32 = 5;
+
 /// What a run that its executor stopped does next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Next {
@@ -175,8 +204,15 @@ pub(super) enum Next {
     Rest,
 }
 
-/// EXP-FR-NEXT, EXP-FR-BACK, EXP-FR-STAY.
-pub(super) fn next_of<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) -> Next {
+/// EXP-FR-NEXT, EXP-FR-BACK, EXP-FR-STAY. The run is read again under the write
+/// hold, because the author can continue it at the same time.
+pub(super) fn next_of<R: Runtime>(app: &AppHandle<R>, run_id: &str) -> Next {
+    let state = app.try_project_store::<GraduationState>();
+    let _write = state.as_ref().map(|state| state.write_guard());
+    if state.as_ref().is_some_and(|state| state.is_looping(run_id)) {
+        return Next::Rest;
+    }
+    let Ok(run) = runs::load_run(app, run_id) else { return Next::Rest };
     // EXP-FR-AUTH: a pause, a discard, or a turn that runs is no such stop.
     let stopped_there = run.state == GraduationRunState::Interrupted
         && run
@@ -195,6 +231,13 @@ pub(super) fn next_of<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) -> Ne
     let Some(stopped) = placement.stopped.clone().filter(|stopped| stopped.run_id == run.id) else {
         return Next::Rest;
     };
+    let rest = |why: &str| {
+        debug_executor(app, "a run rests on its executor", run_id, why);
+        Next::Rest
+    };
+    if stopped.tries >= MOST_TRIES {
+        return rest("too_many_stops");
+    }
     let own = placement.provider_id.clone().unwrap_or_default();
     let waits = aside_kind(&stopped.code) == Some(AsideKind::NoAnswer);
     if waits && fleet.manager.aside.of(&own, &fleet.project_key).is_none() {
@@ -203,14 +246,19 @@ pub(super) fn next_of<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) -> Ne
     // Edits or a result that did not come back keep the run on its executor.
     let sessions = fleet.manager.ledger.sessions_of_run(&fleet.project_key, &run.id);
     if sessions.iter().any(|session| session.holds_machine()) {
+        return rest("holds_work");
+    }
+    if aside_kind(&stopped.code).is_none() {
         return Next::Rest;
     }
-    let Some(executor) = fleet.choose(&queue_key, None) else { return Next::Rest };
+    let Some(executor) = fleet.choose(&queue_key, None) else { return rest("no_executor") };
     if executor == placement.provider_id {
         return Next::Rest;
     }
     log_executor(app, "executor changed", &run.id, executor.as_deref(), &stopped.code);
-    let moved = Placement { provider_id: executor.clone(), stopped: None, ..placement };
+    // The count goes on, so two executors that both fail do not take turns.
+    let stopped = Some(StoppedRun { code: String::new(), ..stopped });
+    let moved = Placement { provider_id: executor.clone(), stopped, ..placement };
     if fleet.manager.ledger.place(moved).is_err() {
         return Next::Rest;
     }
@@ -235,7 +283,11 @@ fn go_on<R: Runtime>(app: &AppHandle<R>, run_id: &str) {
 
 /// EXP-FR-NEXT: the loop of a run ended.
 pub(super) fn settle<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) {
-    if next_of(app, run) == Next::Continue {
+    let stopped = run.interruption.as_ref().map(|i| i.reason);
+    if run.state == GraduationRunState::Interrupted
+        && stopped == Some(GraduationInterruptionReason::RemoteFailed)
+        && next_of(app, &run.id) == Next::Continue
+    {
         go_on(app, &run.id);
     }
 }
@@ -252,7 +304,6 @@ pub(super) fn offer_waiting<R: Runtime>(app: &AppHandle<R>, queue: &GraduationQu
 /// can hold the write of its own project.
 pub(crate) fn offer_all<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
-    crate::compute::commands::announce(&app);
     tauri::async_runtime::spawn_blocking(move || {
         crate::project_scope::for_each_project(&app, || {
             // Before the first read of the queue, the sweep comes first.
@@ -263,6 +314,24 @@ pub(crate) fn offer_all<R: Runtime>(app: &AppHandle<R>) {
             dispatch_pending(&app);
         });
     });
+}
+
+/// Whether a run waits for its executor or for another one.
+pub(crate) fn any_waits(manager: &crate::compute::manager::ComputeManager) -> bool {
+    let waits = |p: &Placement| p.stopped.as_ref().is_some_and(|s| s.tries < MOST_TRIES);
+    manager.ledger.read().placements.iter().any(waits)
+}
+
+/// The run ended, so nothing of it waits, and its executor has room (EXP-FR-FREE).
+pub(super) fn run_ended<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) {
+    let Some(manager) = crate::compute::commands::manager(app) else { return };
+    if let Some(placement) = manager.ledger.placement(&run.project_key, &run.queue_key()) {
+        if placement.stopped.as_ref().is_some_and(|stopped| stopped.run_id == run.id) {
+            let _ = manager.ledger.place(Placement { stopped: None, ..placement });
+        }
+    }
+    crate::compute::commands::announce(app);
+    offer_all(app);
 }
 
 /// EXP-FR-KEEP: the executor of a queue is forgotten with its stream.

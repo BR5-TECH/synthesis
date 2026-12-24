@@ -14,7 +14,7 @@ use crate::logging::{self, Domain};
 
 /// Logs a refused or failed call, with its code alone, and passes it on.
 fn logged<T>(
-    app: &tauri::AppHandle,
+    app: &crate::runtime::AppHandle,
     operation: &str,
     result: Result<T, TerminalError>,
 ) -> Result<T, TerminalError> {
@@ -45,7 +45,9 @@ impl OutputSink for ChannelSink {
 
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn list_terminal_targets(app: tauri::AppHandle) -> Result<Vec<TerminalTarget>, TerminalError> {
+pub fn list_terminal_targets(
+    app: crate::runtime::AppHandle,
+) -> Result<Vec<TerminalTarget>, TerminalError> {
     logged(&app, "list_targets", service::list_targets(&app))
 }
 
@@ -54,7 +56,7 @@ pub fn list_terminal_targets(app: tauri::AppHandle) -> Result<Vec<TerminalTarget
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn terminal_persistence_status(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<super::tmux::agent::PersistenceStatus, TerminalError> {
     let source = super::tmux::source(&app);
     Ok(super::tmux::agent::persistence_status(&*source))
@@ -62,7 +64,7 @@ pub fn terminal_persistence_status(
 
 /// TRS-FR-JMUM: opens the Login Items of System Settings.
 #[tauri::command]
-pub async fn open_login_items(app: tauri::AppHandle) -> Result<(), TerminalError> {
+pub async fn open_login_items(app: crate::runtime::AppHandle) -> Result<(), TerminalError> {
     let worker = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || open_login_items_now(&worker))
         .await
@@ -71,7 +73,7 @@ pub async fn open_login_items(app: tauri::AppHandle) -> Result<(), TerminalError
     logged(&app, "open_login_items", result)
 }
 
-fn open_login_items_now(app: &tauri::AppHandle) -> Result<(), TerminalError> {
+fn open_login_items_now(app: &crate::runtime::AppHandle) -> Result<(), TerminalError> {
     open_login_items_with(app, super::tmux::agent::host_agent())
 }
 
@@ -95,7 +97,9 @@ pub(super) fn open_login_items_with<S: logging::LogSink + Clone + Send + 'static
 
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn list_terminals(app: tauri::AppHandle) -> Result<Vec<TerminalSummary>, TerminalError> {
+pub fn list_terminals(
+    app: crate::runtime::AppHandle,
+) -> Result<Vec<TerminalSummary>, TerminalError> {
     logged(&app, "list", service::list(&app))
 }
 
@@ -104,7 +108,7 @@ pub fn list_terminals(app: tauri::AppHandle) -> Result<Vec<TerminalSummary>, Ter
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn create_terminal(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     target: TargetRef,
     kind: TerminalKind,
     vendor: Option<CliVendor>,
@@ -123,7 +127,7 @@ pub async fn create_terminal(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn attach_terminal(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     terminal_id: String,
     output: Channel<InvokeResponseBody>,
 ) -> Result<TerminalAttachment, TerminalError> {
@@ -132,14 +136,17 @@ pub fn attach_terminal(
 
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn detach_terminal(app: tauri::AppHandle, terminal_id: String) -> Result<(), TerminalError> {
+pub fn detach_terminal(
+    app: crate::runtime::AppHandle,
+    terminal_id: String,
+) -> Result<(), TerminalError> {
     logged(&app, "detach", service::detach(&app, &terminal_id))
 }
 
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub fn write_terminal_input(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     terminal_id: String,
     data: String,
 ) -> Result<(), TerminalError> {
@@ -151,7 +158,7 @@ pub fn write_terminal_input(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn save_terminal_paste_image(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     terminal_id: String,
     mime: String,
     data: String,
@@ -172,7 +179,7 @@ pub fn save_terminal_paste_image(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub fn resize_terminal(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     terminal_id: String,
     cols: u16,
     rows: u16,
@@ -183,7 +190,7 @@ pub fn resize_terminal(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub fn acknowledge_terminal_output(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     terminal_id: String,
     bytes: usize,
 ) -> Result<(), TerminalError> {
@@ -193,7 +200,7 @@ pub fn acknowledge_terminal_output(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn set_terminal_pinned(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     terminal_id: String,
     pinned: bool,
 ) -> Result<TerminalSummary, TerminalError> {
@@ -203,7 +210,7 @@ pub fn set_terminal_pinned(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn set_terminal_label(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     terminal_id: String,
     label: String,
 ) -> Result<TerminalSummary, TerminalError> {
@@ -213,7 +220,7 @@ pub fn set_terminal_label(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn set_terminal_theme(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     terminal_id: String,
     theme: Option<String>,
 ) -> Result<TerminalSummary, TerminalError> {
@@ -222,7 +229,10 @@ pub fn set_terminal_theme(
 
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn close_terminal(app: tauri::AppHandle, terminal_id: String) -> Result<(), TerminalError> {
+pub fn close_terminal(
+    app: crate::runtime::AppHandle,
+    terminal_id: String,
+) -> Result<(), TerminalError> {
     logged(&app, "close", service::close(&app, &terminal_id))
 }
 

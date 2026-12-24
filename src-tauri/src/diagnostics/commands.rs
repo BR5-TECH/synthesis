@@ -11,7 +11,9 @@ use super::{run_with, Context, DiagnosticSection, PROVIDER_LIMIT};
 /// DGC-FR-VDFD, DGC-FR-HBBI: runs the checks off the thread the window draws
 /// from, and logs the run with no value.
 #[tauri::command]
-pub async fn run_diagnostics(app: tauri::AppHandle) -> Result<Vec<DiagnosticSection>, String> {
+pub async fn run_diagnostics(
+    app: crate::runtime::AppHandle,
+) -> Result<Vec<DiagnosticSection>, String> {
     let worker = app.clone();
     tauri::async_runtime::spawn_blocking(move || run_now(&worker))
         .await
@@ -19,7 +21,7 @@ pub async fn run_diagnostics(app: tauri::AppHandle) -> Result<Vec<DiagnosticSect
         .map_err(|_| "diagnostics_failed".to_string())
 }
 
-fn run_now(app: &tauri::AppHandle) -> Vec<DiagnosticSection> {
+fn run_now(app: &crate::runtime::AppHandle) -> Vec<DiagnosticSection> {
     let context = Context {
         tmux: crate::terminals::tmux::source(app),
         agent: crate::terminals::tmux::agent::host_agent(),

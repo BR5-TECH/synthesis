@@ -835,7 +835,7 @@ impl Inner {
 /// answers normally with no project open.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn append_log_records(app: tauri::AppHandle, records: Vec<LogInput>) {
+pub fn append_log_records(app: crate::runtime::AppHandle, records: Vec<LogInput>) {
     append_and_publish(&app, &BUFFER, records);
 }
 
@@ -866,7 +866,7 @@ pub fn query_logs(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn export_logs(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     fs_access: tauri::State<'_, fs::FsAccessState>,
     filter: LogFilter,
     destination_path: String,

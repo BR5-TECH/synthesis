@@ -126,10 +126,12 @@ fn move_run<R: Runtime>(
     let _write = state.as_ref().map(|state| state.write_guard());
     let mut run = runs::load_run(app, run_id)?;
     let looping = state.as_ref().is_some_and(|state| state.is_looping(run_id));
-    let movable = run.holds_queue()
-        && !run.state.is_agent_work()
-        && run.state != GraduationRunState::Waiting
-        && !run.is_pr_summary();
+    let movable = matches!(
+        run.state,
+        GraduationRunState::Interrupted
+            | GraduationRunState::Blocked
+            | GraduationRunState::AwaitingAuthor
+    ) && !run.is_pr_summary();
     if !movable || looping {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()));
     }

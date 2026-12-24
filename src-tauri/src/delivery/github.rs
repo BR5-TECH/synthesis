@@ -29,8 +29,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 
+use crate::runtime::AppHandle;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{Manager, Runtime};
 
 use crate::delivery::machine_state::read_delivery_overlay;
 use crate::delivery::settings::DeliverySettings;
@@ -748,8 +749,7 @@ pub async fn open_tracker_link(app: AppHandle, url: String) -> Result<(), Delive
                 crate::log_fields! { "code" => &e.code },
             );
         })?;
-        use tauri_plugin_opener::OpenerExt;
-        app.opener().open_url(&url, None::<&str>).map_err(|_| {
+        crate::open_url::open_url(&app, &url).map_err(|_| {
             let error = github_error(crate::github_polling::records::ERR_GITHUB_UNREACHABLE);
             log(
                 &app,

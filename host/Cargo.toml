@@ -1,0 +1,32 @@
+[package]
+name = "synthesis-host"
+version = "0.1.0"
+description = "The Synthesis service of a remote environment"
+license = "BUSL-1.1"
+edition = "2021"
+publish = false
+
+# RNB-FR-CRTE: a workspace and a lockfile of its own, so that the crates below
+# replace nothing in the desktop build.
+[workspace]
+
+[[bin]]
+name = "synthesis-host"
+path = "src/main.rs"
+
+[dependencies]
+synthesis = { path = "../src-tauri", default-features = false, features = ["windowless"] }
+
+# RNB-FR-STUB: tauri needs GTK and WebKitGTK on Linux for the types of a few
+# signatures, also with no web view. These crates hold the names alone.
+[patch.crates-io]
+gtk = { path = "stubs/gtk" }
+webkit2gtk = { path = "stubs/webkit2gtk" }
+muda = { path = "stubs/muda" }
+
+[profile.release]
+strip = "debuginfo"
+
+# RNB-FR-LINK: zlib is compiled in, and not the one of the host.
+[target.'cfg(target_os = "linux")'.dependencies]
+libz-sys = { version = "1", features = ["static"] }

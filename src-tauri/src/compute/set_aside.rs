@@ -167,3 +167,36 @@ impl ComputeManager {
         self.connector.connect(&target).await.map(|_| ())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compute::{ERR_EDITS_LEFT, ERR_MACHINE_DESTROYED, ERR_REMOTE_COMMAND};
+
+    // EXP-FR-DOWN, EXP-FR-REFS, EXP-FR-STAY: what each failure says of the
+    // executor.
+    #[test]
+    fn each_failure_has_one_meaning_for_the_executor() {
+        for (kind, codes) in [
+            (
+                Some(AsideKind::NoAnswer),
+                &[
+                    ERR_SSH_UNREACHABLE,
+                    ERR_TIMEOUT,
+                    ERR_CAPACITY,
+                    ERR_PROVISIONING_FAILED,
+                    ERR_MACHINE_LIMIT,
+                ][..],
+            ),
+            (
+                Some(AsideKind::Refused),
+                &[ERR_TOKEN_REJECTED, ERR_SSH_AUTH, ERR_HOST_KEY_MISMATCH, ERR_IMAGE_MISSING],
+            ),
+            (None, &[ERR_CANCELLED, ERR_MACHINE_DESTROYED, ERR_EDITS_LEFT, ERR_REMOTE_COMMAND, ""]),
+        ] {
+            for code in codes {
+                assert_eq!(aside_kind(code), kind, "{code}");
+            }
+        }
+    }
+}

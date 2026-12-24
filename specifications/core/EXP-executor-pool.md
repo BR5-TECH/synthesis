@@ -35,14 +35,15 @@ A project has a fleet of executors and uses it as a pool, so that more runs work
 ### An executor that cannot take a run
 17. **EXP-FR-ASID** An executor is set aside where a turn or a check of the application finds that it cannot serve. A set-aside executor gets no new run. The state is in memory and holds the code, its sentence, and the time.
 18. **EXP-FR-DOWN** The codes `ssh_unreachable`, `remote_timeout`, `capacity_unavailable`, `provisioning_failed`, and `machine_limit` set a provider aside for every project as `no_answer`. The application tries an SSH host again each minute and a VM provider again after 5 minutes. The first success ends the state.
-19. **EXP-FR-REFS** Each other failure of the preparation of a machine sets the provider aside for that project as `refused`. A save of the pool, a save or a successful connection test of the provider, or an application start ends the state.
+19. **EXP-FR-REFS** Each other typed failure of the preparation of a machine sets the provider aside for that project as `refused`. A save of the pool, a save or a successful connection test of the provider, or an application start ends the state. A step that failed with `remote_command_failed` sets no executor aside.
 20. **EXP-FR-NEXT** Where a turn stops on EXP-FR-DOWN or EXP-FR-REFS, and no session of the run on that executor has a result or edits that did not come back, the run gets another executor by EXP-FR-PLAC and continues by itself.
 21. **EXP-FR-BACK** A run that stopped on EXP-FR-DOWN and that got no other executor waits. When its executor answers again, or another one can take it by EXP-FR-NEXT, the run continues by itself, also after an application restart.
-22. **EXP-FR-STAY** A run that stopped on EXP-FR-REFS and that got no other executor rests until the author continues it. So does a run that stopped with `edits_not_returned`, because its next turn can go on without edits (per `REX-remote-execution.md` REX-FR-PVYF and REX-FR-CJSE).
+22. **EXP-FR-STAY** A run that stopped on EXP-FR-REFS and that got no other executor rests until another one can take it, or the author continues it. A run rests for the author alone where it stopped with `edits_not_returned`, because its next turn can go on without edits (per `REX-remote-execution.md` REX-FR-PVYF and REX-FR-CJSE).
+23. **EXP-FR-MANY** After 5 stops in a row on EXP-FR-DOWN or EXP-FR-REFS, on one or more executors, the run rests until the author continues it. A turn that completes ends the count.
 23. **EXP-FR-AUTH** An act of the author on a waiting run, such as Continue, a move, or a discard, ends the wait of EXP-FR-BACK. A run that the author paused never continues by itself.
 
 ### Move by the author
-24. **EXP-FR-MOVE** `move_graduation_run(run_id, executor)` gives a run that holds its queue another executor. It is refused with `run_state_not_permitted` while the run does agent work or holds no queue, with `executor_not_eligible`, and with `executor_full`. An `interrupted` run then continues at once.
+24. **EXP-FR-MOVE** `move_graduation_run(run_id, executor)` gives a run that is `interrupted`, `blocked`, or `awaiting_author` another executor. It is refused with `run_state_not_permitted` in each other state, with `executor_not_eligible`, and with `executor_full`. An `interrupted` run then continues at once.
 25. **EXP-FR-LEFT** After a move, the edits on the earlier executor follow `REX-remote-execution.md` REX-FR-CJSE.
 
 ### State

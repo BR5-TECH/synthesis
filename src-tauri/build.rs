@@ -2,7 +2,75 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     embed_builtin_skills();
-    tauri_build::build()
+    name_the_build();
+    // RNB-FR-FEAT: the service has no window, so it has no capability file, no
+    // icon, and no bundle to check.
+    if std::env::var_os("CARGO_FEATURE_DESKTOP").is_some() {
+        tauri_build::build();
+    } else {
+        println!("cargo:rustc-check-cfg=cfg(desktop)");
+        println!("cargo:rustc-check-cfg=cfg(mobile)");
+        println!("cargo:rustc-cfg=desktop");
+    }
+}
+
+/// RNB-FR-BLID: the id of this build, made from the files that it is built of,
+/// and the time of the last commit, which orders two builds.
+fn name_the_build() {
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    let root = manifest.join("..");
+    let mut files: Vec<(String, PathBuf)> = Vec::new();
+    for part in ["src-tauri/src", "src-tauri/Cargo.lock", "resources", "host/src"] {
+        let path = root.join(part);
+        println!("cargo:rerun-if-changed={}", path.display());
+        if path.is_file() {
+            files.push((part.to_string(), path));
+        } else if path.is_dir() {
+            every_file(&path, part, &mut files);
+        }
+    }
+    files.sort();
+    // Two hashes of 64 bits with different starts. The id tells two builds
+    // apart and proves nothing about who made them.
+    let mut halves = [0xcbf2_9ce4_8422_2325_u64, 0x9e37_79b9_7f4a_7c15];
+    let mut take = |bytes: &[u8]| {
+        for half in &mut halves {
+            for byte in bytes {
+                *half = (*half ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+    };
+    for (name, path) in &files {
+        take(name.as_bytes());
+        // A checkout can change the line ends on Windows.
+        let bytes = std::fs::read(path).unwrap_or_default();
+        take(&bytes.iter().copied().filter(|byte| *byte != b'\r').collect::<Vec<_>>());
+    }
+    println!("cargo:rustc-env=SYNTHESIS_BUILD_ID={:016x}{:016x}", halves[0], halves[1]);
+    let committed = std::env::var("SYNTHESIS_BUILD_TIME").ok().or_else(|| {
+        let mut git = std::process::Command::new("git");
+        git.args(["log", "-1", "--format=%ct"]).current_dir(&root);
+        let answer = git.output().ok().filter(|answer| answer.status.success())?;
+        Some(String::from_utf8_lossy(&answer.stdout).trim().to_string())
+    });
+    println!("cargo:rerun-if-env-changed=SYNTHESIS_BUILD_TIME");
+    let committed = committed.filter(|time| time.parse::<u64>().is_ok());
+    println!("cargo:rustc-env=SYNTHESIS_BUILD_TIME={}", committed.as_deref().unwrap_or("0"));
+}
+
+fn every_file(dir: &Path, name: &str, files: &mut Vec<(String, PathBuf)>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let leaf = entry.file_name().to_string_lossy().to_string();
+        let (path, name) = (entry.path(), format!("{name}/{leaf}"));
+        if leaf.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            every_file(&path, &name, files);
+        } else {
+            files.push((name, path));
+        }
+    }
 }
 
 /// DSL-FR-WTPA: compile every file under `resources/skills/` into the binary.

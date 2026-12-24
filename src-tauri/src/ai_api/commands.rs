@@ -216,7 +216,7 @@ pub(super) fn log_config_outcome<S: LogSink + Clone + Send + 'static, T>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_ai_api_integrations(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
 ) -> Result<Vec<AiApiIntegration>, String> {
@@ -239,7 +239,7 @@ pub fn verify_ai_api_integration(
     provider: String,
     base_url: String,
     api_key: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
 ) -> Result<AiApiIntegration, String> {
@@ -273,7 +273,7 @@ pub fn verify_ai_api_integration(
 pub fn set_ai_api_model(
     provider: String,
     model_id: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
 ) -> Result<AiApiIntegration, String> {
@@ -302,7 +302,7 @@ pub fn set_ai_api_model(
 pub fn set_ai_api_reasoning(
     provider: String,
     choice: Option<ReasoningChoice>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
 ) -> Result<AiApiIntegration, String> {
@@ -322,7 +322,7 @@ pub fn set_ai_api_reasoning(
 #[project_scope_macros::blocking_command]
 pub fn set_active_ai_api_integration(
     provider: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
 ) -> Result<Vec<AiApiIntegration>, String> {
@@ -341,7 +341,7 @@ pub fn set_active_ai_api_integration(
 #[project_scope_macros::blocking_command]
 pub fn clear_ai_api_integration(
     provider: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
 ) -> Result<Vec<AiApiIntegration>, String> {
@@ -362,7 +362,7 @@ pub fn clear_ai_api_integration(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn get_project_ai_api_integration(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
@@ -378,7 +378,7 @@ pub fn get_project_ai_api_integration(
 #[project_scope_macros::blocking_command]
 pub fn set_project_ai_api_integration(
     provider: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
     project: crate::project_scope::Scoped<'_, ProjectState>,

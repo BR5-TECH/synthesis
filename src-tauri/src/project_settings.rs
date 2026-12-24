@@ -511,7 +511,7 @@ pub fn load_project_docker_images(
 pub fn save_project_vendor_image(
     vendor: String,
     entry: images::ProjectVendorImage,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<images::ProjectVendorImageStatus, String> {
     let root = project.require_root()?;
@@ -548,7 +548,7 @@ pub fn save_project_vendor_image(
 #[project_scope_macros::blocking_command]
 pub fn build_project_vendor_image(
     vendor: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     store: State<'_, crate::global_settings::GlobalSettingsStore>,
     registry: State<'_, images::ImageBuildRegistry>,

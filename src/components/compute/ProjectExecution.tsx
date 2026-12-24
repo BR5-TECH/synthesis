@@ -9,7 +9,13 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import { formatSectionAddress } from "../../settingsWindow";
-import type { ExecutorPool, ExecutorPoolState, ImageDelivery } from "../../types/compute";
+import type {
+  ExecutorPool,
+  ExecutorPoolState,
+  ExecutorView,
+  ImageDelivery,
+  PoolMember,
+} from "../../types/compute";
 import { computeErrorCode, computeErrorMessage, NO_LOCAL_ISOLATION } from "./computeText";
 import { ExecutorRow, type Direction } from "./ExecutorRow";
 import { useComputeChanged } from "./useComputeData";
@@ -41,13 +47,18 @@ export function ProjectExecution() {
   const refocus = useRef<string | null>(null);
   /** The number of the last save, so that an earlier read does not undo it. */
   const saves = useRef(0);
+  /** The pool with each change that is not stored yet, and the end of its saves. */
+  const latest = useRef<ExecutorPool | null>(null);
+  const stored = useRef<Promise<void>>(Promise.resolve());
 
   const load = useCallback(() => {
     const before = saves.current;
     api
       .loadExecutorPool()
       .then((loaded) => {
-        if (saves.current === before) setState(loaded);
+        if (saves.current !== before) return;
+        latest.current = loaded.pool;
+        setState(loaded);
       })
       .catch((reason) => {
         logWarn(["frontend", "remote"], "executor pool could not be read", {
@@ -65,20 +76,36 @@ export function ProjectExecution() {
     if (key) movers.current.get(key)?.focus();
   }, [state]);
 
-  const save = async (pool: ExecutorPool, sentence: string) => {
+  /**
+   * Change the pool. Each change starts from the one before it, also where that
+   * one is not stored yet, and the saves go out one at a time.
+   */
+  const save = (change: (pool: ExecutorPool) => ExecutorPool, sentence: string) => {
+    if (!latest.current) return;
+    const pool = change(latest.current);
+    latest.current = pool;
     setError(null);
     saves.current += 1;
     const own = saves.current;
-    try {
-      const next = await api.saveExecutorPool(pool);
-      if (saves.current !== own) return;
-      setState(next);
-      setSaid(sentence);
-      logInfo(["frontend", "remote"], "executor pool changed", { executors: pool.executors.length });
-    } catch (reason) {
-      logWarn(["frontend", "remote"], "executor pool refused", { code: computeErrorCode(reason) });
-      setError(computeErrorMessage(reason));
-    }
+    stored.current = stored.current.then(async () => {
+      try {
+        const next = await api.saveExecutorPool(pool);
+        if (saves.current !== own) return;
+        latest.current = next.pool;
+        setState(next);
+        setSaid(sentence);
+        logInfo(["frontend", "remote"], "executor pool changed", {
+          executors: pool.executors.length,
+        });
+      } catch (reason) {
+        logWarn(["frontend", "remote"], "executor pool refused", {
+          code: computeErrorCode(reason),
+        });
+        setError(computeErrorMessage(reason));
+        // The changes after a refused one hold it too, so the stored pool counts.
+        if (saves.current === own) load();
+      }
+    });
   };
 
   if (!state) {
@@ -96,14 +123,23 @@ export function ProjectExecution() {
   const away = members.some((member) => member.providerId);
   const key = (id: string | null | undefined, direction: Direction) => `${id ?? ""}:${direction}`;
 
-  const move = (at: number, direction: Direction) => {
-    const to = direction === "up" ? at - 1 : at + 1;
-    const next = [...members];
-    [next[at], next[to]] = [next[to], next[at]];
-    refocus.current = key(members[at].providerId, direction);
-    void save(
-      { ...pool, executors: next },
-      `${executors[at].label} is number ${to + 1} of ${next.length}.`,
+  const idOf = (member: PoolMember) => member.providerId ?? null;
+  const change = (apply: (members: PoolMember[]) => PoolMember[], sentence: string) =>
+    save((current) => ({ ...current, executors: apply(current.executors) }), sentence);
+
+  const move = (executor: ExecutorView, at: number, direction: Direction) => {
+    const step = direction === "up" ? -1 : 1;
+    refocus.current = key(executor.providerId, direction);
+    change(
+      (current) => {
+        const from = current.findIndex((member) => idOf(member) === executor.providerId);
+        const to = from + step;
+        if (from < 0 || to < 0 || to >= current.length) return current;
+        const next = [...current];
+        [next[from], next[to]] = [next[to], next[from]];
+        return next;
+      },
+      `${executor.label} is number ${at + step + 1} of ${members.length}.`,
     );
   };
 
@@ -111,8 +147,11 @@ export function ProjectExecution() {
     const provider = available.find((entry) => entry.id === adding) ?? available[0];
     if (!provider) return;
     setAdding("");
-    void save(
-      { ...pool, executors: [...members, { providerId: provider.id }] },
+    change(
+      (current) =>
+        current.some((member) => idOf(member) === provider.id)
+          ? current
+          : [...current, { providerId: provider.id }],
       `${provider.label} is added.`,
     );
   };
@@ -134,19 +173,17 @@ export function ProjectExecution() {
               executor={executor}
               at={at}
               count={executors.length}
-              onMove={(direction) => move(at, direction)}
+              onMove={(direction) => move(executor, at, direction)}
               onRemove={() =>
-                void save(
-                  { ...pool, executors: members.filter((_, n) => n !== at) },
+                change(
+                  (current) => current.filter((member) => idOf(member) !== executor.providerId),
                   `${executor.label} is removed. A run that it has stays there.`,
                 )
               }
               onLimit={(maxRuns) =>
-                void save(
-                  {
-                    ...pool,
-                    executors: members.map((m, n) => (n === at ? { ...m, maxRuns } : m)),
-                  },
+                change(
+                  (current) =>
+                    current.map((m) => (idOf(m) === executor.providerId ? { ...m, maxRuns } : m)),
                   "The number of runs is saved.",
                 )
               }
@@ -246,7 +283,9 @@ export function ProjectExecution() {
                     name="image-delivery"
                     value={way}
                     checked={pool.imageDelivery === way}
-                    onChange={() => void save({ ...pool, imageDelivery: way }, "The image way is saved.")}
+                    onChange={() =>
+                      save((current) => ({ ...current, imageDelivery: way }), "The image way is saved.")
+                    }
                   />
                   <span className="agent-env__choice-text">
                     <span className="agent-env__choice-label">{label}</span>

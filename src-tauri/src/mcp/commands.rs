@@ -3,7 +3,9 @@
 //! Each command builds a [`Context`] and calls one operation. A refusal is the
 //! code of the contract surface, as a string.
 
-use tauri::{AppHandle, Manager, State};
+use tauri::{Manager, State};
+
+use crate::runtime::AppHandle;
 
 use super::config::{McpAuth, McpServer, McpTransport};
 use super::manager::McpManager;
@@ -222,10 +224,7 @@ pub async fn start_mcp_sign_in(
     };
     crate::project_scope::context::spawn(async move {
         let opener = app.clone();
-        let open = move |url: &str| {
-            use tauri_plugin_opener::OpenerExt;
-            opener.opener().open_url(url, None::<&str>).map_err(|_| ())
-        };
+        let open = move |url: &str| crate::open_url::open_url(&opener, url).map_err(|_| ());
         let outcome = tokio::select! {
             outcome = tokio::time::timeout(SIGN_IN_LIMIT, oauth::sign_in(request, open)) => {
                 outcome.unwrap_or(Err(McpFailure::OauthFailed))

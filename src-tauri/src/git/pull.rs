@@ -451,7 +451,7 @@ pub(crate) fn announce_changes<R: tauri::Runtime>(app: &tauri::AppHandle<R>, cha
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn pull_current_branch(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<PullOutcome, String> {
     let root = project.require_root()?;
@@ -505,7 +505,7 @@ pub(crate) fn pull_current_branch_blocking<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn reconcile_pull(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     strategy: PullStrategy,
     local_tip: String,
     remote_tip: String,

@@ -375,4 +375,17 @@ mod tests {
         assert_eq!(fleet.choose("q", Some(Some("box"))), Some(None));
         assert_eq!(fleet.state(Some("box"), None).0, ExecutorState::NotEligible);
     }
+
+    // EXP-FR-ELIG, EXP-FR-CAPA, CPV-FR-SPND: no VM starts with no confirmed
+    // spend, and an executor with no number has no limit.
+    #[test]
+    fn an_unconfirmed_spend_starts_no_vm_and_no_number_is_no_limit() {
+        let own: Vec<String> = (0..20).map(|n| format!("s{n}")).collect();
+        let uses: Vec<_> = own.iter().map(|queue| (None, OWN, queue.as_str())).collect();
+        let mut fleet = fleet(&uses);
+        fleet.providers[1].confirmed_price = None;
+        fleet.pool.executors = vec![PoolMember::provider("vms"), PoolMember::default()];
+        assert_eq!(fleet.choose("q", None), Some(None));
+        assert_eq!(fleet.state(Some("vms"), None).0, ExecutorState::NotEligible);
+    }
 }

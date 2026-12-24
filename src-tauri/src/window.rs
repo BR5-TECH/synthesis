@@ -329,7 +329,10 @@ fn recenter_on_resize<R: tauri::Runtime>(
 /// that makes the call, and no other window.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn center_picker(app: tauri::AppHandle, window: tauri::Window) {
+pub fn center_picker(
+    app: crate::runtime::AppHandle,
+    window: tauri::Window<crate::runtime::AppRuntime>,
+) {
     // CEX-FR-RWTW: the size, cursor, and position reads below wait for the
     // main thread, so this command holds no lock while it runs.
     let Some(window) = app.get_webview_window(window.label()) else {

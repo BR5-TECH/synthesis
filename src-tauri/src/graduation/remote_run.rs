@@ -231,8 +231,7 @@ fn mark_vm_end<R: Runtime>(
 /// A run that ended reads no session, so each one stops. Its VM ends with it
 /// where the provider says so.
 pub(crate) fn end_run<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) {
-    // EXP-FR-FREE: its executor has room again.
-    super::executors::offer_all(app);
+    super::executors::run_ended(app, run);
     let Some((manager, providers)) = providers_of(app) else {
         return;
     };

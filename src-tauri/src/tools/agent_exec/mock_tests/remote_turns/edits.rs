@@ -262,7 +262,7 @@ fn edits_that_are_lost_with_the_vm_are_told() {
     }
 }
 
-// REX-FR-CJSE: a run that moved away from a machine brings its edits back from
+// REX-FR-CJSE, EXP-FR-LEFT: a run that moved away from a machine brings its edits back from
 // there. Where the machine does not answer, the author hears it one time, and
 // the next turn goes on without them.
 #[test]

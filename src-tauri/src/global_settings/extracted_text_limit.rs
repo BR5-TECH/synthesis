@@ -74,7 +74,7 @@ pub fn load_extracted_text_limit_kb(store: State<'_, GlobalSettingsStore>) -> Re
 #[project_scope_macros::blocking_command]
 pub fn save_extracted_text_limit_kb(
     kb: i64,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
 ) -> Result<u32, String> {
     let result = store.save_extracted_text_limit_kb(kb);

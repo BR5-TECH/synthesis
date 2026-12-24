@@ -300,7 +300,7 @@ pub fn load_relay_endpoint(store: State<'_, GlobalSettingsStore>) -> Result<Rela
 #[project_scope_macros::blocking_command]
 pub fn save_relay_endpoint(
     url: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
 ) -> Result<RelayEndpoint, String> {
     save_relay_endpoint_with(&app, &BUFFER, &store, url)
@@ -335,7 +335,7 @@ pub fn save_relay_endpoint_with<S: LogSink + Clone + Send + 'static>(
 #[project_scope_macros::blocking_command]
 pub fn verify_relay_endpoint(
     url: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     seams: State<'_, RelayEndpointSeams>,
 ) -> Result<RelayEndpoint, String> {

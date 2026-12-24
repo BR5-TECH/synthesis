@@ -34,7 +34,7 @@ pub fn resolve_github_identity_if_stored(
 ///
 /// The emit result is discarded on purpose: an event must never fail the
 /// operation it reports on, and a dropped event costs one stale label.
-pub(super) fn emit_tokens_changed(app: &tauri::AppHandle) {
+pub(super) fn emit_tokens_changed(app: &crate::runtime::AppHandle) {
     // RPR-FR-FZRA: a refusal of the token before says nothing about this one.
     crate::graduation::forget_pull_request_refusals();
     let _ = app.emit_project(GITHUB_TOKENS_CHANGED, ());

@@ -66,7 +66,7 @@ pub enum PermissionState {
 }
 
 /// What a caller asks to have shown (NTD contract surface).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NotificationRequest {
     /// Caller-chosen identity of the thing being notified about. A post whose
@@ -392,22 +392,29 @@ impl NotificationRegistry {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod platform;
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "desktop"))]
 mod macos;
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "desktop"))]
 pub use macos::OsSink;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), feature = "desktop"))]
 mod desktop;
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), feature = "desktop"))]
 pub use desktop::OsSink;
+
+#[cfg(not(feature = "desktop"))]
+mod remote;
+#[cfg(not(feature = "desktop"))]
+pub use remote::OsSink;
 
 /// NTD-FR-DMYR: connect the platform's notification centre while the
 /// application starts. Called from the `setup` hook, which runs before the
 /// application finishes launching.
-pub fn install(app: &tauri::AppHandle) {
-    #[cfg(target_os = "macos")]
+pub fn install(app: &crate::runtime::AppHandle) {
+    #[cfg(all(target_os = "macos", feature = "desktop"))]
     macos::install(app);
+    #[cfg(not(feature = "desktop"))]
+    remote::install(app);
     #[cfg(not(target_os = "macos"))]
     log_debug(
         app,
@@ -547,9 +554,9 @@ pub fn withdraw_all_on_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 /// would freeze it until the author answers (NTD non-functional requirements).
 /// `None` when the worker could not finish, which is logged.
 async fn off_main_thread<T: Send + 'static>(
-    app: &tauri::AppHandle,
+    app: &crate::runtime::AppHandle,
     operation: &'static str,
-    work: impl FnOnce(tauri::AppHandle) -> T + Send + 'static,
+    work: impl FnOnce(crate::runtime::AppHandle) -> T + Send + 'static,
 ) -> Option<T> {
     let handle = app.clone();
     match crate::project_scope::context::spawn_blocking(move || work(handle)).await {
@@ -571,7 +578,7 @@ async fn off_main_thread<T: Send + 'static>(
 /// nothing, and never returns an error.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn get_notification_permission(app: tauri::AppHandle) -> PermissionState {
+pub async fn get_notification_permission(app: crate::runtime::AppHandle) -> PermissionState {
     off_main_thread(&app, "get permission", |app| app.state::<Notifier>().0.permission())
         .await
         .unwrap_or(PermissionState::Unsupported)
@@ -580,7 +587,7 @@ pub async fn get_notification_permission(app: tauri::AppHandle) -> PermissionSta
 /// NTD-FR-03: the only operation here that can present a permission prompt.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn request_notification_permission(app: tauri::AppHandle) -> PermissionState {
+pub async fn request_notification_permission(app: crate::runtime::AppHandle) -> PermissionState {
     let state = off_main_thread(&app, "request permission", |app| {
         app.state::<Notifier>().0.request_permission()
     })
@@ -603,7 +610,7 @@ pub async fn request_notification_permission(app: tauri::AppHandle) -> Permissio
 #[tauri::command]
 pub async fn post_notification(
     request: NotificationRequest,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<PostedNotification, String> {
     let key = request.key.clone();
     let outcome = off_main_thread(&app, "post", move |app| {

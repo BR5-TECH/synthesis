@@ -600,7 +600,7 @@ pub fn record_draft_editing_interval(
     draft_id: String,
     started_at: String,
     ended_at: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
     let root = require_root(&project)?;

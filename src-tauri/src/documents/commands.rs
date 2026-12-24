@@ -10,8 +10,6 @@
 use crate::project_scope::context::JoinLogged;
 use std::path::PathBuf;
 
-use tauri_plugin_dialog::DialogExt;
-
 use super::lifecycle;
 use super::manager::DocumentsCollection;
 use super::model::{
@@ -23,7 +21,7 @@ use super::model::{
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_documents(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     collection: crate::project_scope::Scoped<'_, DocumentsCollection>,
 ) -> Result<DocumentsSnapshot, String> {
     match collection.snapshot() {
@@ -46,7 +44,7 @@ pub fn list_documents(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn pick_document_sources(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     mode: PickMode,
 ) -> Result<PickDocumentSourcesResult, String> {
     // The refusal of DCL-FR-MSHW comes before the picker opens, so a user is
@@ -71,28 +69,20 @@ pub async fn pick_document_sources(
 
 /// Open the picker and return the chosen paths, or `None` when the user
 /// cancelled.
-fn pick(app: &tauri::AppHandle, mode: PickMode) -> Option<Vec<PathBuf>> {
-    match mode {
-        PickMode::Files => app
-            .dialog()
-            .file()
-            .add_filter("Documents", &["pdf", "txt", "md", "markdown"])
-            .blocking_pick_files()
-            .map(|files| files.into_iter().filter_map(|file| file.into_path().ok()).collect()),
-        PickMode::Folder => app
-            .dialog()
-            .file()
-            .blocking_pick_folder()
-            .and_then(|file| file.into_path().ok())
-            .map(|path| vec![path]),
-    }
+fn pick(app: &crate::runtime::AppHandle, mode: PickMode) -> Option<Vec<PathBuf>> {
+    use crate::dialog::{pick, Pick};
+    let picked = match mode {
+        PickMode::Files => pick(app, Pick::Files("Documents", &["pdf", "txt", "md", "markdown"])),
+        PickMode::Folder => pick(app, Pick::Folder),
+    };
+    (!picked.is_empty()).then_some(picked)
 }
 
 /// DCL-FR-ATNL: remove one reference. The file or folder itself is untouched.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn remove_document_source(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     path: String,
 ) -> Result<DocumentsSnapshot, String> {
     crate::project_scope::context::spawn_blocking(move || {
@@ -106,7 +96,10 @@ pub async fn remove_document_source(
 /// DCL-FR-NCBQ: the current text of a Markdown or text document.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn read_document(app: tauri::AppHandle, id: String) -> Result<DocumentText, String> {
+pub async fn read_document(
+    app: crate::runtime::AppHandle,
+    id: String,
+) -> Result<DocumentText, String> {
     crate::project_scope::context::spawn_blocking(move || {
         let collection =
             crate::project_scope::ProjectStores::try_project_store::<DocumentsCollection>(&app)
@@ -127,7 +120,10 @@ pub async fn read_document(app: tauri::AppHandle, id: String) -> Result<Document
 /// operation returns PDF bytes.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn read_document_pdf(app: tauri::AppHandle, id: String) -> Result<DocumentPdf, String> {
+pub async fn read_document_pdf(
+    app: crate::runtime::AppHandle,
+    id: String,
+) -> Result<DocumentPdf, String> {
     crate::project_scope::context::spawn_blocking(move || {
         let collection =
             crate::project_scope::ProjectStores::try_project_store::<DocumentsCollection>(&app)

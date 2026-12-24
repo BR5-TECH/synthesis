@@ -4,9 +4,42 @@
 //! mapping lives in `fs::map_dialog_result` so it stays free of Tauri types and
 //! is unit-testable without a real dialog.
 
+use std::path::PathBuf;
+
 use crate::fs;
 use crate::project_scope::context::JoinLogged;
-use tauri_plugin_dialog::DialogExt;
+use crate::runtime::AppHandle;
+
+/// Which native dialog to show.
+pub enum Pick {
+    Folder,
+    File,
+    /// The name that the field starts with.
+    Save(String),
+    /// Several files with one of the extensions: the name of the filter first.
+    Files(&'static str, &'static [&'static str]),
+}
+
+/// Show a native dialog and wait for the answer. An empty answer is a cancel.
+#[cfg(feature = "desktop")]
+pub fn pick(app: &AppHandle, what: Pick) -> Vec<PathBuf> {
+    use tauri_plugin_dialog::DialogExt;
+    let dialog = app.dialog().file();
+    let picked = match what {
+        Pick::Folder => dialog.blocking_pick_folder().map(|one| vec![one]),
+        Pick::File => dialog.blocking_pick_file().map(|one| vec![one]),
+        Pick::Save(name) => dialog.set_file_name(name).blocking_save_file().map(|one| vec![one]),
+        Pick::Files(name, extensions) => dialog.add_filter(name, extensions).blocking_pick_files(),
+    };
+    picked.into_iter().flatten().filter_map(|path| path.into_path().ok()).collect()
+}
+
+/// The service of a remote environment has no screen. The laptop shows a folder
+/// browser of the host (`RNC-remote-connection.md` RNC-FR-FILE).
+#[cfg(not(feature = "desktop"))]
+pub fn pick(_app: &AppHandle, _what: Pick) -> Vec<PathBuf> {
+    Vec::new()
+}
 
 /// FSA-FR-01: open the OS-native folder picker via the Tauri `dialog` plugin and
 /// return the selected absolute path or a `cancelled` sentinel. Cancellation
@@ -23,17 +56,12 @@ use tauri_plugin_dialog::DialogExt;
 /// unit-tested without a real dialog. See `src/fs/mod.rs` tests `fr1_*`.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn browse_for_folder(app: tauri::AppHandle) -> Result<fs::BrowseResult, String> {
-    let picked = crate::project_scope::context::spawn_blocking(move || {
-        let dialog = app.dialog().file();
-        // The dialog plugin returns `Option<FilePath>`. We coerce to
-        // `Option<PathBuf>` here to keep `fs::map_dialog_result` free of
-        // Tauri-specific types (which matters for the synthesis-core split).
-        dialog.blocking_pick_folder().and_then(|fp| fp.into_path().ok())
-    })
-    .await
-    .join_logged(&crate::logging::Unpublished, "dialog::browse_for_folder")
-    .map_err(|e| format!("dialog task failed: {e}"))?;
+pub async fn browse_for_folder(app: AppHandle) -> Result<fs::BrowseResult, String> {
+    let picked =
+        crate::project_scope::context::spawn_blocking(move || pick(&app, Pick::Folder).pop())
+            .await
+            .join_logged(&crate::logging::Unpublished, "dialog::browse_for_folder")
+            .map_err(|e| format!("dialog task failed: {e}"))?;
     Ok(fs::map_dialog_result(picked))
 }
 
@@ -48,13 +76,12 @@ pub async fn browse_for_folder(app: tauri::AppHandle) -> Result<fs::BrowseResult
 /// hide exactly what this picker exists to select.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn browse_for_file(app: tauri::AppHandle) -> Result<fs::BrowseResult, String> {
-    let picked = crate::project_scope::context::spawn_blocking(move || {
-        app.dialog().file().blocking_pick_file().and_then(|fp| fp.into_path().ok())
-    })
-    .await
-    .join_logged(&crate::logging::Unpublished, "dialog::browse_for_file")
-    .map_err(|e| format!("dialog task failed: {e}"))?;
+pub async fn browse_for_file(app: AppHandle) -> Result<fs::BrowseResult, String> {
+    let picked =
+        crate::project_scope::context::spawn_blocking(move || pick(&app, Pick::File).pop())
+            .await
+            .join_logged(&crate::logging::Unpublished, "dialog::browse_for_file")
+            .map_err(|e| format!("dialog task failed: {e}"))?;
     Ok(fs::map_dialog_result(picked))
 }
 
@@ -69,15 +96,11 @@ pub async fn browse_for_file(app: tauri::AppHandle) -> Result<fs::BrowseResult, 
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn browse_for_save_path(
-    app: tauri::AppHandle,
+    app: AppHandle,
     default_name: String,
 ) -> Result<fs::BrowseResult, String> {
     let picked = crate::project_scope::context::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .set_file_name(default_name)
-            .blocking_save_file()
-            .and_then(|fp| fp.into_path().ok())
+        pick(&app, Pick::Save(default_name)).pop()
     })
     .await
     .join_logged(&crate::logging::Unpublished, "dialog::browse_for_save_path")

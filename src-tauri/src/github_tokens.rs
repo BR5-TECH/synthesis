@@ -824,7 +824,7 @@ pub fn add_github_token(
     label: String,
     secret: String,
     host: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     tokens: State<'_, GithubTokens>,
 ) -> Result<GithubTokenRecord, String> {
@@ -845,7 +845,7 @@ pub fn add_github_token(
 #[project_scope_macros::blocking_command]
 pub fn validate_github_token(
     id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     tokens: State<'_, GithubTokens>,
 ) -> Result<GithubTokenRecord, String> {
@@ -860,7 +860,7 @@ pub fn validate_github_token(
 pub fn rename_github_token(
     id: String,
     label: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     tokens: State<'_, GithubTokens>,
 ) -> Result<GithubTokenRecord, String> {
@@ -873,7 +873,7 @@ pub fn rename_github_token(
 #[project_scope_macros::blocking_command]
 pub fn remove_github_token(
     id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     tokens: State<'_, GithubTokens>,
 ) -> Result<(), String> {
@@ -889,20 +889,19 @@ pub fn remove_github_token(
 #[project_scope_macros::blocking_command]
 pub fn open_github_token_creation_page(
     host: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
     let host = normalize_host(host.as_deref().unwrap_or(""))
         .inspect_err(|code| log_refusal(&app, "github token page refused", code))?;
-    app.opener().open_url(token_creation_url(&host), None::<&str>).map_err(|e| {
+    crate::open_url::open_url(&app, &token_creation_url(&host)).map_err(|_| {
         log_refusal(&app, "github token page not opened", "browser_unavailable");
-        format!("could not open the browser: {e}")
+        "could not open the browser".to_string()
     })
 }
 
 /// A refusal of a token command. Only the typed code is logged: the secret, the
 /// label, and the host as typed stay out of the record.
-fn log_refusal(app: &tauri::AppHandle, message: &str, code: &str) {
+fn log_refusal(app: &crate::runtime::AppHandle, message: &str, code: &str) {
     log_warn(
         app,
         &BUFFER,
@@ -925,7 +924,7 @@ pub fn get_project_github_token_binding(
 #[project_scope_macros::blocking_command]
 pub fn set_project_github_token_binding(
     token_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<ProjectTokenBinding, String> {

@@ -720,7 +720,7 @@ fn open_project_at_path_impl(
 #[project_scope_macros::blocking_command]
 pub fn open_project_at_path(
     path: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     watcher: crate::project_scope::Scoped<'_, ProjectWatcher>,
@@ -801,7 +801,7 @@ fn open_project_from_git_url_impl(
 #[project_scope_macros::blocking_command]
 pub fn open_project_from_git_url(
     url: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     watcher: crate::project_scope::Scoped<'_, ProjectWatcher>,
@@ -835,7 +835,7 @@ pub fn create_project(
     name: String,
     mode: CreateMode,
     target_path: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     watcher: crate::project_scope::Scoped<'_, ProjectWatcher>,

@@ -3,7 +3,7 @@
 //! (`SPL-spend-and-limits.md`). Each one is a thin shell over its `_impl`
 //! function, which a test drives with a fake seam.
 
-use tauri::AppHandle;
+use crate::runtime::AppHandle;
 
 use crate::logging::BUFFER;
 use crate::project_settings::factory_settings::AutonomyLevel;

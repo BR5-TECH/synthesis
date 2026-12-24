@@ -358,7 +358,7 @@ fn join_error(error: tauri::Error) -> String {
 #[tauri::command]
 pub async fn list_pull_requests(
     state: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<PullRequestSummary>, String> {
     let root = project.require_root()?;
@@ -389,7 +389,7 @@ pub async fn list_pull_requests(
 #[tauri::command]
 pub async fn get_pull_request_detail(
     id: u64,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<PullRequestDetail, String> {
     let root = project.require_root()?;
@@ -418,7 +418,7 @@ pub async fn get_pull_request_detail(
 #[tauri::command]
 pub async fn list_pull_request_timeline(
     id: u64,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<PullRequestTimeline, String> {
     let root = project.require_root()?;
@@ -451,7 +451,7 @@ pub async fn create_pull_request(
     base: String,
     head: String,
     draft: bool,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<CreatedPullRequest, String> {
     let root = project.require_root()?;
@@ -484,7 +484,7 @@ pub async fn create_pull_request(
 pub async fn link_pull_request_issues(
     number: u64,
     issues: Vec<PullRequestIssueRef>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<PullRequestLinkOutcome, String> {
     let root = project.require_root()?;
@@ -514,7 +514,7 @@ pub async fn link_pull_request_issues(
 pub async fn get_pull_request_head_state(
     head: String,
     base: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<create::PullRequestHeadState, String> {
     let root = project.require_root()?;
@@ -528,7 +528,7 @@ pub async fn get_pull_request_head_state(
 
 /// The managed state a stack command reads with, resolved on the worker thread.
 fn with_access<T>(
-    app: &tauri::AppHandle,
+    app: &crate::runtime::AppHandle,
     root: &std::path::Path,
     project_key: &str,
     work: impl FnOnce(&PullRequestAccess<'_>) -> T,
@@ -547,7 +547,7 @@ fn with_access<T>(
 #[tauri::command]
 pub async fn get_branch_stack(
     branch: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<BranchStack, String> {
     let root = project.require_root()?;
@@ -576,7 +576,7 @@ pub async fn get_branch_stack(
 pub async fn add_branch_to_stack(
     branch: String,
     parent: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<BranchStack, String> {
     let root = project.require_root()?;
@@ -608,7 +608,7 @@ pub async fn submit_pull_request_to_stack(
     base: String,
     head: String,
     draft: bool,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<StackedPullRequest, String> {
     let root = project.require_root()?;

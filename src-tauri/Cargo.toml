@@ -15,15 +15,47 @@ edition = "2021"
 name = "synthesis_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+default = ["desktop"]
+# RNB-FR-FEAT: the windows, the menus, the native dialogs, and the notification
+# centre of the operating system.
+desktop = [
+  "tauri/wry",
+  "tauri/x11",
+  "tauri/dbus",
+  "dep:tauri-plugin-opener",
+  "dep:tauri-plugin-dialog",
+  "dep:notify-rust",
+  "dep:webkit2gtk",
+  "fastembed/ort-download-binaries-rustls-tls",
+]
+# The build with no window system. `tauri/test` gives a context with no assets.
+# RNB-FR-ONNX: the ONNX Runtime is a file beside the program. RNB-FR-LINK: the
+# program links no OpenSSL and no zlib of the host.
+windowless = [
+  "tauri/test",
+  "dep:tauri-runtime",
+  "dep:raw-window-handle",
+  "dep:tauri-utils",
+  "dep:gtk",
+  "fastembed/ort-load-dynamic",
+  "git2/vendored-openssl",
+  "git2/vendored-libgit2",
+]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", default-features = false, features = ["compression", "common-controls-v6", "dynamic-acl"] }
 # PWN-FR-CTXT: the `project_scoped` attribute of the commands.
 project_scope_macros = { path = "project_scope_macros" }
-tauri-plugin-opener = "2"
-tauri-plugin-dialog = "2"
+tauri-plugin-opener = { version = "2", optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
+# RNB-FR-FEAT: the runtime with no window, for the service of a remote environment.
+tauri-runtime = { version = "2", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
+tauri-utils = { version = "2", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # DVC-FR-ABQZ: a `devcontainer.json` is JSON with comments, and the Feature it
@@ -241,7 +273,7 @@ resvg = { version = "0.47.0", default-features = false, features = ["text"] }
 # Candle features run the models that only Candle supports: the Qwen3 text
 # models and Nomic v2 MoE. The image features are not used, so the default
 # features stay off. TLS is rustls, as on every other outbound path.
-fastembed = { version = "7.5", default-features = false, features = ["ort-download-binaries-rustls-tls", "hf-hub-rustls-tls", "qwen3-text", "nomic-v2-moe"] }
+fastembed = { version = "7.5", default-features = false, features = ["hf-hub-rustls-tls", "qwen3-text", "nomic-v2-moe"] }
 # EMB-FR-NNOK / EMB-FR-LYKW: the model download with byte progress. The same
 # version and cache layout that `fastembed` reads, so a file downloaded here is
 # a cache hit there.
@@ -393,7 +425,9 @@ libz-sys = { version = "1", features = ["static"] }
 # Voice AI: WebKitGTK denies capture unless the application handles its
 # `permission-request` signal, and `wry` has no handler for it.
 [target.'cfg(target_os = "linux")'.dependencies]
-webkit2gtk = "2"
+webkit2gtk = { version = "2", optional = true }
+# The windowless runtime names its types in two signatures.
+gtk = { version = "0.18", optional = true }
 # AME-FR-UQMD: the address of `docker0`, read through a safe wrapper of
 # `getifaddrs` rather than raw pointers. Pure Rust over libc.
 if-addrs = "0.13"
@@ -405,7 +439,7 @@ if-addrs = "0.13"
 # Linux.
 # Defaults are left ON deliberately: `default = ["z"]` is the zbus/D-Bus
 # backend, and disabling it leaves Linux with no way to post at all.
-notify-rust = "=4.17.0"
+notify-rust = { version = "=4.17.0", optional = true }
 
 # EAC-FR-HMBJ: the micro VM runtime a graduation turn runs in when the author's
 # isolation is Microsandbox (EAC-FR-SNMS). The crate compiles only for Linux and

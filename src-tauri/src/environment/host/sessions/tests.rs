@@ -14,7 +14,7 @@ fn join(
     now: u64,
 ) -> (Joined, Outbox) {
     let (session, outbox) = session(laptop);
-    let comes_back = ComesBack { session: app.to_string(), heard };
+    let comes_back = ComesBack { session: app.to_string(), heard, attempt: now };
     let welcome = |back: Back| Message::Whole { id: format!("{back:?}") };
     (sessions.join(session, &comes_back, now, welcome), outbox)
 }
@@ -77,6 +77,10 @@ async fn a_new_connection_takes_the_place_of_the_earlier_one() {
     let (back, now) = join(&mut sessions, "one", "a", 0, 5);
     assert!(back.continued);
     assert_eq!([&hangs, &other, &now].map(Outbox::is_closed), [true, false, false]);
+    // One that was started before and comes later was given up.
+    let started = |attempt| ComesBack { session: "a".to_string(), heard: 0, attempt };
+    assert!(sessions.is_given_up("one", &started(4)) && !sessions.is_given_up("one", &started(6)));
+    assert!(!sessions.is_given_up("two", &started(4)));
     // The end of the earlier one comes later, and changes nothing.
     assert_eq!(sessions.leave(one.session, 9), None);
     assert!(sessions.is_live(back.session));
@@ -184,7 +188,7 @@ async fn many_answers_that_wait_do_not_stop_a_laptop() {
     }
     sessions.leave(one.session, 0);
     let (session, outbox) = session("one");
-    let comes_back = ComesBack { session: "a".to_string(), heard: 0 };
+    let comes_back = ComesBack { session: "a".to_string(), heard: 0, attempt: 0 };
     let welcome =
         |back| Message::Welcome { host: Default::default(), proof: Default::default(), back };
     let joined = sessions.join(session, &comes_back, 3 * DAY, welcome);

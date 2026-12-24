@@ -142,7 +142,10 @@ async fn talk<R: AsyncRead + Unpin + Send + 'static>(
     let id = laptop.id.clone();
     let mut session = Session::new(laptop, outbox.clone(), inbox.partials());
     (session.fits, session.direct) = (fits, direct);
-    let (session, continued) = hub.join(session, &comes_back, proof);
+    let Some((session, continued)) = hub.join(session, &comes_back, proof) else {
+        hub.log("a connection that a laptop gave up was refused", &id, "given_up");
+        return;
+    };
     let code = match (fits, continued) {
         (false, _) => "build_differs",
         (true, true) => "continued",

@@ -69,7 +69,9 @@ impl Pace {
 
     /// The other side has `total` bytes of this connection.
     pub fn heard(&mut self, total: u64, now: Instant) {
-        if total <= self.heard || total > self.sent {
+        // A count that is too high must not stop the sender for ever.
+        let total = total.min(self.sent);
+        if total <= self.heard {
             return;
         }
         let was_full = self.sent - self.heard >= self.window as u64 / 2;

@@ -229,9 +229,13 @@ impl Hub {
 
     /// A laptop connected. Gives the number of its session, and whether it goes on
     /// where an earlier one stopped (RNC-FR-HMQE).
-    pub fn join(&self, session: Session, back: &ComesBack, proof: Proof) -> (u64, bool) {
+    /// `None` for one that the laptop gave up.
+    pub fn join(&self, session: Session, back: &ComesBack, proof: Proof) -> Option<(u64, bool)> {
         let host = self.host();
         let now = (self.now_ms)();
+        if lock(&self.sessions).is_given_up(&session.laptop.id, back) {
+            return None;
+        }
         let ended = lock(&self.sessions).end_earlier(&session.laptop.id, back, now);
         if let Some(ended) = ended {
             self.end_channels(&ended.laptop, &ended.windows);
@@ -241,7 +245,7 @@ impl Hub {
             proof,
             back,
         });
-        (joined.session, joined.continued)
+        Some((joined.session, joined.continued))
     }
 
     /// The laptop is gone since `heard_ms`. What happened after that did not reach

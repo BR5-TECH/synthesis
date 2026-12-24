@@ -10,7 +10,8 @@ describe("a read that the surfaces of a window share", () => {
   it("runs one at a time, and who asks in the meantime gets the next one", async () => {
     const ends: { resolve: (value: string) => void; reject: (reason: string) => void }[] = [];
     const read = vi.fn(() => new Promise<string>((resolve, reject) => ends.push({ resolve, reject })));
-    const shared = sharedRead(read);
+    let project = "/one";
+    const shared = sharedRead(read, () => project);
     const first = shared();
     const [second, third] = [shared(), shared()];
     expect(read).toHaveBeenCalledTimes(1);
@@ -35,6 +36,15 @@ describe("a read that the surfaces of a window share", () => {
     ends[3].resolve("old");
     expect(await late).toBe("old");
     expect(read).toHaveBeenCalledTimes(4);
+
+    // The next project of the window does not wait for the read of this one.
+    const [open, waits] = [shared(), shared()];
+    project = "/two";
+    void shared();
+    expect(read).toHaveBeenCalledTimes(6);
+    ends[4].resolve("one");
+    expect(await Promise.all([open, waits])).toEqual(["one", "one"]);
+    expect(read).toHaveBeenCalledTimes(6);
   });
 
   it("the run queue is such a read", () => {

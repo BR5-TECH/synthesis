@@ -370,7 +370,9 @@ impl Outbox {
                     let mut lanes = self.lanes();
                     lanes.traffic.sent += size as u64;
                     lanes.traffic.sent_packed += frame.len() as u64;
-                    if lanes.fits && part.flags & FREE == 0 {
+                    // Also before both sides know that they fit, because the other one
+                    // counts each frame from the first one on.
+                    if part.flags & FREE == 0 {
                         lanes.pace.sent(frame.len(), Instant::now());
                     }
                 }

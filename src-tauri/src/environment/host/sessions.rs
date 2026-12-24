@@ -36,6 +36,7 @@ pub struct Session {
     /// What did not arrive whole.
     pub partials: Partials,
     caller: String,
+    attempt: u64,
 }
 
 struct Event {
@@ -154,7 +155,15 @@ fn caller_name(laptop: &str, session: &str) -> Option<String> {
 
 impl Session {
     pub fn new(laptop: Laptop, outbox: Outbox, partials: Partials) -> Self {
-        Self { laptop, outbox, fits: true, direct: false, partials, caller: String::new() }
+        Self {
+            laptop,
+            outbox,
+            fits: true,
+            direct: false,
+            partials,
+            caller: String::new(),
+            attempt: 0,
+        }
     }
 }
 
@@ -189,6 +198,13 @@ impl Sessions {
         self.leave(earlier, now)
     }
 
+    /// Whether the application has a connection already that it started later. Then it
+    /// gave this one up.
+    pub fn is_given_up(&self, laptop: &str, back: &ComesBack) -> bool {
+        let caller = caller_name(laptop, &back.session);
+        self.live.values().any(|s| Some(&s.caller) == caller.as_ref() && s.attempt > back.attempt)
+    }
+
     /// A laptop connected. `welcome` makes the first message, and the events that
     /// the laptop missed follow it.
     pub fn join(
@@ -205,6 +221,7 @@ impl Sessions {
         let prefix = format!("{}-", comes_back.session);
         session.caller = caller_name(&laptop, &comes_back.session)
             .unwrap_or_else(|| format!("{laptop}#{number}"));
+        session.attempt = comes_back.attempt;
         // Two connections can come at the same time.
         self.end_earlier(&laptop, comes_back, now);
         let caller = self.callers.entry(session.caller.clone()).or_default();

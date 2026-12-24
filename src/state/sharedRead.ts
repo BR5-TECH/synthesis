@@ -6,43 +6,49 @@
  * reads would pile up. So while one runs, no second one starts. Who asks in the
  * meantime gets the read that follows it, because the one that runs can be older
  * than the change.
+ *
+ * `scope` names what the read is about, which is the project of the window. A read
+ * of one project does not hold up that of the next one.
  */
 const resets = new Set<() => void>();
 
-export function sharedRead<T>(read: () => Promise<T>): () => Promise<T> {
-  let running: Promise<T> | null = null;
-  let next: Promise<T> | null = null;
-  let generation = 0;
+interface Slot<T> {
+  running: Promise<T> | null;
+  next: Promise<T> | null;
+}
+
+export function sharedRead<T>(read: () => Promise<T>, scope: () => string | null): () => Promise<T> {
+  let current: string | null = null;
+  let slot: Slot<T> = { running: null, next: null };
   resets.add(() => {
-    running = null;
-    next = null;
-    generation += 1;
+    slot = { running: null, next: null };
   });
-  const start = (): Promise<T> => {
+  const start = (own: Slot<T>): Promise<T> => {
     const mine = read();
-    running = mine;
+    own.running = mine;
     const done = () => {
-      if (running === mine) running = null;
+      if (own.running === mine) own.running = null;
     };
     void mine.then(done, done);
     return mine;
   };
   return () => {
-    if (!running) return start();
-    if (!next) {
-      const before = running;
-      const mine = generation;
-      const follows = before
-        .then(() => {}, () => {})
-        .then(() => {
-          // Nobody waits for it after a reset.
-          if (mine !== generation) return before;
-          next = null;
-          return start();
-        });
-      next = follows;
+    const now = scope();
+    if (now !== current) {
+      current = now;
+      slot = { running: null, next: null };
     }
-    return next;
+    const own = slot;
+    const before = own.running;
+    if (!before) return start(own);
+    own.next ??= before
+      .then(() => {}, () => {})
+      .then(() => {
+        own.next = null;
+        // The window has another project now, and nobody waits for this one.
+        return own === slot && scope() === now ? start(own) : before;
+      });
+    return own.next;
   };
 }
 

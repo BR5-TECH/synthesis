@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use super::network::{Network, Path, WEAK_CELLULAR};
+use super::network::{Network, Path, FOUR_G, WEAK_CELLULAR};
 use super::*;
 use crate::environment::host::sessions::{accept, finish, Asker, Session, Sessions};
 
@@ -230,19 +230,19 @@ fn image(size: usize) -> Vec<u8> {
 // connection and on many, in both directions.
 #[tokio::test(start_paused = true)]
 async fn a_large_transfer_comes_to_its_end() {
-    let answer = noise(4 * MB);
-    for (name, uploads, breaks) in [
-        ("an upload", true, false),
-        ("an upload with breaks", true, true),
-        ("an answer with breaks", false, true),
+    for (name, uploads, breaks, size) in [
+        ("an upload", true, false, 10 * MB),
+        ("an upload with breaks", true, true, 4 * MB),
+        ("an answer with breaks", false, true, 4 * MB),
     ] {
+        let answer = noise(size);
         let large = answer.clone();
         let service = Service::new(Box::new(move |cmd, _| match cmd {
             "read" => large.clone(),
             _ => b"1".to_vec(),
         }));
         let laptop = Laptop::new(&service);
-        let body = if uploads { image(4 * MB) } else { b"{}".to_vec() };
+        let body = if uploads { image(size) } else { b"{}".to_vec() };
         let cmd = if uploads { "save_terminal_paste_image" } else { "read" };
         let asked = laptop.ask(cmd, body.clone());
         let stands = Duration::from_secs(if breaks { 20 } else { 3600 });
@@ -254,7 +254,28 @@ async fn a_large_transfer_comes_to_its_end() {
         assert!(ran.len() == 1 && ran[0].1 == body, "{name}: it ran one time, with its bytes");
         // Base64 gets smaller by a quarter, and less than 10% goes out two times.
         let bytes = bytes[usize::from(!uploads)];
-        assert!((3_000_000..3_300_000).contains(&bytes), "{name}: {bytes} bytes");
+        let least = size as u64 / 4 * 3;
+        assert!((least..least + least / 10).contains(&bytes), "{name}: {bytes} bytes");
+    }
+}
+
+// RNC-FR-YTRN: the network can get slow under a transfer at any moment, and fast
+// again. The transfer goes on, and so do the other messages.
+#[tokio::test(start_paused = true)]
+async fn a_transfer_goes_on_when_the_network_changes() {
+    for after_ms in (100..2_500).step_by(200) {
+        let service = Service::new(Box::new(|_, _| b"1".to_vec()));
+        let laptop = Laptop::new(&service);
+        let (path, _serves) = laptop.connect(FOUR_G).await;
+        let upload = laptop.ask("store_draft_image", image(3 * MB));
+        tokio::time::sleep(Duration::from_millis(after_ms)).await;
+        path.set_rate(WEAK_CELLULAR.rate);
+        let limit = Duration::from_secs(60);
+        let other = tokio::time::timeout(limit, laptop.ask("list_drafts", b"{}".to_vec())).await;
+        assert!(other.is_ok(), "slow after {after_ms} ms: another request waits for ever");
+        path.set_rate(FOUR_G.rate);
+        let ends = tokio::time::timeout(limit, upload).await;
+        assert!(ends.is_ok(), "slow after {after_ms} ms: the upload stopped");
     }
 }
 

@@ -1,7 +1,7 @@
 //! A network with a rate, a delay, and a buffer. It works on the clock of the test,
 //! so minutes of it take no time.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,15 +25,24 @@ pub struct Network {
 pub const WEAK_CELLULAR: Network =
     Network { rate: 50_000, delay: Duration::from_millis(400), buffer: 2 * 1024 * 1024 };
 
+pub const FOUR_G: Network =
+    Network { rate: 1_000_000, delay: Duration::from_millis(100), buffer: 2 * 1024 * 1024 };
+
 pub type Side = (ReadHalf<DuplexStream>, WriteHalf<DuplexStream>);
 
 /// The bytes on their way. A drop is a lost link.
 pub struct Path {
     _moves: JoinSet<()>,
     is_gone: Arc<AtomicBool>,
+    rate: Arc<AtomicU64>,
 }
 
 impl Path {
+    /// The network gets another rate under the connection.
+    pub fn set_rate(&self, rate: u64) {
+        self.rate.store(rate, Ordering::SeqCst);
+    }
+
     /// The path is gone, and nobody says it: it takes bytes and brings none.
     pub fn vanish(&self) {
         self.is_gone.store(true, Ordering::SeqCst);
@@ -48,9 +57,10 @@ impl Network {
         let (from_far, to_far) = tokio::io::split(far_end);
         let mut moves = JoinSet::new();
         let is_gone = Arc::new(AtomicBool::new(false));
-        self.carry(&mut moves, from_near, to_far, is_gone.clone());
-        self.carry(&mut moves, from_far, to_near, is_gone.clone());
-        (tokio::io::split(near), tokio::io::split(far), Path { _moves: moves, is_gone })
+        let rate = Arc::new(AtomicU64::new(self.rate));
+        self.carry(&mut moves, from_near, to_far, is_gone.clone(), rate.clone());
+        self.carry(&mut moves, from_far, to_near, is_gone.clone(), rate.clone());
+        (tokio::io::split(near), tokio::io::split(far), Path { _moves: moves, is_gone, rate })
     }
 
     fn carry(
@@ -59,6 +69,7 @@ impl Network {
         mut from: ReadHalf<DuplexStream>,
         mut to: WriteHalf<DuplexStream>,
         is_gone: Arc<AtomicBool>,
+        rate: Arc<AtomicU64>,
     ) {
         let room = Arc::new(Semaphore::new(self.buffer));
         let (enters, mut waits) = mpsc::unbounded_channel();
@@ -74,7 +85,10 @@ impl Network {
         });
         moves.spawn(async move {
             while let Some((bytes, _place)) = waits.recv().await {
-                sleep(Duration::from_secs_f64(bytes.len() as f64 / self.rate as f64)).await;
+                sleep(Duration::from_secs_f64(
+                    bytes.len() as f64 / rate.load(Ordering::SeqCst) as f64,
+                ))
+                .await;
                 let _ = leaves.send((Instant::now() + self.delay / 2, bytes));
             }
         });

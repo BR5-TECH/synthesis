@@ -147,6 +147,8 @@ where
     W: AsyncWrite + Unpin + Send + 'static,
 {
     let outbox = Outbox::default();
+    // Also where the caller gives this connection up in the middle.
+    let ends = Ends(outbox.clone());
     tokio::spawn({
         let outbox = outbox.clone();
         async move {
@@ -184,7 +186,6 @@ where
             if host.build == BUILD_ID {
                 outbox.fits();
             }
-            let ends = Ends(outbox.clone());
             Ok(Greeted { host: host.in_bounds(), inbox, outbox, back, ends })
         }
         Ok(Ok((Message::Refused { code, message }, _))) => {
@@ -271,6 +272,7 @@ pub struct Link {
     /// also the name of this application at the service.
     prefix: String,
     next: AtomicU64,
+    attempts: AtomicU64,
     /// The last event that arrived.
     heard: AtomicU64,
     /// RNC-FR-STAT.
@@ -286,6 +288,7 @@ impl Default for Link {
             up: watch::Sender::new(false),
             prefix: random_text(8),
             next: AtomicU64::new(0),
+            attempts: AtomicU64::new(0),
             heard: AtomicU64::new(0),
             delay_ms: AtomicU64::new(0),
             slow: watch::Sender::new(false),
@@ -325,7 +328,8 @@ impl Link {
     /// What the next connection says of this application (RNC-FR-HMQE).
     pub fn comes_back(&self) -> ComesBack {
         let heard = self.heard.load(Ordering::SeqCst);
-        ComesBack { session: self.prefix.clone(), heard }
+        let attempt = self.attempts.fetch_add(1, Ordering::SeqCst) + 1;
+        ComesBack { session: self.prefix.clone(), heard, attempt }
     }
 
     /// Send a message that has no answer. Nothing keeps it for a later link.

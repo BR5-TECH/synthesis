@@ -101,6 +101,9 @@ pub struct ComesBack {
     pub session: String,
     /// The last event that arrived.
     pub heard: u64,
+    /// Counts the connections that the application starts. One that it gave up can
+    /// arrive after the next one.
+    pub attempt: u64,
 }
 
 /// What the service still has of a laptop.

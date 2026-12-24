@@ -56,7 +56,7 @@ pub struct RoleCredentials {
 }
 
 /// AWP-FR-WXNB: what the vault holds of a sign-in, as one JSON string.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Stored {
     start_url: String,
@@ -87,17 +87,24 @@ impl<T> Timed<T> {
 /// The vault entry of a saved login.
 type Place = (Arc<dyn SecretStore>, String);
 
-struct State {
+/// What the vault holds, and where. Its lock is never held during a request, so
+/// a save or a removal of the provider does not wait for AWS.
+struct Kept {
     stored: Stored,
+    /// `None` until the author saves the provider, and after another login has
+    /// the place.
+    place: Option<Place>,
+}
+
+struct State {
     access: Option<Timed<Arc<SecretString>>>,
     roles: HashMap<(String, String), Timed<RoleCredentials>>,
-    /// `None` until the author saves the provider.
-    place: Option<Place>,
 }
 
 /// One sign-in. Each call blocks, and one call at a time asks AWS.
 pub struct Login {
     endpoints: Endpoints,
+    kept: Mutex<Kept>,
     state: Mutex<State>,
     /// AWP-FR-QVEK. Apart from the state, so that a reader never waits.
     refused: AtomicBool,
@@ -139,10 +146,12 @@ fn post(endpoints: &Endpoints, path: &str, body: &Value) -> Result<Response, Com
         .map_err(no_answer)
 }
 
-/// Whether the service refuses the request itself, and not only now.
+/// Whether the service refuses the request itself, and not only now. A refusal
+/// names its error, and a proxy or a fault between does not.
 fn is_refusal(response: &Response) -> bool {
-    let error = body_of(response)["error"].as_str().unwrap_or_default().to_string();
-    (400..500).contains(&response.status) && response.status != 429 && error != "slow_down"
+    let body = body_of(response);
+    let error = body["error"].as_str().unwrap_or_default();
+    (400..=403).contains(&response.status) && !matches!(error, "" | "slow_down")
 }
 
 fn access_of(body: &Value) -> Option<Timed<Arc<SecretString>>> {
@@ -287,20 +296,29 @@ impl Login {
     ) -> Self {
         Self {
             endpoints,
-            state: Mutex::new(State { stored, access, roles: HashMap::new(), place }),
+            kept: Mutex::new(Kept { stored, place }),
+            state: Mutex::new(State { access, roles: HashMap::new() }),
             refused: AtomicBool::new(false),
         }
     }
 
-    /// The saved login of a provider. A test gives other `endpoints`.
-    pub fn open(
-        place: Place,
-        text: &str,
-        endpoints: Option<Endpoints>,
-    ) -> Result<Self, ComputeError> {
-        let stored: Stored = serde_json::from_str(text).map_err(|_| login_required())?;
+    /// The saved login of a provider, from the text of its vault entry. A login
+    /// whose entry is gone or damaged is a refused one, so that the author hears
+    /// of it. A test gives other `endpoints`.
+    pub fn open(place: Place, text: Option<&str>, endpoints: Option<Endpoints>) -> Self {
+        let stored: Option<Stored> = text.and_then(|text| serde_json::from_str(text).ok());
+        let lost = stored.is_none();
+        let stored = stored.unwrap_or_default();
         let endpoints = endpoints.unwrap_or_else(|| Endpoints::of(&stored.region));
-        Ok(Self::new(endpoints, stored, None, Some(place)))
+        let login = Self::new(endpoints, stored, None, Some(place));
+        if lost {
+            login.refuse();
+        }
+        login
+    }
+
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.kept.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -327,20 +345,20 @@ impl Login {
 
     /// The start URL and the region that the author signed in with.
     pub fn origin(&self) -> (String, String) {
-        let state = self.lock();
-        (state.stored.start_url.clone(), state.stored.region.clone())
+        let kept = self.kept();
+        (kept.stored.start_url.clone(), kept.stored.region.clone())
     }
 
     /// Another login has the place in the vault now, so this one writes no more.
     pub fn release(&self) {
-        self.lock().place = None;
+        self.kept().place = None;
     }
 
     /// AWP-FR-WXNB: put the login in the vault. Each later change goes there.
     pub fn keep(&self, place: Place) -> Result<(), ComputeError> {
-        let mut state = self.lock();
-        write(&place, &state.stored)?;
-        state.place = Some(place);
+        let mut kept = self.kept();
+        write(&place, &kept.stored)?;
+        kept.place = Some(place);
         Ok(())
     }
 
@@ -350,10 +368,11 @@ impl Login {
         if let Some(access) = state.access.as_ref().filter(|access| access.fresh()) {
             return Ok(access.value.clone());
         }
-        let Some(refresh) = state.stored.refresh_token.clone() else { return Err(self.refuse()) };
+        let stored = self.kept().stored.clone();
+        let Some(refresh) = stored.refresh_token else { return Err(self.refuse()) };
         let body = json!({
-            "clientId": state.stored.client_id,
-            "clientSecret": state.stored.client_secret,
+            "clientId": stored.client_id,
+            "clientSecret": stored.client_secret,
             "grantType": "refresh_token",
             "refreshToken": refresh,
         });
@@ -369,10 +388,14 @@ impl Login {
         let token = access.value.clone();
         state.access = Some(access);
         if let Some(next) = body["refreshToken"].as_str() {
-            state.stored.refresh_token = Some(next.to_string());
-            if let Some(place) = &state.place {
+            let mut kept = self.kept();
+            kept.stored.refresh_token = Some(next.to_string());
+            // A provider that is removed has no entry, and gets none again.
+            let place =
+                kept.place.as_ref().filter(|(store, id)| !matches!(store.get(id), Ok(None)));
+            if let Some(place) = place {
                 // The new token works from memory also where the vault fails.
-                if let Err(error) = write(place, &state.stored) {
+                if let Err(error) = write(place, &kept.stored) {
                     crate::logging::log_warn(
                         &crate::logging::Unpublished,
                         &crate::logging::BUFFER,

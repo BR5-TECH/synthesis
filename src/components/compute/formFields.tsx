@@ -85,7 +85,7 @@ export function TextField({
       </label>
       <input
         id={id}
-        className="input"
+        className={secret ? "input input--mono" : "input"}
         type={secret ? "password" : "text"}
         autoComplete="off"
         autoFocus={first}

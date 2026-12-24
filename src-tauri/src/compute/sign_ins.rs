@@ -45,18 +45,21 @@ impl SignIns {
     }
 
     /// The login of a saved provider, which `open` reads where it is not here.
+    /// The read can wait for the keychain, so it holds no lock.
     pub fn of<E>(
         &self,
         provider: &str,
         open: impl FnOnce() -> Result<Login, E>,
     ) -> Result<Arc<Login>, E> {
-        let mut saved = lock(&self.saved);
-        if let Some(login) = saved.get(provider) {
-            return Ok(login.clone());
+        if let Some(login) = self.saved(provider) {
+            return Ok(login);
         }
         let login = Arc::new(open()?);
-        saved.insert(provider.to_string(), login.clone());
-        Ok(login)
+        Ok(lock(&self.saved).entry(provider.to_string()).or_insert(login).clone())
+    }
+
+    pub fn saved(&self, provider: &str) -> Option<Arc<Login>> {
+        lock(&self.saved).get(provider).cloned()
     }
 
     /// The provider uses this login from now. Gives the one before it.

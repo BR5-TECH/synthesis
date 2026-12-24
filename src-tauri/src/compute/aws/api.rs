@@ -106,6 +106,13 @@ impl Failure {
             Failure::Refused(code) => code,
             Failure::Silent(error) | Failure::Other(error) => return error,
         };
+        crate::logging::log_warn(
+            &crate::logging::Unpublished,
+            &crate::logging::BUFFER,
+            &[crate::logging::Domain::Backend, crate::logging::Domain::Remote],
+            "compute request refused by AWS",
+            crate::log_fields! { "action" => action, "code" => code.as_str() },
+        );
         let (kind, sentence) = match code.as_str() {
             "UnauthorizedOperation" | "AccessDenied" | "AccessDeniedException" => (
                 ERR_PERMISSION,

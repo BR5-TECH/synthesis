@@ -11,7 +11,7 @@ use super::{FixedConnector, LocalMachine, MemorySecrets};
 use crate::compute::aws::login::{checked, sign_in, Endpoints, Login};
 use crate::compute::aws::AwsSettings;
 use crate::compute::commands::{run_sign_in, save_provider};
-use crate::compute::ledger::{Ledger, MachineRecord};
+use crate::compute::ledger::{EndReason, EndRequest, Ledger, MachineRecord};
 use crate::compute::manager::ComputeManager;
 use crate::compute::notices::{notices, NoticeKind};
 use crate::compute::provider::{ComputeProvider, PriceQuote};
@@ -70,7 +70,7 @@ pub(super) fn stored() -> String {
 
 pub(super) fn login(base: &str, secrets: Arc<MemorySecrets>) -> Login {
     secrets.0.lock().unwrap().insert("cp-aws".to_string(), stored());
-    Login::open((secrets, "cp-aws".to_string()), &stored(), Some(endpoints(base))).unwrap()
+    Login::open((secrets, "cp-aws".to_string()), Some(&stored()), Some(endpoints(base)))
 }
 
 fn query(url: &str) -> std::collections::HashMap<String, String> {
@@ -181,6 +181,18 @@ async fn a_sign_in_that_does_not_complete_says_why() {
     assert!(waits.is_cancelled(), "a new sign-in ends the one that waits");
 }
 
+// AWP-FR-GDXT, CPV-FR-KCEX: a sign-in that nobody approves ends.
+#[tokio::test(start_paused = true)]
+async fn a_sign_in_that_nobody_approves_ends() {
+    let (base, _) = serve(accepts);
+    let manager = manager_over(Registry::new(Arc::new(MemorySecrets::default())));
+    let ended = run_sign_in(&manager, endpoints(&base), START, "us-east-1", |_| Ok(())).await;
+    let error = ended.unwrap_err();
+    assert_eq!(error.code, ERR_LOGIN);
+    assert!(error.message.contains("5 minutes"), "{error}");
+    assert!(!error.is_transient(), "CPV-FR-KCEX");
+}
+
 // AWP-FR-BUQT, AWP-FR-OWLF: what the author enters goes into the address of a
 // host, so only a region and an https URL pass.
 #[test]
@@ -218,6 +230,7 @@ fn a_login_is_refreshed_until_aws_refuses_it() {
         ("a new refresh token", token(Some("refresh-1")), 200, None, false, "refresh-1"),
         ("no new refresh token", token(None), 200, None, false, "refresh-0"),
         ("a refused refresh", refused(), 200, Some(ERR_LOGIN), true, "refresh-0"),
+        ("a proxy", (400, json!({})), 200, Some(ERR_PROVISIONING_FAILED), false, "refresh-0"),
         ("a fault", (500, json!({})), 200, Some(ERR_PROVISIONING_FAILED), false, "refresh-0"),
         (
             "too many calls",
@@ -227,6 +240,7 @@ fn a_login_is_refreshed_until_aws_refuses_it() {
             false,
             "refresh-0",
         ),
+        ("no answer", (0, json!({})), 200, Some(ERR_PROVISIONING_FAILED), false, "refresh-0"),
         ("a refused token", token(None), 401, Some(ERR_LOGIN), true, "refresh-0"),
         ("no such role", token(None), 403, Some(ERR_TOKEN_REJECTED), false, "refresh-0"),
     ] {
@@ -242,7 +256,10 @@ fn a_login_is_refreshed_until_aws_refuses_it() {
         assert_eq!(login.is_refused(), is_refused, "{name}");
         let vault: Value = serde_json::from_str(&secrets.0.lock().unwrap()["cp-aws"]).unwrap();
         assert_eq!(vault["refreshToken"], kept, "{name}");
-        assert!(!vault.to_string().contains("s3cret"), "{name}");
+        let mut names: Vec<_> = vault.as_object().unwrap().keys().cloned().collect();
+        names.sort();
+        let expected = ["clientId", "clientSecret", "refreshToken", "region", "startUrl"];
+        assert_eq!(names, expected, "{name}: no token that ends is stored");
 
         let asked = seen.lock().unwrap().len();
         let again = login.credentials("111111111111", "Admin");
@@ -251,6 +268,32 @@ fn a_login_is_refreshed_until_aws_refuses_it() {
         }
         assert_eq!(again.err().map(|error| error.code), code, "{name}");
     }
+}
+
+// AWP-FR-SIIM, AWP-FR-QVEK: one refused access token is replaced, and a login
+// with no refresh token needs a new sign-in.
+#[test]
+fn a_refused_access_token_is_replaced_one_time() {
+    let mut refused = false;
+    let (base, seen) = serve(move |call| match call.line.starts_with("GET ") && !refused {
+        true => {
+            refused = true;
+            (401, "{}".to_string())
+        }
+        false => accepts(call),
+    });
+    let login = login(&base, Arc::new(MemorySecrets::default()));
+    assert_eq!(login.credentials("111111111111", "Admin").unwrap().access_key, "AKID");
+    assert!(!login.is_refused());
+    let tokens = seen.lock().unwrap().iter().filter(|c| c.line == "POST /token").count();
+    assert_eq!(tokens, 2);
+
+    let mut text: Value = serde_json::from_str(&stored()).unwrap();
+    text["refreshToken"] = Value::Null;
+    let place = (Arc::new(MemorySecrets::default()) as _, "cp".to_string());
+    let bare = Login::open(place, Some(&text.to_string()), Some(endpoints(&base)));
+    assert_eq!(bare.roles("111111111111").unwrap_err().code, ERR_LOGIN);
+    assert!(bare.is_refused());
 }
 
 // AWP-FR-SIIM: a token that ends in less than 5 minutes is replaced.
@@ -286,7 +329,7 @@ fn input(id: Option<String>, sign_in_id: Option<String>) -> ProviderInput {
 /// A completed sign-in that waits, with `refresh` as its refresh token.
 fn signed_in(registry: &Registry, base: &str) -> String {
     let place = (Arc::new(MemorySecrets::default()) as _, "other".to_string());
-    let login = Login::open(place, &stored(), Some(endpoints(base))).unwrap();
+    let login = Login::open(place, Some(&stored()), Some(endpoints(base)));
     registry.sign_ins.hold(Arc::new(login))
 }
 
@@ -311,6 +354,15 @@ fn a_provider_is_saved_with_its_sign_in() {
     let record = serde_json::to_string(&registry.list(&settings).unwrap()).unwrap();
     assert!(!record.contains("refresh-0") && !record.contains("c-secret"), "{record}");
     assert!(registry.held_sign_in(&sign_in).is_err(), "a sign-in is used one time");
+    // A new process reads the login from the vault, and each adapter shares it.
+    let restarted = Registry::new(secrets.clone());
+    assert!(restarted.adapter(&saved).is_ok());
+    let opened = || -> Result<Login, ()> { panic!("the login is here already") };
+    let shared = restarted.sign_ins.of(&saved.id, opened).unwrap();
+    assert_eq!(shared.origin().0, START);
+    let empty = Registry::new(Arc::new(MemorySecrets::default()));
+    assert_eq!(empty.adapter(&saved).err().map(|error| error.code), None);
+    assert!(empty.view(saved.clone()).login_required, "a login that is gone needs a new one");
 
     let price = PriceQuote { hourly: 0.2, currency: "USD".to_string() };
     let confirm = || {
@@ -324,6 +376,7 @@ fn a_provider_is_saved_with_its_sign_in() {
     };
     for (name, next, confirmed) in [
         ("nothing", same(), true),
+        ("an AMI", ProviderInput { image: "ami-7".to_string(), ..same() }, true),
         ("the subnet", with(|aws| aws.subnet_id = "subnet-1".to_string()), true),
         ("the disk", with(|aws| aws.disk_gb = 200), false),
         ("the account", with(|aws| aws.account_id = "222222222222".to_string()), false),
@@ -338,6 +391,7 @@ fn a_provider_is_saved_with_its_sign_in() {
 
     for (name, bad) in [
         ("disk", with(|aws| aws.disk_gb = 19)),
+        ("large disk", with(|aws| aws.disk_gb = 1001)),
         ("account", with(|aws| aws.account_id = "1".to_string())),
         ("role", with(|aws| aws.role_name = String::new())),
         ("subnet", with(|aws| aws.subnet_id = "vpc-1".to_string())),
@@ -350,24 +404,63 @@ fn a_provider_is_saved_with_its_sign_in() {
     assert!(secrets.0.lock().unwrap().is_empty());
 }
 
+// AWP-FR-SIIM, AWP-FR-WXNB: a login that another one replaced, or whose provider
+// is removed, writes no more to the vault.
+#[test]
+fn an_old_login_does_not_replace_a_new_one() {
+    let (base, _) = serve(accepts);
+    let secrets = Arc::new(MemorySecrets::default());
+    let registry = Registry::new(secrets.clone());
+    let settings = GlobalSettingsStore::in_memory();
+    let first = signed_in(&registry, &base);
+    let old = registry.held_sign_in(&first).unwrap();
+    let saved = registry.save(&settings, input(None, Some(first))).unwrap();
+    let second = signed_in(&registry, &base);
+    let new = registry.held_sign_in(&second).unwrap();
+    registry.save(&settings, input(Some(saved.id.clone()), Some(second))).unwrap();
+
+    old.roles("111111111111").unwrap();
+    assert!(secrets.0.lock().unwrap()[&saved.id].contains("refresh-0"), "the new login stays");
+    new.roles("111111111111").unwrap();
+    assert!(secrets.0.lock().unwrap()[&saved.id].contains("refresh-1"));
+
+    let third = signed_in(&registry, &base);
+    let last = registry.held_sign_in(&third).unwrap();
+    registry.save(&settings, input(Some(saved.id.clone()), Some(third))).unwrap();
+    registry.remove(&settings, &saved.id).unwrap();
+    last.roles("111111111111").unwrap();
+    assert!(secrets.0.lock().unwrap().is_empty());
+}
+
 // AWP-FR-OFAX, CPV-FR-EDIT: a new sign-in or a new place must reach each held
 // VM, and any other change is accepted with no call to AWS.
 #[tokio::test]
 async fn new_settings_must_reach_the_held_vms() {
     let vendor = Arc::new(super::FakeProvider::default());
     let mut registry = Registry::new(Arc::new(MemorySecrets::default()));
+    // The VM is in one place, and only a login of one portal reaches it.
     registry.adapters = Arc::new({
         let vendor = vendor.clone();
-        move |_, record: &ProviderRecord| match record.location.as_str() {
-            "us-east-1" => Ok(vendor.clone() as Arc<dyn ComputeProvider>),
-            "eu-west-1" => Ok(Arc::new(super::FakeProvider::default())),
-            _ => Err(ComputeError::new(ERR_LOGIN, "Sign in.")),
+        move |registry: &Registry, record: &ProviderRecord| {
+            let aws = record.aws.clone().unwrap();
+            let none = || Err(ComputeError::new(ERR_LOGIN, "No login."));
+            let portal = registry.sign_ins.of(&record.id, none)?.origin().0;
+            let here = (&*record.location, &*aws.account_id, &*aws.role_name, &*portal)
+                == ("us-east-1", "111111111111", "Admin", START);
+            Ok(if here { vendor.clone() } else { Arc::new(super::FakeProvider::default()) }
+                as Arc<dyn ComputeProvider>)
         }
     });
     let manager = manager_over(registry);
     let settings = GlobalSettingsStore::in_memory();
-    let sign_in = || Some(signed_in(&manager.registry, "http://127.0.0.1:9"));
-    let id = save_provider(&manager, &settings, input(None, sign_in())).await.unwrap().id;
+    let sign_in = |portal: &str| {
+        let text = stored().replace("acme", portal);
+        let place = (Arc::new(MemorySecrets::default()) as _, "other".to_string());
+        let login = Login::open(place, Some(&text), Some(endpoints("http://127.0.0.1:9")));
+        manager.registry.sign_ins.hold(Arc::new(login))
+    };
+    let id =
+        save_provider(&manager, &settings, input(None, Some(sign_in("acme")))).await.unwrap().id;
     let request = crate::compute::provider::MachineRequest {
         name: "synth-1".to_string(),
         labels: Default::default(),
@@ -383,20 +476,30 @@ async fn new_settings_must_reach_the_held_vms() {
     };
     manager.ledger.change(|data| data.machines.push(machine)).unwrap();
 
-    let at = |region: &str, sign_in_id| ProviderInput {
-        location: region.to_string(),
-        idle_timeout_minutes: 45,
-        ..input(Some(id.clone()), sign_in_id)
-    };
-    for (name, next, refusal) in [
-        ("another region", at("eu-west-1", None), Some(ERR_PROVIDER_IN_USE)),
-        ("another region, signed in", at("eu-west-1", sign_in()), Some(ERR_PROVIDER_IN_USE)),
-        ("the limits", at("us-east-1", None), None),
-    ] {
+    type Change = fn(&mut ProviderInput);
+    let region: Change = |next| next.location = "eu-west-1".to_string();
+    let account: Change = |next| next.aws.as_mut().unwrap().account_id = "222222222222".to_string();
+    let role: Change = |next| next.aws.as_mut().unwrap().role_name = "Reader".to_string();
+    let used = Some(ERR_PROVIDER_IN_USE);
+    // The change, and the portal of a new sign-in.
+    for (name, change, portal, refusal) in [
+        ("another region", region, None, used),
+        ("another region, signed in", region, Some("acme"), used),
+        ("another account", account, None, used),
+        ("another role", role, None, used),
+        ("a sign-in that does not reach", |_| {}, Some("other"), used),
+        ("the limits", |next| next.idle_timeout_minutes = 45, None, None),
+        ("a sign-in that reaches", |_| {}, Some("acme"), None),
+    ] as [(&str, Change, Option<&str>, Option<&str>); 7]
+    {
+        let mut next = input(Some(id.clone()), portal.map(sign_in));
+        change(&mut next);
+        let before = manager.registry.get(&settings, &id).unwrap();
         let saved = save_provider(&manager, &settings, next).await;
         assert_eq!(saved.err().map(|error| error.code), refusal, "{name}");
+        let after = manager.registry.get(&settings, &id).unwrap();
+        assert!(refusal.is_none() || after == before, "{name}: the record stays");
     }
-    save_provider(&manager, &settings, at("us-east-1", sign_in())).await.unwrap();
 }
 
 // AWP-FR-QVEK, CPV-FR-AGSD: an ended sign-in shows on the provider, and one
@@ -410,10 +513,13 @@ fn an_ended_sign_in_is_announced_until_the_next_one() {
     let login = registry.held_sign_in(&sign_in).unwrap();
     let saved = registry.save(&settings, input(None, Some(sign_in))).unwrap();
     let manager = manager_over(registry);
+    // The sign-in is what helps, so a delete that failed has no own notice.
+    let end = EndRequest { reason: EndReason::Author, tries: 3, failure: None };
     let machine = |id: &str| MachineRecord {
         id: id.to_string(),
         provider_id: saved.id.clone(),
         hourly: 0.25,
+        end: Some(end.clone()),
         ..Default::default()
     };
     manager.ledger.change(|data| data.machines.extend([machine("a"), machine("b")])).unwrap();
@@ -421,7 +527,11 @@ fn an_ended_sign_in_is_announced_until_the_next_one() {
 
     login.roles("111111111111").unwrap_err();
 
-    assert!(manager.registry.view(saved.clone()).login_required);
+    // CPV-FR-BILL: the names that the frontend reads.
+    let shown = serde_json::to_value(manager.registry.view(saved.clone())).unwrap();
+    assert_eq!(shown["loginRequired"], true);
+    assert_eq!(shown["billing"], json!({ "poweredOff": "disk_only", "step": "second" }));
+    assert_eq!(shown["aws"]["accountId"], "111111111111");
     let told = notices(&manager, &[]);
     assert_eq!((told.len(), told[0].kind), (1, NoticeKind::LoginRequired));
     assert_eq!((told[0].names.join(" "), told[0].hourly), ("a b".to_string(), Some(0.5)));
@@ -429,5 +539,5 @@ fn an_ended_sign_in_is_announced_until_the_next_one() {
     let sign_in = signed_in(&manager.registry, &base);
     manager.registry.save(&settings, input(Some(saved.id.clone()), Some(sign_in))).unwrap();
     assert!(!manager.registry.view(saved).login_required);
-    assert!(notices(&manager, &[]).is_empty());
+    assert!(notices(&manager, &[]).iter().all(|told| told.kind == NoticeKind::DestroyFailed));
 }

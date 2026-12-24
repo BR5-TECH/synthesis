@@ -38,7 +38,7 @@ const START_TRIES: u32 = 60;
 /// The tries of a create call whose new firewall group AWS does not know yet.
 const GROUP_TRIES: u32 = 5;
 /// AWP-FR-NYXZ.
-const PROCESSORS: [u64; 5] = [2, 4, 8, 16, 32];
+const PROCESSORS: std::ops::RangeInclusive<u64> = 2..=32;
 const LEAST_MEMORY_GB: f64 = 4.0;
 
 /// AWP-FR-OWLF: the settings that only this kind of provider has. They hold no
@@ -143,7 +143,9 @@ impl Aws {
             .ec2("DescribeInstanceTypes", &params)
             .map_err(|failure| failure.of("ec2:DescribeInstanceTypes"))?;
         let found = answer.items("instanceTypeSet").next().cloned();
-        found.ok_or_else(|| Failure::Refused("InvalidInstanceType".into()).of(""))
+        found.ok_or_else(|| {
+            Failure::Refused("InvalidInstanceType".into()).of("ec2:DescribeInstanceTypes")
+        })
     }
 
     /// AWP-FR-UMTE.
@@ -280,14 +282,17 @@ impl ComputeProvider for Aws {
             .client
             .ec2_all("DescribeInstanceTypes", &params, "instanceTypeSet")
             .map_err(|failure| failure.of("ec2:DescribeInstanceTypes"))?;
-        let hourly = prices::by_processors(&self.client, &PROCESSORS)?;
+        let cores_of = |kind: &Element| kind.text("vCpuInfo/defaultVCpus").parse::<u64>().ok();
+        let counts: std::collections::BTreeSet<u64> =
+            kinds.iter().filter_map(cores_of).filter(|n| PROCESSORS.contains(n)).collect();
+        let hourly = prices::by_processors(&self.client, &counts)?;
         let extras = prices::extras(&self.client, self.settings.disk_gb)?;
         let type_of = |kind: &Element| {
             let name = kind.text("instanceType");
             // Another family starts with the same letter, for example `trn1`.
             name.chars().nth(1).filter(char::is_ascii_digit)?;
             let memory_gb = kind.text("memoryInfo/sizeInMiB").parse::<f64>().ok()? / 1024.0;
-            let cores = kind.text("vCpuInfo/defaultVCpus").parse().ok()?;
+            let cores = cores_of(kind)?;
             if memory_gb < LEAST_MEMORY_GB || !PROCESSORS.contains(&cores) {
                 return None;
             }
@@ -310,6 +315,10 @@ impl ComputeProvider for Aws {
             a.cores.cmp(&b.cores).then(price(a).total_cmp(&price(b))).then(a.name.cmp(&b.name))
         });
         Ok(types)
+    }
+
+    fn poll(&self) -> Duration {
+        self.pause
     }
 
     fn allow_access(&self, owner: &str) -> Result<bool, ComputeError> {

@@ -1,6 +1,6 @@
 //! What a VM costs, from the price list of AWS (AWP-FR-TIXM, AWP-FR-NYXZ).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use serde_json::{json, Value};
 
@@ -107,7 +107,7 @@ pub fn instance(client: &Client, kind: &str) -> Result<f64, ComputeError> {
 /// The hourly price of each type with one of these processor counts.
 pub fn by_processors(
     client: &Client,
-    counts: &[u64],
+    counts: &BTreeSet<u64>,
 ) -> Result<HashMap<String, f64>, ComputeError> {
     // The price list is slow, so the counts go at the same time.
     let parts: Vec<_> = std::thread::scope(|scope| {

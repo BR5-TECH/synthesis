@@ -187,3 +187,6 @@ pub fn state_of(auth_url: &str) -> Option<String> {
         .find(|(key, _)| key == "state")
         .map(|(_, value)| value.into_owned())
 }
+
+#[cfg(test)]
+mod tests;

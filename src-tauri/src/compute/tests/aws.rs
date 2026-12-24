@@ -21,20 +21,26 @@ use crate::compute::{
     ERR_SSH_UNREACHABLE, ERR_TOKEN_REJECTED,
 };
 
-// AWP-FR-BVFF: the signatures of the published test suite of AWS.
+fn credentials(access_key: &str, secret: &str, token: &str) -> RoleCredentials {
+    RoleCredentials {
+        access_key: access_key.to_string(),
+        secret_key: Arc::new(SecretString::new(secret.to_string())),
+        session_token: Arc::new(SecretString::new(token.to_string())),
+    }
+}
+
+/// The session token of the published test suite.
+const SUITE_TOKEN: &str = "AQoDYXdzEPT//////////wEXAMPLEtc764bNrC9SAPBSM22wDOk4x4HIZ8j4FZTwdQWLWsKWHGBuFqwAeMicRXmxfpSPfIeoIYRqTflfKD8YUuwthAx7mSEI/qkPpKPi/kMcGdQrmGdeehM4IC1NtBmUpp2wUE8phUZampKsburEDy0KPkyQDYwT7WZ0wq5VSXDvp75YU9HFvlRd8Tx6q6fE8YQcHNVXAkiY9q6d+xo0rKwT38xVqr7ZD0u0iPPkUL64lIZbqBAz+scqKmlzm8FDrypNC9Yjc8fPOLn9FX9KSYvKTr4rvx3iSIlTJabIQwj2ICCR/oLxBA==";
+
+// AWP-FR-HNGD: AWS accepts no call with another signature. These are the
+// signatures of the test suite that AWS publishes.
 #[test]
 fn a_request_is_signed_as_aws_publishes_it() {
-    let credentials = RoleCredentials {
-        access_key: "AKIDEXAMPLE".to_string(),
-        secret_key: Arc::new(SecretString::new(
-            "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY".to_string(),
-        )),
-        session_token: Arc::new(SecretString::new(String::new())),
-    };
     let form = vec![("content-type", "application/x-www-form-urlencoded".to_string())];
-    for (name, headers, body, names, signature) in [
+    for (name, token, headers, body, names, signature) in [
         (
             "post-vanilla",
+            "",
             vec![],
             "",
             "host;x-amz-date",
@@ -42,12 +48,23 @@ fn a_request_is_signed_as_aws_publishes_it() {
         ),
         (
             "post-x-www-form-urlencoded",
+            "",
             form,
             "Param1=value1",
             "content-type;host;x-amz-date",
             "ff11897932ad3f4e8b18135d722051e5ac45fc38421b1da7b9d196a0fe09473a",
         ),
+        (
+            "post-sts-header-before",
+            SUITE_TOKEN,
+            vec![],
+            "",
+            "host;x-amz-date;x-amz-security-token",
+            "85d96828115b5dc0cfc3bd16ad9e210dd772bbebba041836c64533a82be05ead",
+        ),
     ] {
+        let credentials =
+            credentials("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", token);
         let call = Call {
             region: "us-east-1",
             service: "service",
@@ -119,11 +136,12 @@ fn works(action: &str, call: &Seen) -> (u16, String) {
     let form = form(call);
     let answer = match action {
         "DescribeInstanceTypes" => format!(
-            "<R><instanceTypeSet>{}{}{}{}</instanceTypeSet></R>",
+            "<R><instanceTypeSet>{}{}{}{}{}</instanceTypeSet></R>",
             kind("m7i-flex.xlarge", "x86_64", 4, 16384),
             kind("m8g.large", "arm64", 2, 8192),
             kind("t3.small", "x86_64", 2, 2048),
             kind("trn1.2xlarge", "x86_64", 8, 32768),
+            kind("m8g.16xlarge", "arm64", 64, 262144),
         ),
         "DescribeImages" => "<R><imagesSet><item><architecture>x86_64</architecture>\
              <rootDeviceName>/dev/sda1</rootDeviceName></item></imagesSet></R>"
@@ -145,6 +163,9 @@ fn works(action: &str, call: &Seen) -> (u16, String) {
                 vec![
                     product(json!({ "instanceType": "m7i-flex.xlarge" }), "0.2"),
                     product(json!({ "instanceType": "m8g.large" }), "0.1"),
+                    product(json!({ "instanceType": "t3.small" }), "0.02"),
+                    product(json!({ "instanceType": "trn1.2xlarge" }), "1.3"),
+                    product(json!({ "instanceType": "m8g.16xlarge" }), "2.9"),
                 ]
             };
             json!({ "PriceList": list }).to_string()
@@ -263,9 +284,64 @@ fn a_vm_is_created_behind_a_firewall_for_this_computer() {
     let rules = cloud.calls("AuthorizeSecurityGroupIngress");
     assert_eq!(rules.len(), 1);
     assert_eq!(rules[0]["IpPermissions.1.IpRanges.1.CidrIp"], "203.0.113.5/32");
-    assert_eq!(rules[0]["IpPermissions.1.FromPort"], "22");
+    for (name, value) in [("IpProtocol", "tcp"), ("FromPort", "22"), ("ToPort", "22")] {
+        assert_eq!(rules[0][&format!("IpPermissions.1.{name}")], value, "{name}");
+    }
+    assert_eq!(cloud.calls("CreateSecurityGroup")[0]["VpcId"], "vpc-1");
+    let wanted = cloud.calls("DescribeSecurityGroups").remove(0);
+    assert_eq!((&*wanted["Filter.2.Name"], &*wanted["Filter.2.Value.1"]), ("vpc-id", "vpc-1"));
+
     let seen = cloud.seen.lock().unwrap();
     assert!(seen.iter().all(|call| !call.body.contains("s3cret") && !call.line.contains("s3cret")));
+    let image = seen.iter().find(|call| call.body.contains("/aws/service/canonical")).unwrap();
+    assert!(image.body.contains("/24.04/") && image.body.contains("/amd64/"), "{}", image.body);
+    // What is signed is what is sent, for each service.
+    let credentials = credentials("AKID", "s3cret", "session");
+    let mut services = std::collections::BTreeSet::new();
+    for call in seen.iter().filter(|call| call.headers.contains_key("x-amz-date")) {
+        let service = call.headers["authorization"].split('/').nth(3).unwrap();
+        services.insert(service);
+        let sent = |name: &'static str| Some((name, call.headers.get(name)?.clone()));
+        let again = Call {
+            region: "us-east-1",
+            service,
+            host: &call.headers["host"],
+            headers: ["content-type", "x-amz-target"].into_iter().filter_map(sent).collect(),
+            body: call.body.as_bytes(),
+        };
+        let signed = signed_headers(&again, &credentials, &call.headers["x-amz-date"]);
+        assert_eq!(signed[0].1, call.headers["authorization"], "{}", call.body);
+        assert_eq!(call.headers["x-amz-security-token"], "session");
+    }
+    assert_eq!(services.into_iter().collect::<Vec<_>>(), ["ec2", "ssm"]);
+}
+
+// AWP-FR-RZAX, AWP-FR-OBZW, AWP-FR-UMTE: a VM in a chosen subnet uses the group
+// that its network has, and an AMI id is used as it is.
+#[test]
+fn a_vm_goes_in_the_chosen_subnet_with_the_chosen_image() {
+    let mut cloud = Cloud::new(|action, _, _| match action {
+        "DescribeSubnets" => Some((
+            200,
+            "<R><subnetSet><item><vpcId>vpc-2</vpcId></item></subnetSet></R>".to_string(),
+        )),
+        "DescribeSecurityGroups" => Some((200, group(&[("22", "203.0.113.5/32")]))),
+        _ => None,
+    });
+    cloud.aws.settings.subnet_id = "subnet-1".to_string();
+    cloud.aws.image = "ami-7".to_string();
+    cloud.aws.provision(&request()).unwrap();
+    let create = cloud.calls("RunInstances").remove(0);
+    assert_eq!(
+        (&*create["NetworkInterface.1.SubnetId"], &*create["ImageId"]),
+        ("subnet-1", "ami-7")
+    );
+    assert_eq!(cloud.calls("DescribeSecurityGroups")[0]["Filter.2.Value.1"], "vpc-2");
+    for action in ["DescribeVpcs", "CreateSecurityGroup", "AuthorizeSecurityGroupIngress"] {
+        assert!(cloud.calls(action).is_empty(), "{action}");
+    }
+    let seen = cloud.seen.lock().unwrap();
+    assert!(!seen.iter().any(|call| call.body.contains("/aws/service/canonical")));
 }
 
 // AWP-FR-TENY, AWP-FR-RZVO, CPV-FR-IDEM: a create call with no answer is sent
@@ -285,42 +361,60 @@ fn a_create_call_is_repeated_and_the_vm_is_waited_for() {
     assert_eq!(creates.len(), 3);
     assert!(creates.iter().all(|create| *create == creates[0]));
     assert_eq!(cloud.calls("DescribeInstances").len(), 4);
+
+    // A VM that AWS does not list in time is still the VM of this call.
+    let cloud = Cloud::new(|action, _, _| {
+        (action == "DescribeInstances").then(|| (200, "<R><reservationSet/></R>".to_string()))
+    });
+    assert_eq!(cloud.aws.provision(&request()).unwrap().vendor_id, "i-1");
+    assert_eq!(cloud.calls("DescribeInstances").len(), 30);
 }
 
 // AWP-FR-XUNU, AWP-FR-NGLV: which answers mean that a VM is gone. A delete of
 // one that is gone succeeds.
 #[test]
 fn a_vm_is_gone_only_where_aws_is_sure() {
-    for (name, first, later, gone, running) in [
-        ("running", "running", "running", false, true),
-        ("starts", "pending", "pending", false, false),
-        ("stopped", "stopped", "stopped", false, false),
-        ("ended", "terminated", "terminated", true, false),
-        ("ends", "shutting-down", "shutting-down", true, false),
-        ("not listed one time", "", "running", false, true),
-        ("not listed", "", "", true, false),
+    // The states that the reads give in turn. The last one stays.
+    for (name, states, gone, running) in [
+        ("running", vec!["running"], false, true),
+        ("starts", vec!["pending"], false, false),
+        ("stopped", vec!["stopped"], false, false),
+        ("ended", vec!["terminated"], true, false),
+        ("ends", vec!["shutting-down"], true, false),
+        ("not listed two times", vec!["", "", "running"], false, true),
+        ("not listed", vec![""], true, false),
     ] {
-        let cloud = Cloud::new(move |action, count, _| {
-            let state = if count == 1 { first } else { later };
-            match action {
-                "DescribeInstances" if state.is_empty() => {
-                    Some((200, "<R><reservationSet/></R>".to_string()))
-                }
-                "DescribeInstances" => Some((200, described(state))),
-                "TerminateInstances" => Some(refused("InvalidInstanceID.NotFound")),
-                _ => None,
+        let cloud = Cloud::new(move |action, count, _| match action {
+            "DescribeInstances" => {
+                let state = states.get(count - 1).or(states.last()).unwrap();
+                let empty = || "<R><reservationSet/></R>".to_string();
+                Some((200, if state.is_empty() { empty() } else { described(state) }))
             }
+            "TerminateInstances" => Some(refused("InvalidInstanceID.NotFound")),
+            _ => None,
         });
         let found = cloud.aws.status("i-1").unwrap();
         assert_eq!(found.is_none(), gone, "{name}");
         assert_eq!(found.is_some_and(|vm| vm.running), running, "{name}");
         assert_eq!(cloud.aws.destroy("i-1").is_ok(), gone, "{name}");
-        assert_eq!(
-            cloud.aws.list().unwrap().len(),
-            usize::from(!gone && !later.is_empty()),
-            "{name}"
-        );
+        assert_eq!(cloud.aws.list().unwrap().len(), usize::from(!gone), "{name}");
+        assert_eq!(cloud.aws.find("synth-a").unwrap().is_none(), gone, "{name}");
+        let asked = cloud.calls("DescribeInstances");
+        let filter =
+            |call: &Form| (call["Filter.1.Name"].clone(), call["Filter.1.Value.1"].clone());
+        let own = |name: &str, value: &str| (name.to_string(), value.to_string());
+        assert_eq!(filter(&asked[0]), own("instance-id", "i-1"), "{name}");
+        assert_eq!(filter(&asked[asked.len() - 2]), own("tag:synthesis-managed", "true"), "{name}");
+        assert_eq!(filter(&asked[asked.len() - 1]), own("tag:Name", "synth-a"), "{name}");
     }
+
+    let refuses = Cloud::new(|action, _, _| {
+        (action == "DescribeInstances").then(|| refused("UnauthorizedOperation"))
+    });
+    assert_eq!(refuses.aws.status("i-1").unwrap_err().code, ERR_PERMISSION);
+    let accepts = Cloud::new(|_, _, _| None);
+    accepts.aws.destroy("i-1").unwrap();
+    assert_eq!(accepts.calls("TerminateInstances")[0]["InstanceId.1"], "i-1");
 }
 
 // AWP-FR-IZGF: a VM that still stops is started after it stopped. A VM that
@@ -384,6 +478,17 @@ fn the_firewall_follows_the_address_of_this_computer() {
         }
     }
 
+    let six = "<R><securityGroupInfo><item><groupId>sg-1</groupId><ipPermissions><item>\
+         <ipProtocol>-1</ipProtocol><ipv6Ranges><item><cidrIpv6>::/0</cidrIpv6></item></ipv6Ranges>\
+         </item></ipPermissions></item></securityGroupInfo></R>";
+    let open = Cloud::new(move |action, _, _| {
+        (action == "DescribeSecurityGroups").then(|| (200, six.to_string()))
+    });
+    open.aws.allow_access("me").unwrap();
+    let gone = open.calls("RevokeSecurityGroupIngress").remove(0);
+    assert_eq!(gone["IpPermissions.1.Ipv6Ranges.1.CidrIpv6"], "::/0");
+    assert!(!gone.contains_key("IpPermissions.1.FromPort"));
+
     let unknown = Cloud::new(|action, _, _| match action {
         "DescribeSecurityGroups" => Some((200, group(&[]))),
         "address" => Some((200, "<html>".to_string())),
@@ -403,7 +508,8 @@ fn the_test_prices_a_vm_and_checks_the_rights() {
     assert!((quote.price.hourly - 0.215).abs() < 1e-9, "{}", quote.price.hourly);
     assert_eq!(quote.price.currency, "USD");
     assert_eq!(quote.architecture.as_deref(), Some("amd64"));
-    assert!(cloud.calls("RunInstances").iter().all(|call| call["DryRun"] == "true"));
+    let creates = cloud.calls("RunInstances");
+    assert_eq!((creates.len(), &*creates[0]["DryRun"]), (1, "true"));
     assert!(cloud.calls("CreateSecurityGroup").is_empty());
     let prices = cloud
         .seen

@@ -68,6 +68,7 @@ export function ServerTypeField({ input, saved, onChange }: ServerTypeFieldProps
     if (place) void read("");
     return () => {
       latest.current += 1;
+      setReading(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [providerId, place]);

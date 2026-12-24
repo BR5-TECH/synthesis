@@ -30,6 +30,7 @@ pub(crate) struct FakeProvider {
     /// What each call for the firewall gives, and the owners that asked.
     pub(crate) firewall_changes: std::sync::atomic::AtomicBool,
     pub(crate) let_in: Mutex<Vec<String>>,
+    pub(crate) firewall_refuses: Mutex<Option<&'static str>>,
 }
 
 impl ComputeProvider for FakeProvider {
@@ -49,6 +50,9 @@ impl ComputeProvider for FakeProvider {
 
     fn allow_access(&self, owner: &str) -> Result<bool, ComputeError> {
         self.let_in.lock().unwrap().push(owner.to_string());
+        if let Some(code) = *self.firewall_refuses.lock().unwrap() {
+            return Err(ComputeError::new(code, "The vendor refused."));
+        }
         Ok(self.firewall_changes.load(std::sync::atomic::Ordering::SeqCst))
     }
 

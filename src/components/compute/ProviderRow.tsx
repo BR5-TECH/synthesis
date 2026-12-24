@@ -3,7 +3,7 @@
  * confirmation and the spend confirmation (RXU-FR-TEST, RXU-FR-SPND,
  * RXU-FR-WARN), and a new sign-in to AWS (RXU-FR-GEYG).
  */
-import { useState, type Ref } from "react";
+import { useRef, useState, type Ref } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
@@ -55,6 +55,8 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
   const ssh = provider.kind === "ssh";
   const aws = provider.aws;
   const signIn = useAwsSignIn();
+  const testButton = useRef<HTMLButtonElement>(null);
+  const signInButton = useRef<HTMLButtonElement>(null);
 
   const refused = (action: string, reason: unknown) => {
     logWarn(["frontend", "remote"], "compute provider action refused", {
@@ -128,6 +130,8 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
         ...initialInput(provider.kind, provider),
         signInId: done.signInId,
       });
+      // The sign-in button goes away with its cause.
+      if (document.activeElement === signInButton.current) testButton.current?.focus();
       onChanged();
     } catch (reason) {
       refused("sign_in", reason);
@@ -148,6 +152,7 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
         <span className="compute-card__kind">{KIND_LABELS[provider.kind]}</span>
         <span className="spacer" />
         <button
+          ref={testButton}
           type="button"
           className="btn btn--default btn--sm compute-card__test"
           // Not `disabled`, so the button keeps the focus during the test.
@@ -181,12 +186,16 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
       </p>
       {(provider.loginRequired || signIn.waiting) && (
         <div className="compute-sign-in">
-          <p className="compute-machine__failure" role="status">
+          <p
+            className={signIn.waiting ? "compute-card__warn" : "compute-machine__failure"}
+            role="status"
+          >
             {signIn.waiting
               ? "Approve the sign-in in your browser."
               : "The AWS sign-in ended. The application starts and destroys no VM before you sign in again."}
           </p>
           <button
+            ref={signInButton}
             type="button"
             className="btn btn--primary btn--sm"
             aria-disabled={signIn.waiting}
@@ -197,7 +206,14 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
             Sign in again
           </button>
           {signIn.waiting && (
-            <button type="button" className="btn btn--ghost btn--sm" onClick={signIn.cancel}>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => {
+                signInButton.current?.focus();
+                signIn.cancel();
+              }}
+            >
               Cancel the sign-in
             </button>
           )}

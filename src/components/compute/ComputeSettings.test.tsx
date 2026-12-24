@@ -305,6 +305,13 @@ describe("Global settings, Compute", () => {
       const asked = calls("list_compute_server_types").map((args) => args.location);
       expect(asked).toEqual(["us-east-1", "eu-west-1"]);
     });
+    expect(calls("list_compute_roles")).toEqual([{ signInId: "s1", accountId: "222222222222" }]);
+    expect(calls("list_compute_server_types")[0]).toMatchObject({
+      kind: "aws",
+      id: null,
+      signInId: "s1",
+      aws: { accountId: "222222222222", roleName: "Admin" },
+    });
     await user.selectOptions(
       await form.findByRole("combobox", { name: "Instance type" }),
       "Another type",
@@ -340,6 +347,7 @@ describe("Global settings, Compute", () => {
     await user.click(start);
     await user.click(form.getByRole("button", { name: "Cancel the sign-in" }));
     await waitFor(() => expect(start).toHaveAttribute("aria-disabled", "false"));
+    expect(start).toHaveFocus();
     expect(form.queryByRole("alert")).not.toBeInTheDocument();
 
     await user.click(start);
@@ -353,13 +361,24 @@ describe("Global settings, Compute", () => {
 
   it("RXU-FR-GEYG, RXU-FR-WARN, RXU-FR-WETN, RXU-FR-FDEF: an AWS provider signs in again with its settings, and its VM shows what AWS bills", async () => {
     const user = userEvent.setup();
-    let provider = awsProvider({ loginRequired: true, destroyWhen: "work_done" });
+    // No value is the one that a new form starts with.
+    const settings = {
+      serverType: "m8g.large",
+      location: "eu-west-1",
+      image: "ami-7",
+      destroyWhen: "work_done" as const,
+      idleTimeoutMinutes: 45,
+      maxLifetimeMinutes: 90,
+      maxMachines: 3,
+      aws: { ...awsProvider().aws!, ssoRegion: "eu-north-1", diskGb: 200, subnetId: "subnet-1" },
+    };
+    let provider = awsProvider({ loginRequired: true, ...settings });
     answers.list_compute_providers = () => [provider];
     answers.list_compute_machines = () => [
       computeMachine({
         state: "powered_off",
         billing: { poweredOff: "disk_only", step: "second" },
-        hourly: 2,
+        hourly: 0.2,
         currency: "USD",
         createdAtMs: Date.now() - 90 * 60_000,
         endFailure: "login_required",
@@ -367,7 +386,7 @@ describe("Global settings, Compute", () => {
       }),
     ];
     answers.start_compute_sign_in = () => signedIn;
-    answers.save_compute_provider = () => (provider = awsProvider());
+    answers.save_compute_provider = () => (provider = awsProvider(settings));
     render(<ComputeSettings />);
 
     const row = await card("Amazon");
@@ -376,7 +395,7 @@ describe("Global settings, Compute", () => {
     expect(row).toHaveTextContent("only to the public address of this computer");
     const machine = await screen.findByRole("listitem", { name: "vm-1" });
     expect(machine).toHaveTextContent("Powered off, and only its disk is billed");
-    expect(machine).toHaveTextContent("USD 2.00/h, USD 3.00 so far");
+    expect(machine).toHaveTextContent("USD 0.20/h, USD 0.30 so far");
     expect(within(machine).getByRole("alert")).toHaveTextContent("Sign in again on the provider");
     expect(within(machine).getByRole("button", { name: /Remove the record/ })).toBeVisible();
 
@@ -388,8 +407,11 @@ describe("Global settings, Compute", () => {
     expect(saved.provider).toMatchObject({
       id: "cp-aws",
       signInId: "s1",
-      destroyWhen: "work_done",
-      aws: { accountId: "111111111111", roleName: "Admin" },
+      ...settings,
     });
+    expect(calls("start_compute_sign_in")).toEqual([
+      { startUrl: "https://acme.awsapps.com/start", region: "eu-north-1" },
+    ]);
+    expect(within(row).getByRole("button", { name: "Test connection" })).toHaveFocus();
   });
 });

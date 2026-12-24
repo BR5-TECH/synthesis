@@ -21,6 +21,7 @@ export function AwsFields({ input, patch, provider }: KindFieldsProps) {
   /** The account whose roles are read. The answer for an earlier one is not used. */
   const asked = useRef("");
   const signedIn = Boolean(input.signInId);
+  const signInButton = useRef<HTMLButtonElement>(null);
 
   const change = (next: Partial<AwsSettings>) =>
     patch((prev) => ({ aws: { ...(prev.aws as AwsSettings), ...next } }));
@@ -39,7 +40,7 @@ export function AwsFields({ input, patch, provider }: KindFieldsProps) {
       change({ roleName: listed.includes(keepRole) ? keepRole : only });
     } catch (reason) {
       logWarn(["frontend", "remote"], "roles not read", { code: computeErrorCode(reason) });
-      setRefusal(computeErrorMessage(reason));
+      if (asked.current === account.id) setRefusal(computeErrorMessage(reason));
     }
   };
 
@@ -76,6 +77,7 @@ export function AwsFields({ input, patch, provider }: KindFieldsProps) {
       </div>
       <div className="compute-sign-in">
         <button
+          ref={signInButton}
           type="button"
           className="btn btn--default"
           // Not `disabled`, so the button keeps the focus during the sign-in.
@@ -87,7 +89,15 @@ export function AwsFields({ input, patch, provider }: KindFieldsProps) {
           {signedIn || provider ? "Sign in again" : "Sign in to AWS"}
         </button>
         {waiting && (
-          <button type="button" className="btn btn--ghost" onClick={cancel}>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              // This button goes away with the wait.
+              signInButton.current?.focus();
+              cancel();
+            }}
+          >
             Cancel the sign-in
           </button>
         )}
@@ -96,7 +106,9 @@ export function AwsFields({ input, patch, provider }: KindFieldsProps) {
             ? "Approve the sign-in in your browser."
             : signedIn
               ? accounts.length > 0
-                ? "Signed in. Choose the account and the role."
+                ? aws.roleName
+                  ? "Signed in."
+                  : "Signed in. Choose the account and the role."
                 : "Signed in, but this user has no AWS account."
               : ""}
         </span>

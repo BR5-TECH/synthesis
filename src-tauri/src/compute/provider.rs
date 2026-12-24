@@ -124,6 +124,11 @@ pub trait ComputeProvider: Send + Sync {
     /// Every machine that carries the application's label (CPV-FR-ORPH).
     fn list(&self) -> Result<Vec<VendorMachine>, ComputeError>;
 
+    /// The pause between two reads of [`ComputeProvider::wait_ready`].
+    fn poll(&self) -> Duration {
+        POLL
+    }
+
     /// Poll until the machine runs and has an address. SSH readiness is then
     /// the connection of the one SSH path.
     fn wait_ready(
@@ -159,7 +164,7 @@ pub trait ComputeProvider: Send + Sync {
                     "The VM did not become ready in time. Use Continue to try again.",
                 ));
             }
-            std::thread::sleep(POLL.min(limit));
+            std::thread::sleep(self.poll().min(limit));
         }
     }
 }

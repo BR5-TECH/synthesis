@@ -113,29 +113,34 @@ fn let_in(
     address: Ipv4Addr,
 ) -> Result<bool, ComputeError> {
     let wanted = Rule::ssh_from(address);
-    if !rules.contains(&wanted) {
+    let changed = !rules.contains(&wanted);
+    if changed {
         match wanted.change(client, "AuthorizeSecurityGroupIngress", id) {
             Err(failure) if !failure.is("InvalidPermission.Duplicate") => {
                 return Err(failure.of("ec2:AuthorizeSecurityGroupIngress"))
             }
-            _ => crate::logging::log_info(
-                &crate::logging::Unpublished,
-                &crate::logging::BUFFER,
-                &[crate::logging::Domain::Backend, crate::logging::Domain::Remote],
-                "compute firewall changed to the address of this computer",
-                crate::log_fields! { "removed" => rules.len() },
-            ),
+            _ => {}
         }
     }
-    for old in rules.iter().filter(|rule| **rule != wanted) {
-        match old.change(client, "RevokeSecurityGroupIngress", id) {
+    let old: Vec<_> = rules.iter().filter(|rule| **rule != wanted).collect();
+    for rule in &old {
+        match rule.change(client, "RevokeSecurityGroupIngress", id) {
             Err(failure) if !failure.is("InvalidPermission.NotFound") => {
                 return Err(failure.of("ec2:RevokeSecurityGroupIngress"))
             }
             _ => {}
         }
     }
-    Ok(!rules.contains(&wanted))
+    if changed || !old.is_empty() {
+        crate::logging::log_info(
+            &crate::logging::Unpublished,
+            &crate::logging::BUFFER,
+            &[crate::logging::Domain::Backend, crate::logging::Domain::Remote],
+            "compute firewall lets in this computer alone",
+            crate::log_fields! { "added" => changed, "removed" => old.len() },
+        );
+    }
+    Ok(changed)
 }
 
 fn groups(client: &Client, params: &[(&str, &[&str])]) -> Result<Vec<Element>, ComputeError> {

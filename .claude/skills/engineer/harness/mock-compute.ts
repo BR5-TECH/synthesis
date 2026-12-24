@@ -208,7 +208,10 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
                 confirmed: false,
                 system: null,
                 missing: [],
-                price: { hourly: 0.012, currency: "EUR" },
+                price:
+                  a.id === "cp-aws"
+                    ? { hourly: 0.2194, currency: "USD" }
+                    : { hourly: 0.012, currency: "EUR" },
                 architecture: "amd64",
               }
             : {
@@ -221,8 +224,12 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
               },
       };
     case "confirm_compute_host_key":
-    case "confirm_compute_spend":
       return { value: providers[0] };
+    case "confirm_compute_spend": {
+      const paid = providers.find((p) => p.id === a.id);
+      if (paid) paid.confirmedPrice = a.price;
+      return { value: paid };
+    }
     case "list_compute_machines":
       return { value: [...machines] };
     case "check_compute_machines":

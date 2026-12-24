@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::aws::{self, login, login::Login, AwsSettings};
+use super::aws::{self, login::Login, AwsSettings};
 use super::hetzner::{self, Hetzner};
 use super::provider::{ComputeProvider, PriceQuote, SshHost};
 use super::sign_ins::SignIns;
@@ -121,6 +121,7 @@ pub struct ProviderRecord {
 
 /// A record as a surface reads it: with the fact that its kind gives.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProviderView {
     #[serde(flatten)]
     pub record: ProviderRecord,
@@ -301,8 +302,7 @@ impl Registry {
     fn login(&self, id: &str) -> Result<Arc<Login>, ComputeError> {
         self.sign_ins.of(id, || {
             let text = self.secrets.get(id).map_err(|_| vault())?;
-            let text = text.ok_or_else(login::login_required)?;
-            Login::open((self.secrets.clone(), id.to_string()), &text, None)
+            Ok(Login::open((self.secrets.clone(), id.to_string()), text.as_deref(), None))
         })
     }
 
@@ -393,12 +393,15 @@ impl Registry {
         }
         let login = input.sign_in_id.as_deref().filter(|_| record.kind == ProviderKind::Aws);
         if let Some(login) = login.map(|id| self.held_sign_in(id)).transpose()? {
-            // The login before it writes no more, so it cannot replace this one.
-            if let Some(before) = self.sign_ins.drop_provider(&record.id) {
+            // The login before it writes no more, so it cannot replace this one
+            // in the vault.
+            if let Some(before) = self.sign_ins.put(&record.id, login.clone()) {
                 before.release();
             }
-            login.keep((self.secrets.clone(), record.id.clone()))?;
-            self.sign_ins.put(&record.id, login);
+            if let Err(error) = login.keep((self.secrets.clone(), record.id.clone())) {
+                self.sign_ins.drop_provider(&record.id);
+                return Err(error);
+            }
         }
         match records.iter_mut().find(|r| r.id == record.id) {
             Some(slot) => *slot = record.clone(),

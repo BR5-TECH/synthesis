@@ -23,13 +23,14 @@ use super::provider::{
     ComputeProvider, MachineRequest, PriceQuote, LABEL_ENDS, LABEL_MANAGED, LABEL_OWNER,
     LABEL_PROJECT, LABEL_STREAM,
 };
-use super::registry::{ProviderRecord, Registry};
+use super::registry::{ProviderRecord, Registry, SshAuth};
 use super::setup;
 use super::shell::{self, Input, Shell, ShellFuture};
 use super::ssh::{self, SshTarget};
 use super::{
     keys, ComputeError, ERR_CANCELLED, ERR_HOST_KEY_UNCONFIRMED, ERR_MACHINE_DESTROYED,
-    ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_PROVISIONING_FAILED, ERR_SPEND, ERR_STORE, ERR_VAULT,
+    ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED, ERR_SPEND,
+    ERR_STORE, ERR_VAULT,
 };
 use crate::agentic::SecretString;
 use crate::github_tokens::SecretStore;
@@ -315,20 +316,49 @@ impl ComputeManager {
             host: machine.address.clone().unwrap_or_default(),
             port: 22,
             user: "root".to_string(),
-            private_key: Arc::new(SecretString::new(key)),
+            private_key: Some(Arc::new(SecretString::new(key))),
             passphrase: None,
+            jump: None,
             fingerprint: machine.host_fingerprint.clone(),
         })
     }
 
     /// The SSH target of a host the author already has.
     pub fn host_target(&self, provider: &ProviderRecord) -> Result<SshTarget, ComputeError> {
+        self.host_target_after(provider, 0)
+    }
+
+    /// `jumps` counts the hosts before this one, so that a ring of jump hosts
+    /// ends.
+    fn host_target_after(
+        &self,
+        provider: &ProviderRecord,
+        jumps: u32,
+    ) -> Result<SshTarget, ComputeError> {
+        let private_key = match provider.auth {
+            SshAuth::StoredKey => Some(self.registry.secret(&provider.id)?),
+            SshAuth::KeyFile => Some(keys::read_file(&provider.key_path)?),
+            SshAuth::Agent => None,
+        };
+        let jump = match &provider.jump_host_id {
+            None => None,
+            Some(id) => {
+                let host = self.registry.jump_host(id).filter(|_| jumps < 4).ok_or_else(|| {
+                    ComputeError::new(
+                        ERR_PROVIDER_INVALID,
+                        "The jump host of this SSH host is not usable. Edit the host.",
+                    )
+                })?;
+                Some(Arc::new(self.host_target_after(&host, jumps + 1)?))
+            }
+        };
         Ok(SshTarget {
             host: provider.host.clone(),
             port: provider.port,
             user: provider.user.clone(),
-            private_key: Arc::new(self.registry.secret(&provider.id)?),
+            private_key: private_key.map(Arc::new),
             passphrase: self.registry.passphrase(&provider.id)?.map(Arc::new),
+            jump,
             fingerprint: provider.host_fingerprint.clone(),
         })
     }

@@ -31,8 +31,11 @@ pub struct SshTarget {
     pub host: String,
     pub port: u16,
     pub user: String,
-    pub private_key: Arc<SecretString>,
+    /// Absent where the SSH agent of this computer signs.
+    pub private_key: Option<Arc<SecretString>>,
     pub passphrase: Option<Arc<SecretString>>,
+    /// RNC-FR-SSHA: the host that the connection goes through.
+    pub jump: Option<Arc<SshTarget>>,
     /// The pinned host key. `None` connects no further than the fingerprint.
     pub fingerprint: Option<String>,
 }
@@ -98,15 +101,57 @@ impl client::Handler for ClientHandler {
 pub struct SshShell {
     handle: Arc<Handle<ClientHandler>>,
     forwards: Forwards,
+    /// The connection to the jump host carries this one.
+    _jump: Option<Box<SshShell>>,
+}
+
+type ConnectError = (ComputeError, Option<String>);
+
+/// RNC-FR-SSHA: offer each key of the SSH agent.
+async fn authenticate_with_agent(
+    handle: &mut Handle<ClientHandler>,
+    user: &str,
+) -> Result<bool, ComputeError> {
+    let none = || {
+        ComputeError::new(
+            ERR_SSH_AUTH,
+            "The SSH agent of this computer does not answer. Start it, or choose a key.",
+        )
+    };
+    #[cfg(unix)]
+    let agent = russh::keys::agent::client::AgentClient::connect_env().await;
+    #[cfg(windows)]
+    let agent =
+        russh::keys::agent::client::AgentClient::connect_named_pipe(r"\\.\pipe\openssh-ssh-agent")
+            .await;
+    let mut agent = agent.map_err(|_| none())?;
+    let hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
+    for identity in agent.request_identities().await.map_err(|_| none())? {
+        let key = identity.public_key().into_owned();
+        let tried = handle.authenticate_publickey_with(user, key, hash, &mut agent).await;
+        if tried.is_ok_and(|result| result.success()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The result of a connection attempt that reached the key exchange.
-pub async fn connect(target: &SshTarget) -> Result<SshShell, (ComputeError, Option<String>)> {
-    let key = keys::decode(
-        target.private_key.expose(),
-        target.passphrase.as_deref().map(SecretString::expose),
-    )
-    .map_err(|error| (error, None))?;
+pub async fn connect(target: &SshTarget) -> Result<SshShell, ConnectError> {
+    let key = match &target.private_key {
+        None => None,
+        Some(key) => {
+            let passphrase = target.passphrase.as_deref().map(SecretString::expose);
+            Some(keys::decode(key.expose(), passphrase).map_err(|error| (error, None))?)
+        }
+    };
+    let jump = match &target.jump {
+        None => None,
+        // The fingerprint of the jump host is not the one that the caller asks for.
+        Some(jump) => Some(Box::new(
+            Box::pin(connect(jump)).await.map_err(|(error, _)| (jump_failed(jump, error), None))?,
+        )),
+    };
     let seen = Seen::default();
     let forwards = Forwards::default();
     let handler = ClientHandler {
@@ -118,9 +163,24 @@ pub async fn connect(target: &SshTarget) -> Result<SshShell, (ComputeError, Opti
     config.keepalive_interval = Some(KEEPALIVE);
     config.keepalive_max = KEEPALIVE_MAX;
     let config = Arc::new(config);
-    let address = (target.host.as_str(), target.port);
-    let connected =
-        tokio::time::timeout(CONNECT_TIMEOUT, client::connect(config, address, handler)).await;
+    let connected = tokio::time::timeout(CONNECT_TIMEOUT, async {
+        match &jump {
+            None => client::connect(config, (target.host.as_str(), target.port), handler).await,
+            Some(jump) => {
+                let channel = jump
+                    .handle
+                    .channel_open_direct_tcpip(
+                        target.host.as_str(),
+                        u32::from(target.port),
+                        "127.0.0.1",
+                        0,
+                    )
+                    .await?;
+                client::connect_stream(config, channel.into_stream(), handler).await
+            }
+        }
+    })
+    .await;
     let found = seen.0.lock().ok().and_then(|seen| seen.clone());
     let unreachable = || {
         ComputeError::new(
@@ -156,18 +216,26 @@ pub async fn connect(target: &SshTarget) -> Result<SshShell, (ComputeError, Opti
             format!("The host refused the key of the user \"{}\".", target.user),
         )
     };
-    let hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
-    let authenticated = tokio::time::timeout(
-        CONNECT_TIMEOUT,
-        handle
-            .authenticate_publickey(&target.user, PrivateKeyWithHashAlg::new(Arc::new(key), hash)),
-    )
+    let authenticated = tokio::time::timeout(CONNECT_TIMEOUT, async {
+        let Some(key) = key else {
+            return authenticate_with_agent(&mut handle, &target.user).await;
+        };
+        let hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
+        let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
+        let answer = handle.authenticate_publickey(&target.user, key).await;
+        answer.map(|result| result.success()).map_err(|_| lost())
+    })
     .await;
     match authenticated {
-        Ok(Ok(result)) if result.success() => Ok(SshShell { handle: Arc::new(handle), forwards }),
-        Ok(Ok(_)) => Err((refused(), found)),
+        Ok(Ok(true)) => Ok(SshShell { handle: Arc::new(handle), forwards, _jump: jump }),
+        Ok(Ok(false)) => Err((refused(), found)),
+        Ok(Err(error)) if error.code == ERR_SSH_AUTH => Err((error, found)),
         _ => Err((unreachable(), found)),
     }
+}
+
+fn jump_failed(jump: &SshTarget, error: ComputeError) -> ComputeError {
+    ComputeError::new(error.code, format!("The jump host {}: {}", jump.host, error.message))
 }
 
 fn lost() -> ComputeError {
@@ -183,6 +251,17 @@ fn with_sh(script: &str) -> String {
 }
 
 impl SshShell {
+    /// RNC-FR-SSHX: run a program and join its standard streams. It ends with
+    /// the returned stream.
+    pub async fn join(
+        &self,
+        script: &str,
+    ) -> Result<russh::ChannelStream<client::Msg>, ComputeError> {
+        let channel = self.handle.channel_open_session().await.map_err(|_| lost())?;
+        channel.exec(true, with_sh(script).into_bytes()).await.map_err(|_| lost())?;
+        Ok(channel.into_stream())
+    }
+
     async fn run_inner(
         &self,
         script: &str,

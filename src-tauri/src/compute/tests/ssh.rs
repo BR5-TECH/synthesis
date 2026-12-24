@@ -14,8 +14,9 @@ fn target(port: u16, key: &str, fingerprint: Option<String>) -> SshTarget {
         host: "127.0.0.1".to_string(),
         port,
         user: "agent".to_string(),
-        private_key: Arc::new(SecretString::new(key.to_string())),
+        private_key: Some(Arc::new(SecretString::new(key.to_string()))),
         passphrase: None,
+        jump: None,
         fingerprint,
     }
 }
@@ -78,4 +79,31 @@ async fn a_script_runs_and_a_reverse_tunnel_reaches_this_computer() {
     tokio::io::AsyncReadExt::read_to_string(&mut far, &mut text).await.unwrap();
     assert_eq!(text, "served");
     served.await.unwrap();
+}
+
+// RNC-FR-SSHA, RNC-FR-SSHX: a connection goes through the jump host, which must
+// have its confirmed key too, and a joined program gets and gives bytes.
+#[tokio::test]
+async fn a_program_is_joined_through_a_jump_host() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    let jump = ssh_server::start(&client.public).await;
+    let key = client.private.expose();
+    let mut wanted = target(server.port, key, Some(server.fingerprint.clone()));
+
+    wanted.jump = Some(Arc::new(target(jump.port, key, None)));
+    let (error, seen) = connect(&wanted).await.err().unwrap();
+    assert_eq!((error.code, seen), (ERR_HOST_KEY_UNCONFIRMED, None));
+    assert!(error.message.contains("jump host"), "{error:?}");
+    assert!(server.logins.lock().unwrap().is_empty());
+
+    wanted.jump = Some(Arc::new(target(jump.port, key, Some(jump.fingerprint.clone()))));
+    let shell = connect(&wanted).await.unwrap();
+    let mut stream = shell.join("read line; echo \"got $line\"").await.unwrap();
+    stream.write_all(b"hello\n").await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    assert_eq!(answer, "got hello\n");
+    assert_eq!(jump.logins.lock().unwrap().len(), 1);
 }

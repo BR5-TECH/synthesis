@@ -17,6 +17,7 @@ pub mod set_aside;
 pub mod setup;
 pub mod shell;
 pub mod ssh;
+pub mod ssh_config;
 pub mod views;
 
 #[cfg(test)]

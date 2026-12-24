@@ -82,6 +82,7 @@ pub use error::{FsAccessBuildError, FsError, GrantRefusal};
 pub use identity_probe::{probe_directory_identity, probe_entry_is_dir};
 pub use path_probe::{
     list_user_folder, probe_exists, probe_is_dir, probe_is_executable, probe_is_file,
+    read_user_text,
 };
 pub use project_access::{ide_instance, project_fs_state, project_fs_state_of};
 pub use socket_probe::{probe_unix_socket, SocketProbeError};

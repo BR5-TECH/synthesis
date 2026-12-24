@@ -23,6 +23,20 @@ pub fn probe_is_dir(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|meta| meta.is_dir())
 }
 
+/// The text of one small file of the author that the author named, such as a key
+/// file or the SSH configuration. `~` is the home folder.
+pub fn read_user_text(path: &str, most_bytes: u64) -> Option<String> {
+    let path = match path.strip_prefix("~/") {
+        Some(below) => dirs::home_dir()?.join(below),
+        None => std::path::PathBuf::from(path),
+    };
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > most_bytes {
+        return None;
+    }
+    std::fs::read_to_string(&path).ok()
+}
+
 /// The folders in one folder that the author chooses a project from
 /// (`RNV-remote-environments.md` RNV-FR-FLDR).
 pub struct UserFolder {

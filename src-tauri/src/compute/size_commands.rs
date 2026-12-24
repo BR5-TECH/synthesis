@@ -12,7 +12,7 @@ use crate::global_settings::GlobalSettingsStore;
 
 /// MSZ-FR-PPCK.
 #[tauri::command]
-pub fn list_compute_kinds() -> Vec<KindFacts> {
+pub async fn list_compute_kinds() -> Vec<KindFacts> {
     ProviderKind::all_facts()
 }
 

@@ -108,7 +108,9 @@ async fn a_failed_or_refused_provisioning_leaves_no_vm() {
     // A full vendor is tried again (REX-FR-REST).
     world.provider.full.store(2, Ordering::SeqCst);
     acquire(&world, &provider, "s1").await.unwrap();
-    let limit = acquire(&world, &provider, "s2").await.err().unwrap();
+    // MSZ-FR-SKSL: a VM of another size counts too.
+    let sized = ProviderRecord { server_type: "cx43".to_string(), ..provider.clone() };
+    let limit = acquire(&world, &sized, "s2").await.err().unwrap();
     assert_eq!(limit.code, ERR_MACHINE_LIMIT);
 
     provider.confirmed_price = None;

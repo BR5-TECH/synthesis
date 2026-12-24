@@ -103,11 +103,13 @@ export function SizePicker({ size, onChange, location, list, rules }: SizePicker
             role="radiogroup"
             aria-label="Server types"
             data-disk={withDisk}
+            data-cpu={cpus.length > 0}
           >
             <div className="size-row size-row--head" aria-hidden="true">
               <span />
               <span>Type</span>
               <span className="size-row__number">Processors</span>
+              {cpus.length > 0 && <span>Kind</span>}
               <span className="size-row__number">Memory</span>
               {withDisk && <span className="size-row__number">Disk</span>}
               <span>Architecture</span>
@@ -119,6 +121,7 @@ export function SizePicker({ size, onChange, location, list, rules }: SizePicker
                 row={row}
                 group={group}
                 withDisk={withDisk}
+                withCpu={cpus.length > 0}
                 checked={row.type.name === size.serverType}
                 onChoose={() => onChange({ ...size, serverType: row.type.name })}
               />
@@ -158,11 +161,12 @@ interface RowProps {
   row: SizeRow;
   group: string;
   withDisk: boolean;
+  withCpu: boolean;
   checked: boolean;
   onChoose: () => void;
 }
 
-function Row({ row, group, withDisk, checked, onChoose }: RowProps) {
+function Row({ row, group, withDisk, withCpu, checked, onChoose }: RowProps) {
   const { type, hourly, offered, elsewhere } = row;
   const price = hourly === null ? "" : formatHourly(hourly, type.currency);
   const cpu = type.cpu ? CPU_KINDS[type.cpu].toLowerCase() : "";
@@ -191,10 +195,8 @@ function Row({ row, group, withDisk, checked, onChoose }: RowProps) {
         {type.name}
         {!offered && <span className="size-row__note">{absent}</span>}
       </span>
-      <span className="size-row__number">
-        {type.cores}
-        {cpu && <span className="size-row__note">{cpu}</span>}
-      </span>
+      <span className="size-row__number">{type.cores}</span>
+      {withCpu && <span>{cpu}</span>}
       <span className="size-row__number">{type.memoryGb} GB</span>
       {withDisk && <span className="size-row__number">{type.diskGb ? `${type.diskGb} GB` : ""}</span>}
       <span>{type.architecture}</span>

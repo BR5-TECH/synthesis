@@ -20,20 +20,20 @@ A remote environment is one Synthesis service on one computer, the host. It hold
 ### Work with no laptop
 8. **RNV-FR-DTCH** A laptop that closes a window, quits, sleeps, or loses its link stops no run, turn, or terminal of the environment.
 9. **RNV-FR-STRT** At a start, the service opens each project of its list, continues each run that the end of the service stopped, and starts queued runs. It needs no act of a laptop. Where the secrets are locked (RNV-FR-LCKD), it waits for the unlock first.
-10. **RNV-FR-STOP** `stop_environment_project` stops the runs, turns, and terminals of one project and closes it, with the same steps as the close of a local project. `stop_environment` does this for each project and ends the service.
+10. **RNV-FR-STOP** `stop_environment_project` stops the runs, turns, and terminals of one project and closes it, with the same steps as the close of a local project. `stop_environment` does this for each project and ends the service. With `keepProjects`, it ends the service alone and the projects stay in the list of RNV-FR-OPNS, which is what an update needs.
 11. **RNV-FR-AWAY** The service keeps a durable list of the runs that completed, stopped, failed, or asked a question. For each laptop it knows which of them that laptop saw. An open of a project gives the laptop the ones that it did not see, and marks them as seen.
 12. **RNV-FR-NTFY** While a laptop is connected, each notification of the service shows on the laptop. With no laptop it goes to RNV-FR-AWAY only.
 
 ### Settings and secrets
-13. **RNV-FR-OWNS** The environment owns its settings: integrations, token records, profiles, limits, compute providers, and the settings of its projects. Each laptop sees the same ones. The preferences of the window, the recent projects, and the notification settings belong to the laptop.
-14. **RNV-FR-COPY** `copy_settings_to_environment` copies the chosen groups of settings of the laptop, with their secrets, to an environment. It copies no fact of the laptop as a machine: no Docker backend, CLI path, isolation, or verification result. The service detects its own.
+13. **RNV-FR-OWNS** The environment owns its settings: integrations, token records, profiles, limits, compute providers, and the settings, the layout, and the open tabs of its projects. Each laptop sees the same ones. The preferences of the application, the recent projects, and the notification settings belong to the laptop.
+14. **RNV-FR-COPY** `copy_settings_to_environment` copies the chosen groups of settings of the laptop, with their secrets, to an environment. It copies no fact of the laptop as a machine: no Docker backend, CLI path, isolation, or verification result. The service detects its own. It leaves out a provider whose address is the laptop itself, and an SSH host whose key is in a file or in the agent of the laptop. The answer names each thing that was left out, and each agent that does not work on the host.
 15. **RNV-FR-VLTF** The secrets of an environment are in one file, encrypted with a random key. No command, event, or log returns a secret to a laptop. A masked hint is the only text that comes from one.
 16. **RNV-FR-LCKD** In the mode `locked`, the default, the key is in the memory of the service and in the keychain of each laptop that connected while the service was unlocked. It is in no file of the host. After a restart of the service, the first laptop that has the key unlocks it.
 17. **RNV-FR-KEPT** In the mode `kept`, the key is also in a file that only the user of the service can read. The service unlocks itself at each start.
 18. **RNV-FR-MODE** The author changes the mode at any time. A change to `locked` deletes the key file, makes a new key, and encrypts the secrets again.
 19. **RNV-FR-LOST** A laptop with no key for a locked environment can reset its secrets. The reset deletes them after a confirmation, and keeps each settings record.
-20. **RNV-FR-NODK** The service gives no agent credential to Docker as a container variable, because Docker writes it to its disk. The credential reaches the container through the standard input of its start.
-21. **RNV-FR-HLOG** In the mode `kept`, on Linux with systemd, the service starts with the computer where the user can have services with no login session. On other hosts it starts at the next connection of a laptop.
+20. **RNV-FR-NODK** The service gives no agent credential to Docker as a container variable, because Docker writes it to its disk. The credential of a turn reaches the container through the standard input of its start. A terminal of an agent takes the keyboard on that input, so its container has the variable until the terminal ends.
+21. **RNV-FR-HLOG** In the mode `kept`, on Linux with systemd, the service starts with the computer where the user can have services with no login session. On other hosts it starts at the next connection of a laptop. `environment_status` says which one applies, and says if the computer ends the programs of the user at a logout.
 
 ### Projects of an environment
 22. **RNV-FR-FLDR** `list_environment_folder` lists the folders and the Git repositories in one folder of the host, for the choice of a project. It starts in the home folder of the user.
@@ -43,7 +43,7 @@ A remote environment is one Synthesis service on one computer, the host. It hold
 
 ## Contract surface
 
-Commands of the service: `environment_status`, `list_environment_folder`, `clone_environment_repository`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`.
+Commands of the service: `environment_status`, `list_environment_folder`, `clone_environment_repository`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`, `list_ended_while_away`, `import_environment_settings`.
 
 Commands of the laptop: `copy_settings_to_environment`.
 

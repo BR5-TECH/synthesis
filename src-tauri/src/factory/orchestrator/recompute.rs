@@ -204,10 +204,11 @@ pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
     schedule(app);
 }
 
-/// FOR-FR-MDXF: a pass on a change of the plan's Flow file. Called from the
+/// FOR-FR-MDXF, TCV-FR-EPRR: a pass on a change of the plan's Flow file, and of a
+/// file that a coverage result rests on. Called from the
 /// project watcher with the changed project-relative paths.
 pub fn note_changed_paths<R: Runtime>(app: &AppHandle<R>, root: &RootFs, changed: &[String]) {
-    if touches_plan(root, changed) {
+    if touches_plan(root, changed) || crate::factory::coverage::rests_on_any(app, changed) {
         schedule(app);
     }
 }
@@ -224,12 +225,13 @@ pub fn touches_plan(root: &RootFs, changed: &[String]) -> bool {
     }
 }
 
-/// FOR-FR-MDXF, DIB-FR-YWOK: the events that make a pass.
+/// FOR-FR-MDXF, FOR-FR-NUTN, DIB-FR-YWOK: the events that make a pass.
 pub const SOURCE_EVENTS: &[&str] = &[
     crate::graduation::GRADUATION_RUN_CHANGED,
     crate::delivery::source::DELIVERY_SOURCE_CHANGED,
     crate::delivery::github::GITHUB_DELIVERY_PLAN_CHANGED,
     crate::drafts::DRAFTS_CHANGED,
+    crate::draft_watcher::DRAFT_PROMPT_CHANGED,
     crate::factory::hld::HLD_INDEX_CHANGED,
     crate::map_plan::MAP_PLAN_PROPOSALS_CHANGED,
     crate::prompt_proposals::PROMPT_PROPOSALS_CHANGED,

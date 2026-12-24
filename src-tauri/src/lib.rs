@@ -634,6 +634,7 @@ pub fn run() {
             factory::commands_orchestrator::resume_factory,
             factory::commands_orchestrator::set_factory_item_profile,
             factory::commands_orchestrator::load_feature_stories,
+            factory::commands_orchestrator::load_task_coverage,
             factory::commands_orchestrator::preview_queue_change,
             factory::commands_orchestrator::apply_queue_change,
             factory::commands_orchestrator::decide_queue_proposal,

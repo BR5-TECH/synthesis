@@ -364,6 +364,7 @@ where
     }
 }
 
+/// The portable form of a tool whose `run` does the whole call.
 macro_rules! portable {
     ($tool:ident, $name:expr, $description:expr, $args:ty, $output:ty, $parameters:expr) => {
         impl<R: Runtime> rig::tool::PortableTool for $tool<R>

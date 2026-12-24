@@ -10,7 +10,8 @@
  * outline and discussion column are resizable and the discussion column can be
  * hidden (RMP-FR-OZFI, RMP-FR-DTUN), and a plan proposal of its discussion is
  * reviewed over its text (RMP-FR-YUBK). A feature in the plan lists its change
- * requests in the outline (RMP-FR-NTCR, RMP-FR-YVXU).
+ * requests in the outline (RMP-FR-NTCR, RMP-FR-YVXU), and its coverage card
+ * under them (RMP-FR-JKKN).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -24,6 +25,8 @@ import { openFeatureChangeRequests, openFeaturePlanning, openProjectFile, relabe
 import { useProjectAgents } from "../../state/agentRegistry";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../../types";
 import { nicknameOf } from "../Editor/hld/useHldEditor";
+import { CoverageCard, useFeatureCoverage } from "../Factory/coverage/CoverageCard";
+import { coverageRequest } from "../Factory/coverage/coverageModel";
 import { useFactoryLoad } from "../Factory/useFactoryLoad";
 import { NO_TASK_MARK, planRequest, unpublishedRowId } from "../Factory/tabs/craModel";
 import { tasksOf } from "../Factory/tabs/tabModel";
@@ -149,6 +152,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
     [state.data, itemId],
   );
   const draftNames = useDraftNames(draftIds);
+  const coverage = useFeatureCoverage(itemId);
   const changeRequests: ChangeRequestEntry[] = [
     ...tasks.map((t) => ({ key: t.itemId, title: titles.get(t.itemId) ?? plan.data?.byId.get(t.itemId)?.name ?? t.itemId, mark: null })),
     ...draftIds.map((id) => ({ key: unpublishedRowId(id), title: draftNames.get(id) ?? id, mark: NO_TASK_MARK })),
@@ -224,6 +228,15 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
         barLine={null}
         layout={layout}
         changeRequests={{ entries: changeRequests, onOpen: (key) => openFeatureChangeRequests(itemId, key) }}
+        coverage={
+          <CoverageCard
+            featureId={itemId}
+            result={coverage}
+            hasChangeRequests={changeRequests.length > 0}
+            agent={planner}
+            onCheck={() => void openFeaturePlanning(itemId, coverageRequest(name))}
+          />
+        }
         actions={
           <>
             {/* RMP-FR-YVXU / RMP-FR-ECNC: a feature with nothing planned offers its planning. */}

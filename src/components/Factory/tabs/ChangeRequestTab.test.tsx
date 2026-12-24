@@ -42,7 +42,7 @@ import {
 import { configureOpenSpecChangeRoutes } from "../../../state/openspec/changeRoutes";
 import { setModalOpening } from "../../../state/modalOpening";
 import { resetToasts, visibleToasts } from "../../../state/toasts";
-import { factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
+import { coverageResult, factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
 import type { FactoryState, FactoryTabTarget, ProjectAgenticStageIntegrations } from "../../../types";
 import { FactoryTabView } from "./FactoryTabView";
 import { openingKey } from "../floor/FactoryFloorColumn";
@@ -143,6 +143,8 @@ beforeEach(() => {
             { id: "d-c", name: "Broken form", status: "active", inconsistent: true, updatedAt: "" },
           ],
         });
+      case "load_task_coverage":
+        return Promise.resolve([coverageResult()]);
       case "get_openspec_status":
         return Promise.resolve({ active: openspecActive });
       case "link_change_request": {
@@ -722,6 +724,13 @@ describe("change requests with no task", () => {
     await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ level: "Error", title: "Approved, but not Ready on GitHub" }));
     act(() => visibleToasts()[0].link!.onActivate());
     await waitFor(() => expect(calls("approve_factory_item").map((c) => c.itemId)).toEqual(["f1", "t9", "t10"]));
+  });
+
+  it("CRA-FR-GXCS, TCC-FR-FGIJ: the coverage card of the feature stands under the list header", async () => {
+    renderTab();
+    const card = await screen.findByTestId("coverage-card");
+    await within(card).findByText("3 gaps");
+    expect(screen.getByTestId("cra-count").parentElement?.nextElementSibling).toBe(card);
   });
 
   it("CRA-FR-JPVI: a feature with nothing planned offers the planning agent, with a text in an empty composer and nothing sent", async () => {

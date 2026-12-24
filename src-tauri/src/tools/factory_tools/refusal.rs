@@ -94,6 +94,43 @@ impl FactoryToolRefusal {
         )
     }
 
+    /// RTC contract surface: an operation of the coverage check on one feature:
+    /// **no open project**, **unknown feature**, or a read that failed.
+    pub fn of_feature(error: &crate::factory::FactoryError) -> Self {
+        use crate::factory::error::{ERR_NOT_A_FEATURE, ERR_NO_PROJECT_OPEN, ERR_UNKNOWN_ITEM};
+        match error.code.as_str() {
+            ERR_NO_PROJECT_OPEN => Self::no_project(),
+            ERR_UNKNOWN_ITEM | ERR_NOT_A_FEATURE => Self::invalid(
+                "unknown_feature",
+                "The plan holds no feature with this id. Read the Factory state for the ids of the features.",
+            ),
+            _ => Self::failed(error),
+        }
+    }
+
+    /// TCV-FR-OBKM: **stale basis**.
+    pub fn stale_basis() -> Self {
+        Self::invalid(
+            "stale_basis",
+            "The ticket or a change request changed after you read them. Call `read_task_coverage` again, and judge what changed.",
+        )
+    }
+
+    /// RTC-FR-BVJB: **bad report**, with each problem.
+    pub fn bad_report(problems: &[String]) -> Self {
+        const SHOWN: usize = 40;
+        let mut message =
+            "The report was not stored. Correct these answers and send the whole report again:"
+                .to_string();
+        for problem in problems.iter().take(SHOWN) {
+            message.push_str(&format!("\n- {problem}"));
+        }
+        if problems.len() > SHOWN {
+            message.push_str(&format!("\n- and {} more", problems.len() - SHOWN));
+        }
+        Self::invalid("bad_report", message)
+    }
+
     /// A Factory operation that could not be done. The code of the operation
     /// is kept, and a further call can succeed.
     pub fn failed(error: &crate::factory::FactoryError) -> Self {

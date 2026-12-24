@@ -1,6 +1,6 @@
 ---
 name: change-requests
-description: Plan the tasks of a feature as change requests - decide how few change requests the feature needs, usually one or two and seldom more than three, write the full prompt of each change request (what the system must do and which qualities it must have, not how to build it), propose them as new changes that the author shapes with you before any task exists, rework that set, and give their order and dependencies. Use it whenever the author asks to plan, split, or break down a feature into tasks, to merge or move work between change requests, to write or improve a change request, or to get a feature ready for implementation runs.
+description: Plan the tasks of a feature as change requests - decide how few change requests the feature needs, usually one or two and seldom more than three, write the full prompt of each change request (what the system must do and which qualities it must have, not how to build it), propose them as new changes that the author shapes with you before any task exists, rework that set, give their order and dependencies, and check if the tasks of a feature cover its whole ticket. Use it whenever the author asks to plan, split, or break down a feature into tasks, to merge or move work between change requests, to write or improve a change request, to check if the tasks are enough or which scenario no task covers, or to get a feature ready for implementation runs.
 ---
 
 # Change requests
@@ -35,6 +35,7 @@ A defect, or a task that has no change request, takes the change itself: name it
 | --- | --- |
 | `references/splitting.md` | You decide how many change requests a feature needs, their order, and what can run in parallel. |
 | `references/change-request-writing.md` | You write or change the prompt of a change request. |
+| `references/coverage-check.md` | The author asks if the change requests or the tasks are enough for the feature. |
 | `references/lifecycle.md` | You need to know what happens to a change request after your proposal, what the author does, or why a task cannot start. |
 
 ## Rules

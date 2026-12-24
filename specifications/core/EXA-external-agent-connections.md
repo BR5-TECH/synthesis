@@ -33,7 +33,7 @@ The backend of the connections that let an agent outside the application, such a
 14. **EXA-FR-MDRH** No tool of the set approves an item, starts or resumes a run, sets a limit or an autonomy level, decides a proposal, answers a question of a run, merges, or writes to a main branch.
 15. **EXA-FR-FQKG** Each comment and each proposal of a connection has the external agent of that connection as its author (per `CMS-comments-storage.md` CMS-FR-TGAL).
 16. **EXA-FR-KDUH** While the project of the connection is not open, `tools/list` answers as usual, and each `tools/call` is refused with `Open the project <project name> in Synthesis, then call this tool again.` The refusal is retryable.
-17. **EXA-FR-IFAM** Each propose tool of the set, and `pause_factory_runs`, takes the argument `discussion_id` beside the arguments of its own specification. The discussion gives the target that the tool works on, as the origin of a turn does. An unknown or resolved discussion is the **unknown discussion** refusal.
+17. **EXA-FR-IFAM** Each propose tool of the set, `pause_factory_runs`, and `report_task_coverage` takes the argument `discussion_id` beside the arguments of its own specification. The discussion gives the target that the tool works on, as the origin of a turn does. An unknown or resolved discussion is the **unknown discussion** refusal.
 18. **EXA-FR-HCVY** A propose tool whose discussion is not of a target that `../ai/CVL-conversation-loop.md` CVL-FR-08, CVL-FR-ETSC, or CVL-FR-HDQY attaches it to is the **wrong discussion** refusal. The refusal names the targets that the tool takes.
 19. **EXA-FR-UBSE** A plan tool or an OpenSpec tool that the project does not allow now (per `../ai/CVL-conversation-loop.md` CVL-FR-RWQB, CVL-FR-DPWP) is the **not available** refusal, which says why. It is not retryable.
 19. **EXA-FR-VEGB** The read tools read under the file access rules of an agent session of the project (per `FSA-filesystem-access.md` FSA-FR-29).
@@ -67,10 +67,11 @@ CreatedConnection { connection: ExternalConnection, token: string, url: string }
 ```
 
 ### The tools of a connection grant
-- **Read:** `search_specifications`, `read_file`, `search_changes`, `read_change`, `search_notes`, `search_documents`, `get_document`, `list_skills`, `search_skills`, `load_skill`, `read_hld_feature`, `list_hld_features`, `list_specifications`, `read_factory_state`, `read_factory_inbox`, `read_factory_spend`, `read_run_facts`, `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, `list_openspec_specs`, `read_openspec_spec`, `list_openspec_changes`.
+- **Read:** `search_specifications`, `read_file`, `search_changes`, `read_change`, `search_notes`, `search_documents`, `get_document`, `list_skills`, `search_skills`, `load_skill`, `read_hld_feature`, `list_hld_features`, `list_specifications`, `read_factory_state`, `read_factory_inbox`, `read_factory_spend`, `read_run_facts`, `read_task_coverage`, `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, `list_openspec_specs`, `read_openspec_spec`, `list_openspec_changes`.
 - **Discussions** (per `../tools/XDT-external-discussion-tools.md`): `list_discussions`, `read_discussion`, `open_discussion`, `post_comment`.
 - **Propose:** `propose_change_edits`, `propose_prompt_changes`, `propose_diagram_changes`, `propose_new_change`, `propose_plan_changes`, `propose_openspec_change_edits`, `propose_new_openspec_change`, `request_openspec_change_action`, `propose_queue_change`, `propose_run_start`.
 - **Pause:** `pause_factory_runs`.
+- **Report** (per `../tools/RTC-task-coverage-tools.md`): `report_task_coverage`.
 
 ## Non-functional requirements
 - The endpoint listens on this machine only. An external agent on another machine has no access.

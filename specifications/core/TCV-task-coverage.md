@@ -1,0 +1,82 @@
+# Task coverage
+
+**Spec code:** `TCV`
+**HLD:** FA-19
+
+## Intent
+The backend of the task coverage check. The author wants to know if the change requests of a feature are enough for its whole ticket, before the work starts. A planning agent judges the text, and this module keeps the judgement honest: it makes the list of requirements from the ticket itself, takes a report only when it answers each requirement, computes the result, and marks the result old when the ticket or a change request changes. The result is advice. Out of scope: the tools that the agent calls (`../tools/RTC-task-coverage-tools.md`), the surface (`../ui/TCC-task-coverage-card.md`), and a check of delivered code.
+
+## Functional requirements
+
+### The requirements of a ticket
+1. **TCV-FR-YCRF** The **ticket** of a feature is the text of its stories (per `FOR-factory-orchestrator.md` FOR-FR-EXVF). The **requirements** of a ticket are its scenarios, its acceptance criteria, and its qualities, in the order of the text. Each one has an id, a kind, a title, and its text. The same ticket always gives the same requirements.
+2. **TCV-FR-NLBS** A scenario is a scenario of the form of `../ui/RMP-roadmap-proposal.md` RMP-FR-KILY. Its id is `<story>.<n>`, with the id of its story and its place in that story from 1, for example `S2.1`. A scenario outside each story has the story id `S0`. Its title is the text after `Scenario:`.
+3. **TCV-FR-QWYF** An acceptance criterion is a top-level list item under a heading that ends with `acceptance criteria`, and its id is `AC<n>`. A quality is a top-level list item under a heading `Qualities`, and its id is `Q<n>`. Case does not matter. Such a section ends at the next heading. A nested item belongs to its top-level item.
+4. **TCV-FR-GLXE** The **missing parts** of a ticket are `stories` where it has no story, and else the id of each story that has no scenario.
+5. **TCV-FR-CTIX** A ticket is **cut** where it has more than 20000 characters.
+   - *Why:* `read_plan_issue` cuts a longer ticket (per `../tools/PIR-plan-issue-read-tools.md` PIR-FR-GYHA), so the agent did not read all of it.
+
+### The change requests of a feature
+6. **TCV-FR-TKSR** The **change requests** of a feature are those of its tasks and its defects that are not `dropped`, and its unpublished change requests (per `FOR-factory-orchestrator.md` FOR-FR-OBVS). Each has an id: the draft id or the name of the OpenSpec change. A task or a defect with no change request is **not judged**.
+7. **TCV-FR-OPVQ** The **basis** of a feature is a hash of the scope fingerprint of the feature (per FOR-FR-MKHV), of each change request with the hash of its text, and of each item that is not judged. The creation of the task of a change request does not change the basis.
+
+### The report
+8. **TCV-FR-OBKM** `record_task_coverage(feature_id, report)` takes a report that names the basis that the agent read. Another basis than the present one is refused with `stale_basis`, and nothing is stored.
+9. **TCV-FR-GRJP** A report answers each requirement of the ticket exactly one time, with a state: `covered`, `partial`, or `not_covered`. It can hold **other requirements**, which the agent found in the text of the ticket and which are not in the list, each with its text and the same answer.
+10. **TCV-FR-KGXZ** An answer `covered` or `partial` names one or more **sources** and gives evidence. A source is a change request of the feature, a task or a defect that has one, or the path of a specification of the project. An answer `partial` also says what is missing. An answer `not_covered` names no source.
+    - *Why:* a requirement that a specification states is built (per `HLI-hld-index.md` HLI-FR-RAUK), so it needs no task.
+11. **TCV-FR-DOPS** A report that breaks TCV-FR-GRJP or TCV-FR-KGXZ is refused with `bad_report` and the list of each problem with the id of its requirement. Nothing is stored.
+
+### The result
+12. **TCV-FR-UNQH** The module computes the **status** from the ticket and the report: `cut` where the ticket is cut, else `incomplete` where it has missing parts, else `gaps` where an answer is not `covered`, else `enough`.
+13. **TCV-FR-TNLP** A change request that no answer names as a source is **unused**. It does not change the status.
+14. **TCV-FR-GSUO** One result is stored for each feature, in one file beside the Factory state (per `FOR-factory-orchestrator.md` FOR-FR-NBWQ). A new report replaces the result. The file is on this machine alone and is never committed.
+15. **TCV-FR-YRVD** A result is **old** while its basis is not the present basis of its feature.
+16. **TCV-FR-YUSN** `load_task_coverage()` returns the result of each feature of the plan that is not `merged` and not `dropped`, in plan order, with its status, whether it is old, its answers with the names of their change requests, its unused change requests, its missing parts, and the items that are not judged.
+17. **TCV-FR-XPHA** `"factory changed"` is emitted when a report is stored, and when the set of old results changes (per `FOR-factory-orchestrator.md` FOR-FR-NUTN).
+17. **TCV-FR-EPRR** A change on disk of a stories file or of an OpenSpec change that a result rests on makes the orchestrator look for old results again.
+18. **TCV-FR-FANA** A result blocks nothing and starts nothing. No approval, no status of an item, no start, and no item of the decision inbox depends on it.
+19. **TCV-FR-LMOX** Each operation logs its start, its outcome, the feature id, the status, and the counts of answers and gaps. No record holds the text of a ticket, a requirement, or an evidence.
+
+## Contract surface
+### Tauri commands
+- `"load task coverage"` → `load_task_coverage()` → `TaskCoverage[]`. Invoked by `../ui/TCC-task-coverage-card.md`.
+
+### In-process
+- `read_coverage_input(feature_id)` → `CoverageInput`. Called by `../tools/RTC-task-coverage-tools.md`.
+- `record_task_coverage(feature_id, report)` → `TaskCoverage`. Called by `../tools/RTC-task-coverage-tools.md`.
+
+```
+Requirement { id, kind: "scenario" | "criterion" | "quality", title, text }
+ChangeRequestName { id, item_id, name }        // item_id: null while no task exists
+
+CoverageInput {
+  feature_id, name, basis, cut, missing: string[],
+  requirements: Requirement[],
+  change_requests: ChangeRequestName[],
+  not_judged: { item_id, name }[]
+}
+
+Answer { id, state: "covered" | "partial" | "not_covered", sources: string[], evidence, missing }
+OtherAnswer { text, state, sources, evidence, missing }
+CoverageReport { basis, requirements: Answer[], other: OtherAnswer[] }
+
+TaskCoverage {
+  feature_id,
+  status: "enough" | "gaps" | "incomplete" | "cut",
+  old, at, agent,                              // agent: the handle of the agent
+  requirements: (Answer with kind and title)[],
+  other: OtherAnswer[],
+  unused: string[],                            // change request ids
+  change_requests: ChangeRequestName[],        // each one that an answer or `unused` names
+  missing: string[],
+  not_judged: { item_id, name }[]
+}
+```
+
+Errors are typed: `no_project_open`, `unknown_item`, `not_a_feature`, `stale_basis`, `bad_report` with its list of problems, and each error of the plan read of `DSR-delivery-source.md`.
+
+This module reads the plan, the fingerprints, and the unpublished change requests through `FOR-factory-orchestrator.md`, the specifications through `HLI-hld-index.md`, and writes its file through `FSA-filesystem-access.md`.
+
+## Non-functional requirements
+- The requirements are read from the text with no model, so two checks of one ticket answer the same list.

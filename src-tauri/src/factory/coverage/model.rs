@@ -1,0 +1,187 @@
+//! The shapes of `TCV-task-coverage.md` "Contract surface".
+
+use serde::{Deserialize, Serialize};
+
+use super::ticket::{Requirement, RequirementKind};
+
+/// TCV-FR-GRJP: the answer for one requirement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerState {
+    Covered,
+    Partial,
+    NotCovered,
+}
+
+/// TCV-FR-UNQH.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoverageStatus {
+    Enough,
+    Gaps,
+    Incomplete,
+    Cut,
+}
+
+impl CoverageStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Enough => "enough",
+            Self::Gaps => "gaps",
+            Self::Incomplete => "incomplete",
+            Self::Cut => "cut",
+        }
+    }
+}
+
+/// One answer of a report, as the agent composes it. An absent text is blank.
+#[derive(Clone, Debug, Deserialize)]
+pub struct AnswerArg {
+    pub id: String,
+    #[serde(flatten)]
+    pub body: AnswerBody,
+}
+
+/// TCV-FR-GRJP: a requirement that the agent found in the text.
+#[derive(Clone, Debug, Deserialize)]
+pub struct OtherArg {
+    pub text: String,
+    #[serde(flatten)]
+    pub body: AnswerBody,
+}
+
+/// TCV-FR-KGXZ: the state of one answer with its sources and its evidence.
+#[derive(Clone, Debug, Deserialize)]
+pub struct AnswerBody {
+    pub state: AnswerState,
+    #[serde(default)]
+    pub sources: Option<Vec<String>>,
+    #[serde(default)]
+    pub evidence: Option<String>,
+    #[serde(default)]
+    pub missing: Option<String>,
+}
+
+/// TCV contract surface `CoverageReport`.
+#[derive(Clone, Debug, Deserialize)]
+pub struct CoverageReport {
+    pub basis: String,
+    pub requirements: Vec<AnswerArg>,
+    #[serde(default)]
+    pub other: Option<Vec<OtherArg>>,
+}
+
+/// A checked answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Checked {
+    pub state: AnswerState,
+    pub sources: Vec<String>,
+    pub evidence: String,
+    pub missing: String,
+}
+
+/// The stored answer for one requirement of the ticket.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Answer {
+    pub id: String,
+    pub kind: RequirementKind,
+    pub title: String,
+    #[serde(flatten)]
+    pub checked: Checked,
+}
+
+/// The stored answer for an other requirement.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherAnswer {
+    pub text: String,
+    #[serde(flatten)]
+    pub checked: Checked,
+}
+
+/// TCV-FR-TKSR: a change request of the feature.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeRequestName {
+    pub id: String,
+    pub item_id: Option<String>,
+    pub name: String,
+}
+
+/// TCV-FR-TKSR: a task or a defect with no change request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotJudged {
+    pub item_id: String,
+    pub name: String,
+}
+
+/// RTC-FR-YEEM: the last result, in short.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct LastResult {
+    pub status: CoverageStatus,
+    pub old: bool,
+    pub open: Vec<String>,
+}
+
+/// TCV contract surface `CoverageInput`, with the last result of RTC-FR-YEEM.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CoverageInput {
+    pub feature_id: String,
+    pub name: String,
+    pub basis: String,
+    pub cut: bool,
+    pub missing: Vec<String>,
+    pub requirements: Vec<Requirement>,
+    pub change_requests: Vec<ChangeRequestName>,
+    pub not_judged: Vec<NotJudged>,
+    pub last: Option<LastResult>,
+}
+
+/// TCV-FR-GSUO: the stored result of one feature.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Record {
+    pub feature_id: String,
+    pub basis: String,
+    pub status: CoverageStatus,
+    pub at: String,
+    pub agent: String,
+    pub requirements: Vec<Answer>,
+    pub other: Vec<OtherAnswer>,
+    pub unused: Vec<String>,
+    pub missing: Vec<String>,
+    /// TCV-FR-EPRR: the stories file, and the folder of each OpenSpec change.
+    #[serde(default)]
+    pub rests_on: Vec<String>,
+}
+
+impl Record {
+    /// The ids of the requirements that are not covered.
+    pub fn open(&self) -> Vec<String> {
+        self.requirements
+            .iter()
+            .filter(|a| a.checked.state != AnswerState::Covered)
+            .map(|a| a.id.clone())
+            .collect()
+    }
+}
+
+/// TCV contract surface `TaskCoverage`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskCoverage {
+    pub feature_id: String,
+    pub status: CoverageStatus,
+    pub old: bool,
+    pub at: String,
+    pub agent: String,
+    pub requirements: Vec<Answer>,
+    pub other: Vec<OtherAnswer>,
+    pub unused: Vec<String>,
+    pub change_requests: Vec<ChangeRequestName>,
+    pub missing: Vec<String>,
+    pub not_judged: Vec<NotJudged>,
+}

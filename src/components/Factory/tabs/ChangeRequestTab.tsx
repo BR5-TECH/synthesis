@@ -25,6 +25,8 @@ import { SplitControls } from "../../DraftDiscussion/SplitControls";
 import { gridTemplate } from "../../DraftDiscussion/ratio";
 import { MapPlanReviewLayer } from "../../MapPlanProposal";
 import { nicknameOf } from "../../Editor/hld/useHldEditor";
+import { CoverageCard, useFeatureCoverage } from "../coverage/CoverageCard";
+import { coverageRequest } from "../coverage/coverageModel";
 import { useFactoryLoad } from "../useFactoryLoad";
 import {
   approvalRefusal,
@@ -64,6 +66,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   const loadOverlaps = useCallback(() => api.previewQueueChange([]), []);
   const preview = useFactoryLoad("cr_overlaps", loadOverlaps, { enabled: revision !== "", key: revision });
   const agents = useProjectAgents();
+  const coverage = useFeatureCoverage(subject);
   const column = factoryColumn(`change-request:${subject}`);
   // FFL-FR-OOPM / FFL-FR-GXXV: the split and the hidden state are kept per surface kind.
   const split = useDiscussionSplit(factoryKindColumn("change_request"));
@@ -171,6 +174,12 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
     () => ({ kind: "factory", surface: "change_request", subject }),
     [subject],
   );
+
+  /** CRA-FR-JPVI, TCC-FR-GLYR: put a request in the empty composer of the feature, and send nothing. */
+  const askPlanner = (text: string) => {
+    if (split.view.hidden) split.toggleDiscussion();
+    void openFeaturePlanning(subject, text);
+  };
 
   const showDiscussion = () => {
     if (split.view.hidden) split.toggleDiscussion();
@@ -365,6 +374,17 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
           onSelect={choose}
           onApply={(list, what, at) => void applyEdges(list, what, at)}
           onKeyDown={onKeyDown}
+          coverage={
+            subjectItem?.kind === "feature" && (
+              <CoverageCard
+                featureId={subject}
+                result={coverage}
+                hasChangeRequests={rowIds.length > 0}
+                agent={planner}
+                onCheck={() => askPlanner(coverageRequest(head.name))}
+              />
+            )
+          }
         />
         <div
           className="dds-split rmp-tab__split"
@@ -419,10 +439,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
                       <button
                         type="button"
                         className="btn btn--primary btn--sm"
-                        onClick={() => {
-                          if (split.view.hidden) split.toggleDiscussion();
-                          void openFeaturePlanning(subject, planRequest(head.name));
-                        }}
+                        onClick={() => askPlanner(planRequest(head.name))}
                       >
                         Plan with @{planner}…
                       </button>

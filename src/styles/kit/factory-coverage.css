@@ -1,0 +1,37 @@
+/* The task coverage check (`TCC-task-coverage-card.md`). */
+
+/* TCC-FR-FGIJ: the card takes the width of its column and wraps its text. */
+.fac-cov {
+  flex: none; min-width: 0; display: flex; flex-direction: column; gap: 6px;
+  padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md);
+  background: var(--bg-canvas); color: var(--fg-1);
+}
+.rmp-fv__outline .fac-cov { margin-top: var(--sp-3); }
+.fac-cov p { margin: 0; }
+.fac-cov__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); }
+.fac-cov__name { flex: 1; font-size: var(--fs-ui-sm); font-weight: 600; white-space: nowrap; }
+.fac-cov__at { font-size: var(--fs-ui-xs); color: var(--fg-3); white-space: nowrap; }
+.fac-cov__badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.fac-cov__line { font-size: var(--fs-ui-xs); color: var(--fg-3); overflow-wrap: anywhere; }
+.fac-cov__rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.fac-cov__row { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.fac-cov__title { font-size: var(--fs-ui-sm); }
+.fac-cov__id { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-cov__state { font-size: var(--fs-ui-xs); color: var(--warn); }
+.fac-cov__row[data-state="covered"] .fac-cov__state { color: var(--fg-3); }
+.fac-cov__source { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-cov__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.fac-cov__check { min-width: 0; max-width: 100%; }
+.fac-cov__check-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* TCC-FR-PNFF: the line of the Dashboard. */
+.fac-cov-line {
+  margin: 0; display: flex; flex-wrap: wrap; gap: 2px 6px;
+  font-size: var(--fs-ui-sm); color: var(--fg-3);
+}
+.fac-cov-line__name {
+  padding: 0; border: 0; border-radius: var(--r-sm); background: none;
+  font: inherit; color: var(--accent); cursor: pointer; text-align: left;
+}
+.fac-cov-line__name:hover { text-decoration: underline; }
+.fac-cov-line__name:focus-visible { outline: none; box-shadow: var(--shadow-focus); }

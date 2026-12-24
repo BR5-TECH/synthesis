@@ -347,6 +347,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "resume_factory",
     "set_factory_item_profile",
     "load_feature_stories",
+    "load_task_coverage",
     "preview_queue_change",
     "apply_queue_change",
     "decide_queue_proposal",

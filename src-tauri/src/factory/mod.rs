@@ -7,11 +7,13 @@
 //! [`inbox`], and spend and limits (`SPL-spend-and-limits.md`) in [`spend`].
 //! The orchestrator gives the HLD index its facts through
 //! [`hld::FactoryFacts`]. The Factory discussions (`FDS-factory-discussions.md`)
-//! are in [`discussions`], and Reconcile (`RCN-reconcile.md`) in [`reconcile`].
+//! are in [`discussions`], Reconcile (`RCN-reconcile.md`) in [`reconcile`], and
+//! the task coverage check (`TCV-task-coverage.md`) in [`coverage`].
 
 pub mod commands;
 pub mod commands_discussions;
 pub mod commands_orchestrator;
+pub mod coverage;
 pub mod discussions;
 pub mod error;
 pub mod hld;

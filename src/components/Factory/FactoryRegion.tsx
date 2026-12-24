@@ -16,6 +16,7 @@ import type { FactoryItem, FactoryState, InboxItem, InboxKind, ReleasedMilestone
 import { DecisionInbox } from "./DecisionInbox";
 import { FactoryHeader } from "./FactoryHeader";
 import { HldLine } from "./HldLine";
+import { OldCoverageLine } from "./coverage/OldCoverageLine";
 import { WorkQueue } from "./WorkQueue";
 import { BatchDecisionHost } from "./BatchDecision";
 import {
@@ -189,6 +190,18 @@ export function FactoryRegion({
           onActivate={activateStep}
           error={lineError}
           loading={data.state.state.loading || data.index.state.loading}
+        />
+      )}
+      {/* FRG-FR-MFEZ. */}
+      {showFactory && (
+        <OldCoverageLine
+          results={data.coverage.state.data}
+          nameOf={(id) => data.plan.state.data?.byId.get(id)?.name ?? id}
+          keep={(id) => {
+            const item = data.state.state.data?.items.find((i) => i.itemId === id);
+            return inComponent(item?.hld ?? [], shownComponent, featureMap);
+          }}
+          onOpen={(itemId) => route({ kind: "plan_feature", itemId })}
         />
       )}
       {delivery}

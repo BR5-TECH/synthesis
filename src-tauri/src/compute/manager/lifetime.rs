@@ -9,12 +9,18 @@ use super::{blocking, log_failed, log_info, ComputeManager};
 use crate::compute::ledger::{EndReason, EndRequest, MachineRecord};
 use crate::compute::provider::ComputeProvider;
 use crate::compute::registry::ProviderRecord;
-use crate::compute::{ComputeError, ERR_PROVIDER_IN_USE, ERR_TOKEN_REJECTED};
+use crate::compute::{ComputeError, ERR_LOGIN, ERR_PROVIDER_IN_USE, ERR_TOKEN_REJECTED};
 
 /// CPV-FR-AGSD: the failed deletes after which the author hears of a VM.
 pub const ENDS_AFTER_TRIES: u32 = 3;
 /// CPV-FR-WTWS.
 const RESCUE_MS: u64 = 60 * 60_000;
+
+/// CPV-FR-SDMQ: whether the author can remove the record of a VM whose delete
+/// failed so.
+pub fn is_forgettable(failure: Option<&str>) -> bool {
+    matches!(failure, Some(ERR_TOKEN_REJECTED | ERR_LOGIN))
+}
 
 impl ComputeManager {
     /// What a start of the application changes in the ledger before any turn or
@@ -88,17 +94,21 @@ impl ComputeManager {
     }
 
     /// CPV-FR-SDMQ: forget a VM that the application cannot reach any more,
-    /// because the vendor rejects the token. The VM can still exist.
+    /// because the vendor rejects the token or needs a new sign-in. The VM can still exist.
     pub fn forget_unreachable(&self, machine_id: &str) -> Result<(), ComputeError> {
         let Some(machine) = self.ledger.machine(machine_id) else { return Ok(()) };
         let failure = machine.end.and_then(|end| end.failure);
-        if failure.as_deref() != Some(ERR_TOKEN_REJECTED) {
+        if !is_forgettable(failure.as_deref()) {
             return Err(ComputeError::new(
                 ERR_PROVIDER_IN_USE,
                 "Destroy this VM. Its record goes when the vendor confirms the delete.",
             ));
         }
-        log_info("compute machine record removed by the author", machine_id, ERR_TOKEN_REJECTED);
+        log_info(
+            "compute machine record removed by the author",
+            machine_id,
+            failure.as_deref().unwrap_or_default(),
+        );
         self.forget(machine_id)
     }
 

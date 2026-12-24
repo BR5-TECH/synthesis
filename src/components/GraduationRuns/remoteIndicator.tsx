@@ -74,7 +74,7 @@ export function RemoteIndicator({ run }: { run: GraduationRun }) {
       {machine && (
         <div className="compute-run__machine">
           <p className="compute-run__cost" data-testid="graduation-remote-cost">
-            VM: {machineStateLabel(machine.state)}.{" "}
+            VM: {machineStateLabel(machine.state, machine.billing)}.{" "}
             {formatHourly(machine.hourly, machine.currency)}, {costSoFar(machine, nowMs)} so far,{" "}
             {endText(machine, nowMs)}.
           </p>

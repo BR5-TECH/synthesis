@@ -159,6 +159,14 @@ export function ComputeSettings() {
           >
             Add Hetzner
           </button>
+          <button
+            type="button"
+            ref={focusReturn("aws")}
+            className="btn btn--default"
+            onClick={() => open({ kind: "aws" })}
+          >
+            Add AWS
+          </button>
         </div>
       )}
       <MachineList

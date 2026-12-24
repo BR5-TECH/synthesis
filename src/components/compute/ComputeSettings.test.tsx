@@ -4,7 +4,12 @@ import userEvent from "@testing-library/user-event";
 
 import { ComputeSettings } from "./ComputeSettings";
 import { resetLogBufferForTest } from "../../logging";
-import { computeMachine, computeProvider, hetznerProvider } from "../../test/computeFixtures";
+import {
+  awsProvider,
+  computeMachine,
+  computeProvider,
+  hetznerProvider,
+} from "../../test/computeFixtures";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -188,7 +193,7 @@ describe("Global settings, Compute", () => {
     render(<ComputeSettings />);
 
     const row = within(await screen.findByRole("listitem", { name: "vm-1" }));
-    expect(row.getByRole("alert")).toHaveTextContent("the vendor rejects the API token");
+    expect(row.getByRole("alert")).toHaveTextContent("the vendor rejects the credentials");
 
     await user.click(screen.getByRole("button", { name: "Check now" }));
     expect(await row.findByText(/Does not answer/)).toBeVisible();
@@ -244,5 +249,169 @@ describe("Global settings, Compute", () => {
     await waitFor(() => expect(calls("save_compute_provider")).toHaveLength(1));
     const [{ provider }] = calls("save_compute_provider") as [{ provider: object }];
     expect(provider).toMatchObject({ serverType: "cax21", destroyWhen: "work_done" });
+  });
+
+  const signedIn = {
+    signInId: "s1",
+    accounts: [
+      { id: "111111111111", name: "Build" },
+      { id: "222222222222", name: "Production" },
+    ],
+  };
+
+  it("RXU-FR-BNKL, RXU-FR-EWSH, RXU-FR-PKDG: a new AWS provider signs in, chooses an account and a role, and lists the types of its region", async () => {
+    const user = userEvent.setup();
+    let approve: (value: unknown) => void = () => {};
+    answers.start_compute_sign_in = () => new Promise((resolve) => (approve = resolve));
+    answers.list_compute_roles = ({ accountId }) =>
+      accountId === "222222222222" ? ["Admin", "Reader"] : ["Reader"];
+    answers.list_compute_server_types = ({ location }) =>
+      ["m8g.large", "m7i-flex.xlarge"].map((name, index) => ({
+        name,
+        architecture: "amd64",
+        cores: 2 + index * 2,
+        memoryGb: 16,
+        currency: "USD",
+        locations: [{ name: location, hourly: 0.25, offered: true }],
+      }));
+    answers.save_compute_provider = () => awsProvider();
+    render(<ComputeSettings />);
+
+    await user.click(await screen.findByRole("button", { name: "Add AWS" }));
+    const form = within(screen.getByRole("form", { name: "Add AWS provider" }));
+    await user.type(form.getByLabelText("Label"), "Amazon");
+    await user.type(form.getByLabelText("Start URL"), "https://acme.awsapps.com/start");
+    expect(form.queryByLabelText("AWS region")).not.toBeInTheDocument();
+    await user.click(form.getByRole("button", { name: "Sign in to AWS" }));
+    expect(form.getByText("Approve the sign-in in your browser.")).toBeVisible();
+    expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(calls("start_compute_sign_in")).toEqual([
+      { startUrl: "https://acme.awsapps.com/start", region: "us-east-1" },
+    ]);
+    approve(signedIn);
+
+    await user.selectOptions(await form.findByLabelText("Account"), "Production (222222222222)");
+    expect(calls("list_compute_server_types")).toEqual([]);
+    await form.findByRole("option", { name: "Admin" });
+    expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.selectOptions(form.getByLabelText("Role"), "Admin");
+    const types = await form.findByRole("combobox", { name: "Instance type" });
+    expect(types).toHaveDisplayValue("m7i-flex.xlarge: amd64, 4 CPU, 16 GB, USD 0.25/h");
+
+    const region = form.getByLabelText("AWS region");
+    await user.clear(region);
+    await user.type(region, "eu-west-1");
+    await waitFor(() => {
+      const asked = calls("list_compute_server_types").map((args) => args.location);
+      expect(asked).toEqual(["us-east-1", "eu-west-1"]);
+    });
+    expect(calls("list_compute_roles")).toEqual([{ signInId: "s1", accountId: "222222222222" }]);
+    expect(calls("list_compute_server_types")[0]).toMatchObject({
+      kind: "aws",
+      id: null,
+      signInId: "s1",
+      aws: { accountId: "222222222222", roleName: "Admin" },
+    });
+    await user.selectOptions(
+      await form.findByRole("combobox", { name: "Instance type" }),
+      "Another type",
+    );
+    const name = form.getByRole("textbox", { name: "Name of the instance type" });
+    await user.clear(name);
+    await user.type(name, "x2idn.16xlarge");
+    await user.click(form.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(calls("save_compute_provider")).toHaveLength(1));
+    const [{ provider }] = calls("save_compute_provider") as [{ provider: object }];
+    expect(provider).toMatchObject({
+      kind: "aws",
+      signInId: "s1",
+      location: "eu-west-1",
+      serverType: "x2idn.16xlarge",
+      image: "ubuntu-24.04",
+      aws: { accountId: "222222222222", accountName: "Production", roleName: "Admin", diskGb: 80 },
+    });
+  });
+
+  it("RXU-FR-EWSH: a cancelled sign-in shows no error, a failed one does, and a closed form leaves none that waits", async () => {
+    const user = userEvent.setup();
+    let refuse: (reason: unknown) => void = () => {};
+    answers.start_compute_sign_in = () => new Promise((_, reject) => (refuse = reject));
+    answers.cancel_compute_sign_in = () => refuse("cancelled: The sign-in was cancelled.");
+    render(<ComputeSettings />);
+    await user.click(await screen.findByRole("button", { name: "Add AWS" }));
+    const form = within(screen.getByRole("form", { name: "Add AWS provider" }));
+    await user.type(form.getByLabelText("Start URL"), "https://acme.awsapps.com/start");
+
+    const start = form.getByRole("button", { name: "Sign in to AWS" });
+    await user.click(start);
+    await user.click(form.getByRole("button", { name: "Cancel the sign-in" }));
+    await waitFor(() => expect(start).toHaveAttribute("aria-disabled", "false"));
+    expect(start).toHaveFocus();
+    expect(form.queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.click(start);
+    refuse("provider_invalid: Check the start URL.");
+    expect(await form.findByRole("alert")).toHaveTextContent("Check the start URL.");
+
+    await user.click(start);
+    await user.click(form.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(calls("cancel_compute_sign_in")).toHaveLength(2));
+  });
+
+  it("RXU-FR-GEYG, RXU-FR-WARN, RXU-FR-WETN, RXU-FR-FDEF: an AWS provider signs in again with its settings, and its VM shows what AWS bills", async () => {
+    const user = userEvent.setup();
+    // No value is the one that a new form starts with.
+    const settings = {
+      serverType: "m8g.large",
+      location: "eu-west-1",
+      image: "ami-7",
+      destroyWhen: "work_done" as const,
+      idleTimeoutMinutes: 45,
+      maxLifetimeMinutes: 90,
+      maxMachines: 3,
+      aws: { ...awsProvider().aws!, ssoRegion: "eu-north-1", diskGb: 200, subnetId: "subnet-1" },
+    };
+    let provider = awsProvider({ loginRequired: true, ...settings });
+    answers.list_compute_providers = () => [provider];
+    answers.list_compute_machines = () => [
+      computeMachine({
+        state: "powered_off",
+        billing: { poweredOff: "disk_only", step: "second" },
+        hourly: 0.2,
+        currency: "USD",
+        createdAtMs: Date.now() - 90 * 60_000,
+        endFailure: "login_required",
+        forgettable: true,
+      }),
+    ];
+    answers.start_compute_sign_in = () => signedIn;
+    answers.save_compute_provider = () => (provider = awsProvider(settings));
+    render(<ComputeSettings />);
+
+    const row = await card("Amazon");
+    expect(row).toHaveTextContent("account Build (111111111111) · role Admin");
+    expect(row).toHaveTextContent("AWS bills only the disk of a VM that is powered off");
+    expect(row).toHaveTextContent("only to the public address of this computer");
+    const machine = await screen.findByRole("listitem", { name: "vm-1" });
+    expect(machine).toHaveTextContent("Powered off, and only its disk is billed");
+    expect(machine).toHaveTextContent("USD 0.20/h, USD 0.30 so far");
+    expect(within(machine).getByRole("alert")).toHaveTextContent("Sign in again on the provider");
+    expect(within(machine).getByRole("button", { name: /Remove the record/ })).toBeVisible();
+
+    await user.click(within(row).getByRole("button", { name: "Sign in again" }));
+    await waitFor(() =>
+      expect(within(row).queryByRole("button", { name: "Sign in again" })).not.toBeInTheDocument(),
+    );
+    const [saved] = calls("save_compute_provider") as [{ provider: object }];
+    expect(saved.provider).toMatchObject({
+      id: "cp-aws",
+      signInId: "s1",
+      ...settings,
+    });
+    expect(calls("start_compute_sign_in")).toEqual([
+      { startUrl: "https://acme.awsapps.com/start", region: "eu-north-1" },
+    ]);
+    expect(within(row).getByRole("button", { name: "Test connection" })).toHaveFocus();
   });
 });

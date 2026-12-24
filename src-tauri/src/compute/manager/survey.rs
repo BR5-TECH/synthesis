@@ -175,11 +175,45 @@ impl ComputeManager {
 
     /// Write the heartbeat of each held VM (CPV-FR-HBEA). Gives whether the
     /// state of one changed.
-    pub async fn heartbeat(&self) -> bool {
+    pub async fn heartbeat(&self, providers: &[ProviderRecord]) -> bool {
         let machines = self.ledger.read().machines;
-        join_all(machines.iter().filter(|m| m.ready).map(|machine| self.look(machine)))
+        let changed = join_all(machines.iter().filter(|m| m.ready).map(|m| self.look(m)))
             .await
-            .contains(&true)
+            .contains(&true);
+        self.reach_silent(providers).await || changed
+    }
+
+    /// AWP-FR-SKVD: a VM that does not answer can be behind a firewall that
+    /// knows an earlier address of this computer. Let this computer in, and look
+    /// again. Gives whether the state of one changed.
+    async fn reach_silent(&self, providers: &[ProviderRecord]) -> bool {
+        let machines = self.ledger.read().machines;
+        let silent: Vec<_> = {
+            let seen = self.observations();
+            let is_silent = |m: &&MachineRecord| {
+                seen.get(&m.id).is_some_and(|s| s.answer == Err(Silent::Unreachable))
+            };
+            machines.iter().filter(|m| m.ready).filter(is_silent).collect()
+        };
+        let asked = providers.iter().filter(|p| silent.iter().any(|m| m.provider_id == p.id));
+        let changed = join_all(asked.map(|provider| async {
+            let allowed = match self.registry.adapter(provider) {
+                Ok(adapter) => self.allow_access(adapter).await,
+                Err(error) => Err(error),
+            };
+            match allowed {
+                Ok(false) => false,
+                Ok(true) => {
+                    let mine = silent.iter().filter(|m| m.provider_id == provider.id);
+                    join_all(mine.map(|machine| self.look(machine))).await.contains(&true)
+                }
+                Err(error) => {
+                    log_failed("compute firewall not changed", &provider.id, &error);
+                    false
+                }
+            }
+        }));
+        changed.await.contains(&true)
     }
 
     /// CPV-FR-VSVE: ask the vendor and each VM. It destroys nothing.
@@ -219,5 +253,6 @@ impl ComputeManager {
             log_info("compute machine checked", &machine.id, &state);
         }))
         .await;
+        self.reach_silent(providers).await;
     }
 }

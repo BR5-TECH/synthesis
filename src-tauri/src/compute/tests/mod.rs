@@ -15,7 +15,10 @@ use super::ssh::SshTarget;
 use super::{ComputeError, ERR_SSH_UNREACHABLE};
 use crate::github_tokens::{SecretStore, SecretUnavailable};
 
+mod aws;
+mod aws_login;
 mod commands;
+mod fake_api;
 mod hetzner;
 mod lifetime;
 mod manager;

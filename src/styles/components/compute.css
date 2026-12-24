@@ -92,6 +92,20 @@
   resize: vertical;
 }
 
+.compute-sign-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.compute-form .compute-sign-in {
+  margin-bottom: var(--sp-3);
+}
+.compute-sign-in .btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .compute-machine {
   display: flex;
   flex-wrap: wrap;

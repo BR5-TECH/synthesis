@@ -80,6 +80,7 @@ pub mod new_change_proposals;
 pub mod new_draft_proposals;
 pub mod notes;
 pub mod notifications;
+pub mod oauth_redirect;
 mod onnx_runtime;
 pub mod open_in;
 pub mod openspec;
@@ -924,6 +925,9 @@ pub fn run() {
             compute::commands::confirm_compute_host_key,
             compute::commands::confirm_compute_spend,
             compute::commands::list_compute_server_types,
+            compute::commands::start_compute_sign_in,
+            compute::commands::cancel_compute_sign_in,
+            compute::commands::list_compute_roles,
             compute::commands::list_compute_machines,
             compute::commands::check_compute_machines,
             compute::commands::forget_compute_machine,

@@ -1,0 +1,138 @@
+//! The link of a laptop against a service that a test plays.
+
+use tokio::io::DuplexStream;
+
+use super::*;
+use crate::environment::protocol::Host;
+use crate::environment::tls::Identity;
+
+/// The end of the service of one connection.
+pub(crate) struct Service {
+    pub inbox: Inbox<tokio::io::ReadHalf<DuplexStream>>,
+    pub outbox: Outbox,
+}
+
+/// The writer has a half of the stream, so it must end too.
+impl Drop for Service {
+    fn drop(&mut self) {
+        self.outbox.close();
+    }
+}
+
+impl Service {
+    /// The next request, past the signs of life.
+    pub async fn asked(&mut self) -> Option<(String, String)> {
+        loop {
+            match self.inbox.receive().await.ok()?.0 {
+                Message::Request { id, cmd, .. } => return Some((id, cmd)),
+                _ => continue,
+            }
+        }
+    }
+
+    pub fn answer(&self, id: &str, value: Value) {
+        let answer = Message::Answer { id: id.to_string(), ok: true, raw: false };
+        self.outbox.send(answer, value.to_string().into_bytes());
+    }
+}
+
+pub(crate) fn laptop() -> Laptop {
+    Laptop { id: "l1".to_string(), name: "Laptop".to_string() }
+}
+
+/// A connection to a service that says `host`. It proves the id with `identity`.
+pub(crate) async fn connection(
+    identity: &Identity,
+    host: Host,
+) -> (Result<Greeted<tokio::io::ReadHalf<DuplexStream>>, LinkError>, Service) {
+    let (near, far) = tokio::io::duplex(64 * 1024);
+    let (reader, writer) = tokio::io::split(far);
+    let mut service = Service { inbox: Inbox::new(reader), outbox: Outbox::default() };
+    let writing = service.outbox.clone();
+    tokio::spawn(async move { writing.write_to(writer).await });
+    let greets = async {
+        let Ok((Message::Hello { nonce, laptop, .. }, _)) = service.inbox.receive().await else {
+            panic!("the laptop speaks first");
+        };
+        let proof = identity.prove(&nonce, &laptop.id).unwrap();
+        service.outbox.send(Message::Welcome { host, proof }, Vec::new());
+    };
+    let (reader, writer) = tokio::io::split(near);
+    let laptop = laptop();
+    let (greeted, ()) = tokio::join!(greet(reader, writer, &laptop, None), greets);
+    (greeted, service)
+}
+
+fn host(identity: &Identity, run: &str) -> Host {
+    Host { environment: identity.id(), run: run.to_string(), ..Default::default() }
+}
+
+struct Deaf;
+
+impl Sink for Deaf {
+    fn event(&self, _: &str, _: Option<&str>, _: Vec<u8>) {}
+    fn channel(&self, _: &str, _: u32, _: bool, _: Vec<u8>) {}
+    fn taken(&self, _: &str, _: &str) {}
+    fn vault_key(&self, _: &str) {}
+    fn port_data(&self, _: u64, _: Vec<u8>) {}
+    fn port_closed(&self, _: u64) {}
+}
+
+// RNC-FR-PROV: a host that names the id of another environment is refused, before
+// anything else goes to it.
+#[tokio::test]
+async fn a_service_with_the_id_of_another_one_is_refused() {
+    let own = Identity::generate().unwrap();
+    let other = Identity::generate().unwrap();
+    assert!(connection(&own, host(&own, "r")).await.0.is_ok());
+    let (refused, _service) = connection(&own, host(&other, "r")).await;
+    assert_eq!(refused.err().map(|error| error.code).as_deref(), Some(ERR_IDENTITY));
+}
+
+// RNC-FR-ONCE: a request whose link is lost goes out again with the same id, and
+// one that went to an earlier start of the service fails.
+#[tokio::test]
+async fn a_request_keeps_its_id_over_a_lost_link() {
+    let identity = Identity::generate().unwrap();
+    let link = std::sync::Arc::new(Link::default());
+    let ask = || {
+        let link = link.clone();
+        tokio::spawn(async move { link.request("w", "save", Vec::new(), false, Vec::new()).await })
+    };
+    let serve = |greeted: Greeted<_>| {
+        let link = link.clone();
+        tokio::spawn(async move { link.serve(greeted, &Deaf).await })
+    };
+
+    let (greeted, mut service) = connection(&identity, host(&identity, "first")).await;
+    let serving = serve(greeted.unwrap());
+    link.come_up().await;
+    let saved = ask();
+    let (id, _) = service.asked().await.unwrap();
+    drop(service);
+    assert_eq!(serving.await.unwrap(), "ended");
+
+    let (greeted, mut service) = connection(&identity, host(&identity, "first")).await;
+    let serving = serve(greeted.unwrap());
+    assert_eq!(service.asked().await, Some((id.clone(), "save".to_string())));
+    service.answer(&id, Value::from(1));
+    assert_eq!(saved.await.unwrap().unwrap().body, b"1");
+
+    let lost = ask();
+    service.asked().await.unwrap();
+    drop(service);
+    serving.await.unwrap();
+    let (greeted, _service) = connection(&identity, host(&identity, "second")).await;
+    let _serving = serve(greeted.unwrap());
+    assert_eq!(lost.await.unwrap().unwrap_err().code, ERR_RESTARTED);
+}
+
+// RNC-FR-WAIT.
+#[tokio::test(start_paused = true)]
+async fn a_request_with_no_link_fails_in_time() {
+    let started = Instant::now();
+    let error =
+        Link::default().request("w", "save", Vec::new(), false, Vec::new()).await.unwrap_err();
+    assert_eq!(error.code, ERR_DISCONNECTED);
+    assert_eq!(started.elapsed().as_secs(), NO_LINK_LIMIT.as_secs());
+}

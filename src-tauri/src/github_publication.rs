@@ -248,7 +248,7 @@ fn require_no_local_assets<R: tauri::Runtime>(
 #[tauri::command]
 pub async fn get_draft_publication(
     draft_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<DraftPublicationView, String> {
     off_thread(move || get_draft_publication_impl(&app, draft_id)).await
 }
@@ -317,7 +317,7 @@ fn get_draft_publication_impl<R: tauri::Runtime>(
 #[tauri::command]
 pub async fn list_publication_remotes(
     draft_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<PublicationRemoteResolution, String> {
     off_thread(move || list_publication_remotes_impl(&app, draft_id)).await
 }
@@ -378,7 +378,7 @@ pub async fn publish_draft_to_github(
     remote_name: String,
     persist_remote: bool,
     publication_choice: PublicationChoiceInput,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<PublicationOutcome, String> {
     off_thread(move || {
         publish_draft_to_github_impl(
@@ -486,7 +486,7 @@ fn publish_draft_to_github_impl<R: tauri::Runtime>(
 pub async fn load_publication_metadata(
     draft_id: String,
     remote_name: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<PublicationMetadata, String> {
     off_thread(move || load_publication_metadata_impl(&app, draft_id, remote_name)).await
 }
@@ -547,7 +547,7 @@ fn load_publication_metadata_impl<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn get_github_publication_settings(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<GithubPublicationSettings, String> {
     get_github_publication_settings_impl(&app)
 }
@@ -577,7 +577,7 @@ pub fn set_github_publication_settings(
     sub_issue_milestone_policy: MilestonePolicy,
     root_issue_type: Option<String>,
     note_issue_type: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<GithubPublicationSettings, String> {
     set_github_publication_settings_impl(
         &app,
@@ -645,7 +645,7 @@ fn set_github_publication_settings_impl<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn list_github_issue_types(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<MetadataList<PublicationIssueType>, String> {
     off_thread(move || list_github_issue_types_impl(&app)).await
 }
@@ -680,7 +680,7 @@ fn list_github_issue_types_impl<R: tauri::Runtime>(
 #[tauri::command]
 pub async fn retry_draft_publication(
     draft_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<PublicationOutcome, String> {
     off_thread(move || retry_draft_publication_impl(&app, draft_id)).await
 }
@@ -722,7 +722,7 @@ fn retry_draft_publication_impl<R: tauri::Runtime>(
 pub async fn resolve_draft_publication_conflict(
     draft_id: String,
     choice: RecoveryChoice,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<PublicationOutcome, String> {
     off_thread(move || resolve_draft_publication_conflict_impl(&app, draft_id, choice)).await
 }
@@ -800,7 +800,7 @@ fn resolve_draft_publication_conflict_impl<R: tauri::Runtime>(
 #[project_scope_macros::blocking_command]
 pub fn cancel_draft_publication_conflict(
     draft_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<(), String> {
     cancel_draft_publication_conflict_impl(&app, draft_id)
 }
@@ -825,7 +825,7 @@ fn cancel_draft_publication_conflict_impl<R: tauri::Runtime>(
 #[project_scope_macros::blocking_command]
 pub fn cancel_draft_publication_attempt(
     draft_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<(), String> {
     cancel_draft_publication_attempt_impl(&app, draft_id)
 }
@@ -889,7 +889,7 @@ pub fn resolve_publication_repository_with<R: tauri::Runtime>(
 pub fn open_publication_issue(
     draft_id: String,
     url: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
     let root = require_root(&app, &project)?;
@@ -901,8 +901,7 @@ pub fn open_publication_issue(
     if !flow::is_recorded_issue_url(&root, &machine, &draft_id, &url)? {
         return Err(fail(&app, &draft_id, ERR_DRAFT_NOT_FOUND.to_string()));
     }
-    use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url(&url, None::<&str>).map_err(|_| {
+    crate::open_url::open_url(&app, &url).map_err(|_| {
         // The URL is one this application recorded, so it is safe to name in a
         // log — it carries no credential (GHP-FR-DHXK).
         logging::log_warn(

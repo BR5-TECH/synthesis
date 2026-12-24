@@ -180,7 +180,7 @@ fn warn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, message: &str, error: &str
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn open_in_system_terminal(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     path: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
@@ -223,12 +223,23 @@ pub fn open_in_system_terminal(
     }
 }
 
+#[cfg(feature = "desktop")]
+fn reveal(path: &Path) -> Result<(), ()> {
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|_| ())
+}
+
+/// A host has no file manager that the author sees.
+#[cfg(not(feature = "desktop"))]
+fn reveal(_path: &Path) -> Result<(), ()> {
+    Err(())
+}
+
 /// PST-FR-ZGNE, PST-FR-AGMX: show the node at the project-relative `path`
 /// selected in the platform file manager.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn reveal_in_file_manager(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     path: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
@@ -237,7 +248,7 @@ pub fn reveal_in_file_manager(
     let result = entry_kind(&root, &path).and_then(|_| {
         // The opener error text can hold the path or a D-Bus message, so the
         // record names only the typed code.
-        tauri_plugin_opener::reveal_item_in_dir(absolute(&root, &path)).map_err(|_| {
+        reveal(&absolute(&root, &path)).map_err(|_| {
             warn(&app, "file manager reveal failed", ERR_REVEAL_FAILED);
             ERR_REVEAL_FAILED.to_string()
         })

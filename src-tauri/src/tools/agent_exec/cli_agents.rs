@@ -163,6 +163,12 @@ pub trait CliAgent: Send + Sync {
         None
     }
 
+    /// GXD-FR-WTPM: what the author does where the login folder of the CLI is
+    /// not on this machine.
+    fn sign_in_help(&self) -> Option<&'static str> {
+        None
+    }
+
     /// EAC-FR-HZIE: the test on a stdout line that ends the turn. A CLI that
     /// declares none ends its run only by exit, cancellation, or the deadline
     /// (EAC-FR-QHAY).

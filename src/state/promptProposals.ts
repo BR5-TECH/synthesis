@@ -32,6 +32,7 @@ import type {
   PromptChangeProposal,
   PromptProposalsChangedPayload,
 } from "../types";
+import { foldReading, onResync } from "./resync";
 
 /** Every proposal of every artifact the session has loaded, keyed by artifact. */
 let byArtifact: ReadonlyMap<string, readonly PromptChangeProposal[]> = new Map();
@@ -205,8 +206,15 @@ export function requestProposalReading(
   ask(artifactId);
 }
 
-function ask(artifactId: string): void {
-  status.set(artifactId, "asking");
+/** RNC-FR-SYNC: a proposal can come or be decided while a connection is lost. */
+onResync(() => {
+  for (const [artifactId, reading] of status) if (reading !== "asking") ask(artifactId, true);
+});
+
+/** `again` replaces what an earlier reading gave, and keeps it where it fails. */
+function ask(artifactId: string, again = false): void {
+  if (!again) status.set(artifactId, "asking");
+  const before = again ? (byArtifact.get(artifactId) ?? []) : [];
   // PCR-FR-28: which content root this reading belongs to. A reading in flight
   // when the project closes or the worktree changes answers about a tree the
   // window has left, and folding it in would put the outgoing tree's proposals
@@ -218,11 +226,7 @@ function ask(artifactId: string): void {
       // A proposal recorded *while this read was in flight* is already in the
       // store and is newer than what the read returned. Anything this artifact
       // is already carrying therefore wins, and the read fills in the rest.
-      const known = byArtifact.get(artifactId) ?? [];
-      const merged = [
-        ...known,
-        ...proposals.filter((p) => !known.some((k) => k.id === p.id)),
-      ];
+      const merged = foldReading(before, byArtifact.get(artifactId) ?? [], proposals);
       byArtifact = new Map(byArtifact).set(artifactId, merged);
       status.set(artifactId, "read");
       failures.delete(artifactId);
@@ -230,6 +234,13 @@ function ask(artifactId: string): void {
     })
     .catch((error: unknown) => {
       if (generation !== readingGeneration) return;
+      if (again) {
+        logWarn(["frontend"], "could not read an artifact's prompt proposals again", {
+          artifactId,
+          error: String(error),
+        });
+        return;
+      }
       // PCR-FR-27: a failure is not the session's answer. The artifact is left
       // saying so rather than saying it holds nothing, so no surface reports a
       // proposal absent from a reading that never completed.

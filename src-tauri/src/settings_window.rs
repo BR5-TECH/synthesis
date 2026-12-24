@@ -53,7 +53,7 @@ static PARENT_LABEL: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(No
 
 /// The parent of the settings window: the project window that opened it, or the
 /// first window when none did.
-fn parent_label() -> String {
+pub(crate) fn parent_label() -> String {
     PARENT_LABEL
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -702,7 +702,10 @@ fn dispatch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, request: Request) {
     // Project section. The Project group is absent from the window, but an
     // address a notification carries or a stale frontend call could still name
     // one, so the rule is enforced where every route meets.
-    let project_open = app.open_project_state().and_then(|p| p.root()).is_some();
+    // RNU-FR-SETT: a project of an environment is open there and has no state here.
+    let on_a_host = crate::project_scope::context::current()
+        .is_some_and(|id| crate::environment::address::parse(&id).is_some());
+    let project_open = on_a_host || app.open_project_state().and_then(|p| p.root()).is_some();
     if !route_allowed(&request, project_open) {
         logging::log_warn(
             app,
@@ -799,7 +802,11 @@ pub struct SettingsWindowContext {
 pub fn get_settings_window_context(
     project: crate::project_scope::Scoped<'_, crate::project::ProjectState>,
 ) -> SettingsWindowContext {
-    let project_key = project.anchor().unwrap_or_default();
+    // RNC-FR-ADDR: a project of an environment has no state here. The window asks
+    // the environment for its content root.
+    let remote = Some(project.project_id().to_string())
+        .filter(|id| crate::environment::address::parse(id).is_some());
+    let project_key = remote.or_else(|| project.anchor()).unwrap_or_default();
     SettingsWindowContext {
         project_name: if project_key.is_empty() {
             String::new()

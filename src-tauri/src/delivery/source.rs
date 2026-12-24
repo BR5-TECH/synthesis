@@ -22,8 +22,9 @@ use crate::project_scope::events::EmitToProject;
 use std::collections::HashSet;
 use std::time::Instant;
 
+use crate::runtime::AppHandle;
 use serde::Serialize;
-use tauri::{AppHandle, Runtime};
+use tauri::Runtime;
 
 use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice, IssueKind, ReadEntry};
 use crate::delivery::DeliveryError;

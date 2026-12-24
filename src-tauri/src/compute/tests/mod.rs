@@ -24,6 +24,7 @@ mod lifetime;
 mod manager;
 mod provider_fake;
 mod registry;
+mod set_aside;
 mod ssh;
 mod ssh_server;
 mod world;

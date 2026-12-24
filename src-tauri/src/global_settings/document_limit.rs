@@ -70,7 +70,7 @@ pub fn load_document_limit_percent(store: State<'_, GlobalSettingsStore>) -> Res
 #[project_scope_macros::blocking_command]
 pub fn save_document_limit_percent(
     percent: i64,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
 ) -> Result<u8, String> {
     let result = store.save_document_limit_percent(percent);

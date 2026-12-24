@@ -93,6 +93,7 @@ trait CliAgent {
   credential_mount_env()        → string | null
   resume_conflict(token, mode)  → { recorded, current } | null
   local_credential(mode)        → the refusal of a credential that cannot leave this machine | null
+  sign_in_help()                → what the author does where the login folder is missing | null
   final_event()                 → a test on a stdout line | null
   activity_filtered(line)       → activity
   call_parts(line)              → call parts | null

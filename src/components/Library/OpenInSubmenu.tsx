@@ -13,6 +13,8 @@ interface OpenInSubmenuProps {
   onEnter: () => void;
   onLeave: () => void;
   onOpenClick: () => void;
+  /** RNU-FR-OPNI: the files are on a host, so only a terminal tab reaches them. */
+  onHost: boolean;
   fileManagerLabel: string;
   terminalTab: TerminalTabEntry;
   onSystemTerminal: () => void;
@@ -29,6 +31,7 @@ export function OpenInSubmenu({
   onEnter,
   onLeave,
   onOpenClick,
+  onHost,
   fileManagerLabel,
   terminalTab,
   onSystemTerminal,
@@ -49,9 +52,11 @@ export function OpenInSubmenu({
       {open && (
         <div className="menu menu--sub" ref={shift.ref} style={shift.style}>
           {/* LCM-FR-PAUK */}
-          <div className="menu-item" onClick={onSystemTerminal}>
-            <Icon.TerminalPrompt size={13} /> System Terminal
-          </div>
+          {!onHost && (
+            <div className="menu-item" onClick={onSystemTerminal}>
+              <Icon.TerminalPrompt size={13} /> System Terminal
+            </div>
+          )}
           {/* LCM-FR-XWFO, LCM-FR-NJVW */}
           {terminalTab !== "hidden" && (
             <div
@@ -65,9 +70,11 @@ export function OpenInSubmenu({
             </div>
           )}
           {/* LCM-FR-VTLR */}
-          <div className="menu-item" onClick={onRevealInFileManager}>
-            <Icon.FolderOpen size={13} /> {fileManagerLabel}
-          </div>
+          {!onHost && (
+            <div className="menu-item" onClick={onRevealInFileManager}>
+              <Icon.FolderOpen size={13} /> {fileManagerLabel}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -5,6 +5,7 @@ import type { ProjectHandle, ProjectWindow, ProjectWindowsSnapshot } from "../ty
 
 const api = vi.hoisted(() => ({
   listProjectWindows: vi.fn(),
+  listEnvironmentWindows: vi.fn(),
   currentProjectWindow: vi.fn(),
   attachProjectToWindow: vi.fn(),
   openProjectAtPath: vi.fn(),
@@ -105,6 +106,7 @@ beforeEach(() => {
   prefs.loadAppPreferences.mockReset().mockResolvedValue({ theme: "system" });
   prefs.patchAppPreferences.mockReset().mockResolvedValue({ theme: "system" });
   api.listProjectWindows.mockResolvedValue({ windows: [], activeProjectId: null });
+  api.listEnvironmentWindows.mockResolvedValue([]);
   api.currentProjectWindow.mockResolvedValue(null);
   api.attachProjectToWindow.mockResolvedValue(undefined);
   api.openProjectAtPath.mockImplementation(async (path: string) => handle(path.split("/").pop() ?? ""));
@@ -627,9 +629,16 @@ describe("a window that open project window created (PWN-FR-KQZB)", () => {
     api.currentProjectWindow.mockResolvedValue(win("b"));
     const d = deps({ screen: "picker", boot: { name: "b" } });
     const { result } = mount(d);
-    expect(result.current.boot).toEqual({ name: "b", error: "" });
+    expect(result.current.boot).toEqual({ name: "b", environment: null, error: "" });
     await waitFor(() => expect(d.loadProject).toHaveBeenCalled());
     await waitFor(() => expect(result.current.boot).toBeNull());
+  });
+
+  it("PWN-FR-KQZB: names the environment that a window of a remote project waits for", async () => {
+    api.currentProjectWindow.mockResolvedValue(win("b", { projectId: "remote://b01d/work/b" }));
+    api.openProjectAtPath.mockReturnValue(new Promise(() => {}));
+    const { result } = mount(deps({ screen: "picker", boot: { name: "b" } }));
+    await waitFor(() => expect(result.current.boot?.environment).toBe("b01d"));
   });
 
   it("PWN-FR-KQZB: shows the failure of the mount, and closes its own entry on request", async () => {
@@ -870,5 +879,40 @@ describe("restoresGeometry (PJT-FR-QFRM, PWN-FR-XGTO)", () => {
     expect(restoresGeometry({ created: true, mac: true, inTabGroup: false })).toBe(false);
     expect(restoresGeometry({ created: true, mac: false, inTabGroup: false })).toBe(true);
     expect(restoresGeometry({ created: false, mac: false, inTabGroup: false })).toBe(true);
+  });
+});
+
+describe("the remote projects of the last quit (RNC-FR-REOP)", () => {
+  const LAST = ["remote://b01d/work/a", "remote://b01d/work/b"];
+
+  it("RNC-FR-REOP: the first one opens in this window, and each other one in its own", async () => {
+    api.listEnvironmentWindows.mockResolvedValue(LAST);
+    const d = deps({ screen: "picker" });
+    const { result } = mount(d);
+    await waitFor(() => expect(d.loadProject).toHaveBeenCalledTimes(1));
+    expect(api.openProjectAtPath).toHaveBeenCalledWith(LAST[0]);
+    expect(api.openProjectWindow.mock.calls).toEqual([[LAST[1]]]);
+    await waitFor(() => expect(result.current.boot).toBeNull());
+  });
+
+  it("RNU-FR-LOST: a project that did not open again opens at the next try", async () => {
+    api.listEnvironmentWindows.mockResolvedValue([LAST[0]]);
+    api.openProjectAtPath.mockRejectedValueOnce("host_key_mismatch: Another key.");
+    const d = deps({ screen: "picker" });
+    const { result } = mount(d);
+    await waitFor(() => expect(result.current.boot?.error).toContain("Another key."));
+    await act(() => result.current.retryBoot());
+    expect(d.loadProject).toHaveBeenCalledTimes(1);
+    expect(result.current.boot).toBeNull();
+  });
+
+  it("RNC-FR-REOP: an application with a project window opens none again", async () => {
+    api.listEnvironmentWindows.mockResolvedValue(LAST);
+    api.listProjectWindows.mockResolvedValue({ windows: [win("c")], activeProjectId: null });
+    mount(deps({ screen: "picker" }));
+    await waitFor(() => expect(api.listProjectWindows).toHaveBeenCalled());
+    await act(async () => {});
+    expect(api.openProjectAtPath).not.toHaveBeenCalled();
+    expect(api.openProjectWindow).not.toHaveBeenCalled();
   });
 });

@@ -65,7 +65,7 @@ pub fn add_github_app(
     app_id: String,
     private_key: String,
     host: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     apps: State<'_, GithubApps>,
 ) -> Result<GithubAppRecord, String> {
@@ -82,7 +82,7 @@ pub fn add_github_app(
 #[project_scope_macros::blocking_command]
 pub fn verify_github_app(
     id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     apps: State<'_, GithubApps>,
 ) -> Result<GithubAppRecord, String> {
@@ -109,7 +109,7 @@ pub fn rename_github_app(
 #[project_scope_macros::blocking_command]
 pub fn remove_github_app(
     id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     apps: State<'_, GithubApps>,
 ) -> Result<(), String> {

@@ -170,7 +170,7 @@ pub fn branch_information_reported<R: tauri::Runtime>(
 pub fn get_branch_information(
     name: String,
     kind: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<BranchInformation, String> {
     branch_information_reported(&app, &logging::BUFFER, &project.require_root()?, &name, &kind)

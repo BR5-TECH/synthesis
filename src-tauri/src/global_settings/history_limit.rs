@@ -46,7 +46,7 @@ pub fn load_history_limit_percent(store: State<'_, GlobalSettingsStore>) -> Resu
 #[project_scope_macros::blocking_command]
 pub fn save_history_limit_percent(
     percent: i64,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
 ) -> Result<u8, String> {
     let result = store.save_history_limit_percent(percent);

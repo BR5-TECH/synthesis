@@ -14,6 +14,7 @@ import {
   githubHostOf,
   type GithubTokenRecord,
 } from "../types";
+import { keptWhere, useWindowHost } from "../state/windowHost";
 
 /**
  * The GitHub section of the Global settings window, and the Add token dialog it
@@ -312,6 +313,7 @@ export function AddTokenDialog({ onClose, onAdd, onOpenGithub }: AddTokenDialogP
  * save-before-close sweep (GLS-FR-15, SWN-FR-08).
  */
 export function GithubTokens() {
+  const host = useWindowHost();
   const [tokens, setTokens] = useState<GithubTokenRecord[] | null>(null);
   /**
    * GHA-FR-ENYA: why the list could not be read. It renders in place of the
@@ -403,8 +405,8 @@ export function GithubTokens() {
     <div data-testid="github-tokens">
       <p className="t-p" style={{ marginBottom: 20 }}>
         Tokens Synthesis uses to talk to GitHub — opening pull requests, reading
-        review comments, pushing over HTTPS. Each is stored in this machine's
-        keychain; Synthesis never shows one again after you add it.
+        review comments, pushing over HTTPS. Each is stored{" "}
+        {keptWhere(host)}; Synthesis never shows one again after you add it.
       </p>
 
       {tokens === null && loadError === null && <div className="t-muted">Loading…</div>}

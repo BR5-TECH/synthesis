@@ -105,7 +105,7 @@ fn an_agent_cli_passes_its_credential_by_name() {
             .unwrap();
     composed.env_names = parts.env_names;
     composed.env = parts.env;
-    let program = InteractiveProgram::AgentCli(CliVendor::ClaudeCode);
+    let program = InteractiveProgram::AgentCli(CliVendor::CLAUDE_CODE);
     let spec = spec_for(&program, &composed);
     assert_eq!(spec.entrypoint, None);
     let args = interactive_run_args(&spec);
@@ -141,13 +141,13 @@ fn codex_gets_its_login_directory() {
 #[test]
 fn only_claude_code_and_codex_take_a_credential() {
     use InteractiveProgram::AgentCli;
-    assert_eq!(compose::takes_credential(&AgentCli(CliVendor::Opencode)), None);
-    assert_eq!(compose::takes_credential(&AgentCli(CliVendor::Codex)), Some(CliVendor::Codex));
+    assert_eq!(compose::takes_credential(&AgentCli(CliVendor::OPENCODE)), None);
+    assert_eq!(compose::takes_credential(&AgentCli(CliVendor::CODEX)), Some(CliVendor::CODEX));
     assert_eq!(
-        compose::takes_credential(&AgentCli(CliVendor::ClaudeCode)),
-        Some(CliVendor::ClaudeCode)
+        compose::takes_credential(&AgentCli(CliVendor::CLAUDE_CODE)),
+        Some(CliVendor::CLAUDE_CODE)
     );
-    assert_eq!(compose::program_argv(&AgentCli(CliVendor::Opencode)), vec!["opencode"]);
+    assert_eq!(compose::program_argv(&AgentCli(CliVendor::OPENCODE)), vec!["opencode"]);
 }
 
 fn extras<'a>(sessions: &'a Path, id: &'a str) -> compose::ComposeExtras<'a> {
@@ -174,13 +174,13 @@ fn an_agent_cli_gets_a_fresh_session_state_directory() {
     fs.create_dir(&checkout).unwrap();
     let sessions = root.join("sessions");
     let executor = AgentCliExecutor::default().with_session_state_root(root.join("state"));
-    let program = InteractiveProgram::AgentCli(CliVendor::ClaudeCode);
+    let program = InteractiveProgram::AgentCli(CliVendor::CLAUDE_CODE);
     let composed =
         executor.compose_interactive(&fs, &checkout, &program, extras(&sessions, "t-1")).unwrap();
     let dir = composed.session_dir.clone().expect("a session directory");
     assert!(dir.starts_with(&sessions));
     assert_eq!(fs.file_info(&dir).unwrap().kind, crate::fs::EntryKind::Dir);
-    let (env, target) = compose::dedicated_session_state(CliVendor::ClaudeCode, false).unwrap();
+    let (env, target) = compose::dedicated_session_state(CliVendor::CLAUDE_CODE, false).unwrap();
     assert!(composed.mounts.iter().any(|m| m.target == target && !m.read_only));
     assert!(composed.env_literals.iter().any(|(n, v)| n == env && v == target));
 
@@ -204,7 +204,7 @@ fn a_codex_terminal_gets_the_session_state_of_its_mode() {
     fs.create_dir(&checkout).unwrap();
     let sessions = root.join("sessions");
     let executor = AgentCliExecutor::default().with_session_state_root(root.join("state"));
-    let program = InteractiveProgram::AgentCli(CliVendor::Codex);
+    let program = InteractiveProgram::AgentCli(CliVendor::CODEX);
 
     let token = AgentLaunchCredential {
         mode: Some("access_token".into()),
@@ -253,9 +253,9 @@ fn a_codex_terminal_gets_the_session_state_of_its_mode() {
         .iter()
         .any(|(n, v)| n == "CODEX_HOME" && v == "/home/agent/.codex"));
 
-    assert_eq!(compose::dedicated_session_state(CliVendor::Codex, true), None);
+    assert_eq!(compose::dedicated_session_state(CliVendor::CODEX, true), None);
     assert_eq!(
-        compose::dedicated_session_state(CliVendor::Codex, false),
+        compose::dedicated_session_state(CliVendor::CODEX, false),
         Some(("CODEX_HOME", "/home/agent/.codex"))
     );
 }
@@ -299,7 +299,7 @@ fn the_dev_container_exec_vector() {
     assert_eq!(&args[12..14], &["sh".to_string(), "-c".to_string()]);
     assert!(args[14].contains("exec bash -l") && args[14].contains("exec sh -l"));
     let agent =
-        devcontainer_place::devcontainer_argv(&InteractiveProgram::AgentCli(CliVendor::Codex));
+        devcontainer_place::devcontainer_argv(&InteractiveProgram::AgentCli(CliVendor::CODEX));
     assert_eq!(agent, vec!["codex"]);
 }
 
@@ -461,7 +461,7 @@ async fn an_attach_does_not_wait_for_a_launch() {
 async fn only_a_shell_runs_in_a_vm() {
     let pool = SandboxPool::new(Arc::new(RecordingVm::default()));
     let mut req = request("stream-1");
-    req.program = InteractiveProgram::AgentCli(CliVendor::Codex);
+    req.program = InteractiveProgram::AgentCli(CliVendor::CODEX);
     assert!(vm_place::launch(&pool, "proj", Path::new("/repo/wt"), &req).await.is_err());
 }
 

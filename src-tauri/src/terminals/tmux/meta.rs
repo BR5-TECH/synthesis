@@ -264,7 +264,7 @@ mod tests {
         let mut agent = meta("/p");
         agent.target = TargetRef::WorkStream { stream_id: "s-1".into() };
         agent.kind = TerminalKind::AgentCli;
-        agent.vendor = Some(CliVendor::ClaudeCode);
+        agent.vendor = Some(CliVendor::CLAUDE_CODE);
         agent.pinned = false;
         agent.label = "50%\ttab".into();
         agent.theme = Some(TerminalTheme::Night);

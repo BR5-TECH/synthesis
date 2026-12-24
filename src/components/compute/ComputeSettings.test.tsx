@@ -173,11 +173,14 @@ describe("Global settings, Compute", () => {
       "placeholder",
       "Stored: ••••ab12. Leave empty to keep it.",
     );
+    // The limits of a VM mean nothing for a host of the author.
+    expect(form.queryByLabelText(/Idle timeout|Maximum/)).not.toBeInTheDocument();
+    await user.type(form.getByLabelText(/^Runs at one time/), "4");
     await user.click(form.getByRole("button", { name: "Save" }));
 
     expect(await form.findByRole("alert")).toHaveTextContent("Give a host and a user.");
     const [{ provider }] = calls("save_compute_provider") as [{ provider: object }];
-    expect(provider).toMatchObject({ id: "cp-ssh", host: "build.example.com" });
+    expect(provider).toMatchObject({ id: "cp-ssh", host: "build.example.com", maxRuns: 4 });
     expect(provider).toMatchObject({ secret: undefined, passphrase: undefined });
   });
 
@@ -409,7 +412,7 @@ describe("Global settings, Compute", () => {
     const row = await card("Amazon");
     expect(row).toHaveTextContent("account Build (111111111111) · role Admin");
     expect(row).toHaveTextContent("AWS bills only the disk of a VM that is powered off");
-    expect(row).toHaveTextContent("only to the public address of this computer");
+    expect(row).toHaveTextContent("only to the public address of the computer that holds the project");
     const machine = await screen.findByRole("listitem", { name: "vm-1" });
     expect(machine).toHaveTextContent("Powered off, and only its disk is billed");
     expect(machine).toHaveTextContent("USD 0.20/h, USD 0.30 so far");

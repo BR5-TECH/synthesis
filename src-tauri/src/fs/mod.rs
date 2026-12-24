@@ -62,12 +62,13 @@ pub mod device_probe;
 pub mod error;
 pub mod identity_probe;
 pub mod owned_tree;
-pub mod path_probe;
+mod path_probe;
 #[cfg(test)]
 pub mod permission_probe;
 pub mod project_access;
 #[cfg(test)]
 mod project_access_tests;
+pub mod service_files;
 pub mod socket_probe;
 pub mod volume_probe;
 #[cfg(test)]
@@ -80,8 +81,17 @@ pub use access::{
 pub use device_probe::{probe_kvm_device, KvmDevice};
 pub use error::{FsAccessBuildError, FsError, GrantRefusal};
 pub use identity_probe::{probe_directory_identity, probe_entry_is_dir};
-pub use path_probe::{probe_exists, probe_is_dir, probe_is_executable, probe_is_file};
+pub use path_probe::{
+    list_user_folder, probe_exists, probe_is_dir, probe_is_executable, probe_is_file,
+    read_user_text,
+};
 pub use project_access::{ide_instance, project_fs_state, project_fs_state_of};
+pub use service_files::{
+    append_file, lock_file, make_folder, open_stream, private_file, private_folder, project_locks,
+    service_packages, turn_log, use_service_home, write_user_unit, Lock,
+};
+#[cfg(all(unix, not(feature = "desktop")))]
+pub use service_files::{install_program, remove_other_programs};
 pub use socket_probe::{probe_unix_socket, SocketProbeError};
 pub use volume_probe::probe_volume_size;
 
@@ -502,6 +512,11 @@ pub fn merge_gitignore(existing: &str, required: &[&str]) -> String {
 /// Uses the `dirs` crate so the function is pure-Rust and testable without an
 /// `AppHandle`.
 pub fn app_data_dir() -> FsResult<PathBuf> {
+    if let Some(home) = service_files::service_home() {
+        let dir = home.join("data");
+        fs::create_dir_all(&dir).map_err(FsError::Io)?;
+        return Ok(dir);
+    }
     let base = dirs::data_dir().ok_or_else(|| {
         FsError::Io(io::Error::new(
             io::ErrorKind::NotFound,
@@ -531,6 +546,9 @@ pub fn app_data_dir() -> FsResult<PathBuf> {
 /// `app_data_dir()` is the wrong root for that: on macOS it is
 /// `~/Library/Application Support/synthesis`, which is long and holds a space.
 pub fn short_data_dir() -> FsResult<PathBuf> {
+    if let Some(home) = service_files::service_home() {
+        return short_data_dir_in(home);
+    }
     let home = dirs::home_dir().ok_or_else(|| {
         FsError::Io(io::Error::new(
             io::ErrorKind::NotFound,

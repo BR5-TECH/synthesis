@@ -20,6 +20,7 @@ import {
 } from "../state/ownerAvailability";
 import { documentErrorCode } from "../state/documentErrors";
 import type { DocumentEntry } from "../types";
+import { onResync } from "../state/resync";
 
 export function useKnownDocuments(projectPath: string | null | undefined): void {
   const last = useRef<readonly DocumentEntry[] | null>(null);
@@ -44,20 +45,26 @@ export function useKnownDocuments(projectPath: string | null | undefined): void 
         else unlisten = fn;
       })
       .catch(() => {});
-    api
-      .listDocuments()
-      .then((snapshot) => {
-        // A payload of the event is newer than the answer of the list.
-        if (!cancelled && !followed && snapshot) publish(snapshot.documents);
-      })
-      .catch((error: unknown) => {
-        logDebug(["frontend"], "documents could not be listed for discussion owners", {
-          reason: documentErrorCode(error) ?? "unknown",
+    const read = () => {
+      followed = false;
+      api
+        .listDocuments()
+        .then((snapshot) => {
+          // A payload of the event is newer than the answer of the list.
+          if (!cancelled && !followed && snapshot) publish(snapshot.documents);
+        })
+        .catch((error: unknown) => {
+          logDebug(["frontend"], "documents could not be listed for discussion owners", {
+            reason: documentErrorCode(error) ?? "unknown",
+          });
         });
-      });
+    };
+    read();
+    const stopResync = onResync(read);
     return () => {
       cancelled = true;
       unlisten?.();
+      stopResync();
     };
   }, [projectPath]);
 

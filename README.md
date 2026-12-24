@@ -49,6 +49,7 @@ Each run works on a **work stream**, a branch that Synthesis owns. See what it c
 
 - **GitHub.** Publish a change as an issue, or claim a "Ready" task from a GitHub Project and implement it as a change.
 - **OpenSpec.** In a project that uses [OpenSpec](https://github.com/Fission-AI/OpenSpec), you can first propose an **OpenSpec change** and then apply it.
+- **Remote environments.** Keep a project and its runs on another computer, and close the laptop while they work. See [docs/remote-environments.md](docs/remote-environments.md).
 - **Terminals.** Open a shell or an agent CLI in any worktree or work stream. See [docs/terminals.md](docs/terminals.md).
 
 <details>

@@ -207,6 +207,7 @@ pub fn cancel_pending(run_id: &str) -> usize {
 pub fn overlay(run: &mut GraduationRun) {
     // REX-FR-VIEW: every copy of the run shows the remote phase of this process.
     super::remote_run::overlay(run);
+    super::executors::overlay(run);
     // RST-FR-VYNG: the steering log this process holds for the run.
     super::steering::overlay(run);
     let held = live();

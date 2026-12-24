@@ -44,7 +44,7 @@ pub fn load_agent_environment(
 #[project_scope_macros::blocking_command]
 pub fn save_agent_environment(
     environment: AgentEnvironment,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<AgentEnvironmentState, AgentEnvironmentError> {
     let root = project.require_root().map_err(store_error)?;
@@ -84,7 +84,7 @@ pub fn list_devcontainer_configs(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn create_devcontainer_config(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<AgentEnvironmentState, AgentEnvironmentError> {
     let root = project.require_root().map_err(store_error)?;
@@ -107,7 +107,7 @@ pub fn create_devcontainer_config(
 #[project_scope_macros::blocking_command]
 pub fn add_devcontainer_agent_feature(
     vendor: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<AgentEnvironmentState, AgentEnvironmentError> {
     let root = project.require_root().map_err(store_error)?;
@@ -128,7 +128,7 @@ pub fn add_devcontainer_agent_feature(
 
 /// DVC-FR-RTBA: the two build events, through the Tauri bus. An emit that
 /// cannot be delivered is dropped: a report must never fail the build.
-struct AppBuildEvents(tauri::AppHandle);
+struct AppBuildEvents(crate::runtime::AppHandle);
 
 impl BuildEvents for AppBuildEvents {
     fn progress(&self, payload: build::DevcontainerBuildProgress) {
@@ -149,7 +149,7 @@ impl BuildEvents for AppBuildEvents {
 #[project_scope_macros::blocking_command]
 pub fn build_devcontainer(
     no_cache: bool,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     store: State<'_, GlobalSettingsStore>,
     registry: State<'_, DevcontainerBuildRegistry>,
@@ -248,7 +248,7 @@ pub fn save_devcontainer_cli(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn verify_devcontainer_cli(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
 ) -> Result<DevcontainerCli, DevcontainerCliFailure> {
     super::operations::verify_and_store(&app, &store, detected_path(), cli::VERIFY_TIMEOUT).await

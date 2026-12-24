@@ -613,7 +613,7 @@ pub fn common_dir_change_count(result: &DebounceEventResult, common_dir: Option<
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_uncommitted_changes(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     progress: crate::project_scope::Scoped<'_, ProgressRegistry>,
 ) -> Result<ChangeSet, String> {
@@ -630,7 +630,7 @@ pub fn list_uncommitted_changes(
 }
 
 /// GSM-FR-FRLZ: one `WARN` record for each submodule that could not be opened.
-fn log_unopened(app: &tauri::AppHandle, set: &ChangeSet) {
+fn log_unopened(app: &crate::runtime::AppHandle, set: &ChangeSet) {
     for (path, cause) in &set.unopened {
         crate::logging::log_warn(
             app,
@@ -646,7 +646,7 @@ fn log_unopened(app: &tauri::AppHandle, set: &ChangeSet) {
 #[project_scope_macros::blocking_command]
 pub fn list_branch_changes(
     target_branch: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     progress: crate::project_scope::Scoped<'_, ProgressRegistry>,
 ) -> Result<ChangeSet, String> {
@@ -668,7 +668,7 @@ pub fn list_branch_changes(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn get_uncommitted_diff_totals(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     progress: crate::project_scope::Scoped<'_, ProgressRegistry>,
 ) -> Result<DiffTotals, String> {

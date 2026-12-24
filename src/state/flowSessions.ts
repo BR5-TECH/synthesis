@@ -202,6 +202,13 @@ export class FlowSessionStore {
     };
   }
 
+  /** RNC-FR-SYNC: a Flow with no edit is read again after a lost connection. */
+  lookForChanges(): void {
+    for (const [flowId, session] of this.sessions) {
+      if (session.loaded && !session.dirty) void this.load(flowId).catch(() => {});
+    }
+  }
+
   /**
    * FLO-FR-31: a Flow tab holding no unsaved changes reloads its graph; one
    * holding unsaved changes keeps them and stays on its in-memory graph, and

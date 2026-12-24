@@ -137,12 +137,18 @@ async fn the_exit_removes_every_live_container_through_its_own_runtime() {
 async fn a_refused_removal_is_named_and_the_others_still_go() {
     let live = LiveContainers::default();
     let runtime = Removing::new(&[("synthesis-agent-bad", Answer::Refused)]);
+    // RNV-FR-STRT: the next service hears of the one that stays.
+    let told: Arc<Mutex<Vec<Vec<String>>>> = Arc::default();
+    let hears = told.clone();
+    live.tell_names(Box::new(move |names| hears.lock().unwrap().push(names)));
     assert!(live.register("synthesis-agent-bad", runtime.clone()));
     assert!(live.register("synthesis-agent-good", runtime.clone()));
 
     let failed = remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
 
     assert_eq!(failed, ["synthesis-agent-bad"]);
+    let told = told.lock().unwrap();
+    assert_eq!((told.len(), told.last()), (3, Some(&failed)));
     assert_eq!(runtime.asked(), ["synthesis-agent-bad", "synthesis-agent-good"]);
 }
 
@@ -298,7 +304,7 @@ fn both_exit_paths_stop_the_sandboxes_and_remove_the_containers() {
     const MENU_EXIT: &str = include_str!("../../menu/exit.rs");
     const LIB: &str = include_str!("../../lib.rs");
     let paths = [
-        ("menu/exit.rs", block_after(MENU_EXIT, "fn finish_exit_for")),
+        ("menu/exit.rs", block_after(MENU_EXIT, "fn end_work")),
         ("lib.rs", block_after(LIB, "tauri::RunEvent::ExitRequested { api, code, .. }")),
     ];
     for (file, body) in paths {
@@ -313,8 +319,9 @@ fn both_exit_paths_stop_the_sandboxes_and_remove_the_containers() {
         }
     }
     // SNV-FR-YCAR: a cancel of the question keeps the application as it is.
-    let gate = paths[0].1;
-    let at = |call: &str| gate.find(call).expect(call);
-    assert!(at("quit::ask(app)") < at("shut_down_projects(app)"));
-    assert!(at("shut_down_projects(app)") < at("quit::before_exit(app"));
+    let at = |body: &str, call: &str| body.find(call).expect(call);
+    let gate = block_after(MENU_EXIT, "fn finish_exit_for");
+    assert!(at(gate, "quit::ask(app)") < at(gate, "end_work(app, busy)"));
+    let work = paths[0].1;
+    assert!(at(work, "shut_down_projects(app)") < at(work, "quit::before_exit(app"));
 }

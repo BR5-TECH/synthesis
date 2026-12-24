@@ -106,6 +106,10 @@ impl CliAgent for Codex {
         })
     }
 
+    fn sign_in_help(&self) -> Option<&'static str> {
+        Some("Codex is not signed in on this machine. Run codex login in a terminal, then use Continue.")
+    }
+
     fn local_credential(&self, mode: Option<&str>) -> Option<(&'static str, &'static str)> {
         (mode == Some(CodexAuthMode::LoginFolder.as_str())).then_some((
             crate::compute::ERR_CODEX_LOGIN,

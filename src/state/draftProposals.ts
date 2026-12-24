@@ -36,6 +36,7 @@ import type {
   HunkState,
   ProposalsChangedPayload,
 } from "../types";
+import { foldReading, onResync } from "./resync";
 
 /** Every proposal of every draft the session has loaded, keyed by draft. */
 let byDraft: ReadonlyMap<string, readonly DraftChangeProposal[]> = new Map();
@@ -249,8 +250,15 @@ export function requestProposalReading(
   ask(draftId);
 }
 
-function ask(draftId: string): void {
-  status.set(draftId, "asking");
+/** RNC-FR-SYNC: a proposal can come or be decided while a connection is lost. */
+onResync(() => {
+  for (const [draftId, reading] of status) if (reading !== "asking") ask(draftId, true);
+});
+
+/** `again` replaces what an earlier reading gave, and keeps it where it fails. */
+function ask(draftId: string, again = false): void {
+  if (!again) status.set(draftId, "asking");
+  const before = again ? (byDraft.get(draftId) ?? []) : [];
   // DCR-FR-33: which content root this reading belongs to. A reading in flight
   // when the project closes or the worktree changes answers about a tree the
   // window has left, and folding it in would put the outgoing tree's proposals
@@ -266,11 +274,7 @@ function ask(draftId: string): void {
       // with no marker for a proposal the author was just notified about and the
       // review slot pointing at a record nothing holds. Anything this draft is
       // already carrying therefore wins, and the read fills in the rest.
-      const known = byDraft.get(draftId) ?? [];
-      const merged = [
-        ...known,
-        ...proposals.filter((p) => !known.some((k) => k.id === p.id)),
-      ];
+      const merged = foldReading(before, byDraft.get(draftId) ?? [], proposals);
       byDraft = new Map(byDraft).set(draftId, merged);
       status.set(draftId, "read");
       failures.delete(draftId);
@@ -289,6 +293,13 @@ function ask(draftId: string): void {
           draftId,
         });
         emit();
+        return;
+      }
+      if (again) {
+        logWarn(["frontend"], "could not read a draft's change proposals again", {
+          draftId,
+          error: String(error),
+        });
         return;
       }
       // DCR-FR-32: any other failure is not the session's answer. The draft is

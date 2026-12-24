@@ -196,6 +196,18 @@ impl DockerRuntime for BollardDocker {
         })
     }
 
+    fn image_entrypoint<'a>(
+        &'a self,
+        image: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<String>, RuntimeError>> {
+        Box::pin(async move {
+            let docker = self.connect()?;
+            let image =
+                docker.inspect_image(image).await.map_err(|_| RuntimeError::ImageUnavailable)?;
+            Ok(image.config.and_then(|config| config.entrypoint).unwrap_or_default())
+        })
+    }
+
     /// EAC-FR-GRVN: a pull that cannot find or fetch the reference is
     /// `Failed`, one that does not end in [`PULL_TIMEOUT`] is `TimedOut`, and
     /// one that the caller cancels is `Cancelled`.

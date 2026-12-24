@@ -12,6 +12,7 @@ import * as api from "../api";
 import { onEditRedirectChanged, onWorkStreamsChanged } from "../events";
 import { logInfo, logWarn } from "../logging";
 import type { EditRedirect, EditRedirectChoice } from "../types";
+import { onResync } from "./resync";
 
 export interface EditRedirectSnapshot {
   /** Whether `"get edit redirect"` answered at least once. */
@@ -148,6 +149,12 @@ export function startEditRedirectSession(): () => void {
       })
       .catch((e) => logWarn(["frontend"], "edit redirect events not followed", { error: String(e) }));
   };
+  unlisten.push(
+    onResync(() => {
+      void readEditRedirect();
+      void refreshRemoved();
+    }),
+  );
   keep(onEditRedirectChanged(() => void readEditRedirect()));
   keep(onWorkStreamsChanged(() => void refreshRemoved()));
   // The first read waits for the first need: the edit gate reads the choice

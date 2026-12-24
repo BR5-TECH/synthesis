@@ -408,7 +408,7 @@ where
 #[project_scope_macros::blocking_command]
 pub fn get_working_tree_status(
     expected_worktree: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<WorkingTreeStatus, String> {
     let root = project.require_root()?;
@@ -420,7 +420,7 @@ pub fn get_working_tree_status(
 #[project_scope_macros::blocking_command]
 pub fn rollback_paths(
     paths: Vec<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<RollbackOutcome, String> {
     let root = project.require_root()?;
@@ -439,7 +439,7 @@ pub fn rollback_paths(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn get_upstream_sync_state(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<UpstreamSyncState, String> {
     upstream_sync_state_reported(&app, &logging::BUFFER, &project.require_root()?)
@@ -449,7 +449,7 @@ pub fn get_upstream_sync_state(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn push_current_branch(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
     let root = project.require_root()?;
@@ -494,7 +494,7 @@ pub async fn push_current_branch(
 #[tauri::command]
 pub async fn push_branch(
     branch: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
     let root = project.require_root()?;
@@ -565,7 +565,7 @@ pub(crate) fn push_checkout<R: tauri::Runtime>(
 #[project_scope_macros::blocking_command]
 pub fn get_diff(
     scope: DiffScope,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DiffPayload, String> {
     diff_reported(&app, &logging::BUFFER, &project.require_root()?, &scope)
@@ -578,7 +578,7 @@ pub fn get_diff(
 #[project_scope_macros::blocking_command]
 pub fn get_file_revisions(
     scope: DiffScope,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<FileRevisions, String> {
     file_revisions_reported(&app, &logging::BUFFER, &project.require_root()?, &scope)
@@ -587,7 +587,7 @@ pub fn get_file_revisions(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_branches(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<GitBranch>, String> {
     branches_reported(&app, &logging::BUFFER, &project.require_root()?)

@@ -34,6 +34,8 @@ interface ProviderFormProps {
   facts?: KindFacts;
   busy: boolean;
   error: string | null;
+  /** The SSH hosts that a connection can go through. */
+  jumpHosts?: readonly ComputeProvider[];
   onSubmit: (input: ComputeProviderInput) => void;
   onCancel: () => void;
 }
@@ -71,6 +73,7 @@ export function ProviderForm({
   facts,
   busy,
   error,
+  jumpHosts = [],
   onSubmit,
   onCancel,
 }: ProviderFormProps) {
@@ -119,7 +122,7 @@ export function ProviderForm({
         placeholder={example}
         onChange={(label) => patch({ label })}
       />
-      <Fields input={input} patch={patch} provider={provider} />
+      <Fields input={input} patch={patch} provider={provider} jumpHosts={jumpHosts} />
       {facts && (kind !== "aws" || input.signInId || provider) && (
         <>
           {secret && (
@@ -143,35 +146,48 @@ export function ProviderForm({
           />
         </>
       )}
-      {kind !== "ssh" && (
-        <SelectField
-          label="Destroy the VM"
-          value={input.destroyWhen}
-          options={DESTROY_WHEN}
-          note="The idle timeout and the maximum lifetime apply with each choice. A VM that has no turn ends after the idle timeout, also while a pull request waits."
-          onChange={(destroyWhen) => patch({ destroyWhen: destroyWhen as DestroyWhen })}
-        />
+      {kind === "ssh" ? (
+        // RXU-FR-FORM: a host that the author has costs nothing here and does not end.
+        <div className="compute-form__row">
+          <NumberField
+            label="Runs at one time (optional)"
+            value={input.maxRuns ?? 0}
+            max={99}
+            placeholder="No limit"
+            onChange={(maxRuns) => patch({ maxRuns: maxRuns || null })}
+          />
+        </div>
+      ) : (
+        <>
+            <SelectField
+              label="Destroy the VM"
+              value={input.destroyWhen}
+              options={DESTROY_WHEN}
+              note="The idle timeout and the maximum lifetime apply with each choice. A VM that has no turn ends after the idle timeout, also while a pull request waits."
+              onChange={(destroyWhen) => patch({ destroyWhen: destroyWhen as DestroyWhen })}
+            />
+          <div className="compute-form__row">
+            <NumberField
+              label="Idle timeout (minutes)"
+              value={input.idleTimeoutMinutes}
+              max={1440}
+              onChange={(idleTimeoutMinutes) => patch({ idleTimeoutMinutes })}
+            />
+            <NumberField
+              label="Maximum lifetime (minutes)"
+              value={input.maxLifetimeMinutes}
+              max={1440}
+              onChange={(maxLifetimeMinutes) => patch({ maxLifetimeMinutes })}
+            />
+            <NumberField
+              label="Maximum VMs"
+              value={input.maxMachines}
+              max={20}
+              onChange={(maxMachines) => patch({ maxMachines })}
+            />
+          </div>
+        </>
       )}
-      <div className="compute-form__row">
-        <NumberField
-          label="Idle timeout (minutes)"
-          value={input.idleTimeoutMinutes}
-          max={1440}
-          onChange={(idleTimeoutMinutes) => patch({ idleTimeoutMinutes })}
-        />
-        <NumberField
-          label="Maximum lifetime (minutes)"
-          value={input.maxLifetimeMinutes}
-          max={1440}
-          onChange={(maxLifetimeMinutes) => patch({ maxLifetimeMinutes })}
-        />
-        <NumberField
-          label="Maximum VMs"
-          value={input.maxMachines}
-          max={20}
-          onChange={(maxMachines) => patch({ maxMachines })}
-        />
-      </div>
       {error && (
         <p className="docker-alert" role="alert">
           {error}

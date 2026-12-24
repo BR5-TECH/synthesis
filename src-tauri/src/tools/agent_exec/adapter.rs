@@ -20,6 +20,7 @@ use super::{
 };
 use crate::agent_protocols::Protocol;
 use crate::agentic::AgenticInvocation;
+use crate::compute::ComputeError;
 use crate::implementation_agents::acp::{AcpPlace, AcpPlaces, PlaceAsk, PlaceFuture};
 use crate::implementation_agents::{
     AgentIdentity, AgentRole, AgentTurn, ImplementationAgent, StartStep, SteeringWay, ToolCheck,
@@ -68,9 +69,17 @@ impl CliSelection {
     }
 }
 
-/// REX-FR-KIND: gives the remote launch of one dispatch, or `None` where the
-/// turn runs on this machine.
-pub type RemoteTarget<R> = fn(
+/// REX-FR-KIND: the executors that a turn can run on away from this machine.
+pub struct Executors<R: Runtime> {
+    /// The remote launch of one dispatch, or `None` where the turn runs on this
+    /// machine.
+    pub launch: RemoteLaunchOf<R>,
+    /// EXP-FR-ASID: takes what a turn away from this machine says of its
+    /// executor: the project, the queue, the run, and the failure.
+    pub note: fn(&AppHandle<R>, &str, &str, &str, Option<&ComputeError>),
+}
+
+type RemoteLaunchOf<R> = fn(
     &AppHandle<R>,
     &str,
     &crate::fs::RootFs,
@@ -81,24 +90,40 @@ pub struct CliAdapter<R: Runtime> {
     pub app: AppHandle<R>,
     pub project_key: String,
     pub selection: CliSelection,
-    pub remote: RemoteTarget<R>,
+    pub executors: Executors<R>,
 }
 
 impl<R: Runtime> CliAdapter<R> {
     async fn run(&self, request: AgentExecutionRequest) -> Result<TurnReport, AgentExecutionError> {
         let app = &self.app;
         let parts = LaunchParts::resolve(app)?;
-        // REX-FR-TRGT: the execution target of the project.
+        let run_and_queue = request.exchange.as_ref().zip(request.sandbox_scope.as_ref());
+        let run_and_queue =
+            run_and_queue.map(|(run, scope)| (run.run_id.clone(), scope.queue_key.clone()));
+        // REX-FR-TRGT: the executor of the run.
         let remote = match app.open_project_state().and_then(|s| s.require_root().ok()) {
-            Some(root) => (self.remote)(app, &self.project_key, &root, &request)?,
-            None => None,
+            Some(root) => (self.executors.launch)(app, &self.project_key, &root, &request),
+            None => Ok(None),
         };
-        let context = parts.context(&self.project_key);
-        let execution = AgentCliExecutor::default()
-            .with_remote(remote)
-            .execute_agent_cli(app, &context, &self.selection, request)
-            .await?;
-        Ok(report_of(&self.selection.vendor, execution))
+        let away = !matches!(remote, Ok(None));
+        let outcome = match remote {
+            Ok(remote) => {
+                let context = parts.context(&self.project_key);
+                AgentCliExecutor::default()
+                    .with_remote(remote)
+                    .execute_agent_cli(app, &context, &self.selection, request)
+                    .await
+            }
+            Err(error) => Err(error),
+        };
+        if let (true, Some((run_id, queue_key))) = (away, run_and_queue) {
+            let failure = match &outcome {
+                Err(AgentExecutionError::RemoteFailed(failure)) => Some(failure),
+                _ => None,
+            };
+            (self.executors.note)(app, &self.project_key, &queue_key, &run_id, failure);
+        }
+        Ok(report_of(&self.selection.vendor, outcome?))
     }
 }
 
@@ -116,7 +141,10 @@ impl<R: Runtime> ImplementationAgent for CliAdapter<R> {
     }
 
     fn run_turn(&self, turn: AgentTurn) -> TurnFuture<'_> {
-        Box::pin(async move { self.run(request_of(turn)).await.map_err(TurnFailure::from) })
+        Box::pin(async move {
+            let ended = self.run(request_of(turn)).await;
+            ended.map_err(|error| super::failure::of_cli(&self.selection.vendor, error))
+        })
     }
 
     fn check_tool(&self, check: ToolCheck) -> ToolCheckFuture<'_> {

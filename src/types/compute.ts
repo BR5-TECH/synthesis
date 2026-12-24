@@ -6,6 +6,9 @@
 
 export type ProviderKind = "ssh" | "hetzner" | "aws";
 
+/** RNC-FR-SSHA: how an SSH host knows the author. */
+export type SshAuth = "stored_key" | "key_file" | "agent";
+
 export interface PriceQuote {
   hourly: number;
   currency: string;
@@ -106,6 +109,10 @@ export interface ComputeProvider {
   host: string;
   port: number;
   user: string;
+  /** RNC-FR-SSHA. */
+  auth?: SshAuth;
+  keyPath?: string;
+  jumpHostId?: string;
   hostFingerprint?: string;
   serverType: string;
   disk?: DiskSize;
@@ -118,6 +125,8 @@ export interface ComputeProvider {
   idleTimeoutMinutes: number;
   maxLifetimeMinutes: number;
   maxMachines: number;
+  /** EXP-FR-CAPA: the runs that a host takes at one time. Absent for no limit. */
+  maxRuns?: number | null;
   confirmedPrice?: PriceQuote;
   maskedHint: string;
   /** CPV-FR-ONEP: the application creates and destroys the machines of this provider. */
@@ -143,6 +152,10 @@ export interface ComputeProviderInput {
   idleTimeoutMinutes: number;
   maxLifetimeMinutes: number;
   maxMachines: number;
+  maxRuns?: number | null;
+  auth?: SshAuth;
+  keyPath?: string;
+  jumpHostId?: string | null;
   secret?: string;
   passphrase?: string;
   aws?: AwsSettings;
@@ -253,17 +266,48 @@ export interface OrphanMachine {
 export type ExecutionTargetKind = "local" | "remote_ssh" | "remote_vm";
 export type ImageDelivery = "auto" | "ship" | "build";
 
-export interface ExecutionTarget {
-  kind: ExecutionTargetKind;
-  providerId: string | null;
+/** EXP-FR-POOL: one executor. No `providerId` is the machine that holds the project. */
+export interface PoolMember {
+  providerId?: string | null;
+  /** EXP-FR-CAPA: for the machine that holds the project alone. */
+  maxRuns?: number | null;
+}
+
+export interface ExecutorPool {
+  executors: PoolMember[];
   imageDelivery: ImageDelivery;
 }
 
-export interface ExecutionTargetState {
-  target: ExecutionTarget;
+export type ExecutorKind = "this_machine" | "ssh_host" | "vm_provider";
+export type ExecutorState = "ready" | "full" | "no_answer" | "refused" | "not_eligible";
+
+/** EXP-FR-LOAD: one executor, with its use and its state. */
+export interface ExecutorView {
+  providerId: string | null;
+  label: string;
+  kind: ExecutorKind;
+  maxRuns: number | null;
+  inUse: number;
+  state: ExecutorState;
+  message: string | null;
+}
+
+export interface ExecutorPoolState {
+  pool: ExecutorPool;
+  executors: ExecutorView[];
+  /** The providers that the pool does not hold. */
+  available: ComputeProvider[];
+  /** The providers of the pool that make virtual machines (RXU-FR-BACP). */
+  vmProviders: ComputeProvider[];
   devcontainer: boolean;
   codexLoginFolder: boolean;
-  providers: ComputeProvider[];
+}
+
+/** EXP-FR-RUNV: the executor that a run shows. */
+export interface RunExecutor {
+  id?: string | null;
+  label: string;
+  kind: ExecutorKind;
 }
 
 /** REX-FR-VIEW: what a run shows of its remote target. */

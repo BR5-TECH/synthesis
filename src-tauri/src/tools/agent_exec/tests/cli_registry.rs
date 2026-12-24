@@ -55,9 +55,6 @@ fn the_run_names_no_adapter_no_vendor_and_no_place() {
         "implementation_agents::acp",
         "implementation_agents::a2a",
         "implementation_agents::connected",
-        "claude",
-        "codex",
-        "opencode",
         "docker",
         "sandbox",
         "devcontainer",
@@ -74,29 +71,30 @@ fn the_run_names_no_adapter_no_vendor_and_no_place() {
     ] {
         for (name, code) in code_under(root, &["graduation/driver/scripted.rs"]) {
             let code = code.to_lowercase();
-            for word in forbidden {
+            for word in forbidden.into_iter().chain(known().map(|facts| facts.executable)) {
                 assert!(!code.contains(word), "{name} names {word}");
             }
         }
     }
 }
 
-// IMA-FR-NZGV: no step of a launch names a vendor. The two exceptions are the
-// author's sentence for a login that is missing, and the variable that a
-// gateway launch of Claude Code sets, which the VM network reads.
+// IMA-FR-NZGV: no step of a launch names a vendor. The one exception is the
+// variable that a gateway launch of Claude Code sets, which the VM network
+// reads.
 #[test]
 fn no_launch_step_names_a_vendor() {
     let skip = [
         "tools/agent_exec/cli_agents.rs",
         "tools/agent_exec/cli_agents/",
-        "tools/agent_exec/failure.rs",
         "tools/agent_exec/sandbox/gateway.rs",
     ];
     let mut files = code_under("tools/agent_exec.rs", &skip);
     files.extend(code_under("tools/agent_exec", &skip));
+    // IMA-FR-FHPO: the terminals read the registry too.
+    files.extend(code_under("terminals", &[]));
     for (name, code) in files {
         let code = code.to_lowercase();
-        for vendor in ["claude", "codex", "opencode"] {
+        for vendor in known().map(|facts| facts.executable) {
             assert!(!code.contains(vendor), "{name} names {vendor}");
         }
     }

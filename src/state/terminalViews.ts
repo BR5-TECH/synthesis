@@ -27,6 +27,7 @@ import { newHyperlinkTracker, registerOsc8Links, type HyperlinkTracker } from ".
 import { newLinkTooltip, type LinkTooltip } from "./terminalLinkTooltip";
 import { newColorQueryReplier, type ColorQueryReplier } from "./terminalColorQueries";
 import { resolveTerminalTheme, subscribeTerminalThemePreference, type ResolvedTerminalTheme } from "./terminalThemes";
+import { onResync } from "./resync";
 
 /** TRM-FR-DTCA: the scrollback of each terminal, in lines. */
 export const TERMINAL_SCROLLBACK_LINES = 10_000;
@@ -319,7 +320,23 @@ function teardownTerm(entry: ViewEntry) {
   entry.host.replaceChildren();
 }
 
-type RebuildReason = "theme" | "memory";
+type RebuildReason = "theme" | "memory" | "reconnected";
+
+/**
+ * RNC-FR-SYNC: the attach of each terminal ended with the connection. A shown one
+ * is made again now, and a hidden one when its tab shows. The new attach brings
+ * the output of the meantime.
+ */
+onResync(() => {
+  for (const entry of views.values()) {
+    if (entry.released) continue;
+    if (entry.host.isConnected) rebuild(entry, "reconnected", true);
+    else {
+      entry.stale = true;
+      entry.staleReason = "reconnected";
+    }
+  }
+});
 
 /**
  * Makes the terminal of `entry` again. `keepFocus` keeps the focus where it is

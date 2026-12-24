@@ -129,8 +129,17 @@ fn a_credential_stop_names_its_cause_and_the_correction() {
     assert!(keychain.contains("system keychain is not available"), "{keychain}");
     let registry = detail(crate::agentic::ERR_REGISTRY_UNAVAILABLE);
     assert!(registry.contains("settings of the project's agentic integration cannot be read"));
-    let codex = detail(crate::agentic::ERR_LOGIN_FOLDER_MISSING);
-    assert!(codex.contains("codex login"), "{codex}");
+    // The CLI gives its own command, and a CLI that has none gets the general words.
+    let signed_out = |vendor: &str| {
+        let code = crate::agentic::ERR_LOGIN_FOLDER_MISSING.to_string();
+        super::of_cli(vendor, AgentExecutionError::CredentialUnavailable(code)).detail
+    };
+    assert_eq!(
+        signed_out("codex"),
+        "Codex is not signed in on this machine. Run codex login in a terminal, then use Continue."
+    );
+    let other = signed_out("claude_code");
+    assert!(other.contains("Sign in with it in a terminal") && !other.contains("odex"), "{other}");
     assert_eq!(
         detail(crate::agentic::ERR_NOT_AN_EXECUTABLE_CLI),
         "The credential of the project's agentic integration was not available."

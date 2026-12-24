@@ -12,8 +12,9 @@ use crate::project_scope::ProjectStores;
 use std::collections::HashMap;
 use std::time::Instant;
 
+use crate::runtime::AppHandle;
 use serde::Serialize;
-use tauri::{AppHandle, Runtime};
+use tauri::Runtime;
 
 use crate::delivery::github::edits::{apply_for_target, GithubDeliveryEdit};
 use crate::delivery::github::plan::{parse_item_id, PlanRef};

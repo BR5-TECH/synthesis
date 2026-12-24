@@ -211,7 +211,7 @@ pub fn describe(report: &ValidationReport) -> String {
 /// FGV-FR-02: `"validate flow document"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn validate_flow_document(app: tauri::AppHandle, body: String) -> ValidationReport {
+pub fn validate_flow_document(app: crate::runtime::AppHandle, body: String) -> ValidationReport {
     let report = validate(&body);
     // The body is user content and never reaches a record; its length and the
     // violation codes are what a reader debugging a refused Flow needs.

@@ -96,6 +96,8 @@ function backend() {
       switch (cmd) {
         case "get_settings_window_context":
           return context;
+        case "list_environments":
+          return [{ id: "b01d", name: "Build box" }];
         case "load_app_preferences":
           return { theme: "dark" };
         case "save_app_preferences":
@@ -212,6 +214,14 @@ describe("the window renders its own settings and nothing of the shell (SWN-FR-0
 });
 
 describe("one side nav, two labelled groups (SWN-FR-QXTV / SWN-FR-MRNB / SWN-FR-16)", () => {
+  it("RNU-FR-SETT: a remote project names the computer that each section belongs to", async () => {
+    context = { projectName: "acme", projectKey: "remote://b01d/home/me/acme", contentRoot: "" };
+    renderWindow();
+    expect(await screen.findByText("These settings are of this computer.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /Agentic AI/ }));
+    expect(screen.getByText("These settings are of Build box.")).toBeInTheDocument();
+  });
+
   it("SWN-FR-QXTV: lists the Global group first and the Project group second, divided", async () => {
     renderWindow();
     await screen.findByTestId("global-settings");
@@ -233,6 +243,7 @@ describe("one side nav, two labelled groups (SWN-FR-QXTV / SWN-FR-MRNB / SWN-FR-
       "Docker",
       "Isolation",
       "Remote connectivity",
+      "Environments",
       "Compute",
     ]);
     expect(rowsOf("Project")).toEqual([

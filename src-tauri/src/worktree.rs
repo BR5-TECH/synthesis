@@ -720,7 +720,7 @@ fn reroot_with<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_worktrees_and_branches(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<WorktreeContext, String> {
     let mut context = context_for(&project.require_root()?)?;
@@ -733,7 +733,7 @@ pub fn list_worktrees_and_branches(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn get_active_worktree(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<WorktreeEntry, String> {
     default_gap::active_entry_decorated(&app, &project.require_root()?)
@@ -752,7 +752,7 @@ pub fn propose_worktree_path(
 #[project_scope_macros::blocking_command]
 pub fn activate_worktree(
     path: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     watcher: crate::project_scope::Scoped<'_, ProjectWatcher>,
     store: State<'_, GlobalSettingsStore>,
@@ -790,7 +790,7 @@ pub(crate) fn activate_worktree_at<R: tauri::Runtime>(
 #[project_scope_macros::blocking_command]
 pub fn check_out_branch_in_active_worktree(
     branch: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     watcher: crate::project_scope::Scoped<'_, ProjectWatcher>,
     store: State<'_, GlobalSettingsStore>,
@@ -902,7 +902,7 @@ pub(crate) fn refresh_and_announce<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn refresh_worktrees_and_branches(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<RefreshOutcome, String> {
     let root = project.require_root()?;
@@ -946,7 +946,7 @@ pub fn create_worktree(
     branch: String,
     path: String,
     start: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     watcher: crate::project_scope::Scoped<'_, ProjectWatcher>,
     store: State<'_, GlobalSettingsStore>,

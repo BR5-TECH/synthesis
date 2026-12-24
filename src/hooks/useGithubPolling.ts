@@ -25,6 +25,7 @@ import {
   RUN_WATCH_DEFAULT_MS,
   useRunPullRequestWatch,
 } from "./useRunPullRequestWatch";
+import { onResync } from "../state/resync";
 
 /** The action in flight on one issue's row (GIT-FR-TZUI). */
 export type ReadyTaskAction = "claim" | "retry";
@@ -240,17 +241,20 @@ export function useGithubPolling({
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
-    void onGithubPollingChanged(() => {
+    const readAgain = () => {
       const root = rootRef.current;
       if (!root.active || !root.projectKey) return;
       void reloadRef.current();
-    }).then((fn) => {
+    };
+    const stopResync = onResync(readAgain);
+    void onGithubPollingChanged(readAgain).then((fn) => {
       if (cancelled) fn();
       else unlisten = fn;
     });
     return () => {
       cancelled = true;
       unlisten?.();
+      stopResync();
     };
   }, []);
 

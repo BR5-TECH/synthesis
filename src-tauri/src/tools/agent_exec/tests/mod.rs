@@ -80,7 +80,7 @@ mod rebase_isolation;
 mod rebase_mounts;
 mod removal;
 mod sandbox_launch;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(has_microsandbox)]
 mod sandbox_probe;
 mod secret_leaks;
 mod steering_turns;

@@ -22,6 +22,7 @@ import { DevcontainerCliSettings } from "./DevcontainerCliSettings";
 import { DockerSettings } from "./DockerSettings";
 import { IsolationSettings } from "./IsolationSettings";
 import { IndexingSettings } from "./IndexingSettings";
+import { EnvironmentsSettings } from "./environments/EnvironmentsSettings";
 import { ComputeSettings } from "./compute/ComputeSettings";
 import { RemoteConnectivitySettings } from "./RemoteConnectivitySettings";
 import { FontRoleControls } from "./FontRoleControls";
@@ -126,6 +127,9 @@ export const GLOBAL_SECTIONS: [GlobalSectionKey, string][] = [
   // everything in it applies immediately and it holds no dirty state. It
   // presents no field for a token or a key (GLS-FR-XDUJ).
   ["remote", "Remote connectivity"],
+  // RNU-FR-ENVS: the remote environments of this laptop. Each change applies at
+  // once, so the section holds no dirty state.
+  ["environments", "Environments"],
   // RXU-FR-SECT: the compute providers of remote implementation runs. Each
   // change applies at once, so the section holds no dirty state.
   ["compute", "Compute"],
@@ -845,6 +849,7 @@ export function GlobalSettings({
           operation, so the section never contributes to the window's
           save-before-close sweep (GLS-FR-13, SWN-FR-08). */}
       {section === "remote" && <RemoteConnectivitySettings />}
+      {section === "environments" && <EnvironmentsSettings />}
       {section === "compute" && <ComputeSettings />}
       {section === "agents" && (
         <PersonalAgents

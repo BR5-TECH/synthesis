@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { emitLineEndingsChanged, onLineEndingsChanged } from "../events";
 import type { LineEndings } from "../types";
+import { useResyncEpoch } from "../state/resync";
 
 export const LINE_ENDING_CHOICES: [LineEndings, string][] = [
   ["lf", "LF"],
@@ -39,6 +40,7 @@ export function useLineEndings(
   // the value was on first render.
   const lineEndingsRef = useRef<LineEndings | null>(lineEndings);
   lineEndingsRef.current = lineEndings;
+  const resync = useResyncEpoch();
 
   useEffect(() => {
     if (!projectPath) {
@@ -63,7 +65,7 @@ export function useLineEndings(
     return () => {
       cancelled = true;
     };
-  }, [projectPath]);
+  }, [projectPath, resync]);
 
   /**
    * STB-FR-17 / SET-FR-10: persist the selection immediately rather than

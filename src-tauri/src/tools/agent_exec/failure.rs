@@ -105,6 +105,19 @@ impl From<AgentExecutionError> for TurnFailure {
     }
 }
 
+/// The failure of a turn of the CLI `vendor`. A login that is missing has the
+/// words of that CLI, which knows its own command (GXD-FR-WTPM).
+pub(super) fn of_cli(vendor: &str, error: AgentExecutionError) -> TurnFailure {
+    let signed_out = matches!(&error, AgentExecutionError::CredentialUnavailable(code)
+        if code == crate::agentic::ERR_LOGIN_FOLDER_MISSING);
+    let help = super::cli_agents::cli_agent(vendor).and_then(|cli| cli.sign_in_help());
+    let mut failure = TurnFailure::from(error);
+    if let (true, Some(help)) = (signed_out, help) {
+        failure.detail = help.to_string();
+    }
+    failure
+}
+
 /// GXD-FR-WTPM: the cause of a `CredentialUnavailable` (AIC-FR-30) and its
 /// correction. The value is a typed code and never a credential; a code with
 /// no sentence of its own gets the general one.
@@ -120,7 +133,7 @@ fn credential_detail(code: &str) -> &'static str {
             "The settings of the project's agentic integration cannot be read. Check the integration in Global settings, in the Agentic AI section. Then use Continue."
         }
         crate::agentic::ERR_LOGIN_FOLDER_MISSING => {
-            "Codex is not signed in on this machine. Run codex login in a terminal, then use Continue."
+            "The CLI of the project's agentic integration is not signed in on this machine. Sign in with it in a terminal, then use Continue."
         }
         _ => "The credential of the project's agentic integration was not available.",
     }

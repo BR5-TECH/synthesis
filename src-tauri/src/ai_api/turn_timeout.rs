@@ -48,7 +48,7 @@ pub fn set_turn_timeout_impl(
 pub fn set_ai_api_turn_timeout(
     provider: String,
     timeout_ms: Option<u64>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
 ) -> Result<AiApiIntegration, String> {

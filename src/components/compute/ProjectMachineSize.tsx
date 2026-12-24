@@ -157,12 +157,12 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
 
   return (
     <fieldset className="agent-env compute-size">
-      <legend className="agent-env__legend">VM size</legend>
-      <div className="agent-env__choices" role="radiogroup" aria-label="VM size of this project">
+      <legend className="agent-env__legend">VM size of {provider.label}</legend>
+      <div className="agent-env__choices" role="radiogroup" aria-label={`VM size of ${provider.label} for this project`}>
         <label className="agent-env__choice" data-selected={!draft}>
           <input
             type="radio"
-            name="machine-size"
+            name={`machine-size-${id}`}
             checked={!draft}
             onChange={() => {
               setDraft(null);
@@ -178,7 +178,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
           <input
             ref={ownChoice}
             type="radio"
-            name="machine-size"
+            name={`machine-size-${id}`}
             checked={Boolean(draft)}
             onChange={() => setDraft(stored?.size ?? sizeOf(provider))}
           />

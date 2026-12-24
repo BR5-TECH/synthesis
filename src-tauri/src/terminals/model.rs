@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::tools::agent_exec::cli_agents;
+
 /// TRS-FR-BGDL: what a session is bound to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -34,45 +36,39 @@ pub enum TerminalKind {
     AgentCli,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CliVendor {
-    ClaudeCode,
-    Codex,
-    Opencode,
+/// A CLI of the registry (IMA-FR-FHPO), by its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub struct CliVendor(&'static str);
+
+impl<'de> Deserialize<'de> for CliVendor {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let id = String::deserialize(deserializer)?;
+        Self::from_id(&id)
+            .ok_or_else(|| serde::de::Error::custom(format_args!("unknown CLI vendor `{id}`")))
+    }
 }
 
 impl CliVendor {
-    pub const ALL: [CliVendor; 3] = [CliVendor::ClaudeCode, CliVendor::Codex, CliVendor::Opencode];
+    pub fn all() -> impl Iterator<Item = Self> {
+        cli_agents::known().map(|facts| Self(facts.id))
+    }
 
     pub fn id(self) -> &'static str {
-        match self {
-            CliVendor::ClaudeCode => "claude_code",
-            CliVendor::Codex => "codex",
-            CliVendor::Opencode => "opencode",
-        }
+        self.0
     }
 
     pub fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|vendor| vendor.id() == id)
+        Self::all().find(|vendor| vendor.id() == id)
     }
 
     /// TRS-FR-LRYH: the display name a label starts with.
     pub fn display_name(self) -> &'static str {
-        match self {
-            CliVendor::ClaudeCode => "Claude Code",
-            CliVendor::Codex => "Codex",
-            CliVendor::Opencode => "OpenCode",
-        }
+        cli_agents::facts_of(self.0).map_or(self.0, |facts| facts.display_name)
     }
 
     /// EAC-FR-HTEB: the executable an interactive session runs.
     pub fn executable(self) -> &'static str {
-        match self {
-            CliVendor::ClaudeCode => "claude",
-            CliVendor::Codex => "codex",
-            CliVendor::Opencode => "opencode",
-        }
+        cli_agents::facts_of(self.0).map_or(self.0, |facts| facts.executable)
     }
 }
 
@@ -372,5 +368,16 @@ mod tests {
         let worktree: TargetRef =
             serde_json::from_str(r#"{"kind":"worktree","path":"/a"}"#).unwrap();
         assert_eq!(worktree, TargetRef::Worktree { path: "/a".into() });
+    }
+}
+
+#[cfg(test)]
+mod known_to_tests {
+    use super::CliVendor;
+
+    impl CliVendor {
+        pub const CLAUDE_CODE: Self = Self("claude_code");
+        pub const CODEX: Self = Self("codex");
+        pub const OPENCODE: Self = Self("opencode");
     }
 }

@@ -6,7 +6,7 @@
 //! - `"load hld index"`, `"load hld trace (feature_id)"`, and
 //!   `"load hld gaps"` (`HLI-hld-index.md`).
 
-use tauri::AppHandle;
+use crate::runtime::AppHandle;
 
 use crate::logging::BUFFER;
 

@@ -453,7 +453,7 @@ fn carry_out<R: tauri::Runtime>(
 #[project_scope_macros::blocking_command]
 pub fn inspect_branch_deletion(
     name: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<BranchDeletionPlan, String> {
     inspect_branch_deletion_reported(&app, &logging::BUFFER, &project.require_root()?, &name)
@@ -471,7 +471,7 @@ pub async fn delete_branch(
     name: String,
     delete_remote: bool,
     discard_uncommitted: bool,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<BranchDeletionOutcome, String> {
     let root = project.require_root()?;

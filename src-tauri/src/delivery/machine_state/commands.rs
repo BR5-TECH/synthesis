@@ -120,7 +120,7 @@ pub fn save_delivery_layout_with<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn load_delivery_layout(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     scope: String,
 ) -> Result<DeliveryLayout, DeliveryError> {
     load_delivery_layout_with(&app, &BUFFER, &scope)
@@ -130,7 +130,7 @@ pub fn load_delivery_layout(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn save_delivery_layout(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     scope: String,
     layout: DeliveryLayout,
 ) -> Result<(), DeliveryError> {
@@ -203,7 +203,7 @@ pub fn save_delivery_view_with<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn load_delivery_view(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     scope: String,
 ) -> Result<DeliveryView, DeliveryError> {
     load_delivery_view_with(&app, &BUFFER, &scope)
@@ -213,7 +213,7 @@ pub fn load_delivery_view(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn save_delivery_view(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     scope: String,
     view: serde_json::Value,
 ) -> Result<(), DeliveryError> {

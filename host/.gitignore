@@ -1,0 +1,4 @@
+/target
+/dist
+# CI copies the pin of src-tauri/ here.
+/rust-toolchain.toml

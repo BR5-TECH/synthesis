@@ -13,8 +13,8 @@ use crate::compute::manager::{ComputeManager, Lease};
 use crate::compute::registry::{DestroyWhen, ProviderRecord};
 use crate::compute::{ComputeError, ERR_PROVIDER_MISSING};
 use crate::global_settings::GlobalSettingsStore;
-use crate::project_settings::execution_target::{
-    load_execution_target_from, remote_builds, ImageDelivery, TargetKind,
+use crate::project_settings::executor_pool::{
+    load_executor_pool_from, remote_builds, ImageDelivery, TargetKind,
 };
 use crate::tools::agent_exec::remote::prepare::{HostImages, ImageWay};
 use crate::tools::agent_exec::remote::{end_sessions, RemoteLaunch, RemoteStatus};
@@ -130,27 +130,138 @@ pub(crate) fn stopped_by_the_application(run: &GraduationRun) -> bool {
         )
 }
 
+/// GRD-FR-SVRS: managed by the service of a remote environment. Each run that the
+/// end of the process stopped then continues at the next start. It holds whether
+/// the credentials of the turns can be read: until then no run starts, also where
+/// a laptop with no key opens the project (RNV-FR-STRT).
+#[derive(Default)]
+pub struct ContinuesByItself {
+    allowed: std::sync::atomic::AtomicBool,
+    /// Each container that a run left before this time is gone.
+    free_before: std::sync::OnceLock<String>,
+    /// The runs that this start of the service continued.
+    continued: Mutex<std::collections::HashSet<String>>,
+}
+
+impl ContinuesByItself {
+    /// Whether nobody continues the run yet. The start of the service and a laptop
+    /// that opens the project can come together, and a second continue would run
+    /// the same turn again.
+    pub(super) fn begins(&self, run_id: &str) -> bool {
+        self.runs().insert(run_id.to_string())
+    }
+
+    /// It did not continue, so the next open of the project tries again.
+    pub(super) fn did_not(&self, run_id: &str) {
+        self.runs().remove(run_id);
+    }
+
+    fn runs(&self) -> MutexGuard<'_, std::collections::HashSet<String>> {
+        self.continued.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+// Only the service of an environment has it.
+#[cfg(any(feature = "windowless", test))]
+impl ContinuesByItself {
+    /// `free_before` is the start of the service, where no container of an earlier
+    /// one is left.
+    pub fn allow(&self, free_before: Option<String>) {
+        if let Some(time) = free_before {
+            let _ = self.free_before.set(time);
+        }
+        self.allowed.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+pub(super) fn waits_for_credentials<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.try_state::<ContinuesByItself>()
+        .is_some_and(|state| !state.allowed.load(std::sync::atomic::Ordering::SeqCst))
+}
+
+#[cfg(any(feature = "windowless", test))]
+/// The credentials can be read now. A project that was opened before goes on with
+/// its runs. The caller runs in the scope of the project.
+pub fn credentials_arrived<R: Runtime>(app: &AppHandle<R>) {
+    let Some(queue) = super::queue::project_queue(app) else { return };
+    resume_unread(app, &queue);
+    super::executors::offer_waiting(app, &queue);
+    super::scheduler::dispatch_pending(app);
+}
+
+/// RNV-FR-STRT: whether the run rests only on a container that is gone now. The
+/// host can stop Docker before the service, which then cannot remove it.
+pub(super) fn rests_on_a_gone_container(run: &GraduationRun, free_before: Option<&str>) -> bool {
+    let paused = run.interruption.as_ref().is_some_and(|stop| {
+        stop.reason == GraduationInterruptionReason::AuthorPause
+            && stop.resume_requested_at.is_none()
+    });
+    let held = run
+        .blocker
+        .as_ref()
+        .is_some_and(|blocker| blocker.code == super::driver::AGENT_CONTAINER_RUNNING);
+    matches!(run.state, GraduationRunState::Blocked | GraduationRunState::AwaitingAuthor)
+        && held
+        && !paused
+        // The times have whole seconds. A block of this service comes later: each
+        // one takes more than a second of refused removals.
+        && free_before.is_some_and(|time| run.updated_at.as_str() <= time)
+}
+
+/// The cause of the block is gone, so it is no failed attempt of the run.
+fn forget_block<R: Runtime>(app: &AppHandle<R>, run_id: &str) {
+    use crate::project_scope::ProjectStores as _;
+    let state = app.try_project_store::<super::GraduationState>();
+    let _write = state.as_ref().map(|state| state.write_guard());
+    if let Ok(mut run) = super::load_run(app, run_id) {
+        super::transitions::clear_block_count(&mut run);
+        let _ = super::save_run(app, &mut run);
+    }
+}
+
 /// REX-FR-AUTO: after a start, continue each run that the exit or a crash
 /// stopped and that has a session it did not read.
 pub(crate) fn resume_unread<R: Runtime>(app: &AppHandle<R>, queue: &GraduationQueue) {
+    if waits_for_credentials(app) {
+        return;
+    }
     let Some(manager) = crate::compute::commands::manager(app) else {
         return;
     };
+    // RNV-FR-STRT: the service of a remote environment works with nobody to press
+    // Continue. Where a container of an earlier service can still work, the author
+    // decides.
+    let free_before =
+        app.try_state::<ContinuesByItself>().and_then(|state| state.free_before.get().cloned());
     for run in &queue.runs {
         let unread = stopped_by_the_application(run)
-            && manager
-                .ledger
-                .sessions_of_run(&run.project_key, &run.id)
-                .iter()
-                .any(|session| session.started);
-        if !unread {
+            && (free_before.is_some()
+                || manager
+                    .ledger
+                    .sessions_of_run(&run.project_key, &run.id)
+                    .iter()
+                    .any(|session| session.started));
+        let freed = rests_on_a_gone_container(run, free_before.as_deref());
+        if !unread && !freed {
+            continue;
+        }
+        let own = app.try_state::<ContinuesByItself>();
+        if own.is_some_and(|state| !state.begins(&run.id)) {
             continue;
         }
         let app = app.clone();
         let run_id = run.id.clone();
         crate::project_scope::context::spawn_blocking(move || {
+            if freed {
+                forget_block(&app, &run_id);
+            }
             let continued =
                 super::continue_graduation_run(app.clone(), run_id.clone(), Default::default());
+            if let Some(state) = app.try_state::<ContinuesByItself>() {
+                if continued.is_err() {
+                    state.did_not(&run_id);
+                }
+            }
             crate::logging::log_info(
                 &app,
                 &crate::logging::BUFFER,
@@ -231,6 +342,7 @@ fn mark_vm_end<R: Runtime>(
 /// A run that ended reads no session, so each one stops. Its VM ends with it
 /// where the provider says so.
 pub(crate) fn end_run<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) {
+    super::executors::run_ended(app, run);
     let Some((manager, providers)) = providers_of(app) else {
         return;
     };
@@ -273,6 +385,7 @@ pub(crate) fn end_stream<R: Runtime>(app: &AppHandle<R>, project_key: &str, stre
         });
         // REX-FR-LKAA: and its folder on each host of the author.
         manager.end_host_folders(&providers, &project_key, &stream_id).await;
+        super::executors::forget_queue(&manager, &project_key, &stream_id);
         crate::compute::commands::announce(&app);
     });
 }
@@ -299,8 +412,12 @@ pub(crate) fn launch_of<R: Runtime>(
         return Ok(None);
     }
     let run_id = exchange.run_id.clone();
-    let target = load_execution_target_from(project_root);
-    let local = target.kind == TargetKind::Local;
+    let pool = load_executor_pool_from(project_root);
+    // EXP-FR-KEEP: a queue with no executor runs on this machine.
+    let executor = crate::compute::commands::manager(app)
+        .and_then(|m| m.ledger.placement(project_key, &scope.queue_key))
+        .and_then(|placement| placement.provider_id);
+    let local = executor.is_none();
     // REX-FR-CJSE: a run that moved to this computer still has earlier edits
     // on a machine.
     let earlier = crate::compute::commands::manager(app)
@@ -316,18 +433,16 @@ pub(crate) fn launch_of<R: Runtime>(
     }
     let (manager, providers) = providers_of(app).ok_or_else(provider_missing)?;
     let store = app.try_state::<GlobalSettingsStore>().ok_or_else(provider_missing)?;
-    let provider = if local {
-        ProviderRecord::default()
-    } else {
-        let provider_id = target.provider_id.clone().unwrap_or_default();
-        let provider = manager.registry.get(&store, &provider_id)?;
-        if Some(provider.kind.provisions()) != target.kind.needs_provisioning() {
-            return Err(provider_missing());
-        }
+    let provider = match &executor {
+        None => ProviderRecord::default(),
         // MSZ-FR-UGBM.
-        crate::project_settings::machine_sizes::apply(project_root, provider)
+        Some(id) => crate::project_settings::machine_sizes::apply(
+            project_root,
+            manager.registry.get(&store, id)?,
+        ),
     };
-    let image_way = match target.image_delivery {
+    let target = TargetKind::of(executor.is_some().then_some(&provider));
+    let image_way = match pool.image_delivery {
         ImageDelivery::Ship => ImageWay::Ship,
         ImageDelivery::Build => ImageWay::Build(remote_builds(project_root)),
         ImageDelivery::Auto => ImageWay::Auto(remote_builds(project_root)),
@@ -338,7 +453,7 @@ pub(crate) fn launch_of<R: Runtime>(
         project_key: project_key.to_string(),
         run_id: run_id.clone(),
         part: request.turn_kind.as_str().to_string(),
-        target: target.kind,
+        target,
         provider_label: provider.label.clone(),
     };
     Ok(Some(Arc::new(RemoteLaunch {

@@ -91,8 +91,7 @@ pub fn environment<R: Runtime>(app: &AppHandle<R>, facts: &ProjectFacts) -> Envi
         }
         _ => None,
     };
-    let vendor_images: BTreeSet<CliVendor> = CliVendor::ALL
-        .into_iter()
+    let vendor_images: BTreeSet<CliVendor> = CliVendor::all()
         .filter(|vendor| {
             crate::project_settings::resolve_project_vendor_image(root, vendor.id()).is_ok()
         })

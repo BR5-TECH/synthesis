@@ -9,7 +9,7 @@
  * inline with the name of the key.
  */
 import { useCallback, useEffect, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { pickProjectPath } from "../state/hostPicker";
 
 import * as api from "../api";
 import { logInfo, logWarn } from "../logging";
@@ -126,9 +126,8 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
   const addHld = async () => {
     if (!settings) return;
     try {
-      const picked = await openDialog({
+      const picked = await pickProjectPath({
         directory: false,
-        multiple: false,
         defaultPath: pickerStart(contentRoot, ""),
         title: "Select an HLD file",
         filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],

@@ -1,0 +1,180 @@
+/* The surfaces of remote environments (RNU-remote-environments-ui.md). They use
+   the modal, the button, and the field of the application, and add the few
+   shapes that those do not have. */
+
+/* ---------- Text ---------- */
+.env-lead,
+.env-note {
+  margin: 0;
+  line-height: var(--lh-normal);
+  max-width: 68ch;
+}
+.env-lead { font-size: var(--fs-ui-md); color: var(--fg-1); }
+.env-note { font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.env-note--error { color: var(--danger); }
+.env-heading {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-ui-md);
+  font-weight: var(--fw-medium);
+  color: var(--fg-1);
+}
+.env-left {
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  margin: 0; padding-left: var(--sp-4);
+  font-size: var(--fs-ui-sm); line-height: var(--lh-normal); color: var(--fg-2);
+}
+.env-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+
+/* ---------- The dialog ---------- */
+.modal.env-dialog,
+.modal.env-away {
+  display: flex; flex-direction: column;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+}
+/* The picker modal has a layer of its own, and this dialog opens over it. */
+.scrim.env-dialog__scrim { z-index: calc(var(--z-modal) + 2); }
+.env-dialog > *, .env-away > * { flex: none; }
+.env-dialog .env-dialog__form { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.env-dialog .env-dialog__scroll,
+.env-away .env-dialog__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.env-dialog .docker-field { margin-bottom: 0; }
+.env-dialog__gap { flex: 1; }
+.env-dialog__actions { flex-wrap: wrap; }
+
+.env-progress { display: flex; align-items: center; gap: var(--sp-2); margin: 0; color: var(--fg-1); }
+.env-progress__dot {
+  width: 8px; height: 8px; border-radius: var(--r-full);
+  background: var(--accent);
+  animation: env-pulse 1.4s ease-in-out infinite;
+}
+@keyframes env-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .env-progress__dot { animation: none; } }
+
+/* ---------- Choices ---------- */
+.env-choice { display: flex; flex-direction: column; gap: var(--sp-2); }
+.env-choice--grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--sp-2) var(--sp-4); }
+.env-choice__item {
+  display: flex; align-items: flex-start; gap: var(--sp-2);
+  font-size: var(--fs-ui-md); color: var(--fg-1); cursor: pointer;
+}
+.env-choice__item input { margin: 3px 0 0; flex: none; }
+.env-choice__name,
+.env-choice__note { display: block; }
+.env-choice__note { font-size: var(--fs-ui-sm); line-height: var(--lh-normal); color: var(--fg-2); max-width: 64ch; }
+
+/* ---------- Lists ---------- */
+.env-list { margin: 0; padding: 0; list-style: none; }
+.env-list > li {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--border-1);
+}
+.env-list > li:last-child { border-bottom: none; }
+.env-list__what { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.env-list__name { font-weight: var(--fw-medium); color: var(--fg-1); overflow-wrap: anywhere; }
+.env-list__state { font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.env-list__state[data-state="connected"] { color: var(--ok); }
+.env-list__state[data-state="failed"],
+.env-list__state[data-run-state="failed"] { color: var(--danger); }
+.env-away__run {
+  display: flex; flex-direction: column; flex: 1; min-width: 0;
+  padding: var(--sp-1) var(--sp-2); margin: 0 calc(-1 * var(--sp-2));
+  border: none; border-radius: var(--r-sm); background: transparent;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.env-away__run:hover { background: var(--bg-hover); }
+
+/* ---------- The folder browser of the host ---------- */
+.host-browser { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; }
+.host-browser__path { display: flex; gap: var(--sp-2); }
+.host-browser__path .input { flex: 1; min-width: 0; }
+.host-browser__list {
+  height: 260px; margin: 0; padding: var(--sp-1);
+  overflow-y: auto; list-style: none;
+  border: 1px solid var(--border-1); border-radius: var(--r-sm);
+}
+.host-browser__list button {
+  display: flex; align-items: center; gap: var(--sp-2);
+  width: 100%; min-height: var(--ctl-h-md); padding: 0 var(--sp-2);
+  border: none; border-radius: var(--r-xs); background: transparent;
+  color: var(--fg-1); font: inherit; text-align: left; cursor: pointer;
+}
+.host-browser__list button:hover { background: var(--bg-hover); }
+.host-browser__list svg { flex: none; color: var(--fg-3); }
+.host-browser__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.host-browser__mark { flex: none; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.host-browser__empty { padding: var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.env-make { display: flex; align-items: flex-end; gap: var(--sp-2); }
+.env-make .docker-field { flex: 1; min-width: 0; }
+
+/* ---------- The badge in the status bar ---------- */
+.env-badge { position: relative; min-width: 0; }
+.env-badge__button {
+  display: inline-flex; align-items: center; gap: var(--sp-1-5);
+  min-width: 0; max-width: 260px; height: var(--ctl-h-xs); padding: 0 var(--sp-1-5);
+  border: none; border-radius: var(--r-xs); background: transparent;
+  color: var(--fg-1); font: inherit; cursor: pointer;
+}
+.env-badge__button:hover { background: var(--bg-active); }
+.env-badge__dot { width: 7px; height: 7px; flex: none; border-radius: var(--r-full); background: var(--warn); }
+.env-badge__button[data-state="connected"] .env-badge__dot { background: var(--ok); }
+.env-badge__button[data-state="failed"] .env-badge__dot { background: var(--danger); }
+.env-badge__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.env-badge__state { flex: none; color: var(--fg-2); }
+.env-badge__menu {
+  position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 40;
+  display: flex; flex-direction: column;
+  min-width: 260px; padding: var(--sp-1);
+  border: 1px solid var(--border-1); border-radius: var(--r-md);
+  background: var(--bg-elevated); box-shadow: var(--shadow-4);
+}
+.env-badge__facts {
+  display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3);
+  margin: 0 0 var(--sp-1); padding: var(--sp-2);
+  border-bottom: 1px solid var(--border-1);
+}
+.env-badge__facts dt { color: var(--fg-3); }
+.env-badge__facts dd { margin: 0; color: var(--fg-1); overflow-wrap: anywhere; }
+.env-badge__menu > button {
+  min-height: var(--ctl-h-md); padding: 0 var(--sp-2);
+  border: none; border-radius: var(--r-xs); background: transparent;
+  color: var(--fg-1); font: inherit; text-align: left; cursor: pointer;
+}
+.env-badge__menu > button:hover:not(:disabled),
+.env-badge__menu > button:focus-visible { background: var(--bg-hover); outline: none; }
+.env-badge__menu > button:disabled { color: var(--fg-4); cursor: default; }
+
+/* ---------- The line of a lost connection ---------- */
+.env-line {
+  display: flex; align-items: center; gap: var(--sp-3); flex: none;
+  min-height: calc(var(--ctl-h-md) + var(--sp-2)); padding: var(--sp-1) var(--sp-3);
+  border-bottom: 1px solid var(--border-1);
+  background: var(--warn-soft); color: var(--fg-1);
+  font-size: var(--fs-ui-sm);
+}
+.env-line[data-state="failed"] { background: var(--danger-soft); }
+.env-line__text { flex: 1; min-width: 0; }
+
+.env-locked { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+.env-locked__ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.env-line--locked { padding: var(--sp-3); }
+
+/* ---------- Settings ---------- */
+.env-settings,
+.env-card,
+.env-service,
+.env-service > section { display: flex; flex-direction: column; gap: var(--sp-3); }
+.env-service > section { align-items: flex-start; gap: var(--sp-2); }
+.env-service > section > .compute-form__row,
+.env-service > section > .env-list { width: 100%; }
+.env-service .env-heading { margin: var(--sp-2) 0 0; }
+.env-card .docker-field { margin-bottom: 0; }
+.env-code { display: flex; flex-direction: column; gap: var(--sp-2); }
+.env-scope {
+  margin: 0; padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border-1);
+  background: var(--bg-panel); color: var(--fg-2); font-size: var(--fs-ui-sm);
+}
+
+.picker-remote { width: 100%; justify-content: center; margin-top: var(--sp-2); }

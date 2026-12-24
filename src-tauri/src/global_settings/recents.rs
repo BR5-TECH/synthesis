@@ -7,7 +7,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::RecentProjectEntry;
+use super::{GlobalSettingsStore, RecentProjectEntry};
 
 /// Maximum number of *unpinned* recent-projects entries retained (GSS-FR-07).
 /// Pinned entries are exempt from the cap.
@@ -62,6 +62,79 @@ pub fn ordered_visible_recents_with_cap(
 /// Convenience wrapper using the production cap (`RECENT_UNPINNED_CAP`).
 pub fn ordered_visible_recents(entries: &[RecentProjectEntry]) -> Vec<RecentProjectEntry> {
     ordered_visible_recents_with_cap(entries, RECENT_UNPINNED_CAP)
+}
+
+impl GlobalSettingsStore {
+    pub fn list_recent_projects(&self) -> Result<Vec<RecentProjectEntry>, String> {
+        Ok(ordered_visible_recents(&self.lock()?.recent_projects))
+    }
+
+    /// MRU append on a successful project open/create (GSS-FR-10 / PST-FR-06).
+    /// Upserts by `path`: an existing entry is moved to the front with a fresh
+    /// timestamp (its pinned flag preserved); a new project is inserted. The
+    /// project just opened exists, so `missing` is cleared.
+    ///
+    /// Best-effort persistence: a failed disk write is logged but never fails
+    /// the open/create that triggered it.
+    pub fn record_recent_project(&self, name: &str, path: &str) -> Result<(), String> {
+        let mut state = self.lock()?;
+        let pinned = state
+            .recent_projects
+            .iter()
+            .find(|e| e.path == path)
+            .map(|e| e.pinned)
+            .unwrap_or(false);
+        state.recent_projects.retain(|e| e.path != path);
+        // Insert at the front so the vec stays most-recent-first. This also
+        // makes ordering correct when two opens land in the same wall-clock
+        // second (equal `last_opened_at`): the stable sort in
+        // `ordered_visible_recents` then keeps the more-recently-recorded entry
+        // ahead, because it sits earlier in the vec.
+        state.recent_projects.insert(
+            0,
+            RecentProjectEntry {
+                name: name.to_string(),
+                path: path.to_string(),
+                last_opened_at: now_iso8601(),
+                pinned,
+                missing: false,
+            },
+        );
+        // Best effort: the failure is recorded as an `ERROR` where it happens
+        // (GSS-FR-OTOZ), and the open goes on.
+        let _ = self.persist(&state);
+        Ok(())
+    }
+
+    pub fn remove_recent_project(&self, path: &str) -> Result<(), String> {
+        let mut state = self.lock()?;
+        state.recent_projects.retain(|e| e.path != path);
+        self.persist(&state)
+    }
+
+    pub fn clear_recent_projects(&self) -> Result<(), String> {
+        let mut state = self.lock()?;
+        state.recent_projects.clear();
+        self.persist(&state)
+    }
+
+    pub fn pin_recent_project(&self, path: &str) -> Result<(), String> {
+        self.set_pinned(path, true)
+    }
+
+    pub fn unpin_recent_project(&self, path: &str) -> Result<(), String> {
+        self.set_pinned(path, false)
+    }
+
+    fn set_pinned(&self, path: &str, pinned: bool) -> Result<(), String> {
+        let mut state = self.lock()?;
+        for entry in state.recent_projects.iter_mut() {
+            if entry.path == path {
+                entry.pinned = pinned;
+            }
+        }
+        self.persist(&state)
+    }
 }
 
 /// Derive a stable registry id from an install source (GSS-FR-11 / GSS-FR-12).

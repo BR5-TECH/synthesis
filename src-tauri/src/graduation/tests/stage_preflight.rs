@@ -68,12 +68,13 @@ fn a_stage_vendor_without_an_image_refuses_the_start() {
     }
 }
 
-/// REX-FR-ZRCG, REX-FR-SHIP: a remote machine that builds its image needs no
-/// Docker on this computer. A shipped image comes from this computer.
+/// REX-FR-ZRCG, REX-FR-SHIP: a start needs no Docker on this computer where one
+/// executor of the pool builds its image. A shipped image comes from this
+/// computer.
 #[test]
 fn only_a_remote_build_starts_with_no_docker_here() {
-    use crate::project_settings::execution_target::{
-        write_execution_target_to, ExecutionTarget, ImageDelivery, TargetKind,
+    use crate::project_settings::executor_pool::{
+        write_executor_pool_to, ExecutorPool, ImageDelivery, PoolMember,
     };
     let fx = Fixture::new();
     fx.allow_execution();
@@ -83,22 +84,24 @@ fn only_a_remote_build_starts_with_no_docker_here() {
     let access = fx.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
     let root = crate::fs::RootFs::new(fx.root(), access);
     let refused = Err(ERR_DOCKER_BACKEND_UNVERIFIED.to_string());
+    let here = PoolMember::default;
+    let away = || PoolMember::provider("box");
 
-    for (kind, image_delivery, expected) in [
-        (TargetKind::Local, ImageDelivery::Build, refused.clone()),
-        (TargetKind::RemoteSsh, ImageDelivery::Ship, refused.clone()),
-        (TargetKind::RemoteVm, ImageDelivery::Ship, refused.clone()),
-        (TargetKind::RemoteSsh, ImageDelivery::Build, Ok(())),
-        (TargetKind::RemoteVm, ImageDelivery::Build, Ok(())),
+    for (executors, image_delivery, expected) in [
+        (vec![here()], ImageDelivery::Build, refused.clone()),
+        (vec![away()], ImageDelivery::Ship, refused.clone()),
+        (vec![away()], ImageDelivery::Build, Ok(())),
+        (vec![here(), away()], ImageDelivery::Build, Ok(())),
         // The project has no Dockerfile.
-        (TargetKind::RemoteVm, ImageDelivery::Auto, refused.clone()),
+        (vec![away()], ImageDelivery::Auto, refused.clone()),
+        (vec![here(), away()], ImageDelivery::Auto, refused.clone()),
     ] {
-        let target = ExecutionTarget { kind, provider_id: None, image_delivery };
-        write_execution_target_to(&root, &target).expect("a target");
+        let pool = ExecutorPool { executors, image_delivery };
+        write_executor_pool_to(&root, &pool).expect("a pool");
 
         let answered = crate::graduation::image_preflight(&fx.app);
 
-        assert_eq!(answered, expected, "{kind:?} {image_delivery:?}");
+        assert_eq!(answered, expected, "{pool:?}");
     }
 
     // The machine builds the image of a project with a Dockerfile.

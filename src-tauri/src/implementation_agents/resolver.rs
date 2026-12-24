@@ -14,7 +14,7 @@ use super::{AgentIdentity, AgentRole, ImplementationAgent, TurnFailure};
 use crate::agent_protocols::{Protocol, ProtocolBackendRecord};
 use crate::agentic::AgenticIntegrations;
 use crate::global_settings::GlobalSettingsStore;
-use crate::tools::agent_exec::adapter::{CliAdapter, CliSelection, ProjectPlaces};
+use crate::tools::agent_exec::adapter::{CliAdapter, CliSelection, Executors, ProjectPlaces};
 
 /// The project resolves no agent for a role. `code` is the typed distinction
 /// of AIC-FR-19.
@@ -48,7 +48,10 @@ pub fn agent_for<R: Runtime>(
             app: app.clone(),
             project_key: project_key.to_string(),
             selection,
-            remote: crate::graduation::remote_run::launch_of,
+            executors: Executors {
+                launch: crate::graduation::remote_run::launch_of,
+                note: crate::graduation::executors::note_outcome,
+            },
         }),
         Err((backend_id, protocol)) => {
             let record = record_of(&store, &backend_id);

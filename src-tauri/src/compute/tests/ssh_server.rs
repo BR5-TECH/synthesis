@@ -18,9 +18,18 @@ pub(super) struct TestServer {
     pub(super) logins: Arc<Mutex<Vec<String>>>,
     /// The commands that the login shell got.
     pub(super) commands: Arc<Mutex<Vec<String>>>,
+    /// The connections break at this moment, as those of a lost network do.
+    pub(super) breaks: Arc<Mutex<Option<Break>>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Break {
+    InTheSignIn,
+    InACommand,
 }
 
 struct Handler {
+    breaks: Arc<Mutex<Option<Break>>>,
     accepted: PublicKey,
     logins: Arc<Mutex<Vec<String>>>,
     commands: Arc<Mutex<Vec<String>>>,
@@ -36,6 +45,9 @@ impl server::Handler for Handler {
         key: server::VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
         self.logins.lock().unwrap().push(user.to_string());
+        if *self.breaks.lock().unwrap() == Some(Break::InTheSignIn) {
+            return Err(russh::Error::Disconnect);
+        }
         Ok(match key.public_key.key_data() == self.accepted.key_data() {
             true => Auth::Accept,
             false => Auth::reject(),
@@ -53,6 +65,25 @@ impl server::Handler for Handler {
         Ok(())
     }
 
+    async fn channel_open_direct_tcpip(
+        &mut self,
+        channel: Channel<Msg>,
+        host: &str,
+        port: u32,
+        _originator: &str,
+        _originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let mut socket = tokio::net::TcpStream::connect((host, port as u16)).await?;
+        reply.accept().await;
+        tokio::spawn(async move {
+            let mut stream = channel.into_stream();
+            let _ = tokio::io::copy_bidirectional(&mut socket, &mut stream).await;
+        });
+        Ok(())
+    }
+
     async fn exec_request(
         &mut self,
         id: ChannelId,
@@ -62,6 +93,19 @@ impl server::Handler for Handler {
         let Some(channel) = self.channels.remove(&id) else {
             return Ok(());
         };
+        if *self.breaks.lock().unwrap() == Some(Break::InACommand) {
+            // The command reads nothing, so the sender waits for room.
+            session.channel_success(id)?;
+            let handle = session.handle();
+            tokio::spawn(async move {
+                let _channel = channel;
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                let _ = handle
+                    .disconnect(russh::Disconnect::ByApplication, String::new(), String::new())
+                    .await;
+            });
+            return Ok(());
+        }
         session.channel_success(id)?;
         let script = String::from_utf8_lossy(data).into_owned();
         self.commands.lock().unwrap().push(script.clone());
@@ -149,12 +193,15 @@ pub(super) async fn start(accepted: &str) -> TestServer {
     let seen = logins.clone();
     let commands = Arc::new(Mutex::new(Vec::new()));
     let heard = commands.clone();
+    let breaks = Arc::new(Mutex::new(None));
+    let when = breaks.clone();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let handler = Handler {
                 accepted: accepted.clone(),
                 logins: seen.clone(),
                 commands: heard.clone(),
+                breaks: when.clone(),
                 channels: Default::default(),
             };
             let config = config.clone();
@@ -165,5 +212,5 @@ pub(super) async fn start(accepted: &str) -> TestServer {
             });
         }
     });
-    TestServer { port, fingerprint, logins, commands }
+    TestServer { port, fingerprint, logins, commands, breaks }
 }

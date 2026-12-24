@@ -6,7 +6,7 @@ use crate::compute::shell::{quote, quote_all};
 /// REX-FR-ACRD: the first process of the container. It reads `NAME=value`
 /// lines up to the first empty line, then starts the agent, which reads the
 /// rest of its standard input.
-pub(super) const ENV_READER: &str =
+pub(in crate::tools::agent_exec) const ENV_READER: &str =
     r#"while IFS= read -r line; do [ -z "$line" ] && break; export "$line"; done; exec "$@""#;
 
 /// REX-FR-GTOK: `git` with a credential helper that answers from a variable.

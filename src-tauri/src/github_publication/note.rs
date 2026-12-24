@@ -281,7 +281,7 @@ fn warn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, note_id: &str, code: &str)
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn get_note_publication_availability(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<NotePublicationAvailability, String> {
     off_thread(move || get_note_publication_availability_impl(&app)).await
 }
@@ -315,7 +315,7 @@ pub async fn publish_note_to_github(
     title: String,
     body: String,
     choice: NotePublicationChoiceInput,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<NotePublicationOutcome, String> {
     off_thread(move || publish_note_to_github_impl(&app, note_id, title, body, choice)).await
 }
@@ -424,13 +424,12 @@ pub(super) fn publish_note_to_github_impl<R: tauri::Runtime>(
 #[tauri::command]
 pub async fn open_publication_repository_issue(
     url: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<(), String> {
     let checked = url.clone();
     let check_app = app.clone();
     off_thread(move || require_repository_issue_url(&check_app, &checked)).await?;
-    use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url(&url, None::<&str>).map_err(|_| {
+    crate::open_url::open_url(&app, &url).map_err(|_| {
         // The URL passed the check above, so it carries no credential.
         logging::log_warn(
             &app,

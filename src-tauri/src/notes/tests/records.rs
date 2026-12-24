@@ -169,7 +169,7 @@ fn note_record_is_registered_as_no_command() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     assert!(

@@ -9,7 +9,7 @@ use crate::project_scope::ProjectStores;
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_drafts(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DraftHierarchy, String> {
     let root = project.require_synthesis_root()?;
@@ -294,7 +294,7 @@ pub fn search_drafts(
 #[project_scope_macros::blocking_command]
 pub fn open_draft(
     id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DraftRecord, String> {
     let root = project.require_synthesis_root()?;

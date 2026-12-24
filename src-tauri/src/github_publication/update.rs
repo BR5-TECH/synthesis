@@ -25,7 +25,7 @@ use crate::logging::{self, Domain};
 pub async fn update_draft_on_github(
     draft_id: String,
     update_closed: bool,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<IssueUpdateOutcome, String> {
     super::off_thread(move || update_draft_on_github_impl(&app, draft_id, update_closed)).await
 }

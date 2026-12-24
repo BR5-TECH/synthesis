@@ -293,7 +293,7 @@ The registry reads `list_installed_plugins` and `list_agent_adapters` are owned 
 61. **PSS-FR-CQML** The project has **agent group settings**: a switch, on by default, and a join timeout in seconds, 60 by default. A value that was saved stays as it was saved. "load agent group settings" and "save agent group settings" read and write them. A save refuses a timeout below 5 or above 600.
 62. **PSS-FR-PARJ** Agent group settings are stored in the user-global per-project slot (per `GSS-global-settings-storage.md` GSS-FR-ARIP) and never in a file of the project. A project that is cloned to another machine starts with the switch on.
 63. **PSS-FR-RBDQ** The project has a **delegation time limit** in whole seconds, 300 by default. A save refuses a value below 30 or above 3600. It is stored in the user-global per-project slot and never in a file of the project.
-64. **PSS-FR-XTGT** The project-local store holds the **execution target** of the project, with its provider id and image way (per `REX-remote-execution.md` REX-FR-STOR). A missing or damaged field reads as `local` and `auto`.
+64. **PSS-FR-XTGT** The project-local store holds the **executor pool** of the project, with its image way (per `EXP-executor-pool.md` EXP-FR-STOR). A missing or damaged field reads on the terms of EXP-FR-STOR.
 65. **PSS-FR-HGLC** The project-local store holds the **machine sizes** of the project in a section of their own, with the provider id as the key. Each entry holds the size, its confirmed price, its architecture, and a digest of the terms of the confirmation (per `MSZ-machine-size.md` MSZ-FR-ELES). It holds no account id. A write of one entry leaves the others unchanged.
 
 ## Non-functional requirements

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
 import { onProjectTreeChanged } from "../events";
+import { onResync } from "../state/resync";
 
 /** One selectable folder: its project-relative path, and how it reads. */
 export interface FolderOption {
@@ -76,6 +77,7 @@ export function useProjectFolders(contentRootKey: string): ProjectFolders {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
+    const stopResync = onResync(invalidate);
     void onProjectTreeChanged(invalidate).then((fn) => {
       if (cancelled) fn();
       else unlisten = fn;
@@ -83,6 +85,7 @@ export function useProjectFolders(contentRootKey: string): ProjectFolders {
     return () => {
       cancelled = true;
       unlisten?.();
+      stopResync();
     };
   }, [invalidate]);
 

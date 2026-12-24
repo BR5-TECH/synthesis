@@ -123,6 +123,7 @@ Layout notes for the generator:
 6. **PPK-FR-05** The picker provides a "Create new project" flow with two creation modes: standalone and co-located. Mode is chosen at creation time and cannot be changed from the picker afterward.
 7. **PPK-FR-06** When the user successfully opens or creates a project in the picker window, the picker invokes "open project window" with the path of that project, that window closes, and the project window of the project is shown (per `OVW-overview.md` OVW-FR-02 / OVW-FR-04 / OVW-FR-05). No open project dialog shows, because no project tab exists. In the modal presentation, PPK-FR-GMYH applies.
 8. **PPK-FR-07** When an open or create operation fails, the picker remains visible and renders an error message attached to the action that failed; no main window is shown.
+8. **PPK-FR-RENV** The Open card has the entry to remote environments of `RNU-remote-environments-ui.md` RNU-FR-ENTR, and recent projects follow RNU-FR-RCNT.
 9. **PPK-FR-08** Inputs are validated client-side for shape (non-empty path, parsable URL) before the corresponding backend operation is invoked.
 10. **PPK-FR-09** The Project picker window has fixed outer dimensions and is not user-resizable (no drag-to-resize, no maximize, no OS full-screen). It never joins a native tab group.
 11. **PPK-FR-10** The right column (Open panel + Create new project panel) is sized to fit its content at natural dimensions and renders no scrollbars — neither vertical nor horizontal — at any window state.

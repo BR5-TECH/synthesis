@@ -88,6 +88,12 @@ export interface AppShellProps {
   operations: ReturnType<typeof useInFlightOperations>;
   diffTotals: ReturnType<typeof useDiffTotals>;
   projectFolders: ReturnType<typeof useProjectFolders>;
+  /** Counts the reconnections to the environment of this window (RNC-FR-SYNC). */
+  resync?: number;
+  /** RNU-FR-LOST: the line over a window whose environment has no link. */
+  connectionLine?: React.ReactNode;
+  /** RNU-FR-BADG. */
+  environmentBadge?: React.ReactNode;
   conversationAnnouncement: ReturnType<typeof useDiscussionAnnouncement>;
   themePref: ReturnType<typeof useThemePreference>["themePref"];
   selectTheme: ReturnType<typeof useThemePreference>["selectTheme"];
@@ -124,6 +130,9 @@ export function AppShell(props: AppShellProps) {
     operations,
     diffTotals,
     projectFolders,
+    resync = 0,
+    connectionLine,
+    environmentBadge,
     conversationAnnouncement,
     themePref,
     selectTheme,
@@ -221,6 +230,7 @@ export function AppShell(props: AppShellProps) {
 
   return (
     <div className="app">
+      {connectionLine}
       <div
         // OVW-FR-11: switching the active project tears down and reopens the
         // main window. Keying the shell subtree on the project path remounts
@@ -235,7 +245,11 @@ export function AppShell(props: AppShellProps) {
         // worktree path: an in-place branch checkout re-roots onto the same
         // directory with different content, and a path-keyed subtree would sit
         // there showing the previous branch.
-        key={`${s.projectPath}::${s.contentRootEpoch}`}
+        //
+        // RNU-FR-BACK: a reconnection to a remote environment mounts them again
+        // too, because they heard no event while the link was down. The tabs, the
+        // edits, and the scroll positions are held outside this subtree.
+        key={`${s.projectPath}::${s.contentRootEpoch}::${resync}`}
         // The ref is deliberately OUTSIDE the keyed remount's concerns: it
         // measures the shell element, which exists for as long as the IDE is
         // mounted, so the panel width survives a project or worktree switch
@@ -751,6 +765,7 @@ export function AppShell(props: AppShellProps) {
           other zone — and, being outside the keyed subtree, it is not torn down
           and remounted by a project or worktree switch (STB-FR-02). */}
       <StatusBar
+        environment={environmentBadge}
         // STB-FR-04: the button opens the native Settings child window on
         // Appearance, and creates no tab. Wrapped rather than passed straight
         // through: the handler's first parameter is the section to open on, and

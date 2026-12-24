@@ -167,6 +167,28 @@ impl SessionRecord {
     }
 }
 
+/// EXP-FR-BACK: the run that stopped because its executor could not serve.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StoppedRun {
+    pub run_id: String,
+    /// The code of the failure.
+    pub code: String,
+    /// The stops of the run on this executor in a row.
+    pub tries: u32,
+}
+
+/// EXP-FR-KEEP: the executor of one queue.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Placement {
+    pub project_key: String,
+    pub queue_key: String,
+    /// `None` is the machine that holds the project.
+    pub provider_id: Option<String>,
+    pub stopped: Option<StoppedRun>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LedgerData {
@@ -174,6 +196,7 @@ pub struct LedgerData {
     pub sessions: Vec<SessionRecord>,
     /// REX-FR-LKAA: the stream folders on the hosts of the author.
     pub folders: Vec<HostFolder>,
+    pub placements: Vec<Placement>,
 }
 
 pub struct Ledger {
@@ -268,6 +291,28 @@ impl Ledger {
 
     pub fn machine(&self, id: &str) -> Option<MachineRecord> {
         self.lock().machines.iter().find(|m| m.id == id).cloned()
+    }
+
+    /// EXP-FR-KEEP.
+    pub fn placement(&self, project_key: &str, queue_key: &str) -> Option<Placement> {
+        let data = self.lock();
+        let of_queue = |p: &&Placement| p.project_key == project_key && p.queue_key == queue_key;
+        data.placements.iter().find(of_queue).cloned()
+    }
+
+    /// Give the queue its executor. A placement that stands is not written
+    /// again.
+    pub fn place(&self, placement: Placement) -> Result<(), ComputeError> {
+        let (project_key, queue_key) = (&placement.project_key, &placement.queue_key);
+        if self.placement(project_key, queue_key).as_ref() == Some(&placement) {
+            return Ok(());
+        }
+        self.change(|data| {
+            data.placements.retain(|p| {
+                p.project_key != placement.project_key || p.queue_key != placement.queue_key
+            });
+            data.placements.push(placement);
+        })
     }
 
     /// The session of a turn that is not given up.

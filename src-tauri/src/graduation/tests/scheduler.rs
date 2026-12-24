@@ -11,13 +11,13 @@ use crate::project_settings::{GraduationConcurrency, ProjectConfig};
 
 /// A fixture whose loop does not start by itself, so a run saved here waits for
 /// the scheduler call the scenario makes.
-fn quiet_fixture() -> Fixture {
+pub(super) fn quiet_fixture() -> Fixture {
     let fx = Fixture::new();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     fx
 }
 
-fn set_limit(fx: &Fixture, limit: GraduationConcurrency) {
+pub(super) fn set_limit(fx: &Fixture, limit: GraduationConcurrency) {
     crate::project_settings::save_project_config_to(
         &crate::fs::RootFs::for_root(fx.root()),
         ProjectConfig { graduation_concurrency_limit: Some(limit), ..Default::default() },
@@ -27,7 +27,7 @@ fn set_limit(fx: &Fixture, limit: GraduationConcurrency) {
 
 /// One scheduler pass. Every start claims through the state, so the slots it
 /// takes are counted by the next pass. Answers the runs started, in order.
-fn pass(fx: &Fixture) -> Vec<String> {
+pub(super) fn pass(fx: &Fixture) -> Vec<String> {
     let mut started = Vec::new();
     let app = fx.app.clone();
     crate::graduation::scheduler::dispatch_with(&app, |run_id, key| {
@@ -50,7 +50,7 @@ fn pass(fx: &Fixture) -> Vec<String> {
 
 /// What the run's end does: its queue and its slot are released and its record
 /// leaves `queued`.
-fn finish(fx: &Fixture, run: &GraduationRun) {
+pub(super) fn finish(fx: &Fixture, run: &GraduationRun) {
     fx.app.state::<GraduationState>().release(&run.queue_key());
     let mut stored = fx.reload(&run.id);
     stored.state = GraduationRunState::Completed;

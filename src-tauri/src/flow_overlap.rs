@@ -100,7 +100,7 @@ pub fn overlaps(doc: &FlowDocument) -> Vec<Overlap> {
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn analyze_flow_overlap(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     body: String,
 ) -> Result<OverlapReport, FlowReadError> {
     let started = Instant::now();

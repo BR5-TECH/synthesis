@@ -8,7 +8,7 @@ use crate::logging;
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_protocol_backends(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     backends: State<'_, ProtocolBackends>,
 ) -> Result<Vec<ProtocolBackend>, String> {
@@ -23,7 +23,7 @@ pub fn verify_protocol_backend(
     id: Option<String>,
     name: Option<String>,
     config: ProtocolBackendConfig,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     backends: State<'_, ProtocolBackends>,
 ) -> Result<ProtocolBackend, String> {
@@ -46,7 +46,7 @@ pub fn verify_protocol_backend(
 pub fn update_protocol_backend_settings(
     id: String,
     settings: ProtocolBackendSettings,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     backends: State<'_, ProtocolBackends>,
 ) -> Result<ProtocolBackend, String> {
@@ -64,7 +64,7 @@ pub fn update_protocol_backend_settings(
 #[project_scope_macros::blocking_command]
 pub fn remove_protocol_backend(
     id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     backends: State<'_, ProtocolBackends>,
 ) -> Result<Vec<ProtocolBackend>, String> {

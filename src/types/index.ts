@@ -62,3 +62,4 @@ export * from "./mcp";
 export * from "./terminals";
 export * from "./diagnostics";
 export * from "./synthesisStatus";
+export * from "./environments";

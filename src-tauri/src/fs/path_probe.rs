@@ -23,6 +23,48 @@ pub fn probe_is_dir(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|meta| meta.is_dir())
 }
 
+/// The text of one small file of the author that the author named, such as a key
+/// file or the SSH configuration. `~` is the home folder.
+pub fn read_user_text(path: &str, most_bytes: u64) -> Option<String> {
+    let path = match path.strip_prefix("~/") {
+        Some(below) => dirs::home_dir()?.join(below),
+        None => std::path::PathBuf::from(path),
+    };
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > most_bytes {
+        return None;
+    }
+    std::fs::read_to_string(&path).ok()
+}
+
+/// The folders in one folder that the author chooses a project from
+/// (`RNV-remote-environments.md` RNV-FR-FLDR).
+pub struct UserFolder {
+    /// The folder with no link and no `..` in its path.
+    pub path: std::path::PathBuf,
+    /// The names, sorted. A hidden folder is not in the list.
+    pub folders: Vec<String>,
+    /// The names of the files, on the same terms.
+    pub files: Vec<String>,
+}
+
+/// List one folder, following links. No content is read.
+pub fn list_user_folder(path: &Path) -> std::io::Result<UserFolder> {
+    let path = std::fs::canonicalize(path)?;
+    let (mut folders, mut files) = (Vec::new(), Vec::new());
+    for entry in std::fs::read_dir(&path)?.flatten() {
+        let Ok(name) = entry.file_name().into_string() else { continue };
+        if name.starts_with('.') {
+            continue;
+        }
+        let kind = if probe_is_dir(&entry.path()) { &mut folders } else { &mut files };
+        kind.push(name);
+    }
+    folders.sort_by_key(|name| name.to_lowercase());
+    files.sort_by_key(|name| name.to_lowercase());
+    Ok(UserFolder { path, folders, files })
+}
+
 /// Whether any entry stands at `path`: a file, a directory, or a link, also a
 /// link whose target is not there. The entry itself is read and no link is
 /// followed.

@@ -9,8 +9,8 @@ use crate::isolation::ResolvedIsolation;
 use crate::log_fields;
 use crate::logging::{self, Domain, BUFFER};
 use crate::project::OpenProject as _;
-use crate::project_settings::execution_target::{
-    load_execution_target_from, remote_builds, ImageDelivery, TargetKind,
+use crate::project_settings::executor_pool::{
+    load_executor_pool_from, remote_builds, ImageDelivery,
 };
 
 /// IMA-FR-WQCP, GSU-FR-GLVQ: whether `vendor` can start in the open project.
@@ -48,9 +48,9 @@ pub(super) fn check<R: Runtime>(
         StartStep::Machine => {
             // REX-FR-ZRCG: a remote machine that builds its image needs no
             // Docker here. A remote machine has no local Docker socket.
-            let target = load_execution_target_from(&root);
-            let remote = target.kind != TargetKind::Local;
-            let builds_there = match target.image_delivery {
+            let pool = load_executor_pool_from(&root);
+            let remote = pool.has_provider();
+            let builds_there = match pool.image_delivery {
                 ImageDelivery::Ship => false,
                 ImageDelivery::Build => true,
                 ImageDelivery::Auto => remote_builds(&root).contains_key(vendor),

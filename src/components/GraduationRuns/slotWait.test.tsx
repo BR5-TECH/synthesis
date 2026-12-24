@@ -122,6 +122,24 @@ describe("a queued run that waits for a project slot", () => {
     expect(await screen.findByText("Next · project slot")).toBeInTheDocument();
   });
 
+  it("GRU-FR-WEXC: a run that waits for an executor alone says so, in the region and in the rail", async () => {
+    capacity = {
+      limit: 4,
+      inUse: 2,
+      waitingForSlot: [],
+      waitingForExecutor: ["r3"],
+      executorsFull: true,
+    };
+    await open();
+    await select("r3");
+    expect(await screen.findByTestId("graduation-run-executor-wait")).toHaveTextContent(
+      "Waiting for a free executor of the project.",
+    );
+    expect(screen.queryByTestId("graduation-run-slot-wait")).toBeNull();
+    expect(screen.queryByTestId("graduation-condition")).toBeNull();
+    expect(screen.getByText("Next · executor")).toBeInTheDocument();
+  });
+
   it("GRU-FR-HKBD / GRU-FR-KMNF: a run that waits in its own queue keeps the own-queue wording", async () => {
     capacity = { limit: 2, inUse: 2, waitingForSlot: ["r3"] };
     await open();

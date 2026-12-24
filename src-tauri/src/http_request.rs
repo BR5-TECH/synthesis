@@ -264,7 +264,7 @@ pub fn log_outcome<S: LogSink + Clone + Send + 'static>(
 /// OHR-FR-WNXA: `"send an HTTP request"`.
 #[tauri::command]
 pub async fn send_http_request(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     request: HttpRequest,
 ) -> Result<HttpResponse, HttpRequestError> {
     let started = Instant::now();

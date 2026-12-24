@@ -134,7 +134,7 @@ fn shown(tokens: Option<u64>) -> String {
 pub fn set_ai_api_max_output_tokens(
     provider: String,
     tokens: Option<u64>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
 ) -> Result<AiApiIntegration, String> {
@@ -154,7 +154,7 @@ pub fn set_ai_api_max_output_tokens(
 pub fn set_ai_api_max_context_size(
     provider: String,
     tokens: Option<u64>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
 ) -> Result<AiApiIntegration, String> {

@@ -32,7 +32,6 @@ mod catalog;
 #[cfg(target_os = "macos")]
 pub mod catalog_guard;
 pub use catalog::{GuardEnd, GuardOutcome, GuardReport};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod daemon;
 mod failure;
 #[cfg(test)]
@@ -40,9 +39,10 @@ pub mod fake_stdio;
 pub mod gateway;
 mod interactive_attach;
 pub use interactive_attach::{InteractiveVmProcess, NO_VM_RUNNING};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(has_microsandbox)]
 pub mod micro;
 pub use failure::{SandboxFailure, SandboxFailureCause};
+#[cfg(has_microsandbox)]
 mod network;
 mod pool;
 mod stdio;

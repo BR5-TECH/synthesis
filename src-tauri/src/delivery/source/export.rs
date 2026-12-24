@@ -9,8 +9,9 @@
 use crate::project_scope::ProjectStores;
 use std::time::Instant;
 
+use crate::runtime::AppHandle;
 use serde::Serialize;
-use tauri::{AppHandle, Runtime};
+use tauri::Runtime;
 
 use crate::delivery::github;
 use crate::delivery::machine_state::{load_layout, save_layout};

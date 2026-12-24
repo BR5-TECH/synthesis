@@ -102,8 +102,9 @@ async fn a_failed_or_refused_provisioning_leaves_no_vm() {
     assert_eq!(unconfirmed.code, ERR_SPEND);
 }
 
-// CPV-FR-WAKE, REX-FR-REAT: a powered-off VM that holds an unread result starts
-// again, and one with no unread result is replaced.
+// CPV-FR-WAKE, CPV-FR-MNHZ, AWP-FR-SKVD, REX-FR-REAT: a powered-off VM that holds an unread result starts
+// again, at the address that it has then, and one with no unread result is
+// replaced.
 #[tokio::test]
 async fn a_powered_off_vm_with_an_unread_result_starts_again() {
     let world = world();
@@ -123,10 +124,16 @@ async fn a_powered_off_vm_with_an_unread_result_starts_again() {
         })
         .unwrap();
     power_off();
+    *world.provider.next_address.lock().unwrap() = Some("192.0.2.99".to_string());
 
     let again = acquire(&world, &provider, "s1").await.unwrap();
 
     assert_eq!(again.machine_id, first.machine_id);
+    // CPV-FR-MNHZ, AWP-FR-SKVD: the firewall lets this computer in first.
+    let machine = world.manager.ledger.machine(&first.machine_id).unwrap();
+    assert_eq!(machine.address.as_deref(), Some("192.0.2.99"));
+    assert_eq!(world.connector.targets.lock().unwrap().last().unwrap().0, "192.0.2.99");
+    assert_eq!(*world.provider.let_in.lock().unwrap(), [world.manager.ledger.owner.clone()]);
     assert!(world.provider.machines.lock().unwrap()[0].running);
     world.manager.release(&again.machine_id);
     world.manager.ledger.remove_session("synth-1").unwrap();

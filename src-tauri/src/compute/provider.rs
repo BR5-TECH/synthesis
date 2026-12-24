@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use super::{ComputeError, ERR_CANCELLED, ERR_NOT_READY};
+use super::{ComputeError, ERR_CANCELLED, ERR_NOT_READY, ERR_PROVISIONING_FAILED};
 
 /// CPV-FR-LABL.
 pub const LABEL_MANAGED: &str = "synthesis-managed";
@@ -99,6 +99,13 @@ pub trait ComputeProvider: Send + Sync {
         Ok(())
     }
 
+    /// CPV-FR-PORT: let this computer through the firewall that the vendor holds
+    /// for the machines of the installation `owner`. Gives whether a rule
+    /// changed.
+    fn allow_access(&self, _owner: &str) -> Result<bool, ComputeError> {
+        Ok(false)
+    }
+
     /// Create the machine, or answer the machine of this name (CPV-FR-IDEM).
     fn provision(&self, request: &MachineRequest) -> Result<VendorMachine, ComputeError>;
 
@@ -126,14 +133,25 @@ pub trait ComputeProvider: Send + Sync {
         limit: Duration,
     ) -> Result<String, ComputeError> {
         let started = std::time::Instant::now();
+        let mut seen = false;
         loop {
             if cancelled() {
                 return Err(ComputeError::new(ERR_CANCELLED, "The turn was cancelled."));
             }
-            if let Some(machine) = self.status(vendor_id)? {
-                if let (true, Some(address)) = (machine.running, machine.address) {
-                    return Ok(address);
+            match self.status(vendor_id)? {
+                Some(machine) => {
+                    if let (true, Some(address)) = (machine.running, machine.address) {
+                        return Ok(address);
+                    }
+                    seen = true;
                 }
+                None if seen => {
+                    return Err(ComputeError::new(
+                        ERR_PROVISIONING_FAILED,
+                        "The vendor ended the VM while it started. Use Continue to try again.",
+                    ))
+                }
+                None => {}
             }
             if started.elapsed() >= limit {
                 return Err(ComputeError::new(

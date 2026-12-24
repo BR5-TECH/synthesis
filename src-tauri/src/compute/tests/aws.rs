@@ -1,0 +1,489 @@
+//! The AWS adapter against a fake API on this computer.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use base64::Engine as _;
+use serde_json::{json, Value};
+
+use super::aws_login::{login, role_credentials};
+use super::fake_api::{serve, Seen};
+use super::MemorySecrets;
+use crate::agentic::SecretString;
+use crate::compute::aws::api::{Failure, Services};
+use crate::compute::aws::login::RoleCredentials;
+use crate::compute::aws::sign::{signed_headers, timestamp, Call};
+use crate::compute::aws::{adapter, Aws, AwsSettings};
+use crate::compute::provider::{ComputeProvider, MachineRequest};
+use crate::compute::{
+    ERR_CAPACITY, ERR_IMAGE_MISSING, ERR_PERMISSION, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED,
+    ERR_SSH_UNREACHABLE, ERR_TOKEN_REJECTED,
+};
+
+// AWP-FR-BVFF: the signatures of the published test suite of AWS.
+#[test]
+fn a_request_is_signed_as_aws_publishes_it() {
+    let credentials = RoleCredentials {
+        access_key: "AKIDEXAMPLE".to_string(),
+        secret_key: Arc::new(SecretString::new(
+            "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY".to_string(),
+        )),
+        session_token: Arc::new(SecretString::new(String::new())),
+    };
+    let form = vec![("content-type", "application/x-www-form-urlencoded".to_string())];
+    for (name, headers, body, names, signature) in [
+        (
+            "post-vanilla",
+            vec![],
+            "",
+            "host;x-amz-date",
+            "5da7c1a2acd57cee7505fc6676e4e544621c30862966e37dddb68e92efbe5d6b",
+        ),
+        (
+            "post-x-www-form-urlencoded",
+            form,
+            "Param1=value1",
+            "content-type;host;x-amz-date",
+            "ff11897932ad3f4e8b18135d722051e5ac45fc38421b1da7b9d196a0fe09473a",
+        ),
+    ] {
+        let call = Call {
+            region: "us-east-1",
+            service: "service",
+            host: "example.amazonaws.com",
+            headers,
+            body: body.as_bytes(),
+        };
+        let signed = signed_headers(&call, &credentials, "20150830T123600Z");
+        let expected = format!("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders={names}, Signature={signature}");
+        assert_eq!(signed[0], ("authorization", expected), "{name}");
+    }
+    for (ms, text) in [
+        (0, "19700101T000000Z"),
+        (951_827_696_000, "20000229T123456Z"),
+        (1_440_938_160_000, "20150830T123600Z"),
+        (1_798_761_599_000, "20261231T235959Z"),
+    ] {
+        assert_eq!(timestamp(ms), text);
+    }
+}
+
+type Form = BTreeMap<String, String>;
+
+fn form(call: &Seen) -> Form {
+    url::form_urlencoded::parse(call.body.as_bytes()).into_owned().collect()
+}
+
+fn instance(state: &str) -> String {
+    format!(
+        "<item><instanceId>i-1</instanceId><instanceState><code>0</code><name>{state}</name></instanceState>\
+         <ipAddress>192.0.2.7</ipAddress><launchTime>2026-12-24T10:00:00.000Z</launchTime><tagSet>\
+         <item><key>Name</key><value>synth-a</value></item>\
+         <item><key>synthesis-managed</key><value>true</value></item></tagSet></item>"
+    )
+}
+
+fn described(state: &str) -> String {
+    format!(
+        "<R><reservationSet><item><instancesSet>{}</instancesSet></item></reservationSet></R>",
+        instance(state)
+    )
+}
+
+fn kind(name: &str, architecture: &str, cores: u32, mib: u32) -> String {
+    format!(
+        "<item><instanceType>{name}</instanceType><processorInfo><supportedArchitectures>\
+         <item>{architecture}</item></supportedArchitectures></processorInfo>\
+         <vCpuInfo><defaultVCpus>{cores}</defaultVCpus></vCpuInfo>\
+         <memoryInfo><sizeInMiB>{mib}</sizeInMiB></memoryInfo></item>"
+    )
+}
+
+fn refused(code: &str) -> (u16, String) {
+    let message = "the secret request s3cret";
+    (400, format!("<Response><Errors><Error><Code>{code}</Code><Message>{message}</Message></Error></Errors></Response>"))
+}
+
+fn product(attributes: Value, price: &str) -> String {
+    json!({
+        "product": { "attributes": attributes },
+        "terms": { "OnDemand": { "T": { "priceDimensions": { "D": { "pricePerUnit": { "USD": price } } } } } },
+    })
+    .to_string()
+}
+
+/// The answers of an AWS account where all works. The key is the action, or the
+/// target of a JSON call.
+fn works(action: &str, call: &Seen) -> (u16, String) {
+    let form = form(call);
+    let answer = match action {
+        "DescribeInstanceTypes" => format!(
+            "<R><instanceTypeSet>{}{}{}{}</instanceTypeSet></R>",
+            kind("m7i-flex.xlarge", "x86_64", 4, 16384),
+            kind("m8g.large", "arm64", 2, 8192),
+            kind("t3.small", "x86_64", 2, 2048),
+            kind("trn1.2xlarge", "x86_64", 8, 32768),
+        ),
+        "DescribeImages" => "<R><imagesSet><item><architecture>x86_64</architecture>\
+             <rootDeviceName>/dev/sda1</rootDeviceName></item></imagesSet></R>"
+            .to_string(),
+        "DescribeVpcs" => "<R><vpcSet><item><vpcId>vpc-1</vpcId></item></vpcSet></R>".to_string(),
+        "DescribeSecurityGroups" => "<R><securityGroupInfo/></R>".to_string(),
+        "CreateSecurityGroup" => "<R><groupId>sg-1</groupId></R>".to_string(),
+        "RunInstances" if form.contains_key("DryRun") => return refused("DryRunOperation"),
+        "RunInstances" => format!("<R><instancesSet>{}</instancesSet></R>", instance("pending")),
+        "DescribeInstances" => described("running"),
+        "AmazonSSM.GetParameter" => json!({ "Parameter": { "Value": "ami-9" } }).to_string(),
+        "AWSPriceListService.GetProducts" => {
+            let list = if call.body.contains("volumeApiName") {
+                vec![
+                    product(json!({ "usagetype": "EBS:VolumeUsage.MULTI_AZ_1.gp3" }), "9"),
+                    product(json!({ "usagetype": "EBS:VolumeUsage.gp3" }), "0.073"),
+                ]
+            } else {
+                vec![
+                    product(json!({ "instanceType": "m7i-flex.xlarge" }), "0.2"),
+                    product(json!({ "instanceType": "m8g.large" }), "0.1"),
+                ]
+            };
+            json!({ "PriceList": list }).to_string()
+        }
+        _ => "<R/>".to_string(),
+    };
+    (200, answer)
+}
+
+struct Cloud {
+    aws: Aws,
+    seen: Arc<Mutex<Vec<Seen>>>,
+}
+
+impl Cloud {
+    /// An adapter whose account answers with `answer`, and with [`works`] where
+    /// that gives `None`. The number is the count of the calls of this action.
+    fn new(
+        mut answer: impl FnMut(&str, usize, &Form) -> Option<(u16, String)> + Send + 'static,
+    ) -> Self {
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        let (base, seen) = serve(move |call| {
+            match call.line.split('?').next().unwrap() {
+                "POST /token" => {
+                    let token = json!({ "accessToken": "a", "expiresIn": 3600 });
+                    return (200, token.to_string());
+                }
+                "GET /federation/credentials" => {
+                    return (200, role_credentials("AKID").to_string())
+                }
+                "GET /" => {
+                    return answer("address", 1, &Form::new())
+                        .unwrap_or((200, "203.0.113.5\n".into()))
+                }
+                _ => {}
+            }
+            let form = form(call);
+            let target = call.headers.get("x-amz-target").cloned();
+            let action = target.unwrap_or_else(|| form["Action"].clone());
+            let count = counts.entry(action.clone()).or_default();
+            *count += 1;
+            answer(&action, *count, &form).unwrap_or_else(|| works(&action, call))
+        });
+        let settings = AwsSettings {
+            account_id: "111111111111".to_string(),
+            role_name: "Admin".to_string(),
+            disk_gb: 100,
+            ..Default::default()
+        };
+        let login = Arc::new(login(&base, Arc::new(MemorySecrets::default())));
+        let mut aws = adapter(login, settings, "us-east-1", "m7i-flex.xlarge", "ubuntu-24.04");
+        aws.client.services =
+            Services { ec2: base.clone(), ssm: base.clone(), pricing: base.clone(), address: base };
+        aws.pause = Duration::from_millis(1);
+        Self { aws, seen }
+    }
+
+    /// The parameters of each call of an action.
+    fn calls(&self, action: &str) -> Vec<Form> {
+        let calls = self.seen.lock().unwrap().iter().map(form).collect::<Vec<_>>();
+        calls.into_iter().filter(|form| form.get("Action").is_some_and(|a| a == action)).collect()
+    }
+}
+
+fn request() -> MachineRequest {
+    MachineRequest {
+        name: "synth-a".to_string(),
+        labels: [("synthesis-managed", "true"), ("synthesis-owner", "me")]
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .into(),
+        user_data: "#cloud-config\nssh_pwauth: false\n".to_string(),
+        public_key: "ssh-ed25519 AAAA synth-a".to_string(),
+    }
+}
+
+// CPV-FR-WDIX, AWP-FR-TENY, AWP-FR-UMTE, AWP-FR-SPIR, AWP-FR-EDSY, AWP-FR-NGLV,
+// AWP-FR-OBZW, AWP-FR-LEFN, CPV-FR-NOSC: the create call of a VM and the
+// firewall that it gets.
+#[test]
+fn a_vm_is_created_behind_a_firewall_for_this_computer() {
+    let cloud = Cloud::new(|_, _, _| None);
+    let made = cloud.aws.provision(&request()).unwrap();
+    assert_eq!((&*made.vendor_id, made.running), ("i-1", false));
+    let address = cloud.aws.wait_ready("i-1", &|| false, Duration::from_secs(5)).unwrap();
+    assert_eq!(address, "192.0.2.7");
+
+    let create = cloud.calls("RunInstances").remove(0);
+    for (name, value) in [
+        ("ClientToken", "synth-a"),
+        ("ImageId", "ami-9"),
+        ("InstanceType", "m7i-flex.xlarge"),
+        ("InstanceInitiatedShutdownBehavior", "stop"),
+        ("BlockDeviceMapping.1.DeviceName", "/dev/sda1"),
+        ("BlockDeviceMapping.1.Ebs.VolumeSize", "100"),
+        ("BlockDeviceMapping.1.Ebs.DeleteOnTermination", "true"),
+        ("MetadataOptions.HttpTokens", "required"),
+        ("MetadataOptions.HttpPutResponseHopLimit", "1"),
+        ("NetworkInterface.1.AssociatePublicIpAddress", "true"),
+        ("NetworkInterface.1.SecurityGroupId.1", "sg-1"),
+        ("TagSpecification.1.ResourceType", "instance"),
+        ("TagSpecification.1.Tag.1.Key", "Name"),
+        ("TagSpecification.1.Tag.1.Value", "synth-a"),
+        ("TagSpecification.2.ResourceType", "volume"),
+        ("TagSpecification.2.Tag.3.Value", "me"),
+    ] {
+        assert_eq!(create.get(name).map(String::as_str), Some(value), "{name}");
+    }
+    assert!(!create.keys().any(|name| name.starts_with("IamInstanceProfile") || name == "KeyName"));
+    let data = base64::engine::general_purpose::STANDARD.decode(&create["UserData"]).unwrap();
+    assert_eq!(
+        String::from_utf8(data).unwrap(),
+        "#cloud-config\nssh_pwauth: false\ndisable_root: false\nssh_authorized_keys:\n  - ssh-ed25519 AAAA synth-a\n"
+    );
+
+    assert_eq!(cloud.calls("CreateSecurityGroup")[0]["GroupName"], "synthesis-me");
+    let rules = cloud.calls("AuthorizeSecurityGroupIngress");
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0]["IpPermissions.1.IpRanges.1.CidrIp"], "203.0.113.5/32");
+    assert_eq!(rules[0]["IpPermissions.1.FromPort"], "22");
+    let seen = cloud.seen.lock().unwrap();
+    assert!(seen.iter().all(|call| !call.body.contains("s3cret") && !call.line.contains("s3cret")));
+}
+
+// AWP-FR-TENY, AWP-FR-RZVO, CPV-FR-IDEM: a create call with no answer is sent
+// again with the same token, a firewall that AWS does not know yet is waited
+// for, and the provisioning ends when AWS lists the VM.
+#[test]
+fn a_create_call_is_repeated_and_the_vm_is_waited_for() {
+    let cloud = Cloud::new(|action, count, _| match (action, count) {
+        ("RunInstances", 1) => Some((0, String::new())),
+        ("RunInstances", 2) => Some(refused("InvalidGroup.NotFound")),
+        ("DescribeInstances", 1 | 2) => Some((200, "<R><reservationSet/></R>".to_string())),
+        ("DescribeInstances", 3) => Some((500, String::new())),
+        _ => None,
+    });
+    assert_eq!(cloud.aws.provision(&request()).unwrap().vendor_id, "i-1");
+    let creates = cloud.calls("RunInstances");
+    assert_eq!(creates.len(), 3);
+    assert!(creates.iter().all(|create| *create == creates[0]));
+    assert_eq!(cloud.calls("DescribeInstances").len(), 4);
+}
+
+// AWP-FR-XUNU, AWP-FR-NGLV: which answers mean that a VM is gone. A delete of
+// one that is gone succeeds.
+#[test]
+fn a_vm_is_gone_only_where_aws_is_sure() {
+    for (name, first, later, gone, running) in [
+        ("running", "running", "running", false, true),
+        ("starts", "pending", "pending", false, false),
+        ("stopped", "stopped", "stopped", false, false),
+        ("ended", "terminated", "terminated", true, false),
+        ("ends", "shutting-down", "shutting-down", true, false),
+        ("not listed one time", "", "running", false, true),
+        ("not listed", "", "", true, false),
+    ] {
+        let cloud = Cloud::new(move |action, count, _| {
+            let state = if count == 1 { first } else { later };
+            match action {
+                "DescribeInstances" if state.is_empty() => {
+                    Some((200, "<R><reservationSet/></R>".to_string()))
+                }
+                "DescribeInstances" => Some((200, described(state))),
+                "TerminateInstances" => Some(refused("InvalidInstanceID.NotFound")),
+                _ => None,
+            }
+        });
+        let found = cloud.aws.status("i-1").unwrap();
+        assert_eq!(found.is_none(), gone, "{name}");
+        assert_eq!(found.is_some_and(|vm| vm.running), running, "{name}");
+        assert_eq!(cloud.aws.destroy("i-1").is_ok(), gone, "{name}");
+        assert_eq!(
+            cloud.aws.list().unwrap().len(),
+            usize::from(!gone && !later.is_empty()),
+            "{name}"
+        );
+    }
+}
+
+// AWP-FR-IZGF: a VM that still stops is started after it stopped. A VM that
+// ends while it starts is no VM to wait for.
+#[test]
+fn a_vm_that_stops_is_started_later() {
+    let cloud = Cloud::new(|action, count, _| match (action, count) {
+        ("StartInstances", 1 | 2) => Some(refused("IncorrectInstanceState")),
+        ("DescribeInstances", 1) => Some((200, described("pending"))),
+        ("DescribeInstances", _) => Some((200, described("terminated"))),
+        _ => None,
+    });
+    cloud.aws.start("i-1").unwrap();
+    assert_eq!(cloud.calls("StartInstances").len(), 3);
+    let ended = cloud.aws.wait_ready("i-1", &|| false, Duration::from_secs(30)).unwrap_err();
+    assert_eq!(ended.code, ERR_PROVISIONING_FAILED);
+}
+
+fn group(rules: &[(&str, &str)]) -> String {
+    let rule = |(port, range): &(&str, &str)| {
+        format!(
+            "<item><ipProtocol>tcp</ipProtocol><fromPort>{port}</fromPort><toPort>{port}</toPort>\
+             <ipRanges><item><cidrIp>{range}</cidrIp></item></ipRanges></item>"
+        )
+    };
+    let rules: String = rules.iter().map(rule).collect();
+    format!("<R><securityGroupInfo><item><groupId>sg-1</groupId><ipPermissions>{rules}</ipPermissions></item></securityGroupInfo></R>")
+}
+
+// AWP-FR-SKVD, AWP-FR-LEFN: the new rule comes before the old one goes, and a
+// rule that is right costs no change.
+#[test]
+fn the_firewall_follows_the_address_of_this_computer() {
+    let own = ("22", "203.0.113.5/32");
+    for (name, rules, added, removed) in [
+        ("the same address", vec![own], 0, vec![]),
+        ("another address", vec![("22", "198.51.100.1/32")], 1, vec!["198.51.100.1/32"]),
+        ("a rule of somebody else", vec![own, ("80", "0.0.0.0/0")], 0, vec!["0.0.0.0/0"]),
+        ("no rule", vec![], 1, vec![]),
+    ] {
+        let listed = group(&rules);
+        let cloud = Cloud::new(move |action, _, _| match action {
+            "DescribeSecurityGroups" => Some((200, listed.clone())),
+            _ => None,
+        });
+        assert_eq!(cloud.aws.allow_access("me").unwrap(), added == 1, "{name}");
+        assert_eq!(cloud.calls("AuthorizeSecurityGroupIngress").len(), added, "{name}");
+        let gone: Vec<String> = cloud
+            .calls("RevokeSecurityGroupIngress")
+            .iter()
+            .map(|call| call["IpPermissions.1.IpRanges.1.CidrIp"].clone())
+            .collect();
+        assert_eq!(gone, removed, "{name}");
+        let actions: Vec<_> = cloud.seen.lock().unwrap().iter().map(form).collect();
+        let at =
+            |name: &str| actions.iter().position(|a| a.get("Action").is_some_and(|x| x == name));
+        if let (Some(add), Some(remove)) =
+            (at("AuthorizeSecurityGroupIngress"), at("RevokeSecurityGroupIngress"))
+        {
+            assert!(add < remove, "{name}");
+        }
+    }
+
+    let unknown = Cloud::new(|action, _, _| match action {
+        "DescribeSecurityGroups" => Some((200, group(&[]))),
+        "address" => Some((200, "<html>".to_string())),
+        _ => None,
+    });
+    assert_eq!(unknown.aws.allow_access("me").unwrap_err().code, ERR_SSH_UNREACHABLE);
+    assert!(unknown.calls("AuthorizeSecurityGroupIngress").is_empty());
+}
+
+// AWP-FR-TIXM, AWP-FR-HNGD, AWP-FR-RKQY, AWP-FR-RZAX, AWP-FR-UMTE: the test
+// adds the prices, creates nothing, and names what is wrong.
+#[test]
+fn the_test_prices_a_vm_and_checks_the_rights() {
+    let cloud = Cloud::new(|_, _, _| None);
+    let quote = cloud.aws.quote().unwrap();
+    // 0.2 for the VM, 100 GB at 0.073 for 730 hours, and 0.005 for the address.
+    assert!((quote.price.hourly - 0.215).abs() < 1e-9, "{}", quote.price.hourly);
+    assert_eq!(quote.price.currency, "USD");
+    assert_eq!(quote.architecture.as_deref(), Some("amd64"));
+    assert!(cloud.calls("RunInstances").iter().all(|call| call["DryRun"] == "true"));
+    assert!(cloud.calls("CreateSecurityGroup").is_empty());
+    let prices = cloud
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|c| c.body.contains("capacitystatus"))
+        .unwrap()
+        .body
+        .clone();
+    for field in ["regionCode", "operatingSystem", "tenancy", "preInstalledSw", "instanceType"] {
+        assert!(prices.contains(field), "{field}: {prices}");
+    }
+
+    let arm = "<R><imagesSet><item><architecture>arm64</architecture></item></imagesSet></R>";
+    for (action, answer, code, says) in [
+        ("RunInstances", refused("UnauthorizedOperation"), ERR_PERMISSION, "ec2:RunInstances"),
+        ("DescribeVpcs", (200, "<R><vpcSet/></R>".to_string()), ERR_PROVIDER_INVALID, "subnet"),
+        ("DescribeImages", (200, arm.to_string()), ERR_PROVIDER_INVALID, "amd64"),
+        ("DescribeImages", (200, "<R><imagesSet/></R>".into()), ERR_IMAGE_MISSING, "image"),
+        ("DescribeInstanceTypes", refused("InvalidInstanceType"), ERR_PROVIDER_INVALID, "type"),
+        (
+            "AWSPriceListService.GetProducts",
+            (400, json!({ "__type": "com.amazon#AccessDeniedException" }).to_string()),
+            ERR_PERMISSION,
+            "pricing:GetProducts",
+        ),
+    ] {
+        let cloud = Cloud::new(move |asked, _, _| (asked == action).then(|| answer.clone()));
+        let error = cloud.aws.quote().unwrap_err();
+        assert_eq!(error.code, code, "{action}: {error}");
+        assert!(error.message.contains(says) && !error.message.contains("s3cret"), "{error}");
+    }
+}
+
+// AWP-FR-NYXZ, CPV-FR-SYAH: only the types that suit a run are listed, with
+// the price of the whole VM.
+#[test]
+fn the_types_of_the_region_are_listed_with_their_price() {
+    let types = Cloud::new(|_, _, _| None).aws.server_types().unwrap();
+    let shown: Vec<_> = types
+        .iter()
+        .map(|t| (&*t.name, &*t.architecture, t.cores, t.memory_gb, t.locations[0].name.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("m8g.large", "arm64", 2, 8.0, "us-east-1"),
+            ("m7i-flex.xlarge", "amd64", 4, 16.0, "us-east-1"),
+        ]
+    );
+    assert!((types[0].locations[0].hourly - 0.115).abs() < 1e-9);
+}
+
+// AWP-FR-SIIM: credentials that AWS calls too old are replaced one time.
+#[test]
+fn expired_credentials_are_replaced_one_time() {
+    let cloud = Cloud::new(|action, count, _| match (action, count) {
+        ("DescribeInstances", 1) => Some(refused("RequestExpired")),
+        _ => None,
+    });
+    assert!(cloud.aws.status("i-1").unwrap().is_some());
+    let line = |call: &&Seen| call.line.starts_with("GET /federation/credentials");
+    assert_eq!(cloud.seen.lock().unwrap().iter().filter(line).count(), 2);
+}
+
+// AWP-FR-RKQY, AWP-FR-BVFF, CPV-FR-ERRS: the typed code of each refusal.
+#[test]
+fn a_refusal_of_aws_is_typed() {
+    for (code, expected) in [
+        ("InsufficientInstanceCapacity", ERR_CAPACITY),
+        ("VcpuLimitExceeded", ERR_CAPACITY),
+        ("UnauthorizedOperation", ERR_PERMISSION),
+        ("AuthFailure", ERR_TOKEN_REJECTED),
+        ("DefaultVpcDoesNotExist", ERR_PROVIDER_INVALID),
+        ("InvalidSubnetID.NotFound", ERR_PROVIDER_INVALID),
+        ("InvalidAMIID.NotFound", ERR_IMAGE_MISSING),
+        ("RequestLimitExceeded", ERR_PROVISIONING_FAILED),
+    ] {
+        let error = Failure::Refused(code.to_string()).of("ec2:RunInstances");
+        assert_eq!(error.code, expected, "{code}");
+    }
+}

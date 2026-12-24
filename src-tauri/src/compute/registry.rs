@@ -5,11 +5,14 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use super::aws::{self, login, login::Login, AwsSettings};
 use super::hetzner::{self, Hetzner};
 use super::provider::{ComputeProvider, PriceQuote, SshHost};
+use super::sign_ins::SignIns;
 use super::{
     keys, ComputeError, DEFAULT_IDLE_MINUTES, DEFAULT_LIFETIME_MINUTES, DEFAULT_MAX_MACHINES,
-    ERR_PROVIDER_INVALID, ERR_PROVIDER_MISSING, ERR_STORE, ERR_VAULT, MAX_LIFETIME_MINUTES,
+    ERR_LOGIN, ERR_PROVIDER_INVALID, ERR_PROVIDER_MISSING, ERR_STORE, ERR_VAULT,
+    MAX_LIFETIME_MINUTES,
 };
 use crate::agentic::SecretString;
 use crate::github_tokens::{SecretStore, SecretUnavailable};
@@ -24,6 +27,30 @@ pub enum ProviderKind {
     #[default]
     Ssh,
     Hetzner,
+    Aws,
+}
+
+/// CPV-FR-BILL: what a machine that is powered off costs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PoweredOff {
+    Full,
+    DiskOnly,
+}
+
+/// CPV-FR-BILL: how the vendor counts the time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BillingStep {
+    Hour,
+    Second,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Billing {
+    pub powered_off: PoweredOff,
+    pub step: BillingStep,
 }
 
 impl ProviderKind {
@@ -32,8 +59,18 @@ impl ProviderKind {
     pub fn provisions(self) -> bool {
         match self {
             ProviderKind::Ssh => false,
-            ProviderKind::Hetzner => true,
+            ProviderKind::Hetzner | ProviderKind::Aws => true,
         }
+    }
+
+    /// CPV-FR-BILL. `None` where the application makes no machines.
+    pub fn billing(self) -> Option<Billing> {
+        let (powered_off, step) = match self {
+            ProviderKind::Ssh => return None,
+            ProviderKind::Hetzner => (PoweredOff::Full, BillingStep::Hour),
+            ProviderKind::Aws => (PoweredOff::DiskOnly, BillingStep::Second),
+        };
+        Some(Billing { powered_off, step })
     }
 }
 
@@ -65,6 +102,9 @@ pub struct ProviderRecord {
     pub server_type: String,
     pub location: String,
     pub image: String,
+    /// AWP-FR-OWLF: the settings of an `aws` provider.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aws: Option<AwsSettings>,
     /// REX-FR-SKRK: the architecture of the server type, as the last
     /// connection test read it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,12 +125,15 @@ pub struct ProviderView {
     #[serde(flatten)]
     pub record: ProviderRecord,
     pub provisions: bool,
+    pub billing: Option<Billing>,
+    /// AWP-FR-QVEK: the author must sign in again.
+    pub login_required: bool,
 }
 
 impl From<ProviderRecord> for ProviderView {
     fn from(record: ProviderRecord) -> Self {
-        let provisions = record.kind.provisions();
-        Self { record, provisions }
+        let (provisions, billing) = (record.kind.provisions(), record.kind.billing());
+        Self { record, provisions, billing, login_required: false }
     }
 }
 
@@ -113,6 +156,9 @@ pub struct ProviderInput {
     pub max_machines: u32,
     pub secret: Option<String>,
     pub passphrase: Option<String>,
+    pub aws: Option<AwsSettings>,
+    /// AWP-FR-WXNB: the completed sign-in that the provider uses from now.
+    pub sign_in_id: Option<String>,
 }
 
 fn invalid(message: &str) -> ComputeError {
@@ -151,6 +197,13 @@ fn vendor_adapter(
             location: record.location.clone(),
             image: record.image.clone(),
         }),
+        ProviderKind::Aws => Arc::new(aws::adapter(
+            registry.login(&record.id)?,
+            record.aws.clone().unwrap_or_default(),
+            &record.location,
+            &record.server_type,
+            &record.image,
+        )),
     })
 }
 
@@ -172,11 +225,12 @@ impl SecretStore for OneToken {
 pub struct Registry {
     pub secrets: Arc<dyn SecretStore>,
     pub adapters: Adapters,
+    pub sign_ins: SignIns,
 }
 
 impl Registry {
     pub fn new(secrets: Arc<dyn SecretStore>) -> Self {
-        Self { secrets, adapters: Arc::new(vendor_adapter) }
+        Self { secrets, adapters: Arc::new(vendor_adapter), sign_ins: SignIns::default() }
     }
 
     pub fn list(
@@ -218,7 +272,68 @@ impl Registry {
         token: &str,
     ) -> Result<Arc<dyn ComputeProvider>, ComputeError> {
         let secrets = Arc::new(OneToken(SecretString::new(token.trim().to_string())));
-        (self.adapters)(&Registry { secrets, adapters: self.adapters.clone() }, record)
+        self.lent(secrets).adapter(record)
+    }
+
+    /// The adapter of a record with a sign-in that is not stored.
+    pub fn adapter_with_sign_in(
+        &self,
+        record: &ProviderRecord,
+        sign_in_id: &str,
+    ) -> Result<Arc<dyn ComputeProvider>, ComputeError> {
+        let lent = self.lent(self.secrets.clone());
+        lent.sign_ins.put(&record.id, self.held_sign_in(sign_in_id)?);
+        lent.adapter(record)
+    }
+
+    /// The same adapters over other credentials.
+    fn lent(&self, secrets: Arc<dyn SecretStore>) -> Registry {
+        Registry { secrets, adapters: self.adapters.clone(), sign_ins: SignIns::default() }
+    }
+
+    pub fn held_sign_in(&self, id: &str) -> Result<Arc<Login>, ComputeError> {
+        self.sign_ins.held(id).ok_or_else(|| {
+            ComputeError::new(ERR_LOGIN, "This sign-in is not here any more. Sign in again.")
+        })
+    }
+
+    /// The stored login of a provider.
+    fn login(&self, id: &str) -> Result<Arc<Login>, ComputeError> {
+        self.sign_ins.of(id, || {
+            let text = self.secrets.get(id).map_err(|_| vault())?;
+            let text = text.ok_or_else(login::login_required)?;
+            Login::open((self.secrets.clone(), id.to_string()), &text, None)
+        })
+    }
+
+    /// A record as a surface reads it.
+    pub fn view(&self, record: ProviderRecord) -> ProviderView {
+        let login_required = self.sign_ins.is_refused(&record.id);
+        ProviderView { login_required, ..ProviderView::from(record) }
+    }
+
+    /// The record that `input` makes, with no change of the store.
+    pub fn candidate(
+        &self,
+        settings: &GlobalSettingsStore,
+        input: &ProviderInput,
+    ) -> Result<ProviderRecord, ComputeError> {
+        let previous = match &input.id {
+            Some(id) => Some(self.get(settings, id)?),
+            None => None,
+        };
+        let mut record = validate(input, previous.as_ref())?;
+        if let Some(aws) = &mut record.aws {
+            // The login says where it is from, and not the form.
+            (aws.start_url, aws.sso_region) = match (&input.sign_in_id, &previous) {
+                (Some(id), _) => self.held_sign_in(id)?.origin(),
+                (None, Some(ProviderRecord { aws: Some(before), .. })) => {
+                    (before.start_url.clone(), before.sso_region.clone())
+                }
+                (None, _) => return Err(invalid("Sign in to AWS first.")),
+            };
+        }
+        Ok(record)
     }
 
     /// The adapter of one record (CPV-FR-ONEP).
@@ -236,18 +351,21 @@ impl Registry {
         input: ProviderInput,
     ) -> Result<ProviderRecord, ComputeError> {
         let mut records = self.list(settings)?;
-        let previous = match &input.id {
-            Some(id) => Some(self.get(settings, id)?),
-            None => None,
-        };
-        let mut record = validate(&input, previous.as_ref())?;
-        let secret = input.secret.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let is_new = input.id.is_none();
+        let mut record = self.candidate(settings, &input)?;
+        // A login is no text that the author enters.
+        let secret = input
+            .secret
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && input.kind != ProviderKind::Aws);
         let passphrase = input.passphrase.as_deref().filter(|s| !s.is_empty());
-        if previous.is_none() && secret.is_none() {
-            return Err(invalid(match input.kind {
-                ProviderKind::Ssh => "Enter the private key of the SSH user.",
-                ProviderKind::Hetzner => "Enter the API token.",
-            }));
+        if is_new && secret.is_none() {
+            match input.kind {
+                ProviderKind::Ssh => return Err(invalid("Enter the private key of the SSH user.")),
+                ProviderKind::Hetzner => return Err(invalid("Enter the API token.")),
+                ProviderKind::Aws => {}
+            }
         }
         if let Some(secret) = secret {
             record.masked_hint = match record.kind {
@@ -255,11 +373,13 @@ impl Registry {
                     // A key file ends with a new line, which the trim removed.
                     keys::key_hint(&keys::decode(&format!("{secret}\n"), passphrase)?)
                 }
-                ProviderKind::Hetzner => crate::github_tokens::mask_hint(secret),
+                ProviderKind::Hetzner | ProviderKind::Aws => {
+                    crate::github_tokens::mask_hint(secret)
+                }
             };
             let text = match record.kind {
                 ProviderKind::Ssh => format!("{secret}\n"),
-                ProviderKind::Hetzner => secret.to_string(),
+                ProviderKind::Hetzner | ProviderKind::Aws => secret.to_string(),
             };
             self.secrets.set(&record.id, &text).map_err(|_| vault())?;
             match passphrase {
@@ -271,12 +391,22 @@ impl Registry {
                 }
             }
         }
+        let login = input.sign_in_id.as_deref().filter(|_| record.kind == ProviderKind::Aws);
+        if let Some(login) = login.map(|id| self.held_sign_in(id)).transpose()? {
+            // The login before it writes no more, so it cannot replace this one.
+            if let Some(before) = self.sign_ins.drop_provider(&record.id) {
+                before.release();
+            }
+            login.keep((self.secrets.clone(), record.id.clone()))?;
+            self.sign_ins.put(&record.id, login);
+        }
         match records.iter_mut().find(|r| r.id == record.id) {
             Some(slot) => *slot = record.clone(),
             None => records.push(record.clone()),
         }
         if let Err(error) = settings.save_compute_providers(records) {
-            if previous.is_none() {
+            if is_new {
+                self.sign_ins.drop_provider(&record.id);
                 let _ = self.secrets.delete(&record.id);
                 let _ = self.secrets.delete(&passphrase_id(&record.id));
             }
@@ -306,10 +436,58 @@ impl Registry {
     pub fn remove(&self, settings: &GlobalSettingsStore, id: &str) -> Result<(), ComputeError> {
         let mut records = self.list(settings)?;
         records.retain(|r| r.id != id);
+        if let Some(login) = self.sign_ins.drop_provider(id) {
+            login.release();
+        }
         self.secrets.delete(id).map_err(|_| vault())?;
         self.secrets.delete(&passphrase_id(id)).map_err(|_| vault())?;
         settings.save_compute_providers(records).map_err(stored)
     }
+}
+
+/// AWP-FR-TIXM: what of the AWS settings the price is for, and who pays it.
+fn priced(aws: &AwsSettings) -> (&str, &str, u32) {
+    (&aws.account_id, &aws.role_name, aws.disk_gb)
+}
+
+/// AWP-FR-OWLF, AWP-FR-WQQT.
+fn checked_aws(
+    settings: AwsSettings,
+    region: &str,
+    image: &str,
+) -> Result<AwsSettings, ComputeError> {
+    let word = |text: &str| {
+        !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || "+=,.@_-".contains(c))
+    };
+    let id = |text: &str, prefix: &str| {
+        let rest = text.strip_prefix(prefix);
+        rest.is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric()))
+    };
+    let settings = AwsSettings {
+        account_id: settings.account_id.trim().to_string(),
+        account_name: settings.account_name.trim().to_string(),
+        role_name: settings.role_name.trim().to_string(),
+        subnet_id: settings.subnet_id.trim().to_string(),
+        disk_gb: if settings.disk_gb == 0 { aws::DEFAULT_DISK_GB } else { settings.disk_gb },
+        ..settings
+    };
+    let digits = settings.account_id.chars().all(|c| c.is_ascii_digit());
+    if settings.account_id.len() != 12 || !digits || !word(&settings.role_name) {
+        return Err(invalid("Choose an AWS account and a role."));
+    }
+    if !aws::is_region(region) {
+        return Err(invalid("Enter an AWS region, for example us-east-1."));
+    }
+    if image != aws::DEFAULT_IMAGE && !id(image, "ami-") {
+        return Err(invalid("Enter the image ubuntu-24.04, or the id of an AMI."));
+    }
+    if !settings.subnet_id.is_empty() && !id(&settings.subnet_id, "subnet-") {
+        return Err(invalid("Enter the id of a subnet, which starts with subnet-."));
+    }
+    if !aws::DISK_GB.contains(&settings.disk_gb) {
+        return Err(invalid("The disk is from 20 GB to 1000 GB."));
+    }
+    Ok(settings)
 }
 
 /// The record an input describes, or why it is not valid.
@@ -364,10 +542,18 @@ fn validate(
                 .filter(|p| p.host == record.host && p.port == record.port)
                 .and_then(|p| p.host_fingerprint.clone());
         }
-        ProviderKind::Hetzner => {
-            record.server_type = text(&input.server_type, hetzner::DEFAULT_SERVER_TYPE);
-            record.location = text(&input.location, hetzner::DEFAULT_LOCATION);
-            record.image = text(&input.image, hetzner::DEFAULT_IMAGE);
+        ProviderKind::Hetzner | ProviderKind::Aws => {
+            let (server_type, location, image) = match input.kind {
+                ProviderKind::Aws => (aws::DEFAULT_TYPE, aws::DEFAULT_REGION, aws::DEFAULT_IMAGE),
+                _ => (
+                    hetzner::DEFAULT_SERVER_TYPE,
+                    hetzner::DEFAULT_LOCATION,
+                    hetzner::DEFAULT_IMAGE,
+                ),
+            };
+            record.server_type = text(&input.server_type, server_type);
+            record.location = text(&input.location, location);
+            record.image = text(&input.image, image);
             record.port = 22;
             record.user = "root".to_string();
             let plain = |s: &str| {
@@ -375,6 +561,10 @@ fn validate(
             };
             if !plain(&record.server_type) || !plain(&record.location) || !plain(&record.image) {
                 return Err(invalid("Use letters, digits, and dashes in the server settings."));
+            }
+            if input.kind == ProviderKind::Aws {
+                let settings = input.aws.clone().unwrap_or_default();
+                record.aws = Some(checked_aws(settings, &record.location, &record.image)?);
             }
             record.architecture = previous
                 .filter(|p| p.server_type == record.server_type)
@@ -384,6 +574,7 @@ fn validate(
                 .filter(|p| {
                     p.server_type == record.server_type
                         && p.location == record.location
+                        && p.aws.as_ref().map(priced) == record.aws.as_ref().map(priced)
                         && p.idle_timeout_minutes == record.idle_timeout_minutes
                         && p.max_lifetime_minutes == record.max_lifetime_minutes
                         && p.max_machines == record.max_machines

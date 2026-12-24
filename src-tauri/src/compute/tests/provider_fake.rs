@@ -25,6 +25,11 @@ pub(crate) struct FakeProvider {
     pub(crate) refuses: Mutex<Option<&'static str>>,
     /// The names that a key scan asked for, and whether each is in use.
     pub(crate) keys: Mutex<Vec<(String, bool)>>,
+    /// The address that a VM gets when it is powered on.
+    pub(crate) next_address: Mutex<Option<String>>,
+    /// What each call for the firewall gives, and the owners that asked.
+    pub(crate) firewall_changes: std::sync::atomic::AtomicBool,
+    pub(crate) let_in: Mutex<Vec<String>>,
 }
 
 impl ComputeProvider for FakeProvider {
@@ -40,6 +45,11 @@ impl ComputeProvider for FakeProvider {
     ) -> Result<(), ComputeError> {
         self.keys.lock().unwrap().iter_mut().for_each(|(name, used)| *used = in_use(name));
         Ok(())
+    }
+
+    fn allow_access(&self, owner: &str) -> Result<bool, ComputeError> {
+        self.let_in.lock().unwrap().push(owner.to_string());
+        Ok(self.firewall_changes.load(std::sync::atomic::Ordering::SeqCst))
     }
 
     fn provision(&self, request: &MachineRequest) -> Result<VendorMachine, ComputeError> {
@@ -80,6 +90,9 @@ impl ComputeProvider for FakeProvider {
         for machine in self.machines.lock().unwrap().iter_mut() {
             if machine.vendor_id == vendor_id {
                 machine.running = true;
+                if let Some(address) = self.next_address.lock().unwrap().clone() {
+                    machine.address = Some(address);
+                }
             }
         }
         Ok(())

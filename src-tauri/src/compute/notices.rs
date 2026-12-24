@@ -1,6 +1,8 @@
 //! What the author must hear about the VMs (CPV-FR-AGSD). A notice is computed
 //! from its cause, so it ends when the cause ends.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 use super::ledger::MachineRecord;
@@ -14,6 +16,8 @@ pub enum NoticeKind {
     OrphansDestroyed,
     DestroyFailed,
     EditsWaiting,
+    /// The provider of held VMs needs a new sign-in.
+    LoginRequired,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -37,7 +41,13 @@ pub fn notices(manager: &ComputeManager, open_projects: &[String]) -> Vec<Comput
     let mut notices = Vec::new();
     notices.extend(of_orphans(NoticeKind::OrphansFound, &found));
     notices.extend(of_orphans(NoticeKind::OrphansDestroyed, &destroyed));
-    for machine in manager.ledger.read().machines {
+    let machines = manager.ledger.read().machines;
+    notices.extend(of_refused_sign_ins(manager, &machines));
+    for machine in machines {
+        if manager.registry.sign_ins.is_refused(&machine.provider_id) {
+            // The sign-in is the one act that helps.
+            continue;
+        }
         if machine.end.as_ref().is_some_and(|end| end.tries >= ENDS_AFTER_TRIES) {
             notices.push(of_machine(NoticeKind::DestroyFailed, &machine));
         } else if manager.holds_edits(&machine.id)
@@ -48,6 +58,28 @@ pub fn notices(manager: &ComputeManager, open_projects: &[String]) -> Vec<Comput
         }
     }
     notices
+}
+
+/// One notice for each provider that holds VMs and needs a new sign-in.
+fn of_refused_sign_ins(manager: &ComputeManager, machines: &[MachineRecord]) -> Vec<ComputeNotice> {
+    let mut held: BTreeMap<&str, Vec<&MachineRecord>> = BTreeMap::new();
+    for machine in machines {
+        if manager.registry.sign_ins.is_refused(&machine.provider_id) {
+            held.entry(&machine.provider_id).or_default().push(machine);
+        }
+    }
+    let notice = |machines: Vec<&MachineRecord>| {
+        let names: Vec<String> = machines.iter().map(|m| m.id.clone()).collect();
+        ComputeNotice {
+            id: notice_id(NoticeKind::LoginRequired, &names),
+            kind: NoticeKind::LoginRequired,
+            names,
+            project_name: String::new(),
+            hourly: Some(machines.iter().map(|m| m.hourly).sum()),
+            currency: machines[0].currency.clone(),
+        }
+    };
+    held.into_values().map(notice).collect()
 }
 
 fn notice_id(kind: NoticeKind, names: &[String]) -> String {

@@ -1,0 +1,127 @@
+//! What a VM costs, from the price list of AWS (AWP-FR-TIXM, AWP-FR-NYXZ).
+
+use std::collections::HashMap;
+
+use serde_json::{json, Value};
+
+use super::api::Client;
+use crate::compute::{ComputeError, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED};
+
+pub const CURRENCY: &str = "USD";
+/// The price of a public IPv4 address, which is the same in each region.
+const ADDRESS_HOURLY: f64 = 0.005;
+/// AWS counts a month as this number of hours.
+const HOURS_OF_A_MONTH: f64 = 730.0;
+
+/// Every product of EC2 that the filters accept.
+fn products(client: &Client, fields: &[(&str, &str)]) -> Result<Vec<Value>, ComputeError> {
+    let filters: Vec<Value> = [("regionCode", client.region.as_str())]
+        .iter()
+        .chain(fields)
+        .map(|(field, value)| json!({ "Type": "TERM_MATCH", "Field": field, "Value": value }))
+        .collect();
+    let mut products = Vec::new();
+    let mut next: Option<String> = None;
+    loop {
+        let mut request = json!({
+            "ServiceCode": "AmazonEC2",
+            "FormatVersion": "aws_v1",
+            "MaxResults": 100,
+            "Filters": filters,
+        });
+        if let Some(token) = &next {
+            request["NextToken"] = json!(token);
+        }
+        let page = client.products(&request)?;
+        let listed = page["PriceList"].as_array().cloned().unwrap_or_default();
+        // Each product is JSON in a string.
+        products.extend(
+            listed.iter().filter_map(|text| serde_json::from_str::<Value>(text.as_str()?).ok()),
+        );
+        match page["NextToken"].as_str() {
+            Some(token) if !token.is_empty() && next.as_deref() != Some(token) => {
+                next = Some(token.to_string())
+            }
+            _ => return Ok(products),
+        }
+    }
+}
+
+/// The on-demand price of one unit of a product.
+fn on_demand(product: &Value) -> Option<f64> {
+    let terms = product["terms"]["OnDemand"].as_object()?;
+    let prices = terms.values().filter_map(|term| term["priceDimensions"].as_object());
+    prices
+        .flat_map(|dimensions| dimensions.values())
+        .find_map(|price| price["pricePerUnit"][CURRENCY].as_str()?.parse().ok())
+}
+
+/// The fields of the one on-demand Linux price of an instance type.
+const LINUX: [(&str, &str); 4] = [
+    ("operatingSystem", "Linux"),
+    ("tenancy", "Shared"),
+    ("preInstalledSw", "NA"),
+    ("capacitystatus", "Used"),
+];
+
+/// The hourly price of each instance type that `field` selects.
+fn instances(client: &Client, field: (&str, &str)) -> Result<HashMap<String, f64>, ComputeError> {
+    let fields: Vec<_> = LINUX.iter().copied().chain([field]).collect();
+    let products = products(client, &fields)?;
+    let priced = products.iter().filter_map(|product| {
+        let name = product["product"]["attributes"]["instanceType"].as_str()?;
+        Some((name.to_string(), on_demand(product)?))
+    });
+    Ok(priced.collect())
+}
+
+/// What the disk and the address of a VM cost in one hour.
+pub fn extras(client: &Client, disk_gb: u32) -> Result<f64, ComputeError> {
+    let products = products(client, &[("productFamily", "Storage"), ("volumeApiName", "gp3")])?;
+    let gigabyte = products
+        .iter()
+        .find(|product| {
+            let usage = product["product"]["attributes"]["usagetype"].as_str().unwrap_or_default();
+            usage.ends_with("EBS:VolumeUsage.gp3")
+        })
+        .and_then(on_demand)
+        .ok_or_else(|| {
+            ComputeError::new(
+                ERR_PROVISIONING_FAILED,
+                "AWS gives no price of a disk in this region.",
+            )
+        })?;
+    Ok(gigabyte * f64::from(disk_gb) / HOURS_OF_A_MONTH + ADDRESS_HOURLY)
+}
+
+/// The hourly price of one instance type.
+pub fn instance(client: &Client, kind: &str) -> Result<f64, ComputeError> {
+    instances(client, ("instanceType", kind))?.remove(kind).ok_or_else(|| {
+        ComputeError::new(
+            ERR_PROVIDER_INVALID,
+            "AWS does not offer this instance type in this region.",
+        )
+    })
+}
+
+/// The hourly price of each type with one of these processor counts.
+pub fn by_processors(
+    client: &Client,
+    counts: &[u64],
+) -> Result<HashMap<String, f64>, ComputeError> {
+    // The price list is slow, so the counts go at the same time.
+    let parts: Vec<_> = std::thread::scope(|scope| {
+        let asked: Vec<_> = counts
+            .iter()
+            .map(|count| scope.spawn(move || instances(client, ("vcpu", &count.to_string()))))
+            .collect();
+        asked.into_iter().map(|part| part.join()).collect()
+    });
+    let mut prices = HashMap::new();
+    for part in parts {
+        prices.extend(part.map_err(|_| {
+            ComputeError::new(ERR_PROVISIONING_FAILED, "The price list of AWS could not be read.")
+        })??);
+    }
+    Ok(prices)
+}

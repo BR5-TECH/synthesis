@@ -3,6 +3,7 @@
 use super::*;
 use crate::mcp::oauth::*;
 use crate::mcp::secrets::McpSecrets;
+use crate::oauth_redirect::*;
 use rmcp::transport::CredentialStore;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -66,7 +67,7 @@ async fn the_listener_waits_for_the_callback_path() {
     let listener = bind_callback(None).await.unwrap();
     let address = listener.local_addr().unwrap();
     assert!(address.ip().is_loopback());
-    let redirect = redirect_uri_of(&listener).unwrap();
+    let redirect = redirect_uri_of(&listener, CALLBACK_PATH).unwrap();
     assert_eq!(redirect, format!("http://127.0.0.1:{}/callback", address.port()));
 
     let browser = tokio::spawn(async move {
@@ -104,7 +105,7 @@ async fn the_listener_waits_for_the_callback_path() {
 async fn a_redirect_with_another_state_does_not_end_the_wait() {
     let listener = bind_callback(None).await.unwrap();
     let address = listener.local_addr().unwrap();
-    let redirect = redirect_uri_of(&listener).unwrap();
+    let redirect = redirect_uri_of(&listener, CALLBACK_PATH).unwrap();
     let browser = tokio::spawn(async move {
         let mut pages = Vec::new();
         for target in
@@ -221,7 +222,7 @@ fn the_facts_read_the_vault() {
 async fn a_silent_connection_does_not_block_the_redirect() {
     let listener = bind_callback(None).await.unwrap();
     let address = listener.local_addr().unwrap();
-    let redirect = redirect_uri_of(&listener).unwrap();
+    let redirect = redirect_uri_of(&listener, CALLBACK_PATH).unwrap();
     let browser = tokio::spawn(async move {
         let _silent = tokio::net::TcpStream::connect(address).await.unwrap();
         let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();

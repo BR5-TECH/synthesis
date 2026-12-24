@@ -8,10 +8,12 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
+use super::aws::login::{self, Account, Endpoints};
+use super::aws::AwsSettings;
 use super::ledger::{EndReason, Ledger};
 use super::manager::{ComputeManager, SshConnector};
 use super::notices::{notices, ComputeNotice};
-use super::provider::{PriceQuote, ServerType};
+use super::provider::{ComputeProvider, PriceQuote, ServerType};
 use super::registry::{
     ProviderInput, ProviderKind, ProviderRecord, ProviderView, Registry, MACHINE_SECRETS,
     PROVIDER_SECRETS,
@@ -20,10 +22,12 @@ use super::shell::{capture, Input};
 use super::ssh;
 use super::views::{machine_views, MachineView, OrphanView};
 use super::{
-    ComputeError, ERR_HOST_KEY_UNCONFIRMED, ERR_PROVIDER_INVALID, ERR_PROVIDER_IN_USE, ERR_STORE,
+    ComputeError, ERR_CANCELLED, ERR_HOST_KEY_UNCONFIRMED, ERR_LOGIN, ERR_PROVIDER_INVALID,
+    ERR_PROVIDER_IN_USE, ERR_STORE,
 };
 use crate::global_settings::GlobalSettingsStore;
 use crate::logging::{self, Domain, BUFFER};
+use crate::oauth_redirect::SIGN_IN_LIMIT;
 use crate::project::OpenProject as _;
 use crate::secret_vault::{self, VaultSecrets};
 
@@ -160,26 +164,57 @@ pub async fn save_provider(
     settings: &GlobalSettingsStore,
     input: ProviderInput,
 ) -> Result<ProviderRecord, ComputeError> {
-    let token = input.secret.as_deref().map(str::trim).filter(|secret| !secret.is_empty());
-    if let (true, Some(token), Some(id)) = (input.kind.provisions(), token, &input.id) {
+    if let (true, Some(id)) = (input.kind.provisions(), &input.id) {
         let machines = manager.ledger.read().machines;
         let held = machines.into_iter().filter(|m| &m.provider_id == id);
         let held: Vec<_> = held.filter_map(|m| Some((m.id, m.vendor_id?))).collect();
-        if !held.is_empty() {
-            let record = manager.registry.get(settings, id)?;
-            let adapter = manager.registry.adapter_with_token(&record, token)?;
+        let adapter =
+            if held.is_empty() { None } else { changed_reach(manager, settings, &input, id)? };
+        if let Some(adapter) = adapter {
             for (name, vendor_id) in held {
                 let adapter = adapter.clone();
                 if vendor_call(move || adapter.status(&vendor_id)).await?.is_none() {
                     return Err(ComputeError::new(
                         ERR_PROVIDER_IN_USE,
-                        format!("This token does not reach the VM {name}. Enter a token of the same vendor project, or destroy the VM first."),
+                        format!("The new credentials or settings do not reach the VM {name}. Use the same vendor project, account, and region, or destroy the VM first."),
                     ));
                 }
             }
         }
     }
     manager.registry.save(settings, input)
+}
+
+/// CPV-FR-EDIT, AWP-FR-OFAX: the adapter of the new settings, where the input
+/// changes what decides which VMs they reach.
+fn changed_reach(
+    manager: &ComputeManager,
+    settings: &GlobalSettingsStore,
+    input: &ProviderInput,
+    id: &str,
+) -> Result<Option<Arc<dyn ComputeProvider>>, ComputeError> {
+    let registry = &manager.registry;
+    let token = input.secret.as_deref().map(str::trim).filter(|secret| !secret.is_empty());
+    match input.kind {
+        ProviderKind::Ssh => Ok(None),
+        ProviderKind::Hetzner => {
+            let record = registry.get(settings, id)?;
+            token.map(|token| registry.adapter_with_token(&record, token)).transpose()
+        }
+        ProviderKind::Aws => {
+            let next = registry.candidate(settings, input)?;
+            let before = registry.get(settings, id)?;
+            let place = |record: &ProviderRecord| {
+                let aws = record.aws.clone().unwrap_or_default();
+                (record.location.clone(), aws.account_id, aws.role_name)
+            };
+            match &input.sign_in_id {
+                Some(sign_in) => registry.adapter_with_sign_in(&next, sign_in).map(Some),
+                None if place(&before) != place(&next) => registry.adapter(&next).map(Some),
+                None => Ok(None),
+            }
+        }
+    }
 }
 
 /// CPV-FR-DELP.
@@ -237,8 +272,9 @@ pub async fn list_compute_providers<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, ComputeState>,
 ) -> Result<Vec<ProviderView>, String> {
-    let listed = providers(&app, &state.manager()).map_err(|error| error.wire())?;
-    Ok(listed.into_iter().map(ProviderView::from).collect())
+    let manager = state.manager();
+    let listed = providers(&app, &manager).map_err(|error| error.wire())?;
+    Ok(listed.into_iter().map(|record| manager.registry.view(record)).collect())
 }
 
 #[tauri::command]
@@ -251,8 +287,10 @@ pub async fn save_compute_provider<R: Runtime>(
     let saved = save_provider(&manager, &app.state::<GlobalSettingsStore>(), provider).await;
     if saved.is_ok() {
         announce(&app);
+        // A new sign-in ends the notice that asks for it.
+        announce_notices(&app);
     }
-    answer(&app, "save_provider", saved.map(ProviderView::from))
+    answer(&app, "save_provider", saved.map(|record| manager.registry.view(record)))
 }
 
 #[tauri::command]
@@ -386,12 +424,18 @@ pub async fn check_compute_machines<R: Runtime>(
     answer(&app, "check_machines", Ok(machine_views(&manager, &providers)))
 }
 
-/// CPV-FR-SYAH: `secret` is a token that is not saved yet.
+/// CPV-FR-SYAH: `secret`, or `sign_in_id`, is a credential that is not saved
+/// yet. `location` and `aws` are what the form holds now.
+// Each argument is one field of the call of the frontend.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn list_compute_server_types<R: Runtime>(
     kind: ProviderKind,
     id: Option<String>,
     secret: Option<String>,
+    location: Option<String>,
+    aws: Option<AwsSettings>,
+    sign_in_id: Option<String>,
     app: AppHandle<R>,
     state: State<'_, ComputeState>,
 ) -> Result<Vec<ServerType>, String> {
@@ -402,15 +446,111 @@ pub async fn list_compute_server_types<R: Runtime>(
         None => Ok(ProviderRecord { kind, ..Default::default() }),
     };
     let token = secret.filter(|secret| !secret.trim().is_empty());
-    let adapter = record.and_then(|record| match &token {
-        Some(token) => manager.registry.adapter_with_token(&record, token),
-        None => manager.registry.adapter(&record),
+    let adapter = record.and_then(|mut record| {
+        if record.kind == ProviderKind::Aws {
+            let region = location.filter(|l| !l.trim().is_empty()).unwrap_or(record.location);
+            record.location = checked_region(&region)?;
+            record.aws = aws.or(record.aws);
+        }
+        match (&token, &sign_in_id) {
+            (_, Some(sign_in)) => manager.registry.adapter_with_sign_in(&record, sign_in),
+            (Some(token), None) => manager.registry.adapter_with_token(&record, token),
+            (None, None) => manager.registry.adapter(&record),
+        }
     });
     let listed = match adapter {
         Ok(adapter) => vendor_call(move || adapter.server_types()).await,
         Err(error) => Err(error),
     };
     answer(&app, "list_server_types", listed)
+}
+
+fn checked_region(region: &str) -> Result<String, ComputeError> {
+    let region = region.trim();
+    match super::aws::is_region(region) {
+        true => Ok(region.to_string()),
+        false => Err(ComputeError::new(
+            ERR_PROVIDER_INVALID,
+            "Enter an AWS region, for example us-east-1.",
+        )),
+    }
+}
+
+/// A completed sign-in that waits for the save of its provider.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInView {
+    pub sign_in_id: String,
+    pub accounts: Vec<Account>,
+}
+
+/// AWP-FR-BUQT, AWP-FR-GDXT: one sign-in, bounded by its time and by a cancel.
+pub async fn run_sign_in(
+    manager: &ComputeManager,
+    endpoints: Endpoints,
+    start_url: &str,
+    region: &str,
+    open: impl FnOnce(&str) -> Result<(), ()>,
+) -> Result<SignInView, ComputeError> {
+    let cancelled = manager.registry.sign_ins.begin();
+    let work = async {
+        let login = Arc::new(login::sign_in(endpoints, start_url, region, open).await?);
+        let reader = login.clone();
+        let accounts = vendor_call(move || reader.accounts()).await?;
+        Ok((login, accounts))
+    };
+    let (login, accounts) = tokio::select! {
+        done = tokio::time::timeout(SIGN_IN_LIMIT, work) => done.unwrap_or_else(|_| {
+            Err(ComputeError::new(
+                ERR_LOGIN,
+                "The AWS sign-in was not approved in 5 minutes. Try to sign in again.",
+            ))
+        })?,
+        () = cancelled.cancelled() => {
+            return Err(ComputeError::new(ERR_CANCELLED, "The sign-in was cancelled."))
+        }
+    };
+    Ok(SignInView { sign_in_id: manager.registry.sign_ins.hold(login), accounts })
+}
+
+#[tauri::command]
+pub async fn start_compute_sign_in<R: Runtime>(
+    start_url: String,
+    region: String,
+    app: AppHandle<R>,
+    state: State<'_, ComputeState>,
+) -> Result<SignInView, String> {
+    let checked = login::checked(&start_url, &region);
+    let (start_url, region) = answer(&app, "check_sign_in", checked)?;
+    let opener = app.clone();
+    let open = move |url: &str| {
+        use tauri_plugin_opener::OpenerExt;
+        opener.opener().open_url(url, None::<&str>).map_err(|_| ())
+    };
+    let endpoints = Endpoints::of(&region);
+    let signed_in = run_sign_in(&state.manager(), endpoints, &start_url, &region, open).await;
+    answer(&app, "sign_in", signed_in)
+}
+
+#[tauri::command]
+pub async fn cancel_compute_sign_in(state: State<'_, ComputeState>) -> Result<(), String> {
+    state.manager().registry.sign_ins.cancel();
+    Ok(())
+}
+
+/// AWP-FR-RIIF.
+#[tauri::command]
+pub async fn list_compute_roles<R: Runtime>(
+    sign_in_id: String,
+    account_id: String,
+    app: AppHandle<R>,
+    state: State<'_, ComputeState>,
+) -> Result<Vec<String>, String> {
+    let listed = match state.manager().registry.held_sign_in(&sign_in_id) {
+        Ok(login) => vendor_call(move || login.roles(&account_id)).await,
+        Err(error) => Err(error),
+    };
+    answer(&app, "list_roles", listed)
 }
 
 /// CPV-FR-AGSD.
@@ -485,8 +625,11 @@ pub async fn tick(manager: &ComputeManager, providers: &[ProviderRecord]) -> boo
         if manager.ledger.read().machines.is_empty() {
             return false;
         }
-        let answered = manager.heartbeat().await;
-        manager.reap(providers).await || answered
+        let refused = |p: &ProviderRecord| manager.registry.sign_ins.is_refused(&p.id);
+        let before: Vec<bool> = providers.iter().map(refused).collect();
+        let answered = manager.heartbeat(providers).await;
+        let ended = manager.reap(providers).await;
+        ended || answered || before != providers.iter().map(refused).collect::<Vec<_>>()
     };
     tokio::join!(left_over, machines).1
 }

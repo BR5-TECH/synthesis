@@ -2,6 +2,7 @@
 //!
 //! Specification: `specifications/core/CPV-compute-providers.md`.
 
+pub mod aws;
 pub mod cloud_init;
 pub mod commands;
 pub mod folders;
@@ -15,6 +16,7 @@ pub mod quit;
 pub mod registry;
 pub mod setup;
 pub mod shell;
+pub mod sign_ins;
 pub mod ssh;
 pub mod views;
 
@@ -32,6 +34,10 @@ pub struct ComputeError {
 pub const ERR_PROVISIONING_FAILED: &str = "provisioning_failed";
 pub const ERR_CAPACITY: &str = "capacity_unavailable";
 pub const ERR_TOKEN_REJECTED: &str = "token_rejected";
+/// The sign-in of the vendor ended (CPV-FR-KCEX).
+pub const ERR_LOGIN: &str = "login_required";
+/// The role of the sign-in lacks a right (AWP-FR-RKQY).
+pub const ERR_PERMISSION: &str = "permission_missing";
 pub const ERR_SSH_UNREACHABLE: &str = "ssh_unreachable";
 pub const ERR_SSH_AUTH: &str = "ssh_auth_failed";
 pub const ERR_HOST_KEY_MISMATCH: &str = "host_key_mismatch";

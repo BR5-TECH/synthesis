@@ -282,13 +282,14 @@ mod tests {
     fn a_proof_names_the_service_that_holds_the_key() {
         let service = Identity::generate().unwrap();
         let other = Identity::generate().unwrap();
-        let proof = service.prove("n1", "laptop").unwrap();
-        assert_eq!(proof.environment("n1", "laptop"), Some(service.id()));
-        assert_eq!(proof.environment("n2", "laptop"), None, "another connection");
-        assert_eq!(proof.environment("n1", "other"), None, "another laptop");
+        let (this, next) = (random_text(8), random_text(8));
+        let proof = service.prove(&this, "laptop").unwrap();
+        assert_eq!(proof.environment(&this, "laptop"), Some(service.id()));
+        assert_eq!(proof.environment(&next, "laptop"), None, "another connection");
+        assert_eq!(proof.environment(&this, "other"), None, "another laptop");
         let stolen =
-            Proof { certificate: proof.certificate, ..other.prove("n1", "laptop").unwrap() };
-        assert_eq!(stolen.environment("n1", "laptop"), None);
-        assert_eq!(Proof::default().environment("n1", "laptop"), None);
+            Proof { certificate: proof.certificate, ..other.prove(&this, "laptop").unwrap() };
+        assert_eq!(stolen.environment(&this, "laptop"), None);
+        assert_eq!(Proof::default().environment(&this, "laptop"), None);
     }
 }

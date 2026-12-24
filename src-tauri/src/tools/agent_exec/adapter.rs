@@ -18,6 +18,8 @@ use super::{
     cli_agents, start_check, AgentCliExecutor, AgentExecution, AgentExecutionError,
     AgentExecutionRequest, SupplementaryMount,
 };
+use crate::agent_protocols::Protocol;
+use crate::agentic::AgenticInvocation;
 use crate::implementation_agents::acp::{AcpPlace, AcpPlaces, PlaceAsk, PlaceFuture};
 use crate::implementation_agents::{
     AgentIdentity, AgentRole, AgentTurn, ImplementationAgent, StartStep, SteeringWay, ToolCheck,
@@ -37,14 +39,23 @@ pub struct CliSelection {
     pub effort_id: Option<String>,
 }
 
-#[cfg(test)]
 impl CliSelection {
+    /// The CLI of `invocation`, or the protocol agent backend that it names.
+    pub fn of(invocation: AgenticInvocation) -> Result<Self, (String, Protocol)> {
+        match invocation {
+            AgenticInvocation::Cli { vendor, model_id, effort_id, .. } => {
+                Ok(CliSelection { vendor, model_id, effort_id })
+            }
+            AgenticInvocation::Protocol { backend_id, protocol } => Err((backend_id, protocol)),
+        }
+    }
+
     /// What the store resolves for `role`, as the resolver of the port reads it.
+    #[cfg(test)]
     pub fn resolved(
         context: &super::LaunchContext<'_>,
         role: AgentRole,
     ) -> Result<Self, AgentExecutionError> {
-        use crate::agentic::AgenticInvocation;
         let invocation = crate::agentic::resolve_agentic_invocation(
             context.store,
             context.integrations,
@@ -52,14 +63,8 @@ impl CliSelection {
             Some(role.as_str()),
         )
         .map_err(AgentExecutionError::IntegrationUnresolved)?;
-        match invocation {
-            AgenticInvocation::Cli { vendor, model_id, effort_id, .. } => {
-                Ok(CliSelection { vendor, model_id, effort_id })
-            }
-            AgenticInvocation::Protocol { backend_id, .. } => {
-                Err(AgentExecutionError::UnsupportedIntegration(backend_id))
-            }
-        }
+        Self::of(invocation)
+            .map_err(|(backend_id, _)| AgentExecutionError::UnsupportedIntegration(backend_id))
     }
 }
 

@@ -382,6 +382,8 @@ mod tests {
             AgentTerminated,
             UnreadableAnswer,
             LaunchFailed,
+            RemoteFailed,
+            ExchangeFailed,
         ] {
             let value = serde_json::to_value(reason).expect("a reason serialises");
             assert_eq!(value, serde_json::json!(reason.as_str()));
@@ -408,6 +410,8 @@ mod tests {
             AgentTerminated,
             UnreadableAnswer,
             LaunchFailed,
+            RemoteFailed,
+            ExchangeFailed,
         ] {
             assert!(reason.is_failure(), "{reason:?}");
         }

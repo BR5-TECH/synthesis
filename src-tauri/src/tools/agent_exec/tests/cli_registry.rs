@@ -1,14 +1,22 @@
 //! The registry of the CLI adapters, and what an adapter must give.
 
+use crate::agentic::{AgentLaunchCredential, LaunchMaterial};
 use crate::implementation_agents::activity::ActivityKind;
 use crate::implementation_agents::protocol::EnvelopeInvalid;
+use crate::implementation_agents::{AgentTurn, TurnWorkspace};
+use crate::tools::agent_exec::adapter::request_of;
 use crate::tools::agent_exec::cli_agents::*;
-use crate::tools::agent_exec::AgentCliExecutor;
+use crate::tools::agent_exec::compose_turn::Basis;
+use crate::tools::agent_exec::place::Place;
+
+use super::*;
 
 const SOURCES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
 
-/// The production lines of each Rust file under `root`, with no comment.
-fn code_under(root: &str, skip: &[&str]) -> Vec<(String, String)> {
+/// The production lines of each Rust file under `root`, with no comment. `skip`
+/// holds the paths, from `src/`, that a scan does not cover: a file, or a folder
+/// with a slash at its end.
+pub(in crate::tools::agent_exec) fn code_under(root: &str, skip: &[&str]) -> Vec<(String, String)> {
     let mut found = Vec::new();
     let mut open = vec![std::path::Path::new(SOURCES).join(root)];
     while let Some(path) = open.pop() {
@@ -18,7 +26,10 @@ fn code_under(root: &str, skip: &[&str]) -> Vec<(String, String)> {
         }
         let name = path.strip_prefix(SOURCES).unwrap().to_string_lossy().replace('\\', "/");
         let test = name.contains("tests") || name.contains("fake") || name.contains("mock");
-        if !name.ends_with(".rs") || test || skip.iter().any(|s| name.contains(s)) {
+        if !name.ends_with(".rs")
+            || test
+            || skip.iter().any(|s| name == *s || (s.ends_with('/') && name.starts_with(s)))
+        {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();
@@ -46,11 +57,13 @@ fn the_run_names_no_adapter_no_vendor_and_no_place() {
         "implementation_agents::connected",
         "claude",
         "codex",
+        "opencode",
         "docker",
         "sandbox",
         "devcontainer",
     ];
     for root in [
+        "graduation/driver.rs",
         "graduation/driver",
         "graduation/start_preflight.rs",
         "graduation/live_turn.rs",
@@ -59,7 +72,7 @@ fn the_run_names_no_adapter_no_vendor_and_no_place() {
         "streams/update_job.rs",
         "factory/spend",
     ] {
-        for (name, code) in code_under(root, &["scripted"]) {
+        for (name, code) in code_under(root, &["graduation/driver/scripted.rs"]) {
             let code = code.to_lowercase();
             for word in forbidden {
                 assert!(!code.contains(word), "{name} names {word}");
@@ -73,12 +86,31 @@ fn the_run_names_no_adapter_no_vendor_and_no_place() {
 // gateway launch of Claude Code sets, which the VM network reads.
 #[test]
 fn no_launch_step_names_a_vendor() {
-    for (name, code) in
-        code_under("tools/agent_exec", &["cli_agents", "failure.rs", "sandbox/gateway.rs"])
-    {
+    let skip = [
+        "tools/agent_exec/cli_agents.rs",
+        "tools/agent_exec/cli_agents/",
+        "tools/agent_exec/failure.rs",
+        "tools/agent_exec/sandbox/gateway.rs",
+    ];
+    let mut files = code_under("tools/agent_exec.rs", &skip);
+    files.extend(code_under("tools/agent_exec", &skip));
+    for (name, code) in files {
         let code = code.to_lowercase();
         for vendor in ["claude", "codex", "opencode"] {
             assert!(!code.contains(vendor), "{name} names {vendor}");
+        }
+    }
+}
+
+// IMA-FR-TKLW: an adapter of a CLI knows no place where it runs.
+#[test]
+fn a_cli_adapter_names_no_place() {
+    let mut files = code_under("tools/agent_exec/cli_agents.rs", &[]);
+    files.extend(code_under("tools/agent_exec/cli_agents", &[]));
+    for (name, code) in files {
+        for word in ["place::", "sandbox::", "remote::", "docker_in_docker", "devcontainer_launch"]
+        {
+            assert!(!code.contains(word), "{name} names {word}");
         }
     }
 }
@@ -143,6 +175,42 @@ fn a_cli_with_no_abilities_is_a_whole_adapter() {
     let read = cli.activity("working on it");
     assert_eq!((read.kind, read.summary.as_str()), (ActivityKind::Unrecognized, "working on it"));
     assert_eq!(cli.parts("working on it", &read, &|text| text.to_string()).len(), 1);
+
+    let harness = harness_for("claude_code");
+    let request = request_of(AgentTurn {
+        kind: TurnKind::Work,
+        task: task("go on"),
+        cancellation: CancellationToken::new(),
+        workspace: TurnWorkspace { directory: harness.workspace(), ..Default::default() },
+        author: Default::default(),
+        observers: Default::default(),
+    });
+    let started = std::time::Instant::now();
+    let refused = |session| {
+        let can_resume = cli.abilities().resume;
+        launch_outcome::resume_refusal(&Silent, &request, "plain", can_resume, session, started)
+    };
+    assert!(refused(Some("s-1")).expect("a refusal before launch").resume_unavailable);
+    assert!(refused(None).is_none(), "a fresh turn starts");
+
+    // No served tools, so nothing carries an author message into the turn.
+    let executor = AgentCliExecutor::default().with_session_state_root(harness.sessions_root());
+    let served = |cli: &'static dyn CliAgent| {
+        let directory = harness.workspace();
+        let mount_source = directory.to_string_lossy().into_owned();
+        let vendor = cli.facts().id;
+        let basis = Basis { cli, vendor, directory: &directory, mount_source: &mount_source };
+        let credential =
+            AgentLaunchCredential { mode: None, material: LaunchMaterial::Environment(Vec::new()) };
+        let (context, place) = (harness.context(), Place::Docker);
+        executor
+            .compose_turn(&Silent, &context, &request, &basis, &place, credential)
+            .expect("a composition")
+            .served
+            .is_some()
+    };
+    assert!(served(CLAUDE_CODE), "the same turn has served tools on a CLI that can attach them");
+    assert!(!served(&Plain));
 
     let answer = r#"{"protocol_version":1,"outcome":"success","summary":"done","result":{}}"#;
     let ended = crate::tools::agent_exec::runtime::RuntimeOutcome {

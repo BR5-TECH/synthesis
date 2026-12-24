@@ -12,7 +12,7 @@ use super::a2a::A2aAgent;
 use super::acp::AcpAgent;
 use super::{AgentIdentity, AgentRole, ImplementationAgent, TurnFailure};
 use crate::agent_protocols::{Protocol, ProtocolBackendRecord};
-use crate::agentic::{AgenticIntegrations, AgenticInvocation};
+use crate::agentic::AgenticIntegrations;
 use crate::global_settings::GlobalSettingsStore;
 use crate::tools::agent_exec::adapter::{CliAdapter, CliSelection, ProjectPlaces};
 
@@ -43,14 +43,14 @@ pub fn agent_for<R: Runtime>(
         overrides,
     )
     .map_err(|code| unresolved(&code))?;
-    Ok(match invocation {
-        AgenticInvocation::Cli { vendor, model_id, effort_id, .. } => Box::new(CliAdapter {
+    Ok(match CliSelection::of(invocation) {
+        Ok(selection) => Box::new(CliAdapter {
             app: app.clone(),
             project_key: project_key.to_string(),
-            selection: CliSelection { vendor, model_id, effort_id },
+            selection,
             remote: crate::graduation::remote_run::launch_of,
         }),
-        AgenticInvocation::Protocol { backend_id, protocol } => {
+        Err((backend_id, protocol)) => {
             let record = record_of(&store, &backend_id);
             connected_agent(app, project_key, &backend_id, protocol, record)
         }

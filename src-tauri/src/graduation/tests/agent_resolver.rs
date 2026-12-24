@@ -1,9 +1,15 @@
-//! Which agent a role of a run is bound to (IMA-FR-HTJC, IMA-FR-XOPN).
+//! Which agent a role of a run is bound to, and what a dispatch does with it
+//! (IMA-FR-HTJC, IMA-FR-XOPN, IMA-FR-YBGL).
 
 use super::*;
 use crate::agent_protocols::{Protocol, ProtocolBackendRecord, StageBinding, Stages, Transport};
 use crate::agentic::{AgenticRecord, PathOrigin};
-use crate::implementation_agents::{resolver, AgentIdentity, AgentRole, SteeringWay};
+use crate::graduation::driver::scripted::TurnScript as _;
+use crate::graduation::driver::GraduationDispatch;
+use crate::implementation_agents::{
+    resolver, AgentIdentity, AgentRole, ImplementationAgent, StartStep, SteeringWay, TurnFailure,
+    TurnFuture,
+};
 
 fn cli(vendor: &str) -> AgenticRecord {
     AgenticRecord {
@@ -81,4 +87,114 @@ fn each_role_binds_the_agent_that_its_stage_selects() {
         };
         assert_eq!((bound.as_str(), agent.steering()), (expected, steering), "{role:?}");
     }
+}
+
+type Overrides = BTreeMap<String, String>;
+
+/// A seam that gives another agent at each call, or none where `turns` is
+/// absent.
+#[derive(Default)]
+struct CountingSeam {
+    turns: Option<Arc<ScriptedDispatch>>,
+    /// The role and the overrides of each call.
+    asked: Mutex<Vec<(AgentRole, Option<Overrides>)>>,
+    /// For each turn, the agent that ran it and the live turn of the run.
+    ran: Mutex<Vec<(AgentIdentity, Option<AgentIdentity>)>>,
+}
+
+struct CountedAgent<'a> {
+    seam: &'a CountingSeam,
+    turns: &'a ScriptedDispatch,
+    app: &'a tauri::AppHandle<Runtime>,
+    project_key: &'a str,
+    identity: AgentIdentity,
+}
+
+impl GraduationDispatch<Runtime> for CountingSeam {
+    fn agent_for<'a>(
+        &'a self,
+        app: &'a tauri::AppHandle<Runtime>,
+        project_key: &'a str,
+        role: AgentRole,
+        overrides: Option<&Overrides>,
+    ) -> Result<Box<dyn ImplementationAgent + 'a>, TurnFailure> {
+        let mut asked = self.asked.lock().unwrap();
+        asked.push((role, overrides.cloned()));
+        let turns = self.turns.as_deref().ok_or_else(|| resolver::unresolved("none"))?;
+        let identity = AgentIdentity::Cli { vendor: format!("agent-{}", asked.len()) };
+        Ok(Box::new(CountedAgent { seam: self, turns, app, project_key, identity }))
+    }
+}
+
+impl ImplementationAgent for CountedAgent<'_> {
+    fn identity(&self) -> AgentIdentity {
+        self.identity.clone()
+    }
+
+    fn steering(&self) -> SteeringWay {
+        SteeringWay::OnRead
+    }
+
+    fn check_start(&self, _role: AgentRole, _step: StartStep) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn run_turn(&self, turn: AgentTurn) -> TurnFuture<'_> {
+        let run = &crate::graduation::list_graduation_queue(self.app.clone(), Default::default())
+            .expect("the queue")
+            .runs[0];
+        let live = run.live_turn.as_ref().map(|live| live.backend.clone());
+        self.seam.ran.lock().unwrap().push((self.identity.clone(), live));
+        self.turns.dispatch_graduation_turn(self.app, self.project_key, turn)
+    }
+}
+
+fn drive_with(fx: &Fixture, run: &GraduationRun, seam: Arc<CountingSeam>) -> GraduationRun {
+    crate::graduation::driver::drive_for_test(&fx.app, &run.id, &run.queue_key(), seam);
+    fx.reload(&run.id)
+}
+
+// IMA-FR-YBGL, GXD-FR-LTVQ, FOR-FR-KNKB: each dispatch asks for its agent one
+// time, with the stage overrides of the run, and the live turn names the agent
+// that runs the turn.
+#[test]
+fn a_dispatch_resolves_its_agent_one_time() {
+    let fx = Fixture::new();
+    let stream = fx.stream("editor");
+    let mut run = fx.enqueue(&stream, "Write the panel.");
+    let overrides = Overrides::from([("review".to_string(), "codex".to_string())]);
+    run.stage_overrides = Some(overrides.clone());
+    crate::graduation::save_run(&fx.app, &mut run).expect("saved");
+    let seam = Arc::new(CountingSeam {
+        turns: Some(ScriptedDispatch::new(vec![
+            Turn::work().writing("src/panel.ts", "1\n"),
+            Turn::ready(),
+        ])),
+        ..Default::default()
+    });
+    let done = drive_with(&fx, &run, seam.clone());
+
+    assert_eq!(done.state, GraduationRunState::Completed, "{:?}", done.interruption);
+    assert_eq!(
+        *seam.asked.lock().unwrap(),
+        [(AgentRole::Work, Some(overrides.clone())), (AgentRole::Review, Some(overrides))]
+    );
+    let agent = |n: u32| AgentIdentity::Cli { vendor: format!("agent-{n}") };
+    assert_eq!(*seam.ran.lock().unwrap(), [(agent(1), Some(agent(1))), (agent(2), Some(agent(2)))]);
+}
+
+// GXD-FR-XEUX, IMA-FR-BIDY: a project that resolves no agent rests the run with
+// the correction, and no turn was live.
+#[test]
+fn a_run_with_no_agent_rests_with_the_correction() {
+    let fx = Fixture::new();
+    let stream = fx.stream("editor");
+    let run = fx.enqueue(&stream, "Write the panel.");
+    let rested = drive_with(&fx, &run, Arc::new(CountingSeam::default()));
+
+    assert_eq!(rested.state, GraduationRunState::Interrupted);
+    let stop = rested.interruption.expect("a stop");
+    assert_eq!(stop.reason, GraduationInterruptionReason::LaunchFailed);
+    assert!(stop.detail.contains("Choose one in Project settings"), "{}", stop.detail);
+    assert!(rested.live_turn.is_none() && rested.work_backend.is_none());
 }

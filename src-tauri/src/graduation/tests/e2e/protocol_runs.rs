@@ -243,6 +243,21 @@ fn bind_backend(fx: &Fixture, record: ProtocolBackendRecord) {
     }
 }
 
+/// IMA-FR-MDUA, REX-FR-KIND: a remote agent has no local place. The project
+/// names no image and a compute machine that does not exist, and a run that
+/// looked for either would stop.
+fn target_a_machine_that_is_gone(fx: &Fixture) {
+    crate::project_settings::execution_target::write_execution_target_to(
+        &fx.project_fs(),
+        &crate::project_settings::execution_target::ExecutionTarget {
+            kind: crate::project_settings::execution_target::TargetKind::RemoteVm,
+            provider_id: Some("gone".to_string()),
+            ..Default::default()
+        },
+    )
+    .expect("a target");
+}
+
 /// PAB-FR-FUAV: both stages bound, with the skill an A2A backend needs.
 fn both_stages(skill: Option<&str>) -> Stages {
     let binding = Some(StageBinding { skill_id: skill.map(str::to_string) });
@@ -306,6 +321,7 @@ fn assert_steering_delivered(done: &GraduationRun) {
 fn an_acp_run_takes_a_permission_answer_and_a_steering_message() {
     // Arrange: the project, the backend, and the mock's script.
     let fx = Fixture::new();
+    target_a_machine_that_is_gone(&fx);
     let stream = fx.stream("editor");
     let server = MockServer::start(
         "acp-websocket",
@@ -400,18 +416,7 @@ fn an_acp_run_takes_a_permission_answer_and_a_steering_message() {
 fn an_a2a_run_exchanges_code_and_takes_a_steering_message() {
     // Arrange: the project, the exchange remote, the backend, and the script.
     let fx = Fixture::new();
-    // IMA-FR-MDUA, REX-FR-KIND: a remote agent has no local place. The project
-    // names no image and a compute machine that does not exist, and the run
-    // looks for neither.
-    crate::project_settings::execution_target::write_execution_target_to(
-        &fx.project_fs(),
-        &crate::project_settings::execution_target::ExecutionTarget {
-            kind: crate::project_settings::execution_target::TargetKind::RemoteVm,
-            provider_id: Some("gone".to_string()),
-            ..Default::default()
-        },
-    )
-    .expect("a target");
+    target_a_machine_that_is_gone(&fx);
     let stream = fx.stream("editor");
     let remote = tempfile::tempdir().expect("a remote directory");
     git2::Repository::init_bare(remote.path()).expect("a bare remote");

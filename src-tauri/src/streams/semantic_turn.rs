@@ -20,6 +20,8 @@ use crate::implementation_agents::{
     AgentTurn, AuthorChannel, CancellationToken, TurnFailure, TurnKind, TurnObservers, TurnReport,
     TurnWorkspace, SEMANTIC_REBASE_TARGET,
 };
+use crate::log_fields;
+use crate::logging::{self, Domain};
 
 /// The version every semantic task carries.
 const MERGE_INPUT_VERSION: u32 = 2;
@@ -231,9 +233,27 @@ async fn execute<R: tauri::Runtime>(
             durable_output: None,
         },
     };
-    let agent = dispatch.agent_for(app, project_key, turn.kind.role(), None)?;
+    let result = match dispatch.agent_for(app, project_key, turn.kind.role(), None) {
+        Ok(agent) => agent.run_turn(turn).await,
+        Err(failure) => Err(failure),
+    };
+    if let Err(failure) = &result {
+        // The update goes on to report its conflicts, so this record is the only
+        // place that holds the cause.
+        logging::log_error(
+            app,
+            &logging::BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "work stream update turn gave no report",
+            log_fields! {
+                "attempt_id" => attempt_id.to_string(),
+                "reason" => failure.code.clone(),
+                "error" => failure.log_text.clone(),
+            },
+        );
+    }
     // OPU-FR-RFFH: a semantic rebase turn gives no plan update.
-    agent.run_turn(turn).await.map(crate::graduation::plan_updates::refuse_plan_update)
+    result.map(crate::graduation::plan_updates::refuse_plan_update)
 }
 
 /// GXD-FR-IOZU: the activity sink one update turn reports through.

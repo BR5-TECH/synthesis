@@ -42,3 +42,30 @@ fn codex_reports_tokens_alone() {
     );
     assert_eq!(CODEX.reported_usage("plain text\n"), None);
 }
+
+// IMA-FR-GEXQ, IMA-FR-OSUH, IMA-FR-ZNKT: the report of a turn carries the usage
+// that its own CLI reads from the output, and says that the agent may still run
+// where its container was not removed.
+#[test]
+fn the_report_of_a_turn_carries_its_usage_and_what_may_still_run() {
+    let claude = json!({ "type": "result", "total_cost_usd": 0.5,
+        "usage": { "input_tokens": 3, "output_tokens": 2 } })
+    .to_string();
+    let codex = codex_stdout(&envelope_json("success"));
+    for (vendor, stdout, removed, usage) in [
+        ("claude_code", claude, true, Some(TurnUsage { input: 3, output: 2, money: Some(0.5) })),
+        ("codex", codex.clone(), true, Some(TurnUsage { input: 2, output: 4, money: None })),
+        ("claude_code", codex, false, None),
+    ] {
+        let ended = runtime::RuntimeOutcome {
+            stdout: runtime::CapturedStream { bytes: stdout.into_bytes(), truncated: false },
+            ..sandbox::cancelled_outcome()
+        };
+        let cli = cli_agents::cli_agent(vendor).expect("a CLI that runs");
+        let started = std::time::Instant::now();
+        let execution =
+            AgentCliExecutor::default().interpret(cli, ended, started, removed, None, None);
+        let report = adapter::report_of(vendor, execution);
+        assert_eq!((report.usage, report.may_still_run), (usage, !removed), "{vendor}");
+    }
+}

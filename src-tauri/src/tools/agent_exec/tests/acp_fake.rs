@@ -494,11 +494,16 @@ fn collaborators(
     }
 }
 
-/// The places of a turn that no queue shares a VM with.
-pub(super) struct DockerPlaces;
+/// The places of a turn that no queue shares a VM with, and how many times the
+/// turn asked for one.
+#[derive(Default)]
+pub(super) struct DockerPlaces {
+    asked: AtomicUsize,
+}
 
 impl AcpPlaces for DockerPlaces {
     fn agent<'a>(&'a self, _ask: PlaceAsk<'a>) -> PlaceFuture<'a, dyn StdioContainerLauncher> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Ok(AcpPlace::Docker) })
     }
 
@@ -506,6 +511,7 @@ impl AcpPlaces for DockerPlaces {
         &'a self,
         _ask: PlaceAsk<'a>,
     ) -> PlaceFuture<'a, dyn TerminalContainerLauncher> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Ok(AcpPlace::Docker) })
     }
 }
@@ -514,6 +520,7 @@ impl AcpPlaces for DockerPlaces {
 pub(super) struct TurnRun {
     pub(super) result: Result<TurnReport, ConnectedTurnError>,
     pub(super) activity: Arc<CollectedActivity>,
+    pub(super) places_asked: usize,
 }
 
 /// Run one `work` turn on a runtime with a paused clock, so every limit and
@@ -564,11 +571,12 @@ fn run_turn_on(
     };
     adjust(&mut request);
     let collaborators = collaborators(agent, terminals);
+    let places = DockerPlaces::default();
     let context = AcpContext {
         store: &harness.store,
         fs: &harness.fs,
         collaborators: &collaborators,
-        places: &DockerPlaces,
+        places: &places,
     };
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -589,7 +597,7 @@ fn run_turn_on(
             }
             result
         });
-    TurnRun { result, activity }
+    TurnRun { result, activity, places_asked: places.asked.load(Ordering::SeqCst) }
 }
 
 /// A fresh turn whose agent answers `ENVELOPE` and declares `capabilities`.

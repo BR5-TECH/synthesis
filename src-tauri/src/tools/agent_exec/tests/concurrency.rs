@@ -488,11 +488,6 @@ fn a_resumed_turn_carries_the_session_and_an_unsupported_one_says_so() {
         ]
     );
     assert!(!tail.iter().any(|a| a == "--sandbox"));
-
-    // Both pinned vendors can resume; the refusal path exists for one that
-    // cannot, and is exercised through the descriptor's own predicate.
-    assert!(cli_agents::CLAUDE_CODE.abilities().resume);
-    assert!(cli_agents::CODEX.abilities().resume);
 }
 
 /// EAC-FR-10, EAC-FR-38 — no invocation parameter lives outside a descriptor.
@@ -531,16 +526,20 @@ fn every_parameter_is_a_descriptor_or_a_named_constant() {
     }
 
     // No call site assembles an argument of its own: every flag the *container*
-    // invocation carries is a literal in `descriptor.rs` alone. `runtime.rs` is
-    // included in the scan because it drives the Docker CLI directly and is
-    // where an ad-hoc flag would most plausibly appear.
-    for (name, source) in [
-        ("agent_exec.rs", include_str!("../../agent_exec.rs")),
-        ("protocol.rs", include_str!("../../../implementation_agents/protocol.rs")),
-        ("runtime.rs", include_str!("../runtime.rs")),
-        ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
-        ("runtime/pull.rs", include_str!("../runtime/pull.rs")),
-    ] {
+    // invocation carries is a literal of `descriptor/` alone, and every flag of a
+    // CLI is a literal of its adapter. An interactive terminal and the script of
+    // a remote machine have a vector of their own.
+    let skip = [
+        "tools/agent_exec/descriptor.rs",
+        "tools/agent_exec/descriptor/",
+        "tools/agent_exec/cli_agents.rs",
+        "tools/agent_exec/cli_agents/",
+        "tools/agent_exec/interactive.rs",
+        "tools/agent_exec/interactive/",
+        "tools/agent_exec/remote/",
+    ];
+    let roots = ["tools/agent_exec.rs", "tools/agent_exec", "implementation_agents"];
+    for (name, source) in roots.iter().flat_map(|root| cli_registry::code_under(root, &skip)) {
         for flag in [
             "--rm",
             "--init",

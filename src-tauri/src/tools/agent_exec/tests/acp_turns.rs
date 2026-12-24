@@ -40,6 +40,7 @@ fn a_fresh_turn_runs_one_prompt_and_reads_the_answer() {
     let done = completed(&run);
 
     assert_eq!(done.process_outcome, ProcessOutcome::Completed);
+    assert_eq!(run.places_asked, 0, "IMA-FR-MDUA: a remote agent has no local place");
     assert_eq!(done.response.as_ref().unwrap().summary, "done");
     assert_eq!(done.exit_code, None);
     let session = done.session.as_ref().expect("EAP-FR-YVOA: a session");

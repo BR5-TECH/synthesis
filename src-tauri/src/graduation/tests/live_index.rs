@@ -15,9 +15,9 @@ use crate::graduation::logs::{
 };
 
 /// What `run.toml` holds, without the live indexes over it.
-fn saved(fx: &Fixture, run_id: &str) -> GraduationRun {
-    let fs = crate::graduation::store_fs(&fx.app).expect("a store");
-    let base = crate::graduation::store_base(&fx.app).expect("a store");
+fn saved(app: &tauri::AppHandle<Runtime>, run_id: &str) -> GraduationRun {
+    let fs = crate::graduation::store_fs(app).expect("a store");
+    let base = crate::graduation::store_base(app).expect("a store");
     crate::graduation::store::read_run_record(&fs, &base, run_id).expect("the saved record")
 }
 
@@ -36,9 +36,9 @@ fn names(
 
 /// Write one work-turn activity per text to the activity stream, as the
 /// executor's durable sink does.
-fn work_output(fx: &Fixture, run: &GraduationRun, texts: &[&str]) {
+fn work_output(app: &tauri::AppHandle<Runtime>, run: &GraduationRun, texts: &[&str]) {
     logs::append_activity_records(
-        &fx.app,
+        app,
         &run.id,
         run.logs.clone(),
         texts
@@ -105,9 +105,9 @@ fn working_run(fx: &Fixture) -> GraduationRun {
 fn the_run_record_and_the_listing_name_the_output_of_a_turn_that_is_still_running() {
     let fx = Fixture::new();
     let run = working_run(&fx);
-    work_output(&fx, &run, &["first", "second"]);
+    work_output(&fx.app, &run, &["first", "second"]);
 
-    let on_disk = saved(&fx, &run.id);
+    let on_disk = saved(&fx.app, &run.id);
     assert!(
         !names(&on_disk.logs, GraduationLogStream::Activity, "working", Some(run.pass())),
         "the saved copy is behind the files inside a turn"
@@ -126,7 +126,7 @@ fn the_run_record_and_the_listing_name_the_output_of_a_turn_that_is_still_runnin
     let entry = listed.runs.iter().find(|entry| entry.id == run.id).expect("the run is listed");
     assert_eq!(entry.logs, got.logs, "the listing and the record report one index");
     assert_eq!(
-        saved(&fx, &run.id).logs.activity.record_count,
+        saved(&fx.app, &run.id).logs.activity.record_count,
         0,
         "both answers came from the live indexes and not from a save"
     );
@@ -138,12 +138,12 @@ fn the_run_record_and_the_listing_name_the_output_of_a_turn_that_is_still_runnin
 fn a_log_read_returns_records_written_after_the_last_save() {
     let fx = Fixture::new();
     let mut run = working_run(&fx);
-    work_output(&fx, &run, &["first"]);
+    work_output(&fx.app, &run, &["first"]);
     logs::refresh(&fx.app, &mut run);
     crate::graduation::save_run(&fx.app, &mut run).expect("saved");
-    work_output(&fx, &run, &["second", "third"]);
+    work_output(&fx.app, &run, &["second", "third"]);
 
-    let on_disk = saved(&fx, &run.id).logs;
+    let on_disk = saved(&fx.app, &run.id).logs;
     assert_eq!(on_disk.activity.record_count, 1, "the save saw one record");
     assert!(names(&on_disk, GraduationLogStream::Activity, "working", Some(run.pass())));
 
@@ -163,12 +163,12 @@ fn a_log_read_returns_records_written_after_the_last_save() {
 fn a_save_inside_a_turn_writes_the_live_indexes() {
     let fx = Fixture::new();
     let run = working_run(&fx);
-    work_output(&fx, &run, &["first", "second"]);
+    work_output(&fx.app, &run, &["first", "second"]);
 
     let mut loaded = crate::graduation::load_run(&fx.app, &run.id).expect("the run");
     crate::graduation::save_run(&fx.app, &mut loaded).expect("saved");
 
-    assert_eq!(saved(&fx, &run.id).logs.activity.record_count, 2);
+    assert_eq!(saved(&fx.app, &run.id).logs.activity.record_count, 2);
 }
 
 // GRS-FR-ZTCF, GRS-FR-IOHF: a run this process does not write is read with its
@@ -236,7 +236,7 @@ fn a_read_of_a_run_nobody_writes_answers_with_the_saved_copy_and_holds_nothing()
 fn a_swept_run_names_what_its_stopped_turn_wrote() {
     let fx = Fixture::new();
     let mut run = working_run(&fx);
-    work_output(&fx, &run, &["one", "two", "three"]);
+    work_output(&fx.app, &run, &["one", "two", "three"]);
     assert!(logs::emit(
         &fx.app,
         &mut run,
@@ -244,14 +244,14 @@ fn a_swept_run_names_what_its_stopped_turn_wrote() {
     ));
     // The process that wrote them is gone.
     logs::release(&fx.app, &run.id);
-    let before = saved(&fx, &run.id).logs;
+    let before = saved(&fx.app, &run.id).logs;
     assert_eq!(before.activity.record_count, 0);
     assert_eq!(before.structured.record_count, 0);
 
     let queue = crate::graduation::project_queue(&fx.app).expect("the queue");
     crate::graduation::sweep_abandoned_runs(&fx.app, &queue);
 
-    let swept = saved(&fx, &run.id);
+    let swept = saved(&fx.app, &run.id);
     assert_eq!(swept.state, GraduationRunState::Interrupted);
     assert_eq!(
         swept.interruption.as_ref().map(|i| i.reason),
@@ -288,13 +288,13 @@ fn source_sequences(fx: &Fixture, run_id: &str) -> Vec<u64> {
 fn a_refresh_that_seeds_the_indexes_reconciles_them_with_the_files() {
     let fx = Fixture::new();
     let run = working_run(&fx);
-    work_output(&fx, &run, &["one", "two", "three"]);
+    work_output(&fx.app, &run, &["one", "two", "three"]);
     logs::release(&fx.app, &run.id);
 
     let mut loaded = crate::graduation::load_run(&fx.app, &run.id).expect("the run");
     logs::refresh(&fx.app, &mut loaded);
     assert_eq!(loaded.logs.activity.record_count, 3);
-    work_output(&fx, &loaded, &["four"]);
+    work_output(&fx.app, &loaded, &["four"]);
 
     assert_eq!(source_sequences(&fx, &run.id), vec![1, 2, 3, 4]);
 }
@@ -305,7 +305,7 @@ fn a_refresh_that_seeds_the_indexes_reconciles_them_with_the_files() {
 fn a_retry_that_seeds_the_indexes_reconciles_them_with_the_files() {
     let fx = Fixture::new();
     let run = working_run(&fx);
-    work_output(&fx, &run, &["one", "two", "three"]);
+    work_output(&fx.app, &run, &["one", "two", "three"]);
     logs::release(&fx.app, &run.id);
 
     let mut loaded = crate::graduation::load_run(&fx.app, &run.id).expect("the run");
@@ -320,7 +320,7 @@ fn a_retry_that_seeds_the_indexes_reconciles_them_with_the_files() {
     );
     assert!(logs::retry_pending(&fx.app, &mut loaded), "nothing is pending, so it is healthy");
     assert_eq!(loaded.logs.activity.record_count, 3);
-    work_output(&fx, &loaded, &["four"]);
+    work_output(&fx.app, &loaded, &["four"]);
 
     assert_eq!(source_sequences(&fx, &run.id), vec![1, 2, 3, 4]);
 }
@@ -338,9 +338,14 @@ fn a_driven_work_turn_is_readable_before_it_ends() {
     let seen: Arc<Mutex<Option<(GraduationLogIndexes, GraduationLogIndexes)>>> =
         Arc::new(Mutex::new(None));
     let into = seen.clone();
+    let behind = Arc::new(Mutex::new(None));
+    let into_behind = behind.clone();
 
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work().writing("src/panel.ts", "1\n").doing(move || {
+            let live = crate::graduation::load_run(&app, &run_id).expect("the run");
+            work_output(&app, &live, &["the turn wrote this"]);
+            *into_behind.lock().unwrap() = Some(saved(&app, &run_id).logs);
             let got = crate::graduation::get_graduation_run(
                 app.clone(),
                 run_id.clone(),
@@ -362,10 +367,13 @@ fn a_driven_work_turn_is_readable_before_it_ends() {
     let driven = fx.drive(&run, dispatch);
 
     let (got, listed) = seen.lock().unwrap().take().expect("the turn ran");
+    let on_disk = behind.lock().unwrap().take().expect("the turn ran");
+    assert_eq!(on_disk.activity.record_count, 0, "the saved copy is behind inside the turn");
+    assert_eq!((got.activity.record_count, listed.activity.record_count), (1, 1));
     assert!(names(&got, GraduationLogStream::Structured, "working", Some(1)));
     assert!(names(&listed, GraduationLogStream::Structured, "working", Some(1)));
 
-    let after = saved(&fx, &driven.id).logs;
+    let after = saved(&fx.app, &driven.id).logs;
     assert_eq!(
         after.structured.record_count as usize,
         lines_of(&fx, &driven.id, GraduationLogStream::Structured).len(),
@@ -395,7 +403,7 @@ fn a_read_of_a_run_inside_a_turn_keeps_the_damaged_read_the_saved_copy_records()
     };
     run.logs.last_read_failure = Some(damaged.clone());
     crate::graduation::save_run(&fx.app, &mut run).expect("saved");
-    work_output(&fx, &run, &["first"]);
+    work_output(&fx.app, &run, &["first"]);
 
     let got =
         crate::graduation::get_graduation_run(fx.app.clone(), run.id.clone(), Default::default())

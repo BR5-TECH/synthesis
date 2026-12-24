@@ -7,7 +7,7 @@ use super::*;
 // ---------------------------------------------------------------------------
 
 /// The executor is a loop-facing tool: no Tauri command, no event, nothing the
-/// frontend can `invoke()` (EAC-FR-01, TLC-FR-20).
+/// frontend can `invoke()` (EAC-FR-01, IMA-FR-RQZD, TLC-FR-20).
 ///
 /// Asserted against the source rather than against a registry handle, because
 /// what must stay true is that nobody *adds* it — a runtime registry read would
@@ -20,38 +20,29 @@ fn the_executor_is_not_reachable_from_the_frontend() {
         "execute_agent_cli must not be registered in generate_handler!"
     );
 
-    // Every file in the module, not just the entry point: a command added to
-    // `runtime.rs` or `descriptor.rs` would be just as reachable.
-    for source in module_sources() {
+    // Every file of the port and of the CLI adapter, not just the entry point: a
+    // command added to `runtime.rs` or `resolver.rs` would be just as reachable.
+    let roots = [
+        "tools/agent_exec.rs",
+        "tools/agent_exec",
+        "implementation_agents.rs",
+        "implementation_agents",
+    ];
+    for (name, source) in roots.iter().flat_map(|root| cli_registry::code_under(root, &[])) {
         for declaration in [
             "#[tauri::command",
             "#[project_scope_macros::blocking_command]",
             "impl rig::tool::PortableTool",
             "fn parameters(",
-            "const NAME",
+            "const NAME:",
             "fn description(",
         ] {
             assert!(
                 !source.lines().any(|line| line.trim_start().starts_with(declaration)),
-                "agent_exec declares {declaration}"
+                "{name} declares {declaration}"
             );
         }
     }
-}
-
-/// Every source file of this module. Both structural scans below cover all of
-/// them: `agent_exec.rs` delegates argv building to `descriptor.rs` and process
-/// handling to `runtime.rs`, so scanning it alone checks the one file that
-/// architecturally cannot hold what is being looked for.
-fn module_sources() -> [&'static str; 6] {
-    [
-        include_str!("../../agent_exec.rs"),
-        include_str!("../descriptor.rs"),
-        include_str!("../../../implementation_agents/protocol.rs"),
-        include_str!("../runtime.rs"),
-        include_str!("../runtime/engine.rs"),
-        include_str!("../runtime/pull.rs"),
-    ]
 }
 
 // ---------------------------------------------------------------------------

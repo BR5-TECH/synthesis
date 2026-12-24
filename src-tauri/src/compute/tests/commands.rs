@@ -172,8 +172,8 @@ async fn a_quote_is_for_the_chosen_size() {
     let quote = quoted.quote;
     assert_eq!((quote.price.hourly, quote.architecture.as_deref()), (0.012, Some("amd64")));
     let whole = MachineSize { disk: facts.disk, ..size.clone() };
-    assert_eq!(*asked.lock().unwrap(), [whole.clone()]);
-    assert_eq!(quoted.terms, provider.clone().with_size(whole).spend_terms());
+    assert_eq!(quoted.terms, provider.clone().with_size(whole.clone()).spend_terms());
+    assert_eq!(*asked.lock().unwrap(), [whole]);
 
     size.disk = Some(DiskSize { gb: 1, ..Default::default() });
     let refused = quote_size(&manager, provider, &size).await.unwrap_err();

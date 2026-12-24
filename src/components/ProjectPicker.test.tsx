@@ -211,6 +211,25 @@ describe("ProjectPicker — reflects pinned/missing state (PPK-FR-13)", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
+  it("RNU-FR-RCNT, PPK-FR-RENV: a project of an environment shows its name and the path on the host", async () => {
+    setupInvoke((cmd) => {
+      if (cmd === "list_environments") return [{ id: "b01d", name: "Build box" }];
+      if (cmd === "list_recent_projects")
+        return [
+          {
+            name: "acme",
+            path: "remote://b01d/home/me/acme",
+            lastOpenedAt: "2026-01-01T00:00:00Z",
+          },
+        ];
+      throw new Error(`unexpected ${cmd}`);
+    });
+    render(<ProjectPicker onOpen={vi.fn()} />);
+    expect(await screen.findByText("Build box")).toBeInTheDocument();
+    expect(screen.getByText("/home/me/acme")).toBeInTheDocument();
+    expect(screen.queryByText("missing")).not.toBeInTheDocument();
+  });
+
   it("does not render badges for plain entries (no pinned/missing fields)", async () => {
     setupInvoke((cmd) => {
       if (cmd === "list_recent_projects") return RECENTS;

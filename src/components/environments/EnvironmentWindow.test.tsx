@@ -1,0 +1,224 @@
+/** What a window of an environment shows: its line, its layer, and its badge. */
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Environment } from "../../types";
+
+const api = vi.hoisted(() => ({
+  listEnvironments: vi.fn(),
+  retryEnvironment: vi.fn(),
+  listEndedWhileAway: vi.fn(),
+  openProjectAtPath: vi.fn(),
+  stopEnvironmentProject: vi.fn(),
+  listGraduationQueue: vi.fn(),
+  resetEnvironmentSecrets: vi.fn(),
+  updateEnvironmentService: vi.fn(),
+  appendLogRecords: vi.fn(),
+}));
+vi.mock("../../api", () => api);
+
+const bus = vi.hoisted(() => ({
+  changed: (_change: unknown) => {},
+  resynced: () => {},
+  taken: (_by: string) => {},
+}));
+vi.mock("../../environmentEvents", () => {
+  const follow = (name: keyof typeof bus) => (handler: () => void) => {
+    bus[name] = handler;
+    return Promise.resolve(() => {});
+  };
+  return {
+    onEnvironmentChanged: follow("changed"),
+    onProjectResynced: follow("resynced"),
+    onProjectTaken: follow("taken"),
+  };
+});
+
+import { resetLogBufferForTest } from "../../logging";
+import { resetEnvironmentsForTest } from "../../state/environments";
+import { resetResyncForTest } from "../../state/resync";
+import { EnvironmentBadge } from "./EnvironmentBadge";
+import { ConnectionLine, EnvironmentLayer } from "./EnvironmentLayer";
+import { environment, HOST } from "./testEnvironment";
+
+const tell = (change: Environment) => act(() => bus.changed(change));
+const lost = (over: Partial<Environment> = {}) =>
+  environment({ state: "reconnecting", transport: null, ...over });
+const ended = (runId: string, state: string, title: string) => ({
+  project: "/home/me/acme",
+  runId,
+  title,
+  state,
+  atMs: 1_700_000_000_000,
+});
+
+beforeEach(() => {
+  resetEnvironmentsForTest();
+  resetResyncForTest();
+  resetLogBufferForTest();
+  for (const mock of Object.values(api)) mock.mockReset().mockResolvedValue(undefined);
+  api.listEnvironments.mockResolvedValue([environment()]);
+  api.listEndedWhileAway.mockResolvedValue([]);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  resetEnvironmentsForTest();
+  resetResyncForTest();
+  resetLogBufferForTest();
+});
+
+describe("the line of a lost connection", () => {
+  it("RNU-FR-LOST: says that the runs go on, counts to the next try, and goes with the link", async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    render(<ConnectionLine environment="b01d" />);
+    await act(async () => {});
+    expect(screen.queryByRole("status")).toBeNull();
+
+    tell(lost({ nextTryMs: 1_008_000 }));
+    const line = screen.getByRole("status");
+    expect(line).toHaveTextContent("No connection to Build box. Runs continue there. Next try in 8 s.");
+    act(() => vi.advanceTimersByTime(3_000));
+    expect(line).toHaveTextContent("Next try in 5 s.");
+    fireEvent.click(screen.getByRole("button", { name: "Try now" }));
+    expect(api.retryEnvironment).toHaveBeenLastCalledWith("b01d");
+
+    tell(lost({ nextTryMs: null }));
+    expect(line).toHaveTextContent("Trying now.");
+    tell(
+      lost({ state: "failed", failure: { code: "service_key", message: "Another service answers.", fatal: true } }),
+    );
+    expect(line).toHaveTextContent("No connection to Build box. Another service answers.");
+    tell(environment());
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("RNC-FR-RETR: the return of the network starts a try", async () => {
+    render(<ConnectionLine environment="b01d" />);
+    await waitFor(() => expect(api.listEnvironments).toHaveBeenCalled());
+    fireEvent(window, new Event("online"));
+    expect(api.retryEnvironment).toHaveBeenCalledWith(null);
+  });
+
+  it("RNU-FR-LOCK: a connected host with locked secrets offers the reset", async () => {
+    api.listEnvironments.mockResolvedValue([environment({ host: { ...HOST, locked: true } })]);
+    render(<ConnectionLine environment="b01d" />);
+    expect(await screen.findByText(/The secrets of Build box are locked/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Reset the secrets…" })).toBeVisible();
+  });
+});
+
+describe("the layer over the project", () => {
+  const show = async () => {
+    const onOpenRun = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <EnvironmentLayer
+        environment="b01d"
+        project="/home/me/acme"
+        projectId="remote://b01d/home/me/acme"
+        projectName="acme"
+        onOpenRun={onOpenRun}
+        onClose={onClose}
+      />,
+    );
+    await waitFor(() => expect(api.listEndedWhileAway).toHaveBeenCalledTimes(1));
+    return { onOpenRun, onClose };
+  };
+
+  it("RNU-FR-AWAY, RNV-FR-AWAY: an open and a reconnection show what ended, and a row opens its run", async () => {
+    api.listEndedWhileAway
+      .mockResolvedValueOnce([ended("g-1", "completed", "Add the export")])
+      .mockResolvedValueOnce([ended("g-2", "awaiting_author", "Move the cache")]);
+    const { onOpenRun } = await show();
+    expect(await screen.findByRole("button", { name: /Add the export.*Completed/ })).toBeVisible();
+
+    act(() => bus.resynced());
+    // The host tells a run one time, so the first one stays in the list.
+    const second = await screen.findByRole("button", { name: /Move the cache.*Asks you a question/ });
+    expect(screen.getByRole("button", { name: /Add the export/ })).toBeVisible();
+    await userEvent.click(second);
+    expect(onOpenRun).toHaveBeenCalledWith("g-2");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("RNU-FR-TAKN: names the other computer, takes the project back, and reads the state again", async () => {
+    api.openProjectAtPath.mockRejectedValueOnce("environment_offline: No connection.");
+    const { onClose } = await show();
+    act(() => bus.taken("Office Mac"));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Office Mac shows this project now.");
+    await userEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No connection.");
+    await userEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(api.openProjectAtPath).toHaveBeenLastCalledWith("remote://b01d/home/me/acme");
+    await waitFor(() => expect(api.listEndedWhileAway).toHaveBeenCalledTimes(2));
+
+    act(() => bus.taken("Office Mac"));
+    await userEvent.click(screen.getByRole("button", { name: "Close the project here" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the badge", () => {
+  const show = async (beforeStop = vi.fn().mockResolvedValue(true)) => {
+    const onStopped = vi.fn();
+    render(
+      <EnvironmentBadge
+        environment="b01d"
+        project="/home/me/acme"
+        projectName="acme"
+        onSettings={vi.fn()}
+        beforeStop={beforeStop}
+        onStopped={onStopped}
+      />,
+    );
+    return { badge: await screen.findByRole("button", { name: /Build box/ }), beforeStop, onStopped };
+  };
+
+  it("RNU-FR-BADG, RNU-FR-MENU: shows the state in words, and the menu shows the connection", async () => {
+    const { badge } = await show();
+    expect(badge).toHaveTextContent("Build boxSSH");
+    await userEvent.click(badge);
+    expect(screen.getByRole("menu")).toHaveTextContent("Delay12 ms");
+    expect(screen.getByRole("menu")).toHaveTextContent("Service4f2a9c77");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Reconnect" }));
+    expect(api.retryEnvironment).toHaveBeenCalledWith("b01d");
+
+    tell(lost());
+    expect(badge).toHaveTextContent("Reconnecting");
+    await userEvent.click(badge);
+    expect(screen.getByRole("menuitem", { name: /^Stop work/ })).toBeDisabled();
+  });
+
+  it("RNU-FR-MENU: the stop names the runs, writes the changes first, and then closes the project", async () => {
+    api.listGraduationQueue.mockResolvedValue({
+      runs: [
+        { id: "g-1", state: "working", title: "Add the export" },
+        { id: "g-2", state: "completed", title: "Old work" },
+      ],
+    });
+    const { badge, beforeStop, onStopped } = await show();
+    beforeStop.mockResolvedValueOnce(false);
+    const ask = async () => {
+      await userEvent.click(badge);
+      await userEvent.click(screen.getByRole("menuitem", { name: /^Stop work/ }));
+      await screen.findByRole("list", { name: "Runs that stop" });
+    };
+
+    await ask();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    // A change that cannot be written keeps the work.
+    await userEvent.click(screen.getByRole("button", { name: "Stop and close" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(api.stopEnvironmentProject).not.toHaveBeenCalled();
+    expect(badge).toHaveFocus();
+
+    await ask();
+    await userEvent.click(screen.getByRole("button", { name: "Stop and close" }));
+    await waitFor(() => expect(onStopped).toHaveBeenCalledTimes(1));
+    expect(api.stopEnvironmentProject).toHaveBeenCalledWith("b01d", "/home/me/acme");
+  });
+});

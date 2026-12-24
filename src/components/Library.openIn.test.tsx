@@ -16,6 +16,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async () => () => {}),
 }));
 
+import { setWindowProjectId } from "../api/invoke";
 import { flushLogs, resetLogBufferForTest } from "../logging";
 import { resetPanelReveals } from "../state/panelReveal";
 import { resetTerminalsForTest, terminalsSnapshot } from "../state/terminals";
@@ -153,6 +154,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setWindowProjectId(null);
   cleanup();
   vi.restoreAllMocks();
 });
@@ -186,6 +188,13 @@ describe("Open In submenu", () => {
     for (const item of Array.from(parent.querySelectorAll<HTMLElement>(".menu-item"))) {
       expect(item.firstElementChild).toHaveClass("icon");
     }
+  });
+
+  it("RNU-FR-OPNI: a project on a host offers only the terminal tab", async () => {
+    setWindowProjectId("remote://b01d/home/me/acme");
+    serve();
+    renderPanel();
+    expect(subEntries(await openSubmenu("AGENTS.md"))).toEqual(["Terminal Tab"]);
   });
 
   it("LCM-FR-WBHG: a click also opens the submenu, and only one submenu is open at a time", async () => {

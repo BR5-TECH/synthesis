@@ -217,7 +217,7 @@ export function AddEnvironment({ onConnect, onPair, onBack }: AddEnvironmentProp
                 {missesJump && (
                   <p className="env-note env-note--error" role="alert">
                     This host is behind {entry?.jump}. Add {entry?.jump} as an SSH host in Settings,
-                    Executors first.
+                    Compute first.
                   </p>
                 )}
               </>

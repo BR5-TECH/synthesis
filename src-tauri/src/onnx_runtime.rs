@@ -30,8 +30,7 @@ fn builder() -> Result<ort::environment::EnvironmentBuilder, String> {
 /// the process where it is not there.
 #[cfg(not(feature = "desktop"))]
 fn builder() -> Result<ort::environment::EnvironmentBuilder, String> {
-    let name =
-        if cfg!(target_os = "macos") { "libonnxruntime.dylib" } else { "libonnxruntime.so" };
+    let name = if cfg!(target_os = "macos") { "libonnxruntime.dylib" } else { "libonnxruntime.so" };
     let beside = std::env::current_exe()
         .ok()
         .and_then(|program| program.parent().map(|folder| folder.join(name)))

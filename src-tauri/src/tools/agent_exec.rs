@@ -45,14 +45,16 @@ use crate::logging::{self, Domain, LogBuffer, LogSink, BUFFER};
 pub mod descriptor;
 pub mod final_event;
 pub mod finish;
-pub mod protocol;
 pub mod runtime;
 pub mod sandbox;
 
 pub mod a2a_turn;
 pub mod acp_turn;
 pub mod exchange_turn;
-pub mod live_turn;
+pub use crate::implementation_agents::{
+    is_safe_kind, live_turn, protocol, ActivityKind, AgentActivityEvent, AgentActivitySink,
+    DurableActivity, DurableOutputFailure, DurableOutputSink, ProcessOutcome, TurnKind,
+};
 pub use live_turn::{
     steering_summary, PermissionAnswer, PermissionAsk, PermissionDesk, PermissionOption,
     PermissionToolCall, SteeringInbox, SteeringMessage, SteeringMode, SteeringWait,
@@ -114,117 +116,6 @@ const LAUNCH_FILES_DIRNAME: &str = "vendor-files";
 // ---------------------------------------------------------------------------
 // The caller-visible surface (EAC contract surface)
 // ---------------------------------------------------------------------------
-
-/// One thing an agent CLI did, as it did it (EAC-FR-32).
-///
-/// Every field is safe to show and safe to keep: the text has been through
-/// [`protocol::mask_secrets`] already, so nothing downstream has to mask
-/// anything and nothing downstream is trusted to (EAC-FR-29).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AgentActivityEvent {
-    /// RFC 3339 UTC, taken when the line arrived rather than when it is read.
-    pub at: String,
-    /// Which stream it came from, or the executor itself for the two events it
-    /// writes about its own invocation.
-    pub channel: &'static str,
-    pub kind: &'static str,
-    /// One line for a list.
-    pub summary: String,
-    /// The whole event, verbatim and masked — what the summary was read from,
-    /// so a reader is never limited to this build's reading of it.
-    pub payload: String,
-    /// Whether `payload` is a prefix of what arrived.
-    pub payload_truncated: bool,
-}
-
-/// Where a caller's live view of a run goes (EAC-FR-32).
-///
-/// The executor holds no store of its own: it knows what happened, and the
-/// caller knows which piece of work it belongs to. A caller that supplies none
-/// gets exactly the run it would have got before this existed.
-pub trait AgentActivitySink: Send + Sync {
-    fn activity(&self, event: AgentActivityEvent);
-}
-
-/// One safe activity a durable sink must keep (EAC-FR-VSNM, EAC-FR-DWGS).
-///
-/// It has **no payload field**: the verbatim event, the serialized task, and
-/// the generated invocation stay out of it by shape (EAC-FR-IRKZ). What a call
-/// ran and what came back stand in the bounded `detail` alone (EAC-FR-CNAK). Every text in it has been through
-/// [`protocol::mask_secrets`] (EAC-FR-FKCN).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct DurableActivity {
-    /// Assigned once by the executor (EAC-FR-VSNM).
-    pub record_id: String,
-    /// RFC 3339 UTC, taken when the activity arrived.
-    pub at: String,
-    pub channel: &'static str,
-    /// One of the safe kinds of [`is_safe_kind`].
-    pub kind: &'static str,
-    /// One masked line, bounded by [`descriptor::LIMIT_SUMMARY_LINE`].
-    pub summary: String,
-    /// One opaque value for each call of this tool. A vendor can use the ID of
-    /// a call again in its next turn, so a reader joins inside one turn.
-    pub turn: String,
-    /// EAC-FR-BAQS: the text of a message, where the summary does not hold all
-    /// of it.
-    pub text: Option<String>,
-    /// The call that started the subagent the activity belongs to.
-    pub parent_call_id: Option<String>,
-    /// EAC-FR-XVPD.
-    pub call: Option<descriptor::call::CallFacts>,
-    /// EAC-FR-CNAK.
-    pub detail: Option<descriptor::call::CallDetail>,
-}
-
-/// EAC-FR-ZVRP: why a durable sink could not keep an activity.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DurableOutputFailure {
-    pub code: String,
-    /// One sentence. It names the act that clears the failure and carries no
-    /// activity text.
-    pub message: String,
-    /// EAC-FR-ZVRP / EAC-FR-26: whether the container's removal was confirmed.
-    /// A sink sets `true`; the executor sets what its removal established.
-    pub container_removed: bool,
-}
-
-/// Who must keep a run (EAC-FR-VSNM).
-///
-/// The sink answers each activity once it is durable. The executor waits for
-/// the answer, which is the bounded backpressure of EAC-FR-CXUE, and it ends
-/// the run's delivery at the first failure (EAC-FR-DUTR).
-pub trait DurableOutputSink: Send + Sync {
-    fn record(&self, activity: DurableActivity) -> Result<(), DurableOutputFailure>;
-}
-
-/// EAC-FR-DWGS / EAC-FR-IRKZ: the kinds a durable sink may receive.
-///
-/// `invocation`, `task`, `reasoning`, and `unrecognized` are excluded. They
-/// carry task input, invocation contents, internal reasoning, or an unread raw
-/// protocol line.
-pub fn is_safe_kind(kind: &str) -> bool {
-    matches!(
-        kind,
-        "started"
-            | "message"
-            | "milestone"
-            | "tool_call"
-            | "tool_result"
-            | "command"
-            | "file_change"
-            | "retry"
-            | "usage"
-            | "finished"
-            | "error"
-            | "diagnostic"
-            | "plan"
-            | "steering"
-            | "permission_request"
-            | "permission_decision"
-            | "exchange"
-    )
-}
 
 /// The executor's own channel, for the two events it writes itself.
 const CHANNEL_EXECUTOR: &str = "executor";
@@ -307,69 +198,6 @@ pub struct AgentExecutionRequest {
     pub addressable_ids: Vec<String>,
 }
 
-/// EAC-FR-IRRD: the closed set of turn kinds a caller may name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum TurnKind {
-    /// A turn that does the work the prompt asks for (EAC-FR-IRRD).
-    #[default]
-    Work,
-    /// A turn that judges what a work turn wrote.
-    Review,
-    /// A semantic-rebase turn, which serves a stream update. The one kind
-    /// EAC-FR-41 masks.
-    SemanticRebase,
-    /// The turn of a merge run that reconciles the merge. It resolves the
-    /// author's `work` selections and is not masked.
-    MergeWork,
-    /// The turn of a merge run that judges the reconciled merge. It resolves the
-    /// author's `review` selections and is not masked.
-    MergeReview,
-    /// EAC-FR-IRRD / AIC-FR-TGJV: a turn that writes pull request text, such as
-    /// the one turn of a PR summary run. It resolves the author's
-    /// `pr_maintenance` selections and is not masked.
-    PrMaintenance,
-    /// GXD-FR-KOEX: the proof turn of `POD-proof-of-delivery.md`. It resolves
-    /// the author's `work` selections and is not masked.
-    Proof,
-}
-
-impl TurnKind {
-    /// EAC-FR-HRTK: whether a CLI launch of this kind of turn attaches the
-    /// served milestone tools.
-    pub fn announces_milestones(self) -> bool {
-        matches!(self, Self::Work | Self::Review | Self::MergeWork | Self::MergeReview)
-    }
-
-    /// The identifier `../core/AIC-agentic-integrations.md` holds an effort
-    /// against, and the one a log record names.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Work => "work",
-            Self::Review => "review",
-            Self::SemanticRebase => "semantic_rebase",
-            Self::MergeWork => "merge_work",
-            Self::MergeReview => "merge_review",
-            Self::PrMaintenance => "pr_maintenance",
-            Self::Proof => "proof",
-        }
-    }
-
-    /// EAC-FR-IRRD: the identifier the author's model and effort selections are
-    /// held against for this kind.
-    ///
-    /// A merge kind has no selection of its own: `merge_work` is a work turn and
-    /// `merge_review` is a review turn, so each takes what the author chose for
-    /// that kind of work.
-    pub fn selection_key(self) -> &'static str {
-        match self {
-            Self::Work | Self::MergeWork | Self::Proof => "work",
-            Self::Review | Self::MergeReview => "review",
-            Self::SemanticRebase => "semantic_rebase",
-            Self::PrMaintenance => "pr_maintenance",
-        }
-    }
-}
-
 /// EAC-FR-40: the closed enumeration a caller may supply, and its only member.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SupplementaryMount {
@@ -404,36 +232,6 @@ pub const SEMANTIC_REBASE_TARGET: &str = "/rebase";
 /// `../core/GRB-graduation-rebase.md` GRB-FR-YPEX). What this executor guards is
 /// what one read can cost, and that is this limit.
 pub const SEMANTIC_REBASE_FILE_LIMIT: u64 = 1024 * 1024;
-
-/// How the process itself ended (EAC-FR-22).
-///
-/// Kept on a separate axis from the agent's own `outcome`, so "the agent says
-/// it could not do this" never becomes indistinguishable from "Docker was not
-/// installed" — opposite instructions to a caller deciding whether to retry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProcessOutcome {
-    /// Exited cleanly *and* answered in the protocol. The only outcome that
-    /// carries a `response`.
-    Completed,
-    NonZeroExit,
-    InvalidStructuredOutput,
-    Timeout,
-    Cancelled,
-    Terminated,
-}
-
-impl ProcessOutcome {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ProcessOutcome::Completed => "completed",
-            ProcessOutcome::NonZeroExit => "non_zero_exit",
-            ProcessOutcome::InvalidStructuredOutput => "invalid_structured_output",
-            ProcessOutcome::Timeout => "timeout",
-            ProcessOutcome::Cancelled => "cancelled",
-            ProcessOutcome::Terminated => "terminated",
-        }
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentExecution {

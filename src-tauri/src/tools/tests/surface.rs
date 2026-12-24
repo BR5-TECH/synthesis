@@ -118,7 +118,7 @@ fn the_loop_facing_tool_is_unreachable_by_any_model() {
     // The whole module is scanned, not just its entry point.
     const LOOP_FACING: [(&str, &str); 6] = [
         ("agent_exec.rs", include_str!("../agent_exec.rs")),
-        ("agent_exec/protocol.rs", include_str!("../agent_exec/protocol.rs")),
+        ("agent_exec/protocol.rs", include_str!("../../implementation_agents/protocol.rs")),
         ("agent_exec/descriptor.rs", include_str!("../agent_exec/descriptor.rs")),
         ("agent_exec/runtime.rs", include_str!("../agent_exec/runtime.rs")),
         ("agent_exec/runtime/engine.rs", include_str!("../agent_exec/runtime/engine.rs")),

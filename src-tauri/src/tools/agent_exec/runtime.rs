@@ -51,14 +51,13 @@ const RESOLVE_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-mod cancel;
 mod capture;
 mod engine;
 pub(super) mod export;
 mod pull;
 mod volumes;
 
-pub use cancel::CancellationToken;
+pub use crate::implementation_agents::CancellationToken;
 use capture::read_bounded;
 pub(in crate::tools::agent_exec) use capture::StreamCapture;
 #[cfg(test)]

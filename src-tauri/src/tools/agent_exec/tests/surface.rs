@@ -47,7 +47,7 @@ fn module_sources() -> [&'static str; 6] {
     [
         include_str!("../../agent_exec.rs"),
         include_str!("../descriptor.rs"),
-        include_str!("../protocol.rs"),
+        include_str!("../../../implementation_agents/protocol.rs"),
         include_str!("../runtime.rs"),
         include_str!("../runtime/engine.rs"),
         include_str!("../runtime/pull.rs"),

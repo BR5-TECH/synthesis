@@ -222,7 +222,7 @@ fn the_launch_environment_cannot_override_the_testcontainers_variable() {
 /// writes has no field that names a mount, a group, a host or the socket.
 #[test]
 fn no_task_field_can_name_the_socket_a_group_or_a_host() {
-    let source = include_str!("../protocol.rs");
+    let source = include_str!("../../../implementation_agents/protocol.rs");
     let task_struct = source
         .split("pub struct AgentTaskRequest {")
         .nth(1)

@@ -9,7 +9,7 @@ fn no_image_identity_is_named_outside_the_manifest() {
     for (name, source) in [
         ("agent_exec.rs", include_str!("../../agent_exec.rs")),
         ("descriptor.rs", include_str!("../descriptor.rs")),
-        ("protocol.rs", include_str!("../protocol.rs")),
+        ("protocol.rs", include_str!("../../../implementation_agents/protocol.rs")),
         ("runtime.rs", include_str!("../runtime.rs")),
         ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
         ("runtime/pull.rs", include_str!("../runtime/pull.rs")),

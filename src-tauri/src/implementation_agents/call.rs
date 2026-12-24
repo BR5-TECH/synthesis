@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::ActivityKind;
+use super::activity::ActivityKind;
 
 /// EAC-FR-CNAK: the most bytes one text of a detail keeps.
 pub const LIMIT_DETAIL_TEXT: usize = 64 * 1024;
@@ -225,7 +225,7 @@ impl ActivityPart {
     /// EAC-FR-BAQS: a message, with its text where the summary does not hold
     /// all of it.
     pub fn message(text: &str) -> Self {
-        let summary = super::summary_line(text);
+        let summary = super::activity::summary_line(text);
         let whole = text.trim();
         let text = (whole != summary).then(|| {
             if whole.chars().count() <= LIMIT_MESSAGE_TEXT {
@@ -249,7 +249,7 @@ impl ActivityPart {
 /// The line was masked before it was decoded. A text inside it can hold a
 /// spelling of a secret that only shows once the escapes of JSON are gone, so
 /// the decoded texts are masked too, before anything reads or cuts them.
-pub fn masked(value: Value, mask: super::TextFilter<'_>) -> Value {
+pub fn masked(value: Value, mask: super::activity::TextFilter<'_>) -> Value {
     match value {
         Value::String(text) => Value::String(mask(&text)),
         Value::Array(items) => {

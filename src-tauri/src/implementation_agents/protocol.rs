@@ -666,7 +666,7 @@ static WORK_RESULT_SCHEMA_VALUE: LazyLock<Value> =
 /// credential, which is what makes it the executor's to add rather than task
 /// material a caller routed through (EAC-FR-09).
 const RESPONSE_CONTRACT_FILE: &str =
-    include_str!("../../../../resources/prompts/agent-exec/response-contract.md");
+    include_str!("../../../resources/prompts/agent-exec/response-contract.md");
 
 /// EAC-FR-35: the contract as an agent receives it — the file with its
 /// authoring comments removed and the blank space they left closed up.
@@ -680,7 +680,7 @@ pub static RESPONSE_CONTRACT: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(RESPONSE_CONTRACT_FILE));
 
 const EXCHANGE_CONTRACT_FILE: &str =
-    include_str!("../../../../resources/prompts/agent-exec/exchange-contract.md");
+    include_str!("../../../resources/prompts/agent-exec/exchange-contract.md");
 
 /// GBX-FR-UHQS: the response contract of a turn whose code moves through the
 /// git branch exchange. It is [`RESPONSE_CONTRACT`] and the rules of the

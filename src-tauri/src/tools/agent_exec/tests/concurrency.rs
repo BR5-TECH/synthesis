@@ -548,7 +548,7 @@ fn every_parameter_is_a_descriptor_or_a_named_constant() {
     // where an ad-hoc flag would most plausibly appear.
     for (name, source) in [
         ("agent_exec.rs", include_str!("../../agent_exec.rs")),
-        ("protocol.rs", include_str!("../protocol.rs")),
+        ("protocol.rs", include_str!("../../../implementation_agents/protocol.rs")),
         ("runtime.rs", include_str!("../runtime.rs")),
         ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
         ("runtime/pull.rs", include_str!("../runtime/pull.rs")),

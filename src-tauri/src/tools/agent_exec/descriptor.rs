@@ -30,11 +30,15 @@ use serde::Deserialize;
 
 use super::protocol::{AgentResponseEnvelope, EnvelopeInvalid, ResultContract};
 
-pub mod call;
 pub mod claude_code;
 pub mod codex;
 mod container;
 
+pub use crate::implementation_agents::activity::{
+    milestone_summary, summary_line, ActivityKind, TextFilter, VendorActivity,
+    LIMIT_MILESTONE_SUMMARY, LIMIT_SUMMARY_LINE,
+};
+pub use crate::implementation_agents::call;
 pub use container::*;
 
 /// AVI-FR-07: the one record of what each **shipped** image is.
@@ -254,134 +258,6 @@ pub enum ResponseSource {
     JsonlLastItem { event_type: &'static str, item_type: &'static str, text_key: &'static str },
 }
 
-/// What one line of a vendor's output means, in terms every vendor shares
-/// (EAC-FR-33).
-///
-/// Normalized rather than passed through, because a reader watching a run should
-/// not have to know that one CLI calls a tool call `item.started` and another
-/// calls it a content block of type `tool_use`. The verbatim line is kept beside
-/// this, so normalization never becomes the only account of what happened.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ActivityKind {
-    /// The command line the container was launched with. Not something a vendor
-    /// emits — it is what the executor did, recorded first so a reader sees the
-    /// invocation above the run it produced.
-    Invocation,
-    /// The task document handed to the agent on stdin. Also the executor's, and
-    /// the other half of "what was this agent actually asked to do".
-    Task,
-    /// The CLI announced itself: its session, model, and what it can reach.
-    Started,
-    /// The agent's own thinking, where the vendor emits it.
-    Reasoning,
-    /// Prose the agent wrote.
-    Message,
-    /// One milestone snapshot of the served milestone tools (EAC-FR-ZNBD).
-    /// The executor makes it from a message line. A vendor reader never does.
-    Milestone,
-    /// The agent asked for a tool.
-    ToolCall,
-    /// A tool answered.
-    ToolResult,
-    /// A shell command the agent ran.
-    Command,
-    /// The agent wrote to the working tree.
-    FileChange,
-    /// The CLI is retrying its own service.
-    Retry,
-    /// Token or cost accounting.
-    Usage,
-    /// The turn ended, however it ended.
-    Finished,
-    /// The CLI reported a failure.
-    Error,
-    /// Anything on stderr, which both pinned protocols define as diagnostics.
-    Diagnostic,
-    /// EAC-FR-NBVE: the plan a protocol agent reported (EAP-FR-PNWU).
-    Plan,
-    /// EAC-FR-NBVE: an author's message that was given to a live turn
-    /// (`../core/RST-run-steering.md` RST-FR-SXBO).
-    Steering,
-    /// EAC-FR-NBVE: an ACP agent asked for permission (EAP-FR-WNTS).
-    PermissionRequest,
-    /// EAC-FR-NBVE: the answer to a permission request (EAP-FR-WNTS).
-    PermissionDecision,
-    /// EAC-FR-NBVE: a step of the git branch exchange
-    /// (`../core/GBX-git-branch-exchange.md`).
-    Exchange,
-    /// A line no rule matched. Never dropped: an event this build does not know
-    /// about is exactly what a reader needs to see when a vendor changes.
-    Unrecognized,
-}
-
-impl ActivityKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ActivityKind::Invocation => "invocation",
-            ActivityKind::Task => "task",
-            ActivityKind::Started => "started",
-            ActivityKind::Reasoning => "reasoning",
-            ActivityKind::Message => "message",
-            ActivityKind::Milestone => "milestone",
-            ActivityKind::ToolCall => "tool_call",
-            ActivityKind::ToolResult => "tool_result",
-            ActivityKind::Command => "command",
-            ActivityKind::FileChange => "file_change",
-            ActivityKind::Retry => "retry",
-            ActivityKind::Usage => "usage",
-            ActivityKind::Finished => "finished",
-            ActivityKind::Error => "error",
-            ActivityKind::Diagnostic => "diagnostic",
-            ActivityKind::Plan => "plan",
-            ActivityKind::Steering => "steering",
-            ActivityKind::PermissionRequest => "permission_request",
-            ActivityKind::PermissionDecision => "permission_decision",
-            ActivityKind::Exchange => "exchange",
-            ActivityKind::Unrecognized => "unrecognized",
-        }
-    }
-}
-
-/// The longest summary a normalized activity carries.
-///
-/// A summary is a row in a list. The whole of what the vendor wrote is kept
-/// verbatim beside it, so nothing is lost by keeping this short.
-pub const LIMIT_SUMMARY_LINE: usize = 300;
-
-/// Collapse text to one bounded line, for a summary.
-///
-/// Shared rather than transcribed per vendor: how a row is shortened is a
-/// property of the row, not of the CLI that filled it, and a vendor module that
-/// reached into another's would break the one-file-per-protocol rule EAC-FR-11
-/// and EAC-FR-12 rest on.
-pub fn summary_line(text: &str) -> String {
-    let flat: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.chars().count() <= LIMIT_SUMMARY_LINE {
-        return flat;
-    }
-    let kept: String = flat.chars().take(LIMIT_SUMMARY_LINE).collect();
-    format!("{kept}…")
-}
-
-/// EAC-FR-ZNBD: the longest summary of a `milestone` activity.
-pub const LIMIT_MILESTONE_SUMMARY: usize = 40960;
-
-/// EAC-FR-ZNBD: a milestone snapshot as a summary. The snapshot is one line of
-/// JSON already, so it is only bounded.
-pub fn milestone_summary(text: &str) -> String {
-    text.chars().take(LIMIT_MILESTONE_SUMMARY).collect()
-}
-
-/// One observed line, read (EAC-FR-33).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct VendorActivity {
-    pub kind: ActivityKind,
-    /// One line a person can read, composed from the event's own fields. Never
-    /// the whole event: that is carried verbatim beside it.
-    pub summary: String,
-}
-
 /// Where a vendor's session identity comes from (EAC-FR-21).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionSource {
@@ -526,10 +402,6 @@ type EffortSupported = fn(&str) -> bool;
 type ActivityReader = fn(&str, TextFilter<'_>) -> VendorActivity;
 /// EAC-FR-XVPD: the parts of one line, or `None` where the line is one part.
 type PartsReader = fn(&str, TextFilter<'_>) -> Option<Vec<call::ActivityPart>>;
-
-/// What a reader does to each agent text block before it composes a summary
-/// from it. The identity filter reads the line as it came (EAC-FR-33).
-pub type TextFilter<'a> = &'a dyn Fn(&str) -> String;
 
 /// Everything one vendor's invocation needs, as immutable application data
 /// transcribed from that vendor's own protocol specification (EAC-FR-10).

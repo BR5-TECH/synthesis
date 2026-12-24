@@ -65,10 +65,13 @@ pub struct FakeClient {
     pub terminated: AtomicUsize,
     pub session: String,
     pub start_size: (u16, u16),
+    /// It showed something.
+    shows: AtomicBool,
 }
 
 impl FakeClient {
     pub async fn output(&self, data: &[u8]) {
+        self.shows.store(true, Ordering::SeqCst);
         let sender = self.out.lock().unwrap().clone();
         if let Some(sender) = sender {
             let _ = sender.send(data.to_vec()).await;
@@ -85,7 +88,11 @@ impl FakeClient {
 }
 
 impl ProcessControl for FakeClient {
+    /// tmux loses what comes before its client shows the session (TRS-FR-TCRD).
     fn write(&self, data: &[u8]) -> io::Result<()> {
+        if !self.shows.load(Ordering::SeqCst) {
+            return Ok(());
+        }
         self.writes.lock().unwrap().push(data.to_vec());
         Ok(())
     }
@@ -130,6 +137,7 @@ impl ClientSpawner for FakeClients {
             terminated: AtomicUsize::new(0),
             session: session.to_string(),
             start_size: (cols, rows),
+            shows: AtomicBool::new(false),
         });
         self.spawned.lock().unwrap().push(client.clone());
         Ok(ProcessHandle { output: out_rx, exit: exit_rx, control: client, environment_name: None })

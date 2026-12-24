@@ -135,19 +135,28 @@ pub(crate) fn stopped_by_the_application(run: &GraduationRun) -> bool {
 /// the credentials of the turns can be read: until then no run starts, also where
 /// a laptop with no key opens the project (RNV-FR-STRT).
 #[derive(Default)]
-pub struct ContinuesByItself(std::sync::atomic::AtomicBool);
+pub struct ContinuesByItself {
+    allowed: std::sync::atomic::AtomicBool,
+    /// Each container that a run left before this time is gone.
+    free_before: std::sync::OnceLock<String>,
+}
 
 // Only the service of an environment has it.
 #[cfg(any(feature = "windowless", test))]
 impl ContinuesByItself {
-    pub fn allow(&self) {
-        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    /// `free_before` is the start of the service, where no container of an earlier
+    /// one is left.
+    pub fn allow(&self, free_before: Option<String>) {
+        if let Some(time) = free_before {
+            let _ = self.free_before.set(time);
+        }
+        self.allowed.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
 pub(super) fn waits_for_credentials<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.try_state::<ContinuesByItself>()
-        .is_some_and(|state| !state.0.load(std::sync::atomic::Ordering::SeqCst))
+        .is_some_and(|state| !state.allowed.load(std::sync::atomic::Ordering::SeqCst))
 }
 
 #[cfg(any(feature = "windowless", test))]
@@ -158,6 +167,37 @@ pub fn credentials_arrived<R: Runtime>(app: &AppHandle<R>) {
     resume_unread(app, &queue);
     super::executors::offer_waiting(app, &queue);
     super::scheduler::dispatch_pending(app);
+}
+
+/// RNV-FR-STRT: whether the run rests only on a container that is gone now. The
+/// host can stop Docker before the service, which then cannot remove it.
+fn rests_on_a_gone_container<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) -> bool {
+    let paused = run.interruption.as_ref().is_some_and(|stop| {
+        stop.reason == GraduationInterruptionReason::AuthorPause
+            && stop.resume_requested_at.is_none()
+    });
+    let held = run
+        .blocker
+        .as_ref()
+        .is_some_and(|blocker| blocker.code == super::driver::AGENT_CONTAINER_RUNNING);
+    matches!(run.state, GraduationRunState::Blocked | GraduationRunState::AwaitingAuthor)
+        && held
+        && !paused
+        && app
+            .try_state::<ContinuesByItself>()
+            .and_then(|state| state.free_before.get().cloned())
+            .is_some_and(|time| run.updated_at < time)
+}
+
+/// The cause of the block is gone, so it is no failed attempt of the run.
+fn forget_block<R: Runtime>(app: &AppHandle<R>, run_id: &str) {
+    use crate::project_scope::ProjectStores as _;
+    let state = app.try_project_store::<super::GraduationState>();
+    let _write = state.as_ref().map(|state| state.write_guard());
+    if let Ok(mut run) = super::load_run(app, run_id) {
+        super::transitions::clear_block_count(&mut run);
+        let _ = super::save_run(app, &mut run);
+    }
 }
 
 /// REX-FR-AUTO: after a start, continue each run that the exit or a crash
@@ -179,12 +219,16 @@ pub(crate) fn resume_unread<R: Runtime>(app: &AppHandle<R>, queue: &GraduationQu
                     .sessions_of_run(&run.project_key, &run.id)
                     .iter()
                     .any(|session| session.started));
-        if !unread {
+        let freed = rests_on_a_gone_container(app, run);
+        if !unread && !freed {
             continue;
         }
         let app = app.clone();
         let run_id = run.id.clone();
         crate::project_scope::context::spawn_blocking(move || {
+            if freed {
+                forget_block(&app, &run_id);
+            }
             let continued =
                 super::continue_graduation_run(app.clone(), run_id.clone(), Default::default());
             crate::logging::log_info(

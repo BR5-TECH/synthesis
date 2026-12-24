@@ -7,7 +7,9 @@ use crate::agentic::SecretString;
 use crate::compute::keys;
 use crate::compute::shell::{capture, Input, RemoteShell};
 use crate::compute::ssh::{connect, SshTarget};
-use crate::compute::{ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AUTH};
+use crate::compute::{
+    ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AUTH, ERR_SSH_UNREACHABLE,
+};
 
 fn target(port: u16, key: &str, fingerprint: Option<String>) -> SshTarget {
     SshTarget {
@@ -79,6 +81,25 @@ async fn a_script_runs_and_a_reverse_tunnel_reaches_this_computer() {
     tokio::io::AsyncReadExt::read_to_string(&mut far, &mut text).await.unwrap();
     assert_eq!(text, "served");
     served.await.unwrap();
+}
+
+// RNC-FR-RETR, RNC-FR-FAIL: a connection that breaks says nothing of the key, and
+// a transfer ends with its connection. The other side of each one is a refusal
+// that is final, or a wait with no end.
+#[tokio::test]
+async fn a_connection_that_breaks_is_one_to_try_again() {
+    use ssh_server::Break;
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    let wanted = target(server.port, client.private.expose(), Some(server.fingerprint.clone()));
+
+    *server.breaks.lock().unwrap() = Some(Break::InTheSignIn);
+    assert_eq!(connect(&wanted).await.err().unwrap().0.code, ERR_SSH_UNREACHABLE);
+
+    *server.breaks.lock().unwrap() = Some(Break::InACommand);
+    let shell = connect(&wanted).await.ok().unwrap();
+    let endless = Input::Reader(Box::pin(tokio::io::repeat(0)));
+    assert_eq!(capture(&shell, "cat", endless).await.err().unwrap().code, ERR_SSH_UNREACHABLE);
 }
 
 // RNC-FR-SSHA, RNC-FR-SSHX: a connection goes through the jump host, which must

@@ -112,7 +112,7 @@ pub(super) fn container_left(outcome: &Result<AgentExecution, AgentExecutionErro
 
 /// GRD-FR-PDNY: the blocker code of a run whose stopped turn left its
 /// container running.
-pub(super) const AGENT_CONTAINER_RUNNING: &str = "agent_container_running";
+pub(crate) const AGENT_CONTAINER_RUNNING: &str = "agent_container_running";
 
 /// GRD-FR-PDNY: a turn whose container the executor could not confirm removed
 /// rests the run `blocked`, over whatever state a later command wrote. Nothing

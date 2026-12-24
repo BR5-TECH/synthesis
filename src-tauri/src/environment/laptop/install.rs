@@ -140,7 +140,8 @@ trap 'rm -rf "$part"' EXIT
 mkdir "$part"
 tar xzf - -C "$part"
 chmod 700 "$part/synthesis-host"
-case "$("$part/synthesis-host" version)" in
+said="$("$part/synthesis-host" version 2>&1)" || {{ echo "synthesis-does-not-run"; echo "$said" >&2; exit 4; }}
+case "$said" in
   *'"{BUILD_ID}"'*) ;;
   *) echo "synthesis-other-build"; exit 3 ;;
 esac
@@ -270,6 +271,8 @@ async fn install(
     }
     let why = if done.text().contains("synthesis-other-build") {
         format!("The package is of another build than this application. {}", make(target))
+    } else if done.text().contains("synthesis-does-not-run") {
+        format!("The program does not run on this host: {}", last_line(&done.stderr))
     } else {
         last_line(&done.stderr)
     };

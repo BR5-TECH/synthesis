@@ -341,7 +341,8 @@ fn the_first_queue_read_continues_a_run_with_an_unread_session() {
 // RNV-FR-STRT, GRD-FR-SVRS: the service of an environment continues each run that
 // its end stopped, but only when it can read the credentials of the turns. A
 // laptop with no key can open the project before that. A run that the author
-// paused stays as it is.
+// paused stays as it is. A run whose container an earlier service left continues
+// too, because that container is gone.
 #[test]
 fn a_service_continues_its_runs_when_the_credentials_can_be_read() {
     use crate::graduation::remote_run::{credentials_arrived, ContinuesByItself};
@@ -364,6 +365,16 @@ fn a_service_continues_its_runs_when_the_credentials_can_be_read() {
     };
     let ended = stopped("ended", GraduationInterruptionReason::ApplicationShutdown);
     let paused = stopped("paused", GraduationInterruptionReason::AuthorPause);
+    let blocked = |name: &str| {
+        let stream = fx.stream(name);
+        let mut run = fx.enqueue(&stream, "Write the panel.");
+        for _ in 0..2 {
+            let code = crate::graduation::driver::AGENT_CONTAINER_RUNNING;
+            crate::graduation::transitions::block(&fx.app, &mut run, code, "", "", "work").unwrap();
+        }
+        run.id
+    };
+    let left = blocked("left");
     let waits = |id: &str| {
         let run = fx.reload(id);
         run.interruption.is_some_and(|stop| stop.resume_requested_at.is_none())
@@ -373,8 +384,12 @@ fn a_service_continues_its_runs_when_the_credentials_can_be_read() {
     crate::graduation::list_graduation_queue(fx.app.clone(), Default::default()).expect("a queue");
     assert!(waits(&ended) && waits(&paused), "nothing starts without credentials");
 
-    fx.app.state::<ContinuesByItself>().allow();
+    let rests = |id: &str| fx.reload(id).blocker.is_some();
+    assert!(rests(&left));
+    fx.app.state::<ContinuesByItself>().allow(Some("9999-01-01T00:00:00Z".to_string()));
     credentials_arrived(&fx.app);
+    within_the_deadline(|| !rests(&left), "the container of an earlier service is gone");
+    assert_eq!(fx.reload(&left).checkpoint.block_attempts, 0, "no failed attempt of the run");
     within_the_deadline(|| !waits(&ended), "the run did not continue");
     assert!(waits(&paused), "the author paused this one");
 }

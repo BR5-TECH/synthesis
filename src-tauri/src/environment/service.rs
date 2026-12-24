@@ -2,6 +2,7 @@
 //! program `synthesis-host`.
 
 mod clone;
+mod containers;
 mod hub;
 mod journal;
 mod listen;
@@ -59,6 +60,9 @@ pub fn backend(hub: &Arc<Hub>) -> tauri::App<AppRuntime> {
     crate::notifications::install(app.handle());
     crate::assembly::start_services(app.handle());
     hub.attach_backend(app.handle());
+    let containers = hub.containers.clone();
+    crate::tools::agent_exec::live_containers::production()
+        .tell_names(Box::new(move |live| containers.keep(live)));
     app
 }
 
@@ -323,6 +327,8 @@ fn check() -> i32 {
     }
 }
 
+const STOPPED: &str = "The service ends. A laptop that is connected starts it again.";
+
 const HELP: &str = "synthesis-host: the service of a remote environment
 
   serve    Run the service in this terminal.
@@ -377,7 +383,10 @@ pub fn main() -> i32 {
             Err(error) => say(&error),
         },
         "status" => show(ask(&home, "environment_status", json!({})), ""),
-        "stop" => show(ask(&home, "stop_environment", json!({})), ""),
+        "stop" => show(
+            ask(&home, "stop_environment", json!({})).map(|_| json!({ "done": STOPPED })),
+            "done",
+        ),
         _ => {
             let wants_help = matches!(command.as_str(), "" | "help" | "--help");
             let _ = write!(std::io::stdout(), "{HELP}");

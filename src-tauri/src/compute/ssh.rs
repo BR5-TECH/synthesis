@@ -128,12 +128,46 @@ async fn authenticate_with_agent(
     let hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
     for identity in agent.request_identities().await.map_err(|_| none())? {
         let key = identity.public_key().into_owned();
-        let tried = handle.authenticate_publickey_with(user, key, hash, &mut agent).await;
-        if tried.is_ok_and(|result| result.success()) {
-            return Ok(true);
+        // A key that the agent does not sign with is one that the host refused.
+        let Ok(tried) = handle.authenticate_publickey_with(user, key, hash, &mut agent).await
+        else {
+            continue;
+        };
+        match accepted(handle, tried).await {
+            Ok(false) => {}
+            done => return done,
         }
     }
     Ok(false)
+}
+
+/// Whether the host accepted the key. The SSH library gives a refusal that names
+/// no other way to sign in also where the connection ended in the sign-in. That
+/// one says nothing of the key (RNC-FR-FAIL).
+async fn accepted(
+    handle: &Handle<ClientHandler>,
+    tried: client::AuthResult,
+) -> Result<bool, ComputeError> {
+    match tried {
+        client::AuthResult::Success => Ok(true),
+        client::AuthResult::Failure { remaining_methods, .. } if !remaining_methods.is_empty() => {
+            Ok(false)
+        }
+        client::AuthResult::Failure { .. } => {
+            // The task of the connection drops its two ends one after the other.
+            let ends = tokio::time::Instant::now() + Duration::from_millis(500);
+            while !handle.is_closed() && tokio::time::Instant::now() < ends {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            match handle.is_closed() {
+                true => Err(ComputeError::new(
+                    ERR_SSH_UNREACHABLE,
+                    "The SSH connection ended in the sign-in. Where this happens each time, the host can have a limit of keys for one connection: choose a key file.",
+                )),
+                false => Ok(false),
+            }
+        }
+    }
 }
 
 /// The result of a connection attempt that reached the key exchange.
@@ -223,14 +257,14 @@ pub async fn connect(target: &SshTarget) -> Result<SshShell, ConnectError> {
         let hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
         let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
         let answer = handle.authenticate_publickey(&target.user, key).await;
-        answer.map(|result| result.success()).map_err(|_| lost())
+        accepted(&handle, answer.map_err(|_| lost())?).await
     })
     .await;
     match authenticated {
         Ok(Ok(true)) => Ok(SshShell { handle: Arc::new(handle), forwards, _jump: jump }),
         Ok(Ok(false)) => Err((refused(), found)),
-        Ok(Err(error)) if matches!(error.code, ERR_SSH_AUTH | ERR_SSH_AGENT) => Err((error, found)),
-        _ => Err((unreachable(), found)),
+        Ok(Err(error)) => Err((error, found)),
+        Err(_) => Err((unreachable(), found)),
     }
 }
 
@@ -305,10 +339,14 @@ impl SshShell {
             // A channel that closed with no status is a lost connection.
             status.ok_or_else(lost)
         };
-        // A script can end before it reads all of its input, so a failed
-        // write alone does not decide the result.
-        let (_, status) = tokio::join!(send, receive);
-        status
+        // A script can end before it reads all of its input, so a failed write
+        // alone does not decide the result. The end of the channel does: a
+        // sender that waits for its room would wait for ever (RNC-FR-RETR).
+        tokio::pin!(send, receive);
+        tokio::select! {
+            status = &mut receive => status,
+            _ = &mut send => receive.await,
+        }
     }
 }
 

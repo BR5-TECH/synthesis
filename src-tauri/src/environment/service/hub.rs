@@ -11,6 +11,7 @@ use tauri::ipc::{InvokeBody, InvokeResponseBody};
 use tauri::{Emitter, Listener, Manager};
 use tokio::sync::Notify;
 
+use super::containers::Containers;
 use super::home::Home;
 use super::record::{Config, Ended, Projects};
 use super::vault::{Mode, Secrets};
@@ -31,8 +32,10 @@ const HELD_EVENTS: &str = "environment-held-events";
 const OWN_WINDOW: &str = "service";
 /// How long the last answer of a connection has to go out.
 const ANSWER_TIME: Duration = Duration::from_millis(500);
-/// RNC-FR-ONCE: how long an answer waits for a laptop that does not confirm it.
+/// RNC-FR-ONCE: how long a large answer waits for a laptop that does not confirm
+/// it. A small one stays, because a laptop can sleep for days.
 const ANSWER_KEPT_MS: u64 = 10 * 60_000;
+const SMALL_ANSWER: usize = 64 * 1024;
 
 /// What a command gave: the body and whether it is bytes, or its error.
 pub type Outcome = Result<(bool, Vec<u8>), Value>;
@@ -60,12 +63,22 @@ pub struct Session {
 
 enum Kept {
     Running,
-    Done { ok: bool, raw: bool, body: Vec<u8>, at_ms: u64 },
+    Done {
+        ok: bool,
+        raw: bool,
+        body: Vec<u8>,
+        at_ms: u64,
+    },
+    /// It ran, and its answer is gone. The id stays, so it does not run again.
+    Dropped,
 }
 
 pub struct Hub {
     pub home: Home,
     pub secrets: Secrets,
+    /// The agent containers that this service or an earlier one started.
+    pub containers: Arc<Containers>,
+    started_at: String,
     pub identity: Identity,
     /// This start of the service.
     pub run: String,
@@ -130,6 +143,8 @@ impl Hub {
         };
         Ok(Arc::new(Self {
             secrets: Secrets::open(home.clone()),
+            containers: Arc::new(Containers::open(home.clone())),
+            started_at: crate::notes::now_rfc3339(),
             identity,
             run: random_text(8),
             book: Mutex::default(),
@@ -482,9 +497,13 @@ impl Hub {
     fn is_new(&self, laptop: &str, id: &str) -> bool {
         let now = (self.now_ms)();
         let mut answers = lock(&self.answers);
-        answers.retain(|_, kept| match kept {
-            Kept::Running => true,
-            Kept::Done { at_ms, .. } => now.saturating_sub(*at_ms) < ANSWER_KEPT_MS,
+        answers.values_mut().for_each(|kept| match kept {
+            Kept::Running | Kept::Dropped => {}
+            Kept::Done { at_ms, body, .. } => {
+                if body.len() > SMALL_ANSWER && now.saturating_sub(*at_ms) >= ANSWER_KEPT_MS {
+                    *kept = Kept::Dropped;
+                }
+            }
         });
         let key = (laptop.to_string(), id.to_string());
         match answers.get(&key) {
@@ -498,6 +517,15 @@ impl Hub {
                 let body = body.clone();
                 drop(answers);
                 self.to_laptop(laptop, message, body);
+            }
+            Some(Kept::Dropped) => {
+                drop(answers);
+                let error = failure(
+                    "environment_answer_dropped",
+                    "The command ran, but its answer is not there any more. Look at the state before you do it again.",
+                );
+                let message = Message::Answer { id: id.to_string(), ok: false, raw: false };
+                self.to_laptop(laptop, message, serde_json::to_vec(&error).unwrap_or_default());
             }
         }
         false
@@ -655,8 +683,11 @@ impl Hub {
         }
         use crate::graduation::remote_run::{credentials_arrived, ContinuesByItself};
         let Some(app) = self.app().cloned() else { return };
+        // Before a run starts: the agent of an earlier service can still write in
+        // the same working copy.
+        let all_gone = self.containers.remove_left(&app).await;
         if let Some(state) = app.try_state::<ContinuesByItself>() {
-            state.allow();
+            state.allow(all_gone.then(|| self.started_at.clone()));
         }
         for project in self.projects().open {
             let _one = self.mounting.lock().await;

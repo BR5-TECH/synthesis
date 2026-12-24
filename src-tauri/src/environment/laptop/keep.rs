@@ -20,6 +20,9 @@ use crate::environment::protocol::{Host, Laptop, Message};
 /// RNC-FR-RETR.
 const FIRST_WAIT: Duration = Duration::from_secs(1);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
+/// A try of this age that did not come to its end can hang on a path that is
+/// gone, so a new sign starts another one.
+const OLD_TRY: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -243,7 +246,7 @@ impl Environment {
             });
             let tried = tokio::select! {
                 tried = self.open(all) => tried,
-                () = self.unwanted() => continue,
+                () = self.given_up(all.now_ms(), || all.now_ms()) => continue,
             };
             let failure = match tried {
                 Ok(opened) => {
@@ -292,10 +295,17 @@ impl Environment {
         }
     }
 
-    /// The author ended the connection while it is made.
-    async fn unwanted(&self) {
+    /// The author ended the connection while it is made, or a sign came that
+    /// calls for a new try (RNC-FR-RETR). The clock is that of the wall, so the
+    /// time of a sleep counts. The transfer of the service program takes its
+    /// time, and SSH itself finds a path that is gone under it.
+    async fn given_up(&self, began_ms: u64, now_ms: impl Fn() -> u64) {
         while self.wanted.load(Ordering::SeqCst) {
             self.wake.notified().await;
+            let old = now_ms().saturating_sub(began_ms) >= OLD_TRY.as_millis() as u64;
+            if old && self.status.borrow().step != Some(Step::Install) {
+                return;
+            }
         }
     }
 
@@ -436,5 +446,25 @@ mod tests {
     fn the_wait_grows_to_thirty_seconds() {
         let waits: Vec<u64> = [1, 2, 3, 5, 6, 7, 4000].map(|n| wait_after(n).as_secs()).to_vec();
         assert_eq!(waits, [1, 2, 4, 16, 30, 30, 30]);
+    }
+
+    // RNC-FR-RETR: a sign that comes in a try of some age starts a new one. A
+    // young try goes on, and so does the transfer of the service program.
+    #[tokio::test(start_paused = true)]
+    async fn a_sign_replaces_a_try_that_can_hang() {
+        for (age_ms, step, replaced) in [
+            (4_000, Step::Start, false),
+            (5_000, Step::Start, true),
+            (5_000, Step::Connect, true),
+            (60_000, Step::Install, false),
+        ] {
+            let environment = Environment::new("one");
+            environment.wanted.store(true, Ordering::SeqCst);
+            environment.status.send_modify(|status| status.step = Some(step));
+            environment.look();
+            let given_up = environment.given_up(0, || age_ms);
+            let ended = tokio::time::timeout(Duration::from_secs(1), given_up).await.is_ok();
+            assert_eq!(ended, replaced, "{step:?} after {age_ms} ms");
+        }
     }
 }

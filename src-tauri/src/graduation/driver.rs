@@ -41,6 +41,7 @@ pub mod checks_folder;
 mod claim;
 #[cfg(test)]
 pub(crate) use claim::release_claim;
+pub(crate) use moved_on::AGENT_CONTAINER_RUNNING;
 pub mod corrections;
 mod dispatch;
 pub mod drive;

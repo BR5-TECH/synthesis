@@ -20,7 +20,12 @@ pub(crate) const EXIT_REMOVAL_BOUND: Duration = Duration::from_secs(10);
 #[derive(Default)]
 pub(crate) struct LiveContainers {
     state: Mutex<Registry>,
+    /// Hears the names after each change, before the container of a new name
+    /// starts. Only the service of an environment has it (RNV-FR-STRT).
+    names_changed: std::sync::OnceLock<NamesChanged>,
 }
+
+type NamesChanged = Box<dyn Fn(Vec<String>) + Send + Sync>;
 
 #[derive(Default)]
 struct Registry {
@@ -41,14 +46,37 @@ impl LiveContainers {
             return false;
         }
         registry.entries.insert(name.to_string(), runtime);
+        self.tell(&registry);
         true
+    }
+
+    // Only the service of an environment uses it.
+    #[cfg(any(feature = "windowless", test))]
+    pub(crate) fn tell_names(&self, hears: NamesChanged) {
+        let _ = self.names_changed.set(hears);
+    }
+
+    /// Under the lock, so the last call has the last names. An exit tells only at
+    /// its end, because the removals of it can fail.
+    fn tell(&self, registry: &Registry) {
+        if !registry.closed {
+            self.tell_these(registry.entries.keys().cloned().collect());
+        }
+    }
+
+    fn tell_these(&self, names: Vec<String>) {
+        if let Some(hears) = self.names_changed.get() {
+            hears(names);
+        }
     }
 
     /// The removal of `name` is confirmed, so the exit has nothing to do for
     /// it. A container whose removal failed stays, so the exit tries it again.
     /// The exit takes every entry once and puts none back.
     pub(crate) fn removed(&self, name: &str) {
-        self.lock().entries.remove(name);
+        let mut registry = self.lock();
+        registry.entries.remove(name);
+        self.tell(&registry);
     }
 
     /// The names that are not yet removed, in no particular order.
@@ -116,6 +144,7 @@ where
     let confirmed = confirmed.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner());
     let failed: Vec<String> =
         names.iter().filter(|name| !confirmed.contains(name)).cloned().collect();
+    live.tell_these(failed.clone());
     for name in &failed {
         logging::log_error(
             sink,
@@ -136,6 +165,27 @@ where
         },
     );
     failed
+}
+
+/// RNV-FR-STRT: remove containers that an earlier process started. The answer
+/// holds the names that are not gone, which is each one where Docker does not
+/// answer.
+#[cfg(feature = "windowless")]
+pub(crate) async fn remove_by_name<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    names: Vec<String>,
+) -> Vec<String> {
+    use tauri::Manager;
+    let store = app.state::<GlobalSettingsStore>();
+    let Ok(runtime) = AgentCliExecutor::default().runtime_for(&store) else { return names };
+    let mut left = Vec::new();
+    for name in names {
+        match runtime.remove_container(&name).await {
+            Ok(runtime::ContainerRemoval::Gone) => {}
+            _ => left.push(name),
+        }
+    }
+    left
 }
 
 /// EAC-FR-XPCH: remove every agent container of this process before the

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use synthesis_lib::environment::link::{greet, Link, Sink};
+use synthesis_lib::environment::link::{greet, Link, Sink, Waiting};
 use synthesis_lib::environment::protocol::{Host, Laptop, Message};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_synthesis-host");
@@ -22,6 +22,8 @@ struct Heard {
     output: Mutex<Vec<u8>>,
     taken: Mutex<Vec<(String, String)>>,
     key: Mutex<Option<String>>,
+    /// The last connection goes on where the one before stopped.
+    continued: Mutex<bool>,
 }
 
 impl Sink for Heard {
@@ -32,6 +34,7 @@ impl Sink for Heard {
     fn channel(&self, _window: &str, _channel: u32, _raw: bool, body: Vec<u8>) {
         self.output.lock().unwrap().extend(body);
     }
+    fn resync(&self) {}
     fn taken(&self, window: &str, by: &str) {
         self.taken.lock().unwrap().push((window.to_string(), by.to_string()));
     }
@@ -69,8 +72,10 @@ impl Computer {
             .spawn()
             .unwrap();
         let (reader, writer) = (tunnel.stdout.take().unwrap(), tunnel.stdin.take().unwrap());
-        let greeted = greet(reader, writer, &self.laptop, None).await.unwrap();
+        let greeted = greet(reader, writer, &self.laptop, None, self.link.comes_back()).await;
+        let greeted = greeted.unwrap();
         let host = greeted.host.clone();
+        *self.heard.continued.lock().unwrap() = greeted.continues();
         let (link, heard) = (self.link.clone(), self.heard.clone());
         tokio::spawn(async move { link.serve(greeted, heard.as_ref()).await });
         until("the link", || self.link.is_up()).await;
@@ -139,7 +144,7 @@ fn repository(at: &Path) -> String {
 }
 
 // RNV-FR-SVCE, RNV-FR-DTCH, RNC-FR-SSHX, RNC-FR-ROUT, RNC-FR-EVTS, RNC-FR-STRM,
-// RNC-FR-TAKE, RNC-FR-ONCE, RNV-FR-STOP: a laptop works in a project of the host,
+// RNC-FR-TAKE, RNC-FR-ONCE, RNC-FR-OZKD, RNC-FR-HMQE, TRS-FR-VQNB, RNV-FR-STOP: a laptop works in a project of the host,
 // loses its link, and comes back to work that went on.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_laptop_works_in_a_project_and_comes_back_to_it() {
@@ -166,6 +171,8 @@ async fn a_laptop_works_in_a_project_and_comes_back_to_it() {
             cmd: "create_terminal".to_string(),
             raw: false,
             headers: Vec::new(),
+            has: None,
+            base: None,
         };
         one.link.send(same, create.to_string().into_bytes());
     }
@@ -177,28 +184,49 @@ async fn a_laptop_works_in_a_project_and_comes_back_to_it() {
     attach["output"] = json!("__CHANNEL__:7");
     let mut write = own.clone();
     write["terminalId"] = terminal["id"].clone();
-    one.ask("w", "attach_terminal", attach.clone()).await.unwrap();
-    let (go, pid) = (environment.0.path().join("go"), environment.0.path().join("pid"));
+    let attached = one.ask("w", "attach_terminal", attach.clone()).await.unwrap();
+    let file = |name: &str| environment.0.path().join(name);
+    let (go, pid, done) = (file("go"), file("pid"), file("done"));
     // The shell goes on while the laptop is away, and not before.
-    write["data"] = json!(format!(
-        "echo $$ >{}; printf 'a%sb\\n' 1; while [ ! -e {} ]; do sleep 0.1; done; printf 'c%sd\\n' 2\n",
+    // It then writes more than a window takes without an acknowledgement.
+    let line = format!(
+        "echo $$ >{}; printf 'a%sb\\n' 1; while [ ! -e {} ]; do sleep 0.1; done; head -c 3000000 /dev/zero | tr '\\0' x; printf 'c%sd\\n' 2; touch {}\n",
         pid.display(),
-        go.display()
-    ));
-    one.ask("w", "write_terminal_input", write).await.unwrap();
+        go.display(),
+        done.display()
+    );
+    // Each key goes out before the answer of the one before.
+    let keys: Vec<Waiting> = line
+        .chars()
+        .map(|key| {
+            write["data"] = json!(key.to_string());
+            let body = write.to_string().into_bytes();
+            one.link.begin("w", "write_terminal_input", Vec::new(), false, body)
+        })
+        .collect();
+    for key in keys {
+        assert!(one.link.wait(key).await.unwrap().ok);
+    }
     until("the first output", || one.output().contains("a1b")).await;
 
     tunnel.kill().await.unwrap();
     until("the lost link", || !one.link.is_up()).await;
     std::fs::write(&go, "").unwrap();
+    until("the end of the program", || done.exists()).await;
+    let has = one.heard.output.lock().unwrap().len() as u64;
+    let before = attached["historyBytes"].as_u64().unwrap();
+    let position = attached["position"].as_u64().unwrap() + has - before;
     let (second, _tunnel) = one.connect(&environment.home()).await;
     assert_eq!(second.run, host.run, "the same service");
+    assert!(*one.heard.continued.lock().unwrap(), "the laptop was away for a short time");
     let back = one.ask("w", "resume_environment_project", json!({ "path": project })).await;
     assert_eq!(back.unwrap(), json!({ "takenBy": null }));
     one.heard.output.lock().unwrap().clear();
-    one.ask("w", "attach_terminal", attach).await.unwrap();
-    until("the later output", || one.output().contains("a1b") && one.output().contains("c2d"))
-        .await;
+    attach["after"] = json!(position);
+    let again = one.ask("w", "attach_terminal", attach).await.unwrap();
+    assert_eq!(again["continued"], json!(true), "{again}");
+    until("the later output", || one.output().contains("c2d")).await;
+    assert!(!one.output().contains("a1b"), "the window has it");
 
     // A second laptop takes the project over, and its work goes on.
     let two = Computer::new("two");

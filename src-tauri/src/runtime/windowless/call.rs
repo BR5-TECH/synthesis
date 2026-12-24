@@ -16,6 +16,8 @@ pub fn view(app: &AppHandle, label: &str) -> Option<tauri::Webview<AppRuntime>> 
     })
 }
 
+type Respond = Box<dyn FnOnce(Result<InvokeResponseBody, Value>) + Send>;
+
 /// Run a command as if the window `label` called it. `respond` gets the answer,
 /// or the error of the command.
 pub fn call(
@@ -24,11 +26,40 @@ pub fn call(
     cmd: &str,
     body: InvokeBody,
     headers: Vec<(String, String)>,
-    respond: impl FnOnce(Result<InvokeResponseBody, Value>) + Send + 'static,
+    respond: Respond,
 ) {
+    if let Some(run) = prepare(app, label, cmd, body, headers, respond) {
+        // A command with no thread of its own blocks this one.
+        tauri::async_runtime::spawn_blocking(run);
+    }
+}
+
+/// RNC-FR-OZKD: run a command to its end on this thread. It must be one with work
+/// of constant time (CEX-FR-VWRP).
+pub fn call_now(
+    app: &AppHandle,
+    label: &str,
+    cmd: &str,
+    body: InvokeBody,
+    headers: Vec<(String, String)>,
+    respond: Respond,
+) {
+    if let Some(run) = prepare(app, label, cmd, body, headers, respond) {
+        run();
+    }
+}
+
+fn prepare(
+    app: &AppHandle,
+    label: &str,
+    cmd: &str,
+    body: InvokeBody,
+    headers: Vec<(String, String)>,
+    respond: Respond,
+) -> Option<impl FnOnce() + Send + 'static> {
     let Some(view) = view(app, label) else {
         respond(Err(Value::String("environment_failed: The service is not ready.".to_string())));
-        return;
+        return None;
     };
     let mut map = tauri::http::HeaderMap::new();
     for (name, value) in headers {
@@ -47,8 +78,7 @@ pub fn call(
         headers: map,
         invoke_key: app.invoke_key().to_string(),
     };
-    // A command with no thread of its own blocks this one.
-    tauri::async_runtime::spawn_blocking(move || {
+    Some(move || {
         view.on_message(
             request,
             Box::new(move |_, _, response, _, _| {
@@ -58,5 +88,5 @@ pub fn call(
                 });
             }),
         );
-    });
+    })
 }

@@ -14,6 +14,7 @@ pub mod events;
 // The tests of the application use a part of it.
 #[cfg_attr(not(feature = "windowless"), allow(dead_code))]
 pub mod host;
+pub mod kept;
 pub mod laptop;
 pub mod link;
 pub mod pairing;

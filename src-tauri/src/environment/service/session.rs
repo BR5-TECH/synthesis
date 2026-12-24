@@ -5,18 +5,22 @@ use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::OwnedSemaphorePermit;
-use tokio::time::{interval, timeout, Instant};
+use tokio::time::{interval, timeout};
 
-use super::hub::{Hub, Session};
+use super::hub::Hub;
 use super::ports::Ports;
 use crate::environment::build::BUILD_ID;
-use crate::environment::protocol::{Inbox, Laptop, Message, Outbox, Parcel, PROTOCOL};
+use crate::environment::host::sessions::Session;
+use crate::environment::protocol::{ComesBack, Inbox, Laptop, Message, Outbox, Parcel, PROTOCOL};
+use crate::environment::tls::Proof;
 
 /// How long a new connection can take to say who it is.
 const HELLO_LIMIT: Duration = Duration::from_secs(15);
 /// RNC-FR-DEAD.
 pub const SIGN_OF_LIFE: Duration = Duration::from_secs(10);
 pub const SILENT_LIMIT: Duration = Duration::from_secs(30);
+/// RNC-FR-DWPX.
+const SLOW_WAIT: Duration = Duration::from_secs(2);
 
 /// How the service knows the other side.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,15 +57,23 @@ pub async fn serve<R, W>(
             outbox.close();
         }
     });
-    let mut inbox = Inbox::new(reader);
+    let mut inbox = Inbox::new(reader, outbox.clone());
     let greeted = greet(&hub, &peer, &mut inbox, &outbox).await;
     drop(place);
-    if let Some(laptop) = greeted {
-        talk(&hub, laptop, matches!(peer, Peer::Key(_)), inbox, &outbox).await;
+    if let Some(hello) = greeted {
+        talk(&hub, hello, matches!(peer, Peer::Key(_)), inbox, &outbox).await;
     }
     outbox.close();
     // A last message, such as a refusal, still goes out.
     let _ = timeout(Duration::from_secs(5), sending).await;
+}
+
+/// A laptop that said who it is.
+struct Hello {
+    laptop: Laptop,
+    fits: bool,
+    proof: Proof,
+    comes_back: ComesBack,
 }
 
 /// The first messages. `None` where the connection ends with them.
@@ -70,7 +82,7 @@ async fn greet<R: AsyncRead + Unpin>(
     peer: &Peer,
     inbox: &mut Inbox<R>,
     outbox: &Outbox,
-) -> Option<(Laptop, bool)> {
+) -> Option<Hello> {
     loop {
         let (message, _) = timeout(HELLO_LIMIT, inbox.receive()).await.ok()?.ok()?;
         let known = match peer {
@@ -95,7 +107,7 @@ async fn greet<R: AsyncRead + Unpin>(
                 hub.change_config(|c| c.note_laptop(key, &laptop.name, now)).ok()?;
                 hub.log("a laptop was paired", key, "ok");
             }
-            Message::Hello { protocol, build, mut laptop, nonce, .. } => {
+            Message::Hello { protocol, build, mut laptop, nonce, comes_back, .. } => {
                 if !known {
                     refuse(
                         outbox,
@@ -112,9 +124,8 @@ async fn greet<R: AsyncRead + Unpin>(
                     let _ = hub.change_config(|c| c.note_laptop(key, &laptop.name, (hub.now_ms)()));
                 }
                 let fits = protocol == PROTOCOL && build == BUILD_ID;
-                outbox.send(Message::Welcome { host: hub.host(), proof }, Vec::new());
                 inbox.trust();
-                return Some((laptop, fits));
+                return Some(Hello { laptop, fits, proof, comes_back });
             }
             _ => return None,
         }
@@ -123,20 +134,21 @@ async fn greet<R: AsyncRead + Unpin>(
 
 async fn talk<R: AsyncRead + Unpin + Send + 'static>(
     hub: &Arc<Hub>,
-    (laptop, fits): (Laptop, bool),
+    Hello { laptop, fits, proof, comes_back }: Hello,
     direct: bool,
     mut inbox: Inbox<R>,
     outbox: &Outbox,
 ) {
     let id = laptop.id.clone();
-    let session = hub.join(Session {
-        laptop,
-        outbox: outbox.clone(),
-        windows: Default::default(),
-        fits,
-        direct,
-    });
-    hub.log("a laptop connected", &id, if fits { "ok" } else { "build_differs" });
+    let mut session = Session::new(laptop, outbox.clone(), inbox.partials());
+    (session.fits, session.direct) = (fits, direct);
+    let (session, continued) = hub.join(session, &comes_back, proof);
+    let code = match (fits, continued) {
+        (false, _) => "build_differs",
+        (true, true) => "continued",
+        (true, false) => "ok",
+    };
+    hub.log("a laptop connected", &id, code);
     if fits {
         hub.share_key();
     }
@@ -150,30 +162,29 @@ async fn talk<R: AsyncRead + Unpin + Send + 'static>(
         }
     });
     let mut ports = Ports::new(outbox.clone());
-    let mut heard = Instant::now();
     let mut sign = interval(SIGN_OF_LIFE);
     let why = loop {
         tokio::select! {
             parcel = received.recv() => {
                 let Some((message, body)) = parcel else { break "ended" };
-                heard = Instant::now();
                 if !handle(hub, session, &id, fits, message, body, outbox, &mut ports).await {
                     break "not_allowed";
                 }
             }
             _ = sign.tick() => {
-                if heard.elapsed() > SILENT_LIMIT {
+                if outbox.heard_at().elapsed() > SILENT_LIMIT {
                     break "silent";
                 }
                 hub.send_held_events();
-                if !outbox.send(Message::Ping, Vec::new()) {
+                if !outbox.send(Message::ping(), Vec::new()) {
                     break "closed";
                 }
             }
         }
     };
     reading.abort();
-    hub.leave(session, (hub.now_ms)().saturating_sub(heard.elapsed().as_millis() as u64));
+    let silent = outbox.heard_at().elapsed().as_millis() as u64;
+    hub.leave(session, (hub.now_ms)().saturating_sub(silent));
     hub.log("a laptop left", &id, why);
 }
 
@@ -190,10 +201,12 @@ async fn handle(
     ports: &mut Ports,
 ) -> bool {
     match message {
-        Message::Ping => {
-            outbox.send(Message::Pong, Vec::new());
+        Message::Ping { number, heard } => {
+            hub.heard(session, heard);
+            let waits = outbox.waits() > SLOW_WAIT;
+            outbox.send(Message::Pong { number, waits }, Vec::new());
         }
-        Message::Pong => {}
+        Message::Pong { .. } => {}
         // RNC-FR-BLDI: another build can only look and end the service, which is
         // what an update needs.
         Message::Request { cmd, .. }
@@ -201,11 +214,15 @@ async fn handle(
         {
             return false;
         }
-        Message::Request { id, window, cmd, raw, headers } => {
-            hub.request(session, laptop, id, window, cmd, headers, raw, body);
-        }
+        message @ Message::Request { .. } => hub.request(session, laptop, message, body),
         Message::Confirm { ids } => hub.confirm(laptop, ids),
         _ if !fits => return false,
+        Message::Rest { id, from } => {
+            if let Some((message, body)) = hub.rest(session, &id, from, body) {
+                hub.request(session, laptop, message, body);
+            }
+        }
+        Message::Again { id, window, from } => hub.again(session, laptop, &id, &window, from),
         Message::Unlock { key } => {
             if hub.secrets.unlock(&key) {
                 hub.log("the secrets were unlocked", laptop, "ok");
@@ -214,7 +231,7 @@ async fn handle(
                 tauri::async_runtime::spawn(async move { hub.start_work().await });
             }
         }
-        Message::Detach { window } => hub.hide(session, &window),
+        Message::Detach { window } => hub.hide(session, laptop, &window),
         Message::PortOpen { stream, port } => ports.open(stream, port),
         Message::PortData { stream } => ports.data(stream, body),
         Message::PortClose { stream } => ports.close(stream),

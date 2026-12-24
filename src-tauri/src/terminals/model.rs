@@ -263,6 +263,19 @@ pub struct TerminalSummary {
 pub struct TerminalAttachment {
     pub state: TerminalState,
     pub history_bytes: usize,
+    /// TRS-FR-VQNB: the position of the output at the end of that history.
+    pub position: u64,
+    /// The history starts at the position that the tab asked for.
+    pub continued: bool,
+}
+
+/// How much of the history an attach sends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AttachWish {
+    /// TRS-FR-VQNB: the position that the tab has.
+    pub after: Option<u64>,
+    /// TRS-FR-MOLC.
+    pub most: Option<usize>,
 }
 
 /// The typed errors of the contract surface.

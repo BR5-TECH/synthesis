@@ -25,6 +25,25 @@ pub fn class_of(name: &str) -> Option<Class> {
     COMMANDS.iter().find(|(command, _)| *command == name).map(|(_, class)| *class)
 }
 
+/// RNC-FR-OZKD: the commands of CEX-FR-IXRE that a project has. A window sends them
+/// without a wait for each answer, so a connection keeps their order. Each one
+/// does work of constant time (CEX-FR-VWRP).
+pub fn keeps_order(name: &str) -> bool {
+    matches!(name, "write_terminal_input" | "resize_terminal" | "acknowledge_terminal_output")
+}
+
+/// RNC-FR-PSWO: the commands that carry a document or an image, and no secret.
+/// Their arguments go out packed.
+pub fn carries_document(name: &str) -> bool {
+    matches!(
+        name,
+        "save_artifact_contents"
+            | "save_draft_file_contents"
+            | "save_terminal_paste_image"
+            | "store_draft_image"
+    )
+}
+
 /// Canonical list of Tauri command names exposed to the frontend.
 ///
 /// Keep this list in lock-step with the entries passed to

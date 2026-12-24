@@ -89,7 +89,7 @@ fn restore(fx: &Fixture, worktrees: Option<&[WorktreeFact]>) -> usize {
 
 fn history_of(session: &Session) -> String {
     let sink = Arc::new(Recorder::default());
-    session.attach(sink.clone());
+    session.attach(sink.clone(), AttachWish::default());
     let bytes = sink.0.lock().unwrap().concat();
     String::from_utf8_lossy(&bytes).into_owned()
 }

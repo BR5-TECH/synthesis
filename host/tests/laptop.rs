@@ -156,7 +156,7 @@ impl Drop for Ends {
 }
 
 // RNC-FR-INST, RNC-FR-SSHX, RNC-FR-ROUT, RNC-FR-ADDR, RNC-FR-EVTS, RNC-FR-FILE,
-// RNC-FR-RETR, RNC-FR-SYNC, RNC-FR-PSSH, RNC-FR-WAYS, RNC-FR-LAPT, RNV-FR-COPY,
+// RNC-FR-RETR, RNC-FR-SYNC, RNC-FR-HMQE, RNC-FR-PSSH, RNC-FR-WAYS, RNC-FR-LAPT, RNV-FR-COPY,
 // RNV-FR-DTCH: the author adds a host, works in a project of it, loses the link,
 // comes back, and moves between the two ways.
 #[tokio::test(flavor = "multi_thread")]
@@ -252,13 +252,20 @@ async fn the_author_works_on_a_host() {
     let left = std::fs::read_dir(host.home.join(".synthesis-host/exports")).unwrap().count();
     assert_eq!(left, 0, "the host keeps no copy");
 
-    // The laptop closes and opens again.
-    host.reachable.store(false, Ordering::SeqCst);
-    host.cut();
-    laptop.until_state("reconnecting", Value::Null).await;
-    host.reachable.store(true, Ordering::SeqCst);
-    // Nobody asks for a try.
-    laptop.until_event("project-resynced", |event| event["projectId"] == json!(address)).await;
+    // The laptop closes and opens again. The second time, the service crashed in the
+    // meantime.
+    for (crash, event) in [(false, "project-continued"), (true, "project-resynced")] {
+        host.reachable.store(false, Ordering::SeqCst);
+        host.cut();
+        laptop.until_state("reconnecting", Value::Null).await;
+        if crash {
+            let script = "kill -9 $(cat ~/.synthesis-host/service.pid)";
+            assert!(host.sh(script).status().await.unwrap().success());
+        }
+        host.reachable.store(true, Ordering::SeqCst);
+        // Nobody asks for a try.
+        laptop.until_event(event, |event| event["projectId"] == json!(address)).await;
+    }
     let tree = laptop.ask("main", "list_tree_children", own.clone()).await;
     assert!(tree.to_string().contains("new.md"), "{tree}");
 

@@ -15,11 +15,11 @@ use super::home::Home;
 use super::record::{Config, Ended, Projects};
 use super::vault::{Mode, Secrets};
 use crate::environment::events::{ENVIRONMENT_EVENTS, NOTIFICATION, OPEN_URL};
-use crate::environment::host::answers::{Answer, Answers, Asked};
 use crate::environment::host::containers::Containers;
+use crate::environment::host::sessions::{self, Left, Session, Sessions};
 use crate::environment::pairing::Book;
-use crate::environment::protocol::{Host, Laptop, Message, Outbox};
-use crate::environment::tls::{random_text, Identity};
+use crate::environment::protocol::{ComesBack, Host, Message, Packing, Parcel};
+use crate::environment::tls::{random_text, Identity, Proof};
 use crate::log_fields;
 use crate::logging::{self, Domain, BUFFER};
 use crate::runtime::AppHandle;
@@ -48,16 +48,6 @@ pub fn answer(value: &impl serde::Serialize) -> Outcome {
         .map_err(|_| failure("environment_failed", "The answer could not be written."))
 }
 
-pub struct Session {
-    pub laptop: Laptop,
-    pub outbox: Outbox,
-    /// The windows of the laptop, each with the project that it shows.
-    pub windows: HashMap<String, Option<String>>,
-    /// RNC-FR-BLDI: the two builds are the same.
-    pub fits: bool,
-    pub direct: bool,
-}
-
 pub struct Hub {
     pub home: Home,
     pub secrets: Secrets,
@@ -71,9 +61,9 @@ pub struct Hub {
     app: OnceLock<AppHandle>,
     config: Mutex<Config>,
     projects: Mutex<Projects>,
-    sessions: Mutex<HashMap<u64, Session>>,
-    next_session: std::sync::atomic::AtomicU64,
-    answers: Mutex<Answers>,
+    sessions: Mutex<Sessions>,
+    /// RNC-FR-OZKD: one command of those that keep their order runs at a time.
+    in_order: Mutex<()>,
     /// The label of each hidden window: the laptop and its window.
     labels: Mutex<HashMap<String, (String, String)>>,
     /// One project is mounted at a time, so a start of the service and a laptop
@@ -136,8 +126,7 @@ impl Hub {
             config: Mutex::new(home.read_json(CONFIG)),
             projects: Mutex::new(home.read_json(PROJECTS)),
             sessions: Mutex::default(),
-            next_session: Default::default(),
-            answers: Mutex::default(),
+            in_order: Mutex::default(),
             labels: Mutex::default(),
             mounting: Default::default(),
             started: Default::default(),
@@ -238,19 +227,41 @@ impl Hub {
 
     // ---- Sessions ------------------------------------------------------------
 
-    pub fn join(&self, session: Session) -> u64 {
-        let number = self.next_session.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-        lock(&self.sessions).insert(number, session);
-        number
+    /// A laptop connected. Gives the number of its session, and whether it goes on
+    /// where an earlier one stopped (RNC-FR-HMQE).
+    pub fn join(&self, session: Session, back: &ComesBack, proof: Proof) -> (u64, bool) {
+        let host = self.host();
+        let joined = lock(&self.sessions)
+            .join(session, back, (self.now_ms)(), |back| Message::Welcome { host, proof, back });
+        if let Some(ended) = joined.ended {
+            self.end_channels(ended);
+        }
+        (joined.session, joined.continued)
     }
 
     /// The laptop is gone since `heard_ms`. What happened after that did not reach
     /// it, also where the service did not know yet (RNV-FR-AWAY).
     pub fn leave(&self, session: u64, heard_ms: u64) {
-        let Some(left) = lock(&self.sessions).remove(&session) else { return };
-        if self.projects().missed_since(&left.laptop.id, heard_ms) {
-            self.change_projects(|projects| projects.forget_seen(&left.laptop.id, heard_ms));
+        let left = lock(&self.sessions).leave(session, (self.now_ms)());
+        let Some(left) = left else { return };
+        if self.projects().missed_since(&left.laptop, heard_ms) {
+            self.change_projects(|projects| projects.forget_seen(&left.laptop, heard_ms));
         }
+        self.end_channels(left);
+    }
+
+    /// RNV-FR-DTCH: nobody takes the output of these windows, so no program waits
+    /// for them.
+    fn end_channels(&self, left: Left) {
+        let Some(app) = self.app() else { return };
+        let labels: Vec<String> =
+            left.windows.iter().map(|window| self.label(&left.laptop, window)).collect();
+        crate::terminals::service::end_channels_of(app, &labels);
+    }
+
+    /// Forget what is kept for a laptop that stays away.
+    pub fn sweep(&self) {
+        lock(&self.sessions).sweep((self.now_ms)());
     }
 
     pub fn has_laptops(&self) -> bool {
@@ -260,32 +271,24 @@ impl Hub {
     /// The name that a connected laptop gave itself.
     pub fn name_of(&self, laptop: &str) -> String {
         let sessions = lock(&self.sessions);
-        let known = sessions.values().find(|s| s.laptop.id == laptop);
+        let known = sessions.iter().find(|s| s.laptop.id == laptop);
         known.map(|s| s.laptop.name.clone()).unwrap_or_default()
     }
 
     pub fn shows(&self, project: &str) -> bool {
-        lock(&self.sessions)
-            .values()
-            .any(|s| s.windows.values().flatten().any(|shown| shown == project))
-    }
-
-    /// Run something for each session that `which` accepts.
-    fn each(&self, which: impl Fn(&Session) -> bool, act: impl Fn(&Session)) -> usize {
-        let sessions = lock(&self.sessions);
-        let chosen: Vec<_> = sessions.values().filter(|session| which(session)).collect();
-        chosen.iter().for_each(|session| act(session));
-        chosen.len()
+        lock(&self.sessions).showing(project).next().is_some()
     }
 
     /// RNC-FR-LAPT, RNC-FR-DOFF: end the direct connections of one laptop, or of
     /// each one. The laptop that asked for it gets its answer first.
     pub fn end_direct(self: &Arc<Self>, laptop: Option<&str>, asked_by: &str) {
         let chosen = |s: &Session| s.direct && laptop.is_none_or(|known| s.laptop.id == known);
-        self.each(|s| chosen(s) && s.laptop.id != asked_by, |s| s.outbox.close());
         let mut last = Vec::new();
-        for session in lock(&self.sessions).values().filter(|s| chosen(s)) {
-            last.push(session.outbox.clone());
+        for session in lock(&self.sessions).iter().filter(|s| chosen(s)) {
+            match session.laptop.id == asked_by {
+                true => last.push(session.outbox.clone()),
+                false => session.outbox.close(),
+            }
         }
         if !last.is_empty() {
             tauri::async_runtime::spawn(async move {
@@ -298,73 +301,31 @@ impl Hub {
     /// RNV-FR-LCKD: every connected laptop keeps the key.
     pub fn share_key(&self) {
         if let Some(key) = self.secrets.key_text() {
-            self.each(
-                |s| s.fits,
-                |s| {
-                    s.outbox.send(Message::VaultKey { key: key.clone() }, Vec::new());
-                },
-            );
-        }
-    }
-
-    /// RNC-FR-TAKE: `window` of the laptop shows the project from here on, and no
-    /// window of another laptop does. The link can be another one than that of the
-    /// request, because a project takes a while to open.
-    fn show(&self, laptop: &str, window: &str, project: &str) {
-        let mut sessions = lock(&self.sessions);
-        let own = sessions.iter().filter(|(_, s)| s.laptop.id == laptop);
-        let Some((session, laptop)) =
-            own.max_by_key(|(number, _)| **number).map(|(n, s)| (*n, s.laptop.clone()))
-        else {
-            return;
-        };
-        for (number, other) in sessions.iter_mut() {
-            let lost: Vec<String> = other
-                .windows
-                .iter()
-                .filter(|(name, shown)| {
-                    shown.as_deref() == Some(project)
-                        && !(*number == session && name.as_str() == window)
-                })
-                .map(|(name, _)| name.clone())
-                .collect();
-            for name in lost {
-                other.windows.insert(name.clone(), None);
-                // A laptop that connected again shows its own window still.
-                if other.laptop.id != laptop.id {
-                    let taken = Message::Taken { window: name, by: laptop.name.clone() };
-                    other.outbox.send(taken, Vec::new());
-                }
+            for session in lock(&self.sessions).iter().filter(|session| session.fits) {
+                session.outbox.send(Message::VaultKey { key: key.clone() }, Vec::new());
             }
-        }
-        // A window that closed in the meantime shows nothing.
-        let own = sessions.get_mut(&session).and_then(|own| own.windows.get_mut(window));
-        if let Some(shown) = own {
-            *shown = Some(project.to_string());
         }
     }
 
     /// RNC-FR-TAKE: the other laptop that shows the project now.
     fn shown_by_other(&self, laptop: &str, project: &str) -> Option<String> {
-        lock(&self.sessions)
-            .values()
-            .find(|s| {
-                s.laptop.id != laptop && s.windows.values().flatten().any(|shown| shown == project)
-            })
-            .map(|s| s.laptop.name.clone())
+        let sessions = lock(&self.sessions);
+        let other = sessions.showing(project).find(|s| s.laptop.id != laptop);
+        other.map(|s| s.laptop.name.clone())
     }
 
-    /// A window that asks for something gets the streams and events of it.
-    fn know_window(&self, session: u64, window: &str) {
-        if let Some(session) = lock(&self.sessions).get_mut(&session) {
-            session.windows.entry(window.to_string()).or_default();
+    /// The window closed, or shows no project now.
+    pub fn hide(&self, session: u64, laptop: &str, window: &str) {
+        if lock(&self.sessions).hide(session, window) {
+            self.end_channels(Left {
+                laptop: laptop.to_string(),
+                windows: vec![window.to_string()],
+            });
         }
     }
 
-    pub fn hide(&self, session: u64, window: &str) {
-        if let Some(session) = lock(&self.sessions).get_mut(&session) {
-            session.windows.remove(window);
-        }
+    pub fn heard(&self, session: u64, number: u64) {
+        lock(&self.sessions).heard(session, number);
     }
 
     // ---- Events and streams --------------------------------------------------
@@ -376,24 +337,14 @@ impl Hub {
                 self.note_run(change);
             }
         }
-        let shows = |session: &Session| {
-            session.fits
-                && project
-                    .as_deref()
-                    .is_none_or(|id| session.windows.values().flatten().any(|p| p == id))
-        };
-        self.each(shows, |session| {
-            let message = Message::Event { name: name.to_string(), project: project.clone() };
-            session.outbox.send(message, payload.as_bytes().to_vec());
-        });
+        lock(&self.sessions).event(name, project.as_deref(), payload, (self.now_ms)());
     }
 
     /// RNV-FR-AWAY.
     fn note_run(&self, change: RunChanged) {
         let seen_by: Vec<String> = lock(&self.sessions)
-            .values()
-            .filter(|s| s.windows.values().flatten().any(|shown| *shown == change.project_id))
-            .map(|s| s.laptop.id.clone())
+            .showing(&change.project_id)
+            .map(|session| session.laptop.id.clone())
             .collect();
         let row = Ended {
             project: change.project_id,
@@ -411,16 +362,10 @@ impl Hub {
     pub fn channel(&self, label: &str, channel: u32, body: &InvokeResponseBody) {
         let Some((laptop, window)) = lock(&self.labels).get(label).cloned() else { return };
         let (raw, bytes) = match body {
-            InvokeResponseBody::Json(text) => (false, text.as_bytes().to_vec()),
-            InvokeResponseBody::Raw(bytes) => (true, bytes.clone()),
+            InvokeResponseBody::Json(text) => (false, text.as_bytes()),
+            InvokeResponseBody::Raw(bytes) => (true, &bytes[..]),
         };
-        self.each(
-            |s| s.laptop.id == laptop && s.windows.contains_key(&window),
-            |s| {
-                let message = Message::Channel { window: window.clone(), channel, raw };
-                s.outbox.send(message, bytes.clone());
-            },
-        );
+        lock(&self.sessions).channel(&laptop, &window, channel, raw, bytes);
     }
 
     // ---- Commands ------------------------------------------------------------
@@ -449,12 +394,17 @@ impl Hub {
             respond(Err(failure("environment_failed", "The service is not ready.")));
             return;
         };
-        crate::runtime::windowless::call::call(app, label, cmd, body, headers, move |answer| {
+        let run = match crate::command_names::keeps_order(cmd) {
+            true => crate::runtime::windowless::call::call_now,
+            false => crate::runtime::windowless::call::call,
+        };
+        let respond = Box::new(move |answer: Result<InvokeResponseBody, Value>| {
             respond(answer.map(|body| match body {
                 InvokeResponseBody::Json(text) => (false, text.into_bytes()),
                 InvokeResponseBody::Raw(bytes) => (true, bytes),
             }))
         });
+        run(app, label, cmd, body, headers, respond);
     }
 
     /// Run a command for the service itself and wait for it.
@@ -476,64 +426,39 @@ impl Hub {
         self.call(OWN_WINDOW, cmd, args).await
     }
 
-    /// RNC-FR-ONCE: whether the request is new. An answer that stands goes out
-    /// again.
-    fn is_new(&self, laptop: &str, id: &str) -> bool {
-        let asked = lock(&self.answers).ask((self.now_ms)(), laptop, id);
-        if let Asked::Answered(Answer { ok, raw, body }) = asked {
-            self.to_laptop(laptop, Message::Answer { id: id.to_string(), ok, raw }, body);
-            return false;
-        }
-        asked == Asked::New
-    }
-
-    /// The newest session of a laptop, because an earlier one can hang.
-    fn to_laptop(&self, laptop: &str, message: Message, body: Vec<u8>) {
-        let sessions = lock(&self.sessions);
-        let newest = sessions
-            .iter()
-            .filter(|(_, s)| s.laptop.id == laptop)
-            .max_by_key(|(number, _)| **number);
-        if let Some((_, session)) = newest {
-            session.outbox.send(message, body);
-        }
-    }
-
     pub fn confirm(&self, laptop: &str, ids: Vec<String>) {
-        let mut answers = lock(&self.answers);
-        for id in ids {
-            answers.confirm(laptop, &id);
-        }
+        lock(&self.sessions).confirm(laptop, &ids);
+    }
+
+    /// RNC-FR-ERJA: the rest of a request, which is whole then.
+    pub fn rest(&self, session: u64, id: &str, from: u64, body: Vec<u8>) -> Option<Parcel> {
+        lock(&self.sessions).rest(session, id, from, body)
+    }
+
+    /// The laptop waits for the answer of a request that came on an earlier link.
+    pub fn again(&self, session: u64, laptop: &str, id: &str, window: &str, from: u64) {
+        let mut sessions = lock(&self.sessions);
+        sessions.know_window(session, window);
+        sessions.again(laptop, id, from);
     }
 
     /// One request of a laptop.
-    #[allow(clippy::too_many_arguments)] // The parts of one message.
-    pub fn request(
-        self: &Arc<Self>,
-        session: u64,
-        laptop: &str,
-        id: String,
-        window: String,
-        cmd: String,
-        headers: Vec<(String, String)>,
-        raw: bool,
-        body: Vec<u8>,
-    ) {
-        // Also for a request that runs already: this link is a new one.
-        self.know_window(session, &window);
-        if !self.is_new(laptop, &id) {
-            return;
-        }
+    pub fn request(self: &Arc<Self>, session: u64, laptop: &str, message: Message, body: Vec<u8>) {
+        let Message::Request { id, window, cmd, raw, headers, has, base } = message else { return };
+        let keeps_order = crate::command_names::keeps_order(&cmd);
+        // The end of an earlier link of this laptop can still be at work.
+        let _one = keeps_order.then(|| lock(&self.in_order));
+        let Some(body) = self.accept(session, &id, &window, &cmd, &base, body) else { return };
         let respond: Respond = {
             let (hub, laptop) = (self.clone(), laptop.to_string());
+            let caller = lock(&self.sessions).caller_of(session);
             Box::new(move |outcome| {
-                let (ok, raw, body) = match outcome {
+                let done = match outcome {
                     Ok((raw, body)) => (true, raw, body),
                     Err(error) => (false, false, serde_json::to_vec(&error).unwrap_or_default()),
                 };
-                let kept = Answer { ok, raw, body: body.clone() };
-                lock(&hub.answers).done((hub.now_ms)(), &laptop, &id, kept);
-                hub.to_laptop(&laptop, Message::Answer { id, ok, raw }, body);
+                let (now, has) = ((hub.now_ms)(), has.as_deref());
+                lock(&hub.sessions).done(now, caller.as_deref(), &laptop, &id, has, done);
             })
         };
         let body = match raw {
@@ -571,6 +496,26 @@ impl Hub {
         self.dispatch(&label, &cmd, body, headers, respond);
     }
 
+    /// The body of a request that is new.
+    fn accept(
+        &self,
+        session: u64,
+        id: &str,
+        window: &str,
+        cmd: &str,
+        base: &Packing,
+        body: Vec<u8>,
+    ) -> Option<Vec<u8>> {
+        let document = crate::command_names::carries_document(cmd);
+        let mut sessions = lock(&self.sessions);
+        // Also for a request that runs already: this link is a new one.
+        sessions.know_window(session, window);
+        match sessions.request(session, id, base, body, document) {
+            sessions::Request::Run(body) => Some(body),
+            sessions::Request::Nothing => None,
+        }
+    }
+
     // ---- Projects ------------------------------------------------------------
 
     fn is_open(&self, project: &str) -> bool {
@@ -594,7 +539,7 @@ impl Hub {
                 false => self.mount(label, &project).await?,
             }
         };
-        self.show(laptop, window, &project);
+        lock(&self.sessions).show(laptop, window, &project);
         self.change_projects(|projects| projects.note_open(&project));
         self.log("a laptop opened a project", laptop, "ok");
         answer(&handle)
@@ -685,13 +630,7 @@ impl Hub {
             self.call_own("close_project", json!({ "projectId": project })).await?;
         }
         self.change_projects(|projects| projects.open.retain(|open| open != project));
-        for session in lock(&self.sessions).values_mut() {
-            session.windows.values_mut().for_each(|shown| {
-                if shown.as_deref() == Some(project) {
-                    *shown = None;
-                }
-            });
-        }
+        lock(&self.sessions).close_project(project);
         self.log("a project was closed", "", "ok");
         Ok(())
     }

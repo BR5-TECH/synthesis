@@ -18,6 +18,11 @@ use super::tmux::supervisor::Persistence;
 pub trait OutputSink: Send + Sync {
     /// Sends one frame. An error means the receiver is gone.
     fn send(&self, frame: Vec<u8>) -> Result<(), SinkClosed>;
+
+    /// The window that takes the output, where there is one.
+    fn window(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// The receiver of an attached channel is gone.
@@ -280,10 +285,17 @@ impl Session {
         !inner.ended_by_module && inner.attached.as_ref().is_some_and(|a| a.flow.is_paused())
     }
 
-    /// TRS-FR-HIIK: sends the whole history, then lets live output follow.
-    pub fn attach(&self, sink: Arc<dyn OutputSink>) -> TerminalAttachment {
+    /// TRS-FR-HIIK, TRS-FR-VQNB, TRS-FR-MOLC: sends the history, or the part of it
+    /// that the tab asks for, then lets live output follow.
+    pub fn attach(&self, sink: Arc<dyn OutputSink>, wish: AttachWish) -> TerminalAttachment {
         let mut inner = self.lock();
-        let history = inner.history.snapshot();
+        let newer = wish.after.and_then(|position| inner.history.after(position));
+        let continued = newer.is_some();
+        let history = newer.unwrap_or_else(|| match wish.most {
+            Some(most) => inner.history.last(most),
+            None => inner.history.snapshot(),
+        });
+        let position = inner.history.position();
         let mut flow = FlowControl::default();
         let mut ok = true;
         for frame in history.chunks(MAX_FRAME_BYTES) {
@@ -297,7 +309,12 @@ impl Session {
             if ok { Some(Attached { sink, batcher: Batcher::default(), flow }) } else { None };
         drop(inner);
         self.resume.notify_one();
-        TerminalAttachment { state: self.state(), history_bytes: history.len() }
+        TerminalAttachment {
+            state: self.state(),
+            history_bytes: history.len(),
+            position,
+            continued,
+        }
     }
 
     /// TRS-FR-NULR.
@@ -307,6 +324,19 @@ impl Session {
         if !inner.state.is_live() {
             inner.history.clear();
         }
+        drop(inner);
+        self.resume.notify_one();
+    }
+
+    /// RNV-FR-DTCH: ends the channel of a window that is out of reach. The history
+    /// stays, also of a session that ended.
+    pub fn end_channel_of(&self, windows: &[String]) {
+        let mut inner = self.lock();
+        let takes = inner.attached.as_ref().and_then(|attached| attached.sink.window());
+        if !takes.is_some_and(|window| windows.iter().any(|gone| gone == window)) {
+            return;
+        }
+        inner.attached = None;
         drop(inner);
         self.resume.notify_one();
     }

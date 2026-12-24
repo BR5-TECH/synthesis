@@ -1,9 +1,11 @@
 //! The link of a laptop against a service that a test plays.
 
+mod network;
+mod slow;
+
 use tokio::io::DuplexStream;
 
 use super::*;
-use crate::environment::protocol::Host;
 use crate::environment::tls::Identity;
 
 /// The end of the service of one connection.
@@ -31,7 +33,8 @@ impl Service {
     }
 
     pub fn answer(&self, id: &str, value: Value) {
-        let answer = Message::Answer { id: id.to_string(), ok: true, raw: false };
+        let answer =
+            Message::Answer { id: id.to_string(), ok: true, raw: false, base: None, from: 0 };
         self.outbox.send(answer, value.to_string().into_bytes());
     }
 }
@@ -47,7 +50,8 @@ pub(crate) async fn connection(
 ) -> (Result<Greeted<tokio::io::ReadHalf<DuplexStream>>, LinkError>, Service) {
     let (near, far) = tokio::io::duplex(64 * 1024);
     let (reader, writer) = tokio::io::split(far);
-    let mut service = Service { inbox: Inbox::new(reader), outbox: Outbox::default() };
+    let outbox = Outbox::default();
+    let mut service = Service { inbox: Inbox::new(reader, outbox.clone()), outbox };
     let writing = service.outbox.clone();
     tokio::spawn(async move { writing.write_to(writer).await });
     let greets = async {
@@ -55,11 +59,12 @@ pub(crate) async fn connection(
             panic!("the laptop speaks first");
         };
         let proof = identity.prove(&nonce, &laptop.id).unwrap();
-        service.outbox.send(Message::Welcome { host, proof }, Vec::new());
+        service.outbox.send(Message::Welcome { host, proof, back: Back::default() }, Vec::new());
     };
     let (reader, writer) = tokio::io::split(near);
     let laptop = laptop();
-    let (greeted, ()) = tokio::join!(greet(reader, writer, &laptop, None), greets);
+    let (greeted, ()) =
+        tokio::join!(greet(reader, writer, &laptop, None, ComesBack::default()), greets);
     (greeted, service)
 }
 
@@ -72,6 +77,7 @@ struct Deaf;
 impl Sink for Deaf {
     fn event(&self, _: &str, _: Option<&str>, _: Vec<u8>) {}
     fn channel(&self, _: &str, _: u32, _: bool, _: Vec<u8>) {}
+    fn resync(&self) {}
     fn taken(&self, _: &str, _: &str) {}
     fn vault_key(&self, _: &str) {}
     fn port_data(&self, _: u64, _: Vec<u8>) {}
@@ -110,7 +116,7 @@ async fn a_request_keeps_its_id_over_a_lost_link() {
     let saved = ask();
     let (id, _) = service.asked().await.unwrap();
     drop(service);
-    assert_eq!(serving.await.unwrap(), "ended");
+    assert_eq!(serving.await.unwrap().why, "ended");
 
     let (greeted, mut service) = connection(&identity, host(&identity, "first")).await;
     let serving = serve(greeted.unwrap());

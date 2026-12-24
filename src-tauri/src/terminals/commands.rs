@@ -35,11 +35,18 @@ fn logged<T>(
 }
 
 /// The attached tab's channel.
-struct ChannelSink(Channel<InvokeResponseBody>);
+struct ChannelSink {
+    output: Channel<InvokeResponseBody>,
+    window: String,
+}
 
 impl OutputSink for ChannelSink {
     fn send(&self, frame: Vec<u8>) -> Result<(), SinkClosed> {
-        self.0.send(InvokeResponseBody::Raw(frame)).map_err(|_| SinkClosed)
+        self.output.send(InvokeResponseBody::Raw(frame)).map_err(|_| SinkClosed)
+    }
+
+    fn window(&self) -> Option<&str> {
+        Some(&self.window)
     }
 }
 
@@ -128,10 +135,15 @@ pub async fn create_terminal(
 #[project_scope_macros::blocking_command]
 pub fn attach_terminal(
     app: crate::runtime::AppHandle,
+    window: tauri::Webview<crate::runtime::AppRuntime>,
     terminal_id: String,
     output: Channel<InvokeResponseBody>,
+    after: Option<u64>,
+    most: Option<usize>,
 ) -> Result<TerminalAttachment, TerminalError> {
-    logged(&app, "attach", service::attach(&app, &terminal_id, Arc::new(ChannelSink(output))))
+    let sink = ChannelSink { output, window: window.label().to_string() };
+    let wish = AttachWish { after, most };
+    logged(&app, "attach", service::attach(&app, &terminal_id, Arc::new(sink), wish))
 }
 
 #[project_scope_macros::project_scoped]

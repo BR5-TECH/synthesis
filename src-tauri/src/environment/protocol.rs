@@ -1,25 +1,48 @@
 //! The messages of a connection, and how they share one stream of bytes
 //! (RNC-FR-STRM).
 //!
-//! A message has a head, which is JSON, and a body of bytes. It is sent in parts
-//! of at most 64 KiB. The parts of a large answer take turns with the other
-//! messages, so a document that loads does not hold up a terminal.
+//! A message has a head, which is JSON, and a body of bytes. It is sent in parts.
+//! The parts of a large answer take turns with the other messages, so a document
+//! that loads does not hold up a terminal. `outbox` sends them, `inbox` receives
+//! them, and `pace` says how many bytes can be on their way.
+//!
+//! A frame is one part: a byte of flags, the number of the message, the count of
+//! the bytes, and the bytes. RNC-FR-JQOW: another build knows only [`LAST`], so a
+//! side uses the other flags where both have the same build.
 
-use std::collections::{HashMap, VecDeque};
+mod inbox;
+mod outbox;
+mod pace;
+mod pack;
+
 use std::io;
-use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::sync::Notify;
 
+pub use self::inbox::{Inbox, Partials};
+pub use self::outbox::{Outbox, Traffic};
 use super::tls::Proof;
 
 pub const PROTOCOL: u32 = 1;
 
+/// RNC-FR-ZCFM, RNC-FR-BQLE: the most bytes of a message in one frame.
 const PART: usize = 64 * 1024;
+/// A part that does not get smaller grows by a few bytes.
+const MOST_PACKED: usize = PART + 1024;
+/// A request or an answer above this takes turns with the other messages, and
+/// goes on where it stopped after a lost link (RNC-FR-ERJA).
+pub const LARGE: usize = 64 * 1024;
+
+/// The last part of its message.
+const LAST: u8 = 1;
+/// The bytes are of the compressed stream of the connection.
+const PACKED: u8 = 2;
+/// The frame says how many bytes arrived, and has no part of a message.
+const HEARD: u8 = 4;
+/// The frame does not count for the bytes on their way.
+const FREE: u8 = 8;
 /// No message of the application is larger.
-const MOST_BYTES: usize = 256 * 1024 * 1024;
+pub const MOST_BYTES: usize = 256 * 1024 * 1024;
 /// What the first messages of a connection can hold together. The other side did
 /// not say who it is yet.
 const MOST_BEFORE_GREETING: usize = 64 * 1024;
@@ -66,11 +89,55 @@ impl Host {
     }
 }
 
+/// `None` is a body as it is. `Some("")` is a compressed body, and `Some(digest)`
+/// is the difference from the bytes with this digest.
+pub type Packing = Option<String>;
+
+/// RNC-FR-HMQE: what a laptop says of its earlier connection.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ComesBack {
+    /// The running application. It is empty for one that asks one thing.
+    pub session: String,
+    /// The last event that arrived.
+    pub heard: u64,
+}
+
+/// What the service still has of a laptop.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Back {
+    /// The events that the laptop missed follow, and none is lost.
+    pub continued: bool,
+    pub known: Vec<Known>,
+}
+
+/// RNC-FR-ERJA: a request that the service has.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Known {
+    pub id: String,
+    /// The bytes of its body that arrived, where it is not whole.
+    pub part: Option<u64>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum Message {
-    Ping,
-    Pong,
+    Ping {
+        #[serde(default)]
+        number: u32,
+        /// RNC-FR-HMQE: the last event that arrived.
+        #[serde(default)]
+        heard: u64,
+    },
+    Pong {
+        #[serde(default)]
+        number: u32,
+        /// RNC-FR-DWPX: a message waits too long on the other side.
+        #[serde(default)]
+        waits: bool,
+    },
 
     // From the laptop.
     Hello {
@@ -80,6 +147,9 @@ pub enum Message {
         laptop: Laptop,
         /// RNC-FR-PROV: what the service signs.
         nonce: String,
+        /// RNC-FR-HMQE.
+        #[serde(default)]
+        comes_back: ComesBack,
     },
     /// RNV-FR-LCKD.
     Unlock {
@@ -102,6 +172,24 @@ pub enum Message {
         cmd: String,
         raw: bool,
         headers: Vec<(String, String)>,
+        /// RNC-FR-NDIK: the digest of the answer that the laptop has.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        has: Option<String>,
+        /// How the body is packed ([`Packing`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base: Packing,
+    },
+    /// RNC-FR-ERJA: the body of a request, from the byte `from` on.
+    Rest {
+        id: String,
+        from: u64,
+    },
+    /// The service has the request, and the laptop has the first bytes of its
+    /// answer, or none.
+    Again {
+        id: String,
+        window: String,
+        from: u64,
     },
     /// RNC-FR-ONCE: the laptop has the answers.
     Confirm {
@@ -123,6 +211,8 @@ pub enum Message {
     Welcome {
         host: Host,
         proof: Proof,
+        #[serde(default)]
+        back: Back,
     },
     Refused {
         code: String,
@@ -136,11 +226,26 @@ pub enum Message {
         id: String,
         ok: bool,
         raw: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base: Packing,
+        /// RNC-FR-ERJA: the body starts at this byte.
+        #[serde(default)]
+        from: u64,
+    },
+    /// RNC-FR-PSWO: the service does not have what the request builds on.
+    Whole {
+        id: String,
     },
     /// The body holds the payload.
     Event {
         name: String,
         project: Option<String>,
+        #[serde(default)]
+        number: u64,
+    },
+    /// RNC-FR-GVSU: events up to this one were dropped.
+    Resync {
+        number: u64,
     },
     Channel {
         window: String,
@@ -155,248 +260,52 @@ pub enum Message {
 }
 
 impl Message {
-    /// An answer can wait for others. Each other message keeps its order.
-    fn is_answer(&self) -> bool {
-        matches!(self, Message::Answer { .. })
+    pub fn ping() -> Self {
+        Self::Ping { number: 0, heard: 0 }
+    }
+
+    /// RNC-FR-ZCFM: a secret does not enter the compressed stream. A request can
+    /// hold one, so each request counts. A large body is packed by itself, or it
+    /// does not get smaller.
+    fn stays_out(&self, size: usize) -> bool {
+        match self {
+            Self::Hello { .. }
+            | Self::Pair { .. }
+            | Self::Unlock { .. }
+            | Self::VaultKey { .. }
+            | Self::Request { .. }
+            | Self::Rest { .. } => true,
+            Self::Answer { base, .. } => base.is_some() || size > LARGE,
+            _ => false,
+        }
     }
 }
 
 pub type Parcel = (Message, Vec<u8>);
 
-struct Sending {
-    number: u32,
-    bytes: Vec<u8>,
-    sent: usize,
-}
-
-#[derive(Default)]
-struct Lanes {
-    /// The messages that keep their order.
-    ordered: VecDeque<Sending>,
-    /// The large answers.
-    answers: VecDeque<Sending>,
-    next: u32,
-    answers_turn: bool,
-    closed: bool,
-}
-
-/// The end that sends. A clone sends on the same connection.
-#[derive(Clone, Default)]
-pub struct Outbox {
-    lanes: Arc<Mutex<Lanes>>,
-    wake: Arc<Notify>,
-}
-
-impl Outbox {
-    fn lanes(&self) -> std::sync::MutexGuard<'_, Lanes> {
-        self.lanes.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    /// Whether the connection still takes messages.
-    pub fn send(&self, message: Message, body: Vec<u8>) -> bool {
-        let head = serde_json::to_vec(&message).unwrap_or_default();
-        let mut bytes = Vec::with_capacity(4 + head.len() + body.len());
-        bytes.extend_from_slice(&(head.len() as u32).to_be_bytes());
-        bytes.extend_from_slice(&head);
-        bytes.extend_from_slice(&body);
-        let mut lanes = self.lanes();
-        if lanes.closed {
-            return false;
-        }
-        lanes.next = lanes.next.wrapping_add(1);
-        let sending = Sending { number: lanes.next, bytes, sent: 0 };
-        if message.is_answer() && sending.bytes.len() > PART {
-            lanes.answers.push_back(sending);
-        } else {
-            lanes.ordered.push_back(sending);
-        }
-        drop(lanes);
-        self.wake.notify_one();
-        true
-    }
-
-    pub fn close(&self) {
-        self.lanes().closed = true;
-        self.wake.notify_one();
-    }
-
-    pub fn is_closed(&self) -> bool {
-        self.lanes().closed
-    }
-
-    /// The next part, with its frame.
-    fn part(&self) -> Option<Vec<u8>> {
-        let mut lanes = self.lanes();
-        lanes.answers_turn = !lanes.answers_turn;
-        let from_answers =
-            (lanes.answers_turn || lanes.ordered.is_empty()) && !lanes.answers.is_empty();
-        let lane = if from_answers { &mut lanes.answers } else { &mut lanes.ordered };
-        let mut sending = lane.pop_front()?;
-        let end = (sending.sent + PART).min(sending.bytes.len());
-        let last = end == sending.bytes.len();
-        let mut frame = Vec::with_capacity(9 + end - sending.sent);
-        frame.push(u8::from(last));
-        frame.extend_from_slice(&sending.number.to_be_bytes());
-        frame.extend_from_slice(&((end - sending.sent) as u32).to_be_bytes());
-        frame.extend_from_slice(&sending.bytes[sending.sent..end]);
-        sending.sent = end;
-        if !last {
-            // The answers take turns. An ordered message goes on first.
-            if from_answers {
-                lane.push_back(sending);
-            } else {
-                lane.push_front(sending);
-            }
-        }
-        Some(frame)
-    }
-
-    /// Write until the outbox is closed and empty, or the stream fails.
-    pub async fn write_to(&self, mut stream: impl AsyncWrite + Unpin) -> io::Result<()> {
-        loop {
-            while let Some(frame) = self.part() {
-                stream.write_all(&frame).await?;
-            }
-            stream.flush().await?;
-            if self.is_closed() {
-                return stream.shutdown().await;
-            }
-            self.wake.notified().await;
-        }
-    }
-}
-
-/// The end that receives.
-pub struct Inbox<S> {
-    stream: S,
-    open: HashMap<u32, Vec<u8>>,
-    most: usize,
-}
-
 fn broken(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why)
 }
 
-impl<S: AsyncRead + Unpin> Inbox<S> {
-    /// The start of a connection, which takes small messages alone.
-    pub fn new(stream: S) -> Self {
-        Self { stream, open: HashMap::new(), most: MOST_BEFORE_GREETING }
-    }
-
-    /// The other side is known now, so it can send what the application sends.
-    pub fn trust(&mut self) {
-        self.most = MOST_BYTES;
-    }
-
-    /// The next message. It is not safe to drop this future half way.
-    pub async fn receive(&mut self) -> io::Result<Parcel> {
-        loop {
-            let mut frame = [0u8; 9];
-            self.stream.read_exact(&mut frame).await?;
-            let number = u32::from_be_bytes([frame[1], frame[2], frame[3], frame[4]]);
-            let count = u32::from_be_bytes([frame[5], frame[6], frame[7], frame[8]]) as usize;
-            if count > PART {
-                return Err(broken("a part is too large"));
-            }
-            let last = frame[0] == 1;
-            if count == 0 && !last {
-                return Err(broken("a part is empty"));
-            }
-            let held: usize = self.open.values().map(Vec::len).sum();
-            if held + count > self.most || self.open.len() > MOST_OPEN {
-                return Err(broken("a message is too large"));
-            }
-            let bytes = self.open.entry(number).or_default();
-            let from = bytes.len();
-            bytes.resize(from + count, 0);
-            self.stream.read_exact(&mut bytes[from..]).await?;
-            if last {
-                let bytes = self.open.remove(&number).unwrap_or_default();
-                return unpack(bytes);
-            }
-        }
-    }
+fn whole(message: &Message, body: &[u8]) -> Vec<u8> {
+    let head = serde_json::to_vec(message).unwrap_or_default();
+    let mut bytes = Vec::with_capacity(4 + head.len() + body.len());
+    bytes.extend_from_slice(&(head.len() as u32).to_be_bytes());
+    bytes.extend_from_slice(&head);
+    bytes.extend_from_slice(body);
+    bytes
 }
 
-fn unpack(bytes: Vec<u8>) -> io::Result<Parcel> {
+/// The message, also where a part of its body did not arrive.
+fn unpack(mut bytes: Vec<u8>) -> io::Result<Parcel> {
     let size = bytes.get(..4).ok_or_else(|| broken("a message has no head"))?;
     let end = 4 + u32::from_be_bytes([size[0], size[1], size[2], size[3]]) as usize;
     let head = bytes.get(4..end).ok_or_else(|| broken("a message has no head"))?;
     // The text of the error can hold a part of the message.
     let message = serde_json::from_slice(head).map_err(|_| broken("a message is not known"))?;
-    Ok((message, bytes[end..].to_vec()))
+    bytes.drain(..end);
+    Ok((message, bytes))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn answer(id: &str) -> Message {
-        Message::Answer { id: id.to_string(), ok: true, raw: true }
-    }
-
-    // RNC-FR-STRM: every message arrives whole, an event passes a large answer
-    // that started before it, and the events keep their order.
-    #[tokio::test]
-    async fn a_large_answer_does_not_hold_up_the_events() {
-        let (near, far) = tokio::io::duplex(1024);
-        let outbox = Outbox::default();
-        let large: Vec<u8> = (0..1_000_000u32).map(|n| n as u8).collect();
-        let event = |name: &str| Message::Event { name: name.to_string(), project: None };
-        outbox.send(answer("large"), large.clone());
-        for name in ["a", "b", "c"] {
-            outbox.send(event(name), name.as_bytes().to_vec());
-        }
-        outbox.close();
-        assert!(!outbox.send(Message::Ping, Vec::new()), "a closed outbox takes nothing");
-        let writer = outbox.clone();
-        let written = tokio::spawn(async move { writer.write_to(near).await });
-
-        let mut inbox = Inbox::new(far);
-        inbox.trust();
-        for name in ["a", "b", "c"] {
-            assert_eq!(inbox.receive().await.unwrap(), (event(name), name.as_bytes().to_vec()));
-        }
-        let (message, body) = inbox.receive().await.unwrap();
-        assert_eq!(message, answer("large"));
-        assert!(body == large, "the answer is whole");
-        written.await.unwrap().unwrap();
-        assert!(inbox.receive().await.is_err(), "the stream ended");
-    }
-
-    // RNC-FR-HELO: a side that did not say who it is cannot fill the memory of the
-    // other one, in one message or in many.
-    #[tokio::test]
-    async fn an_unknown_side_sends_little() {
-        let part = |number: u32, count: usize| {
-            let head = [&[0u8][..], &number.to_be_bytes(), &(count as u32).to_be_bytes()].concat();
-            [head, vec![0; count]].concat()
-        };
-        let one = [part(1, PART), part(1, 1)].concat();
-        let many = [part(1, PART / 2), part(2, PART / 2), part(3, 1)].concat();
-        for (bytes, why) in [
-            (one, "a message is too large"),
-            (many, "a message is too large"),
-            (part(1, 0), "a part is empty"),
-        ] {
-            let error = Inbox::new(&bytes[..]).receive().await.unwrap_err();
-            assert_eq!(error.to_string(), why);
-        }
-    }
-
-    // RNC-FR-STRM: bytes that are no message end the connection.
-    #[tokio::test]
-    async fn bytes_that_are_no_message_are_refused() {
-        let too_large = [&[1u8, 0, 0, 0, 1][..], &(PART as u32 + 1).to_be_bytes()[..]].concat();
-        let no_head = [&[1u8, 0, 0, 0, 1][..], &4u32.to_be_bytes()[..], &[0, 0, 0, 9][..]].concat();
-        let body = br#"{"t":"run_this"}"#;
-        let mut unknown = vec![1u8, 0, 0, 0, 1];
-        unknown.extend_from_slice(&(4 + body.len() as u32).to_be_bytes());
-        unknown.extend_from_slice(&(body.len() as u32).to_be_bytes());
-        unknown.extend_from_slice(body);
-        for bytes in [too_large, no_head, unknown] {
-            let error = Inbox::new(&bytes[..]).receive().await.unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::InvalidData, "{bytes:?}");
-        }
-    }
-}
+mod tests;

@@ -49,9 +49,16 @@ pub fn open_window(app: &AppHandle, label: &str) {
 /// Call a command as the page of a window does.
 pub async fn invoke(app: &AppHandle, label: &str, cmd: &str, args: Value) -> Result<Value, Value> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
-    call(app, label, cmd, InvokeBody::Json(args), Vec::new(), move |answer| {
-        let _ = sender.send(answer);
-    });
+    call(
+        app,
+        label,
+        cmd,
+        InvokeBody::Json(args),
+        Vec::new(),
+        Box::new(move |answer| {
+            let _ = sender.send(answer);
+        }),
+    );
     match receiver.await.expect("each command answers")? {
         InvokeResponseBody::Json(text) => Ok(serde_json::from_str(&text).unwrap_or(Value::Null)),
         InvokeResponseBody::Raw(bytes) => Ok(Value::from(bytes)),

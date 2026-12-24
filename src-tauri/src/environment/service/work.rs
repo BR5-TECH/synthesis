@@ -64,6 +64,7 @@ pub async fn watch(hub: Arc<Hub>) {
     let mut idle_since = None;
     loop {
         tokio::time::sleep(PERIOD).await;
+        hub.sweep();
         let now = (hub.now_ms)();
         if check(&hub, &mut rested).await {
             idle_since = None;

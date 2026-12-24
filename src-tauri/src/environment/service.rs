@@ -1,17 +1,13 @@
 //! The service of a remote environment (`RNV-remote-environments.md`): the
 //! program `synthesis-host`.
 
-mod autostart;
 mod clone;
-mod home;
 mod hub;
 mod journal;
 mod listen;
 mod own;
 mod ports;
-mod record;
 mod session;
-mod vault;
 mod work;
 
 use std::io::{IsTerminal as _, Write as _};
@@ -23,9 +19,10 @@ use std::time::Duration;
 use serde_json::json;
 use tauri::ipc::InvokeResponseBody;
 
-pub use self::home::{Home, HOME_VARIABLE};
 pub use self::hub::Hub;
 pub use self::session::{serve, Peer};
+pub use super::host::home::{Home, HOME_VARIABLE};
+use super::host::{autostart, home, record, vault};
 use crate::runtime::{AppHandle, AppRuntime};
 
 /// The exit codes of the program, for the laptop that starts it.
@@ -48,7 +45,7 @@ pub fn backend(hub: &Arc<Hub>) -> tauri::App<AppRuntime> {
     crate::embeddings::pin_model_cache_environment();
     let channels = Arc::downgrade(hub);
     let app = crate::assembly::with_state(tauri::Builder::<AppRuntime>::new())
-        .manage(crate::graduation::remote_run::ContinuesByItself)
+        .manage(crate::graduation::remote_run::ContinuesByItself::default())
         .channel_interceptor(move |view, channel, _index, body: &InvokeResponseBody| {
             if let Some(hub) = channels.upgrade() {
                 hub.channel(view.label(), channel.0, body);
@@ -90,6 +87,7 @@ fn serve_forever(home: Home) -> i32 {
         Err(error) => return say(&format!("The service cannot use its folder: {error}")),
     };
     crate::fs::use_service_home(home.path().to_path_buf());
+    home.sweep_exports();
     // For a person who looks after the host.
     let _ = home.write("service.pid", &format!("{}\n", std::process::id()));
     let hub = match Hub::open(home) {

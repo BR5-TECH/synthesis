@@ -78,6 +78,45 @@ impl Identity {
     }
 }
 
+/// RNC-FR-PROV: shows that a service holds the key of its environment id. SSH
+/// proves the computer and not the service, so the id alone is only a claim.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Proof {
+    certificate: String,
+    signature: String,
+}
+
+/// What the service signs. The laptop chose the nonce for this connection.
+fn claim(nonce: &str, laptop: &str) -> Vec<u8> {
+    format!("synthesis environment proof 1\n{nonce}\n{laptop}").into_bytes()
+}
+
+impl Identity {
+    pub fn prove(&self, nonce: &str, laptop: &str) -> Result<Proof, String> {
+        let (_, key) = self.parts()?;
+        let key = provider().key_provider.load_private_key(key).map_err(refused)?;
+        let signer = key
+            .choose_scheme(&[SignatureScheme::ECDSA_NISTP256_SHA256])
+            .ok_or("the identity key cannot be used")?;
+        let signature = signer.sign(&claim(nonce, laptop)).map_err(refused)?;
+        let engine = base64::engine::general_purpose::STANDARD;
+        Ok(Proof { certificate: self.certificate.clone(), signature: engine.encode(signature) })
+    }
+}
+
+impl Proof {
+    /// The environment that made this proof for the nonce and the laptop.
+    pub fn environment(&self, nonce: &str, laptop: &str) -> Option<String> {
+        let certificate = CertificateDer::from(decode(&self.certificate).ok()?);
+        let signature = decode(&self.signature).ok()?;
+        webpki::EndEntityCert::try_from(&certificate)
+            .ok()?
+            .verify_signature(webpki::ring::ECDSA_P256_SHA256, &claim(nonce, laptop), &signature)
+            .ok()?;
+        Some(fingerprint(&certificate))
+    }
+}
+
 fn provider() -> Arc<CryptoProvider> {
     Arc::new(ring::default_provider())
 }
@@ -235,5 +274,21 @@ mod tests {
         assert_eq!(handshake(&stored, &laptop, &service.id()).await, Some(laptop.id()));
         assert_eq!(handshake(&laptop, &laptop, &service.id()).await, None, "another service");
         assert!(Identity::from_text("{}").is_err());
+    }
+
+    // RNC-FR-PROV: a proof names the service that made it, for one connection of
+    // one laptop, and a service cannot use the certificate of another one.
+    #[test]
+    fn a_proof_names_the_service_that_holds_the_key() {
+        let service = Identity::generate().unwrap();
+        let other = Identity::generate().unwrap();
+        let proof = service.prove("n1", "laptop").unwrap();
+        assert_eq!(proof.environment("n1", "laptop"), Some(service.id()));
+        assert_eq!(proof.environment("n2", "laptop"), None, "another connection");
+        assert_eq!(proof.environment("n1", "other"), None, "another laptop");
+        let stolen =
+            Proof { certificate: proof.certificate, ..other.prove("n1", "laptop").unwrap() };
+        assert_eq!(stolen.environment("n1", "laptop"), None);
+        assert_eq!(Proof::default().environment("n1", "laptop"), None);
     }
 }

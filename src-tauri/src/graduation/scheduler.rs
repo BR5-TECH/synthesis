@@ -60,6 +60,9 @@ pub(super) fn dispatch_with<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     mut start: impl FnMut(&str, &str) -> bool,
 ) {
+    if super::remote_run::waits_for_credentials(app) {
+        return;
+    }
     let Some(state) = app.try_project_store::<GraduationState>() else {
         return;
     };

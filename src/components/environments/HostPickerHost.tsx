@@ -8,7 +8,7 @@ import { HostFolderBrowser } from "./HostFolderBrowser";
 
 export function HostPickerHost() {
   const pick = useHostPick();
-  return pick ? <HostPickerDialog pick={pick} /> : null;
+  return pick ? <HostPickerDialog key={pick.id} pick={pick} /> : null;
 }
 
 function HostPickerDialog({ pick }: { pick: HostPick }) {

@@ -60,6 +60,9 @@ pub fn this_laptop() -> Result<(crate::environment::tls::Identity, Laptop), Fail
     Ok((identity, laptop))
 }
 
+/// The service first asks the server of the sign-in for its address.
+const SIGN_IN_WAIT: Duration = Duration::from_secs(120);
+
 pub struct Environment {
     pub id: String,
     pub link: Link,
@@ -70,6 +73,10 @@ pub struct Environment {
     /// Ends the wait before the next try.
     wake: Notify,
     update_now: AtomicBool,
+    /// The windows had a connection, so the next one is a return (RNC-FR-SYNC).
+    was_connected: AtomicBool,
+    /// When the author last started a sign-in in the browser.
+    sign_in: Mutex<Option<std::time::Instant>>,
 }
 
 fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -86,7 +93,18 @@ impl Environment {
             runs: Default::default(),
             wake: Notify::new(),
             update_now: Default::default(),
+            was_connected: Default::default(),
+            sign_in: Default::default(),
         })
+    }
+
+    pub fn expect_sign_in(&self) {
+        *lock(&self.sign_in) = Some(std::time::Instant::now());
+    }
+
+    /// Whether the author waits for the address of a sign-in. One start gives one.
+    pub fn take_sign_in(&self) -> bool {
+        lock(&self.sign_in).take().is_some_and(|started| started.elapsed() < SIGN_IN_WAIT)
     }
 
     pub fn status(&self) -> Status {
@@ -209,9 +227,12 @@ impl Environment {
 
     async fn keep(self: Arc<Self>, all: &Arc<Environments>) {
         let mut failed = 0;
-        let mut was_connected = false;
         while !self.ends() {
+            let was_connected = self.was_connected.load(Ordering::SeqCst);
             self.change(all, |status| {
+                if !self.wanted.load(Ordering::SeqCst) {
+                    return;
+                }
                 status.state = if was_connected { State::Reconnecting } else { State::Connecting };
                 status.transport = None;
                 status.next_try_ms = None;
@@ -224,9 +245,10 @@ impl Environment {
             let failure = match tried {
                 Ok(opened) => {
                     failed = 0;
+                    self.was_connected.store(true, Ordering::SeqCst);
                     self.serve(all, opened, was_connected).await;
-                    was_connected = true;
                     if !all.shows(&self.id) {
+                        self.was_connected.store(false, Ordering::SeqCst);
                         // RNC-FR-RETR: no window waits for it.
                         self.wanted.store(false, Ordering::SeqCst);
                         self.change(all, |status| *status = Status::default());
@@ -354,7 +376,6 @@ impl Environment {
             if let Some(locked) = self.learn(all, &host).await {
                 host.locked = locked;
             }
-            all.come_back(self).await;
             self.change(all, |status| {
                 *status = Status {
                     state: State::Connected,
@@ -363,6 +384,7 @@ impl Environment {
                     ..Default::default()
                 }
             });
+            all.come_back(self).await;
             all.log("an environment is connected", &self.id, Some(transport), "ok");
             if again {
                 all.resynced(&self.id);
@@ -391,10 +413,9 @@ impl Environment {
     async fn learn(&self, all: &Environments, host: &Host) -> Option<bool> {
         let status = self.ask("environment_status", json!({})).await.ok()?;
         let is_open = status["paired"] == json!(true) && status["direct"]["enabled"] == json!(true);
-        let now = is_open.then(|| DirectAddress {
-            port: status["direct"]["port"].as_u64().unwrap_or_default() as u16,
-            addresses: serde_json::from_value(status["addresses"].clone()).unwrap_or_default(),
-        });
+        let now = is_open
+            .then(|| DirectAddress::told(&status["direct"]["port"], &status["addresses"]))
+            .flatten();
         all.change_record(&self.id, |record| {
             record.os = host.os.clone();
             record.direct = now.map(|now| now.with_those_of(record.direct.take()));

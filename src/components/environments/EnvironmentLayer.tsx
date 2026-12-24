@@ -148,7 +148,7 @@ export function WhileAway({ runs, onOpenRun, onClose }: WhileAwayProps) {
         <div className="modal__body env-dialog__scroll">
           <ul className="env-list">
             {runs.map((run) => (
-              <li key={`${run.runId}:${run.state}`}>
+              <li key={run.runId}>
                 <button type="button" className="env-away__run" onClick={() => onOpenRun(run.runId)}>
                   <span className="env-list__name">{run.title}</span>
                   <span className="env-list__state" data-run-state={run.state}>
@@ -225,8 +225,10 @@ export function EnvironmentLayer({
       .listEndedWhileAway(environment, project)
       .then((runs) => {
         // The answer marks the runs as seen, so it is never dropped, and a second
-        // one adds to the first.
-        if (Array.isArray(runs) && runs.length > 0) setEnded((prev) => [...prev, ...runs]);
+        // one adds to the first. A run shows its last state.
+        if (!Array.isArray(runs) || runs.length === 0) return;
+        const again = (run: EndedRun) => runs.some((one) => one.runId === run.runId);
+        setEnded((prev) => [...prev.filter((run) => !again(run)), ...runs]);
       })
       .catch((reason: unknown) =>
         logWarn(["frontend"], "the runs that ended could not be read", { code: codeOf(reason) }),

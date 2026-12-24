@@ -675,7 +675,9 @@ export function useShellSession(stores: ShellSessionStores = {}) {
 
   // TAB-FR-19: the tabs of removed files close.
   useRemovedTabs(closeTabsForRemovedPaths, () =>
-    tabsRef.current.flatMap((tab) => (tab.kind === "editor" && tab.artifactId ? [tab.artifactId] : [])),
+    tabsRef.current.flatMap(({ kind, artifactId }) =>
+      kind === "editor" && artifactId && !sessions.get(artifactId)?.dirty ? [artifactId] : [],
+    ),
   );
 
   // NFW-FR-01 / NFI-FR-01 / NTA-FR-01: the three creation windows.

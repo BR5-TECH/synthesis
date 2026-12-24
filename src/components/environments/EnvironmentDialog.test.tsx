@@ -99,7 +99,7 @@ describe("connect to a remote environment", () => {
       .mockResolvedValueOnce(
         answer({
           sshHost: "h9",
-          failure: { code: "host_key_unknown", message: "x", fatal: true, fingerprint: "SHA256:k" },
+          failure: { code: "host_key_unconfirmed", message: "x", fatal: true, fingerprint: "SHA256:k" },
         }),
       )
       .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
@@ -134,7 +134,10 @@ describe("connect to a remote environment", () => {
     await act(async () => finish(answer({ environment: fresh })));
 
     await userEvent.click(await screen.findByRole("checkbox", { name: /^Voice/ }));
-    await userEvent.click(screen.getByRole("radio", { name: /^Also on the host/ }));
+    expect(screen.getByRole("radio", { name: /runs wait until one of your computers connects/ })).toBeChecked();
+    await userEvent.click(
+      screen.getByRole("radio", { name: /^Also on the host.*can read the secrets/ }),
+    );
     await press("Copy and continue");
     expect(await screen.findByText(/Codex was copied, and its program is not on the host/)).toBeVisible();
     // The key goes to its place before a secret arrives.
@@ -226,13 +229,17 @@ describe("connect to a remote environment", () => {
   });
 
   it("RNC-FR-PAIR: a pairing code connects with no SSH host", async () => {
-    api.pairEnvironment.mockRejectedValue("pairing_code_used: The code was used before.");
+    api.pairEnvironment.mockResolvedValue(
+      answer({
+        failure: { code: "pairing_code_invalid", message: "This pairing code is not valid.", fatal: true },
+      }),
+    );
     await show([]);
     await userEvent.click(screen.getByRole("radio", { name: /^With a pairing code/ }));
     await userEvent.type(screen.getByLabelText("Pairing code"), "synthesis-pair-x");
     await press("Pair");
     expect(api.pairEnvironment).toHaveBeenCalledWith("synthesis-pair-x");
-    expect(await screen.findByRole("alert")).toHaveTextContent("The code was used before.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This pairing code is not valid.");
   });
 
   it("RNU-FR-ADDS: a host behind an unknown jump host names what is missing", async () => {

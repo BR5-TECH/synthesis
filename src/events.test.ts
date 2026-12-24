@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Callback = (event: { payload: unknown }) => void;
 const callbacks = new Map<string, Callback>();
@@ -87,12 +87,13 @@ describe("project event listeners (PWN-FR-AINZ)", () => {
 });
 
 describe("events that this computer and a remote environment both send", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("RNC-FR-EVTS: a window hears only what is sent to it", async () => {
     vi.stubGlobal("__TAURI_INTERNALS__", {
       metadata: { currentWebview: { label: "project-1" } },
     });
     await onAgentsChanged(vi.fn());
-    vi.unstubAllGlobals();
     expect(listen).toHaveBeenLastCalledWith("agents-changed", expect.any(Function), {
       target: "project-1",
     });

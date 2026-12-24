@@ -194,6 +194,7 @@ async fn the_author_works_on_a_host() {
     assert_eq!(recent[0]["path"], json!(address), "{recent}");
     let tree = laptop.ask("main", "list_tree_children", own.clone()).await;
     assert!(tree.to_string().contains("README.md"), "{tree}");
+    laptop.forget_events();
     std::fs::write(Path::new(&project).join("new.md"), "x").unwrap();
     laptop.until_event("project-tree-changed", |event| event["projectId"] == json!(address)).await;
 
@@ -218,7 +219,7 @@ async fn the_author_works_on_a_host() {
     host.cut();
     laptop.until_state("reconnecting", Value::Null).await;
     host.reachable.store(true, Ordering::SeqCst);
-    laptop.ask("main", "retry_environment", json!({ "environment": id })).await;
+    // Nobody asks for a try.
     laptop.until_event("project-resynced", |event| event["projectId"] == json!(address)).await;
     let tree = laptop.ask("main", "list_tree_children", own.clone()).await;
     assert!(tree.to_string().contains("new.md"), "{tree}");
@@ -303,7 +304,9 @@ async fn a_code_pairs_a_laptop_on_the_network() {
     // again.
     let id = paired["environment"]["id"].as_str().unwrap();
     program(&["stop"]);
+    let ends = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while program(&["status"]).0 {
+        assert!(std::time::Instant::now() < ends, "the service did not end");
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     let config = host.home.join(".synthesis-host/config.json");

@@ -131,12 +131,41 @@ pub(crate) fn stopped_by_the_application(run: &GraduationRun) -> bool {
 }
 
 /// GRD-FR-SVRS: managed by the service of a remote environment. Each run that the
-/// end of the process stopped then continues at the next start.
-pub struct ContinuesByItself;
+/// end of the process stopped then continues at the next start. It holds whether
+/// the credentials of the turns can be read: until then no run starts, also where
+/// a laptop with no key opens the project (RNV-FR-STRT).
+#[derive(Default)]
+pub struct ContinuesByItself(std::sync::atomic::AtomicBool);
+
+// Only the service of an environment has it.
+#[cfg(any(feature = "windowless", test))]
+impl ContinuesByItself {
+    pub fn allow(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+pub(super) fn waits_for_credentials<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.try_state::<ContinuesByItself>()
+        .is_some_and(|state| !state.0.load(std::sync::atomic::Ordering::SeqCst))
+}
+
+#[cfg(any(feature = "windowless", test))]
+/// The credentials can be read now. A project that was opened before goes on with
+/// its runs. The caller runs in the scope of the project.
+pub fn credentials_arrived<R: Runtime>(app: &AppHandle<R>) {
+    let Some(queue) = super::queue::project_queue(app) else { return };
+    resume_unread(app, &queue);
+    super::executors::offer_waiting(app, &queue);
+    super::scheduler::dispatch_pending(app);
+}
 
 /// REX-FR-AUTO: after a start, continue each run that the exit or a crash
 /// stopped and that has a session it did not read.
 pub(crate) fn resume_unread<R: Runtime>(app: &AppHandle<R>, queue: &GraduationQueue) {
+    if waits_for_credentials(app) {
+        return;
+    }
     let Some(manager) = crate::compute::commands::manager(app) else {
         return;
     };

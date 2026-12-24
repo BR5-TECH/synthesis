@@ -84,6 +84,8 @@ pub struct Hub {
     started: std::sync::atomic::AtomicBool,
     /// Tells the listener that its setup changed.
     pub direct_changed: Notify,
+    /// Whether the service listens on the network now.
+    pub listens: tokio::sync::watch::Sender<bool>,
     pub now_ms: fn() -> u64,
     /// RNV-FR-HLOG, as the last change of the mode or the start found it.
     autostart: Mutex<super::autostart::Autostart>,
@@ -139,6 +141,7 @@ impl Hub {
             mounting: Default::default(),
             started: Default::default(),
             direct_changed: Notify::new(),
+            listens: tokio::sync::watch::Sender::new(false),
             now_ms: crate::compute::manager::system_now_ms,
             autostart: Mutex::new(super::autostart::Autostart::Off),
             home,
@@ -233,13 +236,8 @@ impl Hub {
     /// it, also where the service did not know yet (RNV-FR-AWAY).
     pub fn leave(&self, session: u64, heard_ms: u64) {
         let Some(left) = lock(&self.sessions).remove(&session) else { return };
-        let missed = |row: &Ended| row.at_ms > heard_ms && row.seen_by.contains(&left.laptop.id);
-        if self.projects().ended.iter().any(missed) {
-            self.change_projects(|projects| {
-                for row in projects.ended.iter_mut().filter(|row| missed(row)) {
-                    row.seen_by.retain(|laptop| *laptop != left.laptop.id);
-                }
-            });
+        if self.projects().missed_since(&left.laptop.id, heard_ms) {
+            self.change_projects(|projects| projects.forget_seen(&left.laptop.id, heard_ms));
         }
     }
 
@@ -297,34 +295,40 @@ impl Hub {
         }
     }
 
-    /// RNC-FR-TAKE: `window` of the session shows the project from here on, and
-    /// no window of another laptop does.
-    pub fn show(&self, session: u64, window: &str, project: Option<&str>) {
+    /// RNC-FR-TAKE: `window` of the laptop shows the project from here on, and no
+    /// window of another laptop does. The link can be another one than that of the
+    /// request, because a project takes a while to open.
+    fn show(&self, laptop: &str, window: &str, project: &str) {
         let mut sessions = lock(&self.sessions);
-        let Some(laptop) = sessions.get(&session).map(|s| s.laptop.clone()) else { return };
-        if let Some(project) = project {
-            for (number, other) in sessions.iter_mut() {
-                let lost: Vec<String> = other
-                    .windows
-                    .iter()
-                    .filter(|(name, shown)| {
-                        shown.as_deref() == Some(project)
-                            && !(*number == session && name.as_str() == window)
-                    })
-                    .map(|(name, _)| name.clone())
-                    .collect();
-                for name in lost {
-                    other.windows.insert(name.clone(), None);
-                    // A laptop that connected again shows its own window still.
-                    if other.laptop.id != laptop.id {
-                        let taken = Message::Taken { window: name, by: laptop.name.clone() };
-                        other.outbox.send(taken, Vec::new());
-                    }
+        let own = sessions.iter().filter(|(_, s)| s.laptop.id == laptop);
+        let Some((session, laptop)) =
+            own.max_by_key(|(number, _)| **number).map(|(n, s)| (*n, s.laptop.clone()))
+        else {
+            return;
+        };
+        for (number, other) in sessions.iter_mut() {
+            let lost: Vec<String> = other
+                .windows
+                .iter()
+                .filter(|(name, shown)| {
+                    shown.as_deref() == Some(project)
+                        && !(*number == session && name.as_str() == window)
+                })
+                .map(|(name, _)| name.clone())
+                .collect();
+            for name in lost {
+                other.windows.insert(name.clone(), None);
+                // A laptop that connected again shows its own window still.
+                if other.laptop.id != laptop.id {
+                    let taken = Message::Taken { window: name, by: laptop.name.clone() };
+                    other.outbox.send(taken, Vec::new());
                 }
             }
         }
-        if let Some(own) = sessions.get_mut(&session) {
-            own.windows.insert(window.to_string(), project.map(str::to_string));
+        // A window that closed in the meantime shows nothing.
+        let own = sessions.get_mut(&session).and_then(|own| own.windows.get_mut(window));
+        if let Some(shown) = own {
+            *shown = Some(project.to_string());
         }
     }
 
@@ -518,6 +522,8 @@ impl Hub {
         raw: bool,
         body: Vec<u8>,
     ) {
+        // Also for a request that runs already: this link is a new one.
+        self.know_window(session, &window);
         if !self.is_new(laptop, &id) {
             return;
         }
@@ -544,7 +550,6 @@ impl Hub {
                 }
             },
         };
-        self.know_window(session, &window);
         let label = self.label(laptop, &window);
         let own = crate::command_names::is_service_command(&cmd);
         if own || cmd == "open_project_at_path" {
@@ -556,10 +561,10 @@ impl Hub {
             tauri::async_runtime::spawn(async move {
                 let outcome = match cmd.as_str() {
                     "open_project_at_path" => {
-                        hub.open_project(session, &window, &label, args).await
+                        hub.open_project(&laptop, &window, &label, args).await
                     }
                     "resume_environment_project" => {
-                        hub.resume_project(session, &laptop, &window, &label, args).await
+                        hub.resume_project(&laptop, &window, &label, args).await
                     }
                     _ => super::own::run(&hub, &laptop, &cmd, args).await,
                 };
@@ -582,7 +587,7 @@ impl Hub {
 
     /// RNV-FR-OPNS, RNC-FR-TAKE: a window opens a project. A project that is open
     /// already is not mounted again, so its work goes on.
-    async fn open_project(&self, session: u64, window: &str, label: &str, args: Value) -> Outcome {
+    async fn open_project(&self, laptop: &str, window: &str, label: &str, args: Value) -> Outcome {
         let path = args.get("path").and_then(Value::as_str).unwrap_or_default().to_string();
         let handle = self.call(label, "resolve_project_at_path", json!({ "path": path })).await?;
         let project = handle.get("path").and_then(Value::as_str).unwrap_or_default().to_string();
@@ -593,10 +598,9 @@ impl Hub {
                 false => self.mount(label, &project).await?,
             }
         };
-        self.show(session, window, Some(&project));
+        self.show(laptop, window, &project);
         self.change_projects(|projects| projects.note_open(&project));
-        let laptop = lock(&self.sessions).get(&session).map(|session| session.laptop.id.clone());
-        self.log("a laptop opened a project", &laptop.unwrap_or_default(), "ok");
+        self.log("a laptop opened a project", laptop, "ok");
         answer(&handle)
     }
 
@@ -604,7 +608,6 @@ impl Hub {
     /// project from a laptop that opened it in the meantime.
     async fn resume_project(
         &self,
-        session: u64,
         laptop: &str,
         window: &str,
         label: &str,
@@ -613,7 +616,7 @@ impl Hub {
         let project = args.get("path").and_then(Value::as_str).unwrap_or_default();
         let taken_by = self.shown_by_other(laptop, project);
         if taken_by.is_none() {
-            self.open_project(session, window, label, args).await?;
+            self.open_project(laptop, window, label, args).await?;
         }
         answer(&json!({ "takenBy": taken_by }))
     }
@@ -637,9 +640,20 @@ impl Hub {
         {
             return;
         }
+        use crate::graduation::remote_run::{credentials_arrived, ContinuesByItself};
+        let Some(app) = self.app().cloned() else { return };
+        if let Some(state) = app.try_state::<ContinuesByItself>() {
+            state.allow();
+        }
         for project in self.projects().open {
             let _one = self.mounting.lock().await;
             if self.is_open(&project) {
+                // A laptop with no key opened it before.
+                let (app, id) = (app.clone(), project.clone());
+                let _ = tauri::async_runtime::spawn_blocking(move || {
+                    crate::project_scope::context::run_in(&id, || credentials_arrived(&app));
+                })
+                .await;
                 continue;
             }
             let opened = self.mount(OWN_WINDOW, &project).await;
@@ -648,9 +662,19 @@ impl Hub {
         }
     }
 
-    /// RNV-FR-STOP: the same steps as the close of a local project.
+    /// RNV-FR-STOP: the same steps as the close of a local project. That close
+    /// keeps a persistent terminal for the next open, and this one ends it.
     pub async fn stop_project(&self, project: &str) -> Result<(), Value> {
         if self.is_open(project) {
+            if let Some(app) = self.app().cloned() {
+                let id = project.to_string();
+                let _ = tauri::async_runtime::spawn_blocking(move || {
+                    crate::project_scope::context::run_in(&id, || {
+                        crate::terminals::service::close_for_project(&app);
+                    });
+                })
+                .await;
+            }
             self.call_own("close_project", json!({ "projectId": project })).await?;
         }
         self.change_projects(|projects| projects.open.retain(|open| open != project));

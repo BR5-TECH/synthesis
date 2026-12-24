@@ -205,6 +205,9 @@ impl Call {
             InvokeBody::Raw(bytes) => (true, bytes),
         };
         let environment = all.environment(to);
+        if self.cmd == "start_mcp_sign_in" {
+            environment.expect_sign_in();
+        }
         let reply = environment
             .link
             .request(&self.label, &self.cmd, self.headers, raw, body)

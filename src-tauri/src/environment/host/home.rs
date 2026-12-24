@@ -1,6 +1,6 @@
 //! The folder of the service (RNV-FR-HOME, RNV-FR-ONLY).
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use crate::fs::{FsAccess, RootFs};
@@ -85,6 +85,11 @@ impl Home {
             .map_err(|error| failed("A file of the service cannot be removed", error))
     }
 
+    /// Remove what an export left behind that no laptop took.
+    pub fn sweep_exports(&self) {
+        let _ = self.fs.delete_under(self.path(), EXPORTS, true);
+    }
+
     /// A new folder for one export.
     pub fn make_export(&self) -> Result<PathBuf, String> {
         let folder = Path::new(EXPORTS).join(crate::environment::tls::random_text(8));
@@ -99,13 +104,17 @@ impl Home {
         let gone = || "The export is not there.".to_string();
         let below = Path::new(path).strip_prefix(self.file(EXPORTS)).map_err(|_| gone())?;
         let mut parts = below.components();
-        let (Some(folder), Some(_), None) = (parts.next(), parts.next(), parts.next()) else {
+        // A name alone: `..` would lead to the other files of the service.
+        let (Some(Component::Normal(folder)), Some(Component::Normal(_)), None) =
+            (parts.next(), parts.next(), parts.next())
+        else {
             return Err(gone());
         };
-        let bytes = self.fs.read_bytes(self.file(EXPORTS).join(below)).map_err(|_| gone())?;
+        // An export that failed left a folder with no file.
+        let bytes = self.fs.read_bytes(self.file(EXPORTS).join(below)).map_err(|_| gone());
         let folder = Path::new(EXPORTS).join(folder);
         let _ = self.fs.delete_under(self.path(), folder, true);
-        Ok(bytes)
+        bytes
     }
 
     pub fn read_json<T: serde::de::DeserializeOwned + Default>(&self, name: &str) -> T {
@@ -116,5 +125,35 @@ impl Home {
         let text = serde_json::to_string_pretty(value)
             .map_err(|error| failed("A file of the service cannot be written", error))?;
         self.write(name, &text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // RNC-FR-FILE, RNV-FR-VLTF: a laptop takes a file of an export and no other
+    // file of the service, and the folder of the service stays.
+    #[test]
+    fn only_a_file_of_an_export_goes_out() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = Home::open(&folder.path().canonicalize().unwrap()).unwrap();
+        home.write("secrets.key", "k").unwrap();
+        let export = home.make_export().unwrap();
+        let file = export.join("a.log");
+        home.fs.write_text_atomic(&file, "x").unwrap();
+        let path = |path: PathBuf| path.to_string_lossy().into_owned();
+        for refused in [
+            home.path().join("exports/../secrets.key"),
+            home.path().join("secrets.key"),
+            export.join("../../secrets.key"),
+            export.clone(),
+            PathBuf::from("/etc/hosts"),
+        ] {
+            assert!(home.take_export(&path(refused.clone())).is_err(), "{refused:?}");
+        }
+        assert_eq!(home.read("secrets.key").as_deref(), Some("k"));
+        assert_eq!(home.take_export(&path(file)).unwrap(), b"x");
+        assert!(!crate::fs::probe_exists(&export), "the host keeps no copy");
     }
 }

@@ -26,23 +26,25 @@ const AFTER_LAST: Duration = Duration::from_secs(15);
 const LOWEST_PORT: u16 = 1024;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
-static OPEN: Mutex<Option<HashMap<u64, mpsc::UnboundedSender<Vec<u8>>>>> = Mutex::new(None);
+/// The environment and the number of a stream. A host reaches its own alone.
+type Streams = HashMap<(String, u64), mpsc::UnboundedSender<Vec<u8>>>;
+static OPEN: Mutex<Option<Streams>> = Mutex::new(None);
 
-fn with_open<T>(act: impl FnOnce(&mut HashMap<u64, mpsc::UnboundedSender<Vec<u8>>>) -> T) -> T {
+fn with_open<T>(act: impl FnOnce(&mut Streams) -> T) -> T {
     let mut open = OPEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     act(open.get_or_insert_with(Default::default))
 }
 
-pub fn data(stream: u64, body: Vec<u8>) {
+pub fn data(environment: &str, stream: u64, body: Vec<u8>) {
     with_open(|open| {
-        if let Some(open) = open.get(&stream) {
+        if let Some(open) = open.get(&(environment.to_string(), stream)) {
             let _ = open.send(body);
         }
     });
 }
 
-pub fn closed(stream: u64) {
-    with_open(|open| open.remove(&stream));
+pub fn closed(environment: &str, stream: u64) {
+    with_open(|open| open.remove(&(environment.to_string(), stream)));
 }
 
 /// The loopback port that a sign-in address sends the browser back to.
@@ -57,6 +59,11 @@ fn return_port(url: &str) -> Option<u16> {
 /// Listen for the end of a sign-in, where the address is one of a sign-in.
 pub fn for_sign_in(all: &Arc<Environments>, environment: &Arc<Environment>, url: &str) {
     let Some(port) = return_port(url) else { return };
+    // RNC-FR-TRST: the author starts a sign-in, and each one opens one port.
+    if !environment.take_sign_in() {
+        all.log("a sign-in that nobody started got no port", &environment.id, None, "refused");
+        return;
+    }
     // The port is open before the browser gets the address.
     let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .and_then(|listener| listener.set_nonblocking(true).map(|()| listener));
@@ -91,7 +98,7 @@ pub fn for_sign_in(all: &Arc<Environments>, environment: &Arc<Environment>, url:
 async fn pass(environment: Arc<Environment>, mut socket: TcpStream, port: u16) {
     let stream = NEXT.fetch_add(1, Ordering::Relaxed);
     let (sender, mut waiting) = mpsc::unbounded_channel::<Vec<u8>>();
-    with_open(|open| open.insert(stream, sender));
+    with_open(|open| open.insert((environment.id.clone(), stream), sender));
     let link = &environment.link;
     link.send(Message::PortOpen { stream, port }, Vec::new());
     let mut bytes = vec![0u8; 16 * 1024];
@@ -112,7 +119,7 @@ async fn pass(environment: Arc<Environment>, mut socket: TcpStream, port: u16) {
         }
     }
     link.send(Message::PortClose { stream }, Vec::new());
-    closed(stream);
+    closed(&environment.id, stream);
 }
 
 #[cfg(test)]

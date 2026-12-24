@@ -13,11 +13,18 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::Notify;
 
+use super::tls::Proof;
+
 pub const PROTOCOL: u32 = 1;
 
 const PART: usize = 64 * 1024;
 /// No message of the application is larger.
-const MOST_BYTES: usize = 512 * 1024 * 1024;
+const MOST_BYTES: usize = 256 * 1024 * 1024;
+/// What the first messages of a connection can hold together. The other side did
+/// not say who it is yet.
+const MOST_BEFORE_GREETING: usize = 64 * 1024;
+/// More messages are never sent at one time.
+const MOST_OPEN: usize = 1024;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -48,6 +55,17 @@ pub struct Host {
     pub has_settings: bool,
 }
 
+impl Host {
+    /// RNC-FR-TRST: the laptop stores and shows these texts, and a host chooses
+    /// them.
+    pub fn in_bounds(mut self) -> Self {
+        for text in [&mut self.name, &mut self.user, &mut self.os, &mut self.arch] {
+            *text = text.chars().filter(|c| !c.is_control()).take(100).collect();
+        }
+        self
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum Message {
@@ -60,6 +78,8 @@ pub enum Message {
         build: String,
         build_time: u64,
         laptop: Laptop,
+        /// RNC-FR-PROV: what the service signs.
+        nonce: String,
     },
     /// RNV-FR-LCKD.
     Unlock {
@@ -102,6 +122,7 @@ pub enum Message {
     // From the service.
     Welcome {
         host: Host,
+        proof: Proof,
     },
     Refused {
         code: String,
@@ -249,6 +270,7 @@ impl Outbox {
 pub struct Inbox<S> {
     stream: S,
     open: HashMap<u32, Vec<u8>>,
+    most: usize,
 }
 
 fn broken(why: &str) -> io::Error {
@@ -256,8 +278,14 @@ fn broken(why: &str) -> io::Error {
 }
 
 impl<S: AsyncRead + Unpin> Inbox<S> {
+    /// The start of a connection, which takes small messages alone.
     pub fn new(stream: S) -> Self {
-        Self { stream, open: HashMap::new() }
+        Self { stream, open: HashMap::new(), most: MOST_BEFORE_GREETING }
+    }
+
+    /// The other side is known now, so it can send what the application sends.
+    pub fn trust(&mut self) {
+        self.most = MOST_BYTES;
     }
 
     /// The next message. It is not safe to drop this future half way.
@@ -270,15 +298,19 @@ impl<S: AsyncRead + Unpin> Inbox<S> {
             if count > PART {
                 return Err(broken("a part is too large"));
             }
+            let last = frame[0] == 1;
+            if count == 0 && !last {
+                return Err(broken("a part is empty"));
+            }
             let held: usize = self.open.values().map(Vec::len).sum();
-            if held + count > MOST_BYTES {
+            if held + count > self.most || self.open.len() > MOST_OPEN {
                 return Err(broken("a message is too large"));
             }
             let bytes = self.open.entry(number).or_default();
             let from = bytes.len();
             bytes.resize(from + count, 0);
             self.stream.read_exact(&mut bytes[from..]).await?;
-            if frame[0] == 1 {
+            if last {
                 let bytes = self.open.remove(&number).unwrap_or_default();
                 return unpack(bytes);
             }
@@ -321,6 +353,7 @@ mod tests {
         let written = tokio::spawn(async move { writer.write_to(near).await });
 
         let mut inbox = Inbox::new(far);
+        inbox.trust();
         for name in ["a", "b", "c"] {
             assert_eq!(inbox.receive().await.unwrap(), (event(name), name.as_bytes().to_vec()));
         }
@@ -331,7 +364,27 @@ mod tests {
         assert!(inbox.receive().await.is_err(), "the stream ended");
     }
 
-    // RNC-FR-TRST: bytes that are no message end the connection.
+    // RNC-FR-HELO: a side that did not say who it is cannot fill the memory of the
+    // other one, in one message or in many.
+    #[tokio::test]
+    async fn an_unknown_side_sends_little() {
+        let part = |number: u32, count: usize| {
+            let head = [&[0u8][..], &number.to_be_bytes(), &(count as u32).to_be_bytes()].concat();
+            [head, vec![0; count]].concat()
+        };
+        let one = [part(1, PART), part(1, 1)].concat();
+        let many = [part(1, PART / 2), part(2, PART / 2), part(3, 1)].concat();
+        for (bytes, why) in [
+            (one, "a message is too large"),
+            (many, "a message is too large"),
+            (part(1, 0), "a part is empty"),
+        ] {
+            let error = Inbox::new(&bytes[..]).receive().await.unwrap_err();
+            assert_eq!(error.to_string(), why);
+        }
+    }
+
+    // RNC-FR-STRM: bytes that are no message end the connection.
     #[tokio::test]
     async fn bytes_that_are_no_message_are_refused() {
         let too_large = [&[1u8, 0, 0, 0, 1][..], &(PART as u32 + 1).to_be_bytes()[..]].concat();

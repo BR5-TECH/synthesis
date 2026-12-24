@@ -304,6 +304,8 @@ rustls = { version = "0.23", default-features = false, features = ["std", "ring"
 # key pair of each side. Both crates are in the tree already.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 rcgen = { version = "0.13", default-features = false, features = ["ring"] }
+# RNC-FR-PROV: reads the public key of a certificate. `rustls` links it already.
+rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
 rustls-native-certs = "0.8"
 # GAC-FR-ZREH: the RS256 signature of a GitHub App request. It is the crypto
 # library that `rustls` above already links, and it brings no host library.

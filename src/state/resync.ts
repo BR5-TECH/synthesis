@@ -61,6 +61,20 @@ export function onResync(read: () => void): () => void {
 }
 
 /**
+ * What a store holds after it read a list again. An entry that an event brought
+ * while the read was on its way is newer than the read. Each other one is as the
+ * read says, or it is gone.
+ */
+export function foldReading<T extends { id: string }>(
+  before: readonly T[],
+  now: readonly T[],
+  read: readonly T[],
+): T[] {
+  const newer = now.filter((entry) => !before.includes(entry));
+  return [...newer, ...read.filter((entry) => !newer.some((one) => one.id === entry.id))];
+}
+
+/**
  * For an event that says only "read it again": the handler also runs after each
  * reconnection. The answer ends both.
  */

@@ -602,6 +602,14 @@ pub fn end_for_project<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// RNV-FR-STOP: end every session of the project, the persistent ones included.
+#[cfg(feature = "windowless")]
+pub fn close_for_project<R: Runtime>(app: &AppHandle<R>) {
+    for terminal in list(app).unwrap_or_default() {
+        let _ = close(app, &terminal.id);
+    }
+}
+
 /// Whether a target is present in the enumeration (TRS-FR-RKAW).
 pub fn target_present(target: &TargetRef, worktrees: &[targets::WorktreeFact]) -> bool {
     match target {

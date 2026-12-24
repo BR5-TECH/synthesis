@@ -279,9 +279,9 @@ async fn join(machine: &dyn Machine, laptop: &Laptop) -> Result<Greeted<Reader>,
 
 /// End a service of an older build, so that the one of this laptop starts. Its
 /// projects stay open for the next one.
-async fn end_older(
+async fn end_older<R: tokio::io::AsyncRead + Unpin>(
     machine: &dyn Machine,
-    older: &mut Greeted<Reader>,
+    older: &mut Greeted<R>,
     now: bool,
 ) -> Result<(), Failure> {
     let refused = |_| Failure::new(ERR_START, "The older service did not end.", false);
@@ -340,6 +340,71 @@ pub async fn open(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compute::shell::{OutputSink, RemoteShell, ShellFuture, Tunnel};
+    use crate::compute::ComputeError;
+    use crate::environment::laptop::reach::Writer;
+    use crate::environment::link::tests::connection;
+    use crate::environment::tls::Identity;
+
+    /// A host whose scripts succeed.
+    struct Quiet;
+
+    impl RemoteShell for Quiet {
+        fn run<'a>(
+            &'a self,
+            _script: &'a str,
+            _input: Input,
+            _sink: &'a mut dyn OutputSink,
+        ) -> ShellFuture<'a, Result<u32, ComputeError>> {
+            Box::pin(async { Ok(0) })
+        }
+        fn reverse_tunnel<'a>(
+            &'a self,
+            _local_port: u16,
+            _preferred: Option<u16>,
+        ) -> ShellFuture<'a, Result<Tunnel, ComputeError>> {
+            unreachable!()
+        }
+    }
+
+    impl Machine for Quiet {
+        fn join<'a>(
+            &'a self,
+            _script: &'a str,
+        ) -> ShellFuture<'a, Result<(Reader, Writer), ComputeError>> {
+            unreachable!()
+        }
+    }
+
+    // RNC-FR-UPDT: work on the host holds up an update, unless the author wants it
+    // now. The projects stay open for the next service.
+    #[tokio::test]
+    async fn an_update_waits_for_the_work_of_the_host() {
+        for (work, now, asked, outcome) in [
+            (json!(["/p"]), false, vec!["environment_status"], Some(ERR_UPDATE_WAITS)),
+            (json!([]), false, vec!["environment_status", "stop_environment"], None),
+            (json!(["/p"]), true, vec!["stop_environment"], None),
+        ] {
+            let identity = Identity::generate().unwrap();
+            let host = Host { environment: identity.id(), ..Default::default() };
+            let (greeted, mut service) = connection(&identity, host).await;
+            let status = json!({ "work": work });
+            let plays = tokio::spawn(async move {
+                let mut heard = Vec::new();
+                while let Some((id, cmd)) = service.asked().await {
+                    service.answer(&id, status.clone());
+                    heard.push(cmd);
+                }
+                heard
+            });
+            let mut greeted = greeted.unwrap();
+            let ended = end_older(&Quiet, &mut greeted, now).await;
+            assert_eq!(ended.err().map(|failure| failure.code).as_deref(), outcome);
+            // A connection that nobody uses closes, also after a refusal.
+            drop(greeted);
+            assert_eq!(plays.await.unwrap(), asked, "{work} {now}");
+        }
+    }
 
     // RNC-FR-INST: the answer of the host reads past the lines that its login
     // shell prints, and only a supported host gets a package.

@@ -90,6 +90,11 @@ impl Laptop {
         }
     }
 
+    /// The next wait is for an event that comes from here on.
+    pub fn forget_events(&self) {
+        self.events.lock().unwrap().clear();
+    }
+
     pub async fn until_event(&self, name: &str, accepts: impl Fn(&Value) -> bool) {
         let ends = tokio::time::Instant::now() + LIMIT;
         loop {

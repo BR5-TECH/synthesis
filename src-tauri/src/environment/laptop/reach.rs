@@ -19,7 +19,7 @@ use crate::global_settings::GlobalSettingsStore;
 const DIRECT_FIRST_LIMIT: Duration = Duration::from_secs(3);
 const DIRECT_LIMIT: Duration = Duration::from_secs(15);
 
-pub const ERR_IDENTITY: &str = "environment_identity_mismatch";
+pub use crate::environment::link::ERR_IDENTITY;
 
 pub type Reader = Box<dyn AsyncRead + Send + Unpin>;
 pub type Writer = Box<dyn AsyncWrite + Send + Unpin>;
@@ -210,4 +210,31 @@ pub async fn direct(
             false,
         ),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // RNC-FR-FAIL: only a failure that the author must correct ends the tries. A
+    // host that sleeps, or a network that is gone, does not.
+    #[test]
+    fn the_tries_end_only_where_the_author_must_act() {
+        let compute = |code| Failure::from(ComputeError { code, message: String::new() });
+        for (code, fatal) in [
+            (crate::compute::ERR_SSH_UNREACHABLE, false),
+            (ERR_SSH_AUTH, true),
+            (ERR_HOST_KEY_MISMATCH, true),
+            (ERR_HOST_KEY_UNCONFIRMED, true),
+        ] {
+            assert_eq!(compute(code).fatal, fatal, "{code}");
+        }
+        for (code, fatal) in [
+            (crate::environment::link::ERR_UNREACHABLE, false),
+            (ERR_IDENTITY, true),
+            ("laptop_not_paired", true),
+        ] {
+            assert_eq!(Failure::from(LinkError::new(code, "")).fatal, fatal, "{code}");
+        }
+    }
 }

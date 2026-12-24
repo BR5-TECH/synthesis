@@ -220,6 +220,7 @@ describe("ProjectPicker — reflects pinned/missing state (PPK-FR-13)", () => {
             name: "acme",
             path: "remote://b01d/home/me/acme",
             lastOpenedAt: "2026-01-01T00:00:00Z",
+            missing: false,
           },
         ];
       throw new Error(`unexpected ${cmd}`);

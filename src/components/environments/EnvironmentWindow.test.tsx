@@ -87,7 +87,7 @@ describe("the line of a lost connection", () => {
     tell(lost({ nextTryMs: null }));
     expect(line).toHaveTextContent("Trying now.");
     tell(
-      lost({ state: "failed", failure: { code: "service_key", message: "Another service answers.", fatal: true } }),
+      lost({ state: "failed", failure: { code: "environment_identity_mismatch", message: "Another service answers.", fatal: true } }),
     );
     expect(line).toHaveTextContent("No connection to Build box. Another service answers.");
     tell(environment());
@@ -144,7 +144,7 @@ describe("the layer over the project", () => {
   });
 
   it("RNU-FR-TAKN: names the other computer, takes the project back, and reads the state again", async () => {
-    api.openProjectAtPath.mockRejectedValueOnce("environment_offline: No connection.");
+    api.openProjectAtPath.mockRejectedValueOnce("environment_disconnected: No connection.");
     const { onClose } = await show();
     act(() => bus.taken("Office Mac"));
     const dialog = screen.getByRole("alertdialog");

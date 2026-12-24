@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::net::{TcpListener, UnixListener};
+use tokio::sync::Semaphore;
 use tokio_rustls::TlsAcceptor;
 
 use super::hub::Hub;
@@ -12,6 +13,8 @@ use super::record::Direct;
 use super::session::{serve, Peer};
 use crate::environment::tls;
 
+/// The connections that did not say who they are yet. A laptop has one.
+const MOST_UNKNOWN: usize = 32;
 const HANDSHAKE_LIMIT: Duration = Duration::from_secs(10);
 
 /// The socket of the user. Its folder is private, so no other user reaches it.
@@ -28,7 +31,7 @@ pub async fn serve_user(hub: Arc<Hub>, listener: UnixListener) {
         match listener.accept().await {
             Ok((stream, _)) => {
                 let (reader, writer) = stream.into_split();
-                tauri::async_runtime::spawn(serve(hub.clone(), Peer::User, reader, writer));
+                tauri::async_runtime::spawn(serve(hub.clone(), Peer::User, reader, writer, None));
             }
             Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
         }
@@ -66,7 +69,9 @@ pub async fn serve_network(hub: Arc<Hub>) {
             continue;
         };
         hub.log("the service listens on the network", "", "ok");
+        hub.listens.send_replace(true);
         let acceptor = TlsAcceptor::from(config);
+        let places = Arc::new(Semaphore::new(MOST_UNKNOWN));
         loop {
             tokio::select! {
                 () = hub.direct_changed.notified() => break,
@@ -75,6 +80,7 @@ pub async fn serve_network(hub: Arc<Hub>) {
                         tokio::time::sleep(Duration::from_millis(200)).await;
                         continue;
                     };
+                    let Ok(place) = places.clone().try_acquire_owned() else { continue };
                     let _ = stream.set_nodelay(true);
                     let (hub, acceptor) = (hub.clone(), acceptor.clone());
                     tauri::async_runtime::spawn(async move {
@@ -89,7 +95,7 @@ pub async fn serve_network(hub: Arc<Hub>) {
                             .map(|certificate| tls::fingerprint(certificate));
                         let Some(key) = key else { return };
                         let (reader, writer) = tokio::io::split(stream);
-                        serve(hub, Peer::Key(key), reader, writer).await;
+                        serve(hub, Peer::Key(key), reader, writer, Some(place)).await;
                     });
                 }
             }

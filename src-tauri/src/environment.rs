@@ -10,6 +10,10 @@ pub mod address;
 pub mod build;
 pub mod copy;
 pub mod events;
+#[cfg(any(feature = "windowless", test))]
+// The tests of the application use a part of it.
+#[cfg_attr(not(feature = "windowless"), allow(dead_code))]
+pub mod host;
 pub mod laptop;
 pub mod link;
 pub mod pairing;

@@ -106,6 +106,9 @@ impl Sink for Receiver {
     }
 
     fn channel(&self, window: &str, channel: u32, raw: bool, body: Vec<u8>) {
+        if !self.all.shows_in(&self.environment.id, window) {
+            return;
+        }
         let mut channels = CHANNELS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let channels = channels.get_or_insert_with(Default::default);
         let key = (window.to_string(), channel);
@@ -130,12 +133,16 @@ impl Sink for Receiver {
     }
 
     fn taken(&self, window: &str, by: &str) {
-        self.all.taken(window, by);
+        if self.all.shows_in(&self.environment.id, window) {
+            let by: String = by.chars().filter(|c| !c.is_control()).take(100).collect();
+            self.all.taken(window, &by);
+        }
     }
 
     fn vault_key(&self, key: &str) {
         if keys::keep_vault_key(&self.environment.id, key) {
             self.environment.set_locked(false);
+            self.all.publish(&self.environment.id);
         } else {
             self.all.log(
                 "the key of an environment could not be kept",
@@ -147,11 +154,11 @@ impl Sink for Receiver {
     }
 
     fn port_data(&self, stream: u64, body: Vec<u8>) {
-        forward::data(stream, body);
+        forward::data(&self.environment.id, stream, body);
     }
 
     fn port_closed(&self, stream: u64) {
-        forward::closed(stream);
+        forward::closed(&self.environment.id, stream);
     }
 }
 

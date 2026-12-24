@@ -60,6 +60,22 @@ impl Projects {
         self.ended.drain(..extra);
     }
 
+    fn is_missed(row: &Ended, laptop: &str, heard_ms: u64) -> bool {
+        row.at_ms > heard_ms && row.seen_by.iter().any(|seen| seen == laptop)
+    }
+
+    /// Whether a run counts as seen by a laptop that was silent at that time.
+    pub fn missed_since(&self, laptop: &str, heard_ms: u64) -> bool {
+        self.ended.iter().any(|row| Self::is_missed(row, laptop, heard_ms))
+    }
+
+    /// The laptop was last heard at `heard_ms`, so it saw nothing after that.
+    pub fn forget_seen(&mut self, laptop: &str, heard_ms: u64) {
+        for row in self.ended.iter_mut().filter(|row| Self::is_missed(row, laptop, heard_ms)) {
+            row.seen_by.retain(|seen| seen != laptop);
+        }
+    }
+
     /// The rows that the laptop did not see. They count as seen from here on.
     pub fn take_unseen(&mut self, project: &str, laptop: &str) -> Vec<Ended> {
         let unseen =
@@ -162,5 +178,21 @@ mod tests {
         assert_eq!(ids(projects.take_unseen("/p", "one")), ["a"]);
         projects.note_run(row("a", "completed"));
         assert_eq!(ids(projects.take_unseen("/p", "one")), [""; 0], "the same state is no news");
+    }
+
+    // RNV-FR-AWAY: a laptop whose lid closed counts as connected for some seconds.
+    // A run that ended in them is still news for it.
+    #[test]
+    fn a_silent_laptop_saw_nothing() {
+        let mut projects = Projects::default();
+        for (run, at_ms) in [("before", 10), ("after", 11)] {
+            let seen_by = vec!["one".to_string(), "two".to_string()];
+            projects.note_run(Ended { at_ms, seen_by, ..row(run, "completed") });
+        }
+        assert!(projects.missed_since("one", 10) && !projects.missed_since("one", 11));
+        projects.forget_seen("one", 10);
+        let ids = |rows: Vec<Ended>| rows.into_iter().map(|r| r.run_id).collect::<Vec<_>>();
+        assert_eq!(ids(projects.take_unseen("/p", "one")), ["after"]);
+        assert_eq!(ids(projects.take_unseen("/p", "two")), [""; 0]);
     }
 }

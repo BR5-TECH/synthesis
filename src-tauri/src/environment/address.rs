@@ -58,9 +58,13 @@ mod tests {
     // of another environment is no path of this one.
     #[test]
     fn an_address_turns_into_a_path_and_back() {
-        assert_eq!(parse("remote://ab12/home/me/acme"), Some(("ab12", "/home/me/acme")));
-        for other in ["/home/me", "remote:///home", "remote://ab12", "https://a/b", ""] {
-            assert_eq!(parse(other), None, "{other}");
+        // The frontend reads the same cases (`src/state/environmentAddress.test.ts`).
+        const CONTRACT: &str = include_str!("../../../src/test/contracts/environmentAddress.json");
+        let cases: Vec<Value> = serde_json::from_str(CONTRACT).unwrap();
+        for case in &cases {
+            let parsed = case["environment"].as_str().zip(case["path"].as_str());
+            let address = case["address"].as_str().unwrap();
+            assert_eq!(parse(address), parsed, "{address}");
         }
         let mut args = json!({
             "projectId": "remote://ab12/work/a",

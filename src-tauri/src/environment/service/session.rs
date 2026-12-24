@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::OwnedSemaphorePermit;
 use tokio::time::{interval, timeout, Instant};
 
 use super::hub::{Hub, Session};
@@ -33,8 +34,14 @@ async fn refuse(outbox: &Outbox, code: &str, message: &str) {
 }
 
 /// Serve one connection to its end.
-pub async fn serve<R, W>(hub: Arc<Hub>, peer: Peer, reader: R, writer: W)
-where
+/// `place` is free again when the laptop said who it is.
+pub async fn serve<R, W>(
+    hub: Arc<Hub>,
+    peer: Peer,
+    reader: R,
+    writer: W,
+    place: Option<OwnedSemaphorePermit>,
+) where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
@@ -47,7 +54,9 @@ where
         }
     });
     let mut inbox = Inbox::new(reader);
-    if let Some(laptop) = greet(&hub, &peer, &mut inbox, &outbox).await {
+    let greeted = greet(&hub, &peer, &mut inbox, &outbox).await;
+    drop(place);
+    if let Some(laptop) = greeted {
         talk(&hub, laptop, matches!(peer, Peer::Key(_)), inbox, &outbox).await;
     }
     outbox.close();
@@ -86,7 +95,7 @@ async fn greet<R: AsyncRead + Unpin>(
                 hub.change_config(|c| c.note_laptop(key, &laptop.name, now)).ok()?;
                 hub.log("a laptop was paired", key, "ok");
             }
-            Message::Hello { protocol, build, mut laptop, .. } => {
+            Message::Hello { protocol, build, mut laptop, nonce, .. } => {
                 if !known {
                     refuse(
                         outbox,
@@ -96,13 +105,15 @@ async fn greet<R: AsyncRead + Unpin>(
                     .await;
                     return None;
                 }
+                let proof = hub.identity.prove(&nonce, &laptop.id).ok()?;
                 if let Peer::Key(key) = peer {
                     // The name can be chosen. The key cannot.
                     laptop.id = key.clone();
                     let _ = hub.change_config(|c| c.note_laptop(key, &laptop.name, (hub.now_ms)()));
                 }
                 let fits = protocol == PROTOCOL && build == BUILD_ID;
-                outbox.send(Message::Welcome { host: hub.host() }, Vec::new());
+                outbox.send(Message::Welcome { host: hub.host(), proof }, Vec::new());
+                inbox.trust();
                 return Some((laptop, fits));
             }
             _ => return None,

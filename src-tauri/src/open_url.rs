@@ -30,3 +30,23 @@ pub fn open_url<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), NotOpen
     }
     app.emit(OPEN_URL_REQUESTED, serde_json::json!({ "url": url })).map_err(|_| NotOpened)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::is_web_address;
+
+    // RNC-FR-TRST: a host opens a web page here and starts nothing else.
+    #[test]
+    fn only_a_web_address_goes_to_the_browser() {
+        for (url, web) in [
+            ("https://example.com/a", true),
+            ("http://127.0.0.1:1/a", true),
+            ("file:///etc/passwd", false),
+            ("javascript:alert(1)", false),
+            ("ssh://box", false),
+            ("/Applications/Calculator.app", false),
+        ] {
+            assert_eq!(is_web_address(url), web, "{url}");
+        }
+    }
+}

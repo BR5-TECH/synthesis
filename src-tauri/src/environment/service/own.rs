@@ -42,8 +42,11 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             // RNC-FR-UPDT: before an update the projects stay in the list, so the
             // next service opens them and goes on with their runs.
             if args.get("keepProjects") != Some(&Value::Bool(true)) {
+                // One project that does not close holds up no other one.
                 for project in hub.projects().open {
-                    hub.stop_project(&project).await?;
+                    if hub.stop_project(&project).await.is_err() {
+                        hub.log("a project did not close before the end", laptop, "not_closed");
+                    }
                 }
             }
             super::end_soon(hub);
@@ -177,6 +180,8 @@ async fn import(hub: &Arc<Hub>, bundle: Value) -> Result<Vec<Left>, Value> {
     Ok(left)
 }
 
+const LISTEN_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// RNC-FR-DOFF: the new setup is stored only where the service can listen on it.
 async fn set_direct(hub: &Arc<Hub>, laptop: &str, direct: Direct) -> Outcome {
     let before = hub.config().direct;
@@ -188,7 +193,14 @@ async fn set_direct(hub: &Arc<Hub>, laptop: &str, direct: Direct) -> Outcome {
     if before != direct {
         hub.change_config(|config| config.direct = direct.clone()).map_err(refused)?;
         hub.end_direct(None, laptop);
+        hub.listens.send_replace(false);
         hub.direct_changed.notify_one();
+        // The next thing is a laptop that connects, so the port is open first.
+        if direct.enabled {
+            let mut listens = hub.listens.subscribe();
+            let open = listens.wait_for(|listens| *listens);
+            let _ = tokio::time::timeout(LISTEN_LIMIT, open).await;
+        }
         hub.log("direct connections changed", "", if direct.enabled { "on" } else { "off" });
     }
     status(hub, laptop)

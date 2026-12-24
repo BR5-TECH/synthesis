@@ -21,7 +21,7 @@ The surfaces with which the author connects to a remote environment, opens a pro
 8. **RNU-FR-BADG** The status bar of a window of an environment starts with a badge: the name of the environment, the state in words, and the transport. The tab title and the project switcher show the name of the environment too.
 9. **RNU-FR-MENU** The badge opens a menu with the delay, the version of the service, **Reconnect**, **Environment settings**, and **Stop work and close on the host**. The last one asks first and names the runs that it stops.
 10. **RNU-FR-LOST** With no link, a line across the top of the window says that the connection is lost, that runs continue on the host, and when the next try is. It has **Try now**. The window stays readable, and unsaved edits stay.
-11. **RNU-FR-BACK** After a reconnection the line goes away, each view shows the current state, and the open tabs, the scroll position, and the unsaved edits stay.
+11. **RNU-FR-BACK** After a reconnection the line goes away, each view shows the current state, and the open tabs, the scroll position, and the unsaved edits stay. A tab whose file is gone from the host closes only where it has no unsaved edit.
 12. **RNU-FR-TAKN** A window whose project another laptop took over says so, with its name, and offers **Take it back** and **Close the project here**.
 13. **RNU-FR-AWAY** Where runs completed, stopped, or asked a question while the author was away, an open or a reconnection shows one summary with each run and its outcome. A row opens its run.
 14. **RNU-FR-CLOS** The close of a window and the quit of the application do not ask about the runs of an environment, because they continue.

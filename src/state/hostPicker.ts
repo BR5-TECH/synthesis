@@ -12,6 +12,7 @@ import { open as openDialog, type OpenDialogOptions } from "@tauri-apps/plugin-d
 import { shownPath, windowEnvironment } from "./environmentAddress";
 
 export interface HostPick {
+  id: number;
   environment: string;
   title: string;
   directory: boolean;
@@ -20,6 +21,7 @@ export interface HostPick {
 }
 
 let pick: HostPick | null = null;
+let picks = 0;
 const listeners = new Set<() => void>();
 
 function publish(next: HostPick | null): void {
@@ -34,16 +36,19 @@ export function pickOnHost(
 ): Promise<string | null> {
   pick?.answer(null);
   return new Promise((resolve) => {
-    publish({
+    const mine: HostPick = {
+      id: (picks += 1),
       environment,
       title: options.title,
       directory: options.directory,
       start: options.start ?? "",
       answer: (path) => {
-        publish(null);
+        // A pick that a later one replaced closes nothing.
+        if (pick === mine) publish(null);
         resolve(path);
       },
-    });
+    };
+    publish(mine);
   });
 }
 

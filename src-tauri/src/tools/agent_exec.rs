@@ -854,7 +854,7 @@ impl AgentCliExecutor {
                     };
                 // RNV-FR-NODK: only the service of an environment has a host
                 // that other people can look into.
-                Ok(match cfg!(feature = "windowless") {
+                Ok(match cfg!(not(feature = "desktop")) {
                     true => Arc::new(runtime::SealedDocker(docker)),
                     false => docker,
                 })

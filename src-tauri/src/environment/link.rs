@@ -26,6 +26,8 @@ pub const NO_LINK_LIMIT: Duration = Duration::from_secs(10);
 pub const ERR_DISCONNECTED: &str = "environment_disconnected";
 pub const ERR_RESTARTED: &str = "environment_restarted";
 pub const ERR_UNREACHABLE: &str = "environment_unreachable";
+/// RNC-FR-PROV, RNC-FR-TLSM.
+pub const ERR_IDENTITY: &str = "environment_identity_mismatch";
 
 /// A typed failure of a connection. The message is a sentence for the author.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +72,17 @@ pub struct Greeted<R> {
     pub host: Host,
     inbox: Inbox<R>,
     pub outbox: Outbox,
+    ends: Ends,
+}
+
+/// Closes the connection when nobody uses it any more. Its writer waits for that,
+/// and holds the channel of the transport until then.
+struct Ends(Outbox);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        self.0.close();
+    }
 }
 
 impl<R: AsyncRead + Unpin> Greeted<R> {
@@ -123,17 +136,30 @@ where
         let pair = Message::Pair { secret: secret.to_string(), laptop: laptop.clone() };
         outbox.send(pair, Vec::new());
     }
+    let nonce = random_text(16);
     let hello = Message::Hello {
         protocol: PROTOCOL,
         build: BUILD_ID.to_string(),
         build_time: build_time(),
         laptop: laptop.clone(),
+        nonce: nonce.clone(),
     };
     outbox.send(hello, Vec::new());
     let mut inbox = Inbox::new(reader);
     let first = timeout(GREETING_LIMIT, inbox.receive()).await;
     match first {
-        Ok(Ok((Message::Welcome { host }, _))) => Ok(Greeted { host, inbox, outbox }),
+        Ok(Ok((Message::Welcome { host, proof }, _))) => {
+            if proof.environment(&nonce, &laptop.id).as_deref() != Some(&host.environment) {
+                outbox.close();
+                return Err(LinkError::new(
+                    ERR_IDENTITY,
+                    "The service could not prove which environment it is, so nothing was sent to it.",
+                ));
+            }
+            inbox.trust();
+            let ends = Ends(outbox.clone());
+            Ok(Greeted { host: host.in_bounds(), inbox, outbox, ends })
+        }
         Ok(Ok((Message::Refused { code, message }, _))) => {
             outbox.close();
             Err(LinkError { code, message })
@@ -319,7 +345,7 @@ impl Link {
     where
         R: AsyncRead + Unpin + Send + 'static,
     {
-        let Greeted { host, mut inbox, outbox } = greeted;
+        let Greeted { host, mut inbox, outbox, ends: _ends } = greeted;
         self.connected(outbox.clone(), &host.run);
         let (sender, mut received) = tokio::sync::mpsc::channel::<Parcel>(64);
         let reading = tauri::async_runtime::spawn(async move {
@@ -395,3 +421,6 @@ where
     greeted.outbox.close();
     answer
 }
+
+#[cfg(test)]
+pub(crate) mod tests;

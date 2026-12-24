@@ -36,6 +36,13 @@ describe("the package of the environment service", () => {
     expect(all(laptop, /=> Some\("([^"]+)"\)/g)).toEqual(HOSTS);
   });
 
+  it("CIP-FR-ENVS: only a published release starts it, and only one job writes to the release", () => {
+    expect(workflow.on).toEqual({ release: { types: ["published"] } });
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    expect(workflow.jobs.build.permissions).toBeUndefined();
+    expect(workflow.jobs.publish.permissions).toEqual({ contents: "write" });
+  });
+
   it("RNB-FR-RLSE: the release gets no package before each one is built and checked", () => {
     expect(workflow.jobs.publish.needs).toBe("build");
     const steps = workflow.jobs.build.steps as { run?: string; uses?: string }[];

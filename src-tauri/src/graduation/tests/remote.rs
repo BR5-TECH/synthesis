@@ -314,6 +314,47 @@ fn the_first_queue_read_continues_a_run_with_an_unread_session() {
     assert!(left(&plain.id), "a run with no session waits for the author");
 }
 
+// RNV-FR-STRT, GRD-FR-SVRS: the service of an environment continues each run that
+// its end stopped, but only when it can read the credentials of the turns. A
+// laptop with no key can open the project before that. A run that the author
+// paused stays as it is.
+#[test]
+fn a_service_continues_its_runs_when_the_credentials_can_be_read() {
+    use crate::graduation::remote_run::{credentials_arrived, ContinuesByItself};
+    let fx = Fixture::new();
+    fx.compute(Arc::new(Ledger::in_memory()));
+    fx.app.manage(ContinuesByItself::default());
+    fx.app.state::<GraduationState>().set_loop_enabled(false);
+    let stopped = |name: &str, reason| {
+        let stream = fx.stream(name);
+        let mut run = fx.enqueue(&stream, "Write the panel.");
+        run.state = GraduationRunState::Interrupted;
+        run.interruption = Some(GraduationInterruption {
+            reason,
+            at: crate::notes::now_rfc3339(),
+            detail: String::new(),
+            resume_requested_at: None,
+        });
+        crate::graduation::save_run(&fx.app, &mut run).expect("saved");
+        run.id
+    };
+    let ended = stopped("ended", GraduationInterruptionReason::ApplicationShutdown);
+    let paused = stopped("paused", GraduationInterruptionReason::AuthorPause);
+    let waits = |id: &str| {
+        let run = fx.reload(id);
+        run.interruption.is_some_and(|stop| stop.resume_requested_at.is_none())
+            && run.state == GraduationRunState::Interrupted
+    };
+
+    crate::graduation::list_graduation_queue(fx.app.clone(), Default::default()).expect("a queue");
+    assert!(waits(&ended) && waits(&paused), "nothing starts without credentials");
+
+    fx.app.state::<ContinuesByItself>().allow();
+    credentials_arrived(&fx.app);
+    within_the_deadline(|| !waits(&ended), "the run did not continue");
+    assert!(waits(&paused), "the author paused this one");
+}
+
 // CPV-FR-PUVF, CPV-FR-AUDK: which state of a run ends its VM, for each end
 // choice, and which other run of its queue keeps the VM.
 #[test]

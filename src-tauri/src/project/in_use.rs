@@ -20,7 +20,7 @@ pub enum Program {
 
 impl Program {
     pub fn this() -> Self {
-        if cfg!(feature = "windowless") {
+        if cfg!(not(feature = "desktop")) {
             Self::Service
         } else {
             Self::Desktop
@@ -61,6 +61,10 @@ impl Program {
 pub fn take(folder: &Path, program: Program, project: &str) -> Result<Option<Lock>, String> {
     // A folder that cannot hold a lock is no reason to open nothing.
     let Ok(own) = Lock::shared(&folder.join(program.file(project))) else { return Ok(None) };
+    // Only the other program takes this lock for itself alone.
+    if own.is_none() {
+        return Err(program.refused());
+    }
     if Lock::is_held(&folder.join(program.other().file(project))) {
         return Err(program.refused());
     }

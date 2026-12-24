@@ -702,7 +702,10 @@ fn dispatch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, request: Request) {
     // Project section. The Project group is absent from the window, but an
     // address a notification carries or a stale frontend call could still name
     // one, so the rule is enforced where every route meets.
-    let project_open = app.open_project_state().and_then(|p| p.root()).is_some();
+    // RNU-FR-SETT: a project of an environment is open there and has no state here.
+    let on_a_host = crate::project_scope::context::current()
+        .is_some_and(|id| crate::environment::address::parse(&id).is_some());
+    let project_open = on_a_host || app.open_project_state().and_then(|p| p.root()).is_some();
     if !route_allowed(&request, project_open) {
         logging::log_warn(
             app,

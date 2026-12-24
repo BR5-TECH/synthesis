@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import contract from "../test/contracts/environmentAddress.json";
 import { setWindowProjectId } from "../api/invoke";
 import { addressOf, parseAddress, projectIsOnWindows, shownPath } from "./environmentAddress";
 
@@ -9,13 +10,9 @@ afterEach(() => {
 });
 
 describe("the address of a project in an environment", () => {
-  it.each([
-    ["remote://b01d/home/me/acme", { environment: "b01d", path: "/home/me/acme" }],
-    ["/home/me/acme", null],
-    ["C:\\work\\acme", null],
-    ["remote://b01d", null],
-    ["remote:///home/me", null],
-  ])("RNC-FR-ADDR: %s", (address, parsed) => {
+  // The backend reads the same cases (`environment/address.rs`).
+  it.each(contract)("RNC-FR-ADDR: $address", ({ address, environment, path }) => {
+    const parsed = environment && path ? { environment, path } : null;
     expect(parseAddress(address)).toEqual(parsed);
     expect(shownPath(address)).toBe(parsed?.path ?? address);
     if (parsed) expect(addressOf(parsed.environment, parsed.path)).toBe(address);

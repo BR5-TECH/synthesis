@@ -1,0 +1,27 @@
+[
+  {
+    "address": "remote://b01d/home/me/acme",
+    "environment": "b01d",
+    "path": "/home/me/acme"
+  },
+  {
+    "address": "remote://b01d/",
+    "environment": "b01d",
+    "path": "/"
+  },
+  {
+    "address": "/home/me/acme"
+  },
+  {
+    "address": "C:\\work\\acme"
+  },
+  {
+    "address": "remote://b01d"
+  },
+  {
+    "address": "remote:///home/me"
+  },
+  {
+    "address": ""
+  }
+]

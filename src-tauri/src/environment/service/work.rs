@@ -1,15 +1,14 @@
 //! What the service still works on, and its end where there is nothing
 //! (RNV-FR-REST).
 
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use super::hub::Hub;
+use crate::environment::host::rest::{Rested, REST_MS};
 use crate::project_scope::ProjectStores;
 
 const PERIOD: Duration = Duration::from_secs(60);
-const REST_MS: u64 = 12 * 60 * 60_000;
 
 /// The projects with a run, a turn, a terminal, or another operation now.
 pub fn in_progress(hub: &Hub) -> Vec<String> {
@@ -32,27 +31,18 @@ pub fn in_progress(hub: &Hub) -> Vec<String> {
 }
 
 /// Close each project that rests long enough, and answer whether the service has
-/// a reason to stay. `rested` holds since when each project rests.
-async fn check(hub: &Arc<Hub>, rested: &mut HashMap<String, u64>) -> bool {
-    let now = (hub.now_ms)();
+/// a reason to stay.
+async fn check(hub: &Arc<Hub>, rested: &mut Rested) -> bool {
     let busy = in_progress(hub);
-    let open = hub.projects().open;
-    rested.retain(|project, _| open.contains(project));
-    for project in open {
-        if busy.contains(&project) || hub.shows(&project) {
-            rested.remove(&project);
-            continue;
-        }
-        let since = *rested.entry(project.clone()).or_insert(now);
-        if now.saturating_sub(since) >= REST_MS {
-            let _ = hub.stop_project(&project).await;
-        }
+    let active = |project: &str| busy.iter().any(|works| works == project) || hub.shows(project);
+    for project in rested.over((hub.now_ms)(), &hub.projects().open, active) {
+        let _ = hub.stop_project(&project).await;
     }
     hub.has_laptops() || hub.config().direct.enabled || !hub.projects().open.is_empty()
 }
 
 pub async fn watch(hub: Arc<Hub>) {
-    let mut rested = HashMap::new();
+    let mut rested = Rested::default();
     let mut idle_since = None;
     loop {
         tokio::time::sleep(PERIOD).await;

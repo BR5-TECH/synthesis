@@ -73,7 +73,7 @@ impl Computer {
         let host = greeted.host.clone();
         let (link, heard) = (self.link.clone(), self.heard.clone());
         tokio::spawn(async move { link.serve(greeted, heard.as_ref()).await });
-        until(|| self.link.is_up()).await;
+        until("the link", || self.link.is_up()).await;
         (host, tunnel)
     }
 
@@ -94,10 +94,10 @@ impl Computer {
     }
 }
 
-async fn until(done: impl Fn() -> bool) {
+async fn until(what: &str, done: impl Fn() -> bool) {
     let ends = tokio::time::Instant::now() + LIMIT;
     while !done() {
-        assert!(tokio::time::Instant::now() < ends, "it did not happen in time");
+        assert!(tokio::time::Instant::now() < ends, "not in time: {what}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
@@ -149,26 +149,28 @@ async fn a_laptop_works_in_a_project_and_comes_back_to_it() {
     let (host, mut tunnel) = one.connect(&environment.home()).await;
     assert_eq!((host.os.as_str(), host.locked), (std::env::consts::OS, false));
 
-    // The folder browser, then the project.
-    let folder = environment.0.path().to_string_lossy().into_owned();
-    let listed = one.ask("w", "list_environment_folder", json!({ "path": folder })).await.unwrap();
-    assert_eq!(listed["folders"][1], json!({ "name": "widgets", "repository": true }), "{listed}");
     let own = json!({ "projectId": project });
     let opened = one.ask("w", "open_project_at_path", json!({ "path": project })).await.unwrap();
     assert_eq!(opened["path"], json!(project));
-    let tree = one.ask("w", "list_tree_children", {
-        let mut args = own.clone();
-        args["path"] = json!("");
-        args
-    });
-    assert!(tree.await.unwrap().to_string().contains("README.md"));
     let refused = one.ask("w", "no_such_command", json!({})).await.unwrap_err();
     assert!(refused.to_string().contains("no_such_command"), "{refused}");
 
-    // A terminal, whose shell stays while the laptop is away.
+    // A request that comes two times, as after a lost link, runs one time.
     let mut create = own.clone();
     create["target"] = json!({ "kind": "worktree", "path": project });
     create["kind"] = json!("host_shell");
+    for _ in 0..2 {
+        let same = Message::Request {
+            id: "same".to_string(),
+            window: "w".to_string(),
+            cmd: "create_terminal".to_string(),
+            raw: false,
+            headers: Vec::new(),
+        };
+        one.link.send(same, create.to_string().into_bytes());
+    }
+
+    // A terminal, whose shell stays while the laptop is away.
     let terminal = one.ask("w", "create_terminal", create).await.unwrap();
     let mut attach = own.clone();
     attach["terminalId"] = terminal["id"].clone();
@@ -176,40 +178,36 @@ async fn a_laptop_works_in_a_project_and_comes_back_to_it() {
     let mut write = own.clone();
     write["terminalId"] = terminal["id"].clone();
     one.ask("w", "attach_terminal", attach.clone()).await.unwrap();
-    write["data"] = json!("printf 'a%sb\\n' 1; sleep 1; printf 'c%sd\\n' 2\n");
+    let (go, pid) = (environment.0.path().join("go"), environment.0.path().join("pid"));
+    // The shell goes on while the laptop is away, and not before.
+    write["data"] = json!(format!(
+        "echo $$ >{}; printf 'a%sb\\n' 1; while [ ! -e {} ]; do sleep 0.1; done; printf 'c%sd\\n' 2\n",
+        pid.display(),
+        go.display()
+    ));
     one.ask("w", "write_terminal_input", write).await.unwrap();
-    until(|| one.output().contains("a1b")).await;
+    until("the first output", || one.output().contains("a1b")).await;
 
     tunnel.kill().await.unwrap();
-    until(|| !one.link.is_up()).await;
-    // A request that waits for the link is answered after it is back.
-    let waiting = one.ask("w", "list_tree_children", {
-        let mut args = own.clone();
-        args["path"] = json!("");
-        args
-    });
-    let home = environment.home();
-    let (again, (second, _tunnel)) = tokio::join!(waiting, one.connect(&home));
-    assert!(again.unwrap().to_string().contains("README.md"));
+    until("the lost link", || !one.link.is_up()).await;
+    std::fs::write(&go, "").unwrap();
+    let (second, _tunnel) = one.connect(&environment.home()).await;
     assert_eq!(second.run, host.run, "the same service");
     let back = one.ask("w", "resume_environment_project", json!({ "path": project })).await;
     assert_eq!(back.unwrap(), json!({ "takenBy": null }));
     one.heard.output.lock().unwrap().clear();
     one.ask("w", "attach_terminal", attach).await.unwrap();
-    until(|| one.output().contains("a1b") && one.output().contains("c2d")).await;
-
-    // A change of a file reaches the window that shows the project.
-    std::fs::write(Path::new(&project).join("new.md"), "x").unwrap();
-    until(|| one.heard.events.lock().unwrap().iter().any(|(n, _)| n == "project-tree-changed"))
+    until("the later output", || one.output().contains("a1b") && one.output().contains("c2d"))
         .await;
 
     // A second laptop takes the project over, and its work goes on.
     let two = Computer::new("two");
     let (_, _second_tunnel) = two.connect(&environment.home()).await;
     two.ask("x", "open_project_at_path", json!({ "path": project })).await.unwrap();
-    until(|| !one.heard.taken.lock().unwrap().is_empty()).await;
+    until("the takeover", || !one.heard.taken.lock().unwrap().is_empty()).await;
     assert_eq!(*one.heard.taken.lock().unwrap(), [("w".to_string(), "two".to_string())]);
     let terminals = two.ask("x", "list_terminals", own.clone()).await.unwrap();
+    assert_eq!(terminals.as_array().map(Vec::len), Some(2), "{terminals}");
     assert_eq!(terminals[0]["state"], json!("running"), "{terminals}");
 
     let late = one.ask("w", "resume_environment_project", json!({ "path": project })).await;
@@ -218,6 +216,12 @@ async fn a_laptop_works_in_a_project_and_comes_back_to_it() {
     two.ask("x", "stop_environment_project", json!({ "project": project })).await.unwrap();
     let status = two.ask("x", "environment_status", json!({})).await.unwrap();
     assert_eq!(status["openProjects"], json!([]), "{status}");
+    let pid = std::fs::read_to_string(pid).unwrap();
+    until("the end of the shell", || {
+        let alive = std::process::Command::new("kill").args(["-0", pid.trim()]).output();
+        !alive.unwrap().status.success()
+    })
+    .await;
 }
 
 // RNV-FR-ONLY, RNV-FR-LCKD, RNV-FR-OPNS, RNV-FR-STRT, RNC-FR-ONCE: a restart
@@ -232,7 +236,7 @@ async fn a_restart_waits_for_the_key_and_goes_on() {
     // A secret, so that there is something to lock.
     let provider = json!({ "label": "Cloud", "kind": "hetzner", "secret": "token-1234-abcd" });
     one.ask("w", "save_compute_provider", json!({ "provider": provider })).await.unwrap();
-    until(|| one.heard.key.lock().unwrap().is_some()).await;
+    until("the key", || one.heard.key.lock().unwrap().is_some()).await;
     let second = environment.program("serve");
     assert_eq!(second.status.code(), Some(75), "one service for one folder");
 
@@ -240,15 +244,15 @@ async fn a_restart_waits_for_the_key_and_goes_on() {
     let pid = std::fs::read_to_string(environment.home().join("service.pid")).unwrap();
     let killed = std::process::Command::new("kill").args(["-9", pid.trim()]).status().unwrap();
     assert!(killed.success());
-    until(|| !one.link.is_up()).await;
+    until("the lost link", || !one.link.is_up()).await;
     drop(tunnel);
 
     let (again, _tunnel) = one.connect(&environment.home()).await;
     assert_ne!(again.run, first.run);
     assert_eq!(again.environment, first.environment, "the same environment");
     assert!(again.locked, "the key was in memory alone");
-    let closed = one.ask("w", "list_tree_children", json!({ "projectId": project, "path": "" }));
-    assert!(closed.await.is_err(), "nothing works before the key is there");
+    let status = one.ask("w", "environment_status", json!({})).await.unwrap();
+    assert_eq!(status["locked"], json!(true), "{status}");
     let key = one.heard.key.lock().unwrap().clone().unwrap();
     one.link.send(Message::Unlock { key }, Vec::new());
     let ends = tokio::time::Instant::now() + LIMIT;

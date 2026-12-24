@@ -15,6 +15,8 @@ fn failed(message: &str) -> Value {
     Value::String(format!("environment_failed: {message}"))
 }
 
+const TAKE: &str = "take_environment_export";
+
 /// Run an export command. `field` is the argument that names the file.
 pub async fn run(
     all: &Arc<Environments>,
@@ -35,19 +37,18 @@ pub async fn run(
     // The host has Linux or macOS, whatever this computer has.
     let there = format!("{}/{name}", folder.as_str().unwrap_or_default());
     args[field] = json!(there);
-    let mut answer = environment.ask_for(label, cmd, args).await.map_err(|error| {
-        // A typed error of the command came as text.
-        serde_json::from_str(&error).unwrap_or(Value::String(error))
-    })?;
+    let mut answer = match environment.ask_for(label, cmd, args).await {
+        Ok(answer) => answer,
+        Err(error) => {
+            // The host keeps no part of a file.
+            let _ = environment.ask_for(label, TAKE, json!({ "path": there })).await;
+            // A typed error of the command came as text.
+            return Err(serde_json::from_str(&error).unwrap_or(Value::String(error)));
+        }
+    };
     let taken = environment
         .link
-        .request(
-            label,
-            "take_environment_export",
-            Vec::new(),
-            false,
-            json!({ "path": there }).to_string().into_bytes(),
-        )
+        .request(label, TAKE, Vec::new(), false, json!({ "path": there }).to_string().into_bytes())
         .await
         .map_err(|error| Value::String(error.wire()))?;
     if !taken.ok {

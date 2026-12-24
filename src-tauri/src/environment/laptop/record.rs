@@ -24,6 +24,24 @@ pub struct DirectAddress {
 }
 
 impl DirectAddress {
+    /// What a service says of itself (RNC-FR-TRST): a few addresses that can be
+    /// ones, and a port.
+    pub fn told(port: &serde_json::Value, addresses: &serde_json::Value) -> Option<Self> {
+        let port = port.as_u64().and_then(|port| u16::try_from(port).ok())?;
+        let fits = |text: &&str| {
+            let known =
+                |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '%' | '_');
+            !text.is_empty() && text.len() <= 253 && text.chars().all(known)
+        };
+        let named = addresses.as_array().into_iter().flatten();
+        let addresses: Vec<String> = named
+            .filter_map(|address| address.as_str().filter(fits))
+            .take(MOST_ADDRESSES)
+            .map(str::to_string)
+            .collect();
+        (port > 0 && !addresses.is_empty()).then_some(Self { port, addresses })
+    }
+
     /// The addresses that the service names, and then those that the author
     /// entered or that worked before.
     pub fn with_those_of(mut self, before: Option<DirectAddress>) -> Self {
@@ -77,6 +95,22 @@ pub fn note(records: &mut Vec<EnvironmentRecord>, learned: EnvironmentRecord) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // RNC-FR-TRST: a host cannot fill the settings of the laptop.
+    #[test]
+    fn the_addresses_of_a_host_are_few_and_plain() {
+        let told = |port: u64, addresses: serde_json::Value| {
+            DirectAddress::told(&port.into(), &addresses).map(|told| told.addresses)
+        };
+        let good = serde_json::json!(["192.0.2.7", "fe80::1%en0", "box.local", "a b", "", 7]);
+        let kept = ["192.0.2.7", "fe80::1%en0", "box.local"].map(str::to_string).to_vec();
+        assert_eq!(told(7421, good.clone()), Some(kept));
+        assert_eq!(told(70_000, good.clone()), None);
+        assert_eq!(told(0, good), None);
+        assert_eq!(told(1, serde_json::json!("192.0.2.7")), None);
+        let many = serde_json::json!(vec!["192.0.2.7"; 1000]);
+        assert_eq!(told(1, many).map(|kept| kept.len()), Some(MOST_ADDRESSES));
+    }
 
     // RNC-FR-RECO, RNC-FR-WAYS: a second way to an environment that is known adds
     // to its record, and the way that the author chose decides what is tried.

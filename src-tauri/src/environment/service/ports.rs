@@ -20,6 +20,11 @@ impl Ports {
     }
 
     pub fn open(&mut self, stream: u64, port: u16) {
+        // RNC-FR-PORT.
+        if port < 1024 {
+            self.outbox.send(Message::PortClose { stream }, Vec::new());
+            return;
+        }
         let (sender, mut waiting) = mpsc::unbounded_channel::<Vec<u8>>();
         self.open.insert(stream, sender);
         let outbox = self.outbox.clone();

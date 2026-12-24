@@ -8,22 +8,13 @@ use serde_json::{json, Value};
 use tauri::Manager;
 
 use super::hub::{failure, Hub};
+use crate::environment::host::repository::name_of;
 
 const LIMIT: Duration = Duration::from_secs(30 * 60);
 
 /// Answers from a variable, so the token is in no argument and in no file.
 const HELPER: &str =
     "!f() { echo username=x-access-token; echo \"password=$SYNTHESIS_GIT_TOKEN\"; }; f";
-
-/// The name of the folder that a URL gives.
-pub fn name_of(url: &str) -> Option<String> {
-    let url = url.trim().trim_end_matches('/');
-    let last = url.rsplit(['/', ':']).next()?;
-    let name = last.strip_suffix(".git").unwrap_or(last);
-    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
-    let good = !name.is_empty() && !name.starts_with(['.', '-']) && name.chars().all(plain);
-    good.then(|| name.to_string())
-}
 
 fn refused(message: &str) -> Value {
     failure("clone_failed", message)
@@ -60,6 +51,7 @@ async fn run(url: &str, target: &Path, token: Option<&str>) -> Result<(), Value>
     git.args(["clone", "--quiet", "--"]).arg(url).arg(target);
     // A question would wait for nobody.
     git.env("GIT_TERMINAL_PROMPT", "0");
+    git.env("GIT_ALLOW_PROTOCOL", "https:http:ssh:git:file");
     git.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
     git.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
     let output = tokio::time::timeout(LIMIT, git.output())
@@ -73,26 +65,4 @@ async fn run(url: &str, target: &Path, token: Option<&str>) -> Result<(), Value>
     let last = said.lines().map(str::trim).rfind(|line| !line.is_empty()).unwrap_or_default();
     let last = token.map_or(last.to_string(), |token| last.replace(token, "•••"));
     Err(refused(&format!("Git did not clone the repository. {last}")))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // RNV-FR-CLON: the folder has the name of the repository, and no URL can
-    // name a place outside the chosen folder or an option of git.
-    #[test]
-    fn a_url_names_one_folder() {
-        for (url, name) in [
-            ("https://github.com/acme/widgets.git", Some("widgets")),
-            ("git@github.com:acme/widgets", Some("widgets")),
-            ("https://github.com/acme/widgets/", Some("widgets")),
-            ("https://github.com/acme/..", None),
-            ("https://github.com/acme/-x", None),
-            ("https://github.com/acme/a b", None),
-            ("", None),
-        ] {
-            assert_eq!(name_of(url).as_deref(), name, "{url}");
-        }
-    }
 }

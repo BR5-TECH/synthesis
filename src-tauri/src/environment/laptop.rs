@@ -258,17 +258,26 @@ impl Environments {
         }
     }
 
+    /// RNC-FR-TRST: whether a window shows this environment. A host names windows,
+    /// and it can reach no other one.
+    pub fn shows_in(&self, id: &str, label: &str) -> bool {
+        self.shown_in(label).is_some_and(|shown| shown.environment == id)
+    }
+
     /// RNC-FR-TAKE.
     pub fn taken(&self, label: &str, by: &str) {
         let project = {
             let mut shown = lock(&self.shown);
             let Some(shown) = shown.get_mut(label) else { return };
             shown.taken_by = Some(by.to_string());
-            shown.project.as_ref().map(|path| address::address_of(&shown.environment, path))
+            let project = shown.project.as_ref();
+            let address = project.map(|path| address::address_of(&shown.environment, path));
+            (address, shown.environment.clone())
         };
+        let (project, environment) = project;
         let payload = json!({ "projectId": project, "by": by });
         let _ = self.app().emit_to(label, PROJECT_TAKEN, payload);
-        self.log("another laptop took a project over", label, None, "ok");
+        self.log("another laptop took a project over", &environment, None, "ok");
     }
 
     /// Each window of the environment shows its project again.

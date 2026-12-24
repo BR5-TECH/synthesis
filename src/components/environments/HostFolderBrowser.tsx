@@ -93,7 +93,7 @@ export function HostFolderBrowser({
           {error}
         </p>
       )}
-      <ul className="host-browser__list" aria-label="Folders" aria-busy={folder === null}>
+      <ul className="host-browser__list" aria-label="Folders" aria-busy={folder === null && !error}>
         {folder?.folders.map(({ name, repository }) => (
           <li key={name}>
             <button type="button" onClick={() => void open(join(folder.path, name))}>

@@ -15,27 +15,31 @@ Specification:
 [`specifications/infra/TSK-taskfile.md`](../specifications/infra/TSK-taskfile.md).
 
 Install the [Task](https://taskfile.dev) runner, then run `task --list` to see
-the fifteen tasks:
+the nineteen tasks:
 
 ```bash
 task build            # bundle the desktop application for this host
 task build:macos      # bundle it on a macOS host
 task build:linux      # bundle it on a Linux host
 task build:windows    # bundle it on a Windows host
+task build:host       # build the environment service for this host
+task build:host:linux # build the environment service for Linux, in Docker
 task docker           # build every container image locally, under one tag
 task lint             # check the format and the Clippy lints of every Rust crate
 task lint:backend     # check the application crate alone
 task lint:mock        # check the agentic CLI mock crate alone
 task lint:server      # check the server crate alone
+task lint:host        # check the environment service crate alone
 task specs            # check the specification corpus for broken references
 task tests            # run every verification lane the pipeline runs
 task tests:backend    # run the application backend lane alone
 task uat:dind         # run the Docker-in-Docker acceptance test on this machine
+task uat:environment  # check a remote environment on a real host in Docker
 task uat:openspec     # run the OpenSpec acceptance tests against the real CLI
 task uat:openspec-image # check that the agent image holds a usable OpenSpec CLI
 ```
 
-There are fifteen tasks and no others. Every task names the directory its commands
+There are nineteen tasks and no others. Every task names the directory its commands
 run in, so a task gives the same result whatever directory `task` was started
 from. Every task runs without a prompt, reads no interactive input, and reports
 its outcome as its exit status: zero when every command it ran succeeded,
@@ -140,6 +144,34 @@ Each host adds its own:
 | macOS | the Xcode command line tools, which carry the macOS SDK and `otool` | `clang` and `ld` from those tools, plus `perl` and `make` (in `/usr/bin`) to compile OpenSSL from source | The `app` target needs no extra tool. The bundle is signed ad hoc (`signingIdentity` `"-"` in `src-tauri/tauri.conf.json`) with the hardened runtime. The task supplies no Apple signing identity and notarizes nothing. |
 | Linux | the WebKitGTK 4.1 and GTK 3 development packages, which carry the headers Tauri links against | `cc` and `ld`, plus `pkg-config` to find the packages above | The Debian and RPM targets need the packaging tools of the host distribution, and the AppImage target needs network access on its first run, because the Tauri CLI obtains its tooling then. |
 | Windows | the Windows SDK, and the WebView2 runtime at run time | the MSVC build tools, which carry `link.exe` | The MSI target needs the WiX toolset and the NSIS target needs NSIS. The Tauri CLI obtains each on its first run, so that run needs network access. The installers are unsigned unless the environment supplies a signing certificate, and this task supplies none. |
+
+### `task build:host` and `task build:host:linux`
+
+| Property | `build:host` | `build:host:linux` |
+| --- | --- | --- |
+| Commands | `cargo build --release --locked`, then `tools/environment-service/package.sh` | the same two commands in the image of `host/Dockerfile`, with `tools/environment-service/check-linkage.sh` between them |
+| Working directory | `host/` | the repository root, and `host/` in the container |
+| Output | `host/dist/synthesis-host-<system>-<processor>.tar.gz` with its SHA-256 sum | the same for Linux |
+| Supported hosts | macOS and Linux | any host with a Docker daemon |
+| Prerequisites | the pinned Rust toolchain, a C compiler, `cmake`, `perl`, and `curl` | a `docker` executable on `PATH` and a Docker daemon that answers |
+| Failure | non-zero when the build or the package fails. A host that cannot run the service stops the task, and the message says what to use | non-zero when the build, the library check, or the package fails. A daemon that does not answer stops the task, and the message names it |
+
+The environment service is the program `synthesis-host`. A remote environment
+runs it. A development build of the desktop application takes the program from
+`host/dist` when it connects to a host, so make the package for the system of
+that host first. The build id of the package must be the one of the application:
+after a change of a source file, make the package again.
+
+`build:host:linux` takes the variable `ARCH`, which is `x86_64` or `aarch64`. The
+default is the processor of the Docker daemon:
+
+```bash
+task build:host:linux ARCH=x86_64
+```
+
+The package also holds the ONNX Runtime library and the Microsandbox runtime,
+which the script downloads one time and compares with pinned checksums. Run
+`synthesis-host check` in an unpacked package to see if both work on a host.
 
 ### `task docker`
 
@@ -248,10 +280,11 @@ theirs.
 | application backend | `task tests:backend` | see below |
 | agentic CLI mock | `task lint:mock`, `cargo nextest run` | `tools/agentic-cli-mock/` |
 | server | `task lint:server`, `cargo build --locked`, `cargo nextest run --locked` | `server/` |
+| environment service | `task lint:host`, `cargo nextest run --locked` | `host/` |
 
 The specification lane and the application backend lane are reached through
-`specs` and `tests:backend`, and the lint commands of the mock and server lanes
-through `lint:mock` and `lint:server`, rather than by restating their commands.
+`specs` and `tests:backend`, and the lint commands of the mock, server, and
+environment service lanes through `lint:mock`, `lint:server`, and `lint:host`, rather than by restating their commands.
 A task and a lane can therefore never name different commands or different
 directories.
 
@@ -269,10 +302,10 @@ neither. Do both by hand to make a local run match a pipeline run exactly.
 
 | Property | Value |
 | --- | --- |
-| Commands | `task lint:backend`, `task lint:mock`, `task lint:server` |
+| Commands | `task lint:backend`, `task lint:mock`, `task lint:server`, `task lint:host` |
 | Working directory | each crate's own directory |
 | Output | the format differences and the Clippy findings. It changes no file |
-| Supported hosts | any host that builds the three crates |
+| Supported hosts | any host that builds the four crates |
 | Prerequisites | the pinned Rust toolchain with its `rustfmt` and `clippy` components, and the system packages the application crate links against |
 | Failure | non-zero, with output naming the crate that failed |
 
@@ -284,9 +317,10 @@ non-zero fails the task at once, and the command after it does not run.
 | `lint:backend` | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` | `src-tauri/` |
 | `lint:mock` | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` | `tools/agentic-cli-mock/` |
 | `lint:server` | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` | `server/` |
+| `lint:host` | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, then Clippy for the application crate with no window system | `host/` |
 
-These are the first commands of the three Rust lanes of the pipeline. The
-`rustfmt.toml` at the repository root is the format configuration of all three
+These are the first commands of the four Rust lanes of the pipeline. The
+`rustfmt.toml` at the repository root is the format configuration of all four
 crates. Clippy denies every warning. A finding that the code cannot avoid gets
 `#[allow(clippy::<lint>)]` on the smallest item, with a comment that gives the
 reason. No lint task changes a file: to apply the format, run `cargo fmt` in the
@@ -347,6 +381,25 @@ cannot run it prints a skip. `task tests` does not run this task, and no pipelin
 lane runs it. See
 [`specifications/tools/EAC-execute-agent-cli.md`](../specifications/tools/EAC-execute-agent-cli.md)
 EAC-FR-UDQN.
+
+### `task uat:environment`
+
+| Property | Value |
+| --- | --- |
+| Commands | `task build:host:linux`, then `cargo test --locked --test real_host -- --ignored --nocapture` |
+| Working directory | `host/` |
+| Output | the time of the installation and the result of the test |
+| Supported hosts | macOS and Linux |
+| Prerequisites | the pinned Rust toolchain, `ssh-keygen`, a `docker` executable on `PATH`, a Docker daemon that answers and allows privileged containers, and access to the images `ubuntu:24.04` and `alpine:3` |
+| Failure | non-zero when the build or the test fails. A missing `docker` executable or a daemon that does not answer stops the task before any test runs, and the message names which one |
+
+The test starts a container with systemd, an SSH server, and a Docker daemon, and
+uses it as an author uses a server. It connects over SSH, installs the service,
+and starts a run. It cuts the connection in the first turn, and the run must
+complete on the host. It then restarts the host in the middle of a run, with the
+key of the secrets on the laptop alone and with the key also on the host. No file
+of the host can hold the token of the agent. The test removes its container.
+`task tests` does not run this task, and no pipeline lane runs it.
 
 ### `task uat:openspec`
 

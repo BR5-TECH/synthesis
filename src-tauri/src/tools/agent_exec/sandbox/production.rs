@@ -1,6 +1,6 @@
 //! The production pool (EAC-FR-HMBJ, EAC-FR-ABHG).
 
-#[cfg(any(test, not(any(target_os = "linux", target_os = "macos"))))]
+#[cfg(any(test, not(has_microsandbox)))]
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
@@ -13,7 +13,7 @@ pub fn production_pool() -> &'static SandboxPool {
 }
 
 /// Linux and macOS: the embedded microsandbox runtime.
-#[cfg(all(not(test), any(target_os = "linux", target_os = "macos")))]
+#[cfg(all(not(test), has_microsandbox))]
 fn production_runtime() -> Arc<dyn SandboxRuntime> {
     Arc::new(micro::MicrosandboxRuntime::default())
 }
@@ -21,15 +21,15 @@ fn production_runtime() -> Arc<dyn SandboxRuntime> {
 /// Every other build, and every test build: no VM can be booted, so every
 /// sandbox launch reports `unsupported_host` (EAC-FR-HMBJ). A test binds its own
 /// double through [`super::AgentCliExecutor::with_sandbox_pool`].
-#[cfg(any(test, not(any(target_os = "linux", target_os = "macos"))))]
+#[cfg(any(test, not(has_microsandbox)))]
 fn production_runtime() -> Arc<dyn SandboxRuntime> {
     Arc::new(NoSandbox)
 }
 
-#[cfg(any(test, not(any(target_os = "linux", target_os = "macos"))))]
+#[cfg(any(test, not(has_microsandbox)))]
 struct NoSandbox;
 
-#[cfg(any(test, not(any(target_os = "linux", target_os = "macos"))))]
+#[cfg(any(test, not(has_microsandbox)))]
 impl SandboxRuntime for NoSandbox {
     fn boot<'a>(
         &'a self,

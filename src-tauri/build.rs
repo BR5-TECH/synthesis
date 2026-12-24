@@ -3,6 +3,12 @@ use std::path::{Path, PathBuf};
 fn main() {
     embed_builtin_skills();
     name_the_build();
+    println!("cargo:rustc-check-cfg=cfg(has_microsandbox)");
+    let target = |part: &str| std::env::var(format!("CARGO_CFG_TARGET_{part}")).unwrap_or_default();
+    // EAC-FR-HMBJ: the same condition as the dependency in `Cargo.toml`.
+    if target("OS") == "linux" || (target("OS") == "macos" && target("ARCH") == "aarch64") {
+        println!("cargo:rustc-cfg=has_microsandbox");
+    }
     // RNB-FR-FEAT: the service has no window, so it has no capability file, no
     // icon, and no bundle to check.
     if std::env::var_os("CARGO_FEATURE_DESKTOP").is_some() {

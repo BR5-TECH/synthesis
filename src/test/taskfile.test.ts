@@ -75,7 +75,7 @@ describe("TSK-FR-24, TSK-FR-25 no verification task runs cargo test", () => {
   });
 });
 
-describe("TSK-FR-01 the task file holds the eighteen tasks", () => {
+describe("TSK-FR-01 the task file holds the nineteen tasks", () => {
   it("names each task and no other", () => {
     expect(Object.keys(taskfile.tasks).sort()).toEqual(
       [
@@ -95,6 +95,7 @@ describe("TSK-FR-01 the task file holds the eighteen tasks", () => {
         "tests",
         "tests:backend",
         "uat:dind",
+        "uat:environment",
         "uat:openspec",
         "uat:openspec-image",
       ].sort(),
@@ -118,5 +119,35 @@ describe("TSK-FR-NJQE, TSK-FR-HEXG the OpenSpec acceptance tasks", () => {
     for (const name of ["tests", "tests:backend"]) {
       expect(JSON.stringify(taskfile.tasks[name])).not.toMatch(/openspec_uat|uat:openspec/);
     }
+  });
+});
+
+describe("TSK-FR-HSTL, TSK-FR-HSTB, TSK-FR-UENV the tasks of the environment service", () => {
+  it("lint:host checks the format and Clippy from host/", () => {
+    const task = taskfile.tasks["lint:host"];
+    expect(task.dir).toMatch(/\/host$/);
+    expect(linesOf(task)).toEqual(
+      expect.arrayContaining([
+        "cargo fmt --check",
+        "cargo clippy --locked --all-targets -- -D warnings",
+      ]),
+    );
+  });
+
+  it("each build makes its package after the program, and the Linux one checks its libraries", () => {
+    expect(linesOf(taskfile.tasks["build:host"]).join("\n")).toMatch(
+      /cargo build --release --locked\n.*package\.sh/,
+    );
+    expect(linesOf(taskfile.tasks["build:host:linux"]).join(" ")).toMatch(
+      /cargo build --release --locked.*check-linkage\.sh.*package\.sh/,
+    );
+  });
+
+  it("uat:environment builds the package that its test installs", () => {
+    const task = taskfile.tasks["uat:environment"];
+    expect(task.cmds?.[0]).toEqual({ task: "build:host:linux" });
+    expect(linesOf(task)).toContain(
+      "cargo test --locked --test real_host -- --ignored --nocapture",
+    );
   });
 });

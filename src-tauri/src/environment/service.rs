@@ -269,7 +269,10 @@ fn show(answer: Result<serde_json::Value, String>, field: &str) -> i32 {
 /// host. The ONNX Runtime loads the model of the voice detector.
 fn check() -> i32 {
     let onnx = crate::voice_ai::activity::silero::SileroModel::load().err();
+    #[cfg(has_microsandbox)]
     let sandbox = crate::tools::agent_exec::sandbox::micro::archive().err();
+    #[cfg(not(has_microsandbox))]
+    let sandbox = Some("Microsandbox needs a Mac with Apple silicon".to_string());
     let complete = onnx.is_none() && sandbox.is_none();
     let word = |missing: Option<String>| missing.unwrap_or_else(|| "ok".to_string());
     let found = json!({ "onnxRuntime": word(onnx), "sandboxRuntime": word(sandbox) });

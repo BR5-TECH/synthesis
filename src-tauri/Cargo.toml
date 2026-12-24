@@ -451,7 +451,8 @@ notify-rust = { version = "=4.17.0", optional = true }
 
 # EAC-FR-HMBJ: the micro VM runtime a graduation turn runs in when the author's
 # isolation is Microsandbox (EAC-FR-SNMS). The crate compiles only for Linux and
-# macOS, so the Windows build holds no microsandbox code.
+# for macOS on Apple silicon, so another build holds no microsandbox code. The
+# condition `has_microsandbox` of `build.rs` says the same.
 #
 # `embed-binaries` compiles the `msb` + `libkrunfw` runtime archive into the
 # executable, and the first boot installs it from there, so nothing is
@@ -460,7 +461,7 @@ notify-rust = { version = "=4.17.0", optional = true }
 # surface EAC-FR-CGCE builds on. The defaults are off: `cloud` is a remote
 # backend this application never uses, and `keyring` would link D-Bus a second
 # time for registry credentials this application never asks for.
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+[target.'cfg(any(target_os = "linux", all(target_os = "macos", target_arch = "aarch64")))'.dependencies]
 microsandbox = { version = "=0.7.8", default-features = false, features = [
   "local",
   "net",
@@ -473,7 +474,7 @@ microsandbox-network = { version = "=0.7.8", default-features = false }
 # EAC-FR-SQWO: the tests build the image error the runtime gives for a catalog
 # it cannot read. The crate is already in the tree under `microsandbox`, which
 # does not re-export its error type.
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
+[target.'cfg(any(target_os = "linux", all(target_os = "macos", target_arch = "aarch64")))'.dev-dependencies]
 microsandbox-image = "=0.7.8"
 
 # FSA-FR-NRQE: `O_NOFOLLOW` and `O_NONBLOCK` for the bounded read of a regular

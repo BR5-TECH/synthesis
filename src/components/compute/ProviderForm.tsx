@@ -38,13 +38,19 @@ function initial(kind: ProviderKind, provider?: ComputeProvider): ComputeProvide
     idleTimeoutMinutes: provider?.idleTimeoutMinutes ?? 30,
     maxLifetimeMinutes: provider?.maxLifetimeMinutes ?? 480,
     maxMachines: provider?.maxMachines ?? 2,
+    maxRuns: provider?.maxRuns ?? null,
     secret: "",
     passphrase: "",
   };
 }
 
 type TextKey = "label" | "host" | "user" | "location" | "image";
-type NumberKey = "port" | "idleTimeoutMinutes" | "maxLifetimeMinutes" | "maxMachines";
+type NumberKey =
+  | "port"
+  | "idleTimeoutMinutes"
+  | "maxLifetimeMinutes"
+  | "maxMachines"
+  | "maxRuns";
 
 export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }: ProviderFormProps) {
   const [input, setInput] = useState(() => initial(kind, provider));
@@ -67,7 +73,7 @@ export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }
     </div>
   );
 
-  const number = (key: NumberKey, label: string, max: number) => (
+  const number = (key: NumberKey, label: string, max: number, placeholder?: string) => (
     <div className="docker-field">
       <label className="t-label" htmlFor={`${id}-${key}`}>
         {label}
@@ -78,6 +84,7 @@ export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }
         type="number"
         min={1}
         max={max}
+        placeholder={placeholder}
         value={input[key] || ""}
         onChange={(e) => setInput((prev) => ({ ...prev, [key]: Number(e.target.value) || 0 }))}
       />
@@ -191,11 +198,18 @@ export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }
           </div>
         </>
       )}
+      {/* RXU-FR-FORM: a host that the author has costs nothing here and does not end. */}
+      {ssh ? (
+        <div className="compute-form__row">
+          {number("maxRuns", "Runs at one time (optional)", 99, "No limit")}
+        </div>
+      ) : (
       <div className="compute-form__row">
         {number("idleTimeoutMinutes", "Idle timeout (minutes)", 1440)}
         {number("maxLifetimeMinutes", "Maximum lifetime (minutes)", 1440)}
         {number("maxMachines", "Maximum VMs", 20)}
       </div>
+      )}
       {error && (
         <p className="docker-alert" role="alert">
           {error}

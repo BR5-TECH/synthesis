@@ -101,6 +101,15 @@ export function CapacityUnread({ reason }: { reason: string | null }) {
   );
 }
 
+/** GSD-FR-EXFL: no executor can take the run now. */
+export function ExecutorWait() {
+  return (
+    <p className="graduation-start__notice" data-testid="graduation-start-executor-wait">
+      Every executor of the project is in use or does not answer. The run waits for a free executor.
+    </p>
+  );
+}
+
 export interface SlotWaitProps {
   /** The numeric limit that is full. */
   limit: number;

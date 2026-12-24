@@ -3,7 +3,13 @@
  * (`../../../specifications/ui/RXU-remote-execution-ui.md`).
  */
 
-import type { ComputeMachine, DestroyWhen, MachineState } from "../../types/compute";
+import type {
+  ComputeMachine,
+  DestroyWhen,
+  ExecutorKind,
+  ExecutorState,
+  MachineState,
+} from "../../types/compute";
 
 /** The message of a refused command. The backend answers `code: sentence`. */
 export function computeErrorMessage(error: unknown): string {
@@ -106,6 +112,29 @@ export const TARGET_LABELS = {
   remote_ssh: "Remote over SSH",
   remote_vm: "Remote with a provisioned VM",
 } as const;
+
+/** RXU-FR-PLST. */
+export const EXECUTOR_KINDS: Record<ExecutorKind, string> = {
+  this_machine: "Holds the project",
+  ssh_host: "SSH host",
+  vm_provider: "Virtual machines",
+};
+
+/** RXU-FR-PLST. */
+export const EXECUTOR_STATES: Record<ExecutorState, string> = {
+  ready: "Ready",
+  full: "Full",
+  no_answer: "Does not answer",
+  refused: "Needs a correction",
+  not_eligible: "Cannot be used",
+};
+
+/** RXU-FR-PLST: the use of an executor, such as `2 of 4 runs`. */
+export function usageText(inUse: number, maxRuns: number | null): string {
+  const count = maxRuns ?? inUse;
+  const of = maxRuns === null ? `${inUse}` : `${inUse} of ${maxRuns}`;
+  return `${of} ${count === 1 ? "run" : "runs"}`;
+}
 
 /** RXU-FR-CONS / RXU-FR-NOIS. */
 export const NO_LOCAL_ISOLATION =

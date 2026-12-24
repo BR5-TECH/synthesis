@@ -1,6 +1,7 @@
 /**
- * Why a queued run waits for a project slot
- * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-KMNF).
+ * Why a queued run waits for a project slot or for an executor
+ * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-KMNF,
+ * GRU-FR-WEXC).
  *
  * Pure functions of the capacity the backend reports (GRD-FR-GRHC). Nothing
  * here guesses: a capacity that was not read states nothing.
@@ -49,4 +50,15 @@ export function slotWaitSentence(capacity: GraduationCapacity): string {
     `${SLOT_WAIT_HEADLINE} — the project works ${capacity.inUse} of ` +
     `${capacity.limit} implementation ${runs}.`
   );
+}
+
+/** GRU-FR-WEXC: the words for a run that waits for an executor. */
+export const EXECUTOR_WAIT_SENTENCE = "Waiting for a free executor of the project.";
+
+/** GRU-FR-WEXC: whether the backend lists this queued run as waiting for an executor alone. */
+export function waitsForExecutor(
+  run: GraduationRun,
+  capacity: GraduationCapacity | null,
+): boolean {
+  return run.state === "queued" && Boolean(capacity?.waitingForExecutor?.includes(run.id));
 }

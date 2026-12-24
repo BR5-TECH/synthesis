@@ -146,6 +146,27 @@ describe("a project slot that is free", () => {
   });
 });
 
+describe("a pool with no free executor", () => {
+  const executorNote = () => screen.queryByTestId("graduation-start-executor-wait");
+
+  it("GSD-FR-EXFL, GSD-FR-WQPD: a run onto a free stream says that it waits for an executor and asks the standing work", async () => {
+    capacity = { ...capacityOf(4, 1), executorsFull: true };
+    draw();
+    await settled();
+    expect(executorNote()).toHaveTextContent("The run waits for a free executor.");
+    expect(slotNote()).toBeNull();
+    expect(choice()).not.toBeNull();
+  });
+
+  it("GSD-FR-EXFL: a full limit is the one reason that is stated", async () => {
+    capacity = { ...capacityOf(2, 2), executorsFull: true };
+    draw();
+    await settled();
+    expect(slotNote()).not.toBeNull();
+    expect(executorNote()).toBeNull();
+  });
+});
+
 describe("a project limit that is full", () => {
   beforeEach(() => {
     capacity = capacityOf(2, 2);

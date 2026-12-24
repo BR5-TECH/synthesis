@@ -52,7 +52,7 @@ import {
 } from "../state/graduation";
 import { Icon } from "./icons";
 import { StandingWorkChoice } from "./StandingWorkChoice";
-import { CapacityUnread, SlotWait, useGraduationCapacity } from "./GraduationStart/capacity";
+import { CapacityUnread, ExecutorWait, SlotWait, useGraduationCapacity } from "./GraduationStart/capacity";
 import {
   DestinationChoice,
   type Destination,
@@ -591,10 +591,13 @@ export function GraduationStart({
   const capacity = capacityRead.status === "read" ? capacityRead.capacity : null;
   const limitFull = isProjectLimitFull(capacity);
   const fullLimit = typeof capacity?.limit === "number" ? capacity.limit : null;
-  // GSD-FR-WQPD: a run waits when its stream is occupied or the limit is full.
+  // GSD-FR-EXFL: with a free slot, a run can still wait for an executor.
+  const executorsFull = !limitFull && Boolean(capacity?.executorsFull);
+  // GSD-FR-WQPD: a run waits when its stream is occupied, the limit is full, or
+  // no executor can take it.
   // GSD-FR-TZGT: a stream this dialog created is a clean checkout, so the limit
   // alone does not make the dialog ask.
-  const asksStandingWork = occupied || (limitFull && streamId !== createdStreamId);
+  const asksStandingWork = occupied || ((limitFull || executorsFull) && streamId !== createdStreamId);
   // GSD-FR-YSMC: a direct start runs the branch write check on the active
   // worktree's branch, so its guard is read while Work directly is chosen. A
   // stream run writes the stream's own branch and needs no confirmation.
@@ -820,6 +823,13 @@ export function GraduationStart({
               )}
             </>
           )}
+
+          {/* GSD-FR-EXFL. */}
+          {streams !== null &&
+            executorsFull &&
+            (destination === "new" || (destination === "stream" && Boolean(chosen) && !occupied)) && (
+              <ExecutorWait />
+            )}
 
           {/* GSD-FR-NOID: a capacity that is not read is stated, for the two
               destinations that a project slot can make wait. */}

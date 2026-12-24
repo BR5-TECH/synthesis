@@ -163,11 +163,14 @@ describe("Global settings, Compute", () => {
       "placeholder",
       "Stored: ••••ab12. Leave empty to keep it.",
     );
+    // The limits of a VM mean nothing for a host of the author.
+    expect(form.queryByLabelText(/Idle timeout|Maximum/)).not.toBeInTheDocument();
+    await user.type(form.getByLabelText(/^Runs at one time/), "4");
     await user.click(form.getByRole("button", { name: "Save" }));
 
     expect(await form.findByRole("alert")).toHaveTextContent("Give a host and a user.");
     const [{ provider }] = calls("save_compute_provider") as [{ provider: object }];
-    expect(provider).toMatchObject({ id: "cp-ssh", host: "build.example.com" });
+    expect(provider).toMatchObject({ id: "cp-ssh", host: "build.example.com", maxRuns: 4 });
     expect(provider).toMatchObject({ secret: undefined, passphrase: undefined });
   });
 

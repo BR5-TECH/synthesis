@@ -44,7 +44,9 @@ import {
   retryStatement,
   outcomeStatement,
   provenanceLine,
+  EXECUTOR_WAIT_SENTENCE,
   slotWaitSentence,
+  waitsForExecutor,
   waitsForSlot,
   targetHoldStatement,
   restartedAsStatement,
@@ -74,6 +76,7 @@ import type {
   OpenSpecFailure,
 } from "../../types";
 import { RunProgress } from "../RunProgress";
+import { ExecutorLine } from "./executorLine";
 import { RemoteIndicator } from "./remoteIndicator";
 import { OpenSpecFailureNotice } from "../OpenSpecFailureNotice";
 import { RunActionRow, type PressedAction, type RunAct } from "./actionRow";
@@ -165,7 +168,7 @@ function conditionLine(
   const outcome = outcomeStatement(run);
   if (outcome) return outcome;
   // GRU-FR-KMNF: a run that waits for a project slot has a sentence of its own.
-  if (saysItself(run) || waitsForSlot(run, capacity)) return null;
+  if (saysItself(run) || waitsForSlot(run, capacity) || waitsForExecutor(run, capacity)) return null;
   return conditionSentence(
     run,
     queue ? aheadOf(queue, run.id) : null,
@@ -324,6 +327,8 @@ export function RunRegion({
       )}
       {/* RXU-FR-INDI: where the turns of the run execute, when not here. */}
       <RemoteIndicator run={run} />
+      {/* GRU-FR-EXNM, GRU-FR-WAIX, GRU-FR-MVEX. */}
+      <ExecutorLine key={`executor:${run.id}`} run={run} onMoved={onAnswered} />
       {/* GRU-FR-KWNI / GRU-FR-DLMZ / GRU-FR-RSNM / GRU-FR-UFPW: the target
           branch, and the pull request or why none was made. */}
       <RunPullRequestLines run={pullRequest.shown} unreadable={pullRequest.unreadable} />
@@ -349,6 +354,12 @@ export function RunRegion({
       {capacity && waitsForSlot(run, capacity) && (
         <p className="t-meta" role="status" data-testid="graduation-run-slot-wait">
           {slotWaitSentence(capacity)}
+        </p>
+      )}
+      {/* GRU-FR-WEXC. */}
+      {waitsForExecutor(run, capacity) && (
+        <p className="t-meta" role="status" data-testid="graduation-run-executor-wait">
+          {EXECUTOR_WAIT_SENTENCE}
         </p>
       )}
 

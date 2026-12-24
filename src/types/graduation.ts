@@ -753,6 +753,8 @@ export interface GraduationRun {
   state: GraduationRunState;
   /** REX-FR-VIEW: absent on a run with the local target. */
   remote?: import("./compute").RemoteRunView | null;
+  /** EXP-FR-RUNV: absent before the first dispatch. */
+  executor?: import("./compute").RunExecutor | null;
   /** GRD-FR-HQPD: chosen when the run was enqueued, applied at its dispatch. */
   standingWork: StandingWork;
   /** GRD-FR-RJFC: the message the commit that choice makes takes. */
@@ -903,6 +905,10 @@ export interface GraduationCapacity {
   inUse: number;
   /** GRD-FR-GRHC: the queued runs that wait for a project slot alone. */
   waitingForSlot: string[];
+  /** GRD-FR-WXEC: the queued runs that wait for an executor alone. */
+  waitingForExecutor?: string[];
+  /** GRD-FR-WXEC: no executor of the pool can take a run now. */
+  executorsFull?: boolean;
 }
 
 /** DRS-FR-18: what a draft's row is told about its run. */

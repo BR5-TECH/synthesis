@@ -165,6 +165,7 @@ async fn talk<R: AsyncRead + Unpin + Send + 'static>(
                 if heard.elapsed() > SILENT_LIMIT {
                     break "silent";
                 }
+                hub.send_held_events();
                 if !outbox.send(Message::Ping, Vec::new()) {
                     break "closed";
                 }

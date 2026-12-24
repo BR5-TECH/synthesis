@@ -306,7 +306,7 @@ fn a_successful_switch_emits_exactly_one_context_changed_event() {
     // path, branch, and detached state.
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
-    use tauri::{Listener, Manager};
+    use tauri::{Emitter, Listener, Manager};
 
     let f = Fixture::new();
     f.branch("alpha");
@@ -330,6 +330,14 @@ fn a_successful_switch_emits_exactly_one_context_changed_event() {
         &alpha,
     )
     .unwrap();
+
+    // The switch starts background work, which emits too. Tauri holds an event
+    // back while another thread emits, until the next event with a listener.
+    app.listen("test-held-events", |_| {});
+    while count.load(Ordering::SeqCst) == 0 {
+        app.emit("test-held-events", ()).unwrap();
+        std::thread::yield_now();
+    }
 
     assert_eq!(count.load(Ordering::SeqCst), 1, "exactly one event per switch");
     let payload = seen.lock().unwrap().join("");

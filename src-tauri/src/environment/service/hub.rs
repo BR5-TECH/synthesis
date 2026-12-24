@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::ipc::{InvokeBody, InvokeResponseBody};
-use tauri::{Listener, Manager};
+use tauri::{Emitter, Listener, Manager};
 use tokio::sync::Notify;
 
 use super::home::Home;
@@ -25,6 +25,8 @@ use crate::runtime::AppHandle;
 const IDENTITY: &str = "identity.json";
 const CONFIG: &str = "config.json";
 const PROJECTS: &str = "projects.json";
+/// An event with no content, for `send_held_events`.
+const HELD_EVENTS: &str = "environment-held-events";
 /// The window of the service itself. No laptop has it.
 const OWN_WINDOW: &str = "service";
 /// How long the last answer of a connection has to go out.
@@ -158,6 +160,17 @@ impl Hub {
                     hub.event(name, event.payload());
                 }
             });
+        }
+        app.listen_any(HELD_EVENTS, |_| {});
+    }
+
+    /// Tauri holds an event back while another thread emits one, and gives it to
+    /// the listeners after the next event that has a listener. That one can be
+    /// long in coming, so a connected laptop asks for the held events
+    /// (RNC-FR-EVTS).
+    pub fn send_held_events(&self) {
+        if let Some(app) = self.app() {
+            let _ = app.emit(HELD_EVENTS, ());
         }
     }
 

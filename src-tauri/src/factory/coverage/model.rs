@@ -13,6 +13,15 @@ pub enum AnswerState {
     Covered,
     Partial,
     NotCovered,
+    /// TCV-FR-PVYK: the part holds no requirement, for example a remark.
+    AsksNothing,
+}
+
+impl AnswerState {
+    /// TCV-FR-UNQH: whether the answer leaves something to do.
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::Partial | Self::NotCovered)
+    }
 }
 
 /// TCV-FR-UNQH.
@@ -21,7 +30,6 @@ pub enum AnswerState {
 pub enum CoverageStatus {
     Enough,
     Gaps,
-    Incomplete,
     Cut,
 }
 
@@ -30,7 +38,6 @@ impl CoverageStatus {
         match self {
             Self::Enough => "enough",
             Self::Gaps => "gaps",
-            Self::Incomplete => "incomplete",
             Self::Cut => "cut",
         }
     }
@@ -138,8 +145,6 @@ pub struct CoverageInput {
     pub name: String,
     pub basis: String,
     pub cut: bool,
-    pub missing: Vec<String>,
-    pub unread: Vec<String>,
     pub requirements: Vec<Requirement>,
     pub change_requests: Vec<ChangeRequestName>,
     pub not_judged: Vec<NotJudged>,
@@ -178,9 +183,6 @@ pub struct Record {
     pub requirements: Vec<Answer>,
     pub other: Vec<OtherAnswer>,
     pub unused: Vec<String>,
-    pub missing: Vec<String>,
-    #[serde(default)]
-    pub unread: Vec<String>,
     /// TCV-FR-EPRR: the stories file, and the folder of each OpenSpec change.
     #[serde(default)]
     pub rests_on: Vec<String>,
@@ -191,7 +193,7 @@ impl Record {
     pub fn open(&self) -> Vec<String> {
         self.requirements
             .iter()
-            .filter(|a| a.checked.state != AnswerState::Covered)
+            .filter(|a| a.checked.state.is_open())
             .map(|a| a.id.clone())
             .collect()
     }
@@ -210,8 +212,6 @@ pub struct TaskCoverage {
     pub other: Vec<OtherAnswer>,
     pub unused: Vec<String>,
     pub change_requests: Vec<ChangeRequestName>,
-    pub missing: Vec<String>,
-    pub unread: Vec<String>,
     pub not_judged: Vec<NotJudged>,
 }
 
@@ -220,6 +220,6 @@ impl TaskCoverage {
     pub fn gaps(&self) -> usize {
         let other = self.other.iter().map(|o| &o.checked);
         let all = self.requirements.iter().map(|a| &a.checked).chain(other);
-        all.filter(|c| c.state != AnswerState::Covered).count()
+        all.filter(|c| c.state.is_open()).count()
     }
 }

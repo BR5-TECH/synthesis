@@ -64,23 +64,18 @@ pub struct ReportTaskCoverageOutput {
     pub status: CoverageStatus,
     pub open: Vec<String>,
     pub unused: Vec<String>,
-    pub missing: Vec<String>,
-    pub unread: Vec<String>,
     pub not_judged: Vec<String>,
 }
 
 impl From<TaskCoverage> for ReportTaskCoverageOutput {
     fn from(result: TaskCoverage) -> Self {
-        use crate::factory::coverage::model::AnswerState::Covered;
-        let open = result.requirements.iter().filter(|a| a.checked.state != Covered);
-        let other = result.other.iter().filter(|o| o.checked.state != Covered);
+        let open = result.requirements.iter().filter(|a| a.checked.state.is_open());
+        let other = result.other.iter().filter(|o| o.checked.state.is_open());
         ReportTaskCoverageOutput {
             open: open.map(|a| a.id.clone()).chain(other.map(|o| o.text.clone())).collect(),
             not_judged: result.not_judged.into_iter().map(|n| n.item_id).collect(),
             status: result.status,
             unused: result.unused,
-            missing: result.missing,
-            unread: result.unread,
         }
     }
 }
@@ -141,7 +136,7 @@ where
 /// The JSON Schema of one answer, with its own first field.
 fn answer_schema(field: &str, description: &str) -> serde_json::Value {
     let mut properties = serde_json::json!({
-        "state": { "type": "string", "enum": ["covered", "partial", "not_covered"] },
+        "state": { "type": "string", "enum": ["covered", "partial", "not_covered", "asks_nothing"], "description": "`asks_nothing` is only for a story or a part that holds no requirement, for example a remark." },
         "sources": {
             "type": "array",
             "items": { "type": "string" },
@@ -172,7 +167,7 @@ portable!(
             },
             "other": {
                 "type": "array",
-                "description": "Requirements that the text of the ticket states and that are not in the list, for example in its scope.",
+                "description": "Requirements that you found in the text of the ticket and that are not in the list. A ticket in free text has all of its requirements here.",
                 "items": answer_schema("text", "The requirement in one sentence, at most 500 characters."),
             },
         },

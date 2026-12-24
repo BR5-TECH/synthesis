@@ -279,8 +279,6 @@ pub fn read_input<R: Runtime>(
             feature_id: feature_id.to_string(),
             name: item.name.clone(),
             cut: ticket.cut,
-            missing: ticket.missing,
-            unread: ticket.unread,
             requirements: ticket.requirements,
             last: last.map(|r| LastResult {
                 status: r.status,
@@ -366,8 +364,6 @@ pub fn record_impl<R: Runtime>(
             requirements: accepted.requirements,
             other: accepted.other,
             unused: accepted.unused,
-            missing: ticket.missing,
-            unread: ticket.unread,
             rests_on: path.into_iter().chain(set.folders()).chain(cited).collect(),
         };
         store(&snapshot.home, record.clone())?;
@@ -416,8 +412,6 @@ fn shown(record: Record, set: ChangeSet, names: Vec<ChangeRequestName>, old: boo
         requirements: record.requirements,
         other: record.other,
         unused: record.unused,
-        missing: record.missing,
-        unread: record.unread,
     }
 }
 

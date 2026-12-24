@@ -92,7 +92,7 @@ fn a_report_gives_one_result_of_the_feature() {
             { "id": "S1.2", "kind": "scenario", "title": "two", "state": "not_covered",
               "sources": [], "evidence": "", "missing": "" },
         ],
-        "other": [], "unused": [draft], "changeRequests": names, "missing": [], "unread": [],
+        "other": [], "unused": [draft], "changeRequests": names,
         "notJudged": [{ "itemId": "t2", "name": "T2" }],
     }]);
     assert_eq!(wire, expected);

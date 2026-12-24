@@ -2,49 +2,102 @@
   {
     "name": "two stories",
     "body": "Summary.\n\nValue: money\n\n### S1 Ask for a refund\n\n```gherkin\nScenario: below the limit\n  Given a paid order\n\nScenario: above the limit\n  Given a paid order\n```\n\n### S2 Decide\n\n~~~gherkin\nScenario: support approves\n  Given a refund\n~~~\n",
-    "scenarios": [["S1.1", "below the limit"], ["S1.2", "above the limit"], ["S2.1", "support approves"]],
-    "missing": []
+    "scenarios": [
+      [
+        "S1.1",
+        "below the limit"
+      ],
+      [
+        "S1.2",
+        "above the limit"
+      ],
+      [
+        "S2.1",
+        "support approves"
+      ]
+    ],
+    "noScenario": []
   },
   {
     "name": "a story with no scenario",
     "body": "### S1 Ask\n\n```gherkin\nScenario: one\n```\n\n### S2 Decide\n\nText.\n",
-    "scenarios": [["S1.1", "one"]],
-    "missing": ["S2"]
+    "scenarios": [
+      [
+        "S1.1",
+        "one"
+      ]
+    ],
+    "noScenario": [
+      "S2"
+    ]
   },
   {
     "name": "no story",
     "body": "A free text.\n\n- a point\n",
     "scenarios": [],
-    "missing": ["stories"]
+    "noScenario": []
   },
   {
     "name": "two fences in one story",
     "body": "### S3 Ask\n\n```gherkin\nScenario: one\n```\n\n#### Detail\n\n```gherkin\nScenario: two\n```\n",
-    "scenarios": [["S3.1", "one"], ["S3.2", "two"]],
-    "missing": []
+    "scenarios": [
+      [
+        "S3.1",
+        "one"
+      ],
+      [
+        "S3.2",
+        "two"
+      ]
+    ],
+    "noScenario": []
   },
   {
     "name": "an outline and another language are no scenario",
     "body": "### S1 Ask\n\n```gherkin\nScenario Outline: many\nScenario: one\n```\n\n```text\nScenario: not this\n```\n",
-    "scenarios": [["S1.1", "one"]],
-    "missing": []
+    "scenarios": [
+      [
+        "S1.1",
+        "one"
+      ]
+    ],
+    "noScenario": []
   },
   {
     "name": "a heading in a fence is no story",
     "body": "### S1 Ask\n\n```text\n### S9 Not a story\n```\n\n```gherkin\nScenario: one\n```\n",
-    "scenarios": [["S1.1", "one"]],
-    "missing": []
+    "scenarios": [
+      [
+        "S1.1",
+        "one"
+      ]
+    ],
+    "noScenario": []
   },
   {
     "name": "a scenario after the stories",
     "body": "### S1 Ask\n\n```gherkin\nScenario: one\n```\n\n## Notes\n\n```gherkin\nScenario: outside\n```\n",
-    "scenarios": [["S1.1", "one"], ["S0.1", "outside"]],
-    "missing": []
+    "scenarios": [
+      [
+        "S1.1",
+        "one"
+      ],
+      [
+        "S0.1",
+        "outside"
+      ]
+    ],
+    "noScenario": []
   },
   {
     "name": "more words after the language of a fence",
     "body": "### S1 Ask\n\n```gherkin title=x\nScenario: one\n```\n",
-    "scenarios": [["S1.1", "one"]],
-    "missing": []
+    "scenarios": [
+      [
+        "S1.1",
+        "one"
+      ]
+    ],
+    "noScenario": []
   }
 ]

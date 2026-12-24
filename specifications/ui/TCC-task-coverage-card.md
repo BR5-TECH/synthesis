@@ -4,16 +4,16 @@
 **HLD:** FA-19, FA-11
 
 ## Intent
-The place where the author sees if the change requests of a feature are enough for its ticket, and what is missing. The card shows on the feature tab and on the change request tab, and a line on the Dashboard names the features whose check is old. The result is advice: the card offers no approval and disables nothing. Out of scope: the check itself (`../core/TCV-task-coverage.md`).
+The place where the author sees if the change requests of a feature are enough for its ticket, and what is missing. The card shows on the feature tab and on the change request tab, and a line on the Dashboard names the features whose check is old. The result is advice: the card offers no approval and disables nothing. The card judges the change requests and never the form of a ticket. Out of scope: the check itself (`../core/TCV-task-coverage.md`).
 
 ## Functional requirements
 1. **TCC-FR-FGIJ** The **coverage card** of a feature shows in the outline of the feature tab of a feature in the plan, after its change requests (per `RMP-roadmap-proposal.md`), and in the list column of the change request tab, after the rows and the create button (per `CRA-change-request-approval.md`). It shows where the feature has a change request or a result.
-2. **TCC-FR-MCAW** The card shows the name `Task coverage`, one status badge, and the time of the check. The badge reads `tasks are enough`, `1 gap` or `N gaps`, `ticket is incomplete`, or `ticket is cut`. The first has the ok tone and the others the warning tone. With no result, the card shows `Not checked`.
+2. **TCC-FR-MCAW** The card shows the name `Task coverage`, one status badge, and the time of the check. The badge reads `tasks are enough`, `1 gap` or `N gaps`, or `ticket is too long`. The first has the ok tone and the others the warning tone. With no result, the card shows `Not checked`.
 3. **TCC-FR-WGZE** An old result shows the badge `old` beside the status, and the line `The ticket or a change request changed after this check.`
 4. **TCC-FR-MXDP** The card shows the count line `N of M requirements covered`, and one row for each requirement that is `partial` or `not_covered`: its id, its title, its state in words, and what is missing. An other requirement shows its text and no id.
 5. **TCC-FR-RBNZ** The card starts with the first five gaps, and the line `and N more gaps` where there are more. **Show all** shows each requirement, the covered ones with their sources and their evidence. **Show gaps only** goes back.
 6. **TCC-FR-VKMZ** The card names each unused change request in the line `Serves no requirement: <name>`, and each item that is not judged in the line `No change request to check: <name>`.
-7. **TCC-FR-BSGM** The card names the missing parts of a ticket in words, `The ticket has no stories.` or `No scenario in S2, S3.`, and each unread part in the line `Not in the form of a feature: <part>`.
+7. **TCC-FR-BSGM** Where a result holds other requirements, the card says `N requirements found by the agent in the text.` It is a fact, in the muted tone. The card names no form that a ticket lacks, and asks for none.
 8. **TCC-FR-GLYR** The action of the card reads **Check with @<agent>…**, and **Check again with @<agent>…** where a result exists. `<agent>` is the agent of the `planning` slot. It opens the change request tab of the feature with its composer focused and a text in an empty composer that asks for the check. It sends nothing.
 9. **TCC-FR-PNFF** While at least one result is old, the Dashboard shows one line under the HLD line of `FRG-factory-region.md`: `Task coverage is old:` and the name of each feature, at most three, then `and N more`. A name opens the feature tab of its feature. The line has no warning tone, and it goes when no result is old.
 10. **TCC-FR-BDGU** While a component is selected, the line of the Dashboard names only the features of that component (per `FRG-factory-region.md` FRG-FR-YHJH).

@@ -62,20 +62,20 @@ describe("coverage card", () => {
   it.each<[string, Partial<TaskCoverage>, string, string]>([
     ["enough", { status: "enough" }, "tasks are enough", "badge--ok"],
     ["one gap", { status: "gaps", other: [], requirements: coverageResult().requirements.slice(0, 2) }, "1 gap", "badge--warn"],
-    ["no stories", { status: "incomplete", missing: ["stories"] }, "ticket is incomplete", "badge--warn"],
-    ["cut", { status: "cut" }, "ticket is cut", "badge--warn"],
-  ])("TCC-FR-MCAW, TCC-FR-BSGM: the badge of a result: %s", (_name, extra, words, tone) => {
+    ["cut", { status: "cut" }, "ticket is too long", "badge--warn"],
+  ])("TCC-FR-MCAW: the badge of a result: %s", (_name, extra, words, tone) => {
     show(coverageResult(extra));
     expect(within(card()).getByText(words)).toHaveClass(tone);
-    if (extra.missing) expect(card()).toHaveTextContent("The ticket has no stories.");
   });
 
-  it("TCC-FR-WGZE, TCC-FR-BSGM: an old result says why, and an incomplete ticket names what is missing", () => {
-    show(coverageResult({ old: true, status: "incomplete", missing: ["S2", "S3"], unread: ["Scenario Outline: many"] }));
+  it("TCC-FR-WGZE, TCC-FR-BSGM: an old result says why, and a ticket in free text is named as a fact and not as a fault", () => {
+    const nothing = { id: "P1", kind: "part" as const, title: "Qualities", state: "asks_nothing" as const, sources: [], evidence: "", missing: "" };
+    show(coverageResult({ old: true, requirements: [nothing] }));
     expect(within(card()).getByText("old")).toBeInTheDocument();
     expect(card()).toHaveTextContent("The ticket or a change request changed after this check.");
-    expect(card()).toHaveTextContent("No scenario in S2, S3.");
-    expect(card()).toHaveTextContent("Not in the form of a feature: Scenario Outline: many");
+    expect(card()).toHaveTextContent("1 requirement found by the agent in the text.");
+    expect(card()).toHaveTextContent("0 of 1 requirements covered");
+    expect(within(card()).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Check again with @planner…" })).toBeEnabled();
   });
 });

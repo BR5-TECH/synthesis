@@ -7,7 +7,7 @@ use super::model::{
     Answer, AnswerBody, AnswerState, ChangeRequestName, Checked, CoverageReport, CoverageStatus,
     NotJudged, OtherAnswer,
 };
-use super::ticket::Ticket;
+use super::ticket::{RequirementKind, Ticket};
 
 /// RTC-FR-QZJV.
 const TEXT_MAX_CHARS: usize = 300;
@@ -82,7 +82,14 @@ pub fn quote_stands(evidence: &str, text: &str) -> bool {
 }
 
 /// TCV-FR-KGXZ, RTC-FR-QZJV: one answer, with each problem under `label`.
-fn check(label: &str, body: AnswerBody, from: &Sources<'_>, problems: &mut Vec<String>) -> Checked {
+fn check(
+    label: &str,
+    // TCV-FR-PVYK: whether the answer can say that the part asks for nothing.
+    can_ask_nothing: bool,
+    body: AnswerBody,
+    from: &Sources<'_>,
+    problems: &mut Vec<String>,
+) -> Checked {
     let text = |value: Option<String>| value.unwrap_or_default().trim().to_string();
     let (evidence, missing) = (text(body.evidence), text(body.missing));
     let mut say = |what: &str| problems.push(format!("{label}: {what}."));
@@ -99,9 +106,12 @@ fn check(label: &str, body: AnswerBody, from: &Sources<'_>, problems: &mut Vec<S
             Err(problem) => say(&problem),
         }
     }
-    if body.state == AnswerState::NotCovered {
+    if body.state == AnswerState::AsksNothing && !can_ask_nothing {
+        say("`asks_nothing` is only for a story and for a part, not for a scenario, a criterion, or a quality");
+    }
+    if matches!(body.state, AnswerState::NotCovered | AnswerState::AsksNothing) {
         if !sources.is_empty() {
-            say("`not_covered` names no source. Use `partial` where a source covers a part");
+            say("this state names no source. Use `partial` where a source covers a part");
         }
     } else {
         if sources.is_empty() {
@@ -122,12 +132,10 @@ fn check(label: &str, body: AnswerBody, from: &Sources<'_>, problems: &mut Vec<S
 }
 
 /// TCV-FR-UNQH.
-pub fn status_of(ticket: &Ticket, all_covered: bool) -> CoverageStatus {
+pub fn status_of(ticket: &Ticket, nothing_open: bool) -> CoverageStatus {
     if ticket.cut {
         CoverageStatus::Cut
-    } else if !(ticket.missing.is_empty() && ticket.unread.is_empty()) {
-        CoverageStatus::Incomplete
-    } else if all_covered {
+    } else if nothing_open {
         CoverageStatus::Enough
     } else {
         CoverageStatus::Gaps
@@ -159,7 +167,8 @@ pub fn accept(
             problems.push(format!("{}: no answer.", r.id));
             continue;
         };
-        let checked = check(&r.id, body, from, &mut problems);
+        let free = matches!(r.kind, RequirementKind::Story | RequirementKind::Part);
+        let checked = check(&r.id, free, body, from, &mut problems);
         let (id, title) = (r.id.clone(), r.title.clone());
         requirements.push(Answer { id, kind: r.kind, title, checked });
     }
@@ -174,7 +183,14 @@ pub fn accept(
         if text.is_empty() || text.chars().count() > OTHER_TEXT_MAX_CHARS {
             problems.push(format!("{label}: `text` has 1 to {OTHER_TEXT_MAX_CHARS} characters."));
         }
-        other.push(OtherAnswer { text, checked: check(&label, o.body, from, &mut problems) });
+        other
+            .push(OtherAnswer { text, checked: check(&label, false, o.body, from, &mut problems) });
+    }
+    // TCV-FR-RJPN: a ticket in free text has the requirements that the agent finds.
+    let asks = |c: &Checked| c.state != AnswerState::AsksNothing;
+    if !requirements.iter().map(|a| &a.checked).any(asks) && other.is_empty() && problems.is_empty()
+    {
+        problems.push("The report has no requirement. Report each thing that the text of the ticket asks for under `other`. Where it asks for nothing, send no report and tell the author.".to_string());
     }
     if !problems.is_empty() {
         return Err(problems);
@@ -187,7 +203,7 @@ pub fn accept(
         .filter(|c| !used.contains(c.id.as_str()))
         .map(|c| c.id.clone())
         .collect();
-    let status = status_of(ticket, all().all(|c| c.state == AnswerState::Covered));
+    let status = status_of(ticket, !all().any(|c| c.state.is_open()));
     Ok(Accepted { requirements, other, unused, status })
 }
 
@@ -260,7 +276,12 @@ mod tests {
             (
                 "a source of nothing",
                 json!({ "id": "S1.1", "state": "not_covered", "sources": ["d-1"] }),
-                "S1.1: `not_covered` names no source",
+                "S1.1: this state names no source",
+            ),
+            (
+                "a scenario asks for something",
+                json!({ "id": "S1.1", "state": "asks_nothing" }),
+                "S1.1: `asks_nothing` is only for",
             ),
             (
                 "long",
@@ -287,6 +308,39 @@ mod tests {
         }
     }
 
+    // TCV-FR-RJPN, TCV-FR-PVYK, TCV-FR-GLXE: a ticket in any form gets a result. The
+    // agent finds the requirements of free text, and it can say that a part asks
+    // for nothing. A report with no requirement at all is refused.
+    #[test]
+    fn a_ticket_in_free_text_gets_a_result() {
+        let free = "A customer gets the money back at once.";
+        let mixed = "### S1 Ask\n\nA customer asks.\n\n## Qualities\n\nSee the wiki.\n";
+        let found = json!([{ "text": "The refund is instant.", "state": "covered", "sources": ["d-1"], "evidence": "it says so every" }]);
+        let nothing = json!({ "id": "P1", "state": "asks_nothing" });
+        for (name, ticket, requirements, other, status) in [
+            ("free text", free, json!([]), found.clone(), "enough"),
+            (
+                "a story and a remark",
+                mixed,
+                json!([covered("S1", "d-1"), nothing]),
+                json!([]),
+                "enough",
+            ),
+            (
+                "an open story",
+                mixed,
+                json!([{ "id": "S1", "state": "not_covered" }, nothing]),
+                json!([]),
+                "gaps",
+            ),
+        ] {
+            let report = json!({ "basis": "b", "requirements": requirements, "other": other });
+            assert_eq!(try_report(ticket, report).unwrap().status.as_str(), status, "{name}");
+        }
+        let empty = try_report(free, json!({ "basis": "b", "requirements": [] })).unwrap_err();
+        assert!(empty.len() == 1 && empty[0].starts_with("The report has no requirement."));
+    }
+
     // TCV-FR-OKRW: a quote has whole words, and enough of them to be one.
     #[test]
     fn a_quote_is_more_than_a_word_of_the_text() {
@@ -311,9 +365,7 @@ mod tests {
     // is one too, and a change request that no answer names is unused.
     #[test]
     fn the_status_is_computed_from_the_ticket_and_the_answers() {
-        let no_scenario = format!("{TICKET}\n### S2 Decide\n");
-        let outline = format!("{TICKET}\n```gherkin\nScenario Outline: x\n```\n");
-        let long = format!("{no_scenario}{}", "x".repeat(20_001));
+        let long = format!("{TICKET}{}", "x".repeat(20_001));
         let spec = covered("S1.2", "specs/a.md");
         let none = json!({ "id": "S1.2", "state": "not_covered" });
         let part = json!({ "id": "S1.2", "state": "partial", "sources": ["d-2"], "evidence": "it says so every", "missing": "m" });
@@ -323,8 +375,6 @@ mod tests {
             ("a gap", TICKET, &none, json!([]), "gaps", vec!["d-2"]),
             ("a part", TICKET, &part, json!(null), "gaps", vec![]),
             ("another gap", TICKET, &spec, gap, "gaps", vec!["d-2"]),
-            ("incomplete", no_scenario.as_str(), &spec, json!([]), "incomplete", vec!["d-2"]),
-            ("unread", outline.as_str(), &spec, json!([]), "incomplete", vec!["d-2"]),
             ("cut", long.as_str(), &spec, json!([]), "cut", vec!["d-2"]),
         ] {
             let report = json!({ "basis": "b", "requirements": [second, covered("S1.1", "t1")], "other": other });

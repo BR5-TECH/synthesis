@@ -368,10 +368,8 @@ fn a_service_continues_its_runs_when_the_credentials_can_be_read() {
     let blocked = |name: &str| {
         let stream = fx.stream(name);
         let mut run = fx.enqueue(&stream, "Write the panel.");
-        for _ in 0..2 {
-            let code = crate::graduation::driver::AGENT_CONTAINER_RUNNING;
-            crate::graduation::transitions::block(&fx.app, &mut run, code, "", "", "work").unwrap();
-        }
+        let code = crate::graduation::driver::AGENT_CONTAINER_RUNNING;
+        crate::graduation::transitions::block(&fx.app, &mut run, code, "", "", "work").unwrap();
         run.id
     };
     let left = blocked("left");
@@ -392,6 +390,50 @@ fn a_service_continues_its_runs_when_the_credentials_can_be_read() {
     assert_eq!(fx.reload(&left).checkpoint.block_attempts, 0, "no failed attempt of the run");
     within_the_deadline(|| !waits(&ended), "the run did not continue");
     assert!(waits(&paused), "the author paused this one");
+}
+
+// RNV-FR-STRT: only a run that rested on its container before this start of the
+// service continues, and not one that the author paused.
+#[test]
+fn a_run_is_free_when_its_container_is_gone() {
+    use crate::graduation::remote_run::rests_on_a_gone_container;
+    use GraduationRunState::{AwaitingAuthor, Blocked, Queued};
+    const START: &str = "2026-01-01T10:00:05Z";
+    const HELD: &str = crate::graduation::driver::AGENT_CONTAINER_RUNNING;
+    let pause = |asked: Option<&str>| {
+        Some(GraduationInterruption {
+            reason: GraduationInterruptionReason::AuthorPause,
+            at: String::new(),
+            detail: String::new(),
+            resume_requested_at: asked.map(str::to_string),
+        })
+    };
+    let before = "2026-01-01T10:00:04Z";
+    for (state, code, stop, updated, start, free) in [
+        (Blocked, HELD, None, before, Some(START), true),
+        (AwaitingAuthor, HELD, None, before, Some(START), true),
+        (Blocked, HELD, pause(Some(before)), before, Some(START), true),
+        (Blocked, HELD, pause(None), before, Some(START), false),
+        (Blocked, HELD, None, START, Some(START), false),
+        (Blocked, HELD, None, before, None, false),
+        (Blocked, "another", None, before, Some(START), false),
+        (Queued, HELD, None, before, Some(START), false),
+    ] {
+        let mut run = GraduationRun::new_for_test("r", "d", updated);
+        run.state = state;
+        run.interruption = stop;
+        run.blocker = Some(GraduationBlocker {
+            code: code.to_string(),
+            message: String::new(),
+            clears_by: String::new(),
+            attempt: 1,
+            cause: None,
+            detail: None,
+            diagnostics: Vec::new(),
+        });
+        let found = rests_on_a_gone_container(&run, start);
+        assert_eq!(found, free, "{state:?} {code} {updated} {start:?}");
+    }
 }
 
 // CPV-FR-PUVF, CPV-FR-AUDK: which state of a run ends its VM, for each end

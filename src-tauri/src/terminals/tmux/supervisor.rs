@@ -207,9 +207,14 @@ impl PersistentControl {
     /// Blocks the writer thread of the session, and no other one.
     fn wait_for_client(&self) {
         let stage = self.stage.lock().unwrap_or_else(|p| p.into_inner());
-        let _ = self
+        let (mut stage, waited) = self
             .stage_changed
-            .wait_timeout_while(stage, CLIENT_READY_LIMIT, |stage| *stage == Stage::Starting);
+            .wait_timeout_while(stage, CLIENT_READY_LIMIT, |stage| *stage == Stage::Starting)
+            .unwrap_or_else(|p| p.into_inner());
+        // One wait for each client, and not one for each key.
+        if waited.timed_out() {
+            *stage = Stage::Shows;
+        }
     }
 
     fn current(&self) -> Option<Arc<dyn ProcessControl>> {

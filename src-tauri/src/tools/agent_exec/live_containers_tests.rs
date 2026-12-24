@@ -147,8 +147,8 @@ async fn a_refused_removal_is_named_and_the_others_still_go() {
     let failed = remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
 
     assert_eq!(failed, ["synthesis-agent-bad"]);
-    let told: Vec<usize> = told.lock().unwrap().iter().map(Vec::len).collect();
-    assert_eq!(told, [1, 2, 1]);
+    let told = told.lock().unwrap();
+    assert_eq!((told.len(), told.last()), (3, Some(&failed)));
     assert_eq!(runtime.asked(), ["synthesis-agent-bad", "synthesis-agent-good"]);
 }
 

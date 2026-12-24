@@ -75,14 +75,17 @@ async fn a_client_that_ends_is_replaced() {
         let control = handle.control.clone();
         tokio::task::spawn_blocking(move || control.write(data))
     };
-    let early = write(b"a");
+    // The write must still wait. A slow computer can only miss the fault.
+    let mut early = write(b"a");
+    assert!(tokio::time::timeout(Duration::from_millis(50), &mut early).await.is_err());
     handle.control.resize(120, 40).unwrap();
     first.output(b"one ").await;
     early.await.unwrap().unwrap();
     first.end();
     let second = clients(&f, 2).await[1].clone();
     assert_eq!(second.start_size, (120, 40));
-    let early = write(b"b");
+    let mut early = write(b"b");
+    assert!(tokio::time::timeout(Duration::from_millis(50), &mut early).await.is_err());
     second.output(b"two").await;
     early.await.unwrap().unwrap();
     // The pane is dead at the second end: the handle ends with its status.

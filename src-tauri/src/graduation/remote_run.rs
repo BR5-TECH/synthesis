@@ -171,7 +171,7 @@ pub fn credentials_arrived<R: Runtime>(app: &AppHandle<R>) {
 
 /// RNV-FR-STRT: whether the run rests only on a container that is gone now. The
 /// host can stop Docker before the service, which then cannot remove it.
-fn rests_on_a_gone_container<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) -> bool {
+pub(super) fn rests_on_a_gone_container(run: &GraduationRun, free_before: Option<&str>) -> bool {
     let paused = run.interruption.as_ref().is_some_and(|stop| {
         stop.reason == GraduationInterruptionReason::AuthorPause
             && stop.resume_requested_at.is_none()
@@ -183,10 +183,7 @@ fn rests_on_a_gone_container<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun
     matches!(run.state, GraduationRunState::Blocked | GraduationRunState::AwaitingAuthor)
         && held
         && !paused
-        && app
-            .try_state::<ContinuesByItself>()
-            .and_then(|state| state.free_before.get().cloned())
-            .is_some_and(|time| run.updated_at < time)
+        && free_before.is_some_and(|time| run.updated_at.as_str() < time)
 }
 
 /// The cause of the block is gone, so it is no failed attempt of the run.
@@ -209,17 +206,20 @@ pub(crate) fn resume_unread<R: Runtime>(app: &AppHandle<R>, queue: &GraduationQu
     let Some(manager) = crate::compute::commands::manager(app) else {
         return;
     };
+    // RNV-FR-STRT: the service of a remote environment works with nobody to press
+    // Continue. Where a container of an earlier service can still work, the author
+    // decides.
+    let free_before =
+        app.try_state::<ContinuesByItself>().and_then(|state| state.free_before.get().cloned());
     for run in &queue.runs {
-        // RNV-FR-STRT: the service of a remote environment works with nobody to
-        // press Continue.
         let unread = stopped_by_the_application(run)
-            && (app.try_state::<ContinuesByItself>().is_some()
+            && (free_before.is_some()
                 || manager
                     .ledger
                     .sessions_of_run(&run.project_key, &run.id)
                     .iter()
                     .any(|session| session.started));
-        let freed = rests_on_a_gone_container(app, run);
+        let freed = rests_on_a_gone_container(run, free_before.as_deref());
         if !unread && !freed {
             continue;
         }

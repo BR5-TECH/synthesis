@@ -11,11 +11,12 @@ use tauri::ipc::{InvokeBody, InvokeResponseBody};
 use tauri::{Emitter, Listener, Manager};
 use tokio::sync::Notify;
 
-use super::containers::Containers;
 use super::home::Home;
 use super::record::{Config, Ended, Projects};
 use super::vault::{Mode, Secrets};
 use crate::environment::events::{ENVIRONMENT_EVENTS, NOTIFICATION, OPEN_URL};
+use crate::environment::host::answers::{Answer, Answers, Asked};
+use crate::environment::host::containers::Containers;
 use crate::environment::pairing::Book;
 use crate::environment::protocol::{Host, Laptop, Message, Outbox};
 use crate::environment::tls::{random_text, Identity};
@@ -32,10 +33,6 @@ const HELD_EVENTS: &str = "environment-held-events";
 const OWN_WINDOW: &str = "service";
 /// How long the last answer of a connection has to go out.
 const ANSWER_TIME: Duration = Duration::from_millis(500);
-/// RNC-FR-ONCE: how long a large answer waits for a laptop that does not confirm
-/// it. A small one stays, because a laptop can sleep for days.
-const ANSWER_KEPT_MS: u64 = 10 * 60_000;
-const SMALL_ANSWER: usize = 64 * 1024;
 
 /// What a command gave: the body and whether it is bytes, or its error.
 pub type Outcome = Result<(bool, Vec<u8>), Value>;
@@ -61,18 +58,6 @@ pub struct Session {
     pub direct: bool,
 }
 
-enum Kept {
-    Running,
-    Done {
-        ok: bool,
-        raw: bool,
-        body: Vec<u8>,
-        at_ms: u64,
-    },
-    /// It ran, and its answer is gone. The id stays, so it does not run again.
-    Dropped,
-}
-
 pub struct Hub {
     pub home: Home,
     pub secrets: Secrets,
@@ -88,8 +73,7 @@ pub struct Hub {
     projects: Mutex<Projects>,
     sessions: Mutex<HashMap<u64, Session>>,
     next_session: std::sync::atomic::AtomicU64,
-    /// By laptop and request.
-    answers: Mutex<HashMap<(String, String), Kept>>,
+    answers: Mutex<Answers>,
     /// The label of each hidden window: the laptop and its window.
     labels: Mutex<HashMap<String, (String, String)>>,
     /// One project is mounted at a time, so a start of the service and a laptop
@@ -495,40 +479,12 @@ impl Hub {
     /// RNC-FR-ONCE: whether the request is new. An answer that stands goes out
     /// again.
     fn is_new(&self, laptop: &str, id: &str) -> bool {
-        let now = (self.now_ms)();
-        let mut answers = lock(&self.answers);
-        answers.values_mut().for_each(|kept| match kept {
-            Kept::Running | Kept::Dropped => {}
-            Kept::Done { at_ms, body, .. } => {
-                if body.len() > SMALL_ANSWER && now.saturating_sub(*at_ms) >= ANSWER_KEPT_MS {
-                    *kept = Kept::Dropped;
-                }
-            }
-        });
-        let key = (laptop.to_string(), id.to_string());
-        match answers.get(&key) {
-            None => {
-                answers.insert(key, Kept::Running);
-                return true;
-            }
-            Some(Kept::Running) => {}
-            Some(Kept::Done { ok, raw, body, .. }) => {
-                let message = Message::Answer { id: id.to_string(), ok: *ok, raw: *raw };
-                let body = body.clone();
-                drop(answers);
-                self.to_laptop(laptop, message, body);
-            }
-            Some(Kept::Dropped) => {
-                drop(answers);
-                let error = failure(
-                    "environment_answer_dropped",
-                    "The command ran, but its answer is not there any more. Look at the state before you do it again.",
-                );
-                let message = Message::Answer { id: id.to_string(), ok: false, raw: false };
-                self.to_laptop(laptop, message, serde_json::to_vec(&error).unwrap_or_default());
-            }
+        let asked = lock(&self.answers).ask((self.now_ms)(), laptop, id);
+        if let Asked::Answered(Answer { ok, raw, body }) = asked {
+            self.to_laptop(laptop, Message::Answer { id: id.to_string(), ok, raw }, body);
+            return false;
         }
-        false
+        asked == Asked::New
     }
 
     /// The newest session of a laptop, because an earlier one can hang.
@@ -546,7 +502,7 @@ impl Hub {
     pub fn confirm(&self, laptop: &str, ids: Vec<String>) {
         let mut answers = lock(&self.answers);
         for id in ids {
-            answers.remove(&(laptop.to_string(), id));
+            answers.confirm(laptop, &id);
         }
     }
 
@@ -575,9 +531,8 @@ impl Hub {
                     Ok((raw, body)) => (true, raw, body),
                     Err(error) => (false, false, serde_json::to_vec(&error).unwrap_or_default()),
                 };
-                let at_ms = (hub.now_ms)();
-                let kept = Kept::Done { ok, raw, body: body.clone(), at_ms };
-                lock(&hub.answers).insert((laptop.clone(), id.clone()), kept);
+                let kept = Answer { ok, raw, body: body.clone() };
+                lock(&hub.answers).done((hub.now_ms)(), &laptop, &id, kept);
                 hub.to_laptop(&laptop, Message::Answer { id, ok, raw }, body);
             })
         };
@@ -685,7 +640,13 @@ impl Hub {
         let Some(app) = self.app().cloned() else { return };
         // Before a run starts: the agent of an earlier service can still write in
         // the same working copy.
-        let all_gone = self.containers.remove_left(&app).await;
+        let found = self.containers.has_left();
+        let remove = |left| crate::tools::agent_exec::live_containers::remove_by_name(&app, left);
+        let all_gone = self.containers.remove_left(remove).await;
+        if found {
+            let code = if all_gone { "ok" } else { "not_removed" };
+            self.log("agent containers of an earlier service were looked for", "", code);
+        }
         if let Some(state) = app.try_state::<ContinuesByItself>() {
             state.allow(all_gone.then(|| self.started_at.clone()));
         }

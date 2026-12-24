@@ -2,7 +2,6 @@
 //! program `synthesis-host`.
 
 mod clone;
-mod containers;
 mod hub;
 mod journal;
 mod listen;
@@ -60,9 +59,15 @@ pub fn backend(hub: &Arc<Hub>) -> tauri::App<AppRuntime> {
     crate::notifications::install(app.handle());
     crate::assembly::start_services(app.handle());
     hub.attach_backend(app.handle());
-    let containers = hub.containers.clone();
-    crate::tools::agent_exec::live_containers::production()
-        .tell_names(Box::new(move |live| containers.keep(live)));
+    let keeps = Arc::downgrade(hub);
+    let told = Box::new(move |live| {
+        let Some(hub) = keeps.upgrade() else { return };
+        // A disk with no room is no reason to refuse a turn.
+        if hub.containers.keep(live).is_err() {
+            hub.log("the names of the agent containers were not kept", "", "not_written");
+        }
+    });
+    crate::tools::agent_exec::live_containers::production().tell_names(told);
     app
 }
 

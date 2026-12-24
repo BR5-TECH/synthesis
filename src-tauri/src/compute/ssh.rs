@@ -105,6 +105,13 @@ pub struct SshShell {
     _jump: Option<Box<SshShell>>,
 }
 
+/// What became of the input of a script.
+enum Sent {
+    Whole,
+    /// This computer could not read the rest of it.
+    InPart,
+}
+
 type ConnectError = (ComputeError, Option<String>);
 
 /// RNC-FR-SSHA: offer each key of the SSH agent.
@@ -314,7 +321,10 @@ impl SshShell {
                 Input::Reader(mut reader) => {
                     let mut buffer = vec![0u8; 64 * 1024];
                     loop {
-                        let count = reader.read(&mut buffer).await.map_err(|_| lost())?;
+                        // The program would wait for the rest for ever.
+                        let Ok(count) = reader.read(&mut buffer).await else {
+                            return Ok(Sent::InPart);
+                        };
                         if count == 0 {
                             break;
                         }
@@ -323,7 +333,7 @@ impl SshShell {
                 }
             }
             write.eof().await.map_err(|_| lost())?;
-            Ok::<(), ComputeError>(())
+            Ok::<_, ComputeError>(Sent::Whole)
         };
         let receive = async {
             let mut status = None;
@@ -345,7 +355,13 @@ impl SshShell {
         tokio::pin!(send, receive);
         tokio::select! {
             status = &mut receive => status,
-            _ = &mut send => receive.await,
+            sent = &mut send => match sent {
+                Ok(Sent::InPart) => Err(ComputeError::new(
+                    ERR_SSH_UNREACHABLE,
+                    "A file of this computer could not be read to its end.",
+                )),
+                _ => receive.await,
+            },
         }
     }
 }

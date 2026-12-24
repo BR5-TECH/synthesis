@@ -14,7 +14,7 @@
   times in three vocabularies, which is length rather than emphasis.
 
   The run summary a `ready` verdict carries is written from GRL-FR-FRNJ. Its shape is the one
-  `pr-summary.md` asks for, so a pull request can reuse it.
+  `pr-summary.md` asks for, so a pull request can reuse it. The behaviors are from GRL-FR-BBYM.
 
   Every comment here is stripped before an agent reads this file (GRL-FR-YIJG).
 -->
@@ -164,6 +164,25 @@ A `ready` verdict also carries a `summary` of the work: the title and the descri
 - Name no secret, no credential, and nothing the change set does not hold.
 
 The summary changes nothing about the verdict. A summary that is not of this shape is dropped, and the verdict stands.
+
+## The behaviors of a `ready` verdict
+
+A `ready` verdict can also carry `behaviors`: what the prompt asks the system to do, and what you found for each one. The author reads this list before the merge. A `revise` verdict carries none.
+
+```json
+"behaviors": [
+  { "behavior": "The panel says that nothing is queued while the queue is empty", "state": "confirmed", "note": "src/panel.test.tsx covers the empty queue." },
+  { "behavior": "The text is readable in the dark theme", "state": "not_clear", "note": "No test and no screenshot shows the dark theme." }
+]
+```
+
+- **The prompt can have any form.** Where it holds scenarios or acceptance criteria, give one entry for each. Where it is free text, give one entry for each behavior that a user can see or a caller can depend on. Use short words of your own.
+- `state` is `"confirmed"` where the code or a test shows the behavior, and `"not_clear"` where reading does not settle it.
+- `note` says in one sentence what shows the behavior, or what the author can look at.
+- **This list is information, and it judges nothing.** A `not_clear` entry is no reason for `revise`. A behavior that the work does not deliver is a finding, as for each other verdict.
+- Leave `behaviors` out where the prompt asks for no behavior that you can name, for example a rename or a change of text. Give at most 100 entries.
+
+A list that is not of this shape is dropped, and the verdict stands.
 
 <!--
   GRL-FR-KWPT, GRL-FR-BZMH, GRL-FR-KKOU, GRL-FR-DJPE, GRL-FR-VVOS and GRL-FR-NDRY: the milestone block. It names

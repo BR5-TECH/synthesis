@@ -151,6 +151,7 @@ The backend module that turns a finished draft prompt into committed work. A dra
 63. **GRD-FR-CCHK** A `failed` PR summary run holds neither its queue nor a project slot, so a new one for the same head can start at once. A cancelled turn rests the run `interrupted`, and Continue dispatches the turn again from the start.
 64. **GRD-FR-CQGB** Pause, Continue, discard, auto-start, reorder, and archive apply to a PR summary run as to every run. `restart_graduation_run` against it is refused with `run_state_not_permitted`, and `revert_graduation_run` with `run_not_revertable`.
 65. **GRD-FR-UUGP** A draft run that is not a direct run, and an OpenSpec change run, records the **run summary** of its `ready` review in `run_summary` when it completes (per `../ai/GRL-graduation-loop.md` GRL-FR-FRNJ). A review with no valid summary leaves `run_summary` empty and changes nothing else. Pull, direct and PR summary runs record no run summary.
+65. **GRD-FR-NUSG** A run records in `behaviors` the list that its latest review gave (per `../ai/GRL-graduation-loop.md` GRL-FR-BBYM). A review that gives no list, or one that cannot be read, leaves it empty and changes nothing else.
 66. **GRD-FR-PXQN** A **landing** records that the work of a completed run is on a branch: the branch, a commit, and the time. A direct run records one when it completes, on its pinned branch, with its last commit. A run that made no commit records none.
 68. **GRD-FR-BHFP** `list_branch_completed_runs(branch)` returns each completed run with a landing on the branch whose commit the branch tip reaches, oldest landing first. A run with a revert whose commit the branch tip reaches is left out, because its work is not on the branch. It reads local objects alone and writes nothing. A branch that does not exist returns `"unknown branch"`.
 68. **GRD-FR-RVXK** `revert_graduation_run` (per GRD-FR-BLCR) records a **revert** in the run's `reverts`: the branch of the revert, its last revert commit, and the time. A run with a revert whose commit a branch tip reaches leaves the list of that branch (GRD-FR-BHFP).
@@ -340,6 +341,7 @@ GraduationRun {
                                  //   instruction?, thread_id?, requester?, proposal_id? }; a propose run
                                  //   (GRD-FR-LKGC) and an OpenSpec change run (GRD-FR-KZBS) alone
   run_summary?,                  // RunSummary; a completed draft run only (GRD-FR-UUGP)
+  behaviors,                     // [BehaviorCheck] of GRL; empty where the latest review gave none (GRD-FR-NUSG)
   proof,                         // ProofRecord of POD-proof-of-delivery.md; state "off" where the step does not apply
   landings,                      // [Landing]; empty until the run's work is on a branch (GRD-FR-PXQN)
   reverts                        // [Landing]; one per revert of the run (GRD-FR-RVXK)

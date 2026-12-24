@@ -75,6 +75,25 @@
 }
 .fac-mgd__question { margin: 0; font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
 .fac-mgd__facts { margin: 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
+/* MGD-FR-LZFV: what the review found. A long list scrolls in itself, so the actions stay in view. */
+.fac-mgd__behaviors { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; }
+.fac-mgd__behaviors-line {
+  align-self: flex-start; display: flex; align-items: center; gap: 6px; max-width: 100%;
+  border: 0; background: none; padding: 2px 4px; margin-left: -4px; border-radius: var(--r-sm);
+  font: inherit; font-size: var(--fs-ui-sm); color: var(--fg-2); text-align: left; cursor: pointer;
+}
+.fac-mgd__behaviors-line:hover { color: var(--fg-1); }
+.fac-mgd__behaviors-line:focus-visible, .fac-mgd__behavior-rows:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.fac-mgd__chevron {
+  flex: none; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+}
+.fac-mgd__chevron[data-open] { transform: rotate(45deg); }
+.fac-mgd__behavior-rows {
+  margin: 0; padding: 0 0 0 var(--sp-3); list-style: none; display: flex; flex-direction: column; gap: 6px;
+  max-height: min(220px, 30vh); overflow-y: auto; border-radius: var(--r-sm);
+}
+.fac-mgd__behavior { display: flex; flex-direction: column; gap: 1px; font-size: var(--fs-ui-sm); color: var(--fg-1); overflow-wrap: anywhere; }
+.fac-mgd__behavior-state { font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .fac-mgd__actions, .fac-mgd__confirm { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
 .fac-mgd__send-back { display: flex; flex-direction: column; gap: var(--sp-2); }
 /* A long text scrolls in the field. A field that grows pushes the buttons out of the column. */

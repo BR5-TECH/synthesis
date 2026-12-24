@@ -241,6 +241,27 @@ describe("the pull request bar", () => {
     expect(within(b).queryByRole("button", { name: /^Merge/ })).toBeNull();
   });
 
+  it("MGD-FR-LZFV, MGD-FR-LMLD: the bar states what the review found, the open list starts with what is not clear, and no action is off", async () => {
+    run = {
+      ...run,
+      behaviors: [
+        { behavior: "The panel says that nothing is queued", state: "confirmed" },
+        { behavior: "The text is readable", state: "not_clear", note: "No test shows it." },
+      ],
+    };
+    renderTab();
+    const line = await screen.findByRole("button", { name: "1 of 2 behaviors confirmed, 1 not clear" });
+    expect(screen.queryByRole("list", { name: "What the review found" })).toBeNull();
+    fireEvent.click(line);
+    const rows = within(screen.getByRole("list", { name: "What the review found" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "The text is readablenot clear: No test shows it.",
+      "The panel says that nothing is queuedconfirmed",
+    ]);
+    expect(screen.getByRole("button", { name: "Open pull request" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send back" })).toBeEnabled();
+  });
+
   it("MGD-FR-IACG, MGD-FR-VNKF: the number is a link, and Open pull request asks first and names the address", async () => {
     renderTab();
     const b = await bar();

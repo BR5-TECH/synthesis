@@ -1,9 +1,9 @@
 //! Reading a review's answer, and what the next work turn is told of it
 //! (`GRL-graduation-loop.md` GRL-FR-VIAT, GRL-FR-AKGT, GRL-FR-VLZG,
-//! GRL-FR-ECES, GRL-FR-GQAB).
+//! GRL-FR-ECES, GRL-FR-BBYM, GRL-FR-GQAB).
 
 use super::*;
-use crate::graduation::{FindingRecord, PriorCheck, PriorRefusal};
+use crate::graduation::{BehaviorCheck, FindingRecord, PriorCheck, PriorRefusal};
 
 /// GRL-FR-VIAT: the verdict object of an answer, whatever it says.
 fn parsed(execution: &AgentExecution) -> Option<ReviewVerdict> {
@@ -70,6 +70,31 @@ pub(super) fn read_run_summary<R: tauri::Runtime>(
         );
     }
     summary
+}
+
+/// GRL-FR-BBYM: the behaviors a `ready` verdict carries, read on their own
+/// after the verdict. Empty where it gives none, or none that can be read.
+pub(super) fn read_behaviors<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &GraduationRun,
+    verdict: &ReviewVerdict,
+    execution: &AgentExecution,
+) -> Vec<BehaviorCheck> {
+    let result = execution.response.as_ref().and_then(|r| r.result.as_ref());
+    let raw = result.and_then(|r| r.get("behaviors")).filter(|raw| !raw.is_null());
+    let Some(raw) = raw.filter(|_| verdict.verdict == ReviewOutcome::Ready) else {
+        return Vec::new();
+    };
+    BehaviorCheck::read_list(raw).unwrap_or_else(|| {
+        logging::log_info(
+            app,
+            &crate::logging::BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "graduation dropped a list of behaviors it could not read",
+            log_fields! { "run_id" => run.id.clone() },
+        );
+        Vec::new()
+    })
 }
 
 /// GRL-FR-GQAB: findings of the open finding set, in its order, each with its

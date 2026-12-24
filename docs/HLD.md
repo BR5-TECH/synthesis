@@ -1055,6 +1055,7 @@ sequenceDiagram
 **Value:** a finished prompt becomes committed and reviewed work, with no supervision. A restart or a long question loses no work.
 
 - **GR-1 Work and review passes.** An execution agent does the work. Then the review phase starts. One or more review agents can review in parallel. Each one runs in a new session. The review is `ready` only when each reviewer says `ready`. A `ready` review commits the result. A `revise` review starts the next pass, up to the pass budget of the project. A reviewer with the same vendor and model as the work agent shows a visible warning. The author can allow it.
+  - **Behaviors.** A `ready` review can also list the behaviors that the task asks for, and say for each one if the work confirms it or if it is not clear. The author sees this list before the merge. The list is information. It changes no verdict and blocks nothing, and a task needs no special form for it.
 - **GR-2 Questions to the author.** An agent that cannot decide stops the run in `awaiting_author`. The author answers in the run region, and the run continues from its checkpoint.
 - **GR-3 Isolation.** Each agent turn runs in an isolated sandbox with minimum rights: a new Docker container for each turn, a Microsandbox microVM for a queue, or the dev container of the project. Git metadata is read-only. The host makes all commits.
 - **GR-4 Watch a run.** The author sees the stage, the condition, and the passes of each run, the live agent output, and the log of each phase.

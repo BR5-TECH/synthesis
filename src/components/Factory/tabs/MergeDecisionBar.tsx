@@ -6,7 +6,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import type { PullRequestNote, RunPullRequest } from "../../../types";
+import type { BehaviorCheck, PullRequestNote, RunPullRequest } from "../../../types";
+import { BehaviorList } from "./BehaviorList";
 import { barStatement, CLOSED_LINE, noteWords, NO_PULL_REQUEST_REASON } from "./mgdModel";
 import { SendBackForm } from "./SendBackForm";
 
@@ -14,6 +15,8 @@ export interface MergeDecisionBarProps {
   pullRequest: RunPullRequest | null;
   note: PullRequestNote | null;
   facts: string;
+  /** MGD-FR-LZFV: what the review found for each behavior. */
+  behaviors?: readonly BehaviorCheck[];
   /** MGD-FR-XKAW: what assisted work does with the run, or null. */
   assistLine?: string | null;
   /** MGD-FR-EAYS: the words of a pull request that merged, or null. */
@@ -37,6 +40,7 @@ export function MergeDecisionBar({
   pullRequest,
   note,
   facts,
+  behaviors = [],
   assistLine = null,
   mergedLine,
   readFailed,
@@ -85,6 +89,7 @@ export function MergeDecisionBar({
       <p className="fac-mgd__facts" data-testid="mgd-facts">
         {facts}
       </p>
+      <BehaviorList behaviors={behaviors} />
       {assistLine && (
         <p className="fac-mgd__state" role="status" data-testid="mgd-assist">
           {assistLine}

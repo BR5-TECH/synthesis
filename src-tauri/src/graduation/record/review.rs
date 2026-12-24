@@ -110,3 +110,44 @@ pub enum ReviewOutcome {
     Ready,
     Revise,
 }
+
+/// GRL-FR-BBYM: what a review found for one behavior.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BehaviorState {
+    Confirmed,
+    NotClear,
+}
+
+/// GRL-FR-BBYM: one behavior that the prompt asks for, and what the `ready`
+/// review found for it. Information for the author: nothing depends on it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BehaviorCheck {
+    pub behavior: String,
+    pub state: BehaviorState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl BehaviorCheck {
+    const MAX_ENTRIES: usize = 100;
+    const BEHAVIOR_MAX_CHARS: usize = 300;
+    const NOTE_MAX_CHARS: usize = 1_000;
+
+    /// GRL-FR-BBYM: read the list of an answer, on its own. A list with a wrong
+    /// entry, or with too many, is no list: a shorter one gives a wrong count.
+    pub fn read_list(value: &serde_json::Value) -> Option<Vec<Self>> {
+        let clip = |text: &str, max: usize| text.trim().chars().take(max).collect::<String>();
+        let mut list: Vec<Self> = serde_json::from_value(value.clone()).ok()?;
+        if list.len() > Self::MAX_ENTRIES || list.iter().any(|b| b.behavior.trim().is_empty()) {
+            return None;
+        }
+        for entry in &mut list {
+            entry.behavior = clip(&entry.behavior, Self::BEHAVIOR_MAX_CHARS);
+            let note = entry.note.take().map(|note| clip(&note, Self::NOTE_MAX_CHARS));
+            entry.note = note.filter(|note| !note.is_empty());
+        }
+        Some(list)
+    }
+}

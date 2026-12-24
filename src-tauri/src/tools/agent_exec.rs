@@ -840,17 +840,24 @@ impl AgentCliExecutor {
         match &self.runtime {
             RuntimeBinding::Fixed(runtime) => Ok(runtime.clone()),
             RuntimeBinding::FromVerifiedBackend => {
-                match crate::docker::resolve_docker_backend(store) {
-                    Err(_) => Err(AgentExecutionError::RuntimeUnavailable),
-                    Ok(crate::docker::ResolvedDockerBackend::Cli { path }) => {
-                        // The executable the author verified, rather than
-                        // whatever `PATH` happens to answer with.
-                        Ok(Arc::new(HostDockerCli::with_program(path)))
-                    }
-                    Ok(crate::docker::ResolvedDockerBackend::Engine { endpoint }) => {
-                        Ok(Arc::new(runtime::BollardDocker::new(endpoint)))
-                    }
-                }
+                let docker: Arc<dyn DockerRuntime> =
+                    match crate::docker::resolve_docker_backend(store) {
+                        Err(_) => return Err(AgentExecutionError::RuntimeUnavailable),
+                        Ok(crate::docker::ResolvedDockerBackend::Cli { path }) => {
+                            // The executable the author verified, rather than
+                            // whatever `PATH` happens to answer with.
+                            Arc::new(HostDockerCli::with_program(path))
+                        }
+                        Ok(crate::docker::ResolvedDockerBackend::Engine { endpoint }) => {
+                            Arc::new(runtime::BollardDocker::new(endpoint))
+                        }
+                    };
+                // RNV-FR-NODK: only the service of an environment has a host
+                // that other people can look into.
+                Ok(match cfg!(feature = "windowless") {
+                    true => Arc::new(runtime::SealedDocker(docker)),
+                    false => docker,
+                })
             }
         }
     }

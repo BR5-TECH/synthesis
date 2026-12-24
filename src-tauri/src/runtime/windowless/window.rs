@@ -10,6 +10,8 @@ use super::*;
 
 #[derive(Debug, Clone)]
 pub struct WindowlessWebview {
+    /// Only the `Debug` text shows it.
+    #[allow(dead_code)]
     pub(super) id: u32,
     pub(super) context: RuntimeContext,
     pub(super) url: Arc<Mutex<String>>,

@@ -87,7 +87,8 @@ pub use path_probe::{
 };
 pub use project_access::{ide_instance, project_fs_state, project_fs_state_of};
 pub use service_files::{
-    append_file, lock_file, open_stream, private_folder, service_packages, use_service_home,
+    append_file, lock_file, open_stream, private_folder, project_locks, service_packages, turn_log,
+    use_service_home, write_user_unit, Lock,
 };
 pub use socket_probe::{probe_unix_socket, SocketProbeError};
 pub use volume_probe::probe_volume_size;

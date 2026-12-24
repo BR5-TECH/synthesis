@@ -390,6 +390,7 @@ impl NotificationRegistry {
 // Most of these decisions serve the macOS sink only. They compile, and are
 // tested, on every platform.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(feature = "desktop")]
 mod platform;
 
 #[cfg(all(target_os = "macos", feature = "desktop"))]

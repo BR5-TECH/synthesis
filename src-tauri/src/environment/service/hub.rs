@@ -82,6 +82,8 @@ pub struct Hub {
     /// Tells the listener that its setup changed.
     pub direct_changed: Notify,
     pub now_ms: fn() -> u64,
+    /// RNV-FR-HLOG, as the last change of the mode or the start found it.
+    autostart: Mutex<super::autostart::Autostart>,
 }
 
 fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -135,6 +137,7 @@ impl Hub {
             started: Default::default(),
             direct_changed: Notify::new(),
             now_ms: crate::compute::manager::system_now_ms,
+            autostart: Mutex::new(super::autostart::Autostart::Off),
             home,
         }))
     }
@@ -638,6 +641,14 @@ impl Hub {
         }
         self.log("a project was closed", "", "ok");
         Ok(())
+    }
+
+    pub fn autostart(&self) -> super::autostart::Autostart {
+        *lock(&self.autostart)
+    }
+
+    pub fn set_autostart(&self, now: super::autostart::Autostart) {
+        *lock(&self.autostart) = now;
     }
 
     pub fn secret_mode(&self) -> Mode {

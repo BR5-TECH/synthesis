@@ -73,3 +73,67 @@ pub(super) fn service_home() -> Option<&'static PathBuf> {
 pub fn use_service_home(home: PathBuf) {
     let _ = SERVICE_HOME.set(home);
 }
+
+/// RNV-FR-LOCK: a lock file that several holders share. It is free again when
+/// the last one drops it, or ends.
+#[derive(Debug)]
+pub struct Lock(#[allow(dead_code)] fs::File); // Held for its life alone.
+
+/// A look at a lock takes it for a moment, so a first refusal can be that.
+const LOCK_TRIES: u32 = 20;
+const LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(10);
+
+impl Lock {
+    fn open(path: &Path) -> io::Result<fs::File> {
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::OpenOptions::new().create(true).truncate(false).write(true).read(true).open(path)
+    }
+
+    pub fn shared(path: &Path) -> io::Result<Option<Self>> {
+        let file = Self::open(path)?;
+        for _ in 0..LOCK_TRIES {
+            match file.try_lock_shared() {
+                Ok(()) => return Ok(Some(Self(file))),
+                Err(fs::TryLockError::WouldBlock) => std::thread::sleep(LOCK_WAIT),
+                Err(fs::TryLockError::Error(error)) => return Err(error),
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether somebody holds the lock.
+    pub fn is_held(path: &Path) -> bool {
+        if !path.is_file() {
+            return false;
+        }
+        let Ok(file) = Self::open(path) else { return false };
+        matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock))
+    }
+}
+
+/// The folder of the locks of the projects. Every program of the user has the
+/// same one, whatever its home for data is.
+pub fn project_locks() -> Option<PathBuf> {
+    #[cfg(test)]
+    return Some(std::env::temp_dir().join(format!("synthesis-locks-{}", std::process::id())));
+    #[cfg(not(test))]
+    dirs::home_dir().map(|home| home.join(".synthesis/locks"))
+}
+
+/// RNV-FR-HLOG: write the systemd unit of the user.
+pub fn write_user_unit(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::write(path, text)
+}
+
+/// Move a log away where it is larger than `limit`, so that a log and the one
+/// before it hold at most twice as much.
+pub fn turn_log(path: &Path, limit: u64) {
+    if fs::metadata(path).is_ok_and(|file| file.len() > limit) {
+        let _ = fs::rename(path, path.with_extension("log.1"));
+    }
+}

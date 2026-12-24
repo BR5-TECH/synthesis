@@ -51,6 +51,11 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             let mode: Mode = serde_json::from_value(args.get("mode").cloned().unwrap_or_default())
                 .map_err(|_| refused("Choose where the key of the secrets is.".to_string()))?;
             hub.secrets.set_mode(mode).map_err(refused)?;
+            let home = hub.home.clone();
+            let follow = move || super::autostart::follow(&home, mode);
+            if let Ok(now) = tauri::async_runtime::spawn_blocking(follow).await {
+                hub.set_autostart(now);
+            }
             hub.log("the place of the key of the secrets changed", laptop, "ok");
             hub.share_key();
             status(hub, laptop)
@@ -133,6 +138,8 @@ fn status(hub: &Hub, laptop: &str) -> Outcome {
         "addresses": super::listen::addresses(&config.direct.address),
         "openProjects": hub.projects().open,
         "work": super::work::in_progress(hub),
+        "autostart": hub.autostart(),
+        "endsWithLogin": super::autostart::ends_with_login(),
     }))
 }
 

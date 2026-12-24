@@ -84,7 +84,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     // What an agent CLI did, per run (AGV-agent-activity.md).
     ("read_agent_activity", ENVIRONMENT),
     // Session logging (LGC-logging.md / LOG-logs.md).
-    ("append_log_records", LAPTOP),
+    ("append_log_records", BOTH),
     ("query_logs", ENVIRONMENT),
     ("export_logs", BOTH),
     // Picker window re-centering on re-show (PPK-FR-12).

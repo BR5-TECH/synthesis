@@ -56,6 +56,7 @@ mod capture;
 mod engine;
 pub(super) mod export;
 mod pull;
+mod sealed;
 mod volumes;
 
 pub use cancel::CancellationToken;
@@ -65,6 +66,7 @@ pub(in crate::tools::agent_exec) use capture::StreamCapture;
 pub(crate) use engine::refused_removal;
 pub use engine::BollardDocker;
 pub(crate) use engine::{engine_config, engine_env};
+pub use sealed::SealedDocker;
 pub use volumes::BuildVolume;
 
 /// Which of the child's two streams a line arrived on (EAC-FR-32).
@@ -249,6 +251,16 @@ pub trait DockerRuntime: Send + Sync {
 
     /// EAC-FR-38: is the configured image in the local image store?
     fn has_image<'a>(&'a self, image: &'a str) -> BoxFuture<'a, Result<bool, RuntimeError>>;
+
+    /// The entrypoint of a present image, for a program that runs in its place
+    /// and starts it.
+    fn image_entrypoint<'a>(
+        &'a self,
+        image: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<String>, RuntimeError>> {
+        let _ = image;
+        Box::pin(async move { Err(RuntimeError::LaunchFailed("no image can be read".to_string())) })
+    }
 
     /// EAC-FR-GRVN: pull the configured image, bounded by [`PULL_TIMEOUT`],
     /// and stop when `cancel` is cancelled.
@@ -517,6 +529,21 @@ impl DockerRuntime for HostDockerCli {
         Box::pin(async move {
             let output = self.control(&["image", "inspect", image]).await?;
             image_presence(output.status.success(), &output.stderr)
+        })
+    }
+
+    fn image_entrypoint<'a>(
+        &'a self,
+        image: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<String>, RuntimeError>> {
+        Box::pin(async move {
+            let format = "{{json .Config.Entrypoint}}";
+            let output = self.control(&["image", "inspect", "--format", format, image]).await?;
+            if !output.status.success() {
+                return Err(RuntimeError::ImageUnavailable);
+            }
+            let read = serde_json::from_slice::<Option<Vec<String>>>(&output.stdout);
+            Ok(read.ok().flatten().unwrap_or_default())
         })
     }
 

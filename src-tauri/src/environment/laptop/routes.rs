@@ -101,7 +101,15 @@ where
             InvokeBody::Json(args) => args,
             InvokeBody::Raw(_) => &nothing,
         };
-        let to = match way(&cmd, args, shown.as_ref().map(|shown| shown.environment.as_str())) {
+        let mut to = way(&cmd, args, shown.as_ref().map(|shown| shown.environment.as_str()));
+        if cmd == "append_log_records" {
+            if let Way::To(id) = &to {
+                if !all.environment(id).link.is_up() {
+                    to = Way::Here;
+                }
+            }
+        }
+        let to = match to {
             Way::Here => {
                 // RNC-FR-ADDR: a window that opens a local project leaves its
                 // environment.
@@ -165,6 +173,9 @@ impl Call {
                 address_handle(to, &mut handle);
                 json_answer(&handle)
             }
+            // The records of the page go where the Logs panel of the window reads
+            // them. With no link they stay here.
+            "append_log_records" => self.pass(all, to).await,
             // RNV-FR-DTCH, PWN-FR-RMCL.
             "close_project" => {
                 all.release(&self.label);

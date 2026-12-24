@@ -22,10 +22,14 @@ use crate::logging::{self, Domain, BUFFER};
 /// CPV-FR-HZUP: the time for all the deletes together.
 const END_LIMIT: Duration = Duration::from_secs(10);
 /// CPV-FR-MEUG: a system that shuts down gives no answer.
+#[cfg(feature = "desktop")]
 const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 
+#[cfg(feature = "desktop")]
 const KEEP: &str = "Keep Running";
+#[cfg(feature = "desktop")]
 const DESTROY: &str = "Destroy";
+#[cfg(feature = "desktop")]
 const CANCEL: &str = "Cancel";
 
 /// What the author decided for the VMs that are not idle.

@@ -11,10 +11,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
-use tauri::Emitter;
 
 use crate::ai_shared::{mask_hint, SecretStore};
 use crate::global_settings::GlobalSettingsStore;
+use crate::project_scope::events::emit_local;
 
 pub(crate) mod activity;
 pub(crate) mod capture;
@@ -296,22 +296,23 @@ pub trait VoiceSink: Send + Sync {
 
 impl VoiceSink for crate::runtime::AppHandle {
     fn integrations_changed(&self, integrations: &VoiceAiIntegrations) {
-        let _ = self.emit(VOICE_AI_CHANGED, integrations);
+        let _ = emit_local(self, VOICE_AI_CHANGED, integrations);
     }
 
     fn transcript_changed(&self, session_id: &str, text: &str) {
-        let _ = self.emit(
+        let _ = emit_local(
+            self,
             VOICE_TRANSCRIPT_CHANGED,
             serde_json::json!({ "sessionId": session_id, "text": text }),
         );
     }
 
     fn activity_changed(&self, change: &activity::ActivityChange) {
-        let _ = self.emit(VOICE_ACTIVITY_CHANGED, change.payload());
+        let _ = emit_local(self, VOICE_ACTIVITY_CHANGED, change.payload());
     }
 
     fn chunk_changed(&self, change: &chunks::ChunkChange) {
-        let _ = self.emit(VOICE_CHUNK_CHANGED, change.payload());
+        let _ = emit_local(self, VOICE_CHUNK_CHANGED, change.payload());
     }
 
     fn diagnostic(&self, stage: &str, detail: &str) {

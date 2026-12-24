@@ -42,8 +42,6 @@ use std::{
     },
 };
 
-type ShortcutMap = HashMap<String, Box<dyn Fn() + Send + 'static>>;
-
 enum Message {
     Task(Box<dyn FnOnce() + Send>),
     CloseWindow(WindowId),
@@ -62,12 +60,10 @@ struct Window {
 pub struct RuntimeContext {
     is_running: Arc<AtomicBool>,
     windows: Arc<Mutex<HashMap<WindowId, Window>>>,
-    shortcuts: Arc<Mutex<ShortcutMap>>,
     run_tx: Sender<Message>,
     next_window_id: Arc<AtomicU32>,
     next_webview_id: Arc<AtomicU32>,
     next_window_event_id: Arc<AtomicU32>,
-    next_webview_event_id: Arc<AtomicU32>,
 }
 
 impl RuntimeContext {
@@ -98,10 +94,6 @@ impl RuntimeContext {
 
     fn next_window_event_id(&self) -> WindowEventId {
         self.next_window_event_id.fetch_add(1, Ordering::Relaxed)
-    }
-
-    fn next_webview_event_id(&self) -> WindowEventId {
-        self.next_webview_event_id.fetch_add(1, Ordering::Relaxed)
     }
 }
 
@@ -286,12 +278,10 @@ impl WindowlessRuntime {
         let context = RuntimeContext {
             is_running: is_running.clone(),
             windows: Default::default(),
-            shortcuts: Default::default(),
             run_tx: tx,
             next_window_id: Default::default(),
             next_webview_id: Default::default(),
             next_window_event_id: Default::default(),
-            next_webview_event_id: Default::default(),
         };
         Self { is_running, context, run_rx: rx }
     }

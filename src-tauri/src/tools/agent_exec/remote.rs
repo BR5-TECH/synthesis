@@ -11,7 +11,7 @@ mod finish;
 mod follow;
 mod open;
 pub mod prepare;
-mod script;
+pub(in crate::tools::agent_exec) mod script;
 pub mod side;
 mod step;
 

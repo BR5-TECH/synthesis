@@ -34,7 +34,6 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::Emitter;
 
 use crate::fs;
 
@@ -218,7 +217,7 @@ impl<R: tauri::Runtime> LogSink for tauri::AppHandle<R> {
         if cfg!(test) {
             return;
         }
-        let _ = self.emit(LOG_RECORDS_APPENDED, state);
+        let _ = crate::project_scope::events::emit_local(self, LOG_RECORDS_APPENDED, *state);
     }
 }
 

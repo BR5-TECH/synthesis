@@ -1,9 +1,11 @@
 //! The service of a remote environment (`RNV-remote-environments.md`): the
 //! program `synthesis-host`.
 
+mod autostart;
 mod clone;
 mod home;
 mod hub;
+mod journal;
 mod listen;
 mod own;
 mod ports;
@@ -95,6 +97,11 @@ fn serve_forever(home: Home) -> i32 {
         Err(error) => return say(&format!("The service cannot start: {error}")),
     };
     let app = backend(&hub);
+    journal::keep(app.handle(), &hub.home);
+    // The unit names the program that runs now.
+    if hub.secret_mode() == vault::Mode::Kept {
+        hub.set_autostart(autostart::follow(&hub.home, vault::Mode::Kept));
+    }
     tauri::async_runtime::spawn({
         let hub = hub.clone();
         async move {
@@ -145,7 +152,7 @@ fn say(text: &str) -> i32 {
 fn start_apart(home: &Path) -> Result<(), String> {
     use std::os::unix::process::CommandExt as _;
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
-    let log = crate::fs::append_file(&home.join("service.log")).map_err(|e| e.to_string())?;
+    let log = crate::fs::append_file(&home.join(journal::FILE)).map_err(|e| e.to_string())?;
     let mut command = std::process::Command::new(program);
     command.arg("serve").env(HOME_VARIABLE, home).current_dir("/");
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(log);

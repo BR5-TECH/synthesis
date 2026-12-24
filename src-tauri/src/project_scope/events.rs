@@ -7,7 +7,7 @@
 //! context of its project (`context`), and that decides where the event goes.
 
 use serde::Serialize;
-use tauri::{Emitter, Manager, Runtime};
+use tauri::{Emitter, EventTarget, Manager, Runtime};
 
 use super::{context, PROJECT_ID_FIELD};
 use crate::project_windows::ProjectWindows;
@@ -68,6 +68,28 @@ fn event_project_id(event: &str) -> Option<String> {
     context::current().filter(|id| !id.is_empty())
 }
 
+/// Emit an event of the whole application. A window of a remote environment gets
+/// the same event from its environment, so it does not get this one
+/// (`RNC-remote-connection.md` RNC-FR-EVTS).
+pub fn emit_local<R: Runtime, M: Manager<R> + Emitter<R>, S: Serialize + Clone>(
+    app: &M,
+    event: &str,
+    payload: S,
+) -> tauri::Result<()> {
+    if !crate::environment::events::is_known(event) {
+        return app.emit(event, payload);
+    }
+    app.emit_filter(event, payload, |target| match target {
+        EventTarget::AnyLabel { label }
+        | EventTarget::Window { label }
+        | EventTarget::Webview { label }
+        | EventTarget::WebviewWindow { label } => {
+            !crate::environment::laptop::shows_environment(app, label)
+        }
+        _ => true,
+    })
+}
+
 /// Emit an event to the window of the project that the running code serves, or
 /// to every window when it serves no project. The payload carries the
 /// `projectId`, and the frontend drops an event of another project.
@@ -78,7 +100,7 @@ pub trait EmitToProject<R: Runtime> {
 impl<R: Runtime, M: Manager<R> + Emitter<R>> EmitToProject<R> for M {
     fn emit_project<S: Serialize + Clone>(&self, event: &str, payload: S) -> tauri::Result<()> {
         let Some(project_id) = event_project_id(event) else {
-            return self.emit(event, payload);
+            return emit_local(self, event, payload);
         };
         let tagged = tag_payload(payload, &project_id);
         match target_window::<R, M>(self, event) {

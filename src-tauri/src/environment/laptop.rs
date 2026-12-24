@@ -332,6 +332,11 @@ fn known_to<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Arc<Environm
     app.try_state::<Arc<Environments>>().map(|state| state.inner().clone())
 }
 
+/// Whether a window works in an environment.
+pub fn shows_environment<R: tauri::Runtime, M: Manager<R>>(app: &M, label: &str) -> bool {
+    app.try_state::<Arc<Environments>>().is_some_and(|all| all.shown_in(label).is_some())
+}
+
 /// RNU-FR-BADG: the name of the environment of a project id.
 pub fn name_of_environment<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

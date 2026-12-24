@@ -78,6 +78,8 @@ pub struct ProjectState {
     /// The instance governing this root (FSA-FR-21). Set with the root, so the
     /// pair `require_root` hands out is always internally consistent.
     access: Mutex<Option<Arc<crate::fs::FsAccess>>>,
+    /// RNV-FR-LOCK: the project is of this kind of program while it is open.
+    in_use: Mutex<Option<crate::fs::Lock>>,
     /// The repository machine store, named rather than resolved.
     ///
     /// Test-only, and deliberately so: the application resolves the store from
@@ -206,6 +208,9 @@ impl ProjectState {
             *guard = None;
         }
         if let Ok(mut guard) = self.anchor.lock() {
+            *guard = None;
+        }
+        if let Ok(mut guard) = self.in_use.lock() {
             *guard = None;
         }
         self.set_store_root(None);
@@ -776,6 +781,21 @@ pub(crate) fn open_resolved<R: tauri::Runtime>(
     if crate::worktree::opens_other_worktree(project, &handle.path, &handle.active_worktree_path) {
         crate::graduation::require_no_dispatched_direct_run(app)?;
     }
+    if let Some(folder) = crate::fs::project_locks() {
+        let taken =
+            in_use::take(&folder, in_use::Program::this(), &handle.path).inspect_err(|_| {
+                crate::logging::log_warn(
+                    app,
+                    &crate::logging::BUFFER,
+                    &[crate::logging::Domain::Backend],
+                    "another program works in the project",
+                    crate::log_fields! { "error" => in_use::ERR_IN_USE },
+                );
+            })?;
+        if let Ok(mut guard) = project.in_use.lock() {
+            *guard = taken;
+        }
+    }
     record_open(store, &handle);
     activate_project(app, project, watcher, &handle);
     Ok(handle)
@@ -858,6 +878,7 @@ pub(crate) fn create_project_routed<R: tauri::Runtime>(
 }
 
 pub mod close;
+mod in_use;
 pub use close::close_project;
 
 #[cfg(test)]

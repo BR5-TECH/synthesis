@@ -8,7 +8,7 @@
  * subscribe-once / cancel-flag pattern they used with raw `listen`.
  */
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { listenProject } from "./projectEvents";
+import { listenHere, listenProject } from "./projectEvents";
 import type {
   DevcontainerBuildFinished,
   DevcontainerBuildProgress,
@@ -628,14 +628,14 @@ export const onAgentTurnStateChanged = (
 export const onModelDowngradeDetected = (
   handler: (payload: ModelDowngrade) => void,
 ): Promise<UnlistenFn> =>
-  listen<ModelDowngrade>(MODEL_DOWNGRADE_DETECTED, (ev) => handler(ev.payload));
+  listenHere<ModelDowngrade>(MODEL_DOWNGRADE_DETECTED, (ev) => handler(ev.payload));
 
 /**
  * AGR-FR-ZRJD: an agent was created, edited, or deleted, in either scope and
  * from any window. The payload is empty; a consumer reads the agents again.
  */
 export const onAgentsChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listen<null>(AGENTS_CHANGED, () => handler());
+  listenHere<null>(AGENTS_CHANGED, () => handler());
 
 /**
  * CMS-FR-51: a thread this application appended to, carrying the whole folded
@@ -659,13 +659,13 @@ export const onDiscussionChanged = (
 export const onVoiceAiChanged = (
   handler: (integrations: VoiceAiIntegrations) => void,
 ): Promise<UnlistenFn> =>
-  listen<VoiceAiIntegrations>(VOICE_AI_CHANGED, (ev) => handler(ev.payload));
+  listenHere<VoiceAiIntegrations>(VOICE_AI_CHANGED, (ev) => handler(ev.payload));
 
 /** VOP-FR-JAOB: subscribe to [`VOICE_TRANSCRIPT_CHANGED`]. */
 export const onVoiceTranscriptChanged = (
   handler: (change: { sessionId: string; text: string }) => void,
 ): Promise<UnlistenFn> =>
-  listen<{ sessionId: string; text: string }>(VOICE_TRANSCRIPT_CHANGED, (ev) =>
+  listenHere<{ sessionId: string; text: string }>(VOICE_TRANSCRIPT_CHANGED, (ev) =>
     handler(ev.payload),
   );
 
@@ -673,17 +673,17 @@ export const onVoiceTranscriptChanged = (
 export const onVoiceActivityChanged = (
   handler: (change: VoiceActivityChange) => void,
 ): Promise<UnlistenFn> =>
-  listen<VoiceActivityChange>(VOICE_ACTIVITY_CHANGED, (ev) => handler(ev.payload));
+  listenHere<VoiceActivityChange>(VOICE_ACTIVITY_CHANGED, (ev) => handler(ev.payload));
 
 /** VOP-FR-DSSU: subscribe to [`VOICE_CHUNK_CHANGED`]. */
 export const onVoiceChunkChanged = (
   handler: (change: VoiceChunkChange) => void,
 ): Promise<UnlistenFn> =>
-  listen<VoiceChunkChange>(VOICE_CHUNK_CHANGED, (ev) => handler(ev.payload));
+  listenHere<VoiceChunkChange>(VOICE_CHUNK_CHANGED, (ev) => handler(ev.payload));
 
 /** GTS-FR-AEQO: subscribe to [`GITHUB_TOKENS_CHANGED`]. */
 export const onGithubTokensChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listen<null>(GITHUB_TOKENS_CHANGED, () => handler());
+  listenHere<null>(GITHUB_TOKENS_CHANGED, () => handler());
 
 /**
  * CMS-FR-BQEN: a discussion gained a question set, or stopped holding one.
@@ -715,7 +715,7 @@ export const onDiscussionQuestionSetChanged = (
 export const onLogRecordsAppended = (
   handler: (state: LogBufferState) => void,
 ): Promise<UnlistenFn> =>
-  listen<LogBufferState>(LOG_RECORDS_APPENDED, (ev) => handler(ev.payload));
+  listenHere<LogBufferState>(LOG_RECORDS_APPENDED, (ev) => handler(ev.payload));
 
 /**
  * NTD-FR-09 / NTF-FR-16: the author activated a notification this run posted.

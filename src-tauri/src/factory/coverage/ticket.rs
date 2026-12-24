@@ -100,29 +100,43 @@ fn ends_section(text: &str) -> bool {
 
 /// TCV-FR-OCUS: a line that stands for the heading of a section, with the text
 /// that follows on the same line: a bold label, a line that ends with a colon,
-/// or a line of at most four words.
+/// or a line with no indent that is the name alone, such as `High-Level
+/// Acceptance Criteria`.
 fn label_line(line: &str) -> Option<(&str, &str)> {
     let t = line.trim();
     if list_item(line).is_some() {
         return None;
     }
     let bold = t.strip_prefix("**").and_then(|rest| rest.split_once("**"));
-    let short = t.split_whitespace().count() <= 4;
+    let lower = t.to_lowercase();
+    let alone = lower == "qualities"
+        || (lower.ends_with("acceptance criteria") && t.split_whitespace().count() <= 3);
+    let alone = alone && !line.starts_with([' ', '\t']);
     let (label, rest) = match bold {
         Some(parts) => parts,
-        None if short || t.ends_with(':') => (t, ""),
+        None if alone || t.ends_with(':') => (t, ""),
         None => return None,
     };
     let label = label.trim_matches(['*', '_', ':', ' ']);
     section_of(label).is_some().then(|| (label, rest.trim_start_matches([':', ' '])))
 }
 
-/// Whether a text says that there is nothing, so nothing is lost with it. A
-/// ticket can also say that its scenarios are the acceptance criteria.
-fn says_nothing(text: &str) -> bool {
+/// TCV-FR-OCUS: whether a text says only that there is none.
+fn says_none(text: &str) -> bool {
     let t = text.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
-    ["", "none", "n/a", "nothing", "not applicable"].contains(&t.as_str())
-        || (t.contains("scenarios") && t.contains("acceptance criteria"))
+    ["none", "n/a", "nothing", "not applicable"].contains(&t.as_str())
+}
+
+/// TCV-FR-OCUS: whether a line is the full sentence that the scenarios are the
+/// acceptance criteria. A line that only names both is a requirement.
+fn says_scenarios(line: &str) -> bool {
+    let t = line.to_lowercase();
+    let words = t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+    let kept: Vec<&str> =
+        words.filter(|w| !["the", "above", "below", "also"].contains(w)).collect();
+    list_item(line).is_none()
+        && (kept == ["scenarios", "are", "acceptance", "criteria"]
+            || kept == ["acceptance", "criteria", "are", "scenarios"])
 }
 
 /// TCV-FR-AAAI: a line that starts a scenario in some form, in any place.
@@ -166,8 +180,10 @@ struct Section {
     label: bool,
     /// It has text that is no list item.
     text: bool,
-    /// It has a list item, or it says that there is none.
-    answered: bool,
+    /// It has a list item.
+    items: bool,
+    /// It says that there is none, or what it lost is named already.
+    none: bool,
 }
 
 #[derive(Default)]
@@ -215,8 +231,8 @@ impl Reader {
     /// with nothing after it lost its list. `divided` is true where a deeper
     /// heading follows, which can hold the list of the label.
     fn end_section(&mut self, divided: bool) {
-        let Some(section) = self.section.take().filter(|s| !s.answered) else { return };
-        if section.text || (section.label && !divided) {
+        let Some(section) = self.section.take().filter(|s| !s.items) else { return };
+        if section.text || (section.label && !divided && !section.none) {
             self.out.unread.push(format!("{} has no list", title(&section.name)));
         }
     }
@@ -227,10 +243,9 @@ impl Reader {
         self.out.unread.push(title(line.trim()));
     }
 
-    /// The section has an item, or it says that there is none.
-    fn answered(&mut self) {
+    fn mark(&mut self, change: impl FnOnce(&mut Section)) {
         if let Some(section) = self.section.as_mut() {
-            section.answered = true;
+            change(section);
         }
     }
 
@@ -281,8 +296,8 @@ pub fn read_ticket(text: &str) -> Ticket {
             let language = info[..end.unwrap_or(info.len())].to_lowercase();
             let gherkin = matches!(language.as_str(), "gherkin" | "feature");
             r.open = r.open && !gherkin;
-            if let Some(section) = r.section.as_mut().filter(|_| !gherkin) {
-                section.text = true;
+            if !gherkin {
+                r.mark(|s| s.text = true);
             }
             fence = Some(Fence { marker, len, gherkin });
             continue;
@@ -315,13 +330,14 @@ pub fn read_ticket(text: &str) -> Ticket {
                     name: name.to_string(),
                     label: label.is_some(),
                     text: false,
-                    answered: false,
+                    items: false,
+                    none: false,
                 });
             }
             if let Some((_, rest)) = label {
                 if !rest.is_empty() {
-                    r.answered();
-                    if !says_nothing(rest) {
+                    r.mark(|s| s.none = true);
+                    if !says_none(rest) {
                         r.out.unread.push(title(line.trim()));
                     }
                 }
@@ -338,17 +354,18 @@ pub fn read_ticket(text: &str) -> Ticket {
             continue;
         }
         let Some(kind) = section else { continue };
-        if !line.trim().is_empty() && says_nothing(line) {
-            r.answered();
+        if says_none(line) || says_scenarios(line) {
+            r.mark(|s| s.none = true);
             r.open = false;
             continue;
         }
-        if let Some(section) = r.section.as_mut() {
-            section.text |= !line.trim().is_empty();
+        // A line of marks alone, such as the rule of a table, is no text.
+        if line.chars().any(char::is_alphanumeric) {
+            r.mark(|s| s.text = true);
         }
         match list_item(line) {
             Some((indent, item)) if indent <= *base.get_or_insert(indent) && !item.is_empty() => {
-                r.answered();
+                r.mark(|s| s.items = true);
                 r.item(kind, item)
             }
             _ => {
@@ -491,6 +508,11 @@ mod tests {
                 0,
                 vec![],
             ),
+            ("a table with its rule", "## Acceptance criteria\n\n| a | b |\n| --- | --- |\n| c | d |", 0, vec!["Acceptance criteria has no list"]),
+            ("a paragraph and a rule", "## Acceptance criteria\n\nThe refund is instant.\n\n---\n", 0, vec!["Acceptance criteria has no list"]),
+            ("an item that names both", "## Acceptance criteria\n- A feature with no scenarios and no acceptance criteria is incomplete.\n- b", 2, vec![]),
+            ("none and a sentence", "## Qualities\n\nNone.\n\nThe refund takes 2 seconds.", 0, vec!["Qualities has no list"]),
+            ("a wrapped item", "## Scope\n- the check of the\n  acceptance criteria\n- not one", 0, vec![]),
             ("a comment", "```gherkin\n# Scenario: old\n```", 0, vec![]),
             ("a sentence", "This scenario: is prose about a scenario.", 0, vec![]),
             ("empty section", "## Acceptance criteria\n\n## Notes\n\ntext", 0, vec![]),

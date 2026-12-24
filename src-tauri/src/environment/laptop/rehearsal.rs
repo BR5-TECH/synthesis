@@ -12,6 +12,7 @@ use crate::runtime::windowless::call::{call, view};
 use crate::runtime::{AppHandle, AppRuntime};
 use crate::secret_vault::VaultBackend;
 
+pub type App = tauri::App<AppRuntime>;
 type OnOutput = Box<dyn Fn(&str, u32, &InvokeResponseBody) + Send + Sync>;
 
 /// Make the laptop. All its files are below `home`.
@@ -20,7 +21,7 @@ pub fn laptop(
     vault: Box<dyn VaultBackend>,
     machines: Box<dyn Machines>,
     on_output: OnOutput,
-) -> tauri::App<AppRuntime> {
+) -> App {
     crate::fs::use_service_home(home.to_path_buf());
     crate::secret_vault::install_global(vault);
     // On macOS a menu needs the main thread, which a test does not have.

@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 use serde::Serialize;
 
-use super::home::{Home, HOME_VARIABLE};
+use super::home::Home;
 use super::vault::Mode;
 
 const UNIT: &str = "synthesis-host.service";
@@ -72,10 +72,20 @@ fn kills(text: &str) -> bool {
         .is_some_and(|value| matches!(value.trim(), "yes" | "true" | "1" | "on"))
 }
 
+impl Autostart {
+    /// The author can allow services with no login while this one runs.
+    pub fn now(self) -> Self {
+        match self {
+            Self::NeedsLinger if lingers() => Self::On,
+            known => known,
+        }
+    }
+}
+
 /// Bring the unit of the user in line with the mode.
 pub fn follow(home: &Home, mode: Mode) -> Autostart {
     // Another folder is a test, or a second environment that the user starts.
-    if !cfg!(target_os = "linux") || std::env::var_os(HOME_VARIABLE).is_some() {
+    if !cfg!(target_os = "linux") || !home.is_usual() {
         return Autostart::NotAvailable;
     }
     let Some(folder) = unit_folder() else { return Autostart::NotAvailable };

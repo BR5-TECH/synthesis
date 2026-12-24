@@ -64,7 +64,7 @@ export function ServiceSettings({ environment }: { environment: Environment }) {
       {status.endsWithLogin && (
         <p className="env-note env-note--error">
           This host ends your programs when you log out, so runs stop with the connection. Run{" "}
-          <code>loginctl enable-linger</code> on the host.
+          <code>sudo loginctl enable-linger {host.user}</code> on the host.
         </p>
       )}
       {status.locked ? (
@@ -81,8 +81,9 @@ export function ServiceSettings({ environment }: { environment: Environment }) {
           />
           {status.autostart === "needs_linger" && (
             <p className="env-note">
-              The service starts with the host after you run <code>loginctl enable-linger</code>{" "}
-              there. Until then it starts at the next connection.
+              The service starts with the host after you run{" "}
+              <code>sudo loginctl enable-linger {host.user}</code> there. Until then it starts at the
+              next connection.
             </p>
           )}
           {status.secretMode === "kept" && status.autostart === "not_available" && (

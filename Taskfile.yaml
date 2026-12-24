@@ -130,6 +130,9 @@ tasks:
         sh: '[ -n "{{.ARCH}}" ] && echo "{{.ARCH}}" || docker version --format "{{"{{"}}.Server.Arch{{"}}"}}" | sed "s/amd64/x86_64/; s/arm64/aarch64/"'
       PLATFORM: '{{if eq .ARCH "x86_64"}}linux/amd64{{else}}linux/arm64{{end}}'
       IMAGE: 'synthesis-host-build:{{.ARCH}}'
+      # Git in the container refuses a checkout of another user.
+      BUILD_TIME:
+        sh: git log -1 --format=%ct
     preconditions:
       - sh: docker version --format '{{"{{"}}.Server.Version{{"}}"}}'
         msg: 'task build:host:linux: the prerequisite "a running Docker daemon" is missing.'
@@ -142,7 +145,7 @@ tasks:
         --volume '{{.ROOT_DIR}}:/work'
         --volume 'synthesis-host-cargo-{{.ARCH}}:/usr/local/cargo/registry'
         --volume 'synthesis-host-target-{{.ARCH}}:/target'
-        --env CARGO_TARGET_DIR=/target --workdir /work/host '{{.IMAGE}}'
+        --env CARGO_TARGET_DIR=/target --env SYNTHESIS_BUILD_TIME='{{.BUILD_TIME}}' --workdir /work/host '{{.IMAGE}}'
         sh -c 'cargo build --release --locked
         && ../tools/environment-service/check-linkage.sh /target/release/synthesis-host
         && ../tools/environment-service/package.sh /target/release/synthesis-host linux-{{.ARCH}} dist'
@@ -376,3 +379,18 @@ tasks:
       - cmd: |
           trap 'echo "task uat:openspec-image: an OpenSpec image acceptance test failed." >&2' ERR
           TMPDIR=/tmp cargo test --lib -- --ignored --test-threads=1 --nocapture openspec_uat_image
+
+  uat:environment:
+    desc: 'Build the environment service for Linux and check it on a real host: a container with an SSH server and a Docker daemon. It needs a Docker daemon that allows privileged containers, and it is not part of tests.'
+    dir: '{{.ROOT_DIR}}/host'
+    preconditions:
+      - sh: command -v docker
+        msg: 'task uat:environment: the container runtime is missing. No "docker" executable is on PATH. No test ran.'
+      - sh: docker info
+        msg: 'task uat:environment: the container runtime is not available. The "docker" executable is on PATH, but no daemon answered it. No test ran.'
+    cmds:
+      # TSK-FR-UENV: the ignored acceptance test of host/tests/real_host.rs.
+      - task: build:host:linux
+      - cmd: |
+          trap 'echo "task uat:environment: the acceptance test of a remote environment failed." >&2' ERR
+          cargo test --locked --test real_host -- --ignored --nocapture

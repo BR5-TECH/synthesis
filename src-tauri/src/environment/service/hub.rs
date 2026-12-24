@@ -584,7 +584,8 @@ impl Hub {
         };
         self.show(session, window, Some(&project));
         self.change_projects(|projects| projects.note_open(&project));
-        self.log("a laptop opened a project", "", "ok");
+        let laptop = lock(&self.sessions).get(&session).map(|session| session.laptop.id.clone());
+        self.log("a laptop opened a project", &laptop.unwrap_or_default(), "ok");
         answer(&handle)
     }
 
@@ -654,7 +655,7 @@ impl Hub {
     }
 
     pub fn autostart(&self) -> super::autostart::Autostart {
-        *lock(&self.autostart)
+        lock(&self.autostart).now()
     }
 
     pub fn set_autostart(&self, now: super::autostart::Autostart) {

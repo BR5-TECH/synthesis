@@ -21,9 +21,17 @@ fn failed(what: &str, error: impl std::fmt::Display) -> String {
 
 impl Home {
     pub fn default_path() -> Option<PathBuf> {
-        std::env::var_os(HOME_VARIABLE)
-            .map(PathBuf::from)
-            .or_else(|| dirs::home_dir().map(|home| home.join(".synthesis-host")))
+        std::env::var_os(HOME_VARIABLE).map(PathBuf::from).or_else(Self::usual_path)
+    }
+
+    fn usual_path() -> Option<PathBuf> {
+        dirs::home_dir().map(|home| home.join(".synthesis-host"))
+    }
+
+    /// Whether this is the one folder that a start with no variable uses. The
+    /// variable itself tells nothing, because `connect` gives it to each service.
+    pub fn is_usual(&self) -> bool {
+        Self::usual_path().is_some_and(|usual| usual == self.path())
     }
 
     /// Open the folder, and make it where it is not there. Only its user can
@@ -58,10 +66,14 @@ impl Home {
         self.fs.exists(self.file(name))
     }
 
+    /// Only the user can read the file, as a second guard after the folder.
     pub fn write(&self, name: &str, text: &str) -> Result<(), String> {
+        let path = self.file(name);
         self.fs
-            .write_text_atomic(self.file(name), text)
-            .map_err(|error| failed("A file of the service cannot be written", error))
+            .write_text_atomic(&path, text)
+            .map_err(|error| failed("A file of the service cannot be written", error))?;
+        crate::fs::private_file(&path)
+            .map_err(|error| failed("A file of the service cannot be made private", error))
     }
 
     pub fn remove(&self, name: &str) -> Result<(), String> {

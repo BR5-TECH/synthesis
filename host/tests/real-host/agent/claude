@@ -1,0 +1,49 @@
+#!/bin/sh
+# Stands in for the agent CLI. A run with it has two passes: the first review
+# asks for one change, and the second one accepts the work.
+case "$1" in --version) echo "2.1.325 (Claude Code)"; exit 0 ;; esac
+
+session=none
+contract=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session-id | --resume) session=$2 ;;
+    --json-schema) contract=$2 ;;
+  esac
+  shift
+done
+task=$(cat)
+
+say() {
+  printf '{"type":"assistant","session_id":"%s","message":{"role":"assistant","content":[{"type":"text","text":"%s"}]}}\n' "$session" "$1"
+}
+answer() {
+  printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s","result":"done","structured_output":{"protocol_version":1,"outcome":"success","summary":"%s","result":%s}}\n' "$session" "$1" "$2"
+}
+
+case "$contract" in
+  *no_checks_reason*)
+    say "The work starts."
+    if [ -e panel.txt ]; then
+      echo "second" >panel.txt
+    else
+      # The test decides when the first turn goes on.
+      while [ ! -e go ]; do sleep 0.2; done
+      rm go
+      echo "first" >panel.txt
+    fi
+    say "The work ends."
+    answer "The panel is written." '{"checks":[{"name":"unit","command":"true","finished":true,"exit_status":0}]}'
+    ;;
+  *)
+    say "The review starts."
+    if grep -q second panel.txt; then
+      found=$(printf '%s' "$task" | grep -o '"open_findings":\[{"id":"[^"]*"' | sed 's/.*"id":"//; s/"$//')
+      prior=
+      [ -n "$found" ] && prior='{"id":"'$found'","status":"resolved"}'
+      answer "The review ran." '{"verdict":"ready","rationale":"The panel is right.","findings":[],"prior_findings":['"$prior"']}'
+    else
+      answer "The review ran." '{"verdict":"revise","rationale":"One word is wrong.","findings":[{"severity":"major","description":"The panel says first.","affected_files":["panel.txt"],"correction":"Write second."}],"prior_findings":[]}'
+    fi
+    ;;
+esac

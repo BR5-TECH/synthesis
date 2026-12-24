@@ -101,7 +101,7 @@ fn archive() -> Result<microsandbox::setup::InstallSource, String> {
 }
 
 #[cfg(not(feature = "desktop"))]
-fn archive() -> Result<microsandbox::setup::InstallSource, String> {
+pub(crate) fn archive() -> Result<microsandbox::setup::InstallSource, String> {
     let beside = std::env::current_exe()
         .ok()
         .and_then(|program| program.parent().map(|f| f.join("microsandbox-runtime.tar.gz")))

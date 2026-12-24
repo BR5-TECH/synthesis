@@ -235,6 +235,21 @@ fn show(answer: Result<serde_json::Value, String>, field: &str) -> i32 {
     }
 }
 
+/// RNB-FR-ONNX, RNB-FR-SBOX: whether the files beside the program work on this
+/// host. The ONNX Runtime loads the model of the voice detector.
+fn check() -> i32 {
+    let onnx = crate::voice_ai::activity::silero::SileroModel::load().err();
+    let sandbox = crate::tools::agent_exec::sandbox::micro::archive().err();
+    let complete = onnx.is_none() && sandbox.is_none();
+    let word = |missing: Option<String>| missing.unwrap_or_else(|| "ok".to_string());
+    let found = json!({ "onnxRuntime": word(onnx), "sandboxRuntime": word(sandbox) });
+    let _ = writeln!(std::io::stdout(), "{found}");
+    match complete {
+        true => 0,
+        false => FAILED,
+    }
+}
+
 const HELP: &str = "synthesis-host: the service of a remote environment
 
   serve    Run the service in this terminal.
@@ -243,6 +258,7 @@ const HELP: &str = "synthesis-host: the service of a remote environment
   status   Show what the service does.
   stop     End the work of each project and the service.
   version  Show the build.
+  check    Load each library of the package, and show which ones work.
 ";
 
 /// The program.
@@ -255,6 +271,9 @@ pub fn main() -> i32 {
         });
         let _ = writeln!(std::io::stdout(), "{build}");
         return 0;
+    }
+    if command == "check" {
+        return check();
     }
     let Some(home) = Home::default_path() else { return say("The home folder is not known.") };
     match command.as_str() {

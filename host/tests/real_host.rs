@@ -242,7 +242,7 @@ fn ended(run: &str, worktree: &str) -> String {
 const TURN_RUNS: &str = "docker ps --format '{{.Image}}' | grep -q synthesis-real-agent";
 
 // RNC-FR-INST, RNC-FR-SSHX, RNV-FR-DTCH, RNV-FR-STRT, RNV-FR-AWAY, RNV-FR-VLTF,
-// RNV-FR-LCKD, RNV-FR-KEPT, RNV-FR-HLOG, RNV-FR-NODK, RNV-FR-SAME: the author starts a run,
+// RNB-FR-ONNX, RNV-FR-LCKD, RNV-FR-KEPT, RNV-FR-HLOG, RNV-FR-NODK, RNV-FR-SAME: the author starts a run,
 // closes the laptop, and finds the finished run. Then the host starts again in the
 // middle of a run.
 #[tokio::test(flavor = "multi_thread")]
@@ -289,6 +289,9 @@ async fn a_run_goes_on_while_the_laptop_is_closed() {
     let image = json!({ "imageName": AGENT_IMAGE, "tag": "latest" });
     let entry = json!({ "vendor": "claude_code", "entry": image });
     author.ask("save_project_vendor_image", entry).await;
+
+    let checked = host.author("~/.synthesis-host/bin/current/synthesis-host check");
+    assert_eq!(checked.trim(), r#"{"onnxRuntime":"ok","sandboxRuntime":"ok"}"#);
 
     // The laptop closes in the first turn, and the run goes on to its end.
     let (run, worktree) = author.start_run("panel").await;

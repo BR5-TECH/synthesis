@@ -58,6 +58,14 @@ jobs:
           tools/environment-service/package.sh
           host/target/${{ matrix.triple }}/release/synthesis-host ${{ matrix.target }} packages
 
+      # RNB-FR-RLSE: the package holds no library for macOS on x86_64.
+      - name: Check that the package works
+        if: matrix.target != 'macos-x86_64'
+        run: |
+          mkdir unpacked
+          tar xzf packages/synthesis-host-${{ matrix.target }}.tar.gz -C unpacked
+          unpacked/synthesis-host check
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}

@@ -9,6 +9,7 @@ import type {
   DestroyWhen,
   ProviderKind,
 } from "../../types/compute";
+import { SshHostFields } from "../environments/SshHostFields";
 import { DESTROY_WHEN } from "./computeText";
 import { ServerTypeField } from "./ServerTypeField";
 
@@ -18,6 +19,8 @@ interface ProviderFormProps {
   provider?: ComputeProvider;
   busy: boolean;
   error: string | null;
+  /** The SSH hosts that a connection can go through. */
+  jumpHosts?: readonly ComputeProvider[];
   onSubmit: (input: ComputeProviderInput) => void;
   onCancel: () => void;
 }
@@ -41,18 +44,28 @@ function initial(kind: ProviderKind, provider?: ComputeProvider): ComputeProvide
     maxRuns: provider?.maxRuns ?? null,
     secret: "",
     passphrase: "",
+    auth: provider?.auth ?? "stored_key",
+    keyPath: provider?.keyPath ?? "",
+    jumpHostId: provider?.jumpHostId ?? null,
   };
 }
 
-type TextKey = "label" | "host" | "user" | "location" | "image";
+type TextKey = "label" | "location" | "image";
 type NumberKey =
-  | "port"
   | "idleTimeoutMinutes"
   | "maxLifetimeMinutes"
   | "maxMachines"
   | "maxRuns";
 
-export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }: ProviderFormProps) {
+export function ProviderForm({
+  kind,
+  provider,
+  busy,
+  error,
+  jumpHosts = [],
+  onSubmit,
+  onCancel,
+}: ProviderFormProps) {
   const [input, setInput] = useState(() => initial(kind, provider));
   const id = useId();
   const ssh = kind === "ssh";
@@ -111,38 +124,21 @@ export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }
       {text("label", "Label", ssh ? "Build server" : "Hetzner", true)}
       {ssh ? (
         <>
-          <div className="compute-form__row">
-            {text("host", "Host", "build.example.com")}
-            {number("port", "Port", 65535)}
-            {text("user", "User", "agent")}
-          </div>
-          <div className="docker-field">
-            <label className="t-label" htmlFor={`${id}-secret`}>
-              Private key
-            </label>
-            <textarea
-              id={`${id}-secret`}
-              className="textarea input--mono compute-form__key"
-              rows={4}
-              spellCheck={false}
-              value={input.secret}
-              placeholder={stored ?? "-----BEGIN OPENSSH PRIVATE KEY-----"}
-              onChange={(e) => setInput((prev) => ({ ...prev, secret: e.target.value }))}
-            />
-          </div>
-          <div className="docker-field">
-            <label className="t-label" htmlFor={`${id}-passphrase`}>
-              Passphrase <span className="docker-field__optional">(optional)</span>
-            </label>
-            <input
-              id={`${id}-passphrase`}
-              className="input"
-              type="password"
-              autoComplete="off"
-              value={input.passphrase}
-              onChange={(e) => setInput((prev) => ({ ...prev, passphrase: e.target.value }))}
-            />
-          </div>
+          <SshHostFields
+            value={{
+              host: input.host,
+              port: input.port,
+              user: input.user,
+              auth: input.auth ?? "stored_key",
+              keyPath: input.keyPath ?? "",
+              jumpHostId: input.jumpHostId ?? null,
+              secret: input.secret ?? "",
+              passphrase: input.passphrase ?? "",
+            }}
+            onChange={(change) => setInput((prev) => ({ ...prev, ...change }))}
+            jumpHosts={jumpHosts.filter((host) => host.id !== provider?.id)}
+            storedHint={stored}
+          />
         </>
       ) : (
         <>

@@ -44,20 +44,25 @@ pub struct UserFolder {
     pub path: std::path::PathBuf,
     /// The names, sorted. A hidden folder is not in the list.
     pub folders: Vec<String>,
+    /// The names of the files, on the same terms.
+    pub files: Vec<String>,
 }
 
-/// List the folders in `path`, following links. No file is named and no content
-/// is read.
+/// List one folder, following links. No content is read.
 pub fn list_user_folder(path: &Path) -> std::io::Result<UserFolder> {
     let path = std::fs::canonicalize(path)?;
-    let mut folders: Vec<String> = std::fs::read_dir(&path)?
-        .flatten()
-        .filter(|entry| probe_is_dir(&entry.path()))
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| !name.starts_with('.'))
-        .collect();
+    let (mut folders, mut files) = (Vec::new(), Vec::new());
+    for entry in std::fs::read_dir(&path)?.flatten() {
+        let Ok(name) = entry.file_name().into_string() else { continue };
+        if name.starts_with('.') {
+            continue;
+        }
+        let kind = if probe_is_dir(&entry.path()) { &mut folders } else { &mut files };
+        kind.push(name);
+    }
     folders.sort_by_key(|name| name.to_lowercase());
-    Ok(UserFolder { path, folders })
+    files.sort_by_key(|name| name.to_lowercase());
+    Ok(UserFolder { path, folders, files })
 }
 
 /// Whether any entry stands at `path`: a file, a directory, or a link, also a

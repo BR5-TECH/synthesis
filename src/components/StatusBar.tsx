@@ -41,6 +41,8 @@ export const OVERLAY_VISIBLE_ROWS = 5;
  * about it is persisted (STB-FR-02 / SNV-FR-42).
  */
 export interface StatusBarProps {
+  /** STB-FR-RENV: where the project of this window is. Absent for this computer. */
+  environment?: ReactNode;
   /**
    * STB-FR-04: opens, or focuses, the Settings child window. Handed the button,
    * so focus can return to it when the window closes (SWN-FR-FCRT).
@@ -84,6 +86,7 @@ export interface StatusBarProps {
 }
 
 export function StatusBar({
+  environment,
   onSettings,
   operations,
   overlayOpen,
@@ -101,6 +104,7 @@ export function StatusBar({
   return (
     <div className="status-bar" data-testid="status-bar">
       <div className="status-bar__leading">
+        {environment}
         {/* STB-FR-04: a graphical icon control. It opens the Settings child
             window, or focuses it when it is already open (SWN-FR-05,
             SWN-FR-06) — which is the backend's single decision, so this only

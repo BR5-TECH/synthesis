@@ -1,0 +1,158 @@
+/**
+ * Remote environments (`../../specifications/core/RNV-remote-environments.md`,
+ * `../../specifications/core/RNC-remote-connection.md`).
+ */
+import type { ComputeProviderInput, SshAuth } from "./compute";
+
+export type EnvironmentWay = "automatic" | "ssh_only" | "direct_only";
+export type EnvironmentTransport = "ssh" | "direct";
+/** RNC-FR-STAT. */
+export type EnvironmentLinkState =
+  | "disconnected"
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  | "failed";
+export type EnvironmentStep = "connect" | "install" | "update" | "start";
+
+export interface DirectAddress {
+  addresses: string[];
+  port: number;
+}
+
+export interface EnvironmentFailure {
+  code: string;
+  message: string;
+  /** RNC-FR-FAIL: only the author can correct it. */
+  fatal: boolean;
+  /** The host key that the author can confirm. */
+  fingerprint?: string;
+}
+
+/** What the service says of itself. */
+export interface EnvironmentHost {
+  environment: string;
+  name: string;
+  user: string;
+  os: string;
+  arch: string;
+  build: string;
+  buildTime: number;
+  locked: boolean;
+  hasSettings: boolean;
+}
+
+/** One environment of this laptop, with the state of its connection. */
+export interface Environment {
+  id: string;
+  name: string;
+  os: string;
+  way: EnvironmentWay;
+  sshHost?: string;
+  direct?: DirectAddress;
+  state: EnvironmentLinkState;
+  step: EnvironmentStep | null;
+  transport: EnvironmentTransport | null;
+  failure: EnvironmentFailure | null;
+  /** The time of the next try, in Unix milliseconds. */
+  nextTryMs: number | null;
+  host: EnvironmentHost | null;
+  delayMs: number;
+}
+
+export interface ConnectInput {
+  environment?: string;
+  sshHost?: string;
+  newHost?: SshHostInput;
+  confirmedKey?: string;
+  /** RNC-FR-UPDT: replace an older service and do not wait for its work. */
+  updateNow?: boolean;
+}
+
+export interface ConnectAnswer {
+  environment: Environment | null;
+  /** The SSH host, which is saved also where the try fails. */
+  sshHost: string | null;
+  failure: EnvironmentFailure | null;
+}
+
+export type SshHostInput = Pick<ComputeProviderInput, "label" | "host" | "port" | "user"> & {
+  id?: string;
+  auth: SshAuth;
+  keyPath: string;
+  jumpHostId: string | null;
+  secret?: string;
+  passphrase?: string;
+};
+
+/** One host of the SSH configuration file of the author. */
+export interface SshConfigHost {
+  alias: string;
+  host: string;
+  user: string;
+  port: number;
+  keyPath: string;
+  jump: string;
+}
+
+export type SecretMode = "locked" | "kept";
+
+export interface DirectSetup {
+  enabled: boolean;
+  address: string;
+  port: number;
+}
+
+export interface EnvironmentStatus {
+  host: EnvironmentHost;
+  secretMode: SecretMode;
+  locked: boolean;
+  direct: DirectSetup;
+  /** This laptop can use direct connections. */
+  paired: boolean;
+  addresses: string[];
+  openProjects: string[];
+  /** The projects with work in progress. */
+  work: string[];
+  autostart: "on" | "off" | "needs_linger" | "not_available";
+  endsWithLogin: boolean;
+}
+
+export interface HostFolder {
+  path: string;
+  parent: string | null;
+  home: string;
+  repository: boolean;
+  folders: { name: string; repository: boolean }[];
+  files: string[];
+}
+
+export interface PairedLaptop {
+  id: string;
+  name: string;
+  lastSeenMs: number;
+}
+
+/** RNV-FR-AWAY. */
+export interface EndedRun {
+  project: string;
+  runId: string;
+  title: string;
+  state: string;
+  atMs: number;
+}
+
+export type SettingsGroup =
+  | "agents"
+  | "ai_providers"
+  | "voice"
+  | "github"
+  | "personal_agents"
+  | "compute"
+  | "limits";
+
+/** One thing that did not go along, or that the host cannot use yet. */
+export interface SettingsLeft {
+  name: string;
+  reason: string;
+}

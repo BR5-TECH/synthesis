@@ -233,6 +233,7 @@ describe("one side nav, two labelled groups (SWN-FR-QXTV / SWN-FR-MRNB / SWN-FR-
       "Docker",
       "Isolation",
       "Remote connectivity",
+      "Environments",
       "Compute",
     ]);
     expect(rowsOf("Project")).toEqual([

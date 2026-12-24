@@ -161,7 +161,7 @@ async fn talk<R: AsyncRead + Unpin + Send + 'static>(
         }
     };
     reading.abort();
-    hub.leave(session);
+    hub.leave(session, (hub.now_ms)().saturating_sub(heard.elapsed().as_millis() as u64));
     hub.log("a laptop left", &id, why);
 }
 

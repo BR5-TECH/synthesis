@@ -17,7 +17,10 @@ import {
   onSettingsSaveAndClose,
 } from "./events";
 import { logError, logInfo, logWarn } from "./logging";
+import { HostPickerHost } from "./components/environments/HostPickerHost";
 import { restoreDiagramLegend } from "./state/diagramLegend";
+import { parseAddress, shownPath } from "./state/environmentAddress";
+import { environmentNameOf, useEnvironments } from "./state/environments";
 import { runSettingsSaveSweep, type SectionRequest } from "./state/settingsSweep";
 import {
   NEW_AGENT_ITEM,
@@ -52,6 +55,7 @@ export function SettingsWindowApp({
   // OVW-FR-13 / OVW-FR-14: the window renders in the current theme and the
   // three typographic roles exactly as the main window does — a settings window
   // is a separate window rather than a separately-styled application.
+  const environments = useEnvironments();
   const { themePref, setThemePref } = useThemePreference();
   const { fonts, setFonts } = useFontRoles();
 
@@ -70,6 +74,14 @@ export function SettingsWindowApp({
     let cancelled = false;
     void api
       .getSettingsWindowContext()
+      .then(async (ctx) => {
+        // RNC-FR-ADDR: the environment knows the content root of its project.
+        if (ctx && parseAddress(ctx.projectKey) && !ctx.contentRoot) {
+          const worktree = await api.getActiveWorktree().catch(() => null);
+          return { ...ctx, contentRoot: worktree?.path ?? shownPath(ctx.projectKey) };
+        }
+        return ctx;
+      })
       .then((ctx) => {
         if (!cancelled) setContext(ctx);
       })
@@ -283,6 +295,7 @@ export function SettingsWindowApp({
   return (
     <div className="app settings-window">
       <SettingsBody
+        environmentName={environmentNameOf(context?.projectKey ?? "", environments)}
         scopes={scopes}
         sectionRequest={sectionRequest}
         autoFocus
@@ -340,6 +353,7 @@ export function SettingsWindowApp({
       {/* EDT-FR-TOVY: the diagram editor overlay of the Draft template covers
           this window. SNV-FR-56 does not apply here. */}
       <DiagramEditorHost />
+      <HostPickerHost />
     </div>
   );
 }

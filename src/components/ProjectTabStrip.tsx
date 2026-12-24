@@ -10,6 +10,8 @@
 import { useEffect, useRef } from "react";
 
 import type { ProjectWindow } from "../types";
+import { shownPath } from "../state/environmentAddress";
+import { environmentNameOf, useEnvironments } from "../state/environments";
 import { Icon } from "./icons";
 
 interface ProjectTabStripProps {
@@ -29,6 +31,7 @@ export function ProjectTabStrip({
   onClose,
 }: ProjectTabStripProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const environments = useEnvironments();
 
   // PJT-FR-VRRI: the tab of this window stays in view when the tabs do not fit.
   useEffect(() => {
@@ -86,6 +89,9 @@ export function ProjectTabStrip({
     >
       {windows.map((w) => {
         const own = w.projectId === ownProjectId;
+        // RNU-FR-BADG
+        const place = environmentNameOf(w.projectId, environments);
+        const name = place ? `${w.name} [${place}]` : w.name;
         return (
           <div
             key={w.projectId}
@@ -98,9 +104,9 @@ export function ProjectTabStrip({
               role="tab"
               className="project-tabs__tab"
               aria-selected={own}
-              aria-label={w.name}
+              aria-label={name}
               tabIndex={own ? 0 : -1}
-              title={w.projectId}
+              title={shownPath(w.projectId)}
               onClick={() => onActivate(w.projectId)}
               onKeyDown={(e) => onKeyDown(e, w.projectId)}
             >
@@ -112,12 +118,12 @@ export function ProjectTabStrip({
                   data-testid="project-tab-dot"
                 />
               )}
-              <span className="project-tabs__name">{w.name}</span>
+              <span className="project-tabs__name">{name}</span>
             </button>
             <button
               type="button"
               className="project-tabs__close"
-              aria-label={`Close ${w.name}`}
+              aria-label={`Close ${name}`}
               tabIndex={-1}
               onClick={() => onClose(w.projectId)}
             >

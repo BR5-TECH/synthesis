@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import * as api from "../api";
 import { onProjectTreeChanged } from "../events";
+import { onResync } from "../state/resync";
 import type { ArtifactType, TreeNode } from "../types";
 
 /** One artifact an item may reference. */
@@ -123,6 +124,7 @@ export function useProjectArtifacts(): ProjectArtifacts {
     };
 
     read();
+    const stopResync = onResync(read);
     void onProjectTreeChanged(read).then((fn) => {
       if (cancelled) fn();
       else unlisten = fn;
@@ -131,6 +133,7 @@ export function useProjectArtifacts(): ProjectArtifacts {
     return () => {
       cancelled = true;
       unlisten?.();
+      stopResync();
     };
   }, []);
 

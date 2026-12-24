@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { EditSessionStore } from "../state/editSessions";
 import type { FlowSessionStore } from "../state/flowSessions";
+import { onResync } from "../state/resync";
 
 /**
  * EXC-FR-LKHZ / EXC-FR-UWYK / FLO-FR-31: keep a store's external-change watch alive
@@ -19,4 +20,5 @@ export function useExternalChanges(
   store: EditSessionStore | FlowSessionStore,
 ): void {
   useEffect(() => store.watchExternalChanges(), [store]);
+  useEffect(() => onResync(() => void store.lookForChanges()), [store]);
 }

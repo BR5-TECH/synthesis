@@ -10,7 +10,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { logInfo, logWarn } from "../../logging";
-import { isWindowsPlatform } from "../../platform";
+import { projectIsOnWindows } from "../../state/environmentAddress";
 import { placeBlocks, runPlaceOf, terminalTargetOf } from "../../state/graduation";
 import type { GraduationRun, TerminalSummary } from "../../types";
 import { RunTerminalMenu } from "./terminalMenu";
@@ -38,7 +38,7 @@ export function RunPlaceActions({
   const place = runPlaceOf(run);
   const blocks = place ? placeBlocks(place, facts) : null;
   // GRU-FR-TBXR: the terminal surface is not offered on Windows.
-  const terminal = !isWindowsPlatform();
+  const terminal = !projectIsOnWindows();
   const terminalBlock = terminal ? (blocks?.terminal ?? null) : null;
   // GRU-FR-MQKA: a menu whose button becomes disabled closes for good.
   useEffect(() => {

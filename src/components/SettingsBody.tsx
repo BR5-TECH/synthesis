@@ -44,6 +44,16 @@ import type { GraduationFocusRequest } from "./GraduationLoopSliders";
  * take its pending change with it.
  */
 
+/** RNU-FR-SETT: the Global sections that stay on this computer. */
+const LAPTOP_SECTIONS: ReadonlySet<string> = new Set([
+  "appearance",
+  "navigation",
+  "notifications",
+  "recents",
+  "remote",
+  "environments",
+]);
+
 const GROUP_LABELS: Record<SettingsScope, string> = {
   global: "Global",
   project: "Project",
@@ -115,6 +125,8 @@ export interface SettingsBodyProps {
    */
   sectionRequest: SectionRequest | null;
   global: Omit<GlobalSettingsProps, "section" | "active">;
+  /** RNU-FR-SETT: the environment that the window edits, or absent for this computer. */
+  environmentName?: string | null;
   /** SWN-FR-FCRT: put the keyboard focus inside the window when it mounts. */
   autoFocus?: boolean;
   /** Needed only where `scopes` holds the Project group. */
@@ -128,6 +140,7 @@ export function SettingsBody({
   scopes,
   sectionRequest,
   global,
+  environmentName = null,
   project,
   autoFocus = false,
 }: SettingsBodyProps) {
@@ -175,11 +188,18 @@ export function SettingsBody({
         aria-labelledby={`${settingsGroupLabelId(idBase, selected.scope)} ${settingsTabId(idBase, selected.scope, selected.section)}`}
         style={{
           display: "grid",
-          gridTemplateRows: "minmax(0, 1fr)",
+          gridTemplateRows: environmentName ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)",
           minWidth: 0,
           minHeight: 0,
         }}
       >
+        {environmentName && (
+          <p className="env-scope">
+            {selected.scope === "global" && LAPTOP_SECTIONS.has(selected.section)
+              ? "These settings are of this computer."
+              : `These settings are of ${environmentName}.`}
+          </p>
+        )}
         {scopes.includes("global") && (
           <GlobalSettings
             {...global}

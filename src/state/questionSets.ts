@@ -24,6 +24,7 @@ import { readDiscussionQuestionSet } from "../api";
 import { logWarn } from "../logging";
 import type { PendingQuestionSet } from "../types";
 import { forgetSet, reconcile } from "./questionAnswerDrafts";
+import { onResync } from "./resync";
 
 /**
  * thread id -> the set it holds, or `null` where it holds none.
@@ -107,6 +108,13 @@ export function ensureQuestionSetLoaded(threadId: string): void {
       publishSet(threadId, null);
     });
 }
+
+/** RNC-FR-SYNC: a set can come or go while a remote connection is lost. */
+onResync(() => {
+  const known = [...asked];
+  asked.clear();
+  known.forEach(ensureQuestionSetLoaded);
+});
 
 /**
  * DQA-FR-NRZB, DQA-FR-JWEF: the set this discussion holds, read once and

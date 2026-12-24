@@ -799,7 +799,11 @@ pub struct SettingsWindowContext {
 pub fn get_settings_window_context(
     project: crate::project_scope::Scoped<'_, crate::project::ProjectState>,
 ) -> SettingsWindowContext {
-    let project_key = project.anchor().unwrap_or_default();
+    // RNC-FR-ADDR: a project of an environment has no state here. The window asks
+    // the environment for its content root.
+    let remote = Some(project.project_id().to_string())
+        .filter(|id| crate::environment::address::parse(id).is_some());
+    let project_key = remote.or_else(|| project.anchor()).unwrap_or_default();
     SettingsWindowContext {
         project_name: if project_key.is_empty() {
             String::new()

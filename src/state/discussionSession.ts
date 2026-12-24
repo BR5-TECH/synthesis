@@ -30,6 +30,7 @@ import { clearTurnContexts, noteTurnContext } from "./turnContexts";
 import { withEndedTurn, type ActivityRow } from "./turnActivity";
 import type { AgentTurn, CommentQuote } from "../types";
 import { followerOf, withTurnRestored } from "./turnOrder";
+import { onResync } from "./resync";
 
 export interface DiscussionSession {
   /** The unsent text of the composer. */
@@ -364,6 +365,16 @@ export function setDiscussionTurns(
   for (const t of live) startedTurnIds = new Set(startedTurnIds).add(t.id);
   patchDiscussionSession(key, { turns: live, turnsLoaded: loaded });
 }
+
+/**
+ * RNC-FR-SYNC: a turn can start or end while a remote connection is lost, so each
+ * discussion reads its turns again when a surface shows it.
+ */
+onResync(() => {
+  for (const key of [...sessions.keys()]) {
+    patchDiscussionSession(key, { turns: [], turnsLoaded: false });
+  }
+});
 
 /**
  * CTA-FR-QXIG: fold one turn's record into the turns the discussion holds. The

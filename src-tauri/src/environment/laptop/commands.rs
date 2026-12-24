@@ -44,6 +44,8 @@ pub struct ConnectInput {
     pub new_host: Option<ProviderInput>,
     /// CPV-FR-HKEY: the fingerprint that the author confirmed.
     pub confirmed_key: Option<String>,
+    /// RNC-FR-UPDT: do not wait for the work of an older service.
+    pub update_now: bool,
 }
 
 /// The answer of a try. A failure is a part of it, because the surface asks the
@@ -72,6 +74,10 @@ pub async fn connect_environment(
                 confirm(&all, &host, key).map_err(|failure| failure.message)?;
             }
         }
+        if input.update_now {
+            all.record(id).map_err(|failure| failure.message)?;
+            all.environment(id).update_now(&all);
+        }
         let failure = all.connect(id).await.err();
         let environment = all.record(id).ok().map(|record| all.view(record));
         return Ok(ConnectAnswer { environment, ssh_host: None, failure });
@@ -85,7 +91,7 @@ pub async fn connect_environment(
         confirm(&all, &host, key).map_err(|failure| failure.message)?;
     }
     let tried = tokio::select! {
-        tried = first_connection(&all, &host) => tried,
+        tried = first_connection(&all, &host, input.update_now) => tried,
         () = all.cancelled() => Err(Failure::new("cancelled", "The connection was cancelled.", true)),
     };
     let id = match tried {
@@ -124,7 +130,11 @@ fn confirm(all: &Environments, host: &str, fingerprint: &str) -> Result<(), Fail
 
 /// The first connection tells which environment the host has. The connection
 /// that stays is the next one.
-async fn first_connection(all: &Arc<Environments>, host: &str) -> Result<String, Failure> {
+async fn first_connection(
+    all: &Arc<Environments>,
+    host: &str,
+    update_now: bool,
+) -> Result<String, Failure> {
     let app = all.app();
     let (_, laptop) = this_laptop()?;
     let step = |step: Step| {
@@ -132,7 +142,7 @@ async fn first_connection(all: &Arc<Environments>, host: &str) -> Result<String,
     };
     step(Step::Connect);
     let machine = all.machines().open(&app, host).await?;
-    let wish = Wish { laptop: &laptop, update_now: false, step: &step };
+    let wish = Wish { laptop: &laptop, update_now, step: &step };
     let opened = install::open(&app, machine, &wish).await?;
     let found = opened.greeted.host.clone();
     opened.greeted.outbox.close();

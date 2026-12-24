@@ -11,6 +11,7 @@ import { errorLogCode } from "../errorLogCode";
 import { onGraduationRunChanged } from "../events";
 import { logDebug, logWarn } from "../logging";
 import { isTerminalRun, type GraduationRun } from "../types";
+import { useResyncEpoch } from "../state/resync";
 
 /** GPP-FR-RHWE: the interval where none is stored. */
 export const RUN_WATCH_DEFAULT_MS = 5 * 60_000;
@@ -46,6 +47,7 @@ export function useRunPullRequestWatch({
   scheduled: boolean;
 }): boolean {
   const [waits, setWaits] = useState(false);
+  const resync = useResyncEpoch();
 
   useEffect(() => {
     setWaits(false);
@@ -82,7 +84,7 @@ export function useRunPullRequestWatch({
       cancelled = true;
       off?.();
     };
-  }, [projectKey, contentRootEpoch]);
+  }, [projectKey, contentRootEpoch, resync]);
 
   useEffect(() => {
     if (!projectKey || !ready || scheduled || !waits) return;

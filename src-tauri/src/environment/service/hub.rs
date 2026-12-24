@@ -226,8 +226,18 @@ impl Hub {
         number
     }
 
-    pub fn leave(&self, session: u64) {
-        lock(&self.sessions).remove(&session);
+    /// The laptop is gone since `heard_ms`. What happened after that did not reach
+    /// it, also where the service did not know yet (RNV-FR-AWAY).
+    pub fn leave(&self, session: u64, heard_ms: u64) {
+        let Some(left) = lock(&self.sessions).remove(&session) else { return };
+        let missed = |row: &Ended| row.at_ms > heard_ms && row.seen_by.contains(&left.laptop.id);
+        if self.projects().ended.iter().any(missed) {
+            self.change_projects(|projects| {
+                for row in projects.ended.iter_mut().filter(|row| missed(row)) {
+                    row.seen_by.retain(|laptop| *laptop != left.laptop.id);
+                }
+            });
+        }
     }
 
     pub fn has_laptops(&self) -> bool {

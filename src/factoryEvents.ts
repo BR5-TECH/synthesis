@@ -7,6 +7,7 @@
  */
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listenProject } from "./projectEvents";
+import { alsoAfterResync } from "./state/resync";
 import type {
   FactoryChangedPayload,
   FactoryInboxChangedPayload,
@@ -31,7 +32,7 @@ export const onFactoryChanged = (
   listenProject<FactoryChangedPayload>(FACTORY_CHANGED, (e) => handler(e.payload));
 
 export const onHldIndexChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listenProject(HLD_INDEX_CHANGED, () => handler());
+  alsoAfterResync(listenProject(HLD_INDEX_CHANGED, () => handler()), handler);
 
 export const onFactoryInboxChanged = (
   handler: (payload: FactoryInboxChangedPayload) => void,

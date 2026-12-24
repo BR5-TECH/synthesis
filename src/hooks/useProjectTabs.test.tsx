@@ -627,7 +627,7 @@ describe("a window that open project window created (PWN-FR-KQZB)", () => {
     api.currentProjectWindow.mockResolvedValue(win("b"));
     const d = deps({ screen: "picker", boot: { name: "b" } });
     const { result } = mount(d);
-    expect(result.current.boot).toEqual({ name: "b", error: "" });
+    expect(result.current.boot).toEqual({ name: "b", environment: null, error: "" });
     await waitFor(() => expect(d.loadProject).toHaveBeenCalled());
     await waitFor(() => expect(result.current.boot).toBeNull());
   });

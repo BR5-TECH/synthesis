@@ -75,17 +75,20 @@ describe("TSK-FR-24, TSK-FR-25 no verification task runs cargo test", () => {
   });
 });
 
-describe("TSK-FR-01 the task file holds the fifteen tasks", () => {
+describe("TSK-FR-01 the task file holds the eighteen tasks", () => {
   it("names each task and no other", () => {
     expect(Object.keys(taskfile.tasks).sort()).toEqual(
       [
         "build",
+        "build:host",
+        "build:host:linux",
         "build:linux",
         "build:macos",
         "build:windows",
         "docker",
         "lint",
         "lint:backend",
+        "lint:host",
         "lint:mock",
         "lint:server",
         "specs",

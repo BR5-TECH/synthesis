@@ -9,6 +9,7 @@
  */
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { listenHere, listenProject } from "./projectEvents";
+import { alsoAfterResync } from "./state/resync";
 import type {
   DevcontainerBuildFinished,
   DevcontainerBuildProgress,
@@ -58,7 +59,6 @@ import type {
   SearchResultsPayload,
   TreeChangedPayload,
   WorktreeContextChangedPayload,
-  ProjectWindowsSnapshot,
 } from "./types";
 
 // The native menu channels live in `menuEvents.ts`.
@@ -351,7 +351,7 @@ export const onProjectTreeChanged = (
  * on it, so the list is current without the author refreshing anything.
  */
 export const onDraftsChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listenProject(DRAFTS_CHANGED, () => handler());
+  alsoAfterResync(listenProject(DRAFTS_CHANGED, () => handler()), handler);
 
 /**
  * DRS-FR-42: the **content** of one draft's prompt file changed on disk,
@@ -635,7 +635,7 @@ export const onModelDowngradeDetected = (
  * from any window. The payload is empty; a consumer reads the agents again.
  */
 export const onAgentsChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listenHere<null>(AGENTS_CHANGED, () => handler());
+  alsoAfterResync(listenHere<null>(AGENTS_CHANGED, () => handler()), handler);
 
 /**
  * CMS-FR-51: a thread this application appended to, carrying the whole folded
@@ -683,7 +683,7 @@ export const onVoiceChunkChanged = (
 
 /** GTS-FR-AEQO: subscribe to [`GITHUB_TOKENS_CHANGED`]. */
 export const onGithubTokensChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listenHere<null>(GITHUB_TOKENS_CHANGED, () => handler());
+  alsoAfterResync(listenHere<null>(GITHUB_TOKENS_CHANGED, () => handler()), handler);
 
 /**
  * CMS-FR-BQEN: a discussion gained a question set, or stopped holding one.
@@ -973,28 +973,5 @@ export const onAgentSurfaceChanged = (
 ): Promise<UnlistenFn> =>
   listenProject<AgentSurface>(AGENT_SURFACE_CHANGED, (ev) => handler(ev.payload));
 
-/** PWN-FR-NEYF: the list of project windows changed. */
-export const PROJECT_WINDOWS_CHANGED = "project-windows-changed";
-/** PWN-FR-BYCL: this window must run the close flow of its project. */
-export const PROJECT_WINDOW_CLOSE_REQUESTED = "project-window-close-requested";
-
-export const onProjectWindowsChanged = (
-  handler: (snapshot: ProjectWindowsSnapshot) => void,
-): Promise<UnlistenFn> =>
-  listen<ProjectWindowsSnapshot>(PROJECT_WINDOWS_CHANGED, (ev) => handler(ev.payload));
-
-export const onProjectWindowCloseRequested = (
-  handler: (projectId: string) => void,
-): Promise<UnlistenFn> =>
-  listen<{ projectId: string }>(PROJECT_WINDOW_CLOSE_REQUESTED, (ev) =>
-    handler(ev.payload.projectId),
-  );
-
-/** TRS-FR-EHXS: a session was created, changed state or pin, or closed. */
-export const TERMINALS_CHANGED = "terminals-changed";
-
-/** TRM-FR-LAZH: the panel reads the list again on each notice. */
-export const onTerminalsChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listenProject<{ projectId?: string }>(TERMINALS_CHANGED, () => handler());
-
+export * from "./projectWindowEvents";
 export * from "./eventsSynthesis";

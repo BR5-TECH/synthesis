@@ -33,6 +33,7 @@ import {
 } from "../state/graduation";
 import { mintAddress } from "../state/notificationAddress";
 import type { raiseNotification } from "../state/notifications";
+import { useResyncEpoch } from "../state/resync";
 
 type Raise = Parameters<typeof raiseNotification>[0];
 
@@ -56,6 +57,7 @@ export function useRunRaises({
   const raisedEntriesRef = useRef(new Map<string, string>());
   /** NTF-FR-MERG: the runs of one pull request raise once. */
   const mergedRef = useRef(new Set<number>());
+  const resync = useResyncEpoch();
   useEffect(() => {
     mergedRef.current = new Set();
     if (!projectKey || !worktree) return;
@@ -71,7 +73,9 @@ export function useRunRaises({
       },
       () => {},
     );
-  }, [projectKey, worktree]);
+    // RNU-FR-AWAY: the summary of a return names what ended in the meantime, so
+    // the runs that rest then count as raised.
+  }, [projectKey, worktree, resync]);
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | undefined;

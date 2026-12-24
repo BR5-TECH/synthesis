@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import type { Dispatch, SetStateAction } from "react";
 import * as api from "../../api";
 import { logDebug, logWarn } from "../../logging";
-import { isWindowsPlatform } from "../../platform";
+import { projectIsOnWindows } from "../../state/environmentAddress";
 import {
   ensureTerminalsFollowed,
   errorCode,
@@ -80,7 +80,7 @@ export function useTerminalTabs({
 
   // TRM-FR-LAZH: the list is read while a project window shows its IDE.
   useEffect(() => {
-    if (active && !isWindowsPlatform()) ensureTerminalsFollowed();
+    if (active && !projectIsOnWindows()) ensureTerminalsFollowed();
   }, [active]);
 
   // TAB-FR-JFZR / TRM-FR-JXLA: a Terminal tab that left the strip, by any

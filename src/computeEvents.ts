@@ -5,11 +5,12 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
 import { listenHere } from "./projectEvents";
+import { alsoAfterResync } from "./state/resync";
 
 /** A provider or a machine changed. */
 export const onComputeChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listenHere("compute-changed", () => handler());
+  alsoAfterResync(listenHere("compute-changed", () => handler()), handler);
 
 /** CPV-FR-AGSD: what the author must hear about the VMs changed. */
 export const onComputeNoticesChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listenHere("compute-notices-changed", () => handler());
+  alsoAfterResync(listenHere("compute-notices-changed", () => handler()), handler);

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { releaseWorkspaceSave } from "../state/workspaceSave";
 
+import { shownPath } from "../state/environmentAddress";
+import { environmentNameOf, useEnvironments } from "../state/environments";
 import { Icon } from "./icons";
 import { formatRelative } from "./ProjectPicker";
 import type { ProjectHandle, RecentProject } from "../types";
@@ -56,6 +58,7 @@ export function ProjectSwitcher({
   onOpen,
   resolveOnly = false,
 }: ProjectSwitcherProps) {
+  const environments = useEnvironments();
   const [open, setOpen] = useState(false);
   const [recents, setRecents] = useState<RecentProject[] | null>(null);
   const [error, setError] = useState("");
@@ -197,11 +200,14 @@ export function ProjectSwitcher({
                   // flag is carried by `aria-disabled` plus a "(current)" label.
                   aria-disabled={isCurrent || undefined}
                   aria-label={isCurrent ? `${r.name} (current)` : undefined}
-                  title={r.path}
+                  title={shownPath(r.path)}
                   onClick={() => onPick(r)}
                 >
                   <Icon.Folder size={12} className="icon" />
                   <span className="proj-switch__name">{r.name}</span>
+                  {environmentNameOf(r.path, environments) && (
+                    <span className="badge">{environmentNameOf(r.path, environments)}</span>
+                  )}
                   {isCurrent && <span className="badge">current</span>}
                   {r.pinned && <span className="badge">pinned</span>}
                   {r.missing && (

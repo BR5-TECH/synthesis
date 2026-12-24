@@ -375,7 +375,10 @@ describe("ProjectPicker — Hide", () => {
     expect(
       invokeMock.mock.calls
         .map(([c]) => c)
-        .filter((c) => c !== "append_log_records" && c !== "center_picker"),
+        .filter(
+          (c) =>
+            c !== "append_log_records" && c !== "center_picker" && c !== "list_environments",
+        ),
     ).toEqual([
       "list_recent_projects",
       "remove_recent_project",

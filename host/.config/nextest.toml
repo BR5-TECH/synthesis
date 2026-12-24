@@ -1,5 +1,10 @@
-# CIP-FR-VITB. These tests start the real program and make a package of it, so
-# a test is slow on a small runner.
+# CIP-FR-VITB: the limits of each crate of the repository.
 [profile.default]
-slow-timeout = { period = "60s", terminate-after = 5 }
+slow-timeout = { period = "30s", terminate-after = 2 }
 fail-fast = false
+
+# These tests start the real program, and one makes a package of it. A small
+# runner needs more time for that.
+[[profile.default.overrides]]
+filter = 'binary(laptop) | binary(service)'
+slow-timeout = { period = "60s", terminate-after = 5 }

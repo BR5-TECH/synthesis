@@ -7,6 +7,9 @@ import {
   keepPickerWindowSize,
 } from "./pickerWindowChrome";
 
+import { shownPath } from "../state/environmentAddress";
+import { environmentNameOf, useEnvironments } from "../state/environments";
+import { EnvironmentDialog } from "./environments/EnvironmentDialog";
 import { Icon } from "./icons";
 import { AppIcon } from "./AppIcon";
 import {
@@ -103,6 +106,9 @@ export function ProjectPicker({
   const [createError, setCreateError] = useState("");
 
   const [busy, setBusy] = useState(false);
+  // RNU-FR-ENTR
+  const [remoteOpen, setRemoteOpen] = useState(false);
+  const environments = useEnvironments();
 
   // PPK-FR-SDXU: the one open recent entry menu, or null (PPK-FR-VFDK).
   const [menu, setMenu] = useState<RecentMenuState | null>(null);
@@ -410,6 +416,12 @@ export function ProjectPicker({
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="picker-recent-row__name">
                           {r.name}
+                          {/* RNU-FR-RCNT */}
+                          {environmentNameOf(r.path, environments) && (
+                            <span className="badge" style={{ marginLeft: 6 }}>
+                              {environmentNameOf(r.path, environments)}
+                            </span>
+                          )}
                           {/* PPK-FR-13: reflect pinned/missing state from
                               "list recent projects". The entry menu changes
                               it (PPK-FR-SDXU). */}
@@ -427,7 +439,7 @@ export function ProjectPicker({
                             </span>
                           )}
                         </div>
-                        <div className="picker-recent-row__path">{r.path}</div>
+                        <div className="picker-recent-row__path">{shownPath(r.path)}</div>
                       </div>
                       <span className="picker-recent-row__meta">
                         {formatRelative(r.lastOpenedAt)}
@@ -468,6 +480,19 @@ export function ProjectPicker({
               {browseError && (
                 <span className="picker-error">✗ {browseError}</span>
               )}
+              {/* PPK-FR-RENV */}
+              <button
+                className="btn btn--default picker-remote"
+                disabled={busy}
+                onClick={(event) => {
+                  // WebKit does not focus a clicked button, and the dialog gives
+                  // the focus back to the element that had it.
+                  event.currentTarget.focus();
+                  setRemoteOpen(true);
+                }}
+              >
+                Connect to a remote environment…
+              </button>
               <div className="picker-or">or</div>
               <div className="picker-field">
                 {/* PPK-FR-04: the label names the input for assistive tech. */}
@@ -576,6 +601,16 @@ export function ProjectPicker({
           </div>
         </div>
       </div>
+      {remoteOpen && (
+        <EnvironmentDialog
+          onClose={() => setRemoteOpen(false)}
+          onOpen={(handle) => {
+            setRemoteOpen(false);
+            if (resolveOnly) onOpen(handle);
+            else void runOpen(() => api.openProjectAtPath(handle.path), setBrowseError);
+          }}
+        />
+      )}
       {menu && menuEntry && (
         <RecentProjectMenu
           key={menu.path}

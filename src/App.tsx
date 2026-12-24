@@ -15,6 +15,10 @@ import {
   restoresGeometry,
   useProjectTabs,
 } from "./hooks/useProjectTabs";
+import { EnvironmentBadge } from "./components/environments/EnvironmentBadge";
+import { ConnectionLine, EnvironmentLayer } from "./components/environments/EnvironmentLayer";
+import { HostPickerHost } from "./components/environments/HostPickerHost";
+import { parseAddress } from "./state/environmentAddress";
 import { ProjectWindowLoading } from "./components/ProjectWindowLoading";
 import type { ProjectWindowBoot } from "./projectWindowBoot";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -64,6 +68,7 @@ import { publishThread } from "./state/conversationThreads";
 import { publishSet } from "./state/questionSets";
 import { terminalsSnapshot } from "./state/terminals";
 import { useDiscussionAnnouncement } from "./state/discussionAnnouncer";
+import { useResyncEpoch } from "./state/resync";
 import {
   publishKnownArtifacts,
   publishKnownDrafts,
@@ -145,6 +150,10 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
   // the shell subtree's remount on a project or worktree switch.
   const operations = useInFlightOperations();
 
+  // RNU-remote-environments-ui.md: the environment and the path of the project
+  // there, or `null` for a project of this computer.
+  const host = parseAddress(s.projectPath);
+
   // PJT-project-tabs.md: this window is one project tab. The hook mounts its
   // project, asks where a chosen project opens, and runs the close flow.
   const tabs = useProjectTabs({
@@ -152,7 +161,8 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
     loadProject: s.loadProject,
     flushBeforeTeardown: s.flushBeforeTeardown,
     requestCloseProject: s.requestCloseProject,
-    runningOperations: countRunsInFlight(operations),
+    // PJT-FR-RENV: the runs of an environment go on without this window.
+    runningOperations: host ? 0 : countRunsInFlight(operations),
     boot: projectWindowBoot,
     closeWindow: () => getCurrentWindow().destroy(),
   });
@@ -165,7 +175,9 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
 
   // STB-FR-25 / STB-FR-30: the uncommitted diff summary, reloaded against the
   // new content root whenever the active worktree changes.
-  const diffTotals = useDiffTotals(s.contentRootEpoch);
+  // RNC-FR-SYNC: read again after a reconnection too.
+  const resync = useResyncEpoch();
+  const diffTotals = useDiffTotals(s.contentRootEpoch + resync);
 
   // NFW-FR-04: the Parent Folder select's option list. Held here rather than in
   // the modal because the modal must open without scanning (NFW NFR): the
@@ -484,7 +496,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
     return () => {
       cancelled = true;
     };
-  }, [s.projectPath, s.contentRootEpoch, s.draftsRevision]);
+  }, [s.projectPath, s.contentRootEpoch, s.draftsRevision, resync]);
 
   // NTF-notifications.md: the facility this window drives, and the attention
   // the tab strip shows for what it raised.
@@ -535,6 +547,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
         <ProjectWindowLoading
           name={tabs.boot.name}
           error={tabs.boot.error}
+          environment={tabs.boot.environment}
           onClose={() => void tabs.closeBootWindow()}
         />
       </div>
@@ -569,6 +582,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
           window root, beside the shell, so it shows over the picker too. It
           takes no focus and is outside the single-overlay rule (SNV-FR-56). */}
       <NotificationToasts onActivate={notifications.activate} />
+      <HostPickerHost />
       <AppShell
         s={shell}
         overlays={overlays}
@@ -577,6 +591,20 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
         operations={operations}
         diffTotals={diffTotals}
         projectFolders={projectFolders}
+        resync={resync}
+        connectionLine={host && <ConnectionLine environment={host.environment} />}
+        environmentBadge={
+          host && (
+            <EnvironmentBadge
+              environment={host.environment}
+              project={host.path}
+              projectName={s.projectName}
+              onSettings={() => s.openGlobalSettings("environments")}
+              beforeStop={s.flushBeforeTeardown}
+              onStopped={() => void s.leaveProject()}
+            />
+          )
+        }
         conversationAnnouncement={conversationAnnouncement}
         themePref={themePref}
         selectTheme={selectTheme}
@@ -602,6 +630,17 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
           choose: (handle) => void tabs.chooseProject(handle),
         }}
       />
+      {host && (
+        <EnvironmentLayer
+          key={s.projectPath}
+          environment={host.environment}
+          project={host.path}
+          projectId={s.projectPath}
+          projectName={s.projectName}
+          onOpenRun={(runId) => overlays.openGraduationRun(runId)}
+          onClose={() => void s.leaveProject()}
+        />
+      )}
       {/* PPK-FR-GMYH: the Project picker over this project window. */}
       {tabs.pickerOpen && (
         <ProjectPickerModal

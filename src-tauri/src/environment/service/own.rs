@@ -25,7 +25,9 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
         "environment_status" => status(hub, laptop),
         "list_environment_folder" => {
             let path = text(&args, "path");
-            let listed = tauri::async_runtime::spawn_blocking(move || list_folder(&path)).await;
+            let files = args.get("files") == Some(&Value::Bool(true));
+            let listed =
+                tauri::async_runtime::spawn_blocking(move || list_folder(&path, files)).await;
             answer(&listed.map_err(|_| refused("The folder was not read.".to_string()))??)
         }
         "clone_environment_repository" => {
@@ -207,7 +209,7 @@ fn with_titles(hub: &Hub, mut rows: Vec<Ended>) -> Vec<Ended> {
 
 /// RNV-FR-FLDR: the folders in one folder of the host. An empty path is the home
 /// folder.
-fn list_folder(path: &str) -> Result<Value, Value> {
+fn list_folder(path: &str, files: bool) -> Result<Value, Value> {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
     let wanted = match path.trim() {
         "" | "~" => home.clone(),
@@ -230,5 +232,6 @@ fn list_folder(path: &str) -> Result<Value, Value> {
         "home": home,
         "repository": is_repository(&folder.path),
         "folders": folders,
+        "files": if files { folder.files } else { Vec::new() },
     }))
 }

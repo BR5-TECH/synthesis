@@ -6,6 +6,9 @@
 
 export type ProviderKind = "ssh" | "hetzner";
 
+/** RNC-FR-SSHA: how an SSH host knows the author. */
+export type SshAuth = "stored_key" | "key_file" | "agent";
+
 export interface PriceQuote {
   hourly: number;
   currency: string;
@@ -22,6 +25,10 @@ export interface ComputeProvider {
   host: string;
   port: number;
   user: string;
+  /** RNC-FR-SSHA. */
+  auth?: SshAuth;
+  keyPath?: string;
+  jumpHostId?: string;
   hostFingerprint?: string;
   serverType: string;
   location: string;
@@ -56,6 +63,9 @@ export interface ComputeProviderInput {
   maxLifetimeMinutes: number;
   maxMachines: number;
   maxRuns?: number | null;
+  auth?: SshAuth;
+  keyPath?: string;
+  jumpHostId?: string | null;
   secret?: string;
   passphrase?: string;
 }

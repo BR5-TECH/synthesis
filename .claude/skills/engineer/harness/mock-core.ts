@@ -1,6 +1,7 @@
 /* Browser-side stand-in for the Tauri IPC bridge, for UI/visual auditing only. */
 
 import { computeCommand, remoteRunView } from "./mock-compute";
+import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
 import { externalAgentsCommand } from "./mock-external-agents";
 import { cardOf, delegationCommand } from "./mock-delegation";
 import { toUnifiedEvent, unifiedInvoke } from "./mock-unified-discussions";
@@ -9515,6 +9516,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   if (delegation) return delegation.value;
   const external = externalAgentsCommand(cmd, a);
   if (external) return external.value;
+  const environments = environmentsCommand(cmd, a);
+  if (environments) return environments.value;
   const compute = computeCommand(cmd, a);
   if (compute) return compute.value;
   switch (cmd) {
@@ -9625,7 +9628,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       // address — have a real one.
       return {
         projectName: "acme",
-        projectKey: "~/dev/acme",
+        projectKey: harnessFlag("remote") ? REMOTE_PROJECT : "~/dev/acme",
         // An absolute path, as the real backend answers, and the one that the
         // mock dialog's default pick lies in: a path field reads a picked path
         // against this folder.

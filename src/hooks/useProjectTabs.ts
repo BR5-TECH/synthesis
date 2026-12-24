@@ -20,6 +20,7 @@ import type {
 } from "../types";
 import type { OpenProjectChoice } from "../components/OpenProjectDialog";
 import type { ProjectWindowBoot } from "../projectWindowBoot";
+import { parseAddress } from "../state/environmentAddress";
 
 /**
  * PJT-FR-PBQT: on macOS the system draws the tab bar, so the app draws none.
@@ -67,6 +68,8 @@ export type PickerIntent = "ask" | "new-tab";
 /** PWN-FR-KQZB: the loading state of a window that mounts its project. */
 export interface BootState {
   name: string;
+  /** The remote environment that the window waits for, or `null`. */
+  environment: string | null;
   /** Empty while the mount runs; the failure once it failed. */
   error: string;
 }
@@ -149,7 +152,7 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
   // second choice in that time is ignored too.
   const choosingRef = useRef(false);
   const [boot, setBoot] = useState<BootState | null>(() =>
-    deps.boot ? { name: deps.boot.name, error: "" } : null,
+    deps.boot ? { name: deps.boot.name, environment: null, error: "" } : null,
   );
   const bootProjectRef = useRef<string | null>(null);
   const [pending, setPending] = useState<ProjectHandle | null>(null);
@@ -211,12 +214,56 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
   useEffect(() => {
     let cancelled = false;
     const booting = !!depsRef.current.boot;
+    /**
+     * RNC-FR-REOP: the projects of remote environments that were open at the last
+     * quit open again. The first one opens in this window.
+     */
+    const reopenEnvironmentWindows = async () => {
+      const addresses = await api.listEnvironmentWindows().catch(() => []);
+      const open = await api.listProjectWindows().catch(() => null);
+      // This window alone starts the application. A picker that shows later, or a
+      // page that loads again, opens nothing.
+      if (cancelled || !Array.isArray(addresses) || addresses.length === 0) return;
+      if (!open || open.windows.length > 0 || depsRef.current.screen !== "picker") return;
+      logInfo(["frontend"], "the windows of remote environments open again", {
+        count: addresses.length,
+      });
+      const [first, ...others] = addresses;
+      const nameOf = (address: string) => address.slice(address.lastIndexOf("/") + 1);
+      setBoot({
+        name: nameOf(first),
+        environment: parseAddress(first)?.environment ?? null,
+        error: "",
+      });
+      for (const address of others) {
+        await api.openProjectWindow(address).catch((e: unknown) =>
+          logWarn(["frontend"], "a remote project window could not open again", {
+            error: String(e),
+          }),
+        );
+      }
+      try {
+        await mountHere({
+          name: nameOf(first),
+          path: first,
+          activeWorktreePath: first,
+          rememberedWorktreeUnavailable: false,
+        });
+        if (!cancelled) setBoot(null);
+      } catch (e) {
+        logWarn(["frontend"], "a remote project could not open again", { error: String(e) });
+        if (!cancelled) setBoot((b) => (b ? { ...b, error: String(e) } : b));
+      }
+    };
     void api
       .currentProjectWindow()
       .then(async (entry) => {
         if (cancelled || depsRef.current.screen !== "picker") return;
         if (!entry) {
-          if (!booting) return;
+          if (!booting) {
+            await reopenEnvironmentWindows();
+            return;
+          }
           // PWN-FR-KQZB: the list holds no project for this window any more. It
           // closes, so it never shows the Project picker inside a tab group.
           // The only window of the application shows the picker instead.
@@ -239,6 +286,8 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
           return;
         }
         bootProjectRef.current = entry.projectId;
+        const environment = parseAddress(entry.projectId)?.environment ?? null;
+        if (environment && !cancelled) setBoot((b) => (b ? { ...b, environment } : b));
         logInfo(["frontend"], "project window mounts its project");
         await mountHere({
           name: entry.name,

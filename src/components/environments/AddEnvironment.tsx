@@ -159,7 +159,7 @@ export function AddEnvironment({ onConnect, onPair, onBack }: AddEnvironmentProp
             />
             <p className="env-note" id={`${id}-code-note`}>
               Make one in the settings of the environment on a connected computer, or run{" "}
-              <code>synthesis-host pair</code> on the host.
+              <code>synthesis-host pair 0.0.0.0:7421</code> on the host.
             </p>
           </div>
         ) : (

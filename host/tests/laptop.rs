@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use synthesis_lib::compute::shell::{Input, OutputSink, RemoteShell, ShellFuture, Tunnel};
 use synthesis_lib::compute::{ComputeError, ERR_SSH_UNREACHABLE};
 use synthesis_lib::environment::laptop::reach::{Failure, Machine, Machines, Reader, Writer};
-use synthesis_lib::environment::laptop::rehearsal::invoke;
+use synthesis_lib::environment::pairing::Code;
 use synthesis_lib::runtime::AppHandle;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -240,7 +240,7 @@ async fn the_author_works_on_a_host() {
     // A laptop that is removed loses its connection, and SSH stays a way.
     let paired = laptop.ask("main", "list_paired_laptops", named.clone()).await;
     let remove = json!({ "environment": id, "laptop": paired[0]["id"] });
-    let _ = invoke(&laptop.app, "main", "remove_paired_laptop", remove).await;
+    laptop.ask("main", "remove_paired_laptop", remove).await;
     laptop.until_state("reconnecting", Value::Null).await;
     host.reachable.store(true, Ordering::SeqCst);
     laptop.ask("main", "retry_environment", json!({ "environment": id })).await;
@@ -252,4 +252,84 @@ async fn the_author_works_on_a_host() {
     assert_eq!(status["openProjects"], json!([project]), "{status}");
     laptop.ask("main", "disconnect_environment", json!({ "environment": id })).await;
     laptop.until_state("disconnected", Value::Null).await;
+}
+
+// RNC-FR-DOFF, RNC-FR-PAIR, RNC-FR-TLSM, RNC-FR-LAPT, RNC-FR-FAIL: a host with no
+// SSH accepts the laptop with the code that its program shows, and no other one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_code_pairs_a_laptop_on_the_network() {
+    let folder = tempfile::tempdir().unwrap();
+    let host = Arc::new(Host {
+        home: folder.path().join("h"),
+        reachable: AtomicBool::new(false),
+        tunnels: Mutex::default(),
+    });
+    std::fs::create_dir_all(&host.home).unwrap();
+    let _ends = Ends(host.clone());
+    let program = |args: &[&str]| {
+        let home = host.home.join(".synthesis-host");
+        let mut program = std::process::Command::new(env!("CARGO_BIN_EXE_synthesis-host"));
+        let done = program.args(args).env("SYNTHESIS_HOST_HOME", home).output().unwrap();
+        let text = String::from_utf8(if done.status.success() { done.stdout } else { done.stderr });
+        (done.status.success(), text.unwrap().trim().to_string())
+    };
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let laptop = Laptop::new(&folder.path().join("laptop"), Box::new(OneHost(host.clone())));
+    let pair = |code: String| laptop.ask("main", "pair_environment", json!({ "code": code }));
+
+    let (made, code) = program(&["pair", &free.to_string()]);
+    assert!(made, "{code}");
+    let good = Code::from_text(&code).unwrap();
+    assert_eq!((&good.addresses, good.port), (&vec!["127.0.0.1".to_string()], free.port()));
+    let other_secret = Code { secret: "wrong".to_string(), ..good.clone() };
+    let other_service = Code { environment: "ab".repeat(16), ..good.clone() };
+    for (code, refusal) in [
+        ("hello".to_string(), "pairing_code_invalid"),
+        (other_secret.to_text(), "pairing_code_invalid"),
+        (other_service.to_text(), "environment_identity_mismatch"),
+    ] {
+        let answer = pair(code).await;
+        assert_eq!(answer["failure"]["code"], json!(refusal), "{answer}");
+    }
+    assert_eq!(laptop.ask("main", "list_environments", json!({})).await, json!([]));
+
+    let paired = pair(code.clone()).await;
+    assert_eq!(paired["failure"], Value::Null, "{paired}");
+    assert_eq!(paired["environment"]["transport"], json!("direct"), "{paired}");
+    let again = pair(code).await;
+    assert_eq!(again["failure"]["code"], json!("pairing_code_invalid"), "one code, one laptop");
+
+    // Another computer removes this laptop. It stays out until the author pairs it
+    // again.
+    let id = paired["environment"]["id"].as_str().unwrap();
+    program(&["stop"]);
+    while program(&["status"]).0 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let config = host.home.join(".synthesis-host/config.json");
+    let mut stored: Value = serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
+    assert_eq!(stored["laptops"].as_array().map(Vec::len), Some(1), "{stored}");
+    stored["laptops"] = json!([]);
+    std::fs::write(&config, stored.to_string()).unwrap();
+    assert!(program(&["pair", &free.to_string()]).0);
+    let input = json!({ "input": { "environment": id } });
+    let refused = laptop.ask("main", "connect_environment", input).await;
+    assert_eq!(refused["failure"]["code"], json!("laptop_not_paired"), "{refused}");
+    assert_eq!(laptop.state().await["state"], json!("failed"));
+    let (made, code) = program(&["pair"]);
+    assert!(made, "{code}");
+    assert_eq!(pair(code).await["failure"], Value::Null);
+
+    // The answer comes before the connection ends. With the switch off, nothing listens on the port.
+    let off = json!({ "enabled": false, "address": "127.0.0.1", "port": free.port() });
+    let change = json!({ "environment": id, "direct": off });
+    let status = laptop.ask("main", "set_direct_connections", change).await;
+    assert_eq!(status["direct"]["enabled"], json!(false));
+    let ends = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while std::net::TcpStream::connect(free).is_ok() {
+        assert!(std::time::Instant::now() < ends, "the port is still open");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let (made, refusal) = program(&["pair"]);
+    assert!(!made && refusal.contains("synthesis-host pair 0.0.0.0:7421"), "{refusal}");
 }

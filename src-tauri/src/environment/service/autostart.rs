@@ -108,7 +108,15 @@ pub fn follow(home: &Home, mode: Mode) -> Autostart {
             .stderr(Stdio::null())
             .status();
     }
-    let program = home.path().join("bin/current/synthesis-host");
+    // Where the author unpacked the program, no laptop made that link.
+    let installed = home.path().join("bin/current/synthesis-host");
+    let program = match crate::fs::probe_is_file(&installed) {
+        true => installed,
+        false => match std::env::current_exe() {
+            Ok(program) => program,
+            Err(_) => return Autostart::NotAvailable,
+        },
+    };
     if crate::fs::write_user_unit(&unit, &unit_text(&program)).is_err() {
         return Autostart::NotAvailable;
     }

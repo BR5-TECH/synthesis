@@ -47,7 +47,7 @@ Commands of the service: `environment_status`, `list_environment_folder`, `clone
 
 Commands of the laptop: `copy_settings_to_environment`.
 
-Program: `synthesis-host`, with the commands `serve`, `connect`, `pair`, `status`, `stop`, and `version`.
+Program: `synthesis-host`, with the commands `serve`, `connect`, `pair`, `status`, `stop`, `version`, and `check`.
 
 ## Non-functional requirements
 - The service writes its log records to the session log of the application, and to a file of at most 10 MiB below `~/.synthesis-host`.

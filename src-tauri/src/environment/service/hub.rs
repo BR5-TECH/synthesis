@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::ipc::{InvokeBody, InvokeResponseBody};
@@ -26,6 +27,8 @@ const CONFIG: &str = "config.json";
 const PROJECTS: &str = "projects.json";
 /// The window of the service itself. No laptop has it.
 const OWN_WINDOW: &str = "service";
+/// How long the last answer of a connection has to go out.
+const ANSWER_TIME: Duration = Duration::from_millis(500);
 /// RNC-FR-ONCE: how long an answer waits for a laptop that does not confirm it.
 const ANSWER_KEPT_MS: u64 = 10 * 60_000;
 
@@ -266,12 +269,20 @@ impl Hub {
     }
 
     /// RNC-FR-LAPT, RNC-FR-DOFF: end the direct connections of one laptop, or of
-    /// each one.
-    pub fn end_direct(&self, laptop: Option<&str>) {
-        self.each(
-            |s| s.direct && laptop.is_none_or(|laptop| s.laptop.id == laptop),
-            |s| s.outbox.close(),
-        );
+    /// each one. The laptop that asked for it gets its answer first.
+    pub fn end_direct(self: &Arc<Self>, laptop: Option<&str>, asked_by: &str) {
+        let chosen = |s: &Session| s.direct && laptop.is_none_or(|known| s.laptop.id == known);
+        self.each(|s| chosen(s) && s.laptop.id != asked_by, |s| s.outbox.close());
+        let mut last = Vec::new();
+        for session in lock(&self.sessions).values().filter(|s| chosen(s)) {
+            last.push(session.outbox.clone());
+        }
+        if !last.is_empty() {
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(ANSWER_TIME).await;
+                last.iter().for_each(|outbox| outbox.close());
+            });
+        }
     }
 
     /// RNV-FR-LCKD: every connected laptop keeps the key.

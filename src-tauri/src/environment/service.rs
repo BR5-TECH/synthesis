@@ -210,14 +210,44 @@ fn connect(home: &Path) -> i32 {
 }
 
 /// Ask the running service one thing, as a laptop does.
-fn ask(home: &Path, cmd: &str) -> Result<serde_json::Value, String> {
+fn ask(home: &Path, cmd: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
     use crate::environment::link;
     tauri::async_runtime::block_on(async {
         let stream = tokio::net::UnixStream::connect(home.join("service.sock"))
             .await
             .map_err(|_| "No service runs.".to_string())?;
         let (reader, writer) = stream.into_split();
-        link::ask_once(reader, writer, cmd, json!({})).await
+        link::ask_once(reader, writer, cmd, args).await
+    })
+}
+
+/// Where to listen, as `address` or `address:port`.
+fn listening(text: &str) -> Option<(String, u16)> {
+    if let Ok(both) = text.parse::<std::net::SocketAddr>() {
+        return Some((both.ip().to_string(), both.port()));
+    }
+    let address = text.parse::<std::net::IpAddr>().ok()?;
+    Some((address.to_string(), record::DIRECT_PORT))
+}
+
+/// RNC-FR-PAIR, RNC-FR-DOFF: a code for a new laptop. An address turns direct
+/// connections on first, for a host that no laptop reaches with SSH.
+fn pair(home: &Path, address: Option<&str>) -> Result<serde_json::Value, String> {
+    if let Some(text) = address {
+        let (address, port) = listening(text)
+            .ok_or_else(|| format!("\"{text}\" is no address. Use one such as 0.0.0.0:7421."))?;
+        if std::os::unix::net::UnixStream::connect(home.join("service.sock")).is_err() {
+            start_apart(home)?;
+        }
+        let direct = json!({ "enabled": true, "address": address, "port": port });
+        ask(home, "set_direct_connections", json!({ "direct": direct }))?;
+    }
+    ask(home, "create_pairing_code", json!({})).map_err(|error| match address {
+        Some(_) => error,
+        None => format!(
+            "{error}\nTo accept laptops from each network of this computer, run: synthesis-host pair 0.0.0.0:{}",
+            record::DIRECT_PORT
+        ),
     })
 }
 
@@ -254,7 +284,8 @@ const HELP: &str = "synthesis-host: the service of a remote environment
 
   serve    Run the service in this terminal.
   connect  Join the standard streams to the service. The laptop uses it.
-  pair     Show a code that pairs a new laptop.
+  pair     Show a code that pairs a new laptop. With an address, such as
+           `pair 0.0.0.0:7421`, turn direct connections on first.
   status   Show what the service does.
   stop     End the work of each project and the service.
   version  Show the build.
@@ -285,9 +316,12 @@ pub fn main() -> i32 {
             Ok(_) => connect(&home),
             Err(error) => say(&error),
         },
-        "pair" => show(ask(&home, "create_pairing_code"), "code"),
-        "status" => show(ask(&home, "environment_status"), ""),
-        "stop" => show(ask(&home, "stop_environment"), ""),
+        "pair" => match Home::open(&home) {
+            Ok(_) => show(pair(&home, std::env::args().nth(2).as_deref()), "code"),
+            Err(error) => say(&error),
+        },
+        "status" => show(ask(&home, "environment_status", json!({})), ""),
+        "stop" => show(ask(&home, "stop_environment", json!({})), ""),
         _ => {
             let wants_help = matches!(command.as_str(), "" | "help" | "--help");
             let _ = write!(std::io::stdout(), "{HELP}");

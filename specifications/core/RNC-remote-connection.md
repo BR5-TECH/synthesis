@@ -15,11 +15,11 @@ This module connects the IDE of a laptop to the service of a remote environment 
 4. **RNC-FR-SSHA** An SSH host authenticates with a stored private key, a key file, or the SSH agent of the laptop. A host of the SSH configuration file of the author gives its name, user, port, key file, and jump host. The rules of CPV-FR-HKEY and CPV-FR-MISM apply to each host, a jump host included.
 
 ### Direct connections
-5. **RNC-FR-DOFF** A service accepts no network connection until the author turns direct connections on and chooses the address and the port. The off switch ends each direct connection.
+5. **RNC-FR-DOFF** A service accepts no network connection until the author turns direct connections on and chooses the address and the port. The author does this on a connected laptop, or on the host with `synthesis-host pair <address>:<port>`, for a host that no laptop reaches with SSH. The off switch ends each direct connection. A laptop that turns them off through a direct connection gets its answer first.
 6. **RNC-FR-TLSM** A direct connection uses TLS 1.3. The laptop accepts only the identity key of the environment (per `RNV-remote-environments.md` RNV-FR-IDEN), and the service accepts only the key of a paired laptop. A service key that does not agree ends the attempt with `environment_identity_mismatch`, and no other way is tried.
 7. **RNC-FR-PAIR** A **pairing code** pairs a new laptop. The code holds the addresses, the environment id, and a random secret. It is valid for 10 minutes and for one laptop. After 5 wrong secrets, the service cancels the code. The secret goes only to a service with the identity key of the code.
 8. **RNC-FR-PSSH** `pair_connected_laptop` pairs a laptop through its SSH connection with no code.
-9. **RNC-FR-LAPT** The service lists its paired laptops with name and time of the last connection. A removal of a laptop ends its direct connection at once.
+9. **RNC-FR-LAPT** The service lists its paired laptops with name and time of the last connection. A removal of a laptop ends its direct connection at once. A laptop that removes itself gets its answer first.
 10. **RNC-FR-LKEY** Each laptop has its own key pair for direct connections. The private part is in its secret vault.
 
 ### Service version

@@ -102,7 +102,7 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             let id = text(&args, "laptop");
             hub.change_config(|config| config.laptops.retain(|known| known.id != id))
                 .map_err(refused)?;
-            hub.end_direct(Some(&id));
+            hub.end_direct(Some(&id), laptop);
             hub.log("a paired laptop was removed", &id, "ok");
             answer(&hub.config().laptops)
         }
@@ -187,7 +187,7 @@ async fn set_direct(hub: &Arc<Hub>, laptop: &str, direct: Direct) -> Outcome {
     }
     if before != direct {
         hub.change_config(|config| config.direct = direct.clone()).map_err(refused)?;
-        hub.end_direct(None);
+        hub.end_direct(None, laptop);
         hub.direct_changed.notify_one();
         hub.log("direct connections changed", "", if direct.enabled { "on" } else { "off" });
     }

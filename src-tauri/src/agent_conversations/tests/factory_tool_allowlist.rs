@@ -110,6 +110,9 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
 // to a main branch.
 #[test]
 fn a_factory_turn_is_offered_exactly_its_tools() {
+    // RTC-FR-JZCN: a turn goes on after its coverage report.
+    let report = crate::tools::factory_tools::REPORT_TASK_COVERAGE;
+    assert!(!super::super::turn_body::ends_turn(report));
     let h = Harness::new((0..FactorySurface::ALL.len()).map(|_| Ok("ok".into())).collect());
     h.mount();
     h.create_agent("arch", "");

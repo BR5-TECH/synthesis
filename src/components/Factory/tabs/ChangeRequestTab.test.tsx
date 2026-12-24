@@ -726,11 +726,13 @@ describe("change requests with no task", () => {
     await waitFor(() => expect(calls("approve_factory_item").map((c) => c.itemId)).toEqual(["f1", "t9", "t10"]));
   });
 
-  it("CRA-FR-GXCS, TCC-FR-FGIJ: the coverage card of the feature stands under the list header", async () => {
+  it("CRA-FR-GXCS, TCC-FR-FGIJ, TCC-FR-PCCX: the coverage card stands under the list header, and its action logs the feature id alone", async () => {
     renderTab();
     const card = await screen.findByTestId("coverage-card");
     await within(card).findByText("3 gaps");
     expect(screen.getByTestId("cra-count").parentElement?.nextElementSibling).toBe(card);
+    await userEvent.click(within(card).getByRole("button", { name: /^Check again with @/ }));
+    expect(logInfo).toHaveBeenCalledWith(["frontend"], "task coverage check asked", { featureId: "f1", again: true });
   });
 
   it("CRA-FR-JPVI: a feature with nothing planned offers the planning agent, with a text in an empty composer and nothing sent", async () => {

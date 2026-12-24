@@ -74,7 +74,7 @@ fn a_report_gives_one_result_of_the_feature() {
 
     let result = record(&h, &fx);
     assert_eq!((result.status, result.old), (CoverageStatus::Gaps, false));
-    assert_eq!(result.unused, [draft.clone()]);
+    assert_eq!(result.unused, std::slice::from_ref(&draft));
     assert_eq!(serde_json::to_value(&result.change_requests).unwrap(), names);
     assert_eq!(loaded(&h, &fx), [result]);
     assert_eq!(read(&h, &fx).last.unwrap().open, ["S1.2"]);

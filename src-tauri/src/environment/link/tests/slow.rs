@@ -377,7 +377,7 @@ fn runs(state: &str) -> Vec<u8> {
     serde_json::to_vec(&all).unwrap()
 }
 
-// RNC-FR-NDIK, RNC-FR-PSWO, RNC-FR-ZCFM: what both sides have does not go through
+// RNC-FR-NDIK, RNC-FR-PSWO, RNC-FR-ZCFM, RNC-FR-XGUA: what both sides have does not go through
 // the network again, for an answer and for a document.
 #[tokio::test(start_paused = true)]
 async fn only_the_difference_goes_through_the_network() {

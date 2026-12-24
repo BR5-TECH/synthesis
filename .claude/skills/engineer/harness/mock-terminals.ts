@@ -197,10 +197,11 @@ export function terminalsInvoke(cmd: string, a: Record<string, any>): unknown {
     }
     case "attach_terminal": {
       channels.set(a.terminalId, a.output);
-      const text = history.get(a.terminalId) ?? "";
+      const whole = history.get(a.terminalId) ?? "";
+      const text = whole.slice(a.after ?? 0);
       queueMicrotask(() => a.output?.onmessage?.(new TextEncoder().encode(text).buffer));
       const s = sessions.find((x) => x.id === a.terminalId);
-      return { state: s?.state ?? "exited", historyBytes: text.length };
+      return { state: s?.state ?? "exited", historyBytes: text.length, position: whole.length, continued: a.after !== undefined };
     }
     case "detach_terminal":
       channels.delete(a.terminalId);

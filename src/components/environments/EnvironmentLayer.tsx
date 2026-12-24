@@ -11,7 +11,7 @@ import { onProjectTaken } from "../../environmentEvents";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { logInfo, logWarn } from "../../logging";
 import { useEnvironment } from "../../state/environments";
-import { resyncNow, useResyncEpoch } from "../../state/resync";
+import { resyncNow, useReturnEpoch } from "../../state/resync";
 import type { EndedRun } from "../../types";
 import { codeOf, endedText, lostText, sentenceOf } from "./environmentText";
 import { LockedSecrets } from "./LockedSecrets";
@@ -211,7 +211,7 @@ export function EnvironmentLayer({
   onClose,
 }: EnvironmentLayerProps) {
   const known = useEnvironment(environment);
-  const resync = useResyncEpoch();
+  const returned = useReturnEpoch();
   const [takenBy, setTakenBy] = useState<string | null>(null);
   const [takeError, setTakeError] = useState("");
   const [ended, setEnded] = useState<readonly EndedRun[]>([]);
@@ -250,7 +250,7 @@ export function EnvironmentLayer({
       .catch((reason: unknown) =>
         logWarn(["frontend"], "the runs that ended could not be read", { code: codeOf(reason) }),
       );
-  }, [environment, project, resync, locked]);
+  }, [environment, project, returned, locked]);
 
   const takeBack = async () => {
     try {

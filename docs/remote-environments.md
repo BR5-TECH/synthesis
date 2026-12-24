@@ -70,6 +70,16 @@ Only SSH can start the service from your laptop. So with direct connections on, 
 
 A code works one time, for 10 minutes. With the connection **Automatic**, Synthesis tries the direct way first and then SSH, so a laptop can move between the office and home.
 
+## On a slow or unstable network
+
+An environment works on a cellular network or a weak Wi-Fi too. The badge in the status bar says **Slow connection** while the delay is long. A terminal and the editor stay usable while a large file or image goes through, and a transfer that breaks continues where it stopped.
+
+After a break of up to 2 minutes, the window goes on as it was and gets what it missed. After a longer one, it reads its state again. Runs on the host do not notice either.
+
+When a command was on its way and the connection does not come back in 30 seconds, Synthesis says that the command possibly ran. Look at the state before you do it again.
+
+Hands-free voice needs approximately 100 KB/s to the host, so it does not work well on such a network.
+
 ## Look after the service
 
 Run these on the host. The program is `~/.synthesis-host/bin/current/synthesis-host`.

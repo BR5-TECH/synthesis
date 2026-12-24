@@ -6,6 +6,7 @@ import "@testing-library/jest-dom/vitest";
 // run, so every test sees a recording fake.
 vi.mock("ghostty-web", () => import("./ghosttyMock"));
 
+import { resetSharedReadsForTest } from "../state/sharedRead";
 import { cancelAllScheduledWrites } from "../state/writeSchedule";
 
 /**
@@ -266,6 +267,7 @@ beforeEach(async () => {
  */
 afterEach(async () => {
   cancelAllScheduledWrites();
+  resetSharedReadsForTest();
   // The jsdom stores live for one test file. Clear them, so that a write in one
   // test does not show in the next test.
   if (typeof window !== "undefined") {

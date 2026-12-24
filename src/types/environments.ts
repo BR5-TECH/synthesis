@@ -58,6 +58,8 @@ export interface Environment {
   nextTryMs: number | null;
   host: EnvironmentHost | null;
   delayMs: number;
+  /** RNC-FR-DWPX. */
+  slow: boolean;
   /** The keychain of this computer refused the key of the secrets. */
   keyNotKept: boolean;
 }

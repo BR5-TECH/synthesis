@@ -203,6 +203,8 @@ pub async fn connect(target: &SshTarget) -> Result<SshShell, ConnectError> {
     let mut config = client::Config::default();
     config.keepalive_interval = Some(KEEPALIVE);
     config.keepalive_max = KEEPALIVE_MAX;
+    // A small message must not wait for the acknowledgement of the one before.
+    config.nodelay = true;
     let config = Arc::new(config);
     let connected = tokio::time::timeout(CONNECT_TIMEOUT, async {
         match &jump {

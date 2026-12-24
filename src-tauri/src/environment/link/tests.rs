@@ -133,12 +133,26 @@ async fn a_request_keeps_its_id_over_a_lost_link() {
     assert_eq!(lost.await.unwrap().unwrap_err().code, ERR_RESTARTED);
 }
 
-// RNC-FR-WAIT.
+// RNC-FR-WAIT: the sentence says if the command possibly ran.
 #[tokio::test(start_paused = true)]
 async fn a_request_with_no_link_fails_in_time() {
-    let started = Instant::now();
-    let error =
-        Link::default().request("w", "save", Vec::new(), false, Vec::new()).await.unwrap_err();
-    assert_eq!(error.code, ERR_DISCONNECTED);
-    assert_eq!(started.elapsed().as_secs(), NO_LINK_LIMIT.as_secs());
+    let identity = Identity::generate().unwrap();
+    for (was_sent, code) in [(false, ERR_DISCONNECTED), (true, ERR_UNKNOWN)] {
+        let link = Link::default();
+        let ask = async { link.request("w", "save", Vec::new(), false, Vec::new()).await };
+        let breaks = async {
+            if was_sent {
+                let (greeted, mut service) = connection(&identity, host(&identity, "r")).await;
+                let hears = async {
+                    service.asked().await.unwrap();
+                    drop(service);
+                };
+                tokio::join!(link.serve(greeted.unwrap(), &Deaf), hears);
+            }
+            Instant::now()
+        };
+        let (answer, lost) = tokio::join!(ask, breaks);
+        assert_eq!(answer.unwrap_err().code, code);
+        assert_eq!(lost.elapsed().as_secs(), NO_LINK_LIMIT.as_secs());
+    }
 }

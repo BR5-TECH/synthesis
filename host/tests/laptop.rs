@@ -266,6 +266,14 @@ async fn the_author_works_on_a_host() {
         // Nobody asks for a try.
         laptop.until_event(event, |event| event["projectId"] == json!(address)).await;
     }
+    // RNC-FR-XGUA: the log of the laptop says how the connections ended and came back.
+    let logs = laptop
+        .ask("other", "query_logs", json!({ "filter": {}, "cursor": null, "limit": 1000 }))
+        .await;
+    let logs = logs.to_string();
+    for text in ["an environment came back", "continued", "resynced", "sentPackedBytes"] {
+        assert!(logs.contains(text), "{text}: {logs}");
+    }
     let tree = laptop.ask("main", "list_tree_children", own.clone()).await;
     assert!(tree.to_string().contains("new.md"), "{tree}");
 

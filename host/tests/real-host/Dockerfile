@@ -2,7 +2,7 @@
 # a server of an author has them.
 FROM ubuntu:24.04
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates dbus-user-session docker.io git iptables libpam-systemd \
+      ca-certificates dbus-user-session docker.io git iproute2 iptables libpam-systemd \
       openssh-server procps systemd systemd-sysv \
   && rm -rf /var/lib/apt/lists/* \
   && useradd --create-home --shell /bin/bash --groups docker author \

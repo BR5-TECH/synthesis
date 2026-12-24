@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { setWindowProjectId } from "../api/invoke";
 import { resetLogBufferForTest } from "../logging";
-import { alsoAfterResync, onResync, resetResyncForTest, useResyncEpoch } from "./resync";
+import { alsoAfterResync, onContinue, onResync, resetResyncForTest, useResyncEpoch, useReturnEpoch } from "./resync";
 
 const PROJECT = "remote://b01d/home/me/acme";
 const back = (projectId: string) =>
@@ -58,5 +58,21 @@ describe("the return of a lost connection", () => {
 
     unmount();
     await waitFor(() => expect(bus.handlers.size).toBe(0));
+  });
+
+  it("RNU-FR-CNTN, RNC-FR-HMQE: after a return that missed nothing, no view reads again", () => {
+    const { result } = renderHook(() => [useResyncEpoch(), useReturnEpoch()]);
+    const [store, attach] = [vi.fn(), vi.fn()];
+    onResync(store);
+    onContinue(attach);
+    act(() => bus.handlers.get("project-continued")?.({ payload: { projectId: PROJECT } }));
+    expect(result.current).toEqual([0, 1]);
+    expect(attach).toHaveBeenCalledTimes(1);
+    expect(store).not.toHaveBeenCalled();
+
+    back(PROJECT);
+    expect(result.current).toEqual([1, 2]);
+    expect(attach).toHaveBeenCalledTimes(1);
+    expect(store).toHaveBeenCalledTimes(1);
   });
 });

@@ -36,16 +36,28 @@ export const createTerminal = (
   startFolder: string | null = null,
 ) => invoke<TerminalSummary>("create_terminal", { target, kind, vendor, startFolder });
 
+/** The part of the history that an attach asks for. */
+export interface AttachWish {
+  /** TRS-FR-VQNB: only the output after this position. */
+  after?: number;
+  /** TRS-FR-MOLC: at most this many bytes. */
+  most?: number;
+}
+
 /**
  * TRS-FR-HIIK: attaches a channel to the session. Each message is one frame of
  * raw output bytes: the history first, then the live output.
  */
-export const attachTerminal = (terminalId: string, onFrame: (frame: Uint8Array) => void) => {
+export const attachTerminal = (
+  terminalId: string,
+  onFrame: (frame: Uint8Array) => void,
+  wish: AttachWish = {},
+) => {
   const output = new Channel<ArrayBuffer | number[]>();
   output.onmessage = (frame) => {
     onFrame(frame instanceof Uint8Array ? frame : new Uint8Array(frame as ArrayBuffer));
   };
-  return invoke<TerminalAttachment>("attach_terminal", { terminalId, output });
+  return invoke<TerminalAttachment>("attach_terminal", { terminalId, output, ...wish });
 };
 
 export const detachTerminal = (terminalId: string) => invoke<void>("detach_terminal", { terminalId });

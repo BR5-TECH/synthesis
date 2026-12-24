@@ -4,6 +4,7 @@
  * One part of the typed wrappers over the backend's `#[tauri::command]` set;
  * `./index.ts` carries the whole rule these files are written under.
  */
+import { sharedRead } from "../state/sharedRead";
 import { invoke } from "./invoke";
 import type {
   BranchCompletedRun,
@@ -221,8 +222,9 @@ export const preflightDirectGraduation = () =>
   invoke<DirectGraduationPreflight>("preflight_direct_graduation");
 
 /** GRD-FR-LGDV: every run the project has made, in the project's run order. */
-export const listGraduationQueue = () =>
-  invoke<GraduationQueue>("list_graduation_queue");
+export const listGraduationQueue = sharedRead(() =>
+  invoke<GraduationQueue>("list_graduation_queue"),
+);
 
 /**
  * GRD-FR-GRHC: the project's limit, the slots held, and the queued runs that

@@ -25,8 +25,8 @@ import { openFeatureChangeRequests, openFeaturePlanning, openProjectFile, relabe
 import { useProjectAgents } from "../../state/agentRegistry";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../../types";
 import { nicknameOf } from "../Editor/hld/useHldEditor";
-import { CoverageCard, useFeatureCoverage } from "../Factory/coverage/CoverageCard";
-import { coverageRequest } from "../Factory/coverage/coverageModel";
+import { CoverageCard, useFeatureCoverage } from "../Factory/taskCoverage/CoverageCard";
+import { coverageRequest } from "../Factory/taskCoverage/coverageModel";
 import { useFactoryLoad } from "../Factory/useFactoryLoad";
 import { NO_TASK_MARK, planRequest, unpublishedRowId } from "../Factory/tabs/craModel";
 import { tasksOf } from "../Factory/tabs/tabModel";

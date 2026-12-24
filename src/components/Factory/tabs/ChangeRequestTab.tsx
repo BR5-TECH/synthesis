@@ -25,8 +25,8 @@ import { SplitControls } from "../../DraftDiscussion/SplitControls";
 import { gridTemplate } from "../../DraftDiscussion/ratio";
 import { MapPlanReviewLayer } from "../../MapPlanProposal";
 import { nicknameOf } from "../../Editor/hld/useHldEditor";
-import { CoverageCard, useFeatureCoverage } from "../coverage/CoverageCard";
-import { coverageRequest } from "../coverage/coverageModel";
+import { CoverageCard, useFeatureCoverage } from "../taskCoverage/CoverageCard";
+import { coverageRequest } from "../taskCoverage/coverageModel";
 import { useFactoryLoad } from "../useFactoryLoad";
 import {
   approvalRefusal,

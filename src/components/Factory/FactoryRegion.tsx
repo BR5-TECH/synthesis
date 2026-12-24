@@ -16,7 +16,7 @@ import type { FactoryItem, FactoryState, InboxItem, InboxKind, ReleasedMilestone
 import { DecisionInbox } from "./DecisionInbox";
 import { FactoryHeader } from "./FactoryHeader";
 import { HldLine } from "./HldLine";
-import { OldCoverageLine } from "./coverage/OldCoverageLine";
+import { OldCoverageLine } from "./taskCoverage/OldCoverageLine";
 import { WorkQueue } from "./WorkQueue";
 import { BatchDecisionHost } from "./BatchDecision";
 import {

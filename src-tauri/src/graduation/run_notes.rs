@@ -13,6 +13,8 @@ use super::*;
 
 /// RNF-FR-SNBO: the note is not on the run.
 pub const ERR_UNKNOWN_NOTE: &str = "unknown_note";
+/// RNF-FR-QDWK: a draft was made from the note already.
+pub const ERR_NOTE_HAS_DRAFT: &str = "note_has_draft";
 /// RNF-FR-DWOT: the follow-up is not on the run.
 pub const ERR_UNKNOWN_FOLLOW_UP: &str = "unknown_follow_up";
 /// RNF-FR-DWOT: the follow-up is decided already.
@@ -44,9 +46,9 @@ pub(super) fn overlay(run: &mut GraduationRun) {
     run.follow_ups = entry.follow_ups.clone();
 }
 
-/// RNF-FR-DWOT: the follow-ups that a decision holds now, as `run:id`, so a
-/// second decision of the same follow-up is refused before it creates
-/// anything.
+/// RNF-FR-DWOT, RNF-FR-QDWK: the entries that a command which creates a draft
+/// holds now, as `run:id`, so a second command of the same entry is refused
+/// before it creates anything.
 static DECIDING: LazyLock<Mutex<std::collections::HashSet<String>>> =
     LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
 
@@ -54,10 +56,12 @@ static DECIDING: LazyLock<Mutex<std::collections::HashSet<String>>> =
 struct Claim(String);
 
 impl Claim {
-    fn take(run_id: &str, follow_up_id: &str) -> Option<Claim> {
-        let key = format!("{run_id}:{follow_up_id}");
+    fn take(run_id: &str, entry_id: &str) -> Option<Claim> {
+        let key = format!("{run_id}:{entry_id}");
         let mut deciding = DECIDING.lock().unwrap_or_else(|e| e.into_inner());
-        deciding.insert(key.clone()).then_some(Claim(key))
+        // The claim is built only when the key is new: a claim that is dropped
+        // here takes this lock again and lets go of the claim of another call.
+        deciding.insert(key.clone()).then(|| Claim(key))
     }
 }
 
@@ -121,6 +125,8 @@ pub fn record_agent_note<R: tauri::Runtime>(
             at: crate::notes::now_rfc3339(),
             state: AgentNoteState::New,
             acknowledged_at: None,
+            draft_id: None,
+            change_request_feature_id: None,
         };
         held.notes.push(note.clone());
         Ok(note)
@@ -246,11 +252,77 @@ pub(super) fn acknowledge_note_impl<R: tauri::Runtime>(
     runs::load_run(app, run_id)
 }
 
-/// What an accept made, for the follow-up that records it (RNF-FR-OBWT,
-/// RNF-FR-GWOJ).
+/// The draft that a command made, for the entry that records it (RNF-FR-OBWT,
+/// RNF-FR-GWOJ, RNF-FR-YTJE).
 pub struct Accepted {
     pub draft_id: String,
     pub change_request_feature_id: Option<String>,
+}
+
+/// RNF-FR-LKPZ: the count of characters of the draft name of a note.
+const NOTE_DRAFT_NAME_CHARS: usize = 80;
+
+/// RNF-FR-LKPZ: the name of the draft of a note, from its first line with
+/// text. A long line is cut between two words where it can be.
+pub(super) fn note_draft_name(text: &str) -> &str {
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
+    let Some((limit, _)) = line.char_indices().nth(NOTE_DRAFT_NAME_CHARS) else {
+        return crate::drafts::cut_name(line);
+    };
+    let end = line[..limit].rfind(char::is_whitespace).unwrap_or(limit);
+    crate::drafts::cut_name(&line[..end])
+}
+
+/// RNF-FR-QDWK, RNF-FR-YTJE: make one draft from a note. `create` makes the
+/// draft and the change request, and `discard` takes the draft back where the
+/// note could not record it.
+pub(super) fn create_note_draft_impl<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    note_id: &str,
+    create: impl FnOnce(&AgentNote) -> Result<Accepted, String>,
+    discard: impl FnOnce(&Accepted),
+) -> Result<GraduationRun, String> {
+    const OPERATION: &str = "create_note_draft";
+    let Some(_claim) = Claim::take(run_id, note_id) else {
+        log_command(app, OPERATION, run_id, note_id, ERR_NOTE_HAS_DRAFT);
+        return Err(ERR_NOTE_HAS_DRAFT.to_string());
+    };
+    // The note is checked before anything is created, so a refusal creates no
+    // draft.
+    let pending =
+        runs::load_run(app, run_id).map_err(|_| ERR_RUN_NOT_FOUND.to_string()).and_then(|run| {
+            match run.agent_notes.into_iter().find(|n| n.id == note_id) {
+                None => Err(ERR_UNKNOWN_NOTE.to_string()),
+                Some(n) if n.draft_id.is_some() => Err(ERR_NOTE_HAS_DRAFT.to_string()),
+                Some(n) => Ok(n),
+            }
+        });
+    let note = pending.inspect_err(|error| log_command(app, OPERATION, run_id, note_id, error))?;
+    let made = create(&note)
+        .inspect_err(|_| log_command(app, OPERATION, run_id, note_id, "draft_not_created"))?;
+    let done = change(app, run_id, OPERATION, |held| {
+        let entry = held
+            .notes
+            .iter_mut()
+            .find(|n| n.id == note_id)
+            .ok_or_else(|| ERR_UNKNOWN_NOTE.to_string())?;
+        if entry.state == AgentNoteState::New {
+            entry.state = AgentNoteState::Acknowledged;
+            entry.acknowledged_at = Some(crate::notes::now_rfc3339());
+        }
+        entry.draft_id = Some(made.draft_id.clone());
+        entry.change_request_feature_id = made.change_request_feature_id.clone();
+        Ok(())
+    });
+    let outcome = done.as_ref().err().map(String::as_str).unwrap_or("done");
+    log_command(app, OPERATION, run_id, note_id, outcome);
+    if done.is_err() {
+        // RNF-FR-ALUP: a draft that the note does not record is taken back.
+        discard(&made);
+    }
+    done?;
+    runs::load_run(app, run_id)
 }
 
 /// RNF-FR-DWOT, RNF-FR-WOXR, RNF-FR-OBWT: decide one follow-up. `accept` calls

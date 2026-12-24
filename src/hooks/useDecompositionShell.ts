@@ -55,6 +55,9 @@ export function useDecompositionShell(
       openDraft: (draftId) => {
         const draft = knownDrafts.find((d) => d.id === draftId);
         if (draft) s.openDraft({ id: draft.id, name: draft.name });
+        // GRU-FR-WKJD: a draft that was just made is not in the list yet, so
+        // its record is read. A draft that is gone says so.
+        else void s.openDraftById(draftId);
       },
       draftOf: (draftId) => knownDrafts.find((d) => d.id === draftId),
       openPreview: s.openDraftPreview,

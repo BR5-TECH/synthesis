@@ -22,6 +22,7 @@ export * from "./changeHistory";
 export * from "./publication";
 export * from "./statistics";
 export * from "./graduation";
+export * from "./runNotes";
 export * from "./planUpdates";
 export * from "./graduationLogs";
 export * from "./runPullRequest";

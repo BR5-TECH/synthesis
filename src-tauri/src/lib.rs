@@ -535,6 +535,7 @@ pub fn run() {
             graduation::answer_graduation_escalation,
             graduation::answer_graduation_permission,
             graduation::acknowledge_agent_note,
+            graduation::create_note_draft,
             graduation::decide_follow_up,
             graduation::steer_graduation_turn,
             graduation::withdraw_graduation_steering,

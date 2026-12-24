@@ -12,10 +12,11 @@ use super::*;
 /// DRS-FR-QPSC: the typed refusal every mutation returns for a shadow draft.
 pub const ERR_GITHUB_SHADOW: &str = "draft_github_shadow";
 
-/// The longest draft name, in bytes, that a GitHub title is cut to. The name
-/// also names the prompt file (DRS-FR-25), and a filesystem refuses a file
-/// name longer than 255 bytes.
-const SHADOW_NAME_MAX_BYTES: usize = 200;
+/// The longest draft name, in bytes, that a text of another source is cut to:
+/// a GitHub title, or the text of an agent note (RNF-FR-LKPZ). The name also
+/// names the prompt file (DRS-FR-25), and a filesystem refuses a file name
+/// longer than 255 bytes.
+const DERIVED_NAME_MAX_BYTES: usize = 200;
 
 /// DRS-FR-QPSC: refuse a record that carries a GitHub issue link.
 pub(super) fn refuse_shadow_record(record: &DraftRecord) -> Result<(), String> {
@@ -87,17 +88,13 @@ pub fn create_github_shadow_draft(
 /// boundary, or `None` for a title with no text.
 fn shadow_name(title: &str) -> Option<String> {
     let trimmed = title.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if trimmed.len() <= SHADOW_NAME_MAX_BYTES {
-        return Some(trimmed.to_string());
-    }
-    let mut end = SHADOW_NAME_MAX_BYTES;
-    while !trimmed.is_char_boundary(end) {
-        end -= 1;
-    }
-    Some(trimmed[..end].trim_end().to_string())
+    (!trimmed.is_empty()).then(|| cut_name(trimmed).to_string())
+}
+
+/// `name` cut to [`DERIVED_NAME_MAX_BYTES`] on a character boundary, with no
+/// space at its end.
+pub(crate) fn cut_name(name: &str) -> &str {
+    name[..name.floor_char_boundary(DERIVED_NAME_MAX_BYTES)].trim_end()
 }
 
 /// DRS-FR-XDWS: every GitHub-shadow draft of the worktree, whatever its

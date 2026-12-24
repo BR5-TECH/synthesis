@@ -3,7 +3,7 @@
  * RXU-FR-TXHM, RXU-FR-ZLNN). A size is used only after the author confirms its
  * price, so a choice on screen can differ from the one that runs use.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
@@ -39,6 +39,10 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
   const [quoted, setQuoted] = useState<{ key: string; quote: SizeQuote } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const ownChoice = useRef<HTMLInputElement>(null);
+  const priceText = useRef<HTMLParagraphElement>(null);
+  /** The last read or save. The answer of an earlier read is not used. */
+  const latest = useRef(0);
 
   const refused = useCallback((action: string, reason: unknown) => {
     logWarn(["frontend", "remote"], "machine size action refused", {
@@ -49,28 +53,33 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
   }, []);
 
   useEffect(() => {
-    let left = false;
+    const turn = ++latest.current;
     Promise.all([api.loadMachineSize(id), api.listComputeKinds()])
       .then(([size, kinds]) => {
-        if (left) return;
+        if (turn !== latest.current) return;
         setStored(size);
         setDraft(size && (size.size ?? sizeOf(provider)));
         setRules(kinds.find(({ kind }) => kind === provider.kind)?.diskRules ?? null);
       })
       .catch((reason) => {
-        if (!left) refused("load", reason);
+        if (turn === latest.current) refused("load", reason);
       });
     return () => {
-      left = true;
+      latest.current += 1;
     };
     // A change of the provider must not replace the size on screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, refused]);
   // A change of the provider can end the confirmation of the price.
   useComputeChanged(() => {
+    // The first read, or a save, gives a newer answer.
+    if (stored === undefined || busy) return;
+    const turn = ++latest.current;
     api
       .loadMachineSize(id)
-      .then(setStored)
+      .then((size) => {
+        if (turn === latest.current) setStored(size);
+      })
       .catch((reason) => refused("load", reason));
   });
 
@@ -79,11 +88,14 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
     providerId: id,
     location: provider.location,
     aws: provider.aws,
-    listKey:
-      draft && !provider.loginRequired
-        ? [provider.location, provider.aws?.accountId, provider.aws?.roleName].join(" ")
-        : "",
+    listKey: draft && !provider.loginRequired ? testedSettings(provider) : "",
   });
+
+  // The button goes away with the answer. The focus goes to the price and not to
+  // the next button, so that a held Enter key confirms nothing.
+  useEffect(() => {
+    if (quoted) priceText.current?.focus();
+  }, [quoted]);
 
   if (stored === undefined) {
     return error ? (
@@ -100,11 +112,13 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
   const save = async (size: MachineSize | null, price: SizeQuote | null) => {
     setError(null);
     setBusy(true);
+    latest.current += 1;
     try {
       const saved = await api.saveMachineSize(id, size, price);
       setStored(saved);
       setDraft(saved?.size ?? null);
       setQuoted(null);
+      if (saved) ownChoice.current?.focus();
       logInfo(["frontend", "remote"], "machine size of the project chosen", {
         ownSize: Boolean(saved),
       });
@@ -142,7 +156,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
         : null;
 
   return (
-    <fieldset className="agent-env">
+    <fieldset className="agent-env compute-size">
       <legend className="agent-env__legend">VM size</legend>
       <div className="agent-env__choices" role="radiogroup" aria-label="VM size of this project">
         <label className="agent-env__choice" data-selected={!draft}>
@@ -162,6 +176,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
         </label>
         <label className="agent-env__choice" data-selected={Boolean(draft)}>
           <input
+            ref={ownChoice}
             type="radio"
             name="machine-size"
             checked={Boolean(draft)}
@@ -188,6 +203,11 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
             location={provider.location}
             list={list}
             rules={rules}
+            noList={
+              provider.loginRequired
+                ? "The sign-in of the provider ended, so there is no list. Sign in again in Global settings, in the Compute section."
+                : undefined
+            }
           />
           <div role="status">
             {!blocked && used && (
@@ -197,19 +217,18 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
                   : `This size is not used yet. New VMs of this project have: ${used}.`}
               </p>
             )}
-            {quote && (
-              <div className="compute-confirm">
-                <p className="t-ui-xs">
-                  One VM costs {formatHourly(quote.price.hourly, quote.price.currency)}
-                  {quote.architecture ? `, and has the architecture ${quote.architecture}` : ""}.
-                  {quote.extraCost && ` ${EXTRA_COST}`} {limitsText(provider)}
-                </p>
-              </div>
-            )}
           </div>
-          <div className="docker-actions">
+          {quote && (
+            <p className="t-ui-xs compute-size-price" ref={priceText} tabIndex={-1}>
+              One VM costs {formatHourly(quote.price.hourly, quote.price.currency)}
+              {quote.architecture ? `, and has the architecture ${quote.architecture}` : ""}.
+              {quote.extraCost && ` ${EXTRA_COST}`} {limitsText(provider)}
+            </p>
+          )}
+          <div className="docker-actions compute-size-actions">
             {quote ? (
               <button
+                key="confirm"
                 type="button"
                 className="btn btn--primary btn--sm"
                 aria-disabled={busy}
@@ -222,6 +241,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
             ) : (
               (!isUsed || blocked) && (
                 <button
+                  key="check"
                   type="button"
                   className="btn btn--default btn--sm"
                   aria-disabled={busy || !draft.serverType.trim()}

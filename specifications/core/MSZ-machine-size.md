@@ -20,7 +20,7 @@ The size of a virtual machine (VM) is its server type and its disk. An author ch
 ### Size of a project
 7. **MSZ-FR-UGBM** A project can hold one size for each provider that provisions machines. It is in the project-local store (per `PSS-project-settings-storage.md` PSS-FR-HGLC). A new VM of the project has that size. With no such size, it has the size of the provider.
 8. **MSZ-FR-JMUR** `quote_machine_size` gives the hourly price and the architecture of a size of a stored provider, after the checks of the connection test. It creates and stores nothing.
-9. **MSZ-FR-HGMG** `save_machine_size` stores a size together with the price that the author confirmed. This is the spend confirmation of CPV-FR-SPND for that project. A save with no size removes the size of the project.
+9. **MSZ-FR-HGMG** `save_machine_size` stores a size together with the price that the author confirmed. This is the spend confirmation of CPV-FR-SPND for that project. A quote that is not for this size, or not for the provider as it is now, is refused with `spend_not_confirmed`. A save with no size removes the size of the project.
 10. **MSZ-FR-ELES** The confirmation of a project size is for the location, the vendor account and role, the idle timeout, the maximum lifetime, and the maximum number of machines that the provider then had. After a change of one of them, the price is not confirmed.
 11. **MSZ-FR-EMUD** A VM of a project size with no confirmed price is not created. The failure is `spend_not_confirmed`, and its sentence names the `Execution` section of Project settings.
 12. **MSZ-FR-DVFO** A damaged size of a project counts as a size with no confirmed price, and not as the size of the provider.
@@ -46,9 +46,10 @@ KindFacts {
 
 list_compute_kinds()                        -> KindFacts[]
 load_machine_size(providerId)               -> ProjectSize | null
-quote_machine_size(providerId, size)        -> { price, architecture, extraCost }
+quote_machine_size(providerId, size)        -> SizeQuote
 save_machine_size(providerId, size, quote)  -> ProjectSize | null
 
+SizeQuote   { price, architecture?, extraCost, terms }   // terms: a digest of what the price is for
 ProjectSize { size | null, price | null, architecture, extraCost, confirmed }
 ```
 

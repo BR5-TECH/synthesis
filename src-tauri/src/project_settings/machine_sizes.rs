@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::{load_local, update_local};
-use crate::compute::provider::{PriceQuote, Quote};
+use crate::compute::provider::PriceQuote;
 use crate::compute::registry::ProviderRecord;
-use crate::compute::size::{checked, MachineSize};
+use crate::compute::size::{checked, MachineSize, SizeQuote};
 use crate::compute::{ComputeError, ERR_PROVIDER_MISSING, ERR_SPEND, ERR_STORE};
 use crate::global_settings::GlobalSettingsStore;
 use crate::logging::{self, Domain, BUFFER};
@@ -25,9 +25,12 @@ struct Entry {
     size: MachineSize,
     /// MSZ-FR-HGMG: the quote that the author confirmed.
     #[serde(flatten)]
-    quote: Quote,
-    /// MSZ-FR-ELES: `ProviderRecord::spend_terms` at the confirmation.
-    terms: String,
+    quoted: SizeQuote,
+}
+
+/// MSZ-FR-ELES: whether the quote is for this size of the provider as it is.
+fn is_for(quoted: &SizeQuote, provider: &ProviderRecord, size: &MachineSize) -> bool {
+    quoted.terms == provider.clone().with_size(size.clone()).spend_terms()
 }
 
 /// What a surface shows of the size of a project.
@@ -52,7 +55,17 @@ fn stored(root: &crate::fs::RootFs, provider: &ProviderRecord) -> Option<Option<
         None => return Some(None),
     };
     let entry = value.try_into::<Entry>().ok();
-    Some(entry.filter(|entry| checked(provider.kind, &entry.size).is_ok()))
+    let entry = entry.filter(|entry| checked(provider.kind, &entry.size).is_ok());
+    if entry.is_none() {
+        logging::log_warn(
+            &logging::Unpublished,
+            &BUFFER,
+            &[Domain::Backend, Domain::Remote],
+            "machine size of the project is damaged",
+            crate::log_fields! { "provider_id" => provider.id.as_str() },
+        );
+    }
+    Some(entry)
 }
 
 /// The provider with the size that the project gives its VMs.
@@ -67,10 +80,11 @@ pub fn apply(root: &crate::fs::RootFs, provider: ProviderRecord) -> ProviderReco
     let Some(entry) = entry else {
         return ProviderRecord { confirmed_price: None, ..provider };
     };
-    let confirmed = entry.terms == provider.spend_terms();
+    let confirmed = is_for(&entry.quoted, &provider, &entry.size);
+    let quote = entry.quoted.quote;
     ProviderRecord {
-        architecture: entry.quote.architecture,
-        confirmed_price: confirmed.then_some(entry.quote.price),
+        architecture: quote.architecture,
+        confirmed_price: confirmed.then_some(quote.price),
         ..provider.with_size(entry.size)
     }
 }
@@ -78,11 +92,11 @@ pub fn apply(root: &crate::fs::RootFs, provider: ProviderRecord) -> ProviderReco
 fn shown(root: &crate::fs::RootFs, provider: &ProviderRecord) -> Option<ProjectSize> {
     let entry = stored(root, provider)?;
     Some(entry.map_or_else(ProjectSize::default, |entry| ProjectSize {
-        confirmed: entry.terms == provider.spend_terms(),
+        confirmed: is_for(&entry.quoted, provider, &entry.size),
         size: Some(entry.size),
-        price: Some(entry.quote.price),
-        architecture: entry.quote.architecture,
-        extra_cost: entry.quote.extra_cost,
+        price: Some(entry.quoted.quote.price),
+        architecture: entry.quoted.quote.architecture,
+        extra_cost: entry.quoted.quote.extra_cost,
     }))
 }
 
@@ -90,14 +104,24 @@ fn shown(root: &crate::fs::RootFs, provider: &ProviderRecord) -> Option<ProjectS
 pub(crate) fn write(
     root: &crate::fs::RootFs,
     provider: &ProviderRecord,
-    choice: Option<(MachineSize, Quote)>,
+    size: Option<MachineSize>,
+    quote: Option<SizeQuote>,
 ) -> Result<(), ComputeError> {
     let failed = |error: String| ComputeError::new(ERR_STORE, error);
-    let entry = match choice {
-        None => None,
-        Some((size, quote)) => {
+    let entry = match (size, quote) {
+        (None, _) => None,
+        (Some(_), None) => {
+            return Err(ComputeError::new(ERR_SPEND, "Check the price of this size first."))
+        }
+        (Some(size), Some(quote)) => {
             let size = checked(provider.kind, &size)?;
-            let entry = Entry { size, quote, terms: provider.spend_terms() };
+            if !is_for(&quote, provider, &size) {
+                return Err(ComputeError::new(
+                    ERR_SPEND,
+                    "This price is for another size, or the provider changed. Check the price again.",
+                ));
+            }
+            let entry = Entry { size, quoted: quote };
             Some(toml::Value::try_from(entry).map_err(|error| failed(error.to_string()))?)
         }
     };
@@ -146,21 +170,14 @@ pub fn load_machine_size<R: Runtime>(
 pub fn save_machine_size<R: Runtime>(
     provider_id: String,
     size: Option<MachineSize>,
-    quote: Option<Quote>,
+    quote: Option<SizeQuote>,
     app: AppHandle<R>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Option<ProjectSize>, String> {
     let root = project.require_root()?;
     let own_size = size.is_some();
     let saved = provider_of(&app, &provider_id).and_then(|provider| {
-        let choice = match (size, quote) {
-            (None, _) => None,
-            (Some(size), Some(quote)) => Some((size, quote)),
-            (Some(_), None) => {
-                return Err(ComputeError::new(ERR_SPEND, "Check the price of this size first."))
-            }
-        };
-        write(&root, &provider, choice)?;
+        write(&root, &provider, size, quote)?;
         Ok(shown(&root, &provider))
     });
     let code = saved.as_ref().err().map_or("ok", |error| error.code);
@@ -177,6 +194,7 @@ pub fn save_machine_size<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compute::provider::Quote;
     use crate::compute::registry::ProviderKind;
     use crate::compute::size::DiskSize;
 
@@ -211,8 +229,10 @@ mod tests {
         let size = MachineSize { server_type: "c8g.8xlarge".to_string(), disk: Some(disk) };
         let architecture = Some("arm64".to_string());
         let quote = Quote { price: price(1.5), architecture, extra_cost: true };
-        write(&root, &one, Some((size.clone(), quote.clone()))).unwrap();
-        write(&root, &two, Some((size.clone(), quote.clone()))).unwrap();
+        let terms = one.clone().with_size(size.clone()).spend_terms();
+        let quote = SizeQuote { quote, terms };
+        write(&root, &one, Some(size.clone()), Some(quote.clone())).unwrap();
+        write(&root, &two, Some(size.clone()), Some(quote.clone())).unwrap();
         let sized = apply(&root, one.clone());
         assert_eq!((sized.size(), sized.confirmed_price), (size.clone(), Some(price(1.5))));
         assert_eq!(sized.architecture.as_deref(), Some("arm64"));
@@ -225,9 +245,18 @@ mod tests {
         assert_eq!((sized.size(), sized.confirmed_price), (size.clone(), None));
         assert!(sized.sized_by_project && !shown(&root, &moved).unwrap().confirmed);
 
-        let bad = MachineSize { disk: Some(DiskSize { gb: 1, ..disk }), ..size.clone() };
-        assert!(write(&root, &one, Some((bad, quote))).is_err());
-        write(&root, &one, None).unwrap();
+        let other_disk = |gb| MachineSize { disk: Some(DiskSize { gb, ..disk }), ..size.clone() };
+        let (bad, larger) = (other_disk(1), other_disk(300));
+        // MSZ-FR-HGMG: a price of another size, or of an earlier provider.
+        for (provider, size) in [(&one, &larger), (&moved, &size)] {
+            let old = write(&root, provider, Some(size.clone()), Some(quote.clone()));
+            assert_eq!(old.unwrap_err().code, ERR_SPEND);
+        }
+        assert!(write(&root, &one, Some(bad), Some(quote)).is_err());
+        let no_price = write(&root, &one, Some(MachineSize::default()), None).unwrap_err();
+        assert_eq!(no_price.code, ERR_SPEND);
+        assert_eq!(apply(&root, one.clone()).size(), size, "a refusal stores nothing");
+        write(&root, &one, None, None).unwrap();
         assert_eq!(apply(&root, one.clone()), one);
         assert_eq!(apply(&root, two.clone()).size(), size, "the other entry stays");
 

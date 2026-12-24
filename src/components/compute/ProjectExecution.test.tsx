@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ProjectExecution } from "./ProjectExecution";
+import { resetLogBufferForTest } from "../../logging";
 import {
   computeKinds,
   computeProvider,
@@ -27,6 +28,7 @@ const saved = () =>
 afterEach(cleanup);
 
 beforeEach(() => {
+  resetLogBufferForTest();
   state = executionTargetState();
   refusal = null;
   invokeMock.mockReset();
@@ -53,7 +55,7 @@ beforeEach(() => {
 const radio = (name: RegExp) => screen.findByRole("radio", { name });
 
 describe("Project settings, Execution", () => {
-  it("RXU-FR-TRGT, RXU-FR-LEAV, RXU-FR-NOIS: a remote choice states what leaves and saves the target", async () => {
+  it("RXU-FR-TRGT, RXU-FR-LEAV, RXU-FR-NOIS, RXU-FR-BACP: a remote choice states what leaves and saves the target", async () => {
     const user = userEvent.setup();
     render(<ProjectExecution />);
     expect(await radio(/^Local/)).toBeChecked();
@@ -66,6 +68,8 @@ describe("Project settings, Execution", () => {
       expect(note).toHaveTextContent(part);
     }
     expect(screen.getByText(/Microsandbox and the local isolation settings/)).toBeVisible();
+    const size = { name: "VM size of this project" };
+    expect(await screen.findByRole("radiogroup", size)).toBeVisible();
     expect(await radio(/^Automatic/)).toBeChecked();
     await user.click(await radio(/^Build/));
     await waitFor(() =>
@@ -74,6 +78,9 @@ describe("Project settings, Execution", () => {
         { kind: "remote_vm", providerId: "cp-hz", imageDelivery: "build" },
       ]),
     );
+    // A host that the author has fixes its size.
+    await user.click(await radio(/over SSH/));
+    await waitFor(() => expect(screen.queryByRole("radiogroup", size)).not.toBeInTheDocument());
   });
 
   it("CPV-FR-ONEP: a target offers the providers that provision as it needs, of each kind", async () => {

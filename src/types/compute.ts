@@ -69,6 +69,8 @@ export interface SizeQuote {
   architecture?: string;
   /** The vendor can bill more than the price. */
   extraCost: boolean;
+  /** What the price is for. The save compares it. */
+  terms: string;
 }
 
 /** The size that a project has in place of that of its provider. */

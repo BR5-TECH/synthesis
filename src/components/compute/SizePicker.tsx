@@ -29,9 +29,11 @@ interface SizePickerProps {
   list: ServerTypeList;
   /** Absent where the server type fixes the disk. */
   rules?: DiskRules | null;
+  /** Why there is no list, where the caller knows it. */
+  noList?: string;
 }
 
-export function SizePicker({ size, onChange, location, list, rules }: SizePickerProps) {
+export function SizePicker({ size, onChange, location, list, rules, noList }: SizePickerProps) {
   const group = useId();
   const [filter, setFilter] = useState<SizeFilter>(NO_FILTER);
   const { types, reading, failed } = list;
@@ -109,10 +111,10 @@ export function SizePicker({ size, onChange, location, list, rules }: SizePicker
               <span />
               <span>Type</span>
               <span className="size-row__number">Processors</span>
-              {cpus.length > 0 && <span>Kind</span>}
+              {cpus.length > 0 && <span className="size-row__wide">Kind</span>}
               <span className="size-row__number">Memory</span>
               {withDisk && <span className="size-row__number">Disk</span>}
-              <span>Architecture</span>
+              <span className="size-row__wide">Architecture</span>
               <span className="size-row__number">Price</span>
             </div>
             {shown.map((row) => (
@@ -142,7 +144,7 @@ export function SizePicker({ size, onChange, location, list, rules }: SizePicker
                 ]
                   .filter(Boolean)
                   .join(" ")
-              : ""}
+              : (noList ?? "")}
       </p>
       {chosen?.type.extraCost && (
         <p className="t-ui-xs">
@@ -193,13 +195,16 @@ function Row({ row, group, withDisk, withCpu, checked, onChoose }: RowProps) {
       />
       <span className="size-row__name">
         {type.name}
+        <span className="size-row__note size-row__narrow">
+          {[type.architecture, cpu].filter(Boolean).join(", ")}
+        </span>
         {!offered && <span className="size-row__note">{absent}</span>}
       </span>
       <span className="size-row__number">{type.cores}</span>
-      {withCpu && <span>{cpu}</span>}
+      {withCpu && <span className="size-row__wide">{cpu}</span>}
       <span className="size-row__number">{type.memoryGb} GB</span>
       {withDisk && <span className="size-row__number">{type.diskGb ? `${type.diskGb} GB` : ""}</span>}
-      <span>{type.architecture}</span>
+      <span className="size-row__wide">{type.architecture}</span>
       <span className="size-row__number">{price}</span>
     </label>
   );
@@ -232,7 +237,7 @@ function DiskFields({ disk, rules, onChange }: DiskFieldsProps) {
       )}
       {rules.throughputMib && (
         <OptionalNumberField
-          label="Disk throughput (MiB/s)"
+          label="Disk throughput, MiB/s"
           limits={rules.throughputMib}
           value={disk.throughputMib}
           onChange={(throughputMib) => onChange({ ...disk, throughputMib })}

@@ -210,7 +210,7 @@ describe("Global settings, Compute", () => {
     await waitFor(() => expect(calls("forget_compute_machine")).toEqual([{ id: "vm-1" }]));
   });
 
-  it("RXU-FR-FORM, RXU-FR-MKQW, RXU-FR-PKDG, RXU-FR-RSQP: a new Hetzner provider lists the server types of its token and saves the end choice", async () => {
+  it("RXU-FR-FORM, RXU-FR-MKQW, RXU-FR-PKDG, RXU-FR-KZOI, RXU-FR-RSQP: a new Hetzner provider lists the server types of its token and saves the end choice", async () => {
     const user = userEvent.setup();
     const elsewhere = [
       { name: "fsn1", hourly: 0.02, offered: false },
@@ -225,7 +225,7 @@ describe("Global settings, Compute", () => {
     render(<ComputeSettings />);
 
     await user.click(await screen.findByRole("button", { name: "Add Hetzner" }));
-    const form = within(screen.getByRole("form", { name: "Add Hetzner provider" }));
+    const form = within(await screen.findByRole("form", { name: "Add Hetzner provider" }));
     // With no token there is no list, so the type is text.
     expect(form.getByRole("textbox", { name: "Server type" })).toHaveValue("cx33");
     await user.type(form.getByLabelText("Label"), "Cloud");
@@ -244,6 +244,12 @@ describe("Global settings, Compute", () => {
     // Its server types fix the disk.
     expect(form.queryByRole("spinbutton", { name: /Disk/ })).not.toBeInTheDocument();
 
+    await user.selectOptions(form.getByRole("combobox", { name: "Architecture" }), "arm64");
+    // The chosen type stays in the list.
+    expect(types.getAllByRole("radio").map((row) => row.getAttribute("aria-label"))).toEqual([
+      expect.stringMatching(/^cx33/),
+      expect.stringMatching(/^cax21/),
+    ]);
     await user.click(types.getByRole("radio", { name: /^cax21/ }));
     expect(form.getByRole("textbox", { name: "Server type" })).toHaveValue("cax21");
     const when = form.getByRole("combobox", { name: "Destroy the VM" });
@@ -282,7 +288,7 @@ describe("Global settings, Compute", () => {
     render(<ComputeSettings />);
 
     await user.click(await screen.findByRole("button", { name: "Add AWS" }));
-    const form = within(screen.getByRole("form", { name: "Add AWS provider" }));
+    const form = within(await screen.findByRole("form", { name: "Add AWS provider" }));
     await user.type(form.getByLabelText("Label"), "Amazon");
     await user.type(form.getByLabelText("Start URL"), "https://acme.awsapps.com/start");
     expect(form.queryByLabelText("AWS region")).not.toBeInTheDocument();
@@ -320,8 +326,14 @@ describe("Global settings, Compute", () => {
     await user.clear(name);
     await user.type(name, "g6.16xlarge");
     const iops = form.getByRole("spinbutton", { name: /Disk IOPS/ });
-    expect(iops).toHaveAttribute("placeholder", "Base speed: 3000");
     await user.type(iops, "6000");
+    await user.clear(iops);
+    expect(iops).toHaveAttribute("placeholder", "Base speed, 3000");
+    const throughput = /^Disk throughput, MiB\/s \(125 to 2000\)/;
+    await user.type(form.getByRole("spinbutton", { name: throughput }), "500");
+    const disk = form.getByRole("spinbutton", { name: "Disk (20 to 65536 GB)" });
+    await user.clear(disk);
+    await user.type(disk, "200");
     await user.click(form.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(calls("save_compute_provider")).toHaveLength(1));
@@ -331,7 +343,7 @@ describe("Global settings, Compute", () => {
       signInId: "s1",
       location: "eu-west-1",
       serverType: "g6.16xlarge",
-      disk: { gb: 80, iops: 6000 },
+      disk: { gb: 200, iops: null, throughputMib: 500 },
       image: "ubuntu-24.04",
       aws: { accountId: "222222222222", accountName: "Production", roleName: "Admin" },
     });
@@ -344,7 +356,7 @@ describe("Global settings, Compute", () => {
     answers.cancel_compute_sign_in = () => refuse("cancelled: The sign-in was cancelled.");
     render(<ComputeSettings />);
     await user.click(await screen.findByRole("button", { name: "Add AWS" }));
-    const form = within(screen.getByRole("form", { name: "Add AWS provider" }));
+    const form = within(await screen.findByRole("form", { name: "Add AWS provider" }));
     await user.type(form.getByLabelText("Start URL"), "https://acme.awsapps.com/start");
 
     const start = form.getByRole("button", { name: "Sign in to AWS" });

@@ -260,6 +260,10 @@ impl Aws {
             pair("NetworkInterface.1.AssociatePublicIpAddress", "true"),
             pair("NetworkInterface.1.DeleteOnTermination", "true"),
         ];
+        // AWP-FR-CYFS: not each burstable family has this as its default.
+        if plan.burstable {
+            params.push(pair("CreditSpecification.CpuCredits", "unlimited"));
+        }
         let disk = "BlockDeviceMapping.1.Ebs";
         params.extend(self.disk.iops.map(|n| pair(&format!("{disk}.Iops"), n.to_string())));
         params.extend(

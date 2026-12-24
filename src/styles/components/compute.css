@@ -98,6 +98,7 @@
 }
 
 .size-picker {
+  container-type: inline-size;
   margin-bottom: var(--sp-3);
 }
 .size-picker__filters {
@@ -105,27 +106,31 @@
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: 0 var(--sp-2);
 }
-/* `relative`, so that a radio button scrolls with its row. */
+/* `relative`, so that a radio button scrolls with its row. The padding keeps a
+   row that gets the focus out from under the head. */
 .size-picker__list {
   position: relative;
   max-height: 264px;
   margin-bottom: var(--sp-1);
   overflow: auto;
+  scroll-padding: 34px 0 var(--sp-2);
   border: 1px solid var(--border-1);
   border-radius: var(--r-sm);
 }
 .size-row {
   display: grid;
   grid-template-columns:
-    16px minmax(84px, 1fr) 66px var(--size-cpu, ) 60px var(--size-disk, ) 68px 90px;
+    16px minmax(84px, 1fr) 66px var(--size-cpu, ) 60px var(--size-disk, ) var(--size-arch) 90px;
   align-items: baseline;
   gap: var(--sp-2);
-  min-width: 576px;
   padding: var(--sp-1) var(--sp-2);
   font-size: var(--fs-ui-sm);
   font-variant-numeric: tabular-nums;
   color: var(--fg-1);
   cursor: pointer;
+}
+.size-picker__list {
+  --size-arch: 68px;
 }
 /* A column that only some vendors fill. */
 .size-picker__list[data-cpu="true"] {
@@ -137,7 +142,7 @@
 .size-row + .size-row {
   border-top: 1px solid var(--border-1);
 }
-.size-row:not(.size-row--head):hover {
+.size-row[data-offered="true"][data-selected="false"]:hover {
   background: var(--bg-hover);
 }
 .size-row[data-selected="true"] {
@@ -146,6 +151,10 @@
 .size-row[data-offered="false"] {
   color: var(--fg-3);
   cursor: default;
+}
+.size-row[data-offered="false"][data-selected="true"],
+.size-row[data-selected="true"] .size-row__note {
+  color: var(--fg-2);
 }
 .size-row--head {
   position: sticky;
@@ -170,6 +179,36 @@
   display: block;
   font-size: var(--fs-ui-xs);
   color: var(--fg-3);
+}
+.size-row__narrow {
+  display: none;
+}
+/* The settings window can be 800 px wide. Then the name holds the facts that
+   the author can also filter by. */
+@container (max-width: 590px) {
+  .size-picker__list[data-cpu] {
+    --size-arch: ;
+    --size-cpu: ;
+  }
+  .size-row__wide {
+    display: none;
+  }
+  .size-row__narrow {
+    display: block;
+  }
+}
+/* A fieldset is not smaller than its content without this. */
+.compute-size {
+  min-width: 0;
+}
+/* The text gets the focus to be read, and it is no control. */
+.compute-size-price:focus {
+  outline: none;
+}
+.compute-size-actions .btn[aria-disabled="true"],
+.compute-form__list[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .compute-sign-in {

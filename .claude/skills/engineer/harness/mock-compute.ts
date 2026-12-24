@@ -1,3 +1,5 @@
+import kinds from "../../../../src/test/contracts/machineKinds.json";
+
 // CPV-compute-providers.md and REX-remote-execution.md, in memory.
 const HOUR = 3_600_000;
 
@@ -157,24 +159,6 @@ const serverTypes = [
   locations: place(hourly as number, offered as boolean),
 }));
 
-const kinds = [
-  { kind: "hetzner", serverType: "cx33", location: "fsn1", image: "docker-ce", disk: null, diskRules: null },
-  {
-    kind: "aws",
-    serverType: "m7i-flex.xlarge",
-    location: "us-east-1",
-    image: "ubuntu-24.04",
-    disk: { gb: 80 },
-    diskRules: {
-      gb: { min: 20, max: 65536 },
-      iops: { min: 3000, max: 80000 },
-      throughputMib: { min: 125, max: 2000 },
-      iopsPerGb: 500,
-      throughputPerIops: 0.25,
-    },
-  },
-];
-
 /** The sizes of the open project, by provider. */
 const machineSizes: Record<string, any> = {};
 
@@ -293,6 +277,7 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
           price: { hourly: 0.4312, currency: a.providerId === "cp-aws" ? "USD" : "EUR" },
           architecture: "amd64",
           extraCost: a.size.serverType.startsWith("t"),
+          terms: "digest",
         },
       };
     case "save_machine_size":

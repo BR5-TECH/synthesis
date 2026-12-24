@@ -144,7 +144,7 @@ export function OptionalNumberField({
   return (
     <div className="docker-field">
       <label className="t-label" htmlFor={id}>
-        {label}
+        {`${label} (${limits.min} to ${limits.max})`}
         <span className="docker-field__optional"> (optional)</span>
       </label>
       <input
@@ -153,7 +153,7 @@ export function OptionalNumberField({
         type="number"
         min={limits.min}
         max={limits.max}
-        placeholder={`Base speed: ${limits.min}`}
+        placeholder={`Base speed, ${limits.min}`}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
       />

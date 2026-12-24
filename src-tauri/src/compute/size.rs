@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::provider::Quote;
 use super::registry::{ProviderKind, ProviderRecord};
 use super::{aws, hetzner, ComputeError, ERR_PROVIDER_INVALID};
 
@@ -66,8 +67,25 @@ pub struct KindFacts {
     pub disk_rules: Option<DiskRules>,
 }
 
+/// MSZ-FR-JMUR: a price, and what it is for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SizeQuote {
+    #[serde(flatten)]
+    pub quote: Quote,
+    /// [`ProviderRecord::spend_terms`] at the quote.
+    pub terms: String,
+}
+
 impl ProviderKind {
-    const ALL: [ProviderKind; 3] = [ProviderKind::Ssh, ProviderKind::Hetzner, ProviderKind::Aws];
+    /// The kind after this one. Each kind has a line, so no list can miss one.
+    fn after(self) -> Option<Self> {
+        match self {
+            ProviderKind::Ssh => Some(ProviderKind::Hetzner),
+            ProviderKind::Hetzner => Some(ProviderKind::Aws),
+            ProviderKind::Aws => None,
+        }
+    }
 
     /// `None` for a kind that makes no machines.
     pub fn facts(self) -> Option<KindFacts> {
@@ -93,7 +111,8 @@ impl ProviderKind {
     }
 
     pub fn all_facts() -> Vec<KindFacts> {
-        Self::ALL.into_iter().filter_map(Self::facts).collect()
+        let kinds = std::iter::successors(Some(ProviderKind::Ssh), |kind| kind.after());
+        kinds.filter_map(Self::facts).collect()
     }
 }
 
@@ -177,12 +196,25 @@ impl ProviderRecord {
         }
     }
 
-    /// CPV-FR-SPND, MSZ-FR-ELES: a digest of what a confirmed price depends on
-    /// other than the size. It names no account.
+    /// Who pays at the vendor, where the record says it.
+    fn payer(&self) -> String {
+        match self.kind {
+            // The token decides it, and a new token must reach the held VMs.
+            ProviderKind::Ssh | ProviderKind::Hetzner => String::new(),
+            ProviderKind::Aws => self
+                .aws
+                .as_ref()
+                .map(|aws| format!("{} {}", aws.account_id, aws.role_name))
+                .unwrap_or_default(),
+        }
+    }
+
+    /// CPV-FR-SPND, MSZ-FR-ELES: a digest of what a confirmed price is for. It
+    /// names no account.
     pub fn spend_terms(&self) -> String {
-        let payer = self.aws.as_ref().map(|aws| (&aws.account_id, &aws.role_name));
         let limits = (self.idle_timeout_minutes, self.max_lifetime_minutes, self.max_machines);
-        format!("{:x}", Sha256::digest(format!("{:?}", (&self.location, payer, limits))))
+        let terms = (self.size(), &self.location, self.payer(), limits);
+        format!("{:x}", Sha256::digest(format!("{terms:?}")))
     }
 
     /// The record with its disk in the one place of each vendor. An earlier
@@ -249,6 +281,31 @@ mod tests {
         }
     }
 
+    // MSZ-FR-NRJR: a vendor can have a disk size and no speed.
+    #[test]
+    fn a_vendor_with_no_speed_setting_takes_none() {
+        let limits = Limits { min: 10, max: 100 };
+        let rules = DiskRules {
+            gb: limits,
+            iops: None,
+            throughput_mib: None,
+            iops_per_gb: None,
+            throughput_per_iops: None,
+        };
+        let disk = DiskSize { gb: 50, ..Default::default() };
+        assert_eq!(check_disk(&disk, &rules), Ok(()));
+        let refused = check_disk(&DiskSize { iops: Some(1), ..disk }, &rules).unwrap_err();
+        assert!(refused.message.contains("no setting for the IOPS"), "{refused}");
+    }
+
+    // MSZ-FR-PPCK: the tests of the frontend read the same facts.
+    #[test]
+    fn the_facts_of_each_vendor_are_the_contract() {
+        const CONTRACT: &str = include_str!("../../../src/test/contracts/machineKinds.json");
+        let contract: serde_json::Value = serde_json::from_str(CONTRACT).unwrap();
+        assert_eq!(serde_json::to_value(ProviderKind::all_facts()).unwrap(), contract);
+    }
+
     // MSZ-FR-ELES, PSS-FR-HGLC: what asks for a new confirmation of the price.
     #[test]
     fn the_terms_of_a_price_are_all_that_it_depends_on() {
@@ -257,7 +314,8 @@ mod tests {
             role_name: "Admin".to_string(),
             ..Default::default()
         };
-        let record = ProviderRecord { aws: Some(aws), ..Default::default() };
+        let record =
+            ProviderRecord { kind: ProviderKind::Aws, aws: Some(aws), ..Default::default() };
         let with = |change: fn(&mut ProviderRecord)| {
             let mut changed = record.clone();
             change(&mut changed);
@@ -266,6 +324,8 @@ mod tests {
         assert!(!record.spend_terms().contains("111111111111"));
         for (name, same, expected) in [
             ("label", with(|r| r.label = "Other".to_string()), true),
+            ("type", with(|r| r.server_type = "a".to_string()), false),
+            ("disk", with(|r| r.disk = Some(aws::DEFAULT_DISK)), false),
             ("location", with(|r| r.location = "eu-west-1".to_string()), false),
             ("account", with(|r| r.aws.as_mut().unwrap().account_id = "2".to_string()), false),
             ("role", with(|r| r.aws.as_mut().unwrap().role_name = "Dev".to_string()), false),

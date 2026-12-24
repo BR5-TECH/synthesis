@@ -567,7 +567,7 @@ fn validate(
                 .and_then(|p| p.architecture.clone());
             // A change of the price or of the limits asks for a new confirmation.
             record.confirmed_price = previous
-                .filter(|p| p.size() == record.size() && p.spend_terms() == record.spend_terms())
+                .filter(|p| p.spend_terms() == record.spend_terms())
                 .and_then(|p| p.confirmed_price.clone());
         }
     }

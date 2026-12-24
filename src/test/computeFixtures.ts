@@ -1,3 +1,4 @@
+import machineKinds from "./contracts/machineKinds.json";
 import type {
   ComputeMachine,
   ComputeProvider,
@@ -64,31 +65,8 @@ export const awsProvider = (over: Partial<ComputeProvider> = {}): ComputeProvide
     ...over,
   });
 
-/** What `list_compute_kinds` answers. */
-export const computeKinds = (): KindFacts[] => [
-  {
-    kind: "hetzner",
-    serverType: "cx33",
-    location: "fsn1",
-    image: "docker-ce",
-    disk: null,
-    diskRules: null,
-  },
-  {
-    kind: "aws",
-    serverType: "m7i-flex.xlarge",
-    location: "us-east-1",
-    image: "ubuntu-24.04",
-    disk: { gb: 80 },
-    diskRules: {
-      gb: { min: 20, max: 65536 },
-      iops: { min: 3000, max: 80000 },
-      throughputMib: { min: 125, max: 2000 },
-      iopsPerGb: 500,
-      throughputPerIops: 0.25,
-    },
-  },
-];
+/** What `list_compute_kinds` answers. A Rust test compares the same file. */
+export const computeKinds = () => machineKinds as KindFacts[];
 
 export const serverType = (name: string, over: Partial<ServerType> = {}): ServerType => ({
   name,

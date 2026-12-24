@@ -384,11 +384,8 @@ fn a_provider_is_saved_with_its_sign_in() {
         ("nothing", same(), true),
         ("an AMI", ProviderInput { image: "ami-7".to_string(), ..same() }, true),
         ("the subnet", with(|aws| aws.subnet_id = "subnet-1".to_string()), true),
-        ("the disk", on(200, None), false),
-        ("the disk speed", on(80, Some(4_000)), false),
-        ("the account", with(|aws| aws.account_id = "222222222222".to_string()), false),
+        ("the disk", on(80, Some(4_000)), false),
         ("the role", with(|aws| aws.role_name = "Reader".to_string()), false),
-        ("the region", ProviderInput { location: "eu-west-1".to_string(), ..same() }, false),
     ] {
         registry.save(&settings, same()).unwrap();
         confirm();

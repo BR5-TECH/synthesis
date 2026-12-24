@@ -18,6 +18,7 @@ const quote = {
   price: { hourly: 1.5, currency: "USD" },
   architecture: "amd64",
   extraCost: true,
+  terms: "digest",
 };
 const own: ProjectSize = {
   size: { serverType: "t3.large", disk: { gb: 80 } },
@@ -81,6 +82,8 @@ describe("Project settings, VM size", () => {
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Check the price" }));
     const price = await screen.findByText(/One VM costs USD 1\.50\/h/);
+    // A held Enter key does not confirm the price.
+    expect(price).toHaveFocus();
     expect(price).toHaveTextContent("The vendor can bill more");
     expect(price).toHaveTextContent("At most 2 VMs exist at one time.");
 
@@ -92,6 +95,7 @@ describe("Project settings, VM size", () => {
     await user.click(await screen.findByRole("button", { name: "Confirm and use this size" }));
 
     expect(await screen.findByText(/New VMs of this project have this size/)).toBeVisible();
+    expect(await radio(/another size/)).toHaveFocus();
     const size = { serverType: "t3.large", disk: { gb: 80, iops: 4000 } };
     expect(saves()).toEqual([{ providerId: "cp-aws", size, quote }]);
 

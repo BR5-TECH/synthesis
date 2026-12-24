@@ -42,17 +42,23 @@ use crate::global_settings::GlobalSettingsStore;
 use crate::log_fields;
 use crate::logging::{self, Domain, LogBuffer, LogSink, BUFFER};
 
+pub mod adapter;
+pub mod cli_agents;
 pub mod descriptor;
+mod failure;
 pub mod final_event;
 pub mod finish;
-pub mod protocol;
 pub mod runtime;
 pub mod sandbox;
 
-pub mod a2a_turn;
-pub mod acp_turn;
-pub mod exchange_turn;
-pub mod live_turn;
+pub use crate::implementation_agents::activity::bounded_payload;
+pub use crate::implementation_agents::connected::ProtocolLaunchFailure;
+pub use crate::implementation_agents::exchange_turn::{self, ExchangeScope};
+pub use crate::implementation_agents::{
+    is_safe_kind, live_turn, protocol, ActivityKind, AgentActivityEvent, AgentActivitySink,
+    DirectoryProblem, DurableActivity, DurableOutputFailure, DurableOutputSink, ExchangeFailure,
+    ProcessOutcome, TurnKind, SEMANTIC_REBASE_FILE_LIMIT, SEMANTIC_REBASE_TARGET,
+};
 pub use live_turn::{
     steering_summary, PermissionAnswer, PermissionAsk, PermissionDesk, PermissionOption,
     PermissionToolCall, SteeringInbox, SteeringMessage, SteeringMode, SteeringWait,
@@ -61,6 +67,7 @@ pub use live_turn::{
 // The parts this file was split into. They hold no surface of their own: every
 // item they carry is named through this module, exactly as before.
 mod build_folders;
+mod compose_turn;
 mod container_run;
 mod credential;
 mod devcontainer_launch;
@@ -73,18 +80,21 @@ pub mod interactive;
 mod launch;
 mod launch_env;
 mod launch_outcome;
+mod launch_parts;
 pub mod live_containers;
 mod milestone;
 mod observer;
+mod place;
 pub mod remote;
 mod repository;
 mod sandbox_launch;
 mod sandbox_store;
 mod served;
+mod start_check;
 pub use served::host_aliases;
 mod turn_clock;
 
-use observer::{bounded_payload, directory_problem, merge_session, LaunchObserver};
+use observer::{merge_session, LaunchObserver};
 pub(crate) use repository::{repository_access, RepositoryAccess};
 use repository::{
     repository_metadata_paths, validate_supplementary_mount, RepositoryMask, GIT_COMMON_DIR_TARGET,
@@ -114,117 +124,6 @@ const LAUNCH_FILES_DIRNAME: &str = "vendor-files";
 // ---------------------------------------------------------------------------
 // The caller-visible surface (EAC contract surface)
 // ---------------------------------------------------------------------------
-
-/// One thing an agent CLI did, as it did it (EAC-FR-32).
-///
-/// Every field is safe to show and safe to keep: the text has been through
-/// [`protocol::mask_secrets`] already, so nothing downstream has to mask
-/// anything and nothing downstream is trusted to (EAC-FR-29).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AgentActivityEvent {
-    /// RFC 3339 UTC, taken when the line arrived rather than when it is read.
-    pub at: String,
-    /// Which stream it came from, or the executor itself for the two events it
-    /// writes about its own invocation.
-    pub channel: &'static str,
-    pub kind: &'static str,
-    /// One line for a list.
-    pub summary: String,
-    /// The whole event, verbatim and masked — what the summary was read from,
-    /// so a reader is never limited to this build's reading of it.
-    pub payload: String,
-    /// Whether `payload` is a prefix of what arrived.
-    pub payload_truncated: bool,
-}
-
-/// Where a caller's live view of a run goes (EAC-FR-32).
-///
-/// The executor holds no store of its own: it knows what happened, and the
-/// caller knows which piece of work it belongs to. A caller that supplies none
-/// gets exactly the run it would have got before this existed.
-pub trait AgentActivitySink: Send + Sync {
-    fn activity(&self, event: AgentActivityEvent);
-}
-
-/// One safe activity a durable sink must keep (EAC-FR-VSNM, EAC-FR-DWGS).
-///
-/// It has **no payload field**: the verbatim event, the serialized task, and
-/// the generated invocation stay out of it by shape (EAC-FR-IRKZ). What a call
-/// ran and what came back stand in the bounded `detail` alone (EAC-FR-CNAK). Every text in it has been through
-/// [`protocol::mask_secrets`] (EAC-FR-FKCN).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct DurableActivity {
-    /// Assigned once by the executor (EAC-FR-VSNM).
-    pub record_id: String,
-    /// RFC 3339 UTC, taken when the activity arrived.
-    pub at: String,
-    pub channel: &'static str,
-    /// One of the safe kinds of [`is_safe_kind`].
-    pub kind: &'static str,
-    /// One masked line, bounded by [`descriptor::LIMIT_SUMMARY_LINE`].
-    pub summary: String,
-    /// One opaque value for each call of this tool. A vendor can use the ID of
-    /// a call again in its next turn, so a reader joins inside one turn.
-    pub turn: String,
-    /// EAC-FR-BAQS: the text of a message, where the summary does not hold all
-    /// of it.
-    pub text: Option<String>,
-    /// The call that started the subagent the activity belongs to.
-    pub parent_call_id: Option<String>,
-    /// EAC-FR-XVPD.
-    pub call: Option<descriptor::call::CallFacts>,
-    /// EAC-FR-CNAK.
-    pub detail: Option<descriptor::call::CallDetail>,
-}
-
-/// EAC-FR-ZVRP: why a durable sink could not keep an activity.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DurableOutputFailure {
-    pub code: String,
-    /// One sentence. It names the act that clears the failure and carries no
-    /// activity text.
-    pub message: String,
-    /// EAC-FR-ZVRP / EAC-FR-26: whether the container's removal was confirmed.
-    /// A sink sets `true`; the executor sets what its removal established.
-    pub container_removed: bool,
-}
-
-/// Who must keep a run (EAC-FR-VSNM).
-///
-/// The sink answers each activity once it is durable. The executor waits for
-/// the answer, which is the bounded backpressure of EAC-FR-CXUE, and it ends
-/// the run's delivery at the first failure (EAC-FR-DUTR).
-pub trait DurableOutputSink: Send + Sync {
-    fn record(&self, activity: DurableActivity) -> Result<(), DurableOutputFailure>;
-}
-
-/// EAC-FR-DWGS / EAC-FR-IRKZ: the kinds a durable sink may receive.
-///
-/// `invocation`, `task`, `reasoning`, and `unrecognized` are excluded. They
-/// carry task input, invocation contents, internal reasoning, or an unread raw
-/// protocol line.
-pub fn is_safe_kind(kind: &str) -> bool {
-    matches!(
-        kind,
-        "started"
-            | "message"
-            | "milestone"
-            | "tool_call"
-            | "tool_result"
-            | "command"
-            | "file_change"
-            | "retry"
-            | "usage"
-            | "finished"
-            | "error"
-            | "diagnostic"
-            | "plan"
-            | "steering"
-            | "permission_request"
-            | "permission_decision"
-            | "exchange"
-    )
-}
 
 /// The executor's own channel, for the two events it writes itself.
 const CHANNEL_EXECUTOR: &str = "executor";
@@ -274,12 +173,6 @@ pub struct AgentExecutionRequest {
     /// belongs to. Whether a sandbox is used, and with what CPU, RAM, and
     /// network, is the author's user-global isolation (EAC-FR-SNMS).
     pub sandbox_scope: Option<sandbox::SandboxScope>,
-    /// EAC-FR-KDWQ: the author's messages to a live turn. Read only by the
-    /// protocol executors.
-    pub steering: Option<Arc<dyn SteeringInbox>>,
-    /// EAC-FR-KDWQ: where an ACP permission request waits for the author.
-    /// Read only by the protocol executors.
-    pub permissions: Option<Arc<dyn PermissionDesk>>,
     /// EAC-FR-KQQR: the author channel of the served author tools. A launch
     /// that attaches no served tools ignores it.
     pub author_desk: Option<Arc<dyn crate::tools::author_tools::AuthorDesk>>,
@@ -287,17 +180,10 @@ pub struct AgentExecutionRequest {
     /// exception to EAC-FR-02: it names what the application works on, and no
     /// secret reaches the launch. A launch that attaches no served tools ignores it.
     pub pull_request_desk: Option<crate::tools::pull_request_tools::PullRequestDesk>,
-    /// GBX-FR-MRUE: the run whose exchange branch a protocol turn in the git
-    /// branch exchange uses, and the remote it goes to. Read only by the
-    /// protocol executors. `None` for a launch that is not part of a run.
-    pub exchange: Option<exchange_turn::ExchangeScope>,
-    /// FOR-FR-KNKB, FOR-FR-TFKN: the stage overrides of the Factory item the
-    /// run belongs to, by stage (`work`, `review`), each a reference of
-    /// AIC-FR-HOCA. A stage it does not name takes the project stage override.
-    /// Not an exception to EAC-FR-02: nothing here is resolved by the caller.
-    /// The executor resolves and verifies each reference through AIC, as it
-    /// does a stored override.
-    pub stage_overrides: Option<std::collections::BTreeMap<String, String>>,
+    /// GBX-FR-MRUE: the run whose exchange branch a turn on a remote machine
+    /// uses, and the remote it goes to. `None` for a launch that is not part of
+    /// a run.
+    pub exchange: Option<ExchangeScope>,
     /// EAC-FR-MGZO / GXD-FR-XEFV: the milestone state a launch that attaches
     /// the served tools starts from. Not an exception to EAC-FR-02: it is the
     /// caller's own record of its turn, shown back to the agent.
@@ -305,69 +191,6 @@ pub struct AgentExecutionRequest {
     /// EAC-FR-SJWU / GXD-FR-HAQW: the IDs an item of the milestone tool may
     /// name in `addresses`. The executor reads no meaning into them.
     pub addressable_ids: Vec<String>,
-}
-
-/// EAC-FR-IRRD: the closed set of turn kinds a caller may name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum TurnKind {
-    /// A turn that does the work the prompt asks for (EAC-FR-IRRD).
-    #[default]
-    Work,
-    /// A turn that judges what a work turn wrote.
-    Review,
-    /// A semantic-rebase turn, which serves a stream update. The one kind
-    /// EAC-FR-41 masks.
-    SemanticRebase,
-    /// The turn of a merge run that reconciles the merge. It resolves the
-    /// author's `work` selections and is not masked.
-    MergeWork,
-    /// The turn of a merge run that judges the reconciled merge. It resolves the
-    /// author's `review` selections and is not masked.
-    MergeReview,
-    /// EAC-FR-IRRD / AIC-FR-TGJV: a turn that writes pull request text, such as
-    /// the one turn of a PR summary run. It resolves the author's
-    /// `pr_maintenance` selections and is not masked.
-    PrMaintenance,
-    /// GXD-FR-KOEX: the proof turn of `POD-proof-of-delivery.md`. It resolves
-    /// the author's `work` selections and is not masked.
-    Proof,
-}
-
-impl TurnKind {
-    /// EAC-FR-HRTK: whether a CLI launch of this kind of turn attaches the
-    /// served milestone tools.
-    pub fn announces_milestones(self) -> bool {
-        matches!(self, Self::Work | Self::Review | Self::MergeWork | Self::MergeReview)
-    }
-
-    /// The identifier `../core/AIC-agentic-integrations.md` holds an effort
-    /// against, and the one a log record names.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Work => "work",
-            Self::Review => "review",
-            Self::SemanticRebase => "semantic_rebase",
-            Self::MergeWork => "merge_work",
-            Self::MergeReview => "merge_review",
-            Self::PrMaintenance => "pr_maintenance",
-            Self::Proof => "proof",
-        }
-    }
-
-    /// EAC-FR-IRRD: the identifier the author's model and effort selections are
-    /// held against for this kind.
-    ///
-    /// A merge kind has no selection of its own: `merge_work` is a work turn and
-    /// `merge_review` is a review turn, so each takes what the author chose for
-    /// that kind of work.
-    pub fn selection_key(self) -> &'static str {
-        match self {
-            Self::Work | Self::MergeWork | Self::Proof => "work",
-            Self::Review | Self::MergeReview => "review",
-            Self::SemanticRebase => "semantic_rebase",
-            Self::PrMaintenance => "pr_maintenance",
-        }
-    }
 }
 
 /// EAC-FR-40: the closed enumeration a caller may supply, and its only member.
@@ -388,49 +211,6 @@ impl SupplementaryMount {
     pub fn container_root(&self) -> &'static str {
         match self {
             Self::SemanticRebaseArtifact { .. } => SEMANTIC_REBASE_TARGET,
-        }
-    }
-}
-
-/// EAC-FR-40: the fixed container path a semantic-rebase bundle is mounted at.
-pub const SEMANTIC_REBASE_TARGET: &str = "/rebase";
-/// EAC-FR-08: the ceiling on any one file within the bundle, checked before any
-/// container exists.
-///
-/// The bundle **whole** carries no ceiling, and a mount is never refused for
-/// its total size: it is the caller's own generated material rather than a
-/// payload anybody composed, its file count is the size of a change set, and
-/// the agent reads it one file at a time out of three path-keyed mirrors (per
-/// `../core/GRB-graduation-rebase.md` GRB-FR-YPEX). What this executor guards is
-/// what one read can cost, and that is this limit.
-pub const SEMANTIC_REBASE_FILE_LIMIT: u64 = 1024 * 1024;
-
-/// How the process itself ended (EAC-FR-22).
-///
-/// Kept on a separate axis from the agent's own `outcome`, so "the agent says
-/// it could not do this" never becomes indistinguishable from "Docker was not
-/// installed" — opposite instructions to a caller deciding whether to retry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProcessOutcome {
-    /// Exited cleanly *and* answered in the protocol. The only outcome that
-    /// carries a `response`.
-    Completed,
-    NonZeroExit,
-    InvalidStructuredOutput,
-    Timeout,
-    Cancelled,
-    Terminated,
-}
-
-impl ProcessOutcome {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ProcessOutcome::Completed => "completed",
-            ProcessOutcome::NonZeroExit => "non_zero_exit",
-            ProcessOutcome::InvalidStructuredOutput => "invalid_structured_output",
-            ProcessOutcome::Timeout => "timeout",
-            ProcessOutcome::Cancelled => "cancelled",
-            ProcessOutcome::Terminated => "terminated",
         }
     }
 }
@@ -480,15 +260,6 @@ impl AgentExecution {
 
 /// EAC's typed pre-launch failures. Every one is returned before any container
 /// is created (EAC-FR-03 through EAC-FR-08, EAC-FR-17).
-/// AIC-FR-19: a stage that resolves to a protocol agent backend is no CLI
-/// turn. The error names the backend reference, never its URL or its secret.
-pub(crate) fn protocol_unsupported(backend_id: &str) -> AgentExecutionError {
-    AgentExecutionError::UnsupportedIntegration(format!(
-        "{}{backend_id}",
-        crate::agentic::PROTOCOL_OVERRIDE_PREFIX
-    ))
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AgentExecutionError {
     /// AIC resolved no integration for this project. Carries the same typed
@@ -536,8 +307,8 @@ pub enum AgentExecutionError {
     /// DVC-FR-ATEO / DVC-FR-ODWK: the dev container could not start, or does
     /// not hold the agent CLI. There is no fallback to the vendor images.
     DevcontainerLaunchFailed(DevcontainerFailure),
-    /// EAP-FR-ELSH / EAP-FR-UTRW: a protocol agent backend could not be
-    /// reached before the first prompt.
+    /// GBX-FR-BFVX: the git branch exchange of a turn on a remote machine was
+    /// refused before the turn.
     ProtocolLaunchFailed(ProtocolLaunchFailure),
     /// GBX-FR-BFVX: the git branch exchange failed after the turn. Unlike
     /// every pre-launch member, the agent ran: nothing of its work reached the
@@ -545,27 +316,6 @@ pub enum AgentExecutionError {
     ExchangeFailed(ExchangeFailure),
     /// REX-FR-REST: the remote machine of the turn failed.
     RemoteFailed(crate::compute::ComputeError),
-}
-
-/// GBX-FR-BFVX, GBX-FR-NOQC: why the exchange failed after a turn.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExchangeFailure {
-    /// An outcome code of `GBX-git-branch-exchange.md`.
-    pub code: String,
-    /// The remote's message, on one line, cut to 300 characters, masked.
-    pub message: Option<String>,
-}
-
-/// EAP-FR-ELSH: why a protocol turn did not reach its first prompt.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProtocolLaunchFailure {
-    /// `unreachable`, `rejected`, `tls_untrusted`, `timed_out`,
-    /// `image_unavailable`, `protocol_error`, `protocol_version_unsupported`,
-    /// or the code of PAB-FR-OGPT where the backend did not resolve.
-    pub code: String,
-    /// The runtime's message of an `image_unavailable`, on one line. Never a
-    /// URL, a header, or a secret.
-    pub message: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -578,14 +328,16 @@ pub enum SessionStateProblem {
     Unusable,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DirectoryProblem {
-    Missing,
-    NotADirectory,
-    Inaccessible,
-    /// Not expressible as a bind-mount source — a comma would be read as a
-    /// second `--mount` option, and a non-UTF-8 path cannot be passed at all.
-    Unmountable,
+impl From<ProtocolLaunchFailure> for AgentExecutionError {
+    fn from(failure: ProtocolLaunchFailure) -> Self {
+        AgentExecutionError::ProtocolLaunchFailed(failure)
+    }
+}
+
+impl From<ExchangeFailure> for AgentExecutionError {
+    fn from(failure: ExchangeFailure) -> Self {
+        AgentExecutionError::ExchangeFailed(failure)
+    }
 }
 
 impl AgentExecutionError {
@@ -774,9 +526,6 @@ pub struct AgentCliExecutor {
     /// EAC-FR-XPCH, EAC-FR-KCVM: the registry of live containers. The one of
     /// the process in production; a test names its own.
     live_containers: &'static live_containers::LiveContainers,
-    /// EAC-FR-NBVE: what a protocol turn is run through. `None` is the
-    /// production set; a test names its own.
-    protocol: Option<Arc<acp_turn::ProtocolCollaborators>>,
     /// EAC-FR-RMTG: the remote target of this launch, where it has one.
     remote: Option<Arc<remote::RemoteLaunch>>,
 }
@@ -797,7 +546,6 @@ impl Default for AgentCliExecutor {
             gateway_resolver: None,
             devcontainer_pool: None,
             live_containers: live_containers::production(),
-            protocol: None,
             remote: None,
         }
     }
@@ -821,7 +569,6 @@ impl AgentCliExecutor {
             gateway_resolver: None,
             devcontainer_pool: None,
             live_containers: live_containers::production(),
-            protocol: None,
             remote: None,
         }
     }
@@ -914,25 +661,16 @@ impl AgentCliExecutor {
         self
     }
 
-    /// The same executor running protocol turns through `collaborators`
-    /// (EAC-FR-NBVE), for a test.
-    #[cfg(test)]
-    pub fn with_protocol(mut self, collaborators: acp_turn::ProtocolCollaborators) -> Self {
-        self.protocol = Some(Arc::new(collaborators));
-        self
-    }
-
     /// The same executor keeping session state under `root` (EAC-FR-31).
     pub fn with_session_state_root(mut self, root: impl Into<PathBuf>) -> Self {
         self.session_state_root = Some(root.into());
         self
     }
 
-    /// EAC-FR-01: the one entry point. One call is one container.
-    ///
-    /// Not a `#[tauri::command]`, not registered in `generate_handler!`, and
-    /// unreachable from `src/**`.
-    pub async fn execute_agent_cli<S>(
+    /// [`Self::execute_agent_cli`] with the CLI that the store resolves for the
+    /// kind of the turn, as the resolver of the port does.
+    #[cfg(test)]
+    pub async fn execute_resolved<S>(
         &self,
         sink: &S,
         context: &LaunchContext<'_>,
@@ -941,17 +679,27 @@ impl AgentCliExecutor {
     where
         S: LogSink + Clone + Send + Sync + 'static,
     {
+        let selection = adapter::CliSelection::resolved(context, request.turn_kind.role())?;
+        self.execute_agent_cli(sink, context, &selection, request).await
+    }
+
+    /// EAC-FR-01: the one entry point. One call is one container. The CLI, its
+    /// model, and its effort are the resolution of the dispatch (EAC-FR-03).
+    ///
+    /// Not a `#[tauri::command]`, not registered in `generate_handler!`, and
+    /// unreachable from `src/**`.
+    pub async fn execute_agent_cli<S>(
+        &self,
+        sink: &S,
+        context: &LaunchContext<'_>,
+        selection: &adapter::CliSelection,
+        request: AgentExecutionRequest,
+    ) -> Result<AgentExecution, AgentExecutionError>
+    where
+        S: LogSink + Clone + Send + Sync + 'static,
+    {
         let started = Instant::now();
-        // EAC-FR-NBVE: a protocol resolution hands the whole request to its
-        // own executor, which creates no container of this module.
-        let result = match acp_turn::protocol_route(
-            context,
-            request.turn_kind,
-            request.stage_overrides.as_ref(),
-        ) {
-            Some(route) => self.launch_protocol(sink, context, request, route).await,
-            None => self.launch(sink, context, request, started).await,
-        };
+        let result = self.launch(sink, context, selection, request, started).await;
 
         if let Err(error) = &result {
             // Every error path is logged, including the ones a caller handles —

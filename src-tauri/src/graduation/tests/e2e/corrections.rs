@@ -4,8 +4,8 @@
 
 use super::scenario::{Scenario, TurnScript as Script};
 use crate::graduation::{GraduationCheckpoint, GraduationRunState};
-use crate::tools::agent_exec::protocol::EnvelopeInvalid;
-use crate::tools::agent_exec::{AgentExecutionError, DirectoryProblem};
+use crate::implementation_agents::protocol::EnvelopeInvalid;
+use crate::implementation_agents::{DirectoryProblem, TurnFailure};
 use serde_json::json;
 
 // GRL-FR-QKDC, GRL-FR-XSFA, GRL-FR-NSEY, GLG-FR-ZJTP: a work turn whose answer
@@ -194,8 +194,10 @@ fn a_correction_that_could_not_launch_is_sent_after_continue() {
             Script::answers_refused(EnvelopeInvalid::MultipleDocuments)
                 .writes("src/panel.ts", "1\n"),
         )
-        .work_turn(Script::cannot_launch(AgentExecutionError::ExecutionDirectoryInvalid(
-            DirectoryProblem::Inaccessible,
+        .work_turn(Script::cannot_launch(TurnFailure::from(
+            crate::tools::agent_exec::AgentExecutionError::ExecutionDirectoryInvalid(
+                DirectoryProblem::Inaccessible,
+            ),
         )))
         .run()
         .expect_interruption("launch_failed")

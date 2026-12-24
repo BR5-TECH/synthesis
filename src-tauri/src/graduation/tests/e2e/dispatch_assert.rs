@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use super::super::Seen;
-use crate::tools::agent_exec::TurnKind;
+use crate::implementation_agents::TurnKind;
 
 /// One recorded dispatch, with the assertions that read it (GTE-FR-XKGB).
 pub(crate) struct DispatchAssert {

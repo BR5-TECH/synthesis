@@ -73,7 +73,7 @@ fn eac_ts52_the_semantic_rebase_mount_is_fixed_read_only_and_identical_per_vendo
 
     // And no field of the task can express a mount, a container path, or an
     // access mode.
-    let source = include_str!("../protocol.rs");
+    let source = include_str!("../../../implementation_agents/protocol.rs");
     let task_struct = source
         .split("pub struct AgentTaskRequest {")
         .nth(1)

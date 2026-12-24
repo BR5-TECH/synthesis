@@ -178,7 +178,7 @@ fn continue_drops_questions_a_run_outside_awaiting_author_still_holds() {
 // until that loop returns.
 #[test]
 fn an_answer_while_the_stopped_loop_stands_queues_the_run_until_the_loop_ends() {
-    use crate::tools::agent_exec::runtime::CancellationToken;
+    use crate::implementation_agents::CancellationToken;
     let fx = Fixture::new();
     let run = escalated(&fx);
     let state = fx.app.state::<GraduationState>();

@@ -3,9 +3,9 @@ use super::*;
 fn vendor_images_env() -> Environment {
     Environment {
         docker_verified: true,
-        work_vendor: Some(CliVendor::ClaudeCode),
-        vendor_images: [CliVendor::ClaudeCode].into_iter().collect(),
-        verified_vendors: [(CliVendor::ClaudeCode, "/bin/claude".to_string())]
+        work_vendor: Some(CliVendor::CLAUDE_CODE),
+        vendor_images: [CliVendor::CLAUDE_CODE].into_iter().collect(),
+        verified_vendors: [(CliVendor::CLAUDE_CODE, "/bin/claude".to_string())]
             .into_iter()
             .collect(),
         ..Environment::default()
@@ -42,7 +42,7 @@ fn container_shell_needs_backend_and_image() {
     assert_eq!(no_docker.reason, Some(UnavailableReason::DockerUnverified));
 
     let mut env = vendor_images_env();
-    env.work_vendor = Some(CliVendor::Codex);
+    env.work_vendor = Some(CliVendor::CODEX);
     let no_image = find(&kinds_for(&env, false), TerminalKind::ContainerShell, None);
     assert_eq!(no_image.reason, Some(UnavailableReason::VendorImageUnconfigured));
 }
@@ -78,21 +78,21 @@ fn microsandbox_shell_rules() {
 #[test]
 fn agent_cli_place() {
     let env = vendor_images_env();
-    assert_eq!(agent_runs_in(&env, CliVendor::ClaudeCode), RunsIn::Docker);
-    assert_eq!(agent_runs_in(&env, CliVendor::Codex), RunsIn::Host);
+    assert_eq!(agent_runs_in(&env, CliVendor::CLAUDE_CODE), RunsIn::Docker);
+    assert_eq!(agent_runs_in(&env, CliVendor::CODEX), RunsIn::Host);
     let mut no_docker = vendor_images_env();
     no_docker.docker_verified = false;
-    assert_eq!(agent_runs_in(&no_docker, CliVendor::ClaudeCode), RunsIn::Host);
+    assert_eq!(agent_runs_in(&no_docker, CliVendor::CLAUDE_CODE), RunsIn::Host);
     let dev = Environment { devcontainer_project: true, ..Environment::default() };
-    assert_eq!(agent_runs_in(&dev, CliVendor::Opencode), RunsIn::Devcontainer);
+    assert_eq!(agent_runs_in(&dev, CliVendor::OPENCODE), RunsIn::Devcontainer);
 }
 
 // TRS-FR-RCGL, TRS-FR-XXPE: an unverified vendor is listed and unavailable.
 #[test]
 fn agent_cli_needs_a_verified_vendor() {
     let kinds = kinds_for(&vendor_images_env(), false);
-    assert!(find(&kinds, TerminalKind::AgentCli, Some(CliVendor::ClaudeCode)).available);
-    let codex = find(&kinds, TerminalKind::AgentCli, Some(CliVendor::Codex));
+    assert!(find(&kinds, TerminalKind::AgentCli, Some(CliVendor::CLAUDE_CODE)).available);
+    let codex = find(&kinds, TerminalKind::AgentCli, Some(CliVendor::CODEX));
     assert_eq!(codex.reason, Some(UnavailableReason::VendorUnverified));
     assert_eq!(kinds.len(), 6);
 }

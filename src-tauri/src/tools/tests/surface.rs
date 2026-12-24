@@ -110,7 +110,7 @@ fn no_tool_reads_holds_or_returns_a_credential() {
 /// failures are variants of its own enumeration rather than `ToolExecutionError`.
 #[test]
 fn the_loop_facing_tool_is_unreachable_by_any_model() {
-    use crate::tools::agent_exec::protocol::{
+    use crate::implementation_agents::protocol::{
         AgentTaskRequest, TaskInvalid, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS,
     };
 
@@ -118,7 +118,7 @@ fn the_loop_facing_tool_is_unreachable_by_any_model() {
     // The whole module is scanned, not just its entry point.
     const LOOP_FACING: [(&str, &str); 6] = [
         ("agent_exec.rs", include_str!("../agent_exec.rs")),
-        ("agent_exec/protocol.rs", include_str!("../agent_exec/protocol.rs")),
+        ("agent_exec/protocol.rs", include_str!("../../implementation_agents/protocol.rs")),
         ("agent_exec/descriptor.rs", include_str!("../agent_exec/descriptor.rs")),
         ("agent_exec/runtime.rs", include_str!("../agent_exec/runtime.rs")),
         ("agent_exec/runtime/engine.rs", include_str!("../agent_exec/runtime/engine.rs")),

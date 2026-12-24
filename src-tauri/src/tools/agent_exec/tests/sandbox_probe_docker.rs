@@ -71,13 +71,10 @@ async fn launch_with(
 ) -> Result<AgentExecution, AgentExecutionError> {
     let context = LaunchContext { images, ..harness.context() };
     executor
-        .execute_agent_cli(
+        .execute_resolved(
             &Silent,
             &context,
             AgentExecutionRequest {
-                stage_overrides: None,
-                steering: None,
-                permissions: None,
                 author_desk: None,
                 pull_request_desk: None,
                 exchange: None,

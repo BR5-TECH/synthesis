@@ -15,7 +15,7 @@ use super::verdicts::prior_refusal;
 use super::*;
 use crate::graduation::logs::{self, GraduationLogLevel, GraduationLogProducer, StructuredEvent};
 use crate::graduation::{GraduationAnswerCorrection, GraduationResumeRef, PriorRefusal};
-use crate::tools::agent_exec::protocol::EnvelopeInvalid;
+use crate::implementation_agents::protocol::EnvelopeInvalid;
 
 /// GRL-FR-MZHT, GRL-FR-HXQP: the correctable refusals of a review's re-check of
 /// the open findings. The envelope of such an answer is valid, so the executor
@@ -63,7 +63,7 @@ fn refusal_of(reason: &str) -> Option<EnvelopeInvalid> {
 /// What a turn and its correction leave for the caller.
 pub(super) enum Corrected {
     /// The outcome to settle, with the bound the turn that gave it ran under.
-    Settle(Box<Result<AgentExecution, AgentExecutionError>>, TurnBound),
+    Settle(Box<Result<TurnReport, TurnFailure>>, TurnBound),
     /// The run already rests, and nothing is settled.
     Stopped,
     /// GRD-FR-XHSE: a tip of a merge run moved before the correction, so the
@@ -213,7 +213,7 @@ fn pending_for(run: &mut GraduationRun, part: &str) -> Option<GraduationAnswerCo
 fn correctable(
     run: &GraduationRun,
     part: &str,
-    outcome: &Result<AgentExecution, AgentExecutionError>,
+    outcome: &Result<TurnReport, TurnFailure>,
 ) -> Option<GraduationAnswerCorrection> {
     let execution = outcome.as_ref().ok()?;
     // GRL-FR-HXQP: a review whose answer is a verdict with a wrong re-check.
@@ -222,7 +222,7 @@ fn correctable(
         return None;
     }
     // GRD-FR-PDNY: no turn is corrected beside a container that may still run.
-    if !execution.container_removed {
+    if execution.may_still_run {
         return None;
     }
     let reason = match &prior {
@@ -274,8 +274,8 @@ fn end_correction<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     pending: &GraduationAnswerCorrection,
-    outcome: Result<AgentExecution, AgentExecutionError>,
-) -> Result<AgentExecution, AgentExecutionError> {
+    outcome: Result<TurnReport, TurnFailure>,
+) -> Result<TurnReport, TurnFailure> {
     let keep = match &outcome {
         Err(_) => true,
         Ok(execution) => execution.process_outcome == ProcessOutcome::Cancelled,
@@ -300,11 +300,11 @@ fn end_correction<R: tauri::Runtime>(
 
 /// GRL-FR-PTCE: the outcome of the refused turn, rebuilt from a correction
 /// whose answer is discarded.
-fn as_refused(execution: AgentExecution, pending: &GraduationAnswerCorrection) -> AgentExecution {
+fn as_refused(execution: TurnReport, pending: &GraduationAnswerCorrection) -> TurnReport {
     // GRL-FR-HXQP: a refused re-check has a valid envelope and no verdict that
     // the loop can read, so it reads as a completed turn with no verdict.
     let refusal = refusal_of(&pending.reason);
-    AgentExecution {
+    TurnReport {
         process_outcome: match refusal {
             Some(_) => ProcessOutcome::InvalidStructuredOutput,
             None => ProcessOutcome::Completed,

@@ -22,7 +22,8 @@ pub(super) const MIRROR_MERGED: &str = "merged";
 pub(super) const INDEX_DOCUMENT: &str = "index.md";
 
 /// GRB-FR-FMCU: what one file of the bundle may cost one read.
-pub(super) const FILE_LIMIT: usize = crate::tools::agent_exec::SEMANTIC_REBASE_FILE_LIMIT as usize;
+pub(super) const FILE_LIMIT: usize =
+    crate::implementation_agents::SEMANTIC_REBASE_FILE_LIMIT as usize;
 /// GRB-FR-FMCU: what a cut file says about itself, on its own last line.
 pub(super) const CUT_NOTICE: &str =
     "[synthesis] this file was cut at the 1 MiB bound and is incomplete";

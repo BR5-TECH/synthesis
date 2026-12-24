@@ -22,11 +22,11 @@ use std::io::Write;
 
 use crate::graduation::driver::{prompts, task_input};
 use crate::graduation::{GraduationRun, ReviewOutcome, ReviewVerdict};
-use crate::tools::agent_exec::mock_binary::mock_binary;
-use crate::tools::agent_exec::protocol::{
+use crate::implementation_agents::protocol::{
     AgentOutcome, AgentResponseEnvelope, AgentTaskRequest, Cancellation, ExecutionControls,
     ResultContract, PROTOCOL_VERSION,
 };
+use crate::tools::agent_exec::mock_binary::mock_binary;
 
 /// The review turn's task document, composed by the production path.
 fn review_task() -> AgentTaskRequest {
@@ -267,10 +267,10 @@ fn the_mock_refuses_an_invocation_it_cannot_configure_itself_from() {
 // the bypass notice included.
 #[test]
 fn the_codex_adapter_replays_a_verdict_stream_the_production_descriptor_reads() {
-    use crate::tools::agent_exec::descriptor::{self, codex, ArgvRequest};
+    use crate::tools::agent_exec::cli_agents::{self, codex, ArgvRequest};
     let task = review_task();
     let stdin = String::from_utf8(task.to_stdin_bytes().expect("within limits")).expect("utf8");
-    let argv = descriptor::CODEX.argv(&ArgvRequest {
+    let argv = cli_agents::CODEX.argv(&ArgvRequest {
         model_id: Some("gpt-6.2-sol"),
         effort_id: Some("high"),
         assigned_session_id: "IGNORED",
@@ -325,7 +325,7 @@ fn the_codex_adapter_replays_a_verdict_stream_the_production_descriptor_reads() 
     );
 
     assert_eq!(run.status, 0, "the mock accepted the invocation: {}", run.stderr);
-    let (envelope, session) = descriptor::CODEX
+    let (envelope, session) = cli_agents::CODEX
         .extract_for(&run.stdout, None, Some(ResultContract::ReviewVerdict))
         .expect("the production Codex descriptor reads the stream");
     assert_eq!(session.as_deref(), Some("thread-1"), "CDX-FR-20: the thread is the session");

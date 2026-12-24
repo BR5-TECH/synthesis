@@ -108,7 +108,7 @@ pub fn kinds_for(env: &Environment, vm_running: bool) -> Vec<KindAvailability> {
         container_shell(env),
         microsandbox_shell(env, vm_running),
     ];
-    kinds.extend(CliVendor::ALL.into_iter().map(|vendor| agent_cli(env, vendor)));
+    kinds.extend(CliVendor::all().map(|vendor| agent_cli(env, vendor)));
     kinds
 }
 

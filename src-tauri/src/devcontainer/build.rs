@@ -9,8 +9,8 @@ use std::time::Duration;
 use serde::Serialize;
 
 use super::process::{self, ProcessEnd};
+use crate::implementation_agents::CancellationToken;
 use crate::project_settings::agent_environment::ProbeFinding;
-use crate::tools::agent_exec::runtime::CancellationToken;
 
 /// DVC-FR-RTBA: `"devcontainer build progress"`, emitted for each line of a
 /// running build.

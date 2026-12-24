@@ -6,17 +6,14 @@ use super::*;
 use crate::graduation::{BehaviorCheck, FindingRecord, PriorCheck, PriorRefusal};
 
 /// GRL-FR-VIAT: the verdict object of an answer, whatever it says.
-fn parsed(execution: &AgentExecution) -> Option<ReviewVerdict> {
+fn parsed(execution: &TurnReport) -> Option<ReviewVerdict> {
     let result = execution.response.as_ref()?.result.as_ref()?;
     serde_json::from_value(serde_json::Value::Object(result.clone())).ok()
 }
 
 /// GRL-FR-HXQP: the refusal of a review answer whose re-check of the open
 /// findings is wrong. An answer that is no verdict has none here.
-pub(super) fn prior_refusal(
-    run: &GraduationRun,
-    execution: &AgentExecution,
-) -> Option<PriorRefusal> {
+pub(super) fn prior_refusal(run: &GraduationRun, execution: &TurnReport) -> Option<PriorRefusal> {
     if execution.process_outcome != ProcessOutcome::Completed {
         return None;
     }
@@ -25,10 +22,7 @@ pub(super) fn prior_refusal(
 
 /// GRL-FR-VIAT, GRL-FR-AKGT, GRL-FR-VLZG: the verdict a review turn answered
 /// with, or `None` where the application refuses it.
-pub(super) fn read_verdict(
-    run: &GraduationRun,
-    execution: &AgentExecution,
-) -> Option<ReviewVerdict> {
+pub(super) fn read_verdict(run: &GraduationRun, execution: &TurnReport) -> Option<ReviewVerdict> {
     let verdict = parsed(execution)?;
     if verdict.rationale.trim().is_empty() {
         return None;
@@ -53,7 +47,7 @@ pub(super) fn read_run_summary<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
     verdict: &ReviewVerdict,
-    execution: &AgentExecution,
+    execution: &TurnReport,
 ) -> Option<crate::graduation::RunSummary> {
     if verdict.verdict != ReviewOutcome::Ready {
         return None;
@@ -78,7 +72,7 @@ pub(super) fn read_run_summary<R: tauri::Runtime>(
 pub(super) fn keep_behaviors<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
-    execution: &AgentExecution,
+    execution: &TurnReport,
 ) {
     let result = execution.response.as_ref().and_then(|r| r.result.as_ref());
     let Some(raw) = result.and_then(|r| r.get("behaviors")).filter(|raw| !raw.is_null()) else {

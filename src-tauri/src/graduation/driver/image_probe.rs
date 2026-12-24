@@ -5,7 +5,7 @@
 //! The agent of a propose, apply, or rework run calls the OpenSpec CLI
 //! itself, so before the first work turn the application checks that the
 //! run's image holds a usable CLI: `openspec --version` in one container of
-//! that image, through the dispatch seam's `probe_agent_image`. The probe is
+//! that image, through the tool check of the work agent. The probe is
 //! not a turn: it spends no pass, no turn time, and no stage time, starts no
 //! agent CLI, mounts no credential, and emits no agent activity.
 
@@ -15,11 +15,10 @@ use std::time::Instant;
 use super::*;
 use crate::graduation::transitions::BlockerOpenSpec;
 use crate::graduation::OpenSpecImageCli;
+use crate::implementation_agents::{AgentRole, ToolCheck, ToolCheckOutcome, ToolCommand, ToolEnd};
 use crate::logging::BUFFER;
 use crate::openspec::failure::{CODE_FAILED, CODE_MODE_INACTIVE, CODE_TIMED_OUT, RETRY_DELAY_MS};
 use crate::openspec::OpenSpec;
-use crate::tools::agent_exec::image_probe::{ImageProbeOutcome, ImageProbeRequest, ProbeCommand};
-use crate::tools::agent_exec::runtime::RunEnd;
 
 /// OFP-FR-XBNJ: the CLI states of an image that holds no usable CLI.
 pub const STATE_NOT_FOUND: &str = "not_found";
@@ -28,6 +27,11 @@ pub const STATE_FAILED: &str = "failed";
 
 /// OFP-FR-RKMB: the code of the record of a skipped probe.
 pub const CODE_PROBE_SKIPPED: &str = "image_probe_skipped";
+
+/// The code of the record of an agent that has no environment to check.
+const CODE_NOT_APPLICABLE: &str = "not_applicable";
+/// The code of a container that did not start.
+const CODE_LAUNCH_FAILED: &str = "launch_failed";
 
 /// The exit status a container runtime gives where the entrypoint program
 /// does not exist in the image.
@@ -50,7 +54,7 @@ pub enum ProbeVerdict {
     /// OFP-FR-XBNJ: an error of the runtime or of the image setting, with its
     /// kind. It is not a probe outcome: the probe records nothing, and the
     /// dispatch states the error on its own terms.
-    NotAnOutcome(&'static str),
+    NotAnOutcome(String),
     /// OFP-FR-RKMB: the isolation of the run cannot run the probe.
     Skipped,
 }
@@ -59,21 +63,24 @@ pub enum ProbeVerdict {
 /// means. A timeout, an end by a signal, and a container that does not start
 /// are transient. An exit status 127 is `not_found`, a version below 1 is
 /// `unsupported`, and every other outcome of the CLI is `failed`.
-pub fn verdict_of(outcome: &Result<ImageProbeOutcome, AgentExecutionError>) -> ProbeVerdict {
+pub fn verdict_of(outcome: &Result<ToolCheckOutcome, TurnFailure>) -> ProbeVerdict {
     let probe = match outcome {
-        Ok(ImageProbeOutcome::Ran(probe)) => probe,
-        Ok(ImageProbeOutcome::Skipped) => return ProbeVerdict::Skipped,
-        Err(AgentExecutionError::LaunchFailed(_)) => return ProbeVerdict::Transient(CODE_FAILED),
-        Err(error) => return ProbeVerdict::NotAnOutcome(error.kind()),
+        Ok(ToolCheckOutcome::Ran(probe)) => probe,
+        Ok(ToolCheckOutcome::Skipped) => return ProbeVerdict::Skipped,
+        // IMA-FR-JYFX: the turn goes on, and the agent needs its own CLI.
+        Ok(ToolCheckOutcome::NotApplicable) => {
+            return ProbeVerdict::NotAnOutcome(CODE_NOT_APPLICABLE.to_string())
+        }
+        Err(failure) if failure.code == CODE_LAUNCH_FAILED => {
+            return ProbeVerdict::Transient(CODE_FAILED)
+        }
+        Err(failure) => return ProbeVerdict::NotAnOutcome(failure.code.clone()),
     };
     match (probe.end, probe.exit_status) {
-        (RunEnd::Cancelled, _) => ProbeVerdict::Cancelled,
-        (RunEnd::TimedOut, _) => ProbeVerdict::Transient(CODE_TIMED_OUT),
-        (RunEnd::Terminated, _) => ProbeVerdict::Transient(CODE_FAILED),
+        (ToolEnd::Cancelled, _) => ProbeVerdict::Cancelled,
+        (ToolEnd::TimedOut, _) => ProbeVerdict::Transient(CODE_TIMED_OUT),
         // An exit with no status is an end by a signal.
-        (RunEnd::Exited, None) | (RunEnd::EndedAfterFinalEvent, None) => {
-            ProbeVerdict::Transient(CODE_FAILED)
-        }
+        (ToolEnd::Terminated, _) | (ToolEnd::Exited, None) => ProbeVerdict::Transient(CODE_FAILED),
         (_, Some(0)) => {
             match crate::openspec::cli::parse_version(&String::from_utf8_lossy(&probe.stdout)) {
                 Some((version, major)) if major >= crate::openspec::cli::MIN_MAJOR => {
@@ -181,11 +188,15 @@ async fn probe_once<R: tauri::Runtime>(
     cancellation: &CancellationToken,
     dispatch: &dyn seams::GraduationDispatch<R>,
 ) -> ProbeVerdict {
-    let request = ImageProbeRequest {
-        command: ProbeCommand::OpenSpecVersion,
-        cancellation: cancellation.clone(),
+    let check =
+        ToolCheck { command: ToolCommand::OpenSpecVersion, cancellation: cancellation.clone() };
+    // OFP-FR-BZDP: the probe stands before the first work turn, so it asks the
+    // agent of the work.
+    let outcome = match dispatch.agent_for(app, &run.project_key, AgentRole::Work, None) {
+        Ok(agent) => agent.check_tool(check).await,
+        Err(failure) => Err(failure),
     };
-    verdict_of(&dispatch.probe_graduation_image(app, &run.project_key, request).await)
+    verdict_of(&outcome)
 }
 
 /// OFP-FR-PQNS, OFP-FR-MJZU, OFP-FR-ZQNU: the record and the wait of the one

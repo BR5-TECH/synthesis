@@ -26,7 +26,7 @@ pub(super) fn image_vendor(
                 store,
                 integrations,
                 project_key,
-                Some(TurnKind::Work.selection_key()),
+                Some(TurnKind::Work.role().as_str()),
             )?;
             match invocation {
                 AgenticInvocation::Cli { vendor, .. } => Ok(vendor),

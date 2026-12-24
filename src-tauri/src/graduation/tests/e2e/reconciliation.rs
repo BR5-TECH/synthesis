@@ -4,8 +4,8 @@
 
 use super::scenario::{Outcome, Scenario, Setting, TurnScript as Script};
 use crate::graduation::{GraduationEscalationOrigin, GraduationRunState};
+use crate::implementation_agents::TurnFailure;
 use crate::streams::{StreamUpdateState, StreamUpdateStrategy};
-use crate::tools::agent_exec::AgentExecutionError;
 
 /// A graduated stream whose run and the base branch changed the same line of
 /// one file, which is the one thing a text merge cannot settle.
@@ -163,9 +163,15 @@ fn an_update_whose_turns_cannot_be_launched_fails_and_may_be_retried() {
         .updated(
             StreamUpdateStrategy::MergeSource,
             vec![
-                Script::cannot_launch(AgentExecutionError::RuntimeUnavailable),
-                Script::cannot_launch(AgentExecutionError::RuntimeUnavailable),
-                Script::cannot_launch(AgentExecutionError::RuntimeUnavailable),
+                Script::cannot_launch(TurnFailure::from(
+                    crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable,
+                )),
+                Script::cannot_launch(TurnFailure::from(
+                    crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable,
+                )),
+                Script::cannot_launch(TurnFailure::from(
+                    crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable,
+                )),
             ],
         )
         .expect_update_state(StreamUpdateState::Failed)

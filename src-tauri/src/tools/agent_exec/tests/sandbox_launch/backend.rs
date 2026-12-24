@@ -55,13 +55,10 @@ fn launch_with(
         .with_sandbox_pool(Arc::new(SandboxPool::new(sandbox)))
         .with_image_exporter(Arc::new(SilentBackend));
     let context = LaunchContext { images, ..harness.context() };
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &context,
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,

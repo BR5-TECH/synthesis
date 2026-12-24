@@ -257,13 +257,10 @@ pub(super) fn run_with_cancel(
     cancellation: CancellationToken,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -314,13 +311,10 @@ pub(super) fn run_in(
     execution_directory: PathBuf,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -357,13 +351,10 @@ pub(super) fn run_as(
     turn_kind: super::super::TurnKind,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -511,13 +502,10 @@ pub(super) fn run_watching(
     sink: Arc<CollectedActivity>,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -563,7 +551,7 @@ pub(super) fn env_without_token(env: &BTreeMap<String, String>) -> usize {
 /// process carries.
 pub(super) fn docker_served_tools_config() -> String {
     let port = crate::agent_mcp::agent_mcp_endpoint().expect("the endpoint").port();
-    descriptor::claude_code::served_tools_args(&format!("http://host.docker.internal:{port}/mcp"))
+    cli_agents::claude_code::served_tools_args(&format!("http://host.docker.internal:{port}/mcp"))
         .remove(1)
 }
 

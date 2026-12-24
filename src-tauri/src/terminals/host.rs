@@ -117,7 +117,7 @@ mod tests {
     // TRS-FR-ASKO, TRS-FR-QDGW: an agent CLI runs with no argument.
     #[test]
     fn a_host_agent_cli_runs_with_no_argument() {
-        let command = host_agent_command(CliVendor::Codex, "/usr/local/bin/codex", "/repo");
+        let command = host_agent_command(CliVendor::CODEX, "/usr/local/bin/codex", "/repo");
         assert_eq!(command.program, "/usr/local/bin/codex");
         assert!(command.args.is_empty());
     }

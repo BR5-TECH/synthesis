@@ -28,7 +28,7 @@ fn decode_envelope_distinguishes_absent_malformed_and_repeated_documents() {
 /// CDX-FR-12 / CDX-FR-13 / CDX-FR-17 / CDX-FR-20 — the Codex event reader.
 #[test]
 fn the_codex_reader_takes_the_last_completed_agent_message() {
-    let descriptor = &descriptor::CODEX;
+    let descriptor = cli_agents::CODEX;
     let valid = envelope_json("success");
 
     // CDX-FR-12: a turn narrates before it concludes, and the conclusion is the
@@ -115,14 +115,14 @@ fn the_claude_code_reader_prefers_structured_output_then_falls_back_to_result() 
         "session_id": "s-1"
     });
     let (envelope, session) =
-        descriptor::CLAUDE_CODE.extract(&both.to_string(), None).expect("extracts");
+        cli_agents::CLAUDE_CODE.extract(&both.to_string(), None).expect("extracts");
     assert_eq!(envelope.summary, "did the thing");
     assert_eq!(session.as_deref(), Some("s-1"));
 
     // CCP-FR-09, second half: no `structured_output`, so the text position is
     // used.
     let (envelope, _) =
-        descriptor::CLAUDE_CODE.extract(&claude_stdout(&valid), None).expect("extracts");
+        cli_agents::CLAUDE_CODE.extract(&claude_stdout(&valid), None).expect("extracts");
     assert_eq!(envelope.summary, "did the thing");
 
     // CCP-FR-10: neither position yields a document.
@@ -131,12 +131,12 @@ fn the_claude_code_reader_prefers_structured_output_then_falls_back_to_result() 
         "result": "I finished the task.", "session_id": "s-1"
     });
     assert_eq!(
-        descriptor::CLAUDE_CODE.extract(&neither.to_string(), None).unwrap_err(),
+        cli_agents::CLAUDE_CODE.extract(&neither.to_string(), None).unwrap_err(),
         EnvelopeInvalid::Malformed
     );
     let absent = json!({"type":"result","subtype":"success","is_error":false,"session_id":"s"});
     assert_eq!(
-        descriptor::CLAUDE_CODE.extract(&absent.to_string(), None).unwrap_err(),
+        cli_agents::CLAUDE_CODE.extract(&absent.to_string(), None).unwrap_err(),
         EnvelopeInvalid::NotFound
     );
 
@@ -151,7 +151,7 @@ fn the_claude_code_reader_prefers_structured_output_then_falls_back_to_result() 
                "result":valid,"session_id":"s"}),
     ] {
         assert_eq!(
-            descriptor::CLAUDE_CODE.extract(&document.to_string(), None).unwrap_err(),
+            cli_agents::CLAUDE_CODE.extract(&document.to_string(), None).unwrap_err(),
             EnvelopeInvalid::VendorRunFailed,
             "{document} should be a failed run"
         );
@@ -159,9 +159,9 @@ fn the_claude_code_reader_prefers_structured_output_then_falls_back_to_result() 
 
     // CCP-FR-16: the identity the executor assigned is asserted back.
     let assigned = claude_stdout(&valid).replace(SESSION_PLACEHOLDER, "mine");
-    assert!(descriptor::CLAUDE_CODE.extract(&assigned, Some("mine")).is_ok());
+    assert!(cli_agents::CLAUDE_CODE.extract(&assigned, Some("mine")).is_ok());
     assert_eq!(
-        descriptor::CLAUDE_CODE.extract(&assigned, Some("theirs")).unwrap_err(),
+        cli_agents::CLAUDE_CODE.extract(&assigned, Some("theirs")).unwrap_err(),
         EnvelopeInvalid::SessionMismatch
     );
 
@@ -170,17 +170,17 @@ fn the_claude_code_reader_prefers_structured_output_then_falls_back_to_result() 
     // competing with it, so a stream is read rather than rejected.
     let stream = claude_stdout(&valid);
     assert!(stream.lines().count() > 1, "the fixture must be a stream, or this asserts nothing");
-    assert!(descriptor::CLAUDE_CODE.extract(&stream, None).is_ok());
+    assert!(cli_agents::CLAUDE_CODE.extract(&stream, None).is_ok());
 
     // A line this build cannot parse is skipped rather than failing the read:
     // the CLI writes its own notices into this stream, and one appearing beside
     // a well-formed result is not a reason to discard the result.
-    assert!(descriptor::CLAUDE_CODE.extract(&format!("Starting up…\n{stream}"), None).is_ok());
+    assert!(cli_agents::CLAUDE_CODE.extract(&format!("Starting up…\n{stream}"), None).is_ok());
 
     // Two result events is the turn ending twice, and the turn that ended last
     // is the turn. Reading the first would answer with a superseded document.
     let second = claude_result_line(&envelope_json("failure"));
-    let (envelope, _) = descriptor::CLAUDE_CODE
+    let (envelope, _) = cli_agents::CLAUDE_CODE
         .extract(&format!("{stream}{second}\n"), None)
         .expect("the last result event");
     assert_eq!(envelope.outcome, AgentOutcome::Failure);
@@ -188,13 +188,13 @@ fn the_claude_code_reader_prefers_structured_output_then_falls_back_to_result() 
     // A stream whose result line was cut off has no result event in it, however
     // many complete events came before.
     let cut = &stream[..stream.len() - 4];
-    assert_eq!(descriptor::CLAUDE_CODE.extract(cut, None).unwrap_err(), EnvelopeInvalid::NotFound);
-    assert_eq!(descriptor::CLAUDE_CODE.extract("", None).unwrap_err(), EnvelopeInvalid::NotFound);
+    assert_eq!(cli_agents::CLAUDE_CODE.extract(cut, None).unwrap_err(), EnvelopeInvalid::NotFound);
+    assert_eq!(cli_agents::CLAUDE_CODE.extract("", None).unwrap_err(), EnvelopeInvalid::NotFound);
     // Progress alone, with no result event at all: a turn that was killed
     // mid-flight looks exactly like this.
     let progress = stream.lines().next().unwrap();
     assert_eq!(
-        descriptor::CLAUDE_CODE.extract(progress, None).unwrap_err(),
+        cli_agents::CLAUDE_CODE.extract(progress, None).unwrap_err(),
         EnvelopeInvalid::NotFound
     );
 }
@@ -392,7 +392,7 @@ fn diagnostics_on_stderr_do_not_disturb_a_good_answer_on_stdout() {
 /// from no other event.
 #[test]
 fn only_a_completed_codex_item_can_carry_the_envelope() {
-    let descriptor = &descriptor::CODEX;
+    let descriptor = cli_agents::CODEX;
     let valid = envelope_json("success");
     let mut other = serde_json::from_str::<serde_json::Value>(&valid).unwrap();
     other["summary"] = json!("still typing");
@@ -438,12 +438,12 @@ fn only_a_completed_codex_item_can_carry_the_envelope() {
 #[test]
 fn an_empty_model_or_effort_generates_no_flag() {
     assert_eq!(
-        descriptor::CLAUDE_CODE.vendor_args(Some(""), Some(""), "SID", None, None),
-        descriptor::CLAUDE_CODE.vendor_args(None, None, "SID", None, None)
+        cli_agents::CLAUDE_CODE.vendor_args(Some(""), Some(""), "SID", None, None),
+        cli_agents::CLAUDE_CODE.vendor_args(None, None, "SID", None, None)
     );
     assert_eq!(
-        descriptor::CODEX.vendor_args(Some(""), Some(""), "SID", None, None),
-        descriptor::CODEX.vendor_args(None, None, "SID", None, None)
+        cli_agents::CODEX.vendor_args(Some(""), Some(""), "SID", None, None),
+        cli_agents::CODEX.vendor_args(None, None, "SID", None, None)
     );
 }
 
@@ -456,8 +456,8 @@ fn an_empty_model_or_effort_generates_no_flag() {
 #[test]
 fn a_codex_override_value_cannot_break_out_of_its_quotes() {
     for hostile in ["high\" \nsandbox_mode=\"danger-full-access", "a\"b", "a\\b", "a\nb"] {
-        assert!(!descriptor::CODEX.effort_supported(hostile), "{hostile:?} should be refused");
-        let argv = descriptor::CODEX.vendor_args(None, Some(hostile), "SID", None, None);
+        assert!(!cli_agents::CODEX.effort_supported(hostile), "{hostile:?} should be refused");
+        let argv = cli_agents::CODEX.vendor_args(None, Some(hostile), "SID", None, None);
         assert!(
             !argv.iter().any(|a| a.contains("sandbox_mode")),
             "{hostile:?} reached the vector and could rewrite configuration"
@@ -465,58 +465,30 @@ fn a_codex_override_value_cannot_break_out_of_its_quotes() {
     }
     // The identifiers the application actually offers all pass.
     for ok in ["low", "medium", "high"] {
-        assert!(descriptor::CODEX.effort_supported(ok));
+        assert!(cli_agents::CODEX.effort_supported(ok));
     }
 }
 
-/// EAC-FR-19 / EAC-FR-21 — the declarative positions each descriptor names match
-/// the specification it transcribes.
+/// EAC-FR-21, EAC-FR-31, EAC-FR-QHIU — how each CLI names, keeps, and continues a session.
 #[test]
-fn each_descriptor_declares_the_positions_its_specification_defines() {
+fn each_cli_declares_how_it_keeps_a_session() {
+    let (claude, codex) = (cli_agents::CLAUDE_CODE, cli_agents::CODEX);
+    // One vendor takes its session before the run; the other only reports one.
+    assert!(claude.abilities().assigns_session);
+    assert!(!codex.abilities().assigns_session);
+    // Both can resume, and both need state that outlives the container to do it.
+    assert!(claude.abilities().resume && codex.abilities().resume);
+    let of_claude =
+        Some(SessionStateDir { env: "CLAUDE_CONFIG_DIR", target: "/home/agent/.claude" });
+    assert_eq!(claude.session_state(false), of_claude);
+    assert_eq!(claude.session_state(true), of_claude, "its state is its own");
+    // Codex's session state follows its credential: a login directory is also
+    // the session directory.
+    assert_eq!(codex.session_state(true), None);
+    assert_eq!(codex.credential_mount_env(), Some("CODEX_HOME"));
     assert_eq!(
-        descriptor::CLAUDE_CODE.response_sources,
-        &[
-            ResponseSource::JsonObjectField { key: "structured_output" },
-            ResponseSource::JsonStringField { key: "result" },
-        ]
-    );
-    assert_eq!(
-        descriptor::CODEX.response_sources,
-        &[ResponseSource::JsonlLastItem {
-            event_type: "item.completed",
-            item_type: "agent_message",
-            text_key: "text",
-        }]
-    );
-
-    // One vendor names its session before the run; the other can only report one.
-    assert!(descriptor::CLAUDE_CODE.assigns_session_id());
-    assert!(!descriptor::CODEX.assigns_session_id());
-
-    // Both pinned vendors can resume, and both need state that outlives the
-    // container to do it (EAC-FR-31).
-    assert!(descriptor::CLAUDE_CODE.supports_resume());
-    assert!(descriptor::CODEX.supports_resume());
-    assert!(matches!(descriptor::CLAUDE_CODE.session_state, SessionStateMount::Dedicated { .. }));
-    // EAC-FR-QHIU: Codex's session state follows its credential.
-    assert!(matches!(descriptor::CODEX.session_state, SessionStateMount::ByCredential { .. }));
-    assert!(matches!(
-        descriptor::CODEX.session_state.for_credential(true),
-        SessionStateMount::SharedWithCredentialMount { env: "CODEX_HOME" }
-    ));
-    assert_eq!(
-        descriptor::CODEX.session_state.for_credential(false),
-        SessionStateMount::Dedicated { env: "CODEX_HOME", target: "/home/agent/.codex" }
-    );
-    // CDX-FR-24, CDX-FR-EUBZ: Codex's credential is a mount or AIC's variable.
-    assert_eq!(
-        descriptor::CODEX.credential_form,
-        descriptor::CredentialForm::MountOrEnvironmentVariable(agentic::CODEX_ACCESS_TOKEN_ENV)
-    );
-    // A vendor whose state is its own is not changed by the credential.
-    assert_eq!(
-        descriptor::CLAUDE_CODE.session_state.for_credential(true),
-        descriptor::CLAUDE_CODE.session_state
+        codex.session_state(false),
+        Some(SessionStateDir { env: "CODEX_HOME", target: "/home/agent/.codex" })
     );
 }
 
@@ -543,13 +515,10 @@ fn the_container_is_created_from_the_image_the_project_commits() {
 
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    let result = block_on(executor.execute_agent_cli(
+    let result = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -606,13 +575,10 @@ fn a_project_that_configures_no_image_launches_nothing() {
         build_folders: &[],
         devcontainer: None,
     };
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &context,
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -646,13 +612,10 @@ fn a_configured_image_that_cannot_be_pulled_is_image_unavailable() {
 
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -684,13 +647,10 @@ fn the_seam_receives_the_specification_the_cli_vector_is_rendered_from() {
 
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -734,13 +694,10 @@ fn an_unverified_docker_backend_refuses_before_any_container() {
     // The production binding, against a store whose Docker backend has never
     // verified — which is what a fresh machine holds (GSS-FR-35).
     let executor = AgentCliExecutor::default().with_session_state_root(harness.sessions_root());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,

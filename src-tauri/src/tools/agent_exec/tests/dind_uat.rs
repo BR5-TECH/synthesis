@@ -411,13 +411,10 @@ fn launch_shape(shape: &Shape) -> Verdict {
     let logged_before = last_log_sequence();
     let mut turn = task("uat");
     turn.execution.timeout_ms = TURN_TIMEOUT_MS;
-    let launched = rt.block_on(executor.execute_agent_cli(
+    let launched = rt.block_on(executor.execute_resolved(
         &Silent,
         &context,
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,

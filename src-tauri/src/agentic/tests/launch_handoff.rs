@@ -16,7 +16,7 @@ fn the_launch_handoff_answers_only_for_executable_clis() {
         .expect("claude verifies");
 
     match resolve_agent_launch_credential(&h.store, &h.ai, "claude_code").expect("handoff") {
-        AgentLaunchCredential::ClaudeEnvironment(variables) => {
+        AgentLaunchCredential { material: LaunchMaterial::Environment(variables), .. } => {
             assert_eq!(variables.len(), 1);
             assert_eq!(variables[0].name, "CLAUDE_CODE_OAUTH_TOKEN");
             assert_eq!(variables[0].value.expose(), SAMPLE_TOKEN);
@@ -39,7 +39,7 @@ fn the_launch_handoff_answers_only_for_executable_clis() {
         .expect("codex verifies");
 
     match resolve_agent_launch_credential(&codex.store, &codex.ai, "codex").expect("handoff") {
-        AgentLaunchCredential::CodexConfigMount { source, target } => {
+        AgentLaunchCredential { material: LaunchMaterial::Mount { source, target }, .. } => {
             assert_eq!(source, home.path().join(".codex"));
             assert_eq!(target, PathBuf::from("/home/agent/.codex"));
         }
@@ -75,20 +75,26 @@ fn the_handoff_type_never_renders_and_every_refusal_is_typed() {
     assert!(!rendered.contains("sk-ant-oat01-"));
     assert!(rendered.contains("<redacted>"));
 
-    let credential = AgentLaunchCredential::ClaudeEnvironment(vec![LaunchVariable {
-        name: "CLAUDE_CODE_OAUTH_TOKEN".to_string(),
-        value: SecretString::new(SAMPLE_TOKEN.to_string()),
-        masked: true,
-    }]);
+    let credential = AgentLaunchCredential {
+        mode: None,
+        material: LaunchMaterial::Environment(vec![LaunchVariable {
+            name: "CLAUDE_CODE_OAUTH_TOKEN".to_string(),
+            value: SecretString::new(SAMPLE_TOKEN.to_string()),
+            masked: true,
+        }]),
+    };
     let rendered = format!("{credential:?}");
     assert!(!rendered.contains(SAMPLE_TOKEN));
 
-    // The other variant holds no secret, but it does hold the machine
+    // The other form holds no secret, but it does hold the machine
     // user's home directory — which names the person at the keyboard, and
     // which AIC-FR-31 forbids a rendering from carrying just as firmly.
-    let mount = AgentLaunchCredential::CodexConfigMount {
-        source: PathBuf::from("/Users/somebody/.codex"),
-        target: PathBuf::from("/home/agent/.codex"),
+    let mount = AgentLaunchCredential {
+        mode: Some("login_folder".to_string()),
+        material: LaunchMaterial::Mount {
+            source: PathBuf::from("/Users/somebody/.codex"),
+            target: PathBuf::from("/home/agent/.codex"),
+        },
     };
     let rendered = format!("{mount:?}");
     assert!(!rendered.contains("somebody"), "rendered the host user");
@@ -130,7 +136,7 @@ fn the_handoff_type_never_renders_and_every_refusal_is_typed() {
     );
     let codex_ai = codex.ai.with_home(empty_home.path());
     let error = resolve_agent_launch_credential(&codex.store, &codex_ai, "codex").unwrap_err();
-    assert_eq!(error, ERR_CODEX_CONFIG_MISSING);
+    assert_eq!(error, ERR_LOGIN_FOLDER_MISSING);
     // AIC-FR-31: no refusal carries a credential-derived value or a
     // filesystem path — a home directory names the machine's user.
     for vendor in ["claude_code", "codex", "opencode"] {
@@ -194,7 +200,9 @@ fn aic_ts38_this_module_names_the_agent_and_holds_no_image_or_backend() {
     // may be configured like any other CLI vendor and resolves no
     // launch, so a project that configures an image for it has configured
     // one nothing can yet run.
-    assert_eq!(crate::project_settings::images::EXECUTABLE_VENDORS, ["claude_code", "codex"]);
+    let runnable: Vec<_> =
+        crate::tools::agent_exec::cli_agents::runnable().map(|facts| facts.id).collect();
+    assert_eq!(runnable, ["claude_code", "codex"]);
     assert!(!crate::project_settings::images::is_executable_vendor("opencode"));
     for retired in ["claude_agent_api", "custom_agent_api"] {
         assert!(!crate::project_settings::images::is_executable_vendor(retired));

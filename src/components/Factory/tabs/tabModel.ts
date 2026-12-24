@@ -5,6 +5,7 @@
  * between tasks. The order is the order of `get_factory_state`: this file
  * computes no order.
  */
+import { cliVendorName, isCliVendor } from "../../../cliVendors";
 import { featureOf, type FactoryPlan } from "../../../state/factoryPlan";
 import type {
   FactoryItem,
@@ -68,25 +69,18 @@ export function tasksOf(state: FactoryState, plan: FactoryPlan | null, subjectId
   return ordered.filter((i) => featureOf(plan, i.itemId) === subjectId);
 }
 
-/** The vendor words of a stage reference. */
-const VENDOR_WORDS: Readonly<Record<string, string>> = {
-  claude_code: "Claude Code",
-  codex: "Codex",
-  opencode: "OpenCode",
-};
-
 /** The words of an agent profile: a vendor, a protocol backend, or the text as stored. */
 export function profileWords(
   profile: string | null,
   integrations: ProjectAgenticStageIntegrations | null,
 ): string {
   if (!profile) return "not set";
-  if (VENDOR_WORDS[profile]) return VENDOR_WORDS[profile];
+  if (isCliVendor(profile)) return cliVendorName(profile);
   const backend = integrations?.backends?.find((b) => b.ref === profile);
   if (backend) return backend.name;
   // CRA-FR-KTEJ: a `<backend>:<model>` profile shows its backend, then its model.
   const [vendor, ...model] = profile.split(":");
-  if (VENDOR_WORDS[vendor] && model.length > 0) return `${VENDOR_WORDS[vendor]} · ${model.join(":")}`;
+  if (isCliVendor(vendor) && model.length > 0) return `${cliVendorName(vendor)} · ${model.join(":")}`;
   const withModel = integrations?.backends?.find((b) => profile.startsWith(`${b.ref}:`));
   if (withModel) return `${withModel.name} · ${profile.slice(withModel.ref.length + 1)}`;
   return profile;

@@ -7,7 +7,7 @@ use super::*;
 // ---------------------------------------------------------------------------
 
 /// The executor is a loop-facing tool: no Tauri command, no event, nothing the
-/// frontend can `invoke()` (EAC-FR-01, TLC-FR-20).
+/// frontend can `invoke()` (EAC-FR-01, IMA-FR-RQZD, TLC-FR-20).
 ///
 /// Asserted against the source rather than against a registry handle, because
 /// what must stay true is that nobody *adds* it — a runtime registry read would
@@ -20,38 +20,29 @@ fn the_executor_is_not_reachable_from_the_frontend() {
         "execute_agent_cli must not be registered in generate_handler!"
     );
 
-    // Every file in the module, not just the entry point: a command added to
-    // `runtime.rs` or `descriptor.rs` would be just as reachable.
-    for source in module_sources() {
+    // Every file of the port and of the CLI adapter, not just the entry point: a
+    // command added to `runtime.rs` or `resolver.rs` would be just as reachable.
+    let roots = [
+        "tools/agent_exec.rs",
+        "tools/agent_exec",
+        "implementation_agents.rs",
+        "implementation_agents",
+    ];
+    for (name, source) in roots.iter().flat_map(|root| cli_registry::code_under(root, &[])) {
         for declaration in [
             "#[tauri::command",
             "#[project_scope_macros::blocking_command]",
             "impl rig::tool::PortableTool",
             "fn parameters(",
-            "const NAME",
+            "const NAME:",
             "fn description(",
         ] {
             assert!(
                 !source.lines().any(|line| line.trim_start().starts_with(declaration)),
-                "agent_exec declares {declaration}"
+                "{name} declares {declaration}"
             );
         }
     }
-}
-
-/// Every source file of this module. Both structural scans below cover all of
-/// them: `agent_exec.rs` delegates argv building to `descriptor.rs` and process
-/// handling to `runtime.rs`, so scanning it alone checks the one file that
-/// architecturally cannot hold what is being looked for.
-fn module_sources() -> [&'static str; 6] {
-    [
-        include_str!("../../agent_exec.rs"),
-        include_str!("../descriptor.rs"),
-        include_str!("../protocol.rs"),
-        include_str!("../runtime.rs"),
-        include_str!("../runtime/engine.rs"),
-        include_str!("../runtime/pull.rs"),
-    ]
 }
 
 // ---------------------------------------------------------------------------
@@ -89,7 +80,7 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
         .map(|m| m.source.clone())
         .expect("the launch files");
     assert!(vendor_files
-        .ends_with(&descriptor::launch_files_digest(&descriptor::CLAUDE_CODE.launch_files())));
+        .ends_with(&cli_agents::launch_files_digest(&cli_agents::CLAUDE_CODE.launch_files())));
 
     let mut expected: Vec<String> = vec![
         "run".to_string(),
@@ -134,7 +125,7 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
         "stream-json".into(),
         "--verbose".into(),
         "--json-schema".into(),
-        descriptor::claude_code::ENVELOPE_SCHEMA.into(),
+        cli_agents::claude_code::ENVELOPE_SCHEMA.into(),
         "--permission-mode".into(),
         "bypassPermissions".into(),
         "--session-id".into(),
@@ -340,13 +331,10 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
 
     let runtime = RecordingRuntime::replying("");
     let executor = AgentCliExecutor::new(runtime.clone());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &context,
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -366,7 +354,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
 
     assert_eq!(
         error,
-        AgentExecutionError::CredentialUnavailable(agentic::ERR_CODEX_CONFIG_MISSING.to_string())
+        AgentExecutionError::CredentialUnavailable(agentic::ERR_LOGIN_FOLDER_MISSING.to_string())
     );
     assert_eq!(runtime.launched(), 0, "the runtime was never touched");
     assert!(runtime.images_asked.lock().unwrap().is_empty());
@@ -400,13 +388,10 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
     let runtime = RecordingRuntime::replying("");
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &context,
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -442,13 +427,10 @@ fn an_unusable_execution_directory_is_refused_before_launch() {
     for (path, expected) in
         [(missing, DirectoryProblem::Missing), (file, DirectoryProblem::NotADirectory)]
     {
-        let error = block_on(executor.execute_agent_cli(
+        let error = block_on(executor.execute_resolved(
             &Silent,
             &harness.context(),
             AgentExecutionRequest {
-                stage_overrides: None,
-                steering: None,
-                permissions: None,
                 author_desk: None,
                 pull_request_desk: None,
                 exchange: None,

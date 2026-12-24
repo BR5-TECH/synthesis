@@ -9,6 +9,7 @@ use super::acp_fake::*;
 use super::support::*;
 use super::*;
 use crate::agent_protocols::{PermissionPolicy, ProtocolBackendRecord, Transport};
+use crate::implementation_agents::connected::ConnectedTurnError;
 
 /// A turn whose agent runs `body` between the session and the answer. Each
 /// answer `body` gets back is kept.
@@ -187,7 +188,7 @@ fn ask_author_answers_with_the_authors_choice() {
     let desk = Arc::new(FakeDesk { answer: Some("opt-1".into()), ..Default::default() });
     let held_desk = desk.clone();
     let run = run_turn(&harness, &agent, None, task("go"), move |request| {
-        request.permissions = Some(held_desk);
+        request.author.permissions = Some(held_desk);
     });
     assert!(run.result.is_ok());
     assert_eq!(
@@ -241,7 +242,7 @@ fn a_cancellation_answers_a_pending_permission_cancelled() {
     let held_desk = desk.clone();
     let run = run_turn(&harness, &agent, None, task("go"), move |request| {
         request.cancellation = token;
-        request.permissions = Some(held_desk);
+        request.author.permissions = Some(held_desk);
     });
     assert_eq!(run.result.as_ref().unwrap().process_outcome, ProcessOutcome::Cancelled);
     assert_eq!(answers.lock().unwrap()[0]["result"]["outcome"], json!({ "outcome": "cancelled" }));
@@ -377,9 +378,9 @@ fn a_durable_failure_stops_the_turn() {
         agent.drain().await;
     }));
     let run = run_turn(&harness, &agent, None, task("go"), |request| {
-        request.durable_output = Some(Arc::new(Refusing));
+        request.observers.durable_output = Some(Arc::new(Refusing));
     });
-    let Err(AgentExecutionError::DurableOutputFailed(failure)) = run.result else {
+    let Err(ConnectedTurnError::DurableOutputFailed(failure)) = run.result else {
         panic!("a durable failure: {:?}", run.result);
     };
     assert_eq!(failure.code, "log_append_failed");
@@ -414,7 +415,7 @@ fn a_protocol_turn_delivers_no_fact_of_a_call() {
     let kept = Arc::new(Keeping::default());
     let sink = kept.clone();
     let _ = run_turn(&harness, &agent, None, task("go"), move |request| {
-        request.durable_output = Some(sink);
+        request.observers.durable_output = Some(sink);
     });
     let kept = kept.0.lock().unwrap();
     assert!(!kept.is_empty());

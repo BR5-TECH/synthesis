@@ -62,18 +62,16 @@ pub enum ProbeFinding {
 pub struct DevcontainerProbe {
     pub config: String,
     pub config_hash: String,
-    pub claude_code: Option<ProbeFinding>,
-    pub codex: Option<ProbeFinding>,
+    /// The finding of each CLI, by its vendor id. Each one is a key of the
+    /// probe itself in the store.
+    #[serde(flatten)]
+    pub findings: std::collections::BTreeMap<String, ProbeFinding>,
 }
 
 impl DevcontainerProbe {
     /// The finding for `vendor`, where the probe holds one.
     pub fn finding(&self, vendor: &str) -> Option<ProbeFinding> {
-        match vendor {
-            "claude_code" => self.claude_code,
-            "codex" => self.codex,
-            _ => None,
-        }
+        self.findings.get(vendor).copied()
     }
 }
 
@@ -116,7 +114,15 @@ pub fn write_agent_environment_to(
 
 /// DVC-FR-EKAO: the probe results of the last build, or none.
 pub fn load_devcontainer_probe_from(root: &crate::fs::RootFs) -> Option<DevcontainerProbe> {
-    load_local(root).get(DEVCONTAINER_PROBE_KEY).cloned().and_then(|v| v.try_into().ok())
+    let toml::Value::Table(mut section) = load_local(root).get(DEVCONTAINER_PROBE_KEY)?.clone()
+    else {
+        return None;
+    };
+    // A key that is no finding costs only itself.
+    section.retain(|key, value| {
+        key == "config" || key == "config_hash" || value.clone().try_into::<ProbeFinding>().is_ok()
+    });
+    toml::Value::Table(section).try_into().ok()
 }
 
 /// DVC-FR-EKAO: store the probe results of a build that succeeded.
@@ -199,13 +205,30 @@ mod tests {
         let probe = DevcontainerProbe {
             config: ".devcontainer.json".to_string(),
             config_hash: "abc".to_string(),
-            claude_code: Some(ProbeFinding::Found),
-            codex: Some(ProbeFinding::Missing),
+            findings: [
+                ("claude_code".to_string(), ProbeFinding::Found),
+                ("codex".to_string(), ProbeFinding::Missing),
+            ]
+            .into(),
         };
         write_devcontainer_probe_to(&root, &probe).unwrap();
+        let stored = load_local(&root).get(DEVCONTAINER_PROBE_KEY).cloned().unwrap();
+        let expected: toml::Value = toml::from_str(
+            "config = '.devcontainer.json'\nconfig_hash = 'abc'\nclaude_code = 'found'\ncodex = 'missing'",
+        )
+        .unwrap();
+        assert_eq!(stored, expected, "the form that earlier builds read and write");
         let read = load_devcontainer_probe_from(&root).unwrap();
         assert_eq!(read, probe);
         assert_eq!(read.finding("codex"), Some(ProbeFinding::Missing));
         assert_eq!(read.finding("opencode"), None);
+        update_local(&root, |config| {
+            let section =
+                config.get_mut(DEVCONTAINER_PROBE_KEY).and_then(toml::Value::as_table_mut);
+            section.unwrap().insert("later".to_string(), toml::Value::Integer(1));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(load_devcontainer_probe_from(&root), Some(probe), "a later key is ignored");
     }
 }

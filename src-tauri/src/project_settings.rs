@@ -443,9 +443,8 @@ pub fn load_project_docker_images_from(
 ) -> Result<Vec<images::ProjectVendorImageStatus>, String> {
     let table = load_public(root)?;
     let entries = images::read_entries(&table);
-    Ok(images::VENDORS
-        .iter()
-        .map(|vendor| images::status_for(root, vendor, entries.get(*vendor)))
+    Ok(crate::tools::agent_exec::cli_agents::known()
+        .map(|facts| images::status_for(root, facts.id, entries.get(facts.id)))
         .collect())
 }
 
@@ -456,7 +455,7 @@ pub fn save_project_vendor_image_to(
     vendor: &str,
     entry: &images::ProjectVendorImage,
 ) -> Result<images::ProjectVendorImageStatus, String> {
-    if !images::VENDORS.contains(&vendor) {
+    if !images::is_known_vendor(vendor) {
         return Err(images::ERR_UNKNOWN_VENDOR.to_string());
     }
     // A refused save writes nothing and leaves the entry exactly as it was.

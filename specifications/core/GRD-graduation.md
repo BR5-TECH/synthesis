@@ -447,7 +447,7 @@ A pull run's failure codes are `merge_branch_moved` and `unsupported_conflict` (
 Typed errors: `target_branch_required`, `pull_request_not_applicable`, `direct_target_changed`, `run_state_not_permitted`, `queue_position_stale`, `queue_position_out_of_range`, `run_archived`, `run_not_revertable`, `revert_worktree_dirty`, `revert_index_held`, `revert_conflict`, `revert_restore_failed`, `unknown_run`, `draft_locked_by_graduation`, `draft_not_single_file`, `stream_busy`, `unknown_stream`.
 
 ### Internal (Rust API, not registered as Tauri commands)
-- `dispatch_graduation_turn` — the single seam to an execution agent (`GXD-graduation-execution.md` GXD-FR-DRFF).
+- `agent_for` — the single seam to an execution agent (`GXD-graduation-execution.md` GXD-FR-DRFF).
 - The run's checkpoint read and write, and the stream claim and release of `WKS-work-streams.md`.
 
 ## Non-functional requirements

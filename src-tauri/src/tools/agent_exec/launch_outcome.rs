@@ -9,36 +9,13 @@
 use std::time::Instant;
 
 use super::*;
-use crate::agentic::CodexAuthMode;
 
 impl AgentCliExecutor {
-    /// EAC-FR-06. Routed through `FsAccess` rather than a bare path predicate,
-    /// so a directory outside the session's allowlist is refused here rather
-    /// than mounted into a container.
-    pub(super) fn validate_directory(
-        &self,
-        fs: &FsAccess,
-        path: &std::path::Path,
-    ) -> Result<PathBuf, AgentExecutionError> {
-        use AgentExecutionError::ExecutionDirectoryInvalid as Invalid;
-
-        let info = fs.file_info(path).map_err(|error| Invalid(directory_problem(&error)))?;
-        if info.kind != EntryKind::Dir {
-            return Err(Invalid(DirectoryProblem::NotADirectory));
-        }
-        // EAC-FR-02 states the execution directory is a **canonical** one, and
-        // EAC-FR-ZKMR is the first rule to depend on it: the container is given
-        // this path, and Git resolves the repository through paths this module
-        // reads back from Git in canonical form. Two spellings of one directory
-        // would mount a store the worktree's own records do not name.
-        Ok(crate::changes::canonicalize_lenient(path))
-    }
-
     /// Turn a runtime outcome into the two-axis result (EAC-FR-19, EAC-FR-22,
     /// EAC-FR-23).
     pub(super) fn interpret(
         &self,
-        descriptor: &descriptor::VendorExecutionDescriptor,
+        cli: &dyn cli_agents::CliAgent,
         outcome: runtime::RuntimeOutcome,
         started: Instant,
         container_removed: bool,
@@ -90,7 +67,7 @@ impl AgentCliExecutor {
             return refused(EnvelopeInvalid::NotUtf8, None);
         };
 
-        match descriptor.extract_for(text, expected_session_id, result_contract) {
+        match cli.extract_for(text, expected_session_id, result_contract) {
             Ok((envelope, vendor_session)) => {
                 // The vendor's own session id fills in where the agent left one
                 // out: an agent does not reliably know the id its CLI assigned,
@@ -107,7 +84,7 @@ impl AgentCliExecutor {
             // kept: a refusal decided before the identity was asserted
             // (`vendor_run_failed`) does not hand back another one.
             Err(reason) => {
-                let session = descriptor
+                let session = cli
                     .reported_session(text)
                     .filter(|id| expected_session_id.is_none_or(|assigned| assigned == id))
                     .and_then(|id| {
@@ -266,7 +243,7 @@ pub(super) fn resume_refusal<S>(
     sink: &S,
     request: &AgentExecutionRequest,
     vendor: &str,
-    descriptor: &descriptor::VendorExecutionDescriptor,
+    can_resume: bool,
     resume_session: Option<&str>,
     started: Instant,
 ) -> Option<AgentExecution>
@@ -293,7 +270,7 @@ where
             return Some(resume_unavailable(started));
         }
     }
-    if resume_session.is_some() && !descriptor.supports_resume() {
+    if resume_session.is_some() && !can_resume {
         // EAC-FR-30: told, not silently started fresh. A caller that meant
         // to continue a session would otherwise get a turn with no memory
         // of the one before it and no way to know.
@@ -313,12 +290,12 @@ where
 pub(super) fn stamp_session(
     execution: &mut AgentExecution,
     vendor: &str,
-    codex_auth_mode: Option<CodexAuthMode>,
+    credential_mode: Option<&str>,
 ) {
-    // EAC-FR-IGXZ: a Codex session says which mode it ran under, whatever
-    // the envelope reported, so a later resume can tell.
-    if let (Some(mode), Some(session)) = (codex_auth_mode, execution.session.as_mut()) {
-        session.continuation_token = Some(mode.as_str().to_string());
+    // EAC-FR-IGXZ: a session of a CLI with credential modes says which mode
+    // it ran under, whatever the envelope reported, so a later resume can tell.
+    if let (Some(mode), Some(session)) = (credential_mode, execution.session.as_mut()) {
+        session.continuation_token = Some(mode.to_string());
     }
     // EAC-FR-WLOC: every returned session names the vendor that ran it,
     // whatever the envelope reported.

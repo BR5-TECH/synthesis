@@ -1,3 +1,4 @@
+use crate::tools::agent_exec::cli_agents::claude_code::DEVCONTAINER_FEATURE as CLAUDE_CODE_FEATURE;
 use std::path::Path;
 
 use super::*;
@@ -45,10 +46,7 @@ fn an_empty_project_has_unknown_rows() {
     assert_eq!(state.environment.source, AgentEnvironmentSource::VendorImages);
     assert!(!state.config_exists);
     assert_eq!(row(&state, "claude_code").state, AgentCliState::Unknown);
-    assert_eq!(
-        row(&state, "claude_code").known_feature.as_deref(),
-        Some(config::CLAUDE_CODE_FEATURE)
-    );
+    assert_eq!(row(&state, "claude_code").known_feature.as_deref(), Some(CLAUDE_CODE_FEATURE));
     assert_eq!(row(&state, "codex").known_feature, None);
 }
 
@@ -56,11 +54,7 @@ fn an_empty_project_has_unknown_rows() {
 #[test]
 fn the_feature_makes_the_cli_found() {
     let (dir, root) = project();
-    write(
-        &dir,
-        CONFIG,
-        &format!("{{ \"features\": {{ \"{}:1\": {{}} }} }}", config::CLAUDE_CODE_FEATURE),
-    );
+    write(&dir, CONFIG, &format!("{{ \"features\": {{ \"{}:1\": {{}} }} }}", CLAUDE_CODE_FEATURE));
     let state = select(&root);
     assert!(state.config_exists);
     assert_eq!(row(&state, "claude_code").state, AgentCliState::Found);
@@ -73,18 +67,17 @@ fn the_feature_makes_the_cli_found() {
 #[test]
 fn a_probe_of_the_current_config_wins() {
     let (dir, root) = project();
-    write(
-        &dir,
-        CONFIG,
-        &format!("{{ \"features\": {{ \"{}\": {{}} }} }}", config::CLAUDE_CODE_FEATURE),
-    );
+    write(&dir, CONFIG, &format!("{{ \"features\": {{ \"{}\": {{}} }} }}", CLAUDE_CODE_FEATURE));
     select(&root);
     let hash = config::config_hash(&root, &dir.path().join(CONFIG)).unwrap();
     let probe = |config: &str, hash: &str| DevcontainerProbe {
         config: config.to_string(),
         config_hash: hash.to_string(),
-        claude_code: Some(ProbeFinding::Missing),
-        codex: Some(ProbeFinding::Found),
+        findings: [
+            ("claude_code".to_string(), ProbeFinding::Missing),
+            ("codex".to_string(), ProbeFinding::Found),
+        ]
+        .into(),
     };
     write_devcontainer_probe_to(&root, &probe(CONFIG, &hash)).unwrap();
     let state = state_of(&root);
@@ -98,10 +91,7 @@ fn a_probe_of_the_current_config_wins() {
     write(
         &dir,
         CONFIG,
-        &format!(
-            "{{ \"name\": \"x\", \"features\": {{ \"{}\": {{}} }} }}",
-            config::CLAUDE_CODE_FEATURE
-        ),
+        &format!("{{ \"name\": \"x\", \"features\": {{ \"{}\": {{}} }} }}", CLAUDE_CODE_FEATURE),
     );
     let state = state_of(&root);
     assert_eq!(row(&state, "claude_code").state, AgentCliState::Found);
@@ -328,8 +318,11 @@ fn the_preflight_refuses_in_order() {
         &DevcontainerProbe {
             config: CONFIG.to_string(),
             config_hash: hash,
-            claude_code: Some(ProbeFinding::Missing),
-            codex: Some(ProbeFinding::Found),
+            findings: [
+                ("claude_code".to_string(), ProbeFinding::Missing),
+                ("codex".to_string(), ProbeFinding::Found),
+            ]
+            .into(),
         },
     )
     .unwrap();

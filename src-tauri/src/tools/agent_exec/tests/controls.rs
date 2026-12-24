@@ -91,13 +91,10 @@ fn a_directory_outside_the_allowlist_is_refused_by_the_guard() {
     let runtime = RecordingRuntime::replying("");
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -157,7 +154,7 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
 
     let runtime = RecordingRuntime::replying("");
     let executor = AgentCliExecutor::new(runtime.clone());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &LaunchContext {
             store: &store,
@@ -170,9 +167,6 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
             devcontainer: None,
         },
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -200,93 +194,6 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
 // ---------------------------------------------------------------------------
 // The protocol backend branch
 // ---------------------------------------------------------------------------
-
-/// EAC-FR-03, EAC-FR-04, EAC-FR-NBVE, AIC-FR-19, AIC-FR-ZTTQ, EAA-FR-CKRV: a
-/// `work` stage that names an A2A backend resolves to that backend, and a card
-/// that speaks another major version is refused before anything launches.
-#[test]
-fn an_a2a_backend_of_another_major_version_is_refused_before_launch() {
-    use crate::agent_protocols::{
-        A2aCardSummary, CardSkill, Protocol, ProtocolBackendRecord, StageBinding, Stages, Transport,
-    };
-
-    let harness = harness_for("claude_code");
-    harness
-        .store
-        .save_protocol_registry(vec![ProtocolBackendRecord {
-            id: "pab-1".into(),
-            name: "Remote coder".into(),
-            protocol: Protocol::A2a,
-            transport: Transport::A2aJsonrpc,
-            url: Some("https://agent.example/a2a".into()),
-            verified_at: Some("2026-12-18T10:00:00Z".into()),
-            stages: Stages {
-                work: Some(StageBinding { skill_id: Some("code".into()) }),
-                review: None,
-            },
-            card: Some(A2aCardSummary {
-                streaming: true,
-                interface: crate::agent_protocols::CardInterface {
-                    url: "https://agent.example/a2a".into(),
-                    protocol_version: "0.3.0".into(),
-                    tenant: None,
-                },
-                skills: vec![CardSkill { id: "code".into(), ..CardSkill::default() }],
-                ..A2aCardSummary::default()
-            }),
-            ..ProtocolBackendRecord::default()
-        }])
-        .expect("registry");
-    harness
-        .store
-        .save_agentic_stage_override("/dev/acme", "work", Some("protocol:pab-1"))
-        .expect("override");
-
-    let runtime = RecordingRuntime::replying("");
-    let executor = AgentCliExecutor::new(runtime.clone());
-    let error = block_on(executor.execute_agent_cli(
-        &Silent,
-        &LaunchContext {
-            store: &harness.store,
-            integrations: &harness.ai,
-            project_key: "/dev/acme",
-            fs: &harness.fs,
-            images: &TEST_IMAGES,
-            docker_in_docker: Default::default(),
-            build_folders: &[],
-            devcontainer: None,
-        },
-        AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
-            author_desk: None,
-            pull_request_desk: None,
-            exchange: None,
-            sandbox_scope: None,
-            turn_kind: super::super::TurnKind::Work,
-            execution_directory: harness.workspace.path().to_path_buf(),
-            task: task("go"),
-            cancellation: CancellationToken::new(),
-            activity: None,
-            durable_output: None,
-            supplementary_mount: None,
-            milestone_seed: None,
-            addressable_ids: Vec::new(),
-        },
-    ))
-    .unwrap_err();
-
-    assert_eq!(
-        error,
-        AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
-            code: "protocol_version_unsupported".into(),
-            message: None,
-        })
-    );
-    assert_eq!(runtime.launched(), 0);
-    assert!(!format!("{error:?}").contains("agent.example"), "no URL in the refusal");
-}
 
 // ---------------------------------------------------------------------------
 // Bounds and session handling that were unenforced
@@ -612,19 +519,19 @@ fn the_mock_docker_scenario_matches_what_production_generates() {
             // survives the container that created it.
             descriptor::BindMount {
                 source: "/host/sessions".into(),
-                target: descriptor::claude_code::SESSION_STATE_TARGET.into(),
+                target: cli_agents::claude_code::SESSION_STATE_TARGET.into(),
                 read_only: false,
             },
         ],
         volumes: Vec::new(),
         groups: vec![],
         extra_hosts: vec![],
-        env_names: vec![descriptor::CLAUDE_TOKEN_ENV.to_string()],
+        env_names: vec![cli_agents::claude_code::TOKEN_ENV.to_string()],
         env_literals: vec![(
-            descriptor::claude_code::SESSION_STATE_ENV.to_string(),
-            descriptor::claude_code::SESSION_STATE_TARGET.to_string(),
+            cli_agents::claude_code::SESSION_STATE_ENV.to_string(),
+            cli_agents::claude_code::SESSION_STATE_TARGET.to_string(),
         )],
-        vendor_args: descriptor::CLAUDE_CODE.vendor_args(
+        vendor_args: cli_agents::CLAUDE_CODE.vendor_args(
             None,
             None,
             SCENARIO_SESSION_ID,
@@ -660,7 +567,7 @@ fn the_mock_docker_scenario_matches_what_production_generates() {
         "--user",
         "501:20",
         image.as_str(),
-        descriptor::claude_code::ENVELOPE_SCHEMA,
+        cli_agents::claude_code::ENVELOPE_SCHEMA,
         SCENARIO_SESSION_ID,
     ];
     for arg in &argv {
@@ -688,7 +595,7 @@ fn the_mock_docker_scenario_matches_what_production_generates() {
     // fixed document rather than one produced for a particular launch. The
     // assertion CCP-FR-16 makes between the two is covered by
     // `the_claude_code_reader_prefers_structured_output_then_falls_back_to_result`.
-    let (envelope, session) = descriptor::CLAUDE_CODE
+    let (envelope, session) = cli_agents::CLAUDE_CODE
         .extract(stdout, None)
         .expect("the replayed stdout carries an extractable envelope");
     assert_eq!(envelope.outcome, AgentOutcome::Success);

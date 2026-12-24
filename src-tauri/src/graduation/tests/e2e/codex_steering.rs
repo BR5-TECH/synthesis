@@ -13,9 +13,9 @@ use super::codex_journeys::{
     codex_fixture, codex_stream, drive, review_ready, work_success, CodexTurn, ExecutorDispatch,
 };
 use crate::agentic::CodexAuthMode;
-use crate::graduation::live_turn::{LiveBackend, LiveTurn, SteeringDelivery};
+use crate::graduation::live_turn::{LiveTurn, SteeringDelivery};
 use crate::graduation::GraduationRunState;
-use crate::tools::agent_exec::SteeringMode;
+use crate::implementation_agents::SteeringMode;
 
 type Seen = Arc<Mutex<Option<(Option<LiveTurn>, Vec<Result<String, String>>)>>>;
 
@@ -79,7 +79,9 @@ fn a_codex_turn_reads_the_authors_messages_through_the_served_tool() {
 
     let (live, ids) = seen.lock().unwrap().take().expect("the hook ran");
     let live = live.expect("the work turn is live");
-    assert!(matches!(live.backend, LiveBackend::Cli { ref vendor } if vendor == "codex"));
+    assert!(
+        matches!(live.backend, crate::implementation_agents::AgentIdentity::Cli { ref vendor } if vendor == "codex")
+    );
     assert!(live.steerable, "the launch attached the author tools");
     assert_eq!(live.delivery, SteeringDelivery::OnRead);
     let ids: Vec<String> = ids.into_iter().map(|id| id.expect("accepted")).collect();

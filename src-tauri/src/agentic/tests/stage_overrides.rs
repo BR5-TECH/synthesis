@@ -190,7 +190,7 @@ fn resolve_stage_reads_the_override_against_the_project() {
 // review stage's; `semantic_rebase` and `pr_maintenance` keep the project's.
 #[test]
 fn merge_turns_run_on_the_vendor_of_their_stage() {
-    use crate::tools::agent_exec::TurnKind;
+    use crate::implementation_agents::TurnKind;
     let h = two_clis();
     set_project_stage_impl(&h.store, &h.ai, "/dev/acme", "work", Some("codex")).unwrap();
     for (kind, vendor) in [
@@ -201,7 +201,7 @@ fn merge_turns_run_on_the_vendor_of_their_stage() {
         (TurnKind::SemanticRebase, "claude_code"),
         (TurnKind::PrMaintenance, "claude_code"),
     ] {
-        assert_eq!(cli(&h, Some(kind.selection_key())).0, vendor, "{kind:?}");
+        assert_eq!(cli(&h, Some(kind.role().as_str())).0, vendor, "{kind:?}");
     }
 
     set_project_stage_impl(&h.store, &h.ai, "/dev/acme", "work", None).unwrap();
@@ -214,7 +214,7 @@ fn merge_turns_run_on_the_vendor_of_their_stage() {
         (TurnKind::SemanticRebase, "claude_code"),
         (TurnKind::PrMaintenance, "claude_code"),
     ] {
-        assert_eq!(cli(&h, Some(kind.selection_key())).0, vendor, "{kind:?}");
+        assert_eq!(cli(&h, Some(kind.role().as_str())).0, vendor, "{kind:?}");
     }
 }
 
@@ -257,6 +257,6 @@ fn an_item_profile_takes_the_place_of_the_project_stage_override() {
     assert_eq!(vendor("work", None), "claude_code", "no item: the project integration");
     assert_eq!(vendor("work", Some(&item)), "codex", "the item names the work stage");
     assert_eq!(vendor("review", Some(&item)), "codex", "the project stage override stays");
-    let proof = crate::tools::agent_exec::TurnKind::Proof.selection_key();
+    let proof = crate::implementation_agents::TurnKind::Proof.role().as_str();
     assert_eq!(vendor(proof, Some(&item)), "codex", "the proof turn reads the work stage");
 }

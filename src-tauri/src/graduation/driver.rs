@@ -15,16 +15,15 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
-use crate::log_fields;
-use crate::logging::{self, Domain};
-use crate::tools::agent_exec::protocol::{
+use crate::implementation_agents::protocol::{
     AgentTaskRequest, Cancellation, ExecutionControls, ResultContract, SessionRef, PROTOCOL_VERSION,
 };
-use crate::tools::agent_exec::runtime::CancellationToken;
-use crate::tools::agent_exec::{
-    AgentCliExecutor, AgentExecution, AgentExecutionError, AgentExecutionRequest, DirectoryProblem,
-    LaunchContext, ProcessOutcome,
+use crate::implementation_agents::{
+    AgentTurn, AuthorChannel, CancellationToken, ExchangeScope, FailureCause, ProcessOutcome,
+    TurnFailure, TurnObservers, TurnReport, TurnWorkspace,
 };
+use crate::log_fields;
+use crate::logging::{self, Domain};
 
 use super::{
     observability, transitions, GraduationDecision, GraduationEscalationAnswer,
@@ -65,6 +64,8 @@ pub(crate) mod proof_step;
 pub mod review_checkout;
 mod rework_finish;
 pub mod rework_workspace;
+#[cfg(test)]
+pub mod scripted;
 pub mod seams;
 pub mod settings;
 pub mod stops;
@@ -83,6 +84,6 @@ pub use openspec_block::{clear_failed_check_for, is_openspec_blocker};
 pub use phases::*;
 pub use prompts::*;
 pub(crate) use rework_finish::hunks_of;
-pub use seams::{AgentCliDispatch, DispatchFuture, GraduationDispatch, ProbeFuture};
+pub use seams::{GraduationDispatch, ProjectAgents};
 pub use settings::LoopSettings;
 pub use task_input::*;

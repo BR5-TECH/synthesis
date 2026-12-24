@@ -1,12 +1,14 @@
 // The shapes of the terminal session contract
 // (`../../specifications/core/TRS-terminal-sessions.md`, Contract surface).
 
+import type { CliVendorId } from "../cliVendors";
+
 /** TRS-FR-BGDL: what a session is bound to. */
 export type TargetRef = { kind: "worktree"; path: string } | { kind: "work_stream"; streamId: string };
 
 export type TerminalKind = "host_shell" | "container_shell" | "microsandbox_shell" | "agent_cli";
 
-export type CliVendor = "claude_code" | "codex" | "opencode";
+export type CliVendor = CliVendorId;
 
 export type RunsIn = "host" | "docker" | "devcontainer" | "microsandbox";
 

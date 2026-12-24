@@ -9,7 +9,7 @@ use crate::graduation::logs::read::{STATUS_AVAILABLE, STATUS_EMPTY};
 use crate::graduation::logs::{
     self, GraduationLogPage, GraduationLogProducer, GraduationLogStream,
 };
-use crate::tools::agent_exec::{DurableActivity, DurableOutputSink};
+use crate::implementation_agents::{DurableActivity, DurableOutputSink};
 
 fn activity(kind: &'static str, summary: &str) -> DurableActivity {
     DurableActivity {

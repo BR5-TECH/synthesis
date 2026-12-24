@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::fs::{FsAccess, FsError};
-use crate::tools::agent_exec::descriptor::call::CallDetail;
+use crate::implementation_agents::call::CallDetail;
 
 use super::records::DetailRef;
 use super::writer::LogPaths;

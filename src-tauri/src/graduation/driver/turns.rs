@@ -57,10 +57,10 @@ pub(super) fn settle_execution<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     worktree: &Path,
-    outcome: Result<AgentExecution, AgentExecutionError>,
+    outcome: Result<TurnReport, TurnFailure>,
     origin: GraduationEscalationOrigin,
     bound: TurnBound,
-) -> Option<AgentExecution> {
+) -> Option<TurnReport> {
     settle_execution_with(app, run, worktree, outcome, origin, bound, true)
 }
 
@@ -73,11 +73,11 @@ pub(super) fn settle_execution_with<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     worktree: &Path,
-    outcome: Result<AgentExecution, AgentExecutionError>,
+    outcome: Result<TurnReport, TurnFailure>,
     origin: GraduationEscalationOrigin,
     bound: TurnBound,
     escalations: bool,
-) -> Option<AgentExecution> {
+) -> Option<TurnReport> {
     let limit_ms = bound.limit_ms;
     // GRD-FR-EWTN: a run discarded while its turn ran takes nothing of what the
     // turn answered, and nothing is saved over the discarded record.
@@ -87,7 +87,7 @@ pub(super) fn settle_execution_with<R: tauri::Runtime>(
     // GRD-FR-PDNY: a container that may still run rests the run, whatever the
     // turn answered and whatever a later command wrote.
     if super::moved_on::container_left(&outcome) {
-        if let Err(AgentExecutionError::DurableOutputFailed(failure)) = &outcome {
+        if let Err(TurnFailure { cause: FailureCause::RecordNotKept(failure), .. }) = &outcome {
             logs::note_durable_failure(app, run, failure);
         }
         let answer = super::kept_answer::of_turn(app, run, worktree, &outcome, origin);
@@ -241,7 +241,7 @@ pub(super) fn settle_execution_with<R: tauri::Runtime>(
         // run's activity could not be kept. The run rests on
         // `log_persistence_failed` and names the failure, whatever outcome the
         // stopped container reported.
-        Err(AgentExecutionError::DurableOutputFailed(failure)) => {
+        Err(TurnFailure { cause: FailureCause::RecordNotKept(failure), .. }) => {
             logging::log_error(
                 app,
                 &crate::logging::BUFFER,
@@ -270,10 +270,10 @@ pub(super) fn settle_execution_with<R: tauri::Runtime>(
             // its full text goes to the application log alone.
             let mut fields = log_fields! {
                 "run_id" => run.id.clone(),
-                "kind" => stops::launch_error_kind(&error),
+                "kind" => error.code.as_str(),
             };
-            if let Some(text) = stops::launch_error_text(&error) {
-                fields.insert("error".to_string(), text.into());
+            if let Some(text) = &error.log_text {
+                fields.insert("error".to_string(), text.clone().into());
             }
             logging::log_error(
                 app,
@@ -282,7 +282,7 @@ pub(super) fn settle_execution_with<R: tauri::Runtime>(
                 "graduation could not launch a turn",
                 fields,
             );
-            abandon(app, run, worktree, stops::stop_of_launch_error(&error, limit_ms));
+            abandon(app, run, worktree, stops::stop_of_failure(&error, limit_ms));
             None
         }
     }

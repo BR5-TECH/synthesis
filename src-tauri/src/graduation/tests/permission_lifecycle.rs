@@ -10,12 +10,11 @@ use tauri::Listener;
 
 use super::live_permissions::protocol_run;
 use super::*;
-use crate::tools::agent_exec::{
-    PermissionAsk, PermissionOption, PermissionToolCall, ProtocolLaunchFailure,
-};
+use crate::implementation_agents::connected::ProtocolLaunchFailure;
+use crate::implementation_agents::{PermissionAsk, PermissionOption, PermissionToolCall};
 
 /// What a hook does inside one turn, before the turn answers.
-pub(super) type Hook = Box<dyn FnOnce(&tauri::AppHandle<Runtime>, &AgentExecutionRequest) + Send>;
+pub(super) type Hook = Box<dyn FnOnce(&tauri::AppHandle<Runtime>, &AgentTurn) + Send>;
 
 /// A dispatch that runs one hook for each turn. The turn then answers as the
 /// scripted seam answers it, or, where no script is given, as a protocol
@@ -42,13 +41,13 @@ impl HookDispatch {
     }
 }
 
-impl crate::graduation::driver::GraduationDispatch<Runtime> for HookDispatch {
+impl crate::graduation::driver::scripted::TurnScript for HookDispatch {
     fn probe_graduation_image<'a>(
         &'a self,
         app: &'a tauri::AppHandle<Runtime>,
         project_key: &'a str,
-        request: crate::tools::agent_exec::image_probe::ImageProbeRequest,
-    ) -> crate::graduation::driver::seams::ProbeFuture<'a> {
+        request: crate::implementation_agents::ToolCheck,
+    ) -> crate::implementation_agents::ToolCheckFuture<'a> {
         match &self.inner {
             Some(inner) => inner.probe_graduation_image(app, project_key, request),
             None => Box::pin(async { probe_answer(Some(0), "1.17.0\n") }),
@@ -59,18 +58,19 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for HookDispatch {
         &'a self,
         app: &'a tauri::AppHandle<Runtime>,
         project_key: &'a str,
-        request: AgentExecutionRequest,
-    ) -> crate::graduation::driver::DispatchFuture<'a> {
+        request: AgentTurn,
+    ) -> crate::implementation_agents::TurnFuture<'a> {
         if let Some(hook) = self.hooks.lock().unwrap().pop_front() {
             hook(app, &request);
         }
         match &self.inner {
             Some(inner) => inner.dispatch_graduation_turn(app, project_key, request),
             None => Box::pin(async {
-                Err(AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
-                    code: "unreachable".into(),
-                    message: None,
-                }))
+                Err(TurnFailure::from(
+                    crate::tools::agent_exec::AgentExecutionError::ProtocolLaunchFailed(
+                        ProtocolLaunchFailure { code: "unreachable".into(), message: None },
+                    ),
+                ))
             }),
         }
     }
@@ -149,7 +149,7 @@ fn a_refused_or_second_answer_records_nothing() {
     let observed = Arc::new(Mutex::new(Observed::default()));
     let (seen, run_id) = (observed.clone(), run.id.clone());
     let work: Hook = Box::new(move |app, request| {
-        let desk = request.permissions.clone().expect("GXD-FR-GBBC: the permission desk");
+        let desk = request.author.permissions.clone().expect("GXD-FR-GBBC: the permission desk");
         let wait = desk.ask(permission_ask("perm-1"));
         let mut o = seen.lock().unwrap();
         let stored = std::fs::read(&record).expect("the record");
@@ -187,7 +187,7 @@ fn a_pause_cancels_the_pending_permissions() {
     let observed = Arc::new(Mutex::new(Observed::default()));
     let (seen, run_id) = (observed.clone(), run.id.clone());
     let work: Hook = Box::new(move |app, request| {
-        let desk = request.permissions.clone().expect("GXD-FR-GBBC: the permission desk");
+        let desk = request.author.permissions.clone().expect("GXD-FR-GBBC: the permission desk");
         let wait = desk.ask(permission_ask("perm-1"));
         let pending = crate::graduation::load_run(app, &run_id).unwrap().pending_permissions;
         assert_eq!(pending.len(), 1, "GXD-FR-PQRM: the request is pending");

@@ -9,12 +9,12 @@ use super::cli::{self, DevcontainerCli, DevcontainerCliFailure, DevcontainerCliV
 use super::config;
 use crate::agentic::FileProbe;
 use crate::global_settings::GlobalSettingsStore;
+use crate::implementation_agents::CancellationToken;
 use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
 use crate::project_settings::agent_environment::{
     load_agent_environment_from, write_devcontainer_probe_to, DevcontainerProbe,
 };
-use crate::tools::agent_exec::runtime::CancellationToken;
 
 /// DVC-FR-OXCZ: a build that every check before its start allowed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,22 +106,18 @@ where
 {
     let mut probe =
         DevcontainerProbe { config: relative.to_string(), config_hash, ..Default::default() };
-    for vendor in config::RUNNABLE_VENDORS {
-        let Some(cli_name) = config::cli_name(vendor) else { continue };
+    for facts in crate::tools::agent_exec::cli_agents::runnable() {
+        let (vendor, cli_name) = (facts.id, facts.executable);
         let finding = build::probe_image(docker, image, cli_name).await;
         logging::log_info(
             sink,
             &BUFFER,
             &[Domain::Backend],
             "dev container image probed",
-            log_fields! { "vendor" => *vendor, "finding" => format!("{finding:?}") },
+            log_fields! { "vendor" => vendor, "finding" => format!("{finding:?}") },
         );
         let finding = finding?;
-        match *vendor {
-            "claude_code" => probe.claude_code = Some(finding),
-            "codex" => probe.codex = Some(finding),
-            _ => {}
-        }
+        probe.findings.insert(vendor.to_string(), finding);
     }
     match write_devcontainer_probe_to(root, &probe) {
         Ok(()) => Some(probe),

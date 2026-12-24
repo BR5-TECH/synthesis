@@ -57,7 +57,7 @@ fn claude_code_runs_end_to_end_against_the_mock() {
             "stream-json",
             "--verbose",
             "--json-schema",
-            descriptor::claude_code::ENVELOPE_SCHEMA,
+            cli_agents::claude_code::ENVELOPE_SCHEMA,
             "--permission-mode",
             "bypassPermissions",
             "--session-id",

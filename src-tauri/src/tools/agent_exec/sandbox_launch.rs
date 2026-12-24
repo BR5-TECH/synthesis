@@ -13,6 +13,7 @@ use super::sandbox::{
     SandboxProcess, SandboxSpec,
 };
 use super::*;
+use crate::implementation_agents::acp::PlaceAsk;
 use crate::isolation::{AllowedHost, ResolvedIsolation, SandboxSettings};
 
 /// The program an invocation activity names for a sandbox launch (EAC-FR-34).
@@ -39,7 +40,7 @@ pub(super) struct SandboxRun<'a> {
 }
 
 /// EAP-FR-KGSE / EAP-FR-RBXQ: what the VM of an ACP turn boots and mounts.
-pub(super) struct VmPlace<'a> {
+pub struct VmPlace<'a> {
     /// The agent's image for `acp_stdio`, the terminal image otherwise.
     pub image: &'a str,
     /// The host path of the execution directory.
@@ -48,10 +49,28 @@ pub(super) struct VmPlace<'a> {
     pub root: &'a str,
     /// The transport id, for the log record.
     pub transport: &'static str,
+    pub scope: Option<sandbox::SandboxScope>,
+    pub turn_kind: TurnKind,
+    pub cancel: &'a runtime::CancellationToken,
+}
+
+impl<'a> VmPlace<'a> {
+    /// The place that an ACP turn asks for.
+    pub(super) fn of(ask: &PlaceAsk<'a>) -> Self {
+        VmPlace {
+            image: ask.image,
+            host_directory: ask.host_directory,
+            root: ask.root,
+            transport: ask.transport,
+            scope: ask.queue_key.map(|key| sandbox::SandboxScope { queue_key: key.to_string() }),
+            turn_kind: ask.kind,
+            cancel: ask.cancellation,
+        }
+    }
 }
 
 /// EAP-FR-KGSE: where the agent of an `acp_stdio` turn starts.
-pub(super) enum StdioVm {
+pub enum StdioVm {
     /// Through Docker: the turn has no scope, or the isolation is not
     /// Microsandbox (EAC-FR-QYBJ).
     Docker,
@@ -84,12 +103,19 @@ impl AgentCliExecutor {
         context: &LaunchContext<'_>,
         request: &AgentExecutionRequest,
     ) -> Result<Option<SandboxSettings>, AgentExecutionError> {
+        let scoped = request.sandbox_scope.is_some() && request.supplementary_mount.is_none();
+        self.scope_settings(context, scoped, request.turn_kind)
+    }
+
+    /// The sandbox settings of a turn that a scope makes a candidate.
+    fn scope_settings(
+        &self,
+        context: &LaunchContext<'_>,
+        scoped: bool,
+        turn_kind: TurnKind,
+    ) -> Result<Option<SandboxSettings>, AgentExecutionError> {
         // EAC-FR-GOAR: a dev container project runs in no VM.
-        if request.sandbox_scope.is_none()
-            || context.devcontainer.is_some()
-            || request.supplementary_mount.is_some()
-            || request.turn_kind == TurnKind::SemanticRebase
-        {
+        if !scoped || context.devcontainer.is_some() || turn_kind == TurnKind::SemanticRebase {
             return Ok(None);
         }
         let isolation = match &self.isolation {
@@ -308,15 +334,14 @@ impl AgentCliExecutor {
         &self,
         sink: &S,
         context: &LaunchContext<'_>,
-        request: &AgentExecutionRequest,
         place: VmPlace<'_>,
     ) -> Result<StdioVm, AgentExecutionError>
     where
         S: LogSink + Clone + Send + Sync + 'static,
     {
-        let VmPlace { image, host_directory, root, transport } = place;
+        let VmPlace { image, host_directory, root, transport, scope, turn_kind, cancel } = place;
         let (Some(scope), Some(settings)) =
-            (request.sandbox_scope.as_ref(), self.sandbox_settings(context, request)?)
+            (scope.as_ref(), self.scope_settings(context, scope.is_some(), turn_kind)?)
         else {
             return Ok(StdioVm::Docker);
         };
@@ -341,7 +366,7 @@ impl AgentCliExecutor {
         let launch = SandboxLaunch {
             vm: &vm,
             spec: &spec,
-            turn_kind: request.turn_kind,
+            turn_kind,
             settings: &settings,
             exporter: self.image_exporter(context.store),
             built_locally: context.images.built_locally(&spec.image),
@@ -363,7 +388,7 @@ impl AgentCliExecutor {
                 "block_local_network" => spec.network.block_local_network,
             },
         );
-        match self.pool().ensure(sink, &launch, &request.cancellation).await {
+        match self.pool().ensure(sink, &launch, cancel).await {
             Ok(Some(held)) => Ok(StdioVm::Held { held, user }),
             Ok(None) => Ok(StdioVm::Cancelled),
             Err(SandboxLaunchError::Sandbox(failure)) => {

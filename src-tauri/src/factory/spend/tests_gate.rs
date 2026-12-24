@@ -16,9 +16,9 @@ use crate::factory::orchestrator::ops_items::{approve_impl, link_change_request_
 use crate::factory::orchestrator::start::{start_due, start_factory_runs_impl};
 use crate::factory::orchestrator::store::{home, load, update};
 use crate::factory::orchestrator::tests_fake::{flow_harness, plan_body, FakeEffects, FLOW};
+use crate::implementation_agents::{ProcessOutcome, TurnFailure, TurnReport, TurnUsage};
 use crate::logging::BUFFER;
 use crate::project_settings::factory_settings::AutonomyLevel;
-use crate::tools::agent_exec::{AgentExecution, AgentExecutionError, ProcessOutcome};
 
 fn record(milestone: Option<&str>, release: Option<&str>, tokens: u64) -> SpendRecord {
     SpendRecord {
@@ -75,23 +75,11 @@ fn damage_spend_file(h: &Harness) {
     home.dir.write_bytes_atomic(home.spend_path(), &[0xff, 0xfe, b'{', 0xc3]).unwrap();
 }
 
-/// A turn that ran and wrote `stdout`.
-fn ran(stdout: &str) -> Result<AgentExecution, AgentExecutionError> {
-    Ok(AgentExecution {
-        process_outcome: ProcessOutcome::Completed,
-        exit_code: Some(0),
-        response: None,
-        stdout: crate::tools::agent_exec::runtime::CapturedStream {
-            bytes: stdout.as_bytes().to_vec(),
-            truncated: false,
-        },
-        stderr: Default::default(),
-        duration_ms: 0,
-        resume_unavailable: false,
-        session: None,
-        refusal: None,
-        vendor_failure: None,
-        container_removed: true,
+/// A turn whose agent reported `usage`.
+fn ran(usage: TurnUsage) -> Result<TurnReport, TurnFailure> {
+    Ok(TurnReport {
+        usage: Some(usage),
+        ..TurnReport::ended(ProcessOutcome::Completed, std::time::Instant::now())
     })
 }
 
@@ -159,10 +147,8 @@ fn a_turn_record_is_on_disk_when_record_turn_returns() {
     })
     .unwrap();
     set_limit_impl(&app, &BUFFER, milestone("m1"), tokens(10)).unwrap();
-    let stdout =
-        json!({ "type": "turn.completed", "usage": { "input_tokens": 8, "output_tokens": 4 } })
-            .to_string();
-    super::turn::record_turn(&app, &run("g-1"), "work", &ran(&stdout));
+    let usage = TurnUsage { input: 8, output: 4, money: None };
+    super::turn::record_turn(&app, &run("g-1"), "work", &ran(usage));
     let records = read_records(&home);
     assert_eq!(records.len(), 1);
     let r = &records[0];

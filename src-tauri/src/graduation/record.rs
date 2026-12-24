@@ -581,7 +581,7 @@ pub struct GraduationRun {
     /// It stays after the turn returns. A record written before the field
     /// existed reads as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub work_backend: Option<super::live_turn::LiveBackend>,
+    pub work_backend: Option<crate::implementation_agents::AgentIdentity>,
     /// GRD-FR-GGNZ / GXD-FR-PQRM: the permissions that wait for the author.
     #[serde(default)]
     pub pending_permissions: Vec<super::live_turn::PendingPermission>,

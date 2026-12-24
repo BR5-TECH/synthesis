@@ -11,7 +11,7 @@ use crate::git::PullStrategy;
 use crate::graduation::{
     GraduationEscalationOrigin, GraduationInterruptionReason, GraduationRunState, ReviewSeverity,
 };
-use crate::tools::agent_exec::protocol::EnvelopeInvalid;
+use crate::implementation_agents::protocol::EnvelopeInvalid;
 
 const REPORT: &str = ".synthesis-checks/report.md";
 const BLOCKER: &str = "agent_container_running";

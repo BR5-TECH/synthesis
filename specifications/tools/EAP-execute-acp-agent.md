@@ -4,7 +4,7 @@
 **HLD:** GR-6
 
 ## Intent
-The executor that runs one turn on an agent through the Agent Client Protocol (ACP), protocol version 1. Synthesis is the ACP client. It reaches the agent over one of three transports: stdio of a container that this application starts, a WebSocket, or streamable HTTP. A graduation turn whose stage is bound to an `acp` backend (per `../core/PAB-protocol-agent-backends.md`) reaches it through `EAC-execute-agent-cli.md`'s single entry point, and the result has the same shape as a CLI turn's result. In `served_workspace` mode, Synthesis answers the agent's file requests against the execution directory and runs its terminal commands in a container. In `git_branch` mode, the agent is fully remote and moves code through a branch on the project remote (per `../core/GBX-git-branch-exchange.md`). Out of scope: the registry, which `../core/PAB-protocol-agent-backends.md` owns; ACP's `authenticate` methods, MCP servers given to the agent, elicitation, and the session features of ACP version 2.
+The executor that runs one turn on an agent through the Agent Client Protocol (ACP), protocol version 1. Synthesis is the ACP client. It reaches the agent over one of three transports: stdio of a container that this application starts, a WebSocket, or streamable HTTP. A graduation turn whose stage is bound to an `acp` backend (per `../core/PAB-protocol-agent-backends.md`) reaches it through the port of `../core/IMA-implementation-agents.md`, whose ACP adapter this executor is. The result has the same shape as a CLI turn's result. In `served_workspace` mode, Synthesis answers the agent's file requests against the execution directory and runs its terminal commands in a container. In `git_branch` mode, the agent is fully remote and moves code through a branch on the project remote (per `../core/GBX-git-branch-exchange.md`). Out of scope: the registry, which `../core/PAB-protocol-agent-backends.md` owns; ACP's `authenticate` methods, MCP servers given to the agent, elicitation, and the session features of ACP version 2.
 
 ## Functional requirements
 1. **EAP-FR-KGSE** The `acp_stdio` transport starts one container of the backend's image through the machine's isolation runtime, with the execution directory mounted as for a CLI turn (per `EAC-execute-agent-cli.md`) and the backend's `env_vars`. It runs the backend's command and exchanges newline-delimited JSON-RPC messages on the command's stdin and stdout.
@@ -40,8 +40,7 @@ The executor that runs one turn on an agent through the Agent Client Protocol (A
 ## Contract surface
 ### Internal (Rust API, no Tauri command)
 ```text
-execute_acp_turn(sink, launch: ProtocolLaunch, request: AgentExecutionRequest)
-  → Result<AgentExecution, AgentExecutionError>
+run_turn(turn: AgentTurn) → TurnReport | TurnFailure   // the port of IMA-implementation-agents.md
 ```
 
 ### Wire methods

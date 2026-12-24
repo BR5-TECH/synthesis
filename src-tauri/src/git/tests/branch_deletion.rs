@@ -314,7 +314,7 @@ fn a_dispatched_direct_graduation_run_refuses_a_deletion() {
         "run-1",
         true,
         crate::project_settings::GraduationConcurrency::limited(2),
-        crate::tools::agent_exec::runtime::CancellationToken::new(),
+        crate::implementation_agents::CancellationToken::new(),
     );
     assert!(claimed);
 

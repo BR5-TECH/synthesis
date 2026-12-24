@@ -204,7 +204,7 @@ impl DockerRuntime for MockDockerRuntime {
 
 /// What production must emit, written out as literals.
 ///
-/// Deliberately **not** derived from `descriptor::CLAUDE_CODE` and friends. An
+/// Deliberately **not** derived from `cli_agents::CLAUDE_CODE` and friends. An
 /// expectation computed from the same constant the code under test reads is a
 /// tautology: change the descriptor and both sides move together, so the
 /// assertion holds while the behaviour changes underneath it. Spelling the
@@ -347,13 +347,10 @@ fn drive_with(
     cancel: CancellationToken,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,

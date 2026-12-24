@@ -8,11 +8,11 @@ use std::sync::{Arc, Mutex as StdMutex};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, watch};
 
-use super::super::live_turn::{SteeringInbox, SteeringMessage, SteeringMode, SteeringWait};
 use super::acp_fake::*;
 use super::support::*;
 use super::*;
 use crate::agent_protocols::{PermissionPolicy, ProtocolBackendRecord, Transport};
+use crate::implementation_agents::{SteeringInbox, SteeringMessage, SteeringMode, SteeringWait};
 use crate::protocol_exec::acp::exec::{ContainerExec, ExecCommand};
 use crate::protocol_exec::acp::BoxFuture;
 use crate::terminals::process::{ProcessControl, ProcessHandle};
@@ -157,8 +157,8 @@ fn an_interrupt_is_delivered_while_a_permission_waits() {
     let inbox_for_turn: Arc<dyn SteeringInbox> = Arc::new(inbox.clone());
     let held_desk = desk.clone();
     let run = run_turn(&harness, &agent, None, task("go"), move |request| {
-        request.steering = Some(inbox_for_turn);
-        request.permissions = Some(held_desk);
+        request.author.steering = Some(inbox_for_turn);
+        request.author.permissions = Some(held_desk);
     });
     let done = run.result.as_ref().expect("a result");
     assert_eq!(done.process_outcome, ProcessOutcome::Completed);

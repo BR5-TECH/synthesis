@@ -52,7 +52,7 @@ pub fn check_with(
     backend: &crate::docker::DockerBackendRecord,
     probe: &dyn FileProbe,
 ) -> Result<(), String> {
-    if !config::RUNNABLE_VENDORS.contains(&vendor) {
+    if crate::tools::agent_exec::cli_agents::cli_agent(vendor).is_none() {
         return Err(ERR_VENDOR_EXECUTION_UNSUPPORTED.to_string());
     }
     let relative = config_path.ok_or_else(|| ERR_DEVCONTAINER_CONFIG_MISSING.to_string())?;

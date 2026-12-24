@@ -347,7 +347,7 @@ fn odd_metadata_round_trips() {
     odd.label = "50%\tétiquette;".into();
     odd.target = TargetRef::Worktree { path: "/tmp/проект é;".into() };
     odd.kind = TerminalKind::AgentCli;
-    odd.vendor = Some(CliVendor::Codex);
+    odd.vendor = Some(CliVendor::CODEX);
     create(
         server.tmux.clone(),
         session_name(KEY, "t7"),

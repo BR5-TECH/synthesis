@@ -102,11 +102,10 @@ pub(super) fn record_commit_only<R: tauri::Runtime>(
 
 /// GRD-FR-PDNY: whether the executor could not confirm the turn's container
 /// removed, also where the turn ended on a log stream failure (EAC-FR-ZVRP).
-pub(super) fn container_left(outcome: &Result<AgentExecution, AgentExecutionError>) -> bool {
+pub(super) fn container_left(outcome: &Result<TurnReport, TurnFailure>) -> bool {
     match outcome {
-        Ok(execution) => !execution.container_removed,
-        Err(AgentExecutionError::DurableOutputFailed(failure)) => !failure.container_removed,
-        Err(_) => false,
+        Ok(report) => report.may_still_run,
+        Err(failure) => failure.may_still_run,
     }
 }
 

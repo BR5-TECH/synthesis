@@ -21,7 +21,7 @@ use super::*;
 /// take to a reader. Nothing below it is trusted to mask, and nothing above it
 /// has to.
 pub(super) struct LaunchObserver<'a, S: LogSink + Clone + Send + Sync + 'static> {
-    pub(super) descriptor: &'static descriptor::VendorExecutionDescriptor,
+    pub(super) cli: &'static dyn cli_agents::CliAgent,
     /// Every value this launch handed the container that a record may not
     /// carry, owned because the observer outlives the borrows they came from.
     pub(super) secrets: Vec<String>,
@@ -248,7 +248,7 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
                 kind: descriptor::ActivityKind::Diagnostic,
                 summary: descriptor::summary_line(&masked),
             },
-            runtime::StreamChannel::Stdout => self.descriptor.activity(&masked),
+            runtime::StreamChannel::Stdout => self.cli.activity(&masked),
         };
         let (payload, payload_truncated) = bounded_payload(&masked);
         let event = AgentActivityEvent {
@@ -268,7 +268,7 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
                 vec![descriptor::call::ActivityPart::plain(read.kind, read.summary)]
             }
             runtime::StreamChannel::Stdout => {
-                self.descriptor.parts(&masked, &read, &|text| self.mask(text))
+                self.cli.parts(&masked, &read, &|text| self.mask(text))
             }
         };
         for part in parts {
@@ -380,20 +380,6 @@ pub(super) fn straddle_free_cut(piece: &[u8], at: usize, secrets: &[&str]) -> us
     }
 }
 
-/// The verbatim event, bounded (EAC-FR-32).
-///
-/// Cut on a character boundary so a reader is never handed half a character,
-/// and said to be cut, because an event silently shortened reads as a complete
-/// one that happened to be small.
-pub(super) fn bounded_payload(text: &str) -> (String, bool) {
-    if text.len() <= protocol::LIMIT_ACTIVITY_EVENT {
-        return (text.to_string(), false);
-    }
-    let end =
-        (0..=protocol::LIMIT_ACTIVITY_EVENT).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
-    (text[..end].to_string(), true)
-}
-
 pub(super) fn merge_session(
     reported: Option<protocol::SessionRef>,
     run_session_id: Option<String>,
@@ -421,14 +407,5 @@ pub(super) fn merge_session(
         None
     } else {
         Some(session)
-    }
-}
-
-pub(super) fn directory_problem(error: &crate::fs::FsError) -> DirectoryProblem {
-    use crate::fs::FsError;
-    match error {
-        FsError::NotFound { .. } => DirectoryProblem::Missing,
-        FsError::NotADirectory { .. } => DirectoryProblem::NotADirectory,
-        _ => DirectoryProblem::Inaccessible,
     }
 }

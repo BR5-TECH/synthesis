@@ -203,7 +203,7 @@ fn a_failed_dispatch_moves_the_run_to_the_next_executor() {
         &fx.app,
         &run.id,
         &run.queue_key(),
-        Arc::new(crate::graduation::driver::seams::AgentCliDispatch),
+        Arc::new(crate::graduation::driver::seams::ProjectAgents),
     );
 
     let placed = ledger.placement(&fx.project_key(), &run.queue_key()).expect("a placement");

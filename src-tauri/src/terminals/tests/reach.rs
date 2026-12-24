@@ -42,9 +42,9 @@ fn only_the_lifetime_hooks_reach_the_module() {
         // RNV-FR-STOP: the stop of the work of a project ends its terminals.
         "environment/service/hub.rs",
         // EAP-FR-OMXF: these name the ACP turn's own terminal module
-        // (`tools/agent_exec/acp_turn/terminals.rs`), not this one.
-        "tools/agent_exec/acp_turn/client.rs",
-        "tools/agent_exec/acp_turn/turn.rs",
+        // (`implementation_agents/acp/terminals.rs`), not this one.
+        "implementation_agents/acp/client.rs",
+        "implementation_agents/acp/turn.rs",
     ];
     for file in files {
         let rel = file.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");

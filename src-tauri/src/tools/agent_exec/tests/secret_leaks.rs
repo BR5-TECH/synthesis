@@ -7,9 +7,9 @@ use serde_json::json;
 use super::a2a_fake::{self, a2a_harness, a2a_server, run_a2a, Reply};
 use super::acp_fake::*;
 use super::support::*;
-use super::*;
 use crate::agent_protocols::{PermissionPolicy, Transport};
 use crate::git_exchange::test_support as git;
+use crate::implementation_agents::connected::ConnectedTurnError;
 use crate::logging::{LogFilter, BUFFER};
 
 /// Every log record of the process, as text.
@@ -41,7 +41,7 @@ fn an_a2a_error_that_echoes_the_secret_leaks_nothing() {
         let harness = a2a_harness(&server, &f);
         let run = run_a2a(&harness, &f, task("go"), |_| {});
         let failure = match run.result {
-            Err(AgentExecutionError::ProtocolLaunchFailed(failure)) => failure,
+            Err(ConnectedTurnError::ProtocolLaunchFailed(failure)) => failure,
             other => panic!("expected a launch failure, got {other:?}"),
         };
         let rendered = format!("{failure:?} {}", run.activity.rendered());

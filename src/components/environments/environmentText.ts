@@ -2,6 +2,7 @@
  * The sentences of the remote environment surfaces
  * (`../../../specifications/ui/RNU-remote-environments-ui.md`).
  */
+import { cliVendorName } from "../../cliVendors";
 import type {
   Environment,
   EnvironmentLinkState,
@@ -57,15 +58,9 @@ export const groupNames = (groups: readonly SettingsGroup[]): string =>
     .map(([, name]) => name)
     .join(", ");
 
-const AGENT_NAMES: Record<string, string> = {
-  claude_code: "Claude Code",
-  codex: "Codex",
-  opencode: "OpenCode",
-};
-
 /** What a copy left behind, or what does not work on the host yet. */
 export function leftText({ name, reason }: SettingsLeft): string {
-  const shown = AGENT_NAMES[name] ?? name;
+  const shown = cliVendorName(name);
   switch (reason) {
     case "this_computer":
       return `${shown} was not copied, because its address is this computer.`;

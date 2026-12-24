@@ -109,9 +109,11 @@ The backend module that turns a finished draft prompt into committed work. A dra
 41. **GRD-FR-PNMU** A restart of a discarded direct run creates a direct run on the discarded run's pinned worktree and branch. It takes no stream and no standing-work choice, and a later change of the active worktree does not change its target.
 42. **GRD-FR-OYPY** A direct run is **dispatched** from its first dispatch until it is terminal. A direct run that holds its claim is dispatched from the claim, even before its run record is saved as dispatched. The run order index names each run's worktree, whether it is a dispatched direct run, and whether it is a pull run, so a guard learns of one without opening a run record.
 43. **GRD-FR-NYSH** When the project has a free slot, the scheduler starts the **oldest eligible queued run in the project's run order**, taken across every queue. It skips a run that is not eligible (GRD-FR-EGWS, GRD-FR-XRDY) and a run whose own queue is held (GRD-FR-BNTC). A skipped run blocks no run of another queue.
+43. **GRD-FR-XCTR** The scheduler starts a run only where the run also gets an executor (per `EXP-executor-pool.md` EXP-FR-PLAC). A run that gets none is skipped on the terms of GRD-FR-NYSH.
 44. **GRD-FR-IJKV** A limit lowered below the number of held slots stops no run and is refused by no operation. The scheduler starts no run until the held slots are fewer than the limit. A limit raised offers every queue a dispatch at once.
 45. **GRD-FR-KPET** Under `unlimited` the scheduler starts every eligible run whose own queue is free. The rule of one holding run for each queue (GRD-FR-BNTC) still holds, so two runs never write to one stream or one worktree at the same time.
 46. **GRD-FR-GRHC** `get_graduation_capacity()` reports the limit, the number of held slots, and the ids of the queued runs that wait for a slot alone. A run waits for a slot alone when it is the earliest eligible member of its queue, no run holds that queue, and the limit is full. The report holds no run that waits for its own queue.
+46. **GRD-FR-WXEC** The report also holds `waiting_for_executor`, the ids of the queued runs that wait for an executor alone: the limit is not full, and each other condition of GRD-FR-GRHC is met. `executors_full` says that no executor of the pool can take a run now. No run is in both lists.
 47. **GRD-FR-ZHNV** A run that is executing is reported through `PRG-progress-reporting.md` as one in-flight operation of kind `graduation`. The operation's activation destination is `{ type: "graduation_run", runId }` with the run's id (per PRG-FR-KXQW). Its label is supplied by this module and names the run's title, the draft's name for a draft run, `merge.name` for a pull run, `Summarize <head>` for a PR summary run, and `Apply <change>` or `Rework <change>` for an OpenSpec change run.
     - A run is executing from the moment it enters `working`, `reviewing`, or `proving`, and the operation is registered at that moment. A run that enters one of them while it has an operation registers no second one.
     - The operation ends when the run enters any other state, `queued`, `awaiting_author`, `blocked`, `interrupted`, `waiting`, `completed`, `discarded`, or `failed` among them, and it ends as `finished` when the run enters `waiting` or `completed`, as `failed` when the run enters `failed`, and as `cancelled` in every other state the run leaves execution for.
@@ -427,7 +429,9 @@ GraduationQueue {
 GraduationCapacity {
   limit,                         // integer of 1 or more, or "unlimited" (PSS-FR-JRWC)
   in_use,                        // slots held now (GRD-FR-KKKN)
-  waiting_for_slot               // ids of queued runs that wait for a slot alone (GRD-FR-GRHC)
+  waiting_for_slot,              // ids of queued runs that wait for a slot alone (GRD-FR-GRHC)
+  waiting_for_executor,          // ids of queued runs that wait for an executor alone (GRD-FR-WXEC)
+  executors_full                 // no executor can take a run now (GRD-FR-WXEC)
 }
 ```
 

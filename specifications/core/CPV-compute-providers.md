@@ -10,13 +10,13 @@ A compute provider gives an implementation run a reachable machine and takes it 
 
 ### Port and adapters
 1. **CPV-FR-PORT** The compute provider port gives six operations: provision a machine, wait until SSH is ready, read its status, power it on again, destroy it, and list the machines that carry the application's label.
-2. **CPV-FR-ONEP** After provisioning, one SSH path serves every provider. No run logic names a vendor, and a new vendor adds only an adapter. Each provider kind says if it provisions machines. The match of the execution target, the orphan scan, and the token rule of CPV-FR-EDIT use that fact.
+2. **CPV-FR-ONEP** After provisioning, one SSH path serves every provider. No run logic names a vendor, and a new vendor adds only an adapter. Each provider kind says if it provisions machines. The kind of an executor, the orphan scan, and the token rule of CPV-FR-EDIT use that fact.
 3. **CPV-FR-SSHA** The `ssh` adapter uses an existing host, port, user, and private key. It provisions nothing, destroys nothing, and lists nothing.
 4. **CPV-FR-HETZ** The `hetzner` adapter creates and deletes a server through the Hetzner Cloud API. It holds a server type, a location, and an image, and each one has a default that works. The public IP addresses that Hetzner makes with a server are deleted with it.
 5. **CPV-FR-DIMG** The default image of the `hetzner` adapter is the Hetzner `docker-ce` app image.
 
 ### Registry and secrets
-6. **CPV-FR-REGI** Provider records are in the user-global store. Each record holds an id, a label, a kind, the settings of its kind, the end choice of CPV-FR-PUVF, the idle timeout, the maximum lifetime, and the maximum number of machines.
+6. **CPV-FR-REGI** Provider records are in the user-global store. Each holds an id, a label, a kind, and its settings. An `ssh` record also holds an optional number of runs at one time. A record of a kind that provisions machines also holds the end choice of CPV-FR-PUVF, the idle timeout, the maximum lifetime, and the maximum number of machines.
 7. **CPV-FR-DFLT** The default idle timeout is 30 minutes, the default maximum lifetime is 8 hours, and the default maximum number of machines is 2. The maximum lifetime is at most 24 hours.
 8. **CPV-FR-VALT** Vendor API tokens, SSH private keys, and key passphrases are in the application secret vault (per `ASV-application-secret-vault.md`). No command returns one. A masked hint is the only text that comes from a secret.
 9. **CPV-FR-NOSC** No vendor token and no SSH private key of the application enters `synthesis.toml`, the machine ledger, the run checkpoint, a log, an event, cloud-init user-data, a process argument, or the agent environment.

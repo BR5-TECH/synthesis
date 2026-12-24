@@ -110,6 +110,10 @@ The surface an author watches a graduation run on. It is a section of the Runs b
 29. **GRU-FR-LORX** The rail and the region of a direct run state the pinned worktree and branch wherever they state a stream for a stream run. A direct run on an ordinary worktree names no stream and shows no stream placeholder.
 30. **GRU-FR-PFBY** A queued direct run with a target hold states the branch it pinned, the branch the worktree holds now, and that it starts when the pinned branch is checked out again. It offers **Continue**, which invokes `continue_graduation_run` and renders a refusal inline.
 31. **GRU-FR-KMNF** A queued run that is eligible and whose own queue is free states that it waits for a **project slot**, with the limit and the slots held, where `get_graduation_capacity` lists it in `waiting_for_slot` (per `../core/GRD-graduation.md` GRD-FR-GRHC). A run that waits behind a run of its own stream or worktree states that instead, whether that run works or rests.
+31. **GRU-FR-WEXC** A queued run that `get_graduation_capacity` lists in `waiting_for_executor` states that it waits for a free executor of the project.
+31. **GRU-FR-EXNM** The run region names the executor of the run, where the pool of the project holds more than `this_machine` or the run is on a provider.
+31. **GRU-FR-MVEX** A run that `move_graduation_run` accepts (per `../core/EXP-executor-pool.md` EXP-FR-MOVE) offers **Move to another executor**, with the executors of the pool that are ready. Before it acts, the control says that edits on the earlier executor come back first where it answers, and are lost where it does not. A refusal shows inline.
+31. **GRU-FR-WAIX** A run that waits for its executor (per `../core/EXP-executor-pool.md` EXP-FR-BACK) names that executor, and says that the run continues by itself when it answers.
 32. **GRU-FR-QKDB** The section reads `get_graduation_capacity` with the queue and again on every `"graduation queue changed"`. A capacity the section cannot read leaves a queued run on the sentence for its own queue and renders no guess.
 33. **GRU-FR-HDPQ** A pull run's title is its `merge.name`: `Pull <upstream> into <branch>` or `Update <branch> from <default branch>`. The rail row and the run region carry it where a draft run carries its draft's name, and the rail's text filter matches it. No text of a pull run names a draft.
 35. **GRU-FR-ZKYU** No label, heading, sentence or accessible name of a pull run calls the run a graduation of a draft. The run says it is a pull and names its branch and its source.
@@ -206,6 +210,7 @@ The surface an author watches a graduation run on. It is a section of the Runs b
 - `list_graduation_queue`
 - `get_graduation_run`
 - `get_graduation_capacity`
+- `load_executor_pool` and `move_graduation_run`, owned by `../core/EXP-executor-pool.md`
 - `"get run pull request (run id)"` (`get_run_pull_request(run_id)`), `"refresh run pull request (run id)"` (`refresh_run_pull_request(run_id)`) and `"create run pull request (run id)"` (`create_run_pull_request(run_id)`), owned by `../core/RPR-run-pull-request.md`
 - `read_graduation_logs`
 - `continue_graduation_run`

@@ -1,6 +1,6 @@
 //! The commands of the agent notes and the follow-ups of a run
-//! (`RNF-run-notes-and-follow-ups.md` RNF-FR-SNBO, RNF-FR-DWOT, RNF-FR-OBWT,
-//! RNF-FR-GWOJ, RNF-FR-ALUP, RNF-FR-BTXR).
+//! (`RNF-run-notes-and-follow-ups.md` RNF-FR-SNBO, RNF-FR-QDWK, RNF-FR-DWOT,
+//! RNF-FR-OBWT, RNF-FR-GWOJ, RNF-FR-ALUP, RNF-FR-BTXR).
 
 use super::run_notes::{self, Accepted};
 use super::*;
@@ -17,6 +17,28 @@ pub fn acknowledge_agent_note<R: tauri::Runtime>(
     run_notes::acknowledge_note_impl(&app, &run_id, &note_id)
 }
 
+/// RNF-FR-QDWK: make one draft from a note of a run agent. Accepted in every
+/// run state (RNF-FR-BTXR).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn create_note_draft<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    run_id: String,
+    note_id: String,
+) -> Result<GraduationRun, String> {
+    run_notes::create_note_draft_impl(
+        &app,
+        &run_id,
+        &note_id,
+        |note| {
+            let name = run_notes::note_draft_name(&note.text);
+            // RNF-FR-YTJE: the draft follows the run of the note.
+            create_entry_draft(&app, &run_id, name, &note.text, Some(&run_id))
+        },
+        |made| discard_entry_draft(&app, &made.draft_id),
+    )
+}
+
 /// RNF-FR-DWOT: accept or dismiss one follow-up of a run agent. Accepted in
 /// every run state (RNF-FR-BTXR).
 #[project_scope_macros::project_scoped]
@@ -27,41 +49,45 @@ pub fn decide_follow_up<R: tauri::Runtime>(
     follow_up_id: String,
     decision: FollowUpDecision,
 ) -> Result<GraduationRun, String> {
-    let creator = app.clone();
-    let run_for_feature = run_id.clone();
-    let remover = app.clone();
     run_notes::decide_follow_up_impl(
         &app,
         &run_id,
         &follow_up_id,
         decision,
-        move |follow_up| {
-            let draft_id = create_follow_up_draft(&creator, follow_up)?;
-            let feature = record_change_request(
-                &creator,
-                &crate::factory::orchestrator::effects::LiveEffects,
-                &run_for_feature,
-                &draft_id,
-            );
-            Ok(Accepted { draft_id, change_request_feature_id: feature })
+        |follow_up| {
+            create_entry_draft(&app, &run_id, &follow_up.title, &follow_up.description, None)
         },
-        move |accepted| discard_follow_up_draft(&remover, &accepted.draft_id),
+        |accepted| discard_entry_draft(&app, &accepted.draft_id),
     )
 }
 
-/// RNF-FR-OBWT / RNF-FR-ALUP: one draft in the root of the drafts folder, with
-/// the title as its name and the description as its prompt. A draft that
-/// cannot take its prompt is taken back, and the accept is refused.
-fn create_follow_up_draft<R: tauri::Runtime>(
+/// RNF-FR-OBWT, RNF-FR-YTJE, RNF-FR-GWOJ, RNF-FR-VCXB: the draft of one entry
+/// of the run `run_id`, and its change request where the run has a feature.
+fn create_entry_draft<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    follow_up: &FollowUp,
+    run_id: &str,
+    name: &str,
+    prompt: &str,
+    follows_run_id: Option<&str>,
+) -> Result<Accepted, String> {
+    let draft_id = write_entry_draft(app, name, prompt, follows_run_id)?;
+    let effects = &crate::factory::orchestrator::effects::LiveEffects;
+    let change_request_feature_id = record_change_request(app, effects, run_id, &draft_id);
+    Ok(Accepted { draft_id, change_request_feature_id })
+}
+
+/// RNF-FR-OBWT / RNF-FR-ALUP: one draft in the root of the drafts folder. A
+/// draft that cannot take its prompt is taken back, and the command is refused.
+fn write_entry_draft<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    name: &str,
+    prompt: &str,
+    follows_run_id: Option<&str>,
 ) -> Result<String, String> {
     let root = crate::git::write_guard::off_main::synthesis_root(app)?;
-    let created = crate::drafts::create_draft_impl(&root, Some(&follow_up.title), None)?;
+    let created = crate::drafts::create_draft_following(&root, Some(name), None, follows_run_id)?;
     let id = created.draft.id.clone();
-    if let Err(error) =
-        crate::drafts::save_draft_file_impl(&root, &id, &created.file, &follow_up.description)
-    {
+    if let Err(error) = crate::drafts::save_draft_file_impl(&root, &id, &created.file, prompt) {
         if let Ok(store) = crate::git::write_guard::off_main::project_store(app) {
             let _ = crate::drafts::delete_draft_impl(&root, &store, &id);
         }
@@ -73,10 +99,10 @@ fn create_follow_up_draft<R: tauri::Runtime>(
     Ok(id)
 }
 
-/// RNF-FR-ALUP: the draft of an accept whose state could not be recorded is
+/// RNF-FR-ALUP: the draft of an entry that could not record it is
 /// taken back, so a retry makes no second draft. A draft that cannot be taken
 /// back is logged.
-fn discard_follow_up_draft<R: tauri::Runtime>(app: &tauri::AppHandle<R>, draft_id: &str) {
+fn discard_entry_draft<R: tauri::Runtime>(app: &tauri::AppHandle<R>, draft_id: &str) {
     let removed = crate::git::write_guard::off_main::synthesis_root(app).and_then(|root| {
         let store = crate::git::write_guard::off_main::project_store(app)?;
         crate::drafts::delete_draft_impl(&root, &store, draft_id)
@@ -86,7 +112,7 @@ fn discard_follow_up_draft<R: tauri::Runtime>(app: &tauri::AppHandle<R>, draft_i
             app,
             &BUFFER,
             &[Domain::Backend],
-            "graduation could not take back the draft of a follow-up",
+            "graduation could not take back the draft of a run entry",
             log_fields! { "draft_id" => draft_id },
         );
     }
@@ -118,7 +144,7 @@ pub(crate) fn record_change_request<R: tauri::Runtime>(
                 app,
                 &BUFFER,
                 &[Domain::Backend],
-                "graduation follow-up draft is no change request",
+                "graduation draft of a run entry is no change request",
                 log_fields! {
                     "run_id" => run_id,
                     "draft_id" => draft_id,
@@ -147,7 +173,7 @@ pub(crate) fn record_change_request<R: tauri::Runtime>(
                 app,
                 &BUFFER,
                 &[Domain::Backend],
-                "graduation follow-up draft is no change request",
+                "graduation draft of a run entry is no change request",
                 log_fields! {
                     "run_id" => run_id,
                     "draft_id" => draft_id,

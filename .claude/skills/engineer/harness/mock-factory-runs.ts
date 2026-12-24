@@ -372,8 +372,8 @@ const PROOF_PAGE = [
 ].join("");
 
 /**
- * POD: `restart_proof_step`, the reads of a proof, and its status. RNF: `acknowledge_agent_note`
- * and `decide_follow_up` for every seeded run. NOT_HANDLED for every other
+ * POD: `restart_proof_step`, the reads of a proof, and its status. RNF: `acknowledge_agent_note`,
+ * `create_note_draft` and `decide_follow_up` for every seeded run. NOT_HANDLED for every other
  * command. `?runNotesRefuse=<code>` refuses each run-note command with that
  * code (for example `follow_up_decided`), so the inline refusal shows.
  */
@@ -397,6 +397,24 @@ export function factoryRunInvoke(
         hooks.changed(run);
         fireFactory("factory-inbox-changed");
       }
+      return { ...run };
+    }
+    case "create_note_draft": {
+      const refuse = new URLSearchParams(location.search).get("runNotesRefuse");
+      if (refuse) return Promise.reject(refuse);
+      const run = runs.find((r) => r.id === a.runId);
+      if (!run) return Promise.reject("run_not_found");
+      const note = (run.agentNotes ?? []).find((n: Run) => n.id === a.noteId);
+      if (!note) return Promise.reject("unknown_note");
+      if (note.draftId) return Promise.reject("note_has_draft");
+      const line = String(note.text).split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+      const draft = hooks.createDraft(line.slice(0, 80), note.text);
+      note.acknowledgedAt ??= new Date().toISOString();
+      note.state = "acknowledged";
+      note.draftId = draft.id;
+      if (run.id.startsWith("run-")) note.changeRequestFeatureId = "f3";
+      hooks.changed(run);
+      fireFactory("factory-inbox-changed");
       return { ...run };
     }
     case "decide_follow_up": {

@@ -45,6 +45,12 @@ pub struct AgentNote {
     pub state: AgentNoteState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acknowledged_at: Option<String>,
+    /// RNF-FR-YTJE: the draft the author made from the note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_id: Option<String>,
+    /// RNF-FR-VCXB: the feature the draft is a change request of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_request_feature_id: Option<String>,
 }
 
 /// PFU-FR-LYAB: the kind of a follow-up.

@@ -496,8 +496,9 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 .run-entry:focus-visible { outline: none; border-radius: var(--r-sm); box-shadow: var(--shadow-focus); }
 .run-entry__line { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); min-width: 0; }
 .run-entry__line--note { align-items: center; }
-/* GRU-FR-HZES: the state and the copy control wrap as one part. */
-.run-entry__controls { position: relative; display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; }
+/* GRU-FR-HZES, GRU-FR-WKJD: the state and the controls wrap as one part, and
+   break inside it only where the row is narrower than the part. */
+.run-entry__controls { position: relative; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-1); margin-left: auto; }
 .run-entry .btn[data-copied] { color: var(--ok); }
 .run-entry__title { flex: 1 1 0; min-width: 10ch; color: var(--fg-1); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
 .run-ledger p.run-entry__text,

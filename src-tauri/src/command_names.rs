@@ -272,6 +272,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("answer_graduation_escalation", ENVIRONMENT),
     ("answer_graduation_permission", ENVIRONMENT),
     ("acknowledge_agent_note", ENVIRONMENT),
+    ("create_note_draft", ENVIRONMENT),
     ("decide_follow_up", ENVIRONMENT),
     ("steer_graduation_turn", ENVIRONMENT),
     ("withdraw_graduation_steering", ENVIRONMENT),

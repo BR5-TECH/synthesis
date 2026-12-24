@@ -1,5 +1,5 @@
 /**
- * GRU-FR-LKDU / GRU-FR-PKUH / GRU-FR-HFOJ / GRU-FR-JVPU / GRU-FR-VNOS: the
+ * GRU-FR-LKDU / GRU-FR-PKUH / GRU-FR-WKJD / GRU-FR-QOTB / GRU-FR-HFOJ / GRU-FR-JVPU / GRU-FR-VNOS: the
  * agent notes and the follow-ups of a run.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -132,18 +132,13 @@ describe("Agent notes", () => {
     expect(document.querySelector("img")).toBeNull();
   });
 
-  it("GRU-FR-PKUH: Acknowledge invokes acknowledge_agent_note, is disabled while in flight, and the row then says acknowledged", async () => {
-    const call = held<GraduationRun>();
-    answers.acknowledge_agent_note = () => call.promise;
+  it("GRU-FR-PKUH: Acknowledge invokes acknowledge_agent_note, and the row then says acknowledged", async () => {
+    answers.acknowledge_agent_note = () =>
+      Promise.resolve(runWith([note({ state: "acknowledged", acknowledgedAt: "2026-12-20T10:09:00Z" })]));
     const { onChanged } = show(runWith([note()]));
     const row = screen.getByTestId("graduation-agent-note-n1");
-    const button = within(row).getByRole("button", { name: "Acknowledge" });
-    await userEvent.click(button);
+    await userEvent.click(within(row).getByRole("button", { name: "Acknowledge" }));
     expect(callsOf("acknowledge_agent_note")).toEqual([{ runId: "r1", noteId: "n1" }]);
-    expect(button).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(button);
-    expect(callsOf("acknowledge_agent_note")).toHaveLength(1);
-    call.release(runWith([note({ state: "acknowledged", acknowledgedAt: "2026-12-20T10:09:00Z" })]));
     expect(await within(row).findByText("acknowledged")).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Acknowledge" })).toBeNull();
     expect(screen.getByRole("region", { name: "Agent notes" })).toHaveTextContent("1 note");
@@ -165,32 +160,114 @@ describe("Agent notes", () => {
     await waitFor(() => expect(row).toHaveFocus());
   });
 
-  it("GRU-FR-PKUH: an acknowledged note shows the muted word in place of the button, and the list keeps it", () => {
-    show(runWith([note({ state: "acknowledged" })]));
+  it("GRU-FR-PKUH, GRU-FR-WKJD, GRU-FR-QOTB, GRU-FR-ZLVN: the controls stand in order with their names as tooltips, and an acknowledged note shows the muted word in place of its button", () => {
+    show(
+      runWith([
+        note({ state: "acknowledged" }),
+        note({ id: "n2", text: "Another." }),
+        note({ id: "n3", text: "A third.", state: "acknowledged", draftId: "d-3" }),
+      ]),
+    );
     const row = screen.getByTestId("graduation-agent-note-n1");
+    const tooltips = (id: string) =>
+      within(screen.getByTestId(`graduation-agent-note-${id}`))
+        .getAllByRole("button")
+        .map((button) => [button.getAttribute("aria-label"), button.title]);
+    const twice = (...names: string[]) => names.map((name) => [name, name]);
+    expect(tooltips("n1")).toEqual(twice("Create follow-up", "Copy note"));
+    expect(tooltips("n2")).toEqual(twice("Acknowledge", "Create follow-up", "Copy note"));
+    expect(tooltips("n3")).toEqual(twice("Open draft", "Copy note"));
+    expect(screen.getByText("draft created")).toHaveClass("t-meta");
     expect(within(row).getByText("acknowledged")).toHaveClass("t-meta");
     expect(within(row).queryByRole("button", { name: "Acknowledge" })).toBeNull();
     expect(screen.getByText("The tests skip the leap-second case.")).toBeInTheDocument();
   });
 
-  it("GRU-FR-VNOS, GRU-FR-PKUH: a refused Acknowledge renders on its row, and the row keeps its state", async () => {
-    answers.acknowledge_agent_note = () => Promise.reject("unknown_note");
-    const { onChanged } = show(runWith([note(), note({ id: "n2" })]));
+  it.each([
+    ["Acknowledge", "acknowledge_agent_note", "unknown_note", "The run does not hold this note now.", "agent note acknowledge refused"],
+    ["Create follow-up", "create_note_draft", "note_has_draft", "This note has a draft already.", "agent note draft refused"],
+  ])("GRU-FR-VNOS, GRU-FR-PKUH, GRU-FR-WKJD: a refused %s renders on its row, and the row keeps its state", async (name, command, code, words, record) => {
+    answers[command] = () => Promise.reject(code);
+    const onOpenDraft = vi.fn();
+    const { onChanged } = show(runWith([note(), note({ id: "n2" })]), { onOpenDraft });
     const row = screen.getByTestId("graduation-agent-note-n1");
-    await userEvent.click(within(row).getByRole("button", { name: "Acknowledge" }));
-    expect(await within(row).findByRole("alert")).toHaveTextContent("The run does not hold this note now.");
+    await userEvent.click(within(row).getByRole("button", { name }));
+    expect(await within(row).findByRole("alert")).toHaveTextContent(words);
     expect(within(row).getByRole("button", { name: "Acknowledge" })).not.toHaveAttribute("aria-disabled");
+    expect(within(row).getByRole("button", { name })).not.toHaveAttribute("aria-disabled");
+    expect(onOpenDraft).not.toHaveBeenCalled();
     expect(within(screen.getByTestId("graduation-agent-note-n2")).queryByRole("alert")).toBeNull();
     expect(onChanged).not.toHaveBeenCalled();
     // RNF-FR-ZODV: no log record holds the text of a note.
     await waitFor(() =>
-      expect(logged).toHaveBeenCalledWith(["frontend"], "agent note acknowledge refused", {
-        runId: "r1",
-        noteId: "n1",
-        code: "unknown_note",
-      }),
+      expect(logged).toHaveBeenCalledWith(["frontend"], record, { runId: "r1", noteId: "n1", code }),
     );
     expect(JSON.stringify(logged.mock.calls)).not.toContain("leap-second");
+  });
+});
+
+describe("Create follow-up", () => {
+  it.each(["new", "acknowledged"] as const)(
+    "GRU-FR-WKJD, GRU-FR-QOTB, GRU-FR-NXBE: a note that is %s gives a draft that opens with no toast, and the row shows it before the run is read again",
+    async (state) => {
+      answers.create_note_draft = () =>
+        Promise.resolve(runWith([note({ state: "acknowledged", draftId: "d-9" })]));
+      const onOpenDraft = vi.fn();
+      const { onChanged } = show(runWith([note({ state })]), { onOpenDraft });
+      const row = screen.getByTestId("graduation-agent-note-n1");
+      await userEvent.click(within(row).getByRole("button", { name: "Create follow-up" }));
+      expect(await within(row).findByText("draft created")).toBeInTheDocument();
+      expect(callsOf("create_note_draft")).toEqual([{ runId: "r1", noteId: "n1" }]);
+      expect(onOpenDraft.mock.calls).toEqual([["d-9"]]);
+      expect(onChanged).toHaveBeenCalledTimes(1);
+      expect(visibleToasts()).toEqual([]);
+      expect(within(row).queryByText("acknowledged")).toBeNull();
+      expect(within(row).queryByRole("button", { name: "Acknowledge" })).toBeNull();
+      expect(within(row).queryByRole("button", { name: "Create follow-up" })).toBeNull();
+      const open = within(row).getByRole("button", { name: "Open draft" });
+      expect(open).toHaveFocus();
+      await userEvent.click(open);
+      expect(onOpenDraft.mock.calls).toEqual([["d-9"], ["d-9"]]);
+      expect(callsOf("create_note_draft")).toHaveLength(1);
+    },
+  );
+
+  it("GRU-FR-NXBE: a draft that is also a change request raises an Info toast that names the feature", async () => {
+    answers.create_note_draft = () =>
+      Promise.resolve(
+        runWith([note({ state: "acknowledged", draftId: "d-9", changeRequestFeatureId: "PAY-3" })]),
+      );
+    const onOpenDraft = vi.fn();
+    show(runWith([note()]), { onOpenDraft });
+    await userEvent.click(screen.getByRole("button", { name: "Create follow-up" }));
+    await waitFor(() => expect(visibleToasts()).toHaveLength(1));
+    expect(onOpenDraft.mock.calls).toEqual([["d-9"]]);
+    expect(visibleToasts()[0]).toMatchObject({
+      level: "Info",
+      body: "The draft of the note is also a change request of the feature PAY-3.",
+    });
+  });
+
+  it.each([
+    ["Acknowledge", "acknowledge_agent_note"],
+    ["Create follow-up", "create_note_draft"],
+  ])("GRU-FR-WKJD: while %s runs, both buttons of the note ignore a click, and another note does not wait", async (name, command) => {
+    const call = held<GraduationRun>();
+    answers[command] = () => call.promise;
+    show(runWith([note(), note({ id: "n2" })]), { onOpenDraft: vi.fn() });
+    const row = within(screen.getByTestId("graduation-agent-note-n1"));
+    await userEvent.click(row.getByRole("button", { name }));
+    for (const label of ["Acknowledge", "Create follow-up"]) {
+      const button = row.getByRole("button", { name: label });
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(button);
+    }
+    const ids = () => callsOf(command).map((args) => (args as { noteId: string }).noteId);
+    expect([...callsOf("acknowledge_agent_note"), ...callsOf("create_note_draft")]).toHaveLength(1);
+    const other = within(screen.getByTestId("graduation-agent-note-n2"));
+    await userEvent.click(other.getByRole("button", { name }));
+    expect(ids()).toEqual(["n1", "n2"]);
+    await act(async () => call.release(runWith([note({ state: "acknowledged" }), note({ id: "n2" })])));
   });
 });
 
@@ -219,7 +296,7 @@ describe("Copy note", () => {
   const advance = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 
   it.each(["new", "acknowledged"] as const)(
-    "GRU-FR-HZES: on a note in the state %s, the control copies the exact text, and shows the check mark and says Copied for 2 seconds after the last copy",
+    "GRU-FR-HZES, GRU-FR-ZLVN: on a note in the state %s, the control copies the exact text, and shows the check mark and says Copied for 2 seconds after the last copy",
     async (state) => {
       const writeText = vi.fn((_text: string) => Promise.resolve());
       setClipboard({ writeText });
@@ -237,6 +314,10 @@ describe("Copy note", () => {
       await advance(1999);
       expect(status).toHaveTextContent("Copied");
       expect(showsCopyIcon("n1")).toBe(false);
+      // The check mark of a copy is not the icon of Acknowledge.
+      const drawing = (id: string, name: string) =>
+        within(rowOf(id)).getByRole("button", { name }).querySelector("svg")?.innerHTML;
+      expect(drawing("n1", "Copy note")).not.toBe(drawing("n2", "Acknowledge"));
       await advance(1);
       expect(status).toBeEmptyDOMElement();
       expect(showsCopyIcon("n1")).toBe(true);
@@ -452,8 +533,9 @@ describe("Follow-ups", () => {
 });
 
 describe("the refusal words", () => {
-  it("GRU-FR-VNOS: each refusal code of the two commands reads in words, and a draft storage error keeps its text", () => {
+  it("GRU-FR-VNOS: each refusal code of the commands reads in words, and a draft storage error keeps its text", () => {
     expect(notesRefusal("unknown_note")).toBe("The run does not hold this note now.");
+    expect(notesRefusal("note_has_draft")).toBe("This note has a draft already.");
     expect(notesRefusal("unknown_follow_up")).toBe("The run does not hold this follow-up now.");
     expect(notesRefusal("Error: follow_up_decided")).toBe("This follow-up has a decision already.");
     expect(notesRefusal(new Error("run_not_found"))).toBe("The run was not found.");

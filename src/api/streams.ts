@@ -383,6 +383,14 @@ export const acknowledgeAgentNote = (runId: string, noteId: string) =>
   invoke<GraduationRun>("acknowledge_agent_note", { runId, noteId });
 
 /**
+ * RNF-FR-QDWK: make one draft from a note of a run agent. Refused with
+ * `unknown_note`, `note_has_draft`, `run_not_found`, or a typed error of the
+ * draft storage (RNF-FR-VCXB).
+ */
+export const createNoteDraft = (runId: string, noteId: string) =>
+  invoke<GraduationRun>("create_note_draft", { runId, noteId });
+
+/**
  * RNF-FR-DWOT: accept or dismiss one follow-up of a run agent. Refused with
  * `unknown_follow_up`, `follow_up_decided`, `run_not_found`, or a typed error
  * of the draft storage (RNF-FR-ALUP).

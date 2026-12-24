@@ -347,11 +347,11 @@ export interface HldGaps {
 }
 
 /** TCV-FR-UNQH: the status of a coverage check, which the backend computes. */
-export type CoverageStatus = "enough" | "gaps" | "incomplete" | "cut";
+export type CoverageStatus = "enough" | "gaps" | "cut";
 
 /** TCV-FR-GRJP, TCV-FR-KGXZ: one answer. `sources` holds change request ids and specification paths. */
 export interface CoverageAnswer {
-  state: "covered" | "partial" | "not_covered";
+  state: "covered" | "partial" | "not_covered" | "asks_nothing";
   sources: string[];
   evidence: string;
   missing: string;
@@ -365,15 +365,11 @@ export interface TaskCoverage {
   old: boolean;
   at: string;
   agent: string;
-  requirements: (CoverageAnswer & { id: string; kind: "scenario" | "criterion" | "quality"; title: string })[];
+  requirements: (CoverageAnswer & { id: string; kind: "scenario" | "criterion" | "quality" | "story" | "part"; title: string })[];
   other: (CoverageAnswer & { text: string })[];
   /** TCV-FR-TNLP: the change requests that serve no requirement. */
   unused: string[];
   changeRequests: { id: string; kind: "draft" | "openspec"; itemId: string | null; name: string }[];
-  /** TCV-FR-GLXE: `stories`, or the ids of the stories with no scenario. */
-  missing: string[];
-  /** TCV-FR-AAAI: the parts that can hold a requirement and are not in the form. */
-  unread: string[];
   notJudged: { itemId: string; name: string }[];
 }
 

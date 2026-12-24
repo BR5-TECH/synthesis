@@ -92,7 +92,7 @@ fn a_report_gives_one_result_of_the_feature() {
             { "id": "S1.2", "kind": "scenario", "title": "two", "state": "not_covered",
               "sources": [], "evidence": "", "missing": "" },
         ],
-        "other": [], "unused": [draft], "changeRequests": names, "missing": [], "unread": [],
+        "other": [], "unused": [draft], "changeRequests": names,
         "notJudged": [{ "itemId": "t2", "name": "T2" }],
     }]);
     assert_eq!(wire, expected);
@@ -103,6 +103,17 @@ fn a_report_gives_one_result_of_the_feature() {
     record_impl(&h.handle(), &BUFFER, &fx, "f1", "planner", next).unwrap();
     let now = loaded(&h, &fx);
     assert_eq!((now.len(), now[0].status), (1, CoverageStatus::Enough));
+
+    // A result with a status that this version does not have is no result.
+    let snapshot = Snapshot::take(&h.handle(), &fx).unwrap();
+    let path = snapshot.home.dir.path().join("coverage.json");
+    let text = snapshot.home.dir.read_text(&path).unwrap();
+    let old = text.replace("\"status\": \"enough\"", "\"status\": \"incomplete\"");
+    assert_ne!(old, text);
+    snapshot.home.dir.write_text_atomic(&path, &old).unwrap();
+    assert!(loaded(&h, &fx).is_empty());
+    record(&h, &fx);
+    assert_eq!(loaded(&h, &fx).len(), 1);
 }
 
 // TCV-FR-OPVQ, TCV-FR-YRVD, TCV-FR-XPHA: a change of the ticket, of the text of a

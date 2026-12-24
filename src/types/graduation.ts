@@ -571,6 +571,13 @@ export interface RunSummary {
   description: string;
 }
 
+/** GRL-FR-BBYM: what a review found for one behavior that the prompt asks for. */
+export interface BehaviorCheck {
+  behavior: string;
+  state: "confirmed" | "not_clear";
+  note?: string | null;
+}
+
 /** GRD-FR-HMDW: what a PR summary run describes. */
 export type PrSummaryMode = "diff" | "combine";
 
@@ -787,6 +794,8 @@ export interface GraduationRun {
   openspec?: GraduationOpenspec | null;
   /** GRD-FR-UUGP: the run summary of a completed draft run's `ready` review. */
   runSummary?: RunSummary | null;
+  /** GRD-FR-NUSG: absent where no review gave one. */
+  behaviors?: BehaviorCheck[];
   /** GRD-FR-PXQN: empty until the run's work is on a branch. */
   landings?: Landing[];
   /** POD contract: the proof of delivery. Absent from an older backend's answer, which reads as `off`. */

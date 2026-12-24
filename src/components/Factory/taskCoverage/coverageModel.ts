@@ -20,12 +20,13 @@ export function coverageRows(result: TaskCoverage): CoverageRow[] {
   ];
 }
 
-export const isGap = (row: CoverageRow): boolean => row.answer.state !== "covered";
+export const isGap = (row: CoverageRow): boolean => row.answer.state === "partial" || row.answer.state === "not_covered";
 
 const STATE_WORDS: Readonly<Record<CoverageAnswer["state"], string>> = {
   covered: "covered",
   partial: "partial",
   not_covered: "not covered",
+  asks_nothing: "asks for nothing",
 };
 
 export const stateWords = (answer: CoverageAnswer): string => STATE_WORDS[answer.state];
@@ -39,16 +40,14 @@ export function coverageBadge(result: TaskCoverage): { words: string; tone: "ok"
       const n = coverageRows(result).filter(isGap).length;
       return { words: n === 1 ? "1 gap" : `${n} gaps`, tone: "warn" };
     }
-    case "incomplete":
-      return { words: "ticket is incomplete", tone: "warn" };
     case "cut":
-      return { words: "ticket is cut", tone: "warn" };
+      return { words: "ticket is too long", tone: "warn" };
   }
 }
 
 /** TCC-FR-MXDP. */
 export function coverageCount(result: TaskCoverage): string {
-  const rows = coverageRows(result);
+  const rows = coverageRows(result).filter((r) => r.answer.state !== "asks_nothing");
   return `${rows.filter((r) => !isGap(r)).length} of ${rows.length} requirements covered`;
 }
 
@@ -59,17 +58,14 @@ export const sourceName = (result: TaskCoverage, id: string): string =>
 /** TCC-FR-RBNZ: how many gaps the card shows at first. */
 export const FIRST_GAPS = 5;
 
-/** TCC-FR-VKMZ, TCC-FR-BSGM: what the ticket and the change requests lack, one line each. */
+/** TCC-FR-VKMZ, TCC-FR-BSGM: what else the author can want to know, one line each. */
 export function coverageNotes(result: TaskCoverage): string[] {
-  const missing = result.missing.includes("stories")
-    ? ["The ticket has no stories."]
-    : result.missing.length > 0
-      ? [`No scenario in ${result.missing.join(", ")}.`]
-      : [];
+  const found = result.other.length;
+  const quiet = result.requirements.filter((r) => r.state === "asks_nothing").length;
   return [
     ...(result.status === "cut" ? ["The ticket is longer than 19,000 characters, so the agent cannot read all of it."] : []),
-    ...missing,
-    ...result.unread.map((part) => `Not in the form of a feature: ${part}`),
+    ...(found > 0 ? [`${found} ${found === 1 ? "requirement" : "requirements"} found by the agent in the text.`] : []),
+    ...(quiet > 0 ? [`${quiet} ${quiet === 1 ? "entry asks" : "entries ask"} for nothing, as the agent read it.`] : []),
     ...result.unused.map((id) => `Serves no requirement: ${sourceName(result, id)}`),
     ...result.notJudged.map((n) => `No change request to check: ${n.name}`),
   ];

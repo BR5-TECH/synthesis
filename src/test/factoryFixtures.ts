@@ -135,8 +135,6 @@ export function coverageResult(extra: Partial<TaskCoverage> = {}): TaskCoverage 
       { id: "d-t1", kind: "draft", itemId: "t1", name: "Refund API" },
       { id: "d-2", kind: "draft", itemId: null, name: "Rename the panel" },
     ],
-    missing: [],
-    unread: [],
     notJudged: [{ itemId: "t9", name: "Tidy up" }],
     ...extra,
   };

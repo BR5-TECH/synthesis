@@ -38,8 +38,15 @@ const ERR_STALE_BASIS: &str = "stale_basis";
 struct CoverageFile {
     #[serde(default)]
     version: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "readable")]
     results: Vec<Record>,
+}
+
+/// TCV-FR-GSUO: a result of another version that cannot be read is no result, so
+/// one of them never hides the others.
+fn readable<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<Record>, D::Error> {
+    let all = Vec::<serde_json::Value>::deserialize(from)?;
+    Ok(all.into_iter().filter_map(|result| serde_json::from_value(result).ok()).collect())
 }
 
 fn load(home: &FactoryHome) -> Result<CoverageFile, FactoryError> {
@@ -279,8 +286,6 @@ pub fn read_input<R: Runtime>(
             feature_id: feature_id.to_string(),
             name: item.name.clone(),
             cut: ticket.cut,
-            missing: ticket.missing,
-            unread: ticket.unread,
             requirements: ticket.requirements,
             last: last.map(|r| LastResult {
                 status: r.status,
@@ -366,8 +371,6 @@ pub fn record_impl<R: Runtime>(
             requirements: accepted.requirements,
             other: accepted.other,
             unused: accepted.unused,
-            missing: ticket.missing,
-            unread: ticket.unread,
             rests_on: path.into_iter().chain(set.folders()).chain(cited).collect(),
         };
         store(&snapshot.home, record.clone())?;
@@ -416,8 +419,6 @@ fn shown(record: Record, set: ChangeSet, names: Vec<ChangeRequestName>, old: boo
         requirements: record.requirements,
         other: record.other,
         unused: record.unused,
-        missing: record.missing,
-        unread: record.unread,
     }
 }
 

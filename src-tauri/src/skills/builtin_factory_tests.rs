@@ -217,10 +217,12 @@ fn the_change_requests_skill_writes_a_change_request_as_a_new_change_row() {
 #[test]
 fn the_coverage_check_has_a_procedure_and_the_prompts_name_it() {
     let text = reference("change-requests", "references/coverage-check.md");
-    for state in ["covered", "partial", "not_covered"] {
+    for state in ["covered", "partial", "not_covered", "asks_nothing"] {
         assert!(text.contains(&format!("| `{state}` |")), "{state}");
     }
     assert!(text.contains(&crate::factory::coverage::ticket::TICKET_MAX_CHARS.to_string()));
+    // TCV-FR-RJPN: the agent takes a ticket as it is.
+    assert!(text.contains("Any form of ticket is good"));
     for body in [
         text,
         include_str!("../../../resources/prompts/factory-planning.md"),
@@ -275,7 +277,7 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
     let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations"];
     // PPT-FR-JCPZ: the field of a `new_change` row that names its item.
     // TCV-FR-GRJP: the state of an answer that is not one word.
-    let row_fields = ["parent_issue", "ticket_only", "not_covered"];
+    let row_fields = ["parent_issue", "ticket_only", "not_covered", "asks_nothing"];
     let all: String =
         SKILLS.iter().flat_map(|(name, _)| skill_texts(name)).map(|(_, t)| t).collect();
     for tool in tools {

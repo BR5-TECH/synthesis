@@ -582,8 +582,6 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
                 { id: "d-2", kind: "draft", itemId: null, name: "Tokenize the card" },
                 { id: "d-1", kind: "draft", itemId: null, name: "Rename the checkout panel" },
               ],
-              missing: ["S2"],
-              unread: ["Scenario Outline: many cards"],
               notJudged: [{ itemId: "t2", name: "Card form" }],
             },
           ];

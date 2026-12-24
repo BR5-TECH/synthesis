@@ -3,20 +3,25 @@
  * the task coverage check, its gaps, and the action that asks for a check. The
  * result is advice, so the card holds no approval and disables nothing.
  */
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 
 import * as api from "../../../api";
 import { logInfo } from "../../../logging";
 import type { TaskCoverage } from "../../../types";
 import { formatRelative } from "../../ProjectPicker";
 import { useFactoryLoad } from "../useFactoryLoad";
-import { coverageBadge, coverageCount, coverageNotes, coverageRows, isGap, sourceName, stateWords } from "./coverageModel";
+import { coverageBadge, coverageCount, coverageNotes, coverageRows, FIRST_GAPS, isGap, sourceName, stateWords } from "./coverageModel";
 
-/** TCC-FR-CAHA: the result of one feature, or null where it has none. */
-export function useFeatureCoverage(featureId: string): TaskCoverage | null {
+/** TCC-FR-CAHA: the result of one feature, null where it has none, and undefined before the first answer. */
+export function useFeatureCoverage(featureId: string): TaskCoverage | null | undefined {
   const all = useFactoryLoad("task_coverage", api.loadTaskCoverage, { enabled: true, events: ["factory"] });
-  return all.data?.find((r) => r.featureId === featureId) ?? null;
+  return all.data ? (all.data.find((r) => r.featureId === featureId) ?? null) : undefined;
 }
+
+/** TCC-FR-XISE: a plain key of the card is no key of the list or the view around it. */
+const keepKey = (e: KeyboardEvent) => {
+  if (e.key.length === 1) e.stopPropagation();
+};
 
 export function CoverageCard({
   featureId,
@@ -26,19 +31,21 @@ export function CoverageCard({
   onCheck,
 }: {
   featureId: string;
-  result: TaskCoverage | null;
+  result: TaskCoverage | null | undefined;
   /** TCC-FR-FGIJ: a feature with nothing to compare shows no card. */
   hasChangeRequests: boolean;
   agent: string;
   onCheck: () => void;
 }) {
   const [all, setAll] = useState(false);
-  if (!result && !hasChangeRequests) return null;
+  if (result === undefined || (result === null && !hasChangeRequests)) return null;
   const rows = result ? coverageRows(result) : [];
-  const shown = all ? rows : rows.filter(isGap);
+  const gaps = rows.filter(isGap);
+  const shown = all ? rows : gaps.slice(0, FIRST_GAPS);
+  const more = all ? 0 : gaps.length - shown.length;
   const badge = result ? coverageBadge(result) : null;
   return (
-    <section className="fac-cov" aria-label="Task coverage" data-testid="coverage-card">
+    <section className="fac-cov" aria-label="Task coverage" data-testid="coverage-card" onKeyDown={keepKey}>
       <p className="fac-cov__head">
         <span className="fac-cov__name">Task coverage</span>
         {result && (
@@ -75,6 +82,11 @@ export function CoverageCard({
               ))}
             </ul>
           )}
+          {more > 0 && (
+            <p className="fac-cov__line">
+              and {more} more {more === 1 ? "gap" : "gaps"}
+            </p>
+          )}
           {coverageNotes(result).map((note) => (
             <p key={note} className="fac-cov__line">
               {note}
@@ -85,7 +97,7 @@ export function CoverageCard({
         <p className="fac-cov__line">Not checked</p>
       )}
       <div className="fac-cov__actions">
-        {rows.some((row) => !isGap(row)) && (
+        {rows.length > Math.min(gaps.length, FIRST_GAPS) && (
           <button type="button" className="btn btn--ghost btn--sm" aria-pressed={all} onClick={() => setAll((on) => !on)}>
             {all ? "Show gaps only" : "Show all"}
           </button>

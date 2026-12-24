@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 /// TCV-FR-CTIX: the bound of `read_plan_issue` (PIR-FR-GYHA).
-pub const TICKET_MAX_CHARS: usize = 20_000;
+pub const TICKET_MAX_CHARS: usize = crate::tools::plan_issue_read::BODY_MAX_CHARS;
 /// The longest title of a requirement that the surface shows.
 const TITLE_MAX_CHARS: usize = 160;
 /// TCV-FR-NLBS: the story id of a scenario outside each story.
@@ -36,6 +36,8 @@ pub struct Ticket {
     pub requirements: Vec<Requirement>,
     /// TCV-FR-GLXE.
     pub missing: Vec<String>,
+    /// TCV-FR-AAAI.
+    pub unread: Vec<String>,
     /// TCV-FR-CTIX.
     pub cut: bool,
 }
@@ -52,11 +54,15 @@ fn fence_of(line: &str) -> Option<(char, usize, &str)> {
     let t = line.trim();
     let marker = t.chars().next().filter(|c| matches!(c, '`' | '~'))?;
     let len = t.chars().take_while(|c| *c == marker).count();
-    (len >= 3).then(|| (marker, len, t[len..].trim()))
+    let rest = t[len..].trim();
+    // A line such as ```` ```code``` ```` is inline code, not a fence.
+    (len >= 3 && !(marker == '`' && rest.contains('`'))).then_some((marker, len, rest))
 }
 
 /// The level and the text of a heading, or `None`.
 fn heading_of(line: &str) -> Option<(usize, &str)> {
+    let indent = line.len() - line.trim_start_matches(' ').len();
+    let line = if indent <= 3 { &line[indent..] } else { line };
     let level = line.chars().take_while(|c| *c == '#').count();
     let rest = &line[level..];
     ((1..=6).contains(&level) && rest.starts_with([' ', '\t']))
@@ -74,11 +80,29 @@ fn story_of(level: usize, text: &str) -> Option<&str> {
 /// TCV-FR-QWYF: the kind of the list under a heading, or `None`.
 fn section_of(text: &str) -> Option<RequirementKind> {
     let name = text.trim_end_matches(['.', ':']).trim_end().to_lowercase();
-    if name.ends_with("acceptance criteria") {
+    if name.contains("acceptance criteria") {
         Some(RequirementKind::Criterion)
     } else {
         (name == "qualities").then_some(RequirementKind::Quality)
     }
+}
+
+/// RMP-FR-KILY: a section of a feature body that ends the story before it.
+fn ends_story(level: usize, text: &str) -> bool {
+    let name = text.trim_end_matches(['.', ':']).to_lowercase();
+    level <= 3 || ["qualities", "out of scope", "open questions"].contains(&name.as_str())
+}
+
+/// TCV-FR-QWYF: the text of a line that is all bold, which stands for a heading.
+fn bold_line(line: &str) -> Option<&str> {
+    let t = line.trim().trim_end_matches(':');
+    t.strip_prefix("**")?.strip_suffix("**").filter(|inner| !inner.contains("**"))
+}
+
+/// TCV-FR-AAAI: a Gherkin line that holds cases and is not in the form.
+fn is_unread_case(line: &str) -> bool {
+    let t = line.trim_start();
+    ["Scenario Outline:", "Scenario Template:", "Example:"].iter().any(|k| t.starts_with(k))
 }
 
 /// The indent and the text of a list item, or `None`.
@@ -112,6 +136,9 @@ struct Reader {
     qualities: usize,
     /// The requirement that takes the next lines.
     open: bool,
+    /// The section that is read now: its heading, whether it has text, and
+    /// whether it has an item.
+    section: Option<(String, bool, bool)>,
 }
 
 impl Reader {
@@ -139,6 +166,17 @@ impl Reader {
             format!("AC{}", self.criteria)
         };
         self.push(id, kind, title(text), text);
+    }
+
+    /// TCV-FR-AAAI: a section with text and no list item is not read.
+    fn end_section(&mut self) {
+        if let Some((name, true, false)) = self.section.take() {
+            self.out.unread.push(format!("{} has no list", title(&name)));
+        }
+    }
+
+    fn start_section(&mut self, name: &str) {
+        self.section = Some((name.to_string(), false, false));
     }
 
     /// One more line of the open requirement.
@@ -170,6 +208,9 @@ pub fn read_ticket(text: &str) -> Ticket {
                 r.more(line);
             } else if let Some(name) = line.trim_start().strip_prefix("Scenario:") {
                 r.scenario(story.as_deref(), name.trim(), line);
+            } else if is_unread_case(line) {
+                r.open = false;
+                r.out.unread.push(title(line.trim()));
             } else {
                 r.more(line);
             }
@@ -181,23 +222,36 @@ pub fn read_ticket(text: &str) -> Ticket {
             fence = Some(Fence { marker, len, gherkin });
             continue;
         }
-        if let Some((level, name)) = heading_of(line) {
+        let heading = heading_of(line);
+        let bold = bold_line(line).filter(|name| section_of(name).is_some());
+        // A bold line names a section and ends no story.
+        if let Some((level, name)) = heading.or(bold.map(|name| (6, name))) {
             r.open = false;
             base = None;
+            r.end_section();
             section = section_of(name);
+            if section.is_some() {
+                r.start_section(name);
+            }
             if let Some(id) = story_of(level, name) {
                 if !r.stories.iter().any(|(known, _)| known == id) {
                     r.stories.push((id.to_string(), 0));
                 }
                 story = Some(id.to_string());
-            } else if level <= 3 || section.is_some() {
+            } else if ends_story(level, name) {
                 story = None;
             }
             continue;
         }
         let Some(kind) = section else { continue };
+        if let Some((_, text, _)) = r.section.as_mut() {
+            *text |= !line.trim().is_empty();
+        }
         match list_item(line) {
             Some((indent, item)) if indent <= *base.get_or_insert(indent) && !item.is_empty() => {
+                if let Some((_, _, items)) = r.section.as_mut() {
+                    *items = true;
+                }
                 r.item(kind, item)
             }
             _ => {
@@ -210,6 +264,10 @@ pub fn read_ticket(text: &str) -> Ticket {
             }
         }
         blank = line.trim().is_empty();
+    }
+    r.end_section();
+    if fence.is_some() {
+        r.out.unread.push("a code block that is not closed".to_string());
     }
     for requirement in &mut r.out.requirements {
         requirement.text.truncate(requirement.text.trim_end().len());
@@ -266,6 +324,41 @@ mod tests {
             ]
         );
         assert!(!ticket.cut && ticket.missing.is_empty());
+    }
+
+    // TCV-FR-AAAI, TCV-FR-QWYF: no part that can hold a requirement goes without a
+    // word, and the forms of a heading that authors write are read.
+    #[test]
+    fn a_part_that_is_not_in_the_form_is_named() {
+        let story = "### S1 Ask\n\n```gherkin\nScenario: one\n```\n\n";
+        for (name, text, criteria, unread) in [
+            (
+                "outline",
+                "```gherkin\nScenario Outline: many\n```",
+                0,
+                vec!["Scenario Outline: many"],
+            ),
+            (
+                "table",
+                "## Acceptance criteria\n\n| a | b |\n",
+                0,
+                vec!["Acceptance criteria has no list"],
+            ),
+            ("empty section", "## Acceptance criteria\n\n## Notes\n\ntext", 0, vec![]),
+            (
+                "open fence",
+                "```text\n## Acceptance criteria\n- a",
+                0,
+                vec!["a code block that is not closed"],
+            ),
+            ("inline code", "```a``` text\n\n## Acceptance criteria\n- a", 1, vec![]),
+            ("bold line", "**Acceptance Criteria:**\n- a\n- b", 2, vec![]),
+            ("words after", "  ## Acceptance criteria (draft)\n- [ ] a", 1, vec![]),
+        ] {
+            let ticket = read_ticket(&format!("{story}{text}"));
+            assert_eq!(ticket.unread, unread, "{name}");
+            assert_eq!(ticket.requirements.len(), 1 + criteria, "{name}");
+        }
     }
 
     // TCV-FR-CTIX: one character over the bound of the plan tool is cut.

@@ -288,6 +288,7 @@ fn a_wrong_call_says_what_to_do() {
         ("propose_change_edits", with(&edits, &floor), "in a discussion about a change", true),
         ("propose_new_change", with(&edits, &file), "in a discussion about a change", true),
         ("propose_queue_change", with(&edits, &file), "about a Factory surface", true),
+        ("report_task_coverage", with(&edits, &file), "about a Factory surface", true),
         ("propose_run_start", with(&start, &roadmap), "the Factory surface `floor`", true),
         ("list_openspec_specs", json!({}), "does not use OpenSpec now", false),
         (

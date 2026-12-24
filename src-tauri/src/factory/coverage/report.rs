@@ -19,6 +19,8 @@ pub struct Sources<'a> {
     pub change_requests: &'a [ChangeRequestName],
     pub not_judged: &'a [NotJudged],
     pub specifications: &'a HashSet<String>,
+    /// TCV-FR-OKRW: the text of a source, by its id.
+    pub text: &'a dyn Fn(&str) -> String,
 }
 
 /// The answers of a report that holds each rule.
@@ -51,6 +53,15 @@ impl Sources<'_> {
     }
 }
 
+/// TCV-FR-OKRW: the words of a text, with no regard to case, space, and marks.
+fn words(text: &str) -> String {
+    let plain: String = text
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c.to_lowercase().next().unwrap_or(c) } else { ' ' })
+        .collect();
+    plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// TCV-FR-KGXZ, RTC-FR-QZJV: one answer, with each problem under `label`.
 fn check(label: &str, body: AnswerBody, from: &Sources<'_>, problems: &mut Vec<String>) -> Checked {
     let text = |value: Option<String>| value.unwrap_or_default().trim().to_string();
@@ -79,6 +90,13 @@ fn check(label: &str, body: AnswerBody, from: &Sources<'_>, problems: &mut Vec<S
         }
         if evidence.is_empty() {
             say("give `evidence`: a short quote of the source");
+        } else if !sources.is_empty() {
+            let quote = words(&evidence);
+            if quote.is_empty()
+                || !sources.iter().any(|id| words(&(from.text)(id)).contains(&quote))
+            {
+                say("the words of `evidence` are not in the text of its source. Copy them from there");
+            }
         }
     }
     if body.state == AnswerState::Partial && missing.is_empty() {
@@ -91,7 +109,7 @@ fn check(label: &str, body: AnswerBody, from: &Sources<'_>, problems: &mut Vec<S
 pub fn status_of(ticket: &Ticket, all_covered: bool) -> CoverageStatus {
     if ticket.cut {
         CoverageStatus::Cut
-    } else if !ticket.missing.is_empty() {
+    } else if !(ticket.missing.is_empty() && ticket.unread.is_empty()) {
         CoverageStatus::Incomplete
     } else if all_covered {
         CoverageStatus::Enough
@@ -177,6 +195,7 @@ mod tests {
             change_requests: &changes,
             not_judged: &not_judged,
             specifications: &specifications,
+            text: &|id| format!("# {id}\n\nIt **says**\nso."),
         };
         accept(&read_ticket(ticket), serde_json::from_value(report).unwrap(), &from)
     }
@@ -185,7 +204,7 @@ mod tests {
         json!({ "id": id, "state": "covered", "sources": [source], "evidence": "It says so." })
     }
 
-    // TCV-FR-GRJP, TCV-FR-KGXZ, TCV-FR-DOPS, RTC-FR-BVJB, RTC-FR-QZJV: each rule
+    // TCV-FR-GRJP, TCV-FR-KGXZ, TCV-FR-OKRW, TCV-FR-DOPS, RTC-FR-BVJB, RTC-FR-QZJV: each rule
     // of a report, with the problem that names the requirement.
     #[test]
     fn a_report_that_breaks_a_rule_names_each_problem() {
@@ -197,7 +216,7 @@ mod tests {
             ("twice", two.clone(), "S1.2: answer it one time."),
             (
                 "no source",
-                json!({ "id": "S1.1", "state": "covered", "evidence": "e" }),
+                json!({ "id": "S1.1", "state": "covered", "evidence": "it says so" }),
                 "S1.1: name the",
             ),
             ("unknown source", covered("S1.1", "d-9"), "S1.1: d-9 is no change request"),
@@ -208,8 +227,13 @@ mod tests {
                 "S1.1: give `evidence`",
             ),
             (
+                "an invented quote",
+                json!({ "id": "S1.1", "state": "covered", "sources": ["d-1"], "evidence": "It says no." }),
+                "S1.1: the words of `evidence` are not in",
+            ),
+            (
                 "no missing part",
-                json!({ "id": "S1.1", "state": "partial", "sources": ["d-1"], "evidence": "e" }),
+                json!({ "id": "S1.1", "state": "partial", "sources": ["d-1"], "evidence": "it says so" }),
                 "S1.1: say in `missing`",
             ),
             (
@@ -229,12 +253,17 @@ mod tests {
                 try_report(TICKET, json!({ "basis": "b", "requirements": answers })).unwrap_err();
             assert!(problems.iter().any(|p| p.starts_with(problem)), "{name}: {problems:?}");
         }
-        let other = json!({ "basis": "b", "requirements": [covered("S1.1", "d-1"), two],
-            "other": [{ "text": " ", "state": "not_covered" }] });
-        assert_eq!(
-            try_report(TICKET, other).unwrap_err(),
-            ["other 1: `text` has 1 to 500 characters."]
-        );
+        let other = |text: &str| json!({ "text": text, "state": "not_covered" });
+        for (named, problem) in [
+            (json!([other(" ")]), "other 1: `text` has 1 to 500 characters."),
+            (json!([other("a"), other(&"x".repeat(501))]), "other 2: `text` has 1 to 500"),
+            (json!(vec![other("a"); 51]), "other: give at most 50 requirements."),
+        ] {
+            let answers = [covered("S1.1", "d-1"), two.clone()];
+            let report = json!({ "basis": "b", "requirements": answers, "other": named });
+            let problems = try_report(TICKET, report).unwrap_err();
+            assert!(problems.len() == 1 && problems[0].starts_with(problem), "{problems:?}");
+        }
     }
 
     // TCV-FR-UNQH, TCV-FR-TNLP, TCV-FR-KGXZ: the status comes from the ticket and
@@ -243,10 +272,11 @@ mod tests {
     #[test]
     fn the_status_is_computed_from_the_ticket_and_the_answers() {
         let no_scenario = format!("{TICKET}\n### S2 Decide\n");
+        let outline = format!("{TICKET}\n```gherkin\nScenario Outline: x\n```\n");
         let long = format!("{no_scenario}{}", "x".repeat(20_001));
         let spec = covered("S1.2", "specs/a.md");
         let none = json!({ "id": "S1.2", "state": "not_covered" });
-        let part = json!({ "id": "S1.2", "state": "partial", "sources": ["d-2"], "evidence": "e", "missing": "m" });
+        let part = json!({ "id": "S1.2", "state": "partial", "sources": ["d-2"], "evidence": "it says so", "missing": "m" });
         let gap = json!([{ "text": "Fast.", "state": "not_covered" }]);
         for (name, ticket, second, other, status, unused) in [
             ("enough", TICKET, &spec, json!([]), "enough", vec!["d-2"]),
@@ -254,6 +284,7 @@ mod tests {
             ("a part", TICKET, &part, json!(null), "gaps", vec![]),
             ("another gap", TICKET, &spec, gap, "gaps", vec!["d-2"]),
             ("incomplete", no_scenario.as_str(), &spec, json!([]), "incomplete", vec!["d-2"]),
+            ("unread", outline.as_str(), &spec, json!([]), "incomplete", vec!["d-2"]),
             ("cut", long.as_str(), &spec, json!([]), "cut", vec!["d-2"]),
         ] {
             let report = json!({ "basis": "b", "requirements": [second, covered("S1.1", "t1")], "other": other });

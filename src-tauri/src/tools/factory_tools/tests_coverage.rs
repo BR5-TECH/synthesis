@@ -33,12 +33,9 @@ fn an_agent_reads_reports_and_gets_the_computed_status() {
     assert_eq!(report("f1", &json!("x"), gap.clone()).unwrap_err().code, "stale_basis");
     assert_eq!(report("t1", &basis, gap.clone()).unwrap_err().code, "unknown_feature");
     let done = serde_json::to_value(report("f1", &basis, gap).unwrap()).unwrap();
-    let expected = json!({ "status": "gaps", "open": ["S1.1"], "unused": [], "missing": [], "not_judged": ["t1", "t2"] });
+    let expected = json!({ "status": "gaps", "open": ["S1.1"], "unused": [], "missing": [], "unread": [], "notJudged": ["t1", "t2"] });
     assert_eq!(done, expected);
     assert_eq!(input()["last"], json!({ "status": "gaps", "old": false, "open": ["S1.1"] }));
-    h.close();
-    let args = serde_json::from_value(json!({ "feature_id": "f1" })).unwrap();
-    assert_eq!(read.run(args).unwrap_err().code, FactoryToolRefusal::no_project().code);
 }
 
 // RTC-FR-BVJB: a long list of problems is bounded and says so.

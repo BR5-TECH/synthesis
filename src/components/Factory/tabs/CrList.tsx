@@ -175,7 +175,6 @@ export function CrList({
           {countLine(tasks, unpublished.length)}
         </p>
       </div>
-      {coverage}
       <ul ref={rows} className="fac-cr__rows" role="listbox" aria-label="Change requests of the feature">
         {tasks.map((task) => {
           const badge = crBadge(task);
@@ -236,6 +235,7 @@ export function CrList({
           {create.label}
         </button>
       )}
+      {coverage}
       <section className="fac-cr__edges" aria-label="Dependency edges">
         <p className="t-eyebrow">Dependency edges{proposed.length > 0 ? " · proposed" : ""}</p>
         <EdgeDiagram

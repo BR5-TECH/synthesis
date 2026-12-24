@@ -59,11 +59,13 @@ pub struct ReportTaskCoverageArgs {
 
 /// RTC-FR-HRHR: what the application computed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReportTaskCoverageOutput {
     pub status: CoverageStatus,
     pub open: Vec<String>,
     pub unused: Vec<String>,
     pub missing: Vec<String>,
+    pub unread: Vec<String>,
     pub not_judged: Vec<String>,
 }
 
@@ -78,6 +80,7 @@ impl From<TaskCoverage> for ReportTaskCoverageOutput {
             status: result.status,
             unused: result.unused,
             missing: result.missing,
+            unread: result.unread,
         }
     }
 }
@@ -96,6 +99,13 @@ where
 {
     pub fn new(app: AppHandle<R>, author: Participant) -> Self {
         ReportTaskCoverageTool { app, author, buffer: &BUFFER }
+    }
+
+    /// The same tool, reporting into `buffer`.
+    #[cfg(test)]
+    pub fn with_buffer(mut self, buffer: &'static LogBuffer) -> Self {
+        self.buffer = buffer;
+        self
     }
 
     /// The whole call, with its record (RTC-FR-FERK).
@@ -137,7 +147,7 @@ fn answer_schema(field: &str, description: &str) -> serde_json::Value {
             "items": { "type": "string" },
             "description": "What covers it: ids of change requests or of their tasks, or paths of specifications that state it already. Empty for `not_covered`.",
         },
-        "evidence": { "type": "string", "description": "A short quote of the source, at most 300 characters. Not for `not_covered`." },
+        "evidence": { "type": "string", "description": "A short quote, copied from the text of the source, at most 300 characters. Not for `not_covered`." },
         "missing": { "type": "string", "description": "What is not covered, at most 300 characters. Needed for `partial`." },
     });
     properties[field] = serde_json::json!({ "type": "string", "description": description });

@@ -19,7 +19,7 @@ You judge the text. Synthesis makes the list of requirements, checks that you an
 
 | State | When |
 | --- | --- |
-| `covered` | One source, or several together, ask for the full requirement: each step and each limit of its text. Name them in `sources`, and quote the words in `evidence`. |
+| `covered` | One source, or several together, ask for the full requirement: each step and each limit of its text. Name them in `sources`, and copy the words from one of them into `evidence`. |
 | `partial` | The sources ask for a part. Quote it in `evidence`, and say in `missing` what they do not ask for. |
 | `not_covered` | No change request and no specification asks for it. Name no source. |
 
@@ -28,8 +28,8 @@ A source is the id of a change request or of its task, or the path of a specific
 ## Rules
 
 - **The words must be there.** A change request that names the same subject does not cover a scenario. Look for the result of the scenario: the `Then` lines.
-- **A name is no evidence.** Quote the text of the change request, not its title.
+- **A name is no evidence.** Copy the words from the text of the source, without a change and without `...`. Synthesis refuses a quote that is not there.
 - **An item with no change request covers nothing.** Say that it cannot be judged.
 - **No source code.** Compare text with text. Do not say how the work can be built.
-- **An incomplete ticket is a result.** Where the ticket has no stories, or a story has no scenario, say what is missing. Offer to propose the missing text as an edit of the feature, from what its description says. Do not invent requirements.
+- **An incomplete ticket is a result.** Where the ticket has no stories, or a story has no scenario, say what is missing. Where `unread` names a part, that part is not in the form of a feature: read it, report what it requires under `other`, and offer to write it in the form. Offer to propose the missing text as an edit of the feature, from what its description says. Do not invent requirements.
 - **A ticket that is cut is never enough.** A ticket with more than 20000 characters is too long to read in full. Tell the author, and offer to divide the feature.

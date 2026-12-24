@@ -56,7 +56,10 @@ export function coverageCount(result: TaskCoverage): string {
 export const sourceName = (result: TaskCoverage, id: string): string =>
   result.changeRequests.find((c) => c.id === id)?.name ?? id;
 
-/** TCC-FR-VKMZ: what the ticket and the change requests lack, one line each. */
+/** TCC-FR-RBNZ: how many gaps the card shows at first. */
+export const FIRST_GAPS = 5;
+
+/** TCC-FR-VKMZ, TCC-FR-BSGM: what the ticket and the change requests lack, one line each. */
 export function coverageNotes(result: TaskCoverage): string[] {
   const missing = result.missing.includes("stories")
     ? ["The ticket has no stories."]
@@ -66,6 +69,7 @@ export function coverageNotes(result: TaskCoverage): string[] {
   return [
     ...(result.status === "cut" ? ["The ticket is longer than 20,000 characters, so the agent cannot read all of it."] : []),
     ...missing,
+    ...result.unread.map((part) => `Not in the form of a feature: ${part}`),
     ...result.unused.map((id) => `Serves no requirement: ${sourceName(result, id)}`),
     ...result.notJudged.map((n) => `No change request to check: ${n.name}`),
   ];

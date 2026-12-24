@@ -372,6 +372,8 @@ export interface TaskCoverage {
   changeRequests: { id: string; itemId: string | null; name: string }[];
   /** TCV-FR-GLXE: `stories`, or the ids of the stories with no scenario. */
   missing: string[];
+  /** TCV-FR-AAAI: the parts that can hold a requirement and are not in the form. */
+  unread: string[];
   notJudged: { itemId: string; name: string }[];
 }
 

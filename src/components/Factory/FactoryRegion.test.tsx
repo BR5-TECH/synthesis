@@ -410,6 +410,11 @@ describe("Factory region: HLD line and filters", () => {
     const line = await screen.findByTestId("coverage-old-line");
     expect(screen.getByTestId("factory-hld-line").nextElementSibling).toBe(line);
     await waitFor(() => expect(line).toHaveTextContent("Task coverage is old:Card capture"));
+    const openTab = vi.fn();
+    configureFactoryShell({ openTab } as unknown as FactoryShellRoutes);
+    await userEvent.click(within(line).getByRole("button", { name: "Card capture" }));
+    expect(openTab).toHaveBeenCalledWith({ kind: "plan_feature", itemId: "f1" }, expect.anything());
+    configureFactoryShell(null);
     await userEvent.click(await screen.findByRole("radio", { name: "server" }));
     expect(screen.queryByTestId("coverage-old-line")).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "desktop" }));

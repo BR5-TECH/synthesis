@@ -15,7 +15,7 @@ beforeEach(() => resetLogBufferForTest());
 afterEach(cleanup);
 
 const onCheck = vi.fn();
-const show = (result: TaskCoverage | null, hasChangeRequests = true) =>
+const show = (result: TaskCoverage | null | undefined, hasChangeRequests = true) =>
   render(<CoverageCard featureId="f1" result={result} hasChangeRequests={hasChangeRequests} agent="planner" onCheck={onCheck} />);
 const card = () => screen.getByTestId("coverage-card");
 
@@ -27,6 +27,8 @@ describe("coverage card", () => {
     expect(onCheck).toHaveBeenCalledTimes(1);
     cleanup();
     show(null, false);
+    // TCC-FR-CAHA: before the first answer, nothing is said about the check.
+    show(undefined);
     expect(screen.queryByTestId("coverage-card")).toBeNull();
   });
 
@@ -47,21 +49,33 @@ describe("coverage card", () => {
     expect(within(card()).getAllByRole("listitem")).toHaveLength(3);
   });
 
+  it("TCC-FR-RBNZ: more than five gaps show the first five, and Show all shows each one", async () => {
+    const other = Array.from({ length: 7 }, (_, i) => ({ text: `Gap ${i}`, state: "not_covered" as const, sources: [], evidence: "", missing: "" }));
+    show(coverageResult({ requirements: [], other }));
+    expect(within(card()).getAllByRole("listitem")).toHaveLength(5);
+    expect(card()).toHaveTextContent("and 2 more gaps");
+    await userEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(within(card()).getAllByRole("listitem")).toHaveLength(7);
+    expect(card()).not.toHaveTextContent("more gaps");
+  });
+
   it.each<[string, Partial<TaskCoverage>, string, string]>([
     ["enough", { status: "enough" }, "tasks are enough", "badge--ok"],
     ["one gap", { status: "gaps", other: [], requirements: coverageResult().requirements.slice(0, 2) }, "1 gap", "badge--warn"],
     ["no stories", { status: "incomplete", missing: ["stories"] }, "ticket is incomplete", "badge--warn"],
     ["cut", { status: "cut" }, "ticket is cut", "badge--warn"],
-  ])("TCC-FR-MCAW: the badge of a result: %s", (_name, extra, words, tone) => {
+  ])("TCC-FR-MCAW, TCC-FR-BSGM: the badge of a result: %s", (_name, extra, words, tone) => {
     show(coverageResult(extra));
     expect(within(card()).getByText(words)).toHaveClass(tone);
+    if (extra.missing) expect(card()).toHaveTextContent("The ticket has no stories.");
   });
 
-  it("TCC-FR-WGZE, TCC-FR-VKMZ: an old result says why, and an incomplete ticket names what is missing", () => {
-    show(coverageResult({ old: true, status: "incomplete", missing: ["S2", "S3"] }));
+  it("TCC-FR-WGZE, TCC-FR-BSGM: an old result says why, and an incomplete ticket names what is missing", () => {
+    show(coverageResult({ old: true, status: "incomplete", missing: ["S2", "S3"], unread: ["Scenario Outline: many"] }));
     expect(within(card()).getByText("old")).toBeInTheDocument();
     expect(card()).toHaveTextContent("The ticket or a change request changed after this check.");
     expect(card()).toHaveTextContent("No scenario in S2, S3.");
+    expect(card()).toHaveTextContent("Not in the form of a feature: Scenario Outline: many");
     expect(screen.getByRole("button", { name: "Check again with @planner…" })).toBeEnabled();
   });
 });

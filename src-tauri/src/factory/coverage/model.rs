@@ -128,12 +128,14 @@ pub struct LastResult {
 
 /// TCV contract surface `CoverageInput`, with the last result of RTC-FR-YEEM.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CoverageInput {
     pub feature_id: String,
     pub name: String,
     pub basis: String,
     pub cut: bool,
     pub missing: Vec<String>,
+    pub unread: Vec<String>,
     pub requirements: Vec<Requirement>,
     pub change_requests: Vec<ChangeRequestName>,
     pub not_judged: Vec<NotJudged>,
@@ -153,6 +155,8 @@ pub struct Record {
     pub other: Vec<OtherAnswer>,
     pub unused: Vec<String>,
     pub missing: Vec<String>,
+    #[serde(default)]
+    pub unread: Vec<String>,
     /// TCV-FR-EPRR: the stories file, and the folder of each OpenSpec change.
     #[serde(default)]
     pub rests_on: Vec<String>,
@@ -183,5 +187,15 @@ pub struct TaskCoverage {
     pub unused: Vec<String>,
     pub change_requests: Vec<ChangeRequestName>,
     pub missing: Vec<String>,
+    pub unread: Vec<String>,
     pub not_judged: Vec<NotJudged>,
+}
+
+impl TaskCoverage {
+    /// How many answers are not `covered`.
+    pub fn gaps(&self) -> usize {
+        let other = self.other.iter().map(|o| &o.checked);
+        let all = self.requirements.iter().map(|a| &a.checked).chain(other);
+        all.filter(|c| c.state != AnswerState::Covered).count()
+    }
 }

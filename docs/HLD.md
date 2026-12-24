@@ -1390,6 +1390,7 @@ These questions must have an answer before the related features can start:
 - **The headless worker (FA-16).** A worker on the Synthesis server can run the orchestrator. Which repository access, secrets, and sandbox does it use? Which projects does the author hand to it?
 - **Size of proofs (GR-7).** A page with inline screenshots can be large, and each stored proof stays in the history of the `synthesis` branch. Does the project set a size limit or remove old proofs?
 - **Publication of proofs (GR-7).** GitHub Pages needs a write to a publication branch. Does the author publish each proof, or can the project publish all proofs after a merge?
+- **The tool check of an implementation agent (GR-6, OS-3).** Before the work of an OpenSpec run, the application checks that the agent's image holds the `openspec` CLI. The port of the implementation agent has an operation for this check, but only a local CLI agent can use it. A remote agent has no image that Synthesis can check. Where does this check belong, so that the port does not show a detail of one agent type? One option: the turn names the tools that it needs, and each agent type checks them in its own way.
 
 <!-- %% -->
 ## Glossary

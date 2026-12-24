@@ -55,6 +55,10 @@ const LITERAL_EXAMPLES = new Set([
   "https://relay.example.com",
   // A gateway address is a URL on the same terms (AII-FR-PHFX).
   "https://llm-gateway.example.com/bedrock",
+  "build.example.com",
+  "agent",
+  "https://acme.awsapps.com/start",
+  "subnet-0123456789abcdef0",
 ]);
 
 describe("a placeholder reads as a phrase in sentence case", () => {

@@ -133,7 +133,7 @@ async fn a_powered_off_vm_with_an_unread_result_starts_again() {
     let machine = world.manager.ledger.machine(&first.machine_id).unwrap();
     assert_eq!(machine.address.as_deref(), Some("192.0.2.99"));
     assert_eq!(world.connector.targets.lock().unwrap().last().unwrap().0, "192.0.2.99");
-    assert_eq!(*world.provider.let_in.lock().unwrap(), [world.manager.ledger.owner.clone()]);
+    assert_eq!(world.provider.let_in.lock().unwrap().join(" "), world.manager.ledger.owner);
     assert!(world.provider.machines.lock().unwrap()[0].running);
     world.manager.release(&again.machine_id);
     world.manager.ledger.remove_session("synth-1").unwrap();

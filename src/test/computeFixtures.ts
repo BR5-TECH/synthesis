@@ -21,6 +21,8 @@ export const computeProvider = (over: Partial<ComputeProvider> = {}): ComputePro
   maxMachines: 2,
   maskedHint: "••••ab12",
   provisions: false,
+  billing: null,
+  loginRequired: false,
   ...over,
 });
 
@@ -33,6 +35,30 @@ export const hetznerProvider = (over: Partial<ComputeProvider> = {}): ComputePro
     serverType: "cx33",
     location: "fsn1",
     image: "docker-ce",
+    billing: { poweredOff: "full", step: "hour" },
+    ...over,
+  });
+
+export const awsProvider = (over: Partial<ComputeProvider> = {}): ComputeProvider =>
+  computeProvider({
+    id: "cp-aws",
+    label: "Amazon",
+    kind: "aws",
+    provisions: true,
+    serverType: "m7i-flex.xlarge",
+    location: "us-east-1",
+    image: "ubuntu-24.04",
+    maskedHint: "",
+    billing: { poweredOff: "disk_only", step: "second" },
+    aws: {
+      startUrl: "https://acme.awsapps.com/start",
+      ssoRegion: "us-east-1",
+      accountId: "111111111111",
+      accountName: "Build",
+      roleName: "Admin",
+      diskGb: 80,
+      subnetId: "",
+    },
     ...over,
   });
 
@@ -48,6 +74,7 @@ export const computeMachine = (over: Partial<ComputeMachine> = {}): ComputeMachi
   loses: "nothing",
   hourly: 0.012,
   currency: "EUR",
+  billing: { poweredOff: "full", step: "hour" },
   createdAtMs: 0,
   expiresAtMs: 0,
   endsBy: "lifetime",

@@ -1,7 +1,7 @@
 /**
  * One compute provider: its settings, the connection test, the host key
  * confirmation and the spend confirmation (RXU-FR-TEST, RXU-FR-SPND,
- * RXU-FR-WARN).
+ * RXU-FR-WARN), and a new sign-in to AWS (RXU-FR-GEYG).
  */
 import { useState, type Ref } from "react";
 
@@ -9,11 +9,14 @@ import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import type { ComputeProvider, ComputeProviderTest } from "../../types/compute";
 import {
+  BILLING_WARNING,
   computeErrorCode,
   computeErrorMessage,
   formatHourly,
-  POWERED_OFF_BILLING,
+  KIND_LABELS,
 } from "./computeText";
+import { initialInput } from "./formFields";
+import { useAwsSignIn } from "./useAwsSignIn";
 
 interface ProviderRowProps {
   provider: ComputeProvider;
@@ -33,6 +36,7 @@ const testedSettings = (p: ComputeProvider) =>
     p.location,
     p.image,
     p.maskedHint,
+    p.aws,
     p.destroyWhen,
     p.idleTimeoutMinutes,
     p.maxLifetimeMinutes,
@@ -49,6 +53,8 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const ssh = provider.kind === "ssh";
+  const aws = provider.aws;
+  const signIn = useAwsSignIn();
 
   const refused = (action: string, reason: unknown) => {
     logWarn(["frontend", "remote"], "compute provider action refused", {
@@ -111,6 +117,23 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
     }
   };
 
+  /** RXU-FR-GEYG: a new sign-in with the settings that the provider has. */
+  const signInAgain = async () => {
+    if (!aws) return;
+    setError(null);
+    const done = await signIn.signIn(aws.startUrl, aws.ssoRegion);
+    if (!done) return;
+    try {
+      await api.saveComputeProvider({
+        ...initialInput(provider.kind, provider),
+        signInId: done.signInId,
+      });
+      onChanged();
+    } catch (reason) {
+      refused("sign_in", reason);
+    }
+  };
+
   const ends: Record<typeof provider.destroyWhen, string> = {
     merged: "when the pull request of its run is merged, ",
     work_done: "when the work of its run is done, ",
@@ -122,7 +145,7 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
     <li className="compute-card" aria-label={provider.label}>
       <div className="compute-card__head">
         <span className="compute-card__name">{provider.label}</span>
-        <span className="compute-card__kind">{ssh ? "SSH host" : "Hetzner"}</span>
+        <span className="compute-card__kind">{KIND_LABELS[provider.kind]}</span>
         <span className="spacer" />
         <button
           type="button"
@@ -152,9 +175,37 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
               .filter(Boolean)
               .join(" · ")}
         {" · "}
-        {ssh ? "key" : "token"} {provider.maskedHint}
+        {aws
+          ? `account ${aws.accountName} (${aws.accountId}) · role ${aws.roleName}`
+          : `${ssh ? "key" : "token"} ${provider.maskedHint}`}
       </p>
-      {!ssh && <p className="compute-card__warn">{POWERED_OFF_BILLING}</p>}
+      {(provider.loginRequired || signIn.waiting) && (
+        <div className="compute-sign-in">
+          <p className="compute-machine__failure" role="status">
+            {signIn.waiting
+              ? "Approve the sign-in in your browser."
+              : "The AWS sign-in ended. The application starts and destroys no VM before you sign in again."}
+          </p>
+          <button
+            type="button"
+            className="btn btn--primary btn--sm"
+            aria-disabled={signIn.waiting}
+            onClick={() => {
+              if (!signIn.waiting) void signInAgain();
+            }}
+          >
+            Sign in again
+          </button>
+          {signIn.waiting && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={signIn.cancel}>
+              Cancel the sign-in
+            </button>
+          )}
+        </div>
+      )}
+      {BILLING_WARNING[provider.kind] && (
+        <p className="compute-card__warn">{BILLING_WARNING[provider.kind]}</p>
+      )}
       {!ssh && provider.confirmedPrice && (
         <p className="t-ui-xs">
           Spend confirmed at {formatHourly(provider.confirmedPrice.hourly, provider.confirmedPrice.currency)}. {limits}
@@ -195,8 +246,9 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
         {test?.price && (
           <div className="compute-confirm">
             <p className="t-ui-xs">
-              The token works. One VM costs {formatHourly(test.price.hourly, test.price.currency)},
-              with its IPv4 address
+              {aws ? "The sign-in works." : "The token works."} One VM costs{" "}
+              {formatHourly(test.price.hourly, test.price.currency)}, with its{" "}
+              {aws ? "disk and IPv4 address" : "IPv4 address"}
               {test.architecture ? `, and has the architecture ${test.architecture}` : ""}.
               {!provider.confirmedPrice && ` ${limits}`}
             </p>
@@ -208,9 +260,9 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
           </div>
         )}
       </div>
-      {error && (
+      {(error ?? signIn.error) && (
         <p className="docker-alert" role="alert">
-          {error}
+          {error ?? signIn.error}
         </p>
       )}
     </li>

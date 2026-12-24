@@ -18,6 +18,8 @@ const providers: any[] = [
     maxMachines: 2,
     maskedHint: "••••ab12",
     provisions: false,
+    billing: null,
+    loginRequired: false,
   },
   {
     id: "cp-hz",
@@ -35,8 +37,60 @@ const providers: any[] = [
     maxMachines: 2,
     maskedHint: "••••9f3c",
     provisions: true,
+    billing: { poweredOff: "full", step: "hour" },
+    loginRequired: false,
+  },
+  {
+    id: "cp-aws",
+    label: "Amazon",
+    kind: "aws",
+    host: "",
+    port: 22,
+    user: "",
+    serverType: "m7i-flex.xlarge",
+    location: "us-east-1",
+    image: "ubuntu-24.04",
+    aws: {
+      startUrl: "https://acme.awsapps.com/start",
+      ssoRegion: "us-east-1",
+      accountId: "111111111111",
+      accountName: "Build",
+      roleName: "Admin",
+      diskGb: 80,
+      subnetId: "",
+    },
+    destroyWhen: "merged",
+    idleTimeoutMinutes: 30,
+    maxLifetimeMinutes: 480,
+    maxMachines: 2,
+    maskedHint: "",
+    provisions: true,
+    billing: { poweredOff: "disk_only", step: "second" },
+    loginRequired: true,
   },
 ];
+
+/** A sign-in completes after this time, so that the wait shows. */
+const SIGN_IN_MS = 1500;
+let endSignIn: (() => void) | null = null;
+const signIn = () =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () =>
+        resolve({
+          signInId: "sign-in-1",
+          accounts: [
+            { id: "111111111111", name: "Build" },
+            { id: "222222222222", name: "Production" },
+          ],
+        }),
+      SIGN_IN_MS,
+    );
+    endSignIn = () => {
+      clearTimeout(timer);
+      reject("cancelled: The sign-in was cancelled.");
+    };
+  });
 
 let machines: any[] = [
   {
@@ -51,6 +105,7 @@ let machines: any[] = [
     loses: "turn",
     hourly: 0.012,
     currency: "EUR",
+    billing: { poweredOff: "full", step: "hour" },
     createdAtMs: Date.now() - 1.5 * HOUR,
     expiresAtMs: Date.now() + 7 * HOUR,
     endsBy: "lifetime",
@@ -69,6 +124,7 @@ let machines: any[] = [
     loses: "nothing",
     hourly: 0.012,
     currency: "EUR",
+    billing: { poweredOff: "full", step: "hour" },
     createdAtMs: Date.now() - 9 * HOUR,
     expiresAtMs: Date.now() - HOUR,
     endsBy: "lifetime",
@@ -83,6 +139,21 @@ const serverTypes = [
   { name: "cx43", architecture: "amd64", cores: 8, memoryGb: 16, currency: "EUR", locations: place(0.0204, false) },
   { name: "cax21", architecture: "arm64", cores: 4, memoryGb: 8, currency: "EUR", locations: place(0.0132) },
 ];
+
+const awsTypes = (region: string) =>
+  [
+    ["m8g.large", "arm64", 2, 8, 0.1],
+    ["t3.large", "amd64", 2, 8, 0.0932],
+    ["m7i-flex.xlarge", "amd64", 4, 16, 0.2055],
+    ["c7i.2xlarge", "amd64", 8, 16, 0.371],
+  ].map(([name, architecture, cores, memoryGb, hourly]) => ({
+    name,
+    architecture,
+    cores,
+    memoryGb,
+    currency: "USD",
+    locations: [{ name: region, hourly, offered: true }],
+  }));
 
 let orphans: any[] = [
   {
@@ -112,7 +183,18 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
     case "list_compute_providers":
       return { value: [...providers] };
     case "save_compute_provider":
+      if (a.provider.signInId) {
+        const saved = providers.find((p) => p.id === a.provider.id);
+        if (saved) saved.loginRequired = false;
+      }
       return { value: { ...providers[0], ...a.provider } };
+    case "start_compute_sign_in":
+      return { value: signIn() };
+    case "cancel_compute_sign_in":
+      endSignIn?.();
+      return { value: null };
+    case "list_compute_roles":
+      return { value: a.accountId === "111111111111" ? ["Admin", "Reader"] : ["Reader"] };
     case "remove_compute_provider":
     case "destroy_orphan_machine":
       orphans = orphans.filter((o) => o.vendorId !== a.vendorId);
@@ -120,7 +202,7 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
     case "test_compute_provider":
       return {
         value:
-          a.id === "cp-hz"
+          a.id !== "cp-ssh"
             ? {
                 fingerprint: null,
                 confirmed: false,
@@ -147,7 +229,7 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
       machines = machines.map((m) => ({ ...m, checkedAtMs: Date.now() }));
       return { value: [...machines] };
     case "list_compute_server_types":
-      return { value: serverTypes };
+      return { value: a.kind === "aws" ? awsTypes(a.location) : serverTypes };
     case "list_compute_notices":
       return { value: [] };
     case "forget_compute_machine":

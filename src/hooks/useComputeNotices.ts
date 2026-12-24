@@ -45,6 +45,9 @@ export function useComputeNotices(projectKey: string | null): void {
       listComputeNotices()
         .then((notices) => {
           if (cancelled) return;
+          // A notice that ended shows again when its cause comes back.
+          const held = new Set(notices.map((notice) => notice.id));
+          for (const id of [...shown]) if (!held.has(id)) shown.delete(id);
           for (const notice of notices) {
             if (shown.has(notice.id)) continue;
             shown.add(notice.id);

@@ -123,7 +123,7 @@ pub mod worktree;
 
 /// The canonical list of command names, split out to keep this file under the
 /// project's thousand-line rule. `lib_tests.rs` is what reads it.
-pub(crate) mod command_names;
+pub mod command_names;
 #[cfg(test)]
 pub(crate) use command_names::COMMAND_NAMES;
 
@@ -143,7 +143,8 @@ pub fn tmux_server_main() -> Option<i32> {
 }
 
 /// Every command of the application. Both builds answer the same ones.
-fn commands() -> impl Fn(tauri::ipc::Invoke<runtime::AppRuntime>) -> bool + Send + Sync + 'static {
+pub(crate) fn commands(
+) -> impl Fn(tauri::ipc::Invoke<runtime::AppRuntime>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         voice_ai::list_voice_ai_integrations,
         voice_ai::verify_voice_ai_integration,

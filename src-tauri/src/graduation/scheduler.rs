@@ -176,6 +176,16 @@ pub fn graduation_capacity_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> G
     }
 }
 
+/// RNV-FR-REST: whether a run of the project works now or waits to be started.
+pub fn any_run_works<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    let claimed = app
+        .try_project_store::<GraduationState>()
+        .is_some_and(|state| !state.claimed_queues().is_empty());
+    claimed
+        || queue::project_queue(app)
+            .is_some_and(|queue| !queue::dispatch_candidates(&queue).is_empty())
+}
+
 /// GRD-FR-GRHC: what the project's slots hold now, and which queued runs wait
 /// for a slot alone.
 #[project_scope_macros::project_scoped]

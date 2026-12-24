@@ -7,8 +7,10 @@
 
 pub mod address;
 pub mod build;
+pub mod events;
 #[cfg(feature = "desktop")]
 pub mod laptop;
+pub mod link;
 pub mod pairing;
 pub mod protocol;
 #[cfg(feature = "windowless")]

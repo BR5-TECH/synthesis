@@ -1,22 +1,286 @@
-//! The service of an environment.
+//! The service of a remote environment (`RNV-remote-environments.md`): the
+//! program `synthesis-host`.
 
-use tauri::Manager;
+mod clone;
+mod home;
+mod hub;
+mod listen;
+mod own;
+mod ports;
+mod record;
+mod session;
+mod vault;
+mod work;
 
-use crate::runtime::AppRuntime;
+use std::io::{IsTerminal as _, Write as _};
+use std::path::Path;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
-/// The backend with no window.
-pub fn build() -> tauri::App<AppRuntime> {
+use serde_json::json;
+use tauri::ipc::InvokeResponseBody;
+
+pub use self::home::{Home, HOME_VARIABLE};
+pub use self::hub::Hub;
+pub use self::session::{serve, Peer};
+use crate::runtime::{AppHandle, AppRuntime};
+
+/// The exit codes of the program, for the laptop that starts it.
+const FAILED: i32 = 1;
+const USAGE: i32 = 64;
+/// RNV-FR-ONLY: another service has this folder.
+const RUNS_ALREADY: i32 = 75;
+
+const LOCK: &str = "service.lock";
+const START_LIMIT: Duration = Duration::from_secs(30);
+
+fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub(crate) fn computer_name() -> String {
+    let mut name = [0u8; 256];
+    // SAFETY: the buffer is as long as the call is told, and it stays valid.
+    let failed = unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len() - 1) } != 0;
+    if failed {
+        return String::new();
+    }
+    let end = name.iter().position(|byte| *byte == 0).unwrap_or(0);
+    String::from_utf8_lossy(&name[..end]).into_owned()
+}
+
+/// The backend with no window, connected to a hub.
+pub fn backend(hub: &Arc<Hub>) -> tauri::App<AppRuntime> {
+    // ASV-FR-HOSV: before any module asks for a secret.
+    crate::secret_vault::install_global(Box::new(hub.secrets.clone()));
     crate::embeddings::pin_model_cache_environment();
+    let channels = Arc::downgrade(hub);
     let app = crate::assembly::with_state(tauri::Builder::<AppRuntime>::new())
+        .manage(crate::graduation::remote_run::ContinuesByItself)
+        .channel_interceptor(move |view, channel, _index, body: &InvokeResponseBody| {
+            if let Some(hub) = channels.upgrade() {
+                hub.channel(view.label(), channel.0, body);
+            }
+            true
+        })
         .invoke_handler(crate::commands())
         .build(tauri::test::mock_context(tauri::test::noop_assets()))
         .expect("the backend of the service");
+    crate::notifications::install(app.handle());
     crate::assembly::start_services(app.handle());
+    hub.attach_backend(app.handle());
     app
 }
 
-pub fn main() -> i32 {
-    let app = build();
-    println!("windows: {}", app.webview_windows().len());
+/// End the service after the answer to the laptop is out.
+fn end_soon(hub: &Arc<Hub>) {
+    let Some(app) = hub.app().cloned() else { return };
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        end(&app);
+    });
+}
+
+/// The same steps as a quit of the application, one time.
+fn end(app: &AppHandle) {
+    static ENDING: std::sync::Once = std::sync::Once::new();
+    ENDING.call_once(|| {
+        crate::menu::end_work(app, crate::compute::quit::Busy::Keep);
+        crate::mcp::on_exit(app);
+        app.exit(0);
+    });
+}
+
+fn serve_forever(home: Home) -> i32 {
+    let lock_file = match crate::fs::lock_file(&home.path().join(LOCK)) {
+        Ok(Some(held)) => held,
+        Ok(None) => return RUNS_ALREADY,
+        Err(error) => return say(&format!("The service cannot use its folder: {error}")),
+    };
+    crate::fs::use_service_home(home.path().to_path_buf());
+    // For a person who looks after the host.
+    let _ = home.write("service.pid", &format!("{}\n", std::process::id()));
+    let hub = match Hub::open(home) {
+        Ok(hub) => hub,
+        Err(error) => return say(&format!("The service cannot start: {error}")),
+    };
+    let app = backend(&hub);
+    tauri::async_runtime::spawn({
+        let hub = hub.clone();
+        async move {
+            let listener = match listen::bind(&hub) {
+                Ok(listener) => listener,
+                Err(error) => {
+                    say(&format!("The service cannot listen: {error}"));
+                    std::process::exit(FAILED);
+                }
+            };
+            tauri::async_runtime::spawn(listen::serve_network(hub.clone()));
+            tauri::async_runtime::spawn(work::watch(hub.clone()));
+            tauri::async_runtime::spawn({
+                let hub = hub.clone();
+                async move { hub.start_work().await }
+            });
+            tauri::async_runtime::spawn(end_on_signal(hub.clone()));
+            listen::serve_user(hub, listener).await;
+        }
+    });
+    app.run(|_, _| {});
+    drop(lock_file);
     0
+}
+
+async fn end_on_signal(hub: Arc<Hub>) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let (Ok(mut term), Ok(mut int)) =
+        (signal(SignalKind::terminate()), signal(SignalKind::interrupt()))
+    else {
+        return;
+    };
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = int.recv() => {}
+    }
+    if let Some(app) = hub.app().cloned() {
+        let _ = tauri::async_runtime::spawn_blocking(move || end(&app)).await;
+    }
+}
+
+fn say(text: &str) -> i32 {
+    let _ = writeln!(std::io::stderr(), "{text}");
+    FAILED
+}
+
+/// Start a service that outlives this process, and wait until it listens.
+fn start_apart(home: &Path) -> Result<(), String> {
+    use std::os::unix::process::CommandExt as _;
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    let log = crate::fs::append_file(&home.join("service.log")).map_err(|e| e.to_string())?;
+    let mut command = std::process::Command::new(program);
+    command.arg("serve").env(HOME_VARIABLE, home).current_dir("/");
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(log);
+    // SAFETY: `setsid` is safe to call between the fork and the exec. The
+    // service gets a session of its own, so the end of the SSH session does not
+    // reach it.
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    let mut child = command.spawn().map_err(|error| error.to_string())?;
+    let started = std::time::Instant::now();
+    while started.elapsed() < START_LIMIT {
+        if std::os::unix::net::UnixStream::connect(home.join("service.sock")).is_ok() {
+            return Ok(());
+        }
+        // Another service that has the folder is as good as this one.
+        match child.try_wait() {
+            Ok(Some(status)) if status.code() != Some(RUNS_ALREADY) => {
+                return Err(format!(
+                    "the service ended ({status}). Read {}/service.log",
+                    home.display()
+                ))
+            }
+            _ => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+    Err("the service did not start in 30 seconds".to_string())
+}
+
+/// RNC-FR-SSHX: join the standard streams to the service, and start it where
+/// none runs.
+fn connect(home: &Path) -> i32 {
+    if std::os::unix::net::UnixStream::connect(home.join("service.sock")).is_err() {
+        if let Err(error) = start_apart(home) {
+            return say(&format!("The service cannot start: {error}"));
+        }
+    }
+    let joined = tauri::async_runtime::block_on(async {
+        let mut stream = tokio::net::UnixStream::connect(home.join("service.sock")).await?;
+        let (mut from_service, mut to_service) = stream.split();
+        let (mut input, mut output) = (tokio::io::stdin(), tokio::io::stdout());
+        tokio::select! {
+            ended = tokio::io::copy(&mut input, &mut to_service) => ended,
+            ended = tokio::io::copy(&mut from_service, &mut output) => ended,
+        }
+    });
+    if joined.is_ok() {
+        0
+    } else {
+        FAILED
+    }
+}
+
+/// Ask the running service one thing, as a laptop does.
+fn ask(home: &Path, cmd: &str) -> Result<serde_json::Value, String> {
+    use crate::environment::link;
+    tauri::async_runtime::block_on(async {
+        let stream = tokio::net::UnixStream::connect(home.join("service.sock"))
+            .await
+            .map_err(|_| "No service runs.".to_string())?;
+        let (reader, writer) = stream.into_split();
+        link::ask_once(reader, writer, cmd, json!({})).await
+    })
+}
+
+fn show(answer: Result<serde_json::Value, String>, field: &str) -> i32 {
+    match answer {
+        Err(error) => say(&error),
+        Ok(value) => {
+            let text = match value.get(field) {
+                Some(serde_json::Value::String(text)) => text.clone(),
+                _ => serde_json::to_string_pretty(&value).unwrap_or_default(),
+            };
+            let _ = writeln!(std::io::stdout(), "{text}");
+            0
+        }
+    }
+}
+
+const HELP: &str = "synthesis-host: the service of a remote environment
+
+  serve    Run the service in this terminal.
+  connect  Join the standard streams to the service. The laptop uses it.
+  pair     Show a code that pairs a new laptop.
+  status   Show what the service does.
+  stop     End the work of each project and the service.
+  version  Show the build.
+";
+
+/// The program.
+pub fn main() -> i32 {
+    let command = std::env::args().nth(1).unwrap_or_default();
+    if command == "version" {
+        let build = json!({
+            "build": super::build::BUILD_ID,
+            "buildTime": super::build::build_time(),
+        });
+        let _ = writeln!(std::io::stdout(), "{build}");
+        return 0;
+    }
+    let Some(home) = Home::default_path() else { return say("The home folder is not known.") };
+    match command.as_str() {
+        "serve" => match Home::open(&home) {
+            Ok(home) => serve_forever(home),
+            Err(error) => say(&error),
+        },
+        "connect" => match Home::open(&home) {
+            Ok(_) => connect(&home),
+            Err(error) => say(&error),
+        },
+        "pair" => show(ask(&home, "create_pairing_code"), "code"),
+        "status" => show(ask(&home, "environment_status"), ""),
+        "stop" => show(ask(&home, "stop_environment"), ""),
+        _ => {
+            let wants_help = matches!(command.as_str(), "" | "help" | "--help");
+            let _ = write!(std::io::stdout(), "{HELP}");
+            if wants_help || std::io::stdout().is_terminal() {
+                0
+            } else {
+                USAGE
+            }
+        }
+    }
 }

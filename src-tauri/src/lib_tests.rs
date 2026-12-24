@@ -85,7 +85,7 @@ fn every_command_name_is_registered_in_generate_handler() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     for name in COMMAND_NAMES {
@@ -130,7 +130,7 @@ fn every_registered_command_is_named_in_command_names() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     for line in handler.lines() {
@@ -167,7 +167,7 @@ fn no_recently_edited_command_is_registered_anywhere() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     for gone in ["record_recently_edited_artifact", "list_recently_edited_ids"] {
@@ -192,7 +192,7 @@ fn no_secret_reading_function_is_reachable_from_the_frontend() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     assert!(
@@ -212,7 +212,7 @@ fn no_voice_key_path_is_reachable_from_the_frontend() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     assert!(!handler.contains("resolve_active_voice"));
@@ -229,7 +229,7 @@ fn no_vault_operation_is_reachable_from_the_frontend() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     for operation in
@@ -261,7 +261,7 @@ fn no_agent_invocation_path_is_reachable_from_the_frontend() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     assert!(
@@ -307,7 +307,7 @@ fn no_agent_conversation_internal_is_reachable_from_the_frontend() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     for internal in [

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
+#![allow(unused_unsafe)]
 #![allow(clippy::uninlined_format_args)]
 
 //! muda is a Menu Utilities library for Desktop Applications.

@@ -1,0 +1,629 @@
+//! The middle of the service: which laptops are connected, what their windows
+//! show, and how a command, an event, and a stream find their way
+//! (RNC-FR-ROUT … RNC-FR-TAKE).
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+use serde_json::{json, Value};
+use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse, InvokeResponseBody};
+use tauri::{Listener, Manager};
+use tokio::sync::Notify;
+
+use super::home::Home;
+use super::record::{Config, Ended, Projects};
+use super::vault::{Mode, Secrets};
+use crate::environment::events::{ENVIRONMENT_EVENTS, NOTIFICATION, OPEN_URL};
+use crate::environment::pairing::Book;
+use crate::environment::protocol::{Host, Laptop, Message, Outbox};
+use crate::environment::tls::{random_text, Identity};
+use crate::log_fields;
+use crate::logging::{self, Domain, BUFFER};
+use crate::runtime::{AppHandle, AppRuntime};
+
+const IDENTITY: &str = "identity.json";
+const CONFIG: &str = "config.json";
+const PROJECTS: &str = "projects.json";
+/// The window of the service itself. No laptop has it.
+const OWN_WINDOW: &str = "service";
+/// RNC-FR-ONCE: how long an answer waits for a laptop that does not confirm it.
+const ANSWER_KEPT_MS: u64 = 10 * 60_000;
+
+/// What a command gave: the body and whether it is bytes, or its error.
+pub type Outcome = Result<(bool, Vec<u8>), Value>;
+pub type Respond = Box<dyn FnOnce(Outcome) + Send>;
+
+pub fn failure(code: &str, message: &str) -> Value {
+    Value::String(format!("{code}: {message}"))
+}
+
+pub fn answer(value: &impl serde::Serialize) -> Outcome {
+    serde_json::to_vec(value)
+        .map(|body| (false, body))
+        .map_err(|_| failure("environment_failed", "The answer could not be written."))
+}
+
+pub struct Session {
+    pub laptop: Laptop,
+    pub outbox: Outbox,
+    /// The windows of the laptop, each with the project that it shows.
+    pub windows: HashMap<String, Option<String>>,
+    /// RNC-FR-BLDI: the two builds are the same.
+    pub fits: bool,
+    pub direct: bool,
+}
+
+enum Kept {
+    Running,
+    Done { ok: bool, raw: bool, body: Vec<u8>, at_ms: u64 },
+}
+
+pub struct Hub {
+    pub home: Home,
+    pub secrets: Secrets,
+    pub identity: Identity,
+    /// This start of the service.
+    pub run: String,
+    pub book: Mutex<Book>,
+    app: OnceLock<AppHandle>,
+    config: Mutex<Config>,
+    projects: Mutex<Projects>,
+    sessions: Mutex<HashMap<u64, Session>>,
+    next_session: std::sync::atomic::AtomicU64,
+    /// By laptop and request.
+    answers: Mutex<HashMap<(String, String), Kept>>,
+    /// The label of each hidden window: the laptop and its window.
+    labels: Mutex<HashMap<String, (String, String)>>,
+    /// Set when the work of the projects started.
+    started: std::sync::atomic::AtomicBool,
+    /// Tells the listener that its setup changed.
+    pub direct_changed: Notify,
+    pub now_ms: fn() -> u64,
+}
+
+fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The field that names the project of a payload.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Tag {
+    #[serde(default)]
+    project_id: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RunChanged {
+    project_id: String,
+    run_id: String,
+    state: String,
+}
+
+impl Hub {
+    pub fn open(home: Home) -> Result<Arc<Self>, String> {
+        let identity = match home.read(IDENTITY) {
+            Some(text) => Identity::from_text(&text)?,
+            // A key that is there and cannot be read is no reason for a new one:
+            // the laptops know this environment by it.
+            None if home.exists(IDENTITY) => {
+                return Err("the identity key cannot be read".to_string())
+            }
+            None => {
+                let made = Identity::generate()?;
+                home.write(IDENTITY, &made.to_text())?;
+                made
+            }
+        };
+        Ok(Arc::new(Self {
+            secrets: Secrets::open(home.clone()),
+            identity,
+            run: random_text(8),
+            book: Mutex::default(),
+            app: OnceLock::new(),
+            config: Mutex::new(home.read_json(CONFIG)),
+            projects: Mutex::new(home.read_json(PROJECTS)),
+            sessions: Mutex::default(),
+            next_session: Default::default(),
+            answers: Mutex::default(),
+            labels: Mutex::default(),
+            started: Default::default(),
+            direct_changed: Notify::new(),
+            now_ms: crate::compute::manager::system_now_ms,
+            home,
+        }))
+    }
+
+    /// Connect the hub to the backend: every event of it goes to the laptops.
+    pub fn attach_backend(self: &Arc<Self>, app: &AppHandle) {
+        let _ = self.app.set(app.clone());
+        for name in ENVIRONMENT_EVENTS.iter().copied().chain([NOTIFICATION, OPEN_URL]) {
+            let hub = Arc::downgrade(self);
+            app.listen_any(name, move |event| {
+                if let Some(hub) = hub.upgrade() {
+                    hub.event(name, event.payload());
+                }
+            });
+        }
+    }
+
+    pub fn app(&self) -> Option<&AppHandle> {
+        self.app.get()
+    }
+
+    pub fn log(&self, message: &'static str, laptop: &str, code: &str) {
+        let Some(app) = self.app() else { return };
+        logging::log_info(
+            app,
+            &BUFFER,
+            &[Domain::Backend, Domain::Remote],
+            message,
+            log_fields! { "laptop" => laptop, "code" => code },
+        );
+    }
+
+    pub fn config(&self) -> Config {
+        lock(&self.config).clone()
+    }
+
+    pub fn change_config<T>(&self, change: impl FnOnce(&mut Config) -> T) -> Result<T, String> {
+        let mut config = lock(&self.config);
+        let mut next = config.clone();
+        let answer = change(&mut next);
+        self.home.write_json(CONFIG, &next)?;
+        *config = next;
+        Ok(answer)
+    }
+
+    pub fn projects(&self) -> Projects {
+        lock(&self.projects).clone()
+    }
+
+    pub fn change_projects<T>(&self, change: impl FnOnce(&mut Projects) -> T) -> T {
+        let mut projects = lock(&self.projects);
+        let answer = change(&mut projects);
+        if self.home.write_json(PROJECTS, &*projects).is_err() {
+            self.log("the projects of the environment could not be stored", "", "write_failed");
+        }
+        answer
+    }
+
+    /// What the service says of itself.
+    pub fn host(&self) -> Host {
+        let settings = self
+            .app()
+            .and_then(|app| app.try_state::<crate::global_settings::GlobalSettingsStore>());
+        Host {
+            environment: self.identity.id(),
+            name: super::computer_name(),
+            user: std::env::var("USER").unwrap_or_default(),
+            os: std::env::consts::OS.to_string(),
+            arch: std::env::consts::ARCH.to_string(),
+            build: crate::environment::build::BUILD_ID.to_string(),
+            build_time: crate::environment::build::build_time(),
+            run: self.run.clone(),
+            locked: self.secrets.is_locked(),
+            has_settings: settings.is_some_and(|store| {
+                store.load_agentic_registry().is_ok_and(|(records, _)| !records.is_empty())
+                    || store.load_github_token_registry().is_ok_and(|records| !records.is_empty())
+            }),
+        }
+    }
+
+    // ---- Sessions ------------------------------------------------------------
+
+    pub fn join(&self, session: Session) -> u64 {
+        let number = self.next_session.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        lock(&self.sessions).insert(number, session);
+        number
+    }
+
+    pub fn leave(&self, session: u64) {
+        lock(&self.sessions).remove(&session);
+    }
+
+    pub fn has_laptops(&self) -> bool {
+        !lock(&self.sessions).is_empty()
+    }
+
+    pub fn shows(&self, project: &str) -> bool {
+        lock(&self.sessions)
+            .values()
+            .any(|s| s.windows.values().flatten().any(|shown| shown == project))
+    }
+
+    /// Run something for each session that `which` accepts.
+    fn each(&self, which: impl Fn(&Session) -> bool, act: impl Fn(&Session)) -> usize {
+        let sessions = lock(&self.sessions);
+        let chosen: Vec<_> = sessions.values().filter(|session| which(session)).collect();
+        chosen.iter().for_each(|session| act(session));
+        chosen.len()
+    }
+
+    /// RNC-FR-LAPT, RNC-FR-DOFF: end the direct connections of one laptop, or of
+    /// each one.
+    pub fn end_direct(&self, laptop: Option<&str>) {
+        self.each(
+            |s| s.direct && laptop.is_none_or(|laptop| s.laptop.id == laptop),
+            |s| s.outbox.close(),
+        );
+    }
+
+    /// RNV-FR-LCKD: every connected laptop keeps the key.
+    pub fn share_key(&self) {
+        if let Some(key) = self.secrets.key_text() {
+            self.each(
+                |s| s.fits,
+                |s| {
+                    s.outbox.send(Message::VaultKey { key: key.clone() }, Vec::new());
+                },
+            );
+        }
+    }
+
+    /// RNC-FR-TAKE: `window` of the session shows the project from here on, and
+    /// no window of another laptop does.
+    pub fn show(&self, session: u64, window: &str, project: Option<&str>) {
+        let mut sessions = lock(&self.sessions);
+        let Some(laptop) = sessions.get(&session).map(|s| s.laptop.clone()) else { return };
+        if let Some(project) = project {
+            for (number, other) in sessions.iter_mut() {
+                let lost: Vec<String> = other
+                    .windows
+                    .iter()
+                    .filter(|(name, shown)| {
+                        shown.as_deref() == Some(project)
+                            && !(*number == session && name.as_str() == window)
+                    })
+                    .map(|(name, _)| name.clone())
+                    .collect();
+                for name in lost {
+                    other.windows.insert(name.clone(), None);
+                    // A laptop that connected again shows its own window still.
+                    if other.laptop.id != laptop.id {
+                        let taken = Message::Taken { window: name, by: laptop.name.clone() };
+                        other.outbox.send(taken, Vec::new());
+                    }
+                }
+            }
+        }
+        if let Some(own) = sessions.get_mut(&session) {
+            own.windows.insert(window.to_string(), project.map(str::to_string));
+        }
+    }
+
+    pub fn hide(&self, session: u64, window: &str) {
+        if let Some(session) = lock(&self.sessions).get_mut(&session) {
+            session.windows.remove(window);
+        }
+    }
+
+    // ---- Events and streams --------------------------------------------------
+
+    fn event(self: &Arc<Self>, name: &str, payload: &str) {
+        let project = serde_json::from_str::<Tag>(payload).ok().and_then(|tag| tag.project_id);
+        if name == crate::graduation::GRADUATION_RUN_CHANGED {
+            if let Ok(change) = serde_json::from_str::<RunChanged>(payload) {
+                self.note_run(change);
+            }
+        }
+        let shows = |session: &Session| {
+            session.fits
+                && project
+                    .as_deref()
+                    .is_none_or(|id| session.windows.values().flatten().any(|p| p == id))
+        };
+        self.each(shows, |session| {
+            let message = Message::Event { name: name.to_string(), project: project.clone() };
+            session.outbox.send(message, payload.as_bytes().to_vec());
+        });
+    }
+
+    /// RNV-FR-AWAY.
+    fn note_run(&self, change: RunChanged) {
+        let seen_by: Vec<String> = lock(&self.sessions)
+            .values()
+            .filter(|s| s.windows.values().flatten().any(|shown| *shown == change.project_id))
+            .map(|s| s.laptop.id.clone())
+            .collect();
+        let row = Ended {
+            project: change.project_id,
+            run_id: change.run_id,
+            // The run is read when a laptop asks, and not under this event.
+            title: String::new(),
+            state: change.state,
+            at_ms: (self.now_ms)(),
+            seen_by,
+        };
+        self.change_projects(|projects| projects.note_run(row));
+    }
+
+    /// RNC-FR-STRM: one message of a channel, from the hidden window `label`.
+    pub fn channel(&self, label: &str, channel: u32, body: &InvokeResponseBody) {
+        let Some((laptop, window)) = lock(&self.labels).get(label).cloned() else { return };
+        let (raw, bytes) = match body {
+            InvokeResponseBody::Json(text) => (false, text.as_bytes().to_vec()),
+            InvokeResponseBody::Raw(bytes) => (true, bytes.clone()),
+        };
+        self.each(
+            |s| s.laptop.id == laptop && s.windows.contains_key(&window),
+            |s| {
+                let message = Message::Channel { window: window.clone(), channel, raw };
+                s.outbox.send(message, bytes.clone());
+            },
+        );
+    }
+
+    // ---- Commands ------------------------------------------------------------
+
+    /// The hidden window that stands for a window of a laptop.
+    fn label(&self, laptop: &str, window: &str) -> String {
+        let clean: String = window
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+            .collect();
+        let label = format!("{}-{clean}", laptop.get(..12).unwrap_or(laptop));
+        lock(&self.labels).insert(label.clone(), (laptop.to_string(), window.to_string()));
+        label
+    }
+
+    fn view(&self, label: &str) -> Option<tauri::Webview<AppRuntime>> {
+        let app = self.app()?;
+        if let Some(window) = app.get_webview_window(label) {
+            return Some(window.as_ref().clone());
+        }
+        let made = tauri::WebviewWindowBuilder::new(app, label, Default::default()).build();
+        match made {
+            Ok(window) => Some(window.as_ref().clone()),
+            // Two first commands of a window arrive together.
+            Err(_) => app.get_webview_window(label).map(|window| window.as_ref().clone()),
+        }
+    }
+
+    /// Run one command of the application.
+    fn dispatch(
+        &self,
+        label: &str,
+        cmd: &str,
+        body: InvokeBody,
+        headers: Vec<(String, String)>,
+        respond: Respond,
+    ) {
+        let (Some(app), Some(view)) = (self.app(), self.view(label)) else {
+            respond(Err(failure("environment_failed", "The service is not ready.")));
+            return;
+        };
+        let mut map = tauri::http::HeaderMap::new();
+        for (name, value) in headers {
+            let name = tauri::http::HeaderName::try_from(name);
+            let value = tauri::http::HeaderValue::try_from(value);
+            if let (Ok(name), Ok(value)) = (name, value) {
+                map.insert(name, value);
+            }
+        }
+        let request = tauri::webview::InvokeRequest {
+            cmd: cmd.to_string(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().expect("a valid address"),
+            body,
+            headers: map,
+            invoke_key: app.invoke_key().to_string(),
+        };
+        // A command with no thread of its own blocks this one.
+        tauri::async_runtime::spawn_blocking(move || {
+            view.on_message(
+                request,
+                Box::new(move |_, _, response, _, _| {
+                    respond(match response {
+                        InvokeResponse::Ok(InvokeResponseBody::Json(text)) => {
+                            Ok((false, text.into_bytes()))
+                        }
+                        InvokeResponse::Ok(InvokeResponseBody::Raw(bytes)) => Ok((true, bytes)),
+                        InvokeResponse::Err(error) => Err(error.0),
+                    })
+                }),
+            );
+        });
+    }
+
+    /// Run a command for the service itself and wait for it.
+    pub async fn call(&self, label: &str, cmd: &str, args: Value) -> Result<Value, Value> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let respond = Box::new(move |outcome| {
+            let _ = sender.send(outcome);
+        });
+        self.dispatch(label, cmd, InvokeBody::Json(args), Vec::new(), respond);
+        match receiver.await {
+            Ok(Ok((false, body))) => Ok(serde_json::from_slice(&body).unwrap_or(Value::Null)),
+            Ok(Ok((true, _))) => Ok(Value::Null),
+            Ok(Err(error)) => Err(error),
+            Err(_) => Err(failure("environment_failed", "The command gave no answer.")),
+        }
+    }
+
+    pub async fn call_own(&self, cmd: &str, args: Value) -> Result<Value, Value> {
+        self.call(OWN_WINDOW, cmd, args).await
+    }
+
+    /// RNC-FR-ONCE: whether the request is new. An answer that stands goes out
+    /// again.
+    fn is_new(&self, laptop: &str, id: &str) -> bool {
+        let now = (self.now_ms)();
+        let mut answers = lock(&self.answers);
+        answers.retain(|_, kept| match kept {
+            Kept::Running => true,
+            Kept::Done { at_ms, .. } => now.saturating_sub(*at_ms) < ANSWER_KEPT_MS,
+        });
+        let key = (laptop.to_string(), id.to_string());
+        match answers.get(&key) {
+            None => {
+                answers.insert(key, Kept::Running);
+                return true;
+            }
+            Some(Kept::Running) => {}
+            Some(Kept::Done { ok, raw, body, .. }) => {
+                let message = Message::Answer { id: id.to_string(), ok: *ok, raw: *raw };
+                let body = body.clone();
+                drop(answers);
+                self.to_laptop(laptop, message, body);
+            }
+        }
+        false
+    }
+
+    /// The newest session of a laptop, because an earlier one can hang.
+    fn to_laptop(&self, laptop: &str, message: Message, body: Vec<u8>) {
+        let sessions = lock(&self.sessions);
+        let newest = sessions
+            .iter()
+            .filter(|(_, s)| s.laptop.id == laptop)
+            .max_by_key(|(number, _)| **number);
+        if let Some((_, session)) = newest {
+            session.outbox.send(message, body);
+        }
+    }
+
+    pub fn confirm(&self, laptop: &str, ids: Vec<String>) {
+        let mut answers = lock(&self.answers);
+        for id in ids {
+            answers.remove(&(laptop.to_string(), id));
+        }
+    }
+
+    /// One request of a laptop.
+    #[allow(clippy::too_many_arguments)] // The parts of one message.
+    pub fn request(
+        self: &Arc<Self>,
+        session: u64,
+        laptop: &str,
+        id: String,
+        window: String,
+        cmd: String,
+        headers: Vec<(String, String)>,
+        raw: bool,
+        body: Vec<u8>,
+    ) {
+        if !self.is_new(laptop, &id) {
+            return;
+        }
+        let respond: Respond = {
+            let (hub, laptop) = (self.clone(), laptop.to_string());
+            Box::new(move |outcome| {
+                let (ok, raw, body) = match outcome {
+                    Ok((raw, body)) => (true, raw, body),
+                    Err(error) => (false, false, serde_json::to_vec(&error).unwrap_or_default()),
+                };
+                let at_ms = (hub.now_ms)();
+                let kept = Kept::Done { ok, raw, body: body.clone(), at_ms };
+                lock(&hub.answers).insert((laptop.clone(), id.clone()), kept);
+                hub.to_laptop(&laptop, Message::Answer { id, ok, raw }, body);
+            })
+        };
+        let body = match raw {
+            true => InvokeBody::Raw(body),
+            false => match serde_json::from_slice(&body) {
+                Ok(args) => InvokeBody::Json(args),
+                Err(_) => {
+                    respond(Err(failure("environment_failed", "The arguments cannot be read.")));
+                    return;
+                }
+            },
+        };
+        let label = self.label(laptop, &window);
+        let own = super::own::is_own(&cmd);
+        if own || cmd == "open_project_at_path" {
+            let InvokeBody::Json(args) = body else {
+                respond(Err(failure("environment_failed", "The arguments cannot be read.")));
+                return;
+            };
+            let (hub, laptop) = (self.clone(), laptop.to_string());
+            tauri::async_runtime::spawn(async move {
+                let outcome = match own {
+                    true => super::own::run(&hub, &laptop, &cmd, args).await,
+                    false => hub.open_project(session, &window, &label, args).await,
+                };
+                respond(outcome);
+            });
+            return;
+        }
+        self.dispatch(&label, &cmd, body, headers, respond);
+    }
+
+    // ---- Projects ------------------------------------------------------------
+
+    fn is_open(&self, project: &str) -> bool {
+        let scopes =
+            self.app().and_then(|app| app.try_state::<crate::project_scope::ProjectScopes>());
+        scopes
+            .and_then(|scopes| scopes.peek::<crate::project::ProjectState>(project))
+            .is_some_and(|state| state.root().is_some())
+    }
+
+    /// RNV-FR-OPNS, RNC-FR-TAKE: a window opens a project. A project that is open
+    /// already is not mounted again, so its work goes on.
+    async fn open_project(&self, session: u64, window: &str, label: &str, args: Value) -> Outcome {
+        let path = args.get("path").and_then(Value::as_str).unwrap_or_default().to_string();
+        let handle = self.call(label, "resolve_project_at_path", json!({ "path": path })).await?;
+        let project = handle.get("path").and_then(Value::as_str).unwrap_or_default().to_string();
+        let handle = match self.is_open(&project) {
+            true => handle,
+            false => self.mount(label, &project).await?,
+        };
+        self.show(session, window, Some(&project));
+        self.change_projects(|projects| projects.note_open(&project));
+        self.log("a laptop opened a project", "", "ok");
+        answer(&handle)
+    }
+
+    async fn mount(&self, label: &str, project: &str) -> Result<Value, Value> {
+        let args = json!({ "path": project, "projectId": project });
+        let handle = self.call(label, "open_project_at_path", args).await?;
+        // GRD-FR-SVRS: the first read of the queue finds the runs that the end of
+        // the service stopped, and starts those that wait.
+        let queue = json!({ "projectId": project });
+        if let Err(error) = self.call_own("list_graduation_queue", queue).await {
+            let code = error.as_str().unwrap_or_default().split(':').next().unwrap_or_default();
+            self.log("the runs of a project could not be read", "", code);
+        }
+        Ok(handle)
+    }
+
+    /// RNV-FR-STRT: open the projects of the last start and go on with their runs.
+    pub async fn start_work(&self) {
+        if self.secrets.is_locked() || self.started.swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return;
+        }
+        for project in self.projects().open {
+            if self.is_open(&project) {
+                continue;
+            }
+            let opened = self.mount(OWN_WINDOW, &project).await;
+            let code = if opened.is_ok() { "ok" } else { "not_opened" };
+            self.log("a project was opened at the start", "", code);
+        }
+    }
+
+    /// RNV-FR-STOP: the same steps as the close of a local project.
+    pub async fn stop_project(&self, project: &str) -> Result<(), Value> {
+        if self.is_open(project) {
+            self.call_own("close_project", json!({ "projectId": project })).await?;
+        }
+        self.change_projects(|projects| projects.open.retain(|open| open != project));
+        for session in lock(&self.sessions).values_mut() {
+            session.windows.values_mut().for_each(|shown| {
+                if shown.as_deref() == Some(project) {
+                    *shown = None;
+                }
+            });
+        }
+        self.log("a project was closed", "", "ok");
+        Ok(())
+    }
+
+    pub fn secret_mode(&self) -> Mode {
+        self.secrets.mode()
+    }
+}

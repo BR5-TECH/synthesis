@@ -326,6 +326,13 @@ impl Vault {
         }
     }
 
+    /// RNV-FR-LOST: the entry went away under this process, so the next read
+    /// starts again.
+    pub fn forget_cache(&self) {
+        let _guard = self.acquire();
+        *self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+
     /// Point the module's log records at the running application.
     pub fn install_log_sink(&self, handle: crate::runtime::AppHandle) {
         if let Ok(mut slot) = self.sink.lock() {
@@ -844,6 +851,12 @@ enum LogLevel {
 // ---------------------------------------------------------------------------
 
 static GLOBAL: OnceLock<Arc<Vault>> = OnceLock::new();
+
+/// ASV-FR-HOSV: the vault of the service of a remote environment, set before any
+/// module asks for a secret.
+pub fn install_global(backend: Box<dyn VaultBackend>) {
+    let _ = GLOBAL.set(Arc::new(Vault::new(backend)));
+}
 
 /// ASV-FR-09: the one vault this process uses, and therefore the one lock.
 ///

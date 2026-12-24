@@ -130,6 +130,10 @@ pub(crate) fn stopped_by_the_application(run: &GraduationRun) -> bool {
         )
 }
 
+/// GRD-FR-SVRS: managed by the service of a remote environment. Each run that the
+/// end of the process stopped then continues at the next start.
+pub struct ContinuesByItself;
+
 /// REX-FR-AUTO: after a start, continue each run that the exit or a crash
 /// stopped and that has a session it did not read.
 pub(crate) fn resume_unread<R: Runtime>(app: &AppHandle<R>, queue: &GraduationQueue) {
@@ -137,12 +141,15 @@ pub(crate) fn resume_unread<R: Runtime>(app: &AppHandle<R>, queue: &GraduationQu
         return;
     };
     for run in &queue.runs {
+        // RNV-FR-STRT: the service of a remote environment works with nobody to
+        // press Continue.
         let unread = stopped_by_the_application(run)
-            && manager
-                .ledger
-                .sessions_of_run(&run.project_key, &run.id)
-                .iter()
-                .any(|session| session.started);
+            && (app.try_state::<ContinuesByItself>().is_some()
+                || manager
+                    .ledger
+                    .sessions_of_run(&run.project_key, &run.id)
+                    .iter()
+                    .any(|session| session.started));
         if !unread {
             continue;
         }

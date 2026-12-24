@@ -23,6 +23,29 @@ pub fn probe_is_dir(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|meta| meta.is_dir())
 }
 
+/// The folders in one folder that the author chooses a project from
+/// (`RNV-remote-environments.md` RNV-FR-FLDR).
+pub struct UserFolder {
+    /// The folder with no link and no `..` in its path.
+    pub path: std::path::PathBuf,
+    /// The names, sorted. A hidden folder is not in the list.
+    pub folders: Vec<String>,
+}
+
+/// List the folders in `path`, following links. No file is named and no content
+/// is read.
+pub fn list_user_folder(path: &Path) -> std::io::Result<UserFolder> {
+    let path = std::fs::canonicalize(path)?;
+    let mut folders: Vec<String> = std::fs::read_dir(&path)?
+        .flatten()
+        .filter(|entry| probe_is_dir(&entry.path()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    folders.sort_by_key(|name| name.to_lowercase());
+    Ok(UserFolder { path, folders })
+}
+
 /// Whether any entry stands at `path`: a file, a directory, or a link, also a
 /// link whose target is not there. The entry itself is read and no link is
 /// followed.

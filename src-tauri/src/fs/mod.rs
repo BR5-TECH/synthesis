@@ -80,7 +80,9 @@ pub use access::{
 pub use device_probe::{probe_kvm_device, KvmDevice};
 pub use error::{FsAccessBuildError, FsError, GrantRefusal};
 pub use identity_probe::{probe_directory_identity, probe_entry_is_dir};
-pub use path_probe::{probe_exists, probe_is_dir, probe_is_executable, probe_is_file};
+pub use path_probe::{
+    list_user_folder, probe_exists, probe_is_dir, probe_is_executable, probe_is_file,
+};
 pub use project_access::{ide_instance, project_fs_state, project_fs_state_of};
 pub use socket_probe::{probe_unix_socket, SocketProbeError};
 pub use volume_probe::probe_volume_size;
@@ -492,6 +494,44 @@ pub fn merge_gitignore(existing: &str, required: &[&str]) -> String {
 // FSA-FR-09: platform-correct user data root
 // ---------------------------------------------------------------------------
 
+/// Take a lock file for the life of the returned handle. `None` where another
+/// process holds it. The system frees the lock when the process ends.
+pub fn lock_file(path: &Path) -> io::Result<Option<fs::File>> {
+    let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
+/// Open a file for the output of a child process, which adds to its end.
+pub fn append_file(path: &Path) -> io::Result<fs::File> {
+    fs::OpenOptions::new().create(true).append(true).open(path)
+}
+
+/// Make a folder that only its owner can read. The mode is set each time, so a
+/// folder that stood there with another mode is corrected.
+pub fn private_folder(path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// RNV-FR-HOME: the one folder of the service of a remote environment. Where it
+/// is set, both user-scoped roots stand in it, so the service shares no store
+/// with a desktop application on the same computer.
+static SERVICE_HOME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Set the folder of the service, before anything reads a root.
+pub fn use_service_home(home: PathBuf) {
+    let _ = SERVICE_HOME.set(home);
+}
+
 /// Returns the platform-correct user-scoped data root for Synthesis, creating
 /// it if it does not exist.
 ///
@@ -502,6 +542,11 @@ pub fn merge_gitignore(existing: &str, required: &[&str]) -> String {
 /// Uses the `dirs` crate so the function is pure-Rust and testable without an
 /// `AppHandle`.
 pub fn app_data_dir() -> FsResult<PathBuf> {
+    if let Some(home) = SERVICE_HOME.get() {
+        let dir = home.join("data");
+        fs::create_dir_all(&dir).map_err(FsError::Io)?;
+        return Ok(dir);
+    }
     let base = dirs::data_dir().ok_or_else(|| {
         FsError::Io(io::Error::new(
             io::ErrorKind::NotFound,
@@ -531,6 +576,9 @@ pub fn app_data_dir() -> FsResult<PathBuf> {
 /// `app_data_dir()` is the wrong root for that: on macOS it is
 /// `~/Library/Application Support/synthesis`, which is long and holds a space.
 pub fn short_data_dir() -> FsResult<PathBuf> {
+    if let Some(home) = SERVICE_HOME.get() {
+        return short_data_dir_in(home);
+    }
     let home = dirs::home_dir().ok_or_else(|| {
         FsError::Io(io::Error::new(
             io::ErrorKind::NotFound,

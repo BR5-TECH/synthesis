@@ -733,7 +733,7 @@ fn the_review_document_admits_a_run_summary_on_a_ready_verdict_alone() {
             "review_verdict refuses {case}: {value}"
         );
     }
-    // EAC-FR-ABIM: the optional behaviors, on a `ready` verdict alone.
+    // EAC-FR-ABIM: the optional behaviors, on both verdicts.
     let with = |verdict: &str, behaviors: serde_json::Value| {
         let findings = match verdict {
             "ready" => json!([]),
@@ -745,7 +745,8 @@ fn the_review_document_admits_a_run_summary_on_a_ready_verdict_alone() {
     for (admitted, verdict, behaviors) in [
         (true, "ready", list.clone()),
         (true, "ready", json!(null)),
-        (false, "revise", list),
+        (true, "revise", list),
+        (false, "revise", json!([{ "behavior": " ", "state": "confirmed" }])),
         (false, "ready", json!([{ "behavior": "b", "state": "missing" }])),
         (false, "ready", json!([{ "behavior": "b", "state": "confirmed", "id": "S1" }])),
     ] {

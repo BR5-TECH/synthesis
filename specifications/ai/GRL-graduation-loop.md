@@ -66,7 +66,7 @@ The agent loop a graduation run is driven by. It holds two phases and no more: a
 12. **GRL-FR-YRJE** A verdict that the application writes in place of the agent's (GRL-FR-HSZD, GRL-FR-EQDL, GRL-FR-XNBQ, GRL-FR-NDHW, GRL-FR-ZFMZ) keeps the `prior_findings` of the agent's verdict. Its own finding is a new finding.
 12. **GRL-FR-FRNJ** A `ready` verdict carries an optional `summary`, the run summary: a `title` of one non-blank line and a non-blank Markdown `description` of the run's work. `review.md` asks for it and directs the agent to the repository's pull request template, skills, and agent instructions for its shape. A `revise` verdict carries no summary.
 12. **GRL-FR-ECES** The loop reads the verdict without the summary and then reads the summary on its own. A summary that is absent, blank in a field, or of another shape is dropped, and the verdict, its correction count, and the run's next step do not change.
-12. **GRL-FR-BBYM** A `ready` verdict carries an optional `behaviors`: the behaviors that the prompt asks for, in the words of the agent, each `confirmed` or `not_clear`, with an optional `note`. `review.md` asks for them from a prompt of any form. The loop reads them on the terms of GRL-FR-ECES, and no verdict, stage, commit, or later step depends on them.
+12. **GRL-FR-BBYM** A verdict carries an optional `behaviors`: the behaviors that the task asks for, in the words of the agent, each `confirmed` or `not_clear`, with an optional `note`. `review.md` asks for them from a task of any form. The loop reads them on the terms of GRL-FR-ECES, and no verdict, stage, commit, or later step depends on them.
 13. **GRL-FR-TVXI** A verdict the application cannot read is refused whole, and a further **review** turn is asked **once**, carrying the `review_result` correction of `refusals.md`. No work turn is composed. A second consecutive unreadable verdict rests the run `blocked` with the code `review_verdict_invalid`, and the author's Continue resets the count.
 13. **GRL-FR-QKDC** A work, review, `merge_work`, `merge_review`, or `pr_summary` turn that ends in `invalid_structured_output` with a correctable refusal and a reported session, on a vendor that resumes, is asked **once** more in that session and execution directory, carrying the `refusals.md` correction for that refusal. This **answer correction** does not settle the first turn.
    - *Why:* The agent finished its work and only the answer failed, so the run must not stop on a fault the agent can repair.
@@ -332,7 +332,7 @@ ReviewVerdict {
   findings: [ReviewFinding],  // new findings alone
   prior_findings: [PriorCheck], // one for each entry of input.open_findings, in its order (GRL-FR-AXSN)
   summary?,                   // RunSummary { title, description }; a ready verdict only (GRL-FR-FRNJ)
-  behaviors?: [BehaviorCheck] // at most 100; a ready verdict only (GRL-FR-BBYM)
+  behaviors?: [BehaviorCheck] // at most 100 (GRL-FR-BBYM)
 }
 
 BehaviorCheck {

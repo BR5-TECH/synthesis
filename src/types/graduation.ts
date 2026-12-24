@@ -794,7 +794,7 @@ export interface GraduationRun {
   openspec?: GraduationOpenspec | null;
   /** GRD-FR-UUGP: the run summary of a completed draft run's `ready` review. */
   runSummary?: RunSummary | null;
-  /** GRD-FR-NUSG: absent where the latest review gave none. */
+  /** GRD-FR-NUSG: absent where no review gave one. */
   behaviors?: BehaviorCheck[];
   /** GRD-FR-PXQN: empty until the run's work is on a branch. */
   landings?: Landing[];

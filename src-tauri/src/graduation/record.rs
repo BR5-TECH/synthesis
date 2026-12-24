@@ -616,7 +616,7 @@ pub struct GraduationRun {
     /// ended on. Absent on every other run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_summary: Option<RunSummary>,
-    /// GRD-FR-NUSG: what the latest review found for each behavior.
+    /// GRD-FR-NUSG: the latest list that a review of the run gave.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub behaviors: Vec<BehaviorCheck>,
     /// GRD-FR-PXQN: where the work of this completed run stands on a branch.

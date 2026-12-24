@@ -11,7 +11,7 @@ Write the prompt in Markdown, with these parts in this order:
 1. **Context.** Two or three sentences: the feature, the user, and why this change exists. Cite the feature, the HLD IDs, and the story, for example `Feature F-14, HLD PAY-3, story S1`.
 2. **What the system must do.** A list of behaviors, each one a sentence that is true when the work is done. Use the domain words of the HLD and the specifications.
 3. **Qualities.** The quality attributes that apply: security, privacy, performance, durability, accessibility, logging. Give a number where one exists.
-4. **Acceptance checks.** The Gherkin scenarios of the feature that this change request delivers, copied in full in a fenced block with the language `gherkin`. The fence can be three backticks or three tildes, as in the example below. Add a scenario only for a case that the feature does not show and that this change request must handle, and say that it is new.
+4. **Acceptance checks.** The Gherkin scenarios of the feature that this change request delivers, copied in full in a fenced block with the language `gherkin`. The fence can be three backticks or three tildes, as in the example below. Where the ticket has another form, state its checks in the form that is clear, for example a list, and do not ask the author for scenarios. Add a scenario only for a case that the feature does not show and that this change request must handle, and say that it is new.
 5. **Out of scope.** What this change request does not do, and which change request does it, where one exists.
 6. **References.** The specifications, the HLD sections, and the documents that the run must respect, by their path or their requirement ID.
 

@@ -7,7 +7,7 @@ use super::model::{
     Answer, AnswerBody, AnswerState, ChangeRequestName, Checked, CoverageReport, CoverageStatus,
     NotJudged, OtherAnswer,
 };
-use super::ticket::{RequirementKind, Ticket};
+use super::ticket::Ticket;
 
 /// RTC-FR-QZJV.
 const TEXT_MAX_CHARS: usize = 300;
@@ -107,7 +107,7 @@ fn check(
         }
     }
     if body.state == AnswerState::AsksNothing && !can_ask_nothing {
-        say("`asks_nothing` is only for a story and for a part, not for a scenario, a criterion, or a quality");
+        say("`asks_nothing` is only for a requirement of the list. Leave this one out");
     }
     if matches!(body.state, AnswerState::NotCovered | AnswerState::AsksNothing) {
         if !sources.is_empty() {
@@ -167,8 +167,8 @@ pub fn accept(
             problems.push(format!("{}: no answer.", r.id));
             continue;
         };
-        let free = matches!(r.kind, RequirementKind::Story | RequirementKind::Part);
-        let checked = check(&r.id, free, body, from, &mut problems);
+        // TCV-FR-PVYK: an item can be out of scope, or a remark.
+        let checked = check(&r.id, true, body, from, &mut problems);
         let (id, title) = (r.id.clone(), r.title.clone());
         requirements.push(Answer { id, kind: r.kind, title, checked });
     }
@@ -279,11 +279,6 @@ mod tests {
                 "S1.1: this state names no source",
             ),
             (
-                "a scenario asks for something",
-                json!({ "id": "S1.1", "state": "asks_nothing" }),
-                "S1.1: `asks_nothing` is only for",
-            ),
-            (
                 "long",
                 json!({ "id": "S1.1", "state": "not_covered", "missing": long }),
                 "S1.1: `missing` has more than 300",
@@ -318,15 +313,15 @@ mod tests {
     #[test]
     fn a_ticket_in_free_text_gets_a_result() {
         let free = "A customer gets the money back at once.";
-        let mixed = "### S1 Ask\n\nA customer asks.\n\n## Qualities\n\nSee the wiki.\n";
+        let mixed = "### S1 Ask\n\nA customer asks.\n\n## Qualities\n\nSee the wiki.\n\n- TBD\n";
         let found = json!([{ "text": "The refund is instant.", "state": "covered", "sources": ["d-1"], "evidence": "it says so every" }]);
-        let nothing = json!({ "id": "P1", "state": "asks_nothing" });
+        let nothing = |id: &str| json!({ "id": id, "state": "asks_nothing" });
         for (name, ticket, requirements, other, status) in [
             ("free text", free, json!([]), found.clone(), "enough"),
             (
-                "a story and a remark",
+                "a story and two remarks",
                 mixed,
-                json!([covered("S1", "d-1"), nothing]),
+                json!([covered("S1", "d-1"), nothing("P1"), nothing("Q1")]),
                 json!([]),
                 "enough",
             ),
@@ -334,7 +329,7 @@ mod tests {
             let report = json!({ "basis": "b", "requirements": requirements, "other": other });
             assert_eq!(try_report(ticket, report).unwrap().status.as_str(), status, "{name}");
         }
-        let waved = json!([{ "id": "S1", "state": "asks_nothing" }, nothing]);
+        let waved = json!([nothing("S1"), nothing("P1"), nothing("Q1")]);
         for (ticket, requirements) in [(free, json!([])), (mixed, waved)] {
             let report = json!({ "basis": "b", "requirements": requirements });
             let empty = try_report(ticket, report).unwrap_err();

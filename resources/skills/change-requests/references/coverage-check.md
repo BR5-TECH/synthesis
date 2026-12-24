@@ -22,7 +22,7 @@ You judge the text. Synthesis makes the list of requirements, checks that you an
 | `covered` | One source, or several together, ask for the full requirement: each step and each limit of its text. Name only the ones that are needed in `sources`, and copy the words from one of them into `evidence`. |
 | `partial` | The sources ask for a part. Quote it in `evidence`, and say in `missing` what they do not ask for. |
 | `not_covered` | No change request and no specification asks for it. Name no source. |
-| `asks_nothing` | Only for a story or a part: it holds no requirement, for example a remark or a link. Name no source. |
+| `asks_nothing` | The line is in the list, but it asks for nothing: a remark, a link, an example, or an item that the author put out of scope. Name no source. |
 
 A source is the id of a change request or of its task, or the path of a specification.
 

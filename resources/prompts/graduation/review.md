@@ -165,9 +165,9 @@ A `ready` verdict also carries a `summary` of the work: the title and the descri
 
 The summary changes nothing about the verdict. A summary that is not of this shape is dropped, and the verdict stands.
 
-## The behaviors of a `ready` verdict
+## The behaviors of the task
 
-A `ready` verdict can also carry `behaviors`: what the prompt asks the system to do, and what you found for each one. The author reads this list before the merge. A `revise` verdict carries none.
+A verdict, `ready` or `revise`, can also carry `behaviors`: what the task asks the system to do, and what you found for each one. The author reads this list before the merge.
 
 ```json
 "behaviors": [
@@ -176,11 +176,11 @@ A `ready` verdict can also carry `behaviors`: what the prompt asks the system to
 ]
 ```
 
-- **The prompt can have any form.** Where it holds scenarios or acceptance criteria, give one entry for each. Where it is free text, give one entry for each behavior that a user can see or a caller can depend on. Use short words of your own.
+- **The task can have any form.** Read it in `input.prompt`, and in each document that this instruction or the prompt names as the task. Where it holds scenarios or acceptance criteria, give one entry for each. Where it is free text, give one entry for each behavior that a user can see or a caller can depend on. Use short words of your own.
 - `state` is `"confirmed"` where the code or a test shows the behavior, and `"not_clear"` where reading does not settle it.
 - `note` says in one sentence what shows the behavior, or what the author can look at.
-- **This list is information, and it judges nothing.** A `not_clear` entry is no reason for `revise`. A behavior that the work does not deliver is a finding, as for each other verdict.
-- Leave `behaviors` out where the prompt asks for no behavior that you can name, for example a rename or a change of text. Give at most 100 entries.
+- **This list is information, and it judges nothing.** A `not_clear` entry is no reason for `revise`. A behavior that the work does not deliver is a finding. Give it here as `not_clear`, and name the finding in `note`.
+- Leave `behaviors` out where the task asks for no behavior that you can name, for example a rename or a change of text. Give at most 100 entries.
 
 A list that is not of this shape is dropped, and the verdict stands.
 

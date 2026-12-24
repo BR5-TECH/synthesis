@@ -136,7 +136,7 @@ where
 /// The JSON Schema of one answer, with its own first field.
 fn answer_schema(field: &str, description: &str) -> serde_json::Value {
     let mut properties = serde_json::json!({
-        "state": { "type": "string", "enum": ["covered", "partial", "not_covered", "asks_nothing"], "description": "`asks_nothing` is only for a story or a part that holds no requirement, for example a remark." },
+        "state": { "type": "string", "enum": ["covered", "partial", "not_covered", "asks_nothing"], "description": "`asks_nothing` is for a line of the list that asks for nothing, for example a remark or an item that is out of scope." },
         "sources": {
             "type": "array",
             "items": { "type": "string" },

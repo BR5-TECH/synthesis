@@ -469,7 +469,7 @@ fn the_review_prompt_asks_a_ready_verdict_for_a_run_summary() {
         "**one line**",
         // GRL-FR-BBYM: the behaviors, from a prompt of any form.
         "\"behaviors\"",
-        "The prompt can have any form",
+        "The task can have any form",
         "This list is information",
     ] {
         assert!(text.contains(required), "review.md does not say `{required}`");

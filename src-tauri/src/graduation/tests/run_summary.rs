@@ -147,8 +147,8 @@ fn a_list_of_behaviors_is_read_whole_or_not_at_all() {
 }
 
 // GRL-FR-BBYM, GRD-FR-NUSG: the behaviors are information. A run whose list is
-// not clear, or cannot be read, completes as each other `ready` run does, and a
-// list beside `revise` is not kept.
+// not clear, or cannot be read, completes as each other run does, and the record
+// keeps the latest list that a review gave.
 #[test]
 fn the_behaviors_of_a_review_change_nothing_about_its_run() {
     let not_clear = serde_json::json!([{ "behavior": "The text is readable", "state": "not_clear",
@@ -156,14 +156,26 @@ fn the_behaviors_of_a_review_change_nothing_about_its_run() {
     let revise = serde_json::json!([{ "severity": "minor", "description": "d", "correction": "c",
         "affected_files": ["src/panel.ts"] }]);
     for (case, verdict, findings, behaviors, kept) in [
-        ("nothing is clear", "ready", serde_json::json!([]), not_clear.clone(), 1),
-        ("a wrong shape", "ready", serde_json::json!([]), serde_json::json!({ "all": true }), 0),
-        ("an advisory end", "revise", revise, not_clear, 0),
+        (
+            "nothing is clear",
+            "ready",
+            serde_json::json!([]),
+            not_clear.clone(),
+            "The text is readable",
+        ),
+        (
+            "a wrong shape",
+            "ready",
+            serde_json::json!([]),
+            serde_json::json!({ "all": true }),
+            "Earlier",
+        ),
+        ("no entry", "ready", serde_json::json!([]), serde_json::json!([]), "Earlier"),
+        ("an advisory end", "revise", revise, not_clear, "The text is readable"),
     ] {
         let fx = Fixture::new();
         let stream = fx.stream("editor");
         let mut run = fx.enqueue(&stream, "Add the empty state to the panel.");
-        // GRD-FR-NUSG: what an earlier review of the run said does not stay.
         let earlier = serde_json::json!([{ "behavior": "Earlier", "state": "confirmed" }]);
         run.behaviors = BehaviorCheck::read_list(&earlier).unwrap();
         crate::graduation::save_run(&fx.app, &mut run).unwrap();
@@ -177,8 +189,8 @@ fn the_behaviors_of_a_review_change_nothing_about_its_run() {
 
         assert_eq!(done.state, GraduationRunState::Completed, "{case}");
         assert_eq!((done.commits.len(), dispatch.turns_taken()), (1, 2), "{case}");
-        assert_eq!(done.behaviors.len(), kept, "{case}");
-        assert!(done.behaviors.iter().all(|b| b.behavior != "Earlier"), "{case}");
+        let found: Vec<&str> = done.behaviors.iter().map(|b| b.behavior.as_str()).collect();
+        assert_eq!(found, [kept], "{case}");
         let stored = fx.reload(&run.id);
         assert_eq!(stored.behaviors, done.behaviors, "{case}: the record holds them");
     }

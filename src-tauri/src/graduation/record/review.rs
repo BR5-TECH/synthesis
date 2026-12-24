@@ -119,8 +119,8 @@ pub enum BehaviorState {
     NotClear,
 }
 
-/// GRL-FR-BBYM: one behavior that the prompt asks for, and what the `ready`
-/// review found for it. Information for the author: nothing depends on it.
+/// GRL-FR-BBYM: one behavior that the prompt asks for, and what the review
+/// found for it. Information for the author: nothing depends on it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BehaviorCheck {

@@ -108,9 +108,16 @@ fn label_line(line: &str) -> Option<(&str, &str)> {
     if list_item(line).is_some() {
         return None;
     }
+    // The mark of a Jira heading: `h3. Out of Scope`.
+    let jira = |rest: &str| rest.starts_with(['1', '2', '3', '4', '5', '6']);
+    let t = t
+        .strip_prefix('h')
+        .filter(|r| jira(r))
+        .and_then(|r| r[1..].strip_prefix(". "))
+        .unwrap_or(t);
     let bold = t.strip_prefix("**").and_then(|rest| rest.split_once("**"));
     let lower = t.to_lowercase();
-    let alone = lower == "qualities"
+    let alone = ends_section(t)
         || (lower.ends_with("acceptance criteria") && t.split_whitespace().count() <= 3);
     let alone = alone && !line.starts_with([' ', '\t']);
     let (label, rest) = match bold {
@@ -119,7 +126,8 @@ fn label_line(line: &str) -> Option<(&str, &str)> {
         None => return None,
     };
     let label = label.trim_matches(['*', '_', ':', ' ']);
-    section_of(label).is_some().then(|| (label, rest.trim_start_matches([':', ' '])))
+    (section_of(label).is_some() || ends_section(label))
+        .then(|| (label, rest.trim_start_matches([':', ' '])))
 }
 
 /// TCV-FR-OCUS: whether a text says only that there is none.
@@ -309,6 +317,8 @@ pub fn read_ticket(text: &str) -> Ticket {
     let mut base: Option<usize> = None;
     let mut fence: Option<Fence> = None;
     let mut blank = false;
+    // The indent of a list item that is a scenario, while its lines are read.
+    let mut case_item: Option<usize> = None;
     for line in text.lines() {
         // TCV-FR-GLXE: the heading that ends a story is no part of its text.
         let ends = fence.is_none() && heading_of(line).is_some_and(|(l, name)| ends_story(l, name));
@@ -349,7 +359,15 @@ pub fn read_ticket(text: &str) -> Ticket {
             fence = Some(Fence { marker, len, gherkin, text: String::new() });
             continue;
         }
+        // TCV-FR-KIJZ: the lines under a scenario in a list are its steps.
+        let deeper = |indent: usize| line.len() - line.trim_start().len() > indent;
+        case_item = case_item.filter(|indent| line.trim().is_empty() || deeper(*indent));
+        if case_item.is_some() {
+            r.more(line);
+            continue;
+        }
         if is_case_line(line, false) {
+            case_item = list_item(line).map(|(indent, _)| indent);
             r.end_section();
             // A scenario in a heading takes the lines under it, a list too.
             if heading_of(line).is_some() {
@@ -551,6 +569,21 @@ mod tests {
                 "no fence",
                 "**Scenario:** two\n- Scenario Outline: three\n1. Scenario: four",
                 vec!["P1 Scenario:** two", "P2 Scenario Outline: three", "P3 Scenario: four"],
+            ),
+            (
+                "scenarios in the list",
+                "## Acceptance criteria\n1. **Scenario: two**\n   - Given b\n\n   - Then c\n2. Scenario: three\n3. a",
+                vec!["P1 Scenario: two**", "P2 Scenario: three", "AC1 a"],
+            ),
+            (
+                "out of scope under a label",
+                "Acceptance criteria:\n- a\n\nOut of scope:\n- b\n\n**Acceptance criteria**\n- c\n\n**Open questions**\n- d",
+                vec!["AC1 a", "AC2 c"],
+            ),
+            (
+                "Jira headings",
+                "h3. Acceptance Criteria\n- a\n\nh3. Out of Scope\n- b",
+                vec!["AC1 a"],
             ),
             ("a scenario heading", "#### Scenario: two\n- a step", vec!["P1 Scenario: two"]),
             (

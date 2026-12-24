@@ -72,29 +72,29 @@ pub(super) fn read_run_summary<R: tauri::Runtime>(
     summary
 }
 
-/// GRL-FR-BBYM: the behaviors a `ready` verdict carries, read on their own
-/// after the verdict. Empty where it gives none, or none that can be read.
-pub(super) fn read_behaviors<R: tauri::Runtime>(
+/// GRL-FR-BBYM, GRD-FR-NUSG: keep the behaviors that an accepted verdict
+/// carries, read on their own after it. Where it gives none, or none that can
+/// be read, the list of an earlier review stays.
+pub(super) fn keep_behaviors<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    run: &GraduationRun,
-    verdict: &ReviewVerdict,
+    run: &mut GraduationRun,
     execution: &AgentExecution,
-) -> Vec<BehaviorCheck> {
+) {
     let result = execution.response.as_ref().and_then(|r| r.result.as_ref());
-    let raw = result.and_then(|r| r.get("behaviors")).filter(|raw| !raw.is_null());
-    let Some(raw) = raw.filter(|_| verdict.verdict == ReviewOutcome::Ready) else {
-        return Vec::new();
+    let Some(raw) = result.and_then(|r| r.get("behaviors")).filter(|raw| !raw.is_null()) else {
+        return;
     };
-    BehaviorCheck::read_list(raw).unwrap_or_else(|| {
-        logging::log_info(
+    match BehaviorCheck::read_list(raw) {
+        Some(list) if !list.is_empty() => run.behaviors = list,
+        Some(_) => {}
+        None => logging::log_info(
             app,
             &crate::logging::BUFFER,
             &[Domain::Ai, Domain::Backend],
             "graduation dropped a list of behaviors it could not read",
             log_fields! { "run_id" => run.id.clone() },
-        );
-        Vec::new()
-    })
+        ),
+    }
 }
 
 /// GRL-FR-GQAB: findings of the open finding set, in its order, each with its

@@ -319,6 +319,10 @@ pub fn read_ticket(text: &str) -> Ticket {
     let mut blank = false;
     // The indent of a list item that is a scenario, while its lines are read.
     let mut case_item: Option<usize> = None;
+    // The section stands under a heading, and not under a label.
+    let mut headed = false;
+    // The lines are out of scope, until the next heading or section.
+    let mut aside = false;
     for line in text.lines() {
         // TCV-FR-GLXE: the heading that ends a story is no part of its text.
         let ends = fence.is_none() && heading_of(line).is_some_and(|(l, name)| ends_story(l, name));
@@ -333,7 +337,7 @@ pub fn read_ticket(text: &str) -> Ticket {
                 m == open.marker && len >= open.len && rest.is_empty()
             });
             if ends {
-                r.open = r.open && !open.gherkin;
+                r.open = r.open && (!open.gherkin || case_item.is_some());
                 fence = None;
             } else if let Some(name) =
                 line.trim_start().strip_prefix("Scenario:").filter(|_| open.gherkin)
@@ -350,24 +354,24 @@ pub fn read_ticket(text: &str) -> Ticket {
             }
             continue;
         }
+        // TCV-FR-KIJZ: the lines under a scenario in a list are its steps.
+        let indent = line.len() - line.trim_start().len();
+        case_item = case_item.filter(|item| line.trim().is_empty() || indent > *item);
         if let Some((marker, len, info)) = fence_of(line) {
             // The first word of the info string is the language.
             let end = info.find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'));
             let language = info[..end.unwrap_or(info.len())].to_lowercase();
             let gherkin = matches!(language.as_str(), "gherkin" | "feature");
-            r.open = r.open && !gherkin;
+            r.open = r.open && (!gherkin || case_item.is_some());
             fence = Some(Fence { marker, len, gherkin, text: String::new() });
             continue;
         }
-        // TCV-FR-KIJZ: the lines under a scenario in a list are its steps.
-        let deeper = |indent: usize| line.len() - line.trim_start().len() > indent;
-        case_item = case_item.filter(|indent| line.trim().is_empty() || deeper(*indent));
         if case_item.is_some() {
             r.more(line);
             continue;
         }
         if is_case_line(line, false) {
-            case_item = list_item(line).map(|(indent, _)| indent);
+            case_item = list_item(line).map(|_| indent);
             r.end_section();
             // A scenario in a heading takes the lines under it, a list too.
             if heading_of(line).is_some() {
@@ -377,7 +381,10 @@ pub fn read_ticket(text: &str) -> Ticket {
             continue;
         }
         let heading = heading_of(line);
-        let label = label_line(line).filter(|_| heading.is_none());
+        // A label inside an item that names what is out of scope ends nothing.
+        let label = label_line(line)
+            .filter(|_| heading.is_none())
+            .filter(|(name, _)| indent == 0 || section_of(name).is_some());
         // A label stands under its heading, and it ends no story.
         let label_level = if heading_level == 0 { 6 } else { heading_level };
         let named = heading.or(label.map(|(name, _)| (label_level, name)));
@@ -385,6 +392,19 @@ pub fn read_ticket(text: &str) -> Ticket {
             heading_level = if label.is_some() { heading_level } else { level };
             r.open = false;
             base = None;
+            // TCV-FR-XMPY: a part that is out of scope inside a section. The next
+            // sub-heading is in the section again.
+            let inside = headed && section.is_some() && (label.is_some() || level > section_level);
+            aside = false;
+            if inside && ends_section(name) && section_of(name).is_none() {
+                r.end_section();
+                // A label with its text on the same line names nothing after it.
+                aside = label.is_none_or(|(_, rest)| rest.is_empty());
+                if label.is_none() {
+                    story = None;
+                }
+                continue;
+            }
             // TCV-FR-QWYF: a deeper heading divides the section and does not end it.
             let divides = level > section_level
                 && section_of(name).is_none()
@@ -394,6 +414,7 @@ pub fn read_ticket(text: &str) -> Ticket {
             if !divides {
                 section = section_of(name);
                 section_level = level;
+                headed = label.is_none();
             }
             if section.is_some() {
                 if !divides {
@@ -428,7 +449,7 @@ pub fn read_ticket(text: &str) -> Ticket {
             }
             continue;
         }
-        let Some(kind) = section else {
+        let Some(kind) = section.filter(|_| !aside) else {
             // TCV-FR-AAAI: a scenario in another form takes the lines after it.
             let last = r.out.requirements.last().map(|q| q.kind);
             if last == Some(RequirementKind::Part) {
@@ -581,6 +602,16 @@ mod tests {
                 vec!["AC1 a", "AC2 c"],
             ),
             (
+                "a part that is out of scope",
+                "## Acceptance criteria\n### A\n- a\n  Open questions:\n  - who\n- b\n\nOut of scope:\n- no\n\n### B\n- c\n\n**Out of scope:** more.\n- d\n### Out of scope\n- no\n### C\n- e\n## Out of scope\n- no\n### D\n- no",
+                vec!["AC1 a", "AC2 b", "AC3 c", "AC4 d", "AC5 e"],
+            ),
+            (
+                "steps in a fence of an item",
+                "1. Scenario: two\n   ```gherkin\n   Given b\n   ```\n   - and c",
+                vec!["P1 Scenario: two"],
+            ),
+            (
                 "Jira headings",
                 "h3. Acceptance Criteria\n- a\n\nh3. Out of Scope\n- b",
                 vec!["AC1 a"],
@@ -670,6 +701,8 @@ mod tests {
         let texts: Vec<&str> = kept.requirements.iter().map(|r| r.text.as_str()).collect();
         assert_eq!(texts, ["Text.", "| a | b |", "#### Scenario: two\n- a step"]);
         assert_eq!(read_ticket("```text\nopen").requirements[0].text, "open");
+        let steps = read_ticket("1. Scenario: two\n   ```gherkin\n   Given b\n   ```\n   - and c");
+        assert_eq!(steps.requirements[0].text, "1. Scenario: two\n   Given b\n   - and c");
     }
 
     // TCV-FR-CTIX: one character over the bound of the plan tool is cut.

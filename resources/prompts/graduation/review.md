@@ -181,6 +181,7 @@ A verdict, `ready` or `revise`, can also carry `behaviors`: what the task asks t
 - `note` says in one sentence what shows the behavior, or what the author can look at.
 - **This list is information, and it judges nothing.** A `not_clear` entry is no reason for `revise`. A behavior that the work does not deliver is a finding. Give it here as `not_clear`, and name the finding in `note`.
 - Leave `behaviors` out where the task asks for no behavior that you can name, for example a rename or a change of text. Give at most 100 entries.
+- Give the whole list each time, with the present state of each behavior. The author sees the latest list, so a list of an earlier pass can name a problem that is gone.
 
 A list that is not of this shape is dropped, and the verdict stands.
 

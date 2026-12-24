@@ -12,7 +12,7 @@ You judge the text. Synthesis makes the list of requirements, checks that you an
 4. **Read the specifications that cite the HLD features of the feature.** A requirement that a specification states is built, and it needs no task.
 5. **Answer each requirement.** Use the states of the table below.
 6. **Report.** Call `report_task_coverage` one time with all the answers. When it names a problem, correct that answer and send the whole report again. When the `basis` is old, start again at step 1.
-7. **Tell the author.** Say the status that the tool gave, then each requirement that is not covered, in one line each. Name each change request that serves no requirement, and say what it can be for. Do not tell the author to remove it: ask.
+7. **Tell the author.** Say the status that the tool gave, then each requirement that is not covered, in one line each. Name each entry that you gave `asks_nothing`, so that the author can correct you. Name each change request that serves no requirement, and say what it can be for. Do not tell the author to remove it: ask.
 8. **Offer the changes that close the gaps.** Make one proposal for all of them. Change a change request that already covers a part, before you add a new one. Use `modify_change` where it has no task yet and `new_change` for a new one. Where the task exists, tell the author which text its change request needs, because an edit of that text is made in the tab of the change.
 
 ## The states

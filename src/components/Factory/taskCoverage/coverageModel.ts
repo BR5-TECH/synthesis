@@ -61,9 +61,11 @@ export const FIRST_GAPS = 5;
 /** TCC-FR-VKMZ, TCC-FR-BSGM: what else the author can want to know, one line each. */
 export function coverageNotes(result: TaskCoverage): string[] {
   const found = result.other.length;
+  const quiet = result.requirements.filter((r) => r.state === "asks_nothing").length;
   return [
     ...(result.status === "cut" ? ["The ticket is longer than 19,000 characters, so the agent cannot read all of it."] : []),
     ...(found > 0 ? [`${found} ${found === 1 ? "requirement" : "requirements"} found by the agent in the text.`] : []),
+    ...(quiet > 0 ? [`${quiet} ${quiet === 1 ? "entry asks" : "entries ask"} for nothing, as the agent read it.`] : []),
     ...result.unused.map((id) => `Serves no requirement: ${sourceName(result, id)}`),
     ...result.notJudged.map((n) => `No change request to check: ${n.name}`),
   ];

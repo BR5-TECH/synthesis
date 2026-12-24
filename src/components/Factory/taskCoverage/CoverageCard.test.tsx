@@ -74,6 +74,7 @@ describe("coverage card", () => {
     expect(within(card()).getByText("old")).toBeInTheDocument();
     expect(card()).toHaveTextContent("The ticket or a change request changed after this check.");
     expect(card()).toHaveTextContent("1 requirement found by the agent in the text.");
+    expect(card()).toHaveTextContent("1 entry asks for nothing, as the agent read it.");
     expect(card()).toHaveTextContent("0 of 1 requirements covered");
     expect(within(card()).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Check again with @planner…" })).toBeEnabled();

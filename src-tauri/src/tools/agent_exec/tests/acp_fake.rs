@@ -14,13 +14,18 @@ use crate::agent_protocols::{
     PermissionPolicy, Protocol, ProtocolBackendRecord, StageBinding, Stages, StoredAuth, Transport,
 };
 use crate::agentic::SecretString;
+use crate::implementation_agents::acp::{
+    run_acp_turn, AcpCollaborators, AcpContext, AcpPlace, AcpPlaces, PlaceAsk, PlaceFuture,
+};
+use crate::implementation_agents::connected::ConnectedTurnError;
+use crate::implementation_agents::{AgentTurn, TurnObservers, TurnReport, TurnWorkspace};
 use crate::protocol_exec::acp::connect::{AcpConnector, AcpEndpoint};
+use crate::protocol_exec::acp::container::StdioContainerLauncher;
 use crate::protocol_exec::acp::exec::{
     ContainerExec, ExecCommand, TerminalContainer, TerminalContainerLauncher, TerminalContainerSpec,
 };
 use crate::protocol_exec::acp::{BoxFuture, MessageTransport, TransportError};
 use crate::terminals::process::{ProcessControl, ProcessHandle};
-use crate::tools::agent_exec::acp_turn::ProtocolCollaborators;
 
 pub(super) const BACKEND_ID: &str = "pab-1";
 pub(super) const BEARER: &str = "acp-bearer-FAKE-TEST-SECRET-0123456789";
@@ -473,27 +478,49 @@ fn bearer_keys() -> Arc<FakeKeys> {
 fn collaborators(
     agent: &Arc<FakeAgent>,
     terminals: Option<Arc<FakeTerminals>>,
-) -> ProtocolCollaborators {
+) -> AcpCollaborators {
     let keys = bearer_keys();
     let agent = agent.clone();
     let terminals = terminals.unwrap_or_else(|| FakeTerminals::new(""));
-    ProtocolCollaborators {
+    AcpCollaborators {
         secrets: Arc::new(keys),
         connector: Box::new(move |_, _| Box::new(Shared(agent.clone()))),
-        terminals: Box::new(move |_, _| Box::new(SharedTerminals(terminals.clone()))),
+        terminals: Box::new(move |_| Box::new(SharedTerminals(terminals.clone()))),
         remote_connect_limit: Duration::from_secs(30),
         stdio_connect_limit: Duration::from_secs(30),
         session_limit: Duration::from_secs(30),
         cancel_grace: Duration::from_secs(10),
         close_limit: Duration::from_secs(10),
-        ..ProtocolCollaborators::default()
+    }
+}
+
+/// The places of a turn that no queue shares a VM with, and how many times the
+/// turn asked for one.
+#[derive(Default)]
+pub(super) struct DockerPlaces {
+    asked: AtomicUsize,
+}
+
+impl AcpPlaces for DockerPlaces {
+    fn agent<'a>(&'a self, _ask: PlaceAsk<'a>) -> PlaceFuture<'a, dyn StdioContainerLauncher> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(AcpPlace::Docker) })
+    }
+
+    fn terminals<'a>(
+        &'a self,
+        _ask: PlaceAsk<'a>,
+    ) -> PlaceFuture<'a, dyn TerminalContainerLauncher> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(AcpPlace::Docker) })
     }
 }
 
 /// What one turn gave.
 pub(super) struct TurnRun {
-    pub(super) result: Result<AgentExecution, AgentExecutionError>,
+    pub(super) result: Result<TurnReport, ConnectedTurnError>,
     pub(super) activity: Arc<CollectedActivity>,
+    pub(super) places_asked: usize,
 }
 
 /// Run one `work` turn on a runtime with a paused clock, so every limit and
@@ -503,7 +530,7 @@ pub(super) fn run_turn(
     agent: &Arc<FakeAgent>,
     terminals: Option<Arc<FakeTerminals>>,
     task: AgentTaskRequest,
-    adjust: impl FnOnce(&mut AgentExecutionRequest),
+    adjust: impl FnOnce(&mut AgentTurn),
 ) -> TurnRun {
     run_turn_on(true, harness, agent, terminals, task, adjust)
 }
@@ -515,7 +542,7 @@ pub(super) fn run_live_turn(
     harness: &Harness,
     agent: &Arc<FakeAgent>,
     task: AgentTaskRequest,
-    adjust: impl FnOnce(&mut AgentExecutionRequest),
+    adjust: impl FnOnce(&mut AgentTurn),
 ) -> TurnRun {
     run_turn_on(false, harness, agent, None, task, adjust)
 }
@@ -526,38 +553,38 @@ fn run_turn_on(
     agent: &Arc<FakeAgent>,
     terminals: Option<Arc<FakeTerminals>>,
     task: AgentTaskRequest,
-    adjust: impl FnOnce(&mut AgentExecutionRequest),
+    adjust: impl FnOnce(&mut AgentTurn),
 ) -> TurnRun {
     let activity = Arc::new(CollectedActivity::default());
-    let mut request = AgentExecutionRequest {
-        stage_overrides: None,
-        steering: None,
-        permissions: None,
-        author_desk: None,
-        pull_request_desk: None,
-        exchange: None,
-        sandbox_scope: None,
-        turn_kind: TurnKind::Work,
-        execution_directory: harness.workspace(),
+    let mut request = AgentTurn {
+        kind: TurnKind::Work,
         task,
         cancellation: CancellationToken::new(),
-        activity: Some(activity.clone()),
-        durable_output: None,
-        supplementary_mount: None,
-        milestone_seed: None,
-        addressable_ids: Vec::new(),
+        workspace: TurnWorkspace {
+            directory: harness.workspace(),
+            queue_key: None,
+            exchange: None,
+            read_only_bundle: None,
+        },
+        author: Default::default(),
+        observers: TurnObservers { activity: Some(activity.clone()), durable_output: None },
     };
     adjust(&mut request);
-    let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))
-        .with_session_state_root(harness.sessions_root())
-        .with_protocol(collaborators(agent, terminals));
+    let collaborators = collaborators(agent, terminals);
+    let places = DockerPlaces::default();
+    let context = AcpContext {
+        store: &harness.store,
+        fs: &harness.fs,
+        collaborators: &collaborators,
+        places: &places,
+    };
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .start_paused(paused)
         .build()
         .expect("runtime")
         .block_on(async {
-            let result = executor.execute_agent_cli(&Silent, &harness.context(), request).await;
+            let result = run_acp_turn(&Silent, context, BACKEND_ID, request).await;
             // The agent ends once the client closed; a failed assertion in
             // its script fails the test here.
             let finished = agent.finished.lock().unwrap().take();
@@ -570,7 +597,7 @@ fn run_turn_on(
             }
             result
         });
-    TurnRun { result, activity }
+    TurnRun { result, activity, places_asked: places.asked.load(Ordering::SeqCst) }
 }
 
 /// A fresh turn whose agent answers `ENVELOPE` and declares `capabilities`.

@@ -147,7 +147,7 @@ struct ScriptedDispatch {
     scripts: std::sync::Mutex<std::collections::VecDeque<Script>>,
     /// Every request the merge made, so a test can assert on the mount and the
     /// task input rather than on what it expected them to be.
-    seen: std::sync::Mutex<Vec<crate::tools::agent_exec::AgentExecutionRequest>>,
+    seen: std::sync::Mutex<Vec<crate::implementation_agents::AgentTurn>>,
 }
 
 impl ScriptedDispatch {
@@ -184,18 +184,18 @@ fn files_under(root: &Path) -> Vec<String> {
     out
 }
 
-impl crate::graduation::driver::GraduationDispatch<tauri::test::MockRuntime> for ScriptedDispatch {
+impl crate::graduation::driver::scripted::TurnScript for ScriptedDispatch {
     /// OFP-FR-BZDP: every image of these tests holds OpenSpec 1.17.0.
     fn probe_graduation_image<'a>(
         &'a self,
         _app: &'a tauri::AppHandle<tauri::test::MockRuntime>,
         _project_key: &'a str,
-        _request: crate::tools::agent_exec::image_probe::ImageProbeRequest,
-    ) -> crate::graduation::driver::seams::ProbeFuture<'a> {
+        _request: crate::implementation_agents::ToolCheck,
+    ) -> crate::implementation_agents::ToolCheckFuture<'a> {
         Box::pin(async {
-            Ok(crate::tools::agent_exec::image_probe::ImageProbeOutcome::Ran(
-                crate::tools::agent_exec::image_probe::ImageProbe {
-                    end: crate::tools::agent_exec::runtime::RunEnd::Exited,
+            Ok(crate::implementation_agents::ToolCheckOutcome::Ran(
+                crate::implementation_agents::ToolRun {
+                    end: crate::implementation_agents::ToolEnd::Exited,
                     exit_status: Some(0),
                     stdout: b"1.17.0\n".to_vec(),
                     stderr: Vec::new(),
@@ -208,16 +208,15 @@ impl crate::graduation::driver::GraduationDispatch<tauri::test::MockRuntime> for
         &'a self,
         _app: &'a tauri::AppHandle<tauri::test::MockRuntime>,
         _project_key: &'a str,
-        request: crate::tools::agent_exec::AgentExecutionRequest,
-    ) -> crate::graduation::driver::DispatchFuture<'a> {
-        use crate::tools::agent_exec::protocol::{
+        request: crate::implementation_agents::AgentTurn,
+    ) -> crate::implementation_agents::TurnFuture<'a> {
+        use crate::implementation_agents::protocol::{
             AgentEscalation, AgentEscalationQuestion, AgentOutcome, AgentResponseEnvelope,
             PROTOCOL_VERSION,
         };
-        use crate::tools::agent_exec::runtime::CapturedStream;
-        use crate::tools::agent_exec::{AgentExecution, ProcessOutcome};
+        use crate::implementation_agents::{ProcessOutcome, TurnReport};
 
-        let directory = request.execution_directory.clone();
+        let directory = request.workspace.directory.clone();
         self.seen.lock().unwrap().push(request);
         let script = self
             .scripts
@@ -228,7 +227,9 @@ impl crate::graduation::driver::GraduationDispatch<tauri::test::MockRuntime> for
         Box::pin(async move {
             let (outcome, escalation) = match script {
                 Script::Unlaunchable => {
-                    return Err(crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable)
+                    return Err(crate::implementation_agents::TurnFailure::from(
+                        crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable,
+                    ))
                 }
                 Script::Settle(writes) => {
                     for (path, content) in writes {
@@ -264,7 +265,7 @@ impl crate::graduation::driver::GraduationDispatch<tauri::test::MockRuntime> for
                     }),
                 ),
             };
-            Ok(AgentExecution {
+            Ok(TurnReport {
                 process_outcome: ProcessOutcome::Completed,
                 exit_code: Some(0),
                 response: Some(AgentResponseEnvelope {
@@ -277,14 +278,13 @@ impl crate::graduation::driver::GraduationDispatch<tauri::test::MockRuntime> for
                     session: None,
                     metadata: None,
                 }),
-                stdout: CapturedStream::default(),
-                stderr: CapturedStream::default(),
+                usage: None,
                 duration_ms: 0,
                 resume_unavailable: false,
                 refusal: None,
-                vendor_failure: None,
+                agent_failure: None,
                 session: None,
-                container_removed: true,
+                may_still_run: false,
             })
         })
     }

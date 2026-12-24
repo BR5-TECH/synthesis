@@ -760,7 +760,7 @@ fn every_switching_route_refuses_while_a_direct_run_stands() {
 /// saved as dispatched. A switch in that window is refused too.
 #[test]
 fn a_claimed_direct_run_blocks_a_switch_before_it_is_saved() {
-    use crate::tools::agent_exec::runtime::CancellationToken;
+    use crate::implementation_agents::CancellationToken;
     let fx = Fixture::new();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let run = fx.direct("work", "d1");

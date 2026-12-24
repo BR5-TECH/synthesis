@@ -9,6 +9,7 @@ use super::final_event::FINAL_EVENT_GRACE;
 use super::observer::LaunchObserver;
 use super::protocol::EnvelopeInvalid;
 use super::{protocol, AgentExecution, ProcessOutcome};
+use crate::implementation_agents::human_duration;
 use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
 
@@ -99,28 +100,6 @@ pub fn with_stop_after_answer(line: String, grace_ms: u64) -> String {
         "{line} The agent process still ran {} after its answer, so it was stopped.",
         human_duration(grace_ms)
     )
-}
-
-/// A duration as a person reads it: "2 h", "1 h 5 min", "45 min",
-/// "3 min 20 s", "12 s". Seconds are dropped from ten minutes and more.
-pub fn human_duration(ms: u64) -> String {
-    let seconds = ms / 1000;
-    let hours = seconds / 3600;
-    let minutes = (seconds % 3600) / 60;
-    let rest = seconds % 60;
-    if hours > 0 {
-        if minutes == 0 {
-            format!("{hours} h")
-        } else {
-            format!("{hours} h {minutes} min")
-        }
-    } else if minutes >= 10 || (minutes > 0 && rest == 0) {
-        format!("{minutes} min")
-    } else if minutes > 0 {
-        format!("{minutes} min {rest} s")
-    } else {
-        format!("{rest} s")
-    }
 }
 
 /// EAC-FR-29: the `WARN` record of a run that did not complete. It carries the

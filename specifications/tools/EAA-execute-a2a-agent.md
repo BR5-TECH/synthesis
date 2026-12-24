@@ -4,7 +4,7 @@
 **HLD:** GR-6
 
 ## Intent
-The executor that runs one turn on a remote agent through the Agent2Agent protocol (A2A), version 1.0, over its JSON-RPC binding with streaming. A graduation turn whose stage is bound to an `a2a` backend (per `../core/PAB-protocol-agent-backends.md`) reaches it through `EAC-execute-agent-cli.md`'s single entry point. It returns the same result that a CLI turn returns, so the graduation loop treats a remote turn as it treats a container turn. The remote agent cannot see the working copy, so its code moves through a branch on the project remote (per `../core/GBX-git-branch-exchange.md`). Out of scope: the registry and the Agent Card check, which `../core/PAB-protocol-agent-backends.md` owns; push notifications, the gRPC and HTTP+JSON bindings, and the extended Agent Card, which no turn uses.
+The executor that runs one turn on a remote agent through the Agent2Agent protocol (A2A), version 1.0, over its JSON-RPC binding with streaming. A graduation turn whose stage is bound to an `a2a` backend (per `../core/PAB-protocol-agent-backends.md`) reaches it through the port of `../core/IMA-implementation-agents.md`, whose A2A adapter this executor is. It returns the same result that a CLI turn returns, so the graduation loop treats a remote turn as it treats a container turn. The remote agent cannot see the working copy, so its code moves through a branch on the project remote (per `../core/GBX-git-branch-exchange.md`). Out of scope: the registry and the Agent Card check, which `../core/PAB-protocol-agent-backends.md` owns; push notifications, the gRPC and HTTP+JSON bindings, and the extended Agent Card, which no turn uses.
 
 ## Functional requirements
 1. **EAA-FR-CKRV** The executor speaks A2A 1.0. It uses the first interface of the stored card with `protocolBinding` `JSONRPC` and a `protocolVersion` whose major version is 1. It sends the header `A2A-Version: 1.0` on every request, and the interface's `tenant` where the card names one.
@@ -34,10 +34,9 @@ The executor that runs one turn on a remote agent through the Agent2Agent protoc
 ## Contract surface
 ### Internal (Rust API, no Tauri command)
 ```text
-execute_a2a_turn(sink, launch: ProtocolLaunch, request: AgentExecutionRequest)
-  → Result<AgentExecution, AgentExecutionError>
+run_turn(turn: AgentTurn) → TurnReport | TurnFailure
 ```
-`AgentExecutionRequest`, `AgentExecution`, and `AgentExecutionError` are the types of `EAC-execute-agent-cli.md`. `ProtocolLaunch` comes from `../core/PAB-protocol-agent-backends.md` PAB-FR-OGPT. The steering inbox travels in the request (per `../core/RST-run-steering.md`).
+`AgentTurn`, `TurnReport`, and `TurnFailure` are the types of `../core/IMA-implementation-agents.md`. `ProtocolLaunch` comes from `../core/PAB-protocol-agent-backends.md` PAB-FR-OGPT. The steering inbox travels in the turn (per `../core/RST-run-steering.md`).
 
 ### Wire methods used
 `SendStreamingMessage`, `SubscribeToTask`, `GetTask`, `CancelTask`.

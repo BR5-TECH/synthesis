@@ -8,6 +8,7 @@ use super::super::descriptor::{self, BindMount, ContainerSpec, VolumeMount};
 use super::super::devcontainer_pool::RunningDevcontainer;
 use super::super::*;
 use super::InteractiveProgram;
+use crate::agentic::LaunchMaterial;
 use crate::terminals::model::CliVendor;
 
 /// EAC-FR-HTEB: a login shell, `/bin/bash -l` where the image holds it and
@@ -134,9 +135,7 @@ pub fn container_spec(
 /// none, and OpenCode has none to get (EAC-FR-QGYS).
 pub fn takes_credential(program: &InteractiveProgram) -> Option<CliVendor> {
     match program {
-        InteractiveProgram::AgentCli(vendor @ (CliVendor::ClaudeCode | CliVendor::Codex)) => {
-            Some(*vendor)
-        }
+        InteractiveProgram::AgentCli(vendor) => cli_agents::cli_agent(vendor.id()).map(|_| *vendor),
         _ => None,
     }
 }
@@ -149,11 +148,8 @@ pub fn dedicated_session_state(
     vendor: CliVendor,
     credential_is_mount: bool,
 ) -> Option<(&'static str, &'static str)> {
-    let descriptor = descriptor::descriptor_for(vendor.id())?;
-    match descriptor.session_state.for_credential(credential_is_mount) {
-        descriptor::SessionStateMount::Dedicated { env, target } => Some((env, target)),
-        _ => None,
-    }
+    let state = cli_agents::cli_agent(vendor.id())?.session_state(credential_is_mount)?;
+    Some((state.env, state.target))
 }
 
 /// The session-state directory of one interactive launch, under `root`.
@@ -203,9 +199,10 @@ impl AgentCliExecutor {
         };
 
         let credential_is_mount =
-            matches!(credential, Some(AgentLaunchCredential::CodexConfigMount { .. }));
-        if let Some(credential) = credential {
-            let parts = credential_parts(credential)?;
+            credential.as_ref().is_some_and(|c| matches!(c.material, LaunchMaterial::Mount { .. }));
+        let cli = takes_credential(program).and_then(|vendor| cli_agents::cli_agent(vendor.id()));
+        if let (Some(cli), Some(credential)) = (cli, credential) {
+            let parts = credential_parts(cli, credential)?;
             composed.env_names.extend(parts.env_names);
             composed.env.extend(parts.env);
             composed.mounts.extend(parts.mounts);

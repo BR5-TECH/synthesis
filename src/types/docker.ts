@@ -4,6 +4,8 @@
 // Every name is re-exported from `./index`, so `from "../types"` still
 // resolves to the same set and no import site moved.
 
+import type { CliVendorId } from "../cliVendors";
+
 // ---------------------------------------------------------------------------
 // Docker (GSS-global-settings-storage.md GSS-FR-35..GSS-FR-40 /
 //         PSS-project-settings-storage.md PSS-FR-22..PSS-FR-30)
@@ -49,7 +51,7 @@ export interface DockerBackend extends DockerBackendConfig {
 }
 
 /** PSS-FR-22: the three agentic CLI vendors an image entry is configured for. */
-export type AgenticCliVendor = "claude_code" | "codex" | "opencode";
+export type AgenticCliVendor = CliVendorId;
 
 /** PSS-FR-22: one vendor's committed entry, as `save project vendor image` takes it. */
 export interface ProjectVendorImage {

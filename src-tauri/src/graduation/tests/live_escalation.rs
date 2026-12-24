@@ -116,8 +116,8 @@ fn a_live_escalation_is_answered_inside_the_turn() {
     assert!(escalation.live_until.is_some(), "GXD-FR-QPXW: live_until while it waits");
     // DIB-FR-VRDP: the vendor of the live turn names the agent that asked.
     let vendor = during.live_turn.as_ref().and_then(|turn| match &turn.backend {
-        LiveBackend::Cli { vendor } => Some(vendor.clone()),
-        LiveBackend::Protocol { .. } => None,
+        crate::implementation_agents::AgentIdentity::Cli { vendor } => Some(vendor.clone()),
+        crate::implementation_agents::AgentIdentity::Protocol { .. } => None,
     });
     assert_eq!(escalation.resume.as_ref().and_then(|r| r.vendor.clone()), vendor);
     assert_eq!(during.observability.stage_condition, GraduationStageCondition::Waiting);

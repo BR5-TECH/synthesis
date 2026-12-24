@@ -236,7 +236,7 @@ pub fn restart_proof_step<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     run_id: String,
 ) -> Result<GraduationRun, String> {
-    let dispatch = std::sync::Arc::new(crate::graduation::driver::AgentCliDispatch);
+    let dispatch = std::sync::Arc::new(crate::graduation::driver::ProjectAgents);
     restart_proof_step_with(&app, &run_id, dispatch, false)
 }
 

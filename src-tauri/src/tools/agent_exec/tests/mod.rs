@@ -19,7 +19,8 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::descriptor::{self, ResponseSource, SessionStateMount};
+use super::cli_agents::SessionStateDir;
+use super::descriptor;
 use super::protocol::*;
 use super::runtime::*;
 use super::*;
@@ -52,6 +53,7 @@ mod acp_turns_tools;
 mod bash_timeouts;
 mod build_folder_volumes;
 mod capture;
+pub(super) mod cli_registry;
 mod codex_grammar;
 mod codex_launch;
 mod concurrency;
@@ -85,6 +87,7 @@ mod steering_turns;
 mod steering_withdrawal;
 mod surface;
 mod task_document;
+mod usage;
 mod vendor_failure;
 mod vendor_resume;
 mod watching;

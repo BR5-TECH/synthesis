@@ -8,8 +8,8 @@ use super::scenario::{Scenario, Setting, TurnScript as Script};
 use crate::graduation::{
     GraduationInterruptionReason, GraduationLogStream, GraduationRunState, ReviewSeverity,
 };
+use crate::implementation_agents::TurnFailure;
 use crate::tools::agent_exec::sandbox::{SandboxFailure, SandboxFailureCause};
-use crate::tools::agent_exec::AgentExecutionError;
 
 // ---------------------------------------------------------------------------
 // 12 — the author's pause
@@ -574,10 +574,12 @@ fn a_review_turn_that_times_out_commits_the_unreviewed_work_and_resumes_with_a_w
 
 /// A review turn whose sandbox could not read its own catalog.
 fn review_catalog_failure() -> Script {
-    Script::cannot_launch(AgentExecutionError::SandboxLaunchFailed(SandboxFailure {
-        cause: SandboxFailureCause::RuntimeCatalogFailed,
-        message: "(code: 26) file is not a database".to_string(),
-    }))
+    Script::cannot_launch(TurnFailure::from(
+        crate::tools::agent_exec::AgentExecutionError::SandboxLaunchFailed(SandboxFailure {
+            cause: SandboxFailureCause::RuntimeCatalogFailed,
+            message: "(code: 26) file is not a database".to_string(),
+        }),
+    ))
 }
 
 // GXD-FR-ELUF, GXD-FR-TJRV, GXD-FR-UZHX, GRD-FR-SWOJ, GRD-FR-ARLT: a review turn
@@ -670,7 +672,9 @@ fn a_work_turn_that_could_not_launch_after_a_review_resume_resumes_the_work() {
         .run()
         .continued(vec![
             Script::answers_revise(ReviewSeverity::Major, "The empty state is not there."),
-            Script::cannot_launch(AgentExecutionError::RuntimeUnavailable),
+            Script::cannot_launch(TurnFailure::from(
+                crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable,
+            )),
         ])
         .expect_state(GraduationRunState::Interrupted)
         .expect_interruption("launch_failed")

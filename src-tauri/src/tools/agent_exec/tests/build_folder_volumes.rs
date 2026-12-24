@@ -135,13 +135,10 @@ fn launch_with(
 ) -> Recorded {
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,

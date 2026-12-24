@@ -146,7 +146,7 @@ fn the_discard_of_a_driven_run_asks_for_one_stop() {
         &run.id,
         false,
         crate::project_settings::GraduationConcurrency::limited(1),
-        crate::tools::agent_exec::runtime::CancellationToken::new(),
+        crate::implementation_agents::CancellationToken::new(),
     ));
     crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
         .expect("discarded");

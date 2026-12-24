@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use super::GraduationRun;
+use crate::implementation_agents::TurnKind;
 use crate::log_fields;
 use crate::logging::{self, Domain, BUFFER};
 use crate::project::OpenProject;
-use crate::tools::agent_exec::TurnKind;
 use crate::tools::pull_request_tools::live::LiveBackend;
 use crate::tools::pull_request_tools::{Access, Binding, PullRequestDesk};
 

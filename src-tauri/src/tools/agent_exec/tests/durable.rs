@@ -55,13 +55,10 @@ fn run_keeping(
     cancellation: CancellationToken,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -132,13 +129,10 @@ fn the_excluded_kinds_stay_out_of_the_durable_sink_and_in_the_live_one() {
     let live = Arc::new(CollectedActivity::default());
     let durable = Arc::new(Kept::default());
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,

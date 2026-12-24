@@ -8,7 +8,7 @@
 use super::scenario::{finding, Scenario, Setting, TurnScript as Script};
 use crate::graduation::tests::scripted_turn::unresolved;
 use crate::graduation::{GraduationRunState, ReviewSeverity};
-use crate::tools::agent_exec::{AgentExecutionError, DirectoryProblem, TurnKind};
+use crate::implementation_agents::{DirectoryProblem, TurnFailure, TurnKind};
 
 // ---------------------------------------------------------------------------
 // 1 — a ready review completes the run
@@ -438,8 +438,10 @@ fn a_timed_out_turn_rests_the_run_rather_than_failing_it() {
 #[test]
 fn a_turn_that_could_not_be_launched_rests_the_run_and_ends_nothing() {
     Scenario::named("unlaunchable turn")
-        .work_turn(Script::cannot_launch(AgentExecutionError::ExecutionDirectoryInvalid(
-            DirectoryProblem::Inaccessible,
+        .work_turn(Script::cannot_launch(TurnFailure::from(
+            crate::tools::agent_exec::AgentExecutionError::ExecutionDirectoryInvalid(
+                DirectoryProblem::Inaccessible,
+            ),
         )))
         .run()
         .expect_state(GraduationRunState::Interrupted)
@@ -468,12 +470,12 @@ fn a_turn_that_could_not_be_launched_rests_the_run_and_ends_nothing() {
 #[test]
 fn a_sandbox_that_could_not_start_names_its_cause() {
     Scenario::named("sandbox launch failure")
-        .work_turn(Script::cannot_launch(AgentExecutionError::SandboxLaunchFailed(
+        .work_turn(Script::cannot_launch(TurnFailure::from(crate::tools::agent_exec::AgentExecutionError::SandboxLaunchFailed(
             crate::tools::agent_exec::sandbox::SandboxFailure {
                 cause: crate::tools::agent_exec::sandbox::SandboxFailureCause::InsufficientMemory,
                 message: "cannot allocate memory".to_string(),
             },
-        )))
+        ))))
         .run()
         .expect_state(GraduationRunState::Interrupted)
         .expect_interruption("launch_failed")

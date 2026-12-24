@@ -121,8 +121,8 @@ pub fn state_of(root: &crate::fs::RootFs) -> AgentEnvironmentState {
     let config_exists = selected
         .as_deref()
         .is_some_and(|relative| config::validate_config_path(root, relative).is_ok());
-    let agent_cli = config::RUNNABLE_VENDORS
-        .iter()
+    let agent_cli = crate::tools::agent_exec::cli_agents::runnable()
+        .map(|facts| facts.id)
         .map(|vendor| AgentCliRow {
             vendor: vendor.to_string(),
             state: match selected.as_deref() {

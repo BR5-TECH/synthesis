@@ -2,7 +2,7 @@
 //! (GRL-FR-HWLD), and one that waits for Continue (GRD-FR-HWKB).
 
 use super::*;
-use crate::tools::agent_exec::protocol::{AgentResponseEnvelope, SessionRef};
+use crate::implementation_agents::protocol::{AgentResponseEnvelope, SessionRef};
 
 /// GRL-FR-QKDC / GRL-FR-HWLD: one refused answer that is asked again.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

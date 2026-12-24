@@ -101,7 +101,7 @@ impl Back<'_> {
         let scope = scope.as_ref();
         match exchange_turn::apply_change_set(sink, scope, &ticket, self.directory, turn_kind).await
         {
-            Err(error) if !gate.discarded() => Err(error),
+            Err(error) if !gate.discarded() => Err(error.into()),
             _ => Ok(()),
         }
     }

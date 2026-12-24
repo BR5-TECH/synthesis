@@ -16,7 +16,7 @@ use super::turns::{cancellation_reason, cancellation_reason_of, discarded_meanwh
 use super::*;
 use crate::graduation::logs::{self, GraduationLogLevel, GraduationLogProducer, StructuredEvent};
 use crate::graduation::{GraduationFailure, RunSummary};
-use crate::tools::agent_exec::protocol::AgentOutcome;
+use crate::implementation_agents::protocol::AgentOutcome;
 
 /// GRD-FR-SWHW: the typed causes a PR summary run fails with, beside the
 /// interruption reasons a turn that stopped on its own names.
@@ -164,12 +164,12 @@ pub(super) async fn drive<R: tauri::Runtime>(
 fn unreadable_in_session<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
-    outcome: &Result<AgentExecution, AgentExecutionError>,
+    outcome: &Result<TurnReport, TurnFailure>,
     cancellation: &CancellationToken,
 ) -> Option<SessionRef> {
     let execution = outcome.as_ref().ok()?;
     // GRD-FR-PDNY: no turn is corrected beside a container that may still run.
-    if execution.process_outcome != ProcessOutcome::Completed || !execution.container_removed {
+    if execution.process_outcome != ProcessOutcome::Completed || execution.may_still_run {
         return None;
     }
     let response = execution.response.as_ref()?;
@@ -298,7 +298,7 @@ fn pin<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut GraduationRun) ->
 fn settle<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
-    outcome: Result<AgentExecution, AgentExecutionError>,
+    outcome: Result<TurnReport, TurnFailure>,
     bound: settings::TurnBound,
 ) {
     // GRD-FR-EWTN: a run discarded while its turn ran takes nothing.
@@ -307,7 +307,7 @@ fn settle<R: tauri::Runtime>(
     }
     // GRD-FR-PDNY: a container that may still run rests the run.
     if super::moved_on::container_left(&outcome) {
-        if let Err(AgentExecutionError::DurableOutputFailed(failure)) = &outcome {
+        if let Err(TurnFailure { cause: FailureCause::RecordNotKept(failure), .. }) = &outcome {
             logs::note_durable_failure(app, run, failure);
         }
         super::moved_on::rest_on_running_container(app, run, None);
@@ -352,7 +352,7 @@ fn settle<R: tauri::Runtime>(
                 fail(app, run, stop.reason.as_str(), &stop.detail);
             }
         },
-        Err(AgentExecutionError::DurableOutputFailed(failure)) => {
+        Err(TurnFailure { cause: FailureCause::RecordNotKept(failure), .. }) => {
             logs::note_durable_failure(app, run, &failure);
             let reason = GraduationInterruptionReason::LogPersistenceFailed;
             fail(app, run, reason.as_str(), stops::detail_of(reason));
@@ -360,10 +360,10 @@ fn settle<R: tauri::Runtime>(
         Err(error) => {
             let mut fields = log_fields! {
                 "run_id" => run.id.clone(),
-                "kind" => stops::launch_error_kind(&error),
+                "kind" => error.code.as_str(),
             };
-            if let Some(text) = stops::launch_error_text(&error) {
-                fields.insert("error".to_string(), text.into());
+            if let Some(text) = &error.log_text {
+                fields.insert("error".to_string(), text.clone().into());
             }
             logging::log_error(
                 app,
@@ -372,7 +372,7 @@ fn settle<R: tauri::Runtime>(
                 "graduation could not launch the turn of a PR summary run",
                 fields,
             );
-            let stop = stops::stop_of_launch_error(&error, bound.limit_ms);
+            let stop = stops::stop_of_failure(&error, bound.limit_ms);
             fail(app, run, stop.reason.as_str(), &stop.detail);
         }
     }
@@ -384,7 +384,7 @@ fn settle<R: tauri::Runtime>(
 fn settle_answer<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
-    execution: &AgentExecution,
+    execution: &TurnReport,
 ) {
     let response = execution.response.as_ref();
     if response.is_some_and(|r| r.escalation.is_some()) {
@@ -420,7 +420,7 @@ fn settle_answer<R: tauri::Runtime>(
 }
 
 /// GRL-FR-ZZGO: the `PullRequestSummary` a turn answered with.
-pub(crate) fn read_pull_request_summary(execution: &AgentExecution) -> Option<RunSummary> {
+pub(crate) fn read_pull_request_summary(execution: &TurnReport) -> Option<RunSummary> {
     let result = execution.response.as_ref()?.result.as_ref()?;
     RunSummary::read(&serde_json::Value::Object(result.clone()))
 }

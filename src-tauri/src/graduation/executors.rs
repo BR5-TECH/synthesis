@@ -166,7 +166,7 @@ pub(super) fn room<R: Runtime>(app: &AppHandle<R>) -> impl Fn(&str) -> bool {
 }
 
 /// EXP-FR-ASID: what the outcome of a turn says of the executor of its run.
-pub(super) fn note_outcome<R: Runtime>(
+pub(crate) fn note_outcome<R: Runtime>(
     app: &AppHandle<R>,
     project_key: &str,
     queue_key: &str,

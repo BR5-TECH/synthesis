@@ -661,6 +661,15 @@ fn an_update_spends_three_turns_at_most_and_tells_the_two_endings_apart() {
     .expect("started");
     assert_eq!(record.state, StreamUpdateState::Failed, "{record:?}");
     assert_eq!(record.failure, ERR_UPDATE_ATTEMPTS_EXHAUSTED);
+    // The record of the update names no cause, so the log does.
+    let logged = crate::logging::BUFFER.query(&Default::default(), None, 2000).expect("a log");
+    let causes: Vec<_> = logged
+        .records
+        .iter()
+        .filter(|entry| entry.message == "work stream update turn gave no report")
+        .map(|entry| entry.fields["reason"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(causes, ["runtime_unavailable"; 3]);
 }
 
 // WKS-FR-DPNM / WKS-FR-AMWE: a retry runs under the recorded strategy and the

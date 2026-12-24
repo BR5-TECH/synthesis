@@ -390,13 +390,10 @@ impl World {
         let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))
             .with_session_state_root(self.harness.sessions_root())
             .with_remote(Some(self.launch(run_id)));
-        block_on(executor.execute_agent_cli(
+        block_on(executor.execute_resolved(
             &Silent,
             &self.harness.context(),
             AgentExecutionRequest {
-                stage_overrides: None,
-                steering: None,
-                permissions: None,
                 author_desk: None,
                 pull_request_desk: None,
                 exchange: Some(ExchangeScope {

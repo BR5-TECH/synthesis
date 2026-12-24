@@ -395,7 +395,7 @@ async fn execute_step<R: tauri::Runtime>(
 fn accept<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
-    execution: &AgentExecution,
+    execution: &TurnReport,
 ) -> Step {
     if let Some(gate) = run.checkpoint.check_gate.take() {
         logging::log_info(
@@ -496,7 +496,7 @@ fn rest_on_checks<R: tauri::Runtime>(
 }
 
 /// GRL-FR-SMQK: the session a refused turn reported.
-pub(super) fn session_of(execution: &AgentExecution) -> Option<GraduationResumeRef> {
+pub(super) fn session_of(execution: &TurnReport) -> Option<GraduationResumeRef> {
     let session = execution
         .session
         .as_ref()
@@ -512,7 +512,7 @@ pub(super) fn session_of(execution: &AgentExecution) -> Option<GraduationResumeR
 /// GRL-FR-DNKA: the account of an accepted turn, which is its summary. A
 /// blank account is none at all, so an agent that reported nothing adds no
 /// empty line to the review's input.
-fn account_of(execution: &AgentExecution) -> Option<String> {
+fn account_of(execution: &TurnReport) -> Option<String> {
     execution
         .response
         .as_ref()

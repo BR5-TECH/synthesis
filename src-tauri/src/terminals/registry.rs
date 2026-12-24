@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(c.spec.label, "Host shell 1");
         let mut agent = host("/r");
         agent.kind = TerminalKind::AgentCli;
-        agent.vendor = Some(CliVendor::Codex);
+        agent.vendor = Some(CliVendor::CODEX);
         let d = registry.add("d".into(), String::new(), agent).unwrap();
         assert_eq!(d.spec.label, "Codex 1");
     }

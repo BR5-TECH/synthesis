@@ -11,7 +11,7 @@ use super::live_permissions::protocol_run;
 use super::permission_lifecycle::{permission_ask, Hook, HookDispatch};
 use super::steering_log::{steer, withdraw};
 use super::*;
-use crate::tools::agent_exec::SteeringMode;
+use crate::implementation_agents::SteeringMode;
 
 /// The steering events, as (entry id, state).
 fn steering_events(fx: &Fixture) -> Arc<Mutex<Vec<(String, String)>>> {
@@ -55,7 +55,7 @@ fn a_command_whose_save_fails_records_nothing() {
     let observed = Arc::new(Mutex::new(Observed::default()));
     let (seen, run_id) = (observed.clone(), run.id.clone());
     let work: Hook = Box::new(move |app, request| {
-        let inbox = request.steering.clone().expect("GXD-FR-GBBC: the steering inbox");
+        let inbox = request.author.steering.clone().expect("GXD-FR-GBBC: the steering inbox");
         let good = std::fs::read(&order).expect("the run order");
         // An order that cannot be read refuses every save (GRD-FR-KYFJ).
         let corrupt = || std::fs::write(&order, b"runs = [").expect("a corrupt order");
@@ -121,7 +121,7 @@ fn a_replaced_dispatch_leaves_the_later_turn_alone() {
         *generation.lock().unwrap() = token;
         let mut o = seen.lock().unwrap();
         o.queued = steer(app, &run_id, "After this step.", SteeringMode::AfterStep).ok();
-        let stale = request.permissions.clone().expect("the earlier dispatch's desk");
+        let stale = request.author.permissions.clone().expect("the earlier dispatch's desk");
         o.stale_ask = stale.ask(permission_ask("perm-1")).now_or_never();
         o.pending_after_stale_ask =
             crate::graduation::load_run(app, &run_id).unwrap().pending_permissions.len();
@@ -154,7 +154,7 @@ fn a_withdrawn_entry_is_not_taken_and_an_undelivered_one_is_not_withdrawn() {
     let observed = Arc::new(Mutex::new(Observed::default()));
     let (seen, run_id) = (observed.clone(), run.id.clone());
     let work: Hook = Box::new(move |app, request| {
-        let inbox = request.steering.clone().expect("GXD-FR-GBBC: the steering inbox");
+        let inbox = request.author.steering.clone().expect("GXD-FR-GBBC: the steering inbox");
         let mut o = seen.lock().unwrap();
         let interrupt = steer(app, &run_id, "Stop.", SteeringMode::Interrupt).unwrap();
         withdraw(app, &run_id, &interrupt.id).expect("withdrawn");

@@ -13,7 +13,7 @@ use crate::graduation::{
     GraduationInterruptionReason, GraduationLogStream, GraduationRunState, GraduationState,
     ReviewSeverity,
 };
-use crate::tools::agent_exec::protocol::EnvelopeInvalid;
+use crate::implementation_agents::protocol::EnvelopeInvalid;
 
 /// What a hook saw, for the checks after the scenario ends.
 type Seen = Arc<Mutex<Vec<String>>>;

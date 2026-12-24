@@ -29,7 +29,7 @@ pub(super) fn spawn<R: tauri::Runtime>(
         base_revision,
         missing_commits,
         decisions,
-        Arc::new(crate::graduation::driver::AgentCliDispatch),
+        Arc::new(crate::graduation::driver::ProjectAgents),
     )
 }
 

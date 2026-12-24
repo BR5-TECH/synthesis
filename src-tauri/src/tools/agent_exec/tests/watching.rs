@@ -456,7 +456,7 @@ fn a_credential_split_across_a_delivery_boundary_is_still_masked() {
     let sink = Arc::new(CollectedActivity::default());
     let held: Arc<dyn AgentActivitySink> = sink.clone();
     let observer = LaunchObserver {
-        descriptor: &descriptor::CLAUDE_CODE,
+        cli: cli_agents::CLAUDE_CODE,
         carry_len: protocol::longest_secret(&[SAMPLE_TOKEN]).saturating_sub(1),
         secrets: vec![SAMPLE_TOKEN.to_string()],
         sink: Some(&held),
@@ -519,7 +519,7 @@ fn a_credential_that_crosses_the_held_back_tail_is_held_whole() {
     let held: Arc<dyn AgentActivitySink> = sink.clone();
     let carry_len = protocol::longest_secret(&[SAMPLE_TOKEN]).saturating_sub(1);
     let observer = LaunchObserver {
-        descriptor: &descriptor::CLAUDE_CODE,
+        cli: cli_agents::CLAUDE_CODE,
         carry_len,
         secrets: vec![SAMPLE_TOKEN.to_string()],
         sink: Some(&held),
@@ -590,7 +590,7 @@ fn a_piece_shorter_than_the_carry_is_held_until_the_rest_arrives() {
     let sink = Arc::new(CollectedActivity::default());
     let held: Arc<dyn AgentActivitySink> = sink.clone();
     let observer = LaunchObserver {
-        descriptor: &descriptor::CLAUDE_CODE,
+        cli: cli_agents::CLAUDE_CODE,
         carry_len: protocol::longest_secret(&[SAMPLE_TOKEN]).saturating_sub(1),
         secrets: vec![SAMPLE_TOKEN.to_string()],
         sink: Some(&held),
@@ -632,7 +632,7 @@ fn a_whole_line_is_emitted_at_once_with_nothing_held_back() {
     let sink = Arc::new(CollectedActivity::default());
     let held: Arc<dyn AgentActivitySink> = sink.clone();
     let observer = LaunchObserver {
-        descriptor: &descriptor::CLAUDE_CODE,
+        cli: cli_agents::CLAUDE_CODE,
         carry_len: protocol::longest_secret(&[SAMPLE_TOKEN]).saturating_sub(1),
         secrets: vec![SAMPLE_TOKEN.to_string()],
         sink: Some(&held),

@@ -9,6 +9,8 @@ use super::a2a_fake::*;
 use super::support::*;
 use super::*;
 use crate::git_exchange::test_support::{self as git, Fixture};
+use crate::implementation_agents::connected::ConnectedTurnError;
+use crate::implementation_agents::TurnReport;
 use crate::logging::{LogFilter, BUFFER};
 use crate::tools::agent_exec::protocol::{AgentOutcome, SessionRef};
 
@@ -408,7 +410,7 @@ fn cancelled_run(cancel_reply: Reply) -> (A2aServer, A2aRun) {
     let sink = Arc::new(CancelOnAgent { inner: collected.clone(), token: token.clone() });
     let mut run = run_a2a(&harness, &f, work_task(), |request| {
         request.cancellation = token;
-        request.activity = Some(sink);
+        request.observers.activity = Some(sink);
     });
     run.activity = collected;
     (server, run)
@@ -438,9 +440,9 @@ fn a_task_that_cannot_be_cancelled_still_ends_the_turn() {
     assert_eq!(asked[0].fields.get("outcome").and_then(Value::as_str), Some("task_not_cancelable"));
 }
 
-fn launch_code(result: Result<AgentExecution, AgentExecutionError>) -> String {
+fn launch_code(result: Result<TurnReport, ConnectedTurnError>) -> String {
     match result {
-        Err(AgentExecutionError::ProtocolLaunchFailed(failure)) => failure.code,
+        Err(ConnectedTurnError::ProtocolLaunchFailed(failure)) => failure.code,
         other => panic!("expected a pre-launch error, got {other:?}"),
     }
 }
@@ -471,7 +473,7 @@ fn a_review_turn_applies_nothing() {
     let server = a2a_server(completing(&f, &[("src/remote.rs", Some("x\n"))]));
     let harness = a2a_harness(&server, &f);
     let run = run_a2a(&harness, &f, work_task(), |request| {
-        request.turn_kind = TurnKind::Review;
+        request.kind = TurnKind::Review;
     });
 
     assert_eq!(run.result.unwrap().process_outcome, ProcessOutcome::Completed);
@@ -486,7 +488,26 @@ fn a_turn_with_no_exchange_scope_is_refused_before_any_call() {
     let f = git::fixture();
     let server = a2a_server(completing(&f, &[]));
     let harness = a2a_harness(&server, &f);
-    let run = run_a2a(&harness, &f, work_task(), |request| request.exchange = None);
+    let run = run_a2a(&harness, &f, work_task(), |request| request.workspace.exchange = None);
     assert_eq!(launch_code(run.result), "exchange_unavailable");
     assert!(server.methods().is_empty());
+}
+
+// EAA-FR-CKRV: a backend whose card speaks another major version is refused
+// before anything is sent, and the refusal holds no URL.
+#[test]
+fn a_card_of_another_major_version_is_refused_before_the_first_call() {
+    let f = git::fixture();
+    let server = a2a_server(Box::new(|_, _| panic!("nothing is sent")));
+    let harness = a2a_harness(&server, &f);
+    let mut records = harness.store.load_protocol_registry().expect("registry");
+    let card = records[0].card.as_mut().expect("a card");
+    card.interface.protocol_version = "0.3.0".into();
+    let url = card.interface.url.clone();
+    harness.store.save_protocol_registry(records).expect("saved");
+
+    let error = run_a2a(&harness, &f, work_task(), |_| {}).result.unwrap_err();
+
+    assert!(!format!("{error:?}").contains(&url), "no URL in the refusal");
+    assert_eq!(launch_code(Err(error)), "protocol_version_unsupported");
 }

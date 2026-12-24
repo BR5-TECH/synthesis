@@ -7,6 +7,7 @@
 //! Every function here is pure or reads through `FsAccess`, so the rules are
 //! tested without the dev container CLI or Docker on the machine.
 
+use crate::tools::agent_exec::cli_agents;
 use std::path::{Component, Path, PathBuf};
 
 use jsonc_parser::cst::{CstInputValue, CstRootNode};
@@ -21,33 +22,18 @@ const CONFIG_FILE: &str = "devcontainer.json";
 /// DVC-FR-BGVU: the config at the project root.
 const ROOT_CONFIG: &str = ".devcontainer.json";
 
-/// DVC-FR-SEXK: the Feature that installs Claude Code.
-pub const CLAUDE_CODE_FEATURE: &str = "ghcr.io/anthropics/devcontainer-features/claude-code";
 /// DVC-FR-ABQZ: the Feature the Claude Code Feature installs after.
 pub const NODE_FEATURE: &str = "ghcr.io/devcontainers/features/node";
 /// DVC-FR-ABQZ: the major version the application adds a Feature at.
 const FEATURE_MAJOR: &str = "1";
+/// DVC-FR-BCDZ: the CLI Feature of the starter config.
+const STARTER_FEATURE: &str = cli_agents::claude_code::DEVCONTAINER_FEATURE;
 /// DVC-FR-BCDZ: the base image of the starter config.
 pub const STARTER_IMAGE: &str = "mcr.microsoft.com/devcontainers/base:bookworm";
 
-/// DVC-FR-WZSY: the vendors whose CLI a dev container can run.
-pub const RUNNABLE_VENDORS: &[&str] = &["claude_code", "codex"];
-
 /// DVC-FR-SEXK: the known Feature of `vendor`, where it has one.
 pub fn known_feature(vendor: &str) -> Option<&'static str> {
-    match vendor {
-        "claude_code" => Some(CLAUDE_CODE_FEATURE),
-        _ => None,
-    }
-}
-
-/// DVC-FR-EKAO: the executable of `vendor`'s CLI.
-pub fn cli_name(vendor: &str) -> Option<&'static str> {
-    match vendor {
-        "claude_code" => Some("claude"),
-        "codex" => Some("codex"),
-        _ => None,
-    }
+    cli_agents::facts_of(vendor)?.devcontainer_feature
 }
 
 /// DVC-FR-SEXK: a key of `features` names `reference` with any version tag or
@@ -236,7 +222,7 @@ pub fn starter_config(name: &str) -> String {
         "image": STARTER_IMAGE,
         "features": {
             versioned(NODE_FEATURE): {},
-            versioned(CLAUDE_CODE_FEATURE): {},
+            versioned(STARTER_FEATURE): {},
         },
     });
     let mut text = serde_json::to_string_pretty(&value).unwrap_or_default();

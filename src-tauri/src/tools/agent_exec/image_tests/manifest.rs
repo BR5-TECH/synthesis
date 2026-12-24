@@ -1,47 +1,33 @@
 //! AVI-FR-05 … AVI-FR-15 — the manifest, the README, the verify command, and image addressing.
 
 use super::*;
+use crate::tools::agent_exec::tests::cli_registry::code_under;
 
 /// AVI-FR-07 — the manifest is the only place the repository names an image
 /// reference, a digest, or a CLI version.
 #[test]
 fn no_image_identity_is_named_outside_the_manifest() {
-    for (name, source) in [
-        ("agent_exec.rs", include_str!("../../agent_exec.rs")),
-        ("descriptor.rs", include_str!("../descriptor.rs")),
-        ("protocol.rs", include_str!("../protocol.rs")),
-        ("runtime.rs", include_str!("../runtime.rs")),
-        ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
-        ("runtime/pull.rs", include_str!("../runtime/pull.rs")),
-    ] {
-        for identity in ["ghcr.io/", "sha256:"] {
-            // `descriptor.rs` names the unpublished sentinel by construction —
-            // it is the constant AVI-FR-08 defines — and nothing else may.
-            // (`synthesis-agent-` is deliberately not on this list: it is also
-            // the container-name prefix, which is a different thing that
-            // happens to share a token.)
-            let allowed = name == "descriptor.rs" && identity == "sha256:";
-            assert!(
-                allowed || !source.contains(identity),
-                "{name} names {identity}, which belongs in manifest.toml alone"
-            );
+    let skip = ["tools/agent_exec/descriptor.rs"];
+    let roots = ["tools/agent_exec.rs", "tools/agent_exec", "implementation_agents"];
+    let files: Vec<_> = roots.iter().flat_map(|root| code_under(root, &skip)).collect();
+    let versions = ["claude_code", "codex"]
+        .map(|vendor| &descriptor::manifest_entry(vendor).expect("entry").cli_version);
+    for (name, source) in &files {
+        // A dev container Feature is no image.
+        let images = source.replace("ghcr.io/anthropics/devcontainer-features/", "");
+        assert!(!images.contains("ghcr.io/"), "{name} names an image registry");
+        for version in versions {
+            assert!(!source.contains(version.as_str()), "{name} hardcodes the version {version}");
         }
+        // The VM store addresses each image by the digest that Docker reports.
+        assert!(
+            name.contains("/sandbox") || !source.contains("sha256:"),
+            "{name} names a digest, which belongs in manifest.toml alone"
+        );
     }
-    // The version strings are the manifest's too, and appear in no source file.
-    for vendor in ["claude_code", "codex"] {
-        let version = &descriptor::manifest_entry(vendor).expect("entry").cli_version;
-        for (name, source) in [
-            ("agent_exec.rs", include_str!("../../agent_exec.rs")),
-            ("descriptor.rs", include_str!("../descriptor.rs")),
-            ("descriptor/claude_code.rs", include_str!("../descriptor/claude_code.rs")),
-            ("descriptor/codex.rs", include_str!("../descriptor/codex.rs")),
-            ("runtime.rs", include_str!("../runtime.rs")),
-            ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
-            ("runtime/pull.rs", include_str!("../runtime/pull.rs")),
-        ] {
-            assert!(!source.contains(version.as_str()), "{name} hardcodes {vendor}'s CLI version");
-        }
-    }
+    // The descriptor names the unpublished sentinel, which AVI-FR-08 defines, and
+    // no registry.
+    assert!(!include_str!("../descriptor.rs").contains("ghcr.io/"));
 
     // And the manifest itself is where they live.
     assert!(MANIFEST.contains("image_ref"));
@@ -55,15 +41,16 @@ fn no_image_identity_is_named_outside_the_manifest() {
     // compiled under `cfg(test)` alone, which is what makes that a property of
     // the shipped binary rather than a convention.
     const DESCRIPTOR: &str = include_str!("../descriptor.rs");
-    let struct_body = DESCRIPTOR
-        .split_once("pub struct VendorExecutionDescriptor {")
-        .expect("the descriptor struct")
+    const CLI_AGENTS: &str = include_str!("../cli_agents.rs");
+    let facts = CLI_AGENTS
+        .split_once("pub struct CliFacts {")
+        .expect("the facts of a CLI")
         .1
         .split_once("\n}")
-        .expect("the descriptor struct ends")
+        .expect("the facts end")
         .0;
     for field in ["image_ref", "image_digest", "version"] {
-        assert!(!struct_body.contains(field), "a vendor execution descriptor carries no {field}");
+        assert!(!facts.contains(field), "the facts of a CLI carry no {field}");
     }
     for gated in [
         "#[cfg(test)]\nconst MANIFEST_TOML",

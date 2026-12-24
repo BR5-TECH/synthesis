@@ -57,13 +57,10 @@ fn a_container_is_live_while_its_run_is_in_flight() {
         Arc::new(WatchingRegistry { inner: inner.clone(), live_at_run: StdMutex::new(Vec::new()) });
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    let outcome = block_on(executor.execute_agent_cli(
+    let outcome = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -131,13 +128,10 @@ fn a_launch_after_the_exit_removal_starts_no_container() {
         .with_session_state_root(harness.sessions_root())
         .with_live_containers(live);
 
-    let outcome = block_on(executor.execute_agent_cli(
+    let outcome = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,

@@ -122,7 +122,7 @@ pub(super) fn stage(
             stream_change: change_of(&stream_changes, &side.path).as_str().to_string(),
             merged_file: format!(
                 "{}/{}/{}",
-                crate::tools::agent_exec::SEMANTIC_REBASE_TARGET,
+                crate::implementation_agents::SEMANTIC_REBASE_TARGET,
                 artifact::MIRROR_MERGED,
                 side.path
             ),

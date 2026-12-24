@@ -223,7 +223,8 @@ impl AgentCliExecutor {
             );
             start_failed(message)
         };
-        let cli = config::cli_name(run.vendor)
+        let cli = cli_agents::cli_agent(run.vendor)
+            .map(|agent| agent.facts().executable)
             .ok_or_else(|| AgentExecutionError::UnsupportedIntegration(run.vendor.to_string()))?;
         let parsed = config::parse_config(&run.launch.config_text)
             .map_err(|e| start_failed_because("config_invalid", e.message))?;

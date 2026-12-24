@@ -7,14 +7,14 @@ use std::sync::atomic::Ordering;
 use super::super::exec::ExecCommand;
 use super::super::sandboxed::VmStdioLauncher;
 use super::*;
+use crate::implementation_agents::CancellationToken;
+use crate::implementation_agents::TurnKind;
 use crate::isolation::SandboxSettings;
 use crate::logging::Unpublished;
-use crate::tools::agent_exec::runtime::CancellationToken;
 use crate::tools::agent_exec::sandbox::fake_stdio::ScriptedVm;
 use crate::tools::agent_exec::sandbox::{
     HeldVm, SandboxLaunch, SandboxMount, SandboxPool, SandboxRuntime, SandboxSpec,
 };
-use crate::tools::agent_exec::TurnKind;
 
 const VM: &str = "synthesis-test-vm";
 

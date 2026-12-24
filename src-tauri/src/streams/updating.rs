@@ -18,10 +18,10 @@ use super::update_progress::UpdateProgress;
 use super::update_record::{StreamUpdateOutcome, StreamUpdateStrategy};
 use super::*;
 use crate::graduation::driver::GraduationDispatch;
+use crate::implementation_agents::protocol::AgentOutcome;
+use crate::implementation_agents::{ProcessOutcome, TurnFailure, TurnReport};
 use crate::log_fields;
 use crate::logging::{self, Domain};
-use crate::tools::agent_exec::protocol::AgentOutcome;
-use crate::tools::agent_exec::{AgentExecution, AgentExecutionError, ProcessOutcome};
 
 /// What the sync half of one attempt found.
 enum Plan {
@@ -483,7 +483,7 @@ fn settle<R: tauri::Runtime>(
     strategy: StreamUpdateStrategy,
     artifact: &MergeArtifact,
     staged: &StagedAt,
-    outcome: Result<AgentExecution, AgentExecutionError>,
+    outcome: Result<TurnReport, TurnFailure>,
 ) -> Settled {
     let conflicts = staged.conflicts.as_slice();
     let unsettled: Vec<String> = conflicts.iter().map(|c| c.path.clone()).collect();

@@ -226,10 +226,11 @@ fn a_plan_rest_carries_its_fields_and_round_trips_through_toml() {
     assert_eq!(checks.cause, Some(GraduationRestCause::Checks(GraduationCheckCause::ChecksRed)));
 }
 
-fn plan_update_execution(questions: usize) -> crate::tools::agent_exec::AgentExecution {
-    use crate::tools::agent_exec::protocol::*;
-    crate::tools::agent_exec::AgentExecution {
-        process_outcome: crate::tools::agent_exec::ProcessOutcome::Completed,
+fn plan_update_execution(questions: usize) -> crate::implementation_agents::TurnReport {
+    use crate::implementation_agents::protocol::*;
+    crate::implementation_agents::TurnReport {
+        process_outcome: crate::implementation_agents::ProcessOutcome::Completed,
+        usage: None,
         exit_code: Some(0),
         response: Some(AgentResponseEnvelope {
             protocol_version: PROTOCOL_VERSION,
@@ -251,14 +252,12 @@ fn plan_update_execution(questions: usize) -> crate::tools::agent_exec::AgentExe
             }),
             metadata: None,
         }),
-        stdout: Default::default(),
-        stderr: Default::default(),
         duration_ms: 0,
         resume_unavailable: false,
         session: None,
         refusal: None,
-        vendor_failure: None,
-        container_removed: true,
+        agent_failure: None,
+        may_still_run: false,
     }
 }
 
@@ -267,11 +266,11 @@ fn plan_update_execution(questions: usize) -> crate::tools::agent_exec::AgentExe
 // it. An ordinary escalation is returned as it came.
 #[test]
 fn a_plan_update_of_a_turn_that_may_not_give_one_is_refused_as_escalation_shape() {
-    use crate::tools::agent_exec::protocol::EnvelopeInvalid;
+    use crate::implementation_agents::protocol::EnvelopeInvalid;
     let refused = refuse_plan_update(plan_update_execution(0));
     assert_eq!(
         refused.process_outcome,
-        crate::tools::agent_exec::ProcessOutcome::InvalidStructuredOutput
+        crate::implementation_agents::ProcessOutcome::InvalidStructuredOutput
     );
     assert_eq!(refused.refusal, Some(EnvelopeInvalid::EscalationShape));
     assert!(refused.response.is_none());

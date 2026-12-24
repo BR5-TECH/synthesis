@@ -17,12 +17,11 @@ import { logInfo, logWarn } from "../logging";
 import { formatSectionAddress } from "../settingsWindow";
 import { LoadFailureLine } from "./LoadFailureLine";
 import type { AgentCliRow, AgentEnvironmentState, DevcontainerCli } from "../types";
+import { cliVendorExecutable, cliVendorName } from "../cliVendors";
 
 /** SET-FR-26: the output region keeps this many lines, oldest dropped first. */
 const KEPT_LINES = 500;
 
-const VENDOR_LABELS: Record<string, string> = { claude_code: "Claude Code", codex: "Codex" };
-const CLI_NAMES: Record<string, string> = { claude_code: "claude", codex: "codex" };
 
 /** DVC-FR-WXYK / DVC-FR-JVKA / DVC-FR-BCDZ: a refusal, in words that say what to do. */
 export function agentEnvironmentErrorMessage(error: unknown): string {
@@ -431,7 +430,7 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
           return (
             <li className="devcontainer__agent" key={row.vendor} data-state={row.state}>
               <span className="devcontainer__agent-name" data-graduates={needed}>
-                {VENDOR_LABELS[row.vendor] ?? row.vendor}
+                {cliVendorName(row.vendor)}
               </span>
               <span className="devcontainer__agent-state">{stateWords(row)}</span>
               {needed && <span className="devcontainer__agent-mark">Needed for implementation</span>}
@@ -441,12 +440,12 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
                   className="btn btn--ghost btn--sm devcontainer__agent-action"
                   onClick={() => void addFeature(row.vendor)}
                 >
-                  Add the {VENDOR_LABELS[row.vendor] ?? row.vendor} feature
+                  Add the {cliVendorName(row.vendor)} feature
                 </button>
               )}
               {notFound && !row.knownFeature && (
                 <span className="devcontainer__agent-requirement">
-                  The dev container must hold <code>{CLI_NAMES[row.vendor]}</code> on the PATH of
+                  The dev container must hold <code>{cliVendorExecutable(row.vendor)}</code> on the PATH of
                   its remote user.
                 </span>
               )}

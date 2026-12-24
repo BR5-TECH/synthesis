@@ -132,7 +132,7 @@ fn a_pr_summary_run_is_one_turn_in_a_disposable_checkout_of_the_head_tip() {
     assert_eq!(turn.turn_kind, TurnKind::PrMaintenance);
     assert_eq!(
         turn.result_contract,
-        Some(crate::tools::agent_exec::protocol::ResultContract::PullRequestSummary)
+        Some(crate::implementation_agents::protocol::ResultContract::PullRequestSummary)
     );
     assert_eq!(turn.instruction, driver::PR_SUMMARY_PROMPT.as_str());
     assert_eq!(turn.sandbox_scope.as_deref(), Some("pr:feature/panel"));
@@ -269,7 +269,9 @@ fn every_other_end_of_the_turn_fails_the_run_with_its_cause() {
         (Answer::Process(ProcessOutcome::Timeout), "execution_timeout"),
         (Answer::Process(ProcessOutcome::NonZeroExit), "agent_exited"),
         (
-            Answer::Unlaunchable(AgentExecutionError::IntegrationUnresolved("none".into())),
+            Answer::Unlaunchable(TurnFailure::from(
+                crate::tools::agent_exec::AgentExecutionError::IntegrationUnresolved("none".into()),
+            )),
             "launch_failed",
         ),
     ] {
@@ -295,7 +297,7 @@ fn a_refused_answer_is_corrected_once_in_its_session() {
     let (run, _, _) = summary_run(&fx, PrSummaryMode::Diff);
     let dispatch = ScriptedDispatch::new(vec![
         Turn::answering(Answer::Refused(
-            crate::tools::agent_exec::protocol::EnvelopeInvalid::Malformed,
+            crate::implementation_agents::protocol::EnvelopeInvalid::Malformed,
         ))
         .with_session("s1"),
         summary_answer("Add the panel", "Adds it."),
@@ -316,7 +318,7 @@ fn a_refused_answer_is_corrected_once_in_its_session() {
     let (run, _, _) = summary_run(&fx, PrSummaryMode::Diff);
     let refused = || {
         Turn::answering(Answer::Refused(
-            crate::tools::agent_exec::protocol::EnvelopeInvalid::Malformed,
+            crate::implementation_agents::protocol::EnvelopeInvalid::Malformed,
         ))
         .with_session("s1")
     };
@@ -458,7 +460,7 @@ fn continue_drops_a_correction_the_paused_turn_left() {
     let app = fx.app.clone();
     let id = run.id.clone();
     let refused_and_paused = Turn::answering(Answer::Refused(
-        crate::tools::agent_exec::protocol::EnvelopeInvalid::Malformed,
+        crate::implementation_agents::protocol::EnvelopeInvalid::Malformed,
     ))
     .with_session("s1")
     .ignoring_cancellation()
@@ -575,16 +577,16 @@ fn the_other_typed_causes_fail_the_run() {
     // The activity of the turn could not be kept.
     let fx = Fixture::new();
     let (run, _, _) = summary_run(&fx, PrSummaryMode::Diff);
-    let failure = crate::tools::agent_exec::DurableOutputFailure {
+    let failure = crate::implementation_agents::DurableOutputFailure {
         code: "disk_full".into(),
         message: "no space".into(),
         container_removed: true,
     };
     let done = fx.drive(
         &run,
-        ScriptedDispatch::new(vec![Turn::answering(Answer::Unlaunchable(
-            AgentExecutionError::DurableOutputFailed(failure),
-        ))]),
+        ScriptedDispatch::new(vec![Turn::answering(Answer::Unlaunchable(TurnFailure::from(
+            crate::tools::agent_exec::AgentExecutionError::DurableOutputFailed(failure),
+        )))]),
     );
     assert_eq!(done.state, GraduationRunState::Failed);
     assert_eq!(done.failure.as_ref().unwrap().code, "log_persistence_failed");
@@ -594,16 +596,16 @@ fn the_other_typed_causes_fail_the_run() {
     // still run rests the run on that container, with the log failure kept.
     let fx = Fixture::new();
     let (run, _, _) = summary_run(&fx, PrSummaryMode::Diff);
-    let failure = crate::tools::agent_exec::DurableOutputFailure {
+    let failure = crate::implementation_agents::DurableOutputFailure {
         code: "disk_full".into(),
         message: "no space".into(),
         container_removed: false,
     };
     let done = fx.drive(
         &run,
-        ScriptedDispatch::new(vec![Turn::answering(Answer::Unlaunchable(
-            AgentExecutionError::DurableOutputFailed(failure),
-        ))]),
+        ScriptedDispatch::new(vec![Turn::answering(Answer::Unlaunchable(TurnFailure::from(
+            crate::tools::agent_exec::AgentExecutionError::DurableOutputFailed(failure),
+        )))]),
     );
     assert_eq!(done.state, GraduationRunState::Blocked);
     assert_eq!(done.blocker.as_ref().unwrap().code, "agent_container_running");

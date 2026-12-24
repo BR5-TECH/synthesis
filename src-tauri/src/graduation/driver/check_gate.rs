@@ -10,7 +10,7 @@
 
 use super::*;
 use crate::graduation::{CheckNames, GraduationCheckCause, GraduationRestCheck};
-use crate::tools::agent_exec::protocol::AgentOutcome;
+use crate::implementation_agents::protocol::AgentOutcome;
 
 /// GRL-FR-IJTT: at most this many check records.
 pub const MAX_CHECKS: usize = 64;
@@ -111,7 +111,7 @@ pub struct GateReading {
 /// a `waived_by` is valid only where it names one of them. `kept` is whether the
 /// checkpoint holds check trees, so a carried check has a turn that ran it
 /// (GRL-FR-MBQB).
-pub fn judge(execution: &AgentExecution, decisions: usize, kept: bool) -> GateReading {
+pub fn judge(execution: &TurnReport, decisions: usize, kept: bool) -> GateReading {
     let Some(response) = execution.response.as_ref() else {
         return GateReading {
             cause: Some(GraduationCheckCause::RecordMissing),

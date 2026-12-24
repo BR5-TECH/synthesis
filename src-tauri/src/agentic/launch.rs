@@ -65,60 +65,39 @@ impl Drop for SecretString {
     }
 }
 
-/// What one container launch needs from this module, and nothing else
-/// (AIC-FR-30).
+/// What one launch of a CLI needs of its credential (AIC-FR-30, AIC-FR-KAVY).
+/// Its form names no vendor (IMA-FR-ULSJ).
 ///
 /// Deliberately not `Serialize`/`Deserialize`/`Clone`: a credential that can be
 /// copied is a credential with an untracked lifetime, and one that can be
 /// serialised is one an error payload can carry.
-///
-/// `Debug` is hand-rolled below rather than derived, and for both variants
-/// rather than only the obvious one. The token is protected by `SecretString`'s
-/// own redaction, but a derived `Debug` would print `CodexConfigMount`'s paths
-/// verbatim — and the source path is the machine user's home directory, which
-/// names the person at the keyboard. AIC-FR-31 forbids a rendering that carries
-/// either.
-pub enum AgentLaunchCredential {
-    /// Claude Code authenticates through environment variables on one
-    /// container: its subscription token, or its gateway URL and token, and
-    /// the author's own variables (AIC-FR-XZCS, EAC-FR-15).
-    ClaudeEnvironment(Vec<LaunchVariable>),
-    /// Codex in `login_folder` mode authenticates through the login directory
-    /// its own CLI wrote on this machine, mounted read/write (EAC-FR-16). Not a
-    /// secret this module holds — a location it resolves and never opens.
-    CodexConfigMount { source: PathBuf, target: PathBuf },
-    /// Codex in `access_token` mode authenticates through one masked variable,
-    /// `CODEX_ACCESS_TOKEN`, and no mount (AIC-FR-KAVY). The variant names the
-    /// mode, so the executor can choose Codex's session-state directory from it.
-    CodexEnvironment(Vec<LaunchVariable>),
+pub struct AgentLaunchCredential {
+    /// The authentication mode that the material belongs to, for a vendor
+    /// whose sessions depend on it. The Codex adapter reads it.
+    pub mode: Option<String>,
+    pub material: LaunchMaterial,
 }
 
-impl AgentLaunchCredential {
-    /// AIC-FR-KAVY: the Codex authentication mode this handoff carries, or
-    /// `None` for a Claude Code handoff.
-    pub fn codex_auth_mode(&self) -> Option<CodexAuthMode> {
-        match self {
-            Self::ClaudeEnvironment(_) => None,
-            Self::CodexConfigMount { .. } => Some(CodexAuthMode::LoginFolder),
-            Self::CodexEnvironment(_) => Some(CodexAuthMode::AccessToken),
-        }
-    }
+pub enum LaunchMaterial {
+    /// Environment variables on one container: the tokens of Claude Code and
+    /// the author's own variables (AIC-FR-XZCS), or the access token of Codex
+    /// (AIC-FR-KAVY, EAC-FR-15).
+    Environment(Vec<LaunchVariable>),
+    /// A login directory that the CLI wrote on this machine, mounted
+    /// read/write (EAC-FR-16). Not a secret this module holds — a location it
+    /// resolves and never opens.
+    Mount { source: PathBuf, target: PathBuf },
 }
 
 impl std::fmt::Debug for AgentLaunchCredential {
+    /// AIC-FR-31: hand-rolled, because a derived one would print the paths of
+    /// a mount verbatim, and the source path names the person at the keyboard.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Which vendor's material this is, and nothing about what it holds.
-        // That is the whole of what a diagnostic has any use for.
-        match self {
-            Self::ClaudeEnvironment(variables) => {
-                write!(f, "AgentLaunchCredential::ClaudeEnvironment({} variables)", variables.len())
+        match &self.material {
+            LaunchMaterial::Environment(variables) => {
+                write!(f, "AgentLaunchCredential::Environment({} variables)", variables.len())
             }
-            Self::CodexConfigMount { .. } => {
-                f.write_str("AgentLaunchCredential::CodexConfigMount(<redacted>)")
-            }
-            Self::CodexEnvironment(variables) => {
-                write!(f, "AgentLaunchCredential::CodexEnvironment({} variables)", variables.len())
-            }
+            LaunchMaterial::Mount { .. } => f.write_str("AgentLaunchCredential::Mount(<redacted>)"),
         }
     }
 }
@@ -131,7 +110,7 @@ pub const ERR_NOT_AN_EXECUTABLE_CLI: &str = "not_an_executable_cli";
 pub const ERR_REGISTRY_UNAVAILABLE: &str = "registry_unavailable";
 /// Codex resolves, but the login directory its CLI writes is not on this
 /// machine — the author has not signed in to Codex here (AIC-FR-30).
-pub const ERR_CODEX_CONFIG_MISSING: &str = "codex_config_missing";
+pub const ERR_LOGIN_FOLDER_MISSING: &str = "codex_config_missing";
 
 /// AIC-FR-30: the executor-only handoff.
 ///
@@ -146,7 +125,7 @@ pub fn resolve_agent_launch_credential(
 
     // The gate is "can this application execute it": OpenCode is refused,
     // because no execution protocol is pinned for it (EAC-FR-04).
-    if !descriptor.container_executable {
+    if crate::tools::agent_exec::cli_agents::cli_agent(vendor).is_none() {
         return Err(ERR_NOT_AN_EXECUTABLE_CLI.into());
     }
 
@@ -170,10 +149,13 @@ pub fn resolve_agent_launch_credential(
             .map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?
             .ok_or(ERR_TOKEN_MISSING)?;
         let credential = SecretString::new(token);
-        return Ok(AgentLaunchCredential::ClaudeEnvironment(compose_launch_environment(
-            &record,
-            &credential,
-        )?));
+        return Ok(AgentLaunchCredential {
+            mode: None,
+            material: LaunchMaterial::Environment(compose_launch_environment(
+                &record,
+                &credential,
+            )?),
+        });
     }
 
     // AIC-FR-UFYH / AIC-FR-KAVY: the stored mode decides the handoff. A
@@ -192,26 +174,29 @@ pub fn resolve_agent_launch_credential(
                 .get(vendor)
                 .map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?
                 .ok_or(ERR_TOKEN_MISSING)?;
-            return Ok(AgentLaunchCredential::CodexEnvironment(vec![LaunchVariable {
-                name: variable.to_string(),
-                value: SecretString::new(token),
-                masked: true,
-            }]));
+            return Ok(AgentLaunchCredential {
+                mode: Some(mode.as_str().to_string()),
+                material: LaunchMaterial::Environment(vec![LaunchVariable {
+                    name: variable.to_string(),
+                    value: SecretString::new(token),
+                    masked: true,
+                }]),
+            });
         }
     }
 
     let mount = descriptor.config_mount.ok_or(ERR_NOT_AN_EXECUTABLE_CLI)?;
     // The location is this module's to own (AIC-FR-30): no caller supplies it,
     // and no caller can substitute one.
-    let home = ai.home.as_deref().ok_or(ERR_CODEX_CONFIG_MISSING)?;
+    let home = ai.home.as_deref().ok_or(ERR_LOGIN_FOLDER_MISSING)?;
     let source = home.join(mount.host_home_relative);
     if !ai.probe.dir_exists(&source) {
         // The path is not in the error: a refusal describes what is wrong, and
         // a home-directory path names the machine's user (AIC-FR-31).
-        return Err(ERR_CODEX_CONFIG_MISSING.into());
+        return Err(ERR_LOGIN_FOLDER_MISSING.into());
     }
-    Ok(AgentLaunchCredential::CodexConfigMount {
-        source,
-        target: PathBuf::from(mount.container_target),
+    Ok(AgentLaunchCredential {
+        mode: Some(CodexAuthMode::LoginFolder.as_str().to_string()),
+        material: LaunchMaterial::Mount { source, target: PathBuf::from(mount.container_target) },
     })
 }

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::tools::agent_exec::runtime::CancellationToken;
+use crate::implementation_agents::CancellationToken;
 
 /// One run the application is driving.
 pub(super) struct RunningRun {

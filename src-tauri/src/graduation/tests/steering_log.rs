@@ -9,11 +9,11 @@ use tauri::Listener;
 use crate::agent_protocols::{
     PermissionPolicy, Protocol, ProtocolBackendRecord, StageBinding, Stages, Transport,
 };
-use crate::logging::{LogFilter, BUFFER};
-use crate::tools::agent_exec::protocol::{
+use crate::implementation_agents::protocol::{
     AgentTaskRequest, Cancellation, ExecutionControls, LimitName,
 };
-use crate::tools::agent_exec::{SteeringInbox, SteeringMode};
+use crate::implementation_agents::{SteeringInbox, SteeringMode};
+use crate::logging::{LogFilter, BUFFER};
 
 use super::*;
 
@@ -27,13 +27,13 @@ struct SteeringDispatch {
     hooks: Mutex<VecDeque<Option<Hook>>>,
 }
 
-impl crate::graduation::driver::GraduationDispatch<Runtime> for SteeringDispatch {
+impl crate::graduation::driver::scripted::TurnScript for SteeringDispatch {
     fn probe_graduation_image<'a>(
         &'a self,
         app: &'a tauri::AppHandle<Runtime>,
         project_key: &'a str,
-        request: crate::tools::agent_exec::image_probe::ImageProbeRequest,
-    ) -> crate::graduation::driver::seams::ProbeFuture<'a> {
+        request: crate::implementation_agents::ToolCheck,
+    ) -> crate::implementation_agents::ToolCheckFuture<'a> {
         self.inner.probe_graduation_image(app, project_key, request)
     }
 
@@ -41,10 +41,10 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for SteeringDispatch
         &'a self,
         app: &'a tauri::AppHandle<Runtime>,
         project_key: &'a str,
-        request: AgentExecutionRequest,
-    ) -> crate::graduation::driver::DispatchFuture<'a> {
+        request: AgentTurn,
+    ) -> crate::implementation_agents::TurnFuture<'a> {
         if let Some(hook) = self.hooks.lock().unwrap().pop_front().flatten() {
-            hook(app, request.steering.clone());
+            hook(app, request.author.steering.clone());
         }
         self.inner.dispatch_graduation_turn(app, project_key, request)
     }
@@ -169,7 +169,9 @@ fn a_live_protocol_turn_keeps_a_steering_log() {
             generation,
             LiveTurn {
                 turn_kind: "review".into(),
-                backend: LiveBackend::Cli { vendor: "claude_code".into() },
+                backend: crate::implementation_agents::AgentIdentity::Cli {
+                    vendor: "claude_code".into(),
+                },
                 steerable: false,
                 delivery: Default::default(),
             },
@@ -371,7 +373,7 @@ fn author_steering_is_in_delivery_order_and_counts_in_the_input_limit() {
         crate::graduation::driver::task_input::PURPOSE_GENERATE,
     );
     let task = AgentTaskRequest {
-        protocol_version: crate::tools::agent_exec::protocol::PROTOCOL_VERSION,
+        protocol_version: crate::implementation_agents::protocol::PROTOCOL_VERSION,
         instruction: "Work.".into(),
         input: Some(input.to_map()),
         result_contract: None,

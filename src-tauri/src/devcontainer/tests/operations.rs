@@ -161,8 +161,8 @@ async fn a_claimed_build_probes_stores_and_finishes_once() {
     assert!(finished[0].1, "the project is free when the result comes");
     let stored = load_devcontainer_probe_from(&root).unwrap();
     assert_eq!(stored.config_hash, start_hash);
-    assert_eq!(stored.claude_code, Some(ProbeFinding::Found));
-    assert_eq!(stored.codex, Some(ProbeFinding::Missing));
+    assert_eq!(stored.finding("claude_code"), Some(ProbeFinding::Found));
+    assert_eq!(stored.finding("codex"), Some(ProbeFinding::Missing));
 }
 
 // DVC-FR-EKAO: a probe that cannot run stores nothing, and an earlier record
@@ -176,8 +176,7 @@ async fn a_probe_that_cannot_run_stores_nothing() {
     let earlier = DevcontainerProbe {
         config: CONFIG.to_string(),
         config_hash: "old".to_string(),
-        claude_code: Some(ProbeFinding::Found),
-        codex: None,
+        findings: [("claude_code".to_string(), ProbeFinding::Found)].into(),
     };
     write_devcontainer_probe_to(&root, &earlier).unwrap();
     assert_eq!(probe_and_store(&Silent, &root, CONFIG, "new".into(), &docker, "img").await, None);

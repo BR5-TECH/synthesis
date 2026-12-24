@@ -200,13 +200,10 @@ fn launch(
         .with_session_state_root(harness.sessions_root())
         .with_isolation(isolation)
         .with_sandbox_pool(Arc::new(SandboxPool::new(sandbox)));
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -400,7 +397,7 @@ fn a_sandbox_process_gets_the_bash_timeouts() {
         .expect("runs");
 
     let env = sandbox.only_process().env;
-    for name in descriptor::BASH_TIMEOUT_ENVS {
+    for name in cli_agents::claude_code::BASH_TIMEOUT_ENVS {
         assert_eq!(env.get(name).map(String::as_str), Some("900000"), "{name}");
     }
 }
@@ -534,13 +531,10 @@ fn a_turn_cancelled_before_its_vm_is_there_ends_cancelled() {
         .with_sandbox_pool(Arc::new(SandboxPool::new(sandbox.clone())));
     let cancellation = CancellationToken::new();
     cancellation.cancel();
-    let execution = block_on(executor.execute_agent_cli(
+    let execution = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -581,13 +575,10 @@ fn a_link_left_in_the_generated_store_is_never_followed() {
         .with_isolation(microsandbox())
         .with_sandbox_pool(Arc::new(SandboxPool::new(sandbox.clone())));
     let work = || {
-        block_on(executor.execute_agent_cli(
+        block_on(executor.execute_resolved(
             &Silent,
             &harness.context(),
             AgentExecutionRequest {
-                stage_overrides: None,
-                steering: None,
-                permissions: None,
                 author_desk: None,
                 pull_request_desk: None,
                 exchange: None,
@@ -743,13 +734,10 @@ fn gateway_launch(
         .with_isolation(isolation(block))
         .with_sandbox_pool(Arc::new(SandboxPool::new(sandbox)))
         .with_gateway_resolver(resolver);
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,

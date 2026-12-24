@@ -11,11 +11,10 @@ use tauri::{AppHandle, Runtime};
 
 use crate::factory::orchestrator::store::{home, load, StateFile};
 use crate::graduation::GraduationRun;
+use crate::implementation_agents::{TurnFailure, TurnReport, TurnUsage};
 use crate::logging::{log_warn, Domain, BUFFER};
-use crate::tools::agent_exec::{AgentExecution, AgentExecutionError};
 
 use super::model::{scopes_of, SpendRecord, TurnKind};
-use super::usage::{usage_of_stdout, TurnUsage};
 
 /// SPL-FR-VTQE: the kind of a turn, from the part of the loop it ran.
 pub fn turn_kind(run: &GraduationRun, part: &str) -> TurnKind {
@@ -29,12 +28,10 @@ pub fn turn_kind(run: &GraduationRun, part: &str) -> TurnKind {
 }
 
 /// GXD-FR-FIUG, GXD-FR-GXIA: what the backend reported for the turn. A turn
-/// whose process ran reports what its stdout holds, and zero where it holds
+/// that ran reports what its agent reported, and zero where it reported
 /// nothing. A turn that never ran reports nothing.
-pub fn usage_of(outcome: &Result<AgentExecution, AgentExecutionError>) -> Option<TurnUsage> {
-    let execution = outcome.as_ref().ok()?;
-    let stdout = String::from_utf8_lossy(&execution.stdout.bytes);
-    Some(usage_of_stdout(&stdout).unwrap_or_default())
+pub fn usage_of(outcome: &Result<TurnReport, TurnFailure>) -> Option<TurnUsage> {
+    outcome.as_ref().ok().map(|report| report.usage.unwrap_or_default())
 }
 
 /// FOR-FR-BIPY, FOR-FR-VCOV: the item a run belongs to: the task record
@@ -65,7 +62,7 @@ pub fn spend_record_of(
     item_id: &str,
     run: &GraduationRun,
     part: &str,
-    outcome: &Result<AgentExecution, AgentExecutionError>,
+    outcome: &Result<TurnReport, TurnFailure>,
     scopes: (Option<String>, Option<String>),
 ) -> Option<SpendRecord> {
     let usage = usage_of(outcome)?;
@@ -100,7 +97,7 @@ pub fn record_turn<R: Runtime>(
     app: &AppHandle<R>,
     run: &GraduationRun,
     part: &str,
-    outcome: &Result<AgentExecution, AgentExecutionError>,
+    outcome: &Result<TurnReport, TurnFailure>,
 ) {
     let state = match home(app).and_then(|h| load(&h)) {
         Ok(state) => state,

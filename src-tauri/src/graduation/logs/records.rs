@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::tools::agent_exec::descriptor::call::CallFacts;
+use crate::implementation_agents::call::CallFacts;
 
 /// GRS-FR-MABD: the two streams a run owns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

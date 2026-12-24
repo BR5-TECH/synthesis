@@ -6,7 +6,7 @@
 //! hook runs it with its own event name, and it reminds the agent only where
 //! the author has seen no milestone update for 5 minutes.
 
-use super::descriptor::{LaunchFile, LAUNCH_FILES_TARGET};
+use super::cli_agents::{LaunchFile, LAUNCH_FILES_TARGET};
 
 /// EAC contract surface: the fixed reminder text. It holds no single quote,
 /// no double quote, and no backslash, so the script can print it inside one

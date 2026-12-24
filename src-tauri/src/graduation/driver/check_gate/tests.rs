@@ -1,11 +1,10 @@
 use super::*;
 use crate::graduation::GraduationCheckCause as Cause;
-use crate::tools::agent_exec::protocol::{AgentResponseEnvelope, PROTOCOL_VERSION};
-use crate::tools::agent_exec::runtime::CapturedStream;
+use crate::implementation_agents::protocol::{AgentResponseEnvelope, PROTOCOL_VERSION};
 use serde_json::json;
 
-fn answer(outcome: AgentOutcome, result: Option<serde_json::Value>) -> AgentExecution {
-    AgentExecution {
+fn answer(outcome: AgentOutcome, result: Option<serde_json::Value>) -> TurnReport {
+    TurnReport {
         process_outcome: ProcessOutcome::Completed,
         exit_code: Some(0),
         response: Some(AgentResponseEnvelope {
@@ -18,18 +17,17 @@ fn answer(outcome: AgentOutcome, result: Option<serde_json::Value>) -> AgentExec
             session: None,
             metadata: None,
         }),
-        stdout: CapturedStream::default(),
-        stderr: CapturedStream::default(),
+        usage: None,
         duration_ms: 0,
         resume_unavailable: false,
         session: None,
         refusal: None,
-        vendor_failure: None,
-        container_removed: true,
+        agent_failure: None,
+        may_still_run: false,
     }
 }
 
-fn success(result: serde_json::Value) -> AgentExecution {
+fn success(result: serde_json::Value) -> TurnReport {
     answer(AgentOutcome::Success, Some(result))
 }
 

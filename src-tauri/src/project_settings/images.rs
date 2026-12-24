@@ -23,28 +23,23 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 
 use crate::docker::ResolvedDockerBackend;
+use crate::tools::agent_exec::cli_agents;
 
 // ---------------------------------------------------------------------------
 // Vendors (PSS-FR-22)
 // ---------------------------------------------------------------------------
 
-/// The three agentic CLI vendors an entry can be configured for, in the stable
-/// order `load_project_docker_images` returns them and the Docker section
-/// renders them (`../ui/SET-project-settings.md` SET-FR-21).
-pub const VENDORS: [&str; 3] = ["claude_code", "codex", "opencode"];
-
-/// AIC-FR-33: the vendors this application can actually execute. `opencode` may
-/// be configured, verified, and overridden to like any other CLI-kind vendor,
+/// AIC-FR-33: whether this application can execute `vendor`. `opencode` may be
+/// configured, verified, and overridden to like any other CLI-kind vendor,
 /// and it resolves no launch — so an image configured for it is an image
 /// nothing can yet run.
-pub const EXECUTABLE_VENDORS: [&str; 2] = ["claude_code", "codex"];
-
 pub fn is_executable_vendor(vendor: &str) -> bool {
-    EXECUTABLE_VENDORS.contains(&vendor)
+    cli_agents::cli_agent(vendor).is_some()
 }
 
-fn is_known_vendor(vendor: &str) -> bool {
-    VENDORS.contains(&vendor)
+/// PSS-FR-22: whether an entry can be configured for `vendor`.
+pub fn is_known_vendor(vendor: &str) -> bool {
+    cli_agents::facts_of(vendor).is_some()
 }
 
 // ---------------------------------------------------------------------------
@@ -294,7 +289,9 @@ pub fn read_entries(table: &toml::Table) -> BTreeMap<String, ProjectVendorImage>
     let Some(images) = table.get(DOCKER_IMAGES_KEY).and_then(|v| v.as_table()) else {
         return out;
     };
-    for vendor in VENDORS {
+    // PSS-FR-22: the CLIs in the stable order that the Docker section renders
+    // them (`../ui/SET-project-settings.md` SET-FR-21).
+    for vendor in cli_agents::known().map(|facts| facts.id) {
         let Some(value) = images.get(vendor) else {
             continue;
         };

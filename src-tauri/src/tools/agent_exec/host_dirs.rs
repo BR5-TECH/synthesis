@@ -171,17 +171,17 @@ impl AgentCliExecutor {
     /// writes dies with the container (EAC-FR-31).
     ///
     /// `mount` is the session-state mount the launch credential leaves the
-    /// vendor (EAC-FR-QHIU), never [`descriptor::SessionStateMount::ByCredential`].
+    /// vendor (EAC-FR-QHIU).
     pub(super) fn session_state_for(
         &self,
         fs: &FsAccess,
         vendor: &str,
-        mount: Option<descriptor::SessionStateMount>,
+        mount: Option<cli_agents::SessionStateDir>,
         project_key: &str,
     ) -> Result<Option<(PathBuf, &'static str, &'static str)>, AgentExecutionError> {
         use crate::fs::FsError;
 
-        let Some(descriptor::SessionStateMount::Dedicated { env, target }) = mount else {
+        let Some(cli_agents::SessionStateDir { env, target }) = mount else {
             return Ok(None);
         };
 
@@ -237,7 +237,7 @@ impl AgentCliExecutor {
     pub(super) fn launch_files_dir(
         &self,
         fs: &FsAccess,
-        files: &[descriptor::LaunchFile],
+        files: &[cli_agents::LaunchFile],
     ) -> Result<PathBuf, AgentExecutionError> {
         use crate::fs::FsError;
         let failed =
@@ -250,7 +250,7 @@ impl AgentCliExecutor {
                 .join(LAUNCH_FILES_PARENT)
                 .join(LAUNCH_FILES_DIRNAME),
         };
-        let digest = descriptor::launch_files_digest(files);
+        let digest = cli_agents::launch_files_digest(files);
         let dir = base.join(&digest);
         if fs.file_info(&dir).is_ok_and(|info| info.kind == EntryKind::Dir) {
             return Ok(dir);

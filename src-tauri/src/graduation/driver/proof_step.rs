@@ -217,7 +217,7 @@ fn stored_stop<R: tauri::Runtime>(
 /// POD-FR-VSOX, POD-FR-PEOG, POD-FR-HERX: how the outcome of the turn ends
 /// the step.
 fn classify(
-    outcome: Result<AgentExecution, AgentExecutionError>,
+    outcome: Result<TurnReport, TurnFailure>,
     bound: settings::TurnBound,
     driver: ProofDriver,
 ) -> Ended {

@@ -32,7 +32,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::fs::FsAccess;
-use crate::tools::agent_exec::{AgentActivityEvent, AgentActivitySink};
+use crate::implementation_agents::{AgentActivityEvent, AgentActivitySink};
 
 /// AGV-FR-11: one or more records were appended to a run's activity, or a run's
 /// activity was cleared. Carries no record content, so no consumer can render

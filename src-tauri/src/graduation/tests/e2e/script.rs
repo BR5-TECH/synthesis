@@ -11,10 +11,10 @@ use crate::graduation::{
     GraduationInterruptionReason, GraduationLogStream, PriorCheck, ReviewFinding, ReviewOutcome,
     ReviewSeverity, ReviewVerdict,
 };
-use crate::tools::agent_exec::protocol::{
+use crate::implementation_agents::protocol::{
     AgentEscalation, AgentEscalationQuestion, EnvelopeInvalid, EscalationKind,
 };
-use crate::tools::agent_exec::{AgentExecutionError, ProcessOutcome};
+use crate::implementation_agents::{ProcessOutcome, TurnFailure};
 
 /// GTE-FR-HWQM: something a turn does to the application while it runs.
 pub(crate) type Hook = Box<dyn Fn(&TurnContext) + Send + Sync>;
@@ -226,7 +226,7 @@ impl TurnScript {
     }
 
     /// GXD-FR-XEUX: nothing was launched at all.
-    pub(crate) fn cannot_launch(error: AgentExecutionError) -> Self {
+    pub(crate) fn cannot_launch(error: TurnFailure) -> Self {
         Self::of(Answer::Unlaunchable(error))
     }
 

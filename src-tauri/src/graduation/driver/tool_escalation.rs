@@ -31,7 +31,7 @@ pub(super) fn withdraw<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut G
 pub(super) fn settle<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
-    execution: &AgentExecution,
+    execution: &TurnReport,
     origin: GraduationEscalationOrigin,
     late: Vec<GraduationEscalationAnswer>,
 ) -> bool {
@@ -52,9 +52,9 @@ pub(super) fn settle<R: tauri::Runtime>(
         super::work_turn::session_of(execution)
     };
     let envelope = match execution.response.as_ref().map(|r| r.outcome) {
-        Some(crate::tools::agent_exec::protocol::AgentOutcome::Success) => "success",
-        Some(crate::tools::agent_exec::protocol::AgentOutcome::Failure) => "failure",
-        Some(crate::tools::agent_exec::protocol::AgentOutcome::EscalationRequired) => {
+        Some(crate::implementation_agents::protocol::AgentOutcome::Success) => "success",
+        Some(crate::implementation_agents::protocol::AgentOutcome::Failure) => "failure",
+        Some(crate::implementation_agents::protocol::AgentOutcome::EscalationRequired) => {
             "escalation_required"
         }
         None => "none",

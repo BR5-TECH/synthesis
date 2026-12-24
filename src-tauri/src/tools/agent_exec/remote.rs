@@ -46,8 +46,8 @@ use crate::compute::manager::{ComputeManager, Lease};
 use crate::compute::registry::ProviderRecord;
 use crate::compute::shell::{self, Input, Shell, Tunnel};
 use crate::compute::{
-    ComputeError, ERR_CANCELLED, ERR_CODEX_LOGIN, ERR_DEVCONTAINER, ERR_MACHINE_DESTROYED,
-    ERR_REMOTE_COMMAND, ERR_SSH_UNREACHABLE,
+    ComputeError, ERR_CANCELLED, ERR_DEVCONTAINER, ERR_MACHINE_DESTROYED, ERR_REMOTE_COMMAND,
+    ERR_SSH_UNREACHABLE,
 };
 use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
@@ -129,7 +129,8 @@ pub(super) fn machine_limit(turn: Duration, runtime: Duration) -> Duration {
 /// REX-FR-REFU: what a remote machine cannot run.
 pub(super) fn refuse(
     devcontainer: bool,
-    codex: Option<crate::agentic::CodexAuthMode>,
+    // The code and the sentence for a credential that cannot leave this machine.
+    local_credential: Option<(&'static str, &'static str)>,
 ) -> Result<(), AgentExecutionError> {
     if devcontainer {
         return Err(AgentExecutionError::RemoteFailed(ComputeError::new(
@@ -137,11 +138,8 @@ pub(super) fn refuse(
             "A dev container project cannot run remotely. Set the execution target to Local.",
         )));
     }
-    if codex == Some(crate::agentic::CodexAuthMode::LoginFolder) {
-        return Err(AgentExecutionError::RemoteFailed(ComputeError::new(
-            ERR_CODEX_LOGIN,
-            "Codex in login folder mode cannot run remotely. Change it to an access token in Global settings, in the Agentic AI section.",
-        )));
+    if let Some((code, message)) = local_credential {
+        return Err(AgentExecutionError::RemoteFailed(ComputeError::new(code, message)));
     }
     Ok(())
 }
@@ -152,7 +150,7 @@ pub(super) struct Opening<'a> {
     pub image: &'a str,
     pub execution_directory: &'a Path,
     pub exchange: Option<&'a ExchangeScope>,
-    pub launch_files: &'a [super::descriptor::LaunchFile],
+    pub launch_files: &'a [super::cli_agents::LaunchFile],
     pub resume: bool,
     pub cancel: CancellationToken,
 }

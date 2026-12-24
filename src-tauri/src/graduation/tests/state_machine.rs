@@ -362,7 +362,7 @@ fn a_task_input_is_refused_before_a_container_is_created() {
 // GXD-FR-XQJR / EAC-FR-IRRD: the masked kind is reached by one part alone.
 #[test]
 fn only_the_semantic_merge_part_reaches_the_masked_turn_kind() {
-    use crate::tools::agent_exec::TurnKind;
+    use crate::implementation_agents::TurnKind;
     assert_eq!(driver::turn_kind_for(driver::PART_WORK), TurnKind::Work);
     assert_eq!(driver::turn_kind_for(driver::PART_REVIEW), TurnKind::Review);
     assert_eq!(driver::turn_kind_for(driver::PART_SEMANTIC_MERGE), TurnKind::SemanticRebase);
@@ -437,7 +437,7 @@ fn the_work_instruction_imposes_no_shape_on_the_work() {
 // same time up to the project's limit.
 #[test]
 fn a_stream_takes_one_run_and_a_project_takes_its_limit_of_streams() {
-    use crate::tools::agent_exec::runtime::CancellationToken;
+    use crate::implementation_agents::CancellationToken;
     let state = GraduationState::default();
     let token = CancellationToken::new;
 

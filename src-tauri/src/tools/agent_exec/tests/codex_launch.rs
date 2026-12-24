@@ -3,7 +3,7 @@
 //! launch files the vector names.
 
 use super::*;
-use crate::tools::agent_exec::descriptor::codex;
+use crate::tools::agent_exec::cli_agents::codex;
 
 /// A fake access token, shaped as AIC-FR-BXFL accepts it.
 const ACCESS_TOKEN: &str = "codex-access-FAKE-TEST-TOKEN-NOT-A-REAL-CREDENTIAL-0001";
@@ -187,8 +187,8 @@ fn every_codex_turn_mounts_the_same_launch_files_directory() {
 
     let dir = std::path::PathBuf::from(&sources[0]);
     assert!(dir.starts_with(harness.sessions_root().join("vendor-files")));
-    let files = descriptor::CODEX.launch_files();
-    assert_eq!(dir.file_name().unwrap().to_string_lossy(), descriptor::launch_files_digest(&files));
+    let files = cli_agents::CODEX.launch_files();
+    assert_eq!(dir.file_name().unwrap().to_string_lossy(), cli_agents::launch_files_digest(&files));
     for file in &files {
         let written = std::fs::read(dir.join(file.name)).expect("the launch file");
         assert_eq!(written, file.contents, "{}", file.name);
@@ -371,7 +371,7 @@ fn the_launch_files_directory_is_reused_and_a_failure_leaves_nothing() {
     let fs = FsAccess::builder().allow_root(root.path()).build().expect("fs");
     let executor =
         AgentCliExecutor::new(RecordingRuntime::replying("")).with_session_state_root(root.path());
-    let files = descriptor::CODEX.launch_files();
+    let files = cli_agents::CODEX.launch_files();
 
     let first = executor.launch_files_dir(&fs, &files).expect("written");
     let marker = first.join("left-by-an-earlier-launch");

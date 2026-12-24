@@ -581,7 +581,7 @@ fn a_partial_final_line_in_the_activity_stream_is_cut_as_well() {
     )
     .expect("a file with a partial tail");
 
-    let activity = crate::tools::agent_exec::DurableActivity {
+    let activity = crate::implementation_agents::DurableActivity {
         record_id: "after-the-repair".to_string(),
         at: crate::notes::now_rfc3339(),
         channel: "stdout",

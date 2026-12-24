@@ -1,6 +1,7 @@
 //! The vendor descriptors this module knows (`AIC-agentic-integration-config.md` AIC-FR-01).
 
 use super::*;
+use crate::tools::agent_exec::cli_agents;
 
 // ---------------------------------------------------------------------------
 // Vendor descriptors (AIC-FR-01)
@@ -41,10 +42,6 @@ pub struct AgenticVendor {
     /// Fixed per vendor (AIC-FR-09). May be empty, which is what renders no
     /// effort selector at all (`../ui/AII-ai-integrations.md` AII-FR-24).
     pub reasoning_efforts: &'static [(&'static str, &'static str)],
-    /// Whether the application can execute this vendor in a pinned container
-    /// (AIC-FR-30). OpenCode is a CLI and is still false here, because no execution protocol is pinned for it
-    /// (`../tools/EAC-execute-agent-cli.md` EAC-FR-04).
-    pub container_executable: bool,
     /// Where this vendor's own login state lives, for a vendor that
     /// authenticates through a directory rather than through a credential this
     /// module holds (AIC-FR-30). `None` for every vendor but Codex.
@@ -84,7 +81,7 @@ pub struct CliConfigMount {
 /// AIC-FR-10 / AIC-FR-TGJV: the closed set of turn kinds an override may be
 /// held against: `work`, `review`, `semantic_rebase` and `pr_maintenance`.
 ///
-/// They are the selection keys of `crate::tools::agent_exec::TurnKind`, which
+/// They are the selection keys of `crate::implementation_agents::TurnKind`, which
 /// is where a turn's kind is decided; this module only holds a selection against
 /// one.
 ///
@@ -165,9 +162,9 @@ const CODEX_LADDERS: &[ModelLadder] = &[
 /// are grouped here rather than scattered.
 pub const VENDORS: &[AgenticVendor] = &[
     AgenticVendor {
-        vendor: "claude_code",
-        display_name: "Claude Code",
-        executable_names: &["claude"],
+        vendor: cli_agents::claude_code::FACTS.id,
+        display_name: cli_agents::claude_code::FACTS.display_name,
+        executable_names: &[cli_agents::claude_code::FACTS.executable],
         version_args: &["--version"],
         identity_markers: &["claude"],
         // Claude Code has no model-enumeration subcommand, so the catalog is
@@ -181,13 +178,12 @@ pub const VENDORS: &[AgenticVendor] = &[
         model_ladders: &[],
         access_token_env: None,
         reasoning_efforts: EFFORTS_CLAUDE_CODE,
-        container_executable: true,
         config_mount: None,
     },
     AgenticVendor {
-        vendor: "codex",
-        display_name: "Codex",
-        executable_names: &["codex"],
+        vendor: cli_agents::codex::FACTS.id,
+        display_name: cli_agents::codex::FACTS.display_name,
+        executable_names: &[cli_agents::codex::FACTS.executable],
         version_args: &["--version"],
         identity_markers: &["codex"],
         // AIC-FR-TBTH: the installation's own catalog, as JSON. It answers
@@ -212,16 +208,15 @@ pub const VENDORS: &[AgenticVendor] = &[
         model_ladders: CODEX_LADDERS,
         access_token_env: Some(CODEX_ACCESS_TOKEN_ENV),
         reasoning_efforts: EFFORTS_CODEX,
-        container_executable: true,
         config_mount: Some(CliConfigMount {
             host_home_relative: ".codex",
             container_target: "/home/agent/.codex",
         }),
     },
     AgenticVendor {
-        vendor: "opencode",
-        display_name: "OpenCode",
-        executable_names: &["opencode"],
+        vendor: cli_agents::OPENCODE_FACTS.id,
+        display_name: cli_agents::OPENCODE_FACTS.display_name,
+        executable_names: &[cli_agents::OPENCODE_FACTS.executable],
         version_args: &["--version"],
         identity_markers: &["opencode"],
         // OpenCode is provider-agnostic: which models exist depends entirely on
@@ -233,7 +228,6 @@ pub const VENDORS: &[AgenticVendor] = &[
         model_ladders: &[],
         access_token_env: None,
         reasoning_efforts: &[],
-        container_executable: false,
         config_mount: None,
     },
 ];

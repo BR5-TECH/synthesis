@@ -383,7 +383,7 @@ fn push_stderr_line(tail: &StderrTail, bytes: &[u8], secrets: &[String]) {
     let kept = if cut == bytes.len() { kept.strip_suffix(b"\r").unwrap_or(kept) } else { kept };
     let text = String::from_utf8_lossy(kept);
     let refs: Vec<&str> = secrets.iter().map(String::as_str).collect();
-    tail.push(crate::tools::agent_exec::protocol::mask_secrets(&text, &refs));
+    tail.push(crate::implementation_agents::protocol::mask_secrets(&text, &refs));
 }
 
 /// MCS-FR-ROVQ, MCS-FR-TNYA: where a line of standard error is cut.

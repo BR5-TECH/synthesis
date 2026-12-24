@@ -8,7 +8,7 @@
 
 use super::super::final_event::FinalEventRule;
 use super::*;
-use crate::tools::agent_exec::descriptor::claude_code;
+use crate::tools::agent_exec::cli_agents::claude_code;
 
 const RESULT: &str = r#"printf '{"type":"result"}\n'"#;
 const SHORT: Duration = Duration::from_millis(100);
@@ -228,7 +228,7 @@ fn a_cancellation_inside_the_grace_is_a_cancellation() {
 #[test]
 fn a_codex_child_alive_after_its_turn_end_is_stopped_after_the_grace() {
     let rule = Some(FinalEventRule {
-        is_final: crate::tools::agent_exec::descriptor::codex::is_final_event,
+        is_final: crate::tools::agent_exec::cli_agents::codex::is_final_event,
         grace: SHORT,
     });
     let script = r#"printf '{"type":"turn.completed","usage":{}}\n'; exec sleep 60"#;

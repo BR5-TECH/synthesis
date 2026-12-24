@@ -98,7 +98,7 @@ fn ends_section(text: &str) -> bool {
     ["qualities", "out of scope", "open questions"].contains(&name.as_str())
 }
 
-/// TCV-FR-QWYF: a line that stands for the heading of a section, with the text
+/// TCV-FR-OCUS: a line that stands for the heading of a section, with the text
 /// that follows on the same line: a bold label, a line that ends with a colon,
 /// or a line of at most four words.
 fn label_line(line: &str) -> Option<(&str, &str)> {
@@ -423,7 +423,7 @@ mod tests {
         assert!(!ticket.cut && ticket.missing.is_empty());
     }
 
-    // TCV-FR-AAAI, TCV-FR-QWYF: no part that can hold a requirement goes without a
+    // TCV-FR-AAAI, TCV-FR-QWYF, TCV-FR-OCUS: no part that can hold a requirement goes without a
     // word, and the forms of a heading that authors write are read.
     #[test]
     fn a_part_that_is_not_in_the_form_is_named() {

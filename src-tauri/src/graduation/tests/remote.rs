@@ -6,16 +6,14 @@ use std::sync::Arc;
 use super::*;
 use crate::compute::commands::ComputeState;
 use crate::compute::folders::HostFolder;
-use crate::compute::ledger::{EndReason, Ledger, MachineRecord, SessionRecord};
+use crate::compute::ledger::{EndReason, Ledger, MachineRecord, Placement, SessionRecord};
 use crate::compute::manager::{ComputeManager, SshConnector};
 use crate::compute::registry::{DestroyWhen, ProviderKind, ProviderRecord, Registry};
 use crate::compute::tests::MemorySecrets;
 use crate::compute::{ComputeError, ERR_PROVIDER_MISSING, ERR_TOKEN_REJECTED};
 use crate::graduation::record::{PullRequestState, RunPullRequest};
 use crate::graduation::remote_run::vm_ends;
-use crate::project_settings::execution_target::{
-    write_execution_target_to, ExecutionTarget, ImageDelivery, TargetKind,
-};
+use crate::project_settings::executor_pool::{write_executor_pool_to, ExecutorPool, ImageDelivery};
 use crate::tools::agent_exec::exchange_turn::ExchangeScope;
 use crate::tools::agent_exec::protocol::{AgentTaskRequest, Cancellation, ExecutionControls};
 use crate::tools::agent_exec::remote::prepare::Delivery;
@@ -24,7 +22,7 @@ use crate::tools::agent_exec::sandbox::SandboxScope;
 impl Fixture {
     /// The compute state of the application over `ledger`, with one SSH host
     /// and one VM vendor in the settings.
-    fn compute(&self, ledger: Arc<Ledger>) {
+    pub(super) fn compute(&self, ledger: Arc<Ledger>) {
         let secrets = Arc::new(MemorySecrets::default());
         let mut registry = Registry::new(secrets.clone());
         // The vendor of a test answers nothing, so an end stays on its record.
@@ -36,6 +34,9 @@ impl Fixture {
             id: id.to_string(),
             label: id.to_string(),
             kind,
+            host_fingerprint: Some("SHA256:box".to_string()),
+            max_runs: Some(1),
+            max_machines: 2,
             ..Default::default()
         };
         self.app
@@ -47,7 +48,7 @@ impl Fixture {
             .expect("providers");
     }
 
-    fn project_fs(&self) -> crate::fs::RootFs {
+    pub(super) fn project_fs(&self) -> crate::fs::RootFs {
         let access = self.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
         crate::fs::RootFs::new(self.root(), access)
     }
@@ -93,36 +94,41 @@ fn turn_of(fx: &Fixture, turn_kind: TurnKind) -> AgentExecutionRequest {
     }
 }
 
-// REX-FR-TRGT, REX-FR-LOCL, REX-FR-KIND, REX-FR-BULD, CPV-FR-ONEP: which turn
+// REX-FR-TRGT, REX-FR-LOCL, REX-FR-KIND, REX-FR-BULD, EXP-FR-KEEP: which turn
 // goes to another machine, with which provider and which image way.
 #[test]
-fn a_turn_leaves_this_computer_only_under_a_remote_target() {
+fn a_turn_leaves_this_computer_only_on_a_remote_executor() {
     use ImageDelivery::{Auto, Build, Ship};
-    use TargetKind::{Local, RemoteSsh, RemoteVm};
     use TurnKind::{PrMaintenance, Review, SemanticRebase, Work};
     let fx = Fixture::new();
-    fx.compute(Arc::new(Ledger::in_memory()));
+    let ledger = Arc::new(Ledger::in_memory());
+    fx.compute(ledger.clone());
     let root = fx.project_fs();
 
     // The provider and whether the image is built, or the code of a refusal.
     type Expected = Result<Option<(&'static str, bool)>, &'static str>;
-    let rows: [(TargetKind, &str, ImageDelivery, TurnKind, Expected); 10] = [
-        (Local, "box", Ship, Work, Ok(None)),
-        (RemoteSsh, "box", Ship, Work, Ok(Some(("box", false)))),
-        (RemoteSsh, "box", Build, Review, Ok(Some(("box", true)))),
-        (RemoteVm, "cloud", Ship, Work, Ok(Some(("cloud", false)))),
+    let rows: [(Option<&str>, ImageDelivery, TurnKind, Expected); 8] = [
+        (None, Ship, Work, Ok(None)),
+        (Some("box"), Ship, Work, Ok(Some(("box", false)))),
+        (Some("box"), Build, Review, Ok(Some(("box", true)))),
+        (Some("cloud"), Ship, Work, Ok(Some(("cloud", false)))),
         // The project has no Dockerfile.
-        (RemoteVm, "cloud", Auto, Work, Ok(Some(("cloud", false)))),
-        (RemoteVm, "gone", Ship, Work, Err(ERR_PROVIDER_MISSING)),
-        (RemoteVm, "box", Ship, Work, Err(ERR_PROVIDER_MISSING)),
-        (RemoteSsh, "cloud", Ship, Work, Err(ERR_PROVIDER_MISSING)),
-        (RemoteSsh, "box", Ship, SemanticRebase, Ok(None)),
-        (RemoteSsh, "box", Ship, PrMaintenance, Ok(None)),
+        (Some("cloud"), Auto, Work, Ok(Some(("cloud", false)))),
+        (Some("gone"), Ship, Work, Err(ERR_PROVIDER_MISSING)),
+        (Some("box"), Ship, SemanticRebase, Ok(None)),
+        (Some("box"), Ship, PrMaintenance, Ok(None)),
     ];
-    for (kind, provider, image_delivery, turn_kind, expected) in rows {
-        let target =
-            ExecutionTarget { kind, provider_id: Some(provider.to_string()), image_delivery };
-        write_execution_target_to(&root, &target).expect("a target");
+    for (provider, image_delivery, turn_kind, expected) in rows {
+        let pool = ExecutorPool { image_delivery, ..Default::default() };
+        write_executor_pool_to(&root, &pool).expect("a pool");
+        ledger
+            .place(Placement {
+                project_key: fx.project_key(),
+                queue_key: "stream-1".to_string(),
+                provider_id: provider.map(str::to_string),
+                stopped: None,
+            })
+            .expect("a placement");
 
         let launch = crate::graduation::remote_run::launch_of(
             &fx.app,
@@ -140,11 +146,11 @@ fn a_turn_leaves_this_computer_only_under_a_remote_target() {
             Err(AgentExecutionError::RemoteFailed(error)) => Err(error.code),
             Err(other) => panic!("{other:?}"),
         };
-        assert_eq!(got, expected, "{kind:?} {provider} {turn_kind:?}");
+        assert_eq!(got, expected, "{provider:?} {turn_kind:?}");
     }
 }
 
-fn within_the_deadline(done: impl Fn() -> bool, failure: &str) {
+pub(super) fn within_the_deadline(done: impl Fn() -> bool, failure: &str) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while !done() {
         assert!(std::time::Instant::now() < deadline, "{failure}");

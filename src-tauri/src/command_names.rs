@@ -718,7 +718,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "destroy_compute_machine",
     "list_orphan_machines",
     "destroy_orphan_machine",
-    // REX-remote-execution.md.
-    "load_execution_target",
-    "save_execution_target",
+    // EXP-executor-pool.md.
+    "load_executor_pool",
+    "save_executor_pool",
+    "move_graduation_run",
 ];

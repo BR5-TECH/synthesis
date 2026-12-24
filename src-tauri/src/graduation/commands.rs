@@ -103,6 +103,8 @@ pub fn list_graduation_queue<R: tauri::Runtime>(
     // REX-FR-AUTO: after the sweep, so a run a crash stopped is included.
     if let Some(swept) = queue::project_queue(&app) {
         super::remote_run::resume_unread(&app, &swept);
+        // EXP-FR-BACK: and a run that waited for its executor.
+        executors::offer_waiting(&app, &swept);
     }
     // A sweep that moved a run changed the answer, so it is read again only
     // where something actually moved.
@@ -833,6 +835,7 @@ pub(crate) fn build_run(
         observability,
         escalation: None,
         remote: None,
+        executor: None,
         steering: Vec::new(),
         live_turn: None,
         work_backend: None,

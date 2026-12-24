@@ -211,6 +211,13 @@ fn providers<R: Runtime>(
     manager.registry.list(&app.state::<GlobalSettingsStore>())
 }
 
+/// EXP-FR-REFS: the author changed or tested the provider, so it is no longer
+/// set aside.
+fn back_in_use<R: Runtime>(app: &AppHandle<R>, manager: &ComputeManager, id: &str) {
+    manager.aside.forget_provider(id);
+    crate::graduation::executors::offer_all(app);
+}
+
 fn log_outcome<R: Runtime, T>(app: &AppHandle<R>, action: &str, outcome: &Result<T, ComputeError>) {
     let code = outcome.as_ref().err().map_or("ok", |error| error.code);
     logging::log_info(
@@ -249,7 +256,8 @@ pub async fn save_compute_provider<R: Runtime>(
 ) -> Result<ProviderView, String> {
     let manager = state.manager();
     let saved = save_provider(&manager, &app.state::<GlobalSettingsStore>(), provider).await;
-    if saved.is_ok() {
+    if let Ok(record) = &saved {
+        back_in_use(&app, &manager, &record.id);
         announce(&app);
     }
     answer(&app, "save_provider", saved.map(ProviderView::from))
@@ -285,6 +293,11 @@ pub async fn test_compute_provider<R: Runtime>(
         let _ = manager.registry.update(&app.state::<GlobalSettingsStore>(), &id, |record| {
             record.architecture = Some(architecture.clone())
         });
+    }
+    if matches!(&tested, Ok(found) if found.missing.is_empty() && (found.confirmed || found.price.is_some()))
+    {
+        back_in_use(&app, &manager, &id);
+        announce(&app);
     }
     answer(&app, "test_provider", tested)
 }
@@ -517,7 +530,14 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) {
                     continue;
                 }
             };
-            if tick(&manager, &providers).await {
+            // EXP-FR-DOWN, EXP-FR-BACK, EXP-FR-FREE.
+            let back = manager.retry_set_aside(&providers).await;
+            let changed = tick(&manager, &providers).await;
+            let waits = manager.ledger.read().placements.iter().any(|p| p.stopped.is_some());
+            if back || changed || waits {
+                crate::graduation::executors::offer_all(&app);
+            }
+            if back || changed {
                 announce(&app);
                 announce_notices(&app);
             }

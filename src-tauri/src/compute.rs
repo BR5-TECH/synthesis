@@ -13,6 +13,7 @@ pub mod notices;
 pub mod provider;
 pub mod quit;
 pub mod registry;
+pub mod set_aside;
 pub mod setup;
 pub mod shell;
 pub mod ssh;
@@ -43,6 +44,8 @@ pub const ERR_IMAGE_MISSING: &str = "image_missing";
 pub const ERR_IMAGE_ARCH: &str = "image_architecture";
 pub const ERR_IMAGE_PREPARE: &str = "image_prepare_failed";
 pub const ERR_TOOL_MISSING: &str = "tool_missing";
+/// REX-FR-PVYF, REX-FR-CJSE: only the author goes on without the edits.
+pub const ERR_EDITS_LEFT: &str = "edits_not_returned";
 pub const ERR_TIMEOUT: &str = "remote_timeout";
 pub const ERR_SPEND: &str = "spend_not_confirmed";
 pub const ERR_MACHINE_LIMIT: &str = "machine_limit";
@@ -55,6 +58,7 @@ pub const ERR_CANCELLED: &str = "cancelled";
 pub const ERR_REMOTE_COMMAND: &str = "remote_command_failed";
 pub const ERR_CODEX_LOGIN: &str = "codex_login_folder";
 pub const ERR_DEVCONTAINER: &str = "devcontainer_unsupported";
+pub const ERR_POOL_INVALID: &str = "executor_pool_invalid";
 
 impl ComputeError {
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {

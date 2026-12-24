@@ -73,6 +73,9 @@ pub struct ProviderRecord {
     pub idle_timeout_minutes: u32,
     pub max_lifetime_minutes: u32,
     pub max_machines: u32,
+    /// EXP-FR-CAPA: the runs that a host takes at one time. `None` is no limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_runs: Option<u32>,
     /// CPV-FR-SPND: the price the author confirmed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub confirmed_price: Option<PriceQuote>,
@@ -111,6 +114,7 @@ pub struct ProviderInput {
     pub idle_timeout_minutes: u32,
     pub max_lifetime_minutes: u32,
     pub max_machines: u32,
+    pub max_runs: Option<u32>,
     pub secret: Option<String>,
     pub passphrase: Option<String>,
 }
@@ -352,6 +356,7 @@ fn validate(
     };
     match input.kind {
         ProviderKind::Ssh => {
+            record.max_runs = input.max_runs.filter(|runs| *runs > 0);
             record.host = input.host.trim().to_string();
             record.user = input.user.trim().to_string();
             record.port = if input.port == 0 { 22 } else { input.port };

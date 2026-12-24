@@ -41,6 +41,7 @@ fn run_at(state: GraduationRunState) -> GraduationRun {
         observability: GraduationObservability::default(),
         escalation: None,
         remote: None,
+        executor: None,
         steering: Vec::new(),
         live_turn: None,
         work_backend: None,

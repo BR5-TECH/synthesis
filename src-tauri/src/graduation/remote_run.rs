@@ -13,8 +13,8 @@ use crate::compute::manager::{ComputeManager, Lease};
 use crate::compute::registry::{DestroyWhen, ProviderRecord};
 use crate::compute::{ComputeError, ERR_PROVIDER_MISSING};
 use crate::global_settings::GlobalSettingsStore;
-use crate::project_settings::execution_target::{
-    load_execution_target_from, remote_builds, ImageDelivery, TargetKind,
+use crate::project_settings::executor_pool::{
+    load_executor_pool_from, remote_builds, ImageDelivery, TargetKind,
 };
 use crate::tools::agent_exec::remote::prepare::{HostImages, ImageWay};
 use crate::tools::agent_exec::remote::{end_sessions, RemoteLaunch, RemoteStatus};
@@ -231,6 +231,8 @@ fn mark_vm_end<R: Runtime>(
 /// A run that ended reads no session, so each one stops. Its VM ends with it
 /// where the provider says so.
 pub(crate) fn end_run<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) {
+    // EXP-FR-FREE: its executor has room again.
+    super::executors::offer_all(app);
     let Some((manager, providers)) = providers_of(app) else {
         return;
     };
@@ -273,6 +275,7 @@ pub(crate) fn end_stream<R: Runtime>(app: &AppHandle<R>, project_key: &str, stre
         });
         // REX-FR-LKAA: and its folder on each host of the author.
         manager.end_host_folders(&providers, &project_key, &stream_id).await;
+        super::executors::forget_queue(&manager, &project_key, &stream_id);
         crate::compute::commands::announce(&app);
     });
 }
@@ -299,8 +302,12 @@ pub(crate) fn launch_of<R: Runtime>(
         return Ok(None);
     }
     let run_id = exchange.run_id.clone();
-    let target = load_execution_target_from(project_root);
-    let local = target.kind == TargetKind::Local;
+    let pool = load_executor_pool_from(project_root);
+    // EXP-FR-KEEP: a queue with no executor runs on this machine.
+    let executor = crate::compute::commands::manager(app)
+        .and_then(|m| m.ledger.placement(project_key, &scope.queue_key))
+        .and_then(|placement| placement.provider_id);
+    let local = executor.is_none();
     // REX-FR-CJSE: a run that moved to this computer still has earlier edits
     // on a machine.
     let earlier = crate::compute::commands::manager(app)
@@ -316,17 +323,12 @@ pub(crate) fn launch_of<R: Runtime>(
     }
     let (manager, providers) = providers_of(app).ok_or_else(provider_missing)?;
     let store = app.try_state::<GlobalSettingsStore>().ok_or_else(provider_missing)?;
-    let provider = if local {
-        ProviderRecord::default()
-    } else {
-        let provider_id = target.provider_id.clone().unwrap_or_default();
-        let provider = manager.registry.get(&store, &provider_id)?;
-        if Some(provider.kind.provisions()) != target.kind.needs_provisioning() {
-            return Err(provider_missing());
-        }
-        provider
+    let provider = match &executor {
+        None => ProviderRecord::default(),
+        Some(id) => manager.registry.get(&store, id)?,
     };
-    let image_way = match target.image_delivery {
+    let target = TargetKind::of(executor.is_some().then_some(&provider));
+    let image_way = match pool.image_delivery {
         ImageDelivery::Ship => ImageWay::Ship,
         ImageDelivery::Build => ImageWay::Build(remote_builds(project_root)),
         ImageDelivery::Auto => ImageWay::Auto(remote_builds(project_root)),
@@ -337,7 +339,7 @@ pub(crate) fn launch_of<R: Runtime>(
         project_key: project_key.to_string(),
         run_id: run_id.clone(),
         part: request.turn_kind.as_str().to_string(),
-        target: target.kind,
+        target,
         provider_label: provider.label.clone(),
     };
     Ok(Some(Arc::new(RemoteLaunch {

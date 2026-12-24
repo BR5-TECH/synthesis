@@ -362,6 +362,16 @@ impl GraduationState {
         self.running.lock().ok().and_then(|r| r.get(stream_id).map(|held| held.run_id.clone()))
     }
 
+    /// EXP-FR-USED: the queues that a run of this process holds now.
+    pub(super) fn claimed_queues(&self) -> Vec<String> {
+        self.running.lock().map(|running| running.keys().cloned().collect()).unwrap_or_default()
+    }
+
+    /// GRD-FR-XVUD: whether the first read of the queue was made.
+    pub(super) fn was_read(&self) -> bool {
+        self.swept.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     /// GRD-FR-XVUD: whether a loop of this process is behind the named run.
     ///
     /// A run the store holds as working that this answers `false` for was held

@@ -20,6 +20,10 @@ pub struct GraduationCapacity {
     pub in_use: u32,
     /// GRD-FR-GRHC: the queued runs that wait for a project slot alone.
     pub waiting_for_slot: Vec<String>,
+    /// GRD-FR-WXEC: the queued runs that wait for an executor alone.
+    pub waiting_for_executor: Vec<String>,
+    /// GRD-FR-WXEC: no executor of the pool can take a run now.
+    pub executors_full: bool,
 }
 
 /// PSS-FR-JRWC: the open project's limit, one where it cannot be read.
@@ -96,6 +100,10 @@ pub(super) fn dispatch_with<R: tauri::Runtime>(
                 continue;
             }
         }
+        // GRD-FR-XCTR: a run with no executor blocks no other queue.
+        let Some(_placed) = executors::place(app, run) else {
+            continue;
+        };
         if start(&run.id, &key) {
             holders.insert(run.id.clone());
             logging::log_info(
@@ -118,8 +126,9 @@ pub(super) fn dispatch_with<R: tauri::Runtime>(
 /// GRD-FR-GRHC: the project's capacity.
 ///
 /// A run waits for a slot alone when it is the earliest eligible member of its
-/// queue, the queue holds no run, and the limit is full. A direct run held for
-/// its branch is not eligible (GRD-FR-XRDY) and is never listed.
+/// queue, the queue holds no run, and the limit is full. Where the limit is not
+/// full, such a run can wait for an executor alone (GRD-FR-WXEC). A direct run
+/// held for its branch is not eligible (GRD-FR-XRDY) and is never listed.
 pub fn graduation_capacity_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> GraduationCapacity {
     let limit = concurrency_limit(app);
     let queue = queue::project_queue(app);
@@ -128,8 +137,11 @@ pub fn graduation_capacity_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> G
         .try_project_store::<GraduationState>()
         .map(|state| state.slots_in_use(&holders))
         .unwrap_or(holders.len());
-    let mut waiting_for_slot = Vec::new();
-    if limit.is_full(in_use) {
+    let limit_full = limit.is_full(in_use);
+    let has_room = executors::room(app);
+    let executors_full = !has_room("");
+    let mut waiting = Vec::new();
+    if limit_full || executors_full {
         if let Some(queue) = queue {
             let mut seen: BTreeSet<String> = BTreeSet::new();
             for run in queue::dispatch_candidates(&queue) {
@@ -147,11 +159,21 @@ pub fn graduation_capacity_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> G
                 if held || claimed || run.holds_slot() || !seen.insert(run.queue_key()) {
                     continue;
                 }
-                waiting_for_slot.push(run.id.clone());
+                if limit_full || !has_room(&run.queue_key()) {
+                    waiting.push(run.id.clone());
+                }
             }
         }
     }
-    GraduationCapacity { limit, in_use: in_use as u32, waiting_for_slot }
+    let (waiting_for_slot, waiting_for_executor) =
+        if limit_full { (waiting, Vec::new()) } else { (Vec::new(), waiting) };
+    GraduationCapacity {
+        limit,
+        in_use: in_use as u32,
+        waiting_for_slot,
+        waiting_for_executor,
+        executors_full,
+    }
 }
 
 /// GRD-FR-GRHC: what the project's slots hold now, and which queued runs wait

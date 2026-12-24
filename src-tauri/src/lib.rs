@@ -930,8 +930,9 @@ pub fn run() {
             compute::commands::destroy_compute_machine,
             compute::commands::list_orphan_machines,
             compute::commands::destroy_orphan_machine,
-            project_settings::execution_target::load_execution_target,
-            project_settings::execution_target::save_execution_target,
+            graduation::load_executor_pool,
+            graduation::save_executor_pool,
+            graduation::move_graduation_run,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

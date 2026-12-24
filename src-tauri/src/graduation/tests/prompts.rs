@@ -145,6 +145,7 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
         observability: GraduationObservability::default(),
         escalation: None,
         remote: None,
+        executor: None,
         steering: Vec::new(),
         live_turn: None,
         work_backend: None,

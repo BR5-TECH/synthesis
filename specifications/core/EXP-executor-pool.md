@@ -38,7 +38,7 @@ A project has a fleet of executors and uses it as a pool, so that more runs work
 19. **EXP-FR-REFS** Each other failure of the preparation of a machine sets the provider aside for that project as `refused`. A save of the pool, a save or a successful connection test of the provider, or an application start ends the state.
 20. **EXP-FR-NEXT** Where a turn stops on EXP-FR-DOWN or EXP-FR-REFS, and no session of the run on that executor has a result or edits that did not come back, the run gets another executor by EXP-FR-PLAC and continues by itself.
 21. **EXP-FR-BACK** A run that stopped on EXP-FR-DOWN and that got no other executor waits. When its executor answers again, or another one can take it by EXP-FR-NEXT, the run continues by itself, also after an application restart.
-22. **EXP-FR-STAY** A run that stopped on EXP-FR-REFS and that got no other executor rests until the author continues it.
+22. **EXP-FR-STAY** A run that stopped on EXP-FR-REFS and that got no other executor rests until the author continues it. So does a run that stopped with `edits_not_returned`, because its next turn can go on without edits (per `REX-remote-execution.md` REX-FR-PVYF and REX-FR-CJSE).
 23. **EXP-FR-AUTH** An act of the author on a waiting run, such as Continue, a move, or a discard, ends the wait of EXP-FR-BACK. A run that the author paused never continues by itself.
 
 ### Move by the author

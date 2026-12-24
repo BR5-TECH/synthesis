@@ -125,6 +125,8 @@ pub struct ComputeManager {
     observed: Mutex<HashMap<String, Observed>>,
     /// CPV-FR-ORPH: what the last scan found.
     scan: Mutex<Scan>,
+    /// EXP-FR-ASID.
+    pub aside: super::set_aside::SetAsides,
 }
 
 pub fn system_now_ms() -> u64 {
@@ -166,7 +168,7 @@ fn record_log(level: crate::logging::LogLevel, message: &str, fields: crate::log
     );
 }
 
-fn log_info(message: &str, machine: &str, outcome: &str) {
+pub(super) fn log_info(message: &str, machine: &str, outcome: &str) {
     record_log(
         crate::logging::LogLevel::Info,
         message,
@@ -182,7 +184,7 @@ fn log_failed(message: &str, machine: &str, error: &ComputeError) {
     );
 }
 
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, ComputeError> + Send + 'static,
 ) -> Result<T, ComputeError> {
     tokio::task::spawn_blocking(work)
@@ -209,6 +211,7 @@ impl ComputeManager {
             counting: Mutex::default(),
             observed: Mutex::default(),
             scan: Mutex::default(),
+            aside: Default::default(),
         }
     }
 

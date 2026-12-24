@@ -53,6 +53,7 @@ mod direct_message;
 mod docker_socket;
 mod e2e;
 mod escalation_gate;
+mod executors;
 mod git_support;
 mod github_shadow;
 mod hold;

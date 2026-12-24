@@ -568,6 +568,9 @@ pub struct GraduationRun {
     /// REX-FR-VIEW: the machine of the run, where its target is remote.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<super::remote_run::RemoteRunView>,
+    /// EXP-FR-RUNV.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub executor: Option<super::executors::RunExecutor>,
     /// GRD-FR-GGNZ / RST-FR-VYNG: the run's steering log.
     #[serde(default)]
     pub steering: Vec<super::live_turn::SteeringEntry>,
@@ -776,6 +779,7 @@ impl GraduationRun {
             observability: observability::GraduationObservability::default(),
             escalation: None,
             remote: None,
+            executor: None,
             steering: Vec::new(),
             live_turn: None,
             work_backend: None,

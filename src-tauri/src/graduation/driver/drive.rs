@@ -165,6 +165,8 @@ fn drive_blocking<R: tauri::Runtime>(
         crate::graduation::reclaim_ended_rework_run(app, &run);
         // OPU-FR-FSCV: and the plan base of an ended apply run.
         crate::graduation::plan_updates::reclaim_plan_base(app, &run);
+        // EXP-FR-NEXT: a run that its executor stopped can have another one.
+        crate::graduation::executors::settle(app, &run);
     }
     // GRD-FR-QWLP / GRD-FR-TNVD: the slots are offered again only once this
     // loop no longer stands in its run and its queue, so a run continued while

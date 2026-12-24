@@ -673,7 +673,7 @@ impl RemoteTurn {
             if started.elapsed() >= policy.limit {
                 return Err(AgentExecutionError::RemoteFailed(ComputeError::new(
                     ERR_SSH_UNREACHABLE,
-                    "The connection to the machine was lost and did not come back. The turn session stays there. Use Continue to attach to it.",
+                    "The connection to the machine was lost and did not come back. The turn session stays there, and the run continues when the machine answers again.",
                 )));
             }
             delay = (delay * 2).min(policy.longest_delay);

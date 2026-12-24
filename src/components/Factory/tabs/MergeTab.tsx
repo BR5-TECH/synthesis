@@ -340,6 +340,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               pullRequest={pullRequest}
               note={status?.prNote ?? null}
               facts={factLine({ taskBranch: head, base, commits: run.data ? run.data.commits.length : null, run: run.data })}
+              behaviors={run.data?.behaviors}
               assistLine={assistWords(run.data)}
               mergedLine={mergedLine(base, unblocks)}
               readFailed={readFailed ?? (read.error && status ? READ_FAILED_LINE : null)}

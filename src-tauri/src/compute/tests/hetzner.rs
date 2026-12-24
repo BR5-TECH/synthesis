@@ -1,14 +1,13 @@
 //! The Hetzner adapter against a fake API on this computer.
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 
+use super::fake_api;
 use crate::agentic::SecretString;
 use crate::compute::hetzner::Hetzner;
-use crate::compute::provider::{ComputeProvider, MachineRequest, ServerTypeLocation};
+use crate::compute::provider::{ComputeProvider, CpuKind, MachineRequest, ServerTypeLocation};
 use crate::compute::{
     ERR_CAPACITY, ERR_IMAGE_MISSING, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED,
     ERR_TOKEN_REJECTED,
@@ -22,49 +21,18 @@ struct Seen {
     body: Value,
 }
 
-/// An HTTP server that answers each call with `answer`.
+/// The fake API with JSON answers.
 fn serve(answer: fn(&str) -> (u16, Value)) -> (String, Arc<Mutex<Vec<Seen>>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
     let seen = Arc::new(Mutex::new(Vec::new()));
     let record = seen.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.unwrap();
-            let mut reader = BufReader::new(stream.try_clone().unwrap());
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            let (mut length, mut authorization) = (0, String::new());
-            loop {
-                let mut header = String::new();
-                reader.read_line(&mut header).unwrap();
-                if header.trim().is_empty() {
-                    break;
-                }
-                let lower = header.to_ascii_lowercase();
-                if let Some(value) = lower.strip_prefix("content-length:") {
-                    length = value.trim().parse().unwrap();
-                }
-                if lower.starts_with("authorization:") {
-                    authorization = header.trim().to_string();
-                }
-            }
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).unwrap();
-            let line = line.trim().trim_end_matches(" HTTP/1.1").to_string();
-            let (status, reply) = answer(&line);
-            record.lock().unwrap().push(Seen {
-                line,
-                authorization,
-                body: serde_json::from_slice(&body).unwrap_or(Value::Null),
-            });
-            let reply = reply.to_string();
-            let _ = write!(
-                stream,
-                "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
-                reply.len()
-            );
-        }
+    let (base, _) = fake_api::serve(move |call| {
+        record.lock().unwrap().push(Seen {
+            line: call.line.clone(),
+            authorization: call.headers.get("authorization").cloned().unwrap_or_default(),
+            body: serde_json::from_str(&call.body).unwrap_or(Value::Null),
+        });
+        let (status, reply) = answer(&call.line);
+        (status, reply.to_string())
     });
     (base, seen)
 }
@@ -89,7 +57,8 @@ fn server(status: &str) -> Value {
 
 fn server_type(name: &str, architecture: &str) -> Value {
     json!({
-        "name": name, "architecture": architecture, "cores": 4, "memory": 8.0,
+        "name": name, "architecture": architecture, "cores": 4, "memory": 8.0, "disk": 80,
+        "cpu_type": if architecture == "x86" { "shared" } else { "dedicated" },
         "prices": [
             { "location": "nbg1", "price_hourly": { "gross": "9" } },
             { "location": "fsn1", "price_hourly": { "gross": "0.25" } },
@@ -205,8 +174,8 @@ fn the_test_refuses_an_image_that_the_setup_cannot_use() {
     }
 }
 
-// CPV-FR-SYAH: each type has its architecture, its price with the address, and
-// whether a new server can have it in a location.
+// CPV-FR-SYAH, MSZ-FR-YDYV: each type has its architecture, its disk, the kind of
+// its processors, its price with the address, and whether a new server can have it in a location.
 #[test]
 fn the_server_types_say_where_they_are_offered() {
     let (base, _) = serve(|line| match line.starts_with("GET /server_types") {
@@ -224,7 +193,9 @@ fn the_server_types_say_where_they_are_offered() {
     let (nbg, fsn) = ("nbg1".to_string(), "fsn1".to_string());
     assert_eq!(places(0), [(nbg.clone(), 9.0, false), (fsn.clone(), 0.75, true)]);
     assert_eq!(places(1), [(nbg, 9.0, false), (fsn, 0.75, false)]);
-    assert_eq!(types[1].architecture, "arm64");
+    let facts = types.iter().map(|t| (&*t.architecture, t.disk_gb, t.cpu));
+    let (shared, dedicated) = (Some(CpuKind::Shared), Some(CpuKind::Dedicated));
+    assert!(facts.eq([("amd64", Some(80), shared), ("arm64", Some(80), dedicated)]));
 }
 
 // CPV-FR-ZSIQ: only a key that no provisioning uses goes, and a key that went

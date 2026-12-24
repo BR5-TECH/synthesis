@@ -66,6 +66,11 @@ serde_json = "1"
 # gets is added with every comment and the formatting of the file kept.
 jsonc-parser = { version = "0.34", features = ["cst", "serde"] }
 sha2 = "0.10"
+# AWP-FR-BUQT: the signature of an AWS request (SigV4), and the XML that the EC2
+# API answers. Both are already in the tree. There is no AWS SDK, because each
+# request goes through `crate::http` (AAP-FR-DTJA).
+hmac = "0.12"
+roxmltree = "0.21"
 # CMS-FR-43: an `inline` attachment crosses the IPC boundary base64-encoded, and
 # `read_comment_attachment` sends the stored bytes back the same way. Tauri's
 # wire format is JSON, so a binary payload has to be text either way.

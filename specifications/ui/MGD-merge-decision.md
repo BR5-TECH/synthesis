@@ -16,6 +16,8 @@ The tab where the author reads the proof of delivery of a task and follows its p
 7. **MGD-FR-LNQZ** **Open diff** opens the Changes panel in its branch mode against the target branch of the run (per `CHG-changes.md`).
 8. **MGD-FR-EYSK** The **pull request bar** at the foot of the tab states the pull request in words: `Pull request #N is open`, `is merged`, `is closed`, or `No pull request yet`. One fact line shows the task branch, the target branch, the count of commits, the verdicts as `review N of M ready`, and the checks.
 8. **MGD-FR-XKAW** While the run is `waiting`, or works on an attempt of assisted work, the bar also states the wait reason and the attempts in the words of `GRU-graduation-runs.md` GRU-FR-PWAT.
+8. **MGD-FR-LZFV** Where the run holds `behaviors` (per `../core/GRD-graduation.md` GRD-FR-NUSG), the bar states what the review found: `7 behaviors confirmed`, or `6 of 7 behaviors confirmed, 1 not clear`. The line opens and closes the list, which is closed at first. Each row has the behavior, its state in words, and its note. The rows that are not clear come first.
+8. **MGD-FR-LMLD** The list is information. It disables no action, asks for no answer, and has no warning tone. A run with no `behaviors` shows no line.
 9. **MGD-FR-IACG** The tab reads `"get run pull request (run id)"` for the latest run of the task when it opens and on `"graduation run changed"`. The number in the bar is a link. Activating it opens the pull request in the system browser on the terms of MGD-FR-VNKF.
 10. **MGD-FR-DQNE** The bar holds **Publish proof to Pages**, **Send back**, **Read state now**, and the primary action **Open pull request**. **Open pull request** is disabled with its reason while the task has no pull request. No control of the tab merges a branch.
 11. **MGD-FR-ANGW** **Read state now** invokes `"refresh run pull request (run id)"` and shows the state that it returns. A read that fails keeps the last state and says so in words.
@@ -38,6 +40,7 @@ The tab where the author reads the proof of delivery of a task and follows its p
 │ └──────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │ code        │
 │ Pull request #<n> is open                                                                             │ │             │
 │ task/<branch> → main · N commits · review 2 of 2 ready · checks pass                                  │ │             │
+│ ▸ 6 of 7 behaviors confirmed, 1 not clear                                                             │ │             │
 │                [Publish proof to Pages] [Send back] [Read state now] [Open pull request]              │ │             │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘ └─────────────┘
 

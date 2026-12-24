@@ -14,7 +14,7 @@ use crate::agent_protocols::ProtocolBackendRecord;
 use crate::agentic::{AgenticRecord, AuthMode};
 use crate::agents::Agent;
 use crate::ai_api::AiApiRecord;
-use crate::compute::registry::{ProviderRecord, SshAuth, PROVIDER_SECRETS};
+use crate::compute::registry::{ProviderKind, ProviderRecord, SshAuth, PROVIDER_SECRETS};
 use crate::github_apps::GithubAppRecord;
 use crate::github_tokens::GithubTokenRecord;
 use crate::global_settings::GlobalSettingsStore;
@@ -130,7 +130,12 @@ pub fn pack(
             .into_iter()
             .partition(|r| r.jump_host_id.as_ref().is_none_or(|jump| known.contains(jump)));
         skipped.extend(no_way.iter().map(|r| left(&r.label, "key_on_this_computer")));
-        secrets(PROVIDER_SECRETS, Some(ids(&there, |r| &r.id)))?;
+        // A sign-in renews itself, so two computers cannot share one.
+        let (signed_in, own): (Vec<_>, Vec<_>) =
+            there.iter().partition(|r| r.kind == ProviderKind::Aws);
+        skipped.extend(signed_in.iter().map(|r| left(&r.label, "needs_sign_in")));
+        let own: Vec<_> = own.into_iter().cloned().collect();
+        secrets(PROVIDER_SECRETS, Some(ids(&own, |r| &r.id)))?;
         compute = Some(there);
     }
     if wants(Group::Github) {

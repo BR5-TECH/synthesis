@@ -39,4 +39,4 @@ The change set holds the whole change of the pull request, also the part that pa
 - No conflict marker remains.
 - No test, check, linter rule or CI configuration is skipped, disabled, deleted or weakened. Such a change is a `major` finding.
 - No change stands outside what the triggers need. Such a change is a `major` finding.
-- The part that passed review before still does what `input.prompt` asks.
+- The part that passed review before still does what `input.prompt` asks. The `behaviors` of your verdict are those of the whole task, not of the repair alone.

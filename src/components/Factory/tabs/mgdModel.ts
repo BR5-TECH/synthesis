@@ -5,6 +5,7 @@
  * nothing: the pull request merges on GitHub.
  */
 import type {
+  BehaviorCheck,
   FactoryItem,
   GraduationRun,
   PullRequestNote,
@@ -81,6 +82,14 @@ export function factLine(input: {
       ? `${input.taskBranch} → ${input.base}`
       : (input.taskBranch ?? (input.base ? `→ ${input.base}` : null));
   return [branches, commits, reviewWords(input.run), checksWords(input.run)].filter(Boolean).join(" · ");
+}
+
+/** MGD-FR-LZFV: what the review found, in one line. */
+export function behaviorWords(behaviors: readonly BehaviorCheck[]): string {
+  const all = behaviors.length;
+  const open = behaviors.filter((b) => b.state === "not_clear").length;
+  const noun = all === 1 ? "behavior" : "behaviors";
+  return open === 0 ? `${all} ${noun} confirmed` : `${all - open} of ${all} ${noun} confirmed, ${open} not clear`;
 }
 
 /** The item ids that wait on `itemId` and so unblock when it merges. */

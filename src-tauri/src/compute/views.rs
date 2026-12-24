@@ -3,9 +3,8 @@
 use serde::Serialize;
 
 use super::ledger::{EndReason, MachineRecord};
-use super::manager::{ComputeManager, MachineState, Orphan, Owner};
-use super::registry::ProviderRecord;
-use super::ERR_TOKEN_REJECTED;
+use super::manager::{is_forgettable, ComputeManager, MachineState, Orphan, Owner};
+use super::registry::{Billing, ProviderRecord};
 
 /// RXU-FR-HSBT: what the destroy of a VM loses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -23,6 +22,7 @@ pub struct MachineView {
     pub id: String,
     pub provider_id: String,
     pub provider_label: String,
+    pub server_type: String,
     /// The project folder name and the stream of the VM.
     pub project_name: String,
     pub stream_name: String,
@@ -32,6 +32,8 @@ pub struct MachineView {
     pub loses: Loses,
     pub hourly: f64,
     pub currency: String,
+    /// CPV-FR-BILL.
+    pub billing: Option<Billing>,
     pub created_at_ms: u64,
     /// When it ends if no turn starts again.
     pub expires_at_ms: u64,
@@ -56,6 +58,7 @@ fn view(
     providers: &[ProviderRecord],
     machine: MachineRecord,
 ) -> MachineView {
+    let provider = providers.iter().find(|p| p.id == machine.provider_id);
     let expires_at_ms = manager.ends_at_ms(&machine);
     let state = manager.state_of(&machine);
     let loses = match state {
@@ -71,14 +74,11 @@ fn view(
         None => EndReason::Idle,
     };
     MachineView {
-        provider_label: providers
-            .iter()
-            .find(|p| p.id == machine.provider_id)
-            .map(|p| p.label.clone())
-            .unwrap_or_default(),
+        provider_label: provider.map(|p| p.label.clone()).unwrap_or_default(),
+        billing: provider.and_then(|p| p.kind.billing()),
         project_name: project_name(&machine.project_key),
         checked_at_ms: manager.checked_at_ms(&machine.id),
-        forgettable: end_failure.as_deref() == Some(ERR_TOKEN_REJECTED),
+        forgettable: is_forgettable(end_failure.as_deref()),
         state,
         loses,
         expires_at_ms,
@@ -86,6 +86,7 @@ fn view(
         end_failure,
         id: machine.id,
         provider_id: machine.provider_id,
+        server_type: machine.server_type,
         stream_name: machine.stream_name,
         address: machine.address,
         hourly: machine.hourly,

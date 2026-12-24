@@ -1,5 +1,5 @@
 /**
- * Project settings → **Execution** (RXU-FR-TRGT .. RXU-FR-SLEP).
+ * Project settings → **Execution** (RXU-FR-TRGT .. RXU-FR-SLEP, RXU-FR-BACP).
  *
  * The pool of executors of this project. It is kept on this machine and each
  * change persists at once, so the section holds no dirty state.
@@ -18,6 +18,7 @@ import type {
 } from "../../types/compute";
 import { computeErrorCode, computeErrorMessage, NO_LOCAL_ISOLATION } from "./computeText";
 import { ExecutorRow, type Direction } from "./ExecutorRow";
+import { ProjectMachineSize } from "./ProjectMachineSize";
 import { useComputeChanged } from "./useComputeData";
 
 const DELIVERIES: ReadonlyArray<[ImageDelivery, string, string]> = [
@@ -118,7 +119,7 @@ export function ProjectExecution() {
     );
   }
 
-  const { pool, executors, available, devcontainer, codexLoginFolder } = state;
+  const { pool, executors, available, vmProviders, devcontainer, codexLoginFolder } = state;
   const members = pool.executors;
   const away = members.some((member) => member.providerId);
   const key = (id: string | null | undefined, direction: Direction) => `${id ?? ""}:${direction}`;
@@ -269,6 +270,9 @@ export function ProjectExecution() {
             finishes there. The next step of the run waits until the application runs again.
           </p>
           <p className="t-ui-xs">{NO_LOCAL_ISOLATION}</p>
+          {vmProviders.map((provider) => (
+            <ProjectMachineSize key={provider.id} provider={provider} />
+          ))}
           <fieldset className="agent-env">
             <legend className="agent-env__legend">Vendor image on other machines</legend>
             <div className="agent-env__choices" role="radiogroup" aria-label="Vendor image">

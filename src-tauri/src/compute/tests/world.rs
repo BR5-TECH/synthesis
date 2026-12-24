@@ -100,6 +100,7 @@ pub(super) fn record() -> ProviderRecord {
         id: "cp-1".to_string(),
         label: "Fake".to_string(),
         kind: ProviderKind::Hetzner,
+        server_type: "cx33".to_string(),
         idle_timeout_minutes: 30,
         max_lifetime_minutes: 480,
         max_machines: 2,

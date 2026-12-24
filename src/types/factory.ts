@@ -346,6 +346,33 @@ export interface HldGaps {
   unknownSpecificationCitations: { featureId: string; paths: string[] }[];
 }
 
+/** TCV-FR-UNQH: the status of a coverage check, which the backend computes. */
+export type CoverageStatus = "enough" | "gaps" | "cut";
+
+/** TCV-FR-GRJP, TCV-FR-KGXZ: one answer. `sources` holds change request ids and specification paths. */
+export interface CoverageAnswer {
+  state: "covered" | "partial" | "not_covered" | "asks_nothing";
+  sources: string[];
+  evidence: string;
+  missing: string;
+}
+
+/** TCV contract surface: `TaskCoverage`. */
+export interface TaskCoverage {
+  featureId: string;
+  status: CoverageStatus;
+  /** TCV-FR-YRVD: the ticket or a change request changed after the check. */
+  old: boolean;
+  at: string;
+  agent: string;
+  requirements: (CoverageAnswer & { id: string; kind: "scenario" | "criterion" | "quality" | "story" | "part"; title: string })[];
+  other: (CoverageAnswer & { text: string })[];
+  /** TCV-FR-TNLP: the change requests that serve no requirement. */
+  unused: string[];
+  changeRequests: { id: string; kind: "draft" | "openspec"; itemId: string | null; name: string }[];
+  notJudged: { itemId: string; name: string }[];
+}
+
 /** The typed error of the Factory operations. `key` names a settings key (PSS-FR-YIKN). */
 export interface FactoryError {
   code: string;

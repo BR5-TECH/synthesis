@@ -360,7 +360,11 @@ pub(crate) fn launch_of<R: Runtime>(
     let store = app.try_state::<GlobalSettingsStore>().ok_or_else(provider_missing)?;
     let provider = match &executor {
         None => ProviderRecord::default(),
-        Some(id) => manager.registry.get(&store, id)?,
+        // MSZ-FR-UGBM.
+        Some(id) => crate::project_settings::machine_sizes::apply(
+            project_root,
+            manager.registry.get(&store, id)?,
+        ),
     };
     let target = TargetKind::of(executor.is_some().then_some(&provider));
     let image_way = match pool.image_delivery {

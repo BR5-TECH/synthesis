@@ -1,6 +1,6 @@
 ---
 name: change-requests
-description: Plan the tasks of a feature as change requests - decide how few change requests the feature needs, usually one or two and seldom more than three, write the full prompt of each change request (what the system must do and which qualities it must have, not how to build it), propose them as new changes that the author shapes with you before any task exists, rework that set, and give their order and dependencies. Use it whenever the author asks to plan, split, or break down a feature into tasks, to merge or move work between change requests, to write or improve a change request, or to get a feature ready for implementation runs.
+description: Plan the tasks of a feature as change requests - decide how few change requests the feature needs, usually one or two and seldom more than three, write the full prompt of each change request (what the system must do and which qualities it must have, not how to build it), propose them as new changes that the author shapes with you before any task exists, rework that set, give their order and dependencies, and check if the tasks of a feature cover its whole ticket. Use it whenever the author asks to plan, split, or break down a feature into tasks, to merge or move work between change requests, to write or improve a change request, to check if the tasks are enough or which scenario no task covers, or to get a feature ready for implementation runs.
 ---
 
 # Change requests
@@ -22,10 +22,10 @@ A defect, or a task that has no change request, takes the change itself: name it
 ## Procedure
 
 1. **Check the feature.** Read its approval in the Factory state. You can plan a feature that is not approved: the action that creates its tasks also approves it. No run starts before that. Say in your rationale that the feature is not approved yet. Where this conversation is not about the feature, each row names it (see the main rule). Read its stories and scenarios, and the HLD features that it cites. Read its existing tasks and the change requests that have no task yet, so that you do not plan the same work twice.
-2. **Decide how many.** Start with one change request for the whole feature. Read `references/splitting.md` for the few reasons to split. Most features need one or two, and some need three. Each change request delivers whole scenarios, can be reviewed and merged alone, and leaves the project in a working state.
+2. **Decide how many.** Start with one change request for the whole feature. Read `references/splitting.md` for the few reasons to split. Most features need one or two, and some need three. Each change request delivers whole behaviors, for example whole scenarios of the ticket, can be reviewed and merged alone, and leaves the project in a working state.
 3. **Write each prompt.** Use the template of `references/change-request-writing.md`. State what the system must do and which qualities it must have. Cite the story and the scenarios that the change request delivers. Leave the low-level design to the implementation agent.
 4. **Check the overlap.** Two change requests that change the same area cannot run in parallel without a conflict. Make them one change request, or give them an order.
-5. **Propose.** Put all the change requests of the feature in one call, in the order of the work, with `after` where one must merge before another. Give a short rationale that says why this number is right, maps each change request to its scenarios, and names each scenario that no change request covers yet.
+5. **Propose.** Put all the change requests of the feature in one call, in the order of the work, with `after` where one must merge before another. Give a short rationale that says why this number is right, maps each change request to the parts of the ticket that it delivers, and names each part that no change request covers yet.
 6. **Rework the set.** While a row of your proposal waits, change the proposal with `updates`. After the accept, and before the tasks exist, use `modify_change` to replace the name, the prompt, or the order of a change request, `drop_change` to remove one, and `new_change` to add one. To merge two, change the first so that it covers both, and drop the second, in one call. To move a scenario, change both prompts in one call, so that each scenario stays in exactly one of them.
 7. **Help the author refine one text.** In the tab of a change, the author can ask you for edits. Keep the cited scenarios and the acceptance checks in step with the feature, and stay inside the part that this change request has in the set.
 
@@ -35,6 +35,7 @@ A defect, or a task that has no change request, takes the change itself: name it
 | --- | --- |
 | `references/splitting.md` | You decide how many change requests a feature needs, their order, and what can run in parallel. |
 | `references/change-request-writing.md` | You write or change the prompt of a change request. |
+| `references/coverage-check.md` | The author asks if the change requests or the tasks are enough for the feature. |
 | `references/lifecycle.md` | You need to know what happens to a change request after your proposal, what the author does, or why a task cannot start. |
 
 ## Rules

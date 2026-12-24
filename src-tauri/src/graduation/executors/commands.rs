@@ -27,6 +27,8 @@ pub struct ExecutorPoolState {
     pub executors: Vec<ExecutorView>,
     /// The providers that the pool does not hold.
     pub available: Vec<ProviderView>,
+    /// The providers of the pool that make virtual machines (RXU-FR-BACP).
+    pub vm_providers: Vec<ProviderView>,
     pub devcontainer: bool,
     pub codex_login_folder: bool,
 }
@@ -37,16 +39,15 @@ fn state_of<R: Runtime>(
 ) -> Result<ExecutorPoolState, String> {
     let root = project.require_root()?;
     let fleet = Fleet::read(app).ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
-    let outside = |id: &str| !fleet.pool.holds(Some(id));
+    // As the settings have them, and not with the size of this project.
+    let (held, outside): (Vec<_>, Vec<_>) = Fleet::providers(app, &fleet.manager)
+        .into_iter()
+        .partition(|provider| fleet.pool.holds(Some(&provider.id)));
+    let view = |provider| fleet.manager.registry.view(provider);
     Ok(ExecutorPoolState {
         executors: fleet.views(),
-        available: fleet
-            .providers
-            .iter()
-            .filter(|provider| outside(&provider.id))
-            .cloned()
-            .map(ProviderView::from)
-            .collect(),
+        available: outside.into_iter().map(view).collect(),
+        vm_providers: held.into_iter().filter(|p| p.kind.provisions()).map(view).collect(),
         devcontainer: uses_devcontainer(&root),
         codex_login_folder: codex_login_folder(app, &fleet.project_key),
         pool: fleet.pool,

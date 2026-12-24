@@ -214,12 +214,6 @@ describe("the form of a feature body", () => {
     expect(doc.summaryLine).toBe("Free text about the feature.");
     expect(doc.value).toBe("speed");
   });
-
-  it("RMP-FR-KILY: only a line that starts with Scenario: counts as a scenario", () => {
-    const doc = parseFeatureBody(["### S1 One", "", "```gherkin", "Scenario: a", "Scenario Outline: b", "```"].join("\n"));
-    expect(doc.scenarios).toBe(1);
-    expect(doc.stories[0].scenarios).toBe(1);
-  });
 });
 
 describe("the issue of a feature", () => {

@@ -1,22 +1,37 @@
 /**
- * The form of one compute provider (RXU-FR-FORM, RXU-FR-SECR).
+ * The form of one compute provider (RXU-FR-FORM, RXU-FR-BNKL, RXU-FR-SECR,
+ * RXU-FR-KOFD).
  */
-import { useId, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 
 import type {
   ComputeProvider,
   ComputeProviderInput,
   DestroyWhen,
+  KindFacts,
   ProviderKind,
 } from "../../types/compute";
-import { SshHostFields } from "../environments/SshHostFields";
+import { AwsFields } from "./AwsFields";
 import { DESTROY_WHEN } from "./computeText";
-import { ServerTypeField } from "./ServerTypeField";
+import {
+  initialInput,
+  NumberField,
+  SelectField,
+  TextField,
+  type KindFieldsProps,
+  type Patch,
+} from "./formFields";
+import { HetznerFields } from "./HetznerFields";
+import { SizePicker } from "./SizePicker";
+import { SshFields } from "./SshFields";
+import { useServerTypes } from "./useServerTypes";
 
 interface ProviderFormProps {
   kind: ProviderKind;
   /** The record that is edited. Absent for a new one. */
   provider?: ComputeProvider;
+  /** Absent for a kind that makes no machines. */
+  facts?: KindFacts;
   busy: boolean;
   error: string | null;
   /** The SSH hosts that a connection can go through. */
@@ -25,86 +40,65 @@ interface ProviderFormProps {
   onCancel: () => void;
 }
 
-/** CPV-FR-DFLT: the values a new provider starts with. */
-function initial(kind: ProviderKind, provider?: ComputeProvider): ComputeProviderInput {
-  return {
-    id: provider?.id,
-    kind,
-    label: provider?.label ?? "",
-    host: provider?.host ?? "",
-    port: provider?.port ?? 22,
-    user: provider?.user ?? "",
-    serverType: provider?.serverType || "cx33",
-    location: provider?.location || "fsn1",
-    image: provider?.image || "docker-ce",
-    destroyWhen: provider?.destroyWhen ?? "merged",
-    idleTimeoutMinutes: provider?.idleTimeoutMinutes ?? 30,
-    maxLifetimeMinutes: provider?.maxLifetimeMinutes ?? 480,
-    maxMachines: provider?.maxMachines ?? 2,
-    maxRuns: provider?.maxRuns ?? null,
-    secret: "",
-    passphrase: "",
-    auth: provider?.auth ?? "stored_key",
-    keyPath: provider?.keyPath ?? "",
-    jumpHostId: provider?.jumpHostId ?? null,
-  };
-}
+const FIELDS: Record<ProviderKind, (props: KindFieldsProps) => React.ReactNode> = {
+  ssh: SshFields,
+  hetzner: HetznerFields,
+  aws: AwsFields,
+};
+const TITLES: Record<ProviderKind, [name: string, label: string]> = {
+  ssh: ["SSH host", "Build server"],
+  hetzner: ["Hetzner provider", "Hetzner"],
+  aws: ["AWS provider", "AWS"],
+};
 
-type TextKey = "label" | "location" | "image";
-type NumberKey =
-  | "idleTimeoutMinutes"
-  | "maxLifetimeMinutes"
-  | "maxMachines"
-  | "maxRuns";
+const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
+
+/**
+ * What the list of the server types depends on, for each vendor: empty where
+ * the form has nothing yet that can read it.
+ */
+const LIST_KEYS: Record<ProviderKind, (input: ComputeProviderInput, saved: boolean) => string> = {
+  ssh: () => "",
+  // One list holds each location. An entered token is read on a button.
+  hetzner: (_, saved) => (saved ? "stored" : ""),
+  aws: ({ location, aws, signInId }, saved) =>
+    (saved || signInId) && AWS_REGION.test(location.trim()) && aws?.accountId && aws.roleName
+      ? [signInId, location.trim(), aws.accountId, aws.roleName].join(" ")
+      : "",
+};
 
 export function ProviderForm({
   kind,
   provider,
+  facts,
   busy,
   error,
   jumpHosts = [],
   onSubmit,
   onCancel,
 }: ProviderFormProps) {
-  const [input, setInput] = useState(() => initial(kind, provider));
-  const id = useId();
-  const ssh = kind === "ssh";
-
-  const text = (key: TextKey, label: string, placeholder?: string, first?: boolean) => (
-    <div className="docker-field">
-      <label className="t-label" htmlFor={`${id}-${key}`}>
-        {label}
-      </label>
-      <input
-        id={`${id}-${key}`}
-        className="input"
-        autoFocus={first}
-        value={input[key]}
-        placeholder={placeholder}
-        onChange={(e) => setInput((prev) => ({ ...prev, [key]: e.target.value }))}
-      />
-    </div>
+  const [input, setInput] = useState(() => initialInput(kind, provider, facts));
+  const patch: Patch = useCallback(
+    (change) =>
+      setInput((prev) => ({ ...prev, ...(typeof change === "function" ? change(prev) : change) })),
+    [],
   );
+  const Fields = FIELDS[kind];
+  const [name, example] = TITLES[kind];
+  // RXU-FR-EWSH: a new AWS provider needs a sign-in, and each one a role.
+  const ready =
+    kind !== "aws" ||
+    (Boolean(input.signInId || provider) && Boolean(input.aws?.accountId && input.aws.roleName));
 
-  const number = (key: NumberKey, label: string, max: number, placeholder?: string) => (
-    <div className="docker-field">
-      <label className="t-label" htmlFor={`${id}-${key}`}>
-        {label}
-      </label>
-      <input
-        id={`${id}-${key}`}
-        className="input"
-        type="number"
-        min={1}
-        max={max}
-        placeholder={placeholder}
-        value={input[key] || ""}
-        onChange={(e) => setInput((prev) => ({ ...prev, [key]: Number(e.target.value) || 0 }))}
-      />
-    </div>
-  );
-
-  const stored = provider ? `Stored: ${provider.maskedHint}. Leave empty to keep it.` : undefined;
+  const secret = (input.secret ?? "").trim();
+  const list = useServerTypes({
+    kind,
+    providerId: provider?.id ?? null,
+    location: input.location,
+    aws: input.aws,
+    signInId: input.signInId,
+    listKey: LIST_KEYS[kind](input, Boolean(provider)),
+  });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -118,93 +112,81 @@ export function ProviderForm({
   return (
     <form
       className="compute-form"
-      aria-label={`${provider ? "Edit" : "Add"} ${ssh ? "SSH host" : "Hetzner provider"}`}
+      aria-label={`${provider ? "Edit" : "Add"} ${name}`}
       onSubmit={submit}
     >
-      {text("label", "Label", ssh ? "Build server" : "Hetzner", true)}
-      {ssh ? (
+      <TextField
+        label="Label"
+        first
+        value={input.label}
+        placeholder={example}
+        onChange={(label) => patch({ label })}
+      />
+      <Fields input={input} patch={patch} provider={provider} jumpHosts={jumpHosts} />
+      {facts && (kind !== "aws" || input.signInId || provider) && (
         <>
-          <SshHostFields
-            value={{
-              host: input.host,
-              port: input.port,
-              user: input.user,
-              auth: input.auth ?? "stored_key",
-              keyPath: input.keyPath ?? "",
-              jumpHostId: input.jumpHostId ?? null,
-              secret: input.secret ?? "",
-              passphrase: input.passphrase ?? "",
-            }}
-            onChange={(change) => setInput((prev) => ({ ...prev, ...change }))}
-            jumpHosts={jumpHosts.filter((host) => host.id !== provider?.id)}
-            storedHint={stored}
-          />
-        </>
-      ) : (
-        <>
-          <div className="docker-field">
-            <label className="t-label" htmlFor={`${id}-secret`}>
-              API token
-            </label>
-            <input
-              id={`${id}-secret`}
-              className="input input--mono"
-              type="password"
-              autoComplete="off"
-              value={input.secret}
-              placeholder={stored}
-              onChange={(e) => setInput((prev) => ({ ...prev, secret: e.target.value }))}
-            />
-          </div>
-          <div className="compute-form__row">
-            {text("location", "Location")}
-            {text("image", "Image")}
-          </div>
-          <ServerTypeField
-            kind={kind}
-            providerId={provider?.id ?? null}
-            secret={input.secret ?? ""}
-            location={input.location}
-            value={input.serverType}
-            onChange={(serverType) => setInput((prev) => ({ ...prev, serverType }))}
-          />
-          <div className="docker-field">
-            <label className="t-label" htmlFor={`${id}-destroy-when`}>
-              Destroy the VM
-            </label>
-            <select
-              id={`${id}-destroy-when`}
-              className="input"
-              value={input.destroyWhen}
-              aria-describedby={`${id}-destroy-note`}
-              onChange={(e) =>
-                setInput((prev) => ({ ...prev, destroyWhen: e.target.value as DestroyWhen }))
-              }
+          {secret && (
+            <button
+              type="button"
+              className="btn btn--default btn--sm compute-form__list"
+              aria-disabled={list.reading}
+              onClick={() => {
+                if (!list.reading) list.readWith(secret);
+              }}
             >
-              {DESTROY_WHEN.map(([value, text]) => (
-                <option key={value} value={value}>
-                  {text}
-                </option>
-              ))}
-            </select>
-            <p className="t-ui-xs" id={`${id}-destroy-note`}>
-              The idle timeout and the maximum lifetime apply with each choice. A VM that has no
-              turn ends after the idle timeout, also while a pull request waits.
-            </p>
-          </div>
+              List the server types
+            </button>
+          )}
+          <SizePicker
+            size={{ serverType: input.serverType, disk: input.disk }}
+            onChange={({ serverType, disk }) => patch({ serverType, disk })}
+            location={input.location}
+            list={list}
+            rules={facts.diskRules}
+          />
         </>
       )}
-      {/* RXU-FR-FORM: a host that the author has costs nothing here and does not end. */}
-      {ssh ? (
+      {kind === "ssh" ? (
+        // RXU-FR-FORM: a host that the author has costs nothing here and does not end.
         <div className="compute-form__row">
-          {number("maxRuns", "Runs at one time (optional)", 99, "No limit")}
+          <NumberField
+            label="Runs at one time (optional)"
+            value={input.maxRuns ?? 0}
+            max={99}
+            placeholder="No limit"
+            onChange={(maxRuns) => patch({ maxRuns: maxRuns || null })}
+          />
         </div>
       ) : (
-      <div className="compute-form__row">
-        {number("idleTimeoutMinutes", "Idle timeout (minutes)", 1440)}
-        {number("maxLifetimeMinutes", "Maximum lifetime (minutes)", 1440)}
-        {number("maxMachines", "Maximum VMs", 20)}
-      </div>
+        <>
+            <SelectField
+              label="Destroy the VM"
+              value={input.destroyWhen}
+              options={DESTROY_WHEN}
+              note="The idle timeout and the maximum lifetime apply with each choice. A VM that has no turn ends after the idle timeout, also while a pull request waits."
+              onChange={(destroyWhen) => patch({ destroyWhen: destroyWhen as DestroyWhen })}
+            />
+          <div className="compute-form__row">
+            <NumberField
+              label="Idle timeout (minutes)"
+              value={input.idleTimeoutMinutes}
+              max={1440}
+              onChange={(idleTimeoutMinutes) => patch({ idleTimeoutMinutes })}
+            />
+            <NumberField
+              label="Maximum lifetime (minutes)"
+              value={input.maxLifetimeMinutes}
+              max={1440}
+              onChange={(maxLifetimeMinutes) => patch({ maxLifetimeMinutes })}
+            />
+            <NumberField
+              label="Maximum VMs"
+              value={input.maxMachines}
+              max={20}
+              onChange={(maxMachines) => patch({ maxMachines })}
+            />
+          </div>
+        </>
       )}
       {error && (
         <p className="docker-alert" role="alert">
@@ -212,7 +194,11 @@ export function ProviderForm({
         </p>
       )}
       <div className="docker-actions">
-        <button type="submit" className="btn btn--primary" disabled={busy || !input.label.trim()}>
+        <button
+          type="submit"
+          className="btn btn--primary"
+          disabled={busy || !input.label.trim() || !ready}
+        >
           Save
         </button>
         <button type="button" className="btn btn--ghost" onClick={onCancel}>

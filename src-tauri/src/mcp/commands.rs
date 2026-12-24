@@ -9,12 +9,13 @@ use crate::runtime::AppHandle;
 
 use super::config::{McpAuth, McpServer, McpTransport};
 use super::manager::McpManager;
-use super::oauth::{self, SignInRequest, SIGN_IN_LIMIT};
+use super::oauth::{self, SignInRequest};
 use super::operations::{self, run_test, Context, NOT_OAUTH2, SIGN_IN_IN_PROGRESS};
 use super::scope::McpScope;
 use super::status::{McpFailure, McpServerEntry, McpTestResult};
 use crate::global_settings::GlobalSettingsStore;
 use crate::logging::{self, Domain};
+use crate::oauth_redirect::SIGN_IN_LIMIT;
 use crate::project::ProjectState;
 
 fn context<'a>(

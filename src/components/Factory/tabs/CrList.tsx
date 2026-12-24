@@ -4,7 +4,7 @@
  * the edge diagram with its proposed edges, **Accept edges**, and **Add edge…**
  * with the preview of its effect before the author confirms it.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
@@ -36,6 +36,8 @@ export interface CrListProps {
   /** CRA-FR-WGYA / CRA-FR-NZCT / CRA-FR-TENW: apply edges to the plan. */
   onApply: (edges: Edge[], what: "accept" | "accept_all" | "add", revision?: string) => void;
   onKeyDown: (e: KeyboardEvent) => void;
+  /** CRA-FR-GXCS: the coverage card of the feature. */
+  coverage?: ReactNode;
 }
 
 /** CRA-FR-TENW: the Add edge… form, with its preview. */
@@ -151,6 +153,7 @@ export function CrList({
   onSelect,
   onApply,
   onKeyDown,
+  coverage,
 }: CrListProps) {
   const [adding, setAdding] = useState(false);
   // CRA-FR-TSGD: a row that an open selects can be out of view in a long list.
@@ -232,6 +235,7 @@ export function CrList({
           {create.label}
         </button>
       )}
+      {coverage}
       <section className="fac-cr__edges" aria-label="Dependency edges">
         <p className="t-eyebrow">Dependency edges{proposed.length > 0 ? " · proposed" : ""}</p>
         <EdgeDiagram

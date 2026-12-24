@@ -487,11 +487,25 @@ pub const REVIEW_VERDICT_SCHEMA: &str = concat!(
     r#""summary":{"type":"object","additionalProperties":false,"properties":{"#,
     r#""title":{"type":"string","minLength":1,"pattern":"\\S"},"#,
     r#""description":{"type":"string","minLength":1,"pattern":"\\S"}},"#,
-    r#""required":["title","description"]}},"#,
+    r#""required":["title","description"]},"#,
+    // EAC-FR-ABIM: the optional behaviors of GRL-FR-BBYM, on both verdicts.
+    r#""behaviors":{"type":["array","null"],"items":{"#,
+    r#""type":"object","additionalProperties":false,"properties":{"#,
+    r#""behavior":{"type":"string","minLength":1,"pattern":"\\S"},"#,
+    r#""state":{"type":"string","enum":["confirmed","not_clear"]},"#,
+    r#""note":{"type":["string","null"]}},"#,
+    r#""required":["behavior","state"]}}},"#,
     r#""required":["verdict","rationale","findings"]},"#,
     r#"{"type":"object","additionalProperties":false,"properties":{"#,
     r#""verdict":{"type":"string","enum":["revise"]},"#,
     r#""rationale":{"type":"string","minLength":1,"pattern":"\\S"},"#,
+    // EAC-FR-ABIM: the same behaviors.
+    r#""behaviors":{"type":["array","null"],"items":{"#,
+    r#""type":"object","additionalProperties":false,"properties":{"#,
+    r#""behavior":{"type":"string","minLength":1,"pattern":"\\S"},"#,
+    r#""state":{"type":"string","enum":["confirmed","not_clear"]},"#,
+    r#""note":{"type":["string","null"]}},"#,
+    r#""required":["behavior","state"]}},"#,
     // EAC-FR-ZVUW: the same re-check. A `revise` with nothing to correct stays
     // with the caller, because an unresolved entry is enough.
     r#""prior_findings":{"type":["array","null"],"items":{"#,

@@ -25,12 +25,18 @@ pub(crate) struct FakeProvider {
     pub(crate) refuses: Mutex<Option<&'static str>>,
     /// The names that a key scan asked for, and whether each is in use.
     pub(crate) keys: Mutex<Vec<(String, bool)>>,
+    /// The address that a VM gets when it is powered on.
+    pub(crate) next_address: Mutex<Option<String>>,
+    /// What each call for the firewall gives, and the owners that asked.
+    pub(crate) firewall_changes: std::sync::atomic::AtomicBool,
+    pub(crate) let_in: Mutex<Vec<String>>,
+    pub(crate) firewall_refuses: Mutex<Option<&'static str>>,
 }
 
 impl ComputeProvider for FakeProvider {
     fn quote(&self) -> Result<Quote, ComputeError> {
         let price = PriceQuote { hourly: 0.012, currency: "EUR".to_string() };
-        Ok(Quote { price, architecture: Some("amd64".to_string()) })
+        Ok(Quote { price, architecture: Some("amd64".to_string()), extra_cost: false })
     }
 
     fn remove_left_keys(
@@ -40,6 +46,14 @@ impl ComputeProvider for FakeProvider {
     ) -> Result<(), ComputeError> {
         self.keys.lock().unwrap().iter_mut().for_each(|(name, used)| *used = in_use(name));
         Ok(())
+    }
+
+    fn allow_access(&self, owner: &str) -> Result<bool, ComputeError> {
+        self.let_in.lock().unwrap().push(owner.to_string());
+        if let Some(code) = *self.firewall_refuses.lock().unwrap() {
+            return Err(ComputeError::new(code, "The vendor refused."));
+        }
+        Ok(self.firewall_changes.load(std::sync::atomic::Ordering::SeqCst))
     }
 
     fn provision(&self, request: &MachineRequest) -> Result<VendorMachine, ComputeError> {
@@ -80,6 +94,9 @@ impl ComputeProvider for FakeProvider {
         for machine in self.machines.lock().unwrap().iter_mut() {
             if machine.vendor_id == vendor_id {
                 machine.running = true;
+                if let Some(address) = self.next_address.lock().unwrap().clone() {
+                    machine.address = Some(address);
+                }
             }
         }
         Ok(())

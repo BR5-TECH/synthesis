@@ -328,6 +328,7 @@ pub(super) fn save_plain_run(
         pr_summary: None,
         openspec: None,
         run_summary: None,
+        behaviors: Vec::new(),
         landings: Vec::new(),
         reverts: Vec::new(),
         proof: crate::graduation::ProofRecord::default(),

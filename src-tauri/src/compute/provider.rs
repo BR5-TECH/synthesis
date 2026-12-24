@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use super::{ComputeError, ERR_CANCELLED, ERR_NOT_READY};
+use super::{ComputeError, ERR_CANCELLED, ERR_NOT_READY, ERR_PROVISIONING_FAILED};
 
 /// CPV-FR-LABL.
 pub const LABEL_MANAGED: &str = "synthesis-managed";
@@ -47,12 +47,27 @@ pub struct PriceQuote {
     pub currency: String,
 }
 
-/// CPV-FR-THTZ: what the check of the settings of a provider gives.
-#[derive(Clone, Debug, PartialEq)]
+/// CPV-FR-THTZ, MSZ-FR-JMUR: what the check of the settings of a provider, or
+/// of a size, gives.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Quote {
     pub price: PriceQuote,
     /// The architecture as Docker names it: `amd64` or `arm64`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub architecture: Option<String>,
+    /// MSZ-FR-GRME: the vendor can bill more than the price.
+    #[serde(default)]
+    pub extra_cost: bool,
+}
+
+/// MSZ-FR-YDYV: how a VM gets its processors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CpuKind {
+    Shared,
+    Dedicated,
+    Burstable,
 }
 
 /// CPV-FR-SYAH: one type of machine that the vendor offers.
@@ -63,6 +78,12 @@ pub struct ServerType {
     pub architecture: String,
     pub cores: u64,
     pub memory_gb: f64,
+    /// The disk that the type includes, where the vendor states it.
+    pub disk_gb: Option<u64>,
+    /// `None` where the vendor does not state it.
+    pub cpu: Option<CpuKind>,
+    /// MSZ-FR-GRME.
+    pub extra_cost: bool,
     pub currency: String,
     pub locations: Vec<ServerTypeLocation>,
 }
@@ -71,6 +92,7 @@ pub struct ServerType {
 #[serde(rename_all = "camelCase")]
 pub struct ServerTypeLocation {
     pub name: String,
+    /// MSZ-FR-LQPV: without a disk that the author sets.
     pub hourly: f64,
     /// Whether a new machine can have this type here.
     pub offered: bool,
@@ -99,6 +121,13 @@ pub trait ComputeProvider: Send + Sync {
         Ok(())
     }
 
+    /// CPV-FR-PORT: let this computer through the firewall that the vendor holds
+    /// for the machines of the installation `owner`. Gives whether a rule
+    /// changed.
+    fn allow_access(&self, _owner: &str) -> Result<bool, ComputeError> {
+        Ok(false)
+    }
+
     /// Create the machine, or answer the machine of this name (CPV-FR-IDEM).
     fn provision(&self, request: &MachineRequest) -> Result<VendorMachine, ComputeError>;
 
@@ -117,6 +146,11 @@ pub trait ComputeProvider: Send + Sync {
     /// Every machine that carries the application's label (CPV-FR-ORPH).
     fn list(&self) -> Result<Vec<VendorMachine>, ComputeError>;
 
+    /// The pause between two reads of [`ComputeProvider::wait_ready`].
+    fn poll(&self) -> Duration {
+        POLL
+    }
+
     /// Poll until the machine runs and has an address. SSH readiness is then
     /// the connection of the one SSH path.
     fn wait_ready(
@@ -126,14 +160,25 @@ pub trait ComputeProvider: Send + Sync {
         limit: Duration,
     ) -> Result<String, ComputeError> {
         let started = std::time::Instant::now();
+        let mut seen = false;
         loop {
             if cancelled() {
                 return Err(ComputeError::new(ERR_CANCELLED, "The turn was cancelled."));
             }
-            if let Some(machine) = self.status(vendor_id)? {
-                if let (true, Some(address)) = (machine.running, machine.address) {
-                    return Ok(address);
+            match self.status(vendor_id)? {
+                Some(machine) => {
+                    if let (true, Some(address)) = (machine.running, machine.address) {
+                        return Ok(address);
+                    }
+                    seen = true;
                 }
+                None if seen => {
+                    return Err(ComputeError::new(
+                        ERR_PROVISIONING_FAILED,
+                        "The vendor ended the VM while it started. Use Continue to try again.",
+                    ))
+                }
+                None => {}
             }
             if started.elapsed() >= limit {
                 return Err(ComputeError::new(
@@ -141,7 +186,7 @@ pub trait ComputeProvider: Send + Sync {
                     "The VM did not become ready in time. Use Continue to try again.",
                 ));
             }
-            std::thread::sleep(POLL.min(limit));
+            std::thread::sleep(self.poll().min(limit));
         }
     }
 }
@@ -167,7 +212,7 @@ impl SshHost {
 impl ComputeProvider for SshHost {
     fn quote(&self) -> Result<Quote, ComputeError> {
         let price = PriceQuote { hourly: 0.0, currency: String::new() };
-        Ok(Quote { price, architecture: None })
+        Ok(Quote { price, architecture: None, extra_cost: false })
     }
 
     fn provision(&self, request: &MachineRequest) -> Result<VendorMachine, ComputeError> {

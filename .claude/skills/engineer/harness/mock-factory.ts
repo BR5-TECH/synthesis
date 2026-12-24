@@ -560,6 +560,31 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       changed();
       return done;
     }
+    // TCV-FR-YUSN: `coverageOld` marks the result old, `coverageNone` serves none.
+    case "load_task_coverage":
+      return flag("coverageNone")
+        ? []
+        : [
+            {
+              featureId: "f1",
+              status: "gaps",
+              old: flag("coverageOld"),
+              at: minutesAgo(125),
+              agent: "planner",
+              requirements: [
+                { id: "S1.1", kind: "scenario", title: "a card is tokenized", state: "covered", sources: ["d-2"], evidence: "The server receives a token and never the number", missing: "" },
+                { id: "S1.2", kind: "scenario", title: "a card that the network declines shows the reason in the words of the shopper", state: "not_covered", sources: [], evidence: "", missing: "" },
+                { id: "Q1", kind: "quality", title: "No card number is in a log", state: "partial", sources: ["d-1"], evidence: "The form logs no number", missing: "the logs of the payment service" },
+              ],
+              other: [{ text: "The checkout works with a screen reader", state: "not_covered", sources: [], evidence: "", missing: "" }],
+              unused: ["d-1"],
+              changeRequests: [
+                { id: "d-2", kind: "draft", itemId: null, name: "Tokenize the card" },
+                { id: "d-1", kind: "draft", itemId: null, name: "Rename the checkout panel" },
+              ],
+              notJudged: [{ itemId: "t2", name: "Card form" }],
+            },
+          ];
     case "load_feature_stories":
       return {
         text: [

@@ -71,6 +71,13 @@ fn a_record_holds_no_secret_and_keeps_its_confirmation_for_the_same_limits() {
     // CPV-FR-PUVF: a record of an earlier version has no end choice.
     let earlier: ProviderRecord = serde_json::from_str(r#"{"id":"cp"}"#).unwrap();
     assert_eq!(earlier.destroy_when, DestroyWhen::Merged);
+    // MSZ-FR-XJMK: the disk of an AWS record of an earlier version stays.
+    let earlier = r#"{"id":"cp","kind":"aws","aws":{"diskGb":200}}"#;
+    let earlier: ProviderRecord = serde_json::from_str(earlier).unwrap();
+    let store = GlobalSettingsStore::in_memory();
+    store.save_compute_providers(vec![earlier]).unwrap();
+    let read = store.load_compute_providers().unwrap().remove(0);
+    assert_eq!((read.disk.unwrap().gb, read.aws.unwrap().disk_gb), (200, 0));
     let price = PriceQuote { hourly: 0.012, currency: "EUR".to_string() };
     registry.update(&settings, &saved.id, |r| r.confirmed_price = Some(price)).unwrap();
     assert!(registry.save(&settings, edit(60)).unwrap().confirmed_price.is_none());

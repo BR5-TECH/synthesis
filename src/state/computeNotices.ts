@@ -45,6 +45,12 @@ export function noticeText(notice: ComputeNotice): NoticeText {
         title: "A VM could not be destroyed",
         body: `The VM ${notice.names[0]} still exists and ${notice.hourly === null ? "costs money" : `costs ${formatHourly(notice.hourly, notice.currency)}`}. Open the Compute settings, or delete it in the console of the vendor.`,
       };
+    case "login_required":
+      return {
+        level: "Warn",
+        title: "Sign in to AWS again",
+        body: `The AWS sign-in ended, so the application cannot reach ${count(n)} at AWS or destroy them. Sign in again in the Compute settings.`,
+      };
     case "edits_waiting":
       return {
         level: "Warn",

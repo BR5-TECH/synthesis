@@ -41,6 +41,7 @@ pub mod github_polling;
 pub mod graduation_loop;
 pub mod image_builder;
 pub mod images;
+pub mod machine_sizes;
 use build_seam::AppBuildEvents;
 pub use build_seam::ImageBuilderSeam;
 pub mod local_store;

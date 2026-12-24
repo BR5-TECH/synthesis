@@ -9,31 +9,33 @@ A compute provider gives an implementation run a reachable machine and takes it 
 ## Functional requirements
 
 ### Port and adapters
-1. **CPV-FR-PORT** The compute provider port gives six operations: provision a machine, wait until SSH is ready, read its status, power it on again, destroy it, and list the machines that carry the application's label.
+1. **CPV-FR-PORT** The compute provider port gives six operations: provision a machine, wait until SSH is ready, read its status, power it on again, destroy it, and list the machines that carry the application's label. The port also lets this computer through the firewall of the vendor, where the vendor has one.
 2. **CPV-FR-ONEP** After provisioning, one SSH path serves every provider. No run logic names a vendor, and a new vendor adds only an adapter. Each provider kind says if it provisions machines. The kind of an executor, the orphan scan, and the token rule of CPV-FR-EDIT use that fact.
 3. **CPV-FR-SSHA** The `ssh` adapter uses an existing host, port, user, and private key. It provisions nothing, destroys nothing, and lists nothing.
-4. **CPV-FR-HETZ** The `hetzner` adapter creates and deletes a server through the Hetzner Cloud API. It holds a server type, a location, and an image, and each one has a default that works. The public IP addresses that Hetzner makes with a server are deleted with it.
+4. **CPV-FR-HETZ** The `hetzner` adapter creates and deletes a server through the Hetzner Cloud API. It holds a server type, a location, and an image, and each one has a default that works. The server type fixes the disk (per `MSZ-machine-size.md` MSZ-FR-PPCK). The public IP addresses that Hetzner makes with a server are deleted with it.
+5. **CPV-FR-WDIX** The `aws` adapter creates and deletes an instance of Amazon EC2 (per `AWP-aws-provider.md`).
 5. **CPV-FR-DIMG** The default image of the `hetzner` adapter is the Hetzner `docker-ce` app image.
 
 ### Registry and secrets
-6. **CPV-FR-REGI** Provider records are in the user-global store. Each holds an id, a label, a kind, and its settings. An `ssh` record also holds an optional number of runs at one time. A record of a kind that provisions machines also holds the end choice of CPV-FR-PUVF, the idle timeout, the maximum lifetime, and the maximum number of machines.
+6. **CPV-FR-REGI** Provider records are in the user-global store. Each record holds an id, a label, a kind, and the settings of its kind. An `ssh` record also holds an optional number of runs at one time. A record of a kind that provisions machines also holds the size of its machines (per `MSZ-machine-size.md` MSZ-FR-XJMK), the end choice of CPV-FR-PUVF, the idle timeout, the maximum lifetime, and the maximum number of machines.
 7. **CPV-FR-DFLT** The default idle timeout is 30 minutes, the default maximum lifetime is 8 hours, and the default maximum number of machines is 2. The maximum lifetime is at most 24 hours.
-8. **CPV-FR-VALT** Vendor API tokens, SSH private keys, and key passphrases are in the application secret vault (per `ASV-application-secret-vault.md`). No command returns one. A masked hint is the only text that comes from a secret.
+8. **CPV-FR-VALT** Vendor API tokens, vendor sign-ins, SSH private keys, and key passphrases are in the application secret vault (per `ASV-application-secret-vault.md`). No command returns one. A masked hint is the only text that comes from a secret.
 9. **CPV-FR-NOSC** No vendor token and no SSH private key of the application enters `synthesis.toml`, the machine ledger, the run checkpoint, a log, an event, cloud-init user-data, a process argument, or the agent environment.
 10. **CPV-FR-DELP** The application refuses to remove a provider while the ledger holds a machine of it, or a turn session of it whose edits are not on this computer, with `provider_in_use`.
 11. **CPV-FR-EDIT** While the ledger holds a machine of a provider, the application accepts a new API token only where that token reaches each of these machines at the vendor. Otherwise it refuses the token with `provider_in_use`.
    - *Why:* A token of another vendor project would lose the machines, and a revoked token must not keep them from their end.
+11. **CPV-FR-KCEX** A failure with `login_required` is not transient, and it does not end the billing of a machine. The application tries an end that failed so again each minute, and the end succeeds after the next sign-in.
 
 ### Connection test and host key
 12. **CPV-FR-TSSH** The connection test of an `ssh` provider connects, authenticates, and reports the host key fingerprint, the operating system, and each missing tool of `REX-remote-execution.md` REX-FR-TOOL.
 13. **CPV-FR-HKEY** The author confirms the host key fingerprint of an `ssh` provider one time. The application stores it. A connection to a host with no confirmed fingerprint runs no command and reports `host_key_unconfirmed`.
 14. **CPV-FR-MISM** A host key that differs from the stored fingerprint stops the connection with `host_key_mismatch` before authentication. The application never accepts a key on first use without the author.
 15. **CPV-FR-THTZ** The connection test of a `hetzner` provider checks the token, the server type and location, and the image. It reports the hourly price with the price of the IPv4 address, its currency, and the processor architecture. It refuses an image that is not Ubuntu or Debian.
-16. **CPV-FR-SYAH** The application lists the server types of a `hetzner` provider with their architecture, processor count, memory, and hourly price in each location. It marks a type that is deprecated or not available in a location. It lists them for a stored token, and for a token that is not saved yet.
+16. **CPV-FR-SYAH** The application lists the server types of a provider that provisions machines, with the hourly price in each location. Each entry also holds the architecture, processors, memory, and facts of `MSZ-machine-size.md` MSZ-FR-YDYV. It marks a type that is deprecated or not available in a location. It lists them for a stored credential, and for one that is not saved yet.
 
 ### Provisioning
-17. **CPV-FR-SPND** Before the first provisioning of a provider, the author confirms the spend one time, on a surface that shows the hourly price, the idle timeout, the maximum lifetime, and the maximum number of machines. A provisioning with no confirmation fails with `spend_not_confirmed`.
-18. **CPV-FR-RECD** The application writes the ledger record of a machine before the vendor create call. The record holds the unique machine name that the create call uses.
+17. **CPV-FR-SPND** Before the first provisioning of a provider, the author confirms the spend one time, on a surface that shows the hourly price, the idle timeout, the maximum lifetime, and the maximum number of machines. A provisioning with no confirmation fails with `spend_not_confirmed`. A size of a project has a confirmation of its own (per `MSZ-machine-size.md` MSZ-FR-HGMG).
+18. **CPV-FR-RECD** The application writes the ledger record of a machine before the vendor create call. The record holds the unique machine name that the create call uses, and the server type.
 19. **CPV-FR-DSNX** Where the machine ledger is not durable, a provisioning fails with `compute_store_failed` and creates no VM.
 20. **CPV-FR-IDEM** A provisioning with a name that the vendor already holds returns that machine and creates no second one.
 21. **CPV-FR-LABL** Each provisioned VM carries the labels `synthesis-managed`, `synthesis-project`, `synthesis-stream`, `synthesis-owner` with the id of this installation, and `synthesis-ends` with the end of its maximum lifetime in Unix seconds.
@@ -44,7 +46,7 @@ A compute provider gives an implementation run a reachable machine and takes it 
 25. **CPV-FR-JHUQ** A new VM serves no turn before its setup is complete. The setup waits for the end of cloud-init, verifies that the watchdog runs, installs the missing tools of `REX-remote-execution.md` REX-FR-TOOL, and verifies each tool and at least 10 GB of free disk. A failure is `machine_setup_failed` and names the step and the last lines of its output.
 26. **CPV-FR-FAIL** Where provisioning, the first connection, or the setup of CPV-FR-JHUQ fails, the application destroys the VM that it created, and removes its record after the vendor confirms.
 27. **CPV-FR-LIMT** A provisioning above the maximum number of machines of the provider fails with `machine_limit`.
-28. **CPV-FR-ERRS** Each failure has a typed code and a sentence that says what to do: `provisioning_failed`, `capacity_unavailable`, `token_rejected`, `ssh_unreachable`, `ssh_auth_failed`, `host_key_mismatch`, `host_key_unconfirmed`, `machine_not_ready`, `machine_setup_failed`, `machine_destroyed`, `image_missing`, and `remote_timeout`. A resource limit of the vendor is `capacity_unavailable`.
+28. **CPV-FR-ERRS** Each failure has a typed code and a sentence that says what to do: `provisioning_failed`, `capacity_unavailable`, `token_rejected`, `ssh_unreachable`, `ssh_auth_failed`, `host_key_mismatch`, `host_key_unconfirmed`, `login_required`, `permission_missing`, `machine_not_ready`, `machine_setup_failed`, `machine_destroyed`, `image_missing`, and `remote_timeout`. A resource limit of the vendor is `capacity_unavailable`.
 
 ### Lifetime and cost
 29. **CPV-FR-STRM** A provisioned VM serves one stream. Each turn of that stream, in the same run or a later run, reuses it until it is destroyed.
@@ -56,23 +58,32 @@ A compute provider gives an implementation run a reachable machine and takes it 
 35. **CPV-FR-MEUG** At a quit with a VM that is not idle, one question names each such VM, its project, its stream, and its hourly price. It says that the vendor bills the VM until the application opens again. The author keeps the VMs, destroys them, or cancels the quit. With no answer in 60 seconds the VMs stay.
 36. **CPV-FR-IDLE** The idle time of a VM starts when its last turn ends. A VM is not idle while a turn runs on it, or while it holds a turn session that started and whose result or edits the application did not bring back and did not give up (per `REX-remote-execution.md` REX-FR-KILL and REX-FR-CJSE). This is so also when the turn ended with no reader, when the VM does not answer SSH, and when the VM is powered off. Such a VM stays until the application brings them back, the run ends, the author destroys the VM, its stream is deleted, or its maximum lifetime ends. Where the application brings them back or the run ends first, the idle time starts then.
     - *Why:* The changes of a turn are only on the VM until the application reads them.
+37. **CPV-FR-MNHZ** The address of a machine can change when it is powered on. The application records the new address before it connects.
 37. **CPV-FR-WAKE** Where a held machine is powered off and holds a turn result or edits that the application did not bring back, the next turn of the stream powers it on, within the maximum lifetime, and brings them back.
 38. **CPV-FR-WTWS** Where the maximum lifetime of a VM ended while the application was closed, and the VM holds a result or edits that are not on this computer, the VM gets one rescue time of 1 hour from the start of the application. CPV-FR-WAKE applies in that time. The VM ends after it.
 39. **CPV-FR-HBEA** While the application holds a VM, it writes a heartbeat to the VM each minute.
 40. **CPV-FR-WDOG** A watchdog on the VM, installed by cloud-init with no secret, powers the VM off when the heartbeat is older than the idle timeout and no turn session ran in that time, or when the maximum lifetime or the rescue time of CPV-FR-WTWS ends. It does nothing in the first 5 minutes after a boot.
-41. **CPV-FR-BILL** Hetzner bills a server that is powered off. The Hetzner connection test, the spend confirmation, and the provider row warn that only the application or the author ends the billing.
+41. **CPV-FR-BILL** Each provider kind says what a machine that is powered off costs, and if the vendor bills each started hour or each second. Hetzner bills such a server in full, by the hour. AWS bills only its disk, by the second. The provider row warns that only the application or the author ends the billing.
 42. **CPV-FR-ORPH** At startup and each hour the application lists the labelled machines of each provider that provisions machines. A machine with no ledger record is an orphan. The application shows each orphan, says if it is of another installation, and offers to destroy it.
 43. **CPV-FR-VIOW** The application destroys an orphan by itself only where its owner label is this installation and its `synthesis-ends` time passed more than 1 hour ago. It tells the author. It destroys no other orphan without the author.
 44. **CPV-FR-ZSIQ** The scan of CPV-FR-ORPH also removes each vendor SSH key of this installation that no provisioning uses.
 45. **CPV-FR-VSVE** At startup, before any other work on the VMs, the application checks each VM of the ledger at the same time, with 20 seconds for each. It reads the vendor status, the `tmux` sessions, and the end of each recorded session. The author can start the same check.
 46. **CPV-FR-VEWK** The check gives each VM one state: `running_turn`, `holds_edits`, `idle`, `powered_off`, or `unreachable`. A VM with a turn session that the ledger does not know is `running_turn`, and it is not idle. A VM that the vendor no longer holds is removed (CPV-FR-GONE).
-47. **CPV-FR-AGSD** The application holds a notice for the author for: orphans that it found, orphans that it destroyed, a VM whose delete failed 3 times, and a VM with edits of a project that is not open. A notice names the hourly price where it knows it. A notice ends when its cause ends.
-48. **CPV-FR-SDMQ** Where the vendor rejects the token at the delete of a VM, the author can remove the ledger record of that VM, after a warning that the VM can still cost money. For any other VM the application refuses this.
+47. **CPV-FR-AGSD** The application holds a notice for the author for: orphans that it found or destroyed, a VM whose delete failed 3 times, a provider with a VM and no valid sign-in, and a VM with edits of a project that is not open. A notice names the hourly price where it knows it, and ends when its cause ends.
+48. **CPV-FR-SDMQ** Where the delete of a VM fails with `token_rejected` or `login_required`, the author can remove the ledger record of that VM, after a warning that the VM can still cost money. For any other VM the application refuses this.
 49. **CPV-FR-GONE** A ledger record whose VM the vendor no longer holds is removed, with its vault key.
 
 ## Contract surface
 
-Commands: `list_compute_providers`, `save_compute_provider`, `remove_compute_provider`, `test_compute_provider`, `confirm_compute_host_key`, `confirm_compute_spend`, `list_compute_server_types`, `list_compute_machines`, `check_compute_machines`, `destroy_compute_machine`, `forget_compute_machine`, `list_orphan_machines`, `destroy_orphan_machine`, `list_compute_notices`.
+Commands: `list_compute_providers`, `save_compute_provider`, `remove_compute_provider`, `test_compute_provider`, `confirm_compute_host_key`, `confirm_compute_spend`, `list_compute_server_types`, `start_compute_sign_in`, `cancel_compute_sign_in`, `list_compute_roles`, `list_compute_machines`, `check_compute_machines`, `destroy_compute_machine`, `forget_compute_machine`, `list_orphan_machines`, `destroy_orphan_machine`, `list_compute_notices`.
+
+```
+start_compute_sign_in(startUrl, region) -> { signInId, accounts: [{ id, name }] }
+cancel_compute_sign_in()                -> ()
+list_compute_roles(signInId, accountId) -> string[]
+```
+
+`save_compute_provider` and `list_compute_server_types` accept a `signInId`. `list_compute_server_types` accepts the location that the form holds.
 
 Events: `compute-changed` and `compute-notices-changed`, each with no payload fields.
 

@@ -1,6 +1,7 @@
 //! The Tauri commands of the orchestrator (`FOR-factory-orchestrator.md`),
-//! the decision inbox (`DIB-decision-inbox.md`), and spend and limits
-//! (`SPL-spend-and-limits.md`). Each one is a thin shell over its `_impl`
+//! the decision inbox (`DIB-decision-inbox.md`), spend and limits
+//! (`SPL-spend-and-limits.md`), and the task coverage check
+//! (`TCV-task-coverage.md`). Each one is a thin shell over its `_impl`
 //! function, which a test drives with a fake seam.
 
 use crate::runtime::AppHandle;
@@ -8,6 +9,7 @@ use crate::runtime::AppHandle;
 use crate::logging::BUFFER;
 use crate::project_settings::factory_settings::AutonomyLevel;
 
+use super::coverage::model::TaskCoverage;
 use super::hld::ChangeRequestRef;
 use super::inbox::model::InboxItem;
 use super::orchestrator::effects::LiveEffects;
@@ -255,4 +257,11 @@ pub fn set_factory_limit(
     limit: Option<SpendLimit>,
 ) -> Result<Spend, FactoryError> {
     super::spend::ops::set_limit_impl(&app, &BUFFER, scope, limit)
+}
+
+/// TCV-FR-YUSN: `"load task coverage"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn load_task_coverage(app: AppHandle) -> Result<Vec<TaskCoverage>, FactoryError> {
+    super::coverage::load_impl(&app, &BUFFER, &LiveEffects)
 }

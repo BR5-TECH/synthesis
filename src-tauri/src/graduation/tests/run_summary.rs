@@ -1,6 +1,6 @@
 //! The run summary a `ready` review gives a draft run
 //! (`../ai/GRL-graduation-loop.md` GRL-FR-FRNJ, GRL-FR-ECES; `GRD-graduation.md`
-//! GRD-FR-UUGP).
+//! GRD-FR-UUGP), and the behaviors beside it (GRL-FR-BBYM, GRD-FR-NUSG).
 
 use super::*;
 
@@ -121,4 +121,77 @@ fn a_direct_run_records_no_run_summary() {
     );
     assert_eq!(done.state, GraduationRunState::Completed);
     assert!(done.run_summary.is_none());
+}
+
+// GRL-FR-BBYM: the list is read whole or not at all, and a long text is cut.
+#[test]
+fn a_list_of_behaviors_is_read_whole_or_not_at_all() {
+    let entry =
+        |behavior: &str, state: &str| serde_json::json!({ "behavior": behavior, "state": state });
+    let long = serde_json::json!([{ "behavior": "b".repeat(400), "state": "not_clear",
+        "note": "n".repeat(1_200) }, { "behavior": " b ", "state": "confirmed", "note": " " }]);
+    let read = BehaviorCheck::read_list(&long).expect("a list");
+    assert_eq!((read[0].behavior.len(), read[0].state), (300, BehaviorState::NotClear));
+    assert_eq!(read[0].note.as_ref().map(String::len), Some(1_000));
+    assert_eq!((read[1].behavior.as_str(), read[1].note.as_deref()), ("b", None));
+    for (case, list, entries) in [
+        ("no entry", serde_json::json!([]), Some(0)),
+        ("the most entries", vec![entry("b", "confirmed"); 100].into(), Some(100)),
+        ("too many entries", vec![entry("b", "confirmed"); 101].into(), None),
+        ("a blank behavior", vec![entry("b", "confirmed"), entry(" ", "confirmed")].into(), None),
+        ("an unknown state", vec![entry("b", "missing")].into(), None),
+        ("text", serde_json::json!("all of them"), None),
+    ] {
+        assert_eq!(BehaviorCheck::read_list(&list).map(|l| l.len()), entries, "{case}");
+    }
+}
+
+// GRL-FR-BBYM, GRD-FR-NUSG: the behaviors are information. A run whose list is
+// not clear, or cannot be read, completes as each other run does, and the record
+// keeps the latest list that a review gave.
+#[test]
+fn the_behaviors_of_a_review_change_nothing_about_its_run() {
+    let not_clear = serde_json::json!([{ "behavior": "The text is readable", "state": "not_clear",
+        "note": "No test shows it." }]);
+    let revise = serde_json::json!([{ "severity": "minor", "description": "d", "correction": "c",
+        "affected_files": ["src/panel.ts"] }]);
+    for (case, verdict, findings, behaviors, kept) in [
+        (
+            "nothing is clear",
+            "ready",
+            serde_json::json!([]),
+            not_clear.clone(),
+            "The text is readable",
+        ),
+        (
+            "a wrong shape",
+            "ready",
+            serde_json::json!([]),
+            serde_json::json!({ "all": true }),
+            "Earlier",
+        ),
+        ("no entry", "ready", serde_json::json!([]), serde_json::json!([]), "Earlier"),
+        ("an advisory end", "revise", revise, not_clear, "The text is readable"),
+    ] {
+        let fx = Fixture::new();
+        let stream = fx.stream("editor");
+        let mut run = fx.enqueue(&stream, "Add the empty state to the panel.");
+        let earlier = serde_json::json!([{ "behavior": "Earlier", "state": "confirmed" }]);
+        run.behaviors = BehaviorCheck::read_list(&earlier).unwrap();
+        crate::graduation::save_run(&fx.app, &mut run).unwrap();
+        let review = Turn::answering(Answer::RawResult(serde_json::json!({
+            "verdict": verdict, "rationale": "r", "findings": findings, "behaviors": behaviors,
+        })));
+        let dispatch =
+            ScriptedDispatch::new(vec![Turn::work().writing("src/panel.ts", "1\n"), review]);
+
+        let done = fx.drive(&run, dispatch.clone());
+
+        assert_eq!(done.state, GraduationRunState::Completed, "{case}");
+        assert_eq!((done.commits.len(), dispatch.turns_taken()), (1, 2), "{case}");
+        let found: Vec<&str> = done.behaviors.iter().map(|b| b.behavior.as_str()).collect();
+        assert_eq!(found, [kept], "{case}");
+        let stored = fx.reload(&run.id);
+        assert_eq!(stored.behaviors, done.behaviors, "{case}: the record holds them");
+    }
 }

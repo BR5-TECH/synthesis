@@ -9,7 +9,9 @@ use crate::compute::ledger::{Ledger, MachineRecord, SessionRecord};
 use crate::compute::manager::ComputeManager;
 use crate::compute::provider::{ComputeProvider, VendorMachine};
 use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord, Registry};
-use crate::compute::{ComputeError, ERR_PROVIDER_IN_USE, ERR_TOKEN_REJECTED};
+use crate::compute::size::{DiskSize, MachineSize};
+use crate::compute::size_commands::quote_size;
+use crate::compute::{ComputeError, ERR_PROVIDER_INVALID, ERR_PROVIDER_IN_USE, ERR_TOKEN_REJECTED};
 use crate::github_tokens::SecretStore as _;
 use crate::global_settings::GlobalSettingsStore;
 use crate::tools::agent_exec::remote::retry_ends;
@@ -140,4 +142,40 @@ async fn a_new_token_must_reach_the_held_vms() {
         let stored = secrets.get(&id).unwrap().unwrap();
         assert_eq!(stored, if refusal.is_some() { "revoked" } else { token }, "{token}");
     }
+}
+
+// MSZ-FR-JMUR, MSZ-FR-PPCK, MSZ-FR-EWCB: a quote is for the chosen size of a
+// stored provider, and a size that breaks the rules asks the vendor nothing.
+#[tokio::test]
+async fn a_quote_is_for_the_chosen_size() {
+    let secrets = Arc::new(MemorySecrets::default());
+    let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut registry = Registry::new(secrets.clone());
+    registry.adapters = Arc::new({
+        let asked = asked.clone();
+        move |_, record| {
+            asked.lock().unwrap().push(record.size());
+            Ok(Arc::new(FakeProvider::default()))
+        }
+    });
+    let manager = ComputeManager::new(
+        Arc::new(Ledger::in_memory()),
+        registry,
+        secrets,
+        FixedConnector::new(LocalMachine::new(Vec::new())),
+    );
+    let provider = ProviderRecord { kind: ProviderKind::Aws, ..Default::default() }.settled();
+    let facts = ProviderKind::Aws.facts().unwrap();
+    let mut size = MachineSize { server_type: "c8g.8xlarge".to_string(), disk: None };
+
+    let quoted = quote_size(&manager, provider.clone(), &size).await.unwrap();
+    let quote = quoted.quote;
+    assert_eq!((quote.price.hourly, quote.architecture.as_deref()), (0.012, Some("amd64")));
+    let whole = MachineSize { disk: facts.disk, ..size.clone() };
+    assert_eq!(quoted.terms, provider.clone().with_size(whole.clone()).spend_terms());
+    assert_eq!(*asked.lock().unwrap(), [whole]);
+
+    size.disk = Some(DiskSize { gb: 1, ..Default::default() });
+    let refused = quote_size(&manager, provider, &size).await.unwrap_err();
+    assert_eq!((refused.code, asked.lock().unwrap().len()), (ERR_PROVIDER_INVALID, 1));
 }

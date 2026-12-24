@@ -4,11 +4,14 @@
  */
 
 import type {
+  ComputeBilling,
   ComputeMachine,
+  ComputeProvider,
   DestroyWhen,
   ExecutorKind,
   ExecutorState,
   MachineState,
+  ProviderKind,
 } from "../../types/compute";
 
 /** The message of a refused command. The backend answers `code: sentence`. */
@@ -37,9 +40,14 @@ export function formatTimeLeft(atMs: number, nowMs: number): string {
   return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 }
 
-/** RXU-FR-WETN: the vendor bills each started hour as one hour. */
+/** RXU-FR-WETN: each started hour as one hour, or the passed time. */
 export function costSoFar(machine: ComputeMachine, nowMs: number): string {
-  const hours = Math.max(1, Math.ceil((nowMs - machine.createdAtMs) / 3_600_000));
+  const passed = (nowMs - machine.createdAtMs) / 3_600_000;
+  const hours =
+    machine.billing?.step === "second"
+      ? // A vendor that bills by the second bills one minute at least.
+        Math.max(1 / 60, passed)
+      : Math.max(1, Math.ceil(passed));
   return `${machine.currency} ${(machine.hourly * hours).toFixed(2)}`;
 }
 
@@ -53,7 +61,13 @@ const STATES: Record<MachineState, string> = {
   ending: "Being destroyed",
 };
 
-export const machineStateLabel = (state: MachineState): string => STATES[state] ?? state;
+export const machineStateLabel = (
+  state: MachineState,
+  billing: ComputeBilling | null = null,
+): string =>
+  state === "powered_off" && billing?.poweredOff === "disk_only"
+    ? "Powered off, and only its disk is billed"
+    : (STATES[state] ?? state);
 
 /** RXU-FR-MACH, RXU-FR-COST: when and why the VM ends. */
 export function endText(machine: ComputeMachine, nowMs: number): string {
@@ -73,9 +87,13 @@ export function endText(machine: ComputeMachine, nowMs: number): string {
 
 /** RXU-FR-FDEF. */
 export function endFailureText(code: string): string {
-  return code === "token_rejected"
-    ? "The VM is not destroyed: the vendor rejects the API token. Edit the provider and enter a new token."
-    : `The VM is not destroyed: the vendor did not confirm it (${code}). The application tries again each minute.`;
+  if (code === "token_rejected")
+    return "The VM is not destroyed: the vendor rejects the credentials. Edit the provider and give it new ones.";
+  if (code === "login_required")
+    return "The VM is not destroyed: the sign-in ended. Sign in again on the provider, and the application destroys the VM.";
+  if (code === "permission_missing")
+    return "The VM is not destroyed: the role does not permit it. Delete the VM in the console of the vendor, or sign in with another role.";
+  return `The VM is not destroyed: the vendor did not confirm it (${code}). The application tries again each minute.`;
 }
 
 /** RXU-FR-HSBT. */
@@ -91,6 +109,38 @@ export const DESTROY_WHEN: ReadonlyArray<[DestroyWhen, string]> = [
   ["work_done", "When the work of the run is done"],
   ["limits_only", "Only at the time limits"],
 ];
+
+const ENDS: Record<DestroyWhen, string> = {
+  merged: "when the pull request of its run is merged, ",
+  work_done: "when the work of its run is done, ",
+  limits_only: "",
+};
+
+/** RXU-FR-SPND: the limits that a confirmation of the price is for. */
+export const limitsText = (p: ComputeProvider) =>
+  `A VM ends ${ENDS[p.destroyWhen]}after ${p.idleTimeoutMinutes} minutes with no turn, and after ${p.maxLifetimeMinutes} minutes at most. At most ${p.maxMachines} VMs exist at one time.`;
+
+/** RXU-FR-SPND, MSZ-FR-GRME. */
+export const EXTRA_COST =
+  "The vendor can bill more: long use of the processors of this burstable type costs extra.";
+
+/** The settings of a provider that a connection test or a price is for. */
+export const testedSettings = (p: ComputeProvider) =>
+  JSON.stringify([
+    p.host,
+    p.port,
+    p.user,
+    p.serverType,
+    p.disk,
+    p.location,
+    p.image,
+    p.maskedHint,
+    p.aws,
+    p.destroyWhen,
+    p.idleTimeoutMinutes,
+    p.maxLifetimeMinutes,
+    p.maxMachines,
+  ]);
 
 const PHASES: Record<string, string> = {
   provisioning: "Provisioning",
@@ -140,6 +190,17 @@ export function usageText(inUse: number, maxRuns: number | null): string {
 export const NO_LOCAL_ISOLATION =
   "Microsandbox and the local isolation settings do not apply to a remote turn. The agent runs in Docker on the remote machine.";
 
+/** The name of each kind, on its row and its form. */
+export const KIND_LABELS: Record<ProviderKind, string> = {
+  ssh: "SSH host",
+  hetzner: "Hetzner",
+  aws: "AWS",
+};
+
 /** RXU-FR-WARN. */
-export const POWERED_OFF_BILLING =
-  "Hetzner bills a server that is powered off. Only this application or you can end the billing. If the application does not come back, delete the server in the Hetzner console.";
+export const BILLING_WARNING: Record<ProviderKind, string | null> = {
+  ssh: null,
+  aws: "AWS bills only the disk of a VM that is powered off. Only this application or you can end that cost. If the application does not come back, terminate the instance in the EC2 console. Port 22 of each VM is open only to the public address of this computer.",
+  hetzner:
+    "Hetzner bills a server that is powered off. Only this application or you can end the billing. If the application does not come back, delete the server in the Hetzner console.",
+};

@@ -9,7 +9,7 @@ Remote execution is a new place to run the turns of an implementation run, not a
 ## Functional requirements
 
 ### Target
-1. **REX-FR-TRGT** The execution target of a turn is the kind of the executor of its run (per `EXP-executor-pool.md` EXP-FR-KEEP): `local` for `this_machine`, `remote_ssh`, or `remote_vm`. All the turns of a run have the executor of the run. There is no choice for one stage.
+1. **REX-FR-TRGT** The execution target of a turn is the kind of the executor of its run (per `EXP-executor-pool.md` EXP-FR-KEEP): `local` for `this_machine`, `remote_ssh`, or `remote_vm`. All the turns of a run have the executor of the run. There is no choice for one stage. The size of a provisioned VM can be a choice of the project (per `MSZ-machine-size.md` MSZ-FR-UGBM).
 2. **REX-FR-STOR** The pool of executors and the image way are in the project-local store (per `EXP-executor-pool.md` EXP-FR-STOR), and not in the committed store.
 3. **REX-FR-LOCL** A run whose execution target is `local` runs its turns as it did without this feature.
 4. **REX-FR-REFU** `save_executor_pool` refuses a pool that holds a provider for a dev container project with `devcontainer_unsupported`, and for Codex in `login_folder` mode with `codex_login_folder`. A launch on a provider refuses the same two cases.

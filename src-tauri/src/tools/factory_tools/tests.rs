@@ -351,6 +351,22 @@ fn each_tool_refuses_without_a_project_and_logs_no_reason() {
             .unwrap_err()
             .code,
         ReadFactoryInboxTool::new(app.clone()).run(ReadFactoryInboxArgs {}).unwrap_err().code,
+        // RTC-FR-FERK.
+        ReadTaskCoverageTool::new(app.clone())
+            .with_buffer(&LOG)
+            .run(serde_json::from_value(serde_json::json!({ "feature_id": "f1" })).unwrap())
+            .unwrap_err()
+            .code,
+        ReportTaskCoverageTool::new(app.clone(), agent())
+            .with_buffer(&LOG)
+            .run(
+                serde_json::from_value(
+                    serde_json::json!({ "feature_id": "f1", "basis": "b", "requirements": [] }),
+                )
+                .unwrap(),
+            )
+            .unwrap_err()
+            .code,
         ReadHldFeatureTool::new(app.clone())
             .run(ReadHldFeatureArgs { feature_id: "A-1".into() })
             .unwrap_err()

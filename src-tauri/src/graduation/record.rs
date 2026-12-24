@@ -619,6 +619,9 @@ pub struct GraduationRun {
     /// ended on. Absent on every other run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_summary: Option<RunSummary>,
+    /// GRD-FR-NUSG: the latest list that a review of the run gave.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub behaviors: Vec<BehaviorCheck>,
     /// GRD-FR-PXQN: where the work of this completed run stands on a branch.
     /// Empty until the run's work is on one.
     #[serde(default)]
@@ -795,6 +798,7 @@ impl GraduationRun {
             pr_summary: None,
             openspec: None,
             run_summary: None,
+            behaviors: Vec::new(),
             landings: Vec::new(),
             reverts: Vec::new(),
             proof: ProofRecord::default(),

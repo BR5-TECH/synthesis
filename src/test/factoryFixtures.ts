@@ -12,6 +12,7 @@ import type {
   HldIndex,
   InboxItem,
   Spend,
+  TaskCoverage,
 } from "../types";
 
 /** Milestone m1 (release R1) holds features f1, f2 and the defect x1; m2 holds f3. */
@@ -113,6 +114,31 @@ export const hldIndex = (): HldIndex => ({
   ],
   duplicates: [],
 });
+
+/** The coverage result of `f1`: one covered requirement and three gaps. */
+export function coverageResult(extra: Partial<TaskCoverage> = {}): TaskCoverage {
+  const none = { sources: [], evidence: "", missing: "" };
+  return {
+    featureId: "f1",
+    status: "gaps",
+    old: false,
+    at: "2026-12-20T09:00:00Z",
+    agent: "planner",
+    requirements: [
+      { id: "S1.1", kind: "scenario", title: "a refund below the limit", state: "covered", sources: ["d-t1"], evidence: "completes at once", missing: "" },
+      { id: "S1.2", kind: "scenario", title: "a refund above the limit waits", state: "not_covered", ...none },
+      { id: "AC1", kind: "criterion", title: "the decision is recorded", state: "partial", sources: ["d-t1"], evidence: "records the agent", missing: "no time" },
+    ],
+    other: [{ text: "Works offline", state: "not_covered", ...none }],
+    unused: ["d-2"],
+    changeRequests: [
+      { id: "d-t1", kind: "draft", itemId: "t1", name: "Refund API" },
+      { id: "d-2", kind: "draft", itemId: null, name: "Rename the panel" },
+    ],
+    notJudged: [{ itemId: "t9", name: "Tidy up" }],
+    ...extra,
+  };
+}
 
 export const gaps = (): HldGaps => ({
   unplanned: ["FA-3"],

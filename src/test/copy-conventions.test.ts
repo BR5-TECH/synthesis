@@ -59,6 +59,9 @@ const LITERAL_EXAMPLES = new Set([
   // host itself spells them.
   "build.example.com",
   "agent",
+  // The start URL of an IAM Identity Center, and a subnet id (RXU-FR-BNKL).
+  "https://acme.awsapps.com/start",
+  "subnet-0123456789abcdef0",
 ]);
 
 describe("a placeholder reads as a phrase in sentence case", () => {

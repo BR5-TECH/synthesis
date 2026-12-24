@@ -97,10 +97,10 @@ export function MachineList({
               <span className="compute-machine__what">
                 <span className="compute-card__name">{machine.id}</span>
                 <span className="t-ui-xs">
-                  {joined([machine.providerLabel, machine.projectName, machine.streamName])}
+                  {joined([machine.providerLabel, machine.serverType, machine.projectName, machine.streamName])}
                 </span>
                 <span className="compute-machine__state" data-state={machine.state}>
-                  {machineStateLabel(machine.state)}
+                  {machineStateLabel(machine.state, machine.billing)}
                   {machine.checkedAtMs !== null &&
                     `, checked at ${new Date(machine.checkedAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
                 </span>

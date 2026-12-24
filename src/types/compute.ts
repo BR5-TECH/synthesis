@@ -4,7 +4,7 @@
  * `../../specifications/core/REX-remote-execution.md`).
  */
 
-export type ProviderKind = "ssh" | "hetzner";
+export type ProviderKind = "ssh" | "hetzner" | "aws";
 
 /** RNC-FR-SSHA: how an SSH host knows the author. */
 export type SshAuth = "stored_key" | "key_file" | "agent";
@@ -12,6 +12,90 @@ export type SshAuth = "stored_key" | "key_file" | "agent";
 export interface PriceQuote {
   hourly: number;
   currency: string;
+}
+
+/** CPV-FR-BILL: what a powered-off VM costs, and how the vendor counts the time. */
+export interface ComputeBilling {
+  poweredOff: "full" | "disk_only";
+  step: "hour" | "second";
+}
+
+/** AWP-FR-OWLF: the settings that only an AWS provider has. */
+export interface AwsSettings {
+  startUrl: string;
+  ssoRegion: string;
+  accountId: string;
+  accountName: string;
+  roleName: string;
+  /** Empty for the default network of the region. */
+  subnetId: string;
+}
+
+/** MSZ-FR-XJMK: an absent speed is the base speed of the vendor. */
+export interface DiskSize {
+  gb: number;
+  iops?: number | null;
+  throughputMib?: number | null;
+}
+
+/** MSZ-FR-XJMK: with no disk, the server type fixes it. */
+export interface MachineSize {
+  serverType: string;
+  disk?: DiskSize | null;
+}
+
+export interface Limits {
+  min: number;
+  max: number;
+}
+
+/** MSZ-FR-NRJR. */
+export interface DiskRules {
+  gb: Limits;
+  iops: Limits | null;
+  throughputMib: Limits | null;
+  iopsPerGb: number | null;
+  throughputPerIops: number | null;
+}
+
+/** MSZ-FR-PPCK: the facts of a vendor that makes VMs. */
+export interface KindFacts extends MachineSize {
+  kind: ProviderKind;
+  location: string;
+  image: string;
+  diskRules: DiskRules | null;
+}
+
+/** MSZ-FR-JMUR: the price of a size. */
+export interface SizeQuote {
+  price: PriceQuote;
+  architecture?: string;
+  /** The vendor can bill more than the price. */
+  extraCost: boolean;
+  /** What the price is for. The save compares it. */
+  terms: string;
+}
+
+/** The size that a project has in place of that of its provider. */
+export interface ProjectSize {
+  /** `null` where the stored size is damaged. */
+  size: MachineSize | null;
+  price: PriceQuote | null;
+  architecture: string | null;
+  extraCost: boolean;
+  /** The price is for the settings that the provider has now. */
+  confirmed: boolean;
+}
+
+export interface AwsAccount {
+  id: string;
+  name: string;
+}
+
+/** AWP-FR-RIIF: a completed sign-in that waits for the save of its provider. */
+export interface ComputeSignIn {
+  signInId: string;
+  accounts: AwsAccount[];
 }
 
 /** CPV-FR-PUVF: when the VM of a stream is not needed any more. */
@@ -31,8 +115,10 @@ export interface ComputeProvider {
   jumpHostId?: string;
   hostFingerprint?: string;
   serverType: string;
+  disk?: DiskSize;
   location: string;
   image: string;
+  aws?: AwsSettings;
   /** The architecture of the server type, after a connection test. */
   architecture?: string;
   destroyWhen: DestroyWhen;
@@ -45,6 +131,9 @@ export interface ComputeProvider {
   maskedHint: string;
   /** CPV-FR-ONEP: the application creates and destroys the machines of this provider. */
   provisions: boolean;
+  billing: ComputeBilling | null;
+  /** AWP-FR-QVEK: the author must sign in again. */
+  loginRequired: boolean;
 }
 
 /** What the author enters. An absent secret keeps the stored one. */
@@ -56,6 +145,7 @@ export interface ComputeProviderInput {
   port: number;
   user: string;
   serverType: string;
+  disk?: DiskSize | null;
   location: string;
   image: string;
   destroyWhen: DestroyWhen;
@@ -68,6 +158,9 @@ export interface ComputeProviderInput {
   jumpHostId?: string | null;
   secret?: string;
   passphrase?: string;
+  aws?: AwsSettings;
+  /** AWP-FR-WXNB: the completed sign-in that the provider uses from now. */
+  signInId?: string;
 }
 
 /** CPV-FR-TSSH, CPV-FR-THTZ. */
@@ -78,7 +171,12 @@ export interface ComputeProviderTest {
   missing: string[];
   price: PriceQuote | null;
   architecture: string | null;
+  /** The vendor can bill more than the price. */
+  extraCost?: boolean;
 }
+
+/** MSZ-FR-YDYV: how a VM gets its processors. */
+export type CpuKind = "shared" | "dedicated" | "burstable";
 
 /** CPV-FR-SYAH: one server type of a vendor. */
 export interface ServerType {
@@ -87,6 +185,11 @@ export interface ServerType {
   architecture: string;
   cores: number;
   memoryGb: number;
+  /** The disk that the type includes. */
+  diskGb: number | null;
+  /** `null` where the vendor does not state it. */
+  cpu: CpuKind | null;
+  extraCost: boolean;
   currency: string;
   locations: { name: string; hourly: number; offered: boolean }[];
 }
@@ -116,6 +219,8 @@ export interface ComputeMachine {
   id: string;
   providerId: string;
   providerLabel: string;
+  /** Empty for a VM of an earlier version. */
+  serverType: string;
   projectName: string;
   streamName: string;
   address: string | null;
@@ -126,6 +231,7 @@ export interface ComputeMachine {
   loses: "nothing" | "turn" | "edits";
   hourly: number;
   currency: string;
+  billing: ComputeBilling | null;
   createdAtMs: number;
   expiresAtMs: number;
   endsBy: MachineEndReason;
@@ -138,7 +244,7 @@ export interface ComputeMachine {
 /** CPV-FR-AGSD: what the author must hear about the VMs. */
 export interface ComputeNotice {
   id: string;
-  kind: "orphans_found" | "orphans_destroyed" | "destroy_failed" | "edits_waiting";
+  kind: "orphans_found" | "orphans_destroyed" | "destroy_failed" | "edits_waiting" | "login_required";
   names: string[];
   projectName: string;
   hourly: number | null;
@@ -191,6 +297,8 @@ export interface ExecutorPoolState {
   executors: ExecutorView[];
   /** The providers that the pool does not hold. */
   available: ComputeProvider[];
+  /** The providers of the pool that make virtual machines (RXU-FR-BACP). */
+  vmProviders: ComputeProvider[];
   devcontainer: boolean;
   codexLoginFolder: boolean;
 }

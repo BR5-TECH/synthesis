@@ -18,6 +18,7 @@ use crate::project_scope::ProjectStores;
 use crate::project_settings::executor_pool::{
     codex_login_folder, load_executor_pool_from, provider_refusal, uses_devcontainer, ExecutorPool,
 };
+use crate::project_settings::machine_sizes;
 
 const THIS_MACHINE: &str = "This machine";
 
@@ -54,6 +55,7 @@ struct Use {
 
 pub(super) struct Fleet {
     pub manager: Arc<ComputeManager>,
+    /// Each provider with the size that this project gives its VMs.
     pub providers: Vec<ProviderRecord>,
     pub pool: ExecutorPool,
     pub project_key: String,
@@ -85,7 +87,11 @@ impl Fleet {
             })
             .flatten();
         Some(Self {
-            providers: Self::providers(app, &manager),
+            // MSZ-FR-UGBM: a VM has the size of the project, with its own price.
+            providers: Self::providers(app, &manager)
+                .into_iter()
+                .map(|provider| machine_sizes::apply(&root, provider))
+                .collect(),
             uses: uses(app, &manager),
             manager,
             pool,
@@ -139,6 +145,9 @@ impl Fleet {
             return Some(refusal.message.clone());
         }
         let unconfirmed = match provider.kind.provisions() {
+            true if provider.sized_by_project => provider.confirmed_price.is_none().then_some(
+                "The price of the VM size of this project is not confirmed. Confirm it in Project settings, in the Execution section.",
+            ),
             true => provider.confirmed_price.is_none().then_some(
                 "The spend is not confirmed. Confirm it in Global settings, in the Compute section.",
             ),

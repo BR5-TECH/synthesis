@@ -3,7 +3,13 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 
 import { ProjectExecution } from "./ProjectExecution";
-import { executorPoolState, executorView, sshExecutor } from "../../test/computeFixtures";
+import {
+  computeKinds,
+  executorPoolState,
+  executorView,
+  hetznerProvider,
+  sshExecutor,
+} from "../../test/computeFixtures";
 import { resetLogBufferForTest } from "../../logging";
 import type { ExecutorPool, ExecutorPoolState } from "../../types/compute";
 
@@ -41,6 +47,10 @@ beforeEach(() => {
       case "append_log_records":
       case "open_settings_window":
         return Promise.resolve();
+      case "load_machine_size":
+        return Promise.resolve(null);
+      case "list_compute_kinds":
+        return Promise.resolve(computeKinds());
       case "load_executor_pool":
         return Promise.resolve(state);
       case "save_executor_pool":
@@ -78,6 +88,21 @@ describe("Project settings, Execution", () => {
         { executors, imageDelivery: "build" },
       ]),
     );
+    // A host that the author has fixes its size.
+    expect(screen.queryByRole("radiogroup", { name: /^VM size/ })).not.toBeInTheDocument();
+  });
+
+  it("RXU-FR-BACP: each executor that makes virtual machines has its own size", async () => {
+    const cloud = { providerId: "cp-hz", label: "Cloud", kind: "vm_provider" as const };
+    state = executorPoolState([executorView(), executorView(cloud)], {
+      vmProviders: [hetznerProvider(), hetznerProvider({ id: "cp-2", label: "Second cloud" })],
+    });
+    render(<ProjectExecution />);
+    for (const name of ["Cloud", "Second cloud"]) {
+      const group = { name: `VM size of ${name} for this project` };
+      const sizes = await screen.findByRole("radiogroup", group);
+      expect(within(sizes).getByRole("radio", { name: /size of the provider/ })).toBeChecked();
+    }
   });
 
   it("RXU-FR-PLST, RXU-FR-ORDR: each executor shows its use and its state, and the author changes the order", async () => {

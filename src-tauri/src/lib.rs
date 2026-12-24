@@ -84,6 +84,7 @@ pub mod new_change_proposals;
 pub mod new_draft_proposals;
 pub mod notes;
 pub mod notifications;
+pub mod oauth_redirect;
 mod onnx_runtime;
 pub mod open_in;
 pub mod open_url;
@@ -443,6 +444,7 @@ pub(crate) fn commands(
         factory::commands_orchestrator::resume_factory,
         factory::commands_orchestrator::set_factory_item_profile,
         factory::commands_orchestrator::load_feature_stories,
+        factory::commands_orchestrator::load_task_coverage,
         factory::commands_orchestrator::preview_queue_change,
         factory::commands_orchestrator::apply_queue_change,
         factory::commands_orchestrator::decide_queue_proposal,
@@ -732,6 +734,9 @@ pub(crate) fn commands(
         compute::commands::confirm_compute_host_key,
         compute::commands::confirm_compute_spend,
         compute::commands::list_compute_server_types,
+        compute::commands::start_compute_sign_in,
+        compute::commands::cancel_compute_sign_in,
+        compute::commands::list_compute_roles,
         compute::commands::list_compute_machines,
         compute::commands::check_compute_machines,
         compute::commands::forget_compute_machine,
@@ -741,6 +746,10 @@ pub(crate) fn commands(
         compute::commands::destroy_orphan_machine,
         graduation::load_executor_pool,
         graduation::save_executor_pool,
+        compute::size_commands::list_compute_kinds,
+        project_settings::machine_sizes::load_machine_size,
+        compute::size_commands::quote_machine_size,
+        project_settings::machine_sizes::save_machine_size,
         graduation::move_graduation_run,
     ]
 }

@@ -38,6 +38,7 @@ const SKILLS: [(&str, &[&str]); 4] = [
         "change-requests",
         &[
             "references/change-request-writing.md",
+            "references/coverage-check.md",
             "references/lifecycle.md",
             "references/splitting.md",
         ],
@@ -210,6 +211,29 @@ fn the_change_requests_skill_writes_a_change_request_as_a_new_change_row() {
     }
 }
 
+// DSL-FR-QKTP, FDS-FR-LVGE: the procedure of the coverage check names both tools
+// and each state of an answer, with the bound of the ticket. The two slot prompts
+// send the agent there.
+#[test]
+fn the_coverage_check_has_a_procedure_and_the_prompts_name_it() {
+    let text = reference("change-requests", "references/coverage-check.md");
+    for state in ["covered", "partial", "not_covered", "asks_nothing"] {
+        assert!(text.contains(&format!("| `{state}` |")), "{state}");
+    }
+    assert!(text.contains(&crate::factory::coverage::ticket::TICKET_MAX_CHARS.to_string()));
+    // TCV-FR-RJPN: the agent takes a ticket as it is.
+    assert!(text.contains("Any form of ticket is good"));
+    for body in [
+        text,
+        include_str!("../../../resources/prompts/factory-planning.md"),
+        include_str!("../../../resources/prompts/factory-floor.md"),
+    ] {
+        for tool in [factory_tools::READ_TASK_COVERAGE, factory_tools::REPORT_TASK_COVERAGE] {
+            assert!(body.contains(&format!("`{tool}`")), "{tool}: {}", &body[..60]);
+        }
+    }
+}
+
 // DSL-FR-YEDR: each status that the lifecycle reference names is a status
 // of the orchestrator (per `FOR-factory-orchestrator.md` FOR-FR-BUXI).
 #[test]
@@ -243,12 +267,17 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         crate::agent_conversations::DELEGATE_TOOL_NAME,
         plan_issue_read::LIST_NAME,
         plan_issue_read::READ_NAME,
+        factory_tools::READ_TASK_COVERAGE,
+        factory_tools::REPORT_TASK_COVERAGE,
+        crate::tools::file_read::NAME,
+        crate::tools::draft_read::NAME,
     ];
     // The gap kinds of the HLD index (per `HLI-hld-index.md` HLI-FR-KMWT,
     // HLI-FR-XBRW).
     let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations"];
     // PPT-FR-JCPZ: the field of a `new_change` row that names its item.
-    let row_fields = ["parent_issue", "ticket_only"];
+    // TCV-FR-GRJP: the state of an answer that is not one word.
+    let row_fields = ["parent_issue", "ticket_only", "not_covered", "asks_nothing"];
     let all: String =
         SKILLS.iter().flat_map(|(name, _)| skill_texts(name)).map(|(_, t)| t).collect();
     for tool in tools {
@@ -380,7 +409,11 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
             &["feature-decomposition", "change-requests", "hld-design", "roadmap"],
         ),
         // EXA-FR-VFGQ: the skill for external agents names the gap analysis.
-        ("synthesis-factory/SKILL.md", skill("synthesis-factory"), &["gap-analysis"]),
+        (
+            "synthesis-factory/SKILL.md",
+            skill("synthesis-factory"),
+            &["gap-analysis", "change-requests"],
+        ),
     ];
     for (file, text, named) in texts {
         for name in named {
@@ -425,6 +458,8 @@ fn a_query_for_the_work_of_each_factory_skill_ranks_it_first() {
         ("write the user stories of this feature", "feature-decomposition"),
         ("split the approved feature into change requests", "change-requests"),
         ("write the change request prompt for this task", "change-requests"),
+        // DSL-FR-QKTP.
+        ("are the tasks of this feature enough for its ticket", "change-requests"),
         ("make a gap analysis of the HLD against the specifications", "gap-analysis"),
         ("what is missing from the implementation compared to the design", "gap-analysis"),
     ] {

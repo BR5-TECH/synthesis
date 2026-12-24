@@ -710,6 +710,7 @@ async fn review_turn<R: tauri::Runtime>(
             read_verdict(run, &execution).map(|v| super::plan_turns::normalized(run, v))
         {
             let summary = read_run_summary(app, run, &verdict, &execution);
+            keep_behaviors(app, run, &execution);
             break (verdict, summary);
         }
         // GRL-FR-HXQP: a wrong re-check of the open findings has a name of its

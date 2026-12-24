@@ -63,6 +63,8 @@ export function leftText({ name, reason }: SettingsLeft): string {
       return `${shown} was not copied, because its address is this computer.`;
     case "key_on_this_computer":
       return `${shown} was not copied, because its SSH key stays on this computer.`;
+    case "needs_sign_in":
+      return `${shown} was copied without its sign-in. Sign in again in the settings of the environment, in the Compute section.`;
     case "path_empty":
     case "not_found":
       return `${shown} was copied, and its program is not on the host. Install it there, then check it in the settings of the environment.`;

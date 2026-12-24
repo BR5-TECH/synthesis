@@ -19,8 +19,8 @@ The `aws` adapter gives an implementation run a disposable virtual machine (VM) 
 8. **AWP-FR-NKZY** A role that the user does not have any more fails with `token_rejected`.
 
 ### Settings
-9. **AWP-FR-OWLF** The record holds the start URL, the Identity Center region, the account id and name, the role, the AWS region, the instance type, the image, the disk size, and an optional subnet id. It holds no secret.
-10. **AWP-FR-WQQT** The defaults are the region `us-east-1`, the type `m7i-flex.xlarge`, the image `ubuntu-24.04`, and a disk of 80 GB. The disk is from 20 GB to 1000 GB.
+9. **AWP-FR-OWLF** The record holds the start URL, the Identity Center region, the account id and name, the role, the AWS region, the size (per `MSZ-machine-size.md` MSZ-FR-XJMK), the image, and an optional subnet id. It holds no secret.
+10. **AWP-FR-WQQT** The defaults are the region `us-east-1`, the type `m7i-flex.xlarge`, the image `ubuntu-24.04`, and a `gp3` disk of 80 GB at its base speed. The disk is from 20 GB to 65,536 GB, with 3,000 to 80,000 IOPS and a throughput of 125 to 2,000 MiB/s. It has at most 500 IOPS for each GB, and 0.25 MiB/s for each IOPS.
 11. **AWP-FR-UMTE** The image `ubuntu-24.04` is the current image of Canonical for the architecture of the instance type. An AMI id is also an image, and its architecture must be that of the type.
 12. **AWP-FR-OFAX** While the ledger holds a machine of the provider, a new sign-in, account, role, or region is accepted only where it reaches each of these machines. Otherwise the save fails with `provider_in_use`.
 
@@ -41,9 +41,13 @@ The `aws` adapter gives an implementation run a disposable virtual machine (VM) 
 23. **AWP-FR-RZAX** With no subnet id, the VM is in the default network of the region. Where the region has none, the operation fails with `provider_invalid`, and its sentence says to enter a subnet.
 
 ### Price and test
-24. **AWP-FR-TIXM** The hourly price is the on-demand Linux price of the instance type, plus the price of its disk for one hour, plus the price of a public IPv4 address. The currency is USD.
+24. **AWP-FR-TIXM** The hourly price is the on-demand Linux price of the instance type, plus the price of its disk for one hour, plus the price of a public IPv4 address. The price of the disk includes the IOPS and the throughput above the base speed. The currency is USD.
 25. **AWP-FR-HNGD** The connection test checks the sign-in, the type, the image, the network, and the price. It also checks with a dry run that the role can create a VM, and creates nothing.
-26. **AWP-FR-NYXZ** The list of types holds the current general purpose, compute, memory, and burstable types of the chosen region with 2 to 32 processors and at least 4 GB of memory, each with its hourly price.
+26. **AWP-FR-NYXZ** The list of types holds each current type of the chosen region that runs Linux on demand and has at least 4 GB of memory, with its hourly price without the disk. It holds no bare metal type and no type with a GPU or another accelerator. The author can enter the name of such a type.
+27. **AWP-FR-CYFS** A burstable type keeps the credit option `unlimited` of AWS, which bills processor time above the baseline. Its price says that AWS can bill more (per `MSZ-machine-size.md` MSZ-FR-GRME).
+    - *Why:* The option `standard` slows a build down to a part of the processor.
+27. **AWP-FR-KWXS** Where AWS does not offer the type in the zone of the subnet, the failure is `provider_invalid`, and its sentence names the instance type and the subnet.
+27. **AWP-FR-OKJR** A request of prices that AWS throttles is sent again, at most 4 times. At most 6 requests of prices run at the same time.
 27. **AWP-FR-RKQY** An operation that the role does not permit fails with `permission_missing`, and its sentence names the IAM action.
 28. **AWP-FR-BVFF** A lack of capacity and a processor limit of the account are `capacity_unavailable`. The sentence of an AWS failure holds no text of the AWS answer other than its error code.
 

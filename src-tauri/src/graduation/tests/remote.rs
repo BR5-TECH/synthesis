@@ -8,7 +8,9 @@ use crate::compute::commands::ComputeState;
 use crate::compute::folders::HostFolder;
 use crate::compute::ledger::{EndReason, Ledger, MachineRecord, SessionRecord};
 use crate::compute::manager::{ComputeManager, SshConnector};
+use crate::compute::provider::{PriceQuote, Quote};
 use crate::compute::registry::{DestroyWhen, ProviderKind, ProviderRecord, Registry};
+use crate::compute::size::{MachineSize, SizeQuote};
 use crate::compute::tests::MemorySecrets;
 use crate::compute::{ComputeError, ERR_PROVIDER_MISSING, ERR_TOKEN_REJECTED};
 use crate::graduation::record::{PullRequestState, RunPullRequest};
@@ -16,6 +18,7 @@ use crate::graduation::remote_run::vm_ends;
 use crate::project_settings::execution_target::{
     write_execution_target_to, ExecutionTarget, ImageDelivery, TargetKind,
 };
+use crate::project_settings::machine_sizes;
 use crate::tools::agent_exec::exchange_turn::ExchangeScope;
 use crate::tools::agent_exec::protocol::{AgentTaskRequest, Cancellation, ExecutionControls};
 use crate::tools::agent_exec::remote::prepare::Delivery;
@@ -142,6 +145,22 @@ fn a_turn_leaves_this_computer_only_under_a_remote_target() {
         };
         assert_eq!(got, expected, "{kind:?} {provider} {turn_kind:?}");
     }
+
+    // MSZ-FR-UGBM: the size of the project is that of its new VMs.
+    let provider_id = Some("cloud".to_string());
+    let target = ExecutionTarget { kind: RemoteVm, provider_id, image_delivery: Ship };
+    write_execution_target_to(&root, &target).expect("a target");
+    let size = MachineSize { server_type: "cx53".to_string(), disk: None };
+    let price = PriceQuote { hourly: 0.05, currency: "EUR".to_string() };
+    let quote = Quote { price, architecture: Some("amd64".to_string()), extra_cost: false };
+    let store = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
+    let cloud = store.load_compute_providers().expect("providers").remove(1);
+    let terms = cloud.clone().with_size(size.clone()).spend_terms();
+    let quote = SizeQuote { quote, terms };
+    machine_sizes::write(&root, &cloud, Some(size), Some(quote)).expect("a size");
+    let turn = turn_of(&fx, Work);
+    let launch = crate::graduation::remote_run::launch_of(&fx.app, &fx.project_key(), &root, &turn);
+    assert_eq!(launch.unwrap().unwrap().provider.server_type, "cx53");
 }
 
 fn within_the_deadline(done: impl Fn() -> bool, failure: &str) {

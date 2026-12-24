@@ -24,9 +24,64 @@ export interface AwsSettings {
   accountId: string;
   accountName: string;
   roleName: string;
-  diskGb: number;
   /** Empty for the default network of the region. */
   subnetId: string;
+}
+
+/** MSZ-FR-XJMK: an absent speed is the base speed of the vendor. */
+export interface DiskSize {
+  gb: number;
+  iops?: number | null;
+  throughputMib?: number | null;
+}
+
+/** MSZ-FR-XJMK: with no disk, the server type fixes it. */
+export interface MachineSize {
+  serverType: string;
+  disk?: DiskSize | null;
+}
+
+export interface Limits {
+  min: number;
+  max: number;
+}
+
+/** MSZ-FR-NRJR. */
+export interface DiskRules {
+  gb: Limits;
+  iops: Limits | null;
+  throughputMib: Limits | null;
+  iopsPerGb: number | null;
+  throughputPerIops: number | null;
+}
+
+/** MSZ-FR-PPCK: the facts of a vendor that makes VMs. */
+export interface KindFacts extends MachineSize {
+  kind: ProviderKind;
+  location: string;
+  image: string;
+  diskRules: DiskRules | null;
+}
+
+/** MSZ-FR-JMUR: the price of a size. */
+export interface SizeQuote {
+  price: PriceQuote;
+  architecture?: string;
+  /** The vendor can bill more than the price. */
+  extraCost: boolean;
+  /** What the price is for. The save compares it. */
+  terms: string;
+}
+
+/** The size that a project has in place of that of its provider. */
+export interface ProjectSize {
+  /** `null` where the stored size is damaged. */
+  size: MachineSize | null;
+  price: PriceQuote | null;
+  architecture: string | null;
+  extraCost: boolean;
+  /** The price is for the settings that the provider has now. */
+  confirmed: boolean;
 }
 
 export interface AwsAccount {
@@ -53,6 +108,7 @@ export interface ComputeProvider {
   user: string;
   hostFingerprint?: string;
   serverType: string;
+  disk?: DiskSize;
   location: string;
   image: string;
   aws?: AwsSettings;
@@ -80,6 +136,7 @@ export interface ComputeProviderInput {
   port: number;
   user: string;
   serverType: string;
+  disk?: DiskSize | null;
   location: string;
   image: string;
   destroyWhen: DestroyWhen;
@@ -101,7 +158,12 @@ export interface ComputeProviderTest {
   missing: string[];
   price: PriceQuote | null;
   architecture: string | null;
+  /** The vendor can bill more than the price. */
+  extraCost?: boolean;
 }
+
+/** MSZ-FR-YDYV: how a VM gets its processors. */
+export type CpuKind = "shared" | "dedicated" | "burstable";
 
 /** CPV-FR-SYAH: one server type of a vendor. */
 export interface ServerType {
@@ -110,6 +172,11 @@ export interface ServerType {
   architecture: string;
   cores: number;
   memoryGb: number;
+  /** The disk that the type includes. */
+  diskGb: number | null;
+  /** `null` where the vendor does not state it. */
+  cpu: CpuKind | null;
+  extraCost: boolean;
   currency: string;
   locations: { name: string; hourly: number; offered: boolean }[];
 }
@@ -139,6 +206,8 @@ export interface ComputeMachine {
   id: string;
   providerId: string;
   providerLabel: string;
+  /** Empty for a VM of an earlier version. */
+  serverType: string;
   projectName: string;
   streamName: string;
   address: string | null;

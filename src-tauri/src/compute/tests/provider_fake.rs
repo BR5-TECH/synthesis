@@ -36,7 +36,7 @@ pub(crate) struct FakeProvider {
 impl ComputeProvider for FakeProvider {
     fn quote(&self) -> Result<Quote, ComputeError> {
         let price = PriceQuote { hourly: 0.012, currency: "EUR".to_string() };
-        Ok(Quote { price, architecture: Some("amd64".to_string()) })
+        Ok(Quote { price, architecture: Some("amd64".to_string()), extra_cost: false })
     }
 
     fn remove_left_keys(

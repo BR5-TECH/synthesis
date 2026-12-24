@@ -17,6 +17,8 @@ pub mod registry;
 pub mod setup;
 pub mod shell;
 pub mod sign_ins;
+pub mod size;
+pub mod size_commands;
 pub mod ssh;
 pub mod views;
 

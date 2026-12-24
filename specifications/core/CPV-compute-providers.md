@@ -12,12 +12,12 @@ A compute provider gives an implementation run a reachable machine and takes it 
 1. **CPV-FR-PORT** The compute provider port gives six operations: provision a machine, wait until SSH is ready, read its status, power it on again, destroy it, and list the machines that carry the application's label. The port also lets this computer through the firewall of the vendor, where the vendor has one.
 2. **CPV-FR-ONEP** After provisioning, one SSH path serves every provider. No run logic names a vendor, and a new vendor adds only an adapter. Each provider kind says if it provisions machines. The match of the execution target, the orphan scan, and the token rule of CPV-FR-EDIT use that fact.
 3. **CPV-FR-SSHA** The `ssh` adapter uses an existing host, port, user, and private key. It provisions nothing, destroys nothing, and lists nothing.
-4. **CPV-FR-HETZ** The `hetzner` adapter creates and deletes a server through the Hetzner Cloud API. It holds a server type, a location, and an image, and each one has a default that works. The public IP addresses that Hetzner makes with a server are deleted with it.
+4. **CPV-FR-HETZ** The `hetzner` adapter creates and deletes a server through the Hetzner Cloud API. It holds a server type, a location, and an image, and each one has a default that works. The server type fixes the disk (per `MSZ-machine-size.md` MSZ-FR-PPCK). The public IP addresses that Hetzner makes with a server are deleted with it.
 5. **CPV-FR-WDIX** The `aws` adapter creates and deletes an instance of Amazon EC2 (per `AWP-aws-provider.md`).
 5. **CPV-FR-DIMG** The default image of the `hetzner` adapter is the Hetzner `docker-ce` app image.
 
 ### Registry and secrets
-6. **CPV-FR-REGI** Provider records are in the user-global store. Each record holds an id, a label, a kind, the settings of its kind, the end choice of CPV-FR-PUVF, the idle timeout, the maximum lifetime, and the maximum number of machines.
+6. **CPV-FR-REGI** Provider records are in the user-global store. Each record holds an id, a label, a kind, the size of its machines (per `MSZ-machine-size.md` MSZ-FR-XJMK), the other settings of its kind, the end choice of CPV-FR-PUVF, the idle timeout, the maximum lifetime, and the maximum number of machines.
 7. **CPV-FR-DFLT** The default idle timeout is 30 minutes, the default maximum lifetime is 8 hours, and the default maximum number of machines is 2. The maximum lifetime is at most 24 hours.
 8. **CPV-FR-VALT** Vendor API tokens, vendor sign-ins, SSH private keys, and key passphrases are in the application secret vault (per `ASV-application-secret-vault.md`). No command returns one. A masked hint is the only text that comes from a secret.
 9. **CPV-FR-NOSC** No vendor token and no SSH private key of the application enters `synthesis.toml`, the machine ledger, the run checkpoint, a log, an event, cloud-init user-data, a process argument, or the agent environment.
@@ -31,11 +31,11 @@ A compute provider gives an implementation run a reachable machine and takes it 
 13. **CPV-FR-HKEY** The author confirms the host key fingerprint of an `ssh` provider one time. The application stores it. A connection to a host with no confirmed fingerprint runs no command and reports `host_key_unconfirmed`.
 14. **CPV-FR-MISM** A host key that differs from the stored fingerprint stops the connection with `host_key_mismatch` before authentication. The application never accepts a key on first use without the author.
 15. **CPV-FR-THTZ** The connection test of a `hetzner` provider checks the token, the server type and location, and the image. It reports the hourly price with the price of the IPv4 address, its currency, and the processor architecture. It refuses an image that is not Ubuntu or Debian.
-16. **CPV-FR-SYAH** The application lists the server types of a provider that provisions machines, with their architecture, processor count, memory, and hourly price in each location. It marks a type that is deprecated or not available in a location. It lists them for a stored credential, and for one that is not saved yet.
+16. **CPV-FR-SYAH** The application lists the server types of a provider that provisions machines, with the hourly price in each location. Each entry also holds the architecture, processors, memory, and facts of `MSZ-machine-size.md` MSZ-FR-YDYV. It marks a type that is deprecated or not available in a location. It lists them for a stored credential, and for one that is not saved yet.
 
 ### Provisioning
-17. **CPV-FR-SPND** Before the first provisioning of a provider, the author confirms the spend one time, on a surface that shows the hourly price, the idle timeout, the maximum lifetime, and the maximum number of machines. A provisioning with no confirmation fails with `spend_not_confirmed`.
-18. **CPV-FR-RECD** The application writes the ledger record of a machine before the vendor create call. The record holds the unique machine name that the create call uses.
+17. **CPV-FR-SPND** Before the first provisioning of a provider, the author confirms the spend one time, on a surface that shows the hourly price, the idle timeout, the maximum lifetime, and the maximum number of machines. A provisioning with no confirmation fails with `spend_not_confirmed`. A size of a project has a confirmation of its own (per `MSZ-machine-size.md` MSZ-FR-HGMG).
+18. **CPV-FR-RECD** The application writes the ledger record of a machine before the vendor create call. The record holds the unique machine name that the create call uses, and the server type.
 19. **CPV-FR-DSNX** Where the machine ledger is not durable, a provisioning fails with `compute_store_failed` and creates no VM.
 20. **CPV-FR-IDEM** A provisioning with a name that the vendor already holds returns that machine and creates no second one.
 21. **CPV-FR-LABL** Each provisioned VM carries the labels `synthesis-managed`, `synthesis-project`, `synthesis-stream`, `synthesis-owner` with the id of this installation, and `synthesis-ends` with the end of its maximum lifetime in Unix seconds.
@@ -83,7 +83,7 @@ cancel_compute_sign_in()                -> ()
 list_compute_roles(signInId, accountId) -> string[]
 ```
 
-`save_compute_provider` and `list_compute_server_types` accept a `signInId`.
+`save_compute_provider` and `list_compute_server_types` accept a `signInId`. `list_compute_server_types` accepts the location that the form holds.
 
 Events: `compute-changed` and `compute-notices-changed`, each with no payload fields.
 

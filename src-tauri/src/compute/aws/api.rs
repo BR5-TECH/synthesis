@@ -18,6 +18,8 @@ use crate::http::{Request, Response};
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// The one region whose price list service the application asks.
 const PRICE_REGION: &str = "us-east-1";
+/// AWP-FR-OKJR.
+const PRICE_RETRIES: u32 = 4;
 const EC2_VERSION: &str = "2016-11-15";
 
 /// Where the services of one region are.
@@ -170,6 +172,8 @@ pub struct Client {
     pub login: Arc<Login>,
     pub account: String,
     pub role: String,
+    /// The pause between two tries, which a test makes short.
+    pub pause: Duration,
 }
 
 struct Form<'a> {
@@ -306,8 +310,22 @@ impl Client {
         value.ok_or_else(|| Failure::Refused("ParameterNotFound".into()).of("ssm:GetParameter"))
     }
 
-    /// One page of the price list.
+    /// One page of the price list. AWP-FR-OKJR: AWS throttles many requests at
+    /// one time, so a refused one waits longer each time.
     pub fn products(&self, request: &Value) -> Result<Value, ComputeError> {
+        let mut again = 0;
+        loop {
+            match self.products_page(request) {
+                Err(failure) if failure.is("ThrottlingException") && again < PRICE_RETRIES => {
+                    again += 1;
+                    std::thread::sleep(self.pause * again);
+                }
+                answer => return answer.map_err(|failure| failure.of("pricing:GetProducts")),
+            }
+        }
+    }
+
+    fn products_page(&self, request: &Value) -> Result<Value, Failure> {
         let form = Form {
             base: &self.services.pricing,
             region: PRICE_REGION,
@@ -316,7 +334,7 @@ impl Client {
             target: Some("AWSPriceListService.GetProducts"),
             body: request.to_string().into_bytes(),
         };
-        self.json(form).map_err(|failure| failure.of("pricing:GetProducts"))
+        self.json(form)
     }
 }
 

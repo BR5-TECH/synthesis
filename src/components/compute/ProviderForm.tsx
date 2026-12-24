@@ -1,5 +1,6 @@
 /**
- * The form of one compute provider (RXU-FR-FORM, RXU-FR-BNKL, RXU-FR-SECR).
+ * The form of one compute provider (RXU-FR-FORM, RXU-FR-BNKL, RXU-FR-SECR,
+ * RXU-FR-KOFD).
  */
 import { useCallback, useState, type FormEvent } from "react";
 
@@ -7,6 +8,7 @@ import type {
   ComputeProvider,
   ComputeProviderInput,
   DestroyWhen,
+  KindFacts,
   ProviderKind,
 } from "../../types/compute";
 import { AwsFields } from "./AwsFields";
@@ -20,12 +22,16 @@ import {
   type Patch,
 } from "./formFields";
 import { HetznerFields } from "./HetznerFields";
+import { SizePicker } from "./SizePicker";
 import { SshFields } from "./SshFields";
+import { useServerTypes } from "./useServerTypes";
 
 interface ProviderFormProps {
   kind: ProviderKind;
   /** The record that is edited. Absent for a new one. */
   provider?: ComputeProvider;
+  /** Absent for a kind that makes no machines. */
+  facts?: KindFacts;
   busy: boolean;
   error: string | null;
   onSubmit: (input: ComputeProviderInput) => void;
@@ -43,8 +49,32 @@ const TITLES: Record<ProviderKind, [name: string, label: string]> = {
   aws: ["AWS provider", "AWS"],
 };
 
-export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }: ProviderFormProps) {
-  const [input, setInput] = useState(() => initialInput(kind, provider));
+const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
+
+/**
+ * What the list of the server types depends on, for each vendor: empty where
+ * the form has nothing yet that can read it.
+ */
+const LIST_KEYS: Record<ProviderKind, (input: ComputeProviderInput, saved: boolean) => string> = {
+  ssh: () => "",
+  // One list holds each location. An entered token is read on a button.
+  hetzner: (_, saved) => (saved ? "stored" : ""),
+  aws: ({ location, aws, signInId }, saved) =>
+    (saved || signInId) && AWS_REGION.test(location.trim()) && aws?.accountId && aws.roleName
+      ? [signInId, location.trim(), aws.accountId, aws.roleName].join(" ")
+      : "",
+};
+
+export function ProviderForm({
+  kind,
+  provider,
+  facts,
+  busy,
+  error,
+  onSubmit,
+  onCancel,
+}: ProviderFormProps) {
+  const [input, setInput] = useState(() => initialInput(kind, provider, facts));
   const patch: Patch = useCallback(
     (change) =>
       setInput((prev) => ({ ...prev, ...(typeof change === "function" ? change(prev) : change) })),
@@ -56,6 +86,16 @@ export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }
   const ready =
     kind !== "aws" ||
     (Boolean(input.signInId || provider) && Boolean(input.aws?.accountId && input.aws.roleName));
+
+  const secret = (input.secret ?? "").trim();
+  const list = useServerTypes({
+    kind,
+    providerId: provider?.id ?? null,
+    location: input.location,
+    aws: input.aws,
+    signInId: input.signInId,
+    listKey: LIST_KEYS[kind](input, Boolean(provider)),
+  });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -80,6 +120,29 @@ export function ProviderForm({ kind, provider, busy, error, onSubmit, onCancel }
         onChange={(label) => patch({ label })}
       />
       <Fields input={input} patch={patch} provider={provider} />
+      {facts && (kind !== "aws" || input.signInId || provider) && (
+        <>
+          {secret && (
+            <button
+              type="button"
+              className="btn btn--default btn--sm compute-form__list"
+              aria-disabled={list.reading}
+              onClick={() => {
+                if (!list.reading) list.readWith(secret);
+              }}
+            >
+              List the server types
+            </button>
+          )}
+          <SizePicker
+            size={{ serverType: input.serverType, disk: input.disk }}
+            onChange={({ serverType, disk }) => patch({ serverType, disk })}
+            location={input.location}
+            list={list}
+            rules={facts.diskRules}
+          />
+        </>
+      )}
       {kind !== "ssh" && (
         <SelectField
           label="Destroy the VM"

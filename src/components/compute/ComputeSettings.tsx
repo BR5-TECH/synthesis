@@ -12,6 +12,7 @@ import { logWarn } from "../../logging";
 import type {
   ComputeProvider,
   ComputeProviderInput,
+  KindFacts,
   OrphanMachine,
   ProviderKind,
 } from "../../types/compute";
@@ -25,6 +26,7 @@ type Editing = { kind: ProviderKind; provider?: ComputeProvider } | null;
 
 export function ComputeSettings() {
   const [providers, setProviders] = useState<ComputeProvider[] | null>(null);
+  const [kinds, setKinds] = useState<KindFacts[]>([]);
   const [orphans, setOrphans] = useState<OrphanMachine[]>([]);
   const [editing, setEditing] = useState<Editing>(null);
   const [saving, setSaving] = useState(false);
@@ -65,7 +67,11 @@ export function ComputeSettings() {
   useEffect(() => {
     reload();
     scan();
-  }, [reload, scan]);
+    api
+      .listComputeKinds()
+      .then((loaded) => setKinds(loaded))
+      .catch((reason) => refused("list_kinds", reason));
+  }, [reload, scan, refused]);
   useComputeChanged(reload);
 
   const save = async (input: ComputeProviderInput) => {
@@ -104,6 +110,8 @@ export function ComputeSettings() {
     scan();
   };
 
+  const facts = kinds.find(({ kind }) => kind === editing?.kind);
+
   return (
     <div className="compute">
       <p className="t-p">
@@ -131,11 +139,13 @@ export function ComputeSettings() {
           ))}
         </ul>
       )}
-      {editing ? (
+      {/* The form of a vendor starts with the facts of the vendor. */}
+      {editing && (editing.kind === "ssh" || facts) ? (
         <ProviderForm
           key={editing.provider?.id ?? editing.kind}
           kind={editing.kind}
           provider={editing.provider}
+          facts={facts}
           busy={saving}
           error={formError}
           onSubmit={(input) => void save(input)}

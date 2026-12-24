@@ -528,10 +528,14 @@ impl ComputeManager {
         }
         self.below_the_maximum(provider)?;
         provider.confirmed_price.clone().ok_or_else(|| {
-            ComputeError::new(
-                ERR_SPEND,
-                "Confirm the price and the limits in Global settings, in the Compute section.",
-            )
+            let place = match provider.sized_by_project {
+                // MSZ-FR-EMUD.
+                true => {
+                    "of the VM size of this project in Project settings, in the Execution section"
+                }
+                false => "and the limits in Global settings, in the Compute section",
+            };
+            ComputeError::new(ERR_SPEND, format!("Confirm the price {place}."))
         })
     }
 
@@ -576,6 +580,7 @@ impl ComputeManager {
         let mut machine = MachineRecord {
             id: id.clone(),
             provider_id: provider.id.clone(),
+            server_type: provider.server_type.clone(),
             project_key: request.project_key.to_string(),
             stream_key: request.stream_key.to_string(),
             stream_name: request.stream_name.to_string(),

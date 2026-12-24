@@ -15,7 +15,8 @@ use crate::compute::aws::api::{Failure, Services};
 use crate::compute::aws::login::RoleCredentials;
 use crate::compute::aws::sign::{signed_headers, timestamp, Call};
 use crate::compute::aws::{adapter, Aws, AwsSettings};
-use crate::compute::provider::{ComputeProvider, MachineRequest};
+use crate::compute::provider::{ComputeProvider, CpuKind, MachineRequest};
+use crate::compute::size::{DiskSize, MachineSize};
 use crate::compute::{
     ERR_CAPACITY, ERR_IMAGE_MISSING, ERR_PERMISSION, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED,
     ERR_SSH_UNREACHABLE, ERR_TOKEN_REJECTED,
@@ -113,7 +114,16 @@ fn kind(name: &str, architecture: &str, cores: u32, mib: u32) -> String {
         "<item><instanceType>{name}</instanceType><processorInfo><supportedArchitectures>\
          <item>{architecture}</item></supportedArchitectures></processorInfo>\
          <vCpuInfo><defaultVCpus>{cores}</defaultVCpus></vCpuInfo>\
-         <memoryInfo><sizeInMiB>{mib}</sizeInMiB></memoryInfo></item>"
+         <memoryInfo><sizeInMiB>{mib}</sizeInMiB></memoryInfo>{}</item>",
+        match name.split('.').next() {
+            Some("t3") => "<burstablePerformanceSupported>true</burstablePerformanceSupported>",
+            Some("g6") => "<gpuInfo><totalGpuMemoryInMiB>1</totalGpuMemoryInMiB></gpuInfo>",
+            Some("trn1") => "<inferenceAcceleratorInfo/>",
+            Some("inf2") => "<neuronInfo/>",
+            Some("f2") => "<fpgaInfo/>",
+            Some("vt1") => "<mediaAcceleratorInfo/>",
+            _ => "<burstablePerformanceSupported>false</burstablePerformanceSupported>",
+        }
     )
 }
 
@@ -136,12 +146,18 @@ fn works(action: &str, call: &Seen) -> (u16, String) {
     let form = form(call);
     let answer = match action {
         "DescribeInstanceTypes" => format!(
-            "<R><instanceTypeSet>{}{}{}{}{}</instanceTypeSet></R>",
+            "<R><instanceTypeSet>{}{}{}{}{}{}{}{}{}{}{}</instanceTypeSet></R>",
             kind("m7i-flex.xlarge", "x86_64", 4, 16384),
             kind("m8g.large", "arm64", 2, 8192),
             kind("t3.small", "x86_64", 2, 2048),
             kind("trn1.2xlarge", "x86_64", 8, 32768),
             kind("m8g.16xlarge", "arm64", 64, 262144),
+            kind("i7ie.large", "x86_64", 2, 16384),
+            kind("t3.large", "x86_64", 2, 8192),
+            kind("g6.xlarge", "x86_64", 4, 16384),
+            kind("inf2.xlarge", "x86_64", 4, 16384),
+            kind("f2.6xlarge", "x86_64", 4, 16384),
+            kind("vt1.3xlarge", "x86_64", 4, 16384),
         ),
         "DescribeImages" => "<R><imagesSet><item><architecture>x86_64</architecture>\
              <rootDeviceName>/dev/sda1</rootDeviceName></item></imagesSet></R>"
@@ -158,6 +174,9 @@ fn works(action: &str, call: &Seen) -> (u16, String) {
                 vec![
                     product(json!({ "usagetype": "EBS:VolumeUsage.MULTI_AZ_1.gp3" }), "9"),
                     product(json!({ "usagetype": "EBS:VolumeUsage.gp3" }), "0.073"),
+                    product(json!({ "usagetype": "EBS:VolumeP-IOPS.gp3a" }), "9"),
+                    product(json!({ "usagetype": "EBS:VolumeP-IOPS.gp3" }), "0.0073"),
+                    product(json!({ "usagetype": "EBS:VolumeP-Throughput.gp3" }), "74.752"),
                 ]
             } else {
                 vec![
@@ -166,6 +185,12 @@ fn works(action: &str, call: &Seen) -> (u16, String) {
                     product(json!({ "instanceType": "t3.small" }), "0.02"),
                     product(json!({ "instanceType": "trn1.2xlarge" }), "1.3"),
                     product(json!({ "instanceType": "m8g.16xlarge" }), "2.9"),
+                    product(json!({ "instanceType": "i7ie.large" }), "0.3"),
+                    product(json!({ "instanceType": "t3.large" }), "0.08"),
+                    product(json!({ "instanceType": "g6.xlarge" }), "0.8"),
+                    product(json!({ "instanceType": "inf2.xlarge" }), "0.8"),
+                    product(json!({ "instanceType": "f2.6xlarge" }), "0.8"),
+                    product(json!({ "instanceType": "vt1.3xlarge" }), "0.8"),
                 ]
             };
             json!({ "PriceList": list }).to_string()
@@ -212,14 +237,17 @@ impl Cloud {
         let settings = AwsSettings {
             account_id: "111111111111".to_string(),
             role_name: "Admin".to_string(),
-            disk_gb: 100,
             ..Default::default()
         };
         let login = Arc::new(login(&base, Arc::new(MemorySecrets::default())));
-        let mut aws = adapter(login, settings, "us-east-1", "m7i-flex.xlarge", "ubuntu-24.04");
+        let size = MachineSize {
+            server_type: "m7i-flex.xlarge".to_string(),
+            disk: Some(DiskSize { gb: 100, ..Default::default() }),
+        };
+        let mut aws = adapter(login, settings, "us-east-1", size, "ubuntu-24.04");
         aws.client.services =
             Services { ec2: base.clone(), ssm: base.clone(), pricing: base.clone(), address: base };
-        aws.pause = Duration::from_millis(1);
+        aws.client.pause = Duration::from_millis(1);
         Self { aws, seen }
     }
 
@@ -260,6 +288,7 @@ fn a_vm_is_created_behind_a_firewall_for_this_computer() {
         ("InstanceInitiatedShutdownBehavior", "stop"),
         ("BlockDeviceMapping.1.DeviceName", "/dev/sda1"),
         ("BlockDeviceMapping.1.Ebs.VolumeSize", "100"),
+        ("BlockDeviceMapping.1.Ebs.VolumeType", "gp3"),
         ("BlockDeviceMapping.1.Ebs.DeleteOnTermination", "true"),
         ("MetadataOptions.HttpTokens", "required"),
         ("MetadataOptions.HttpPutResponseHopLimit", "1"),
@@ -273,6 +302,9 @@ fn a_vm_is_created_behind_a_firewall_for_this_computer() {
     ] {
         assert_eq!(create.get(name).map(String::as_str), Some(value), "{name}");
     }
+    assert!(!create.contains_key("CreditSpecification.CpuCredits"), "it is not burstable");
+    // The base speed of the disk is that of AWS.
+    assert!(!create.keys().any(|name| name.ends_with("Iops") || name.ends_with("Throughput")));
     assert!(!create.keys().any(|name| name.starts_with("IamInstanceProfile") || name == "KeyName"));
     let data = base64::engine::general_purpose::STANDARD.decode(&create["UserData"]).unwrap();
     assert_eq!(
@@ -316,8 +348,8 @@ fn a_vm_is_created_behind_a_firewall_for_this_computer() {
     assert_eq!(services.into_iter().collect::<Vec<_>>(), ["ec2", "ssm"]);
 }
 
-// AWP-FR-RZAX, AWP-FR-OBZW, AWP-FR-UMTE: a VM in a chosen subnet uses the group
-// that its network has, and an AMI id is used as it is.
+// AWP-FR-RZAX, AWP-FR-OBZW, AWP-FR-UMTE, AWP-FR-WQQT: a VM in a chosen subnet uses the group
+// that its network has, an AMI id is used as it is, and the disk has its speed.
 #[test]
 fn a_vm_goes_in_the_chosen_subnet_with_the_chosen_image() {
     let mut cloud = Cloud::new(|action, _, _| match action {
@@ -330,8 +362,11 @@ fn a_vm_goes_in_the_chosen_subnet_with_the_chosen_image() {
     });
     cloud.aws.settings.subnet_id = "subnet-1".to_string();
     cloud.aws.image = "ami-7".to_string();
+    cloud.aws.disk = DiskSize { gb: 100, iops: Some(4_000), throughput_mib: Some(1_000) };
     cloud.aws.provision(&request()).unwrap();
     let create = cloud.calls("RunInstances").remove(0);
+    let disk = |field: &str| &*create[&format!("BlockDeviceMapping.1.Ebs.{field}")];
+    assert_eq!((disk("Iops"), disk("Throughput")), ("4000", "1000"));
     assert_eq!(
         (&*create["NetworkInterface.1.SubnetId"], &*create["ImageId"]),
         ("subnet-1", "ami-7")
@@ -498,7 +533,7 @@ fn the_firewall_follows_the_address_of_this_computer() {
     assert!(unknown.calls("AuthorizeSecurityGroupIngress").is_empty());
 }
 
-// AWP-FR-TIXM, AWP-FR-HNGD, AWP-FR-RKQY, AWP-FR-RZAX, AWP-FR-UMTE: the test
+// AWP-FR-TIXM, AWP-FR-HNGD, AWP-FR-RKQY, AWP-FR-RZAX, AWP-FR-UMTE, AWP-FR-KWXS, AWP-FR-CYFS: the test
 // adds the prices, creates nothing, and names what is wrong.
 #[test]
 fn the_test_prices_a_vm_and_checks_the_rights() {
@@ -524,9 +559,32 @@ fn the_test_prices_a_vm_and_checks_the_rights() {
         assert!(prices.contains(field), "{field}: {prices}");
     }
 
+    // 1000 IOPS at 0.0073 for 730 hours, and 900 MiB/s at 0.073.
+    let mut fast = Cloud::new(|_, _, _| None);
+    fast.aws.disk = DiskSize { gb: 100, iops: Some(4_000), throughput_mib: Some(1_025) };
+    let faster = fast.aws.quote().unwrap().price.hourly;
+    assert!((faster - 0.315).abs() < 1e-9, "{faster}");
+
+    // AWP-FR-CYFS, MSZ-FR-GRME.
+    assert!(!quote.extra_cost);
+    let burstable = Cloud::new(|action, _, _| {
+        let types = kind("t3.large", "x86_64", 2, 8192);
+        (action == "DescribeInstanceTypes")
+            .then(|| (200, format!("<R><instanceTypeSet>{types}</instanceTypeSet></R>")))
+    });
+    assert!(burstable.aws.quote().unwrap().extra_cost);
+    let create = burstable.calls("RunInstances").remove(0);
+    assert_eq!(create["CreditSpecification.CpuCredits"], "unlimited");
+
     let arm = "<R><imagesSet><item><architecture>arm64</architecture></item></imagesSet></R>";
     for (action, answer, code, says) in [
         ("RunInstances", refused("UnauthorizedOperation"), ERR_PERMISSION, "ec2:RunInstances"),
+        (
+            "RunInstances",
+            refused("Unsupported"),
+            ERR_PROVIDER_INVALID,
+            "m7i-flex.xlarge in the zone of the subnet of the default network",
+        ),
         ("DescribeVpcs", (200, "<R><vpcSet/></R>".to_string()), ERR_PROVIDER_INVALID, "subnet"),
         ("DescribeImages", (200, arm.to_string()), ERR_PROVIDER_INVALID, "amd64"),
         ("DescribeImages", (200, "<R><imagesSet/></R>".into()), ERR_IMAGE_MISSING, "image"),
@@ -545,23 +603,60 @@ fn the_test_prices_a_vm_and_checks_the_rights() {
     }
 }
 
-// AWP-FR-NYXZ, CPV-FR-SYAH: only the types that suit a run are listed, with
-// the price of the whole VM.
+// AWP-FR-NYXZ, AWP-FR-CYFS, AWP-FR-OKJR, CPV-FR-SYAH, MSZ-FR-YDYV, MSZ-FR-LQPV,
+// MSZ-FR-GRME: each type that suits a run is listed, with its price without
+// the disk, also where AWS throttles the price list at first.
 #[test]
 fn the_types_of_the_region_are_listed_with_their_price() {
-    let types = Cloud::new(|_, _, _| None).aws.server_types().unwrap();
-    let shown: Vec<_> = types
-        .iter()
-        .map(|t| (&*t.name, &*t.architecture, t.cores, t.memory_gb, t.locations[0].name.as_str()))
-        .collect();
+    const PRICES: &str = "AWSPriceListService.GetProducts";
+    let cloud = Cloud::new(|action, count, _| {
+        (action == PRICES && count <= 4)
+            .then(|| (400, json!({ "__type": "ThrottlingException" }).to_string()))
+    });
+    let types = cloud.aws.server_types().unwrap();
+    let shown: Vec<_> =
+        types.iter().map(|t| (&*t.name, &*t.architecture, t.cores, t.memory_gb, t.cpu)).collect();
+    let burstable = Some(CpuKind::Burstable);
     assert_eq!(
         shown,
         [
-            ("m8g.large", "arm64", 2, 8.0, "us-east-1"),
-            ("m7i-flex.xlarge", "amd64", 4, 16.0, "us-east-1"),
+            ("t3.large", "amd64", 2, 8.0, burstable),
+            ("m8g.large", "arm64", 2, 8.0, None),
+            ("i7ie.large", "amd64", 2, 16.0, None),
+            ("m7i-flex.xlarge", "amd64", 4, 16.0, None),
+            ("m8g.16xlarge", "arm64", 64, 256.0, None),
         ]
     );
-    assert!((types[0].locations[0].hourly - 0.115).abs() < 1e-9);
+    assert_eq!(types.iter().map(|t| t.extra_cost).collect::<Vec<_>>()[..2], [true, false]);
+    assert_eq!(types[1].locations[0].name, "us-east-1");
+    assert!((types[1].locations[0].hourly - 0.105).abs() < 1e-9);
+    let asked = cloud.calls("DescribeInstanceTypes").remove(0);
+    let filters: Vec<_> = (1..=4)
+        .filter_map(|n| {
+            let name = asked.get(&format!("Filter.{n}.Name"))?;
+            Some((name.as_str(), asked[&format!("Filter.{n}.Value.1")].as_str()))
+        })
+        .collect();
+    let wanted = [
+        ("current-generation", "true"),
+        ("bare-metal", "false"),
+        ("supported-usage-class", "on-demand"),
+    ];
+    assert_eq!(filters, wanted);
+
+    // Each of the 6 workers sends one request 5 times and stops.
+    let refused = Cloud::new(|action, _, _| match action {
+        PRICES => Some((400, json!({ "__type": "ThrottlingException" }).to_string())),
+        "DescribeInstanceTypes" => {
+            let types: String =
+                (1..=8).map(|n| kind(&format!("m8g.{n}xlarge"), "arm64", 4 * n, 16384)).collect();
+            Some((200, format!("<R><instanceTypeSet>{types}</instanceTypeSet></R>")))
+        }
+        _ => None,
+    });
+    assert_eq!(refused.aws.server_types().unwrap_err().code, ERR_PROVISIONING_FAILED);
+    let prices = |call: &&Seen| call.headers.get("x-amz-target").is_some_and(|t| t == PRICES);
+    assert_eq!(refused.seen.lock().unwrap().iter().filter(prices).count(), 30);
 }
 
 // AWP-FR-SIIM: credentials that AWS calls too old are replaced one time.

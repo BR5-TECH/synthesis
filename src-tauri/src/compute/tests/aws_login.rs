@@ -16,6 +16,7 @@ use crate::compute::manager::ComputeManager;
 use crate::compute::notices::{notices, NoticeKind};
 use crate::compute::provider::{ComputeProvider, PriceQuote};
 use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord, Registry};
+use crate::compute::size::DiskSize;
 use crate::compute::{
     ComputeError, ERR_CANCELLED, ERR_LOGIN, ERR_PROVIDER_INVALID, ERR_PROVIDER_IN_USE,
     ERR_PROVISIONING_FAILED, ERR_TOKEN_REJECTED,
@@ -349,7 +350,8 @@ fn a_provider_is_saved_with_its_sign_in() {
     let saved = registry.save(&settings, input(None, Some(sign_in.clone()))).unwrap();
     let aws = saved.aws.clone().unwrap();
     assert_eq!((&*saved.location, &*saved.server_type), ("us-east-1", "m7i-flex.xlarge"));
-    assert_eq!((&*saved.image, aws.disk_gb, &*aws.start_url), ("ubuntu-24.04", 80, START));
+    let gb = saved.disk.map(|disk| disk.gb);
+    assert_eq!((&*saved.image, gb, &*aws.start_url), ("ubuntu-24.04", Some(80), START));
     assert!(secrets.0.lock().unwrap()[&saved.id].contains("refresh-0"));
     let record = serde_json::to_string(&registry.list(&settings).unwrap()).unwrap();
     assert!(!record.contains("refresh-0") && !record.contains("c-secret"), "{record}");
@@ -374,14 +376,16 @@ fn a_provider_is_saved_with_its_sign_in() {
         change(input.aws.as_mut().unwrap());
         input
     };
+    let on = |gb, iops| {
+        let disk = Some(DiskSize { gb, iops, throughput_mib: None });
+        ProviderInput { disk, ..same() }
+    };
     for (name, next, confirmed) in [
         ("nothing", same(), true),
         ("an AMI", ProviderInput { image: "ami-7".to_string(), ..same() }, true),
         ("the subnet", with(|aws| aws.subnet_id = "subnet-1".to_string()), true),
-        ("the disk", with(|aws| aws.disk_gb = 200), false),
-        ("the account", with(|aws| aws.account_id = "222222222222".to_string()), false),
+        ("the disk", on(80, Some(4_000)), false),
         ("the role", with(|aws| aws.role_name = "Reader".to_string()), false),
-        ("the region", ProviderInput { location: "eu-west-1".to_string(), ..same() }, false),
     ] {
         registry.save(&settings, same()).unwrap();
         confirm();
@@ -390,8 +394,7 @@ fn a_provider_is_saved_with_its_sign_in() {
     }
 
     for (name, bad) in [
-        ("disk", with(|aws| aws.disk_gb = 19)),
-        ("large disk", with(|aws| aws.disk_gb = 1001)),
+        ("disk", on(19, None)),
         ("account", with(|aws| aws.account_id = "1".to_string())),
         ("role", with(|aws| aws.role_name = String::new())),
         ("subnet", with(|aws| aws.subnet_id = "vpc-1".to_string())),

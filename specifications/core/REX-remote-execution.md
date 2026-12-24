@@ -9,7 +9,7 @@ Remote execution is a new place to run the turns of an implementation run, not a
 ## Functional requirements
 
 ### Target
-1. **REX-FR-TRGT** A project has one execution target for the whole implementation: `local`, `remote_ssh`, or `remote_vm`. `local` is the default. There is no choice for one stage or one run.
+1. **REX-FR-TRGT** A project has one execution target for the whole implementation: `local`, `remote_ssh`, or `remote_vm`. `local` is the default. There is no choice for one stage or one run. The size of a provisioned VM can be a choice of the project (per `MSZ-machine-size.md` MSZ-FR-UGBM).
 2. **REX-FR-STOR** The target, the provider id, and the image way are in the project-local store (per `PSS-project-settings-storage.md`), and not in the committed store.
 3. **REX-FR-LOCL** A project with the target `local` runs its turns as it did without this feature.
 4. **REX-FR-REFU** `save_execution_target` refuses a dev container project with `devcontainer_unsupported`, and a remote target for Codex in `login_folder` mode with `codex_login_folder`. A launch refuses the same two cases.

@@ -6,9 +6,11 @@ import { ComputeSettings } from "./ComputeSettings";
 import { resetLogBufferForTest } from "../../logging";
 import {
   awsProvider,
+  computeKinds,
   computeMachine,
   computeProvider,
   hetznerProvider,
+  serverType,
 } from "../../test/computeFixtures";
 
 const invokeMock = vi.fn();
@@ -28,6 +30,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   answers = {
     append_log_records: () => undefined,
+    list_compute_kinds: () => computeKinds(),
     list_compute_providers: () => [computeProvider(), hetznerProvider()],
     list_compute_machines: () => [
       computeMachine({
@@ -72,7 +75,7 @@ describe("Global settings, Compute", () => {
     expect(screen.getByText(/Microsandbox and the local isolation settings/)).toBeVisible();
     const machine = await screen.findByRole("listitem", { name: "vm-1" });
     expect(machine).toHaveTextContent(/ends in (2 h 0 min|1 h 59 min) \(maximum lifetime\)/);
-    expect(machine).toHaveTextContent("Cloud · acme · Feature");
+    expect(machine).toHaveTextContent("Cloud · cx33 · acme · Feature");
     expect(machine).toHaveTextContent(/Idle, checked at \d/);
     expect(machine).toHaveTextContent("EUR 0.25/h, EUR 0.50 so far");
     expect(screen.getByText(/Another installation of the application made this VM/)).toBeVisible();
@@ -101,6 +104,7 @@ describe("Global settings, Compute", () => {
           missing: [],
           price: { hourly: 0.012, currency: "EUR" },
           architecture: "amd64",
+          extraCost: true,
         };
       }
       return confirmed
@@ -126,6 +130,7 @@ describe("Global settings, Compute", () => {
     await user.click(hetzner.getByRole("button", { name: "Test connection" }));
     const price = await hetzner.findByText(/One VM costs EUR 0\.0120\/h/);
     expect(price).toHaveTextContent("has the architecture amd64");
+    expect(price).toHaveTextContent("The vendor can bill more");
     expect(price).toHaveTextContent(
       "A VM ends when the pull request of its run is merged, after 30 minutes with no turn, and after 480 minutes at most.",
     );
@@ -139,7 +144,7 @@ describe("Global settings, Compute", () => {
     expect(screen.getByRole("textbox", { name: "Label" })).toHaveFocus();
     // The stored token gives the list of the server types.
     expect(calls("list_compute_server_types")).toEqual([
-      { kind: "hetzner", id: "cp-hz", secret: null },
+      { kind: "hetzner", id: "cp-hz", secret: null, location: "fsn1" },
     ]);
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(hetzner.getByRole("button", { name: "Edit" })).toHaveFocus());
@@ -205,41 +210,48 @@ describe("Global settings, Compute", () => {
     await waitFor(() => expect(calls("forget_compute_machine")).toEqual([{ id: "vm-1" }]));
   });
 
-  it("RXU-FR-FORM, RXU-FR-MKQW, RXU-FR-PKDG: a new Hetzner provider lists the server types of its token and saves the end choice", async () => {
+  it("RXU-FR-FORM, RXU-FR-MKQW, RXU-FR-PKDG, RXU-FR-KZOI, RXU-FR-RSQP: a new Hetzner provider lists the server types of its token and saves the end choice", async () => {
     const user = userEvent.setup();
-    const type = (name: string, architecture: string, offered: boolean) => ({
-      name,
-      architecture,
-      cores: 4,
-      memoryGb: 8,
-      currency: "EUR",
-      locations: [{ name: "fsn1", hourly: 0.012, offered }],
-    });
+    const elsewhere = [
+      { name: "fsn1", hourly: 0.02, offered: false },
+      { name: "nbg1", hourly: 0.02, offered: true },
+    ];
     answers.list_compute_server_types = () => [
-      type("cx33", "amd64", true),
-      type("cx43", "amd64", false),
-      type("cax21", "arm64", true),
+      serverType("cx33", { diskGb: 80, cpu: "shared" }),
+      serverType("cx43", { locations: elsewhere }),
+      serverType("cax21", { architecture: "arm64" }),
     ];
     answers.save_compute_provider = () => hetznerProvider();
     render(<ComputeSettings />);
 
     await user.click(await screen.findByRole("button", { name: "Add Hetzner" }));
-    const form = within(screen.getByRole("form", { name: "Add Hetzner provider" }));
+    const form = within(await screen.findByRole("form", { name: "Add Hetzner provider" }));
     // With no token there is no list, so the type is text.
     expect(form.getByRole("textbox", { name: "Server type" })).toHaveValue("cx33");
     await user.type(form.getByLabelText("Label"), "Cloud");
     await user.type(form.getByLabelText("API token"), "tok");
     await user.click(form.getByRole("button", { name: "List the server types" }));
-    const types = await form.findByRole("combobox", { name: "Server type" });
+    const types = within(await form.findByRole("radiogroup", { name: "Server types" }));
     expect(calls("list_compute_server_types")).toEqual([
-      { kind: "hetzner", id: null, secret: "tok" },
+      { kind: "hetzner", id: null, secret: "tok", location: "fsn1" },
     ]);
     expect(
-      within(types).getByRole("option", { name: "cx33: amd64, 4 CPU, 8 GB, EUR 0.0120/h" }),
-    ).toBeEnabled();
-    expect(within(types).getByRole("option", { name: /cx43.*not available/ })).toBeDisabled();
+      types.getByRole("radio", {
+        name: "cx33, 4 shared processors, 8 GB of memory, 80 GB disk, amd64, EUR 0.0120/h",
+      }),
+    ).toBeChecked();
+    expect(types.getByRole("radio", { name: /^cx43.*Only in nbg1$/ })).toBeDisabled();
+    // Its server types fix the disk.
+    expect(form.queryByRole("spinbutton", { name: /Disk/ })).not.toBeInTheDocument();
 
-    await user.selectOptions(types, "cax21");
+    await user.selectOptions(form.getByRole("combobox", { name: "Architecture" }), "arm64");
+    // The chosen type stays in the list.
+    expect(types.getAllByRole("radio").map((row) => row.getAttribute("aria-label"))).toEqual([
+      expect.stringMatching(/^cx33/),
+      expect.stringMatching(/^cax21/),
+    ]);
+    await user.click(types.getByRole("radio", { name: /^cax21/ }));
+    expect(form.getByRole("textbox", { name: "Server type" })).toHaveValue("cax21");
     const when = form.getByRole("combobox", { name: "Destroy the VM" });
     expect(when).toHaveDisplayValue("When the pull request is merged");
     expect(when).toHaveAccessibleDescription(/apply with each choice/);
@@ -259,26 +271,24 @@ describe("Global settings, Compute", () => {
     ],
   };
 
-  it("RXU-FR-BNKL, RXU-FR-EWSH, RXU-FR-PKDG: a new AWS provider signs in, chooses an account and a role, and lists the types of its region", async () => {
+  it("RXU-FR-BNKL, RXU-FR-EWSH, RXU-FR-PKDG, RXU-FR-RSQP, RXU-FR-KOFD: a new AWS provider signs in, chooses an account and a role, and lists the types of its region", async () => {
     const user = userEvent.setup();
     let approve: (value: unknown) => void = () => {};
     answers.start_compute_sign_in = () => new Promise((resolve) => (approve = resolve));
     answers.list_compute_roles = ({ accountId }) =>
       accountId === "222222222222" ? ["Admin", "Reader"] : ["Reader"];
     answers.list_compute_server_types = ({ location }) =>
-      ["m8g.large", "m7i-flex.xlarge"].map((name, index) => ({
-        name,
-        architecture: "amd64",
-        cores: 2 + index * 2,
-        memoryGb: 16,
-        currency: "USD",
-        locations: [{ name: location, hourly: 0.25, offered: true }],
-      }));
+      ["m8g.large", "m7i-flex.xlarge"].map((name) =>
+        serverType(name, {
+          currency: "USD",
+          locations: [{ name: String(location), hourly: 0.25, offered: true }],
+        }),
+      );
     answers.save_compute_provider = () => awsProvider();
     render(<ComputeSettings />);
 
     await user.click(await screen.findByRole("button", { name: "Add AWS" }));
-    const form = within(screen.getByRole("form", { name: "Add AWS provider" }));
+    const form = within(await screen.findByRole("form", { name: "Add AWS provider" }));
     await user.type(form.getByLabelText("Label"), "Amazon");
     await user.type(form.getByLabelText("Start URL"), "https://acme.awsapps.com/start");
     expect(form.queryByLabelText("AWS region")).not.toBeInTheDocument();
@@ -295,8 +305,8 @@ describe("Global settings, Compute", () => {
     await form.findByRole("option", { name: "Admin" });
     expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
     await user.selectOptions(form.getByLabelText("Role"), "Admin");
-    const types = await form.findByRole("combobox", { name: "Instance type" });
-    expect(types).toHaveDisplayValue("m7i-flex.xlarge: amd64, 4 CPU, 16 GB, USD 0.25/h");
+    expect(await form.findByRole("radio", { name: /^m7i-flex.xlarge.*USD 0.25\/h/ })).toBeChecked();
+    expect(form.getByText(/The prices are without the disk/)).toBeVisible();
 
     const region = form.getByLabelText("AWS region");
     await user.clear(region);
@@ -312,13 +322,18 @@ describe("Global settings, Compute", () => {
       signInId: "s1",
       aws: { accountId: "222222222222", roleName: "Admin" },
     });
-    await user.selectOptions(
-      await form.findByRole("combobox", { name: "Instance type" }),
-      "Another type",
-    );
-    const name = form.getByRole("textbox", { name: "Name of the instance type" });
+    const name = form.getByRole("textbox", { name: "Server type" });
     await user.clear(name);
-    await user.type(name, "x2idn.16xlarge");
+    await user.type(name, "g6.16xlarge");
+    const iops = form.getByRole("spinbutton", { name: /Disk IOPS/ });
+    await user.type(iops, "6000");
+    await user.clear(iops);
+    expect(iops).toHaveAttribute("placeholder", "Base speed, 3000");
+    const throughput = /^Disk throughput, MiB\/s \(125 to 2000\)/;
+    await user.type(form.getByRole("spinbutton", { name: throughput }), "500");
+    const disk = form.getByRole("spinbutton", { name: "Disk (20 to 65536 GB)" });
+    await user.clear(disk);
+    await user.type(disk, "200");
     await user.click(form.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(calls("save_compute_provider")).toHaveLength(1));
@@ -327,9 +342,10 @@ describe("Global settings, Compute", () => {
       kind: "aws",
       signInId: "s1",
       location: "eu-west-1",
-      serverType: "x2idn.16xlarge",
+      serverType: "g6.16xlarge",
+      disk: { gb: 200, iops: null, throughputMib: 500 },
       image: "ubuntu-24.04",
-      aws: { accountId: "222222222222", accountName: "Production", roleName: "Admin", diskGb: 80 },
+      aws: { accountId: "222222222222", accountName: "Production", roleName: "Admin" },
     });
   });
 
@@ -340,7 +356,7 @@ describe("Global settings, Compute", () => {
     answers.cancel_compute_sign_in = () => refuse("cancelled: The sign-in was cancelled.");
     render(<ComputeSettings />);
     await user.click(await screen.findByRole("button", { name: "Add AWS" }));
-    const form = within(screen.getByRole("form", { name: "Add AWS provider" }));
+    const form = within(await screen.findByRole("form", { name: "Add AWS provider" }));
     await user.type(form.getByLabelText("Start URL"), "https://acme.awsapps.com/start");
 
     const start = form.getByRole("button", { name: "Sign in to AWS" });
@@ -364,13 +380,14 @@ describe("Global settings, Compute", () => {
     // No value is the one that a new form starts with.
     const settings = {
       serverType: "m8g.large",
+      disk: { gb: 200, iops: 6000 },
       location: "eu-west-1",
       image: "ami-7",
       destroyWhen: "work_done" as const,
       idleTimeoutMinutes: 45,
       maxLifetimeMinutes: 90,
       maxMachines: 3,
-      aws: { ...awsProvider().aws!, ssoRegion: "eu-north-1", diskGb: 200, subnetId: "subnet-1" },
+      aws: { ...awsProvider().aws!, ssoRegion: "eu-north-1", subnetId: "subnet-1" },
     };
     let provider = awsProvider({ loginRequired: true, ...settings });
     answers.list_compute_providers = () => [provider];

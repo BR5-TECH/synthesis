@@ -1,3 +1,5 @@
+import kinds from "../../../../src/test/contracts/machineKinds.json";
+
 // CPV-compute-providers.md and REX-remote-execution.md, in memory.
 const HOUR = 3_600_000;
 
@@ -50,13 +52,13 @@ const providers: any[] = [
     serverType: "m7i-flex.xlarge",
     location: "us-east-1",
     image: "ubuntu-24.04",
+    disk: { gb: 80 },
     aws: {
       startUrl: "https://acme.awsapps.com/start",
       ssoRegion: "us-east-1",
       accountId: "111111111111",
       accountName: "Build",
       roleName: "Admin",
-      diskGb: 80,
       subnetId: "",
     },
     destroyWhen: "merged",
@@ -97,6 +99,7 @@ let machines: any[] = [
     id: "synth-acme-4f2a9c",
     providerId: "cp-hz",
     providerLabel: "Hetzner",
+    serverType: "cx33",
     projectName: "acme",
     streamName: "Editor scroll",
     address: "203.0.113.7",
@@ -116,6 +119,7 @@ let machines: any[] = [
     id: "synth-acme-77be01",
     providerId: "cp-hz",
     providerLabel: "Hetzner",
+    serverType: "cx33",
     projectName: "acme",
     streamName: "Panel",
     address: "203.0.113.8",
@@ -133,27 +137,53 @@ let machines: any[] = [
   },
 ];
 
-const place = (hourly: number, offered = true) => [{ name: "fsn1", hourly, offered }];
-const serverTypes = [
-  { name: "cx33", architecture: "amd64", cores: 4, memoryGb: 8, currency: "EUR", locations: place(0.012) },
-  { name: "cx43", architecture: "amd64", cores: 8, memoryGb: 16, currency: "EUR", locations: place(0.0204, false) },
-  { name: "cax21", architecture: "arm64", cores: 4, memoryGb: 8, currency: "EUR", locations: place(0.0132) },
+const place = (hourly: number, offered = true) => [
+  { name: "fsn1", hourly, offered },
+  { name: "nbg1", hourly, offered: true },
 ];
+const serverTypes = [
+  ["cx33", "amd64", "shared", 4, 8, 80, 0.012, true],
+  ["cx43", "amd64", "shared", 8, 16, 160, 0.0204, false],
+  ["cax21", "arm64", "shared", 4, 8, 80, 0.0132, true],
+  ["ccx33", "amd64", "dedicated", 8, 32, 240, 0.0953, true],
+  ["ccx63", "amd64", "dedicated", 48, 192, 960, 0.5716, true],
+].map(([name, architecture, cpu, cores, memoryGb, diskGb, hourly, offered]) => ({
+  name,
+  architecture,
+  cpu,
+  cores,
+  memoryGb,
+  diskGb,
+  extraCost: false,
+  currency: "EUR",
+  locations: place(hourly as number, offered as boolean),
+}));
 
-const awsTypes = (region: string) =>
-  [
-    ["m8g.large", "arm64", 2, 8, 0.1],
-    ["t3.large", "amd64", 2, 8, 0.0932],
-    ["m7i-flex.xlarge", "amd64", 4, 16, 0.2055],
-    ["c7i.2xlarge", "amd64", 8, 16, 0.371],
-  ].map(([name, architecture, cores, memoryGb, hourly]) => ({
-    name,
-    architecture,
-    cores,
-    memoryGb,
-    currency: "USD",
-    locations: [{ name: region, hourly, offered: true }],
-  }));
+/** The sizes of the open project, by provider. */
+const machineSizes: Record<string, any> = {};
+
+/** As many types as a region of AWS has. */
+const awsTypes = (region: string) => {
+  const families = "m7i-flex m7i m8g m8i c7i c8g c8i r7i r8g x2idn x8g i4i i7ie d3 z1d hpc7a t3 t4g".split(" ");
+  const sizes = ["large", "xlarge", "2xlarge", "4xlarge", "8xlarge", "12xlarge", "16xlarge", "24xlarge", "32xlarge", "48xlarge"];
+  return families.flatMap((family, f) =>
+    sizes.slice(0, family.startsWith("t") ? 3 : sizes.length).map((size) => {
+      const cores = size === "large" ? 2 : 4 * (parseInt(size, 10) || 1);
+      const burstable = family.startsWith("t");
+      return {
+        name: `${family}.${size}`,
+        architecture: /g$/.test(family) ? "arm64" : "amd64",
+        cores,
+        memoryGb: cores * (family.startsWith("c") ? 2 : family.startsWith("r") ? 8 : 4),
+        diskGb: null,
+        cpu: burstable ? "burstable" : null,
+        extraCost: burstable,
+        currency: "USD",
+        locations: [{ name: region, hourly: 0.005 + cores * (0.04 + f * 0.003), offered: true }],
+      };
+    }),
+  );
+};
 
 let orphans: any[] = [
   {
@@ -237,6 +267,22 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
       return { value: [...machines] };
     case "list_compute_server_types":
       return { value: a.kind === "aws" ? awsTypes(a.location) : serverTypes };
+    case "list_compute_kinds":
+      return { value: kinds };
+    case "load_machine_size":
+      return { value: machineSizes[a.providerId] ?? null };
+    case "quote_machine_size":
+      return {
+        value: {
+          price: { hourly: 0.4312, currency: a.providerId === "cp-aws" ? "USD" : "EUR" },
+          architecture: "amd64",
+          extraCost: a.size.serverType.startsWith("t"),
+          terms: "digest",
+        },
+      };
+    case "save_machine_size":
+      machineSizes[a.providerId] = a.size && { size: a.size, ...a.quote, confirmed: true };
+      return { value: machineSizes[a.providerId] ?? null };
     case "list_compute_notices":
       return { value: [] };
     case "forget_compute_machine":

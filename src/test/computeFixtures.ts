@@ -1,8 +1,11 @@
+import machineKinds from "./contracts/machineKinds.json";
 import type {
   ComputeMachine,
   ComputeProvider,
   ExecutionTarget,
   ExecutionTargetState,
+  KindFacts,
+  ServerType,
 } from "../types/compute";
 
 export const computeProvider = (over: Partial<ComputeProvider> = {}): ComputeProvider => ({
@@ -49,6 +52,7 @@ export const awsProvider = (over: Partial<ComputeProvider> = {}): ComputeProvide
     location: "us-east-1",
     image: "ubuntu-24.04",
     maskedHint: "",
+    disk: { gb: 80 },
     billing: { poweredOff: "disk_only", step: "second" },
     aws: {
       startUrl: "https://acme.awsapps.com/start",
@@ -56,16 +60,32 @@ export const awsProvider = (over: Partial<ComputeProvider> = {}): ComputeProvide
       accountId: "111111111111",
       accountName: "Build",
       roleName: "Admin",
-      diskGb: 80,
       subnetId: "",
     },
     ...over,
   });
 
+/** What `list_compute_kinds` answers. A Rust test compares the same file. */
+export const computeKinds = () => machineKinds as KindFacts[];
+
+export const serverType = (name: string, over: Partial<ServerType> = {}): ServerType => ({
+  name,
+  architecture: "amd64",
+  cores: 4,
+  memoryGb: 8,
+  diskGb: null,
+  cpu: null,
+  extraCost: false,
+  currency: "EUR",
+  locations: [{ name: "fsn1", hourly: 0.012, offered: true }],
+  ...over,
+});
+
 export const computeMachine = (over: Partial<ComputeMachine> = {}): ComputeMachine => ({
   id: "vm-1",
   providerId: "cp-hz",
   providerLabel: "Cloud",
+  serverType: "cx33",
   projectName: "acme",
   streamName: "Feature",
   address: "203.0.113.7",

@@ -1,6 +1,5 @@
-/** The fields of a Hetzner provider (RXU-FR-FORM, RXU-FR-SECR, RXU-FR-PKDG). */
+/** The fields of a Hetzner provider (RXU-FR-FORM, RXU-FR-SECR). */
 import { TextField, type KindFieldsProps } from "./formFields";
-import { ServerTypeField } from "./ServerTypeField";
 
 export function HetznerFields({ input, patch, provider }: KindFieldsProps) {
   return (
@@ -22,11 +21,6 @@ export function HetznerFields({ input, patch, provider }: KindFieldsProps) {
         />
         <TextField label="Image" value={input.image} onChange={(image) => patch({ image })} />
       </div>
-      <ServerTypeField
-        input={input}
-        saved={Boolean(provider)}
-        onChange={(serverType) => patch({ serverType })}
-      />
     </>
   );
 }

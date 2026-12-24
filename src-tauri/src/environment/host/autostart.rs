@@ -1,6 +1,6 @@
-//! The start of the service with the computer (RNV-FR-HLOG). It is useful only
-//! where the key of the secrets is on the host: a service that waits for a
-//! laptop has nothing to do before one connects.
+//! The start of the service with the computer (RNV-FR-HLOG). It is useful where the
+//! key of the secrets is on the host, so runs go on, and where laptops connect
+//! directly, because only SSH can start the service.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -8,7 +8,6 @@ use std::process::{Command, Stdio};
 use serde::Serialize;
 
 use super::home::Home;
-use super::vault::Mode;
 
 const UNIT: &str = "synthesis-host.service";
 
@@ -82,15 +81,15 @@ impl Autostart {
     }
 }
 
-/// Bring the unit of the user in line with the mode.
-pub fn follow(home: &Home, mode: Mode) -> Autostart {
+/// Bring the unit of the user in line with what the settings want.
+pub fn follow(home: &Home, wanted: bool) -> Autostart {
     // Another folder is a test, or a second environment that the user starts.
     if !cfg!(target_os = "linux") || !home.is_usual() {
         return Autostart::NotAvailable;
     }
     let Some(folder) = unit_folder() else { return Autostart::NotAvailable };
     let unit = folder.join(UNIT);
-    if mode == Mode::Locked {
+    if !wanted {
         if crate::fs::probe_exists(&unit) {
             systemctl(&["disable", UNIT]);
         }
@@ -108,15 +107,7 @@ pub fn follow(home: &Home, mode: Mode) -> Autostart {
             .stderr(Stdio::null())
             .status();
     }
-    // Where the author unpacked the program, no laptop made that link.
-    let installed = home.path().join("bin/current/synthesis-host");
-    let program = match crate::fs::probe_is_file(&installed) {
-        true => installed,
-        false => match std::env::current_exe() {
-            Ok(program) => program,
-            Err(_) => return Autostart::NotAvailable,
-        },
-    };
+    let program = home.path().join("bin/current/synthesis-host");
     if crate::fs::write_user_unit(&unit, &unit_text(&program)).is_err() {
         return Autostart::NotAvailable;
     }

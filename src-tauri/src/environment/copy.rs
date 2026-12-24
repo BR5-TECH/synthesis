@@ -22,7 +22,7 @@ use crate::secret_vault::{Mutation, SecretPath, Vault};
 use crate::voice_ai::VoiceAiRecord;
 
 /// What the author can choose.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Group {
     /// The CLI agents and the protocol agents.
@@ -76,6 +76,21 @@ fn is_here(address: &str) -> bool {
         Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
     })
+}
+
+/// RNV-FR-CHNG: a digest of the secrets that a copy of the group takes along, or
+/// `None` where it takes none. The environment is a part of it, so two records do
+/// not show that they hold the same secret.
+pub fn digest(
+    store: &GlobalSettingsStore,
+    vault: &Vault,
+    group: Group,
+    environment: &str,
+) -> Result<Option<String>, String> {
+    let (mut bundle, _) = pack(store, vault, &[group])?;
+    bundle.secrets.sort();
+    let text = serde_json::to_string(&(environment, &bundle.secrets)).map_err(|e| e.to_string())?;
+    Ok((!bundle.secrets.is_empty()).then(|| crate::fs::sha256_bytes(text.as_bytes())))
 }
 
 /// Pack the chosen groups of this laptop.

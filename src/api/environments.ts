@@ -77,6 +77,14 @@ export const listEnvironmentFolder = (environment: string, path: string, files =
 export const cloneEnvironmentRepository = (environment: string, url: string, folder: string) =>
   invoke<{ path: string }>("clone_environment_repository", { environment, url, folder });
 
+/** RNV-FR-FLDR: make a folder for a new project. */
+export const createEnvironmentFolder = (environment: string, folder: string, name: string) =>
+  invoke<{ path: string }>("create_environment_folder", { environment, folder, name });
+
+/** RNV-FR-CHNG: the groups whose secrets changed here after their copy. */
+export const listChangedSettings = (environment: string) =>
+  invoke<SettingsGroup[]>("list_changed_settings", { environment });
+
 export const stopEnvironmentProject = (environment: string, project: string) =>
   invoke<void>("stop_environment_project", { environment, project });
 

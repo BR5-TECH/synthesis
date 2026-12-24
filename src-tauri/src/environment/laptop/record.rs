@@ -1,6 +1,10 @@
 //! What a laptop keeps of an environment (RNC-FR-RECO, RNC-FR-WAYS).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+
+use crate::environment::copy::Group;
 
 /// RNC-FR-WAYS.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +72,9 @@ pub struct EnvironmentRecord {
     pub ssh_host: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direct: Option<DirectAddress>,
+    /// RNV-FR-CHNG: the digest of the secrets of each group at its last copy.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub copied: BTreeMap<Group, String>,
 }
 
 impl EnvironmentRecord {

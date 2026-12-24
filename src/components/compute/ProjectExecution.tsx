@@ -9,6 +9,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import { formatSectionAddress } from "../../settingsWindow";
+import { useWindowHost } from "../../state/windowHost";
 import type {
   ExecutorPool,
   ExecutorPoolState,
@@ -27,7 +28,7 @@ const DELIVERIES: ReadonlyArray<[ImageDelivery, string, string]> = [
     "Automatic",
     "Build where the project has a Dockerfile, and send the image where it has none.",
   ],
-  ["ship", "Ship", "Send the image of this computer to the machine."],
+  ["ship", "Ship", "Send the image that the project has here to the machine."],
   ["build", "Build", "Build the Dockerfile of the project on the machine."],
 ];
 
@@ -41,6 +42,7 @@ export function ProjectExecution() {
   const [state, setState] = useState<ExecutorPoolState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState("");
+  const host = useWindowHost();
   const [said, setSaid] = useState("");
   const addId = useId();
   /** The buttons that move an executor, so that the focus follows it. */
@@ -208,7 +210,7 @@ export function ProjectExecution() {
         {devcontainer && !away ? (
           <p className="t-ui-xs">
             This project runs its agents in a dev container, which cannot run on another machine. So
-            its runs stay on this machine.
+            its runs stay {host ? `on ${host}` : "on this machine"}.
           </p>
         ) : available.length > 0 ? (
           <div className="executors__add">
@@ -242,7 +244,8 @@ export function ProjectExecution() {
           </div>
         )}
         <p className="docker-state agent-env__local">
-          This list is kept on this machine and is not committed with the project.
+          This list is kept {host ? `on ${host}` : "on this machine"} and is not committed with the
+          project.
         </p>
       </section>
       {codexLoginFolder && (
@@ -254,7 +257,7 @@ export function ProjectExecution() {
       {away && (
         <>
           <div className="compute-leaves" role="note">
-            <p className="compute-leaves__title">What leaves this computer</p>
+            <p className="compute-leaves__title">What leaves {host ?? "this computer"}</p>
             <ul>
               <li>Your source code goes to the machine through the git remote of the project.</li>
               <li>The prompts of each turn go to the machine.</li>
@@ -266,8 +269,9 @@ export function ProjectExecution() {
             </ul>
           </div>
           <p className="t-ui-xs">
-            When this computer sleeps or the application is closed, a turn on another machine
-            finishes there. The next step of the run waits until the application runs again.
+            {host
+              ? `When you close this computer or the application, the runs continue. ${host} directs them.`
+              : "When this computer sleeps or the application is closed, a turn on another machine finishes there. The next step of the run waits until the application runs again."}
           </p>
           <p className="t-ui-xs">{NO_LOCAL_ISOLATION}</p>
           {vmProviders.map((provider) => (

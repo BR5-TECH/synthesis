@@ -26,28 +26,31 @@ A remote environment is one Synthesis service on one computer, the host. It hold
 
 ### Settings and secrets
 13. **RNV-FR-OWNS** The environment owns its settings: integrations, token records, profiles, limits, compute providers, and the settings, the layout, and the open tabs of its projects. Each laptop sees the same ones. The preferences of the application, the recent projects, and the notification settings belong to the laptop.
-14. **RNV-FR-COPY** `copy_settings_to_environment` copies the chosen groups of settings of the laptop, with their secrets, to an environment. It copies no fact of the laptop as a machine: no Docker backend, CLI path, isolation, or verification result. The service detects its own. It leaves out a provider whose address is the laptop itself, and an SSH host whose key is in a file or in the agent of the laptop. The answer names each thing that was left out, and each agent that does not work on the host.
+14. **RNV-FR-COPY** `copy_settings_to_environment` copies the chosen groups of settings of the laptop, with their secrets, to an environment. It copies no fact of the laptop as a machine: no Docker backend, CLI path, isolation, or verification result. The service detects its own. It leaves out a provider whose address is the laptop itself, and an SSH host whose key is in a file or in the agent of the laptop. The answer names each thing that was left out, and each agent that does not work on the host. The service finds and verifies Docker by itself, at its start and after a copy, and the answer says so where Docker does not work. An AWS sign-in does not go along, because it renews itself and two computers cannot share it.
+14. **RNV-FR-CHNG** The laptop keeps a digest of the secrets of each group that it copied to an environment. `list_changed_settings` names the groups whose secrets changed on the laptop after that.
 15. **RNV-FR-VLTF** The secrets of an environment are in one file, encrypted with a random key. No command, event, or log returns a secret to a laptop. A masked hint is the only text that comes from one.
 16. **RNV-FR-LCKD** In the mode `locked`, the default, the key is in the memory of the service and in the keychain of each laptop that connected while the service was unlocked. It is in no file of the host. After a restart of the service, the first laptop that has the key unlocks it.
 17. **RNV-FR-KEPT** In the mode `kept`, the key is also in a file that only the user of the service can read. The service unlocks itself at each start.
 18. **RNV-FR-MODE** The author changes the mode at any time. A change to `locked` deletes the key file, makes a new key, and encrypts the secrets again.
 19. **RNV-FR-LOST** A laptop with no key for a locked environment can reset its secrets. The reset deletes them after a confirmation, and keeps each settings record.
 20. **RNV-FR-NODK** The service gives no agent credential to Docker as a container variable, because Docker writes it to its disk. The credential of a turn reaches the container through the standard input of its start. A terminal of an agent takes the keyboard on that input, so its container has the variable until the terminal ends.
-21. **RNV-FR-HLOG** In the mode `kept`, on Linux with systemd, the service starts with the computer where the user can have services with no login session. On other hosts it starts at the next connection of a laptop. `environment_status` says which one applies, and says if the computer ends the programs of the user at a logout.
+21. **RNV-FR-HLOG** In the mode `kept`, and with direct connections on, on Linux with systemd, the service starts with the computer where the user can have services with no login session. On other hosts it starts at the next connection of a laptop through SSH. `environment_status` says which one applies, and says if the computer ends the programs of the user at a logout.
 
 ### Projects of an environment
 22. **RNV-FR-FLDR** `list_environment_folder` lists the folders and the Git repositories in one folder of the host, for the choice of a project. It starts in the home folder of the user.
 23. **RNV-FR-CLON** `clone_environment_repository` clones a Git URL into a folder of the host and gives its path. It uses the GitHub token of the environment where one fits the URL, else the Git and SSH setup of the user of the host.
+23. **RNV-FR-NFLD** `create_environment_folder` makes one folder with a plain name in a folder of the host, for a new project. It refuses a name that is there already.
+23. **RNV-FR-INST** `synthesis-host install` puts the files of its package where a laptop puts them, and starts the service of its build. An older service ends first, and its projects stay open. Where an agent works, it refuses, and `install now` does not wait. `pair` with an address installs too.
 24. **RNV-FR-SAME** Agents in an environment have the same choices as in a local project: Docker images, Microsandbox, and the dev container. A login folder of Codex is the one of the user of the host, and no laptop copies one there.
 25. **RNV-FR-POOL** The pool of executors of a project in an environment works as in a local project. `this_machine` is the host. The environment holds each VM that it makes.
 
 ## Contract surface
 
-Commands of the service: `environment_status`, `list_environment_folder`, `clone_environment_repository`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`, `list_ended_while_away`, `import_environment_settings`.
+Commands of the service: `environment_status`, `list_environment_folder`, `clone_environment_repository`, `create_environment_folder`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`, `list_ended_while_away`, `import_environment_settings`.
 
 Commands of the laptop: `copy_settings_to_environment`.
 
-Program: `synthesis-host`, with the commands `serve`, `connect`, `pair`, `status`, `stop`, `version`, and `check`.
+Program: `synthesis-host`, with the commands `install`, `serve`, `connect`, `pair`, `status`, `stop`, `version`, and `check`.
 
 ## Non-functional requirements
 - The service writes its log records to the session log of the application, and to a file of at most 10 MiB below `~/.synthesis-host`.

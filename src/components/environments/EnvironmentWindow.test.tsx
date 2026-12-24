@@ -8,6 +8,9 @@ import type { Environment } from "../../types";
 const api = vi.hoisted(() => ({
   listEnvironments: vi.fn(),
   retryEnvironment: vi.fn(),
+  connectEnvironment: vi.fn(),
+  disconnectEnvironment: vi.fn(),
+  listChangedSettings: vi.fn(),
   listEndedWhileAway: vi.fn(),
   openProjectAtPath: vi.fn(),
   stopEnvironmentProject: vi.fn(),
@@ -90,6 +93,18 @@ describe("the line of a lost connection", () => {
       lost({ state: "failed", failure: { code: "environment_identity_mismatch", message: "Another service answers.", fatal: true } }),
     );
     expect(line).toHaveTextContent("No connection to Build box. Another service answers.");
+    const fingerprint = "SHA256:other";
+    const failure = { code: "host_key_mismatch", message: "x", fatal: true, fingerprint };
+    tell(lost({ state: "failed", failure }));
+    expect(line).toHaveTextContent(/answers with another key than before.*SHA256:other/);
+    fireEvent.click(screen.getByRole("button", { name: "Trust the new key" }));
+    expect(api.connectEnvironment).toHaveBeenCalledWith({
+      environment: "b01d",
+      confirmedKey: fingerprint,
+    });
+    tell(lost({ state: "disconnected" }));
+    expect(line).toHaveTextContent("This window is disconnected from Build box. Runs continue there.");
+    expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
     tell(environment());
     expect(screen.queryByRole("status")).toBeNull();
   });

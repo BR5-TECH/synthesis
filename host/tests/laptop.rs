@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use synthesis_lib::compute::shell::{Input, OutputSink, RemoteShell, ShellFuture, Tunnel};
 use synthesis_lib::compute::{ComputeError, ERR_SSH_UNREACHABLE};
 use synthesis_lib::environment::laptop::reach::{Failure, Machine, Machines, Reader, Writer};
+use synthesis_lib::environment::laptop::rehearsal::invoke;
 use synthesis_lib::environment::pairing::Code;
 use synthesis_lib::runtime::AppHandle;
 
@@ -198,6 +199,14 @@ async fn the_author_works_on_a_host() {
     std::fs::write(Path::new(&project).join("new.md"), "x").unwrap();
     laptop.until_event("project-tree-changed", |event| event["projectId"] == json!(address)).await;
 
+    let make = |name: &str| json!({ "environment": id, "folder": listed["path"], "name": name });
+    let made = laptop.ask("main", "create_environment_folder", make("fresh")).await;
+    assert!(Path::new(made["path"].as_str().unwrap()).is_dir(), "{made}");
+    for refused in ["fresh", "../out", ""] {
+        let answer = invoke(&laptop.app, "main", "create_environment_folder", make(refused)).await;
+        assert!(answer.is_err(), "{refused}");
+    }
+
     // Settings: two stores, and a copy from one to the other.
     let limit = |window: &'static str| laptop.ask(window, "load_document_limit_percent", json!({}));
     laptop.ask("other", "save_document_limit_percent", json!({ "percent": 77 })).await;
@@ -205,6 +214,20 @@ async fn the_author_works_on_a_host() {
     let copy = json!({ "environment": id, "groups": ["limits"] });
     assert_eq!(laptop.ask("main", "copy_settings_to_environment", copy).await, json!([]));
     assert_eq!(limit("main").await, json!(77));
+    // A key that changes on the laptop after its copy is named, until it is copied.
+    let changed = || laptop.ask("main", "list_changed_settings", json!({ "environment": id }));
+    let cloud = |secret: &str, id: Value| {
+        let provider = json!({ "id": id, "label": "C", "kind": "hetzner", "secret": secret });
+        laptop.ask("other", "save_compute_provider", json!({ "provider": provider }))
+    };
+    let compute = json!({ "environment": id, "groups": ["compute"] });
+    let saved_cloud = cloud("token-1-abcdefgh", Value::Null).await;
+    laptop.ask("main", "copy_settings_to_environment", compute.clone()).await;
+    assert_eq!(changed().await, json!([]));
+    cloud("token-2-abcdefgh", saved_cloud["id"].clone()).await;
+    assert_eq!(changed().await, json!(["compute"]));
+    laptop.ask("main", "copy_settings_to_environment", compute).await;
+    assert_eq!(changed().await, json!([]));
 
     // A file for the author is written on the laptop.
     let saved = folder.path().join("saved.log");
@@ -280,6 +303,8 @@ async fn a_code_pairs_a_laptop_on_the_network() {
 
     let (made, code) = program(&["pair", &free.to_string()]);
     assert!(made, "{code}");
+    // The program is where a laptop puts it, so a later start finds it.
+    assert!(host.home.join(".synthesis-host/bin/current/synthesis-host").is_file());
     let good = Code::from_text(&code).unwrap();
     assert_eq!((&good.addresses, good.port), (&vec!["127.0.0.1".to_string()], free.port()));
     let other_secret = Code { secret: "wrong".to_string(), ..good.clone() };

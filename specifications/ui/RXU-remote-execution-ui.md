@@ -44,7 +44,7 @@ The surfaces on which the author adds compute providers, builds the pool of exec
 21. **RXU-FR-PLST** Each executor in the list shows its label, its kind, its use and its capacity, such as `2 of 4 runs`, and its state in words. The states `no_answer`, `refused`, and `not_eligible` show their sentence.
 21. **RXU-FR-LAST** The last executor of the pool cannot be removed, and its control says why.
 21. **RXU-FR-ORDR** The section says that a run goes to the first executor in the list that has room, and that the runs of one stream stay on one executor.
-21. **RXU-FR-SLEP** Where the pool holds a provider, the section says what a closed laptop does: a turn on another machine finishes there, and the next step of the run waits until this application runs again.
+21. **RXU-FR-SLEP** Where the pool holds a provider, the section says what a closed laptop does: a turn on another machine finishes there, and the next step of the run waits until this application runs again. In a window of an environment it says that the runs continue.
 
 ### Run view
 22. **RXU-FR-INDI** The run region of a remote run shows an indicator that source code and prompts go to a machine that is not this one, with the target and the provider.

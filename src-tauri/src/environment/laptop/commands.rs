@@ -309,19 +309,65 @@ pub async fn copy_settings_to_environment(
     groups: Vec<Group>,
     all: All<'_>,
 ) -> Result<Vec<Left>, String> {
-    let app: AppHandle = all.app();
+    let (app, id): (AppHandle, _) = (all.app(), environment.clone());
     let packed = tauri::async_runtime::spawn_blocking(move || {
-        copy::pack(&app.state::<GlobalSettingsStore>(), &crate::secret_vault::global(), &groups)
+        let store = app.state::<GlobalSettingsStore>();
+        let vault = crate::secret_vault::global();
+        let digests = digests(&store, &vault, &groups, &id);
+        copy::pack(&store, &vault, &groups).map(|packed| (packed, digests))
     });
-    let (bundle, mut left) = packed.await.map_err(|error| error.to_string())??;
+    let ((bundle, mut left), digests) = packed.await.map_err(|error| error.to_string())??;
     let bundle: Value = serde_json::to_value(bundle).map_err(|error| error.to_string())?;
     let answer = all
         .environment(&environment)
         .ask("import_environment_settings", json!({ "bundle": bundle }))
         .await?;
     left.extend(serde_json::from_value::<Vec<Left>>(answer).unwrap_or_default());
+    all.change_record(&environment, |record| {
+        for (group, digest) in digests {
+            match digest {
+                Some(digest) => record.copied.insert(group, digest),
+                None => record.copied.remove(&group),
+            };
+        }
+    });
     all.log("settings were copied to an environment", &environment, None, "ok");
     Ok(left)
+}
+
+type Digests = Vec<(Group, Option<String>)>;
+
+fn digests(
+    store: &GlobalSettingsStore,
+    vault: &crate::secret_vault::Vault,
+    groups: &[Group],
+    environment: &str,
+) -> Digests {
+    let of = |group: &Group| {
+        let digest = copy::digest(store, vault, *group, environment).ok()?;
+        Some((*group, digest))
+    };
+    groups.iter().filter_map(of).collect()
+}
+
+/// RNV-FR-CHNG: the groups whose secrets changed on this laptop after their copy.
+#[tauri::command]
+pub async fn list_changed_settings(
+    environment: String,
+    all: All<'_>,
+) -> Result<Vec<Group>, String> {
+    let record = all.record(&environment).map_err(|failure| failure.message)?;
+    let app: AppHandle = all.app();
+    let read = tauri::async_runtime::spawn_blocking(move || {
+        let groups: Vec<Group> = record.copied.keys().copied().collect();
+        let store = app.state::<GlobalSettingsStore>();
+        let now = digests(&store, &crate::secret_vault::global(), &groups, &record.id);
+        let changed = |(group, digest): &(Group, Option<String>)| {
+            digest.is_some() && record.copied.get(group) != digest.as_ref()
+        };
+        now.iter().filter(|now| changed(now)).map(|(group, _)| *group).collect()
+    });
+    read.await.map_err(|error| error.to_string())
 }
 
 /// RNC-FR-REOP: the environment projects that had a window at the last quit. The

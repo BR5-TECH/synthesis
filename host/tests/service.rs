@@ -237,6 +237,11 @@ async fn a_restart_waits_for_the_key_and_goes_on() {
     let provider = json!({ "label": "Cloud", "kind": "hetzner", "secret": "token-1234-abcd" });
     one.ask("w", "save_compute_provider", json!({ "provider": provider })).await.unwrap();
     until("the key", || one.heard.key.lock().unwrap().is_some()).await;
+    // Another computer that connects now needs no key and can unlock later.
+    let two = Computer::new("two");
+    let (_, other_tunnel) = two.connect(&environment.home()).await;
+    until("the key of the other computer", || two.heard.key.lock().unwrap().is_some()).await;
+    drop(other_tunnel);
     let second = environment.program("serve");
     assert_eq!(second.status.code(), Some(75), "one service for one folder");
 
@@ -253,7 +258,7 @@ async fn a_restart_waits_for_the_key_and_goes_on() {
     assert!(again.locked, "the key was in memory alone");
     let status = one.ask("w", "environment_status", json!({})).await.unwrap();
     assert_eq!(status["locked"], json!(true), "{status}");
-    let key = one.heard.key.lock().unwrap().clone().unwrap();
+    let key = two.heard.key.lock().unwrap().clone().unwrap();
     one.link.send(Message::Unlock { key }, Vec::new());
     let ends = tokio::time::Instant::now() + LIMIT;
     loop {

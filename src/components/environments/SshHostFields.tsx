@@ -4,6 +4,7 @@
  */
 import { useId } from "react";
 
+import { useWindowHost } from "../../state/windowHost";
 import type { ComputeProvider, SshAuth } from "../../types";
 
 export interface SshFields {
@@ -26,14 +27,15 @@ interface SshHostFieldsProps {
   storedHint?: string;
 }
 
-const AUTH: readonly [SshAuth, string][] = [
-  ["agent", "SSH agent of this computer"],
-  ["key_file", "Key file on this computer"],
+const auths = (host: string | null): readonly [SshAuth, string][] => [
+  ["agent", `SSH agent of ${host ?? "this computer"}`],
+  ["key_file", `Key file on ${host ?? "this computer"}`],
   ["stored_key", "Private key that Synthesis stores"],
 ];
 
 export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHostFieldsProps) {
   const id = useId();
+  const host = useWindowHost();
   return (
     <>
       <div className="compute-form__row">
@@ -86,7 +88,7 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
           value={value.auth}
           onChange={(e) => onChange({ auth: e.target.value as SshAuth })}
         >
-          {AUTH.map(([auth, label]) => (
+          {auths(host).map(([auth, label]) => (
             <option key={auth} value={auth}>
               {label}
             </option>

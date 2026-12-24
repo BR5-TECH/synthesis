@@ -10,7 +10,9 @@ import {
   hetznerProvider,
   sshExecutor,
 } from "../../test/computeFixtures";
+import { setWindowProjectId } from "../../api/invoke";
 import { resetLogBufferForTest } from "../../logging";
+import { resetEnvironmentsForTest } from "../../state/environments";
 import type { ExecutorPool, ExecutorPoolState } from "../../types/compute";
 
 const invokeMock = vi.fn();
@@ -35,7 +37,11 @@ function stored(pool: ExecutorPool): ExecutorPoolState {
   return { ...executorPoolState(executors), pool };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setWindowProjectId(null);
+  resetEnvironmentsForTest();
+});
 
 beforeEach(() => {
   resetLogBufferForTest();
@@ -44,6 +50,8 @@ beforeEach(() => {
   invokeMock.mockReset();
   invokeMock.mockImplementation((command: string, args?: { pool: ExecutorPool }) => {
     switch (command) {
+      case "list_environments":
+        return Promise.resolve([{ id: "b01d", name: "Build box" }]);
       case "append_log_records":
       case "open_settings_window":
         return Promise.resolve();
@@ -103,6 +111,15 @@ describe("Project settings, Execution", () => {
       const sizes = await screen.findByRole("radiogroup", group);
       expect(within(sizes).getByRole("radio", { name: /size of the provider/ })).toBeChecked();
     }
+  });
+
+  it("RXU-FR-SLEP, RNU-FR-WHCH: in an environment the runs continue, and its host is named", async () => {
+    setWindowProjectId("remote://b01d/home/me/acme");
+    state = executorPoolState([executorView(), sshExecutor()]);
+    render(<ProjectExecution />);
+    expect(await screen.findByText(/the runs continue\. Build box directs them/)).toBeVisible();
+    expect(screen.getByText("What leaves Build box")).toBeVisible();
+    expect(screen.queryByText(/this computer sleeps/)).not.toBeInTheDocument();
   });
 
   it("RXU-FR-PLST, RXU-FR-ORDR: each executor shows its use and its state, and the author changes the order", async () => {

@@ -32,6 +32,7 @@ const USAGE: i32 = 64;
 const RUNS_ALREADY: i32 = 75;
 
 const LOCK: &str = "service.lock";
+const PROGRAM: &str = "synthesis-host";
 const START_LIMIT: Duration = Duration::from_secs(30);
 
 fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -97,8 +98,8 @@ fn serve_forever(home: Home) -> i32 {
     let app = backend(&hub);
     journal::keep(app.handle(), &hub.home);
     // The unit names the program that runs now.
-    if hub.secret_mode() == vault::Mode::Kept {
-        hub.set_autostart(autostart::follow(&hub.home, vault::Mode::Kept));
+    if hub.wants_autostart() {
+        hub.set_autostart(autostart::follow(&hub.home, true));
     }
     tauri::async_runtime::spawn({
         let hub = hub.clone();
@@ -114,7 +115,10 @@ fn serve_forever(home: Home) -> i32 {
             tauri::async_runtime::spawn(work::watch(hub.clone()));
             tauri::async_runtime::spawn({
                 let hub = hub.clone();
-                async move { hub.start_work().await }
+                async move {
+                    let _ = own::find_docker(&hub).await;
+                    hub.start_work().await
+                }
             });
             tauri::async_runtime::spawn(end_on_signal(hub.clone()));
             listen::serve_user(hub, listener).await;
@@ -149,7 +153,10 @@ fn say(text: &str) -> i32 {
 /// Start a service that outlives this process, and wait until it listens.
 fn start_apart(home: &Path) -> Result<(), String> {
     use std::os::unix::process::CommandExt as _;
-    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    let own = std::env::current_exe().map_err(|error| error.to_string())?;
+    // The program that this one installed, where there is one of this build.
+    let installed = home.join("bin").join(super::build::BUILD_ID).join(PROGRAM);
+    let program = if crate::fs::probe_is_file(&installed) { installed } else { own };
     let log = crate::fs::append_file(&home.join(journal::FILE)).map_err(|e| e.to_string())?;
     let mut command = std::process::Command::new(program);
     command.arg("serve").env(HOME_VARIABLE, home).current_dir("/");
@@ -219,6 +226,40 @@ fn ask(home: &Path, cmd: &str, args: serde_json::Value) -> Result<serde_json::Va
     })
 }
 
+fn runs(home: &Path) -> bool {
+    std::os::unix::net::UnixStream::connect(home.join("service.sock")).is_ok()
+}
+
+/// RNV-FR-INST: put the files beside this program where a laptop puts them, and
+/// start the service of this build. An older one ends first. Its projects stay
+/// open, and its runs continue.
+fn install(home: &Path, now: bool) -> Result<String, String> {
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    let from = program.parent().ok_or("The folder of the program is not known.")?;
+    crate::fs::install_program(from, &home.join("bin"), super::build::BUILD_ID)
+        .map_err(|error| format!("The program was not installed. {error}"))?;
+    if runs(home) {
+        let status = ask(home, "environment_status", json!({}))?;
+        if status["host"]["build"] == json!(super::build::BUILD_ID) {
+            return Ok("The service of this build runs already.".to_string());
+        }
+        let turns = status["turns"].as_array().is_some_and(|turns| !turns.is_empty());
+        if turns && !now {
+            return Err("An agent works on this host. Try again when its turn ends, or run `synthesis-host install now`. The run then continues by itself.".to_string());
+        }
+        ask(home, "stop_environment", json!({ "keepProjects": true }))?;
+        let started = std::time::Instant::now();
+        while runs(home) {
+            if started.elapsed() > START_LIMIT {
+                return Err("The older service did not end.".to_string());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    start_apart(home)?;
+    Ok(format!("The service runs. Its program is {}/bin/current/{PROGRAM}", home.display()))
+}
+
 /// Where to listen, as `address` or `address:port`.
 fn listening(text: &str) -> Option<(String, u16)> {
     if let Ok(both) = text.parse::<std::net::SocketAddr>() {
@@ -234,8 +275,8 @@ fn pair(home: &Path, address: Option<&str>) -> Result<serde_json::Value, String>
     if let Some(text) = address {
         let (address, port) = listening(text)
             .ok_or_else(|| format!("\"{text}\" is no address. Use one such as 0.0.0.0:7421."))?;
-        if std::os::unix::net::UnixStream::connect(home.join("service.sock")).is_err() {
-            start_apart(home)?;
+        if !runs(home) {
+            install(home, false)?;
         }
         let direct = json!({ "enabled": true, "address": address, "port": port });
         ask(home, "set_direct_connections", json!({ "direct": direct }))?;
@@ -284,6 +325,9 @@ fn check() -> i32 {
 const HELP: &str = "synthesis-host: the service of a remote environment
 
   serve    Run the service in this terminal.
+  install  Put the files of this folder in ~/.synthesis-host and start the
+           service. An older service ends first. `install now` does not wait
+           for the turn of an agent.
   connect  Join the standard streams to the service. The laptop uses it.
   pair     Show a code that pairs a new laptop. With an address, such as
            `pair 0.0.0.0:7421`, turn direct connections on first.
@@ -319,6 +363,16 @@ pub fn main() -> i32 {
         },
         "pair" => match Home::open(&home) {
             Ok(_) => show(pair(&home, std::env::args().nth(2).as_deref()), "code"),
+            Err(error) => say(&error),
+        },
+        "install" => match Home::open(&home) {
+            Ok(_) => match install(&home, std::env::args().nth(2).as_deref() == Some("now")) {
+                Ok(done) => {
+                    let _ = writeln!(std::io::stdout(), "{done}");
+                    0
+                }
+                Err(error) => say(&error),
+            },
             Err(error) => say(&error),
         },
         "status" => show(ask(&home, "environment_status", json!({})), ""),

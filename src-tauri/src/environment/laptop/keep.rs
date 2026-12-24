@@ -75,6 +75,8 @@ pub struct Environment {
     update_now: AtomicBool,
     /// The windows had a connection, so the next one is a return (RNC-FR-SYNC).
     was_connected: AtomicBool,
+    /// The system keychain refused the key of the secrets (RNV-FR-LCKD).
+    pub key_not_kept: AtomicBool,
     /// When the author last started a sign-in in the browser.
     sign_in: Mutex<Option<std::time::Instant>>,
 }
@@ -94,6 +96,7 @@ impl Environment {
             wake: Notify::new(),
             update_now: Default::default(),
             was_connected: Default::default(),
+            key_not_kept: Default::default(),
             sign_in: Default::default(),
         })
     }
@@ -350,7 +353,7 @@ impl Environment {
             Fit::LaptopTooOld => Err(install::too_old(&greeted.host)),
             Fit::Replace => Err(Failure::new(
                 install::ERR_SERVICE_TOO_OLD,
-                "The service is older than this application. Update it on the host, or add an SSH connection.",
+                "The service is older than this application. Unpack the package of this version on the host and run `./synthesis-host install` in it, or add an SSH connection.",
                 true,
             )),
         }

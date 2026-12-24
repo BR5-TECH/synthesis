@@ -20,7 +20,9 @@ use crate::project_settings::executor_pool::{
 };
 use crate::project_settings::machine_sizes;
 
-const THIS_MACHINE: &str = "This machine";
+/// The machine that holds the project. A window of an environment is on another one.
+const THIS_MACHINE: &str =
+    if cfg!(feature = "desktop") { "This machine" } else { "The host itself" };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

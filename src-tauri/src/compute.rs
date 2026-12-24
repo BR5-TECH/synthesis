@@ -44,6 +44,8 @@ pub const ERR_LOGIN: &str = "login_required";
 pub const ERR_PERMISSION: &str = "permission_missing";
 pub const ERR_SSH_UNREACHABLE: &str = "ssh_unreachable";
 pub const ERR_SSH_AUTH: &str = "ssh_auth_failed";
+/// The agent can answer at the next try, for example after the laptop wakes up.
+pub const ERR_SSH_AGENT: &str = "ssh_agent_unavailable";
 pub const ERR_HOST_KEY_MISMATCH: &str = "host_key_mismatch";
 pub const ERR_HOST_KEY_UNCONFIRMED: &str = "host_key_unconfirmed";
 pub const ERR_NOT_READY: &str = "machine_not_ready";

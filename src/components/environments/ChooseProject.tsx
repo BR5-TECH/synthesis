@@ -54,9 +54,14 @@ export function ChooseProject({ environment, onOpen, onBack }: ChooseProjectProp
         return api.resolveProjectAtPath(address(path));
       });
     } else {
-      void run("Creating…", () =>
-        api.resolveNewProject(text.trim(), "standalone", address(folder.path)),
-      );
+      void run("Creating…", async () => {
+        const { path } = await api.createEnvironmentFolder(
+          environment.id,
+          folder.path,
+          text.trim(),
+        );
+        return api.resolveProjectAtPath(address(path));
+      });
     }
   };
 

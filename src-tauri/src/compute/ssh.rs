@@ -13,7 +13,7 @@ use tokio::io::AsyncReadExt;
 use super::keys;
 use super::shell::{Input, OutputSink, RemoteShell, ShellFuture, Tunnel};
 use super::{
-    ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AUTH,
+    ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AGENT, ERR_SSH_AUTH,
     ERR_SSH_UNREACHABLE,
 };
 use crate::agentic::SecretString;
@@ -114,7 +114,7 @@ async fn authenticate_with_agent(
 ) -> Result<bool, ComputeError> {
     let none = || {
         ComputeError::new(
-            ERR_SSH_AUTH,
+            ERR_SSH_AGENT,
             "The SSH agent of this computer does not answer. Start it, or choose a key.",
         )
     };
@@ -229,7 +229,7 @@ pub async fn connect(target: &SshTarget) -> Result<SshShell, ConnectError> {
     match authenticated {
         Ok(Ok(true)) => Ok(SshShell { handle: Arc::new(handle), forwards, _jump: jump }),
         Ok(Ok(false)) => Err((refused(), found)),
-        Ok(Err(error)) if error.code == ERR_SSH_AUTH => Err((error, found)),
+        Ok(Err(error)) if matches!(error.code, ERR_SSH_AUTH | ERR_SSH_AGENT) => Err((error, found)),
         _ => Err((unreachable(), found)),
     }
 }

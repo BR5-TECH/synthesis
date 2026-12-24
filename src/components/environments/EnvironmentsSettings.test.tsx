@@ -7,6 +7,7 @@ import type { EnvironmentStatus } from "../../types";
 const api = vi.hoisted(() => ({
   listEnvironments: vi.fn(),
   listLaptopSshHosts: vi.fn(),
+  listChangedSettings: vi.fn(),
   saveEnvironment: vi.fn(),
   removeEnvironment: vi.fn(),
   connectEnvironment: vi.fn(),
@@ -41,6 +42,7 @@ const status = (over: Partial<EnvironmentStatus> = {}): EnvironmentStatus => ({
   addresses: ["192.0.2.7"],
   openProjects: [],
   work: [],
+  turns: [],
   autostart: "on",
   endsWithLogin: false,
   ...over,
@@ -52,6 +54,7 @@ beforeEach(() => {
   for (const mock of Object.values(api)) mock.mockReset().mockResolvedValue(undefined);
   api.listLaptopSshHosts.mockResolvedValue([]);
   api.listPairedLaptops.mockResolvedValue([]);
+  api.listChangedSettings.mockResolvedValue([]);
   api.environmentStatus.mockResolvedValue(status());
 });
 afterEach(() => {
@@ -120,5 +123,27 @@ describe("Global settings, Environments", () => {
     expect(await screen.findByText("synthesis-pair-x")).toBeVisible();
     act(() => vi.advanceTimersByTime(601_000));
     expect(screen.queryByText("synthesis-pair-x")).toBeNull();
+  });
+
+  it("RNU-FR-CHNG: a token that changed here is copied again with one press", async () => {
+    api.listEnvironments.mockResolvedValue([environment()]);
+    api.listChangedSettings.mockResolvedValueOnce(["github"]);
+    api.copySettingsToEnvironment.mockResolvedValue([]);
+    render(<EnvironmentsSettings />);
+    expect(await screen.findByText(/changed on this computer after the last copy: GitHub/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Update on Build box" }));
+    expect(api.copySettingsToEnvironment).toHaveBeenCalledWith("b01d", ["github"]);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Update on Build box" })).toBeNull(),
+    );
+  });
+
+  it("RNU-FR-ENVS: a host that only a direct connection reaches says how it comes back", async () => {
+    api.listEnvironments.mockResolvedValue([environment({ sshHost: undefined, keyNotKept: true })]);
+    api.environmentStatus.mockResolvedValue(status({ autostart: "not_available" }));
+    render(<EnvironmentsSettings />);
+    expect(await screen.findByText(/start it there after a restart/)).toBeVisible();
+    // RNV-FR-LCKD.
+    expect(screen.getByRole("alert")).toHaveTextContent(/keychain of this computer did not store/);
   });
 });

@@ -56,10 +56,19 @@ pub fn too_old(host: &Host) -> Failure {
     )
 }
 
-fn update_waits() -> Failure {
+/// `turns` holds the projects in which an agent works.
+fn update_waits(turns: &[serde_json::Value]) -> Failure {
+    let name = |project: &serde_json::Value| {
+        let path = project.as_str().unwrap_or_default();
+        path.rsplit('/').next().unwrap_or_default().to_string()
+    };
+    let names: Vec<String> = turns.iter().map(name).collect();
     Failure::new(
         ERR_UPDATE_WAITS,
-        "The service needs an update, and work is in progress there. The update starts when the work ends.",
+        format!(
+            "The service needs an update, and an agent works in {}. The update starts when the turn ends. An update now stops the turn, and the run then continues by itself.",
+            names.join(", ")
+        ),
         false,
     )
 }
@@ -168,11 +177,22 @@ fn local_folders(app: &crate::runtime::AppHandle) -> Vec<PathBuf> {
     use tauri::Manager;
     let mut folders: Vec<PathBuf> =
         std::env::var_os(PACKAGES_VARIABLE).map(PathBuf::from).into_iter().collect();
-    if cfg!(debug_assertions) {
-        folders.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../host/dist"));
-    }
+    // An application that is built from its sources finds the package that
+    // `task build:host` makes there (RNB-FR-TASK).
+    folders.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../host/dist"));
     folders.extend(app.path().resource_dir().map(|folder| folder.join("host")));
     folders
+}
+
+/// What the author does where no release has the package.
+fn make(target: &str) -> String {
+    let way = match target.split_once('-') {
+        Some(("linux", arch)) => format!("run `task build:host:linux ARCH={arch}`"),
+        _ => "run `task build:host` on such a Mac and copy its `host/dist` here".to_string(),
+    };
+    format!(
+        "Where you build Synthesis from its sources, {way} in the source folder. Then try again."
+    )
 }
 
 /// RNC-FR-INST: the package, from this computer or from the release of this
@@ -186,7 +206,10 @@ fn package(app: &crate::runtime::AppHandle, target: &str) -> Result<PathBuf, Fai
     let missing = |why: &str| {
         Failure::new(
             ERR_PACKAGE_MISSING,
-            format!("The service program for this host ({target}) could not be found. {why}"),
+            format!(
+                "The service program for this host ({target}) was not found. {why} {}",
+                make(target)
+            ),
             true,
         )
     };
@@ -203,7 +226,7 @@ fn package(app: &crate::runtime::AppHandle, target: &str) -> Result<PathBuf, Fai
     let read = |file: &str| {
         crate::http::Request::get(&format!("{base}/{file}"), DOWNLOAD_LIMIT)
             .send()
-            .map_err(|_| missing("The release of this version did not give it."))
+            .map_err(|_| missing("No release of this version has it."))
     };
     let sum = read(&format!("{name}.sha256"))?;
     let expected = sum.text().ok().and_then(|text| text.split_whitespace().next()).unwrap_or("");
@@ -246,7 +269,7 @@ async fn install(
         return Ok(());
     }
     let why = if done.text().contains("synthesis-other-build") {
-        "The program is of another build than this application.".to_string()
+        format!("The package is of another build than this application. {}", make(target))
     } else {
         last_line(&done.stderr)
     };
@@ -287,8 +310,9 @@ async fn end_older<R: tokio::io::AsyncRead + Unpin>(
     let refused = |_| Failure::new(ERR_START, "The older service did not end.", false);
     if !now {
         let status = older.ask("environment_status", json!({})).await.map_err(refused)?;
-        if status["work"].as_array().is_some_and(|work| !work.is_empty()) {
-            return Err(update_waits());
+        let turns = status["turns"].as_array().cloned().unwrap_or_default();
+        if !turns.is_empty() {
+            return Err(update_waits(&turns));
         }
     }
     older.ask("stop_environment", json!({ "keepProjects": true })).await.map_err(refused)?;
@@ -388,7 +412,7 @@ mod tests {
             let identity = Identity::generate().unwrap();
             let host = Host { environment: identity.id(), ..Default::default() };
             let (greeted, mut service) = connection(&identity, host).await;
-            let status = json!({ "work": work });
+            let status = json!({ "turns": work });
             let plays = tokio::spawn(async move {
                 let mut heard = Vec::new();
                 while let Some((id, cmd)) = service.asked().await {

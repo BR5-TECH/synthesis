@@ -34,6 +34,10 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             let (url, folder) = (text(&args, "url"), text(&args, "folder"));
             answer(&super::clone::clone(hub, &url, &folder).await?)
         }
+        "create_environment_folder" => {
+            let (folder, name) = (text(&args, "folder"), text(&args, "name"));
+            answer(&json!({ "path": make_folder(&folder, &name)? }))
+        }
         "stop_environment_project" => {
             hub.stop_project(&text(&args, "project")).await?;
             answer(&Value::Null)
@@ -56,11 +60,7 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             let mode: Mode = serde_json::from_value(args.get("mode").cloned().unwrap_or_default())
                 .map_err(|_| refused("Choose where the key of the secrets is.".to_string()))?;
             hub.secrets.set_mode(mode).map_err(refused)?;
-            let home = hub.home.clone();
-            let follow = move || super::autostart::follow(&home, mode);
-            if let Ok(now) = tauri::async_runtime::spawn_blocking(follow).await {
-                hub.set_autostart(now);
-            }
+            follow_autostart(hub).await;
             hub.log("the place of the key of the secrets changed", laptop, "ok");
             hub.share_key();
             status(hub, laptop)
@@ -143,9 +143,30 @@ fn status(hub: &Hub, laptop: &str) -> Outcome {
         "addresses": super::listen::addresses(&config.direct.address),
         "openProjects": hub.projects().open,
         "work": super::work::in_progress(hub),
+        "turns": super::work::in_a_turn(hub),
         "autostart": hub.autostart(),
         "endsWithLogin": super::autostart::ends_with_login(),
     }))
+}
+
+/// RNV-FR-COPY: Docker is a fact of the host, so the host finds its own. A backend
+/// that the author verified stays as it is.
+pub async fn find_docker(hub: &Arc<Hub>) -> Result<(), String> {
+    let known = hub.call_own("load_docker_backend", json!({})).await.unwrap_or_default();
+    if known["state"] == json!("verified") {
+        return Ok(());
+    }
+    let found = hub.call_own("detect_docker_cli_binary", json!({})).await.unwrap_or_default();
+    let config = match found["path"].as_str() {
+        Some(path) => json!({ "mode": "docker_cli", "endpoint": "automatic", "cliPath": path }),
+        None => return Err("not_found".to_string()),
+    };
+    let checked = hub.call_own("verify_docker_backend", json!({ "config": config })).await;
+    checked.map(|_| ()).map_err(|error| {
+        let code = error.as_str().unwrap_or_default().split(':').next().unwrap_or_default();
+        hub.log("Docker does not work on this host yet", "", code);
+        code.to_string()
+    })
 }
 
 /// RNV-FR-COPY: take the settings of a laptop, and then look for each CLI agent
@@ -161,6 +182,9 @@ async fn import(hub: &Arc<Hub>, bundle: Value) -> Result<Vec<Left>, Value> {
     copy::unpack(&store, &crate::secret_vault::global(), bundle).map_err(refused)?;
     hub.log("settings of a laptop were copied", "", "ok");
     let mut left = Vec::new();
+    if let Err(code) = find_docker(hub).await {
+        left.push(Left { name: "Docker".to_string(), reason: format!("docker_{code}") });
+    }
     for (vendor, mut config) in copy::checks(&store, &vendors) {
         let found = hub.call_own("detect_agentic_cli_binary", json!({ "vendor": vendor })).await;
         config["path"] = found.map(|mut found| found["path"].take()).unwrap_or_default();
@@ -178,6 +202,15 @@ async fn import(hub: &Arc<Hub>, bundle: Value) -> Result<Vec<Left>, Value> {
         let _ = tauri::Emitter::emit(app, event, ());
     }
     Ok(left)
+}
+
+/// RNV-FR-HLOG: bring the start with the computer in line with the settings.
+pub async fn follow_autostart(hub: &Arc<Hub>) {
+    let (home, wanted) = (hub.home.clone(), hub.wants_autostart());
+    let follow = move || super::autostart::follow(&home, wanted);
+    if let Ok(now) = tauri::async_runtime::spawn_blocking(follow).await {
+        hub.set_autostart(now);
+    }
 }
 
 const LISTEN_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -202,6 +235,7 @@ async fn set_direct(hub: &Arc<Hub>, laptop: &str, direct: Direct) -> Outcome {
             let _ = tokio::time::timeout(LISTEN_LIMIT, open).await;
         }
         hub.log("direct connections changed", "", if direct.enabled { "on" } else { "off" });
+        follow_autostart(hub).await;
     }
     status(hub, laptop)
 }
@@ -217,6 +251,26 @@ fn with_titles(hub: &Hub, mut rows: Vec<Ended>) -> Vec<Ended> {
     }
     rows.retain(|row| !row.title.is_empty());
     rows
+}
+
+/// RNV-FR-FLDR: a new folder for a new project.
+fn make_folder(folder: &str, name: &str) -> Result<String, Value> {
+    let name = name.trim();
+    let plain = !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', '\0']);
+    let folder = Path::new(folder);
+    if !plain || !folder.is_absolute() || !crate::fs::probe_is_dir(folder) {
+        return Err(refused("Enter a name for the folder.".to_string()));
+    }
+    let path = folder.join(name);
+    if crate::fs::probe_exists(&path) {
+        return Err(refused(format!(
+            "{} is there already. Open it, or use another name.",
+            path.display()
+        )));
+    }
+    crate::fs::make_folder(&path)
+        .map_err(|error| refused(format!("The folder was not made. {error}")))?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 /// RNV-FR-FLDR: the folders in one folder of the host. An empty path is the home

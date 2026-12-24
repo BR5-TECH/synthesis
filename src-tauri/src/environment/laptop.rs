@@ -60,6 +60,9 @@ pub struct View {
     pub status: Status,
     #[serde(rename = "delayMs")]
     pub delay_ms: u64,
+    /// This laptop cannot unlock the secrets after a restart of the host.
+    #[serde(rename = "keyNotKept")]
+    pub key_not_kept: bool,
 }
 
 #[derive(Default)]
@@ -149,8 +152,11 @@ impl Environments {
     pub fn view(&self, record: EnvironmentRecord) -> View {
         let running = lock(&self.running).get(&record.id).cloned();
         let status = running.as_ref().map(|environment| environment.status()).unwrap_or_default();
+        let key_not_kept = running
+            .as_ref()
+            .is_some_and(|one| one.key_not_kept.load(std::sync::atomic::Ordering::SeqCst));
         let delay_ms = running.map(|environment| environment.link.delay_ms()).unwrap_or_default();
-        View { record, status, delay_ms }
+        View { record, status, delay_ms, key_not_kept }
     }
 
     /// RNC-FR-STAT.

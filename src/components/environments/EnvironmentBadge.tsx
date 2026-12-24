@@ -8,6 +8,7 @@ import * as api from "../../api";
 import { logWarn } from "../../logging";
 import { useEnvironment } from "../../state/environments";
 import { useModalFocus } from "../../hooks/useModalFocus";
+import { useChangedSettings } from "./useChangedSettings";
 import { useInFlightRuns } from "./useInFlightRuns";
 import { codeOf, sentenceOf, STATE_TEXT, TRANSPORT_TEXT } from "./environmentText";
 
@@ -35,6 +36,7 @@ export function EnvironmentBadge({
   const environment = useEnvironment(id);
   const [open, setOpen] = useState(false);
   const [asks, setAsks] = useState(false);
+  const [changed, readChanged] = useChangedSettings(id);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -71,7 +73,10 @@ export function EnvironmentBadge({
         aria-haspopup="menu"
         aria-expanded={open}
         title={`This project is on ${name}`}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) readChanged();
+          setOpen(!open);
+        }}
       >
         <span className="env-badge__dot" aria-hidden="true" />
         <span className="env-badge__name">{name}</span>
@@ -112,7 +117,15 @@ export function EnvironmentBadge({
             Reconnect
           </button>
           <button type="button" role="menuitem" onClick={choose(onSettings)}>
-            Environment settings
+            {changed.length > 0 ? "Environment settings: update a key…" : "Environment settings"}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={state === "disconnected"}
+            onClick={choose(() => void api.disconnectEnvironment(id).catch(() => {}))}
+          >
+            Disconnect
           </button>
           <button
             type="button"

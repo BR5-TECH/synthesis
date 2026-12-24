@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({
   listEnvironmentFolder: vi.fn(),
   cloneEnvironmentRepository: vi.fn(),
   resolveProjectAtPath: vi.fn(),
-  resolveNewProject: vi.fn(),
+  createEnvironmentFolder: vi.fn(),
   copySettingsToEnvironment: vi.fn(),
   setEnvironmentSecretMode: vi.fn(),
   resetEnvironmentSecrets: vi.fn(),
@@ -158,7 +158,7 @@ describe("connect to a remote environment", () => {
 
   it("RNU-FR-ENTR: a connected environment opens its folders at once, and clones or creates there", async () => {
     api.cloneEnvironmentRepository.mockResolvedValue({ path: "/home/me/repo" });
-    api.resolveNewProject.mockResolvedValue({ name: "new", path: "remote://b01d/home/me/new" });
+    api.createEnvironmentFolder.mockResolvedValue({ path: "/home/me/new" });
     const { onOpen } = await show([environment(), environment({ id: "e2", name: "Office Mac", ...OFFLINE })]);
     expect(screen.getByText("Connected over SSH")).toBeVisible();
     expect(screen.getByText("Not connected")).toBeVisible();
@@ -182,7 +182,8 @@ describe("connect to a remote environment", () => {
     await press("New project…");
     await userEvent.type(screen.getByLabelText("Name of the new project"), "new{Enter}");
     await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(2));
-    expect(api.resolveNewProject).toHaveBeenCalledWith("new", "standalone", "remote://b01d/home/me");
+    expect(api.createEnvironmentFolder).toHaveBeenCalledWith("b01d", "/home/me", "new");
+    expect(onOpen.mock.lastCall?.[0]).toMatchObject({ path: "remote://b01d/home/me/new" });
   });
 
   it("RNU-FR-STEP: a failure says why, and a cancel ends the try", async () => {
@@ -223,7 +224,7 @@ describe("connect to a remote environment", () => {
       failure: { code: "service_update_waits", message: "A run works there.", fatal: false },
     });
     expect(screen.getByRole("alert")).toHaveTextContent("A run works there.");
-    await press("Stop the work and update now");
+    await press("Update now");
     expect(api.connectEnvironment).toHaveBeenLastCalledWith({ environment: "b01d", updateNow: true });
     expect(await screen.findByRole("button", { name: "Open this folder" })).toBeVisible();
   });

@@ -85,7 +85,7 @@ export function ConnectSteps({
         </button>
         {code === "service_update_waits" && (
           <button type="button" className="btn btn--default btn--sm" onClick={onUpdateNow}>
-            Stop the work and update now
+            Update now
           </button>
         )}
         <button type="button" className="btn btn--primary btn--sm" onClick={onRetry}>

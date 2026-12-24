@@ -60,16 +60,33 @@ export function ConnectionLine({ environment: id }: { environment: string }) {
           className="btn btn--default btn--sm"
           onClick={() => void api.updateEnvironmentService(id).catch(() => {})}
         >
-          Stop the work and update now
+          Update now
         </button>
       )}
-      <button
-        type="button"
-        className="btn btn--default btn--sm"
-        onClick={() => void api.retryEnvironment(id).catch(() => {})}
-      >
-        Try now
-      </button>
+      {environment.failure?.fingerprint ? (
+        <button
+          type="button"
+          className="btn btn--default btn--sm"
+          onClick={() =>
+            void api
+              .connectEnvironment({
+                environment: id,
+                confirmedKey: environment.failure?.fingerprint,
+              })
+              .catch(() => {})
+          }
+        >
+          Trust the new key
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="btn btn--default btn--sm"
+          onClick={() => void api.retryEnvironment(id).catch(() => {})}
+        >
+          {environment.state === "disconnected" ? "Connect" : "Try now"}
+        </button>
+      )}
     </div>
   );
 }

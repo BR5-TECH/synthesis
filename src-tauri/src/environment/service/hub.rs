@@ -697,6 +697,12 @@ impl Hub {
         *lock(&self.autostart) = now;
     }
 
+    /// RNV-FR-HLOG: with the key on the host the runs go on, and with direct
+    /// connections no laptop can start the service.
+    pub fn wants_autostart(&self) -> bool {
+        self.secret_mode() == Mode::Kept || self.config().direct.enabled
+    }
+
     pub fn secret_mode(&self) -> Mode {
         self.secrets.mode()
     }

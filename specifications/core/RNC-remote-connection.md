@@ -25,7 +25,7 @@ This module connects the IDE of a laptop to the service of a remote environment 
 ### Service version
 11. **RNC-FR-BLDI** The laptop and the service work together only where both have the same **build id**, which is made from the source files of the build.
 12. **RNC-FR-INST** The laptop installs the service of its own build where the host has none. It finds the program for the operating system and processor of the host in the application, or downloads it from the release of its version and checks it. It sends the program through the connection, and the host needs no internet for it.
-13. **RNC-FR-UPDT** Where the service is older than the laptop, the laptop replaces it. With a turn in progress, the author chooses between a wait for its end, which is the default, and a replacement at once. A run then continues by itself (RNV-FR-STRT).
+13. **RNC-FR-UPDT** Where the service is older than the laptop, the laptop replaces it. While an agent works there, the author chooses between a wait for the end of its turn, which is the default, and a replacement at once. An idle terminal and a run that waits for its start hold up no update. A run then continues by itself (RNV-FR-STRT).
 14. **RNC-FR-OLDL** Where the service is newer than the laptop, the connection is refused with `laptop_too_old`. No laptop replaces a newer service.
 
 ### Routing
@@ -46,7 +46,7 @@ This module connects the IDE of a laptop to the service of a remote environment 
 ### Connection state
 24. **RNC-FR-STAT** The state of an environment is `disconnected`, `connecting`, `connected`, `reconnecting`, or `failed`, with the step, the transport, the delay, the last failure, and the time of the next try. Each change emits `environment-changed`.
 25. **RNC-FR-RETR** After a lost link the laptop tries again with a delay from 1 to 30 seconds and with no end, while a window shows the environment. A return from sleep, a focus of such a window, and a change of the network start a try at once. Where no window shows the environment, the first failure ends the tries.
-26. **RNC-FR-FAIL** A failure that only the author can correct ends the tries with the state `failed` and its sentence. Such failures are a rejected key, a changed host key, an identity that does not agree, and a build that does not fit.
+26. **RNC-FR-FAIL** A failure that only the author can correct ends the tries with the state `failed` and its sentence. An SSH agent that does not answer is no such failure. Such failures are a rejected key, a changed host key, an identity that does not agree, and a build that does not fit.
 27. **RNC-FR-DEAD** Each side sends a sign of life every 10 seconds, and ends a connection that is silent for 30 seconds.
 28. **RNC-FR-WAIT** A request with no link waits for at most 10 seconds and then fails with `environment_disconnected`. A request that changes something is never sent two times (RNC-FR-ONCE).
 29. **RNC-FR-SYNC** After each reconnection, the window gets `project-resynced`. Each view then reads its state again.
@@ -56,7 +56,7 @@ This module connects the IDE of a laptop to the service of a remote environment 
 
 ## Contract surface
 
-Commands of the laptop: `list_environments`, `connect_environment`, `disconnect_environment`, `retry_environment`, `save_environment`, `remove_environment`, `pair_environment`, `list_ssh_config_hosts`, `list_laptop_ssh_hosts`, `update_environment_service`, `list_environment_windows`.
+Commands of the laptop: `list_environments`, `connect_environment`, `disconnect_environment`, `retry_environment`, `save_environment`, `remove_environment`, `pair_environment`, `list_ssh_config_hosts`, `list_laptop_ssh_hosts`, `update_environment_service`, `list_environment_windows`, `list_changed_settings`.
 
 Commands of the service, which the laptop passes on with the environment id in `environment`: `create_pairing_code`, `pair_connected_laptop`, `list_paired_laptops`, `remove_paired_laptop`, `set_direct_connections`, `resume_environment_project`, `make_environment_export`, `take_environment_export`.
 

@@ -28,7 +28,7 @@ const host = (name: string, change = {}) => ({
   ...change,
 });
 
-const base = { step: null, transport: null, failure: null, nextTryMs: null, host: null, delayMs: 0 };
+const base = { step: null, transport: null, failure: null, nextTryMs: null, host: null, delayMs: 0, keyNotKept: false };
 let environments: any[] = flag("noenvs")
   ? []
   : [
@@ -63,6 +63,7 @@ let status: any = {
   addresses: ["192.0.2.7", "build-box.local"],
   openProjects: ["/home/demo/dev/acme"],
   work: [],
+  turns: [],
   autostart: "off",
   endsWithLogin: false,
 };
@@ -179,6 +180,10 @@ export function environmentsCommand(cmd: string, a: any): { value: unknown } | n
         files: a.files ? ["Dockerfile", "README.md"] : [],
       });
     }
+    case "list_changed_settings":
+      return { value: flag("changedkeys") ? ["ai_providers", "github"] : [] };
+    case "create_environment_folder":
+      return { value: { path: `${a.folder}/${a.name}` } };
     case "clone_environment_repository":
       return answer({ path: "/home/demo/dev/acme" });
     case "stop_environment_project":

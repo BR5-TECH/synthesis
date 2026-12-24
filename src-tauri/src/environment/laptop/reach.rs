@@ -223,6 +223,7 @@ mod tests {
         let compute = |code| Failure::from(ComputeError { code, message: String::new() });
         for (code, fatal) in [
             (crate::compute::ERR_SSH_UNREACHABLE, false),
+            (crate::compute::ERR_SSH_AGENT, false),
             (ERR_SSH_AUTH, true),
             (ERR_HOST_KEY_MISMATCH, true),
             (ERR_HOST_KEY_UNCONFIRMED, true),

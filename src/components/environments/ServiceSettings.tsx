@@ -12,11 +12,13 @@ import type {
   Environment,
   EnvironmentStatus,
   PairedLaptop,
+  SettingsGroup,
   SettingsLeft,
 } from "../../types";
-import { codeOf, leftText, secondsUntil, sentenceOf } from "./environmentText";
+import { codeOf, groupNames, leftText, secondsUntil, sentenceOf } from "./environmentText";
 import { SecretModeChoice, SettingsGroups, useSettingsGroups } from "./FirstSetup";
 import { LockedSecrets } from "./LockedSecrets";
+import { useChangedSettings } from "./useChangedSettings";
 
 export function ServiceSettings({ environment }: { environment: Environment }) {
   const id = environment.id;
@@ -51,6 +53,15 @@ export function ServiceSettings({ environment }: { environment: Environment }) {
   if (!status) return error ? <p className="docker-alert">{error}</p> : null;
 
   const { host } = status;
+  // Only SSH can start a service (RNC-FR-SSHX).
+  const comesBack = environment.sshHost ? (
+    "Until then it starts at the next connection."
+  ) : (
+    <>
+      Until then, start it there after a restart:{" "}
+      <code>~/.synthesis-host/bin/current/synthesis-host install</code>
+    </>
+  );
   return (
     <div className="env-service">
       <p className="compute-card__facts">
@@ -65,6 +76,13 @@ export function ServiceSettings({ environment }: { environment: Environment }) {
         <p className="env-note env-note--error">
           This host ends your programs when you log out, so runs stop with the connection. Run{" "}
           <code>sudo loginctl enable-linger {host.user}</code> on the host.
+        </p>
+      )}
+      {environment.keyNotKept && (
+        <p className="docker-alert" role="alert">
+          The keychain of this computer did not store the key of the secrets. After a restart of the
+          host, this computer cannot unlock them. Allow Synthesis to use the keychain, then connect
+          again.
         </p>
       )}
       {status.locked ? (
@@ -82,16 +100,13 @@ export function ServiceSettings({ environment }: { environment: Environment }) {
           {status.autostart === "needs_linger" && (
             <p className="env-note">
               The service starts with the host after you run{" "}
-              <code>sudo loginctl enable-linger {host.user}</code> there. Until then it starts at the
-              next connection.
+              <code>sudo loginctl enable-linger {host.user}</code> there. {comesBack}
             </p>
           )}
-          {status.secretMode === "kept" && status.autostart === "not_available" && (
-            <p className="env-note">
-              This host cannot start the service by itself. After a restart it starts at the next
-              connection.
-            </p>
-          )}
+          {(status.secretMode === "kept" || !environment.sshHost) &&
+            status.autostart === "not_available" && (
+              <p className="env-note">This host cannot start the service by itself. {comesBack}</p>
+            )}
         </section>
       )}
       <CopyAgain environment={environment} />
@@ -127,16 +142,18 @@ export function ServiceSettings({ environment }: { environment: Environment }) {
 function CopyAgain({ environment }: { environment: Environment }) {
   const [open, setOpen] = useState(false);
   const { chosen, toggle } = useSettingsGroups();
+  const [changed, readChanged] = useChangedSettings(environment.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [left, setLeft] = useState<readonly SettingsLeft[] | null>(null);
 
-  const copy = async () => {
+  const copy = async (groups: SettingsGroup[]) => {
     setBusy(true);
     setError("");
     try {
-      setLeft(await api.copySettingsToEnvironment(environment.id, [...chosen]));
+      setLeft(await api.copySettingsToEnvironment(environment.id, groups));
       setOpen(false);
+      readChanged();
     } catch (reason) {
       setError(sentenceOf(reason));
     } finally {
@@ -159,6 +176,23 @@ function CopyAgain({ environment }: { environment: Environment }) {
           )}
         </div>
       )}
+      {/* RNU-FR-CHNG. */}
+      {changed.length > 0 && !open && (
+        <>
+          <p className="env-note env-note--error">
+            A key or a token changed on this computer after the last copy: {groupNames(changed)}.
+            {" "}{environment.name} still has the earlier one.
+          </p>
+          <button
+            type="button"
+            className="btn btn--default btn--sm"
+            disabled={busy}
+            onClick={() => void copy([...changed])}
+          >
+            Update on {environment.name}
+          </button>
+        </>
+      )}
       {open ? (
         <>
           <SettingsGroups chosen={chosen} onToggle={toggle} />
@@ -170,7 +204,7 @@ function CopyAgain({ environment }: { environment: Environment }) {
               type="button"
               className="btn btn--primary btn--sm"
               disabled={busy || chosen.size === 0}
-              onClick={() => void copy()}
+              onClick={() => void copy([...chosen])}
             >
               {busy ? "Copying…" : "Copy"}
             </button>

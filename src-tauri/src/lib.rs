@@ -159,6 +159,7 @@ pub(crate) fn commands(
         environment::laptop::commands::list_laptop_ssh_hosts,
         environment::laptop::commands::update_environment_service,
         environment::laptop::commands::copy_settings_to_environment,
+        environment::laptop::commands::list_changed_settings,
         environment::laptop::commands::list_environment_windows,
         voice_ai::list_voice_ai_integrations,
         voice_ai::verify_voice_ai_integration,

@@ -87,6 +87,16 @@ export function useEnvironment(id: string | null): Environment | null {
   return useEnvironments().find((one) => one.id === id) ?? null;
 }
 
+const never = () => () => {};
+
+/** The name of an environment. Without an id it asks the backend for nothing. */
+export function useEnvironmentName(id: string | null): string | null {
+  return useSyncExternalStore(
+    id === null ? never : subscribe,
+    () => environments.find((one) => one.id === id)?.name ?? null,
+  );
+}
+
 /** The name of the environment of a project path, or `null` for a local one. */
 export function environmentNameOf(
   path: string,

@@ -58,6 +58,8 @@ export interface Environment {
   nextTryMs: number | null;
   host: EnvironmentHost | null;
   delayMs: number;
+  /** The keychain of this computer refused the key of the secrets. */
+  keyNotKept: boolean;
 }
 
 export interface ConnectInput {
@@ -114,6 +116,8 @@ export interface EnvironmentStatus {
   openProjects: string[];
   /** The projects with work in progress. */
   work: string[];
+  /** The projects in which an agent works at this moment. */
+  turns: string[];
   autostart: "on" | "off" | "needs_linger" | "not_available";
   endsWithLogin: boolean;
 }

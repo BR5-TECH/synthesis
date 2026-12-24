@@ -140,7 +140,9 @@ impl Sink for Receiver {
     }
 
     fn vault_key(&self, key: &str) {
-        if keys::keep_vault_key(&self.environment.id, key) {
+        let kept = keys::keep_vault_key(&self.environment.id, key);
+        self.environment.key_not_kept.store(!kept, std::sync::atomic::Ordering::SeqCst);
+        if kept {
             self.environment.set_locked(false);
             self.all.publish(&self.environment.id);
         } else {
@@ -150,6 +152,7 @@ impl Sink for Receiver {
                 None,
                 "keychain_unavailable",
             );
+            self.all.publish(&self.environment.id);
         }
     }
 

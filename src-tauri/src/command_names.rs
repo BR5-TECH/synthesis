@@ -46,6 +46,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("list_laptop_ssh_hosts", LAPTOP),
     ("update_environment_service", LAPTOP),
     ("copy_settings_to_environment", LAPTOP),
+    ("list_changed_settings", LAPTOP),
     ("list_environment_windows", LAPTOP),
     // VOP-voice-ai-providers.md.
     ("list_voice_ai_integrations", ENVIRONMENT),
@@ -769,6 +770,7 @@ pub const SERVICE_COMMANDS: &[&str] = &[
     "environment_status",
     "list_environment_folder",
     "clone_environment_repository",
+    "create_environment_folder",
     "resume_environment_project",
     "stop_environment_project",
     "stop_environment",

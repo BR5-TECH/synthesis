@@ -279,9 +279,9 @@ async fn a_run_goes_on_while_the_laptop_is_closed() {
     let author = Author { laptop, environment: environment.clone(), address };
 
     // The settings of the host, as the author enters them in its window.
-    let cli = author.ask("detect_docker_cli_binary", json!({})).await;
-    let backend = json!({ "mode": "docker_cli", "endpoint": "automatic", "cliPath": cli["path"] });
-    author.ask("verify_docker_backend", json!({ "config": backend })).await;
+    // The service found Docker by itself.
+    let docker_works = author.ask("load_docker_backend", json!({})).await;
+    assert_eq!(docker_works["state"], json!("verified"), "{docker_works}");
     let agent = json!({ "path": "/home/author/.local/bin/claude", "oauthToken": TOKEN });
     let verify = json!({ "vendor": "claude_code", "config": agent });
     author.ask("verify_agentic_integration", verify).await;

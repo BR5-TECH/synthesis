@@ -38,6 +38,42 @@ pub fn service_packages(build: &str) -> FsResult<RootFs> {
     Ok(RootFs::new(folder, std::sync::Arc::new(access)))
 }
 
+/// RNV-FR-INST: the files of a package, by their names. Another file of the folder
+/// is not of the program.
+#[cfg(all(unix, not(feature = "desktop")))]
+const PACKAGE_FILES: &[&str] = &[
+    "synthesis-host",
+    "libonnxruntime.so",
+    "libonnxruntime.dylib",
+    "LICENSE-onnxruntime",
+    "microsandbox-runtime.tar.gz",
+];
+
+/// Copy the package in `from` to `<bin>/<build>`, and let `<bin>/current` name it.
+#[cfg(all(unix, not(feature = "desktop")))]
+pub fn install_program(from: &Path, bin: &Path, build: &str) -> io::Result<()> {
+    let to = bin.join(build);
+    if from.canonicalize()? != to.canonicalize().unwrap_or_default() {
+        private_folder(bin)?;
+        let part = bin.join(format!(".part-{}", std::process::id()));
+        fs::create_dir_all(&part)?;
+        for name in PACKAGE_FILES.iter().filter(|name| from.join(name).is_file()) {
+            fs::copy(from.join(name), part.join(name))?;
+        }
+        let _ = fs::remove_dir_all(&to);
+        fs::rename(&part, &to)?;
+    }
+    let link = bin.join(format!(".current-{}", std::process::id()));
+    let _ = fs::remove_file(&link);
+    std::os::unix::fs::symlink(build, &link)?;
+    fs::rename(link, bin.join("current"))
+}
+
+/// Make one folder. Its parent must be there.
+pub fn make_folder(path: &Path) -> io::Result<()> {
+    fs::create_dir(path)
+}
+
 /// Read a file as a stream, for a copy that is too large to hold.
 pub async fn open_stream(path: &Path) -> io::Result<tokio::fs::File> {
     tokio::fs::File::open(path).await

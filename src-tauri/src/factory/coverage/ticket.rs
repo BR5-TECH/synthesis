@@ -98,23 +98,41 @@ fn ends_section(text: &str) -> bool {
     ["qualities", "out of scope", "open questions"].contains(&name.as_str())
 }
 
-/// TCV-FR-QWYF: the text of a line that stands for the heading of a section: it
-/// is all bold, or it ends with a colon.
-fn label_line(line: &str) -> Option<&str> {
+/// TCV-FR-QWYF: a line that stands for the heading of a section, with the text
+/// that follows on the same line: a bold label, a line that ends with a colon,
+/// or a line of at most four words.
+fn label_line(line: &str) -> Option<(&str, &str)> {
     let t = line.trim();
-    let bare = t.trim_end_matches(':');
-    let bold = bare.strip_prefix("**").and_then(|b| b.strip_suffix("**"));
-    let label = bold.or_else(|| t.ends_with(':').then_some(bare))?;
+    if list_item(line).is_some() {
+        return None;
+    }
+    let bold = t.strip_prefix("**").and_then(|rest| rest.split_once("**"));
+    let short = t.split_whitespace().count() <= 4;
+    let (label, rest) = match bold {
+        Some(parts) => parts,
+        None if short || t.ends_with(':') => (t, ""),
+        None => return None,
+    };
     let label = label.trim_matches(['*', '_', ':', ' ']);
-    (list_item(line).is_none() && section_of(label).is_some()).then_some(label)
+    section_of(label).is_some().then(|| (label, rest.trim_start_matches([':', ' '])))
+}
+
+/// Whether a text says that there is nothing, so nothing is lost with it. A
+/// ticket can also say that its scenarios are the acceptance criteria.
+fn says_nothing(text: &str) -> bool {
+    let t = text.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    ["", "none", "n/a", "nothing", "not applicable"].contains(&t.as_str())
+        || (t.contains("scenarios") && t.contains("acceptance criteria"))
 }
 
 /// TCV-FR-AAAI: a line that starts a scenario in some form, in any place.
 /// `Example:` is one only inside a Gherkin fence.
 fn is_case_line(line: &str, gherkin: bool) -> bool {
     let t = line.trim_start_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    // A number or a mark can stand before the colon: `Scenario 2:`.
+    let mark = |c: char| c.is_ascii_digit() || "*_ .#-".contains(c);
     let starts = |name: &str| {
-        t.strip_prefix(name).is_some_and(|r| r.trim_start_matches(['*', '_', ' ']).starts_with(':'))
+        t.strip_prefix(name).is_some_and(|r| r.trim_start_matches(mark).starts_with(':'))
     };
     ["scenario", "scenario outline", "scenario template"].into_iter().any(starts)
         || (gherkin && starts("example"))
@@ -141,6 +159,17 @@ fn title(text: &str) -> String {
     format!("{}…", kept.trim_end())
 }
 
+/// TCV-FR-AAAI: what is known of the section that is read now.
+struct Section {
+    name: String,
+    /// It came from a label, so a list must follow it.
+    label: bool,
+    /// It has text that is no list item.
+    text: bool,
+    /// It has a list item, or it says that there is none.
+    answered: bool,
+}
+
 #[derive(Default)]
 struct Reader {
     out: Ticket,
@@ -151,9 +180,8 @@ struct Reader {
     qualities: usize,
     /// The requirement that takes the next lines.
     open: bool,
-    /// The section that is read now: its heading, whether it has text, and
-    /// whether it has an item.
-    section: Option<(String, bool, bool)>,
+    /// The section that is read now.
+    section: Option<Section>,
 }
 
 impl Reader {
@@ -183,10 +211,13 @@ impl Reader {
         self.push(id, kind, title(text), text);
     }
 
-    /// TCV-FR-AAAI: a section with text and no list item is not read.
-    fn end_section(&mut self) {
-        if let Some((name, true, false)) = self.section.take() {
-            self.out.unread.push(format!("{} has no list", title(&name)));
+    /// TCV-FR-AAAI: a section with text and no list item is not read, and a label
+    /// with nothing after it lost its list. `divided` is true where a deeper
+    /// heading follows, which can hold the list of the label.
+    fn end_section(&mut self, divided: bool) {
+        let Some(section) = self.section.take().filter(|s| !s.answered) else { return };
+        if section.text || (section.label && !divided) {
+            self.out.unread.push(format!("{} has no list", title(&section.name)));
         }
     }
 
@@ -196,8 +227,11 @@ impl Reader {
         self.out.unread.push(title(line.trim()));
     }
 
-    fn start_section(&mut self, name: &str) {
-        self.section = Some((name.to_string(), false, false));
+    /// The section has an item, or it says that there is none.
+    fn answered(&mut self) {
+        if let Some(section) = self.section.as_mut() {
+            section.answered = true;
+        }
     }
 
     /// One more line of the open requirement.
@@ -215,6 +249,7 @@ pub fn read_ticket(text: &str) -> Ticket {
     let mut story: Option<String> = None;
     let mut section: Option<RequirementKind> = None;
     let mut section_level = 0;
+    let mut heading_level = 0;
     let mut base: Option<usize> = None;
     let mut fence: Option<Fence> = None;
     let mut blank = false;
@@ -230,6 +265,9 @@ pub fn read_ticket(text: &str) -> Ticket {
                 line.trim_start().strip_prefix("Scenario:").filter(|_| open.gherkin)
             {
                 r.scenario(story.as_deref(), name.trim(), line);
+            } else if open.gherkin && line.trim_start().starts_with('#') {
+                // A comment of Gherkin holds no case.
+                r.more(line);
             } else if is_case_line(line, open.gherkin) {
                 r.unread_case(line);
             } else {
@@ -243,25 +281,51 @@ pub fn read_ticket(text: &str) -> Ticket {
             let language = info[..end.unwrap_or(info.len())].to_lowercase();
             let gherkin = matches!(language.as_str(), "gherkin" | "feature");
             r.open = r.open && !gherkin;
+            if let Some(section) = r.section.as_mut().filter(|_| !gherkin) {
+                section.text = true;
+            }
             fence = Some(Fence { marker, len, gherkin });
             continue;
         }
-        // A label names a section and ends no story.
-        if let Some((level, name)) = heading_of(line).or(label_line(line).map(|name| (6, name))) {
+        if is_case_line(line, false) {
+            r.unread_case(line);
+            continue;
+        }
+        let heading = heading_of(line);
+        let label = label_line(line).filter(|_| heading.is_none());
+        // A label stands under its heading, and it ends no story.
+        let label_level = if heading_level == 0 { 6 } else { heading_level };
+        let named = heading.or(label.map(|(name, _)| (label_level, name)));
+        if let Some((level, name)) = named {
+            heading_level = if label.is_some() { heading_level } else { level };
             r.open = false;
             base = None;
-            r.end_section();
             // TCV-FR-QWYF: a deeper heading divides the section and does not end it.
             let divides = level > section_level
                 && section_of(name).is_none()
                 && story_of(level, name).is_none()
                 && !ends_section(name);
+            r.end_section(divides);
             if !divides {
                 section = section_of(name);
                 section_level = level;
             }
             if section.is_some() {
-                r.start_section(name);
+                r.section = Some(Section {
+                    name: name.to_string(),
+                    label: label.is_some(),
+                    text: false,
+                    answered: false,
+                });
+            }
+            if let Some((_, rest)) = label {
+                if !rest.is_empty() {
+                    r.answered();
+                    if !says_nothing(rest) {
+                        r.out.unread.push(title(line.trim()));
+                    }
+                }
+                continue;
             }
             if let Some(id) = story_of(level, name) {
                 if !r.stories.iter().any(|(known, _)| known == id) {
@@ -273,19 +337,18 @@ pub fn read_ticket(text: &str) -> Ticket {
             }
             continue;
         }
-        if is_case_line(line, false) {
-            r.unread_case(line);
+        let Some(kind) = section else { continue };
+        if !line.trim().is_empty() && says_nothing(line) {
+            r.answered();
+            r.open = false;
             continue;
         }
-        let Some(kind) = section else { continue };
-        if let Some((_, text, _)) = r.section.as_mut() {
-            *text |= !line.trim().is_empty();
+        if let Some(section) = r.section.as_mut() {
+            section.text |= !line.trim().is_empty();
         }
         match list_item(line) {
             Some((indent, item)) if indent <= *base.get_or_insert(indent) && !item.is_empty() => {
-                if let Some((_, _, items)) = r.section.as_mut() {
-                    *items = true;
-                }
+                r.answered();
                 r.item(kind, item)
             }
             _ => {
@@ -299,7 +362,7 @@ pub fn read_ticket(text: &str) -> Ticket {
         }
         blank = line.trim().is_empty();
     }
-    r.end_section();
+    r.end_section(false);
     if fence.is_some() {
         r.out.unread.push("a code block that is not closed".to_string());
     }
@@ -399,6 +462,36 @@ mod tests {
                 0,
                 vec!["**Scenario:** two", "- Scenario Outline: three"],
             ),
+            ("a scenario heading", "#### Scenario: two\n- a step", 0, vec!["#### Scenario: two"]),
+            (
+                "a number",
+                "Scenario 2: two\n\n```gherkin\nScenario 3: three\n```",
+                0,
+                vec!["Scenario 2: two", "Scenario 3: three"],
+            ),
+            ("a label and a heading", "**Acceptance criteria**\n\n#### Backend\n- a", 1, vec![]),
+            (
+                "a label with text",
+                "**Acceptance criteria:** it is instant.",
+                0,
+                vec!["**Acceptance criteria:** it is instant."],
+            ),
+            (
+                "a list in a fence",
+                "## Qualities\n\n```\n- a\n```",
+                0,
+                vec!["Qualities has no list"],
+            ),
+            ("an underlined heading", "Acceptance criteria\n===\n- a", 1, vec![]),
+            ("nothing", "## Qualities\n\nNone.\n\n## Acceptance criteria\n- None\n", 0, vec![]),
+            ("nothing on the line", "**Acceptance criteria:** N/A", 0, vec![]),
+            (
+                "the scenarios are it",
+                "## Acceptance criteria\n\nThe scenarios are the acceptance criteria.",
+                0,
+                vec![],
+            ),
+            ("a comment", "```gherkin\n# Scenario: old\n```", 0, vec![]),
             ("a sentence", "This scenario: is prose about a scenario.", 0, vec![]),
             ("empty section", "## Acceptance criteria\n\n## Notes\n\ntext", 0, vec![]),
             (

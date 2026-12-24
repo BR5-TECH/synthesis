@@ -201,11 +201,13 @@ fn is_old(snapshot: &Snapshot, set: &ChangeSet, record: &Record) -> bool {
     let is_request = |id: &String| set.requests.iter().any(|r| id_of(&r.cr) == id);
     let checked = record.requirements.iter().map(|a| &a.checked);
     checked.chain(record.other.iter().map(|o| &o.checked)).any(|c| {
-        !c.sources.iter().all(is_request)
-            && !c
-                .sources
-                .iter()
-                .any(|id| quote_stands(&c.evidence, &source_text(snapshot, set, id)))
+        let gone = |id: &&String| !is_request(id) && source_text(snapshot, set, id).is_empty();
+        c.sources.iter().any(|id| gone(&id))
+            || !c.sources.iter().all(is_request)
+                && !c
+                    .sources
+                    .iter()
+                    .any(|id| quote_stands(&c.evidence, &source_text(snapshot, set, id)))
     })
 }
 

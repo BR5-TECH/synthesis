@@ -219,7 +219,7 @@ fn a_merge_keeps_the_result_and_a_lost_quote_does_not() {
     let (h, fx, _) = project();
     h.write("specifications/core/A-a.md", "# Alpha\n\nThe second case is built here.\n");
     let spec = "specifications/core/A-a.md";
-    let second = json!({ "id": "S1.2", "state": "covered", "sources": [spec], "evidence": "second case is built" });
+    let second = json!({ "id": "S1.2", "state": "covered", "sources": [spec, "t1"], "evidence": "second case is built" });
     let send = || {
         let next = report(&read(&h, &fx).basis, answers(second.clone()));
         record_impl(&h.handle(), &BUFFER, &fx, "f1", "planner", next).unwrap()
@@ -238,6 +238,8 @@ fn a_merge_keeps_the_result_and_a_lost_quote_does_not() {
     assert!(!old(false), "the quote stands");
     h.write(spec, "# Alpha\n");
     assert!(old(false), "the quote is gone");
+    h.root().delete_under(h.root().path(), spec, false).unwrap();
+    assert!(old(false), "the specification is gone");
     h.write(spec, "The second case is built here.\n");
     // The merge archives the change, and its run edited it.
     h.root().delete_under(h.root().path(), "openspec/changes/c-t1", true).unwrap();

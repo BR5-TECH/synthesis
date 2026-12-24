@@ -8,7 +8,7 @@ You judge the text. Synthesis makes the list of requirements, checks that you an
 
 1. **Read the input.** Call `read_task_coverage` with the id of the feature as the Factory state gives it, for example `issue-170`. The plan tools take the number alone, `170`. It gives the `basis`, each requirement of the ticket with an id and its text, the change requests of the feature, and the items that have no change request.
 2. **Read the whole ticket.** Read it with `read_plan_issue`, or read the stories file with `read_file`. Compare the list with the ticket. The list holds the scenarios, the acceptance criteria, and the qualities that Synthesis could read. Report each other requirement under `other`: one of the scope or of a sentence, and also a scenario or a criterion that the list does not hold. Do not report the same requirement two times.
-3. **Read each change request in full.** Read it with `read_change`, or read the files of an OpenSpec change. Do not judge a change request from its name.
+3. **Read each change request in full.** Read it with `read_change`, or read the files of an OpenSpec change in `openspec/changes/<id>/`. After its merge they are in `openspec/changes/archive/<date>-<id>/`. Do not judge a change request from its name.
 4. **Read the specifications that cite the HLD features of the feature.** A requirement that a specification states is built, and it needs no task.
 5. **Answer each requirement.** Use the states of the table below.
 6. **Report.** Call `report_task_coverage` one time with all the answers. When it names a problem, correct that answer and send the whole report again. When the `basis` is old, start again at step 1.

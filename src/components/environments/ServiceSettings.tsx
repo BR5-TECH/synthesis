@@ -147,11 +147,11 @@ function CopyAgain({ environment }: { environment: Environment }) {
   const [error, setError] = useState("");
   const [left, setLeft] = useState<readonly SettingsLeft[] | null>(null);
 
-  const copy = async (groups: SettingsGroup[]) => {
+  const copy = async (groups: SettingsGroup[], secretsOnly = false) => {
     setBusy(true);
     setError("");
     try {
-      setLeft(await api.copySettingsToEnvironment(environment.id, groups));
+      setLeft(await api.copySettingsToEnvironment(environment.id, groups, secretsOnly));
       setOpen(false);
       readChanged();
     } catch (reason) {
@@ -187,7 +187,7 @@ function CopyAgain({ environment }: { environment: Environment }) {
             type="button"
             className="btn btn--default btn--sm"
             disabled={busy}
-            onClick={() => void copy([...changed])}
+            onClick={() => void copy([...changed], true)}
           >
             Update on {environment.name}
           </button>

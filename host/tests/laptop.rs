@@ -202,10 +202,14 @@ async fn the_author_works_on_a_host() {
     let make = |name: &str| json!({ "environment": id, "folder": listed["path"], "name": name });
     let made = laptop.ask("main", "create_environment_folder", make("fresh")).await;
     assert!(Path::new(made["path"].as_str().unwrap()).is_dir(), "{made}");
+    std::fs::create_dir(host.home.join("fresh/.git")).unwrap();
     for refused in ["fresh", "../out", ""] {
         let answer = invoke(&laptop.app, "main", "create_environment_folder", make(refused)).await;
         assert!(answer.is_err(), "{refused}");
     }
+    let inside = json!({ "environment": id, "folder": made["path"], "name": "in" });
+    let answer = invoke(&laptop.app, "main", "create_environment_folder", inside).await;
+    assert!(answer.is_err(), "a repository is around it");
 
     // Settings: two stores, and a copy from one to the other.
     let limit = |window: &'static str| laptop.ask(window, "load_document_limit_percent", json!({}));
@@ -226,8 +230,19 @@ async fn the_author_works_on_a_host() {
     assert_eq!(changed().await, json!([]));
     cloud("token-2-abcdefgh", saved_cloud["id"].clone()).await;
     assert_eq!(changed().await, json!(["compute"]));
-    laptop.ask("main", "copy_settings_to_environment", compute).await;
+    // The host keeps its own settings of the provider, and takes the token alone.
+    let mut there = laptop.ask("main", "list_compute_providers", own.clone()).await[0].take();
+    there["label"] = json!("Of the host");
+    let change = json!({ "projectId": address, "provider": there });
+    laptop.ask("main", "save_compute_provider", change).await;
+    let mut token = compute;
+    token["secretsOnly"] = json!(true);
+    laptop.ask("main", "copy_settings_to_environment", token).await;
     assert_eq!(changed().await, json!([]));
+    let there = laptop.ask("main", "list_compute_providers", own.clone()).await[0].take();
+    let mine = laptop.ask("other", "list_compute_providers", json!({})).await[0].take();
+    assert_eq!(there["label"], json!("Of the host"));
+    assert_eq!(there["maskedHint"], mine["maskedHint"], "{there} {mine}");
 
     // A file for the author is written on the laptop.
     let saved = folder.path().join("saved.log");

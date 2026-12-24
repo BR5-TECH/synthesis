@@ -123,9 +123,18 @@ export interface ProjectTabs {
   boot: BootState | null;
   /** PWN-FR-KQZB: close this window after its mount failed. */
   closeBootWindow: () => Promise<void>;
+  /** RNU-FR-STEP: mount the project of the loading state again. */
+  retryBoot: () => Promise<void>;
   /** PJT-FR-QFRM: this window shares a macOS tab group with other project windows. */
   inTabGroup: () => boolean;
 }
+
+const bootHandle = (name: string, path: string): ProjectHandle => ({
+  name,
+  path,
+  activeWorktreePath: path,
+  rememberedWorktreeUnavailable: false,
+});
 
 /**
  * The project tab model of this window (`PJT-project-tabs.md`).
@@ -155,6 +164,7 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
     deps.boot ? { name: deps.boot.name, environment: null, error: "" } : null,
   );
   const bootProjectRef = useRef<string | null>(null);
+  const bootHandleRef = useRef<ProjectHandle | null>(null);
   const [pending, setPending] = useState<ProjectHandle | null>(null);
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
@@ -243,12 +253,9 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
         );
       }
       try {
-        await mountHere({
-          name: nameOf(first),
-          path: first,
-          activeWorktreePath: first,
-          rememberedWorktreeUnavailable: false,
-        });
+        const handle = bootHandle(nameOf(first), first);
+        bootHandleRef.current = handle;
+        await mountHere(handle);
         if (!cancelled) setBoot(null);
       } catch (e) {
         logWarn(["frontend"], "a remote project could not open again", { error: String(e) });
@@ -289,12 +296,9 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
         const environment = parseAddress(entry.projectId)?.environment ?? null;
         if (environment && !cancelled) setBoot((b) => (b ? { ...b, environment } : b));
         logInfo(["frontend"], "project window mounts its project");
-        await mountHere({
-          name: entry.name,
-          path: entry.projectId,
-          activeWorktreePath: entry.projectId,
-          rememberedWorktreeUnavailable: false,
-        });
+        const handle = bootHandle(entry.name, entry.projectId);
+        bootHandleRef.current = handle;
+        await mountHere(handle);
         if (!cancelled) setBoot(null);
       })
       .catch((e) => {
@@ -515,6 +519,19 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
   );
 
   // PWN-FR-KQZB: a window whose mount failed closes itself and its entry.
+  const retryBoot = useCallback(async () => {
+    const handle = bootHandleRef.current;
+    if (!handle) return;
+    setBoot((b) => (b ? { ...b, error: "" } : b));
+    try {
+      await mountHere(handle);
+      setBoot(null);
+    } catch (e) {
+      logWarn(["frontend"], "a project could not open again", { error: String(e) });
+      setBoot((b) => (b ? { ...b, error: String(e) } : b));
+    }
+  }, [mountHere]);
+
   const closeBootWindow = useCallback(async () => {
     const projectId = bootProjectRef.current;
     if (!projectId) {
@@ -580,6 +597,7 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
     error,
     boot,
     closeBootWindow,
+    retryBoot,
     inTabGroup,
   };
 }

@@ -549,6 +549,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
           error={tabs.boot.error}
           environment={tabs.boot.environment}
           onClose={() => void tabs.closeBootWindow()}
+          onRetry={() => void tabs.retryBoot()}
         />
       </div>
     );

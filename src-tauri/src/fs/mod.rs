@@ -86,12 +86,12 @@ pub use path_probe::{
     read_user_text,
 };
 pub use project_access::{ide_instance, project_fs_state, project_fs_state_of};
-#[cfg(all(unix, not(feature = "desktop")))]
-pub use service_files::install_program;
 pub use service_files::{
     append_file, lock_file, make_folder, open_stream, private_file, private_folder, project_locks,
     service_packages, turn_log, use_service_home, write_user_unit, Lock,
 };
+#[cfg(all(unix, not(feature = "desktop")))]
+pub use service_files::{install_program, remove_other_programs};
 pub use socket_probe::{probe_unix_socket, SocketProbeError};
 pub use volume_probe::probe_volume_size;
 

@@ -33,12 +33,14 @@ pub enum AsideKind {
 pub fn aside_kind(code: &str) -> Option<AsideKind> {
     match code {
         ERR_SSH_UNREACHABLE
-        | ERR_SSH_AGENT
         | ERR_TIMEOUT
         | ERR_CAPACITY
         | ERR_PROVISIONING_FAILED
         | ERR_MACHINE_LIMIT => Some(AsideKind::NoAnswer),
-        ERR_TOKEN_REJECTED
+        // On the laptop the agent comes back. A service on a host has none.
+        ERR_SSH_AGENT if cfg!(feature = "desktop") => Some(AsideKind::NoAnswer),
+        ERR_SSH_AGENT
+        | ERR_TOKEN_REJECTED
         | ERR_LOGIN
         | ERR_PERMISSION
         | ERR_SSH_AUTH

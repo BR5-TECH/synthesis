@@ -81,6 +81,6 @@ Run these on the host. The program is `~/.synthesis-host/bin/current/synthesis-h
 | `synthesis-host install` | Install the service of an unpacked package, or start the one that is there |
 | `synthesis-host stop` | End the work of each project and the service |
 
-The log is `~/.synthesis-host/service.log`. The application and the service must be the same build. When you update the application, it updates the service at the next connection. While an agent works there, it waits for the end of the turn, or you update at once and the run continues by itself. With no SSH connection, unpack the new package on the host and run `./synthesis-host install`.
+The log is `~/.synthesis-host/service.log`. The application and the service must be the same build. When you update the application, it updates the service at the next connection. While a run or a terminal works there, it waits for the end, or you update at once. An update ends such a terminal, and the run continues by itself. With no SSH connection, unpack the new package on the host and run `./synthesis-host install`.
 
 To remove an environment, stop the service and delete the folder `~/.synthesis-host`. Your repositories and their branches stay. The working copies of the work streams are in that folder, so commit what you need first.

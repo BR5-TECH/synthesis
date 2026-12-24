@@ -178,7 +178,8 @@ async fn import(hub: &Arc<Hub>, bundle: Value) -> Result<Vec<Left>, Value> {
         .map_err(|_| refused("The settings of the laptop cannot be read.".to_string()))?;
     let app = hub.app().ok_or_else(|| refused("The service is not ready.".to_string()))?;
     let store = app.state::<crate::global_settings::GlobalSettingsStore>();
-    let vendors = bundle.vendors();
+    // A new token changes nothing of the program that the host has.
+    let vendors = if bundle.secrets_only { Vec::new() } else { bundle.vendors() };
     copy::unpack(&store, &crate::secret_vault::global(), bundle).map_err(refused)?;
     hub.log("settings of a laptop were copied", "", "ok");
     let mut left = Vec::new();
@@ -260,6 +261,10 @@ fn make_folder(folder: &str, name: &str) -> Result<String, Value> {
     let folder = Path::new(folder);
     if !plain || !folder.is_absolute() || !crate::fs::probe_is_dir(folder) {
         return Err(refused("Enter a name for the folder.".to_string()));
+    }
+    // A project is the repository around its folder, so it would not be the new one.
+    if folder.ancestors().any(|above| crate::fs::probe_exists(&above.join(".git"))) {
+        return Err(refused("Choose a folder outside a Git repository.".to_string()));
     }
     let path = folder.join(name);
     if crate::fs::probe_exists(&path) {

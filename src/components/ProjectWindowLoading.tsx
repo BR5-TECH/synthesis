@@ -19,6 +19,7 @@ interface ProjectWindowLoadingProps {
   /** The remote environment of the project, or `null` for this computer. */
   environment?: string | null;
   onClose: () => void;
+  onRetry: () => void;
 }
 
 export function ProjectWindowLoading({
@@ -26,6 +27,7 @@ export function ProjectWindowLoading({
   error,
   environment = null,
   onClose,
+  onRetry,
 }: ProjectWindowLoadingProps) {
   const label = name || "the project";
   return (
@@ -39,12 +41,43 @@ export function ProjectWindowLoading({
           <p className="project-window-loading__error" role="alert">
             {environment ? sentenceOf(error) : error}
           </p>
+          {environment && <EnvironmentRetry environment={environment} onRetry={onRetry} />}
           <button type="button" className="btn btn--sm" onClick={onClose}>
             Close this tab
           </button>
         </>
       )}
     </div>
+  );
+}
+
+/** RNU-FR-LOST: a host whose key changed opens after the author trusts the new one. */
+function EnvironmentRetry({ environment: id, onRetry }: { environment: string; onRetry: () => void }) {
+  const environment = useEnvironment(id);
+  const fingerprint = environment?.failure?.fingerprint;
+  if (!environment || !fingerprint) {
+    return (
+      <button type="button" className="btn btn--default btn--sm" onClick={onRetry}>
+        Try again
+      </button>
+    );
+  }
+  return (
+    <>
+      <p className="env-note">{lostText(environment, Date.now())}</p>
+      <button
+        type="button"
+        className="btn btn--default btn--sm"
+        onClick={() =>
+          void api
+            .connectEnvironment({ environment: id, confirmedKey: fingerprint })
+            .catch(() => {})
+            .then(onRetry)
+        }
+      >
+        Trust the new key
+      </button>
+    </>
   );
 }
 

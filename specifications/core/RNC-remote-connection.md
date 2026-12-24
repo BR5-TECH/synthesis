@@ -25,7 +25,7 @@ This module connects the IDE of a laptop to the service of a remote environment 
 ### Service version
 11. **RNC-FR-BLDI** The laptop and the service work together only where both have the same **build id**, which is made from the source files of the build.
 12. **RNC-FR-INST** The laptop installs the service of its own build where the host has none. It finds the program for the operating system and processor of the host in the application, or downloads it from the release of its version and checks it. It sends the program through the connection, and the host needs no internet for it.
-13. **RNC-FR-UPDT** Where the service is older than the laptop, the laptop replaces it. While an agent works there, the author chooses between a wait for the end of its turn, which is the default, and a replacement at once. An idle terminal and a run that waits for its start hold up no update. A run then continues by itself (RNV-FR-STRT).
+13. **RNC-FR-UPDT** Where the service is older than the laptop, the laptop replaces it. Where a run works there, or a terminal that is not persistent, the author chooses between a wait for its end, which is the default, and a replacement at once. A persistent terminal and a run that waits for its start hold up no update. A run then continues by itself (RNV-FR-STRT).
 14. **RNC-FR-OLDL** Where the service is newer than the laptop, the connection is refused with `laptop_too_old`. No laptop replaces a newer service.
 
 ### Routing

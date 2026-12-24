@@ -117,7 +117,7 @@ export const PROJECT_SECTIONS: [ProjectSectionKey, string, string][] = [
   [
     "execution",
     "Execution",
-    "Where the implementation runs of this project work: on this computer or on a remote machine.",
+    "Where the implementation runs of this project work: on the computer that holds the project, or on other machines.",
   ],
   [
     "graduation",

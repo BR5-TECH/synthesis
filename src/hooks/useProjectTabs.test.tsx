@@ -895,6 +895,17 @@ describe("the remote projects of the last quit (RNC-FR-REOP)", () => {
     await waitFor(() => expect(result.current.boot).toBeNull());
   });
 
+  it("RNU-FR-LOST: a project that did not open again opens at the next try", async () => {
+    api.listEnvironmentWindows.mockResolvedValue([LAST[0]]);
+    api.openProjectAtPath.mockRejectedValueOnce("host_key_mismatch: Another key.");
+    const d = deps({ screen: "picker" });
+    const { result } = mount(d);
+    await waitFor(() => expect(result.current.boot?.error).toContain("Another key."));
+    await act(() => result.current.retryBoot());
+    expect(d.loadProject).toHaveBeenCalledTimes(1);
+    expect(result.current.boot).toBeNull();
+  });
+
   it("RNC-FR-REOP: an application with a project window opens none again", async () => {
     api.listEnvironmentWindows.mockResolvedValue(LAST);
     api.listProjectWindows.mockResolvedValue({ windows: [win("c")], activeProjectId: null });

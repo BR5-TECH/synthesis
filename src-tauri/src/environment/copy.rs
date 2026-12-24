@@ -53,6 +53,9 @@ pub struct Bundle {
     /// The document, history, and extracted text limits.
     limits: Option<(u8, u8, u32)>,
     secrets: Vec<(SecretPath, String)>,
+    /// RNV-FR-CHNG: a record that the host has keeps its settings, and takes the
+    /// new secret alone.
+    pub secrets_only: bool,
 }
 
 /// One thing that did not go along, or that the host cannot use yet.
@@ -207,12 +210,22 @@ fn without_machine(record: AgenticRecord) -> AgenticRecord {
 }
 
 /// Put `new` over the records with the same id, and keep the others.
-fn merge<T>(mut own: Vec<T>, new: Vec<T>, id: impl Fn(&T) -> String) -> Vec<T> {
+fn merge<T>(own: Vec<T>, new: Vec<T>, id: impl Fn(&T) -> String) -> Vec<T> {
+    merge_with(own, new, id, |own, new| *own = new)
+}
+
+/// `take` brings a new record to the one with the same id.
+fn merge_with<T>(
+    mut own: Vec<T>,
+    new: Vec<T>,
+    id: impl Fn(&T) -> String,
+    take: impl Fn(&mut T, T),
+) -> Vec<T> {
     let mut at: HashMap<String, usize> =
         own.iter().enumerate().map(|(at, record)| (id(record), at)).collect();
     for record in new {
         match at.get(&id(&record)) {
-            Some(at) => own[*at] = record,
+            Some(at) => take(&mut own[*at], record),
             None => {
                 at.insert(id(&record), own.len());
                 own.push(record);
@@ -225,6 +238,7 @@ fn merge<T>(mut own: Vec<T>, new: Vec<T>, id: impl Fn(&T) -> String) -> Vec<T> {
 /// Put a bundle to the settings of this environment. The secrets go first, so no
 /// record stands with no secret.
 pub fn unpack(store: &GlobalSettingsStore, vault: &Vault, bundle: Bundle) -> Result<(), String> {
+    let hint_alone = bundle.secrets_only;
     let known = [
         crate::agentic::VAULT_NAMESPACE,
         crate::agent_protocols::VAULT_NAMESPACE,
@@ -247,22 +261,41 @@ pub fn unpack(store: &GlobalSettingsStore, vault: &Vault, bundle: Bundle) -> Res
     }
     if !bundle.agentic.is_empty() {
         let (own, active) = store.load_agentic_registry()?;
-        let records = merge(own, bundle.agentic, |r| r.vendor.clone());
+        let take = |own: &mut AgenticRecord, new: AgenticRecord| match hint_alone {
+            true => {
+                own.masked_hint = new.masked_hint;
+                own.gateway_masked_hint = new.gateway_masked_hint;
+            }
+            false => *own = new,
+        };
+        let records = merge_with(own, bundle.agentic, |r| r.vendor.clone(), take);
         store.save_agentic_registry(records, active.or(bundle.active_agentic))?;
     }
     if !bundle.protocols.is_empty() {
         let own = store.load_protocol_registry()?;
-        store.save_protocol_registry(merge(own, bundle.protocols, |r| r.id.clone()))?;
+        let take = |own: &mut ProtocolBackendRecord, new: ProtocolBackendRecord| match hint_alone {
+            true => own.masked_hint = new.masked_hint,
+            false => *own = new,
+        };
+        store.save_protocol_registry(merge_with(own, bundle.protocols, |r| r.id.clone(), take))?;
     }
     if !bundle.ai_api.is_empty() {
         let (own, active) = store.load_ai_api_registry()?;
-        let records = merge(own, bundle.ai_api, |r| r.provider.clone());
+        let take = |own: &mut AiApiRecord, new: AiApiRecord| match hint_alone {
+            true => own.masked_hint = new.masked_hint,
+            false => *own = new,
+        };
+        let records = merge_with(own, bundle.ai_api, |r| r.provider.clone(), take);
         let new = bundle.active_ai_api.filter(|a| records.iter().any(|r| &r.provider == a));
         store.save_ai_api_registry(records, active.or(new))?;
     }
     if !bundle.voice.is_empty() {
         let (own, active) = store.load_voice_ai_registry()?;
-        let records = merge(own, bundle.voice, |r| r.provider.clone());
+        let take = |own: &mut VoiceAiRecord, new: VoiceAiRecord| match hint_alone {
+            true => own.masked_hint = new.masked_hint,
+            false => *own = new,
+        };
+        let records = merge_with(own, bundle.voice, |r| r.provider.clone(), take);
         let new = bundle.active_voice.filter(|a| records.iter().any(|r| &r.provider == a));
         store.save_voice_ai_registry(records, active.or(new))?;
     }
@@ -280,7 +313,11 @@ pub fn unpack(store: &GlobalSettingsStore, vault: &Vault, bundle: Bundle) -> Res
     }
     if !bundle.compute.is_empty() {
         let own = store.load_compute_providers()?;
-        store.save_compute_providers(merge(own, bundle.compute, |r| r.id.clone()))?;
+        let take = |own: &mut ProviderRecord, new: ProviderRecord| match hint_alone {
+            true => own.masked_hint = new.masked_hint,
+            false => *own = new,
+        };
+        store.save_compute_providers(merge_with(own, bundle.compute, |r| r.id.clone(), take))?;
     }
     if let Some((document, history, text)) = bundle.limits {
         store.save_document_limit_percent(i64::from(document))?;

@@ -307,6 +307,7 @@ pub async fn update_environment_service(
 pub async fn copy_settings_to_environment(
     environment: String,
     groups: Vec<Group>,
+    secrets_only: Option<bool>,
     all: All<'_>,
 ) -> Result<Vec<Left>, String> {
     let (app, id): (AppHandle, _) = (all.app(), environment.clone());
@@ -316,7 +317,12 @@ pub async fn copy_settings_to_environment(
         let digests = digests(&store, &vault, &groups, &id);
         copy::pack(&store, &vault, &groups).map(|packed| (packed, digests))
     });
-    let ((bundle, mut left), digests) = packed.await.map_err(|error| error.to_string())??;
+    let ((mut bundle, mut left), digests) = packed.await.map_err(|error| error.to_string())??;
+    if secrets_only == Some(true) {
+        bundle.secrets_only = true;
+        // What cannot go along was said at the full copy.
+        left.clear();
+    }
     let bundle: Value = serde_json::to_value(bundle).map_err(|error| error.to_string())?;
     let answer = all
         .environment(&environment)

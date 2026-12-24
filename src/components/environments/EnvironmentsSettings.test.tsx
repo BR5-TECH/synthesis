@@ -132,7 +132,7 @@ describe("Global settings, Environments", () => {
     render(<EnvironmentsSettings />);
     expect(await screen.findByText(/changed on this computer after the last copy: GitHub/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Update on Build box" }));
-    expect(api.copySettingsToEnvironment).toHaveBeenCalledWith("b01d", ["github"]);
+    expect(api.copySettingsToEnvironment).toHaveBeenCalledWith("b01d", ["github"], true);
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Update on Build box" })).toBeNull(),
     );

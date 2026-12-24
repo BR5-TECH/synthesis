@@ -412,7 +412,7 @@ describe("Global settings, Compute", () => {
     const row = await card("Amazon");
     expect(row).toHaveTextContent("account Build (111111111111) · role Admin");
     expect(row).toHaveTextContent("AWS bills only the disk of a VM that is powered off");
-    expect(row).toHaveTextContent("only to the public address of this computer");
+    expect(row).toHaveTextContent("only to the public address of the computer that holds the project");
     const machine = await screen.findByRole("listitem", { name: "vm-1" });
     expect(machine).toHaveTextContent("Powered off, and only its disk is billed");
     expect(machine).toHaveTextContent("USD 0.20/h, USD 0.30 so far");

@@ -60,8 +60,13 @@ export const listLaptopSshHosts = () => invoke<ComputeProvider[]>("list_laptop_s
 export const updateEnvironmentService = (environment: string) =>
   invoke<ConnectAnswer>("update_environment_service", { environment });
 
-export const copySettingsToEnvironment = (environment: string, groups: SettingsGroup[]) =>
-  invoke<SettingsLeft[]>("copy_settings_to_environment", { environment, groups });
+/** `secretsOnly` keeps the settings of a record that the host has. */
+export const copySettingsToEnvironment = (
+  environment: string,
+  groups: SettingsGroup[],
+  secretsOnly = false,
+) =>
+  invoke<SettingsLeft[]>("copy_settings_to_environment", { environment, groups, secretsOnly });
 
 export const listEnvironmentWindows = () => invoke<string[]>("list_environment_windows");
 

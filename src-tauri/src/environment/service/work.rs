@@ -30,8 +30,9 @@ pub fn in_progress(hub: &Hub) -> Vec<String> {
     busy
 }
 
-/// RNC-FR-UPDT: the projects in which an agent works at this moment. An idle
-/// terminal and a run that waits for its start hold up no update.
+/// RNC-FR-UPDT: the projects in which an update ends something: a run that works, or
+/// a terminal that does not outlive the service. A persistent terminal and a run
+/// that waits for its start hold up no update.
 pub fn in_a_turn(hub: &Hub) -> Vec<String> {
     let Some(app) = hub.app() else { return Vec::new() };
     let works = |project: &String| {
@@ -39,6 +40,9 @@ pub fn in_a_turn(hub: &Hub) -> Vec<String> {
             app.try_project_store::<crate::progress::ProgressRegistry>()
                 .is_some_and(|registry| !registry.in_flight().is_empty())
                 || crate::graduation::any_run_in_a_turn(app)
+                || crate::terminals::service::list(app).is_ok_and(|terminals| {
+                    terminals.iter().any(|t| t.state.is_live() && !t.persistent)
+                })
         })
     };
     hub.projects().open.into_iter().filter(works).collect()

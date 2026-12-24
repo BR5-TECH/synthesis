@@ -69,6 +69,17 @@ pub fn install_program(from: &Path, bin: &Path, build: &str) -> io::Result<()> {
     fs::rename(link, bin.join("current"))
 }
 
+/// Remove the programs of other builds, each of which has more than 100 MB.
+#[cfg(all(unix, not(feature = "desktop")))]
+pub fn remove_other_programs(bin: &Path, build: &str) {
+    for entry in fs::read_dir(bin).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        if name != build && name != "current" {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 /// Make one folder. Its parent must be there.
 pub fn make_folder(path: &Path) -> io::Result<()> {
     fs::create_dir(path)

@@ -104,6 +104,8 @@ export function secondsUntil(atMs: number, nowMs: number): number {
 export function lostText(environment: Environment, nowMs: number): string {
   const { name, state, failure, nextTryMs } = environment;
   if (state === "disconnected") return `This window is disconnected from ${name}. Runs continue there.`;
+  if (failure?.fingerprint && failure.code !== "host_key_mismatch")
+    return `This is the first connection to ${name} over this SSH host. Check that this is its key: ${failure.fingerprint}`;
   if (failure?.fingerprint)
     return `${name} answers with another key than before. Someone can be between you and the host, or the host was installed again. Trust the new key only if you know why it changed: ${failure.fingerprint}`;
   if (state === "failed") return `No connection to ${name}. ${failure?.message ?? ""}`.trim();

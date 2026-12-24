@@ -54,7 +54,7 @@ export function costSoFar(machine: ComputeMachine, nowMs: number): string {
 const STATES: Record<MachineState, string> = {
   creating: "Being created",
   running_turn: "Running a turn",
-  holds_edits: "Holds edits that are not on this computer",
+  holds_edits: "Holds edits that are not back in the project",
   idle: "Idle",
   powered_off: "Powered off, and still billed",
   unreachable: "Does not answer",
@@ -79,7 +79,7 @@ export function endText(machine: ComputeMachine, nowMs: number): string {
     case "lifetime":
       return `ends in ${left} (maximum lifetime)`;
     case "run_ended":
-      return "ends when its work is on this computer";
+      return "ends when its work is back in the project";
     default:
       return "ends soon";
   }
@@ -100,7 +100,7 @@ export function endFailureText(code: string): string {
 export const LOSES: Record<ComputeMachine["loses"], string> = {
   nothing: "Nothing is lost.",
   turn: "A turn runs on this VM. Its work is lost.",
-  edits: "This VM holds edits that are not on this computer. They are lost.",
+  edits: "This VM holds edits that are not back in the project. They are lost.",
 };
 
 /** RXU-FR-MKQW. */
@@ -200,7 +200,7 @@ export const KIND_LABELS: Record<ProviderKind, string> = {
 /** RXU-FR-WARN. */
 export const BILLING_WARNING: Record<ProviderKind, string | null> = {
   ssh: null,
-  aws: "AWS bills only the disk of a VM that is powered off. Only this application or you can end that cost. If the application does not come back, terminate the instance in the EC2 console. Port 22 of each VM is open only to the public address of this computer.",
+  aws: "AWS bills only the disk of a VM that is powered off. Only this application or you can end that cost. If the application does not come back, terminate the instance in the EC2 console. Port 22 of each VM is open only to the public address of the computer that holds the project.",
   hetzner:
     "Hetzner bills a server that is powered off. Only this application or you can end the billing. If the application does not come back, delete the server in the Hetzner console.",
 };

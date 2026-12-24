@@ -66,7 +66,7 @@ fn update_waits(turns: &[serde_json::Value]) -> Failure {
     Failure::new(
         ERR_UPDATE_WAITS,
         format!(
-            "The service needs an update, and an agent works in {}. The update starts when the turn ends. An update now stops the turn, and the run then continues by itself.",
+            "The service needs an update, and a run or a terminal works in {}. The update starts when that ends. An update now ends the terminal and stops the turn of the run, which then continues by itself.",
             names.join(", ")
         ),
         false,

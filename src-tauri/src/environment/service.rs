@@ -245,7 +245,7 @@ fn install(home: &Path, now: bool) -> Result<String, String> {
         }
         let turns = status["turns"].as_array().is_some_and(|turns| !turns.is_empty());
         if turns && !now {
-            return Err("An agent works on this host. Try again when its turn ends, or run `synthesis-host install now`. The run then continues by itself.".to_string());
+            return Err("A run or a terminal works on this host. Try again when it ends, or run `synthesis-host install now`. That ends the terminal, and the run then continues by itself.".to_string());
         }
         ask(home, "stop_environment", json!({ "keepProjects": true }))?;
         let started = std::time::Instant::now();
@@ -257,6 +257,7 @@ fn install(home: &Path, now: bool) -> Result<String, String> {
         }
     }
     start_apart(home)?;
+    crate::fs::remove_other_programs(&home.join("bin"), super::build::BUILD_ID);
     Ok(format!("The service runs. Its program is {}/bin/current/{PROGRAM}", home.display()))
 }
 
@@ -327,7 +328,7 @@ const HELP: &str = "synthesis-host: the service of a remote environment
   serve    Run the service in this terminal.
   install  Put the files of this folder in ~/.synthesis-host and start the
            service. An older service ends first. `install now` does not wait
-           for the turn of an agent.
+           for a run or a terminal.
   connect  Join the standard streams to the service. The laptop uses it.
   pair     Show a code that pairs a new laptop. With an address, such as
            `pair 0.0.0.0:7421`, turn direct connections on first.

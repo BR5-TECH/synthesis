@@ -398,5 +398,10 @@ mod tests {
         fleet.pool.executors = vec![PoolMember::provider("vms"), PoolMember::default()];
         assert_eq!(fleet.choose("q", None), Some(None));
         assert_eq!(fleet.state(Some("vms"), None).0, ExecutorState::NotEligible);
+        // MSZ-FR-EMUD: the size of a project has a price of its own.
+        fleet.providers[1].sized_by_project = true;
+        let (state, reason) = fleet.state(Some("vms"), None);
+        assert_eq!(state, ExecutorState::NotEligible);
+        assert!(reason.is_some_and(|reason| reason.contains("Execution section")));
     }
 }

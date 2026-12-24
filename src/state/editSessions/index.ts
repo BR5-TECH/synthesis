@@ -134,6 +134,26 @@ export class EditSessionStore {
   }
 
   /**
+   * RNC-FR-SYNC: a file can change on the host while the connection is lost, and
+   * no event says so. A session with no edit takes the file. One with an edit
+   * asks the author, as for each other change on disk.
+   */
+  async lookForChanges(): Promise<void> {
+    if (!this.transport.watchesExternalChanges) return;
+    for (const [artifactId, session] of [...this.sessions]) {
+      if (neverRead(session) || session.quiesced) continue;
+      try {
+        const { checksum } = await this.transport.load(artifactId);
+        if (checksum === session.baseline || !this.sessions.has(artifactId)) continue;
+        if (session.dirty) this.applyExternalChange({ artifactId, checksum });
+        else await this.reload(artifactId);
+      } catch {
+        // A file that is gone is the tab strip's to handle.
+      }
+    }
+  }
+
+  /**
    * EXC-FR-QCNO: an event for an artifact we hold no state for is ignored (nothing
    * is open on it and there is no baseline to diverge from), and one carrying
    * the session's own baseline is the echo of our own write. Anything else is a

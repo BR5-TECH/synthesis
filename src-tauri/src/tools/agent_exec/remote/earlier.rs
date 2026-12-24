@@ -10,7 +10,7 @@ use super::{is_cancel, remote_failed, Opening, RemoteLaunch, TurnKind};
 use crate::compute::ledger::SessionRecord;
 use crate::compute::manager::{edits_lost, Lease};
 use crate::compute::shell::{self, Input, Shell};
-use crate::compute::{ComputeError, ERR_SSH_UNREACHABLE};
+use crate::compute::{ComputeError, ERR_EDITS_LEFT};
 use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
 
@@ -64,7 +64,7 @@ impl RemoteLaunch {
                             let shell = self.manager.shell_of(&record.machine_id, provider);
                             step(&opening.cancel, SHORT_STEP, shell).await.map_err(Into::into)
                         }
-                        None => Err(unreachable(
+                        None => Err(not_returned(
                             "The provider of that machine is not in the settings.".to_string(),
                         )),
                     }
@@ -130,7 +130,7 @@ impl RemoteLaunch {
                 true => "Use Continue to try again.",
                 false => "Use Continue to run the turn without them.",
             };
-            return Err(unreachable(format!("{held_where} {next} {cause}")));
+            return Err(not_returned(format!("{held_where} {next} {cause}")));
         }
         Ok(())
     }
@@ -172,6 +172,6 @@ impl RemoteLaunch {
     }
 }
 
-fn unreachable(message: String) -> AgentExecutionError {
-    ComputeError::new(ERR_SSH_UNREACHABLE, message.trim_end().to_string()).into()
+fn not_returned(message: String) -> AgentExecutionError {
+    ComputeError::new(ERR_EDITS_LEFT, message.trim_end().to_string()).into()
 }

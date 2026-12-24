@@ -20,6 +20,8 @@ export interface KindFieldsProps {
   patch: Patch;
   /** The record that is edited. Absent for a new one. */
   provider?: ComputeProvider;
+  /** The SSH hosts that a connection can go through. */
+  jumpHosts: readonly ComputeProvider[];
 }
 
 /** `facts` holds what a new provider starts with (CPV-FR-DFLT, MSZ-FR-PPCK). */
@@ -43,6 +45,10 @@ export function initialInput(
     idleTimeoutMinutes: provider?.idleTimeoutMinutes ?? 30,
     maxLifetimeMinutes: provider?.maxLifetimeMinutes ?? 480,
     maxMachines: provider?.maxMachines ?? 2,
+    maxRuns: provider?.maxRuns ?? null,
+    auth: provider?.auth ?? "stored_key",
+    keyPath: provider?.keyPath ?? "",
+    jumpHostId: provider?.jumpHostId ?? null,
     aws:
       kind === "aws"
         ? (provider?.aws ?? {
@@ -113,7 +119,8 @@ export function NumberField({
   onChange,
   min = 1,
   max,
-}: FieldProps<number> & { min?: number; max: number }) {
+  placeholder,
+}: FieldProps<number> & { min?: number; max: number; placeholder?: string }) {
   const id = useId();
   return (
     <div className="docker-field">
@@ -126,6 +133,7 @@ export function NumberField({
         type="number"
         min={min}
         max={max}
+        placeholder={placeholder}
         value={value || ""}
         onChange={(e) => onChange(Number(e.target.value) || 0)}
       />

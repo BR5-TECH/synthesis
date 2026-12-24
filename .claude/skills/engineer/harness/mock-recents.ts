@@ -26,6 +26,10 @@ type MockRecent = {
  * entries, so that the list overflows and scrolls (PPK-FR-11).
  */
 let mockRecents: MockRecent[] = [
+  // RNU-FR-RCNT
+  ...(harnessFlag("remote")
+    ? [{ name: "acme", path: "remote://b01d/home/demo/dev/acme", lastOpenedAt: "2026-07-29T09:00:00Z" }]
+    : []),
   {
     name: "acme",
     path: "/Users/demo/dev/acme",

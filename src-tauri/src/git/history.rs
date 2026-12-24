@@ -489,7 +489,7 @@ pub fn commit_file_diff_reported<S: LogSink + Clone + Send + 'static>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_commit_history(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<CommitHistory, String> {
     commit_history_reported(&app, &logging::BUFFER, &project.require_root()?)
@@ -500,7 +500,7 @@ pub fn list_commit_history(
 #[project_scope_macros::blocking_command]
 pub fn list_commit_files(
     commit_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<CommitFile>, String> {
     commit_files_reported(&app, &logging::BUFFER, &project.require_root()?, &commit_id)
@@ -512,7 +512,7 @@ pub fn list_commit_files(
 pub fn get_commit_file_diff(
     commit_id: String,
     path: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DiffPayload, String> {
     commit_file_diff_reported(&app, &logging::BUFFER, &project.require_root()?, &commit_id, &path)

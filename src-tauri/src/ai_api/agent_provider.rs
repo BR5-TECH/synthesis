@@ -70,7 +70,7 @@ pub fn active_catalog_impl(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn get_active_ai_api_catalog(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<ActiveAiApiCatalog, String> {

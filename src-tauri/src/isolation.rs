@@ -429,7 +429,7 @@ pub fn load_isolation_settings(
 #[project_scope_macros::blocking_command]
 pub fn save_isolation_settings(
     settings: IsolationSettings,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
 ) -> Result<IsolationState, String> {
     save_isolation_settings_with(&app, &BUFFER, &store, &read_host(), settings)

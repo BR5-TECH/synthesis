@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use futures_util::future::join_all;
 use tauri::{AppHandle, Manager, Runtime};
+#[cfg(feature = "desktop")]
 use tauri_plugin_dialog::{
     DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
 };
@@ -21,10 +22,14 @@ use crate::logging::{self, Domain, BUFFER};
 /// CPV-FR-HZUP: the time for all the deletes together.
 const END_LIMIT: Duration = Duration::from_secs(10);
 /// CPV-FR-MEUG: a system that shuts down gives no answer.
+#[cfg(feature = "desktop")]
 const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 
+#[cfg(feature = "desktop")]
 const KEEP: &str = "Keep Running";
+#[cfg(feature = "desktop")]
 const DESTROY: &str = "Destroy";
+#[cfg(feature = "desktop")]
 const CANCEL: &str = "Cancel";
 
 /// What the author decided for the VMs that are not idle.
@@ -65,6 +70,7 @@ pub fn question(manager: &ComputeManager, busy: &[MachineRecord]) -> String {
 }
 
 /// The answer of the dialog. `None` cancels the quit.
+#[cfg(feature = "desktop")]
 fn answer_of(result: Option<MessageDialogResult>) -> Option<Busy> {
     match result {
         // The dialog did not answer in time.
@@ -78,6 +84,7 @@ fn answer_of(result: Option<MessageDialogResult>) -> Option<Busy> {
 
 /// Ask about the VMs that are not idle. `None` cancels the quit. It blocks, so
 /// the caller is not the main thread.
+#[cfg(feature = "desktop")]
 pub fn ask<R: Runtime>(app: &AppHandle<R>) -> Option<Busy> {
     /// Set while the question shows. The author can ask to quit again then.
     static ASKING: AtomicBool = AtomicBool::new(false);
@@ -112,6 +119,12 @@ pub fn ask<R: Runtime>(app: &AppHandle<R>) -> Option<Busy> {
         crate::log_fields! { "machines" => busy.len(), "answer" => format!("{answer:?}") },
     );
     answer
+}
+
+/// The service of a remote environment asks nobody: a VM with work stays.
+#[cfg(not(feature = "desktop"))]
+pub fn ask<R: Runtime>(_app: &AppHandle<R>) -> Option<Busy> {
+    Some(Busy::Keep)
 }
 
 /// Destroy each VM with no work, and the others too where the author said so. What the
@@ -175,7 +188,7 @@ pub fn before_exit<R: Runtime>(app: &AppHandle<R>, busy: Busy) {
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "desktop"))]
 mod tests {
     use super::*;
 

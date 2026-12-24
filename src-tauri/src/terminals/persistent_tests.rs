@@ -370,6 +370,9 @@ fn the_first_size_starts_the_client_after_the_scrollback() {
         assert_eq!(fx.f.clients.count(), 1);
         assert_eq!(fx.f.clients.all()[0].sizes.lock().unwrap().last(), Some(&(120, 40)));
         assert_eq!(fx.f.runner.calls_of("capture-pane").len(), 1);
+        // The client takes input from its first output on.
+        let client = fx.f.clients.all()[0].clone();
+        tauri::async_runtime::block_on(client.output(b"$ "));
         assert!(service::write_input(&handle, "t1", b"ls\n").is_ok());
         // TRS-FR-GSYR: the writer thread of the session writes the input.
         wait_until("the input is written", || {

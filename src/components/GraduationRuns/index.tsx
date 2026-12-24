@@ -30,6 +30,7 @@ import {
   graduationErrorMessage,
   continueRefusalMessage,
   readableCapacity,
+  waitsForExecutor,
   waitsForSlot,
   raiseStatement,
   runTitle,
@@ -641,6 +642,7 @@ export function GraduationRuns({
     (entry: GraduationRun) => {
       if (entry.state !== "queued" || !queue) return null;
       const place = positionLabel(aheadOf(queue, entry.id));
+      if (waitsForExecutor(entry, capacity)) return place ? `${place} · executor` : "Executor";
       if (!waitsForSlot(entry, capacity)) return place;
       return place ? `${place} · project slot` : "Project slot";
     },

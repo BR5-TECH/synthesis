@@ -473,7 +473,7 @@ pub fn compute_delivery_state<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn load_flow_delivery_state(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     body: String,
 ) -> Result<FlowDeliveryState, FlowReadError> {
@@ -591,7 +591,7 @@ pub fn plan_items_for_draft(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn find_flow_items_for_draft(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     draft_id: String,
 ) -> Result<Vec<FlowItemMatch>, FlowReadError> {

@@ -73,7 +73,7 @@ static ROUTES: LazyLock<ClickRoutes> = LazyLock::new(ClickRoutes::default);
 
 /// The handle the log records of this module go through. Set by `install`;
 /// before that, nothing here has anything to report.
-static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
+static APP: OnceLock<crate::runtime::AppHandle> = OnceLock::new();
 
 fn debug(message: &str, fields: Fields) {
     if let Some(app) = APP.get() {
@@ -244,7 +244,7 @@ fn route_response(center: &UNUserNotificationCenter, response: &UNNotificationRe
 
 /// NTD-FR-DMYR: register the delegate before the application finishes its
 /// start, and withdraw what an earlier run left in the centre.
-pub fn install(app: &tauri::AppHandle) {
+pub fn install(app: &crate::runtime::AppHandle) {
     let _ = APP.set(app.clone());
     let Some(center) = center() else {
         info(

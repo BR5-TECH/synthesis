@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::*;
 use crate::compute::commands::ComputeState;
 use crate::compute::folders::HostFolder;
-use crate::compute::ledger::{EndReason, Ledger, MachineRecord, SessionRecord};
+use crate::compute::ledger::{EndReason, Ledger, MachineRecord, Placement, SessionRecord};
 use crate::compute::manager::{ComputeManager, SshConnector};
 use crate::compute::provider::{PriceQuote, Quote};
 use crate::compute::registry::{DestroyWhen, ProviderKind, ProviderRecord, Registry};
@@ -15,9 +15,7 @@ use crate::compute::tests::MemorySecrets;
 use crate::compute::{ComputeError, ERR_PROVIDER_MISSING, ERR_TOKEN_REJECTED};
 use crate::graduation::record::{PullRequestState, RunPullRequest};
 use crate::graduation::remote_run::vm_ends;
-use crate::project_settings::execution_target::{
-    write_execution_target_to, ExecutionTarget, ImageDelivery, TargetKind,
-};
+use crate::project_settings::executor_pool::{write_executor_pool_to, ExecutorPool, ImageDelivery};
 use crate::project_settings::machine_sizes;
 use crate::tools::agent_exec::exchange_turn::ExchangeScope;
 use crate::tools::agent_exec::protocol::{AgentTaskRequest, Cancellation, ExecutionControls};
@@ -27,7 +25,7 @@ use crate::tools::agent_exec::sandbox::SandboxScope;
 impl Fixture {
     /// The compute state of the application over `ledger`, with one SSH host
     /// and one VM vendor in the settings.
-    fn compute(&self, ledger: Arc<Ledger>) {
+    pub(super) fn compute(&self, ledger: Arc<Ledger>) {
         let secrets = Arc::new(MemorySecrets::default());
         let mut registry = Registry::new(secrets.clone());
         // The vendor of a test answers nothing, so an end stays on its record.
@@ -39,6 +37,13 @@ impl Fixture {
             id: id.to_string(),
             label: id.to_string(),
             kind,
+            host_fingerprint: Some("SHA256:box".to_string()),
+            max_runs: Some(1),
+            max_machines: 2,
+            confirmed_price: Some(crate::compute::provider::PriceQuote {
+                hourly: 0.012,
+                currency: "EUR".to_string(),
+            }),
             ..Default::default()
         };
         self.app
@@ -50,7 +55,7 @@ impl Fixture {
             .expect("providers");
     }
 
-    fn project_fs(&self) -> crate::fs::RootFs {
+    pub(super) fn project_fs(&self) -> crate::fs::RootFs {
         let access = self.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
         crate::fs::RootFs::new(self.root(), access)
     }
@@ -96,36 +101,41 @@ fn turn_of(fx: &Fixture, turn_kind: TurnKind) -> AgentExecutionRequest {
     }
 }
 
-// REX-FR-TRGT, REX-FR-LOCL, REX-FR-KIND, REX-FR-BULD, CPV-FR-ONEP: which turn
+// REX-FR-TRGT, REX-FR-LOCL, REX-FR-KIND, REX-FR-BULD, EXP-FR-KEEP: which turn
 // goes to another machine, with which provider and which image way.
 #[test]
-fn a_turn_leaves_this_computer_only_under_a_remote_target() {
+fn a_turn_leaves_this_computer_only_on_a_remote_executor() {
     use ImageDelivery::{Auto, Build, Ship};
-    use TargetKind::{Local, RemoteSsh, RemoteVm};
     use TurnKind::{PrMaintenance, Review, SemanticRebase, Work};
     let fx = Fixture::new();
-    fx.compute(Arc::new(Ledger::in_memory()));
+    let ledger = Arc::new(Ledger::in_memory());
+    fx.compute(ledger.clone());
     let root = fx.project_fs();
 
     // The provider and whether the image is built, or the code of a refusal.
     type Expected = Result<Option<(&'static str, bool)>, &'static str>;
-    let rows: [(TargetKind, &str, ImageDelivery, TurnKind, Expected); 10] = [
-        (Local, "box", Ship, Work, Ok(None)),
-        (RemoteSsh, "box", Ship, Work, Ok(Some(("box", false)))),
-        (RemoteSsh, "box", Build, Review, Ok(Some(("box", true)))),
-        (RemoteVm, "cloud", Ship, Work, Ok(Some(("cloud", false)))),
+    let rows: [(Option<&str>, ImageDelivery, TurnKind, Expected); 8] = [
+        (None, Ship, Work, Ok(None)),
+        (Some("box"), Ship, Work, Ok(Some(("box", false)))),
+        (Some("box"), Build, Review, Ok(Some(("box", true)))),
+        (Some("cloud"), Ship, Work, Ok(Some(("cloud", false)))),
         // The project has no Dockerfile.
-        (RemoteVm, "cloud", Auto, Work, Ok(Some(("cloud", false)))),
-        (RemoteVm, "gone", Ship, Work, Err(ERR_PROVIDER_MISSING)),
-        (RemoteVm, "box", Ship, Work, Err(ERR_PROVIDER_MISSING)),
-        (RemoteSsh, "cloud", Ship, Work, Err(ERR_PROVIDER_MISSING)),
-        (RemoteSsh, "box", Ship, SemanticRebase, Ok(None)),
-        (RemoteSsh, "box", Ship, PrMaintenance, Ok(None)),
+        (Some("cloud"), Auto, Work, Ok(Some(("cloud", false)))),
+        (Some("gone"), Ship, Work, Err(ERR_PROVIDER_MISSING)),
+        (Some("box"), Ship, SemanticRebase, Ok(None)),
+        (Some("box"), Ship, PrMaintenance, Ok(None)),
     ];
-    for (kind, provider, image_delivery, turn_kind, expected) in rows {
-        let target =
-            ExecutionTarget { kind, provider_id: Some(provider.to_string()), image_delivery };
-        write_execution_target_to(&root, &target).expect("a target");
+    for (provider, image_delivery, turn_kind, expected) in rows {
+        let pool = ExecutorPool { image_delivery, ..Default::default() };
+        write_executor_pool_to(&root, &pool).expect("a pool");
+        ledger
+            .place(Placement {
+                project_key: fx.project_key(),
+                queue_key: "stream-1".to_string(),
+                provider_id: provider.map(str::to_string),
+                stopped: None,
+            })
+            .expect("a placement");
 
         let launch = crate::graduation::remote_run::launch_of(
             &fx.app,
@@ -143,13 +153,18 @@ fn a_turn_leaves_this_computer_only_under_a_remote_target() {
             Err(AgentExecutionError::RemoteFailed(error)) => Err(error.code),
             Err(other) => panic!("{other:?}"),
         };
-        assert_eq!(got, expected, "{kind:?} {provider} {turn_kind:?}");
+        assert_eq!(got, expected, "{provider:?} {turn_kind:?}");
     }
 
     // MSZ-FR-UGBM: the size of the project is that of its new VMs.
-    let provider_id = Some("cloud".to_string());
-    let target = ExecutionTarget { kind: RemoteVm, provider_id, image_delivery: Ship };
-    write_execution_target_to(&root, &target).expect("a target");
+    ledger
+        .place(Placement {
+            project_key: fx.project_key(),
+            queue_key: "stream-1".to_string(),
+            provider_id: Some("cloud".to_string()),
+            stopped: None,
+        })
+        .expect("a placement");
     let size = MachineSize { server_type: "cx53".to_string(), disk: None };
     let price = PriceQuote { hourly: 0.05, currency: "EUR".to_string() };
     let quote = Quote { price, architecture: Some("amd64".to_string()), extra_cost: false };
@@ -163,7 +178,7 @@ fn a_turn_leaves_this_computer_only_under_a_remote_target() {
     assert_eq!(launch.unwrap().unwrap().provider.server_type, "cx53");
 }
 
-fn within_the_deadline(done: impl Fn() -> bool, failure: &str) {
+pub(super) fn within_the_deadline(done: impl Fn() -> bool, failure: &str) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while !done() {
         assert!(std::time::Instant::now() < deadline, "{failure}");
@@ -321,6 +336,110 @@ fn the_first_queue_read_continues_a_run_with_an_unread_session() {
 
     within_the_deadline(|| !left(&remote.id), "the run did not continue");
     assert!(left(&plain.id), "a run with no session waits for the author");
+}
+
+// RNV-FR-STRT, GRD-FR-SVRS: the service of an environment continues each run that
+// its end stopped, but only when it can read the credentials of the turns. A
+// laptop with no key can open the project before that. A run that the author
+// paused stays as it is. A run whose container an earlier service left continues
+// too, because that container is gone.
+#[test]
+fn a_service_continues_its_runs_when_the_credentials_can_be_read() {
+    use crate::graduation::remote_run::{credentials_arrived, ContinuesByItself};
+    let fx = Fixture::new();
+    fx.compute(Arc::new(Ledger::in_memory()));
+    fx.app.manage(ContinuesByItself::default());
+    fx.app.state::<GraduationState>().set_loop_enabled(false);
+    let stopped = |name: &str, reason| {
+        let stream = fx.stream(name);
+        let mut run = fx.enqueue(&stream, "Write the panel.");
+        run.state = GraduationRunState::Interrupted;
+        run.interruption = Some(GraduationInterruption {
+            reason,
+            at: crate::notes::now_rfc3339(),
+            detail: String::new(),
+            resume_requested_at: None,
+        });
+        crate::graduation::save_run(&fx.app, &mut run).expect("saved");
+        run.id
+    };
+    let ended = stopped("ended", GraduationInterruptionReason::ApplicationShutdown);
+    let paused = stopped("paused", GraduationInterruptionReason::AuthorPause);
+    let blocked = |name: &str| {
+        let stream = fx.stream(name);
+        let mut run = fx.enqueue(&stream, "Write the panel.");
+        let code = crate::graduation::driver::AGENT_CONTAINER_RUNNING;
+        crate::graduation::transitions::block(&fx.app, &mut run, code, "", "", "work").unwrap();
+        run.id
+    };
+    let left = blocked("left");
+    let waits = |id: &str| {
+        let run = fx.reload(id);
+        run.interruption.is_some_and(|stop| stop.resume_requested_at.is_none())
+            && run.state == GraduationRunState::Interrupted
+    };
+
+    crate::graduation::list_graduation_queue(fx.app.clone(), Default::default()).expect("a queue");
+    assert!(waits(&ended) && waits(&paused), "nothing starts without credentials");
+
+    let rests = |id: &str| fx.reload(id).blocker.is_some();
+    assert!(rests(&left));
+    fx.app.state::<ContinuesByItself>().allow(Some("9999-01-01T00:00:00Z".to_string()));
+    credentials_arrived(&fx.app);
+    within_the_deadline(|| !rests(&left), "the container of an earlier service is gone");
+    assert_eq!(fx.reload(&left).checkpoint.block_attempts, 0, "no failed attempt of the run");
+    // A laptop that opens the project at this moment continues no run again.
+    let state = fx.app.state::<ContinuesByItself>();
+    assert!(!state.begins(&left) && !state.begins(&ended));
+    state.did_not(&left);
+    assert!(state.begins(&left), "one that did not continue is tried again");
+    within_the_deadline(|| !waits(&ended), "the run did not continue");
+    assert!(waits(&paused), "the author paused this one");
+}
+
+// RNV-FR-STRT: only a run that rested on its container before this start of the
+// service continues, and not one that the author paused.
+#[test]
+fn a_run_is_free_when_its_container_is_gone() {
+    use crate::graduation::remote_run::rests_on_a_gone_container;
+    use GraduationRunState::{AwaitingAuthor, Blocked, Queued};
+    const START: &str = "2026-01-01T10:00:05Z";
+    const HELD: &str = crate::graduation::driver::AGENT_CONTAINER_RUNNING;
+    let pause = |asked: Option<&str>| {
+        Some(GraduationInterruption {
+            reason: GraduationInterruptionReason::AuthorPause,
+            at: String::new(),
+            detail: String::new(),
+            resume_requested_at: asked.map(str::to_string),
+        })
+    };
+    let before = "2026-01-01T10:00:04Z";
+    for (state, code, stop, updated, start, free) in [
+        (Blocked, HELD, None, before, Some(START), true),
+        (AwaitingAuthor, HELD, None, before, Some(START), true),
+        (Blocked, HELD, pause(Some(before)), before, Some(START), true),
+        (Blocked, HELD, pause(None), before, Some(START), false),
+        (Blocked, HELD, None, START, Some(START), true),
+        (Blocked, HELD, None, "2026-01-01T10:00:06Z", Some(START), false),
+        (Blocked, HELD, None, before, None, false),
+        (Blocked, "another", None, before, Some(START), false),
+        (Queued, HELD, None, before, Some(START), false),
+    ] {
+        let mut run = GraduationRun::new_for_test("r", "d", updated);
+        run.state = state;
+        run.interruption = stop;
+        run.blocker = Some(GraduationBlocker {
+            code: code.to_string(),
+            message: String::new(),
+            clears_by: String::new(),
+            attempt: 1,
+            cause: None,
+            detail: None,
+            diagnostics: Vec::new(),
+        });
+        let found = rests_on_a_gone_container(&run, start);
+        assert_eq!(found, free, "{state:?} {code} {updated} {start:?}");
+    }
 }
 
 // CPV-FR-PUVF, CPV-FR-AUDK: which state of a run ends its VM, for each end

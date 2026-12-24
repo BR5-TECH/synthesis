@@ -30,6 +30,7 @@ import {
 } from "./AiApiCustomRows";
 import { useAiImageChecks } from "./useAiImageChecks";
 import { notifyAgentRegistryChanged } from "../state/agentRegistry";
+import { keptWhere, useWindowHost } from "../state/windowHost";
 import {
   FilterableSelect,
   type FilterableOption,
@@ -261,6 +262,7 @@ export function apiStatus(
  * author reads a word of either (AII-FR-02).
  */
 export function AiApiIntegrations() {
+  const host = useWindowHost();
   const [integrations, setIntegrations] = useState<AiApiIntegration[] | null>(null);
   const [provider, setProvider] = useState<AiApiProviderId | null>(null);
   /** Candidate base URLs, per provider. Not stored until Verify succeeds. */
@@ -511,8 +513,8 @@ export function AiApiIntegrations() {
         <p className="t-p" style={{ marginBottom: 8 }}>
           The endpoints Synthesis calls itself. Configure as many as you like;
           one is active at a time, and a project can override that choice in its
-          own settings. Your key is kept in this machine's keychain and is never
-          shown back to you.
+          own settings. Your key is kept {keptWhere(host)} and is never shown back to
+          you.
         </p>
         <p className="t-p" style={{ margin: 0 }}>
           The model and reasoning here are used only by the implementation loop and

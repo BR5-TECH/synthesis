@@ -34,7 +34,6 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::Emitter;
 
 use crate::fs;
 
@@ -218,7 +217,7 @@ impl<R: tauri::Runtime> LogSink for tauri::AppHandle<R> {
         if cfg!(test) {
             return;
         }
-        let _ = self.emit(LOG_RECORDS_APPENDED, state);
+        let _ = crate::project_scope::events::emit_local(self, LOG_RECORDS_APPENDED, *state);
     }
 }
 
@@ -835,7 +834,7 @@ impl Inner {
 /// answers normally with no project open.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn append_log_records(app: tauri::AppHandle, records: Vec<LogInput>) {
+pub fn append_log_records(app: crate::runtime::AppHandle, records: Vec<LogInput>) {
     append_and_publish(&app, &BUFFER, records);
 }
 
@@ -866,7 +865,7 @@ pub fn query_logs(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn export_logs(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     fs_access: tauri::State<'_, fs::FsAccessState>,
     filter: LogFilter,
     destination_path: String,

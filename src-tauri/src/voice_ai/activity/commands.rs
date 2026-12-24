@@ -21,7 +21,7 @@ use crate::voice_ai::{
 const ACTIVITY_DOMAINS: &[Domain] = &[Domain::Ai, Domain::Backend];
 
 struct AppHost {
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 }
 
 impl ActivityHost for AppHost {
@@ -85,7 +85,7 @@ impl ActivityHost for AppHost {
     }
 }
 
-fn log_refusal(app: &tauri::AppHandle, message: &str, code: &str) {
+fn log_refusal(app: &crate::runtime::AppHandle, message: &str, code: &str) {
     logging::log_warn(
         app,
         &logging::BUFFER,
@@ -116,7 +116,7 @@ pub struct VoiceActivityClosed {
 pub async fn open_voice_activity_session(
     capture_rate: u32,
     keyterms: Vec<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     voice: State<'_, VoiceAi>,
 ) -> Result<VoiceActivityOpened, String> {
@@ -187,7 +187,7 @@ pub fn set_voice_activity_gate(
 pub async fn close_voice_activity_session(
     activity_id: String,
     discard: bool,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     voice: State<'_, VoiceAi>,
 ) -> Result<VoiceActivityClosed, String> {
     let capture_id = voice.close_activity(&activity_id, discard).await.inspect_err(|code| {

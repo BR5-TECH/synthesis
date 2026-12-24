@@ -1,33 +1,26 @@
 /**
- * Project settings → **Execution** (RXU-FR-TRGT .. RXU-FR-REFU, RXU-FR-BACP).
+ * Project settings → **Execution** (RXU-FR-TRGT .. RXU-FR-SLEP, RXU-FR-BACP).
  *
- * Where the implementation turns of this project run. The choice is kept on
- * this machine and persists at once, so the section holds no dirty state.
+ * The pool of executors of this project. It is kept on this machine and each
+ * change persists at once, so the section holds no dirty state.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
+import { formatSectionAddress } from "../../settingsWindow";
+import { useWindowHost } from "../../state/windowHost";
 import type {
-  ExecutionTarget,
-  ExecutionTargetKind,
-  ExecutionTargetState,
+  ExecutorPool,
+  ExecutorPoolState,
+  ExecutorView,
   ImageDelivery,
+  PoolMember,
 } from "../../types/compute";
-import {
-  computeErrorCode,
-  computeErrorMessage,
-  NO_LOCAL_ISOLATION,
-  TARGET_LABELS,
-} from "./computeText";
+import { computeErrorCode, computeErrorMessage, NO_LOCAL_ISOLATION } from "./computeText";
+import { ExecutorRow, type Direction } from "./ExecutorRow";
 import { ProjectMachineSize } from "./ProjectMachineSize";
 import { useComputeChanged } from "./useComputeData";
-
-const TARGETS: ReadonlyArray<[ExecutionTargetKind, string]> = [
-  ["local", "Implementation turns run on this computer."],
-  ["remote_ssh", "Turns run on a host that you already have."],
-  ["remote_vm", "The application creates a VM at a cloud vendor and destroys it when it is not needed."],
-];
 
 const DELIVERIES: ReadonlyArray<[ImageDelivery, string, string]> = [
   [
@@ -35,28 +28,43 @@ const DELIVERIES: ReadonlyArray<[ImageDelivery, string, string]> = [
     "Automatic",
     "Build where the project has a Dockerfile, and send the image where it has none.",
   ],
-  ["ship", "Ship", "Send the image of this computer to the machine."],
+  ["ship", "Ship", "Send the image that the project has here to the machine."],
   ["build", "Build", "Build the Dockerfile of the project on the machine."],
 ];
 
-/** Whether the provider of a remote target creates its machines (CPV-FR-ONEP). */
-const PROVISIONS = { remote_ssh: false, remote_vm: true } as const;
+function openCompute(): void {
+  void api.openSettingsWindow(formatSectionAddress("global", "compute")).catch((reason) => {
+    logWarn(["frontend"], "compute settings could not be opened", { error: String(reason) });
+  });
+}
 
 export function ProjectExecution() {
-  const [state, setState] = useState<ExecutionTargetState | null>(null);
-  /** The choice on screen. A remote choice can show before it has a provider. */
-  const [draft, setDraft] = useState<ExecutionTarget | null>(null);
+  const [state, setState] = useState<ExecutorPoolState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState("");
+  const host = useWindowHost();
+  const [said, setSaid] = useState("");
+  const addId = useId();
+  /** The buttons that move an executor, so that the focus follows it. */
+  const movers = useRef(new Map<string, HTMLButtonElement>());
+  const refocus = useRef<string | null>(null);
+  /** The number of the last save, so that an earlier read does not undo it. */
+  const saves = useRef(0);
+  /** The pool with each change that is not stored yet, and the end of its saves. */
+  const latest = useRef<ExecutorPool | null>(null);
+  const stored = useRef<Promise<void>>(Promise.resolve());
 
   const load = useCallback(() => {
+    const before = saves.current;
     api
-      .loadExecutionTarget()
+      .loadExecutorPool()
       .then((loaded) => {
+        if (saves.current !== before) return;
+        latest.current = loaded.pool;
         setState(loaded);
-        setDraft(loaded.target);
       })
       .catch((reason) => {
-        logWarn(["frontend", "remote"], "execution target could not be read", {
+        logWarn(["frontend", "remote"], "executor pool could not be read", {
           code: computeErrorCode(reason),
         });
         setError(computeErrorMessage(reason));
@@ -65,110 +73,191 @@ export function ProjectExecution() {
   useEffect(() => load(), [load]);
   useComputeChanged(load);
 
-  const save = async (target: ExecutionTarget) => {
+  useEffect(() => {
+    const key = refocus.current;
+    refocus.current = null;
+    if (key) movers.current.get(key)?.focus();
+  }, [state]);
+
+  /**
+   * Change the pool. Each change starts from the one before it, also where that
+   * one is not stored yet, and the saves go out one at a time.
+   */
+  const save = (change: (pool: ExecutorPool) => ExecutorPool, sentence: string) => {
+    if (!latest.current) return;
+    const pool = change(latest.current);
+    latest.current = pool;
     setError(null);
-    setDraft(target);
-    // A remote target with no provider is not stored yet.
-    if (target.kind !== "local" && !target.providerId) return;
-    try {
-      const next = await api.saveExecutionTarget(target);
-      setState(next);
-      setDraft(next.target);
-      logInfo(["frontend", "remote"], "execution target chosen", { target: target.kind });
-    } catch (reason) {
-      logWarn(["frontend", "remote"], "execution target refused", {
-        code: computeErrorCode(reason),
-      });
-      setError(computeErrorMessage(reason));
-      setDraft(state?.target ?? null);
-    }
+    saves.current += 1;
+    const own = saves.current;
+    stored.current = stored.current.then(async () => {
+      try {
+        const next = await api.saveExecutorPool(pool);
+        if (saves.current !== own) return;
+        latest.current = next.pool;
+        setState(next);
+        setSaid(sentence);
+        logInfo(["frontend", "remote"], "executor pool changed", {
+          executors: pool.executors.length,
+        });
+      } catch (reason) {
+        logWarn(["frontend", "remote"], "executor pool refused", {
+          code: computeErrorCode(reason),
+        });
+        setError(computeErrorMessage(reason));
+        // The changes after a refused one hold it too, so the stored pool counts.
+        if (saves.current === own) load();
+      }
+    });
   };
 
-  if (!state || !draft) {
+  if (!state) {
     return error ? (
       <p className="docker-alert" role="alert">
         {error}
       </p>
     ) : (
-      <p className="t-ui-xs">Reading the execution target…</p>
+      <p className="t-ui-xs">Reading the executors…</p>
     );
   }
 
-  if (state.devcontainer && state.target.kind === "local") {
-    return (
-      <p className="t-p">
-        This project runs its agents in a dev container, which cannot run on another machine. Its
-        implementation turns run on this computer.
-      </p>
+  const { pool, executors, available, vmProviders, devcontainer, codexLoginFolder } = state;
+  const members = pool.executors;
+  const away = members.some((member) => member.providerId);
+  const key = (id: string | null | undefined, direction: Direction) => `${id ?? ""}:${direction}`;
+
+  const idOf = (member: PoolMember) => member.providerId ?? null;
+  const change = (apply: (members: PoolMember[]) => PoolMember[], sentence: string) =>
+    save((current) => ({ ...current, executors: apply(current.executors) }), sentence);
+
+  const move = (executor: ExecutorView, at: number, direction: Direction) => {
+    const step = direction === "up" ? -1 : 1;
+    refocus.current = key(executor.providerId, direction);
+    change(
+      (current) => {
+        const from = current.findIndex((member) => idOf(member) === executor.providerId);
+        const to = from + step;
+        if (from < 0 || to < 0 || to >= current.length) return current;
+        const next = [...current];
+        [next[from], next[to]] = [next[to], next[from]];
+        return next;
+      },
+      `${executor.label} is number ${at + step + 1} of ${members.length}.`,
     );
-  }
-
-  const providersFor = (kind: ExecutionTargetKind) =>
-    kind === "local" ? [] : state.providers.filter((p) => p.provisions === PROVISIONS[kind]);
-
-  const choose = (kind: ExecutionTargetKind) => {
-    if (kind === draft.kind) return;
-    const choices = providersFor(kind);
-    void save({ ...draft, kind, providerId: choices.length === 1 ? choices[0].id : null });
   };
 
-  const fitting = providersFor(draft.kind);
-  const chosen = fitting.find((p) => p.id === draft.providerId);
-  // RXU-FR-RYVS: a remote choice with no provider is not stored.
-  const stored = state.target;
-  const unsaved =
-    draft.kind !== "local" &&
-    !draft.providerId &&
-    (draft.kind !== stored.kind || Boolean(stored.providerId));
-  const storedProvider = state.providers.find((p) => p.id === stored.providerId);
-  const storedLabel =
-    stored.kind === "local" || !storedProvider
-      ? TARGET_LABELS[stored.kind]
-      : `${TARGET_LABELS[stored.kind]} (${storedProvider.label})`;
+  const add = () => {
+    const provider = available.find((entry) => entry.id === adding) ?? available[0];
+    if (!provider) return;
+    setAdding("");
+    change(
+      (current) =>
+        current.some((member) => idOf(member) === provider.id)
+          ? current
+          : [...current, { providerId: provider.id }],
+      `${provider.label} is added.`,
+    );
+  };
 
   return (
     <div className="compute">
-      <fieldset className="agent-env">
-        <legend className="agent-env__legend">Execution target</legend>
-        <div className="agent-env__choices" role="radiogroup" aria-label="Execution target">
-          {TARGETS.map(([kind, note]) => (
-            <label className="agent-env__choice" key={kind} data-selected={draft.kind === kind}>
-              <input
-                type="radio"
-                name="execution-target"
-                value={kind}
-                checked={draft.kind === kind}
-                onChange={() => choose(kind)}
-              />
-              <span className="agent-env__choice-text">
-                <span className="agent-env__choice-label">{TARGET_LABELS[kind]}</span>
-                <span className="agent-env__choice-note">{note}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        {/* Always mounted, so that a screen reader hears the sentence appear. */}
-        <div role="status">
-          {unsaved && (
-            <p className="docker-alert">
-              This choice is not saved, because it needs a provider. Runs of this project still use:{" "}
-              {storedLabel}.
-            </p>
-          )}
-        </div>
-        <p className="docker-state agent-env__local">
-          This choice is kept on this machine and is not committed with the project.
+      <section className="executors" aria-labelledby={`${addId}-title`}>
+        <h4 className="compute-heading" id={`${addId}-title`}>
+          Executors
+        </h4>
+        <p className="t-ui-xs">
+          A run goes to the first executor in this list that has room. The runs of one stream stay on
+          one executor.
         </p>
-      </fieldset>
-      {error && (
-        <p className="docker-alert" role="alert">
-          {error}
+        <ol className="executors__list">
+          {executors.map((executor, at) => (
+            <ExecutorRow
+              key={executor.providerId ?? "this_machine"}
+              executor={executor}
+              at={at}
+              count={executors.length}
+              onMove={(direction) => move(executor, at, direction)}
+              onRemove={() =>
+                change(
+                  (current) => current.filter((member) => idOf(member) !== executor.providerId),
+                  `${executor.label} is removed. A run that it has stays there.`,
+                )
+              }
+              onLimit={(maxRuns) =>
+                change(
+                  (current) =>
+                    current.map((m) => (idOf(m) === executor.providerId ? { ...m, maxRuns } : m)),
+                  "The number of runs is saved.",
+                )
+              }
+              moveRef={(direction) => (node) => {
+                const name = key(executor.providerId, direction);
+                if (node) movers.current.set(name, node);
+                else movers.current.delete(name);
+              }}
+            />
+          ))}
+        </ol>
+        {/* Always mounted, so that a screen reader hears each change. */}
+        <p className="t-ui-xs" role="status">
+          {said}
+        </p>
+        {error && (
+          <p className="docker-alert" role="alert">
+            {error}
+          </p>
+        )}
+        {devcontainer && !away ? (
+          <p className="t-ui-xs">
+            This project runs its agents in a dev container, which cannot run on another machine. So
+            its runs stay {host ? `on ${host}` : "on this machine"}.
+          </p>
+        ) : available.length > 0 ? (
+          <div className="executors__add">
+            <label className="t-label" htmlFor={addId}>
+              Add an executor
+            </label>
+            <select
+              id={addId}
+              className="input"
+              value={adding || available[0].id}
+              onChange={(e) => setAdding(e.target.value)}
+            >
+              {available.map((provider) => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.label} ({provider.provisions ? "virtual machines" : "SSH host"})
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn btn--default" onClick={add}>
+              Add
+            </button>
+          </div>
+        ) : (
+          <div className="executors__add">
+            <p className="t-ui-xs">
+              Add an SSH host or a provider of virtual machines in Global settings to use it here.
+            </p>
+            <button type="button" className="btn btn--default btn--sm" onClick={openCompute}>
+              Open Compute settings
+            </button>
+          </div>
+        )}
+        <p className="docker-state agent-env__local">
+          This list is kept {host ? `on ${host}` : "on this machine"} and is not committed with the
+          project.
+        </p>
+      </section>
+      {codexLoginFolder && (
+        <p className={away ? "docker-alert" : "t-ui-xs"} role={away ? "alert" : undefined}>
+          Codex in login folder mode cannot run on another machine. Change it to an access token in
+          Global settings, in the Agentic AI section.
         </p>
       )}
-      {draft.kind !== "local" && (
+      {away && (
         <>
           <div className="compute-leaves" role="note">
-            <p className="compute-leaves__title">What leaves this computer</p>
+            <p className="compute-leaves__title">What leaves {host ?? "this computer"}</p>
             <ul>
               <li>Your source code goes to the machine through the git remote of the project.</li>
               <li>The prompts of each turn go to the machine.</li>
@@ -179,49 +268,32 @@ export function ProjectExecution() {
               <li>The GitHub token of the project goes to the machine for the clone and the push only.</li>
             </ul>
           </div>
+          <p className="t-ui-xs">
+            {host
+              ? `When you close this computer or the application, the runs continue. ${host} directs them.`
+              : "When this computer sleeps or the application is closed, a turn on another machine finishes there. The next step of the run waits until the application runs again."}
+          </p>
           <p className="t-ui-xs">{NO_LOCAL_ISOLATION}</p>
-          {state.codexLoginFolder && (
-            <p className="docker-alert" role="alert">
-              Codex in login folder mode cannot run remotely. Change it to an access token in
-              Global settings, in the Agentic AI section.
-            </p>
-          )}
-          {fitting.length === 0 ? (
-            <p className="t-ui-xs">
-              No provider of this kind exists. Add one in Global settings, in the Compute section.
-            </p>
-          ) : (
-            <div className="docker-field">
-              <label className="t-label" htmlFor="execution-provider">
-                Provider
-              </label>
-              <select
-                id="execution-provider"
-                className="input"
-                value={draft.providerId ?? ""}
-                onChange={(e) => void save({ ...draft, providerId: e.target.value || null })}
-              >
-                <option value="">Choose a provider</option>
-                {fitting.map((provider) => (
-                  <option key={provider.id} value={provider.id}>
-                    {provider.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {chosen?.provisions && <ProjectMachineSize key={chosen.id} provider={chosen} />}
+          {vmProviders.map((provider) => (
+            <ProjectMachineSize key={provider.id} provider={provider} />
+          ))}
           <fieldset className="agent-env">
-            <legend className="agent-env__legend">Vendor image</legend>
+            <legend className="agent-env__legend">Vendor image on other machines</legend>
             <div className="agent-env__choices" role="radiogroup" aria-label="Vendor image">
               {DELIVERIES.map(([way, label, note]) => (
-                <label className="agent-env__choice" key={way} data-selected={draft.imageDelivery === way}>
+                <label
+                  className="agent-env__choice"
+                  key={way}
+                  data-selected={pool.imageDelivery === way}
+                >
                   <input
                     type="radio"
                     name="image-delivery"
                     value={way}
-                    checked={draft.imageDelivery === way}
-                    onChange={() => void save({ ...draft, imageDelivery: way })}
+                    checked={pool.imageDelivery === way}
+                    onChange={() =>
+                      save((current) => ({ ...current, imageDelivery: way }), "The image way is saved.")
+                    }
                   />
                   <span className="agent-env__choice-text">
                     <span className="agent-env__choice-label">{label}</span>

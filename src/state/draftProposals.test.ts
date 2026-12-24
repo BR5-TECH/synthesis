@@ -21,6 +21,7 @@ import {
   reviewingProposal,
   useDraftProposals,
 } from "./draftProposals";
+import { resyncNow } from "./resync";
 import type { DraftChangeProposal } from "../types";
 
 /** Every reading this store has asked the backend for. */
@@ -603,5 +604,24 @@ describe("resetting (DCR-FR-22, DCR-FR-33)", () => {
     expect(reviewingProposal()).toBe("p1");
     closeReview();
     tab.unmount();
+  });
+});
+
+describe("the return of a lost connection", () => {
+  it("RNC-FR-SYNC: a proposal is as the host says now, and one that is gone goes", async () => {
+    invokeMock.mockResolvedValue([proposal({ id: "p1" }), proposal({ id: "p2" })]);
+    ensureLoaded("d1");
+    await settle();
+    let answer: (list: DraftChangeProposal[]) => void = () => {};
+    invokeMock.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    resyncNow();
+    // An event that comes while the read is on its way is newer than the read.
+    noteProposalChanged({ draftId: "d1", proposal: proposal({ id: "p3" }) });
+    answer([proposal({ id: "p1", state: "accepted" }), proposal({ id: "p3", state: "rejected" })]);
+    await settle();
+    expect(proposalsOf("d1").map((p) => [p.id, p.state])).toEqual([
+      ["p3", "pending"],
+      ["p1", "accepted"],
+    ]);
   });
 });

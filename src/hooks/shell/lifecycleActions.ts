@@ -96,6 +96,8 @@ export interface LifecycleActions {
   loadProject: (handle: ProjectHandle) => void;
   openAnother: () => Promise<void>;
   requestCloseProject: () => Promise<void>;
+  /** Close the project here with no write before it. */
+  leaveProject: () => Promise<void>;
   requestExit: () => Promise<void>;
 }
 
@@ -404,6 +406,14 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
    */
   const requestCloseProject = async () => {
     if (!(await flushBeforeTeardown())) return;
+    await leaveProject();
+  };
+
+  /**
+   * The part of a close after the writes. A project whose work was stopped on its
+   * host closes here with this alone (`RNU-remote-environments-ui.md` RNU-FR-MENU).
+   */
+  const leaveProject = async () => {
     try {
       await api.closeProject();
     } catch {
@@ -459,6 +469,7 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
     loadProject,
     openAnother,
     requestCloseProject,
+    leaveProject,
     requestExit,
   };
 }

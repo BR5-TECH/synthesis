@@ -338,7 +338,7 @@ fn stat_artifacts(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_recently_edited_artifacts(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<RecentlyEditedItem>, String> {
     let Ok(root) = project.require_root() else {
@@ -391,7 +391,7 @@ fn active_drafts_from(drafts: Vec<DraftSummary>) -> Vec<ActiveDraftItem> {
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_active_drafts(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<ActiveDraftItem>, String> {
     let Ok(root) = project.require_synthesis_root() else {
@@ -498,7 +498,7 @@ fn agent_runs_impl<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_recent_agent_runs(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<AgentRunItem>, String> {
     agent_runs_impl(&app, &project)

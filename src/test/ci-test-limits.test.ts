@@ -29,6 +29,7 @@ const NEXTEST_CRATES = [
   "src-tauri/project_scope_macros",
   "tools/agentic-cli-mock",
   "server",
+  "host",
 ];
 
 const read = (path: string): string => readFileSync(resolve(ROOT, path), "utf8");
@@ -54,7 +55,9 @@ const tableOf = (toml: string, header: string): string => {
 
 describe("CIP-FR-VITB nextest stops a test that runs past its limit", () => {
   it("covers every Rust crate the repository holds", () => {
-    expect([...CRATE_DIRS].sort()).toEqual([...NEXTEST_CRATES].sort());
+    // The stand-ins for GTK hold no test (RNB-FR-STUB).
+    const tested = CRATE_DIRS.filter((dir) => !dir.startsWith("host/stubs/"));
+    expect(tested.sort()).toEqual([...NEXTEST_CRATES].sort());
   });
 
   it.each(NEXTEST_CRATES)("%s holds a nextest config", (crate) => {
@@ -143,8 +146,8 @@ describe("CIP-FR-IGUE every Rust lane installs one cargo-nextest version", () =>
     }
   });
 
-  it("has the three Rust lanes", () => {
-    expect([...RUST_LANES].sort()).toEqual(["backend", "mock", "server"]);
+  it("has the four Rust lanes", () => {
+    expect([...RUST_LANES].sort()).toEqual(["backend", "host", "mock", "server"]);
   });
 
   it.each(RUST_LANES)(

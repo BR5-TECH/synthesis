@@ -17,7 +17,7 @@
  * it (SET-FR-24).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { pickProjectPath } from "../state/hostPicker";
 
 import * as api from "../api";
 import {
@@ -506,9 +506,8 @@ export function ProjectDockerImages({ contentRoot = "" }: ProjectDockerImagesPro
     // SET-FR-GVED: a tab that is not implemented saves and builds nothing.
     if (!isAgenticVendorImplemented(vendor)) return;
     try {
-      const picked = await openDialog({
+      const picked = await pickProjectPath({
         directory: false,
-        multiple: false,
         defaultPath: pickerStart(contentRoot, ""),
         title: "Select a Dockerfile",
       });
@@ -539,9 +538,8 @@ export function ProjectDockerImages({ contentRoot = "" }: ProjectDockerImagesPro
     // SET-FR-GVED: a tab that is not implemented saves and builds nothing.
     if (!isAgenticVendorImplemented(vendor)) return;
     try {
-      const picked = await openDialog({
+      const picked = await pickProjectPath({
         directory: true,
-        multiple: false,
         defaultPath: pickerStart(contentRoot, current),
         title: "Select the build context folder",
       });

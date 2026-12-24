@@ -35,6 +35,7 @@ import {
   rowTitle,
   type RowStatus,
 } from "./derive";
+import { onResync } from "../resync";
 
 export type Decision = "accept" | "reject" | "reopen" | "retry";
 
@@ -206,6 +207,9 @@ export class MapPlanReviewStore {
   private listen() {
     if (this.listening) return;
     this.listening = true;
+    onResync(() => {
+      for (const discussionId of this.state.proposals.keys()) this.read(discussionId);
+    });
     const generation = this.listenGeneration;
     onMapPlanProposalsChanged((payload) => {
       if (this.state.proposals.has(payload.discussionId)) this.read(payload.discussionId);

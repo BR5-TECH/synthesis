@@ -35,6 +35,7 @@ import {
   pullRequestSessionEpoch,
   updatePullRequestSession,
 } from "./pullRequestSessions";
+import { onResync } from "./resync";
 
 const DOMAINS = ["frontend", "ai"] as const;
 
@@ -174,6 +175,13 @@ function onRunChanged(payload: GraduationRunChangedPayload): void {
   // A saved state that a created pull request cleared follows nothing more.
   if (!anyRunning()) stopListening();
 }
+
+/** RNC-FR-SYNC: a run can end while a remote connection is lost. */
+onResync(() => {
+  for (const { head, summary } of allPullRequestSessions()) {
+    if (summary?.runId && summary.status === "running") void refresh(head, summary.runId, false);
+  }
+});
 
 /** CPR-FR-VOEB: follow `run` for `head` until it is terminal. */
 function follow(head: string, run: GraduationRun, mode: PrSummaryMode): void {

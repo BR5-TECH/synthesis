@@ -1,6 +1,6 @@
 import kinds from "../../../../src/test/contracts/machineKinds.json";
 
-// CPV-compute-providers.md and REX-remote-execution.md, in memory.
+// CPV-compute-providers.md, REX-remote-execution.md and EXP-executor-pool.md, in memory.
 const HOUR = 3_600_000;
 
 const providers: any[] = [
@@ -197,8 +197,45 @@ let orphans: any[] = [
   },
 ];
 
-let target: any = { kind: "local", providerId: null, imageDelivery: "auto" };
-const targetState = () => ({ target, devcontainer: false, codexLoginFolder: false, providers });
+// EXP-executor-pool.md.
+let pool: any = {
+  executors: [{ providerId: null, maxRuns: 2 }, { providerId: "cp-ssh" }],
+  imageDelivery: "auto",
+};
+const DOWN = "No SSH connection to build.example.com:22. Check the host and the network.";
+const poolState = () => ({
+  pool,
+  executors: pool.executors.map((member: any) => {
+    const provider = providers.find((p) => p.id === member.providerId);
+    if (!provider) {
+      return {
+        providerId: null,
+        label: "This machine",
+        kind: "this_machine",
+        maxRuns: member.maxRuns ?? null,
+        inUse: 1,
+        state: "ready",
+        message: null,
+      };
+    }
+    const down = provider.id === "cp-ssh";
+    return {
+      providerId: provider.id,
+      label: provider.label,
+      kind: provider.provisions ? "vm_provider" : "ssh_host",
+      maxRuns: provider.provisions ? provider.maxMachines : 4,
+      inUse: down ? 1 : 0,
+      state: down ? "no_answer" : "ready",
+      message: down ? DOWN : null,
+    };
+  }),
+  available: providers.filter((p) => !pool.executors.some((m: any) => m.providerId === p.id)),
+  vmProviders: providers.filter(
+    (p) => p.provisions && pool.executors.some((m: any) => m.providerId === p.id),
+  ),
+  devcontainer: false,
+  codexLoginFolder: false,
+});
 
 export const remoteRunView = () => ({
   target: "remote_vm",
@@ -291,11 +328,11 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
       return { value: null };
     case "list_orphan_machines":
       return { value: [...orphans] };
-    case "load_execution_target":
-      return { value: targetState() };
-    case "save_execution_target":
-      target = a.target;
-      return { value: targetState() };
+    case "load_executor_pool":
+      return { value: poolState() };
+    case "save_executor_pool":
+      pool = a.pool;
+      return { value: poolState() };
     default:
       return null;
   }

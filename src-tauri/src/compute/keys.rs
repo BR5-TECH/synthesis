@@ -7,6 +7,9 @@ use russh::keys::{HashAlg, PrivateKey, PublicKey};
 use super::{ComputeError, ERR_PROVIDER_INVALID};
 use crate::agentic::SecretString;
 
+/// No key file is larger.
+const MOST_KEY_BYTES: u64 = 64 * 1024;
+
 /// A new ed25519 key pair in the OpenSSH text forms.
 pub struct KeyPair {
     pub private: SecretString,
@@ -45,6 +48,14 @@ pub fn decode(private: &str, passphrase: Option<&str>) -> Result<PrivateKey, Com
             "The private key cannot be read. Check the key and its passphrase.",
         )
     })
+}
+
+/// RNC-FR-SSHA: the key in a file that the author named. `~` is the home folder.
+pub fn read_file(path: &str) -> Result<SecretString, ComputeError> {
+    let failed =
+        || ComputeError::new(ERR_PROVIDER_INVALID, format!("The key file {path} cannot be read."));
+    let text = crate::fs::read_user_text(path, MOST_KEY_BYTES).ok_or_else(failed)?;
+    Ok(SecretString::new(text))
 }
 
 /// The masked hint of a private key: the end of its public fingerprint, which

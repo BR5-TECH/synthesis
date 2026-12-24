@@ -2,8 +2,8 @@ import machineKinds from "./contracts/machineKinds.json";
 import type {
   ComputeMachine,
   ComputeProvider,
-  ExecutionTarget,
-  ExecutionTargetState,
+  ExecutorPoolState,
+  ExecutorView,
   KindFacts,
   ServerType,
 } from "../types/compute";
@@ -103,13 +103,37 @@ export const computeMachine = (over: Partial<ComputeMachine> = {}): ComputeMachi
   ...over,
 });
 
-export const executionTargetState = (
-  target: Partial<ExecutionTarget> = {},
-  over: Partial<ExecutionTargetState> = {},
-): ExecutionTargetState => ({
-  target: { kind: "local", providerId: null, imageDelivery: "auto", ...target },
+export const executorView = (over: Partial<ExecutorView> = {}): ExecutorView => ({
+  providerId: null,
+  label: "This machine",
+  kind: "this_machine",
+  maxRuns: null,
+  inUse: 0,
+  state: "ready",
+  message: null,
+  ...over,
+});
+
+export const sshExecutor = (over: Partial<ExecutorView> = {}): ExecutorView =>
+  executorView({ providerId: "cp-ssh", label: "Build server", kind: "ssh_host", ...over });
+
+/** The pool of `executors`, with the providers that it does not hold. */
+export const executorPoolState = (
+  executors: ExecutorView[] = [executorView()],
+  over: Partial<ExecutorPoolState> = {},
+): ExecutorPoolState => ({
+  pool: {
+    executors: executors.map(({ providerId }) => ({ providerId })),
+    imageDelivery: "auto",
+  },
+  executors,
+  available: [computeProvider(), hetznerProvider()].filter(
+    (provider) => !executors.some((executor) => executor.providerId === provider.id),
+  ),
+  vmProviders: executors.some((executor) => executor.providerId === "cp-hz")
+    ? [hetznerProvider()]
+    : [],
   devcontainer: false,
   codexLoginFolder: false,
-  providers: [computeProvider(), hetznerProvider()],
   ...over,
 });

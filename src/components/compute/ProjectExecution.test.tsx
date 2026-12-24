@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ProjectExecution } from "./ProjectExecution";
-import { resetLogBufferForTest } from "../../logging";
 import {
   computeKinds,
-  computeProvider,
-  executionTargetState,
+  executorPoolState,
+  executorView,
   hetznerProvider,
+  sshExecutor,
 } from "../../test/computeFixtures";
-import type { ExecutionTarget, ExecutionTargetState } from "../../types/compute";
+import { setWindowProjectId } from "../../api/invoke";
+import { resetLogBufferForTest } from "../../logging";
+import { resetEnvironmentsForTest } from "../../state/environments";
+import type { ExecutorPool, ExecutorPoolState } from "../../types/compute";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -18,130 +21,205 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
 
-let state: ExecutionTargetState;
+let state: ExecutorPoolState;
 let refusal: string | null;
 const saved = () =>
   invokeMock.mock.calls
-    .filter(([name]) => name === "save_execution_target")
-    .map(([, args]) => (args as { target: ExecutionTarget }).target);
+    .filter(([name]) => name === "save_executor_pool")
+    .map(([, args]) => (args as { pool: ExecutorPool }).pool);
 
-afterEach(cleanup);
+/** What the backend answers after a save: the executors in the new order. */
+function stored(pool: ExecutorPool): ExecutorPoolState {
+  const known = [...state.executors, sshExecutor()];
+  const executors = pool.executors.map(
+    (member) => known.find((e) => e.providerId === (member.providerId ?? null)) ?? executorView(),
+  );
+  return { ...executorPoolState(executors), pool };
+}
+
+afterEach(() => {
+  cleanup();
+  setWindowProjectId(null);
+  resetEnvironmentsForTest();
+});
 
 beforeEach(() => {
   resetLogBufferForTest();
-  state = executionTargetState();
+  state = executorPoolState();
   refusal = null;
   invokeMock.mockReset();
-  invokeMock.mockImplementation((command: string, args?: { target: ExecutionTarget }) => {
+  invokeMock.mockImplementation((command: string, args?: { pool: ExecutorPool }) => {
     switch (command) {
+      case "list_environments":
+        return Promise.resolve([{ id: "b01d", name: "Build box" }]);
       case "append_log_records":
+      case "open_settings_window":
         return Promise.resolve();
       case "load_machine_size":
         return Promise.resolve(null);
       case "list_compute_kinds":
         return Promise.resolve(computeKinds());
-      case "load_execution_target":
+      case "load_executor_pool":
         return Promise.resolve(state);
-      case "save_execution_target":
-        return refusal
-          ? Promise.reject(new Error(refusal))
-          : Promise.resolve({ ...state, target: args!.target });
+      case "save_executor_pool":
+        return refusal ? Promise.reject(new Error(refusal)) : Promise.resolve(stored(args!.pool));
       default:
         return Promise.reject(new Error(`unexpected command ${command}`));
     }
   });
 });
 
-const radio = (name: RegExp) => screen.findByRole("radio", { name });
+const row = (name: string) => screen.findByRole("listitem", { name });
 
 describe("Project settings, Execution", () => {
-  it("RXU-FR-TRGT, RXU-FR-LEAV, RXU-FR-NOIS, RXU-FR-BACP: a remote choice states what leaves and saves the target", async () => {
+  it("RXU-FR-TRGT, RXU-FR-LEAV, RXU-FR-NOIS, RXU-FR-SLEP: a provider in the pool states what leaves and what a closed laptop does", async () => {
     const user = userEvent.setup();
     render(<ProjectExecution />);
-    expect(await radio(/^Local/)).toBeChecked();
+    await row("This machine");
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
 
-    await user.click(await radio(/provisioned VM/));
+    await user.selectOptions(screen.getByLabelText("Add an executor"), "cp-ssh");
+    await user.click(screen.getByRole("button", { name: "Add" }));
 
-    const note = screen.getByRole("note");
+    const note = await screen.findByRole("note");
     for (const part of [/source code/, /prompts/, /credential of the agent/]) {
       expect(note).toHaveTextContent(part);
     }
     expect(screen.getByText(/Microsandbox and the local isolation settings/)).toBeVisible();
-    const size = { name: "VM size of this project" };
-    expect(await screen.findByRole("radiogroup", size)).toBeVisible();
-    expect(await radio(/^Automatic/)).toBeChecked();
-    await user.click(await radio(/^Build/));
+    expect(screen.getByText(/finishes there\. The next step of the run waits/)).toBeVisible();
+    await user.click(screen.getByRole("radio", { name: /^Build/ }));
+    const executors = [{ providerId: null }, { providerId: "cp-ssh" }];
     await waitFor(() =>
       expect(saved()).toEqual([
-        { kind: "remote_vm", providerId: "cp-hz", imageDelivery: "auto" },
-        { kind: "remote_vm", providerId: "cp-hz", imageDelivery: "build" },
+        { executors, imageDelivery: "auto" },
+        { executors, imageDelivery: "build" },
       ]),
     );
     // A host that the author has fixes its size.
-    await user.click(await radio(/over SSH/));
-    await waitFor(() => expect(screen.queryByRole("radiogroup", size)).not.toBeInTheDocument());
+    expect(screen.queryByRole("radiogroup", { name: /^VM size/ })).not.toBeInTheDocument();
   });
 
-  it("CPV-FR-ONEP: a target offers the providers that provision as it needs, of each kind", async () => {
+  it("RXU-FR-BACP: each executor that makes virtual machines has its own size", async () => {
+    const cloud = { providerId: "cp-hz", label: "Cloud", kind: "vm_provider" as const };
+    state = executorPoolState([executorView(), executorView(cloud)], {
+      vmProviders: [hetznerProvider(), hetznerProvider({ id: "cp-2", label: "Second cloud" })],
+    });
+    render(<ProjectExecution />);
+    for (const name of ["Cloud", "Second cloud"]) {
+      const group = { name: `VM size of ${name} for this project` };
+      const sizes = await screen.findByRole("radiogroup", group);
+      expect(within(sizes).getByRole("radio", { name: /size of the provider/ })).toBeChecked();
+    }
+  });
+
+  it("RXU-FR-SLEP, RNU-FR-WHCH: in an environment the runs continue, and its host is named", async () => {
+    setWindowProjectId("remote://b01d/home/me/acme");
+    state = executorPoolState([executorView(), sshExecutor()]);
+    render(<ProjectExecution />);
+    expect(await screen.findByText(/the runs continue\. Build box directs them/)).toBeVisible();
+    expect(screen.getByText("What leaves Build box")).toBeVisible();
+    expect(screen.queryByText(/this computer sleeps/)).not.toBeInTheDocument();
+  });
+
+  it("RXU-FR-PLST, RXU-FR-ORDR: each executor shows its use and its state, and the author changes the order", async () => {
     const user = userEvent.setup();
-    const vendor = computeProvider({ id: "cp-2", label: "Second vendor", provisions: true });
-    state = executionTargetState({}, { providers: [computeProvider(), vendor] });
+    const message = "No SSH connection to build.example.com:22.";
+    state = executorPoolState([
+      executorView({ maxRuns: 2, inUse: 1 }),
+      sshExecutor({ inUse: 1, state: "no_answer", message }),
+    ]);
     render(<ProjectExecution />);
 
-    await user.click(await radio(/provisioned VM/));
+    expect(await row("This machine")).toHaveTextContent(/1 of 2 runs.*Ready/);
+    const host = await row("Build server");
+    expect(host).toHaveTextContent(/1 run.*Does not answer/);
+    expect(host).toHaveTextContent(message);
+    expect(screen.getByText(/first executor in this list that has room/)).toBeVisible();
+
+    await user.click(within(host).getByRole("button", { name: "Move Build server down" }));
+    expect(saved()).toEqual([]);
+    await user.click(within(host).getByRole("button", { name: "Move Build server up" }));
 
     await waitFor(() =>
-      expect(saved()).toEqual([{ kind: "remote_vm", providerId: "cp-2", imageDelivery: "auto" }]),
+      expect(screen.getByRole("status")).toHaveTextContent("Build server is number 1 of 2."),
     );
+    expect(saved()[0].executors).toEqual([{ providerId: "cp-ssh" }, { providerId: null }]);
+    expect(screen.getByRole("button", { name: "Move Build server up" })).toHaveFocus();
   });
 
-  it("RXU-FR-REFU: a refused save shows its correction and keeps the stored choice", async () => {
+  it("RXU-FR-LAST: the last executor cannot be removed, and another one can", async () => {
     const user = userEvent.setup();
-    refusal = "codex_login: Codex in login folder mode cannot run remotely.";
+    state = executorPoolState([executorView(), sshExecutor()]);
     render(<ProjectExecution />);
 
-    await user.click(await radio(/over SSH/));
+    await user.click(await screen.findByRole("button", { name: "Remove This machine" }));
+
+    const last = await screen.findByRole("button", { name: "Remove Build server" });
+    await waitFor(() => expect(last).toHaveAccessibleDescription(/needs one executor/));
+    await user.click(last);
+    expect(saved()).toEqual([
+      { executors: [{ providerId: "cp-ssh" }], imageDelivery: "auto" },
+    ]);
+  });
+
+  it("RXU-FR-TRGT: the limit of this machine is saved when the author leaves the field", async () => {
+    const user = userEvent.setup();
+    render(<ProjectExecution />);
+
+    await user.type(await screen.findByLabelText("Runs at one time"), "12");
+    expect(saved()).toEqual([]);
+    await user.tab();
+
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    expect(saved()[0].executors).toEqual([{ providerId: null, maxRuns: 12 }]);
+  });
+
+  it("RXU-FR-TRGT: two changes that follow each other are both stored", async () => {
+    const user = userEvent.setup();
+    state = executorPoolState([executorView(), sshExecutor()]);
+    render(<ProjectExecution />);
+
+    await user.type(await screen.findByLabelText("Runs at one time"), "3");
+    // The click takes the focus from the field, so the limit is saved first.
+    await user.click(screen.getByRole("button", { name: "Move This machine down" }));
+
+    await waitFor(() => expect(saved()).toHaveLength(2));
+    expect(saved()[1].executors).toEqual([
+      { providerId: "cp-ssh" },
+      { providerId: null, maxRuns: 3 },
+    ]);
+  });
+
+  it("RXU-FR-REFU: a refused save shows its correction and keeps the pool", async () => {
+    const user = userEvent.setup();
+    refusal = "codex_login_folder: Codex in login folder mode cannot run on another machine.";
+    render(<ProjectExecution />);
+
+    await user.click(await screen.findByRole("button", { name: "Add" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Codex in login folder mode cannot run remotely.",
+      "Codex in login folder mode cannot run on another machine.",
     );
-    expect(await radio(/^Local/)).toBeChecked();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
-  it("RXU-FR-RYVS: a choice with no provider says that it is not saved and what runs use", async () => {
+  it("RXU-FR-RYVS: with no other provider, the section opens the Compute settings", async () => {
     const user = userEvent.setup();
-    state = executionTargetState(
-      { kind: "remote_vm", providerId: "cp-hz" },
-      {
-        providers: [
-          computeProvider(),
-          computeProvider({ id: "cp-ssh-2", label: "Spare server" }),
-          hetznerProvider(),
-        ],
-      },
-    );
+    state = executorPoolState([executorView()], { available: [] });
     render(<ProjectExecution />);
-    expect(await radio(/provisioned VM/)).toBeChecked();
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
-    await user.click(await radio(/over SSH/));
+    await user.click(await screen.findByRole("button", { name: "Open Compute settings" }));
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "not saved, because it needs a provider. Runs of this project still use: Remote with a provisioned VM (Cloud).",
-    );
-    expect(saved()).toEqual([]);
-
-    await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "cp-ssh-2");
-    await waitFor(() => expect(screen.getByRole("status")).toBeEmptyDOMElement());
-    expect(saved()).toEqual([{ kind: "remote_ssh", providerId: "cp-ssh-2", imageDelivery: "auto" }]);
+    expect(invokeMock).toHaveBeenCalledWith("open_settings_window", { section: "global/compute" });
+    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
   });
 
-  it("RXU-FR-DEVC: a dev container project has no choice and says why", async () => {
-    state = executionTargetState({}, { devcontainer: true });
+  it("RXU-FR-DEVC: a dev container project adds no provider, and the section says why", async () => {
+    state = executorPoolState([executorView()], { devcontainer: true });
     render(<ProjectExecution />);
 
     expect(await screen.findByText(/dev container, which cannot run on another/)).toBeVisible();
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
   });
 });

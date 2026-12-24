@@ -10,7 +10,7 @@ use crate::project_scope::context::JoinLogged as _;
 use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, oneshot};
@@ -26,6 +26,10 @@ use crate::terminals::process::{HostCommand, ProcessControl, ProcessHandle, OUTP
 /// module stops to attach.
 pub const MAX_CLIENT_ENDS: usize = 3;
 pub const REATTACH_WINDOW: Duration = Duration::from_secs(10);
+
+/// TRS-FR-TCRD: how long input waits for the first output of a client. A client
+/// that shows nothing in this time gets the input all the same.
+const CLIENT_READY_LIMIT: Duration = Duration::from_secs(5);
 
 /// One tmux session of a persistent session.
 pub struct Persistence {
@@ -159,6 +163,9 @@ pub fn create(
 /// the moment.
 struct PersistentControl {
     current: Mutex<Option<Arc<dyn ProcessControl>>>,
+    /// TRS-FR-TCRD.
+    stage: Mutex<Stage>,
+    stage_changed: Condvar,
     size: Mutex<(u16, u16)>,
     /// The module ended the client: no new client attaches.
     stopping: AtomicBool,
@@ -167,7 +174,49 @@ struct PersistentControl {
     lost: AtomicBool,
 }
 
+/// TRS-FR-TCRD: what the client of the moment does with input. tmux on Linux
+/// throws away what comes before its client shows the session.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Starting,
+    Shows,
+    /// No client comes any more.
+    Over,
+}
+
 impl PersistentControl {
+    fn new(first: Arc<dyn ProcessControl>, size: (u16, u16)) -> Self {
+        Self {
+            current: Mutex::new(Some(first)),
+            stage: Mutex::new(Stage::Starting),
+            stage_changed: Condvar::new(),
+            size: Mutex::new(size),
+            stopping: AtomicBool::new(false),
+            lost: AtomicBool::new(false),
+        }
+    }
+
+    fn enter(&self, next: Stage) {
+        let mut stage = self.stage.lock().unwrap_or_else(|p| p.into_inner());
+        if *stage != next && *stage != Stage::Over {
+            *stage = next;
+            self.stage_changed.notify_all();
+        }
+    }
+
+    /// Blocks the writer thread of the session, and no other one.
+    fn wait_for_client(&self) {
+        let stage = self.stage.lock().unwrap_or_else(|p| p.into_inner());
+        let (mut stage, waited) = self
+            .stage_changed
+            .wait_timeout_while(stage, CLIENT_READY_LIMIT, |stage| *stage == Stage::Starting)
+            .unwrap_or_else(|p| p.into_inner());
+        // One wait for each client, and not one for each key.
+        if waited.timed_out() {
+            *stage = Stage::Shows;
+        }
+    }
+
     fn current(&self) -> Option<Arc<dyn ProcessControl>> {
         self.current.lock().ok().and_then(|c| c.clone())
     }
@@ -196,6 +245,7 @@ impl PersistentControl {
 
 impl ProcessControl for PersistentControl {
     fn write(&self, data: &[u8]) -> io::Result<()> {
+        self.wait_for_client();
         match self.current() {
             Some(client) => client.write(data),
             None => Err(io::Error::from(io::ErrorKind::NotConnected)),
@@ -215,6 +265,7 @@ impl ProcessControl for PersistentControl {
     /// TRS-FR-OTLH: ends the client alone. The tmux session stays.
     fn terminate(&self) {
         self.stopping.store(true, Ordering::SeqCst);
+        self.enter(Stage::Over);
         if let Some(client) = self.current() {
             client.terminate();
         }
@@ -248,17 +299,13 @@ pub fn supervise(
     warn: Warn,
 ) -> io::Result<ProcessHandle> {
     let first = persistence.tmux.clients.spawn(&persistence.name, cols, rows)?;
-    let control = Arc::new(PersistentControl {
-        current: Mutex::new(Some(first.control.clone())),
-        size: Mutex::new((cols, rows)),
-        stopping: AtomicBool::new(false),
-        lost: AtomicBool::new(false),
-    });
+    let control = Arc::new(PersistentControl::new(first.control.clone(), (cols, rows)));
     let (out_tx, out_rx) = mpsc::channel::<Vec<u8>>(OUTPUT_QUEUE_CHUNKS);
     let (exit_tx, exit_rx) = oneshot::channel();
     let watched = control.clone();
     crate::project_scope::context::spawn(async move {
-        let code = watch(persistence, watched, first, out_tx, warn).await;
+        let code = watch(persistence, watched.clone(), first, out_tx, warn).await;
+        watched.enter(Stage::Over);
         let _ = exit_tx.send(code);
     });
     Ok(ProcessHandle { output: out_rx, exit: exit_rx, control, environment_name: None })
@@ -274,10 +321,12 @@ async fn watch(
     let mut ends: VecDeque<Instant> = VecDeque::new();
     loop {
         while let Some(chunk) = client.output.recv().await {
+            control.enter(Stage::Shows);
             // A pump that is gone still lets the client drain to its end.
             let _ = out_tx.send(chunk).await;
         }
         let _ = (&mut client.exit).await;
+        control.enter(Stage::Starting);
         control.set_current(None);
         if control.stopping() {
             return None;

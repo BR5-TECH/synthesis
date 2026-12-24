@@ -20,12 +20,12 @@ import {
   selectionFollowsTabEnabled,
 } from "../state/selectionFollowsTab";
 import { useExternalChanges } from "./useExternalChanges";
-import { onProjectTreeChanged } from "../events";
 import { logDebug, logWarn } from "../logging";
 import { formatSectionAddress } from "../settingsWindow";
 import { isMacPlatform } from "../platform";
 import { noteSettingsInvoker } from "../state/settingsInvoker";
 import { noteEditContext } from "../state/mainBranchWrite";
+import { useRemovedTabs } from "./shell/useRemovedTabs";
 import { useEditRedirectTabs } from "./shell/useEditRedirectTabs";
 import type {
   NewFileSeed,
@@ -673,30 +673,12 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     tabs, setTabs, activateTab, setPinnedTabs, sessions, active: screen === "ide", projectPath,
   });
 
-  // TAB-FR-19: the strip follows `"project tree changed"` for the removed paths
-  // it carries. Held through a ref and subscribed once, so the listener is not
-  // torn down and rebuilt on every render — the handler closes over live state
-  // through the setters it calls rather than through the render it was created
-  // in, so a stale identity would be a leak with no upside.
-  const closeRemovedRef = useRef(closeTabsForRemovedPaths);
-  closeRemovedRef.current = closeTabsForRemovedPaths;
-  useEffect(() => {
-    let stop: (() => void) | null = null;
-    let cancelled = false;
-    void onProjectTreeChanged((payload) => {
-      // `removedPaths` is always sent (ASC-FR-22); the fallback keeps a payload
-      // from an older backend from throwing here.
-      closeRemovedRef.current(payload.removedPaths ?? []);
-    }).then((fn) => {
-      if (cancelled) fn();
-      else stop = fn;
-    });
-    return () => {
-      cancelled = true;
-      stop?.();
-    };
-  }, []);
-
+  // TAB-FR-19: the tabs of removed files close.
+  useRemovedTabs(closeTabsForRemovedPaths, () =>
+    tabsRef.current.flatMap(({ kind, artifactId }) =>
+      kind === "editor" && artifactId && !sessions.get(artifactId)?.dirty ? [artifactId] : [],
+    ),
+  );
 
   // NFW-FR-01 / NFI-FR-01 / NTA-FR-01: the three creation windows.
   const {
@@ -755,6 +737,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     loadProject,
     openAnother,
     requestCloseProject,
+    leaveProject,
     requestExit,
   } = createLifecycleActions({
     sessions,
@@ -995,6 +978,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     loadProject,
     openAnother,
     requestCloseProject,
+    leaveProject,
     requestExit,
   };
 }

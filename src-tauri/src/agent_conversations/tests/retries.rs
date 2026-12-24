@@ -850,7 +850,7 @@ fn nothing_an_author_can_reach_varies_the_retry_policy() {
     // carries no attempt count or wait either.
     // `retry_synthesis_sync` (SBY-FR-LRXU) asks the background push to run now and
     // carries no delay, count or deadline.
-    const ASKS_AGAIN: [&str; 8] = [
+    const ASKS_AGAIN: [&str; 9] = [
         "retry_map_plan_row",
         "retry_synthesis_sync",
         "retry_agent_turn",
@@ -859,6 +859,8 @@ fn nothing_an_author_can_reach_varies_the_retry_policy() {
         "retry_github_claim",
         "retry_embeddings_model_download",
         "retry_voice_capture",
+        // RNC-FR-RETR: connect to a remote environment now.
+        "retry_environment",
     ];
     // One command spells a forbidden word while meaning something else:
     // `cancel_draft_publication_attempt` abandons the persisted publication

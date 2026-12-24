@@ -295,6 +295,7 @@ The MRU append on project open/create is performed by `PST-project-storage.md` (
 65. **GSS-FR-RPBB** The store holds the **personal MCP servers of all projects**: one list of MCP server records, in the order the author added them, that every project on this computer uses (per `MCS-mcp-server-connections.md` MCS-FR-OEDO). A record holds no secret value. A record that does not decode is kept as it was, so that the module of that spec can list it as invalid.
 66. **GSS-FR-KIXN** The store holds the **external connections**: one list of connection records and one saved port of the MCP server (per `EXA-external-agent-connections.md` EXA-FR-BGPG, EXA-FR-DRNT). Neither is part of the app-preferences record, and neither is written into a project. A record holds no token.
 66. **GSS-FR-CPRV** The store holds the compute provider records of the user (per `CPV-compute-providers.md` CPV-FR-REGI). Their secrets are in the secret vault only.
+66. **GSS-FR-ENVR** The store holds the environment records of the user (per `RNC-remote-connection.md` RNC-FR-RECO), and the list of windows of RNC-FR-REOP. The rule of GSS-FR-06 removes no recent project of an environment.
 
 ## Non-functional requirements
 - All user-global settings load on app start without network access.

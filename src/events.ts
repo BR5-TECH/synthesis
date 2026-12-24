@@ -8,7 +8,8 @@
  * subscribe-once / cancel-flag pattern they used with raw `listen`.
  */
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { listenProject } from "./projectEvents";
+import { listenHere, listenProject } from "./projectEvents";
+import { alsoAfterResync } from "./state/resync";
 import type {
   DevcontainerBuildFinished,
   DevcontainerBuildProgress,
@@ -58,7 +59,6 @@ import type {
   SearchResultsPayload,
   TreeChangedPayload,
   WorktreeContextChangedPayload,
-  ProjectWindowsSnapshot,
 } from "./types";
 
 // The native menu channels live in `menuEvents.ts`.
@@ -351,7 +351,7 @@ export const onProjectTreeChanged = (
  * on it, so the list is current without the author refreshing anything.
  */
 export const onDraftsChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listenProject(DRAFTS_CHANGED, () => handler());
+  alsoAfterResync(listenProject(DRAFTS_CHANGED, () => handler()), handler);
 
 /**
  * DRS-FR-42: the **content** of one draft's prompt file changed on disk,
@@ -628,14 +628,14 @@ export const onAgentTurnStateChanged = (
 export const onModelDowngradeDetected = (
   handler: (payload: ModelDowngrade) => void,
 ): Promise<UnlistenFn> =>
-  listen<ModelDowngrade>(MODEL_DOWNGRADE_DETECTED, (ev) => handler(ev.payload));
+  listenHere<ModelDowngrade>(MODEL_DOWNGRADE_DETECTED, (ev) => handler(ev.payload));
 
 /**
  * AGR-FR-ZRJD: an agent was created, edited, or deleted, in either scope and
  * from any window. The payload is empty; a consumer reads the agents again.
  */
 export const onAgentsChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listen<null>(AGENTS_CHANGED, () => handler());
+  alsoAfterResync(listenHere<null>(AGENTS_CHANGED, () => handler()), handler);
 
 /**
  * CMS-FR-51: a thread this application appended to, carrying the whole folded
@@ -659,13 +659,13 @@ export const onDiscussionChanged = (
 export const onVoiceAiChanged = (
   handler: (integrations: VoiceAiIntegrations) => void,
 ): Promise<UnlistenFn> =>
-  listen<VoiceAiIntegrations>(VOICE_AI_CHANGED, (ev) => handler(ev.payload));
+  listenHere<VoiceAiIntegrations>(VOICE_AI_CHANGED, (ev) => handler(ev.payload));
 
 /** VOP-FR-JAOB: subscribe to [`VOICE_TRANSCRIPT_CHANGED`]. */
 export const onVoiceTranscriptChanged = (
   handler: (change: { sessionId: string; text: string }) => void,
 ): Promise<UnlistenFn> =>
-  listen<{ sessionId: string; text: string }>(VOICE_TRANSCRIPT_CHANGED, (ev) =>
+  listenHere<{ sessionId: string; text: string }>(VOICE_TRANSCRIPT_CHANGED, (ev) =>
     handler(ev.payload),
   );
 
@@ -673,17 +673,17 @@ export const onVoiceTranscriptChanged = (
 export const onVoiceActivityChanged = (
   handler: (change: VoiceActivityChange) => void,
 ): Promise<UnlistenFn> =>
-  listen<VoiceActivityChange>(VOICE_ACTIVITY_CHANGED, (ev) => handler(ev.payload));
+  listenHere<VoiceActivityChange>(VOICE_ACTIVITY_CHANGED, (ev) => handler(ev.payload));
 
 /** VOP-FR-DSSU: subscribe to [`VOICE_CHUNK_CHANGED`]. */
 export const onVoiceChunkChanged = (
   handler: (change: VoiceChunkChange) => void,
 ): Promise<UnlistenFn> =>
-  listen<VoiceChunkChange>(VOICE_CHUNK_CHANGED, (ev) => handler(ev.payload));
+  listenHere<VoiceChunkChange>(VOICE_CHUNK_CHANGED, (ev) => handler(ev.payload));
 
 /** GTS-FR-AEQO: subscribe to [`GITHUB_TOKENS_CHANGED`]. */
 export const onGithubTokensChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listen<null>(GITHUB_TOKENS_CHANGED, () => handler());
+  alsoAfterResync(listenHere<null>(GITHUB_TOKENS_CHANGED, () => handler()), handler);
 
 /**
  * CMS-FR-BQEN: a discussion gained a question set, or stopped holding one.
@@ -715,7 +715,7 @@ export const onDiscussionQuestionSetChanged = (
 export const onLogRecordsAppended = (
   handler: (state: LogBufferState) => void,
 ): Promise<UnlistenFn> =>
-  listen<LogBufferState>(LOG_RECORDS_APPENDED, (ev) => handler(ev.payload));
+  listenHere<LogBufferState>(LOG_RECORDS_APPENDED, (ev) => handler(ev.payload));
 
 /**
  * NTD-FR-09 / NTF-FR-16: the author activated a notification this run posted.
@@ -973,28 +973,5 @@ export const onAgentSurfaceChanged = (
 ): Promise<UnlistenFn> =>
   listenProject<AgentSurface>(AGENT_SURFACE_CHANGED, (ev) => handler(ev.payload));
 
-/** PWN-FR-NEYF: the list of project windows changed. */
-export const PROJECT_WINDOWS_CHANGED = "project-windows-changed";
-/** PWN-FR-BYCL: this window must run the close flow of its project. */
-export const PROJECT_WINDOW_CLOSE_REQUESTED = "project-window-close-requested";
-
-export const onProjectWindowsChanged = (
-  handler: (snapshot: ProjectWindowsSnapshot) => void,
-): Promise<UnlistenFn> =>
-  listen<ProjectWindowsSnapshot>(PROJECT_WINDOWS_CHANGED, (ev) => handler(ev.payload));
-
-export const onProjectWindowCloseRequested = (
-  handler: (projectId: string) => void,
-): Promise<UnlistenFn> =>
-  listen<{ projectId: string }>(PROJECT_WINDOW_CLOSE_REQUESTED, (ev) =>
-    handler(ev.payload.projectId),
-  );
-
-/** TRS-FR-EHXS: a session was created, changed state or pin, or closed. */
-export const TERMINALS_CHANGED = "terminals-changed";
-
-/** TRM-FR-LAZH: the panel reads the list again on each notice. */
-export const onTerminalsChanged = (handler: () => void): Promise<UnlistenFn> =>
-  listenProject<{ projectId?: string }>(TERMINALS_CHANGED, () => handler());
-
+export * from "./projectWindowEvents";
 export * from "./eventsSynthesis";

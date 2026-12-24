@@ -4,8 +4,9 @@
 
 use std::time::Instant;
 
+use crate::runtime::AppHandle;
 use serde::Serialize;
-use tauri::{AppHandle, Runtime};
+use tauri::Runtime;
 
 use crate::delivery::github;
 use crate::delivery::DeliveryError;

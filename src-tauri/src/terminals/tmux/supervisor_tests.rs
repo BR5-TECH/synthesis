@@ -61,6 +61,7 @@ async fn drain(handle: &mut ProcessHandle) -> Vec<u8> {
 // TRS-FR-BHCB, TRS-FR-CKIC: a client that ends while its pane lives is replaced
 // at the last size, input and size go to the client of the moment, and the
 // output of both clients reaches the one handle in order.
+// TRS-FR-TCRD: input that comes before a client shows the session waits for it.
 #[tokio::test]
 async fn a_client_that_ends_is_replaced() {
     let f = fake();
@@ -70,17 +71,23 @@ async fn a_client_that_ends_is_replaced() {
     let first = clients(&f, 1).await[0].clone();
     assert_eq!(first.session, "syn-abc-t1");
     assert_eq!(first.start_size, (80, 24));
-    handle.control.write(b"a").unwrap();
+    let write = |data: &'static [u8]| {
+        let control = handle.control.clone();
+        tokio::task::spawn_blocking(move || control.write(data))
+    };
+    // The write must still wait. A slow computer can only miss the fault.
+    let mut early = write(b"a");
+    assert!(tokio::time::timeout(Duration::from_millis(50), &mut early).await.is_err());
     handle.control.resize(120, 40).unwrap();
     first.output(b"one ").await;
+    early.await.unwrap().unwrap();
     first.end();
     let second = clients(&f, 2).await[1].clone();
     assert_eq!(second.start_size, (120, 40));
-    // The new client becomes the current one just after it starts.
-    while handle.control.write(b"b").is_err() {
-        tokio::time::sleep(Duration::from_millis(1)).await;
-    }
+    let mut early = write(b"b");
+    assert!(tokio::time::timeout(Duration::from_millis(50), &mut early).await.is_err());
     second.output(b"two").await;
+    early.await.unwrap().unwrap();
     // The pane is dead at the second end: the handle ends with its status.
     f.runner.reply("has-session", Ok("1\t5\n".into()));
     second.end();

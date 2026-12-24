@@ -14,12 +14,14 @@ pub mod notices;
 pub mod provider;
 pub mod quit;
 pub mod registry;
+pub mod set_aside;
 pub mod setup;
 pub mod shell;
 pub mod sign_ins;
 pub mod size;
 pub mod size_commands;
 pub mod ssh;
+pub mod ssh_config;
 pub mod views;
 
 #[cfg(test)]
@@ -42,6 +44,8 @@ pub const ERR_LOGIN: &str = "login_required";
 pub const ERR_PERMISSION: &str = "permission_missing";
 pub const ERR_SSH_UNREACHABLE: &str = "ssh_unreachable";
 pub const ERR_SSH_AUTH: &str = "ssh_auth_failed";
+/// The agent can answer at the next try, for example after the laptop wakes up.
+pub const ERR_SSH_AGENT: &str = "ssh_agent_unavailable";
 pub const ERR_HOST_KEY_MISMATCH: &str = "host_key_mismatch";
 pub const ERR_HOST_KEY_UNCONFIRMED: &str = "host_key_unconfirmed";
 pub const ERR_NOT_READY: &str = "machine_not_ready";
@@ -51,6 +55,8 @@ pub const ERR_IMAGE_MISSING: &str = "image_missing";
 pub const ERR_IMAGE_ARCH: &str = "image_architecture";
 pub const ERR_IMAGE_PREPARE: &str = "image_prepare_failed";
 pub const ERR_TOOL_MISSING: &str = "tool_missing";
+/// REX-FR-PVYF, REX-FR-CJSE: only the author goes on without the edits.
+pub const ERR_EDITS_LEFT: &str = "edits_not_returned";
 pub const ERR_TIMEOUT: &str = "remote_timeout";
 pub const ERR_SPEND: &str = "spend_not_confirmed";
 pub const ERR_MACHINE_LIMIT: &str = "machine_limit";
@@ -63,6 +69,7 @@ pub const ERR_CANCELLED: &str = "cancelled";
 pub const ERR_REMOTE_COMMAND: &str = "remote_command_failed";
 pub const ERR_CODEX_LOGIN: &str = "codex_login_folder";
 pub const ERR_DEVCONTAINER: &str = "devcontainer_unsupported";
+pub const ERR_POOL_INVALID: &str = "executor_pool_invalid";
 
 impl ComputeError {
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {

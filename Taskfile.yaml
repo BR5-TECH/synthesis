@@ -105,6 +105,51 @@ tasks:
       # bundle selection (TSK-FR-09).
       - pnpm tauri build
 
+  build:host:
+    desc: 'Build the environment service for this computer and make its package in host/dist, where a development build of the application finds it.'
+    dir: '{{.ROOT_DIR}}/host'
+    vars:
+      TARGET:
+        sh: 'case "$(uname -s) $(uname -m)" in "Darwin arm64") echo macos-aarch64;; "Darwin x86_64") echo macos-x86_64;; "Linux x86_64") echo linux-x86_64;; "Linux aarch64") echo linux-aarch64;; esac'
+    env:
+      RUSTUP_TOOLCHAIN:
+        sh: sed -n 's/^channel = "\(.*\)"/\1/p' '{{.ROOT_DIR}}/src-tauri/rust-toolchain.toml'
+    preconditions:
+      - sh: '[ -n "{{.TARGET}}" ]'
+        msg: 'task build:host: the service runs on macOS and Linux, on x86_64 and arm64. A Windows computer builds it in WSL2 or with task build:host:linux.'
+    cmds:
+      # RNB-FR-TASK.
+      - cargo build --release --locked
+      - sh ../tools/environment-service/package.sh target/release/synthesis-host '{{.TARGET}}' dist
+
+  build:host:linux:
+    desc: 'Build the environment service for Linux in Docker, and make its package in host/dist. ARCH is x86_64 or aarch64. The default is the one of the Docker daemon.'
+    dir: '{{.ROOT_DIR}}'
+    vars:
+      ARCH:
+        sh: '[ -n "{{.ARCH}}" ] && echo "{{.ARCH}}" || docker version --format "{{"{{"}}.Server.Arch{{"}}"}}" | sed "s/amd64/x86_64/; s/arm64/aarch64/"'
+      PLATFORM: '{{if eq .ARCH "x86_64"}}linux/amd64{{else}}linux/arm64{{end}}'
+      IMAGE: 'synthesis-host-build:{{.ARCH}}'
+      # Git in the container refuses a checkout of another user.
+      BUILD_TIME:
+        sh: git log -1 --format=%ct
+    preconditions:
+      - sh: docker version --format '{{"{{"}}.Server.Version{{"}}"}}'
+        msg: 'task build:host:linux: the prerequisite "a running Docker daemon" is missing.'
+    cmds:
+      # The image has glibc 2.35 (RNB-FR-LINK). Its build folder and its crates
+      # are volumes, so the next build compiles only what changed.
+      - docker build --platform '{{.PLATFORM}}' --file host/Dockerfile --tag '{{.IMAGE}}' host
+      - >-
+        docker run --rm --platform '{{.PLATFORM}}'
+        --volume '{{.ROOT_DIR}}:/work'
+        --volume 'synthesis-host-cargo-{{.ARCH}}:/usr/local/cargo/registry'
+        --volume 'synthesis-host-target-{{.ARCH}}:/target'
+        --env CARGO_TARGET_DIR=/target --env SYNTHESIS_BUILD_TIME='{{.BUILD_TIME}}' --workdir /work/host '{{.IMAGE}}'
+        sh -c 'cargo build --release --locked
+        && ../tools/environment-service/check-linkage.sh /target/release/synthesis-host
+        && ../tools/environment-service/package.sh /target/release/synthesis-host linux-{{.ARCH}} dist'
+
   docker:
     desc: Build the two vendor images and the server image locally, under one version tag. It publishes nothing.
     dir: '{{.ROOT_DIR}}'
@@ -164,17 +209,18 @@ tasks:
             server
 
   lint:
-    desc: 'Check the format and the Clippy lints of the three Rust crates: src-tauri/, tools/agentic-cli-mock/, server/.'
+    desc: 'Check the format and the Clippy lints of the four Rust crates: src-tauri/, tools/agentic-cli-mock/, server/, host/.'
     cmds:
-      # The three crate tasks are reached by name and their commands are not
+      # The four crate tasks are reached by name and their commands are not
       # restated here (TSK-FR-FCWU). Each one names its crate when it fails.
       - task: lint:backend
       - task: lint:mock
       - task: lint:server
+      - task: lint:host
 
   # Each lint task checks and reports. It runs cargo fmt only with --check
   # and cargo clippy without --fix, so it changes no file (TSK-FR-ZFPY). The
-  # root rustfmt.toml is the format configuration of all three crates
+  # root rustfmt.toml is the format configuration of all four crates
   # (CIP-FR-TGQF).
   lint:backend:
     desc: 'Check the application crate: cargo fmt --check, then cargo clippy, from src-tauri/.'
@@ -203,6 +249,16 @@ tasks:
       # The lint commands of the server lane (TSK-FR-LKWE, CIP-FR-21).
       - cmd: |
           trap 'echo "task lint: the server crate (server/) failed." >&2' ERR
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+
+  lint:host:
+    desc: 'Check the environment service crate and the build with no window system: cargo fmt --check, then cargo clippy, from host/.'
+    dir: '{{.ROOT_DIR}}/host'
+    cmds:
+      # The lint commands of the host lane (TSK-FR-HSTL, RNB-FR-CICK).
+      - cmd: |
+          trap 'echo "task lint: the environment service crate (host/) failed." >&2' ERR
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
 
@@ -261,6 +317,14 @@ tasks:
           cd '{{.SERVER_LANE_DIR}}'
           cargo build --locked
           cargo nextest run --locked
+      # The host lane, from host/ (RNB-FR-CICK). Its library check needs a Linux
+      # program, so only the pipeline and build:host:linux make it.
+      - task: lint:host
+      - cmd: |
+          trap 'echo "task tests: the host lane failed." >&2' ERR
+          echo '==> task tests: the host lane, from host/'
+          cd '{{.ROOT_DIR}}/host'
+          cargo nextest run --locked
 
   tests:backend:
     desc: 'Run the application backend verification lane: lint:backend, then cargo nextest run --profile ci, from src-tauri/.'
@@ -315,3 +379,18 @@ tasks:
       - cmd: |
           trap 'echo "task uat:openspec-image: an OpenSpec image acceptance test failed." >&2' ERR
           TMPDIR=/tmp cargo test --lib -- --ignored --test-threads=1 --nocapture openspec_uat_image
+
+  uat:environment:
+    desc: 'Build the environment service for Linux and check it on a real host: a container with an SSH server and a Docker daemon. It needs a Docker daemon that allows privileged containers, and it is not part of tests.'
+    dir: '{{.ROOT_DIR}}/host'
+    preconditions:
+      - sh: command -v docker
+        msg: 'task uat:environment: the container runtime is missing. No "docker" executable is on PATH. No test ran.'
+      - sh: docker info
+        msg: 'task uat:environment: the container runtime is not available. The "docker" executable is on PATH, but no daemon answered it. No test ran.'
+    cmds:
+      # TSK-FR-UENV: the ignored acceptance test of host/tests/real_host.rs.
+      - task: build:host:linux
+      - cmd: |
+          trap 'echo "task uat:environment: the acceptance test of a remote environment failed." >&2' ERR
+          cargo test --locked --test real_host -- --ignored --nocapture

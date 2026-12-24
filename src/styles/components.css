@@ -44,6 +44,7 @@
 @import "./components/mcp-servers.css";
 @import "./components/external-agents.css";
 @import "./components/compute.css";
+@import "./components/environments.css";
 @import "./components/protocol-backends.css";
 @import "./components/terminals.css";
 @import "./components/document-settings.css";

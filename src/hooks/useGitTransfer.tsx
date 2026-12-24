@@ -45,6 +45,7 @@ import type {
   PullStrategy,
   UpstreamSyncState,
 } from "../types";
+import { onResync } from "../state/resync";
 
 /** How a push that did not complete ended, as the three controls tell it apart. */
 export type PushFailure =
@@ -171,6 +172,8 @@ export function useGitTransferState({
   const [updatingWorktree, setUpdatingWorktree] = useState<string | null>(null);
   /** CHG-FR-ATLJ: a push waits for the branch write guard. */
   const askingRef = useRef(false);
+  /** The transfers whose answer this window waits for. */
+  const awaitedRef = useRef(0);
 
   const setRunningNow = useCallback(
     (next: boolean, which: TransferOperation = "push") => {
@@ -182,6 +185,17 @@ export function useGitTransferState({
   );
 
   const refreshSync = useCallback(() => setSyncEpoch((n) => n + 1), []);
+
+  // RNC-FR-SYNC: the end of a transfer that another route started can be missed
+  // while a remote connection is lost. One of this window ends with its answer.
+  useEffect(
+    () =>
+      onResync(() => {
+        if (awaitedRef.current === 0) setRunningNow(false);
+        refreshSync();
+      }),
+    [refreshSync, setRunningNow],
+  );
 
   // GIT-FR-QMYB: a project or worktree change discards the transcript. The
   // running state stays: a push already started keeps running in the backend,
@@ -294,6 +308,7 @@ export function useGitTransferState({
     }
     if (!allowed) return { ok: false, cause: "cancelled", error: "main_branch_write_cancelled" };
     setRunningNow(true);
+    awaitedRef.current += 1;
     try {
       const pushed = await runMainBranchWrite("push", () => api.pushCurrentBranch(), {
         ensured: true,
@@ -311,6 +326,7 @@ export function useGitTransferState({
     } finally {
       // The terminal event clears this too. Clearing here as well covers an
       // invocation rejected before the backend emitted anything.
+      awaitedRef.current -= 1;
       setRunningNow(false);
       refreshSync();
     }
@@ -319,11 +335,13 @@ export function useGitTransferState({
   const pullBranch = useCallback(async (): Promise<PullCall> => {
     if (runningRef.current) return { ok: false, cause: "busy" };
     setRunningNow(true, "pull");
+    awaitedRef.current += 1;
     try {
       return { ok: true, outcome: await api.pullCurrentBranch() };
     } catch (e) {
       return { ok: false, cause: "failed", error: rejection(e) };
     } finally {
+      awaitedRef.current -= 1;
       setRunningNow(false);
       refreshSync();
     }

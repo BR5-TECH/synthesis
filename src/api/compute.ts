@@ -1,6 +1,7 @@
 /**
- * Compute providers and the execution target
- * (`../../specifications/core/CPV-compute-providers.md`).
+ * Compute providers and the executor pool
+ * (`../../specifications/core/CPV-compute-providers.md`,
+ * `../../specifications/core/EXP-executor-pool.md`).
  *
  * One part of the typed wrappers over the backend's `#[tauri::command]` set;
  * `./index.ts` carries the whole rule these files are written under.
@@ -14,8 +15,8 @@ import type {
   ComputeProviderInput,
   ComputeProviderTest,
   ComputeSignIn,
-  ExecutionTarget,
-  ExecutionTargetState,
+  ExecutorPool,
+  ExecutorPoolState,
   KindFacts,
   MachineSize,
   OrphanMachine,
@@ -25,6 +26,7 @@ import type {
   ServerType,
   SizeQuote,
 } from "../types/compute";
+import type { GraduationRun } from "../types";
 
 export const listComputeProviders = () => invoke<ComputeProvider[]>("list_compute_providers");
 
@@ -96,8 +98,11 @@ export const listOrphanMachines = () => invoke<OrphanMachine[]>("list_orphan_mac
 export const destroyOrphanMachine = (providerId: string, vendorId: string) =>
   invoke<void>("destroy_orphan_machine", { providerId, vendorId });
 
-export const loadExecutionTarget = () =>
-  invoke<ExecutionTargetState>("load_execution_target");
+export const loadExecutorPool = () => invoke<ExecutorPoolState>("load_executor_pool");
 
-export const saveExecutionTarget = (target: ExecutionTarget) =>
-  invoke<ExecutionTargetState>("save_execution_target", { target });
+export const saveExecutorPool = (pool: ExecutorPool) =>
+  invoke<ExecutorPoolState>("save_executor_pool", { pool });
+
+/** EXP-FR-MOVE. `null` is the machine that holds the project. */
+export const moveGraduationRun = (runId: string, executor: string | null) =>
+  invoke<GraduationRun>("move_graduation_run", { runId, executor });

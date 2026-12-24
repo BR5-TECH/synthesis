@@ -239,7 +239,12 @@ pub fn handle_window_event<R: tauri::Runtime>(
     if matches!(event, tauri::WindowEvent::Focused(true)) {
         // PWN-FR-CFSW: the tab of a window that gains focus is the active one.
         crate::project_windows::note_window_focused(window.app_handle(), window.label());
+        crate::environment::laptop::note_focus(window.app_handle(), window.label());
         note_root_tip_check_of(window);
+        return;
+    }
+    if matches!(event, tauri::WindowEvent::Destroyed) {
+        crate::environment::laptop::note_window_left(window.app_handle(), window.label());
         return;
     }
     let tauri::WindowEvent::CloseRequested { api, .. } = event else {

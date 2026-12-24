@@ -7,15 +7,18 @@ use crate::agentic::SecretString;
 use crate::compute::keys;
 use crate::compute::shell::{capture, Input, RemoteShell};
 use crate::compute::ssh::{connect, SshTarget};
-use crate::compute::{ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AUTH};
+use crate::compute::{
+    ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AUTH, ERR_SSH_UNREACHABLE,
+};
 
 fn target(port: u16, key: &str, fingerprint: Option<String>) -> SshTarget {
     SshTarget {
         host: "127.0.0.1".to_string(),
         port,
         user: "agent".to_string(),
-        private_key: Arc::new(SecretString::new(key.to_string())),
+        private_key: Some(Arc::new(SecretString::new(key.to_string()))),
         passphrase: None,
+        jump: None,
         fingerprint,
     }
 }
@@ -78,4 +81,50 @@ async fn a_script_runs_and_a_reverse_tunnel_reaches_this_computer() {
     tokio::io::AsyncReadExt::read_to_string(&mut far, &mut text).await.unwrap();
     assert_eq!(text, "served");
     served.await.unwrap();
+}
+
+// RNC-FR-RETR, RNC-FR-FAIL: a connection that breaks says nothing of the key, and
+// a transfer ends with its connection. The other side of each one is a refusal
+// that is final, or a wait with no end.
+#[tokio::test]
+async fn a_connection_that_breaks_is_one_to_try_again() {
+    use ssh_server::Break;
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    let wanted = target(server.port, client.private.expose(), Some(server.fingerprint.clone()));
+
+    *server.breaks.lock().unwrap() = Some(Break::InTheSignIn);
+    assert_eq!(connect(&wanted).await.err().unwrap().0.code, ERR_SSH_UNREACHABLE);
+
+    *server.breaks.lock().unwrap() = Some(Break::InACommand);
+    let shell = connect(&wanted).await.ok().unwrap();
+    let endless = Input::Reader(Box::pin(tokio::io::repeat(0)));
+    assert_eq!(capture(&shell, "cat", endless).await.err().unwrap().code, ERR_SSH_UNREACHABLE);
+}
+
+// RNC-FR-SSHA, RNC-FR-SSHX: a connection goes through the jump host, which must
+// have its confirmed key too, and a joined program gets and gives bytes.
+#[tokio::test]
+async fn a_program_is_joined_through_a_jump_host() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    let jump = ssh_server::start(&client.public).await;
+    let key = client.private.expose();
+    let mut wanted = target(server.port, key, Some(server.fingerprint.clone()));
+
+    wanted.jump = Some(Arc::new(target(jump.port, key, None)));
+    let (error, seen) = connect(&wanted).await.err().unwrap();
+    assert_eq!((error.code, seen), (ERR_HOST_KEY_UNCONFIRMED, None));
+    assert!(error.message.contains("jump host"), "{error:?}");
+    assert!(server.logins.lock().unwrap().is_empty());
+
+    wanted.jump = Some(Arc::new(target(jump.port, key, Some(jump.fingerprint.clone()))));
+    let shell = connect(&wanted).await.unwrap();
+    let mut stream = shell.join("read line; echo \"got $line\"").await.unwrap();
+    stream.write_all(b"hello\n").await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    assert_eq!(answer, "got hello\n");
+    assert_eq!(jump.logins.lock().unwrap().len(), 1);
 }

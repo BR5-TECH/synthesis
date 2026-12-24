@@ -99,7 +99,7 @@ fn is_reachable(repo: &Repository, from: Oid, commit: Oid) -> bool {
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn get_default_branch_update(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     worktree_path: String,
 ) -> Result<DefaultBranchUpdate, String> {
     crate::project_scope::context::spawn_blocking(move || {
@@ -115,7 +115,7 @@ pub async fn get_default_branch_update(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn update_from_default_branch(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     worktree_path: String,
     strategy: PullStrategy,
     local_tip: String,

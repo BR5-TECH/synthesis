@@ -16,6 +16,7 @@ import {
   isActiveRootGone,
 } from "../state/activeRootHealth";
 import type { WorktreeEntry } from "../types";
+import { onResync } from "../state/resync";
 
 export function useActiveRootHealth(
   activeWorktree: WorktreeEntry | null,
@@ -54,6 +55,7 @@ export function useActiveRootHealth(
     };
 
     void read();
+    const stopResync = onResync(() => void read());
     const onFocus = () => void read();
     window.addEventListener("focus", onFocus);
     const unlisten = onProjectTreeChanged((payload) => {
@@ -61,6 +63,7 @@ export function useActiveRootHealth(
     });
     return () => {
       cancelled = true;
+      stopResync();
       window.removeEventListener("focus", onFocus);
       void unlisten.then((un) => un()).catch(() => {});
     };

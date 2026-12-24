@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import { onOperationProgress } from "../events";
+import { onResync } from "../state/resync";
 import type { Operation } from "../types";
 
 /**
@@ -45,6 +46,18 @@ export function useInFlightOperations(): Operation[] {
       else unlisten = fn;
     });
 
+    // RNC-FR-SYNC: an operation can start or end while a remote connection is
+    // lost, so the list of now replaces the one that is shown.
+    const stopResync = onResync(() => {
+      void api
+        .listInFlightOperations()
+        .then((now) => {
+          if (cancelled || !Array.isArray(now)) return;
+          setOperations(now.filter((o) => !terminated.has(o.id)).sort((a, b) => b.sequence - a.sequence));
+        })
+        .catch(() => {});
+    });
+
     void api
       .listInFlightOperations()
       .then((initial) => {
@@ -70,6 +83,7 @@ export function useInFlightOperations(): Operation[] {
     return () => {
       cancelled = true;
       unlisten?.();
+      stopResync();
     };
   }, []);
 

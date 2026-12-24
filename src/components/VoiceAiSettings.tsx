@@ -12,6 +12,7 @@ import * as api from "../api";
 import { onVoiceAiChanged } from "../events";
 import { logInfo, logWarn } from "../logging";
 import { loadAppPreferences, patchAppPreferences } from "../state/appPreferences";
+import { keptWhere, useWindowHost } from "../state/windowHost";
 import type {
   VoiceAiIntegrations,
   VoiceAiRecord,
@@ -216,6 +217,7 @@ function PushToTalkSettings() {
 }
 
 export function VoiceAiSettings() {
+  const host = useWindowHost();
   const [integrations, setIntegrations] = useState<VoiceAiIntegrations | null>(null);
   const [provider, setProvider] = useState<VoiceProviderId>("openai");
   const [drafts, setDrafts] = useState<Partial<Record<VoiceProviderId, Candidate>>>({});
@@ -412,8 +414,8 @@ export function VoiceAiSettings() {
     <>
       <div style={{ marginBottom: 16 }} data-testid="voice-ai-explanation">
         <p className="t-p" style={{ margin: 0 }}>
-          The service that turns speech into text and text into speech. It has its own keys, kept
-          in this machine's keychain and never shown back to you. One provider is active at a time.
+          The service that turns speech into text and text into speech. It has its own keys, kept{" "}
+          {keptWhere(host)} and never shown back to you. One provider is active at a time.
         </p>
         {/* VAI-FR-KWOT. */}
         {integrations.active === null && (

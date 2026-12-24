@@ -122,7 +122,7 @@ pub(crate) fn project_artifacts<R: tauri::Runtime>(
 #[project_scope_macros::blocking_command]
 pub fn list_tree_children(
     path: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     progress: crate::project_scope::Scoped<'_, ProgressRegistry>,
     candidates: crate::project_scope::Scoped<'_, scanning::CandidateStore>,
@@ -137,7 +137,7 @@ pub fn list_tree_children(
 #[project_scope_macros::blocking_command]
 pub fn list_tree_path(
     path: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     progress: crate::project_scope::Scoped<'_, ProgressRegistry>,
     candidates: crate::project_scope::Scoped<'_, scanning::CandidateStore>,
@@ -154,7 +154,7 @@ pub fn filter_project_tree(
     text: String,
     lens: scanning::Lens,
     limit: usize,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     progress: crate::project_scope::Scoped<'_, ProgressRegistry>,
     candidates: crate::project_scope::Scoped<'_, scanning::CandidateStore>,
@@ -168,7 +168,7 @@ pub fn filter_project_tree(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_project_artifacts(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     progress: crate::project_scope::Scoped<'_, ProgressRegistry>,
     candidates: crate::project_scope::Scoped<'_, scanning::CandidateStore>,
@@ -185,7 +185,7 @@ pub fn search_project_paths(
     text: String,
     kind: scanning::PathKind,
     limit: Option<usize>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     progress: crate::project_scope::Scoped<'_, ProgressRegistry>,
     candidates: crate::project_scope::Scoped<'_, scanning::CandidateStore>,
@@ -200,7 +200,7 @@ pub fn search_project_paths(
 #[project_scope_macros::blocking_command]
 pub fn existing_project_paths(
     paths: Vec<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     progress: crate::project_scope::Scoped<'_, ProgressRegistry>,
     candidates: crate::project_scope::Scoped<'_, scanning::CandidateStore>,
@@ -216,7 +216,7 @@ pub fn existing_project_paths(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn rescan_project_tree(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     progress: crate::project_scope::Scoped<'_, ProgressRegistry>,
     candidates: crate::project_scope::Scoped<'_, scanning::CandidateStore>,
@@ -236,7 +236,7 @@ pub fn assign_artifact_type(
     path: String,
     artifact_type: scanning::ArtifactType,
     scope: scanning::Scope,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     candidates: crate::project_scope::Scoped<'_, scanning::CandidateStore>,
 ) -> Result<scanning::TreeNode, String> {
@@ -252,7 +252,7 @@ pub fn assign_artifact_type(
 #[project_scope_macros::blocking_command]
 pub fn clear_artifact_type(
     path: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     candidates: crate::project_scope::Scoped<'_, scanning::CandidateStore>,
 ) -> Result<scanning::TreeNode, String> {
@@ -773,7 +773,7 @@ fn create_folder_impl(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn delete_path(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     path: String,
     recursive: bool,
     project: crate::project_scope::Scoped<'_, ProjectState>,
@@ -789,7 +789,7 @@ pub fn delete_path(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn rename_path(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     path: String,
     new_name: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
@@ -811,7 +811,7 @@ pub fn rename_path(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn copy_path_into_folder(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     source_path: String,
     dest_folder: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
@@ -833,7 +833,7 @@ pub fn copy_path_into_folder(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn create_file(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     location: Option<String>,
     name: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
@@ -857,7 +857,7 @@ pub fn create_file(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn create_folder(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     location: Option<String>,
     name: String,
     artifact_type: Option<scanning::ArtifactType>,
@@ -901,7 +901,7 @@ pub fn create_folder(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn create_typed_file(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     location: Option<String>,
     name: String,
     artifact_type: Option<scanning::ArtifactType>,

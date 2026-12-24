@@ -5,6 +5,8 @@
  * `./index.ts` carries the whole rule these files are written under.
  */
 import { invoke } from "./invoke";
+import { windowEnvironment } from "../state/environmentAddress";
+import { pickOnHost } from "../state/hostPicker";
 import type { SettingsWindowContext } from "../settingsWindow";
 import type {
   AppPreferences,
@@ -182,8 +184,18 @@ export const finishSettingsClose = (ok: boolean, section: string | null = null) 
 export const getSettingsWindowContext = () =>
   invoke<SettingsWindowContext>("get_settings_window_context");
 
-export const browseForFolder = () =>
-  invoke<BrowseResult>("browse_for_folder");
+export const browseForFolder = async (): Promise<BrowseResult> =>
+  browseOnHost(true) ?? invoke<BrowseResult>("browse_for_folder");
+
+/** RNU-FR-PICK: the browser of the host, for a window of a remote environment. */
+function browseOnHost(directory: boolean): Promise<BrowseResult> | null {
+  const environment = windowEnvironment();
+  if (!environment) return null;
+  const title = directory ? "Choose a folder on the host" : "Choose a file on the host";
+  return pickOnHost(environment, { title, directory }).then((path) =>
+    path === null ? "cancelled" : { selected: { path } },
+  );
+}
 
 /**
  * The file counterpart of `browseForFolder`, on the same contract: a
@@ -191,4 +203,5 @@ export const browseForFolder = () =>
  * the Agentic AI section to point at a CLI binary detection could not find
  * (AII-FR-05).
  */
-export const browseForFile = () => invoke<BrowseResult>("browse_for_file");
+export const browseForFile = async (): Promise<BrowseResult> =>
+  browseOnHost(false) ?? invoke<BrowseResult>("browse_for_file");

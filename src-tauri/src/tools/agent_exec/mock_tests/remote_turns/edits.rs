@@ -2,7 +2,7 @@
 //! what the author hears where they cannot.
 
 use super::*;
-use crate::compute::{ERR_MACHINE_DESTROYED, ERR_SSH_UNREACHABLE};
+use crate::compute::{ERR_EDITS_LEFT, ERR_MACHINE_DESTROYED};
 use crate::git_exchange::{delete_exchange_branch, exchange_branch};
 use crate::tools::agent_exec::remote::{after_pushes, mark_discarded};
 
@@ -117,7 +117,7 @@ fn edits_that_do_not_come_back_stop_two_turns() {
 
     for next in ["try again", "without them"] {
         let error = world.failure("run-1");
-        assert_eq!(error.code, ERR_SSH_UNREACHABLE, "{error:?}");
+        assert_eq!(error.code, ERR_EDITS_LEFT, "{error:?}");
         assert!(error.message.contains(next) && error.message.contains("push"), "{error:?}");
     }
     world.turn("run-1", CancellationToken::new()).expect("goes on without them");
@@ -262,7 +262,7 @@ fn edits_that_are_lost_with_the_vm_are_told() {
     }
 }
 
-// REX-FR-CJSE: a run that moved away from a machine brings its edits back from
+// REX-FR-CJSE, EXP-FR-LEFT: a run that moved away from a machine brings its edits back from
 // there. Where the machine does not answer, the author hears it one time, and
 // the next turn goes on without them.
 #[test]
@@ -275,7 +275,7 @@ fn a_run_that_moved_brings_its_edits_from_the_old_machine() {
         if !answers {
             world.connector.refusals.store(1, Ordering::SeqCst);
             let error = world.failure("run-1");
-            assert_eq!(error.code, ERR_SSH_UNREACHABLE, "{error:?}");
+            assert_eq!(error.code, ERR_EDITS_LEFT, "{error:?}");
             assert!(error.message.contains("another machine"), "{error:?}");
             world.connector.refusals.store(1, Ordering::SeqCst);
         }

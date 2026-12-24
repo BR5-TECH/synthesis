@@ -1,0 +1,6 @@
+[package]
+name = "gtk"
+version = "0.18.2"
+edition = "2021"
+[features]
+v3_24 = []

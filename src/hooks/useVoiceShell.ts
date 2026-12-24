@@ -34,6 +34,7 @@ import {
   setVoiceBehaviour,
   voiceComposerMounted,
 } from "../voice/voiceController";
+import { onResync } from "../state/resync";
 
 /** VOM-FR-UXKL, VOM-FR-IAVZ. */
 export function applyIntegrations(integrations: VoiceAiIntegrations): void {
@@ -73,14 +74,17 @@ export function useVoiceShell(): void {
     void onAppPreferencesChanged(() => {
       void refreshAppPreferences().then(applyPreferences);
     }).then(keep);
-    void api
-      .listVoiceAiIntegrations()
-      .then(applyIntegrations)
-      .catch((error: unknown) => {
-        logWarn(["frontend"], "voice ai integrations could not be read", {
-          code: errorCode(error),
+    const readIntegrations = () =>
+      void api
+        .listVoiceAiIntegrations()
+        .then(applyIntegrations)
+        .catch((error: unknown) => {
+          logWarn(["frontend"], "voice ai integrations could not be read", {
+            code: errorCode(error),
+          });
         });
-      });
+    readIntegrations();
+    keep(onResync(readIntegrations));
     void onVoiceAiChanged(applyIntegrations).then(keep);
     void onVoiceTranscriptChanged(({ sessionId, text }) => noteTranscript(sessionId, text)).then(keep);
     void onVoiceActivityChanged(noteActivity).then(keep);

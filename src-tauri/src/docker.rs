@@ -762,7 +762,7 @@ pub fn load_docker_backend(store: State<'_, GlobalSettingsStore>) -> Result<Dock
 #[project_scope_macros::blocking_command]
 pub fn save_docker_backend(
     config: DockerBackendConfig,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
 ) -> Result<DockerBackend, String> {
     save_docker_backend_with(&app, &BUFFER, &store, config)
@@ -816,7 +816,7 @@ pub fn detect_docker_cli_binary(
 #[project_scope_macros::blocking_command]
 pub fn verify_docker_backend(
     config: DockerBackendConfig,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     seams: State<'_, DockerBackendSeams>,
 ) -> Result<DockerBackend, String> {

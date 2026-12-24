@@ -269,7 +269,7 @@ where
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn list_github_projects(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<Vec<GithubProjectOption>, String> {
     off_thread(move || list_projects_impl(&app)).await
 }
@@ -315,7 +315,7 @@ pub(crate) fn list_projects_impl<R: Runtime>(
 #[tauri::command]
 pub async fn list_github_project_statuses(
     project_node_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<Vec<GithubProjectStatusOption>, String> {
     off_thread(move || list_statuses_impl(&app, &project_node_id)).await
 }
@@ -349,7 +349,9 @@ pub(crate) fn list_statuses_impl<R: Runtime>(
 /// "get github polling state": contacts no network.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn get_github_polling_state(app: tauri::AppHandle) -> Result<GithubPollingView, String> {
+pub fn get_github_polling_state(
+    app: crate::runtime::AppHandle,
+) -> Result<GithubPollingView, String> {
     current_view(&app)
 }
 
@@ -363,7 +365,7 @@ pub async fn set_github_polling_settings(
     ready_status: Option<String>,
     in_progress_status: Option<String>,
     blocked_status: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<GithubPollingView, String> {
     let settings = GithubPollingSettings {
         project_node_id,
@@ -521,7 +523,9 @@ pub(crate) struct Begun<R: Runtime> {
 /// GPP-FR-XSKT / GPP-FR-XZTP: run one poll, or report the one in flight.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn poll_github_ready_tasks(app: tauri::AppHandle) -> Result<GithubPollingView, String> {
+pub async fn poll_github_ready_tasks(
+    app: crate::runtime::AppHandle,
+) -> Result<GithubPollingView, String> {
     off_thread(move || poll_impl(&app)).await
 }
 
@@ -661,7 +665,7 @@ fn hold_unsaved<R: Runtime>(app: &AppHandle<R>, key: &SessionKey, claim: GithubP
 #[tauri::command]
 pub async fn claim_github_task(
     issue_number: u64,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<GithubClaimResult, String> {
     off_thread(move || claim_impl(&app, issue_number)).await
 }
@@ -742,7 +746,7 @@ pub(crate) fn claim_impl<R: Runtime>(
 #[tauri::command]
 pub async fn retry_github_claim(
     issue_number: u64,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<GithubClaimResult, String> {
     off_thread(move || retry_impl(&app, issue_number)).await
 }
@@ -805,7 +809,7 @@ pub(crate) fn retry_impl<R: Runtime>(
 #[tauri::command]
 pub async fn acknowledge_github_claim(
     issue_number: u64,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<(), String> {
     off_thread(move || acknowledge_impl(&app, issue_number)).await
 }
@@ -831,13 +835,11 @@ pub(crate) fn acknowledge_impl<R: Runtime>(app: &AppHandle<R>, number: u64) -> R
 #[tauri::command]
 pub async fn open_github_task_issue(
     issue_number: u64,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<(), String> {
     off_thread(move || {
         let url = listed_issue_url_impl(&app, issue_number)?;
-        use tauri_plugin_opener::OpenerExt;
-        app.opener()
-            .open_url(&url, None::<&str>)
+        crate::open_url::open_url(&app, &url)
             .map_err(|_| report(&app, "open_issue", ERR_GITHUB_UNREACHABLE, Some(issue_number)))
     })
     .await

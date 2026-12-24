@@ -94,18 +94,42 @@ impl<R: tauri::Runtime> GraduationDispatch<R> for AgentCliDispatch {
             // Resolved here rather than by the loop, so the loop holds nothing
             // that could route around the seam.
             let parts = LaunchParts::resolve(app)?;
-            // REX-FR-TRGT: the execution target of the project.
+            // REX-FR-TRGT: the executor of the run.
+            let run_and_queue = request.exchange.as_ref().zip(request.sandbox_scope.as_ref());
+            let run_and_queue =
+                run_and_queue.map(|(run, scope)| (run.run_id.clone(), scope.queue_key.clone()));
             let remote = match app.open_project_state().and_then(|s| s.require_root().ok()) {
                 Some(root) => {
-                    crate::graduation::remote_run::launch_of(app, project_key, &root, &request)?
+                    crate::graduation::remote_run::launch_of(app, project_key, &root, &request)
                 }
-                None => None,
+                None => Ok(None),
             };
-            let context = parts.context(project_key);
-            AgentCliExecutor::default()
-                .with_remote(remote)
-                .execute_agent_cli(app, &context, request)
-                .await
+            let away = !matches!(remote, Ok(None));
+            let outcome = match remote {
+                Ok(remote) => {
+                    let context = parts.context(project_key);
+                    AgentCliExecutor::default()
+                        .with_remote(remote)
+                        .execute_agent_cli(app, &context, request)
+                        .await
+                }
+                Err(error) => Err(error),
+            };
+            // EXP-FR-ASID: what the turn says of its executor.
+            if let (true, Some((run_id, queue_key))) = (away, run_and_queue) {
+                let failure = match &outcome {
+                    Err(AgentExecutionError::RemoteFailed(failure)) => Some(failure),
+                    _ => None,
+                };
+                crate::graduation::executors::note_outcome(
+                    app,
+                    project_key,
+                    &queue_key,
+                    &run_id,
+                    failure,
+                );
+            }
+            outcome
         })
     }
 

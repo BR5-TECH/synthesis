@@ -8,6 +8,8 @@ import type {
   ComputeMachine,
   ComputeProvider,
   DestroyWhen,
+  ExecutorKind,
+  ExecutorState,
   MachineState,
   ProviderKind,
 } from "../../types/compute";
@@ -52,7 +54,7 @@ export function costSoFar(machine: ComputeMachine, nowMs: number): string {
 const STATES: Record<MachineState, string> = {
   creating: "Being created",
   running_turn: "Running a turn",
-  holds_edits: "Holds edits that are not on this computer",
+  holds_edits: "Holds edits that are not back in the project",
   idle: "Idle",
   powered_off: "Powered off, and still billed",
   unreachable: "Does not answer",
@@ -77,7 +79,7 @@ export function endText(machine: ComputeMachine, nowMs: number): string {
     case "lifetime":
       return `ends in ${left} (maximum lifetime)`;
     case "run_ended":
-      return "ends when its work is on this computer";
+      return "ends when its work is back in the project";
     default:
       return "ends soon";
   }
@@ -98,7 +100,7 @@ export function endFailureText(code: string): string {
 export const LOSES: Record<ComputeMachine["loses"], string> = {
   nothing: "Nothing is lost.",
   turn: "A turn runs on this VM. Its work is lost.",
-  edits: "This VM holds edits that are not on this computer. They are lost.",
+  edits: "This VM holds edits that are not back in the project. They are lost.",
 };
 
 /** RXU-FR-MKQW. */
@@ -161,6 +163,29 @@ export const TARGET_LABELS = {
   remote_vm: "Remote with a provisioned VM",
 } as const;
 
+/** RXU-FR-PLST. */
+export const EXECUTOR_KINDS: Record<ExecutorKind, string> = {
+  this_machine: "Holds the project",
+  ssh_host: "SSH host",
+  vm_provider: "Virtual machines",
+};
+
+/** RXU-FR-PLST. */
+export const EXECUTOR_STATES: Record<ExecutorState, string> = {
+  ready: "Ready",
+  full: "Full",
+  no_answer: "Does not answer",
+  refused: "Needs a correction",
+  not_eligible: "Cannot be used",
+};
+
+/** RXU-FR-PLST: the use of an executor, such as `2 of 4 runs`. */
+export function usageText(inUse: number, maxRuns: number | null): string {
+  const count = maxRuns ?? inUse;
+  const of = maxRuns === null ? `${inUse}` : `${inUse} of ${maxRuns}`;
+  return `${of} ${count === 1 ? "run" : "runs"}`;
+}
+
 /** RXU-FR-CONS / RXU-FR-NOIS. */
 export const NO_LOCAL_ISOLATION =
   "Microsandbox and the local isolation settings do not apply to a remote turn. The agent runs in Docker on the remote machine.";
@@ -175,7 +200,7 @@ export const KIND_LABELS: Record<ProviderKind, string> = {
 /** RXU-FR-WARN. */
 export const BILLING_WARNING: Record<ProviderKind, string | null> = {
   ssh: null,
-  aws: "AWS bills only the disk of a VM that is powered off. Only this application or you can end that cost. If the application does not come back, terminate the instance in the EC2 console. Port 22 of each VM is open only to the public address of this computer.",
+  aws: "AWS bills only the disk of a VM that is powered off. Only this application or you can end that cost. If the application does not come back, terminate the instance in the EC2 console. Port 22 of each VM is open only to the public address of the computer that holds the project.",
   hetzner:
     "Hetzner bills a server that is powered off. Only this application or you can end the billing. If the application does not come back, delete the server in the Hetzner console.",
 };

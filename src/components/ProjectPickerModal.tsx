@@ -32,7 +32,7 @@ export function ProjectPickerModal({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       // The open project dialog above the modal takes Escape first.
-      if (document.querySelector(".open-project-dialog")) return;
+      if (document.querySelector(".open-project-dialog, .env-dialog")) return;
       // PJT-FR-PNDG: an open in progress finishes first.
       if (document.querySelector(".project-picker-modal__opening")) return;
       e.preventDefault();

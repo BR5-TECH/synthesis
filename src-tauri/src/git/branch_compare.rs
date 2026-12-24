@@ -309,7 +309,7 @@ pub fn branch_compare_file_diff_reported<R: tauri::Runtime>(
 pub fn list_branch_compare_files(
     name: String,
     kind: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<BranchComparison, String> {
     branch_comparison_reported(&app, &logging::BUFFER, &project.require_root()?, &name, &kind)
@@ -322,7 +322,7 @@ pub fn get_branch_compare_file_diff(
     name: String,
     kind: String,
     path: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DiffPayload, String> {
     branch_compare_file_diff_reported(

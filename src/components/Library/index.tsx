@@ -21,7 +21,7 @@ import { useTreeFilter } from "./useTreeFilter";
 import { VirtualRows } from "./VirtualRows";
 import { noteOwnerDeleted } from "../../voice/voiceController";
 import { runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite";
-import { isWindowsPlatform } from "../../platform";
+import { projectIsOnWindows } from "../../state/environmentAddress";
 import { useOpenIn } from "./useOpenIn";
 import { pasteFailureLine, reportLibraryFailure } from "./operationFailure";
 import {
@@ -117,7 +117,7 @@ export function Library({
   const [confirmRecursive, setConfirmRecursive] = useState<TreeNode | null>(null);
   // LCM-FR-WBHG: the **Open In** entries.
   const openIn = useOpenIn(setError, onOpenTerminal);
-  const terminalTabEntry = isWindowsPlatform()
+  const terminalTabEntry = projectIsOnWindows()
     ? "hidden"
     : onOpenTerminal && hasActiveWorktree
       ? "enabled"

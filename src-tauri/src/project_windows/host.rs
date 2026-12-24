@@ -161,12 +161,19 @@ fn start_publisher<R: Runtime>(app: tauri::AppHandle<R>) -> Option<mpsc::Sender<
 fn publish_now<R: Runtime>(app: &tauri::AppHandle<R>, snapshot: &ProjectWindowsSnapshot) {
     for entry in &snapshot.windows {
         if let Some(window) = app.get_webview_window(&entry.window_label) {
-            let title = project_window_title(&entry.name, entry.needs_attention);
+            // RNU-FR-BADG: the title says where the project is.
+            let name = match crate::environment::laptop::name_of_environment(app, &entry.project_id)
+            {
+                Some(environment) => format!("{} [{environment}]", entry.name),
+                None => entry.name.clone(),
+            };
+            let title = project_window_title(&name, entry.needs_attention);
             if window.title().map(|current| current != title).unwrap_or(true) {
                 let _ = window.set_title(&title);
             }
         }
     }
+    crate::environment::laptop::note_windows(app);
     let _ = app.emit_project(EVENT_WINDOWS_CHANGED, snapshot);
 }
 
@@ -254,6 +261,10 @@ fn entry_for(project_id: &str, window_label: &str) -> ProjectWindowEntry {
 
 /// PWN-FR-MVWL: the project id of a path.
 pub fn project_id_of_path(path: &str) -> String {
+    // RNC-FR-ADDR: the host resolved this path already.
+    if crate::environment::address::parse(path).is_some() {
+        return path.to_string();
+    }
     crate::worktree::project_anchor(Path::new(path)).to_string_lossy().to_string()
 }
 
@@ -325,6 +336,7 @@ pub fn detach_project_from_window<R: Runtime>(
         };
         list.close(&id);
     }
+    crate::environment::laptop::note_window_left(&app, &label);
     log_event(&app, "project detached from window", "", &label);
     publish(&app);
 }
@@ -541,6 +553,7 @@ pub fn close_project_window<R: Runtime>(
         (entry.window_label, entry.name, outcome, list.snapshot().windows.is_empty())
     };
     scopes.remove(&project_id);
+    crate::environment::laptop::note_window_left(&app, &label);
     log_event(&app, "project window closed", &name, &label);
     if !last_closed {
         if let Some(window) = app.get_webview_window(&label) {

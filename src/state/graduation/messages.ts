@@ -89,7 +89,7 @@ export function graduationErrorMessage(error: string): string {
     case "vendor_execution_unsupported":
       return "The active agent cannot be executed in a container.";
     case "docker_backend_unverified":
-      return "The machine's Docker backend has not been verified.";
+      return "Docker is not ready for the agents. Open Settings, Docker section, and select Verify. Then start again.";
     case "docker_socket_unavailable":
       return dockerSocketUnavailableMessage(detail);
     // GSU-FR-SQRC / DVC-FR-ETQN: the five refusals of a dev container.

@@ -87,6 +87,19 @@ pub enum DestroyWhen {
     LimitsOnly,
 }
 
+/// RNC-FR-SSHA: how an SSH host knows the author.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SshAuth {
+    /// The private key is in the vault.
+    #[default]
+    StoredKey,
+    /// The private key is in a file of this computer and is read at each use.
+    KeyFile,
+    /// The SSH agent of this computer signs.
+    Agent,
+}
+
 /// One provider. It holds no secret.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -97,6 +110,13 @@ pub struct ProviderRecord {
     pub host: String,
     pub port: u16,
     pub user: String,
+    pub auth: SshAuth,
+    /// The file of [`SshAuth::KeyFile`].
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key_path: String,
+    /// The SSH host that a connection goes through.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jump_host_id: Option<String>,
     /// CPV-FR-HKEY: the confirmed host key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host_fingerprint: Option<String>,
@@ -117,6 +137,9 @@ pub struct ProviderRecord {
     pub idle_timeout_minutes: u32,
     pub max_lifetime_minutes: u32,
     pub max_machines: u32,
+    /// EXP-FR-CAPA: the runs that a host takes at one time. `None` is no limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_runs: Option<u32>,
     /// CPV-FR-SPND: the price the author confirmed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub confirmed_price: Option<PriceQuote>,
@@ -155,6 +178,9 @@ pub struct ProviderInput {
     pub host: String,
     pub port: u16,
     pub user: String,
+    pub auth: SshAuth,
+    pub key_path: String,
+    pub jump_host_id: Option<String>,
     pub server_type: String,
     pub disk: Option<DiskSize>,
     pub location: String,
@@ -163,6 +189,7 @@ pub struct ProviderInput {
     pub idle_timeout_minutes: u32,
     pub max_lifetime_minutes: u32,
     pub max_machines: u32,
+    pub max_runs: Option<u32>,
     pub secret: Option<String>,
     pub passphrase: Option<String>,
     pub aws: Option<AwsSettings>,
@@ -234,19 +261,34 @@ impl SecretStore for OneToken {
 pub struct Registry {
     pub secrets: Arc<dyn SecretStore>,
     pub adapters: Adapters,
+    /// The records of the last read, for the jump host of a connection.
+    known: std::sync::Mutex<Vec<ProviderRecord>>,
     pub sign_ins: SignIns,
 }
 
 impl Registry {
     pub fn new(secrets: Arc<dyn SecretStore>) -> Self {
-        Self { secrets, adapters: Arc::new(vendor_adapter), sign_ins: SignIns::default() }
+        Self {
+            secrets,
+            adapters: Arc::new(vendor_adapter),
+            sign_ins: SignIns::default(),
+            known: Default::default(),
+        }
     }
 
     pub fn list(
         &self,
         settings: &GlobalSettingsStore,
     ) -> Result<Vec<ProviderRecord>, ComputeError> {
-        settings.load_compute_providers().map_err(stored)
+        let records = settings.load_compute_providers().map_err(stored)?;
+        *self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = records.clone();
+        Ok(records)
+    }
+
+    /// The record of a jump host.
+    pub fn jump_host(&self, id: &str) -> Option<ProviderRecord> {
+        let known = self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        known.iter().find(|record| record.id == id && !record.kind.provisions()).cloned()
     }
 
     pub fn get(
@@ -297,7 +339,12 @@ impl Registry {
 
     /// The same adapters over other credentials.
     fn lent(&self, secrets: Arc<dyn SecretStore>) -> Registry {
-        Registry { secrets, adapters: self.adapters.clone(), sign_ins: SignIns::default() }
+        Registry {
+            secrets,
+            adapters: self.adapters.clone(),
+            sign_ins: SignIns::default(),
+            known: Default::default(),
+        }
     }
 
     pub fn held_sign_in(&self, id: &str) -> Result<Arc<Login>, ComputeError> {
@@ -368,7 +415,28 @@ impl Registry {
             .map(str::trim)
             .filter(|s| !s.is_empty() && input.kind != ProviderKind::Aws);
         let passphrase = input.passphrase.as_deref().filter(|s| !s.is_empty());
-        if is_new && secret.is_none() {
+        let previous = records.iter().find(|known| Some(&known.id) == input.id.as_ref());
+        let stored_key = input.kind != ProviderKind::Ssh || input.auth == SshAuth::StoredKey;
+        let had_key =
+            previous.is_some_and(|p| p.kind != ProviderKind::Ssh || p.auth == SshAuth::StoredKey);
+        let secret = secret.filter(|_| stored_key);
+        if !stored_key {
+            record.masked_hint = match input.auth {
+                SshAuth::Agent => "SSH agent".to_string(),
+                _ => record.key_path.clone(),
+            };
+            self.secrets.delete(&record.id).map_err(|_| vault())?;
+            match passphrase {
+                Some(passphrase) if input.auth == SshAuth::KeyFile => {
+                    self.secrets.set(&passphrase_id(&record.id), passphrase).map_err(|_| vault())?
+                }
+                _ if input.auth == SshAuth::Agent => {
+                    self.secrets.delete(&passphrase_id(&record.id)).map_err(|_| vault())?
+                }
+                _ => {}
+            }
+        }
+        if stored_key && !had_key && secret.is_none() {
             match input.kind {
                 ProviderKind::Ssh => return Err(invalid("Enter the private key of the SSH user.")),
                 ProviderKind::Hetzner => return Err(invalid("Enter the API token.")),
@@ -533,9 +601,22 @@ fn validate(
     };
     match input.kind {
         ProviderKind::Ssh => {
+            record.max_runs = input.max_runs.filter(|runs| *runs > 0);
             record.host = input.host.trim().to_string();
             record.user = input.user.trim().to_string();
             record.port = if input.port == 0 { 22 } else { input.port };
+            record.auth = input.auth;
+            record.key_path = match input.auth {
+                SshAuth::KeyFile => input.key_path.trim().to_string(),
+                _ => String::new(),
+            };
+            if input.auth == SshAuth::KeyFile && record.key_path.is_empty() {
+                return Err(invalid("Enter the path of the private key."));
+            }
+            record.jump_host_id = input.jump_host_id.clone().filter(|id| !id.is_empty());
+            if record.jump_host_id.as_ref() == Some(&record.id) {
+                return Err(invalid("A host cannot be its own jump host."));
+            }
             let bad = |s: &str| s.is_empty() || s.chars().any(char::is_whitespace);
             if bad(&record.host) || bad(&record.user) {
                 return Err(invalid("Enter a host and a user, with no spaces."));

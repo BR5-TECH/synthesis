@@ -7,6 +7,7 @@ import type { Dispatch, SetStateAction } from "react";
 import * as api from "../../api";
 import { onBranchesChanged, onWorktreeContextChanged } from "../../events";
 import type { WorktreeEntry } from "../../types";
+import { onResync } from "../../state/resync";
 
 export function useActiveWorktreeTracking(
   setActiveWorktree: Dispatch<SetStateAction<WorktreeEntry | null>>,
@@ -69,7 +70,7 @@ export function useActiveWorktreeTracking(
   useEffect(() => {
     let unlisten: (() => void) | null = null;
     let cancelled = false;
-    void onBranchesChanged(() => {
+    const read = () => {
       void api
         .getActiveWorktree()
         .then((entry) => {
@@ -78,13 +79,16 @@ export function useActiveWorktreeTracking(
         .catch(() => {
           // The project may have closed under us; the current label stands.
         });
-    }).then((fn) => {
+    };
+    const stopResync = onResync(read);
+    void onBranchesChanged(read).then((fn) => {
       if (cancelled) fn();
       else unlisten = fn;
     });
     return () => {
       cancelled = true;
       unlisten?.();
+      stopResync();
     };
   }, [setActiveWorktree]);
 }

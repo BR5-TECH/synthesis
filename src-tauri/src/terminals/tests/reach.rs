@@ -34,6 +34,13 @@ fn only_the_lifetime_hooks_reach_the_module() {
         "diagnostics/terminals.rs",
         "diagnostics/terminals_tests.rs",
         "diagnostics/tests.rs",
+        // The part of `lib.rs` that both builds share.
+        "assembly.rs",
+        // RNV-FR-REST: the service of an environment does not rest while a
+        // terminal runs.
+        "environment/service/work.rs",
+        // RNV-FR-STOP: the stop of the work of a project ends its terminals.
+        "environment/service/hub.rs",
         // EAP-FR-OMXF: these name the ACP turn's own terminal module
         // (`tools/agent_exec/acp_turn/terminals.rs`), not this one.
         "tools/agent_exec/acp_turn/client.rs",

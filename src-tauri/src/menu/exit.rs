@@ -221,6 +221,25 @@ pub(super) fn shut_down_projects<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     crate::project_scope::for_each_project(app, || crate::draft_assets::begin_shutdown(app));
 }
 
+/// Everything that ends before the process goes. The service of a remote
+/// environment ends its work with the same steps.
+pub(crate) fn end_work<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    busy: crate::compute::quit::Busy,
+) {
+    shut_down_projects(app);
+    // CPV-FR-HZUP: after the runs stopped, so that no turn takes a VM.
+    crate::compute::quit::before_exit(app, busy);
+    // TRS-FR-OTLH: every terminal session ends before the process goes.
+    crate::terminals::service::end_all(app);
+    // EAC-FR-ABHG: the runs are stopped, so every sandbox VM stops before the
+    // process goes.
+    crate::tools::agent_exec::sandbox::stop_all_before_exit(app);
+    // EAC-FR-XPCH: and every agent container that a cancelled turn did not yet
+    // remove.
+    crate::tools::agent_exec::live_containers::remove_all_before_exit(app);
+}
+
 /// The part of `finish_exit` that does not need a window. Returns `false` when
 /// the quit is cancelled, so the caller can bring the window to the front.
 pub(super) fn finish_exit_for<R: tauri::Runtime>(
@@ -239,17 +258,7 @@ pub(super) fn finish_exit_for<R: tauri::Runtime>(
         let Some(busy) = crate::compute::quit::ask(app) else {
             return false;
         };
-        shut_down_projects(app);
-        // CPV-FR-HZUP: after the runs stopped, so that no turn takes a VM.
-        crate::compute::quit::before_exit(app, busy);
-        // TRS-FR-OTLH: every terminal session ends before the process goes.
-        crate::terminals::service::end_all(app);
-        // EAC-FR-ABHG: the runs are stopped, so every sandbox VM stops before
-        // the process goes.
-        crate::tools::agent_exec::sandbox::stop_all_before_exit(app);
-        // EAC-FR-XPCH: and every agent container that a cancelled turn did
-        // not yet remove.
-        crate::tools::agent_exec::live_containers::remove_all_before_exit(app);
+        end_work(app, busy);
         app.exit(0);
         return true;
     }

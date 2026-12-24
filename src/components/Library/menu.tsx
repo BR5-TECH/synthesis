@@ -4,6 +4,7 @@ import { logError } from "../../logging";
 import { ARTIFACT_TYPES } from "../../artifactTypes";
 import { Icon } from "../icons";
 import { fileManagerLabel } from "../../platform";
+import { windowEnvironment } from "../../state/environmentAddress";
 import { OpenInSubmenu, type TerminalTabEntry } from "./OpenInSubmenu";
 import { useInsideWindow, useSubmenuIntent, useSubmenuShift } from "./menuPlacement";
 import type { ArtifactType, TreeNode } from "../../types";
@@ -439,6 +440,7 @@ export function ContextMenu({
           onEnter={() => sub.enter("openIn")}
           onLeave={sub.leave}
           onOpenClick={() => sub.click("openIn")}
+          onHost={windowEnvironment() !== null}
           fileManagerLabel={fileManagerLabel()}
           terminalTab={terminalTab}
           onSystemTerminal={onSystemTerminal}

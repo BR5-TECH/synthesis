@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Callback = (event: { payload: unknown }) => void;
 const callbacks = new Map<string, Callback>();
@@ -13,7 +13,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import { setWindowProjectId } from "./api/invoke";
-import { onExportRequestChanged, onOperationProgress, onProjectTreeChanged } from "./events";
+import { listen } from "@tauri-apps/api/event";
+import { onAgentsChanged, onExportRequestChanged, onOperationProgress, onProjectTreeChanged } from "./events";
 import { onNewDraftProposalsChanged } from "./newDraftEvents";
 
 function deliver(name: string, payload: unknown) {
@@ -82,5 +83,19 @@ describe("project event listeners (PWN-FR-AINZ)", () => {
     expect(handler).not.toHaveBeenCalled();
     deliver("new-draft-proposals-changed", { projectId: "project-a", draftId: "d1" });
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("events that this computer and a remote environment both send", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("RNC-FR-EVTS: a window hears only what is sent to it", async () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {
+      metadata: { currentWebview: { label: "project-1" } },
+    });
+    await onAgentsChanged(vi.fn());
+    expect(listen).toHaveBeenLastCalledWith("agents-changed", expect.any(Function), {
+      target: "project-1",
+    });
   });
 });

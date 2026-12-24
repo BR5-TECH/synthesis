@@ -16,6 +16,7 @@ import { listenProject } from "../../projectEvents";
 
 import * as events from "../../events";
 import { logInfo, logWarn } from "../../logging";
+import { onResync } from "../../state/resync";
 import type { FlowSessionStore } from "../../state/flowSessions";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import type { Tab } from "../../types";
@@ -48,8 +49,8 @@ export function useDeliveryShell(deps: DeliveryShellDeps): void {
     if (!active) return;
     void specMap.resolveDeliverySource();
     let cancelled = false;
-    const off: Array<() => void> = [];
     const again = () => void specMap.resolveDeliverySource();
+    const off: Array<() => void> = [onResync(again)];
     for (const pending of [listenProject(events.DELIVERY_SOURCE_CHANGED, again), events.onProjectTreeChanged(again)]) {
       void Promise.resolve(pending)
         .then((fn) => {

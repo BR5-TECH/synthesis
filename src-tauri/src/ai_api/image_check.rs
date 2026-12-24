@@ -200,7 +200,7 @@ fn open_project_root(
 pub fn check_ai_api_model_images(
     provider: String,
     model_id: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AiApiIntegrations>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
@@ -238,7 +238,7 @@ pub fn check_ai_api_model_images(
 #[project_scope_macros::blocking_command]
 pub fn list_ai_api_model_image_checks(
     provider: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<ModelImageCheck>, String> {
@@ -262,7 +262,7 @@ pub fn set_ai_api_model_images_enabled(
     provider: String,
     model_id: String,
     enabled: bool,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<ModelImageCheck, String> {

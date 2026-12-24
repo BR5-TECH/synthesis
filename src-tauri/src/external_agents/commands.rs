@@ -1,6 +1,8 @@
 //! The Tauri commands of `EXA-external-agent-connections.md`.
 
-use tauri::{AppHandle, State};
+use tauri::State;
+
+use crate::runtime::AppHandle;
 
 use super::connections::{self, CreatedConnection, ExternalConnections, ERR_NO_PROJECT_OPEN};
 use crate::agent_mcp;

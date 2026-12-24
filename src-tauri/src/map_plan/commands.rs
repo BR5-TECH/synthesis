@@ -31,7 +31,7 @@ pub fn proposals_in(store: &crate::fs::RootFs, discussion_id: &str) -> Vec<MapPl
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_map_plan_proposals(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     discussion_id: String,
 ) -> Result<Vec<MapPlanProposal>, MapPlanError> {
     list_proposals(&app, &discussion_id)
@@ -42,7 +42,7 @@ pub fn list_map_plan_proposals(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn accept_map_plan_row(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     discussion_id: String,
     proposal_id: String,
     row_key: String,
@@ -65,7 +65,7 @@ pub async fn accept_map_plan_row(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn read_map_plan_catalog(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
 ) -> Result<super::catalog::PlanCatalogAnswer, MapPlanError> {
     read_catalog(app).await
 }
@@ -94,7 +94,7 @@ pub async fn read_catalog<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn reject_map_plan_row(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     discussion_id: String,
     proposal_id: String,
     row_key: String,
@@ -107,7 +107,7 @@ pub async fn reject_map_plan_row(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn reopen_map_plan_row(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     discussion_id: String,
     proposal_id: String,
     row_key: String,
@@ -120,7 +120,7 @@ pub async fn reopen_map_plan_row(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn retry_map_plan_row(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     discussion_id: String,
     proposal_id: String,
     row_key: String,
@@ -132,7 +132,7 @@ pub async fn retry_map_plan_row(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn request_map_plan_reprepare(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     discussion_id: String,
     proposal_id: String,
 ) -> Result<MapPlanProposal, MapPlanError> {

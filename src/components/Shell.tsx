@@ -1,5 +1,5 @@
 import { TerminalsPanel, type TerminalsPanelProps } from "./Terminals/TerminalsPanel";
-import { isWindowsPlatform } from "../platform";
+import { projectIsOnWindows } from "../state/environmentAddress";
 import * as api from "../api";
 import { useGoneActiveRoot } from "../state/activeRootHealth";
 import { Icon } from "./icons";
@@ -500,7 +500,7 @@ export function ActivityBar({
         </ActivityToggle>
         {/* SNV-FR-PULG / TRM-FR-DQYZ: Terminals closes the leading cluster. It
             is not rendered on Windows. */}
-        {!isWindowsPlatform() && (
+        {!projectIsOnWindows() && (
           <ActivityToggle
             label="Terminals"
             side={side}
@@ -838,7 +838,7 @@ export function VPanel({
     );
   if (surface === "comments")
     return <Comments panel={commentsPanel} onReveal={onRevealDiscussion} />;
-  if (surface === "terminals" && terminals && !isWindowsPlatform())
+  if (surface === "terminals" && terminals && !projectIsOnWindows())
     return (
       <TerminalsPanel
         {...terminals}

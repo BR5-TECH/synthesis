@@ -20,7 +20,7 @@ pub fn list_agentic_integrations(
 #[project_scope_macros::blocking_command]
 pub fn detect_agentic_cli_binary(
     vendor: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     ai: State<'_, AgenticIntegrations>,
 ) -> Result<DetectedBinary, String> {
     let result = detect_binary_impl(&ai, &vendor);
@@ -33,7 +33,7 @@ pub fn detect_agentic_cli_binary(
 pub fn verify_agentic_integration(
     vendor: String,
     config: VerifyConfig,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AgenticIntegrations>,
 ) -> Result<AgenticIntegration, String> {
@@ -59,7 +59,7 @@ pub fn set_agentic_integration_model(
     vendor: String,
     turn_kind: Option<String>,
     model_id: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AgenticIntegrations>,
 ) -> Result<AgenticIntegration, String> {
@@ -83,7 +83,7 @@ pub fn set_agentic_integration_effort(
     vendor: String,
     turn_kind: Option<String>,
     effort_id: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AgenticIntegrations>,
 ) -> Result<AgenticIntegration, String> {
@@ -105,7 +105,7 @@ pub fn set_agentic_integration_effort(
 #[project_scope_macros::blocking_command]
 pub fn set_active_agentic_integration(
     vendor: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AgenticIntegrations>,
 ) -> Result<Vec<AgenticIntegration>, String> {
@@ -118,7 +118,7 @@ pub fn set_active_agentic_integration(
 #[project_scope_macros::blocking_command]
 pub fn clear_agentic_integration(
     vendor: String,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AgenticIntegrations>,
 ) -> Result<Vec<AgenticIntegration>, String> {
@@ -175,7 +175,7 @@ pub fn get_project_agentic_stage_integrations(
 pub fn set_project_agentic_stage_integration(
     stage: String,
     vendor: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AgenticIntegrations>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
@@ -190,7 +190,7 @@ pub fn set_project_agentic_stage_integration(
 #[project_scope_macros::blocking_command]
 pub fn set_project_agentic_integration(
     vendor: Option<String>,
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AgenticIntegrations>,
     project: crate::project_scope::Scoped<'_, ProjectState>,

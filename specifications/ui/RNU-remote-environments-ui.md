@@ -1,0 +1,73 @@
+# Remote environments UI
+
+**Spec code:** `RNU`
+**HLD:** RE-1, RE-2, RE-3, RE-4
+
+## Intent
+The surfaces with which the author connects to a remote environment, opens a project in it, and sees where a window works and if it is connected. An author who comes back to a laptop must see at once what ended while they were away. The backend rules are in `../core/RNV-remote-environments.md` and `../core/RNC-remote-connection.md`.
+
+## Functional requirements
+
+### Open a project in an environment
+1. **RNU-FR-ENTR** The Project picker has the button **Connect to a remote environment…** in its Open card, in the picker window and in the picker modal. It opens a dialog with the saved environments and the state of each. A connected one has **Open…**, and another one has **Connect**. With no saved environment the dialog starts with the form that adds one.
+2. **RNU-FR-ADDS** The author adds an environment over SSH, from a saved SSH host, a host of the SSH configuration file, or new values, or with a pairing code.
+3. **RNU-FR-STEP** While it connects, the surface shows the current step in words: connect, confirm the host key, install or replace the service, start the service. It has a **Cancel** button. A failure shows its sentence and **Try again**. A host key that is not known, or that changed, shows its fingerprint and asks for a confirmation. Where an older service still works, the surface waits and offers **Update now**. A package that is not found names the task that makes it.
+4. **RNU-FR-FRST** The first connection to an environment with no settings offers **Copy from this computer**, with the groups to copy, and the choice of where the key of the secrets is kept. The author can skip it. After the copy it names each entry that did not go along or that does not work on the host yet.
+5. **RNU-FR-KEEP** The choice of the key says the effect of each value. `Only on my computers`: after a restart of the host, runs wait until one of the computers of the author connects. `Also on the host`: runs continue by themselves, and each person who can use this account or administer the host can read the secrets.
+6. **RNU-FR-BRWS** The author chooses a folder of the host in a folder browser, clones a Git URL, or makes a new project there. The browser goes up and down, accepts a typed path, and marks Git repositories.
+7. **RNU-FR-RCNT** A recent project of an environment shows the name of the environment. An environment that is not connected does not make it `missing`.
+
+### Window of a remote project
+8. **RNU-FR-BADG** The status bar of a window of an environment starts with a badge: the name of the environment, the state in words, and the transport. The tab title and the project switcher show the name of the environment too.
+9. **RNU-FR-MENU** The badge opens a menu with the delay, the version of the service, **Reconnect**, **Environment settings**, **Disconnect**, and **Stop work and close on the host**. The last one asks first and names the runs that it stops.
+10. **RNU-FR-LOST** With no link, a line across the top of the window says that the connection is lost, that runs continue on the host, and when the next try is. It has **Try now**. After a disconnection by the author it says so and has **Connect**. After a changed host key it shows the new key and has **Trust the new key**. A window that opens again and does not reach its environment has the same buttons. The window stays readable, and unsaved edits stay.
+11. **RNU-FR-BACK** After a reconnection the line goes away, each view shows the current state, and the open tabs, the scroll position, and the unsaved edits stay. A tab whose file is gone from the host closes only where it has no unsaved edit.
+12. **RNU-FR-TAKN** A window whose project another laptop took over says so, with its name, and offers **Take it back** and **Close the project here**.
+13. **RNU-FR-AWAY** Where runs completed, stopped, or asked a question while the author was away, an open or a reconnection shows one summary with each run and its outcome. A row opens its run.
+14. **RNU-FR-CLOS** The close of a window and the quit of the application do not ask about the runs of an environment, because they continue.
+
+### Laptop and host
+15. **RNU-FR-PLAT** Shortcuts, menus, and window controls follow the platform of the laptop. Terminals, paths, and isolation follow the platform of the host. So a laptop with Windows shows the terminals of a Linux host.
+16. **RNU-FR-PICK** A choice of a folder or a file of the project uses the folder browser of the host. A save of an export uses the save dialog of the laptop.
+17. **RNU-FR-OPNI** In a window of an environment, **Open in** offers a terminal tab. It offers no reveal in the file manager and no system terminal, because the files are on the host.
+
+### Settings
+18. **RNU-FR-WHCH** In a window of an environment, a text does not call the host "this computer". It gives the name of the environment where the difference counts: what leaves the computer, where a key is kept, and what a closed laptop does.
+18. **RNU-FR-CHNG** Where a key or a token changed on the laptop after its copy (RNV-FR-CHNG), the settings of the environment name the groups and offer **Update on** that environment. The menu of the badge says that there is one.
+18. **RNU-FR-SETT** In the Settings window of a remote project, the Global group edits the settings of the environment under its name. The sections that belong to the laptop say so.
+19. **RNU-FR-ENVS** Global settings has an `Environments` section. For each environment it shows the connections and their way, direct connections with address, port, and paired laptops, where the key of the secrets is kept, the version of the service, and a remove button.
+20. **RNU-FR-DIRW** The switch for direct connections says that a paired laptop has all the rights of the user account on the host, terminals included.
+21. **RNU-FR-CODE** The pairing code shows one time with a copy button and the time that is left.
+22. **RNU-FR-LOCK** An environment with locked secrets that this laptop cannot unlock says so, names the ways on, and offers the reset of RNV-FR-LOST with its effect. In a window of the environment this stands where RNU-FR-LOST shows the lost connection.
+
+## Wireframes
+
+```
+┌ Open ────────────────────────────────┐
+│ [Browse folder…]                     │
+│ [Connect to a remote environment…]   │
+│ Open from Git URL  [          ][Open]│
+└──────────────────────────────────────┘
+
+┌ Remote environments ─────────────── ✕┐
+│ Build box                            │
+│ Connected over SSH          [Open…]  │
+│ Office Mac                           │
+│ Not connected               [Connect]│
+│                [Add an environment…] │
+└──────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────┐
+│ No connection to Build box. Runs continue there. Next try in 8 s. [Try now]
+├──────────────────────────────────────────────────────────────┤
+│                                                              │
+├──────────────────────────────────────────────────────────────┤
+│ ● Build box  Reconnecting   ⚙               LF  Spaces: 2    │
+└──────────────────────────────────────────────────────────────┘
+```
+
+## UI contract boundary
+
+**Owned by the UI:** the steps and sentences above, the folder browser, the badge, the line of a lost connection, and the summary.
+
+**Delegated to backend (abstract):** `list_environments`, `connect_environment`, `disconnect_environment`, `save_environment`, `remove_environment`, `pair_environment`, `list_ssh_config_hosts`, `create_pairing_code`, `list_paired_laptops`, `remove_paired_laptop`, `set_direct_connections`, `update_environment_service`, `environment_status`, `list_environment_folder`, `clone_environment_repository`, `create_environment_folder`, `list_changed_settings`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`, `copy_settings_to_environment`, `list_ended_while_away`, `pair_connected_laptop`, `retry_environment`, `list_laptop_ssh_hosts`, `list_environment_windows`.

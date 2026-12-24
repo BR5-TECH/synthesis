@@ -283,7 +283,7 @@ pub struct Vault {
     candidates: Mutex<Option<CandidateSource>>,
     /// Where a log record goes. Absent until the application installs one, so
     /// the module is usable in a unit test without a Tauri runtime.
-    sink: Mutex<Option<tauri::AppHandle>>,
+    sink: Mutex<Option<crate::runtime::AppHandle>>,
     /// Every record this module emitted, kept only in a test build.
     ///
     /// ASV-FR-28 — no log line may carry a secret, a path, an id, or a
@@ -326,8 +326,15 @@ impl Vault {
         }
     }
 
+    /// RNV-FR-LOST: the entry went away under this process, so the next read
+    /// starts again.
+    pub fn forget_cache(&self) {
+        let _guard = self.acquire();
+        *self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+
     /// Point the module's log records at the running application.
-    pub fn install_log_sink(&self, handle: tauri::AppHandle) {
+    pub fn install_log_sink(&self, handle: crate::runtime::AppHandle) {
         if let Ok(mut slot) = self.sink.lock() {
             *slot = Some(handle);
         }
@@ -386,6 +393,16 @@ impl Vault {
         match self.cache_slot().as_ref() {
             Some(cached) => Ok(lookup(&cached.object, path)),
             None => Err(self.failed("read_secret", VaultError::Unavailable)),
+        }
+    }
+
+    /// RNV-FR-COPY: each secret below `prefix`, with its whole path.
+    pub fn read_below(&self, prefix: &[String]) -> Result<Vec<(SecretPath, String)>, VaultError> {
+        self.ensure_cache("read_below")?;
+        let _guard = self.acquire();
+        match self.cache_slot().as_ref() {
+            Some(cached) => Ok(object::below(&cached.object, prefix)),
+            None => Err(self.failed("read_below", VaultError::Unavailable)),
         }
     }
 
@@ -844,6 +861,12 @@ enum LogLevel {
 // ---------------------------------------------------------------------------
 
 static GLOBAL: OnceLock<Arc<Vault>> = OnceLock::new();
+
+/// ASV-FR-HOSV: the vault of the service of a remote environment, set before any
+/// module asks for a secret.
+pub fn install_global(backend: Box<dyn VaultBackend>) {
+    let _ = GLOBAL.set(Arc::new(Vault::new(backend)));
+}
 
 /// ASV-FR-09: the one vault this process uses, and therefore the one lock.
 ///

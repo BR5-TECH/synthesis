@@ -183,7 +183,7 @@ fn save_artifact_contents_impl(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn load_artifact_contents_by_id(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     id: String,
     stream_id: Option<String>,
     project: crate::project_scope::Scoped<'_, ProjectState>,

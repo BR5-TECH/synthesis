@@ -2,7 +2,7 @@
 //! and of Reconcile (`RCN-reconcile.md`). Each one is a thin shell over its
 //! `_impl` function.
 
-use tauri::AppHandle;
+use crate::runtime::AppHandle;
 
 use crate::comments::{Discussion, DiscussionTarget, FactorySelection};
 use crate::logging::BUFFER;

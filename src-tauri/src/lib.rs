@@ -146,6 +146,19 @@ pub fn tmux_server_main() -> Option<i32> {
 pub(crate) fn commands(
 ) -> impl Fn(tauri::ipc::Invoke<runtime::AppRuntime>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
+        // Remote environments (RNC-remote-connection.md).
+        environment::laptop::commands::list_environments,
+        environment::laptop::commands::connect_environment,
+        environment::laptop::commands::disconnect_environment,
+        environment::laptop::commands::retry_environment,
+        environment::laptop::commands::save_environment,
+        environment::laptop::commands::remove_environment,
+        environment::laptop::commands::pair_environment,
+        environment::laptop::commands::list_ssh_config_hosts,
+        environment::laptop::commands::list_laptop_ssh_hosts,
+        environment::laptop::commands::update_environment_service,
+        environment::laptop::commands::copy_settings_to_environment,
+        environment::laptop::commands::list_environment_windows,
         voice_ai::list_voice_ai_integrations,
         voice_ai::verify_voice_ai_integration,
         voice_ai::set_voice_ai_routes,
@@ -751,6 +764,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             voice_ai::linux_media::install(app.handle());
             assembly::start_services(app.handle());
+            environment::laptop::install(app.handle());
             // PPK-FR-12: center the picker window on the active display BEFORE it
             // becomes interactive. The position is never persisted; this
             // computation runs unconditionally on every launch.
@@ -781,7 +795,8 @@ pub fn run() {
         // changes and to answer. The run loop's own exit request cannot serve:
         // it fires only once the last window is already gone.
         .on_window_event(menu::handle_window_event)
-        .invoke_handler(commands())
+        // RNC-FR-ROUT: a window of an environment works there.
+        .invoke_handler(environment::laptop::routes::route(commands()))
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         // SNV-FR-26 / EDT-FR-33: last-resort exit interception. Every quit the

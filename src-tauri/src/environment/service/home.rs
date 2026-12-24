@@ -8,6 +8,8 @@ use crate::fs::{FsAccess, RootFs};
 /// Another folder, for a test and for a second environment of one user.
 pub const HOME_VARIABLE: &str = "SYNTHESIS_HOST_HOME";
 
+const EXPORTS: &str = "exports";
+
 #[derive(Clone)]
 pub struct Home {
     fs: RootFs,
@@ -69,6 +71,29 @@ impl Home {
         self.fs
             .delete_under(self.path(), name, false)
             .map_err(|error| failed("A file of the service cannot be removed", error))
+    }
+
+    /// A new folder for one export.
+    pub fn make_export(&self) -> Result<PathBuf, String> {
+        let folder = Path::new(EXPORTS).join(crate::environment::tls::random_text(8));
+        self.fs
+            .create_dir_under(self.path(), &folder)
+            .map_err(|error| failed("A folder for the export cannot be made", error))?;
+        Ok(self.path().join(folder))
+    }
+
+    /// The file of an export. Its folder is removed with it.
+    pub fn take_export(&self, path: &str) -> Result<Vec<u8>, String> {
+        let gone = || "The export is not there.".to_string();
+        let below = Path::new(path).strip_prefix(self.file(EXPORTS)).map_err(|_| gone())?;
+        let mut parts = below.components();
+        let (Some(folder), Some(_), None) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(gone());
+        };
+        let bytes = self.fs.read_bytes(self.file(EXPORTS).join(below)).map_err(|_| gone())?;
+        let folder = Path::new(EXPORTS).join(folder);
+        let _ = self.fs.delete_under(self.path(), folder, true);
+        Ok(bytes)
     }
 
     pub fn read_json<T: serde::de::DeserializeOwned + Default>(&self, name: &str) -> T {

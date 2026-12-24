@@ -1,0 +1,213 @@
+//! The two ways to a service: a tunnel through SSH, and a direct connection on
+//! one network (RNC-FR-WAYS, RNC-FR-SSHX, RNC-FR-TLSM).
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Serialize;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpStream;
+
+use super::record::DirectAddress;
+use crate::compute::shell::{RemoteShell, ShellFuture};
+use crate::compute::{ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AUTH};
+use crate::environment::link::{Greeted, LinkError};
+use crate::environment::tls::{self, Identity};
+use crate::global_settings::GlobalSettingsStore;
+
+/// RNC-FR-WAYS: how long `automatic` waits for the direct connection.
+const DIRECT_FIRST_LIMIT: Duration = Duration::from_secs(3);
+const DIRECT_LIMIT: Duration = Duration::from_secs(15);
+
+pub const ERR_IDENTITY: &str = "environment_identity_mismatch";
+
+pub type Reader = Box<dyn AsyncRead + Send + Unpin>;
+pub type Writer = Box<dyn AsyncWrite + Send + Unpin>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Transport {
+    Ssh,
+    Direct,
+}
+
+/// Why there is no connection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Failure {
+    pub code: String,
+    pub message: String,
+    /// RNC-FR-FAIL: only the author can correct it, so no further try is made.
+    pub fatal: bool,
+    /// The host key that the author can confirm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+}
+
+impl Failure {
+    pub fn new(code: &str, message: impl Into<String>, fatal: bool) -> Self {
+        Self { code: code.to_string(), message: message.into(), fatal, fingerprint: None }
+    }
+}
+
+impl From<ComputeError> for Failure {
+    fn from(error: ComputeError) -> Self {
+        let by_author = [
+            ERR_HOST_KEY_MISMATCH,
+            ERR_HOST_KEY_UNCONFIRMED,
+            ERR_SSH_AUTH,
+            crate::compute::ERR_PROVIDER_INVALID,
+            crate::compute::ERR_PROVIDER_MISSING,
+            crate::compute::ERR_VAULT,
+        ];
+        Self::new(error.code, error.message.clone(), by_author.contains(&error.code))
+    }
+}
+
+impl From<LinkError> for Failure {
+    fn from(error: LinkError) -> Self {
+        // What the service refuses, it refuses again.
+        let fatal = error.code != crate::environment::link::ERR_UNREACHABLE;
+        Self { code: error.code, message: error.message, fatal, fingerprint: None }
+    }
+}
+
+/// A connection to a computer on which programs run.
+pub trait Machine: RemoteShell {
+    /// Run a program and join its standard streams.
+    fn join<'a>(
+        &'a self,
+        script: &'a str,
+    ) -> ShellFuture<'a, Result<(Reader, Writer), ComputeError>>;
+}
+
+impl Machine for crate::compute::ssh::SshShell {
+    fn join<'a>(
+        &'a self,
+        script: &'a str,
+    ) -> ShellFuture<'a, Result<(Reader, Writer), ComputeError>> {
+        Box::pin(async move {
+            let stream = crate::compute::ssh::SshShell::join(self, script).await?;
+            let (reader, writer) = tokio::io::split(stream);
+            Ok((Box::new(reader) as Reader, Box::new(writer) as Writer))
+        })
+    }
+}
+
+/// Opens the SSH hosts. A test has one that uses this computer.
+pub trait Machines: Send + Sync {
+    fn open<'a>(
+        &'a self,
+        app: &'a crate::runtime::AppHandle,
+        host: &'a str,
+    ) -> ShellFuture<'a, Result<Arc<dyn Machine>, Failure>>;
+}
+
+/// The SSH hosts of the compute providers of this laptop.
+pub struct SshMachines;
+
+impl Machines for SshMachines {
+    fn open<'a>(
+        &'a self,
+        app: &'a crate::runtime::AppHandle,
+        host: &'a str,
+    ) -> ShellFuture<'a, Result<Arc<dyn Machine>, Failure>> {
+        use tauri::Manager;
+        Box::pin(async move {
+            let manager = crate::compute::commands::manager(app).ok_or_else(|| {
+                Failure::new("environment_failed", "The SSH hosts cannot be read.", true)
+            })?;
+            let settings = app.state::<GlobalSettingsStore>();
+            let target = {
+                // A read of all records also tells the registry the jump hosts.
+                manager.registry.list(&settings)?;
+                manager.host_target(&manager.registry.get(&settings, host)?)?
+            };
+            match crate::compute::ssh::connect(&target).await {
+                Ok(shell) => Ok(Arc::new(shell) as Arc<dyn Machine>),
+                Err((error, fingerprint)) => {
+                    let confirms = [ERR_HOST_KEY_UNCONFIRMED, ERR_HOST_KEY_MISMATCH];
+                    let fingerprint = fingerprint.filter(|_| confirms.contains(&error.code));
+                    Err(Failure { fingerprint, ..error.into() })
+                }
+            }
+        })
+    }
+}
+
+/// A connection that is ready to serve.
+pub struct Opened {
+    pub greeted: Greeted<Reader>,
+    pub transport: Transport,
+    /// The SSH connection lives as long as the stream through it.
+    pub machine: Option<Arc<dyn Machine>>,
+}
+
+enum Missed {
+    Unreachable,
+    OtherIdentity,
+}
+
+async fn direct_to(
+    address: &str,
+    port: u16,
+    config: Arc<rustls::ClientConfig>,
+) -> Result<(Reader, Writer), Missed> {
+    let stream = TcpStream::connect((address, port)).await.map_err(|_| Missed::Unreachable)?;
+    let _ = stream.set_nodelay(true);
+    let connector = tokio_rustls::TlsConnector::from(config);
+    let stream = connector.connect(tls::server_name(), stream).await.map_err(|error| {
+        let inner = error.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>());
+        match inner {
+            Some(rustls::Error::InvalidCertificate(_)) => Missed::OtherIdentity,
+            _ => Missed::Unreachable,
+        }
+    })?;
+    let (reader, writer) = tokio::io::split(stream);
+    Ok((Box::new(reader), Box::new(writer)))
+}
+
+/// Try each address at the same time. `first` is true where SSH can follow.
+pub async fn direct(
+    direct: &DirectAddress,
+    environment: &str,
+    identity: &Identity,
+    first: bool,
+) -> Result<(Reader, Writer), Failure> {
+    let config = tls::laptop_config(identity, environment)
+        .map_err(|message| Failure::new("environment_failed", message, true))?;
+    let mut tries = tokio::task::JoinSet::new();
+    for address in direct.addresses.clone() {
+        let (config, port) = (config.clone(), direct.port);
+        tries.spawn(async move { direct_to(&address, port, config).await });
+    }
+    let mut other = false;
+    let limit = if first { DIRECT_FIRST_LIMIT } else { DIRECT_LIMIT };
+    let found = tokio::time::timeout(limit, async {
+        while let Some(tried) = tries.join_next().await {
+            match tried {
+                Ok(Ok(stream)) => return Some(stream),
+                Ok(Err(Missed::OtherIdentity)) => other = true,
+                _ => {}
+            }
+        }
+        None
+    })
+    .await;
+    if let Ok(Some(stream)) = found {
+        return Ok(stream);
+    }
+    Err(match other {
+        // RNC-FR-TLSM.
+        true => Failure::new(
+            ERR_IDENTITY,
+            "Another service answered at the address of this environment. Its identity does not agree, so nothing was sent to it.",
+            true,
+        ),
+        false => Failure::new(
+            crate::environment::link::ERR_UNREACHABLE,
+            "The environment did not answer on the network.",
+            false,
+        ),
+    })
+}

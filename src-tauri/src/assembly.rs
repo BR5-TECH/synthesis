@@ -86,6 +86,8 @@ pub(crate) fn with_state(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<
         // the embeddings (EMB-FR-RFNF), the search (SCC-FR-12) and the MCP
         // manager (MCS-FR-RXZG).
         .manage(project_scope::ProjectScopes::default())
+        // RNC-remote-connection.md: the remote environments of this laptop.
+        .manage(std::sync::Arc::new(environment::laptop::Environments::default()))
         // PWN-FR-EKKX: the list of open project windows, in memory only.
         .manage(project_windows::ProjectWindows::default())
         // SNV-FR-26: the answers of the windows to a held quit.

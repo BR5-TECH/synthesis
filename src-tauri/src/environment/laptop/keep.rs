@@ -1,0 +1,416 @@
+//! One environment on a laptop: its connection, which comes back by itself, and
+//! its state (RNC-FR-STAT … RNC-FR-SYNC).
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use tokio::sync::{watch, Notify};
+
+use super::install::{self, Step, Wish};
+use super::reach::{self, Failure, Opened, Transport};
+use super::record::DirectAddress;
+use super::{keys, Environments};
+use crate::environment::build::{build_time, fit, Fit, BUILD_ID};
+use crate::environment::link::{greet, Link};
+use crate::environment::protocol::{Host, Laptop, Message};
+
+/// RNC-FR-RETR.
+const FIRST_WAIT: Duration = Duration::from_secs(1);
+const LONGEST_WAIT: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    #[default]
+    Disconnected,
+    Connecting,
+    Connected,
+    Reconnecting,
+    Failed,
+}
+
+/// RNC-FR-STAT: what the author sees of a connection.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub state: State,
+    pub step: Option<Step>,
+    pub transport: Option<Transport>,
+    /// Why the last try failed, also while the next one is on its way.
+    pub failure: Option<Failure>,
+    /// The time of the next try, in Unix milliseconds.
+    pub next_try_ms: Option<u64>,
+    pub host: Option<Host>,
+}
+
+/// The wait after `failed` tries that failed one after the other.
+pub fn wait_after(failed: u32) -> Duration {
+    (FIRST_WAIT * 2u32.saturating_pow(failed.saturating_sub(1).min(10))).min(LONGEST_WAIT)
+}
+
+/// The key pair and the name of this laptop.
+pub fn this_laptop() -> Result<(crate::environment::tls::Identity, Laptop), Failure> {
+    let identity =
+        keys::identity().map_err(|message| Failure::new("environment_failed", message, true))?;
+    let name = crate::environment::computer_name();
+    let laptop = Laptop { id: identity.id(), name };
+    Ok((identity, laptop))
+}
+
+pub struct Environment {
+    pub id: String,
+    pub link: Link,
+    status: watch::Sender<Status>,
+    /// The author or a window wants this connection.
+    wanted: AtomicBool,
+    runs: Mutex<bool>,
+    /// Ends the wait before the next try.
+    wake: Notify,
+    update_now: AtomicBool,
+}
+
+fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl Environment {
+    pub fn new(id: &str) -> Arc<Self> {
+        Arc::new(Self {
+            id: id.to_string(),
+            link: Link::default(),
+            status: watch::Sender::new(Status::default()),
+            wanted: Default::default(),
+            runs: Default::default(),
+            wake: Notify::new(),
+            update_now: Default::default(),
+        })
+    }
+
+    pub fn status(&self) -> Status {
+        self.status.borrow().clone()
+    }
+
+    pub fn set_locked(&self, locked: bool) {
+        self.status.send_if_modified(|status| match &mut status.host {
+            Some(host) if host.locked != locked => {
+                host.locked = locked;
+                true
+            }
+            _ => false,
+        });
+    }
+
+    fn change(&self, all: &Environments, change: impl FnOnce(&mut Status)) {
+        let changed = self.status.send_if_modified(|status| {
+            let before = status.clone();
+            change(status);
+            *status != before
+        });
+        if changed {
+            all.publish(&self.id);
+        }
+    }
+
+    /// Connect, or try again at once.
+    pub fn want(self: &Arc<Self>, all: &Arc<Environments>) {
+        let starts = {
+            let mut runs = lock(&self.runs);
+            self.wanted.store(true, Ordering::SeqCst);
+            !std::mem::replace(&mut *runs, true)
+        };
+        // Who waits for the result must not read the one of an earlier try.
+        self.change(all, |status| {
+            if matches!(status.state, State::Failed | State::Disconnected) {
+                let host = status.host.take();
+                *status = Status { state: State::Connecting, host, ..Default::default() };
+            }
+        });
+        if !starts {
+            self.wake.notify_one();
+            return;
+        }
+        tauri::async_runtime::spawn({
+            let (own, all) = (self.clone(), all.clone());
+            async move { own.keep(&all).await }
+        });
+    }
+
+    /// RNC-FR-UPDT: replace the service and do not wait for its work.
+    pub fn update_now(self: &Arc<Self>, all: &Arc<Environments>) {
+        self.update_now.store(true, Ordering::SeqCst);
+        self.want(all);
+    }
+
+    /// A sign that the network can be another one now: look at the connection
+    /// that stands, or try at once.
+    pub fn look(&self) {
+        self.link.check();
+        if self.wanted.load(Ordering::SeqCst) && !self.link.is_up() {
+            self.wake.notify_one();
+        }
+    }
+
+    pub fn leave(&self, all: &Environments) {
+        self.wanted.store(false, Ordering::SeqCst);
+        self.link.hang_up();
+        self.wake.notify_one();
+        self.change(all, |status| *status = Status::default());
+    }
+
+    /// Wait until the environment is connected, or until it is clear that it
+    /// will not be.
+    pub async fn ready(&self) -> Result<(), Failure> {
+        let mut status = self.status.subscribe();
+        let settled = status
+            .wait_for(|s| matches!(s.state, State::Connected | State::Failed | State::Disconnected))
+            .await
+            .map(|status| status.clone())
+            .unwrap_or_default();
+        match settled.state {
+            State::Connected => Ok(()),
+            _ => Err(settled.failure.unwrap_or_else(|| {
+                Failure::new("environment_disconnected", "The connection was ended.", true)
+            })),
+        }
+    }
+
+    /// Ask the service something for the application itself.
+    pub async fn ask(&self, cmd: &str, args: Value) -> Result<Value, String> {
+        self.ask_for("connection", cmd, args).await
+    }
+
+    pub async fn ask_for(&self, window: &str, cmd: &str, args: Value) -> Result<Value, String> {
+        let body = args.to_string().into_bytes();
+        let reply = self
+            .link
+            .request(window, cmd, Vec::new(), false, body)
+            .await
+            .map_err(|error| error.wire())?;
+        let value: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
+        match reply.ok {
+            true => Ok(value),
+            false => Err(value.as_str().map_or(value.to_string(), str::to_string)),
+        }
+    }
+
+    /// Whether the loop ends. The answer and the end are one step, so a `want`
+    /// at the same time starts a new loop.
+    fn ends(&self) -> bool {
+        let mut runs = lock(&self.runs);
+        let ends = !self.wanted.load(Ordering::SeqCst);
+        if ends {
+            *runs = false;
+        }
+        ends
+    }
+
+    async fn keep(self: Arc<Self>, all: &Arc<Environments>) {
+        let mut failed = 0;
+        let mut was_connected = false;
+        while !self.ends() {
+            self.change(all, |status| {
+                status.state = if was_connected { State::Reconnecting } else { State::Connecting };
+                status.transport = None;
+                status.next_try_ms = None;
+                status.step = Some(Step::Connect);
+            });
+            let tried = tokio::select! {
+                tried = self.open(all) => tried,
+                () = self.unwanted() => continue,
+            };
+            let failure = match tried {
+                Ok(opened) => {
+                    failed = 0;
+                    self.serve(all, opened, was_connected).await;
+                    was_connected = true;
+                    if !all.shows(&self.id) {
+                        // RNC-FR-RETR: no window waits for it.
+                        self.wanted.store(false, Ordering::SeqCst);
+                        self.change(all, |status| *status = Status::default());
+                    }
+                    continue;
+                }
+                Err(failure) => failure,
+            };
+            failed += 1;
+            all.log("an environment could not be reached", &self.id, None, &failure.code);
+            // The wait for the work of an older service is a wait like that for
+            // the network.
+            let waits = failure.code == install::ERR_UPDATE_WAITS;
+            if failure.fatal || !(waits || all.shows(&self.id)) {
+                // A window that shows the environment can ask again.
+                self.wanted.store(false, Ordering::SeqCst);
+                self.change(all, |status| {
+                    *status = Status {
+                        state: State::Failed,
+                        failure: Some(failure),
+                        host: status.host.take(),
+                        ..Default::default()
+                    };
+                });
+                continue;
+            }
+            let wait = if waits { LONGEST_WAIT } else { wait_after(failed) };
+            let next = all.now_ms() + wait.as_millis() as u64;
+            self.change(all, |status| {
+                status.failure = Some(failure);
+                status.step = None;
+                status.next_try_ms = Some(next);
+            });
+            tokio::select! {
+                () = tokio::time::sleep(wait) => {}
+                () = self.wake.notified() => {}
+            }
+        }
+    }
+
+    /// The author ended the connection while it is made.
+    async fn unwanted(&self) {
+        while self.wanted.load(Ordering::SeqCst) {
+            self.wake.notified().await;
+        }
+    }
+
+    /// Open one connection on the ways of the record (RNC-FR-WAYS).
+    async fn open(&self, all: &Arc<Environments>) -> Result<Opened, Failure> {
+        let app = all.app();
+        let record = all.record(&self.id)?;
+        let (identity, laptop) = this_laptop()?;
+        let (direct, ssh) = record.ways();
+        if let Some(address) = direct {
+            match self.open_direct(address, &identity, &laptop, ssh.is_some()).await {
+                Ok(opened) => return Ok(opened),
+                Err(failure) if failure.code == reach::ERR_IDENTITY || ssh.is_none() => {
+                    return Err(failure)
+                }
+                Err(_) => {}
+            }
+        }
+        let Some(host) = ssh else {
+            return Err(Failure::new(
+                "environment_failed",
+                "This environment has no connection. Add one in its settings.",
+                true,
+            ));
+        };
+        let machine = all.machines().open(&app, host).await?;
+        let step = |step| self.change(all, |status| status.step = Some(step));
+        let update_now = self.update_now.load(Ordering::SeqCst);
+        let opened =
+            install::open(&app, machine, &Wish { laptop: &laptop, update_now, step: &step })
+                .await?;
+        self.update_now.store(false, Ordering::SeqCst);
+        if opened.greeted.host.environment != self.id {
+            return Err(Failure::new(
+                reach::ERR_IDENTITY,
+                "This host has another environment than before. Remove the environment here and add it again.",
+                true,
+            ));
+        }
+        Ok(opened)
+    }
+
+    async fn open_direct(
+        &self,
+        address: &DirectAddress,
+        identity: &crate::environment::tls::Identity,
+        laptop: &Laptop,
+        first: bool,
+    ) -> Result<Opened, Failure> {
+        let (reader, writer) = reach::direct(address, &self.id, identity, first).await?;
+        let greeted = greet(reader, writer, laptop, None).await?;
+        let theirs = (greeted.host.build.as_str(), greeted.host.build_time);
+        match fit((BUILD_ID, build_time()), theirs) {
+            Fit::Same => Ok(Opened { greeted, transport: Transport::Direct, machine: None }),
+            Fit::LaptopTooOld => Err(install::too_old(&greeted.host)),
+            Fit::Replace => Err(Failure::new(
+                install::ERR_SERVICE_TOO_OLD,
+                "The service is older than this application. Update it on the host, or add an SSH connection.",
+                true,
+            )),
+        }
+    }
+
+    /// Serve a connection to its end.
+    async fn serve(self: &Arc<Self>, all: &Arc<Environments>, opened: Opened, again: bool) {
+        let Opened { greeted, transport, machine } = opened;
+        let mut host = greeted.host.clone();
+        if host.locked {
+            // RNV-FR-LCKD. The message goes out before each request.
+            if let Some(key) = keys::vault_key(&self.id) {
+                greeted.outbox.send(Message::Unlock { key }, Vec::new());
+                host.locked = false;
+            }
+        }
+        let sink = super::sink::Receiver { all: all.clone(), environment: self.clone() };
+        let arrive = async {
+            self.link.come_up().await;
+            if !self.wanted.load(Ordering::SeqCst) {
+                self.link.hang_up();
+            }
+            if let Some(locked) = self.learn(all, &host).await {
+                host.locked = locked;
+            }
+            all.come_back(self).await;
+            self.change(all, |status| {
+                *status = Status {
+                    state: State::Connected,
+                    transport: Some(transport),
+                    host: Some(host),
+                    ..Default::default()
+                }
+            });
+            all.log("an environment is connected", &self.id, Some(transport), "ok");
+            if again {
+                all.resynced(&self.id);
+            }
+            std::future::pending::<()>().await;
+        };
+        let why = tokio::select! {
+            why = self.link.serve(greeted, &sink) => why,
+            () = arrive => "ended",
+        };
+        drop(machine);
+        all.log("the connection of an environment ended", &self.id, Some(transport), why);
+    }
+
+    /// The author changed something of the environment.
+    pub async fn look_again(&self, all: &Environments) {
+        let Some(host) = self.status().host else { return };
+        if let Some(locked) = self.learn(all, &host).await {
+            self.set_locked(locked);
+        }
+        all.publish(&self.id);
+    }
+
+    /// Bring to the record what the service says of itself. The answer is whether
+    /// its secrets are locked.
+    async fn learn(&self, all: &Environments, host: &Host) -> Option<bool> {
+        let status = self.ask("environment_status", json!({})).await.ok()?;
+        let is_open = status["paired"] == json!(true) && status["direct"]["enabled"] == json!(true);
+        let now = is_open.then(|| DirectAddress {
+            port: status["direct"]["port"].as_u64().unwrap_or_default() as u16,
+            addresses: serde_json::from_value(status["addresses"].clone()).unwrap_or_default(),
+        });
+        all.change_record(&self.id, |record| {
+            record.os = host.os.clone();
+            record.direct = now.map(|now| now.with_those_of(record.direct.take()));
+        });
+        Some(status["locked"] == json!(true))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // RNC-FR-RETR: from 1 to 30 seconds, and it stays there.
+    #[test]
+    fn the_wait_grows_to_thirty_seconds() {
+        let waits: Vec<u64> = [1, 2, 3, 5, 6, 7, 4000].map(|n| wait_after(n).as_secs()).to_vec();
+        assert_eq!(waits, [1, 2, 4, 16, 30, 30, 30]);
+    }
+}

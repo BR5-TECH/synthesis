@@ -316,7 +316,7 @@ fn the_command_is_registered_and_reads_what_a_sink_wrote() {
     );
     // And the store the command reads is the one the application manages.
     assert!(
-        lib.contains("agent_activity::ActivityStore::new()"),
+        include_str!("../assembly.rs").contains("agent_activity::ActivityStore::new()"),
         "no store is managed, so every read would answer as an unknown run"
     );
 }

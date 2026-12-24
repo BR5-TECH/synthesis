@@ -34,6 +34,19 @@ pub fn class_of(name: &str) -> Option<Class> {
 /// list is caught locally (`lib_tests.rs`). (Each domain module additionally pins its own command
 /// fns in scope via `*_are_in_scope` tests, so a rename fails to compile there.)
 pub const COMMANDS: &[(&str, Class)] = &[
+    // RNC-remote-connection.md.
+    ("list_environments", LAPTOP),
+    ("connect_environment", LAPTOP),
+    ("disconnect_environment", LAPTOP),
+    ("retry_environment", LAPTOP),
+    ("save_environment", LAPTOP),
+    ("remove_environment", LAPTOP),
+    ("pair_environment", LAPTOP),
+    ("list_ssh_config_hosts", LAPTOP),
+    ("list_laptop_ssh_hosts", LAPTOP),
+    ("update_environment_service", LAPTOP),
+    ("copy_settings_to_environment", LAPTOP),
+    ("list_environment_windows", LAPTOP),
     // VOP-voice-ai-providers.md.
     ("list_voice_ai_integrations", ENVIRONMENT),
     ("verify_voice_ai_integration", ENVIRONMENT),
@@ -336,7 +349,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("set_delivery_settings", ENVIRONMENT),
     ("get_delivery_source", ENVIRONMENT),
     ("publish_delivery_to_github", ENVIRONMENT),
-    ("export_delivery_to_file", BOTH),
+    ("export_delivery_to_file", ENVIRONMENT),
     ("load_delivery_milestones", ENVIRONMENT),
     // GitHub delivery plan (GDP-github-delivery-plan.md).
     ("load_github_delivery_plan", ENVIRONMENT),
@@ -717,7 +730,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("trust_mcp_server", ENVIRONMENT),
     ("test_mcp_server", ENVIRONMENT),
     ("reconnect_mcp_server", ENVIRONMENT),
-    ("start_mcp_sign_in", BOTH),
+    ("start_mcp_sign_in", ENVIRONMENT),
     ("cancel_mcp_sign_in", ENVIRONMENT),
     ("sign_out_mcp_server", ENVIRONMENT),
     ("set_mcp_server_enabled", ENVIRONMENT),
@@ -741,6 +754,32 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("save_executor_pool", ENVIRONMENT),
     ("move_graduation_run", ENVIRONMENT),
 ];
+
+/// The commands of the service of an environment. The laptop only passes them on,
+/// so no handler has them (`environment/service/own.rs`).
+pub const SERVICE_COMMANDS: &[&str] = &[
+    "environment_status",
+    "list_environment_folder",
+    "clone_environment_repository",
+    "resume_environment_project",
+    "stop_environment_project",
+    "stop_environment",
+    "set_environment_secret_mode",
+    "reset_environment_secrets",
+    "import_environment_settings",
+    "list_ended_while_away",
+    "create_pairing_code",
+    "pair_connected_laptop",
+    "list_paired_laptops",
+    "remove_paired_laptop",
+    "set_direct_connections",
+    "make_environment_export",
+    "take_environment_export",
+];
+
+pub fn is_service_command(name: &str) -> bool {
+    SERVICE_COMMANDS.contains(&name)
+}
 
 const NAMES: [&str; COMMANDS.len()] = {
     let mut names = [""; COMMANDS.len()];

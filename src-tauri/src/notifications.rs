@@ -612,6 +612,15 @@ pub async fn post_notification(
     request: NotificationRequest,
     app: crate::runtime::AppHandle,
 ) -> Result<PostedNotification, String> {
+    post(request, app).await
+}
+
+/// [`post_notification`] for a caller in the backend, such as a remote
+/// environment (RNV-FR-NTFY).
+pub(crate) async fn post(
+    request: NotificationRequest,
+    app: crate::runtime::AppHandle,
+) -> Result<PostedNotification, String> {
     let key = request.key.clone();
     let outcome = off_main_thread(&app, "post", move |app| {
         let handle = app.clone();

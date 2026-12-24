@@ -10,6 +10,7 @@
 
 #![allow(unused_variables)]
 
+pub mod call;
 mod window;
 
 use self::window::{WindowlessWebview, WindowlessWindow};

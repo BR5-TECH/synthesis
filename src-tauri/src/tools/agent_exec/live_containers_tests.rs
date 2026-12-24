@@ -298,7 +298,7 @@ fn both_exit_paths_stop_the_sandboxes_and_remove_the_containers() {
     const MENU_EXIT: &str = include_str!("../../menu/exit.rs");
     const LIB: &str = include_str!("../../lib.rs");
     let paths = [
-        ("menu/exit.rs", block_after(MENU_EXIT, "fn finish_exit_for")),
+        ("menu/exit.rs", block_after(MENU_EXIT, "fn end_work")),
         ("lib.rs", block_after(LIB, "tauri::RunEvent::ExitRequested { api, code, .. }")),
     ];
     for (file, body) in paths {
@@ -313,8 +313,9 @@ fn both_exit_paths_stop_the_sandboxes_and_remove_the_containers() {
         }
     }
     // SNV-FR-YCAR: a cancel of the question keeps the application as it is.
-    let gate = paths[0].1;
-    let at = |call: &str| gate.find(call).expect(call);
-    assert!(at("quit::ask(app)") < at("shut_down_projects(app)"));
-    assert!(at("shut_down_projects(app)") < at("quit::before_exit(app"));
+    let at = |body: &str, call: &str| body.find(call).expect(call);
+    let gate = block_after(MENU_EXIT, "fn finish_exit_for");
+    assert!(at(gate, "quit::ask(app)") < at(gate, "end_work(app, busy)"));
+    let work = paths[0].1;
+    assert!(at(work, "shut_down_projects(app)") < at(work, "quit::before_exit(app"));
 }

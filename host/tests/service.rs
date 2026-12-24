@@ -192,8 +192,8 @@ async fn a_laptop_works_in_a_project_and_comes_back_to_it() {
     let (again, (second, _tunnel)) = tokio::join!(waiting, one.connect(&home));
     assert!(again.unwrap().to_string().contains("README.md"));
     assert_eq!(second.run, host.run, "the same service");
-    let shows = Message::Attach { window: "w".to_string(), project: Some(project.clone()) };
-    one.link.send(shows, Vec::new());
+    let back = one.ask("w", "resume_environment_project", json!({ "path": project })).await;
+    assert_eq!(back.unwrap(), json!({ "takenBy": null }));
     one.heard.output.lock().unwrap().clear();
     one.ask("w", "attach_terminal", attach).await.unwrap();
     until(|| one.output().contains("a1b") && one.output().contains("c2d")).await;
@@ -211,6 +211,9 @@ async fn a_laptop_works_in_a_project_and_comes_back_to_it() {
     assert_eq!(*one.heard.taken.lock().unwrap(), [("w".to_string(), "two".to_string())]);
     let terminals = two.ask("x", "list_terminals", own.clone()).await.unwrap();
     assert_eq!(terminals[0]["state"], json!("running"), "{terminals}");
+
+    let late = one.ask("w", "resume_environment_project", json!({ "path": project })).await;
+    assert_eq!(late.unwrap(), json!({ "takenBy": "two" }), "it does not take it back by itself");
 
     two.ask("x", "stop_environment_project", json!({ "project": project })).await.unwrap();
     let status = two.ask("x", "environment_status", json!({})).await.unwrap();

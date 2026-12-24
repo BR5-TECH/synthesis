@@ -396,6 +396,16 @@ impl Vault {
         }
     }
 
+    /// RNV-FR-COPY: each secret below `prefix`, with its whole path.
+    pub fn read_below(&self, prefix: &[String]) -> Result<Vec<(SecretPath, String)>, VaultError> {
+        self.ensure_cache("read_below")?;
+        let _guard = self.acquire();
+        match self.cache_slot().as_ref() {
+            Some(cached) => Ok(object::below(&cached.object, prefix)),
+            None => Err(self.failed("read_below", VaultError::Unavailable)),
+        }
+    }
+
     /// ASV-FR-30: presence for every supplied path from the process cache, as
     /// booleans rather than values. A listing that describes many records
     /// therefore makes no keyring access once the cache is initialized.

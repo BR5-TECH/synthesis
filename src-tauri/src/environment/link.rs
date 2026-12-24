@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{oneshot, watch, Notify};
 use tokio::time::{interval, timeout, Instant};
 
 use super::build::{build_time, BUILD_ID};
@@ -18,6 +18,8 @@ use super::tls::random_text;
 const GREETING_LIMIT: Duration = Duration::from_secs(20);
 const SIGN_OF_LIFE: Duration = Duration::from_secs(10);
 const SILENT_LIMIT: Duration = Duration::from_secs(30);
+/// How long a connection has to answer after a sleep of the laptop.
+const CHECK_LIMIT: Duration = Duration::from_secs(5);
 /// RNC-FR-WAIT.
 pub const NO_LINK_LIMIT: Duration = Duration::from_secs(10);
 
@@ -68,6 +70,34 @@ pub struct Greeted<R> {
     pub host: Host,
     inbox: Inbox<R>,
     pub outbox: Outbox,
+}
+
+impl<R: AsyncRead + Unpin> Greeted<R> {
+    /// Ask one thing before a [`Link`] serves the connection. It is also the way
+    /// to ask a service of another build.
+    pub async fn ask(&mut self, cmd: &str, args: Value) -> Result<Value, String> {
+        let request = Message::Request {
+            id: random_text(8),
+            window: "connection".to_string(),
+            cmd: cmd.to_string(),
+            raw: false,
+            headers: Vec::new(),
+        };
+        self.outbox.send(request, args.to_string().into_bytes());
+        loop {
+            match timeout(GREETING_LIMIT, self.inbox.receive()).await {
+                Ok(Ok((Message::Answer { ok, .. }, body))) => {
+                    let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                    return match ok {
+                        true => Ok(value),
+                        false => Err(value.as_str().map_or(value.to_string(), str::to_string)),
+                    };
+                }
+                Ok(Ok(_)) => {}
+                _ => return Err("The service ended the connection.".to_string()),
+            }
+        }
+    }
 }
 
 /// The first messages of the laptop. `pair` is the secret of a pairing code.
@@ -139,6 +169,9 @@ pub struct Link {
     /// Makes the ids of this process different from those of the last one.
     prefix: String,
     next: AtomicU64,
+    /// The time of the last ping, there and back.
+    delay_ms: AtomicU64,
+    check: Notify,
 }
 
 impl Default for Link {
@@ -148,6 +181,8 @@ impl Default for Link {
             up: watch::Sender::new(false),
             prefix: random_text(8),
             next: AtomicU64::new(0),
+            delay_ms: AtomicU64::new(0),
+            check: Notify::new(),
         }
     }
 }
@@ -246,6 +281,22 @@ impl Link {
         self.up.send_replace(false);
     }
 
+    /// RNC-FR-STAT.
+    pub fn delay_ms(&self) -> u64 {
+        self.delay_ms.load(Ordering::Relaxed)
+    }
+
+    /// Wait until a connection stands.
+    pub async fn come_up(&self) {
+        let _ = self.up.subscribe().wait_for(|up| *up).await;
+    }
+
+    /// RNC-FR-RETR: the laptop slept or its network changed. A connection that
+    /// does not answer now ends, and does not wait for the silent limit.
+    pub fn check(&self) {
+        self.check.notify_waiters();
+    }
+
     /// End the connection from this side.
     pub fn hang_up(&self) {
         if let Some(outbox) = &self.state().outbox {
@@ -279,13 +330,24 @@ impl Link {
             }
         });
         let mut heard = Instant::now();
+        let mut asked = Instant::now();
+        let mut limit = SILENT_LIMIT;
         let mut sign = interval(SIGN_OF_LIFE);
         let why = loop {
             tokio::select! {
+                () = self.check.notified() => {
+                    (heard, asked, limit) = (Instant::now(), Instant::now(), CHECK_LIMIT);
+                    outbox.send(Message::Ping, Vec::new());
+                }
+                () = tokio::time::sleep_until(heard + limit) => break "silent",
                 parcel = received.recv() => {
                     let Some((message, body)) = parcel else { break "ended" };
-                    heard = Instant::now();
+                    (heard, limit) = (Instant::now(), SILENT_LIMIT);
                     match message {
+                        Message::Pong => {
+                            let delay = asked.elapsed().as_millis() as u64;
+                            self.delay_ms.store(delay, Ordering::Relaxed);
+                        }
                         Message::Ping => {
                             outbox.send(Message::Pong, Vec::new());
                         }
@@ -307,9 +369,7 @@ impl Link {
                     }
                 }
                 _ = sign.tick() => {
-                    if heard.elapsed() > SILENT_LIMIT {
-                        break "silent";
-                    }
+                    asked = Instant::now();
                     if !outbox.send(Message::Ping, Vec::new()) {
                         break "closed";
                     }
@@ -331,26 +391,7 @@ where
 {
     let laptop = Laptop { id: random_text(16), name: String::new() };
     let mut greeted = greet(reader, writer, &laptop, None).await.map_err(|e| e.message)?;
-    let request = Message::Request {
-        id: "1".to_string(),
-        window: "terminal".to_string(),
-        cmd: cmd.to_string(),
-        raw: false,
-        headers: Vec::new(),
-    };
-    greeted.outbox.send(request, args.to_string().into_bytes());
-    loop {
-        match greeted.inbox.receive().await {
-            Ok((Message::Answer { ok, .. }, body)) => {
-                greeted.outbox.close();
-                let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-                return match ok {
-                    true => Ok(value),
-                    false => Err(value.as_str().map_or(value.to_string(), str::to_string)),
-                };
-            }
-            Ok(_) => {}
-            Err(_) => return Err("The service ended the connection.".to_string()),
-        }
-    }
+    let answer = greeted.ask(cmd, args).await;
+    greeted.outbox.close();
+    answer
 }

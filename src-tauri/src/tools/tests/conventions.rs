@@ -16,7 +16,7 @@ fn no_tool_is_reachable_from_the_frontend() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     // `generate_handler!` lists function names, not module paths, so scanning

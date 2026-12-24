@@ -9,26 +9,8 @@ use serde_json::{json, Value};
 use super::hub::{answer, failure, Hub, Outcome};
 use super::record::{Direct, Ended};
 use super::vault::Mode;
+use crate::environment::copy::{self, Bundle, Left};
 use crate::environment::pairing::{Code, VALID_MS};
-
-const OWN: &[&str] = &[
-    "environment_status",
-    "list_environment_folder",
-    "clone_environment_repository",
-    "stop_environment_project",
-    "stop_environment",
-    "set_environment_secret_mode",
-    "reset_environment_secrets",
-    "list_ended_while_away",
-    "create_pairing_code",
-    "list_paired_laptops",
-    "remove_paired_laptop",
-    "set_direct_connections",
-];
-
-pub fn is_own(cmd: &str) -> bool {
-    OWN.contains(&cmd)
-}
 
 fn text(args: &Value, name: &str) -> String {
     args.get(name).and_then(Value::as_str).unwrap_or_default().to_string()
@@ -40,7 +22,7 @@ fn refused(message: String) -> Value {
 
 pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcome {
     match cmd {
-        "environment_status" => status(hub),
+        "environment_status" => status(hub, laptop),
         "list_environment_folder" => {
             let path = text(&args, "path");
             let listed = tauri::async_runtime::spawn_blocking(move || list_folder(&path)).await;
@@ -71,7 +53,7 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             hub.secrets.set_mode(mode).map_err(refused)?;
             hub.log("the place of the key of the secrets changed", laptop, "ok");
             hub.share_key();
-            status(hub)
+            status(hub, laptop)
         }
         "reset_environment_secrets" => {
             hub.secrets.reset().map_err(refused)?;
@@ -79,7 +61,11 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             hub.log("the secrets of the environment were reset", laptop, "ok");
             hub.share_key();
             hub.start_work().await;
-            status(hub)
+            status(hub, laptop)
+        }
+        "import_environment_settings" => {
+            let bundle = args.get("bundle").cloned().unwrap_or_default();
+            answer(&import(hub, bundle).await?)
         }
         "list_ended_while_away" => {
             let project = text(&args, "project");
@@ -117,27 +103,73 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             let direct: Direct =
                 serde_json::from_value(args.get("direct").cloned().unwrap_or_default())
                     .map_err(|_| refused("Give an address and a port.".to_string()))?;
-            set_direct(hub, direct).await
+            set_direct(hub, laptop, direct).await
+        }
+        // RNC-FR-PSSH: a laptop reached this command with the rights of the user
+        // or with a key that is paired already.
+        "pair_connected_laptop" => {
+            let (id, name, now) = (laptop.to_string(), hub.name_of(laptop), (hub.now_ms)());
+            hub.change_config(|config| config.note_laptop(&id, &name, now)).map_err(refused)?;
+            hub.log("a laptop was paired through its connection", laptop, "ok");
+            status(hub, laptop)
+        }
+        // RNC-FR-FILE: a command writes its file here, and the laptop takes it.
+        "make_environment_export" => answer(&hub.home.make_export().map_err(refused)?),
+        "take_environment_export" => {
+            hub.home.take_export(&text(&args, "path")).map(|bytes| (true, bytes)).map_err(refused)
         }
         _ => Err(refused("The service has no such command.".to_string())),
     }
 }
 
-fn status(hub: &Hub) -> Outcome {
+fn status(hub: &Hub, laptop: &str) -> Outcome {
     let config = hub.config();
     answer(&json!({
         "host": hub.host(),
         "secretMode": hub.secret_mode(),
         "locked": hub.secrets.is_locked(),
         "direct": config.direct,
+        "paired": config.is_paired(laptop),
         "addresses": super::listen::addresses(&config.direct.address),
         "openProjects": hub.projects().open,
         "work": super::work::in_progress(hub),
     }))
 }
 
+/// RNV-FR-COPY: take the settings of a laptop, and then look for each CLI agent
+/// on this host. The answer names those that do not work here.
+async fn import(hub: &Arc<Hub>, bundle: Value) -> Result<Vec<Left>, Value> {
+    use tauri::Manager;
+    // The text of the error can hold a part of the bundle.
+    let bundle: Bundle = serde_json::from_value(bundle)
+        .map_err(|_| refused("The settings of the laptop cannot be read.".to_string()))?;
+    let app = hub.app().ok_or_else(|| refused("The service is not ready.".to_string()))?;
+    let store = app.state::<crate::global_settings::GlobalSettingsStore>();
+    let vendors = bundle.vendors();
+    copy::unpack(&store, &crate::secret_vault::global(), bundle).map_err(refused)?;
+    hub.log("settings of a laptop were copied", "", "ok");
+    let mut left = Vec::new();
+    for (vendor, mut config) in copy::checks(&store, &vendors) {
+        let found = hub.call_own("detect_agentic_cli_binary", json!({ "vendor": vendor })).await;
+        config["path"] = found.map(|mut found| found["path"].take()).unwrap_or_default();
+        let checked = hub
+            .call_own("verify_agentic_integration", json!({ "vendor": vendor, "config": config }))
+            .await;
+        if let Err(error) = checked {
+            let code = error.as_str().unwrap_or_default().split(':').next().unwrap_or_default();
+            hub.log("a copied agent does not work on this host", "", code);
+            left.push(Left { name: vendor, reason: code.to_string() });
+        }
+    }
+    for event in ["agents-changed", "compute-changed", "github-tokens-changed", "voice-ai-changed"]
+    {
+        let _ = tauri::Emitter::emit(app, event, ());
+    }
+    Ok(left)
+}
+
 /// RNC-FR-DOFF: the new setup is stored only where the service can listen on it.
-async fn set_direct(hub: &Arc<Hub>, direct: Direct) -> Outcome {
+async fn set_direct(hub: &Arc<Hub>, laptop: &str, direct: Direct) -> Outcome {
     let before = hub.config().direct;
     if direct.enabled && (!before.enabled || before != direct) {
         super::listen::try_address(&direct, &before)
@@ -150,7 +182,7 @@ async fn set_direct(hub: &Arc<Hub>, direct: Direct) -> Outcome {
         hub.direct_changed.notify_one();
         hub.log("direct connections changed", "", if direct.enabled { "on" } else { "off" });
     }
-    status(hub)
+    status(hub, laptop)
 }
 
 fn with_titles(hub: &Hub, mut rows: Vec<Ended>) -> Vec<Ended> {

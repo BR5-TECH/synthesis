@@ -65,7 +65,7 @@ fn cms_ts68_read_attachment_bytes_is_not_a_registered_command() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     assert!(

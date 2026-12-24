@@ -1,0 +1,363 @@
+//! The service on a host with SSH: install it, bring it to the build of this
+//! laptop, and join it (RNC-FR-INST, RNC-FR-UPDT, RNC-FR-OLDL).
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::json;
+
+use super::reach::{Failure, Machine, Opened, Reader, Transport};
+use crate::compute::shell::{capture, Input};
+use crate::environment::build::{build_time, fit, Fit, BUILD_ID};
+use crate::environment::link::{greet, Greeted};
+use crate::environment::protocol::{Host, Laptop};
+
+/// A folder with the packages, for a development build and for a test.
+pub const PACKAGES_VARIABLE: &str = "SYNTHESIS_HOST_PACKAGES";
+
+pub const ERR_LAPTOP_TOO_OLD: &str = "laptop_too_old";
+pub const ERR_UPDATE_WAITS: &str = "service_update_waits";
+pub const ERR_SERVICE_TOO_OLD: &str = "service_too_old";
+const ERR_HOST_NOT_SUPPORTED: &str = "host_not_supported";
+const ERR_PACKAGE_MISSING: &str = "service_package_missing";
+const ERR_INSTALL: &str = "service_install_failed";
+const ERR_START: &str = "service_start_failed";
+
+const DOWNLOAD_LIMIT: Duration = Duration::from_secs(15 * 60);
+
+/// A step that the author sees (RNU-FR-STEP).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    Connect,
+    Install,
+    Update,
+    Start,
+}
+
+/// What an attempt needs besides the machine.
+pub struct Wish<'a> {
+    pub laptop: &'a Laptop,
+    /// RNC-FR-UPDT: end the turns that run, and do not wait for them.
+    pub update_now: bool,
+    pub step: &'a (dyn Fn(Step) + Send + Sync),
+}
+
+pub fn too_old(host: &Host) -> Failure {
+    Failure::new(
+        ERR_LAPTOP_TOO_OLD,
+        format!(
+            "The service on {} is newer than this application. Update Synthesis on this computer.",
+            host.name
+        ),
+        true,
+    )
+}
+
+fn update_waits() -> Failure {
+    Failure::new(
+        ERR_UPDATE_WAITS,
+        "The service needs an update, and work is in progress there. The update starts when the work ends.",
+        false,
+    )
+}
+
+/// The name of the package for a host, from the words of `uname`.
+fn target(system: &str, machine: &str) -> Option<&'static str> {
+    match (system, machine) {
+        ("Linux", "x86_64" | "amd64") => Some("linux-x86_64"),
+        ("Linux", "aarch64" | "arm64") => Some("linux-aarch64"),
+        ("Darwin", "arm64") => Some("macos-aarch64"),
+        ("Darwin", "x86_64") => Some("macos-x86_64"),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Installed {
+    build: String,
+    build_time: u64,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Found {
+    system: String,
+    machine: String,
+    ours: bool,
+    /// The build that the host used last.
+    current: Option<Installed>,
+}
+
+/// Lines of `name value`. A login shell can print other lines before them.
+fn read_probe(text: &str) -> Found {
+    let mut found = Found::default();
+    for line in text.lines() {
+        let Some((name, value)) = line.split_once(' ') else { continue };
+        match name {
+            "synthesis-system" => found.system = value.trim().to_string(),
+            "synthesis-machine" => found.machine = value.trim().to_string(),
+            "synthesis-ours" => found.ours = true,
+            "synthesis-current" => found.current = serde_json::from_str(value).ok(),
+            _ => {}
+        }
+    }
+    found
+}
+
+fn probe_script() -> String {
+    format!(
+        r#"bin="$HOME/.synthesis-host/bin"
+echo "synthesis-system $(uname -s)"
+echo "synthesis-machine $(uname -m)"
+[ -x "$bin/{BUILD_ID}/synthesis-host" ] && echo "synthesis-ours yes"
+[ -x "$bin/current/synthesis-host" ] && echo "synthesis-current $("$bin/current/synthesis-host" version)"
+exit 0"#
+    )
+}
+
+/// The package comes on the standard input. The program must say the build of
+/// this laptop before it takes its place.
+fn install_script() -> String {
+    format!(
+        r#"set -e
+umask 077
+bin="$HOME/.synthesis-host/bin"
+mkdir -p "$bin"
+part="$bin/.part-$$"
+trap 'rm -rf "$part"' EXIT
+mkdir "$part"
+tar xzf - -C "$part"
+chmod 700 "$part/synthesis-host"
+case "$("$part/synthesis-host" version)" in
+  *'"{BUILD_ID}"'*) ;;
+  *) echo "synthesis-other-build"; exit 3 ;;
+esac
+before="$(readlink "$bin/current" 2>/dev/null || true)"
+for old in "$bin"/*; do
+  name="${{old##*/}}"
+  [ "$name" = current ] || [ "$name" = "$before" ] || rm -rf "$old"
+done
+rm -rf "$bin/{BUILD_ID}"
+mv "$part" "$bin/{BUILD_ID}"
+ln -sfn "{BUILD_ID}" "$bin/current""#
+    )
+}
+
+fn join_script() -> String {
+    format!(r#"exec "$HOME/.synthesis-host/bin/{BUILD_ID}/synthesis-host" connect"#)
+}
+
+/// Wait until the service that was told to end is gone.
+const GONE_SCRIPT: &str = r#"pid="$(cat "$HOME/.synthesis-host/service.pid" 2>/dev/null)" || exit 0
+tries=0
+while kill -0 "$pid" 2>/dev/null; do
+  tries=$((tries + 1))
+  [ "$tries" -gt 600 ] && exit 1
+  sleep 0.1
+done"#;
+
+fn package_name(target: &str) -> String {
+    format!("synthesis-host-{target}.tar.gz")
+}
+
+/// Where a package of this build can be on this computer.
+fn local_folders(app: &crate::runtime::AppHandle) -> Vec<PathBuf> {
+    use tauri::Manager;
+    let mut folders: Vec<PathBuf> =
+        std::env::var_os(PACKAGES_VARIABLE).map(PathBuf::from).into_iter().collect();
+    if cfg!(debug_assertions) {
+        folders.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../host/dist"));
+    }
+    folders.extend(app.path().resource_dir().map(|folder| folder.join("host")));
+    folders
+}
+
+/// RNC-FR-INST: the package, from this computer or from the release of this
+/// version.
+fn package(app: &crate::runtime::AppHandle, target: &str) -> Result<PathBuf, Failure> {
+    let name = package_name(target);
+    let here = local_folders(app).into_iter().map(|folder| folder.join(&name));
+    if let Some(found) = here.into_iter().find(|path| crate::fs::probe_is_file(path)) {
+        return Ok(found);
+    }
+    let missing = |why: &str| {
+        Failure::new(
+            ERR_PACKAGE_MISSING,
+            format!("The service program for this host ({target}) could not be found. {why}"),
+            true,
+        )
+    };
+    let access = crate::fs::service_packages(BUILD_ID)
+        .map_err(|_| missing("The folder of the application cannot be written."))?;
+    let kept = access.path().join(&name);
+    if access.exists(&kept) {
+        return Ok(kept);
+    }
+    let base = format!(
+        "https://github.com/BR5-TECH/synthesis/releases/download/v{}",
+        app.package_info().version
+    );
+    let read = |file: &str| {
+        crate::http::Request::get(&format!("{base}/{file}"), DOWNLOAD_LIMIT)
+            .send()
+            .map_err(|_| missing("The release of this version did not give it."))
+    };
+    let sum = read(&format!("{name}.sha256"))?;
+    let expected = sum.text().ok().and_then(|text| text.split_whitespace().next()).unwrap_or("");
+    let bytes = read(&name)?.body;
+    // The host runs this program, so a file that is not whole must not reach it.
+    if expected.len() != 64 || !crate::fs::sha256_bytes(&bytes).eq_ignore_ascii_case(expected) {
+        return Err(missing("The downloaded file does not agree with its checksum."));
+    }
+    access
+        .write_bytes_atomic(&kept, &bytes)
+        .map_err(|_| missing("The folder of the application cannot be written."))?;
+    Ok(kept)
+}
+
+async fn install(
+    app: &crate::runtime::AppHandle,
+    machine: &dyn Machine,
+    found: &Found,
+) -> Result<(), Failure> {
+    let Some(target) = target(&found.system, &found.machine) else {
+        return Err(Failure::new(
+            ERR_HOST_NOT_SUPPORTED,
+            format!(
+                "A host needs Linux or macOS on x86_64 or arm64. This one says \"{} {}\".",
+                found.system, found.machine
+            ),
+            true,
+        ));
+    };
+    let handle = app.clone();
+    let path =
+        tauri::async_runtime::spawn_blocking(move || package(&handle, target)).await.map_err(
+            |_| Failure::new(ERR_PACKAGE_MISSING, "The service program was not read.", true),
+        )??;
+    let file = crate::fs::open_stream(&path).await.map_err(|_| {
+        Failure::new(ERR_PACKAGE_MISSING, "The service program could not be read.", true)
+    })?;
+    let done = capture(machine, &install_script(), Input::Reader(Box::pin(file))).await?;
+    if done.status == 0 {
+        return Ok(());
+    }
+    let why = if done.text().contains("synthesis-other-build") {
+        "The program is of another build than this application.".to_string()
+    } else {
+        last_line(&done.stderr)
+    };
+    Err(Failure::new(ERR_INSTALL, format!("The service was not installed. {why}"), true))
+}
+
+fn last_line(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let line = text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or_default();
+    line.trim().chars().take(300).collect()
+}
+
+async fn join(machine: &dyn Machine, laptop: &Laptop) -> Result<Greeted<Reader>, Failure> {
+    let (reader, writer) = machine.join(&join_script()).await?;
+    let error = match greet(reader, writer, laptop, None).await {
+        Ok(greeted) => return Ok(greeted),
+        Err(error) => error,
+    };
+    if error.code != crate::environment::link::ERR_UNREACHABLE {
+        return Err(error.into());
+    }
+    // The program says on its error stream why it did not start the service.
+    let script = join_script();
+    let told = capture(machine, &format!("{script} </dev/null"), Input::None).await?;
+    match last_line(&told.stderr).as_str() {
+        "" => Err(error.into()),
+        why => Err(Failure::new(ERR_START, why, false)),
+    }
+}
+
+/// End a service of an older build, so that the one of this laptop starts. Its
+/// projects stay open for the next one.
+async fn end_older(
+    machine: &dyn Machine,
+    older: &mut Greeted<Reader>,
+    now: bool,
+) -> Result<(), Failure> {
+    let refused = |_| Failure::new(ERR_START, "The older service did not end.", false);
+    if !now {
+        let status = older.ask("environment_status", json!({})).await.map_err(refused)?;
+        if status["work"].as_array().is_some_and(|work| !work.is_empty()) {
+            return Err(update_waits());
+        }
+    }
+    older.ask("stop_environment", json!({ "keepProjects": true })).await.map_err(refused)?;
+    older.outbox.close();
+    let gone = capture(machine, GONE_SCRIPT, Input::None).await?;
+    if gone.status == 0 {
+        Ok(())
+    } else {
+        Err(refused(String::new()))
+    }
+}
+
+/// Reach the service of this build on a host, and install it where it is not.
+pub async fn open(
+    app: &crate::runtime::AppHandle,
+    machine: Arc<dyn Machine>,
+    wish: &Wish<'_>,
+) -> Result<Opened, Failure> {
+    let probed = capture(machine.as_ref(), &probe_script(), Input::None).await?;
+    let found = read_probe(&probed.text());
+    if let Some(current) = &found.current {
+        let ours = (BUILD_ID, build_time());
+        if fit(ours, (&current.build, current.build_time)) == Fit::LaptopTooOld {
+            return Err(too_old(&Host { name: "the host".to_string(), ..Default::default() }));
+        }
+    }
+    if !found.ours {
+        (wish.step)(Step::Install);
+        install(app, machine.as_ref(), &found).await?;
+    }
+    (wish.step)(Step::Start);
+    let mut greeted = join(machine.as_ref(), wish.laptop).await?;
+    let ours = (BUILD_ID, build_time());
+    match fit(ours, (&greeted.host.build, greeted.host.build_time)) {
+        Fit::Same => {}
+        Fit::LaptopTooOld => return Err(too_old(&greeted.host)),
+        Fit::Replace => {
+            (wish.step)(Step::Update);
+            end_older(machine.as_ref(), &mut greeted, wish.update_now).await?;
+            greeted = join(machine.as_ref(), wish.laptop).await?;
+            if greeted.host.build != BUILD_ID {
+                return Err(Failure::new(ERR_START, "The older service did not end.", false));
+            }
+        }
+    }
+    Ok(Opened { greeted, transport: Transport::Ssh, machine: Some(machine) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // RNC-FR-INST: the answer of the host reads past the lines that its login
+    // shell prints, and only a supported host gets a package.
+    #[test]
+    fn the_probe_tells_what_the_host_is() {
+        let found = read_probe(
+            "Welcome to box!\nsynthesis-system Linux\nsynthesis-machine aarch64\nsynthesis-current {\"build\":\"b\",\"buildTime\":7}\n",
+        );
+        let current = Installed { build: "b".to_string(), build_time: 7 };
+        assert_eq!((found.ours, found.current), (false, Some(current)));
+        for (system, machine, expected) in [
+            ("Linux", "x86_64", Some("linux-x86_64")),
+            ("Linux", "aarch64", Some("linux-aarch64")),
+            ("Darwin", "arm64", Some("macos-aarch64")),
+            ("Linux", "armv7l", None),
+            ("FreeBSD", "amd64", None),
+        ] {
+            assert_eq!(target(system, machine), expected, "{system} {machine}");
+        }
+    }
+}

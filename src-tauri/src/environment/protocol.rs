@@ -71,11 +71,7 @@ pub enum Message {
         secret: String,
         laptop: Laptop,
     },
-    /// A window shows a project. With no project it shows the environment.
-    Attach {
-        window: String,
-        project: Option<String>,
-    },
+    /// A window of the laptop closed, or shows no project now.
     Detach {
         window: String,
     },

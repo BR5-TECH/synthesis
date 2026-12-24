@@ -53,12 +53,14 @@ fn option(line: &str) -> Option<(String, String)> {
     Some((word.to_lowercase(), value.trim_matches('"').to_string()))
 }
 
+/// The key words and the values of one block.
+type Options = Vec<(String, String)>;
+
 /// The hosts of a configuration text. The first value of an option counts, as in
 /// `ssh`. A pattern names no computer, and its options apply to the hosts that
 /// fit it.
 pub fn hosts(text: &str) -> Vec<ConfigHost> {
-    let mut blocks: Vec<(Vec<String>, Vec<(String, String)>)> =
-        vec![(vec!["*".to_string()], Vec::new())];
+    let mut blocks: Vec<(Vec<String>, Options)> = vec![(vec!["*".to_string()], Vec::new())];
     for (word, value) in text.lines().filter_map(option) {
         match word.as_str() {
             "host" => {

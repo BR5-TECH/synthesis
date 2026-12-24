@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use crate::fs;
 
 mod compute_providers;
+mod environments;
 mod github_apps;
 mod preferences;
 pub use preferences::*;
@@ -129,6 +130,10 @@ pub struct PersistedState {
         deserialize_with = "extracted_text_limit::lenient_kilobytes"
     )]
     pub extracted_text_limit_kb: Option<u32>,
+    /// RNC-FR-REOP: the addresses of the environment projects that have a window.
+    /// A list of texts, so it is declared before the tables.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub environment_windows: Vec<String>,
     /// GSS-FR-CKQG: the active Voice AI provider, or `None`. A scalar, so
     /// it is declared before the tables.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -148,6 +153,9 @@ pub struct PersistedState {
     pub github_apps: Vec<crate::github_apps::GithubAppRecord>,
     /// GSS-FR-CPRV: the compute providers, with no secret.
     pub compute_providers: Vec<crate::compute::registry::ProviderRecord>,
+    /// GSS-FR-ENVR: the remote environments, with no secret.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub environments: Vec<crate::environment::laptop::record::EnvironmentRecord>,
     /// GSS-FR-14: the agentic integration registry, one record per configured
     /// CLI vendor: its binary path and how it was found, its last successful
     /// verification, its model list, and the model and effort chosen for it.
@@ -458,79 +466,6 @@ impl GlobalSettingsStore {
     pub fn save_app_preferences(&self, prefs: AppPreferences) -> Result<(), String> {
         let mut state = self.lock()?;
         state.app_preferences = prefs;
-        self.persist(&state)
-    }
-
-    // -- Recent projects (GSS-FR-05..10) ---------------------------------
-
-    pub fn list_recent_projects(&self) -> Result<Vec<RecentProjectEntry>, String> {
-        Ok(ordered_visible_recents(&self.lock()?.recent_projects))
-    }
-
-    /// MRU append on a successful project open/create (GSS-FR-10 / PST-FR-06).
-    /// Upserts by `path`: an existing entry is moved to the front with a fresh
-    /// timestamp (its pinned flag preserved); a new project is inserted. The
-    /// project just opened exists, so `missing` is cleared.
-    ///
-    /// Best-effort persistence: a failed disk write is logged but never fails
-    /// the open/create that triggered it.
-    pub fn record_recent_project(&self, name: &str, path: &str) -> Result<(), String> {
-        let mut state = self.lock()?;
-        let pinned = state
-            .recent_projects
-            .iter()
-            .find(|e| e.path == path)
-            .map(|e| e.pinned)
-            .unwrap_or(false);
-        state.recent_projects.retain(|e| e.path != path);
-        // Insert at the front so the vec stays most-recent-first. This also
-        // makes ordering correct when two opens land in the same wall-clock
-        // second (equal `last_opened_at`): the stable sort in
-        // `ordered_visible_recents` then keeps the more-recently-recorded entry
-        // ahead, because it sits earlier in the vec.
-        state.recent_projects.insert(
-            0,
-            RecentProjectEntry {
-                name: name.to_string(),
-                path: path.to_string(),
-                last_opened_at: now_iso8601(),
-                pinned,
-                missing: false,
-            },
-        );
-        // Best effort: the failure is recorded as an `ERROR` where it happens
-        // (GSS-FR-OTOZ), and the open goes on.
-        let _ = self.persist(&state);
-        Ok(())
-    }
-
-    pub fn remove_recent_project(&self, path: &str) -> Result<(), String> {
-        let mut state = self.lock()?;
-        state.recent_projects.retain(|e| e.path != path);
-        self.persist(&state)
-    }
-
-    pub fn clear_recent_projects(&self) -> Result<(), String> {
-        let mut state = self.lock()?;
-        state.recent_projects.clear();
-        self.persist(&state)
-    }
-
-    pub fn pin_recent_project(&self, path: &str) -> Result<(), String> {
-        self.set_pinned(path, true)
-    }
-
-    pub fn unpin_recent_project(&self, path: &str) -> Result<(), String> {
-        self.set_pinned(path, false)
-    }
-
-    fn set_pinned(&self, path: &str, pinned: bool) -> Result<(), String> {
-        let mut state = self.lock()?;
-        for entry in state.recent_projects.iter_mut() {
-            if entry.path == path {
-                entry.pinned = pinned;
-            }
-        }
         self.persist(&state)
     }
 

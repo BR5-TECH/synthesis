@@ -53,7 +53,7 @@ static PARENT_LABEL: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(No
 
 /// The parent of the settings window: the project window that opened it, or the
 /// first window when none did.
-fn parent_label() -> String {
+pub(crate) fn parent_label() -> String {
     PARENT_LABEL
         .lock()
         .unwrap_or_else(|e| e.into_inner())

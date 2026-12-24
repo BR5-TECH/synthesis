@@ -39,17 +39,6 @@ fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-pub(crate) fn computer_name() -> String {
-    let mut name = [0u8; 256];
-    // SAFETY: the buffer is as long as the call is told, and it stays valid.
-    let failed = unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len() - 1) } != 0;
-    if failed {
-        return String::new();
-    }
-    let end = name.iter().position(|byte| *byte == 0).unwrap_or(0);
-    String::from_utf8_lossy(&name[..end]).into_owned()
-}
-
 /// The backend with no window, connected to a hub.
 pub fn backend(hub: &Arc<Hub>) -> tauri::App<AppRuntime> {
     // ASV-FR-HOSV: before any module asks for a secret.

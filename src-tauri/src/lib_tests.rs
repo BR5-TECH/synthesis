@@ -359,7 +359,10 @@ fn the_notification_commands_find_every_type_they_read_on_the_builder() {
         ".manage(notifications::NotificationRegistry::default())",
         ".manage(notifications::Notifier::default())",
     ] {
-        assert!(SOURCE.contains(registration), "{registration} must stay managed on the builder",);
+        assert!(
+            include_str!("assembly.rs").contains(registration),
+            "{registration} must stay managed on the builder",
+        );
     }
 }
 

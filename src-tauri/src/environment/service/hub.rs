@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use serde_json::{json, Value};
-use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse, InvokeResponseBody};
+use tauri::ipc::{InvokeBody, InvokeResponseBody};
 use tauri::{Listener, Manager};
 use tokio::sync::Notify;
 
@@ -19,7 +19,7 @@ use crate::environment::protocol::{Host, Laptop, Message, Outbox};
 use crate::environment::tls::{random_text, Identity};
 use crate::log_fields;
 use crate::logging::{self, Domain, BUFFER};
-use crate::runtime::{AppHandle, AppRuntime};
+use crate::runtime::AppHandle;
 
 const IDENTITY: &str = "identity.json";
 const CONFIG: &str = "config.json";
@@ -74,6 +74,9 @@ pub struct Hub {
     answers: Mutex<HashMap<(String, String), Kept>>,
     /// The label of each hidden window: the laptop and its window.
     labels: Mutex<HashMap<String, (String, String)>>,
+    /// One project is mounted at a time, so a start of the service and a laptop
+    /// do not mount the same one together.
+    mounting: tokio::sync::Mutex<()>,
     /// Set when the work of the projects started.
     started: std::sync::atomic::AtomicBool,
     /// Tells the listener that its setup changed.
@@ -128,6 +131,7 @@ impl Hub {
             next_session: Default::default(),
             answers: Mutex::default(),
             labels: Mutex::default(),
+            mounting: Default::default(),
             started: Default::default(),
             direct_changed: Notify::new(),
             now_ms: crate::compute::manager::system_now_ms,
@@ -196,7 +200,7 @@ impl Hub {
             .and_then(|app| app.try_state::<crate::global_settings::GlobalSettingsStore>());
         Host {
             environment: self.identity.id(),
-            name: super::computer_name(),
+            name: crate::environment::computer_name(),
             user: std::env::var("USER").unwrap_or_default(),
             os: std::env::consts::OS.to_string(),
             arch: std::env::consts::ARCH.to_string(),
@@ -225,6 +229,13 @@ impl Hub {
 
     pub fn has_laptops(&self) -> bool {
         !lock(&self.sessions).is_empty()
+    }
+
+    /// The name that a connected laptop gave itself.
+    pub fn name_of(&self, laptop: &str) -> String {
+        let sessions = lock(&self.sessions);
+        let known = sessions.values().find(|s| s.laptop.id == laptop);
+        known.map(|s| s.laptop.name.clone()).unwrap_or_default()
     }
 
     pub fn shows(&self, project: &str) -> bool {
@@ -290,6 +301,23 @@ impl Hub {
         }
         if let Some(own) = sessions.get_mut(&session) {
             own.windows.insert(window.to_string(), project.map(str::to_string));
+        }
+    }
+
+    /// RNC-FR-TAKE: the other laptop that shows the project now.
+    fn shown_by_other(&self, laptop: &str, project: &str) -> Option<String> {
+        lock(&self.sessions)
+            .values()
+            .find(|s| {
+                s.laptop.id != laptop && s.windows.values().flatten().any(|shown| shown == project)
+            })
+            .map(|s| s.laptop.name.clone())
+    }
+
+    /// A window that asks for something gets the streams and events of it.
+    fn know_window(&self, session: u64, window: &str) {
+        if let Some(session) = lock(&self.sessions).get_mut(&session) {
+            session.windows.entry(window.to_string()).or_default();
         }
     }
 
@@ -368,19 +396,6 @@ impl Hub {
         label
     }
 
-    fn view(&self, label: &str) -> Option<tauri::Webview<AppRuntime>> {
-        let app = self.app()?;
-        if let Some(window) = app.get_webview_window(label) {
-            return Some(window.as_ref().clone());
-        }
-        let made = tauri::WebviewWindowBuilder::new(app, label, Default::default()).build();
-        match made {
-            Ok(window) => Some(window.as_ref().clone()),
-            // Two first commands of a window arrive together.
-            Err(_) => app.get_webview_window(label).map(|window| window.as_ref().clone()),
-        }
-    }
-
     /// Run one command of the application.
     fn dispatch(
         &self,
@@ -390,41 +405,15 @@ impl Hub {
         headers: Vec<(String, String)>,
         respond: Respond,
     ) {
-        let (Some(app), Some(view)) = (self.app(), self.view(label)) else {
+        let Some(app) = self.app() else {
             respond(Err(failure("environment_failed", "The service is not ready.")));
             return;
         };
-        let mut map = tauri::http::HeaderMap::new();
-        for (name, value) in headers {
-            let name = tauri::http::HeaderName::try_from(name);
-            let value = tauri::http::HeaderValue::try_from(value);
-            if let (Ok(name), Ok(value)) = (name, value) {
-                map.insert(name, value);
-            }
-        }
-        let request = tauri::webview::InvokeRequest {
-            cmd: cmd.to_string(),
-            callback: CallbackFn(0),
-            error: CallbackFn(1),
-            url: "tauri://localhost".parse().expect("a valid address"),
-            body,
-            headers: map,
-            invoke_key: app.invoke_key().to_string(),
-        };
-        // A command with no thread of its own blocks this one.
-        tauri::async_runtime::spawn_blocking(move || {
-            view.on_message(
-                request,
-                Box::new(move |_, _, response, _, _| {
-                    respond(match response {
-                        InvokeResponse::Ok(InvokeResponseBody::Json(text)) => {
-                            Ok((false, text.into_bytes()))
-                        }
-                        InvokeResponse::Ok(InvokeResponseBody::Raw(bytes)) => Ok((true, bytes)),
-                        InvokeResponse::Err(error) => Err(error.0),
-                    })
-                }),
-            );
+        crate::runtime::windowless::call::call(app, label, cmd, body, headers, move |answer| {
+            respond(answer.map(|body| match body {
+                InvokeResponseBody::Json(text) => (false, text.into_bytes()),
+                InvokeResponseBody::Raw(bytes) => (true, bytes),
+            }))
         });
     }
 
@@ -531,8 +520,9 @@ impl Hub {
                 }
             },
         };
+        self.know_window(session, &window);
         let label = self.label(laptop, &window);
-        let own = super::own::is_own(&cmd);
+        let own = crate::command_names::is_service_command(&cmd);
         if own || cmd == "open_project_at_path" {
             let InvokeBody::Json(args) = body else {
                 respond(Err(failure("environment_failed", "The arguments cannot be read.")));
@@ -540,9 +530,14 @@ impl Hub {
             };
             let (hub, laptop) = (self.clone(), laptop.to_string());
             tauri::async_runtime::spawn(async move {
-                let outcome = match own {
-                    true => super::own::run(&hub, &laptop, &cmd, args).await,
-                    false => hub.open_project(session, &window, &label, args).await,
+                let outcome = match cmd.as_str() {
+                    "open_project_at_path" => {
+                        hub.open_project(session, &window, &label, args).await
+                    }
+                    "resume_environment_project" => {
+                        hub.resume_project(session, &laptop, &window, &label, args).await
+                    }
+                    _ => super::own::run(&hub, &laptop, &cmd, args).await,
                 };
                 respond(outcome);
             });
@@ -567,14 +562,35 @@ impl Hub {
         let path = args.get("path").and_then(Value::as_str).unwrap_or_default().to_string();
         let handle = self.call(label, "resolve_project_at_path", json!({ "path": path })).await?;
         let project = handle.get("path").and_then(Value::as_str).unwrap_or_default().to_string();
-        let handle = match self.is_open(&project) {
-            true => handle,
-            false => self.mount(label, &project).await?,
+        let handle = {
+            let _one = self.mounting.lock().await;
+            match self.is_open(&project) {
+                true => handle,
+                false => self.mount(label, &project).await?,
+            }
         };
         self.show(session, window, Some(&project));
         self.change_projects(|projects| projects.note_open(&project));
         self.log("a laptop opened a project", "", "ok");
         answer(&handle)
+    }
+
+    /// RNC-FR-TAKE: a window comes back after a lost link. It does not take the
+    /// project from a laptop that opened it in the meantime.
+    async fn resume_project(
+        &self,
+        session: u64,
+        laptop: &str,
+        window: &str,
+        label: &str,
+        args: Value,
+    ) -> Outcome {
+        let project = args.get("path").and_then(Value::as_str).unwrap_or_default();
+        let taken_by = self.shown_by_other(laptop, project);
+        if taken_by.is_none() {
+            self.open_project(session, window, label, args).await?;
+        }
+        answer(&json!({ "takenBy": taken_by }))
     }
 
     async fn mount(&self, label: &str, project: &str) -> Result<Value, Value> {
@@ -597,6 +613,7 @@ impl Hub {
             return;
         }
         for project in self.projects().open {
+            let _one = self.mounting.lock().await;
             if self.is_open(&project) {
                 continue;
             }

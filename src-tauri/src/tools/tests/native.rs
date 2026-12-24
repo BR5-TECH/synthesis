@@ -63,7 +63,7 @@ fn a_provider_native_tool_is_a_definition_entry_and_nothing_else() {
         .split_once("generate_handler![")
         .expect("generate_handler! invocation")
         .1
-        .split_once("])")
+        .split_once("\n    ]")
         .expect("end of generate_handler!")
         .0;
     for entry in [crate::tools::web_search::ENTRY_TYPE, crate::tools::web_fetch::ENTRY_TYPE] {

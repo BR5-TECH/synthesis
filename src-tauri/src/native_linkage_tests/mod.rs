@@ -442,12 +442,13 @@ fn onnx_runtime_stays_a_static_archive() {
     let dependencies = &manifest["dependencies"];
     let ort = &dependencies["ort"];
     assert_eq!(ort.get("default-features").and_then(|v| v.as_bool()), Some(false));
-    let features = [&ort["features"], &dependencies["fastembed"]["features"]]
+    let desktop = &manifest["features"]["desktop"];
+    let features = [&ort["features"], &dependencies["fastembed"]["features"], desktop]
         .into_iter()
         .flat_map(|list| list.as_array().unwrap())
         .filter_map(|feature| feature.as_str())
         .collect::<Vec<_>>();
-    assert!(features.contains(&"ort-download-binaries-rustls-tls"), "{features:?}");
+    assert!(features.contains(&"fastembed/ort-download-binaries-rustls-tls"), "{features:?}");
     for dynamic in ["copy-dylibs", "load-dynamic"] {
         assert!(!features.iter().any(|f| f.contains(dynamic)), "{dynamic}");
     }

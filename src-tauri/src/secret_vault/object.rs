@@ -55,6 +55,30 @@ pub(super) fn lookup(object: &Map<String, Value>, path: &[String]) -> Option<Str
     current.get(leaf)?.as_str().map(str::to_string)
 }
 
+/// RNV-FR-COPY: the secrets below a path. The quarantined value is none.
+pub(super) fn below(object: &Map<String, Value>, prefix: &[String]) -> Vec<(Vec<String>, String)> {
+    let mut found = Vec::new();
+    let mut open: Vec<(Vec<String>, &Map<String, Value>)> = vec![(Vec::new(), object)];
+    while let Some((path, object)) = open.pop() {
+        for (name, value) in object {
+            let path = [path.clone(), vec![name.clone()]].concat();
+            let near = path.iter().zip(prefix).all(|(a, b)| a == b);
+            if !near || !addressable(&path) {
+                continue;
+            }
+            match value {
+                Value::String(secret) if path.len() > prefix.len() => {
+                    found.push((path, secret.clone()));
+                }
+                Value::Object(next) => open.push((path, next)),
+                _ => {}
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 /// Write `secret` at `path`, creating every absent object between the root and
 /// the leaf (ASV-FR-05, ASV-FR-07).
 ///

@@ -113,7 +113,7 @@ pub fn addresses(listens_on: &str) -> Vec<String> {
             }
         }
     }
-    let name = super::computer_name();
+    let name = crate::environment::computer_name();
     if !name.is_empty() {
         found.push(name);
     }

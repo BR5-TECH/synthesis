@@ -202,7 +202,6 @@ async fn handle(
                 tauri::async_runtime::spawn(async move { hub.start_work().await });
             }
         }
-        Message::Attach { window, project } => hub.show(session, &window, project.as_deref()),
         Message::Detach { window } => hub.hide(session, &window),
         Message::PortOpen { stream, port } => ports.open(stream, port),
         Message::PortData { stream } => ports.data(stream, body),

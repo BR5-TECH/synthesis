@@ -260,7 +260,7 @@ a shipped image. A local build runs only when a project names it there.
 
 | Property | Value |
 | --- | --- |
-| Commands | the commands of the four verification lanes, in the pipeline's order |
+| Commands | the commands of each verification lane, in the pipeline's order |
 | Working directory | each lane's own directory |
 | Output | none. It verifies the working tree |
 | Supported hosts | any host that satisfies the lanes' own prerequisites |
@@ -317,7 +317,7 @@ non-zero fails the task at once, and the command after it does not run.
 | `lint:backend` | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` | `src-tauri/` |
 | `lint:mock` | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` | `tools/agentic-cli-mock/` |
 | `lint:server` | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` | `server/` |
-| `lint:host` | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, then Clippy for the application crate with no window system | `host/` |
+| `lint:host` | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, which also checks the application crate as it is with no window system | `host/` |
 
 These are the first commands of the four Rust lanes of the pipeline. The
 `rustfmt.toml` at the repository root is the format configuration of all four
@@ -470,6 +470,7 @@ The repository contains two Claude Code skills for this process, in `.claude/ski
 | --- | --- |
 | `src/` | The user interface: React 19, TypeScript, and Vite. |
 | `src-tauri/` | The desktop backend: the Rust crate `synthesis_lib`. |
+| `host/` | The environment service: the desktop backend as a program with no window, for remote environments. |
 | `server/` | An optional standalone Rust service: an application service and a relay for remote clients. |
 | `docker/agent-images/` | The reference container images for Claude Code and Codex. |
 | `resources/` | Built-in prompts for the agent loops, built-in skills, and the flows of this project. |

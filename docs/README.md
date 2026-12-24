@@ -267,20 +267,30 @@ or selects **Share drafts** in the top bar.
 - **Terminals.** A terminal is a shell with the user's own rights. No masking
   applies to it. No agent loop, tool, or remote session reaches a terminal,
   and its output is never written to disk or to the log.
+- **Remote environments.** The service of an environment is the same backend with
+  no window. A window of the laptop sends its commands there, and the class of
+  each command in `command_names.rs` says which ones. The laptop does not trust
+  the service: it accepts only the events that it knows, opens only web
+  addresses, and runs no command for it. The secrets of the service are in an
+  encrypted file, and an agent gets its token through the standard input of its
+  container and not through a variable that Docker keeps.
 - **Server.** All routes except `GET /v1/health` need a static bearer token.
 
 ## Build, test, and CI
 
-- [`Taskfile.yaml`](../Taskfile.yaml) holds the twelve tasks. The reference is in
+- [`Taskfile.yaml`](../Taskfile.yaml) holds the tasks. The reference is in
   [`development.md`](development.md).
 - [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull
-  request. It has five lanes: frontend, backend, mock CLI, server, and
-  specifications. The `gate` job is the only check that must pass. It fails
+  request. It has six lanes: frontend, backend, mock CLI, server, environment
+  service, and specifications. The `gate` job is the only check that must pass. It fails
   when a lane fails, stops before it completes, or does not run.
 - [`.github/workflows/server-image.yml`](../.github/workflows/server-image.yml)
   runs when you publish a GitHub release. It builds the server image for
   `linux/amd64` and `linux/arm64` and pushes it to the GitHub container
   registry.
+- [`.github/workflows/environment-service.yml`](../.github/workflows/environment-service.yml)
+  runs when you publish a GitHub release. It adds the package of the environment
+  service for Linux and macOS to the release.
 - No workflow publishes the desktop bundles or the agent images.
 
 ## Known gaps

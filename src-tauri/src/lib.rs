@@ -937,6 +937,10 @@ pub fn run() {
             compute::commands::destroy_orphan_machine,
             project_settings::execution_target::load_execution_target,
             project_settings::execution_target::save_execution_target,
+            compute::size_commands::list_compute_kinds,
+            project_settings::machine_sizes::load_machine_size,
+            compute::size_commands::quote_machine_size,
+            project_settings::machine_sizes::save_machine_size,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

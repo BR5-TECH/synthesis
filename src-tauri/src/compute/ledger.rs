@@ -61,6 +61,8 @@ pub struct MachineRecord {
     pub id: String,
     pub provider_id: String,
     pub vendor_id: Option<String>,
+    /// MSZ-FR-TUEF: the VM keeps it. Empty in a record of an earlier version.
+    pub server_type: String,
     pub project_key: String,
     pub stream_key: String,
     /// The name of the stream at provisioning, for the machine list.

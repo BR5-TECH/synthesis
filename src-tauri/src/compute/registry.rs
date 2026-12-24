@@ -9,6 +9,7 @@ use super::aws::{self, login::Login, AwsSettings};
 use super::hetzner::{self, Hetzner};
 use super::provider::{ComputeProvider, PriceQuote, SshHost};
 use super::sign_ins::SignIns;
+use super::size::{self, DiskSize, MachineSize};
 use super::{
     keys, ComputeError, DEFAULT_IDLE_MINUTES, DEFAULT_LIFETIME_MINUTES, DEFAULT_MAX_MACHINES,
     ERR_LOGIN, ERR_PROVIDER_INVALID, ERR_PROVIDER_MISSING, ERR_STORE, ERR_VAULT,
@@ -100,6 +101,9 @@ pub struct ProviderRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host_fingerprint: Option<String>,
     pub server_type: String,
+    /// MSZ-FR-XJMK: `None` where the server type fixes the disk.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disk: Option<DiskSize>,
     pub location: String,
     pub image: String,
     /// AWP-FR-OWLF: the settings of an `aws` provider.
@@ -117,6 +121,9 @@ pub struct ProviderRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub confirmed_price: Option<PriceQuote>,
     pub masked_hint: String,
+    /// MSZ-FR-UGBM: a project gave this copy its size and its price.
+    #[serde(skip)]
+    pub sized_by_project: bool,
 }
 
 /// A record as a surface reads it: with the fact that its kind gives.
@@ -149,6 +156,7 @@ pub struct ProviderInput {
     pub port: u16,
     pub user: String,
     pub server_type: String,
+    pub disk: Option<DiskSize>,
     pub location: String,
     pub image: String,
     pub destroy_when: DestroyWhen,
@@ -202,7 +210,7 @@ fn vendor_adapter(
             registry.login(&record.id)?,
             record.aws.clone().unwrap_or_default(),
             &record.location,
-            &record.server_type,
+            record.size(),
             &record.image,
         )),
     })
@@ -448,11 +456,6 @@ impl Registry {
     }
 }
 
-/// AWP-FR-TIXM: what of the AWS settings the price is for, and who pays it.
-fn priced(aws: &AwsSettings) -> (&str, &str, u32) {
-    (&aws.account_id, &aws.role_name, aws.disk_gb)
-}
-
 /// AWP-FR-OWLF, AWP-FR-WQQT.
 fn checked_aws(
     settings: AwsSettings,
@@ -471,7 +474,7 @@ fn checked_aws(
         account_name: settings.account_name.trim().to_string(),
         role_name: settings.role_name.trim().to_string(),
         subnet_id: settings.subnet_id.trim().to_string(),
-        disk_gb: if settings.disk_gb == 0 { aws::DEFAULT_DISK_GB } else { settings.disk_gb },
+        disk_gb: 0,
         ..settings
     };
     let digits = settings.account_id.chars().all(|c| c.is_ascii_digit());
@@ -486,9 +489,6 @@ fn checked_aws(
     }
     if !settings.subnet_id.is_empty() && !id(&settings.subnet_id, "subnet-") {
         return Err(invalid("Enter the id of a subnet, which starts with subnet-."));
-    }
-    if !aws::DISK_GB.contains(&settings.disk_gb) {
-        return Err(invalid("The disk is from 20 GB to 1000 GB."));
     }
     Ok(settings)
 }
@@ -546,23 +546,16 @@ fn validate(
                 .and_then(|p| p.host_fingerprint.clone());
         }
         ProviderKind::Hetzner | ProviderKind::Aws => {
-            let (server_type, location, image) = match input.kind {
-                ProviderKind::Aws => (aws::DEFAULT_TYPE, aws::DEFAULT_REGION, aws::DEFAULT_IMAGE),
-                _ => (
-                    hetzner::DEFAULT_SERVER_TYPE,
-                    hetzner::DEFAULT_LOCATION,
-                    hetzner::DEFAULT_IMAGE,
-                ),
-            };
-            record.server_type = text(&input.server_type, server_type);
-            record.location = text(&input.location, location);
-            record.image = text(&input.image, image);
+            let entered = MachineSize { server_type: input.server_type.clone(), disk: input.disk };
+            let size = size::checked(input.kind, &entered)?;
+            let facts = input.kind.facts();
+            record.server_type = size.server_type;
+            record.disk = size.disk;
+            record.location = text(&input.location, facts.map_or("", |facts| facts.location));
+            record.image = text(&input.image, facts.map_or("", |facts| facts.image));
             record.port = 22;
             record.user = "root".to_string();
-            let plain = |s: &str| {
-                s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-            };
-            if !plain(&record.server_type) || !plain(&record.location) || !plain(&record.image) {
+            if !size::is_plain(&record.location) || !size::is_plain(&record.image) {
                 return Err(invalid("Use letters, digits, and dashes in the server settings."));
             }
             if input.kind == ProviderKind::Aws {
@@ -574,14 +567,7 @@ fn validate(
                 .and_then(|p| p.architecture.clone());
             // A change of the price or of the limits asks for a new confirmation.
             record.confirmed_price = previous
-                .filter(|p| {
-                    p.server_type == record.server_type
-                        && p.location == record.location
-                        && p.aws.as_ref().map(priced) == record.aws.as_ref().map(priced)
-                        && p.idle_timeout_minutes == record.idle_timeout_minutes
-                        && p.max_lifetime_minutes == record.max_lifetime_minutes
-                        && p.max_machines == record.max_machines
-                })
+                .filter(|p| p.size() == record.size() && p.spend_terms() == record.spend_terms())
                 .and_then(|p| p.confirmed_price.clone());
         }
     }

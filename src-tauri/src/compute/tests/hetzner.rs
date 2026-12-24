@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use super::fake_api;
 use crate::agentic::SecretString;
 use crate::compute::hetzner::Hetzner;
-use crate::compute::provider::{ComputeProvider, MachineRequest, ServerTypeLocation};
+use crate::compute::provider::{ComputeProvider, CpuKind, MachineRequest, ServerTypeLocation};
 use crate::compute::{
     ERR_CAPACITY, ERR_IMAGE_MISSING, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED,
     ERR_TOKEN_REJECTED,
@@ -57,7 +57,8 @@ fn server(status: &str) -> Value {
 
 fn server_type(name: &str, architecture: &str) -> Value {
     json!({
-        "name": name, "architecture": architecture, "cores": 4, "memory": 8.0,
+        "name": name, "architecture": architecture, "cores": 4, "memory": 8.0, "disk": 80,
+        "cpu_type": if architecture == "x86" { "shared" } else { "dedicated" },
         "prices": [
             { "location": "nbg1", "price_hourly": { "gross": "9" } },
             { "location": "fsn1", "price_hourly": { "gross": "0.25" } },
@@ -173,8 +174,8 @@ fn the_test_refuses_an_image_that_the_setup_cannot_use() {
     }
 }
 
-// CPV-FR-SYAH: each type has its architecture, its price with the address, and
-// whether a new server can have it in a location.
+// CPV-FR-SYAH, MSZ-FR-YDYV: each type has its architecture, its disk, the kind of
+// its processors, its price with the address, and whether a new server can have it in a location.
 #[test]
 fn the_server_types_say_where_they_are_offered() {
     let (base, _) = serve(|line| match line.starts_with("GET /server_types") {
@@ -192,7 +193,9 @@ fn the_server_types_say_where_they_are_offered() {
     let (nbg, fsn) = ("nbg1".to_string(), "fsn1".to_string());
     assert_eq!(places(0), [(nbg.clone(), 9.0, false), (fsn.clone(), 0.75, true)]);
     assert_eq!(places(1), [(nbg, 9.0, false), (fsn, 0.75, false)]);
-    assert_eq!(types[1].architecture, "arm64");
+    let facts = types.iter().map(|t| (&*t.architecture, t.disk_gb, t.cpu));
+    let (shared, dedicated) = (Some(CpuKind::Shared), Some(CpuKind::Dedicated));
+    assert!(facts.eq([("amd64", Some(80), shared), ("arm64", Some(80), dedicated)]));
 }
 
 // CPV-FR-ZSIQ: only a key that no provisioning uses goes, and a key that went

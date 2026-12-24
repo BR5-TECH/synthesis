@@ -14,6 +14,7 @@ The size of a virtual machine (VM) is its server type and its disk. An author ch
 3. **MSZ-FR-NRJR** The disk rules hold the limits of the disk size, of the IOPS, and of the throughput. They also hold the most IOPS for each GB, and the most throughput for each IOPS. A limit of IOPS or throughput is absent where the vendor has no such setting.
 4. **MSZ-FR-EWCB** One check applies the disk rules to a size of each kind. It fails with `provider_invalid`, and its sentence names the limit. An absent IOPS or throughput counts as the lowest value of its limit in the check of the ratios. A disk on a kind with no disk rules is not valid.
 5. **MSZ-FR-YDYV** An entry of the type list gives the disk that the type includes, where the vendor states it. It says if the processors are `shared`, `dedicated`, or `burstable`, only where the vendor states it.
+6. **MSZ-FR-LQPV** Where the kind has disk rules, a price in the type list is without the disk. The connection test and `quote_machine_size` give the full price.
 6. **MSZ-FR-GRME** An entry of the type list, and each price, says if the vendor can bill more than the hourly price for the same machine.
 
 ### Size of a project

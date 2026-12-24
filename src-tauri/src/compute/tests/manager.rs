@@ -8,6 +8,7 @@ use futures_util::FutureExt as _;
 use super::world::{acquire, record, world, world_over, CLOCK, MINUTE};
 use crate::compute::ledger::{Ledger, SessionRecord};
 use crate::compute::provider::{LABEL_ENDS, LABEL_MANAGED, LABEL_OWNER, LABEL_STREAM};
+use crate::compute::registry::ProviderRecord;
 use crate::compute::{
     ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_PERMISSION, ERR_SETUP, ERR_SPEND, ERR_STORE,
 };
@@ -26,6 +27,8 @@ async fn one_vm_is_provisioned_and_reused_for_a_stream() {
     let provider = record();
     let first = acquire(&world, &provider, "stream-1").await.unwrap();
     world.manager.release(&first.machine_id);
+    // MSZ-FR-TUEF: a new size is for the next VM.
+    let provider = ProviderRecord { server_type: "cx43".to_string(), ..provider };
     let second = acquire(&world, &provider, "stream-1").await.unwrap();
 
     assert_eq!(first.machine_id, second.machine_id);
@@ -43,6 +46,7 @@ async fn one_vm_is_provisioned_and_reused_for_a_stream() {
     assert_eq!(vendor.labels[LABEL_MANAGED], "true");
     assert_eq!(vendor.labels[LABEL_OWNER], world.manager.ledger.owner);
     let machine = world.manager.ledger.machine(&first.machine_id).unwrap();
+    assert_eq!(machine.server_type, "cx33");
     let ends = (machine.created_at_ms + 480 * MINUTE) / 1000;
     assert_eq!(vendor.labels[LABEL_ENDS], ends.to_string());
     assert!(!vendor.labels[LABEL_STREAM].contains("stream-1"), "a label is a digest");
@@ -66,7 +70,7 @@ async fn one_vm_is_provisioned_and_reused_for_a_stream() {
     assert!(!ledger.contains(&body) && !user_data.contains(&body), "the client key stays here");
 }
 
-// CPV-FR-FAIL, CPV-FR-JHUQ, CPV-FR-DSNX, CPV-FR-SPND, CPV-FR-LIMT: a VM that
+// CPV-FR-FAIL, CPV-FR-JHUQ, CPV-FR-DSNX, CPV-FR-SPND, CPV-FR-LIMT, MSZ-FR-EMUD: a VM that
 // never answers SSH, or whose setup fails, is destroyed. No VM is made with no
 // durable ledger, with no confirmed spend, or above the maximum.
 #[tokio::test]
@@ -111,6 +115,10 @@ async fn a_failed_or_refused_provisioning_leaves_no_vm() {
     provider.max_machines = 5;
     let unconfirmed = acquire(&world, &provider, "s3").await.err().unwrap();
     assert_eq!(unconfirmed.code, ERR_SPEND);
+    assert!(unconfirmed.message.contains("Global settings"), "{unconfirmed}");
+    provider.sized_by_project = true;
+    let unconfirmed = acquire(&world, &provider, "s3").await.err().unwrap();
+    assert!(unconfirmed.message.contains("Project settings, in the Execution"), "{unconfirmed}");
 }
 
 // CPV-FR-WAKE, CPV-FR-MNHZ, AWP-FR-SKVD, REX-FR-REAT: a powered-off VM that holds an unread result starts

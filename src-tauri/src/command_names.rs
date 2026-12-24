@@ -725,4 +725,9 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     // REX-remote-execution.md.
     "load_execution_target",
     "save_execution_target",
+    // MSZ-machine-size.md.
+    "list_compute_kinds",
+    "load_machine_size",
+    "quote_machine_size",
+    "save_machine_size",
 ];

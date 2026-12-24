@@ -108,10 +108,12 @@ pub struct ProviderTest {
     pub system: Option<String>,
     /// The tools the host lacks.
     pub missing: Vec<String>,
-    /// The hourly price of a `hetzner` provider.
+    /// The hourly price of a VM of the provider.
     pub price: Option<PriceQuote>,
     /// The architecture of its server type, as Docker names it.
     pub architecture: Option<String>,
+    /// MSZ-FR-GRME: the vendor can bill more than the price.
+    pub extra_cost: bool,
 }
 
 pub async fn test_provider(
@@ -124,6 +126,7 @@ pub async fn test_provider(
         return Ok(ProviderTest {
             price: Some(quote.price),
             architecture: quote.architecture,
+            extra_cost: quote.extra_cost,
             ..Default::default()
         });
     }
@@ -148,7 +151,7 @@ pub async fn test_provider(
 }
 
 /// A call of an adapter, which blocks.
-async fn vendor_call<T: Send + 'static>(
+pub(super) async fn vendor_call<T: Send + 'static>(
     call: impl FnOnce() -> Result<T, ComputeError> + Send + 'static,
 ) -> Result<T, ComputeError> {
     tokio::task::spawn_blocking(call)
@@ -258,7 +261,7 @@ fn log_outcome<R: Runtime, T>(app: &AppHandle<R>, action: &str, outcome: &Result
 }
 
 /// The answer of a command: the code and the sentence.
-fn answer<R: Runtime, T>(
+pub(super) fn answer<R: Runtime, T>(
     app: &AppHandle<R>,
     action: &str,
     outcome: Result<T, ComputeError>,
@@ -447,9 +450,11 @@ pub async fn list_compute_server_types<R: Runtime>(
     };
     let token = secret.filter(|secret| !secret.trim().is_empty());
     let adapter = record.and_then(|mut record| {
+        if let Some(location) = location.filter(|l| !l.trim().is_empty()) {
+            record.location = location;
+        }
         if record.kind == ProviderKind::Aws {
-            let region = location.filter(|l| !l.trim().is_empty()).unwrap_or(record.location);
-            record.location = checked_region(&region)?;
+            record.location = checked_region(&record.location)?;
             record.aws = aws.or(record.aws);
         }
         match (&token, &sign_in_id) {

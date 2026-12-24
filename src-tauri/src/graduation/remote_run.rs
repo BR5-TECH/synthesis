@@ -324,7 +324,8 @@ pub(crate) fn launch_of<R: Runtime>(
         if Some(provider.kind.provisions()) != target.kind.needs_provisioning() {
             return Err(provider_missing());
         }
-        provider
+        // MSZ-FR-UGBM.
+        crate::project_settings::machine_sizes::apply(project_root, provider)
     };
     let image_way = match target.image_delivery {
         ImageDelivery::Ship => ImageWay::Ship,

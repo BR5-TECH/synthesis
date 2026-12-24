@@ -47,12 +47,27 @@ pub struct PriceQuote {
     pub currency: String,
 }
 
-/// CPV-FR-THTZ: what the check of the settings of a provider gives.
-#[derive(Clone, Debug, PartialEq)]
+/// CPV-FR-THTZ, MSZ-FR-JMUR: what the check of the settings of a provider, or
+/// of a size, gives.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Quote {
     pub price: PriceQuote,
     /// The architecture as Docker names it: `amd64` or `arm64`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub architecture: Option<String>,
+    /// MSZ-FR-GRME: the vendor can bill more than the price.
+    #[serde(default)]
+    pub extra_cost: bool,
+}
+
+/// MSZ-FR-YDYV: how a VM gets its processors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CpuKind {
+    Shared,
+    Dedicated,
+    Burstable,
 }
 
 /// CPV-FR-SYAH: one type of machine that the vendor offers.
@@ -63,6 +78,12 @@ pub struct ServerType {
     pub architecture: String,
     pub cores: u64,
     pub memory_gb: f64,
+    /// The disk that the type includes, where the vendor states it.
+    pub disk_gb: Option<u64>,
+    /// `None` where the vendor does not state it.
+    pub cpu: Option<CpuKind>,
+    /// MSZ-FR-GRME.
+    pub extra_cost: bool,
     pub currency: String,
     pub locations: Vec<ServerTypeLocation>,
 }
@@ -71,6 +92,7 @@ pub struct ServerType {
 #[serde(rename_all = "camelCase")]
 pub struct ServerTypeLocation {
     pub name: String,
+    /// MSZ-FR-LQPV: without a disk that the author sets.
     pub hourly: f64,
     /// Whether a new machine can have this type here.
     pub offered: bool,
@@ -190,7 +212,7 @@ impl SshHost {
 impl ComputeProvider for SshHost {
     fn quote(&self) -> Result<Quote, ComputeError> {
         let price = PriceQuote { hourly: 0.0, currency: String::new() };
-        Ok(Quote { price, architecture: None })
+        Ok(Quote { price, architecture: None, extra_cost: false })
     }
 
     fn provision(&self, request: &MachineRequest) -> Result<VendorMachine, ComputeError> {

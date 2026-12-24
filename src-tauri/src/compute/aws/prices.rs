@@ -1,15 +1,20 @@
 //! What a VM costs, from the price list of AWS (AWP-FR-TIXM, AWP-FR-NYXZ).
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Mutex;
 
 use serde_json::{json, Value};
 
 use super::api::Client;
+use super::{BASE_IOPS, BASE_THROUGHPUT_MIB};
+use crate::compute::size::DiskSize;
 use crate::compute::{ComputeError, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED};
 
 pub const CURRENCY: &str = "USD";
 /// The price of a public IPv4 address, which is the same in each region.
-const ADDRESS_HOURLY: f64 = 0.005;
+pub const ADDRESS_HOURLY: f64 = 0.005;
+/// AWP-FR-OKJR: the requests at the same time.
+const AT_ONE_TIME: usize = 6;
 /// AWS counts a month as this number of hours.
 const HOURS_OF_A_MONTH: f64 = 730.0;
 
@@ -75,23 +80,34 @@ fn instances(client: &Client, field: (&str, &str)) -> Result<HashMap<String, f64
     Ok(priced.collect())
 }
 
-/// What the disk and the address of a VM cost in one hour.
-pub fn extras(client: &Client, disk_gb: u32) -> Result<f64, ComputeError> {
-    let products = products(client, &[("productFamily", "Storage"), ("volumeApiName", "gp3")])?;
-    let gigabyte = products
-        .iter()
-        .find(|product| {
-            let usage = product["product"]["attributes"]["usagetype"].as_str().unwrap_or_default();
-            usage.ends_with("EBS:VolumeUsage.gp3")
-        })
-        .and_then(on_demand)
-        .ok_or_else(|| {
+/// What a `gp3` disk costs in one hour. The base speed costs nothing more.
+pub fn disk(client: &Client, disk: &DiskSize) -> Result<f64, ComputeError> {
+    let products = products(client, &[("volumeApiName", "gp3")])?;
+    // The start of the usage type names the region.
+    let monthly = |usage: &str| {
+        let of_usage = |product: &&Value| {
+            let found = product["product"]["attributes"]["usagetype"].as_str().unwrap_or_default();
+            found.ends_with(usage)
+        };
+        products.iter().find(of_usage).and_then(on_demand).ok_or_else(|| {
             ComputeError::new(
                 ERR_PROVISIONING_FAILED,
                 "AWS gives no price of a disk in this region.",
             )
-        })?;
-    Ok(gigabyte * f64::from(disk_gb) / HOURS_OF_A_MONTH + ADDRESS_HOURLY)
+        })
+    };
+    let mut price = monthly("EBS:VolumeUsage.gp3")? * f64::from(disk.gb);
+    let above = |speed: Option<u32>, base: u32| {
+        speed.map(|speed| speed.saturating_sub(base)).filter(|more| *more > 0).map(f64::from)
+    };
+    if let Some(iops) = above(disk.iops, BASE_IOPS) {
+        price += monthly("EBS:VolumeP-IOPS.gp3")? * iops;
+    }
+    if let Some(throughput) = above(disk.throughput_mib, BASE_THROUGHPUT_MIB) {
+        // The price list counts this in GiB/s.
+        price += monthly("EBS:VolumeP-Throughput.gp3")? * throughput / 1024.0;
+    }
+    Ok(price / HOURS_OF_A_MONTH)
 }
 
 /// The hourly price of one instance type.
@@ -109,19 +125,27 @@ pub fn by_processors(
     client: &Client,
     counts: &BTreeSet<u64>,
 ) -> Result<HashMap<String, f64>, ComputeError> {
-    // The price list is slow, so the counts go at the same time.
+    // The price list is slow, so some counts go at the same time.
+    let waiting = Mutex::new(counts.iter());
+    let next = || waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).next();
+    let work = || {
+        let mut found = HashMap::new();
+        while let Some(count) = next() {
+            found.extend(instances(client, ("vcpu", &count.to_string()))?);
+        }
+        Ok(found)
+    };
     let parts: Vec<_> = std::thread::scope(|scope| {
-        let asked: Vec<_> = counts
-            .iter()
-            .map(|count| scope.spawn(move || instances(client, ("vcpu", &count.to_string()))))
-            .collect();
+        let workers = AT_ONE_TIME.min(counts.len());
+        let asked: Vec<_> = (0..workers).map(|_| scope.spawn(work)).collect();
         asked.into_iter().map(|part| part.join()).collect()
     });
     let mut prices = HashMap::new();
     for part in parts {
-        prices.extend(part.map_err(|_| {
+        let part: Result<HashMap<String, f64>, ComputeError> = part.map_err(|_| {
             ComputeError::new(ERR_PROVISIONING_FAILED, "The price list of AWS could not be read.")
-        })??);
+        })?;
+        prices.extend(part?);
     }
     Ok(prices)
 }

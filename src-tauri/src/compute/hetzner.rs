@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::provider::{
-    ComputeProvider, MachineRequest, PriceQuote, Quote, ServerType, ServerTypeLocation,
+    ComputeProvider, CpuKind, MachineRequest, PriceQuote, Quote, ServerType, ServerTypeLocation,
     VendorMachine, LABEL_MANAGED, LABEL_OWNER,
 };
 use super::{
@@ -237,7 +237,11 @@ impl ComputeProvider for Hetzner {
         self.check_image(kind["architecture"].as_str().unwrap_or("x86"))?;
         let (ipv4, currency) = self.address_prices()?;
         let hourly = hourly + hourly_in(&ipv4, &self.location).unwrap_or_default();
-        Ok(Quote { price: PriceQuote { hourly, currency }, architecture: architecture_of(kind) })
+        Ok(Quote {
+            price: PriceQuote { hourly, currency },
+            architecture: architecture_of(kind),
+            extra_cost: false,
+        })
     }
 
     fn server_types(&self) -> Result<Vec<ServerType>, ComputeError> {
@@ -258,6 +262,13 @@ impl ComputeProvider for Hetzner {
                 architecture: architecture_of(kind)?,
                 cores: kind["cores"].as_u64().unwrap_or_default(),
                 memory_gb: kind["memory"].as_f64().unwrap_or_default(),
+                disk_gb: kind["disk"].as_u64(),
+                cpu: match kind["cpu_type"].as_str() {
+                    Some("shared") => Some(CpuKind::Shared),
+                    Some("dedicated") => Some(CpuKind::Dedicated),
+                    _ => None,
+                },
+                extra_cost: false,
                 currency: currency.clone(),
                 locations: locations.collect(),
             })

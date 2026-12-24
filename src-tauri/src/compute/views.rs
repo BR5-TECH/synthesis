@@ -22,6 +22,7 @@ pub struct MachineView {
     pub id: String,
     pub provider_id: String,
     pub provider_label: String,
+    pub server_type: String,
     /// The project folder name and the stream of the VM.
     pub project_name: String,
     pub stream_name: String,
@@ -85,6 +86,7 @@ fn view(
         end_failure,
         id: machine.id,
         provider_id: machine.provider_id,
+        server_type: machine.server_type,
         stream_name: machine.stream_name,
         address: machine.address,
         hourly: machine.hourly,

@@ -15,17 +15,28 @@ use serde::{Deserialize, Serialize};
 
 use self::api::{filters, pair, Client, Element, Failure};
 use super::provider::{
-    ComputeProvider, MachineRequest, PriceQuote, Quote, ServerType, ServerTypeLocation,
+    ComputeProvider, CpuKind, MachineRequest, PriceQuote, Quote, ServerType, ServerTypeLocation,
     VendorMachine, LABEL_MANAGED, LABEL_OWNER,
 };
+use super::size::{DiskRules, DiskSize, Limits, MachineSize};
 use super::{ComputeError, ERR_IMAGE_MISSING, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED};
 
 /// AWP-FR-WQQT.
 pub const DEFAULT_REGION: &str = "us-east-1";
 pub const DEFAULT_TYPE: &str = "m7i-flex.xlarge";
 pub const DEFAULT_IMAGE: &str = "ubuntu-24.04";
-pub const DEFAULT_DISK_GB: u32 = 80;
-pub const DISK_GB: std::ops::RangeInclusive<u32> = 20..=1000;
+pub const DEFAULT_DISK: DiskSize = DiskSize { gb: 80, iops: None, throughput_mib: None };
+/// What AWS permits for a `gp3` disk. The lowest speeds are the base speeds,
+/// which the price of the size includes.
+pub const DISK_RULES: DiskRules = DiskRules {
+    gb: Limits { min: 20, max: 65_536 },
+    iops: Some(Limits { min: BASE_IOPS, max: 80_000 }),
+    throughput_mib: Some(Limits { min: BASE_THROUGHPUT_MIB, max: 2_000 }),
+    iops_per_gb: Some(500.0),
+    throughput_per_iops: Some(0.25),
+};
+const BASE_IOPS: u32 = 3_000;
+const BASE_THROUGHPUT_MIB: u32 = 125;
 
 /// The pause between two reads of a state that changes.
 const PAUSE: Duration = Duration::from_secs(2);
@@ -38,8 +49,10 @@ const START_TRIES: u32 = 60;
 /// The tries of a create call whose new firewall group AWS does not know yet.
 const GROUP_TRIES: u32 = 5;
 /// AWP-FR-NYXZ.
-const PROCESSORS: std::ops::RangeInclusive<u64> = 2..=32;
 const LEAST_MEMORY_GB: f64 = 4.0;
+/// The parts of a type that say that it has an accelerator.
+const ACCELERATORS: [&str; 5] =
+    ["gpuInfo", "inferenceAcceleratorInfo", "fpgaInfo", "mediaAcceleratorInfo", "neuronInfo"];
 
 /// AWP-FR-OWLF: the settings that only this kind of provider has. They hold no
 /// secret.
@@ -52,9 +65,16 @@ pub struct AwsSettings {
     pub account_id: String,
     pub account_name: String,
     pub role_name: String,
+    /// The disk of a record of an earlier version, or 0
+    /// (`ProviderRecord::settled`).
+    #[serde(skip_serializing_if = "is_zero")]
     pub disk_gb: u32,
     /// Empty for the default network of the region.
     pub subnet_id: String,
+}
+
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 /// Whether the text is the name of a region of the commercial partition.
@@ -72,9 +92,8 @@ pub struct Aws {
     pub client: Client,
     pub settings: AwsSettings,
     pub server_type: String,
+    pub disk: DiskSize,
     pub image: String,
-    /// The pause of [`PAUSE`], which a test makes short.
-    pub pause: Duration,
 }
 
 /// What a create call needs to know of the instance type and the image.
@@ -83,6 +102,7 @@ struct Plan {
     image: String,
     /// The name of the root disk in the image.
     root_disk: String,
+    burstable: bool,
 }
 
 /// The architecture as Docker names it.
@@ -92,6 +112,11 @@ fn architecture_of(kind: &Element) -> Option<&'static str> {
         "arm64" => Some("arm64"),
         _ => None,
     })
+}
+
+/// AWP-FR-CYFS: AWS bills the processor time above the baseline.
+fn is_burstable(kind: &Element) -> bool {
+    kind.text("burstablePerformanceSupported") == "true"
 }
 
 /// The same as the names of EC2.
@@ -124,6 +149,17 @@ fn machine_of(instance: &Element) -> Option<VendorMachine> {
     })
 }
 
+fn memory_gb_of(kind: &Element) -> f64 {
+    kind.text("memoryInfo/sizeInMiB").parse::<f64>().unwrap_or_default() / 1024.0
+}
+
+/// AWP-FR-NYXZ: whether the list of types holds this one.
+fn suits(kind: &Element) -> bool {
+    architecture_of(kind).is_some()
+        && memory_gb_of(kind) >= LEAST_MEMORY_GB
+        && ACCELERATORS.iter().all(|part| kind.at(part).is_none())
+}
+
 /// AWP-FR-SPIR: the user-data of each vendor, and what EC2 images need on top
 /// so that `root` can log in with the client key.
 fn user_data(request: &MachineRequest) -> String {
@@ -150,7 +186,8 @@ impl Aws {
 
     /// AWP-FR-UMTE.
     fn plan(&self) -> Result<Plan, ComputeError> {
-        let architecture = architecture_of(&self.kind()?).ok_or_else(|| {
+        let kind = self.kind()?;
+        let architecture = architecture_of(&kind).ok_or_else(|| {
             ComputeError::new(
                 ERR_PROVIDER_INVALID,
                 "This instance type cannot run Linux for amd64 or arm64. Choose another type.",
@@ -179,7 +216,27 @@ impl Aws {
                 format!("The image is not a Linux image for the architecture of the instance type ({architecture}). Choose another image or type."),
             ));
         }
-        Ok(Plan { architecture, image, root_disk: found.text("rootDeviceName").to_string() })
+        Ok(Plan {
+            architecture,
+            image,
+            root_disk: found.text("rootDeviceName").to_string(),
+            burstable: is_burstable(&kind),
+        })
+    }
+
+    /// AWP-FR-KWXS: the refusal of a create call.
+    fn refused(&self, failure: Failure) -> ComputeError {
+        if failure.is("Unsupported") {
+            let subnet = match self.settings.subnet_id.as_str() {
+                "" => "of the default network",
+                id => id,
+            };
+            return ComputeError::new(
+                ERR_PROVIDER_INVALID,
+                format!("AWS does not offer the instance type {} in the zone of the subnet {subnet}. Choose another type or another subnet.", self.server_type),
+            );
+        }
+        failure.of("ec2:RunInstances")
     }
 
     /// The parameters of a create call, with no firewall group and no names.
@@ -193,7 +250,7 @@ impl Aws {
             // keeps the edits.
             pair("InstanceInitiatedShutdownBehavior", "stop"),
             pair("BlockDeviceMapping.1.DeviceName", &plan.root_disk),
-            pair("BlockDeviceMapping.1.Ebs.VolumeSize", self.settings.disk_gb.to_string()),
+            pair("BlockDeviceMapping.1.Ebs.VolumeSize", self.disk.gb.to_string()),
             pair("BlockDeviceMapping.1.Ebs.VolumeType", "gp3"),
             pair("BlockDeviceMapping.1.Ebs.DeleteOnTermination", "true"),
             // AWP-FR-EDSY.
@@ -203,6 +260,11 @@ impl Aws {
             pair("NetworkInterface.1.AssociatePublicIpAddress", "true"),
             pair("NetworkInterface.1.DeleteOnTermination", "true"),
         ];
+        let disk = "BlockDeviceMapping.1.Ebs";
+        params.extend(self.disk.iops.map(|n| pair(&format!("{disk}.Iops"), n.to_string())));
+        params.extend(
+            self.disk.throughput_mib.map(|n| pair(&format!("{disk}.Throughput"), n.to_string())),
+        );
         if !self.settings.subnet_id.is_empty() {
             params.push(pair("NetworkInterface.1.SubnetId", &self.settings.subnet_id));
         }
@@ -225,9 +287,9 @@ impl Aws {
                 Err(failure) if failure.is("InvalidGroup.NotFound") && tries < GROUP_TRIES => {
                     tries += 1
                 }
-                Err(failure) => return Err(failure.of("ec2:RunInstances")),
+                Err(failure) => return Err(self.refused(failure)),
             }
-            std::thread::sleep(self.pause);
+            std::thread::sleep(self.client.pause);
         }
     }
 
@@ -255,18 +317,18 @@ impl ComputeProvider for Aws {
         let plan = self.plan()?;
         network::network(&self.client, &self.settings.subnet_id)?;
         let hourly = prices::instance(&self.client, &self.server_type)?
-            + prices::extras(&self.client, self.settings.disk_gb)?;
+            + prices::disk(&self.client, &self.disk)?
+            + prices::ADDRESS_HOURLY;
         let mut dry_run = self.create(&plan);
         dry_run.push(pair("DryRun", "true"));
         match self.client.ec2("RunInstances", &dry_run) {
-            Err(failure) if !failure.is("DryRunOperation") => {
-                return Err(failure.of("ec2:RunInstances"))
-            }
+            Err(failure) if !failure.is("DryRunOperation") => return Err(self.refused(failure)),
             _ => {}
         }
         Ok(Quote {
             price: PriceQuote { hourly, currency: prices::CURRENCY.to_string() },
             architecture: Some(plan.architecture.to_string()),
+            extra_cost: plan.burstable,
         })
     }
 
@@ -275,7 +337,7 @@ impl ComputeProvider for Aws {
         let mut params = filters(&[
             ("current-generation", &["true"]),
             ("bare-metal", &["false"]),
-            ("instance-type", &["m*", "c*", "r*", "t*"]),
+            ("supported-usage-class", &["on-demand"]),
         ]);
         params.push(pair("MaxResults", "100"));
         let kinds = self
@@ -284,32 +346,29 @@ impl ComputeProvider for Aws {
             .map_err(|failure| failure.of("ec2:DescribeInstanceTypes"))?;
         let cores_of = |kind: &Element| kind.text("vCpuInfo/defaultVCpus").parse::<u64>().ok();
         let counts: std::collections::BTreeSet<u64> =
-            kinds.iter().filter_map(cores_of).filter(|n| PROCESSORS.contains(n)).collect();
+            kinds.iter().filter(|kind| suits(kind)).filter_map(cores_of).collect();
         let hourly = prices::by_processors(&self.client, &counts)?;
-        let extras = prices::extras(&self.client, self.settings.disk_gb)?;
         let type_of = |kind: &Element| {
             let name = kind.text("instanceType");
-            // Another family starts with the same letter, for example `trn1`.
-            name.chars().nth(1).filter(char::is_ascii_digit)?;
-            let memory_gb = kind.text("memoryInfo/sizeInMiB").parse::<f64>().ok()? / 1024.0;
-            let cores = cores_of(kind)?;
-            if memory_gb < LEAST_MEMORY_GB || !PROCESSORS.contains(&cores) {
-                return None;
-            }
+            let burstable = is_burstable(kind);
             Some(ServerType {
                 name: name.to_string(),
                 architecture: architecture_of(kind)?.to_string(),
-                cores,
-                memory_gb,
+                cores: cores_of(kind)?,
+                memory_gb: memory_gb_of(kind),
+                disk_gb: None,
+                cpu: burstable.then_some(CpuKind::Burstable),
+                extra_cost: burstable,
                 currency: prices::CURRENCY.to_string(),
                 locations: vec![ServerTypeLocation {
                     name: self.client.region.clone(),
-                    hourly: hourly.get(name)? + extras,
+                    hourly: hourly.get(name)? + prices::ADDRESS_HOURLY,
                     offered: true,
                 }],
             })
         };
-        let mut types: Vec<ServerType> = kinds.iter().filter_map(type_of).collect();
+        let mut types: Vec<ServerType> =
+            kinds.iter().filter(|kind| suits(kind)).filter_map(type_of).collect();
         types.sort_by(|a, b| {
             let price = |t: &ServerType| t.locations[0].hourly;
             a.cores.cmp(&b.cores).then(price(a).total_cmp(&price(b))).then(a.name.cmp(&b.name))
@@ -318,7 +377,7 @@ impl ComputeProvider for Aws {
     }
 
     fn poll(&self) -> Duration {
-        self.pause
+        self.client.pause
     }
 
     fn allow_access(&self, owner: &str) -> Result<bool, ComputeError> {
@@ -354,7 +413,7 @@ impl ComputeProvider for Aws {
             if matches!(self.listed(&made.vendor_id), Ok(Some(_))) {
                 break;
             }
-            std::thread::sleep(self.pause);
+            std::thread::sleep(self.client.pause);
         }
         Ok(made)
     }
@@ -365,7 +424,7 @@ impl ComputeProvider for Aws {
                 return Ok(found);
             }
             if read < GONE_READS {
-                std::thread::sleep(self.pause);
+                std::thread::sleep(self.client.pause);
             }
         }
         Ok(None)
@@ -382,7 +441,7 @@ impl ComputeProvider for Aws {
             match self.client.ec2("StartInstances", &[pair("InstanceId.1", vendor_id)]) {
                 Err(failure) if failure.is("IncorrectInstanceState") && tries < START_TRIES => {
                     tries += 1;
-                    std::thread::sleep(self.pause);
+                    std::thread::sleep(self.client.pause);
                 }
                 answer => {
                     return answer.map(|_| ()).map_err(|failure| failure.of("ec2:StartInstances"))
@@ -415,7 +474,7 @@ pub fn adapter(
     login: Arc<login::Login>,
     settings: AwsSettings,
     region: &str,
-    server_type: &str,
+    size: MachineSize,
     image: &str,
 ) -> Aws {
     Aws {
@@ -425,10 +484,11 @@ pub fn adapter(
             login,
             account: settings.account_id.clone(),
             role: settings.role_name.clone(),
+            pause: PAUSE,
         },
         settings,
-        server_type: server_type.to_string(),
+        server_type: size.server_type,
+        disk: size.disk.unwrap_or(DEFAULT_DISK),
         image: image.to_string(),
-        pause: PAUSE,
     }
 }

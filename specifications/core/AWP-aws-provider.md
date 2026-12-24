@@ -43,7 +43,7 @@ The `aws` adapter gives an implementation run a disposable virtual machine (VM) 
 ### Price and test
 24. **AWP-FR-TIXM** The hourly price is the on-demand Linux price of the instance type, plus the price of its disk for one hour, plus the price of a public IPv4 address. The price of the disk includes the IOPS and the throughput above the base speed. The currency is USD.
 25. **AWP-FR-HNGD** The connection test checks the sign-in, the type, the image, the network, and the price. It also checks with a dry run that the role can create a VM, and creates nothing.
-26. **AWP-FR-NYXZ** The list of types holds each current type of the chosen region that runs Linux on demand and has at least 4 GB of memory, with its hourly price. It holds no bare metal type and no type with a GPU or another accelerator. The author can enter the name of such a type.
+26. **AWP-FR-NYXZ** The list of types holds each current type of the chosen region that runs Linux on demand and has at least 4 GB of memory, with its hourly price without the disk. It holds no bare metal type and no type with a GPU or another accelerator. The author can enter the name of such a type.
 27. **AWP-FR-CYFS** A burstable type keeps the credit option `unlimited` of AWS, which bills processor time above the baseline. Its price says that AWS can bill more (per `MSZ-machine-size.md` MSZ-FR-GRME).
     - *Why:* The option `standard` slows a build down to a part of the processor.
 27. **AWP-FR-KWXS** Where AWS does not offer the type in the zone of the subnet, the failure is `provider_invalid`, and its sentence names the instance type and the subnet.

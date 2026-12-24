@@ -16,10 +16,14 @@ import type {
   ComputeSignIn,
   ExecutionTarget,
   ExecutionTargetState,
+  KindFacts,
+  MachineSize,
   OrphanMachine,
   PriceQuote,
+  ProjectSize,
   ProviderKind,
   ServerType,
+  SizeQuote,
 } from "../types/compute";
 
 export const listComputeProviders = () => invoke<ComputeProvider[]>("list_compute_providers");
@@ -48,6 +52,23 @@ export const listComputeServerTypes = (
   secret: string | null,
   form: { location?: string; aws?: AwsSettings; signInId?: string } = {},
 ) => invoke<ServerType[]>("list_compute_server_types", { kind, id, secret, ...form });
+
+/** MSZ-FR-PPCK. */
+export const listComputeKinds = () => invoke<KindFacts[]>("list_compute_kinds");
+
+/** MSZ-FR-UGBM: the size of the open project for a provider, or `null`. */
+export const loadMachineSize = (providerId: string) =>
+  invoke<ProjectSize | null>("load_machine_size", { providerId });
+
+export const quoteMachineSize = (providerId: string, size: MachineSize) =>
+  invoke<SizeQuote>("quote_machine_size", { providerId, size });
+
+/** MSZ-FR-HGMG: a size with its confirmed price, or no size. */
+export const saveMachineSize = (
+  providerId: string,
+  size: MachineSize | null,
+  quote: SizeQuote | null,
+) => invoke<ProjectSize | null>("save_machine_size", { providerId, size, quote });
 
 /** AWP-FR-BUQT: open the browser and wait for the approval of the author. */
 export const startComputeSignIn = (startUrl: string, region: string) =>

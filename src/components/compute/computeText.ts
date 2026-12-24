@@ -6,6 +6,7 @@
 import type {
   ComputeBilling,
   ComputeMachine,
+  ComputeProvider,
   DestroyWhen,
   MachineState,
   ProviderKind,
@@ -106,6 +107,38 @@ export const DESTROY_WHEN: ReadonlyArray<[DestroyWhen, string]> = [
   ["work_done", "When the work of the run is done"],
   ["limits_only", "Only at the time limits"],
 ];
+
+const ENDS: Record<DestroyWhen, string> = {
+  merged: "when the pull request of its run is merged, ",
+  work_done: "when the work of its run is done, ",
+  limits_only: "",
+};
+
+/** RXU-FR-SPND: the limits that a confirmation of the price is for. */
+export const limitsText = (p: ComputeProvider) =>
+  `A VM ends ${ENDS[p.destroyWhen]}after ${p.idleTimeoutMinutes} minutes with no turn, and after ${p.maxLifetimeMinutes} minutes at most. At most ${p.maxMachines} VMs exist at one time.`;
+
+/** RXU-FR-SPND, MSZ-FR-GRME. */
+export const EXTRA_COST =
+  "The vendor can bill more: long use of the processors of this burstable type costs extra.";
+
+/** The settings of a provider that a connection test or a price is for. */
+export const testedSettings = (p: ComputeProvider) =>
+  JSON.stringify([
+    p.host,
+    p.port,
+    p.user,
+    p.serverType,
+    p.disk,
+    p.location,
+    p.image,
+    p.maskedHint,
+    p.aws,
+    p.destroyWhen,
+    p.idleTimeoutMinutes,
+    p.maxLifetimeMinutes,
+    p.maxMachines,
+  ]);
 
 const PHASES: Record<string, string> = {
   provisioning: "Provisioning",

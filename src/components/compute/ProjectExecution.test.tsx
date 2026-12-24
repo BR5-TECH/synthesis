@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { ProjectExecution } from "./ProjectExecution";
 import {
+  computeKinds,
   computeProvider,
   executionTargetState,
   hetznerProvider,
@@ -33,6 +34,10 @@ beforeEach(() => {
     switch (command) {
       case "append_log_records":
         return Promise.resolve();
+      case "load_machine_size":
+        return Promise.resolve(null);
+      case "list_compute_kinds":
+        return Promise.resolve(computeKinds());
       case "load_execution_target":
         return Promise.resolve(state);
       case "save_execution_target":

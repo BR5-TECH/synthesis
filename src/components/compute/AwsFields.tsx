@@ -8,8 +8,7 @@ import * as api from "../../api";
 import { logWarn } from "../../logging";
 import type { AwsAccount, AwsSettings } from "../../types/compute";
 import { computeErrorCode, computeErrorMessage } from "./computeText";
-import { NumberField, SelectField, TextField, type KindFieldsProps } from "./formFields";
-import { ServerTypeField } from "./ServerTypeField";
+import { SelectField, TextField, type KindFieldsProps } from "./formFields";
 import { useAwsSignIn } from "./useAwsSignIn";
 
 export function AwsFields({ input, patch, provider }: KindFieldsProps) {
@@ -164,19 +163,6 @@ export function AwsFields({ input, patch, provider }: KindFieldsProps) {
               onChange={(image) => patch({ image })}
             />
           </div>
-          <ServerTypeField
-            input={input}
-            saved={Boolean(provider)}
-            onChange={(serverType) => patch({ serverType })}
-          />
-          <div className="compute-form__row">
-            <NumberField
-              label="Disk (GB)"
-              min={20}
-              max={1000}
-              value={aws.diskGb}
-              onChange={(diskGb) => change({ diskGb })}
-            />
             <TextField
               label="Subnet"
               optional
@@ -185,7 +171,6 @@ export function AwsFields({ input, patch, provider }: KindFieldsProps) {
               note="Leave empty to use the default network of the region."
               onChange={(subnetId) => change({ subnetId })}
             />
-          </div>
         </>
       )}
     </>

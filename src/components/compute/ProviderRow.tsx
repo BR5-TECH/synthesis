@@ -12,10 +12,14 @@ import {
   BILLING_WARNING,
   computeErrorCode,
   computeErrorMessage,
+  EXTRA_COST,
   formatHourly,
   KIND_LABELS,
+  limitsText,
+  testedSettings,
 } from "./computeText";
 import { initialInput } from "./formFields";
+import { sizeText } from "./sizeModel";
 import { useAwsSignIn } from "./useAwsSignIn";
 
 interface ProviderRowProps {
@@ -25,23 +29,6 @@ interface ProviderRowProps {
   /** So that the focus returns here when the form closes. */
   editRef: Ref<HTMLButtonElement>;
 }
-
-/** The settings that a connection test tests. */
-const testedSettings = (p: ComputeProvider) =>
-  JSON.stringify([
-    p.host,
-    p.port,
-    p.user,
-    p.serverType,
-    p.location,
-    p.image,
-    p.maskedHint,
-    p.aws,
-    p.destroyWhen,
-    p.idleTimeoutMinutes,
-    p.maxLifetimeMinutes,
-    p.maxMachines,
-  ]);
 
 export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRowProps) {
   const [tested, setTested] = useState<{ settings: string; result: ComputeProviderTest } | null>(
@@ -138,12 +125,7 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
     }
   };
 
-  const ends: Record<typeof provider.destroyWhen, string> = {
-    merged: "when the pull request of its run is merged, ",
-    work_done: "when the work of its run is done, ",
-    limits_only: "",
-  };
-  const limits = `A VM ends ${ends[provider.destroyWhen]}after ${provider.idleTimeoutMinutes} minutes with no turn, and after ${provider.maxLifetimeMinutes} minutes at most. At most ${provider.maxMachines} VMs exist at one time.`;
+  const limits = limitsText(provider);
 
   return (
     <li className="compute-card" aria-label={provider.label}>
@@ -176,7 +158,7 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
       <p className="compute-card__facts">
         {ssh
           ? `${provider.user}@${provider.host}:${provider.port}`
-          : [provider.serverType, provider.architecture, provider.location, provider.image]
+          : [sizeText(provider), provider.architecture, provider.location, provider.image]
               .filter(Boolean)
               .join(" · ")}
         {" · "}
@@ -264,8 +246,9 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
             <p className="t-ui-xs">
               {aws ? "The sign-in works." : "The token works."} One VM costs{" "}
               {formatHourly(test.price.hourly, test.price.currency)}, with its{" "}
-              {aws ? "disk and IPv4 address" : "IPv4 address"}
+              {provider.disk ? "disk and IPv4 address" : "IPv4 address"}
               {test.architecture ? `, and has the architecture ${test.architecture}` : ""}.
+              {test.extraCost && ` ${EXTRA_COST}`}
               {!provider.confirmedPrice && ` ${limits}`}
             </p>
             {!provider.confirmedPrice && (

@@ -1,5 +1,5 @@
 /**
- * Project settings → **Execution** (RXU-FR-TRGT .. RXU-FR-REFU).
+ * Project settings → **Execution** (RXU-FR-TRGT .. RXU-FR-REFU, RXU-FR-BACP).
  *
  * Where the implementation turns of this project run. The choice is kept on
  * this machine and persists at once, so the section holds no dirty state.
@@ -20,6 +20,7 @@ import {
   NO_LOCAL_ISOLATION,
   TARGET_LABELS,
 } from "./computeText";
+import { ProjectMachineSize } from "./ProjectMachineSize";
 import { useComputeChanged } from "./useComputeData";
 
 const TARGETS: ReadonlyArray<[ExecutionTargetKind, string]> = [
@@ -112,6 +113,7 @@ export function ProjectExecution() {
   };
 
   const fitting = providersFor(draft.kind);
+  const chosen = fitting.find((p) => p.id === draft.providerId);
   // RXU-FR-RYVS: a remote choice with no provider is not stored.
   const stored = state.target;
   const unsaved =
@@ -208,6 +210,7 @@ export function ProjectExecution() {
               </select>
             </div>
           )}
+          {chosen?.provisions && <ProjectMachineSize key={chosen.id} provider={chosen} />}
           <fieldset className="agent-env">
             <legend className="agent-env__legend">Vendor image</legend>
             <div className="agent-env__choices" role="radiogroup" aria-label="Vendor image">

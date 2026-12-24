@@ -356,6 +356,55 @@ jobs:
       - name: Cargo nextest
         run: cargo nextest run --locked
 
+  # Verifies host/** and the build of src-tauri/** with no window system — format
+  # check, Clippy, the libraries of the program, then cargo nextest (RNB-FR-CICK).
+  host:
+    # RNB-FR-LINK: the program must work with glibc 2.35, which is the version of
+    # this runner. The lane installs no graphics library, so a build that needs
+    # one fails here.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: host
+    steps:
+      - uses: actions/checkout@v4
+
+      # The same pin as in the other lanes, copied for the reason that the
+      # `mock` lane gives.
+      - name: Apply the repository's Rust pin to this crate
+        working-directory: .
+        run: cp src-tauri/rust-toolchain.toml host/rust-toolchain.toml
+
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: host
+          key: ${{ hashFiles('src-tauri/rust-toolchain.toml') }}
+          # CIP-FR-JXQD: rust-cache.yml saves this cache on `main`.
+          save-if: false
+
+      - name: Cargo fmt
+        run: cargo fmt --check
+
+      - name: Cargo clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }}
+
+      # The build of the tests makes the program too.
+      - name: Cargo nextest
+        run: cargo nextest run --locked
+
+      - name: Check the libraries of the program
+        working-directory: .
+        run: tools/environment-service/check-linkage.sh host/target/debug/synthesis-host
+
   # A lane of its own rather than a step of `ui`: the check needs neither Node
   # nor a Rust toolchain, so as a step of `ui` it would wait on a pnpm install
   # it does not use and would not run at all when that install failed
@@ -378,7 +427,7 @@ jobs:
   # its id to `needs` — the condition below is generic over every dependency,
   # so it needs no edit and branch protection needs no change.
   gate:
-    needs: [ui, ui-tests, backend, mock, server, specs]
+    needs: [ui, ui-tests, backend, mock, server, host, specs]
     # Without always(), a failing lane would skip this job, and a skipped
     # required check blocks a pull request as pending rather than failing it.
     if: always()

@@ -1,0 +1,84 @@
+name: Environment service
+
+# RNB-FR-RLSE: the program of the remote environments for each host, added to a
+# release that a maintainer publishes. It is apart from `CI` for the reasons that
+# server-image.yml gives: it runs on no pull request, and it writes to a release.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # glibc 2.35 (RNB-FR-LINK).
+          - target: linux-x86_64
+            runner: ubuntu-22.04
+            triple: x86_64-unknown-linux-gnu
+          - target: linux-aarch64
+            runner: ubuntu-22.04-arm
+            triple: aarch64-unknown-linux-gnu
+          - target: macos-aarch64
+            runner: macos-14
+            triple: aarch64-apple-darwin
+          - target: macos-x86_64
+            runner: macos-14
+            triple: x86_64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      # The build id is made from the files of the release, so the application of
+      # the same release fits (RNB-FR-BLID).
+      - uses: actions/checkout@v4
+
+      - name: Apply the repository's Rust pin to this crate
+        run: cp src-tauri/rust-toolchain.toml host/rust-toolchain.toml
+
+      - name: Install pinned Rust toolchain
+        working-directory: host
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.triple }}
+
+      - name: Build
+        working-directory: host
+        run: cargo build --release --locked --target ${{ matrix.triple }}
+
+      - name: Check the libraries of the program
+        if: runner.os == 'Linux'
+        run: tools/environment-service/check-linkage.sh host/target/${{ matrix.triple }}/release/synthesis-host
+
+      - name: Make the package
+        run: >-
+          tools/environment-service/package.sh
+          host/target/${{ matrix.triple }}/release/synthesis-host ${{ matrix.target }} packages
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: packages/synthesis-host-*
+          if-no-files-found: error
+
+  # One job writes to the release, after each host has its package. So a release
+  # never holds the packages of some hosts alone.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Add the packages to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh release upload "$TAG" synthesis-host-* --clobber --repo "$REPOSITORY"

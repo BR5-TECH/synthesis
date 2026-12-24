@@ -5829,7 +5829,6 @@ dependencies = [
  "libc",
  "reflink-copy",
  "tokio",
- "ureq",
  "windows-sys 0.61.2",
 ]
 
@@ -11448,7 +11447,6 @@ dependencies = [
  "percent-encoding",
  "rustls",
  "rustls-pki-types",
- "rustls-platform-verifier",
  "serde",
  "serde_json",
  "ureq-proto",

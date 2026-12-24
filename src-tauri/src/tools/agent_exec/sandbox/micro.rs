@@ -93,6 +93,23 @@ fn exec_failure_text(error: &microsandbox::protocol::exec::ExecFailed) -> String
     }
 }
 
+/// Where the runtime archive is: compiled into the desktop application, or a file
+/// beside the program of a remote environment (RNB-FR-SBOX).
+#[cfg(feature = "desktop")]
+fn archive() -> Result<microsandbox::setup::InstallSource, String> {
+    Ok(microsandbox::setup::InstallSource::EmbeddedArchive)
+}
+
+#[cfg(not(feature = "desktop"))]
+fn archive() -> Result<microsandbox::setup::InstallSource, String> {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|program| program.parent().map(|f| f.join("microsandbox-runtime.tar.gz")))
+        .filter(|path| crate::fs::probe_is_file(path))
+        .ok_or("the service of this host has no Microsandbox runtime")?;
+    Ok(microsandbox::setup::InstallSource::Archive(beside))
+}
+
 impl MicrosandboxRuntime {
     /// EAC-FR-JRVY / EAC-FR-WTFH: run one `/bin/sh -c` script of this module
     /// in the running `vm` as root, bounded by [`REFRESH_BOUND`].
@@ -147,8 +164,7 @@ impl MicrosandboxRuntime {
         MicrosandboxRuntime { guard_command: GuardCommand(command), ..Default::default() }
     }
 
-    /// EAC-FR-HMBJ: install `msb` and `libkrunfw` from the archive compiled
-    /// into this executable, where they are not installed already. Nothing is
+    /// EAC-FR-HMBJ: install `msb` and `libkrunfw` from the [`archive`], where they are not installed already. Nothing is
     /// downloaded at run time. Only a success is kept: an error goes back to
     /// the pool, which logs it each time, and the next call installs again.
     async fn ensure_installed(&self) -> Result<(), String> {
@@ -157,7 +173,7 @@ impl MicrosandboxRuntime {
                 let config = microsandbox::config::load_persisted_config_or_default()
                     .map_err(|e| e.to_string())?;
                 let options = microsandbox::setup::InstallOptions {
-                    source: microsandbox::setup::InstallSource::EmbeddedArchive,
+                    source: archive()?,
                     ..Default::default()
                 };
                 microsandbox::setup::ensure_runtime(&config, options)

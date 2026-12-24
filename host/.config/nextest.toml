@@ -1,0 +1,5 @@
+# CIP-FR-VITB. These tests start the real program and make a package of it, so
+# a test is slow on a small runner.
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 5 }
+fail-fast = false

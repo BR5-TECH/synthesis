@@ -1,0 +1,4 @@
+# EMB-FR-YGXX: the same flag as in `src-tauri/.cargo/config.toml`, which Cargo
+# does not read from this folder.
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-C", "target-feature=+fp16"]

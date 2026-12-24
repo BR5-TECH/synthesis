@@ -223,8 +223,12 @@ impl<T: UserEvent> WebviewDispatch<T> for WindowlessWebview {
     fn with_webview<F: FnOnce(Box<dyn std::any::Any>) + Send + 'static>(&self, f: F) -> Result<()> {
         Ok(())
     }
+    // The trait has these three in a debug build alone.
+    #[cfg(debug_assertions)]
     fn open_devtools(&self) {}
+    #[cfg(debug_assertions)]
     fn close_devtools(&self) {}
+    #[cfg(debug_assertions)]
     fn is_devtools_open(&self) -> Result<bool> {
         Ok(false)
     }

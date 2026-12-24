@@ -29,8 +29,9 @@ gtk = { path = "stubs/gtk" }
 webkit2gtk = { path = "stubs/webkit2gtk" }
 muda = { path = "stubs/muda" }
 
+# The program goes through the connection of the laptop, so its size counts.
 [profile.release]
-strip = "debuginfo"
+strip = "symbols"
 
 # RNB-FR-LINK: zlib is compiled in, and not the one of the host.
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -16,9 +16,28 @@ pub(crate) fn shared_environment() -> Result<Environment, String> {
     if let Some(environment) = held.as_ref() {
         return Ok(environment.clone());
     }
-    let environment = ort::init().build().map_err(|e| e.to_string())?;
+    let environment = builder()?.build().map_err(|e| e.to_string())?;
     *held = Some(environment.clone());
     Ok(environment)
+}
+
+#[cfg(feature = "desktop")]
+fn builder() -> Result<ort::environment::EnvironmentBuilder, String> {
+    Ok(ort::init())
+}
+
+/// RNB-FR-ONNX: the library is a file beside the program. `ort::init` would end
+/// the process where it is not there.
+#[cfg(not(feature = "desktop"))]
+fn builder() -> Result<ort::environment::EnvironmentBuilder, String> {
+    let name =
+        if cfg!(target_os = "macos") { "libonnxruntime.dylib" } else { "libonnxruntime.so" };
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|program| program.parent().map(|folder| folder.join(name)))
+        .filter(|path| crate::fs::probe_is_file(path))
+        .ok_or("this host has no ONNX Runtime")?;
+    ort::init_from(beside).map_err(|_| "the ONNX Runtime of this host cannot be used".to_string())
 }
 
 #[cfg(test)]

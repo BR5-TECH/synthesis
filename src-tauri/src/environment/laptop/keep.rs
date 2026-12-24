@@ -21,8 +21,10 @@ use crate::environment::protocol::{Host, Laptop, Message};
 const FIRST_WAIT: Duration = Duration::from_secs(1);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// A try of this age that did not come to its end can hang on a path that is
-/// gone, so a new sign starts another one.
+/// gone, so a new sign starts another one. Each one that a sign replaced gives
+/// the next one more time, so many signs do not stop a slow connection.
 const OLD_TRY: Duration = Duration::from_secs(5);
+const LONGEST_TRY: Duration = Duration::from_secs(80);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -233,6 +235,7 @@ impl Environment {
 
     async fn keep(self: Arc<Self>, all: &Arc<Environments>) {
         let mut failed = 0;
+        let mut patience = OLD_TRY;
         while !self.ends() {
             let was_connected = self.was_connected.load(Ordering::SeqCst);
             self.change(all, |status| {
@@ -246,8 +249,12 @@ impl Environment {
             });
             let tried = tokio::select! {
                 tried = self.open(all) => tried,
-                () = self.given_up(all.now_ms(), || all.now_ms()) => continue,
+                () = self.given_up(patience, all.now_ms(), || all.now_ms()) => {
+                    patience = (patience * 2).min(LONGEST_TRY);
+                    continue;
+                }
             };
+            patience = OLD_TRY;
             let failure = match tried {
                 Ok(opened) => {
                     failed = 0;
@@ -299,10 +306,10 @@ impl Environment {
     /// calls for a new try (RNC-FR-RETR). The clock is that of the wall, so the
     /// time of a sleep counts. The transfer of the service program takes its
     /// time, and SSH itself finds a path that is gone under it.
-    async fn given_up(&self, began_ms: u64, now_ms: impl Fn() -> u64) {
+    async fn given_up(&self, patience: Duration, began_ms: u64, now_ms: impl Fn() -> u64) {
         while self.wanted.load(Ordering::SeqCst) {
             self.wake.notified().await;
-            let old = now_ms().saturating_sub(began_ms) >= OLD_TRY.as_millis() as u64;
+            let old = now_ms().saturating_sub(began_ms) >= patience.as_millis() as u64;
             if old && self.status.borrow().step != Some(Step::Install) {
                 return;
             }
@@ -452,19 +459,21 @@ mod tests {
     // young try goes on, and so does the transfer of the service program.
     #[tokio::test(start_paused = true)]
     async fn a_sign_replaces_a_try_that_can_hang() {
-        for (age_ms, step, replaced) in [
-            (4_000, Step::Start, false),
-            (5_000, Step::Start, true),
-            (5_000, Step::Connect, true),
-            (60_000, Step::Install, false),
+        for (patience, age_ms, step, replaced) in [
+            (OLD_TRY, 4_000, Step::Start, false),
+            (OLD_TRY, 5_000, Step::Start, true),
+            (OLD_TRY, 5_000, Step::Connect, true),
+            (OLD_TRY * 2, 9_000, Step::Start, false),
+            (OLD_TRY * 2, 10_000, Step::Start, true),
+            (OLD_TRY, 60_000, Step::Install, false),
         ] {
             let environment = Environment::new("one");
             environment.wanted.store(true, Ordering::SeqCst);
             environment.status.send_modify(|status| status.step = Some(step));
             environment.look();
-            let given_up = environment.given_up(0, || age_ms);
+            let given_up = environment.given_up(patience, 0, || age_ms);
             let ended = tokio::time::timeout(Duration::from_secs(1), given_up).await.is_ok();
-            assert_eq!(ended, replaced, "{step:?} after {age_ms} ms");
+            assert_eq!(ended, replaced, "{step:?} after {age_ms} ms of {patience:?}");
         }
     }
 }

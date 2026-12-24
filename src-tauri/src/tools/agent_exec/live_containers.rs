@@ -167,17 +167,22 @@ where
     failed
 }
 
-/// RNV-FR-STRT: remove containers that an earlier process started. The answer
-/// holds the names that are not gone, which is each one where Docker does not
-/// answer.
+/// RNV-FR-STRT: remove containers that an earlier process started. The answer is
+/// whether Docker answers, and the names that are not gone. Where Docker is not
+/// set up there is nothing to wait for.
 #[cfg(feature = "windowless")]
 pub(crate) async fn remove_by_name<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     names: Vec<String>,
-) -> Vec<String> {
+) -> (bool, Vec<String>) {
     use tauri::Manager;
     let store = app.state::<GlobalSettingsStore>();
-    let Ok(runtime) = AgentCliExecutor::default().runtime_for(&store) else { return names };
+    let Ok(runtime) = AgentCliExecutor::default().runtime_for(&store) else {
+        return (true, names);
+    };
+    if runtime.build_volumes().await.is_err() {
+        return (false, names);
+    }
     let mut left = Vec::new();
     for name in names {
         match runtime.remove_container(&name).await {
@@ -185,7 +190,7 @@ pub(crate) async fn remove_by_name<R: tauri::Runtime>(
             _ => left.push(name),
         }
     }
-    left
+    (true, left)
 }
 
 /// EAC-FR-XPCH: remove every agent container of this process before the

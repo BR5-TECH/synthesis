@@ -642,7 +642,9 @@ impl Hub {
         // the same working copy.
         let found = self.containers.has_left();
         let remove = |left| crate::tools::agent_exec::live_containers::remove_by_name(&app, left);
-        let all_gone = self.containers.remove_left(remove).await;
+        // With no project there is no run that needs Docker.
+        let waits = found || !self.projects().open.is_empty();
+        let all_gone = !waits || self.containers.remove_left(remove).await;
         if found {
             let code = if all_gone { "ok" } else { "not_removed" };
             self.log("agent containers of an earlier service were looked for", "", code);

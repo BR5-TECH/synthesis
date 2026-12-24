@@ -169,7 +169,7 @@ async fn accepted(
             match handle.is_closed() {
                 true => Err(ComputeError::new(
                     ERR_SSH_UNREACHABLE,
-                    "The SSH connection ended in the sign-in. Where this happens each time, the host can have a limit of keys for one connection: choose a key file.",
+                    "The SSH connection ended in the sign-in. Where this happens each time, the SSH server can allow too few keys for one connection (`MaxAuthTries`). With an SSH agent, choose a key file instead.",
                 )),
                 false => Ok(false),
             }

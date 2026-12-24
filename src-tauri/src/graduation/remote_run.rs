@@ -183,7 +183,9 @@ pub(super) fn rests_on_a_gone_container(run: &GraduationRun, free_before: Option
     matches!(run.state, GraduationRunState::Blocked | GraduationRunState::AwaitingAuthor)
         && held
         && !paused
-        && free_before.is_some_and(|time| run.updated_at.as_str() < time)
+        // The times have whole seconds. A block of this service comes later: each
+        // one takes more than a second of refused removals.
+        && free_before.is_some_and(|time| run.updated_at.as_str() <= time)
 }
 
 /// The cause of the block is gone, so it is no failed attempt of the run.

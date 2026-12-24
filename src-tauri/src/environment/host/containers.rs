@@ -51,24 +51,25 @@ impl Containers {
         !self.names().left.is_empty()
     }
 
-    /// Remove what an earlier service left. `remove` gives the names that are not
-    /// gone. The answer is whether all of them are. It waits for Docker only where
-    /// there is something to remove.
-    pub async fn remove_left<F: Future<Output = Vec<String>>>(
+    /// Wait for Docker, and remove what an earlier service left. `remove` tells
+    /// whether Docker answers, and the names that are not gone. The answer is
+    /// whether all of them are.
+    pub async fn remove_left<F: Future<Output = (bool, Vec<String>)>>(
         &self,
         remove: impl Fn(Vec<String>) -> F,
     ) -> bool {
         let mut left = self.names().left.clone();
         for again in 0..TRIES {
-            if left.is_empty() {
-                break;
-            }
             if again > 0 {
                 tokio::time::sleep(PAUSE).await;
             }
-            left = remove(left).await;
+            let answers;
+            (answers, left) = remove(left).await;
             // One that is gone is told at once, for a service that ends here.
             let _ = self.change(|names| names.left.clone_from(&left));
+            if answers && left.is_empty() {
+                break;
+            }
         }
         left.is_empty()
     }
@@ -92,7 +93,14 @@ mod tests {
 
         let first = Containers::open(home.clone());
         assert!(!first.has_left());
-        assert!(first.remove_left(|_| async { unreachable!() }).await, "nothing to do");
+        // Docker starts later than the service. A run needs it.
+        let started = tokio::time::Instant::now();
+        let late = first.remove_left(|left| {
+            let answers = call() == 1;
+            async move { (answers, left) }
+        });
+        assert!(late.await);
+        assert_eq!(started.elapsed(), PAUSE);
         first.keep(names("ab")).unwrap();
 
         // It was killed. The next one has a container of its own before Docker
@@ -100,10 +108,11 @@ mod tests {
         let second = Containers::open(home.clone());
         second.keep(names("c")).unwrap();
         assert_eq!(file(), names("abc"));
+        calls.store(0, Ordering::SeqCst);
         let started = tokio::time::Instant::now();
         let gone = second.remove_left(|left| {
             let first = call() == 0;
-            async move { left.into_iter().filter(|name| first && name == "b").collect() }
+            async move { (true, left.into_iter().filter(|name| first && name == "b").collect()) }
         });
         assert!(gone.await);
         assert_eq!((started.elapsed(), file()), (PAUSE, names("c")));
@@ -113,7 +122,7 @@ mod tests {
         let started = tokio::time::Instant::now();
         let refused = third.remove_left(|left| {
             call();
-            async move { left }
+            async move { (true, left) }
         });
         assert!(!refused.await);
         assert_eq!((calls.load(Ordering::SeqCst), started.elapsed().as_secs()), (TRIES, 118));

@@ -37,6 +37,10 @@ impl Fixture {
             host_fingerprint: Some("SHA256:box".to_string()),
             max_runs: Some(1),
             max_machines: 2,
+            confirmed_price: Some(crate::compute::provider::PriceQuote {
+                hourly: 0.012,
+                currency: "EUR".to_string(),
+            }),
             ..Default::default()
         };
         self.app

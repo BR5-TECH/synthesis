@@ -58,7 +58,8 @@ describe("the executor of a run", () => {
 
     // A run on a provider names it also where the pool holds this machine alone.
     state = executorPoolState([executorView()]);
-    shown.rerender(
+    shown.unmount();
+    render(
       <>
         <ExecutorLine run={makeRun("r2", "working", { executor: here })} onMoved={() => {}} />
         <ExecutorLine run={makeRun("r3", "working", { executor: onHost })} onMoved={() => {}} />

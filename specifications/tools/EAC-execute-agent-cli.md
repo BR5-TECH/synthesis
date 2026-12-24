@@ -13,18 +13,18 @@ This is a **loop-facing tool** in the sense of `TLC-tool-conventions.md` TLC-FR-
 ### The operation
 
 ```
-async fn execute_agent_cli(request: AgentExecutionRequest)
+async fn execute_agent_cli(selection: CliSelection, request: AgentExecutionRequest)
     -> Result<AgentExecution, AgentExecutionError>
 ```
 
 One call is one container. The image probe below is the one other entry point. There is no batch form and no handle a caller keeps between calls.
 
 ```
-async fn probe_agent_image(request: ImageProbeRequest)
-    -> Result<ImageProbeOutcome, AgentExecutionError>   // Ran(ImageProbe) | Skipped (OFP-FR-RKMB)
+async fn probe_agent_image(vendor: string, request: ToolCheck)
+    -> Result<ToolCheckOutcome, AgentExecutionError>   // Ran(ToolRun) | Skipped (OFP-FR-RKMB)
 ```
 
-`ImageProbeRequest` carries the probe command, which is `openspec --version` alone, and a cancellation token. `ImageProbe` carries the exit status, the standard output up to 4 KiB, and the last 4 KiB of the standard error (EAC-FR-WYYZ).
+`CliSelection` holds the vendor, the model, and the effort of the dispatch (EAC-FR-03). `ToolCheck` carries the probe command, which is `openspec --version` alone, and a cancellation token. `ToolRun` carries the exit status, the standard output up to 4 KiB, and the last 4 KiB of the standard error (EAC-FR-WYYZ).
 
 ### The caller request
 
@@ -295,22 +295,16 @@ SandboxFailureCause =
 Each CLI is one adapter of the port `CliAgent` (per `../core/IMA-implementation-agents.md` IMA-FR-SARK). The adapter of an executable vendor is also the vendor's **execution descriptor**: immutable application data, transcribed from that vendor's own protocol specification, that holds every parameter of an invocation. Nothing in it is author input, project state, or a caller argument. It gives:
 
 ```
-VendorExecutionDescriptor {
-  vendor:            "claude_code" | "codex",
-  protocol_spec:     &'static str,  // the vendor spec this descriptor transcribes
-  fresh_argv:        fn(&Resolved) -> Vec<String>,   // the whole vector for a fresh turn
-  resume_argv:       fn(&Resolved, &str) -> Vec<String>,  // the whole vector for a resumed turn
-  stdin_transport:   StdinTransport,
-  response_sources:  &[ResponseSource],  // ordered positions the envelope may sit at
-  session_source:    SessionSource,      // where the vendor reports its session identity
-  credential_form:   CredentialForm,     // env variable, or mount
-  session_state:     SessionStateMount,  // how session state survives the container
-  final_event:       FinalEvent | none,  // the stdout line that ends the vendor's turn (EAC-FR-HZIE)
-  launch_files:      fn() -> Vec<LaunchFile>,           // the full fixed set of files the argument vectors can name (EAC-FR-BOXF)
-}
+fresh argument vector, resumed argument vector,   // each one whole
+launch files,                                     // the full fixed set of files the vectors can name (EAC-FR-BOXF)
+session-state directory, credential mount variable,
+final event,                                      // the stdout line that ends the vendor's turn (EAC-FR-HZIE)
+reading of the answer, the session, the failure, the usage, and each line
 
 LaunchFile { name: &'static str, contents: Vec<u8> }
 ```
+
+The functions are those of `CliAgent` in `../core/IMA-implementation-agents.md`.
 
 A vendor's fresh and resumed vectors are generated whole and separately rather than assembled from shared fragments, because a resumed turn is not a fresh turn with an addition — `../infra/CDX-codex-cli-protocol.md` CDX-FR-09 is the case that makes the distinction load-bearing.
 
@@ -674,7 +668,7 @@ InteractiveProcess {   // owned by the caller until it ends
     - *Why:* the full checks of a project can run longer than the ten minutes the CLI allows by default, and a command that stops making progress must give the turn back within 15 minutes.
 80. **EAC-FR-WYYZ** `probe_agent_image` runs its probe command in one container of the image of EAC-FR-38, under the runtime, the isolation, and the launch conditions of EAC-FR-13 and EAC-FR-14. It mounts no execution directory, no credential, no session state, and no supplementary mount, stops the command after 30 seconds, and removes the container.
     - *Why:* The image probe of `../core/OFP-openspec-failure-policy.md` OFP-FR-BZDP must see the image as a turn sees it, and it needs no project file and no secret.
-81. **EAC-FR-NBVE** This executor is the CLI adapter of `../core/IMA-implementation-agents.md` IMA-FR-KWVB and runs CLI turns alone. A resolution of kind `protocol` that reaches it returns `UnsupportedIntegration`. A turn of a protocol agent (`EAA-execute-a2a-agent.md`, `EAP-execute-acp-agent.md`) uses the task document, the answer envelope, and the activity shapes of this spec. The activity kinds `plan`, `steering`, `permission_request`, `permission_decision`, and `exchange` come from it alone.
+81. **EAC-FR-NBVE** This executor is the CLI adapter of `../core/IMA-implementation-agents.md` IMA-FR-KWVB and runs CLI turns alone. A turn of a protocol agent (`EAA-execute-a2a-agent.md`, `EAP-execute-acp-agent.md`) uses the task document, the answer envelope, and the activity shapes of this spec. The activity kinds `plan`, `steering`, `permission_request`, `permission_decision`, and `exchange` come from it alone.
 82. **EAC-FR-KDWQ** The executor receives no steering inbox and no permission desk. A CLI turn gets the author's messages through the served author tools (EAC-FR-HRTK).
 83. **EAC-FR-YOEL** A protocol turn's result keeps every rule of this spec that is not about a process or a container: the limits of EAC-FR-08, the envelope decoding of EAC-FR-18, the masking of EAC-FR-29, the session rule of EAC-FR-WLOC, and the durable sink rules of EAC-FR-ZVRP. Its `exit_code` is null except where its own spec sets one.
 

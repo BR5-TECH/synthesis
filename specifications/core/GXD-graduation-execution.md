@@ -7,7 +7,7 @@
 The single seam through which a graduation run reaches an execution agent, and the durable checkpoint that lets a stopped run be continued. Every turn a graduation run makes is one call through this seam: the `work` and `review` turns of a draft run and of an OpenSpec change run, the `proof` turn that follows a `ready` review, and the `merge_work` and `merge_review` turns of a pull run. The `semantic_rebase` turn of a stream update is one call through the same seam. So there is one place where a turn is composed, bounded, logged, attributed and cancelled. It also owns the escalation path: what happens when an agent stops to ask the author something, how a turn waits for the author while it still runs, and how the answer reaches the turn that asked. Out of scope: the agent and its adapters, which are `IMA-implementation-agents.md`'s; the container, which is `../tools/EAC-execute-agent-cli.md`'s; the loop that decides which turn comes next, which is `../ai/GRL-graduation-loop.md`'s.
 
 ## Functional requirements
-1. **GXD-FR-DRFF** `dispatch_graduation_turn` is the single seam through which a graduation reaches an execution agent, in the substitution sense as well as the routing one. It is an internal Rust API, is registered as no Tauri command, and is reachable from `src/**` by no route.
+1. **GXD-FR-DRFF** `agent_for` is the single seam through which a graduation reaches an execution agent, in the substitution sense as well as the routing one. It is an internal Rust API, is registered as no Tauri command, and is reachable from `src/**` by no route.
 2. **GXD-FR-KXXB** Every turn is one `run_turn` call on the implementation agent of its role (per `IMA-implementation-agents.md` IMA-FR-HTJC, IMA-FR-YBGL), with the turn's execution directory as its workspace directory: the stream's working copy for a work turn, the run's throwaway checkout for a review turn (per `../ai/GRL-graduation-loop.md` GRL-FR-YKRI), the run's merge worktree for a `merge_work` turn, and the run's throwaway review checkout for a `merge_review` turn (per `GRD-graduation.md` GRD-FR-KZPT). A rework run's work turn stands in the run's rework worktree, and its review turn in a review checkout derived from it (per `OCR-openspec-change-runs.md` OCR-FR-QUSP, OCR-FR-TQCW).
 3. **GXD-FR-ODGX** The graduation context travels in the task's structured `input` object and nowhere else — not in the instruction, not in an argument vector, not in an environment variable, and not in a mounted file.
 4. **GXD-FR-XQJR** Every dispatch names its **turn kind** — `work`, `review`, `proof`, `semantic_rebase`, `merge_work`, `merge_review`, or `pr_maintenance` — and the executor uses it to resolve the vendor, model and effort for that kind (per `AIC-agentic-integrations.md` AIC-FR-19). A run of a draft and an OpenSpec change run dispatch `work` and `review` turns, a pull run dispatches `merge_work` and `merge_review` turns, a PR summary run dispatches one `pr_maintenance` turn, and `semantic_rebase` serves a stream update alone.
@@ -87,25 +87,26 @@ The single seam through which a graduation run reaches an execution agent, and t
 
 ### Internal (Rust API, not registered as Tauri commands)
 ```text
-dispatch_graduation_turn(request) → TurnOutcome
+agent_for(project_key, role, overrides) → ImplementationAgent | TurnFailure
 ```
 
+The loop hands the agent an `AgentTurn` of `IMA-implementation-agents.md`, filled for a graduation as follows:
+
 ```
-GraduationTurnRequest {
-  run_id,
-  turn_kind,                 // "work" | "review" | "proof" | "semantic_rebase"
-                             //   | "merge_work" | "merge_review"
-  execution_directory,       // the stream's working copy, the review checkout, or,
+AgentTurn {
+  kind,                      // "work" | "review" | "proof" | "semantic_rebase"
+                             //   | "merge_work" | "merge_review" | "pr_maintenance"
+  task,                      // AgentTaskRequest carrying GraduationTaskInput
+  cancellation,
+  workspace.directory,       // the stream's working copy, the review checkout, or,
                              //   for merge_work, the run's merge worktree, or, for the
                              //   work turn of a rework run, the run's rework worktree
-  task,                      // AgentTaskRequest carrying GraduationTaskInput
-  supplementary_mount?,      // the rebase bundle, for semantic_rebase alone; a merge turn has none
-  sandbox_scope?,            // the run's queue (GXD-FR-SHNW); absent for semantic_rebase
-  milestone_seed?,           // the newest milestone state of the turn's phase and pass (GXD-FR-XEFV)
-  author_desk?,              // AuthorDesk of EAC, bound to the run; work, review, merge_work, merge_review (GXD-FR-NCCQ)
-  cancellation,
-  activity_sink,
-  durable_output_sink        // the run's durable activity sink (GXD-FR-IOZU)
+  workspace.read_only_bundle?, // the rebase bundle, for semantic_rebase alone; a merge turn has none
+  workspace.queue_key?,      // the run's queue (GXD-FR-SHNW); absent for semantic_rebase
+  author.milestone_seed?,    // the newest milestone state of the turn's phase and pass (GXD-FR-XEFV)
+  author.author_desk?,       // AuthorDesk of EAC, bound to the run; work, review, merge_work, merge_review (GXD-FR-NCCQ)
+  observers.activity,
+  observers.durable_output   // the run's durable activity sink (GXD-FR-IOZU)
 }
 
 PassBudgetWindow {

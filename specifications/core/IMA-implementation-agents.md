@@ -20,15 +20,15 @@ An implementation agent is the agent that does one turn of a graduation run: the
 10. **IMA-FR-GEXQ** `usage` holds the input tokens, the output tokens, and the cost in US dollars that the agent reported for the turn. It is null where the agent reported none. The adapter reads it, and nothing is estimated.
 11. **IMA-FR-BIDY** A `TurnFailure` carries a code, a cause, the detail for the author, and `may_still_run`. The adapter writes the detail, on the terms of `GXD-graduation-execution.md` GXD-FR-WJOW. The causes are `not_started`, `machine_failed`, `work_not_delivered`, and `record_not_kept`.
 12. **IMA-FR-OSUH** `may_still_run` is true where the adapter could not confirm that a local process of the agent ended. It is always false for a remote agent.
-13. **IMA-FR-LTAM** `features()` states what the agent can do: how a steering message reaches it (`prompt` or `on_read`), and if it can run a turn whose repository metadata is masked (per `../tools/EAC-execute-agent-cli.md` EAC-FR-41).
-14. **IMA-FR-WQCP** `check_start(step)` answers if the agent can start, from stored state alone. It opens no connection and reads no credential value. The step `configuration` checks the settings of the agent, and the step `machine` checks what the agent needs on this machine. The refusal codes are those of `GSU-graduation-start.md`.
+13. **IMA-FR-LTAM** `steering()` states how a steering message reaches the agent: `prompt` for an agent that takes a new prompt in each turn, or `on_read` for an agent that reads its messages through the author tools (per `GXD-graduation-execution.md` GXD-FR-IOWL).
+14. **IMA-FR-WQCP** `check_start(role, step)` answers if the agent can start the role, from stored state alone. It opens no connection and reads no credential value. The step `configuration` checks the settings of the agent, and the step `machine` checks what the agent needs on this machine. The refusal codes are those of `GSU-graduation-start.md`.
 15. **IMA-FR-JYFX** `check_tool` runs one fixed tool check in the environment of the agent. An adapter with no environment of its own answers `not_applicable`, and its turn goes on.
 16. **IMA-FR-EUHN** The graduation loop, the start checks of a run, the stream update turn, and the spend ledger name no adapter, no CLI vendor, and no place where an agent runs. A source check proves this.
 17. **IMA-FR-SARK** `CliAgent` is the port through which the CLI adapter reaches one CLI. Its adapters are Claude Code and Codex. Each one transcribes one protocol specification (per `../tools/EAC-execute-agent-cli.md` EAC-FR-11, EAC-FR-12).
-18. **IMA-FR-NZGV** One registry lists the `CliAgent` adapters. The common code of the CLI adapter names no vendor. A source check proves this.
+18. **IMA-FR-NZGV** One registry lists the `CliAgent` adapters. No launch step of the CLI adapter names a vendor. A source check proves this.
 19. **IMA-FR-TKLW** A `CliAgent` knows nothing of the place where it runs: Docker, a micro VM, a dev container, or a remote machine.
 20. **IMA-FR-FHPO** The facts of each vendor are its id, its display name, its executable, its known dev container Feature, and if the application can run it. Each module that lists vendors reads them from the registry. OpenCode has facts and cannot run.
-21. **IMA-FR-QXBE** A `CliAgent` must give its facts, its argument vector, its environment, and its reading of the answer. Each other function has a default, so a CLI with fewer abilities is a valid adapter.
+21. **IMA-FR-QXBE** A `CliAgent` must give its facts, its argument vector, and its reading of the answer. Each other function has a default, so a CLI with fewer abilities is a valid adapter.
 22. **IMA-FR-DVMR** A CLI that cannot resume a session answers a resume with `resume_unavailable` before launch. A CLI that cannot attach MCP tools gets no served tools, and its turn is not steerable.
 23. **IMA-FR-AGIC** A CLI that reads no activity from its output gives one `unrecognized` activity for each line. A CLI that reports no usage gives a null `usage`.
 24. **IMA-FR-ULSJ** The launch credential of a CLI is an environment or a mount, and its form names no vendor.
@@ -39,8 +39,8 @@ Internal Rust API of the module `implementation_agents`. No operation here has a
 ```
 trait ImplementationAgent {
   identity()                → AgentIdentity
-  features()                → { steering: "prompt" | "on_read", can_mask_repository: bool }
-  check_start(step)         → ok | refusal code        // step: "configuration" | "machine"
+  steering()                → "prompt" | "on_read"
+  check_start(role, step)   → ok | refusal code        // step: "configuration" | "machine"
   run_turn(turn: AgentTurn) → TurnReport | TurnFailure
   check_tool(check)         → ran | skipped | not_applicable | TurnFailure
 }
@@ -50,9 +50,10 @@ AgentIdentity =
   | { kind: "protocol", backend_id, name, protocol, transport }
 
 AgentTurn {
-  task:       { turn_kind, document: AgentTaskRequest, cancellation },
-  workspace:  { directory, run_id | null, queue_key | null, exchange | null,
-                read_only_bundle | null },
+  kind:         TurnKind,
+  task:         AgentTaskRequest,
+  cancellation: CancellationToken,
+  workspace:  { directory, queue_key | null, exchange | null, read_only_bundle | null },
   author:     { steering | null, permissions | null, author_desk | null,
                 pull_request_desk | null, milestone_seed | null, addressable_ids },
   observers:  { activity | null, durable_output | null }
@@ -69,7 +70,8 @@ TurnUsage   { input: integer, output: integer, money: number | null }
 TurnFailure {
   code: string,
   cause: "not_started" | "machine_failed" | "work_not_delivered" | "record_not_kept",
-  detail: string,
+  detail: string,              // what the author reads
+  log_text: string | null,     // null where the text can hold credential material
   may_still_run: bool
 }
 ```
@@ -78,22 +80,26 @@ TurnFailure {
 
 ```
 trait CliAgent {
-  facts()                         → { id, display_name, executable, dev_container_feature | null, can_run }
-  argv(request)                   → string[]             // a fresh or a resumed turn
-  environment(credential)         → variables, mounts, session state
-  read_answer(output)             → envelope and session | refusal
+  facts()                       → { id, display_name, executable, dev_container_feature | null }
+  fresh_argv(request)           → string[]
+  read_answer(output)           → envelope and session | refusal
   // with a default
-  abilities()                     → { resume, served_tools, milestone_reminder, assigns_session }
-  launch_files()                  → LaunchFile[]
-  extra_environment(names)        → variables
-  accepts_effort(effort)          → bool
-  resume_allowed(session, mode)   → bool
-  read_line(line)                 → activity and call parts
-  read_end(output)                → session, failure line, usage
-  is_final_event(line)            → bool
+  abilities()                   → { resume, served_tools, milestone_reminder, assigns_session }
+  resume_argv(request, session) → string[]
+  launch_files()                → LaunchFile[]
+  effort_supported(effort)      → bool
+  extra_environment(names)      → variables
+  session_state(is_mount)       → { env, target } | null
+  credential_mount_env()        → string | null
+  resume_conflict(token, mode)  → { recorded, current } | null
+  local_credential(mode)        → the refusal of a credential that cannot leave this machine | null
+  final_event()                 → a test on a stdout line | null
+  activity_filtered(line)       → activity
+  call_parts(line)              → call parts | null
+  reported_session(output), reported_failure(output), reported_usage(output)
 }
 ```
 
 ## Non-functional requirements
-- A new CLI is one `CliAgent` adapter, one row of the registry, and one row of the settings catalog. A new protocol is one `ImplementationAgent` adapter and its settings record.
+- A new CLI is one `CliAgent` adapter, one row of the registry, one row of the settings catalog, and one row of the vendor list of the frontend. A new protocol is one `ImplementationAgent` adapter and its settings record.
 - The stored form of an agent in a run record is `AgentIdentity`, so a record of an earlier build reads unchanged.

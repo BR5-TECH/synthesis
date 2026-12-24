@@ -14,12 +14,14 @@ use super::launch_outcome::{
 };
 use super::remote;
 use super::*;
+use crate::implementation_agents::execution_directory;
 
 impl AgentCliExecutor {
     pub(super) async fn launch<S>(
         &self,
         sink: &S,
         context: &LaunchContext<'_>,
+        selection: &adapter::CliSelection,
         request: AgentExecutionRequest,
         started: Instant,
     ) -> Result<AgentExecution, AgentExecutionError>
@@ -31,40 +33,11 @@ impl AgentCliExecutor {
         let stdin_bytes =
             request.task.to_stdin_bytes().map_err(AgentExecutionError::RequestTooLarge)?;
 
-        // --- 2. The integration, resolved by the executor itself ------------
-        //
-        // EAC-FR-03: the executor calls AIC, never the caller. A caller cannot
-        // pre-resolve and hand in a vendor, because there is no field for one.
-        let invocation = agentic::resolve_agentic_invocation_with(
-            context.store,
-            context.integrations,
-            context.project_key,
-            // EAC-FR-IRRD: the kind is the whole of what the caller says about
-            // the model and the effort; both are read from the resolved one.
-            Some(request.turn_kind.selection_key()),
-            // FOR-FR-TFKN: the profiles of a Factory item, resolved here too.
-            request.stage_overrides.as_ref(),
-        )
-        .map_err(AgentExecutionError::IntegrationUnresolved)?;
-
-        let (vendor, model_id, effort_id) = match invocation {
-            AgenticInvocation::Cli {
-                vendor,
-                model_id,
-                effort_id,
-                // EAC-FR-04 note: `binary_path` is deliberately dropped here. A
-                // stored path is AIC's verification and detection datum
-                // (AIC-FR-05); the executor runs a pinned image rather than
-                // whatever happens to be installed on this machine.
-                ..
-            } => (vendor, model_id, effort_id),
-            AgenticInvocation::Protocol { backend_id, .. } => {
-                return Err(protocol_unsupported(&backend_id));
-            }
-        };
-
-        let descriptor = descriptor::descriptor_for(&vendor)
+        // --- 2. The CLI that the dispatch resolved (EAC-FR-03) ---------------
+        let adapter::CliSelection { vendor, model_id, effort_id } = selection.clone();
+        let cli = cli_agents::cli_agent(&vendor)
             .ok_or_else(|| AgentExecutionError::UnsupportedIntegration(vendor.clone()))?;
+        let abilities = cli.abilities();
         // EAC-FR-38: the image is the one the open project commits for this
         // vendor, used directly. There is no fallback to a shipped vendor image
         // and no manifest digest to pin by, so a project that configures none
@@ -100,7 +73,7 @@ impl AgentCliExecutor {
         // create a container that the CLI then rejects for an argument the
         // application chose, which costs a launch to learn nothing.
         let effort_id = effort_id.filter(|effort| {
-            let supported = descriptor.effort_supported(effort);
+            let supported = cli.effort_supported(effort);
             if !supported {
                 logging::log_warn(
                     sink,
@@ -124,14 +97,14 @@ impl AgentCliExecutor {
             .and_then(|r| r.session_id.as_deref())
             .filter(|id| !id.is_empty());
         if let Some(refused) =
-            resume_refusal(sink, &request, &vendor, descriptor, resume_session, started)
+            resume_refusal(sink, &request, &vendor, abilities.resume, resume_session, started)
         {
             return Ok(refused);
         }
 
         // --- 4. The execution directory -------------------------------------
-        let execution_directory =
-            self.validate_directory(context.fs, &request.execution_directory)?;
+        let execution_directory = execution_directory(context.fs, &request.execution_directory)
+            .map_err(AgentExecutionError::ExecutionDirectoryInvalid)?;
         let mount_source = descriptor::mount_source(&execution_directory)
             .ok_or(AgentExecutionError::ExecutionDirectoryInvalid(DirectoryProblem::Unmountable))?;
 
@@ -151,33 +124,32 @@ impl AgentCliExecutor {
             agentic::resolve_agent_launch_credential(context.store, context.integrations, &vendor)
                 .map_err(AgentExecutionError::CredentialUnavailable)?;
 
-        // EAC-FR-IGXZ: the two Codex modes keep sessions in different
-        // directories, and this CLI starts a fresh session silently for an
-        // identifier it cannot find (CDX-FR-22). A resume recorded under the
-        // other mode is therefore refused here, before any container exists.
-        let codex_auth_mode = credential.codex_auth_mode();
-        if let (Some(mode), Some(_)) = (codex_auth_mode, resume_session) {
-            let recorded = credential::recorded_codex_mode(
-                request.task.resume.as_ref().and_then(|r| r.continuation_token.as_deref()),
+        // EAC-FR-IGXZ: a session that a CLI made under another credential mode
+        // can be out of its reach, so the resume is refused here, before any
+        // container exists.
+        let credential_mode = credential.mode.clone();
+        let continuation =
+            request.task.resume.as_ref().and_then(|r| r.continuation_token.as_deref());
+        let conflict = resume_session
+            .and_then(|_| cli.resume_conflict(continuation, credential_mode.as_deref()));
+        if let Some(conflict) = conflict {
+            logging::log_warn(
+                sink,
+                &BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "agent session resumption unavailable after an authentication mode change",
+                log_fields! {
+                    "vendor" => vendor.as_str(),
+                    "recorded_mode" => conflict.recorded,
+                    "current_mode" => conflict.current,
+                },
             );
-            if recorded != mode {
-                logging::log_warn(
-                    sink,
-                    &BUFFER,
-                    &[Domain::Ai, Domain::Backend],
-                    "agent session resumption unavailable after an authentication mode change",
-                    log_fields! {
-                        "vendor" => vendor.as_str(),
-                        "recorded_mode" => recorded.as_str(),
-                        "current_mode" => mode.as_str(),
-                    },
-                );
-                return Ok(resume_unavailable(started));
-            }
+            return Ok(resume_unavailable(started));
         }
 
         if remote.is_some() {
-            remote::refuse(devcontainer.is_some(), codex_auth_mode)?;
+            let local = cli.local_credential(credential_mode.as_deref());
+            remote::refuse(devcontainer.is_some(), local)?;
         }
 
         // EAC-FR-ZKMR: the execution directory alone decides the shape. Where
@@ -198,6 +170,8 @@ impl AgentCliExecutor {
         // may not carry. EAC-FR-29 bars a credential's location from a record
         // as firmly as it bars a token, so `masked_paths` keeps a credential
         // mount's paths, to be masked out of a stderr excerpt.
+        let session_state =
+            cli.session_state(matches!(credential.material, agentic::LaunchMaterial::Mount { .. }));
         let credential::CredentialParts {
             mut env_names,
             mut env,
@@ -205,8 +179,7 @@ impl AgentCliExecutor {
             mounts: credential_mounts,
             mut env_literals,
             masked_paths,
-            session_state,
-        } = credential::credential_parts(credential)
+        } = credential::credential_parts(cli, credential)
             .map_err(AgentExecutionError::CredentialUnavailable)?;
         mounts.extend(credential_mounts);
 
@@ -232,14 +205,19 @@ impl AgentCliExecutor {
         //
         // EAC-FR-QOWE: the grant comes before any container or process. It
         // ends when `served` is dropped at the end of the call (EAC-FR-ZCNC).
-        let served =
-            super::served::attach(sink, &request, &mut env_names, &mut env, &mut masked_env);
+        // IMA-FR-DVMR: a CLI that attaches no MCP tools gets none.
+        let served = abilities
+            .served_tools
+            .then(|| {
+                super::served::attach(sink, &request, &mut env_names, &mut env, &mut masked_env)
+            })
+            .flatten();
         // EAC-FR-WBIF: a launch with the served tools whose instruction holds
         // the milestone block carries the vendor's reminder.
-        let milestone_reminder = descriptor.milestone_reminder
+        let milestone_reminder = abilities.milestone_reminder
             && served.is_some()
             && milestone::instruction_holds_block(&request.task.instruction);
-        let argv_files = descriptor.launch_files();
+        let argv_files = cli.launch_files();
         let mut launch_files_dir: Option<PathBuf> = None;
         if !argv_files.is_empty() {
             let dir = self.launch_files_dir(context.fs, &argv_files)?;
@@ -248,7 +226,7 @@ impl AgentCliExecutor {
             })?;
             mounts.push(BindMount {
                 source,
-                target: descriptor::LAUNCH_FILES_TARGET.to_string(),
+                target: cli_agents::LAUNCH_FILES_TARGET.to_string(),
                 read_only: true,
             });
             launch_files_dir = Some(dir);
@@ -414,7 +392,7 @@ impl AgentCliExecutor {
         mounts.extend(dind.mounts);
         env_literals.extend(dind.env_literals);
         // EAC-FR-WQNH: a long check runs to its end, whatever the image and the project set.
-        env_literals.extend(descriptor::bash_timeouts(descriptor.vendor, &env_names));
+        env_literals.extend(cli.extra_environment(&env_names));
         if vm_daemon {
             env_literals.push((
                 descriptor::DOCKER_HOST_ENV.to_string(),
@@ -578,7 +556,7 @@ impl AgentCliExecutor {
                 served.wire(sandboxed.is_some(), devcontainer.is_some(), &mut dind.extra_hosts)
             }),
         };
-        let vendor_args = descriptor.argv(&descriptor::ArgvRequest {
+        let vendor_args = cli.argv(&cli_agents::ArgvRequest {
             model_id: model_id.as_deref(),
             effort_id: effort_id.as_deref(),
             assigned_session_id: &assigned_session_id,
@@ -702,9 +680,9 @@ impl AgentCliExecutor {
                 // EAC-FR-BOXF: how many fixed files the vector names. A count,
                 // never their text.
                 "launch_files" => argv_files.len(),
-                // EAC-FR-IGXZ: which Codex mode the turn runs under. A mode
-                // name, never the credential.
-                "auth_mode" => codex_auth_mode.map(|mode| mode.as_str().to_string()),
+                // EAC-FR-IGXZ: which credential mode the turn runs under. A
+                // mode name, never the credential.
+                "auth_mode" => credential_mode.clone(),
             },
         );
 
@@ -712,7 +690,7 @@ impl AgentCliExecutor {
         // caller's, so a durable failure never sets the caller's own flag.
         let run_cancel = request.cancellation.linked();
         let observer = LaunchObserver {
-            descriptor,
+            cli,
             carry_len: protocol::longest_secret(
                 &secrets.iter().map(String::as_str).collect::<Vec<_>>(),
             )
@@ -752,7 +730,7 @@ impl AgentCliExecutor {
 
         // EAC-FR-HZIE / EAC-FR-QHAY: the vendor's final event, where it declares
         // one.
-        let final_event = FinalEventRule::for_vendor(descriptor.final_event);
+        let final_event = FinalEventRule::for_vendor(cli.final_event());
         // EAC-FR-MSFR: a launch with an author desk runs under the turn clock,
         // which does not count the time its calls waited for the author.
         let limit = Duration::from_millis(request.task.execution.timeout_ms);
@@ -766,7 +744,7 @@ impl AgentCliExecutor {
         // identity of the launch that started it.
         let expected_session_id = match &remote_turn {
             Some(turn) if turn.attached() => turn.expected_session_id(),
-            _ => (descriptor.assigns_session_id() && resume_session.is_none())
+            _ => (abilities.assigns_session && resume_session.is_none())
                 .then(|| assigned_session_id.clone()),
         };
         let attached = remote_turn.as_ref().is_some_and(|turn| turn.attached());
@@ -885,7 +863,7 @@ impl AgentCliExecutor {
         outcome.end = turn_clock.end_of(outcome.end, request.cancellation.is_cancelled());
         let ended_after_final_event = outcome.end == RunEnd::EndedAfterFinalEvent;
         let mut execution = self.interpret(
-            descriptor,
+            cli,
             outcome,
             started,
             container_removed,
@@ -899,15 +877,12 @@ impl AgentCliExecutor {
         let failed_run = execution.refusal == Some(EnvelopeInvalid::VendorRunFailed)
             || execution.process_outcome == ProcessOutcome::NonZeroExit;
         if failed_run && observer.logs_activity {
-            execution.vendor_failure = execution
-                .stdout
-                .as_utf8()
-                .and_then(|text| descriptor.reported_failure(text))
-                .and_then(|message| {
-                    protocol::vendor_failure_line(&message, &observer.secret_refs())
-                });
+            execution.vendor_failure =
+                execution.stdout.as_utf8().and_then(|text| cli.reported_failure(text)).and_then(
+                    |message| protocol::vendor_failure_line(&message, &observer.secret_refs()),
+                );
         }
-        stamp_session(&mut execution, &vendor, codex_auth_mode);
+        stamp_session(&mut execution, &vendor, credential_mode.as_deref());
         if ended_after_final_event {
             super::finish::warn_stopped_after_answer(sink, &vendor, &container_name);
         }

@@ -38,7 +38,7 @@ pub const DESCRIPTION: &str = "Stop and ask the person who started this implemen
 ///
 /// Taken from the executor rather than restated, so the bound a question is
 /// refused at here is the bound it would be refused at there.
-pub use crate::tools::agent_exec::protocol::{
+pub use crate::implementation_agents::protocol::{
     LIMIT_ESCALATION_QUESTION as QUESTION_LIMIT, LIMIT_ESCALATION_REASON as REASON_LIMIT,
     LIMIT_OPTION_ANSWER as OPTION_ANSWER_LIMIT,
     LIMIT_OPTION_DESCRIPTION as OPTION_DESCRIPTION_LIMIT,

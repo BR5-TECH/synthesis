@@ -1,6 +1,18 @@
 //! What the application hands an implementation agent for one turn
 //! (`IMA-implementation-agents.md` IMA-FR-PJWI).
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use super::exchange_turn::ExchangeScope;
+use super::protocol::AgentTaskRequest;
+use super::{
+    AgentActivitySink, CancellationToken, DurableOutputSink, PermissionDesk, SteeringInbox,
+};
+use crate::tools::author_tools::AuthorDesk;
+use crate::tools::milestone_tool::MilestoneState;
+use crate::tools::pull_request_tools::PullRequestDesk;
+
 /// EAC-FR-IRRD: the closed set of turn kinds a caller may name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TurnKind {
@@ -47,19 +59,70 @@ impl TurnKind {
             Self::Proof => "proof",
         }
     }
-
-    /// EAC-FR-IRRD: the identifier the author's model and effort selections are
-    /// held against for this kind.
-    ///
-    /// A merge kind has no selection of its own: `merge_work` is a work turn and
-    /// `merge_review` is a review turn, so each takes what the author chose for
-    /// that kind of work.
-    pub fn selection_key(self) -> &'static str {
-        match self {
-            Self::Work | Self::MergeWork | Self::Proof => "work",
-            Self::Review | Self::MergeReview => "review",
-            Self::SemanticRebase => "semantic_rebase",
-            Self::PrMaintenance => "pr_maintenance",
-        }
-    }
 }
+
+/// One turn of an implementation agent. It names no vendor, model, effort,
+/// image, credential, container, or machine.
+pub struct AgentTurn {
+    pub kind: TurnKind,
+    pub task: AgentTaskRequest,
+    /// EAC-FR-25: held by the caller.
+    pub cancellation: CancellationToken,
+    pub workspace: TurnWorkspace,
+    pub author: AuthorChannel,
+    pub observers: TurnObservers,
+}
+
+/// Where the agent works, and what the application knows of that place.
+#[derive(Default)]
+pub struct TurnWorkspace {
+    /// An existing directory. After an answered work turn it holds the changes
+    /// of the agent (IMA-FR-VLRO).
+    pub directory: PathBuf,
+    /// GXD-FR-SHNW: the queue of the run, or `None` for a turn of no run. An
+    /// adapter with a local place can share that place in the queue.
+    pub queue_key: Option<String>,
+    /// GBX-FR-MRUE: the exchange branch of the run, for an adapter that moves
+    /// the code through one.
+    pub exchange: Option<ExchangeScope>,
+    /// EAC-FR-40: a directory that the agent reads and does not write.
+    pub read_only_bundle: Option<PathBuf>,
+}
+
+/// How the agent and the author reach each other during the turn.
+#[derive(Default)]
+pub struct AuthorChannel {
+    /// RST: the author's messages to the live turn.
+    pub steering: Option<Arc<dyn SteeringInbox>>,
+    /// GXD-FR-PQRM: where a permission request waits for the author.
+    pub permissions: Option<Arc<dyn PermissionDesk>>,
+    /// GXD-FR-NCCQ.
+    pub author_desk: Option<Arc<dyn AuthorDesk>>,
+    /// GXD-FR-XHRB.
+    pub pull_request_desk: Option<PullRequestDesk>,
+    /// GXD-FR-XEFV: the milestones that the turn starts from.
+    pub milestone_seed: Option<MilestoneState>,
+    /// GXD-FR-HAQW: the IDs that a milestone item may name.
+    pub addressable_ids: Vec<String>,
+}
+
+/// Who watches the turn, and who must keep it. A sink receives and cannot
+/// supply.
+#[derive(Default)]
+pub struct TurnObservers {
+    pub activity: Option<Arc<dyn AgentActivitySink>>,
+    pub durable_output: Option<Arc<dyn DurableOutputSink>>,
+}
+
+/// EAC-FR-40: the fixed container path a semantic-rebase bundle is mounted at.
+pub const SEMANTIC_REBASE_TARGET: &str = "/rebase";
+/// EAC-FR-08: the ceiling on any one file within the bundle, checked before any
+/// container exists.
+///
+/// The bundle **whole** carries no ceiling, and a mount is never refused for
+/// its total size: it is the caller's own generated material rather than a
+/// payload anybody composed, its file count is the size of a change set, and
+/// the agent reads it one file at a time out of three path-keyed mirrors (per
+/// `../core/GRB-graduation-rebase.md` GRB-FR-YPEX). What this executor guards is
+/// what one read can cost, and that is this limit.
+pub const SEMANTIC_REBASE_FILE_LIMIT: u64 = 1024 * 1024;

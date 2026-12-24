@@ -106,7 +106,7 @@ impl ExchangeError {
     }
 
     fn with_message(code: &'static str, message: &str, secrets: &[&str]) -> Self {
-        let masked = crate::tools::agent_exec::protocol::mask_secrets(
+        let masked = crate::implementation_agents::protocol::mask_secrets(
             &crate::git::push::redact_credentials(message),
             secrets,
         );

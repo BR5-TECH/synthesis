@@ -67,16 +67,17 @@ fn a_timeout_the_launch_environment_names_keeps_its_value() {
 #[test]
 fn the_timeouts_depend_on_the_vendor_and_the_named_variables() {
     assert_eq!(
-        descriptor::bash_timeouts("claude_code", &[]),
+        cli_agents::CLAUDE_CODE.extra_environment(&[]),
         vec![
             ("BASH_DEFAULT_TIMEOUT_MS".to_string(), "900000".to_string()),
             ("BASH_MAX_TIMEOUT_MS".to_string(), "900000".to_string()),
         ]
     );
-    assert!(descriptor::bash_timeouts("codex", &[]).is_empty());
-    assert!(descriptor::bash_timeouts(
-        "claude_code",
-        &["BASH_DEFAULT_TIMEOUT_MS".to_string(), "BASH_MAX_TIMEOUT_MS".to_string()]
-    )
-    .is_empty());
+    assert!(cli_agents::CODEX.extra_environment(&[]).is_empty());
+    assert!(cli_agents::CLAUDE_CODE
+        .extra_environment(&[
+            "BASH_DEFAULT_TIMEOUT_MS".to_string(),
+            "BASH_MAX_TIMEOUT_MS".to_string()
+        ])
+        .is_empty());
 }

@@ -15,6 +15,8 @@ use super::support::*;
 use super::*;
 use crate::agent_protocols::Transport;
 use crate::git_exchange::test_support::{self as git};
+use crate::implementation_agents::connected::ConnectedTurnError;
+use crate::implementation_agents::{AgentTurn, TurnReport};
 
 // ---------------------------------------------------------------------------
 // The inbox double
@@ -127,9 +129,9 @@ impl SteeringInbox for Arc<FakeInbox> {
     }
 }
 
-pub(super) fn with_inbox(inbox: &Arc<FakeInbox>) -> impl FnOnce(&mut AgentExecutionRequest) {
+pub(super) fn with_inbox(inbox: &Arc<FakeInbox>) -> impl FnOnce(&mut AgentTurn) {
     let inbox: Arc<dyn SteeringInbox> = Arc::new(inbox.clone());
-    move |request| request.steering = Some(inbox)
+    move |request| request.author.steering = Some(inbox)
 }
 
 fn prompt_text(params: &Value) -> Vec<String> {
@@ -143,7 +145,7 @@ fn steering_summaries(activity: &CollectedActivity) -> Vec<String> {
     activity.events().into_iter().filter(|e| e.kind == "steering").map(|e| e.summary).collect()
 }
 
-pub(super) fn completed(result: &Result<AgentExecution, AgentExecutionError>) -> &AgentExecution {
+pub(super) fn completed(result: &Result<TurnReport, ConnectedTurnError>) -> &TurnReport {
     result.as_ref().expect("the turn ends with a result")
 }
 

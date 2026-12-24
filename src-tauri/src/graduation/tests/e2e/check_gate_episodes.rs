@@ -8,7 +8,7 @@ use super::outcome::Outcome;
 use super::scenario::{Scenario, TurnScript as Script};
 use super::script::{check_failed, check_passed, check_waived};
 use crate::graduation::{GraduationLogStream, GraduationRunState};
-use crate::tools::agent_exec::protocol::EnvelopeInvalid;
+use crate::implementation_agents::protocol::EnvelopeInvalid;
 use serde_json::json;
 
 const SENTINEL_NAME: &str = "zz-sentinel-check";

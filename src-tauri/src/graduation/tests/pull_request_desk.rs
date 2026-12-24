@@ -5,7 +5,7 @@ use super::merge_input::bare_merge_run;
 use super::*;
 use crate::graduation::merge_run::{PullMergeSubject, PullSource};
 use crate::graduation::pull_request_desk::{binding_for, desk_for};
-use crate::tools::agent_exec::TurnKind;
+use crate::implementation_agents::TurnKind;
 use crate::tools::pull_request_tools::Access;
 
 // GXD-FR-XHRB, GXD-FR-WOVQ: the work turn gets the full set and the review turn

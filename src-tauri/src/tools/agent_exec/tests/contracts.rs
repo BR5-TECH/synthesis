@@ -137,14 +137,14 @@ fn a_named_result_contract_reaches_every_vendors_task_document() {
         // part of the document itself, which reaches the CLI in a launch file.
         if vendor == "codex" {
             for resume in [None, Some("thread")] {
-                let plain = descriptor::CODEX.vendor_args(
+                let plain = cli_agents::CODEX.vendor_args(
                     Some("gpt-6.1-sol"),
                     Some("low"),
                     "IGNORED",
                     resume,
                     None,
                 );
-                let named = descriptor::CODEX.vendor_args(
+                let named = cli_agents::CODEX.vendor_args(
                     Some("gpt-6.1-sol"),
                     Some("low"),
                     "IGNORED",
@@ -889,8 +889,8 @@ fn the_work_result_document_states_the_shape_alone() {
 #[test]
 fn the_catalog_efforts_are_the_efforts_each_descriptor_accepts() {
     for (vendor, accepted) in [
-        ("claude_code", descriptor::claude_code::EFFORT_LEVELS),
-        ("codex", descriptor::codex::EFFORT_LEVELS),
+        ("claude_code", cli_agents::claude_code::EFFORT_LEVELS),
+        ("codex", cli_agents::codex::EFFORT_LEVELS),
     ] {
         let offered: Vec<&str> = crate::agentic::vendor_descriptor(vendor)
             .expect("a catalog entry")

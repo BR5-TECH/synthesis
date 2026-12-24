@@ -157,7 +157,7 @@ pub struct AgenticRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selected_model: Option<String>,
     /// AIC-FR-10: the turn kinds that use a model other than `selected_model`,
-    /// keyed by the identifier of `crate::tools::agent_exec::TurnKind`.
+    /// keyed by the identifier of `crate::implementation_agents::TurnKind`.
     ///
     /// Independent of `effort_overrides` above it and of both defaults: a kind
     /// may take a model of its own and the default effort, an effort of its own
@@ -170,7 +170,7 @@ pub struct AgenticRecord {
     pub selected_effort: Option<String>,
     /// AIC-FR-10: the turn kinds that use something other than
     /// `selected_effort`, keyed by the identifier of
-    /// `crate::tools::agent_exec::TurnKind`.
+    /// `crate::implementation_agents::TurnKind`.
     ///
     /// A kind absent from this map takes `selected_effort`, so a record written
     /// before any kind was distinguished resolves one effort for every kind and

@@ -11,7 +11,7 @@ use super::change_runs::*;
 use super::*;
 use crate::graduation::plan_updates::{self as plan, PlanRefusalCause};
 use crate::graduation::FindingKind;
-use crate::tools::agent_exec::protocol::{
+use crate::implementation_agents::protocol::{
     AgentEscalation, AgentEscalationQuestion, AgentProposedResponse, EscalationKind,
 };
 

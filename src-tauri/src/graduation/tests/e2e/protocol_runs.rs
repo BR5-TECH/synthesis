@@ -26,13 +26,11 @@ use crate::agent_protocols::{
     StageBinding, Stages, Transport,
 };
 use crate::graduation::{GraduationRun, GraduationRunState};
-use crate::tools::agent_exec::acp_turn::ProtocolCollaborators;
-use crate::tools::agent_exec::exchange_turn::ExchangeScope;
-use crate::tools::agent_exec::mock_binary::mock_binary;
-use crate::tools::agent_exec::{
-    AgentActivityEvent, AgentActivitySink, AgentCliExecutor, AgentExecutionRequest, LaunchContext,
-    PermissionAnswer, PermissionAsk, PermissionDesk, SteeringMode, VendorImageSource,
+use crate::implementation_agents::{
+    resolver, AgentActivityEvent, AgentActivitySink, AgentTurn, ExchangeScope, PermissionAnswer,
+    PermissionAsk, PermissionDesk, SteeringMode,
 };
+use crate::tools::agent_exec::mock_binary::mock_binary;
 
 const STEER: &str = "Name the constant PANEL, not panel.";
 const BACKEND_ID: &str = "pab-e2e";
@@ -174,16 +172,8 @@ impl PermissionDesk for AnsweringDesk {
     }
 }
 
-struct NoImages;
-
-impl VendorImageSource for NoImages {
-    fn image_for(&self, _vendor: &str) -> Result<String, String> {
-        Err("a protocol turn names no vendor image".into())
-    }
-}
-
 /// The dispatch seam of a protocol journey (GTE-FR-QVHM): every turn goes
-/// to the production executor.
+/// to the production adapter of its backend.
 struct ProtocolDispatch {
     act: Arc<AuthorAct>,
     /// GTE-FR-EYCY: the repository the harness serves as the exchange
@@ -193,13 +183,13 @@ struct ProtocolDispatch {
     run_id: String,
 }
 
-impl crate::graduation::driver::GraduationDispatch<Runtime> for ProtocolDispatch {
+impl crate::graduation::driver::scripted::TurnScript for ProtocolDispatch {
     fn probe_graduation_image<'a>(
         &'a self,
         _app: &'a tauri::AppHandle<Runtime>,
         _project_key: &'a str,
-        _request: crate::tools::agent_exec::image_probe::ImageProbeRequest,
-    ) -> crate::graduation::driver::seams::ProbeFuture<'a> {
+        _request: crate::implementation_agents::ToolCheck,
+    ) -> crate::implementation_agents::ToolCheckFuture<'a> {
         Box::pin(async { super::super::probe_answer(Some(0), "1.17.0\n") })
     }
 
@@ -207,24 +197,24 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ProtocolDispatch
         &'a self,
         app: &'a tauri::AppHandle<Runtime>,
         project_key: &'a str,
-        mut request: AgentExecutionRequest,
-    ) -> crate::graduation::driver::DispatchFuture<'a> {
-        request.activity = Some(Arc::new(ActingSink {
-            inner: request.activity.take(),
+        mut turn: AgentTurn,
+    ) -> crate::implementation_agents::TurnFuture<'a> {
+        turn.observers.activity = Some(Arc::new(ActingSink {
+            inner: turn.observers.activity.take(),
             app: app.clone(),
             run_id: self.run_id.clone(),
             act: self.act.clone(),
         }));
-        if let Some(desk) = request.permissions.take() {
-            request.permissions = Some(Arc::new(AnsweringDesk {
+        if let Some(desk) = turn.author.permissions.take() {
+            turn.author.permissions = Some(Arc::new(AnsweringDesk {
                 inner: desk,
                 app: app.clone(),
                 run_id: self.run_id.clone(),
                 chosen: self.chosen.clone(),
             }));
         }
-        if let (Some(path), Some(scope)) = (&self.exchange_remote, request.exchange.take()) {
-            request.exchange = Some(ExchangeScope {
+        if let (Some(path), Some(scope)) = (&self.exchange_remote, turn.workspace.exchange.take()) {
+            turn.workspace.exchange = Some(ExchangeScope {
                 remote: Arc::new(crate::git_exchange::test_support::BareRemote {
                     path: path.clone(),
                     token: None,
@@ -233,28 +223,10 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ProtocolDispatch
                 ..scope
             });
         }
+        // The agent is the production one, as the resolver of the port binds it
+        // from the stage override.
         Box::pin(async move {
-            let store = app.state::<crate::global_settings::GlobalSettingsStore>();
-            let integrations = app.state::<crate::agentic::AgenticIntegrations>();
-            let fs = crate::graduation::store_fs(app).expect("the store's file access");
-            let context = LaunchContext {
-                store: &store,
-                integrations: &integrations,
-                project_key,
-                fs: &fs,
-                images: &NoImages,
-                docker_in_docker: Default::default(),
-                build_folders: &[],
-                devcontainer: None,
-            };
-            let collaborators = ProtocolCollaborators {
-                a2a_resubscribe_delays: Vec::new(),
-                ..ProtocolCollaborators::default()
-            };
-            AgentCliExecutor::default()
-                .with_protocol(collaborators)
-                .execute_agent_cli(app, &context, request)
-                .await
+            resolver::agent_for(app, project_key, turn.kind.role(), None)?.run_turn(turn).await
         })
     }
 }

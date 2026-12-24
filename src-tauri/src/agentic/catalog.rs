@@ -84,7 +84,7 @@ pub struct CliConfigMount {
 /// AIC-FR-10 / AIC-FR-TGJV: the closed set of turn kinds an override may be
 /// held against: `work`, `review`, `semantic_rebase` and `pr_maintenance`.
 ///
-/// They are the selection keys of `crate::tools::agent_exec::TurnKind`, which
+/// They are the selection keys of `crate::implementation_agents::TurnKind`, which
 /// is where a turn's kind is decided; this module only holds a selection against
 /// one.
 ///

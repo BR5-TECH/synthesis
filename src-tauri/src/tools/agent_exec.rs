@@ -42,18 +42,22 @@ use crate::global_settings::GlobalSettingsStore;
 use crate::log_fields;
 use crate::logging::{self, Domain, LogBuffer, LogSink, BUFFER};
 
+pub mod adapter;
+pub mod cli_agents;
 pub mod descriptor;
+mod failure;
 pub mod final_event;
 pub mod finish;
 pub mod runtime;
 pub mod sandbox;
 
-pub mod a2a_turn;
-pub mod acp_turn;
-pub mod exchange_turn;
+pub use crate::implementation_agents::activity::bounded_payload;
+pub use crate::implementation_agents::connected::ProtocolLaunchFailure;
+pub use crate::implementation_agents::exchange_turn::{self, ExchangeScope};
 pub use crate::implementation_agents::{
     is_safe_kind, live_turn, protocol, ActivityKind, AgentActivityEvent, AgentActivitySink,
-    DurableActivity, DurableOutputFailure, DurableOutputSink, ProcessOutcome, TurnKind,
+    DirectoryProblem, DurableActivity, DurableOutputFailure, DurableOutputSink, ExchangeFailure,
+    ProcessOutcome, TurnKind, SEMANTIC_REBASE_FILE_LIMIT, SEMANTIC_REBASE_TARGET,
 };
 pub use live_turn::{
     steering_summary, PermissionAnswer, PermissionAsk, PermissionDesk, PermissionOption,
@@ -75,6 +79,7 @@ pub mod interactive;
 mod launch;
 mod launch_env;
 mod launch_outcome;
+mod launch_parts;
 pub mod live_containers;
 mod milestone;
 mod observer;
@@ -83,10 +88,11 @@ mod repository;
 mod sandbox_launch;
 mod sandbox_store;
 mod served;
+mod start_check;
 pub use served::host_aliases;
 mod turn_clock;
 
-use observer::{bounded_payload, directory_problem, merge_session, LaunchObserver};
+use observer::{merge_session, LaunchObserver};
 pub(crate) use repository::{repository_access, RepositoryAccess};
 use repository::{
     repository_metadata_paths, validate_supplementary_mount, RepositoryMask, GIT_COMMON_DIR_TARGET,
@@ -165,12 +171,6 @@ pub struct AgentExecutionRequest {
     /// belongs to. Whether a sandbox is used, and with what CPU, RAM, and
     /// network, is the author's user-global isolation (EAC-FR-SNMS).
     pub sandbox_scope: Option<sandbox::SandboxScope>,
-    /// EAC-FR-KDWQ: the author's messages to a live turn. Read only by the
-    /// protocol executors.
-    pub steering: Option<Arc<dyn SteeringInbox>>,
-    /// EAC-FR-KDWQ: where an ACP permission request waits for the author.
-    /// Read only by the protocol executors.
-    pub permissions: Option<Arc<dyn PermissionDesk>>,
     /// EAC-FR-KQQR: the author channel of the served author tools. A launch
     /// that attaches no served tools ignores it.
     pub author_desk: Option<Arc<dyn crate::tools::author_tools::AuthorDesk>>,
@@ -178,17 +178,10 @@ pub struct AgentExecutionRequest {
     /// exception to EAC-FR-02: it names what the application works on, and no
     /// secret reaches the launch. A launch that attaches no served tools ignores it.
     pub pull_request_desk: Option<crate::tools::pull_request_tools::PullRequestDesk>,
-    /// GBX-FR-MRUE: the run whose exchange branch a protocol turn in the git
-    /// branch exchange uses, and the remote it goes to. Read only by the
-    /// protocol executors. `None` for a launch that is not part of a run.
-    pub exchange: Option<exchange_turn::ExchangeScope>,
-    /// FOR-FR-KNKB, FOR-FR-TFKN: the stage overrides of the Factory item the
-    /// run belongs to, by stage (`work`, `review`), each a reference of
-    /// AIC-FR-HOCA. A stage it does not name takes the project stage override.
-    /// Not an exception to EAC-FR-02: nothing here is resolved by the caller.
-    /// The executor resolves and verifies each reference through AIC, as it
-    /// does a stored override.
-    pub stage_overrides: Option<std::collections::BTreeMap<String, String>>,
+    /// GBX-FR-MRUE: the run whose exchange branch a turn on a remote machine
+    /// uses, and the remote it goes to. `None` for a launch that is not part of
+    /// a run.
+    pub exchange: Option<ExchangeScope>,
     /// EAC-FR-MGZO / GXD-FR-XEFV: the milestone state a launch that attaches
     /// the served tools starts from. Not an exception to EAC-FR-02: it is the
     /// caller's own record of its turn, shown back to the agent.
@@ -219,19 +212,6 @@ impl SupplementaryMount {
         }
     }
 }
-
-/// EAC-FR-40: the fixed container path a semantic-rebase bundle is mounted at.
-pub const SEMANTIC_REBASE_TARGET: &str = "/rebase";
-/// EAC-FR-08: the ceiling on any one file within the bundle, checked before any
-/// container exists.
-///
-/// The bundle **whole** carries no ceiling, and a mount is never refused for
-/// its total size: it is the caller's own generated material rather than a
-/// payload anybody composed, its file count is the size of a change set, and
-/// the agent reads it one file at a time out of three path-keyed mirrors (per
-/// `../core/GRB-graduation-rebase.md` GRB-FR-YPEX). What this executor guards is
-/// what one read can cost, and that is this limit.
-pub const SEMANTIC_REBASE_FILE_LIMIT: u64 = 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentExecution {
@@ -278,15 +258,6 @@ impl AgentExecution {
 
 /// EAC's typed pre-launch failures. Every one is returned before any container
 /// is created (EAC-FR-03 through EAC-FR-08, EAC-FR-17).
-/// AIC-FR-19: a stage that resolves to a protocol agent backend is no CLI
-/// turn. The error names the backend reference, never its URL or its secret.
-pub(crate) fn protocol_unsupported(backend_id: &str) -> AgentExecutionError {
-    AgentExecutionError::UnsupportedIntegration(format!(
-        "{}{backend_id}",
-        crate::agentic::PROTOCOL_OVERRIDE_PREFIX
-    ))
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AgentExecutionError {
     /// AIC resolved no integration for this project. Carries the same typed
@@ -334,8 +305,8 @@ pub enum AgentExecutionError {
     /// DVC-FR-ATEO / DVC-FR-ODWK: the dev container could not start, or does
     /// not hold the agent CLI. There is no fallback to the vendor images.
     DevcontainerLaunchFailed(DevcontainerFailure),
-    /// EAP-FR-ELSH / EAP-FR-UTRW: a protocol agent backend could not be
-    /// reached before the first prompt.
+    /// GBX-FR-BFVX: the git branch exchange of a turn on a remote machine was
+    /// refused before the turn.
     ProtocolLaunchFailed(ProtocolLaunchFailure),
     /// GBX-FR-BFVX: the git branch exchange failed after the turn. Unlike
     /// every pre-launch member, the agent ran: nothing of its work reached the
@@ -343,27 +314,6 @@ pub enum AgentExecutionError {
     ExchangeFailed(ExchangeFailure),
     /// REX-FR-REST: the remote machine of the turn failed.
     RemoteFailed(crate::compute::ComputeError),
-}
-
-/// GBX-FR-BFVX, GBX-FR-NOQC: why the exchange failed after a turn.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExchangeFailure {
-    /// An outcome code of `GBX-git-branch-exchange.md`.
-    pub code: String,
-    /// The remote's message, on one line, cut to 300 characters, masked.
-    pub message: Option<String>,
-}
-
-/// EAP-FR-ELSH: why a protocol turn did not reach its first prompt.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProtocolLaunchFailure {
-    /// `unreachable`, `rejected`, `tls_untrusted`, `timed_out`,
-    /// `image_unavailable`, `protocol_error`, `protocol_version_unsupported`,
-    /// or the code of PAB-FR-OGPT where the backend did not resolve.
-    pub code: String,
-    /// The runtime's message of an `image_unavailable`, on one line. Never a
-    /// URL, a header, or a secret.
-    pub message: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -376,14 +326,16 @@ pub enum SessionStateProblem {
     Unusable,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DirectoryProblem {
-    Missing,
-    NotADirectory,
-    Inaccessible,
-    /// Not expressible as a bind-mount source — a comma would be read as a
-    /// second `--mount` option, and a non-UTF-8 path cannot be passed at all.
-    Unmountable,
+impl From<ProtocolLaunchFailure> for AgentExecutionError {
+    fn from(failure: ProtocolLaunchFailure) -> Self {
+        AgentExecutionError::ProtocolLaunchFailed(failure)
+    }
+}
+
+impl From<ExchangeFailure> for AgentExecutionError {
+    fn from(failure: ExchangeFailure) -> Self {
+        AgentExecutionError::ExchangeFailed(failure)
+    }
 }
 
 impl AgentExecutionError {
@@ -572,9 +524,6 @@ pub struct AgentCliExecutor {
     /// EAC-FR-XPCH, EAC-FR-KCVM: the registry of live containers. The one of
     /// the process in production; a test names its own.
     live_containers: &'static live_containers::LiveContainers,
-    /// EAC-FR-NBVE: what a protocol turn is run through. `None` is the
-    /// production set; a test names its own.
-    protocol: Option<Arc<acp_turn::ProtocolCollaborators>>,
     /// EAC-FR-RMTG: the remote target of this launch, where it has one.
     remote: Option<Arc<remote::RemoteLaunch>>,
 }
@@ -595,7 +544,6 @@ impl Default for AgentCliExecutor {
             gateway_resolver: None,
             devcontainer_pool: None,
             live_containers: live_containers::production(),
-            protocol: None,
             remote: None,
         }
     }
@@ -619,7 +567,6 @@ impl AgentCliExecutor {
             gateway_resolver: None,
             devcontainer_pool: None,
             live_containers: live_containers::production(),
-            protocol: None,
             remote: None,
         }
     }
@@ -705,24 +652,15 @@ impl AgentCliExecutor {
         self
     }
 
-    /// The same executor running protocol turns through `collaborators`
-    /// (EAC-FR-NBVE), for a test.
-    #[cfg(test)]
-    pub fn with_protocol(mut self, collaborators: acp_turn::ProtocolCollaborators) -> Self {
-        self.protocol = Some(Arc::new(collaborators));
-        self
-    }
-
     /// The same executor keeping session state under `root` (EAC-FR-31).
     pub fn with_session_state_root(mut self, root: impl Into<PathBuf>) -> Self {
         self.session_state_root = Some(root.into());
         self
     }
 
-    /// EAC-FR-01: the one entry point. One call is one container.
-    ///
-    /// Not a `#[tauri::command]`, not registered in `generate_handler!`, and
-    /// unreachable from `src/**`.
+    /// [`Self::execute_selected`] with the CLI that the store resolves for the
+    /// kind of the turn, as the resolver of the port does.
+    #[cfg(test)]
     pub async fn execute_agent_cli<S>(
         &self,
         sink: &S,
@@ -732,17 +670,27 @@ impl AgentCliExecutor {
     where
         S: LogSink + Clone + Send + Sync + 'static,
     {
+        let selection = adapter::CliSelection::resolved(context, request.turn_kind.role())?;
+        self.execute_selected(sink, context, &selection, request).await
+    }
+
+    /// EAC-FR-01: the one entry point. One call is one container. The CLI, its
+    /// model, and its effort are the resolution of the dispatch (EAC-FR-03).
+    ///
+    /// Not a `#[tauri::command]`, not registered in `generate_handler!`, and
+    /// unreachable from `src/**`.
+    pub async fn execute_selected<S>(
+        &self,
+        sink: &S,
+        context: &LaunchContext<'_>,
+        selection: &adapter::CliSelection,
+        request: AgentExecutionRequest,
+    ) -> Result<AgentExecution, AgentExecutionError>
+    where
+        S: LogSink + Clone + Send + Sync + 'static,
+    {
         let started = Instant::now();
-        // EAC-FR-NBVE: a protocol resolution hands the whole request to its
-        // own executor, which creates no container of this module.
-        let result = match acp_turn::protocol_route(
-            context,
-            request.turn_kind,
-            request.stage_overrides.as_ref(),
-        ) {
-            Some(route) => self.launch_protocol(sink, context, request, route).await,
-            None => self.launch(sink, context, request, started).await,
-        };
+        let result = self.launch(sink, context, selection, request, started).await;
 
         if let Err(error) = &result {
             // Every error path is logged, including the ones a caller handles —

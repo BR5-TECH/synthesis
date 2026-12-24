@@ -1,12 +1,10 @@
 //! EAC-FR-WYYZ: `probe_agent_image` through the recording runtime.
 
 use super::*;
+use crate::implementation_agents::{ToolCheck, ToolCheckOutcome, ToolCommand, ToolRun};
 use crate::isolation::{ResolvedIsolation, SandboxSettings};
 use crate::project_settings::UnderMicrosandbox;
-use crate::tools::agent_exec::image_probe::{
-    ImageProbe, ImageProbeOutcome, ImageProbeRequest, ProbeCommand, PROBE_OUTPUT_LIMIT,
-    PROBE_TIMEOUT,
-};
+use crate::tools::agent_exec::image_probe::{PROBE_OUTPUT_LIMIT, PROBE_TIMEOUT};
 
 fn microsandbox() -> ResolvedIsolation {
     ResolvedIsolation::Microsandbox(SandboxSettings {
@@ -24,11 +22,9 @@ fn probe_under(
     runtime: Arc<RecordingRuntime>,
     harness: &Harness,
     isolation: ResolvedIsolation,
-) -> Result<ImageProbeOutcome, AgentExecutionError> {
-    let request = ImageProbeRequest {
-        command: ProbeCommand::OpenSpecVersion,
-        cancellation: CancellationToken::new(),
-    };
+) -> Result<ToolCheckOutcome, AgentExecutionError> {
+    let request =
+        ToolCheck { command: ToolCommand::OpenSpecVersion, cancellation: CancellationToken::new() };
     let executor = AgentCliExecutor::new(runtime).with_isolation(isolation);
     tauri::async_runtime::block_on(executor.probe_agent_image(&Silent, &harness.context(), request))
 }
@@ -37,10 +33,10 @@ fn probe_under(
 fn probe(
     runtime: Arc<RecordingRuntime>,
     harness: &Harness,
-) -> Result<ImageProbe, AgentExecutionError> {
+) -> Result<ToolRun, AgentExecutionError> {
     match probe_under(runtime, harness, ResolvedIsolation::None)? {
-        ImageProbeOutcome::Ran(probe) => Ok(probe),
-        ImageProbeOutcome::Skipped => panic!("a probe under `none` is not skipped"),
+        ToolCheckOutcome::Ran(probe) => Ok(probe),
+        other => panic!("a probe under `none` runs: {other:?}"),
     }
 }
 
@@ -114,7 +110,7 @@ fn under_microsandbox_the_probe_is_skipped_and_reaches_no_docker() {
     let runtime = RecordingRuntime::broken(false, false, None);
     assert_eq!(
         probe_under(runtime.clone(), &harness, microsandbox()),
-        Ok(ImageProbeOutcome::Skipped)
+        Ok(ToolCheckOutcome::Skipped)
     );
     assert_eq!(runtime.launched(), 0);
     assert!(runtime.images_asked.lock().unwrap().is_empty(), "no image is asked for");
@@ -132,7 +128,7 @@ fn the_host_socket_choice_makes_the_probe_run_in_docker() {
     };
     let runtime = RecordingRuntime::replying("1.17.0\n");
     let answer = probe_under(runtime.clone(), &harness, microsandbox()).expect("a probe");
-    assert!(matches!(answer, ImageProbeOutcome::Ran(_)), "{answer:?}");
+    assert!(matches!(answer, ToolCheckOutcome::Ran(_)), "{answer:?}");
     assert_eq!(runtime.launched(), 1);
 }
 
@@ -149,7 +145,7 @@ fn the_vm_daemon_choice_keeps_the_skip() {
     let runtime = RecordingRuntime::replying("1.17.0\n");
     assert_eq!(
         probe_under(runtime.clone(), &harness, microsandbox()),
-        Ok(ImageProbeOutcome::Skipped)
+        Ok(ToolCheckOutcome::Skipped)
     );
     assert_eq!(runtime.launched(), 0);
 }
@@ -160,16 +156,14 @@ fn the_vm_daemon_choice_keeps_the_skip() {
 fn a_dev_container_skips_the_probe() {
     let harness = harness_for("claude_code");
     let runtime = RecordingRuntime::broken(false, false, None);
-    let request = ImageProbeRequest {
-        command: ProbeCommand::OpenSpecVersion,
-        cancellation: CancellationToken::new(),
-    };
+    let request =
+        ToolCheck { command: ToolCommand::OpenSpecVersion, cancellation: CancellationToken::new() };
     let context =
         LaunchContext { devcontainer: Some(Err("not ready".to_string())), ..harness.context() };
     let executor = AgentCliExecutor::new(runtime.clone()).with_isolation(ResolvedIsolation::None);
     let outcome =
         tauri::async_runtime::block_on(executor.probe_agent_image(&Silent, &context, request));
-    assert_eq!(outcome, Ok(ImageProbeOutcome::Skipped));
+    assert_eq!(outcome, Ok(ToolCheckOutcome::Skipped));
     assert_eq!(runtime.launched(), 0);
 }
 

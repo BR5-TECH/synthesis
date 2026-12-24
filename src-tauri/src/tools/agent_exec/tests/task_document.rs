@@ -226,7 +226,7 @@ fn every_vendor_is_told_the_response_contract_in_the_same_words() {
     // bound to the Rust constant the decoder enforces, rather than to a number
     // written here twice.
     let schema: serde_json::Value =
-        serde_json::from_str(crate::tools::agent_exec::descriptor::claude_code::ENVELOPE_SCHEMA)
+        serde_json::from_str(crate::tools::agent_exec::cli_agents::claude_code::ENVELOPE_SCHEMA)
             .expect("the vendor schema parses");
     let escalation_schema = &schema["properties"]["escalation"];
     let questions_schema = &escalation_schema["properties"]["questions"];
@@ -340,7 +340,7 @@ fn every_vendor_is_told_the_response_contract_in_the_same_words() {
 
     // The contract and the schema the validating vendor receives describe one
     // contract rather than two (CCP-FR-07), over the same derived field set.
-    let schema = descriptor::claude_code::ENVELOPE_SCHEMA;
+    let schema = cli_agents::claude_code::ENVELOPE_SCHEMA;
     for field in &fields {
         assert!(
             schema.contains(&format!("\"{field}\"")),

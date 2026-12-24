@@ -9,13 +9,23 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::acp_fake::{acp_harness, backend, ENVELOPE};
+use super::acp_fake::{acp_harness, backend, BACKEND_ID, ENVELOPE};
 use super::*;
 use crate::agent_protocols::Transport;
+use crate::implementation_agents::acp::{
+    run_acp_turn, AcpCollaborators, AcpContext, AcpPlaces, PlaceAsk, PlaceFuture,
+};
+use crate::implementation_agents::connected::ConnectedTurnError;
+use crate::implementation_agents::{
+    AgentTurn, TurnFailure, TurnObservers, TurnReport, TurnWorkspace,
+};
 use crate::protocol_exec::acp::connect::{AcpConnector, AcpEndpoint, TransportConnector};
+use crate::protocol_exec::acp::container::StdioContainerLauncher;
+use crate::protocol_exec::acp::exec::TerminalContainerLauncher;
 use crate::protocol_exec::acp::TransportError;
-use crate::tools::agent_exec::acp_turn::ProtocolCollaborators;
+use crate::tools::agent_exec::adapter::{agent_place, terminal_place};
 use crate::tools::agent_exec::sandbox::fake_stdio::ScriptedVm;
+use crate::tools::agent_exec::sandbox_launch::{StdioVm, VmPlace};
 
 /// An ACP agent that answers one fresh turn with [`ENVELOPE`].
 fn turn_agent() -> ScriptedVm {
@@ -78,9 +88,34 @@ impl AcpConnector for Unreachable {
     }
 }
 
+/// The places of the CLI module over the executor of a test.
+struct HarnessPlaces<'a> {
+    executor: AgentCliExecutor,
+    context: LaunchContext<'a>,
+}
+
+impl HarnessPlaces<'_> {
+    async fn hold(&self, ask: PlaceAsk<'_>) -> Result<StdioVm, TurnFailure> {
+        Ok(self.executor.hold_stdio_vm(&Silent, &self.context, VmPlace::of(&ask)).await?)
+    }
+}
+
+impl AcpPlaces for HarnessPlaces<'_> {
+    fn agent<'a>(&'a self, ask: PlaceAsk<'a>) -> PlaceFuture<'a, dyn StdioContainerLauncher> {
+        Box::pin(async move { Ok(agent_place(&Silent, self.hold(ask).await?)) })
+    }
+
+    fn terminals<'a>(
+        &'a self,
+        ask: PlaceAsk<'a>,
+    ) -> PlaceFuture<'a, dyn TerminalContainerLauncher> {
+        Box::pin(async move { Ok(terminal_place(self.hold(ask).await?)) })
+    }
+}
+
 /// What one turn gave, and whether the connector got the VM launcher.
 struct VmTurn {
-    result: Result<AgentExecution, AgentExecutionError>,
+    result: Result<TurnReport, ConnectedTurnError>,
     sandboxed: bool,
     activity: Arc<CollectedActivity>,
 }
@@ -96,7 +131,7 @@ fn run_vm_turn(
 ) -> VmTurn {
     let given = Arc::new(StdMutex::new(None));
     let seen = given.clone();
-    let collaborators = ProtocolCollaborators {
+    let collaborators = AcpCollaborators {
         secrets: Arc::new(Arc::new(FakeKeys::default())),
         connector: Box::new(move |_, sandboxed| {
             *seen.lock().unwrap() = Some(sandboxed.is_some());
@@ -106,33 +141,34 @@ fn run_vm_turn(
             }
         }),
         stdio_connect_limit: Duration::from_secs(30),
-        ..ProtocolCollaborators::default()
+        ..AcpCollaborators::default()
     };
     let activity = Arc::new(CollectedActivity::default());
-    let request = AgentExecutionRequest {
-        stage_overrides: None,
-        steering: None,
-        permissions: None,
-        author_desk: None,
-        pull_request_desk: None,
-        exchange: None,
-        sandbox_scope: scope,
-        turn_kind: TurnKind::Work,
-        execution_directory: harness.workspace(),
+    let request = AgentTurn {
+        kind: TurnKind::Work,
         task: task("go"),
         cancellation: CancellationToken::new(),
-        activity: Some(activity.clone()),
-        durable_output: None,
-        supplementary_mount: None,
-        milestone_seed: None,
-        addressable_ids: Vec::new(),
+        workspace: TurnWorkspace {
+            directory: harness.workspace(),
+            queue_key: scope.map(|scope| scope.queue_key),
+            exchange: None,
+            read_only_bundle: None,
+        },
+        author: Default::default(),
+        observers: TurnObservers { activity: Some(activity.clone()), durable_output: None },
     };
     let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))
         .with_session_state_root(harness.sessions_root())
         .with_isolation(microsandbox())
-        .with_sandbox_pool(pool)
-        .with_protocol(collaborators);
-    let result = block_on(executor.execute_agent_cli(&Silent, &harness.context(), request));
+        .with_sandbox_pool(pool);
+    let places = HarnessPlaces { executor, context: harness.context() };
+    let context = AcpContext {
+        store: &harness.store,
+        fs: &harness.fs,
+        collaborators: &collaborators,
+        places: &places,
+    };
+    let result = block_on(run_acp_turn(&Silent, context, BACKEND_ID, request));
     let sandboxed = given.lock().unwrap().unwrap_or(false);
     VmTurn { result, sandboxed, activity }
 }
@@ -236,35 +272,36 @@ fn a_scoped_remote_turn_runs_its_commands_in_the_scope_vm() {
         agent.drain().await;
     }));
     let connected = agent.clone();
-    let collaborators = ProtocolCollaborators {
+    let collaborators = AcpCollaborators {
         secrets: Arc::new(Arc::new(FakeKeys::default())),
         connector: Box::new(move |_, _| Box::new(Shared(connected.clone()))),
-        ..ProtocolCollaborators::default()
+        ..AcpCollaborators::default()
     };
-    let request = AgentExecutionRequest {
-        stage_overrides: None,
-        steering: None,
-        permissions: None,
-        author_desk: None,
-        pull_request_desk: None,
-        exchange: None,
-        sandbox_scope: Some(scope),
-        turn_kind: TurnKind::Work,
-        execution_directory: harness.workspace(),
+    let request = AgentTurn {
+        kind: TurnKind::Work,
         task: task("go"),
         cancellation: CancellationToken::new(),
-        activity: None,
-        durable_output: None,
-        supplementary_mount: None,
-        milestone_seed: None,
-        addressable_ids: Vec::new(),
+        workspace: TurnWorkspace {
+            directory: harness.workspace(),
+            queue_key: Some(scope.queue_key),
+            exchange: None,
+            read_only_bundle: None,
+        },
+        author: Default::default(),
+        observers: TurnObservers { activity: None, durable_output: None },
     };
     let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))
         .with_session_state_root(harness.sessions_root())
         .with_isolation(microsandbox())
-        .with_sandbox_pool(pool.clone())
-        .with_protocol(collaborators);
-    let result = block_on(executor.execute_agent_cli(&Silent, &harness.context(), request));
+        .with_sandbox_pool(pool.clone());
+    let places = HarnessPlaces { executor, context: harness.context() };
+    let context = AcpContext {
+        store: &harness.store,
+        fs: &harness.fs,
+        collaborators: &collaborators,
+        places: &places,
+    };
+    let result = block_on(run_acp_turn(&Silent, context, BACKEND_ID, request));
     assert_eq!(result.expect("a completed turn").process_outcome, ProcessOutcome::Completed);
     assert_eq!(vm.lifecycle(), [format!("boot {name} registry.example/workspace:1")]);
     let calls = vm.stdio_calls();

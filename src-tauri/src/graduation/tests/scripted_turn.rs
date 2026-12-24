@@ -14,7 +14,7 @@ pub(super) enum Answer {
     /// The agent stopped to ask the author something.
     Escalate(Vec<String>),
     /// OPU-FR-YBLE: an escalation of the kind `plan_update`.
-    PlanUpdate(crate::tools::agent_exec::protocol::AgentEscalation),
+    PlanUpdate(crate::implementation_agents::protocol::AgentEscalation),
     /// The same, under a reason the test names, so an escalation outside the
     /// rules of ESU-FR-19 can be composed.
     EscalateBecause { reason: String, questions: Vec<String> },
@@ -35,14 +35,14 @@ pub(super) enum Answer {
     /// The process did not complete.
     Process(ProcessOutcome),
     /// GRL-FR-QKDC: the turn ended, and its answer was refused for this reason.
-    Refused(crate::tools::agent_exec::protocol::EnvelopeInvalid),
+    Refused(crate::implementation_agents::protocol::EnvelopeInvalid),
     /// GRL-FR-PTCE: the vendor did not resume the session it was asked to.
     ResumeUnavailable,
     /// GRL-FR-PTCE: the vendor started a new session in place of the one it
     /// was asked to resume, and reported success there.
     FromAFreshSession,
     /// Nothing was launched at all.
-    Unlaunchable(AgentExecutionError),
+    Unlaunchable(TurnFailure),
 }
 
 /// What a scripted agent does with the author desk of its turn.
@@ -267,7 +267,7 @@ pub(super) fn execution(
     process_outcome: ProcessOutcome,
     response: Option<AgentResponseEnvelope>,
     session: Option<String>,
-) -> AgentExecution {
+) -> TurnReport {
     // A process that was stopped has no exit code, and one that exited with an
     // error has a code other than zero, as the real executor reports them.
     let exit_code = match process_outcome {
@@ -275,22 +275,21 @@ pub(super) fn execution(
         ProcessOutcome::Timeout | ProcessOutcome::Cancelled | ProcessOutcome::Terminated => None,
         _ => Some(0),
     };
-    AgentExecution {
+    TurnReport {
         process_outcome,
         exit_code,
         response,
-        stdout: CapturedStream::default(),
-        stderr: CapturedStream::default(),
+        usage: None,
         duration_ms: 0,
         resume_unavailable: false,
         refusal: None,
-        vendor_failure: None,
+        agent_failure: None,
         session: session.map(|id| SessionRef {
             session_id: Some(id),
             continuation_token: None,
             vendor: None,
         }),
-        container_removed: true,
+        may_still_run: false,
     }
 }
 

@@ -85,9 +85,6 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                 &Silent,
                 &claude_context,
                 AgentExecutionRequest {
-                    stage_overrides: None,
-                    steering: None,
-                    permissions: None,
                     author_desk: None,
                     pull_request_desk: None,
                     exchange: None,
@@ -107,9 +104,6 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                 &Silent,
                 &codex_context,
                 AgentExecutionRequest {
-                    stage_overrides: None,
-                    steering: None,
-                    permissions: None,
                     author_desk: None,
                     pull_request_desk: None,
                     exchange: None,
@@ -176,9 +170,6 @@ fn concurrent_requests_cannot_cross_contaminate() {
                 &Silent,
                 &claude_context,
                 AgentExecutionRequest {
-                    stage_overrides: None,
-                    steering: None,
-                    permissions: None,
                     author_desk: None,
                     pull_request_desk: None,
                     exchange: None,
@@ -198,9 +189,6 @@ fn concurrent_requests_cannot_cross_contaminate() {
                 &Silent,
                 &codex_context,
                 AgentExecutionRequest {
-                    stage_overrides: None,
-                    steering: None,
-                    permissions: None,
                     author_desk: None,
                     pull_request_desk: None,
                     exchange: None,
@@ -503,8 +491,8 @@ fn a_resumed_turn_carries_the_session_and_an_unsupported_one_says_so() {
 
     // Both pinned vendors can resume; the refusal path exists for one that
     // cannot, and is exercised through the descriptor's own predicate.
-    assert!(descriptor::CLAUDE_CODE.supports_resume());
-    assert!(descriptor::CODEX.supports_resume());
+    assert!(cli_agents::CLAUDE_CODE.abilities().resume);
+    assert!(cli_agents::CODEX.abilities().resume);
 }
 
 /// EAC-FR-10, EAC-FR-38 — no invocation parameter lives outside a descriptor.
@@ -591,15 +579,15 @@ fn every_parameter_is_a_descriptor_or_a_named_constant() {
     }
 
     // Each descriptor names the specification it transcribes (CCP-FR-01).
-    for descriptor in [&descriptor::CLAUDE_CODE, &descriptor::CODEX] {
-        assert!(descriptor.protocol_spec.starts_with("specifications/infra/"));
+    for spec in [cli_agents::claude_code::SPEC, cli_agents::codex::SPEC] {
+        assert!(spec.starts_with("specifications/infra/"));
     }
 }
 
 /// CCP-FR-02, CCP-FR-03, CCP-FR-04, CCP-FR-05, CCP-FR-06 / CCP-FR-02 / CCP-FR-05 — Claude Code's vector, exactly.
 #[test]
 fn claude_codes_vector_is_the_ordered_sequence_ccp_defines() {
-    let full = descriptor::CLAUDE_CODE.vendor_args(Some("opus"), Some("high"), "SID", None, None);
+    let full = cli_agents::CLAUDE_CODE.vendor_args(Some("opus"), Some("high"), "SID", None, None);
     assert_eq!(
         full,
         [
@@ -608,7 +596,7 @@ fn claude_codes_vector_is_the_ordered_sequence_ccp_defines() {
             "stream-json",
             "--verbose",
             "--json-schema",
-            descriptor::claude_code::ENVELOPE_SCHEMA,
+            cli_agents::claude_code::ENVELOPE_SCHEMA,
             "--permission-mode",
             "bypassPermissions",
             "--model",
@@ -621,7 +609,7 @@ fn claude_codes_vector_is_the_ordered_sequence_ccp_defines() {
     );
 
     // CCP-FR-02, CCP-FR-05: no model and no effort resolved, everything else in place.
-    let bare = descriptor::CLAUDE_CODE.vendor_args(None, None, "SID", None, None);
+    let bare = cli_agents::CLAUDE_CODE.vendor_args(None, None, "SID", None, None);
     assert_eq!(
         bare,
         [
@@ -630,7 +618,7 @@ fn claude_codes_vector_is_the_ordered_sequence_ccp_defines() {
             "stream-json",
             "--verbose",
             "--json-schema",
-            descriptor::claude_code::ENVELOPE_SCHEMA,
+            cli_agents::claude_code::ENVELOPE_SCHEMA,
             "--permission-mode",
             "bypassPermissions",
             "--session-id",
@@ -645,16 +633,16 @@ fn claude_codes_vector_is_the_ordered_sequence_ccp_defines() {
     // CCP-FR-05: every documented effort reaches the command line unaltered, and
     // one outside the set is refused rather than passed through.
     for effort in ["low", "medium", "high", "xhigh", "max"] {
-        assert!(descriptor::CLAUDE_CODE.effort_supported(effort));
-        let argv = descriptor::CLAUDE_CODE.vendor_args(None, Some(effort), "SID", None, None);
+        assert!(cli_agents::CLAUDE_CODE.effort_supported(effort));
+        let argv = cli_agents::CLAUDE_CODE.vendor_args(None, Some(effort), "SID", None, None);
         let at = argv.iter().position(|a| a == "--effort").expect("--effort");
         assert_eq!(argv[at + 1], effort);
     }
-    assert!(!descriptor::CLAUDE_CODE.effort_supported("ultracode"));
+    assert!(!cli_agents::CLAUDE_CODE.effort_supported("ultracode"));
 
     // CCP-FR-17: a resumed turn carries `--resume` and no
     // `--session-id`.
-    let resumed = descriptor::CLAUDE_CODE.vendor_args(None, None, "SID", Some("prior"), None);
+    let resumed = cli_agents::CLAUDE_CODE.vendor_args(None, None, "SID", Some("prior"), None);
     assert!(!resumed.iter().any(|a| a == "--session-id"));
     let at = resumed.iter().position(|a| a == "--resume").expect("--resume");
     assert_eq!(resumed[at + 1], "prior");
@@ -681,7 +669,7 @@ fn claude_codes_vector_is_the_ordered_sequence_ccp_defines() {
 
     // CCP-FR-08: the schema is fixed text carrying no task data, which is the
     // only reason it may ride on the vector at all.
-    let other = descriptor::CLAUDE_CODE.vendor_args(Some("sonnet"), None, "OTHER", None, None);
+    let other = cli_agents::CLAUDE_CODE.vendor_args(Some("sonnet"), None, "OTHER", None, None);
     let schema_of = |v: &[String]| {
         let at = v.iter().position(|a| a == "--json-schema").unwrap();
         v[at + 1].clone()
@@ -689,7 +677,7 @@ fn claude_codes_vector_is_the_ordered_sequence_ccp_defines() {
     assert_eq!(schema_of(&full), schema_of(&other));
     // And it is valid JSON describing the envelope.
     let schema: serde_json::Value =
-        serde_json::from_str(descriptor::claude_code::ENVELOPE_SCHEMA).expect("valid JSON Schema");
+        serde_json::from_str(cli_agents::claude_code::ENVELOPE_SCHEMA).expect("valid JSON Schema");
     assert_eq!(schema["properties"]["outcome"]["enum"][0], "success");
 }
 
@@ -697,7 +685,7 @@ fn claude_codes_vector_is_the_ordered_sequence_ccp_defines() {
 #[test]
 fn codexs_two_vectors_are_the_ordered_sequences_cdx_defines() {
     let fresh =
-        descriptor::CODEX.vendor_args(Some("gpt-6.1-sol"), Some("low"), "IGNORED", None, None);
+        cli_agents::CODEX.vendor_args(Some("gpt-6.1-sol"), Some("low"), "IGNORED", None, None);
     assert_eq!(
         fresh,
         [
@@ -718,7 +706,7 @@ fn codexs_two_vectors_are_the_ordered_sequences_cdx_defines() {
 
     // CDX-FR-02, CDX-FR-06, CDX-FR-07: neither model nor effort resolved.
     assert_eq!(
-        descriptor::CODEX.vendor_args(None, None, "IGNORED", None, None),
+        cli_agents::CODEX.vendor_args(None, None, "IGNORED", None, None),
         [
             "exec",
             "--json",
@@ -730,7 +718,7 @@ fn codexs_two_vectors_are_the_ordered_sequences_cdx_defines() {
 
     // CDX-FR-09, CDX-FR-10: the resumed grammar is its own, with the session id
     // before the `-` prompt.
-    let resumed = descriptor::CODEX.vendor_args(
+    let resumed = cli_agents::CODEX.vendor_args(
         Some("gpt-6.1-sol"),
         Some("low"),
         "IGNORED",
@@ -757,7 +745,7 @@ fn codexs_two_vectors_are_the_ordered_sequences_cdx_defines() {
     // CDX-FR-10, CDX-FR-11: `exec resume` accepts none of these at the pinned version, so a
     // resumed vector that carried one would be rejected before the run started. The vector
     // with every conditional part (the schema file and the reminder) is checked as well.
-    let resumed_full = descriptor::CODEX.argv(&descriptor::ArgvRequest {
+    let resumed_full = cli_agents::CODEX.argv(&cli_agents::ArgvRequest {
         model_id: Some("gpt-6.1-sol"),
         effort_id: Some("low"),
         assigned_session_id: "IGNORED",
@@ -824,8 +812,8 @@ fn codexs_two_vectors_are_the_ordered_sequences_cdx_defines() {
 /// from the other's.
 #[test]
 fn neither_vendor_descriptor_carries_the_others_vocabulary() {
-    let claude = include_str!("../descriptor/claude_code.rs");
-    let codex = include_str!("../descriptor/codex.rs");
+    let claude = include_str!("../cli_agents/claude_code.rs");
+    let codex = include_str!("../cli_agents/codex.rs");
 
     // Codex's vocabulary must not appear in Claude Code's transcription.
     // Matched as quoted literals, so a prose word like "execution" is not
@@ -865,6 +853,6 @@ fn neither_vendor_descriptor_carries_the_others_vocabulary() {
     }
 
     // Neither module reads the other.
-    assert!(!claude.contains("super::codex") && !claude.contains("descriptor::codex"));
-    assert!(!codex.contains("super::claude_code") && !codex.contains("descriptor::claude_code"));
+    assert!(!claude.contains("super::codex") && !claude.contains("cli_agents::codex"));
+    assert!(!codex.contains("super::claude_code") && !codex.contains("cli_agents::claude_code"));
 }

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use super::compose::{self, Composed};
 use super::*;
-use crate::agentic::LaunchVariable;
+use crate::agentic::{LaunchMaterial, LaunchVariable};
 use crate::tools::agent_exec::descriptor::{BindMount, ContainerSpec};
 use crate::tools::agent_exec::devcontainer_pool::RunningDevcontainer;
 use crate::tools::agent_exec::runtime::{BoxFuture, RuntimeError, RuntimeOutcome};
@@ -31,11 +31,14 @@ fn spec_for(program: &InteractiveProgram, composed: &Composed) -> ContainerSpec 
 }
 
 fn claude_credential(value: &str) -> AgentLaunchCredential {
-    AgentLaunchCredential::ClaudeEnvironment(vec![LaunchVariable {
-        name: "CLAUDE_CODE_OAUTH_TOKEN".into(),
-        value: SecretString::new(value.to_string()),
-        masked: true,
-    }])
+    AgentLaunchCredential {
+        mode: None,
+        material: LaunchMaterial::Environment(vec![LaunchVariable {
+            name: "CLAUDE_CODE_OAUTH_TOKEN".into(),
+            value: SecretString::new(value.to_string()),
+            masked: true,
+        }]),
+    }
 }
 
 // EAC-FR-LQJC, EAC-FR-HTEB, EAC-FR-LIQF: a shell is `docker run -i -t` with
@@ -97,7 +100,9 @@ fn the_headless_vector_stays_without_a_terminal() {
 #[test]
 fn an_agent_cli_passes_its_credential_by_name() {
     let mut composed = composed("/repo/wt");
-    let parts = compose::credential_parts(claude_credential("very-secret-value")).unwrap();
+    let parts =
+        compose::credential_parts(cli_agents::CLAUDE_CODE, claude_credential("very-secret-value"))
+            .unwrap();
     composed.env_names = parts.env_names;
     composed.env = parts.env;
     let program = InteractiveProgram::AgentCli(CliVendor::ClaudeCode);
@@ -114,10 +119,16 @@ fn an_agent_cli_passes_its_credential_by_name() {
 // EAC-FR-DQZP: Codex gets its login directory read/write and CODEX_HOME.
 #[test]
 fn codex_gets_its_login_directory() {
-    let parts = compose::credential_parts(AgentLaunchCredential::CodexConfigMount {
-        source: "/home/u/.codex".into(),
-        target: "/codex-home".into(),
-    })
+    let parts = compose::credential_parts(
+        cli_agents::CODEX,
+        AgentLaunchCredential {
+            mode: Some("login_folder".into()),
+            material: LaunchMaterial::Mount {
+                source: "/home/u/.codex".into(),
+                target: "/codex-home".into(),
+            },
+        },
+    )
     .unwrap();
     assert_eq!(parts.mounts.len(), 1);
     assert!(!parts.mounts[0].read_only);
@@ -195,11 +206,14 @@ fn a_codex_terminal_gets_the_session_state_of_its_mode() {
     let executor = AgentCliExecutor::default().with_session_state_root(root.join("state"));
     let program = InteractiveProgram::AgentCli(CliVendor::Codex);
 
-    let token = AgentLaunchCredential::CodexEnvironment(vec![LaunchVariable {
-        name: "CODEX_ACCESS_TOKEN".into(),
-        value: SecretString::new("codex-access-FAKE".to_string()),
-        masked: true,
-    }]);
+    let token = AgentLaunchCredential {
+        mode: Some("access_token".into()),
+        material: LaunchMaterial::Environment(vec![LaunchVariable {
+            name: "CODEX_ACCESS_TOKEN".into(),
+            value: SecretString::new("codex-access-FAKE".to_string()),
+            masked: true,
+        }]),
+    };
     let mut with_token = extras(&sessions, "t-token");
     with_token.credential = Some(token);
     let composed = executor.compose_interactive(&fs, &checkout, &program, with_token).unwrap();
@@ -219,9 +233,12 @@ fn a_codex_terminal_gets_the_session_state_of_its_mode() {
     let login = root.join("login");
     fs.create_dir(&login).unwrap();
     let mut with_login = extras(&sessions, "t-login");
-    with_login.credential = Some(AgentLaunchCredential::CodexConfigMount {
-        source: login.clone(),
-        target: "/home/agent/.codex".into(),
+    with_login.credential = Some(AgentLaunchCredential {
+        mode: Some("login_folder".into()),
+        material: LaunchMaterial::Mount {
+            source: login.clone(),
+            target: "/home/agent/.codex".into(),
+        },
     });
     let composed = executor.compose_interactive(&fs, &checkout, &program, with_login).unwrap();
     assert!(composed.session_dir.is_none());

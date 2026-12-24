@@ -489,8 +489,8 @@ fn a_quit_interrupts_the_running_turns_of_every_open_project() {
     // GRD-FR-TWMA, PWN-FR-CTXT: the window that answers last must not decide
     // which project the shutdown reaches.
     use crate::graduation::{GraduationInterruptionReason as Reason, GraduationState};
+    use crate::implementation_agents::CancellationToken;
     use crate::project_scope::ProjectScopes;
-    use crate::tools::agent_exec::runtime::CancellationToken;
     use tauri::Manager;
     let app = tauri::test::mock_app();
     app.manage(ProjectScopes::default());

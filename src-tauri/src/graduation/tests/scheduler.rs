@@ -6,8 +6,8 @@
 //! scheduler chose, and in what order.
 
 use super::*;
+use crate::implementation_agents::CancellationToken;
 use crate::project_settings::{GraduationConcurrency, ProjectConfig};
-use crate::tools::agent_exec::runtime::CancellationToken;
 
 /// A fixture whose loop does not start by itself, so a run saved here waits for
 /// the scheduler call the scenario makes.

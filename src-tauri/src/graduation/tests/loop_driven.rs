@@ -244,7 +244,7 @@ fn a_turn_that_could_not_be_launched_rests_the_run() {
     let run = fx.enqueue(&stream, "Add the empty state to the panel.");
 
     let dispatch = ScriptedDispatch::new(vec![Turn::answering(Answer::Unlaunchable(
-        AgentExecutionError::RuntimeUnavailable,
+        TurnFailure::from(crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable),
     ))]);
     let run = fx.drive(&run, dispatch);
 
@@ -735,10 +735,23 @@ fn no_outcome_of_the_seam_ends_a_run() {
     use GraduationInterruptionReason::{LaunchFailed, RemoteFailed};
     let lost = crate::compute::ComputeError::new("ssh_unreachable", "The machine is gone.");
     for (error, reason) in [
-        (AgentExecutionError::RuntimeUnavailable, LaunchFailed),
-        (AgentExecutionError::IntegrationUnresolved("none".to_string()), LaunchFailed),
+        (
+            TurnFailure::from(crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable),
+            LaunchFailed,
+        ),
+        (
+            TurnFailure::from(
+                crate::tools::agent_exec::AgentExecutionError::IntegrationUnresolved(
+                    "none".to_string(),
+                ),
+            ),
+            LaunchFailed,
+        ),
         // REX-FR-REST: a failed machine rests the run with its own sentence.
-        (AgentExecutionError::RemoteFailed(lost), RemoteFailed),
+        (
+            TurnFailure::from(crate::tools::agent_exec::AgentExecutionError::RemoteFailed(lost)),
+            RemoteFailed,
+        ),
     ] {
         let fx = Fixture::new();
         let stream = fx.stream("editor");

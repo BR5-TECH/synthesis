@@ -110,7 +110,7 @@ fn no_tool_reads_holds_or_returns_a_credential() {
 /// failures are variants of its own enumeration rather than `ToolExecutionError`.
 #[test]
 fn the_loop_facing_tool_is_unreachable_by_any_model() {
-    use crate::tools::agent_exec::protocol::{
+    use crate::implementation_agents::protocol::{
         AgentTaskRequest, TaskInvalid, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS,
     };
 

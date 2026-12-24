@@ -1,7 +1,7 @@
 //! EAC-FR-KBVA, CCP-FR-NJKA, CDX-FR-16, CDX-FR-PEPH — a failed run carries
 //! the failure message the vendor reported, masked, on one line, and cut.
 
-use super::super::descriptor::{claude_code, codex};
+use super::super::cli_agents::{claude_code, codex};
 use super::*;
 
 fn claude_result(event: serde_json::Value) -> String {

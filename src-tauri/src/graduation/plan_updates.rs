@@ -252,9 +252,9 @@ impl GraduationRest {
 /// GRL-FR-QKDC then follows on the terms of every refused answer. Every other
 /// answer is returned as it came.
 pub fn refuse_plan_update(
-    execution: crate::tools::agent_exec::AgentExecution,
-) -> crate::tools::agent_exec::AgentExecution {
-    use crate::tools::agent_exec::ProcessOutcome;
+    execution: crate::implementation_agents::TurnReport,
+) -> crate::implementation_agents::TurnReport {
+    use crate::implementation_agents::ProcessOutcome;
     let response = execution.response.as_ref();
     let plan = execution.process_outcome == ProcessOutcome::Completed
         && response.and_then(|r| r.escalation.as_ref()).is_some_and(|e| e.is_plan_update());
@@ -262,10 +262,10 @@ pub fn refuse_plan_update(
         return execution;
     }
     let session = execution.session.clone().or_else(|| response.and_then(|r| r.session.clone()));
-    crate::tools::agent_exec::AgentExecution {
+    crate::implementation_agents::TurnReport {
         process_outcome: ProcessOutcome::InvalidStructuredOutput,
         response: None,
-        refusal: Some(crate::tools::agent_exec::protocol::EnvelopeInvalid::EscalationShape),
+        refusal: Some(crate::implementation_agents::protocol::EnvelopeInvalid::EscalationShape),
         session,
         ..execution
     }

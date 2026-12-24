@@ -18,8 +18,11 @@ use crate::agent_protocols::{
     Stages, StoredAuth, Transport,
 };
 use crate::git_exchange::test_support::{BareRemote, Fixture};
-use crate::tools::agent_exec::acp_turn::ProtocolCollaborators;
-use crate::tools::agent_exec::exchange_turn::ExchangeScope;
+use crate::implementation_agents::a2a::{run_a2a_turn, A2aCollaborators, A2aContext};
+use crate::implementation_agents::connected::ConnectedTurnError;
+use crate::implementation_agents::{
+    AgentTurn, ExchangeScope, TurnObservers, TurnReport, TurnWorkspace,
+};
 
 pub(super) const BACKEND_ID: &str = "pab-1";
 pub(super) const BEARER: &str = "a2a-bearer-FAKE-TEST-SECRET-0123456789";
@@ -324,13 +327,12 @@ fn keys() -> Arc<FakeKeys> {
 
 /// The collaborators of a test: the bearer secret, short resubscription
 /// delays, and generous limits.
-pub(super) fn a2a_collaborators() -> ProtocolCollaborators {
-    ProtocolCollaborators {
+pub(super) fn a2a_collaborators() -> A2aCollaborators {
+    A2aCollaborators {
         secrets: Arc::new(keys()),
-        a2a_request_limit: Duration::from_secs(30),
-        a2a_resubscribe_delays: vec![Duration::from_millis(1); 3],
-        a2a_cancel_grace: Duration::from_secs(10),
-        ..ProtocolCollaborators::default()
+        request_limit: Duration::from_secs(30),
+        resubscribe_delays: vec![Duration::from_millis(1); 3],
+        cancel_grace: Duration::from_secs(10),
     }
 }
 
@@ -349,7 +351,7 @@ pub(super) fn a2a_scope(f: &Fixture) -> ExchangeScope {
 
 /// What one A2A turn gave.
 pub(super) struct A2aRun {
-    pub result: Result<AgentExecution, AgentExecutionError>,
+    pub result: Result<TurnReport, ConnectedTurnError>,
     pub activity: Arc<CollectedActivity>,
 }
 
@@ -359,35 +361,30 @@ pub(super) fn run_a2a(
     harness: &Harness,
     f: &Fixture,
     task: AgentTaskRequest,
-    adjust: impl FnOnce(&mut AgentExecutionRequest),
+    adjust: impl FnOnce(&mut AgentTurn),
 ) -> A2aRun {
     let activity = Arc::new(CollectedActivity::default());
-    let mut request = AgentExecutionRequest {
-        stage_overrides: None,
-        steering: None,
-        permissions: None,
-        author_desk: None,
-        pull_request_desk: None,
-        exchange: Some(a2a_scope(f)),
-        sandbox_scope: None,
-        turn_kind: TurnKind::Work,
-        execution_directory: f.work.clone(),
+    let mut request = AgentTurn {
+        kind: TurnKind::Work,
         task,
         cancellation: CancellationToken::new(),
-        activity: Some(activity.clone()),
-        durable_output: None,
-        supplementary_mount: None,
-        milestone_seed: None,
-        addressable_ids: Vec::new(),
+        workspace: TurnWorkspace {
+            directory: f.work.clone(),
+            queue_key: None,
+            exchange: Some(a2a_scope(f)),
+            read_only_bundle: None,
+        },
+        author: Default::default(),
+        observers: TurnObservers { activity: Some(activity.clone()), durable_output: None },
     };
     adjust(&mut request);
-    let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))
-        .with_session_state_root(harness.sessions_root())
-        .with_protocol(a2a_collaborators());
+    let collaborators = a2a_collaborators();
+    let context =
+        A2aContext { store: &harness.store, fs: &harness.fs, collaborators: &collaborators };
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("runtime")
-        .block_on(executor.execute_agent_cli(&Silent, &harness.context(), request));
+        .block_on(run_a2a_turn(&Silent, context, BACKEND_ID, request));
     A2aRun { result, activity }
 }

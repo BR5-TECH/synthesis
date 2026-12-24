@@ -75,9 +75,6 @@ async fn launch_with(
             &Silent,
             &context,
             AgentExecutionRequest {
-                stage_overrides: None,
-                steering: None,
-                permissions: None,
                 author_desk: None,
                 pull_request_desk: None,
                 exchange: None,

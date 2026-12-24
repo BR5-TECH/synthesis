@@ -399,8 +399,8 @@ impl GraduationTaskInput {
 ///
 /// The kind says which of the author's own reasoning-effort selections applies
 /// and which side of EAC-FR-41's masking the turn stands on.
-pub(crate) fn turn_kind_for(part: &str) -> crate::tools::agent_exec::TurnKind {
-    use crate::tools::agent_exec::TurnKind;
+pub(crate) fn turn_kind_for(part: &str) -> crate::implementation_agents::TurnKind {
+    use crate::implementation_agents::TurnKind;
     match part {
         phases::PART_REVIEW => TurnKind::Review,
         phases::PART_SEMANTIC_MERGE => TurnKind::SemanticRebase,
@@ -420,8 +420,8 @@ pub(crate) fn turn_kind_for(part: &str) -> crate::tools::agent_exec::TurnKind {
 pub(crate) fn turn_kind_for_run(
     run: &GraduationRun,
     part: &str,
-) -> crate::tools::agent_exec::TurnKind {
-    use crate::tools::agent_exec::TurnKind;
+) -> crate::implementation_agents::TurnKind {
+    use crate::implementation_agents::TurnKind;
     // GRL-FR-UNKD / GXD-FR-XQJR: the one turn of a PR summary run.
     if run.is_pr_summary() {
         return TurnKind::PrMaintenance;

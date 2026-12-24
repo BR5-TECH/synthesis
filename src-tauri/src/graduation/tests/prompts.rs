@@ -385,7 +385,7 @@ fn the_review_refusal_names_the_shape_a_verdict_must_take() {
 // changes. A refusal the agent cannot repair has none.
 #[test]
 fn every_correctable_refusal_has_a_correction_that_keeps_the_work() {
-    use crate::tools::agent_exec::protocol::EnvelopeInvalid;
+    use crate::implementation_agents::protocol::EnvelopeInvalid;
     for section in driver::corrections::correction_sections() {
         let text = driver::prompt_section(&driver::REFUSALS, section)
             .unwrap_or_else(|| panic!("refusals.md holds the {section} correction"));

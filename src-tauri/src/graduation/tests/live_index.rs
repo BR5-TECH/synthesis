@@ -48,7 +48,7 @@ fn work_output(fx: &Fixture, run: &GraduationRun, texts: &[&str]) {
                     &run.id,
                     GraduationLogProducer::WorkTurn,
                     Some(run.pass()),
-                    &crate::tools::agent_exec::DurableActivity {
+                    &crate::implementation_agents::DurableActivity {
                         record_id: crate::notes::new_note_id(),
                         at: crate::notes::now_rfc3339(),
                         channel: "stdout",
@@ -335,18 +335,12 @@ fn a_driven_work_turn_is_readable_before_it_ends() {
     let run = fx.enqueue(&stream, "Write the panel.");
     let app = fx.app.clone();
     let run_id = run.id.clone();
-    let seen: Arc<
-        Mutex<Option<(GraduationLogIndexes, GraduationLogIndexes, GraduationLogIndexes)>>,
-    > = Arc::new(Mutex::new(None));
+    let seen: Arc<Mutex<Option<(GraduationLogIndexes, GraduationLogIndexes)>>> =
+        Arc::new(Mutex::new(None));
     let into = seen.clone();
 
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work().writing("src/panel.ts", "1\n").doing(move || {
-            let fs = crate::graduation::store_fs(&app).expect("a store");
-            let base = crate::graduation::store_base(&app).expect("a store");
-            let on_disk = crate::graduation::store::read_run_record(&fs, &base, &run_id)
-                .expect("the saved record")
-                .logs;
             let got = crate::graduation::get_graduation_run(
                 app.clone(),
                 run_id.clone(),
@@ -361,17 +355,13 @@ fn a_driven_work_turn_is_readable_before_it_ends() {
                 .find(|entry| entry.id == run_id)
                 .expect("listed")
                 .logs;
-            *into.lock().unwrap() = Some((on_disk, got, listed));
+            *into.lock().unwrap() = Some((got, listed));
         }),
         Turn::ready(),
     ]);
     let driven = fx.drive(&run, dispatch);
 
-    let (on_disk, got, listed) = seen.lock().unwrap().take().expect("the turn ran");
-    assert!(
-        !names(&on_disk, GraduationLogStream::Structured, "working", Some(1)),
-        "the saved copy is behind inside the turn"
-    );
+    let (got, listed) = seen.lock().unwrap().take().expect("the turn ran");
     assert!(names(&got, GraduationLogStream::Structured, "working", Some(1)));
     assert!(names(&listed, GraduationLogStream::Structured, "working", Some(1)));
 

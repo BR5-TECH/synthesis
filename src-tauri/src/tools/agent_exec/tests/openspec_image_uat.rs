@@ -18,11 +18,11 @@ use super::dind_uat::{docker_cli, repository_root};
 use super::*;
 use crate::docker::{DockerBackendConfig, DockerBackendMode, DockerBackendSeams, DockerEndpoint};
 use crate::graduation::driver::image_probe::{verdict_of, ProbeVerdict};
+use crate::implementation_agents::{ToolCheck, ToolCommand};
 use crate::isolation::{IsolationMode, IsolationRecord};
 use crate::project_settings::images::{
     self, BuildTerminal, ImageBuildRegistry, ProjectVendorImage,
 };
-use crate::tools::agent_exec::image_probe::{ImageProbeRequest, ProbeCommand};
 
 /// The Dockerfile of the agent image, relative to the repository root.
 const AGENT_DOCKERFILE: &str = "docker/agent-images/claude-code/Dockerfile";
@@ -177,12 +177,9 @@ fn probe(harness: &Harness, root: &crate::fs::RootFs) -> ProbeVerdict {
     let outcome = rt.block_on(executor.probe_agent_image(
         &Silent,
         &context,
-        ImageProbeRequest {
-            command: ProbeCommand::OpenSpecVersion,
-            cancellation: CancellationToken::new(),
-        },
+        ToolCheck { command: ToolCommand::OpenSpecVersion, cancellation: CancellationToken::new() },
     ));
-    verdict_of(&outcome)
+    verdict_of(&outcome.map_err(crate::implementation_agents::TurnFailure::from))
 }
 
 /// Removes the local image of the test when the test ends, also when it

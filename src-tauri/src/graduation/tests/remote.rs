@@ -15,14 +15,15 @@ use crate::compute::tests::MemorySecrets;
 use crate::compute::{ComputeError, ERR_PROVIDER_MISSING, ERR_TOKEN_REJECTED};
 use crate::graduation::record::{PullRequestState, RunPullRequest};
 use crate::graduation::remote_run::vm_ends;
+use crate::implementation_agents::protocol::{AgentTaskRequest, Cancellation, ExecutionControls};
+use crate::implementation_agents::ExchangeScope;
 use crate::project_settings::execution_target::{
     write_execution_target_to, ExecutionTarget, ImageDelivery, TargetKind,
 };
 use crate::project_settings::machine_sizes;
-use crate::tools::agent_exec::exchange_turn::ExchangeScope;
-use crate::tools::agent_exec::protocol::{AgentTaskRequest, Cancellation, ExecutionControls};
 use crate::tools::agent_exec::remote::prepare::Delivery;
 use crate::tools::agent_exec::sandbox::SandboxScope;
+use crate::tools::agent_exec::{AgentExecutionError, AgentExecutionRequest};
 
 impl Fixture {
     /// The compute state of the application over `ledger`, with one SSH host
@@ -58,9 +59,6 @@ impl Fixture {
 
 fn turn_of(fx: &Fixture, turn_kind: TurnKind) -> AgentExecutionRequest {
     AgentExecutionRequest {
-        stage_overrides: None,
-        steering: None,
-        permissions: None,
         author_desk: None,
         pull_request_desk: None,
         exchange: Some(ExchangeScope {

@@ -7,10 +7,8 @@ use crate::graduation::logs::outline::GraduationLogOutline;
 use crate::graduation::logs::row_read::{GraduationCallDetail, GraduationLogRowPage};
 use crate::graduation::logs::{self, GraduationLogCursor, GraduationLogProducer};
 use crate::graduation::logs::{GraduationActivitySink, GraduationLogStream};
-use crate::tools::agent_exec::descriptor::call::{
-    CallDetail, CallEvent, CallFacts, CallOutcome, CutText,
-};
-use crate::tools::agent_exec::{DurableActivity, DurableOutputSink};
+use crate::implementation_agents::call::{CallDetail, CallEvent, CallFacts, CallOutcome, CutText};
+use crate::implementation_agents::{DurableActivity, DurableOutputSink};
 use serde_json::json;
 
 /// A run of which one turn has written its log, at rest in `working`, pass 1.

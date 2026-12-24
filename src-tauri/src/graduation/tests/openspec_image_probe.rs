@@ -4,9 +4,7 @@
 
 use super::change_runs::*;
 use super::*;
-use crate::tools::agent_exec::image_probe::{ImageProbe, ImageProbeOutcome};
-use crate::tools::agent_exec::runtime::RunEnd;
-use crate::tools::agent_exec::AgentExecutionError;
+use crate::implementation_agents::{ToolCheckOutcome, ToolEnd, ToolRun, TurnFailure};
 
 /// An apply run that waits in its queue.
 fn queued_apply(fx: &Fixture) -> GraduationRun {
@@ -119,7 +117,7 @@ fn a_transient_probe_runs_once_more() {
     let (fx, _, _) = change_fixture(ALL_DONE);
     let run = queued_apply(&fx);
     let dispatch = ScriptedDispatch::new(vec![Turn::work(), Turn::ready()]);
-    let timed_out = probe_ended(RunEnd::TimedOut, None, "");
+    let timed_out = probe_ended(ToolEnd::TimedOut, None, "");
     dispatch.script_probes(vec![timed_out.clone(), probe_answer(Some(0), "1.17.0\n")]);
     let done = fx.drive(&run, dispatch.clone());
     assert_eq!(dispatch.probes_taken(), 2);
@@ -170,8 +168,10 @@ fn a_recorded_version_is_not_probed_again() {
 // container does not start, run once more.
 #[test]
 fn a_signal_and_a_container_that_does_not_start_run_once_more() {
-    let unstarted: ProbeAnswer = Err(AgentExecutionError::LaunchFailed("no start".into()));
-    for first in [probe_ended(RunEnd::Terminated, None, ""), unstarted] {
+    let unstarted: ProbeAnswer = Err(TurnFailure::from(
+        crate::tools::agent_exec::AgentExecutionError::LaunchFailed("no start".into()),
+    ));
+    for first in [probe_ended(ToolEnd::Terminated, None, ""), unstarted] {
         let (fx, _, _) = change_fixture(ALL_DONE);
         let run = queued_apply(&fx);
         let dispatch = ScriptedDispatch::new(vec![Turn::work(), Turn::ready()]);
@@ -193,7 +193,7 @@ fn two_transient_probe_outcomes_rest_the_run_with_failed() {
     let (fx, _, _) = change_fixture(ALL_DONE);
     let run = queued_apply(&fx);
     let dispatch = ScriptedDispatch::new(vec![Turn::work(), Turn::ready()]);
-    let timed_out = probe_ended(RunEnd::TimedOut, None, "");
+    let timed_out = probe_ended(ToolEnd::TimedOut, None, "");
     dispatch.script_probes(vec![timed_out.clone(), timed_out, probe_answer(Some(0), "1.17.0\n")]);
     let blocked = fx.drive(&run, dispatch.clone());
     assert_eq!(blocked.state, GraduationRunState::Blocked, "{blocked:?}");
@@ -255,9 +255,13 @@ fn a_pr_summary_run_runs_no_probe() {
 #[test]
 fn a_runtime_or_image_setting_error_is_no_probe_outcome() {
     for error in [
-        AgentExecutionError::RuntimeUnavailable,
-        AgentExecutionError::VendorImageUnresolved("vendor_image_unconfigured".into()),
-        AgentExecutionError::ImageUnavailable("claude_code".into()),
+        TurnFailure::from(crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable),
+        TurnFailure::from(crate::tools::agent_exec::AgentExecutionError::VendorImageUnresolved(
+            "vendor_image_unconfigured".into(),
+        )),
+        TurnFailure::from(crate::tools::agent_exec::AgentExecutionError::ImageUnavailable(
+            "claude_code".into(),
+        )),
     ] {
         let (fx, _, _) = change_fixture(ALL_DONE);
         let run = queued_apply(&fx);
@@ -278,7 +282,7 @@ fn a_runtime_or_image_setting_error_is_no_probe_outcome() {
             not_run.iter().filter(|r| r.fields["run_id"] == run.id.as_str()).collect();
         assert_eq!(ours.len(), 1, "{error:?}");
         assert_eq!(ours[0].level, crate::logging::LogLevel::Warn);
-        assert_eq!(ours[0].fields["code"], error.kind());
+        assert_eq!(ours[0].fields["code"], error.code.as_str());
     }
 }
 
@@ -290,7 +294,7 @@ fn a_skipped_probe_lets_the_dispatch_go_on_and_records_nothing() {
     let (fx, _, _) = change_fixture(ALL_DONE);
     let run = queued_apply(&fx);
     let dispatch = ScriptedDispatch::new(vec![Turn::work(), Turn::ready()]);
-    dispatch.script_probes(vec![Ok(ImageProbeOutcome::Skipped)]);
+    dispatch.script_probes(vec![Ok(ToolCheckOutcome::Skipped)]);
     let done = fx.drive(&run, dispatch.clone());
     assert_eq!(dispatch.probes_taken(), 1, "a skip runs no retry");
     assert_eq!(done.state, GraduationRunState::Completed, "{done:?}");
@@ -313,43 +317,53 @@ fn a_skipped_probe_lets_the_dispatch_go_on_and_records_nothing() {
 fn the_verdict_of_a_probe_outcome() {
     use crate::graduation::driver::image_probe::{verdict_of, ProbeVerdict};
     let ended = |end, status| {
-        Ok(ImageProbeOutcome::Ran(ImageProbe {
+        Ok(ToolCheckOutcome::Ran(ToolRun {
             end,
             exit_status: status,
             stdout: b"1.2.3".to_vec(),
             stderr: Vec::new(),
         }))
     };
-    assert_eq!(verdict_of(&ended(RunEnd::Exited, Some(0))), ProbeVerdict::Usable("1.2.3".into()));
+    assert_eq!(verdict_of(&ended(ToolEnd::Exited, Some(0))), ProbeVerdict::Usable("1.2.3".into()));
+    assert_eq!(verdict_of(&ended(ToolEnd::Exited, Some(127))), ProbeVerdict::Unusable("not_found"));
+    assert_eq!(verdict_of(&ended(ToolEnd::Exited, Some(1))), ProbeVerdict::Unusable("failed"));
+    assert_eq!(verdict_of(&ended(ToolEnd::Exited, Some(2))), ProbeVerdict::Unusable("failed"));
     assert_eq!(
-        verdict_of(&ended(RunEnd::EndedAfterFinalEvent, Some(0))),
-        ProbeVerdict::Usable("1.2.3".into())
+        verdict_of(&ended(ToolEnd::Terminated, None)),
+        ProbeVerdict::Transient("cli_failed")
     );
-    assert_eq!(verdict_of(&ended(RunEnd::Exited, Some(127))), ProbeVerdict::Unusable("not_found"));
-    assert_eq!(verdict_of(&ended(RunEnd::Exited, Some(1))), ProbeVerdict::Unusable("failed"));
-    assert_eq!(verdict_of(&ended(RunEnd::Exited, Some(2))), ProbeVerdict::Unusable("failed"));
-    assert_eq!(verdict_of(&ended(RunEnd::Terminated, None)), ProbeVerdict::Transient("cli_failed"));
-    assert_eq!(verdict_of(&ended(RunEnd::Exited, None)), ProbeVerdict::Transient("cli_failed"));
+    assert_eq!(verdict_of(&ended(ToolEnd::Exited, None)), ProbeVerdict::Transient("cli_failed"));
     assert_eq!(
-        verdict_of(&ended(RunEnd::TimedOut, None)),
+        verdict_of(&ended(ToolEnd::TimedOut, None)),
         ProbeVerdict::Transient("cli_timed_out")
     );
     assert_eq!(
-        verdict_of(&ended(RunEnd::TimedOut, Some(127))),
+        verdict_of(&ended(ToolEnd::TimedOut, Some(127))),
         ProbeVerdict::Transient("cli_timed_out")
     );
-    assert_eq!(verdict_of(&ended(RunEnd::Cancelled, None)), ProbeVerdict::Cancelled);
-    assert_eq!(verdict_of(&Ok(ImageProbeOutcome::Skipped)), ProbeVerdict::Skipped);
+    assert_eq!(verdict_of(&ended(ToolEnd::Cancelled, None)), ProbeVerdict::Cancelled);
+    assert_eq!(verdict_of(&Ok(ToolCheckOutcome::Skipped)), ProbeVerdict::Skipped);
+    // IMA-FR-JYFX: an agent with no environment of its own has no image to blame.
     assert_eq!(
-        verdict_of(&Err(AgentExecutionError::LaunchFailed("x".into()))),
+        verdict_of(&Ok(ToolCheckOutcome::NotApplicable)),
+        ProbeVerdict::NotAnOutcome("not_applicable".into())
+    );
+    assert_eq!(
+        verdict_of(&Err(TurnFailure::from(
+            crate::tools::agent_exec::AgentExecutionError::LaunchFailed("x".into())
+        ))),
         ProbeVerdict::Transient("cli_failed")
     );
     assert_eq!(
-        verdict_of(&Err(AgentExecutionError::RuntimeUnavailable)),
-        ProbeVerdict::NotAnOutcome("runtime_unavailable")
+        verdict_of(&Err(TurnFailure::from(
+            crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable
+        ))),
+        ProbeVerdict::NotAnOutcome("runtime_unavailable".into())
     );
     assert_eq!(
-        verdict_of(&Err(AgentExecutionError::VendorImageUnresolved("x".into()))),
-        ProbeVerdict::NotAnOutcome("vendor_image_unresolved")
+        verdict_of(&Err(TurnFailure::from(
+            crate::tools::agent_exec::AgentExecutionError::VendorImageUnresolved("x".into())
+        ))),
+        ProbeVerdict::NotAnOutcome("vendor_image_unresolved".into())
     );
 }

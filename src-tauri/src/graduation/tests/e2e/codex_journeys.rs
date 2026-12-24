@@ -23,15 +23,16 @@ use crate::agentic::{AgenticRecord, CodexAuthMode, PathOrigin};
 use crate::graduation::{
     GraduationEscalationAnswer, GraduationEscalationOrigin, GraduationRun, GraduationRunState,
 };
-use crate::tools::agent_exec::descriptor::{codex, ContainerSpec};
-use crate::tools::agent_exec::protocol::ResultContract;
+use crate::implementation_agents::protocol::ResultContract;
+use crate::implementation_agents::{AgentTurn, TurnFailure};
+use crate::tools::agent_exec::adapter::{report_of, request_of};
+use crate::tools::agent_exec::cli_agents::codex;
+use crate::tools::agent_exec::descriptor::ContainerSpec;
 use crate::tools::agent_exec::runtime::{
     BoxFuture, CapturedStream, ContainerRemoval, DockerRuntime, RunEnd, RunRequest, RuntimeError,
     RuntimeOutcome, StreamChannel,
 };
-use crate::tools::agent_exec::{
-    AgentCliExecutor, AgentExecutionError, AgentExecutionRequest, LaunchContext, TurnKind,
-};
+use crate::tools::agent_exec::{AgentCliExecutor, LaunchContext, TurnKind};
 
 /// The thread every scripted Codex turn reports, so a resume can be seen to
 /// name it.
@@ -222,26 +223,26 @@ pub(super) struct ExecutorDispatch {
     dispatched: Mutex<Vec<Dispatched>>,
 }
 
-impl crate::graduation::driver::GraduationDispatch<Runtime> for ExecutorDispatch {
+impl crate::graduation::driver::scripted::TurnScript for ExecutorDispatch {
     fn dispatch_graduation_turn<'a>(
         &'a self,
         app: &'a tauri::AppHandle<Runtime>,
         project_key: &'a str,
-        request: AgentExecutionRequest,
-    ) -> crate::graduation::driver::DispatchFuture<'a> {
+        turn: AgentTurn,
+    ) -> crate::implementation_agents::TurnFuture<'a> {
         self.dispatched.lock().unwrap().push(Dispatched {
-            turn_kind: request.turn_kind,
-            purpose: input_text(&request, "purpose"),
-            answers: input_text(&request, "escalation_answers"),
-            instruction: request.task.instruction.clone(),
-            result_contract: request.task.result_contract,
-            resume: request
+            turn_kind: turn.kind,
+            purpose: input_text(&turn, "purpose"),
+            answers: input_text(&turn, "escalation_answers"),
+            instruction: turn.task.instruction.clone(),
+            result_contract: turn.task.result_contract,
+            resume: turn
                 .task
                 .resume
                 .as_ref()
                 .map(|r| (r.session_id.clone(), r.continuation_token.clone())),
         });
-        *self.runtime.directory.lock().unwrap() = Some(request.execution_directory.clone());
+        *self.runtime.directory.lock().unwrap() = Some(turn.workspace.directory.clone());
         Box::pin(async move {
             let store = app.state::<crate::global_settings::GlobalSettingsStore>();
             let integrations = app.state::<crate::agentic::AgenticIntegrations>();
@@ -260,7 +261,9 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ExecutorDispatch
                 build_folders: &[],
                 devcontainer: None,
             };
-            self.executor.execute_agent_cli(app, &context, request).await
+            let execution =
+                self.executor.execute_agent_cli(app, &context, request_of(turn)).await?;
+            Ok(report_of("codex", execution))
         })
     }
 
@@ -268,14 +271,18 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ExecutorDispatch
         &'a self,
         _app: &'a tauri::AppHandle<Runtime>,
         _project_key: &'a str,
-        _request: crate::tools::agent_exec::image_probe::ImageProbeRequest,
-    ) -> crate::graduation::driver::ProbeFuture<'a> {
-        Box::pin(async { Err(AgentExecutionError::LaunchFailed("no probe here".into())) })
+        _request: crate::implementation_agents::ToolCheck,
+    ) -> crate::implementation_agents::ToolCheckFuture<'a> {
+        Box::pin(async {
+            Err(TurnFailure::from(crate::tools::agent_exec::AgentExecutionError::LaunchFailed(
+                "no probe here".into(),
+            )))
+        })
     }
 }
 
 /// One field of the task input, as JSON text, empty where it is absent.
-fn input_text(request: &AgentExecutionRequest, key: &str) -> String {
+fn input_text(request: &AgentTurn, key: &str) -> String {
     request
         .task
         .input

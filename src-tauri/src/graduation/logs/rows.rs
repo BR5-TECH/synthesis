@@ -9,8 +9,8 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
+use crate::implementation_agents::call::{CallEvent, CallFacts, CallOutcome};
 use crate::statistics::time::parse_instant_ms;
-use crate::tools::agent_exec::descriptor::call::{CallEvent, CallFacts, CallOutcome};
 use crate::tools::milestone_tool::{state_of_snapshot, Milestone, MilestoneState, MilestoneStatus};
 
 use super::records::DetailRef;

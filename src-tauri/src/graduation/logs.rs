@@ -535,10 +535,10 @@ pub fn activity_record(
     run_id: &str,
     producer: GraduationLogProducer,
     pass: Option<u32>,
-    activity: &crate::tools::agent_exec::DurableActivity,
+    activity: &crate::implementation_agents::DurableActivity,
     detail: Option<records::DetailRef>,
 ) -> Option<GraduationActivityRecord> {
-    if !crate::tools::agent_exec::is_safe_kind(activity.kind) || !producer.writes_activity() {
+    if !crate::implementation_agents::is_safe_kind(activity.kind) || !producer.writes_activity() {
         return None;
     }
     let pass = pass.filter(|_| producer.carries_pass());
@@ -557,9 +557,9 @@ pub fn activity_record(
         channel: activity.channel.to_string(),
         kind: activity.kind.to_string(),
         summary: if activity.kind == rows::KIND_MILESTONE {
-            crate::tools::agent_exec::descriptor::milestone_summary(&activity.summary)
+            crate::implementation_agents::activity::milestone_summary(&activity.summary)
         } else {
-            crate::tools::agent_exec::descriptor::summary_line(&activity.summary)
+            crate::implementation_agents::activity::summary_line(&activity.summary)
         },
         turn: Some(activity.turn.clone()).filter(|turn| !turn.is_empty()),
         text: activity.text.clone(),
@@ -611,8 +611,8 @@ impl<R: tauri::Runtime> GraduationActivitySink<R> {
     /// that points to it. A detail that cannot be kept stops nothing.
     fn keep_detail(
         &self,
-        activity: &crate::tools::agent_exec::DurableActivity,
-        detail: &crate::tools::agent_exec::descriptor::call::CallDetail,
+        activity: &crate::implementation_agents::DurableActivity,
+        detail: &crate::implementation_agents::call::CallDetail,
     ) -> records::DetailRef {
         let not_kept = |error_kind: &str| {
             logging::log_warn(
@@ -636,11 +636,13 @@ impl<R: tauri::Runtime> GraduationActivitySink<R> {
     }
 }
 
-impl<R: tauri::Runtime> crate::tools::agent_exec::DurableOutputSink for GraduationActivitySink<R> {
+impl<R: tauri::Runtime> crate::implementation_agents::DurableOutputSink
+    for GraduationActivitySink<R>
+{
     fn record(
         &self,
-        activity: crate::tools::agent_exec::DurableActivity,
-    ) -> Result<(), crate::tools::agent_exec::DurableOutputFailure> {
+        activity: crate::implementation_agents::DurableActivity,
+    ) -> Result<(), crate::implementation_agents::DurableOutputFailure> {
         let detail = activity.detail.as_ref().map(|detail| self.keep_detail(&activity, detail));
         let Some(record) =
             activity_record(&self.run_id, self.producer, Some(self.pass), &activity, detail)
@@ -660,7 +662,7 @@ impl<R: tauri::Runtime> crate::tools::agent_exec::DurableOutputSink for Graduati
             return Ok(());
         };
         append_activity_records(&self.app, &self.run_id, self.seed.clone(), vec![record]).map_err(
-            |failure| crate::tools::agent_exec::DurableOutputFailure {
+            |failure| crate::implementation_agents::DurableOutputFailure {
                 code: failure.code,
                 message: failure.message,
                 container_removed: true,
@@ -678,7 +680,7 @@ impl<R: tauri::Runtime> crate::tools::agent_exec::DurableOutputSink for Graduati
 pub fn note_durable_failure<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
-    failure: &crate::tools::agent_exec::DurableOutputFailure,
+    failure: &crate::implementation_agents::DurableOutputFailure,
 ) {
     refresh(app, run);
     if run.logs.persistence.is_healthy() {

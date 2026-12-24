@@ -204,9 +204,6 @@ fn launch(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -400,7 +397,7 @@ fn a_sandbox_process_gets_the_bash_timeouts() {
         .expect("runs");
 
     let env = sandbox.only_process().env;
-    for name in descriptor::BASH_TIMEOUT_ENVS {
+    for name in cli_agents::claude_code::BASH_TIMEOUT_ENVS {
         assert_eq!(env.get(name).map(String::as_str), Some("900000"), "{name}");
     }
 }
@@ -538,9 +535,6 @@ fn a_turn_cancelled_before_its_vm_is_there_ends_cancelled() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -585,9 +579,6 @@ fn a_link_left_in_the_generated_store_is_never_followed() {
             &Silent,
             &harness.context(),
             AgentExecutionRequest {
-                stage_overrides: None,
-                steering: None,
-                permissions: None,
                 author_desk: None,
                 pull_request_desk: None,
                 exchange: None,
@@ -747,9 +738,6 @@ fn gateway_launch(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,

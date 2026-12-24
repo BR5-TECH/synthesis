@@ -31,7 +31,7 @@ fn observer_for<'a>(
     tools: Option<Arc<MilestoneTools>>,
 ) -> LaunchObserver<'a, Silent> {
     LaunchObserver {
-        descriptor: &descriptor::CLAUDE_CODE,
+        cli: cli_agents::CLAUDE_CODE,
         carry_len: protocol::longest_secret(&[SAMPLE_TOKEN]).saturating_sub(1),
         secrets: vec![SAMPLE_TOKEN.to_string()],
         sink: Some(sink),
@@ -167,9 +167,6 @@ fn launch_of(vendor: &str, kind: TurnKind, instruction: &str) -> Recorded {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -248,7 +245,7 @@ fn a_docker_launch_maps_the_host_alias_only_on_linux() {
 /// the block carries its vendor's reminder hook, and no other launch carries it.
 #[test]
 fn only_a_launch_with_the_block_carries_the_reminder() {
-    let reminder = descriptor::claude_code::milestone_reminder_args();
+    let reminder = cli_agents::claude_code::milestone_reminder_args();
     for kind in [TurnKind::Work, TurnKind::Review, TurnKind::MergeWork, TurnKind::MergeReview] {
         let argv = launch_of("claude_code", kind, WITH_BLOCK).argv;
         assert_eq!(argv[argv.len() - 2..], reminder[..], "{kind:?}");
@@ -269,7 +266,7 @@ fn only_a_launch_with_the_block_carries_the_reminder() {
 /// runs the reminder script with the event `PostToolUse`.
 #[test]
 fn the_claude_reminder_hook_runs_the_script() {
-    let args = descriptor::claude_code::milestone_reminder_args();
+    let args = cli_agents::claude_code::milestone_reminder_args();
     assert_eq!(args[0], "--settings");
     let settings: serde_json::Value = serde_json::from_str(&args[1]).expect("settings are JSON");
     assert_eq!(
@@ -484,9 +481,6 @@ fn launch_calling(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -601,7 +595,7 @@ fn a_resumed_turn_carries_the_tools_and_the_reminder_and_no_task_input() {
     run(&harness, runtime.clone(), resumed).expect("the resumed turn runs");
     let argv = runtime.only_run().argv;
 
-    let reminder = descriptor::claude_code::milestone_reminder_args();
+    let reminder = cli_agents::claude_code::milestone_reminder_args();
     assert!(argv.iter().any(|a| a == "--resume"), "{argv:?}");
     assert_eq!(argv[argv.len() - 2..], reminder[..]);
     assert_eq!(argv[argv.len() - 4], "--mcp-config");
@@ -627,7 +621,7 @@ fn real_claude_code_calls_the_served_tool() {
     let mut child = std::process::Command::new("claude")
         .args(["-p", "--output-format", "stream-json", "--verbose", "--model", "haiku"])
         .args(["--permission-mode", "bypassPermissions"])
-        .args(descriptor::claude_code::served_tools_args(&url))
+        .args(cli_agents::claude_code::served_tools_args(&url))
         .env(TOKEN_ENV, grant.token().expose())
         .current_dir(workdir.path())
         .stdin(std::process::Stdio::piped())
@@ -665,7 +659,7 @@ fn real_codex_calls_the_served_tool() {
     let tools = Arc::new(MilestoneTools::new(None, Vec::new()));
     let grant = endpoint.grant(tools.clone()).expect("a grant");
     let url = format!("http://127.0.0.1:{}/mcp", endpoint.port());
-    let argv = descriptor::CODEX.argv(&descriptor::ArgvRequest {
+    let argv = cli_agents::CODEX.argv(&cli_agents::ArgvRequest {
         model_id: None,
         effort_id: None,
         assigned_session_id: "IGNORED",

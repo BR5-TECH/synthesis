@@ -33,8 +33,8 @@ fn no_image_identity_is_named_outside_the_manifest() {
         for (name, source) in [
             ("agent_exec.rs", include_str!("../../agent_exec.rs")),
             ("descriptor.rs", include_str!("../descriptor.rs")),
-            ("descriptor/claude_code.rs", include_str!("../descriptor/claude_code.rs")),
-            ("descriptor/codex.rs", include_str!("../descriptor/codex.rs")),
+            ("cli_agents/claude_code.rs", include_str!("../cli_agents/claude_code.rs")),
+            ("cli_agents/codex.rs", include_str!("../cli_agents/codex.rs")),
             ("runtime.rs", include_str!("../runtime.rs")),
             ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
             ("runtime/pull.rs", include_str!("../runtime/pull.rs")),
@@ -55,15 +55,16 @@ fn no_image_identity_is_named_outside_the_manifest() {
     // compiled under `cfg(test)` alone, which is what makes that a property of
     // the shipped binary rather than a convention.
     const DESCRIPTOR: &str = include_str!("../descriptor.rs");
-    let struct_body = DESCRIPTOR
-        .split_once("pub struct VendorExecutionDescriptor {")
-        .expect("the descriptor struct")
+    const CLI_AGENTS: &str = include_str!("../cli_agents.rs");
+    let facts = CLI_AGENTS
+        .split_once("pub struct CliFacts {")
+        .expect("the facts of a CLI")
         .1
         .split_once("\n}")
-        .expect("the descriptor struct ends")
+        .expect("the facts end")
         .0;
     for field in ["image_ref", "image_digest", "version"] {
-        assert!(!struct_body.contains(field), "a vendor execution descriptor carries no {field}");
+        assert!(!facts.contains(field), "the facts of a CLI carry no {field}");
     }
     for gated in [
         "#[cfg(test)]\nconst MANIFEST_TOML",

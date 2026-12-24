@@ -16,29 +16,22 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 
 use super::*;
-use crate::tools::agent_exec::{PermissionAnswer, PermissionAsk, PermissionDesk};
+use crate::implementation_agents::{
+    AgentIdentity, ImplementationAgent, PermissionAnswer, PermissionAsk, PermissionDesk,
+    SteeringWay, TurnKind,
+};
 
 /// GXD-FR-DMEX: the request is not pending on the run.
 pub const ERR_PERMISSION_NOT_PENDING: &str = "permission_not_pending";
 /// GXD-FR-DMEX: the request does not offer the option.
 pub const ERR_UNKNOWN_OPTION: &str = "unknown_option";
 
-/// RST: the backend a live turn runs on.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum LiveBackend {
-    #[serde(rename = "cli")]
-    Cli { vendor: String },
-    #[serde(rename = "protocol", rename_all = "camelCase")]
-    Protocol { backend_id: String, name: String, protocol: String, transport: String },
-}
-
 /// GXD-FR-LTVQ: the turn of a run that is dispatched now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveTurn {
     pub turn_kind: String,
-    pub backend: LiveBackend,
+    pub backend: AgentIdentity,
     /// RST / GXD-FR-IOWL: true for a protocol agent backend, and for a CLI
     /// turn whose launch attached the author tools.
     pub steerable: bool,
@@ -61,14 +54,14 @@ pub enum SteeringDelivery {
 impl LiveTurn {
     /// GXD-FR-CFSM: the backend that this turn gives the `work_backend` of its
     /// run. A turn that does no work of the run gives none.
-    pub fn work_backend(&self) -> Option<LiveBackend> {
+    pub fn work_backend(&self) -> Option<AgentIdentity> {
         matches!(self.turn_kind.as_str(), "work" | "merge_work").then(|| self.backend.clone())
     }
 
     /// GXD-FR-IOWL / RST-FR-PPUU: a CLI turn with the author tools is
     /// steerable, and its messages are delivered when the agent reads them.
     pub fn with_author_desk(mut self) -> Self {
-        if matches!(self.backend, LiveBackend::Cli { .. }) {
+        if self.delivery == SteeringDelivery::OnRead {
             self.steerable = true;
             self.delivery = SteeringDelivery::OnRead;
         }
@@ -182,7 +175,7 @@ pub fn steer_on_read(run_id: &str, generation: u64) -> bool {
     let Some(entry) = held.get_mut(run_id).filter(|e| e.generation == generation) else {
         return false;
     };
-    if !matches!(entry.turn.backend, LiveBackend::Cli { .. }) || entry.turn.steerable {
+    if entry.turn.delivery != SteeringDelivery::OnRead || entry.turn.steerable {
         return false;
     }
     entry.turn = entry.turn.clone().with_author_desk();
@@ -342,43 +335,19 @@ impl<R: tauri::Runtime> PermissionDesk for GraduationPermissionDesk<R> {
     }
 }
 
-/// GXD-FR-LTVQ: the live turn of a dispatch: the kind and the backend it
-/// resolves to. `None` where nothing resolves, which the executor reports.
-pub fn live_turn_for<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    project_key: &str,
-    turn_kind: crate::tools::agent_exec::TurnKind,
-    overrides: Option<&std::collections::BTreeMap<String, String>>,
-) -> Option<LiveTurn> {
-    use tauri::Manager;
-    let store = app.try_state::<crate::global_settings::GlobalSettingsStore>()?;
-    let ai = app.try_state::<crate::agentic::AgenticIntegrations>()?;
-    let invocation = crate::agentic::resolve_agentic_invocation_with(
-        &store,
-        &ai,
-        project_key,
-        Some(turn_kind.selection_key()),
-        overrides,
-    )
-    .ok()?;
-    let backend = match invocation {
-        crate::agentic::AgenticInvocation::Cli { vendor, .. } => LiveBackend::Cli { vendor },
-        crate::agentic::AgenticInvocation::Protocol { backend_id, protocol } => {
-            let record =
-                store.load_protocol_registry().ok()?.into_iter().find(|r| r.id == backend_id)?;
-            LiveBackend::Protocol {
-                backend_id,
-                name: record.name,
-                protocol: protocol.as_str().to_string(),
-                transport: record.transport.as_str().to_string(),
-            }
-        }
+/// GXD-FR-LTVQ: the live turn of a dispatch: the kind, and the agent that the
+/// dispatch resolved.
+pub fn live_turn_of(turn_kind: TurnKind, agent: &dyn ImplementationAgent) -> LiveTurn {
+    // GXD-FR-IOWL: an agent that reads its messages takes them only once its
+    // author tools reach it (`steer_on_read`).
+    let (steerable, delivery) = match agent.steering() {
+        SteeringWay::Prompt => (true, SteeringDelivery::Prompt),
+        SteeringWay::OnRead => (false, SteeringDelivery::OnRead),
     };
-    // GXD-FR-IOWL: a CLI turn takes messages on read, and only once its
-    // launch attaches the author tools (`steer_on_read`).
-    let (steerable, delivery) = match backend {
-        LiveBackend::Protocol { .. } => (true, SteeringDelivery::Prompt),
-        LiveBackend::Cli { .. } => (false, SteeringDelivery::OnRead),
-    };
-    Some(LiveTurn { turn_kind: turn_kind.as_str().to_string(), backend, steerable, delivery })
+    LiveTurn {
+        turn_kind: turn_kind.as_str().to_string(),
+        backend: agent.identity(),
+        steerable,
+        delivery,
+    }
 }

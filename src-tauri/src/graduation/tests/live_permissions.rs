@@ -7,9 +7,8 @@ use super::*;
 use crate::agent_protocols::{
     PermissionPolicy, Protocol, ProtocolBackendRecord, StageBinding, Stages, Transport,
 };
-use crate::tools::agent_exec::{
-    PermissionAsk, PermissionOption, PermissionToolCall, ProtocolLaunchFailure,
-};
+use crate::implementation_agents::connected::ProtocolLaunchFailure;
+use crate::implementation_agents::{PermissionAsk, PermissionOption, PermissionToolCall};
 
 /// What the double saw while its turn ran.
 #[derive(Default)]
@@ -33,13 +32,13 @@ struct AskingDispatch {
     observed: Arc<Mutex<Observed>>,
 }
 
-impl crate::graduation::driver::GraduationDispatch<Runtime> for AskingDispatch {
+impl crate::graduation::driver::scripted::TurnScript for AskingDispatch {
     fn probe_graduation_image<'a>(
         &'a self,
         _app: &'a tauri::AppHandle<Runtime>,
         _project_key: &'a str,
-        _request: crate::tools::agent_exec::image_probe::ImageProbeRequest,
-    ) -> crate::graduation::driver::seams::ProbeFuture<'a> {
+        _request: crate::implementation_agents::ToolCheck,
+    ) -> crate::implementation_agents::ToolCheckFuture<'a> {
         Box::pin(async { probe_answer(Some(0), "1.17.0\n") })
     }
 
@@ -47,15 +46,15 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for AskingDispatch {
         &'a self,
         app: &'a tauri::AppHandle<Runtime>,
         _project_key: &'a str,
-        request: AgentExecutionRequest,
-    ) -> crate::graduation::driver::DispatchFuture<'a> {
+        request: AgentTurn,
+    ) -> crate::implementation_agents::TurnFuture<'a> {
         Box::pin(async move {
             let mut observed = Observed {
-                had_desk: request.permissions.is_some(),
-                had_steering: request.steering.is_some(),
+                had_desk: request.author.permissions.is_some(),
+                had_steering: request.author.steering.is_some(),
                 ..Observed::default()
             };
-            if let Some(desk) = request.permissions.clone() {
+            if let Some(desk) = request.author.permissions.clone() {
                 let wait = desk.ask(PermissionAsk {
                     request_id: "perm-1".into(),
                     tool_call: PermissionToolCall {
@@ -80,10 +79,11 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for AskingDispatch {
                 observed.during = crate::graduation::load_run(app, &self.run_id).ok();
                 if !self.answers {
                     *self.observed.lock().unwrap() = observed;
-                    return Err(AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
-                        code: "unreachable".into(),
-                        message: None,
-                    }));
+                    return Err(TurnFailure::from(
+                        crate::tools::agent_exec::AgentExecutionError::ProtocolLaunchFailed(
+                            ProtocolLaunchFailure { code: "unreachable".into(), message: None },
+                        ),
+                    ));
                 }
                 let answer = |request_id: &str, option_id: &str| {
                     crate::graduation::answer_graduation_permission(
@@ -100,10 +100,11 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for AskingDispatch {
                 observed.chosen = Some(wait.await);
             }
             *self.observed.lock().unwrap() = observed;
-            Err(AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
-                code: "unreachable".into(),
-                message: None,
-            }))
+            Err(TurnFailure::from(
+                crate::tools::agent_exec::AgentExecutionError::ProtocolLaunchFailed(
+                    ProtocolLaunchFailure { code: "unreachable".into(), message: None },
+                ),
+            ))
         })
     }
 }
@@ -169,7 +170,7 @@ fn a_permission_waits_on_the_run_until_the_author_answers() {
     assert!(live.steerable);
     assert_eq!(
         live.backend,
-        LiveBackend::Protocol {
+        crate::implementation_agents::AgentIdentity::Protocol {
             backend_id: "pab-1".into(),
             name: "Gemini coder".into(),
             protocol: "acp".into(),

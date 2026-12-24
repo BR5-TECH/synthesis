@@ -12,7 +12,8 @@ use super::*;
 use crate::agent_protocols::{CodeExchange, StageBinding, Transport};
 use crate::git_exchange::test_support::{self as git, BareRemote, Fixture};
 use crate::git_exchange::{ExchangeEndpoint, ExchangeError, ExchangeRemote};
-use crate::tools::agent_exec::exchange_turn::ExchangeScope;
+use crate::implementation_agents::connected::ConnectedTurnError;
+use crate::implementation_agents::ExchangeScope;
 
 const RUN_ID: &str = "run-7";
 const BRANCH: &str = "synthesis-work/exchange/run-7";
@@ -114,8 +115,8 @@ fn a_git_branch_turn_exchanges_its_code_through_the_branch() {
     let work = f.work.clone();
     let remote = bare(&f);
     let run = run_live_turn(&harness, &agent, task("go"), move |request| {
-        request.execution_directory = work;
-        request.exchange = Some(scope(remote));
+        request.workspace.directory = work;
+        request.workspace.exchange = Some(scope(remote));
     });
 
     let summaries = exchange_summaries(&run);
@@ -160,9 +161,9 @@ fn a_git_branch_review_turn_applies_nothing() {
     let work = f.work.clone();
     let remote = bare(&f);
     let run = run_live_turn(&harness, &agent, task("go"), move |request| {
-        request.turn_kind = TurnKind::Review;
-        request.execution_directory = work;
-        request.exchange = Some(scope(remote));
+        request.kind = TurnKind::Review;
+        request.workspace.directory = work;
+        request.workspace.exchange = Some(scope(remote));
     });
 
     assert_eq!(exchange_summaries(&run).len(), 1, "only the push");
@@ -192,12 +193,12 @@ fn a_rewritten_branch_fails_the_turn_after_it_ran() {
     let work = f.work.clone();
     let remote = bare(&f);
     let run = run_live_turn(&harness, &agent, task("go"), move |request| {
-        request.execution_directory = work;
-        request.exchange = Some(scope(remote));
+        request.workspace.directory = work;
+        request.workspace.exchange = Some(scope(remote));
     });
 
     match run.result.unwrap_err() {
-        AgentExecutionError::ExchangeFailed(failure) => {
+        ConnectedTurnError::ExchangeFailed(failure) => {
             assert_eq!(failure.code, crate::git_exchange::ERR_DIVERGED);
         }
         other => panic!("expected exchange_failed, got {other:?}"),
@@ -223,13 +224,14 @@ fn an_exchange_refusal_before_the_turn_is_a_launch_failure() {
     let agent = FakeAgent::with(answering(json!({})));
     let work = f.work.clone();
     let run = run_live_turn(&harness, &agent, task("go"), move |request| {
-        request.execution_directory = work;
-        request.exchange = Some(scope(Arc::new(Refusing(crate::git_exchange::ERR_NO_TOKEN))));
+        request.workspace.directory = work;
+        request.workspace.exchange =
+            Some(scope(Arc::new(Refusing(crate::git_exchange::ERR_NO_TOKEN))));
     });
 
     assert_eq!(
         run.result.unwrap_err(),
-        AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
+        ConnectedTurnError::ProtocolLaunchFailed(ProtocolLaunchFailure {
             code: crate::git_exchange::ERR_NO_TOKEN.into(),
             message: None,
         })
@@ -277,8 +279,8 @@ fn a_turn_that_does_not_complete_applies_nothing() {
         let (work, remote) = (f.work.clone(), bare(&f));
         let run = run_live_turn(&harness, &agent, task("go"), move |request| {
             request.cancellation = token;
-            request.execution_directory = work;
-            request.exchange = Some(scope(remote));
+            request.workspace.directory = work;
+            request.workspace.exchange = Some(scope(remote));
         });
         let summaries = exchange_summaries(&run);
         let done = run.result.expect("a result");

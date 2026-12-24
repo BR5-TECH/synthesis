@@ -37,7 +37,7 @@ fn stored_record(h: &Harness) -> AgenticRecord {
 
 fn environment_of(h: &Harness) -> Vec<LaunchVariable> {
     match resolve_agent_launch_credential(&h.store, &h.ai, "claude_code").expect("handoff") {
-        AgentLaunchCredential::ClaudeEnvironment(variables) => variables,
+        AgentLaunchCredential { material: LaunchMaterial::Environment(variables), .. } => variables,
         other => panic!("expected an environment, got {other:?}"),
     }
 }

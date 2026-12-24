@@ -89,17 +89,12 @@ pub(crate) fn unavailable<R: tauri::Runtime>(
     if !present {
         return Some(super::NO_GITHUB_TOKEN);
     }
-    let backend = super::super::stage_backends::stage_backend_of(&store, &site.project_key, "work");
-    let agent = backend.is_some()
-        || app.try_state::<crate::agentic::AgenticIntegrations>().is_some_and(|integrations| {
-            crate::agentic::resolve_agentic_invocation(
-                &store,
-                &integrations,
-                &site.project_key,
-                Some("work"),
-            )
-            .is_ok()
-        });
+    let agent = crate::implementation_agents::resolver::agent_to_check(
+        app,
+        &site.project_key,
+        crate::implementation_agents::AgentRole::Work,
+    )
+    .is_ok();
     (!agent).then_some(super::NO_AGENT)
 }
 

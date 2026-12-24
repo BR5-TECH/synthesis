@@ -182,9 +182,9 @@ async fn launch_inner<R: tauri::Runtime>(
     let parts = Parts::resolve(app)?;
     let fs = Arc::new(target_fs(&request.execution_directory)?);
     let executor = AgentCliExecutor::default();
-    let directory = executor
-        .validate_directory(&fs, &request.execution_directory)
-        .map_err(|e| e.kind().to_string())?;
+    let directory =
+        crate::implementation_agents::execution_directory(&fs, &request.execution_directory)
+            .map_err(|e| AgentExecutionError::ExecutionDirectoryInvalid(e).kind().to_string())?;
     let handle = match request.place {
         InteractivePlace::Docker => {
             executor.launch_docker_interactive(&parts, &fs, &directory, &request).await?

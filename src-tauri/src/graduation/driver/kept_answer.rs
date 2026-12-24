@@ -21,7 +21,7 @@ pub(super) fn of_turn<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
     worktree: &Path,
-    outcome: &Result<AgentExecution, AgentExecutionError>,
+    outcome: &Result<TurnReport, TurnFailure>,
     origin: GraduationEscalationOrigin,
 ) -> Option<KeptAnswer> {
     let execution = outcome.as_ref().ok()?;
@@ -121,19 +121,18 @@ pub(super) fn settle_first<R: tauri::Runtime>(
         run.escalation = kept.escalation;
     }
     crate::graduation::live_escalation::keep_late_answers(&run.id, kept.late_answers);
-    let execution = AgentExecution {
+    let execution = TurnReport {
         process_outcome: ProcessOutcome::Completed,
         exit_code: Some(0),
         response: kept.response,
-        stdout: Default::default(),
-        stderr: Default::default(),
+        usage: None,
         duration_ms: 0,
         resume_unavailable: false,
         session: kept.session,
         refusal: None,
-        vendor_failure: None,
+        agent_failure: None,
         // The author continued the run, which says that the container is gone.
-        container_removed: true,
+        may_still_run: false,
     };
     let bound = settings.turn_bound(run.turn_time_used_ms);
     Some((Corrected::Settle(Box::new(Ok(execution)), bound), kept.tree))

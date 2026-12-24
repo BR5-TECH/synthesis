@@ -246,3 +246,19 @@ pub fn is_safe_kind(kind: &str) -> bool {
             | "exchange"
     )
 }
+
+/// The verbatim event, bounded (EAC-FR-32).
+///
+/// Cut on a character boundary so a reader is never handed half a character,
+/// and said to be cut, because an event silently shortened reads as a complete
+/// one that happened to be small.
+pub fn bounded_payload(text: &str) -> (String, bool) {
+    if text.len() <= super::protocol::LIMIT_ACTIVITY_EVENT {
+        return (text.to_string(), false);
+    }
+    let end = (0..=super::protocol::LIMIT_ACTIVITY_EVENT)
+        .rev()
+        .find(|i| text.is_char_boundary(*i))
+        .unwrap_or(0);
+    (text[..end].to_string(), true)
+}

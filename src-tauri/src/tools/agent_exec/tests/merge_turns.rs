@@ -34,11 +34,11 @@ fn the_turn_kinds_are_six_names_and_the_merge_kinds_are_named_as_such() {
 /// turn keeps its own.
 #[test]
 fn a_merge_kind_reads_the_authors_work_and_review_selections() {
-    assert_eq!(TurnKind::Work.selection_key(), "work");
-    assert_eq!(TurnKind::Review.selection_key(), "review");
-    assert_eq!(TurnKind::SemanticRebase.selection_key(), "semantic_rebase");
-    assert_eq!(TurnKind::MergeWork.selection_key(), "work");
-    assert_eq!(TurnKind::MergeReview.selection_key(), "review");
+    assert_eq!(TurnKind::Work.role().as_str(), "work");
+    assert_eq!(TurnKind::Review.role().as_str(), "review");
+    assert_eq!(TurnKind::SemanticRebase.role().as_str(), "semantic_rebase");
+    assert_eq!(TurnKind::MergeWork.role().as_str(), "work");
+    assert_eq!(TurnKind::MergeReview.role().as_str(), "review");
 }
 
 /// EAC-FR-IRRD, GXD-FR-MKTZ, GXD-FR-GBBC: the model and the reasoning effort a

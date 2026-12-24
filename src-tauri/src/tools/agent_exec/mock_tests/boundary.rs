@@ -35,7 +35,7 @@ fn no_credential_or_task_data_crosses_as_an_argument() {
     // The scenario itself is the record of what was demanded of the vector. It
     // names the environment *variable* and never a token value.
     let written = &scenario.document;
-    assert!(written.contains(descriptor::CLAUDE_TOKEN_ENV));
+    assert!(written.contains(cli_agents::claude_code::TOKEN_ENV));
     assert!(!written.contains(SAMPLE_TOKEN));
     assert!(!written.contains("sk-ant-oat01-"));
 
@@ -84,9 +84,6 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                 &Silent,
                 &context,
                 AgentExecutionRequest {
-                    stage_overrides: None,
-                    steering: None,
-                    permissions: None,
                     author_desk: None,
                     pull_request_desk: None,
                     exchange: None,
@@ -106,9 +103,6 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                 &Silent,
                 &context,
                 AgentExecutionRequest {
-                    stage_overrides: None,
-                    steering: None,
-                    permissions: None,
                     author_desk: None,
                     pull_request_desk: None,
                     exchange: None,

@@ -347,11 +347,11 @@ fn the_codex_handoff_follows_its_mode() {
 
     verify_integration_impl(&h.store, &h.ai, "codex", &token_config(Some(CODEX_TOKEN))).unwrap();
     let credential = resolve_agent_launch_credential(&h.store, &h.ai, "codex").unwrap();
-    assert_eq!(credential.codex_auth_mode(), Some(CodexAuthMode::AccessToken));
+    assert_eq!(credential.mode.as_deref(), Some("access_token"));
     let rendered = format!("{credential:?}");
     assert!(!rendered.contains(CODEX_TOKEN), "{rendered}");
     match credential {
-        AgentLaunchCredential::CodexEnvironment(variables) => {
+        AgentLaunchCredential { material: LaunchMaterial::Environment(variables), .. } => {
             assert_eq!(variables.len(), 1);
             assert_eq!(variables[0].name, "CODEX_ACCESS_TOKEN");
             assert_eq!(variables[0].value.expose(), CODEX_TOKEN);
@@ -362,8 +362,11 @@ fn the_codex_handoff_follows_its_mode() {
 
     verify_integration_impl(&h.store, &h.ai, "codex", &folder_config()).unwrap();
     let credential = resolve_agent_launch_credential(&h.store, &h.ai, "codex").unwrap();
-    assert_eq!(credential.codex_auth_mode(), Some(CodexAuthMode::LoginFolder));
-    assert!(matches!(credential, AgentLaunchCredential::CodexConfigMount { .. }));
+    assert_eq!(credential.mode.as_deref(), Some("login_folder"));
+    assert!(matches!(
+        credential,
+        AgentLaunchCredential { material: LaunchMaterial::Mount { .. }, .. }
+    ));
 }
 
 // AIC-FR-30: in `access_token` mode, a token the vault does not hold is
@@ -391,10 +394,6 @@ fn the_access_token_handoff_refuses_without_a_token() {
         resolve_agent_launch_credential(&h.store, &h.ai, "codex").unwrap_err(),
         ERR_TOKEN_MISSING
     );
-
-    // The Claude Code handoff names no Codex mode.
-    let claude = AgentLaunchCredential::ClaudeEnvironment(Vec::new());
-    assert_eq!(claude.codex_auth_mode(), None);
 }
 
 // AIC-FR-20 / AIC-FR-29: the payload's `Debug` never renders the token.

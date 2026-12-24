@@ -10,15 +10,15 @@ use super::model::{
 use super::ops::{load_impl, record_spend, set_limit_impl, FACTORY_SPEND_CHANGED};
 use super::turn::{turn_kind, usage_of};
 
-use super::usage::{usage_of_stdout, TurnUsage};
 use crate::delivery::github::tests::fake::listen;
 use crate::factory::orchestrator::model::PauseReason;
 use crate::factory::orchestrator::store::{home, load};
 use crate::factory::orchestrator::tests_fake::flow_harness;
 use crate::flow_validation::model::parse_valid;
+use crate::implementation_agents::TurnUsage;
+use crate::implementation_agents::{ProcessOutcome, TurnReport};
 use crate::logging::BUFFER;
 use crate::project_settings::factory_settings::{FactoryLimit, LimitScope};
-use crate::tools::agent_exec::{AgentExecution, ProcessOutcome};
 
 fn record(
     run: &str,
@@ -54,68 +54,17 @@ fn milestone(id: &str) -> SpendScope {
     SpendScope::Milestone { item_id: id.into() }
 }
 
-// GXD-FR-FIUG, SPL-FR-MKSC: Claude Code reports the tokens with the cache
-// and the cost in US dollars; the last result event counts.
-#[test]
-fn claude_code_reports_tokens_and_money() {
-    let stdout = [
-        json!({ "type": "assistant", "message": {} }).to_string(),
-        json!({ "type": "result", "usage": { "input_tokens": 1 }, "total_cost_usd": 0.5 })
-            .to_string(),
-        json!({ "type": "result", "subtype": "success", "total_cost_usd": 0.25,
-            "usage": { "input_tokens": 10, "cache_creation_input_tokens": 5,
-                       "cache_read_input_tokens": 100, "output_tokens": 7 } })
-        .to_string(),
-    ]
-    .join("\n");
-    assert_eq!(
-        usage_of_stdout(&stdout),
-        Some(TurnUsage { input: 115, output: 7, money: Some(0.25) })
-    );
-}
-
-// GXD-FR-FIUG, SPL-FR-MKSC: Codex reports tokens alone, summed over its
-// turns, and no money is estimated.
-#[test]
-fn codex_reports_tokens_alone() {
-    let stdout = [
-        "not json",
-        &json!({ "type": "turn.completed", "usage": { "input_tokens": 20, "cached_input_tokens": 5, "output_tokens": 3 } }).to_string(),
-        &json!({ "type": "turn.completed", "usage": { "input_tokens": 2, "output_tokens": 1 } }).to_string(),
-    ]
-    .join("\n");
-    assert_eq!(usage_of_stdout(&stdout), Some(TurnUsage { input: 22, output: 4, money: None }));
-    assert_eq!(usage_of_stdout("plain text\n"), None);
-}
-
 // GXD-FR-GXIA: a turn that ran and stopped records what it reported, zero
 // where it reported nothing; a turn that never ran records nothing.
 #[test]
 fn a_stopped_turn_records_what_it_reported() {
-    let execution = |stdout: &str| AgentExecution {
-        process_outcome: ProcessOutcome::Cancelled,
-        exit_code: None,
-        response: None,
-        stdout: crate::tools::agent_exec::runtime::CapturedStream {
-            bytes: stdout.as_bytes().to_vec(),
-            truncated: false,
-        },
-        stderr: Default::default(),
-        duration_ms: 0,
-        resume_unavailable: false,
-        session: None,
-        refusal: None,
-        vendor_failure: None,
-        container_removed: true,
+    let stopped = |usage| TurnReport {
+        usage,
+        ..TurnReport::ended(ProcessOutcome::Cancelled, std::time::Instant::now())
     };
-    let line =
-        json!({ "type": "turn.completed", "usage": { "input_tokens": 4, "output_tokens": 2 } })
-            .to_string();
-    assert_eq!(
-        usage_of(&Ok(execution(&line))),
-        Some(TurnUsage { input: 4, output: 2, money: None })
-    );
-    assert_eq!(usage_of(&Ok(execution(""))), Some(TurnUsage::default()));
+    let reported = TurnUsage { input: 4, output: 2, money: None };
+    assert_eq!(usage_of(&Ok(stopped(Some(reported)))), Some(reported));
+    assert_eq!(usage_of(&Ok(stopped(None))), Some(TurnUsage::default()));
 }
 
 // SPL-FR-VTQE: the kind of a turn follows the part of the loop.
@@ -319,23 +268,11 @@ fn spend_operations_refuse_without_a_project() {
     );
 }
 
-/// A turn that ran and wrote `stdout`.
-fn ran(stdout: &str) -> Result<AgentExecution, crate::tools::agent_exec::AgentExecutionError> {
-    Ok(AgentExecution {
-        process_outcome: ProcessOutcome::Timeout,
-        exit_code: None,
-        response: None,
-        stdout: crate::tools::agent_exec::runtime::CapturedStream {
-            bytes: stdout.as_bytes().to_vec(),
-            truncated: false,
-        },
-        stderr: Default::default(),
-        duration_ms: 0,
-        resume_unavailable: false,
-        session: None,
-        refusal: None,
-        vendor_failure: None,
-        container_removed: true,
+/// A turn that timed out after its agent reported `usage`.
+fn ran(usage: TurnUsage) -> Result<TurnReport, crate::implementation_agents::TurnFailure> {
+    Ok(TurnReport {
+        usage: Some(usage),
+        ..TurnReport::ended(ProcessOutcome::Timeout, std::time::Instant::now())
     })
 }
 
@@ -344,18 +281,18 @@ fn ran(stdout: &str) -> Result<AgentExecution, crate::tools::agent_exec::AgentEx
 // the backend reported; a turn that never ran makes no record.
 #[test]
 fn a_turn_makes_a_record_of_its_item() {
-    let stdout = json!({ "type": "result", "total_cost_usd": 0.4,
-        "usage": { "input_tokens": 3, "output_tokens": 2 } })
-    .to_string();
+    let usage = TurnUsage { input: 3, output: 2, money: Some(0.4) };
     let scopes = (Some("m1".to_string()), Some("1.0".to_string()));
     let run = run("g-1");
     let record =
-        super::turn::spend_record_of("t1", &run, "review", &ran(&stdout), scopes.clone()).unwrap();
+        super::turn::spend_record_of("t1", &run, "review", &ran(usage), scopes.clone()).unwrap();
     assert_eq!(record.turn, TurnKind::Review);
     assert_eq!((record.item_id.as_deref(), record.run_id.as_deref()), (Some("t1"), Some("g-1")));
     assert_eq!((record.milestone.as_deref(), record.release.as_deref()), (Some("m1"), Some("1.0")));
     assert_eq!((record.input, record.output, record.money), (3, 2, Some(0.4)));
-    let never = Err(crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable);
+    let never = Err(crate::implementation_agents::TurnFailure::from(
+        crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable,
+    ));
     assert!(super::turn::spend_record_of("t1", &run, "work", &never, scopes).is_none());
 }
 
@@ -383,9 +320,8 @@ fn a_run_belongs_to_its_task_record() {
     assert_eq!(item(&run("other")), None);
     let h = flow_harness();
     let app = h.handle();
-    let line =
-        json!({ "type": "turn.completed", "usage": { "input_tokens": 4, "output_tokens": 2 } });
-    super::turn::record_turn(&app, &run("other"), "work", &ran(&line.to_string()));
+    let usage = TurnUsage { input: 4, output: 2, money: None };
+    super::turn::record_turn(&app, &run("other"), "work", &ran(usage));
     assert!(read_records(&home(&app).unwrap()).is_empty());
 }
 

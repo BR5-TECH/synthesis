@@ -10,7 +10,7 @@ use std::time::Duration;
 use tokio::time::advance;
 
 use super::*;
-use crate::tools::agent_exec::descriptor::{claude_code, codex, CLAUDE_CODE, CODEX};
+use crate::tools::agent_exec::cli_agents::{claude_code, codex, CLAUDE_CODE, CODEX};
 
 const GRACE: Duration = Duration::from_secs(30);
 const MS: Duration = Duration::from_millis(1);
@@ -289,13 +289,11 @@ fn claude_code_reads_a_result_line_as_its_final_event() {
 // `turn.failed` lines.
 #[test]
 fn the_descriptors_declare_their_final_events() {
-    let is_final = CLAUDE_CODE.final_event.expect("Claude Code declares a final event");
+    let is_final = CLAUDE_CODE.final_event().expect("Claude Code declares a final event");
     assert!(is_final(br#"{"type":"result"}"#));
-    let is_final = CODEX.final_event.expect("Codex declares a final event");
+    let is_final = CODEX.final_event().expect("Codex declares a final event");
     assert!(is_final(br#"{"type":"turn.completed","usage":{}}"#));
     assert!(is_final(br#"{"type":"turn.failed","error":{"message":"x"}}"#));
-    assert!(format!("{CLAUDE_CODE:?}").contains("final_event: true"));
-    assert!(format!("{CODEX:?}").contains("final_event: true"));
 }
 
 // CDX-FR-RJPF: no other line of the stream is Codex's final event, and a line

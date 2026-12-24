@@ -27,7 +27,7 @@ pub fn spawn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run_id: &str, stream_
     if intercepted(app, run_id, stream_id) {
         return false;
     }
-    spawn_with(app, run_id, stream_id, Arc::new(seams::AgentCliDispatch))
+    spawn_with(app, run_id, stream_id, Arc::new(seams::ProjectAgents))
 }
 
 /// GTE-FR-YAEB: a build under test that installs the tripwire never reaches the

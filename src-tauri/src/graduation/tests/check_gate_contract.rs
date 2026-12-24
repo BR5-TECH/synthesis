@@ -234,7 +234,7 @@ fn red_turn() -> Turn {
 /// The result contract each dispatch named, in dispatch order, by part.
 fn contracts(
     dispatch: &ScriptedDispatch,
-) -> Vec<(String, Option<crate::tools::agent_exec::protocol::ResultContract>)> {
+) -> Vec<(String, Option<crate::implementation_agents::protocol::ResultContract>)> {
     dispatch.seen().into_iter().map(|seen| (seen.part, seen.result_contract)).collect()
 }
 
@@ -242,7 +242,7 @@ fn contracts(
 // check correction of the gate included.
 #[test]
 fn every_work_turn_names_the_work_result_contract() {
-    use crate::tools::agent_exec::protocol::ResultContract;
+    use crate::implementation_agents::protocol::ResultContract;
     let fx = Fixture::new();
     let stream = fx.stream("editor");
     let run = fx.enqueue(&stream, "Add the empty state to the panel.");

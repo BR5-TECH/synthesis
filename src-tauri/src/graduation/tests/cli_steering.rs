@@ -9,27 +9,28 @@ use super::steering_log::{collect_events, steer};
 use super::*;
 use crate::graduation::live_escalation::GraduationAuthorDesk;
 use crate::graduation::live_turn::{self, SteeringDelivery};
-use crate::tools::agent_exec::SteeringMode;
+use crate::implementation_agents::SteeringMode;
 use crate::tools::author_tools::AuthorDesk;
 
 fn cli_turn() -> LiveTurn {
     LiveTurn {
         turn_kind: "work".into(),
-        backend: LiveBackend::Cli { vendor: "claude_code".into() },
+        backend: crate::implementation_agents::AgentIdentity::Cli { vendor: "claude_code".into() },
         steerable: false,
-        delivery: Default::default(),
+        delivery: SteeringDelivery::OnRead,
     }
 }
 
 fn protocol_turn() -> LiveTurn {
     LiveTurn {
-        backend: LiveBackend::Protocol {
+        backend: crate::implementation_agents::AgentIdentity::Protocol {
             backend_id: "pab-1".into(),
             name: "Agent".into(),
             protocol: "acp".into(),
             transport: "acp_websocket".into(),
         },
         steerable: true,
+        delivery: SteeringDelivery::Prompt,
         ..cli_turn()
     }
 }
@@ -105,14 +106,18 @@ fn a_cli_dispatch_has_the_delivery_on_read_and_is_not_steerable_yet() {
         path_origin: crate::agentic::PathOrigin::Detected,
         ..crate::agentic::AgenticRecord::default()
     });
-    let turn = live_turn::live_turn_for(
+    let kind = crate::implementation_agents::TurnKind::Work;
+    let agent = crate::implementation_agents::resolver::agent_for(
         &fx.app,
         &fx.project_key(),
-        crate::tools::agent_exec::TurnKind::Work,
+        kind.role(),
         None,
     )
     .expect("the dispatch resolves");
-    assert!(matches!(turn.backend, LiveBackend::Cli { ref vendor } if vendor == "codex"));
+    let turn = live_turn::live_turn_of(kind, agent.as_ref());
+    assert!(
+        matches!(turn.backend, crate::implementation_agents::AgentIdentity::Cli { ref vendor } if vendor == "codex")
+    );
     assert!(!turn.steerable);
     assert_eq!(turn.delivery, SteeringDelivery::OnRead);
 }

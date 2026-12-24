@@ -25,7 +25,7 @@ pub(super) async fn execute<R: tauri::Runtime>(
     turn: TurnRequest<'_>,
     cancellation: &CancellationToken,
     dispatch: &dyn seams::GraduationDispatch<R>,
-) -> Result<AgentExecution, AgentExecutionError> {
+) -> Result<TurnReport, TurnFailure> {
     // GRL-FR-WCZE: a cancelled loop dispatches nothing. The turn reads as a
     // cancelled one, so it settles on the stop the command recorded.
     if cancellation.is_cancelled() {
@@ -103,62 +103,66 @@ pub(super) async fn execute<R: tauri::Runtime>(
             settings::LoopSettings::read(app).question_wait_ms,
         )
     });
-    let request = AgentExecutionRequest {
-        author_desk: desk
-            .clone()
-            .map(|desk| desk as Arc<dyn crate::tools::author_tools::AuthorDesk>),
-        // GXD-FR-XHRB: with an author desk, also a pull request desk.
-        pull_request_desk: desk
-            .as_ref()
-            .and_then(|_| crate::graduation::pull_request_desk::desk_for(app, run, turn_kind)),
-        // GXD-FR-GBBC / RST: the author's messages to the live turn.
-        steering: Some(crate::graduation::steering::inbox_for(app, run)),
-        // GXD-FR-GBBC / GXD-FR-PQRM: where an ACP permission request waits.
-        permissions: Some(Arc::new(crate::graduation::live_turn::GraduationPermissionDesk {
-            app: app.clone(),
-            run_id: run.id.clone(),
-            generation,
-        })),
-        // GXD-FR-SHNW: the run's queue — its stream, or the pinned worktree of
-        // a direct run outside a stream — is the scope whose VM it shares.
-        sandbox_scope: Some(crate::tools::agent_exec::sandbox::SandboxScope {
-            queue_key: run.queue_key(),
-        }),
-        // GBX-FR-WTHN / GBX-FR-MRUE: a backend that exchanges its code through
-        // a git branch uses the run's branch on the project's GitHub remote.
-        // The snapshot keeps out what the run does not commit.
-        exchange: Some(crate::tools::agent_exec::exchange_turn::ExchangeScope {
-            run_id: run.id.clone(),
-            remote: Arc::new(crate::git_exchange::GithubExchangeRemote {
-                app: app.clone(),
-                project_key: run.project_key.clone(),
-            }),
-            ignored: Arc::new(|path: &str| {
-                super::checks_folder::is_check_path(path)
-                    || crate::graduation::plan_updates::scratch::is_scratch_path(path)
-            }),
-        }),
-        execution_directory: execution_directory.to_path_buf(),
-        // FOR-FR-KNKB: an empty set reads the project stage overrides alone.
-        stage_overrides: run.stage_overrides.clone().filter(|o| !o.is_empty()),
+    let turn = AgentTurn {
+        kind: turn_kind,
         task,
-        supplementary_mount: None,
-        turn_kind,
         cancellation: cancellation.clone(),
-        // GXD-FR-IOZU: what the agent does reaches the run it is doing it for.
-        // A turn with no sink is a run the author watches an empty panel for.
-        activity: activity_sink(app, run),
-        // GXD-FR-IOZU / GLG-FR-QKVI: the record of what the agent did, which
-        // the executor must deliver durably and acknowledged.
-        durable_output: Some(durable_sink(app, run, part)),
-        // GXD-FR-XEFV: the turn continues the milestones its phase and pass
-        // already show. A turn that attaches no served tools ignores it.
-        milestone_seed: turn_kind
-            .announces_milestones()
-            .then(|| logs::milestone_seed::milestone_seed(app, run, source_producer(part)))
-            .flatten(),
-        // GXD-FR-HAQW: what the turn's milestone items may name.
-        addressable_ids,
+        workspace: TurnWorkspace {
+            directory: execution_directory.to_path_buf(),
+            // GXD-FR-SHNW: the run's queue — its stream, or the pinned worktree
+            // of a direct run outside a stream.
+            queue_key: Some(run.queue_key()),
+            // GBX-FR-WTHN / GBX-FR-MRUE: an agent that exchanges its code
+            // through a git branch uses the run's branch on the project's
+            // GitHub remote. The snapshot keeps out what the run does not
+            // commit.
+            exchange: Some(ExchangeScope {
+                run_id: run.id.clone(),
+                remote: Arc::new(crate::git_exchange::GithubExchangeRemote {
+                    app: app.clone(),
+                    project_key: run.project_key.clone(),
+                }),
+                ignored: Arc::new(|path: &str| {
+                    super::checks_folder::is_check_path(path)
+                        || crate::graduation::plan_updates::scratch::is_scratch_path(path)
+                }),
+            }),
+            read_only_bundle: None,
+        },
+        author: AuthorChannel {
+            // GXD-FR-GBBC / RST: the author's messages to the live turn.
+            steering: Some(crate::graduation::steering::inbox_for(app, run)),
+            // GXD-FR-GBBC / GXD-FR-PQRM: where a permission request waits.
+            permissions: Some(Arc::new(crate::graduation::live_turn::GraduationPermissionDesk {
+                app: app.clone(),
+                run_id: run.id.clone(),
+                generation,
+            })),
+            author_desk: desk
+                .clone()
+                .map(|desk| desk as Arc<dyn crate::tools::author_tools::AuthorDesk>),
+            // GXD-FR-XHRB: with an author desk, also a pull request desk.
+            pull_request_desk: desk
+                .as_ref()
+                .and_then(|_| crate::graduation::pull_request_desk::desk_for(app, run, turn_kind)),
+            // GXD-FR-XEFV: the turn continues the milestones its phase and pass
+            // already show. An agent with no served tools ignores it.
+            milestone_seed: turn_kind
+                .announces_milestones()
+                .then(|| logs::milestone_seed::milestone_seed(app, run, source_producer(part)))
+                .flatten(),
+            // GXD-FR-HAQW: what the turn's milestone items may name.
+            addressable_ids,
+        },
+        observers: TurnObservers {
+            // GXD-FR-IOZU: what the agent does reaches the run it is doing it
+            // for. A turn with no sink is a run the author watches an empty
+            // panel for.
+            activity: activity_sink(app, run),
+            // GXD-FR-IOZU / GLG-FR-QKVI: the record of what the agent did,
+            // which the adapter must deliver durably and acknowledged.
+            durable_output: Some(durable_sink(app, run, part)),
+        },
     };
     // GXD-FR-CYIW / GRD-FR-NHRY: the interval is the turn's own execution, from
     // the moment it is dispatched to the moment it returns. Held on this stack,
@@ -179,17 +183,20 @@ pub(super) async fn execute<R: tauri::Runtime>(
                 outcome: "dispatched",
                 pass: Some(run.pass()),
                 paths: None,
-                extra: log_fields! { "turn_kind" => request.turn_kind.as_str() },
+                extra: log_fields! { "turn_kind" => turn.kind.as_str() },
             },
         );
     }
+    // IMA-FR-YBGL: one resolution for the live turn and the turn itself.
+    // FOR-FR-KNKB: an empty set reads the project stage overrides alone.
+    let project_key = run.project_key.clone();
+    let overrides = run.stage_overrides.clone().filter(|o| !o.is_empty());
+    let agent = dispatch.agent_for(app, &project_key, turn_kind.role(), overrides.as_ref());
     // GXD-FR-LTVQ: the run holds its live turn while the turn runs, durably.
-    let live = crate::graduation::live_turn::live_turn_for(
-        app,
-        &run.project_key,
-        turn_kind,
-        request.stage_overrides.as_ref(),
-    );
+    let live = agent
+        .as_ref()
+        .ok()
+        .map(|agent| crate::graduation::live_turn::live_turn_of(turn_kind, agent.as_ref()));
     let began = live.is_some();
     if let Some(live) = live {
         if let Some(backend) = live.work_backend() {
@@ -199,7 +206,10 @@ pub(super) async fn execute<R: tauri::Runtime>(
         let _ = crate::graduation::save_run_logged(app, run, "begin_live_turn");
     }
     let started = std::time::Instant::now();
-    let outcome = dispatch.dispatch_graduation_turn(app, &run.project_key, request).await;
+    let outcome = match agent {
+        Ok(agent) => agent.run_turn(turn).await,
+        Err(failure) => Err(failure),
+    };
     // GXD-FR-LTVQ / GXD-FR-HWRK: the turn returned, so its live turn and
     // every pending permission are cleared. The caller writes the run next.
     // Where a later dispatch of the run began meanwhile, the live turn and
@@ -241,20 +251,8 @@ pub(super) async fn execute<R: tauri::Runtime>(
 }
 
 /// GRL-FR-WCZE: the answer for a turn that a stopped loop did not dispatch.
-fn not_dispatched() -> AgentExecution {
-    AgentExecution {
-        process_outcome: ProcessOutcome::Cancelled,
-        exit_code: None,
-        response: None,
-        stdout: Default::default(),
-        stderr: Default::default(),
-        duration_ms: 0,
-        resume_unavailable: false,
-        session: None,
-        refusal: None,
-        vendor_failure: None,
-        container_removed: true,
-    }
+fn not_dispatched() -> TurnReport {
+    TurnReport::ended(ProcessOutcome::Cancelled, std::time::Instant::now())
 }
 
 /// GXD-FR-IOZU: the live activity sink one turn of this run reports through.
@@ -264,7 +262,7 @@ fn not_dispatched() -> AgentExecution {
 fn activity_sink<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
-) -> Option<Arc<dyn crate::tools::agent_exec::AgentActivitySink>> {
+) -> Option<Arc<dyn crate::implementation_agents::AgentActivitySink>> {
     // AGV: the live panel, which is bounded and evicted.
     let store = app
         .try_state::<Arc<crate::agent_activity::ActivityStore>>()
@@ -282,7 +280,7 @@ fn durable_sink<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
     part: &str,
-) -> Arc<dyn crate::tools::agent_exec::DurableOutputSink> {
+) -> Arc<dyn crate::implementation_agents::DurableOutputSink> {
     Arc::new(logs::GraduationActivitySink::new(app, run, source_producer(part)))
 }
 

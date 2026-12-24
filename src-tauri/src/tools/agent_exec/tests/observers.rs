@@ -114,7 +114,7 @@ fn a_line_that_never_ends_is_delivered_at_the_bound() {
 /// fields.
 #[test]
 fn claude_codes_events_are_read_as_activity() {
-    let read = |value: serde_json::Value| descriptor::CLAUDE_CODE.activity(&value.to_string());
+    let read = |value: serde_json::Value| cli_agents::CLAUDE_CODE.activity(&value.to_string());
     use descriptor::ActivityKind as K;
 
     let started = read(json!({
@@ -197,11 +197,11 @@ fn claude_codes_events_are_read_as_activity() {
     let future = read(json!({ "type": "some_future_event", "detail": "MARKER" }));
     assert_eq!(future.kind, K::Unrecognized);
     assert!(future.summary.contains("MARKER"));
-    let prose = descriptor::CLAUDE_CODE.activity("not json at all");
+    let prose = cli_agents::CLAUDE_CODE.activity("not json at all");
     assert_eq!(prose.kind, K::Unrecognized);
     assert_eq!(prose.summary, "not json at all");
     assert_eq!(
-        descriptor::CLAUDE_CODE.activity("").kind,
+        cli_agents::CLAUDE_CODE.activity("").kind,
         K::Unrecognized,
         "an empty line still yields an activity rather than panicking"
     );
@@ -226,7 +226,7 @@ fn claude_codes_events_are_read_as_activity() {
 /// event is unrecognized; a tool call keeps its kind.
 #[test]
 fn claude_codes_unread_content_blocks_are_named_and_not_dropped() {
-    let read = |value: serde_json::Value| descriptor::CLAUDE_CODE.activity(&value.to_string());
+    let read = |value: serde_json::Value| cli_agents::CLAUDE_CODE.activity(&value.to_string());
     use descriptor::ActivityKind as K;
 
     let unread = read(json!({
@@ -260,7 +260,7 @@ fn claude_codes_unread_content_blocks_are_named_and_not_dropped() {
 /// CDX-FR-28 — Codex's event stream, read as activity.
 #[test]
 fn codexs_events_are_read_as_activity() {
-    let read = |value: serde_json::Value| descriptor::CODEX.activity(&value.to_string());
+    let read = |value: serde_json::Value| cli_agents::CODEX.activity(&value.to_string());
     use descriptor::ActivityKind as K;
 
     assert_eq!(read(json!({ "type": "thread.started", "thread_id": "t-1" })).kind, K::Started);
@@ -323,7 +323,7 @@ fn codexs_events_are_read_as_activity() {
         "type": "item.completed", "item": { "id": "i5", "type": "some_future_item" }
     }));
     assert_eq!(unknown.kind, K::Unrecognized);
-    assert_eq!(descriptor::CODEX.activity("{ not json").kind, K::Unrecognized);
+    assert_eq!(cli_agents::CODEX.activity("{ not json").kind, K::Unrecognized);
 }
 
 /// EAC-FR-11 / EAC-FR-12 — neither vendor module reads the other, including for
@@ -334,8 +334,8 @@ fn codexs_events_are_read_as_activity() {
 /// file.
 #[test]
 fn neither_vendor_module_reaches_into_the_other() {
-    let claude = include_str!("../descriptor/claude_code.rs");
-    let codex = include_str!("../descriptor/codex.rs");
+    let claude = include_str!("../cli_agents/claude_code.rs");
+    let codex = include_str!("../cli_agents/codex.rs");
     assert!(!claude.contains("codex::"), "the Claude module reads Codex's");
     assert!(!codex.contains("claude_code::"), "the Codex module reads Claude Code's");
     // And neither names the other's grammar.

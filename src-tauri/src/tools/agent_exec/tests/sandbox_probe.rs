@@ -174,9 +174,6 @@ async fn probe(
             &Silent,
             &context,
             AgentExecutionRequest {
-                stage_overrides: None,
-                steering: None,
-                permissions: None,
                 author_desk: None,
                 pull_request_desk: None,
                 exchange: None,
@@ -414,9 +411,6 @@ fn sandbox_real_a_turn_that_outlives_its_answer_is_stopped_and_completes() {
                 &Silent,
                 &LaunchContext { images: &PROBE_IMAGES, ..harness.context() },
                 AgentExecutionRequest {
-                    stage_overrides: None,
-                    steering: None,
-                    permissions: None,
                     author_desk: None,
                     pull_request_desk: None,
                     exchange: None,

@@ -9,12 +9,12 @@ use super::cli::{self, DevcontainerCli, DevcontainerCliFailure, DevcontainerCliV
 use super::config;
 use crate::agentic::FileProbe;
 use crate::global_settings::GlobalSettingsStore;
+use crate::implementation_agents::CancellationToken;
 use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
 use crate::project_settings::agent_environment::{
     load_agent_environment_from, write_devcontainer_probe_to, DevcontainerProbe,
 };
-use crate::tools::agent_exec::runtime::CancellationToken;
 
 /// DVC-FR-OXCZ: a build that every check before its start allowed.
 #[derive(Clone, Debug, PartialEq, Eq)]

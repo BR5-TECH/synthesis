@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-use crate::tools::agent_exec::runtime::CancellationToken;
+use crate::implementation_agents::CancellationToken;
 
 /// How often a run looks at its cancellation token.
 const CANCEL_POLL: Duration = Duration::from_millis(50);

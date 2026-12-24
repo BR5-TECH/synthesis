@@ -616,9 +616,6 @@ fn eac_ts56_a_semantic_rebase_execution_writes_no_content_into_the_log() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -711,6 +708,6 @@ fn the_turn_kind_is_a_closed_set_of_seven_with_their_selection_keys() {
     ];
     for (kind, name) in all {
         assert_eq!(kind.as_str(), name);
-        assert_eq!(kind.selection_key(), key_of(kind), "{name}");
+        assert_eq!(kind.role().as_str(), key_of(kind), "{name}");
     }
 }

@@ -3,7 +3,7 @@
 
 use super::super::image_pull::{ensure_image, ImageReady};
 use super::*;
-use crate::tools::agent_exec::image_probe::{ImageProbeOutcome, ImageProbeRequest, ProbeCommand};
+use crate::implementation_agents::{ToolCheck, ToolCheckOutcome, ToolCommand, ToolEnd};
 
 /// A stand-in `docker` that has no image and answers `pull` with `pull_body`.
 fn docker_that_pulls(dir: &Path, pull_body: &str) -> PathBuf {
@@ -377,9 +377,6 @@ fn launch_with(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -440,13 +437,11 @@ fn eac_grvn_a_launch_whose_pull_client_cannot_start_is_runtime_unavailable() {
 fn probe_with(
     harness: &Harness,
     runtime: Arc<PullingRuntime>,
-) -> Result<ImageProbeOutcome, AgentExecutionError> {
+) -> Result<ToolCheckOutcome, AgentExecutionError> {
     let executor =
         AgentCliExecutor::new(runtime).with_isolation(crate::isolation::ResolvedIsolation::None);
-    let request = ImageProbeRequest {
-        command: ProbeCommand::OpenSpecVersion,
-        cancellation: CancellationToken::new(),
-    };
+    let request =
+        ToolCheck { command: ToolCommand::OpenSpecVersion, cancellation: CancellationToken::new() };
     block_on(executor.probe_agent_image(&Silent, &harness.context(), request))
 }
 
@@ -471,17 +466,15 @@ fn eac_grvn_an_image_probe_cancelled_during_its_pull_is_cancelled() {
     let (inner, runtime) = pulling(Ok(PullEnd::Cancelled));
     let executor =
         AgentCliExecutor::new(runtime).with_isolation(crate::isolation::ResolvedIsolation::None);
-    let request = ImageProbeRequest {
-        command: ProbeCommand::OpenSpecVersion,
-        cancellation: CancellationToken::new(),
-    };
+    let request =
+        ToolCheck { command: ToolCommand::OpenSpecVersion, cancellation: CancellationToken::new() };
 
     let outcome = block_on(executor.probe_agent_image(&Silent, &harness.context(), request))
         .expect("a probe outcome");
 
     match outcome {
-        ImageProbeOutcome::Ran(probe) => assert_eq!(probe.end, RunEnd::Cancelled),
-        ImageProbeOutcome::Skipped => panic!("a probe under `none` is not skipped"),
+        ToolCheckOutcome::Ran(probe) => assert_eq!(probe.end, ToolEnd::Cancelled),
+        other => panic!("a probe under `none` runs: {other:?}"),
     }
     assert!(inner.runs.lock().unwrap().is_empty(), "no container was created");
 }

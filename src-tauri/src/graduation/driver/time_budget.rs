@@ -28,7 +28,7 @@ use std::time::Instant;
 pub(super) fn charge(
     run: &mut GraduationRun,
     started: Instant,
-    outcome: &Result<AgentExecution, AgentExecutionError>,
+    outcome: &Result<TurnReport, TurnFailure>,
     bound: TurnBound,
     waited_ms: u64,
 ) {
@@ -88,7 +88,7 @@ pub(super) fn rest_on_total_time<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     worktree: &Path,
-    execution: &AgentExecution,
+    execution: &TurnReport,
     bound: TurnBound,
 ) {
     if let Some(part) = phases::resume_part_of(run.state) {
@@ -138,21 +138,19 @@ fn rest<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut GraduationRun, l
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tools::agent_exec::runtime::CapturedStream;
 
-    fn execution(outcome: ProcessOutcome, duration_ms: u64) -> AgentExecution {
-        AgentExecution {
+    fn execution(outcome: ProcessOutcome, duration_ms: u64) -> TurnReport {
+        TurnReport {
             process_outcome: outcome,
             exit_code: None,
             response: None,
-            stdout: CapturedStream::default(),
-            stderr: CapturedStream::default(),
+            usage: None,
             duration_ms,
             resume_unavailable: false,
             refusal: None,
-            vendor_failure: None,
+            agent_failure: None,
             session: None,
-            container_removed: true,
+            may_still_run: false,
         }
     }
 

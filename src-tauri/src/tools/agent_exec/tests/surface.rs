@@ -89,7 +89,7 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
         .map(|m| m.source.clone())
         .expect("the launch files");
     assert!(vendor_files
-        .ends_with(&descriptor::launch_files_digest(&descriptor::CLAUDE_CODE.launch_files())));
+        .ends_with(&cli_agents::launch_files_digest(&cli_agents::CLAUDE_CODE.launch_files())));
 
     let mut expected: Vec<String> = vec![
         "run".to_string(),
@@ -134,7 +134,7 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
         "stream-json".into(),
         "--verbose".into(),
         "--json-schema".into(),
-        descriptor::claude_code::ENVELOPE_SCHEMA.into(),
+        cli_agents::claude_code::ENVELOPE_SCHEMA.into(),
         "--permission-mode".into(),
         "bypassPermissions".into(),
         "--session-id".into(),
@@ -344,9 +344,6 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         &Silent,
         &context,
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -366,7 +363,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
 
     assert_eq!(
         error,
-        AgentExecutionError::CredentialUnavailable(agentic::ERR_CODEX_CONFIG_MISSING.to_string())
+        AgentExecutionError::CredentialUnavailable(agentic::ERR_LOGIN_FOLDER_MISSING.to_string())
     );
     assert_eq!(runtime.launched(), 0, "the runtime was never touched");
     assert!(runtime.images_asked.lock().unwrap().is_empty());
@@ -404,9 +401,6 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         &Silent,
         &context,
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,
@@ -446,9 +440,6 @@ fn an_unusable_execution_directory_is_refused_before_launch() {
             &Silent,
             &harness.context(),
             AgentExecutionRequest {
-                stage_overrides: None,
-                steering: None,
-                permissions: None,
                 author_desk: None,
                 pull_request_desk: None,
                 exchange: None,

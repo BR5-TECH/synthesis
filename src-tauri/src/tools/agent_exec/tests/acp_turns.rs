@@ -10,10 +10,12 @@ use super::acp_fake::*;
 use super::support::*;
 use super::*;
 use crate::agent_protocols::{CodeExchange, Transport};
+use crate::implementation_agents::connected::ConnectedTurnError;
+use crate::implementation_agents::TurnReport;
 use crate::protocol_exec::acp::connect::AcpEndpoint;
 use crate::protocol_exec::acp::TransportError;
 
-fn completed(run: &TurnRun) -> &AgentExecution {
+fn completed(run: &TurnRun) -> &TurnReport {
     run.result.as_ref().expect("the turn ran")
 }
 
@@ -128,7 +130,7 @@ fn another_protocol_version_is_a_pre_launch_error() {
         agent.drain().await;
     }));
     let run = run_turn(&harness, &agent, None, task("go"), |_| {});
-    let Err(AgentExecutionError::ProtocolLaunchFailed(failure)) = run.result else {
+    let Err(ConnectedTurnError::ProtocolLaunchFailed(failure)) = run.result else {
         panic!("a pre-launch error: {:?}", run.result);
     };
     assert_eq!(failure.code, "protocol_version_unsupported");
@@ -155,7 +157,7 @@ fn a_transport_failure_before_the_prompt_is_a_pre_launch_error() {
         let run = run_turn(&harness, &agent, None, task("go"), |_| {});
         assert_eq!(
             run.result.unwrap_err(),
-            AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
+            ConnectedTurnError::ProtocolLaunchFailed(ProtocolLaunchFailure {
                 code: code.into(),
                 message,
             })
@@ -197,7 +199,7 @@ fn a_session_that_asks_for_authentication_is_a_non_zero_exit() {
     let done = completed(&run);
     assert_eq!(done.process_outcome, ProcessOutcome::NonZeroExit);
     assert_eq!(
-        done.vendor_failure.as_deref(),
+        done.agent_failure.as_deref(),
         Some("the agent asks for authentication that the backend does not supply")
     );
 }
@@ -365,7 +367,7 @@ fn an_oversized_task_is_refused_before_connect() {
     let run = run_turn(&harness, &agent, None, task(&big), |_| {});
     assert_eq!(
         run.result.unwrap_err(),
-        AgentExecutionError::RequestTooLarge(LimitName::Instruction)
+        ConnectedTurnError::RequestTooLarge(LimitName::Instruction)
     );
     assert_eq!(agent.opens(), 0);
 }
@@ -382,7 +384,7 @@ fn a_git_branch_turn_with_no_exchange_scope_is_refused_before_connect() {
     let run = run_turn(&harness, &agent, None, task("go"), |_| {});
     assert_eq!(
         run.result.unwrap_err(),
-        AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
+        ConnectedTurnError::ProtocolLaunchFailed(ProtocolLaunchFailure {
             code: "exchange_unavailable".into(),
             message: None,
         })
@@ -393,7 +395,7 @@ fn a_git_branch_turn_with_no_exchange_scope_is_refused_before_connect() {
 // EAP-FR-KGSE, EAP-FR-QJIB, EAP-FR-MVLQ: an `acp_stdio` turn starts the
 // backend's image with its command and variables and the execution directory
 // mounted at its own path, which is the workspace root; stderr lines become
-// `diagnostic` activities and the result's stderr.
+// `diagnostic` activities.
 #[test]
 fn a_stdio_turn_mounts_the_directory_and_reports_stderr() {
     let harness = acp_harness(backend(Transport::AcpStdio));
@@ -426,7 +428,6 @@ fn a_stdio_turn_mounts_the_directory_and_reports_stderr() {
     assert!(run.activity.events().iter().any(|e| e.kind == "diagnostic"
         && e.channel == "stderr"
         && e.summary == "agent warming up"));
-    assert_eq!(done.stderr.as_utf8(), Some("agent warming up\n"));
 }
 
 // EAP-FR-QWOG, EAC-FR-29: the bearer goes to the transport and nowhere else:

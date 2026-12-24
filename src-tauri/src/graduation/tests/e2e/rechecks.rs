@@ -7,7 +7,7 @@ use super::scenario::{finding, Scenario, Setting, TurnScript as Script};
 use crate::git::PullStrategy;
 use crate::graduation::tests::scripted_turn::{resolved, unresolved};
 use crate::graduation::{GraduationCheckpoint, GraduationRunState, ReviewSeverity};
-use crate::tools::agent_exec::protocol::EnvelopeInvalid;
+use crate::implementation_agents::protocol::EnvelopeInvalid;
 use serde_json::json;
 
 const NOTE: &str = "The title is still not escaped.";

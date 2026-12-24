@@ -2,8 +2,8 @@
 //! (GRD-FR-QWLP, GRD-FR-KSMB, GRD-FR-XVUD, GRD-FR-HRXA).
 
 use super::*;
+use crate::implementation_agents::CancellationToken;
 use crate::project_settings::GraduationConcurrency;
-use crate::tools::agent_exec::runtime::CancellationToken;
 use std::collections::BTreeSet;
 
 fn claim_loop(state: &GraduationState, queue: &str, run: &str) -> Option<u64> {

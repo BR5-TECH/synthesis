@@ -401,13 +401,12 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
             raised_at: crate::notes::format_rfc3339_utc(now),
             // DIB-FR-VRDP: the vendor of the live turn names the agent that
             // asked. The session is set when the turn returns (GXD-FR-WWDL).
-            resume: stored.live_turn.as_ref().and_then(|turn| match &turn.backend {
-                live_turn::LiveBackend::Cli { vendor } => Some(GraduationResumeRef {
-                    vendor: Some(vendor.clone()),
+            resume: stored.live_turn.as_ref().and_then(|turn| turn.backend.cli_vendor()).map(
+                |vendor| GraduationResumeRef {
+                    vendor: Some(vendor.to_string()),
                     ..GraduationResumeRef::default()
-                }),
-                live_turn::LiveBackend::Protocol { .. } => None,
-            }),
+                },
+            ),
             route: GraduationEscalationRoute::Tool,
             live_until,
         };
@@ -580,7 +579,7 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
     }
 
     fn read_messages(&self) -> Vec<crate::tools::author_tools::AuthorMessage> {
-        use crate::tools::agent_exec::{SteeringInbox, SteeringMode};
+        use crate::implementation_agents::{SteeringInbox, SteeringMode};
         // GXD-FR-IOWL: a desk of an earlier dispatch takes no message.
         if !super::live_turn::is_of(&self.run_id, self.generation) {
             return Vec::new();

@@ -13,13 +13,12 @@ use tauri::Manager;
 use super::artifact::{MergeArtifact, MergeConflict};
 use super::*;
 use crate::graduation::driver::{GraduationDispatch, LoopSettings, REBASE_PROMPT};
-use crate::tools::agent_exec::protocol::{
+use crate::implementation_agents::protocol::{
     AgentTaskRequest, Cancellation, ExecutionControls, PROTOCOL_VERSION,
 };
-use crate::tools::agent_exec::runtime::CancellationToken;
-use crate::tools::agent_exec::{
-    AgentExecution, AgentExecutionError, AgentExecutionRequest, SupplementaryMount, TurnKind,
-    SEMANTIC_REBASE_TARGET,
+use crate::implementation_agents::{
+    AgentTurn, AuthorChannel, CancellationToken, TurnFailure, TurnKind, TurnObservers, TurnReport,
+    TurnWorkspace, SEMANTIC_REBASE_TARGET,
 };
 
 /// The version every semantic task carries.
@@ -131,7 +130,7 @@ pub(super) async fn execute_semantic_turn<R: tauri::Runtime>(
     asked: SemanticTurnInput,
     cancellation: CancellationToken,
     dispatch: &dyn GraduationDispatch<R>,
-) -> Result<AgentExecution, AgentExecutionError> {
+) -> Result<TurnReport, TurnFailure> {
     let input = MergeTaskInput {
         merge_input_version: MERGE_INPUT_VERSION,
         attempt_id: attempt_id.to_string(),
@@ -151,7 +150,7 @@ pub(super) async fn execute_semantic_turn<R: tauri::Runtime>(
 /// GRB-FR-LADU: the reason and the ordered question set one turn escalated
 /// with, where it escalated with a set this application accepts.
 pub(super) fn escalation_of(
-    response: &crate::tools::agent_exec::protocol::AgentResponseEnvelope,
+    response: &crate::implementation_agents::protocol::AgentResponseEnvelope,
 ) -> Option<(String, Vec<crate::graduation::GraduationEscalationQuestion>)> {
     let escalation = response.escalation.as_ref()?;
     let questions = escalation
@@ -185,22 +184,15 @@ async fn execute<R: tauri::Runtime>(
     input: MergeTaskInput,
     cancellation: CancellationToken,
     dispatch: &dyn GraduationDispatch<R>,
-) -> Result<AgentExecution, AgentExecutionError> {
+) -> Result<TurnReport, TurnFailure> {
     let input_map = match serde_json::to_value(&input) {
         Ok(serde_json::Value::Object(map)) => map,
         _ => serde_json::Map::new(),
     };
-    let request = AgentExecutionRequest {
-        stage_overrides: None,
-        steering: None,
-        permissions: None,
-        author_desk: None,
-        pull_request_desk: None,
-        exchange: None,
-        // GXD-FR-SHNW / EAC-FR-QYBJ: a stream update is not a graduation run,
-        // so it names no sandbox scope and launches through Docker.
-        sandbox_scope: None,
-        execution_directory: artifact.checkout.clone(),
+    let turn = AgentTurn {
+        // GRB-FR-VZHV: this kind is the masked one, so the turn reaches no
+        // repository metadata of any kind.
+        kind: TurnKind::SemanticRebase,
         task: AgentTaskRequest {
             protocol_version: PROTOCOL_VERSION,
             instruction: REBASE_PROMPT.clone(),
@@ -218,28 +210,30 @@ async fn execute<R: tauri::Runtime>(
                 timeout_ms: LoopSettings::read(app).stage_time_limit_ms,
             },
         },
-        // GRB-FR-TOOU: the mirrors, read-only, at the one container root the
-        // executor allows. GRB-FR-VZHV: this kind is the masked one, so the
-        // turn reaches no repository metadata of any kind.
-        supplementary_mount: Some(SupplementaryMount::SemanticRebaseArtifact {
-            host_path: artifact.mirrors(),
-        }),
-        turn_kind: TurnKind::SemanticRebase,
         // GRB-FR-TXVL: the update's own token, so `cancel_work_stream_update`
-        // reaches the container this turn is running in.
+        // reaches the agent this turn is running on.
         cancellation,
-        // GXD-FR-IOZU: an update turn is agent work the author waits on, so what
-        // it does reaches the same panel every other turn's work reaches.
-        activity: update_activity_sink(app, attempt_id),
-        durable_output: None,
-        milestone_seed: None,
-        addressable_ids: Vec::new(),
+        workspace: TurnWorkspace {
+            directory: artifact.checkout.clone(),
+            // GXD-FR-SHNW / EAC-FR-QYBJ: a stream update is not a graduation
+            // run, so it names no queue.
+            queue_key: None,
+            exchange: None,
+            // GRB-FR-TOOU: the mirrors, read-only.
+            read_only_bundle: Some(artifact.mirrors()),
+        },
+        author: AuthorChannel::default(),
+        observers: TurnObservers {
+            // GXD-FR-IOZU: an update turn is agent work the author waits on, so
+            // what it does reaches the same panel every other turn's work
+            // reaches.
+            activity: update_activity_sink(app, attempt_id),
+            durable_output: None,
+        },
     };
+    let agent = dispatch.agent_for(app, project_key, turn.kind.role(), None)?;
     // OPU-FR-RFFH: a semantic rebase turn gives no plan update.
-    dispatch
-        .dispatch_graduation_turn(app, project_key, request)
-        .await
-        .map(crate::graduation::plan_updates::refuse_plan_update)
+    agent.run_turn(turn).await.map(crate::graduation::plan_updates::refuse_plan_update)
 }
 
 /// GXD-FR-IOZU: the activity sink one update turn reports through.
@@ -249,7 +243,7 @@ async fn execute<R: tauri::Runtime>(
 fn update_activity_sink<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     attempt_id: &str,
-) -> Option<Arc<dyn crate::tools::agent_exec::AgentActivitySink>> {
+) -> Option<Arc<dyn crate::implementation_agents::AgentActivitySink>> {
     let store = app
         .try_state::<Arc<crate::agent_activity::ActivityStore>>()
         .map(|state| state.inner().clone())?;

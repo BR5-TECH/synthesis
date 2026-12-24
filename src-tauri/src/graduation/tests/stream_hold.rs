@@ -262,7 +262,9 @@ fn a_resumed_run_continues_its_pass() {
     let run = fx.drive(
         &run,
         ScriptedDispatch::new(vec![Turn::answering(Answer::Unlaunchable(
-            crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable,
+            crate::implementation_agents::TurnFailure::from(
+                crate::tools::agent_exec::AgentExecutionError::RuntimeUnavailable,
+            ),
         ))]),
     );
     assert_eq!(run.state, GraduationRunState::Interrupted);

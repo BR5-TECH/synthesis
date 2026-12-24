@@ -203,8 +203,10 @@ fn a_step_with_no_valid_page_records_a_missing_page_and_completes() {
         (
             "launch_failed",
             Box::new(|_: &str| {
-                Turn::answering(Answer::Unlaunchable(AgentExecutionError::IntegrationUnresolved(
-                    "no_settings_store".into(),
+                Turn::answering(Answer::Unlaunchable(TurnFailure::from(
+                    crate::tools::agent_exec::AgentExecutionError::IntegrationUnresolved(
+                        "no_settings_store".into(),
+                    ),
                 )))
             }),
         ),
@@ -476,6 +478,6 @@ fn the_proof_turn_is_its_own_kind_resolved_as_work() {
         crate::factory::spend::turn::turn_kind(&run, "proof"),
         crate::factory::spend::model::TurnKind::Proof
     );
-    assert_eq!(TurnKind::Proof.selection_key(), "work");
+    assert_eq!(TurnKind::Proof.role().as_str(), "work");
     assert_eq!(TurnKind::Proof.as_str(), "proof");
 }

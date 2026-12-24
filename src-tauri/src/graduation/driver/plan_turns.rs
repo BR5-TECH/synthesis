@@ -17,7 +17,7 @@ use crate::graduation::plan_updates::{
     self as plan, scratch, PlanCorrection, PlanCorrectionStep, PlanRecording, PlanRefusalCause,
 };
 use crate::graduation::{FindingKind, GraduationRest, ReviewFinding};
-use crate::tools::agent_exec::protocol::AgentEscalation;
+use crate::implementation_agents::protocol::AgentEscalation;
 
 /// What the work turn does after a plan turn's answer.
 pub(super) enum PlanNext {
@@ -198,7 +198,7 @@ pub(super) fn prepare_scratch<R: tauri::Runtime>(
 }
 
 /// The plan update an answer gives, if it gives one.
-fn plan_update_of(execution: &AgentExecution) -> Option<&AgentEscalation> {
+fn plan_update_of(execution: &TurnReport) -> Option<&AgentEscalation> {
     execution
         .response
         .as_ref()
@@ -230,7 +230,7 @@ pub(super) fn after_answer<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     worktree: &Path,
-    execution: &AgentExecution,
+    execution: &TurnReport,
 ) -> PlanNext {
     if !run.applies_change() {
         return PlanNext::Gate;

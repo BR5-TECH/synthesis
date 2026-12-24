@@ -14,14 +14,11 @@ use tauri::Manager;
 use tempfile::TempDir;
 
 use crate::graduation::*;
-use crate::tools::agent_exec::protocol::{
+use crate::implementation_agents::protocol::{
     AgentEscalation, AgentEscalationQuestion, AgentOutcome, AgentResponseEnvelope, SessionRef,
     PROTOCOL_VERSION,
 };
-use crate::tools::agent_exec::runtime::CapturedStream;
-use crate::tools::agent_exec::{
-    AgentExecution, AgentExecutionError, AgentExecutionRequest, ProcessOutcome, TurnKind,
-};
+use crate::implementation_agents::{AgentTurn, ProcessOutcome, TurnFailure, TurnKind, TurnReport};
 
 mod a2a_escalation;
 mod activity_stream;
@@ -222,7 +219,7 @@ impl Fixture {
                 "a run this test holds the stream with",
                 false,
                 crate::project_settings::GraduationConcurrency::limited(1),
-                crate::tools::agent_exec::runtime::CancellationToken::new(),
+                crate::implementation_agents::CancellationToken::new(),
             ),
             "the stream was free to hold"
         );
@@ -489,7 +486,7 @@ struct Seen {
     /// EAC-FR-DWBS: the project key the dispatch named its VM with.
     project_key: String,
     /// EAC-FR-43: the result contract the task named.
-    result_contract: Option<crate::tools::agent_exec::protocol::ResultContract>,
+    result_contract: Option<crate::implementation_agents::protocol::ResultContract>,
     /// GXD-FR-NCCQ: the question wait of the author desk the dispatch carried.
     question_wait: Option<std::time::Duration>,
     pull_requests: Option<crate::tools::pull_request_tools::Binding>,
@@ -534,29 +531,27 @@ struct ScriptedDispatch {
 
 /// What one image probe answers.
 pub(super) type ProbeAnswer = Result<
-    crate::tools::agent_exec::image_probe::ImageProbeOutcome,
-    crate::tools::agent_exec::AgentExecutionError,
+    crate::implementation_agents::ToolCheckOutcome,
+    crate::implementation_agents::TurnFailure,
 >;
 
 /// An image probe that exited with `status` and printed `stdout`.
 pub(super) fn probe_answer(status: Option<i32>, stdout: &str) -> ProbeAnswer {
-    probe_ended(crate::tools::agent_exec::runtime::RunEnd::Exited, status, stdout)
+    probe_ended(crate::implementation_agents::ToolEnd::Exited, status, stdout)
 }
 
 /// An image probe that ended by `end` with `status` and printed `stdout`.
 pub(super) fn probe_ended(
-    end: crate::tools::agent_exec::runtime::RunEnd,
+    end: crate::implementation_agents::ToolEnd,
     status: Option<i32>,
     stdout: &str,
 ) -> ProbeAnswer {
-    Ok(crate::tools::agent_exec::image_probe::ImageProbeOutcome::Ran(
-        crate::tools::agent_exec::image_probe::ImageProbe {
-            end,
-            exit_status: status,
-            stdout: stdout.as_bytes().to_vec(),
-            stderr: Vec::new(),
-        },
-    ))
+    Ok(crate::implementation_agents::ToolCheckOutcome::Ran(crate::implementation_agents::ToolRun {
+        end,
+        exit_status: status,
+        stdout: stdout.as_bytes().to_vec(),
+        stderr: Vec::new(),
+    }))
 }
 
 impl ScriptedDispatch {
@@ -624,13 +619,13 @@ pub(super) fn tree_under(root: &Path) -> BTreeMap<String, String> {
     out
 }
 
-impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch {
+impl crate::graduation::driver::scripted::TurnScript for ScriptedDispatch {
     fn probe_graduation_image<'a>(
         &'a self,
         _app: &'a tauri::AppHandle<Runtime>,
         _project_key: &'a str,
-        _request: crate::tools::agent_exec::image_probe::ImageProbeRequest,
-    ) -> crate::graduation::driver::seams::ProbeFuture<'a> {
+        _request: crate::implementation_agents::ToolCheck,
+    ) -> crate::implementation_agents::ToolCheckFuture<'a> {
         *self.probed.lock().unwrap() += 1;
         let answer = self
             .probes
@@ -641,7 +636,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
         Box::pin(async move { answer })
     }
 
-    fn review_verdict_recorded(&self) {
+    fn verdict_recorded(&self) {
         // Taken before it runs: an act can reach the store and this seam again.
         let act = self.after_verdict.lock().unwrap().take();
         if let Some(act) = act {
@@ -653,9 +648,9 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
         &'a self,
         _app: &'a tauri::AppHandle<Runtime>,
         project_key: &'a str,
-        request: AgentExecutionRequest,
-    ) -> crate::graduation::driver::DispatchFuture<'a> {
-        let directory = request.execution_directory.clone();
+        request: AgentTurn,
+    ) -> crate::implementation_agents::TurnFuture<'a> {
+        let directory = request.workspace.directory.clone();
         let cancellation = request.cancellation.clone();
         let input = request.task.input.clone().unwrap_or_default();
         let request = std::sync::Arc::new(request);
@@ -664,10 +659,10 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             part: input.get("part").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
             purpose: input.get("purpose").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
             pass: input.get("pass").and_then(|v| v.as_u64()).unwrap_or_default() as u32,
-            turn_kind: request.turn_kind,
+            turn_kind: request.kind,
             directory: directory.clone(),
-            had_activity: request.activity.is_some(),
-            had_durable_output: request.durable_output.is_some(),
+            had_activity: request.observers.activity.is_some(),
+            had_durable_output: request.observers.durable_output.is_some(),
             timeout_ms: request.task.execution.timeout_ms,
             instruction: request.task.instruction.clone(),
             input,
@@ -686,14 +681,18 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                 .as_ref()
                 .and_then(|resume| resume.continuation_token.clone()),
             resume_vendor: request.task.resume.as_ref().and_then(|resume| resume.vendor.clone()),
-            semantic_mount: request.supplementary_mount.is_some(),
-            sandbox_scope: request.sandbox_scope.as_ref().map(|scope| scope.queue_key.clone()),
-            exchange_run: request.exchange.as_ref().map(|scope| scope.run_id.clone()),
+            semantic_mount: request.workspace.read_only_bundle.is_some(),
+            sandbox_scope: request.workspace.queue_key.clone(),
+            exchange_run: request.workspace.exchange.as_ref().map(|scope| scope.run_id.clone()),
             project_key: project_key.to_string(),
             result_contract: request.task.result_contract,
-            question_wait: request.author_desk.as_ref().map(|desk| desk.question_wait()),
-            pull_requests: request.pull_request_desk.as_ref().map(|desk| desk.binding.clone()),
-            addressable_ids: request.addressable_ids.clone(),
+            question_wait: request.author.author_desk.as_ref().map(|desk| desk.question_wait()),
+            pull_requests: request
+                .author
+                .pull_request_desk
+                .as_ref()
+                .map(|desk| desk.binding.clone()),
+            addressable_ids: request.author.addressable_ids.clone(),
         });
 
         let mut turn = self.turns.lock().unwrap().pop_front().unwrap_or_else(|| {
@@ -731,7 +730,9 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             if let Some(side_effect) = turn.side_effect.as_ref() {
                 side_effect();
             }
-            if let (Some(act), Some(desk)) = (turn.desk_act.as_ref(), request.author_desk.clone()) {
+            if let (Some(act), Some(desk)) =
+                (turn.desk_act.as_ref(), request.author.author_desk.clone())
+            {
                 act(desk).await;
             }
             // EAC-FR-32 / EAC-FR-34 / EAC-FR-VSNM: the executor reports what it
@@ -742,8 +743,8 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             let mut durable_failure = None;
             for (channel, kind, summary) in SCRIPTED_ACTIVITY {
                 let at = crate::notes::now_rfc3339();
-                if let Some(sink) = request.activity.as_ref() {
-                    sink.activity(crate::tools::agent_exec::AgentActivityEvent {
+                if let Some(sink) = request.observers.activity.as_ref() {
+                    sink.activity(crate::implementation_agents::AgentActivityEvent {
                         at: at.clone(),
                         channel,
                         kind,
@@ -752,42 +753,46 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                         payload_truncated: false,
                     });
                 }
-                let Some(durable) = request.durable_output.as_ref() else {
+                let Some(durable) = request.observers.durable_output.as_ref() else {
                     continue;
                 };
-                if durable_failure.is_some() || !crate::tools::agent_exec::is_safe_kind(kind) {
+                if durable_failure.is_some() || !crate::implementation_agents::is_safe_kind(kind) {
                     continue;
                 }
-                if let Err(failure) = durable.record(crate::tools::agent_exec::DurableActivity {
-                    record_id: crate::notes::new_note_id(),
-                    at,
-                    channel,
-                    kind,
-                    summary: summary.to_string(),
-                    ..Default::default()
-                }) {
+                if let Err(failure) =
+                    durable.record(crate::implementation_agents::DurableActivity {
+                        record_id: crate::notes::new_note_id(),
+                        at,
+                        channel,
+                        kind,
+                        summary: summary.to_string(),
+                        ..Default::default()
+                    })
+                {
                     durable_failure = Some(failure);
                 }
             }
             if let Some(failure) = durable_failure {
-                return Err(AgentExecutionError::DurableOutputFailed(
-                    crate::tools::agent_exec::DurableOutputFailure {
-                        container_removed: !turn.leaves_container,
-                        ..failure
-                    },
+                return Err(TurnFailure::from(
+                    crate::tools::agent_exec::AgentExecutionError::DurableOutputFailed(
+                        crate::implementation_agents::DurableOutputFailure {
+                            container_removed: !turn.leaves_container,
+                            ..failure
+                        },
+                    ),
                 ));
             }
             // EAC-FR-25: the executor honours the cancellation token, so a turn
             // stopped while it ran reports that rather than an answer.
             if cancellation.is_cancelled() && !turn.ignores_cancellation {
-                return Ok(AgentExecution {
-                    container_removed: !turn.leaves_container,
+                return Ok(TurnReport {
+                    may_still_run: turn.leaves_container,
                     ..execution(ProcessOutcome::Cancelled, None, None)
                 });
             }
 
             let mut summary = "scripted".to_string();
-            let mut reported: Option<crate::tools::agent_exec::protocol::AgentFailure> = None;
+            let mut reported: Option<crate::implementation_agents::protocol::AgentFailure> = None;
             if let Answer::ClaimingPaths(claimed) = &turn.answer {
                 summary = format!("I wrote {}", claimed.join(", "));
             }
@@ -800,26 +805,26 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             let (outcome, result, escalation) = match turn.answer {
                 Answer::Unlaunchable(error) => return Err(error),
                 Answer::Process(process_outcome) => {
-                    return Ok(AgentExecution {
-                        container_removed: !turn.leaves_container,
+                    return Ok(TurnReport {
+                        may_still_run: turn.leaves_container,
                         ..execution(process_outcome, None, turn.session)
                     });
                 }
                 Answer::Refused(reason) => {
-                    return Ok(AgentExecution {
+                    return Ok(TurnReport {
                         refusal: Some(reason),
-                        container_removed: !turn.leaves_container,
+                        may_still_run: turn.leaves_container,
                         ..execution(ProcessOutcome::InvalidStructuredOutput, None, turn.session)
                     });
                 }
                 Answer::ResumeUnavailable => {
-                    return Ok(AgentExecution {
+                    return Ok(TurnReport {
                         resume_unavailable: true,
                         ..execution(ProcessOutcome::Terminated, None, None)
                     });
                 }
                 Answer::FromAFreshSession => {
-                    return Ok(AgentExecution {
+                    return Ok(TurnReport {
                         resume_unavailable: true,
                         session: Some(SessionRef {
                             session_id: Some("s2".to_string()),
@@ -855,7 +860,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                     (AgentOutcome::Success, object_of(passing_record()), None)
                 }
                 Answer::ReportedFailureWithoutMessage(_) => {
-                    reported = Some(crate::tools::agent_exec::protocol::AgentFailure {
+                    reported = Some(crate::implementation_agents::protocol::AgentFailure {
                         code: "could_not_finish".to_string(),
                         message: String::new(),
                         retryable: false,
@@ -863,7 +868,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                     (AgentOutcome::Failure, None, None)
                 }
                 Answer::ReportedFailure(message) => {
-                    reported = Some(crate::tools::agent_exec::protocol::AgentFailure {
+                    reported = Some(crate::implementation_agents::protocol::AgentFailure {
                         code: "could_not_finish".to_string(),
                         message,
                         retryable: false,
@@ -937,7 +942,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                 session.vendor = turn.vendor.clone();
             }
             completed.duration_ms = turn.duration_ms;
-            completed.container_removed = !turn.leaves_container;
+            completed.may_still_run = turn.leaves_container;
             Ok(completed)
         })
     }

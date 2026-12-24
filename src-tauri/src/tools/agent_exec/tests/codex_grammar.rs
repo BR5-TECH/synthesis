@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 
 use super::*;
-use crate::tools::agent_exec::descriptor::{codex, ArgvRequest, LaunchFile};
+use crate::tools::agent_exec::cli_agents::{codex, ArgvRequest, LaunchFile};
 
 const ALL_CONTRACTS: [ResultContract; 4] = [
     ResultContract::ReviewVerdict,
@@ -39,7 +39,7 @@ command=\"sh /opt/synthesis/vendor/milestone-reminder.sh PreToolUse\"}]}]";
 fn the_served_tools_stand_after_the_reminder() {
     let url = "http://host.docker.internal:40123/mcp";
     for resume in [None, Some("thr")] {
-        let argv = descriptor::CODEX
+        let argv = cli_agents::CODEX
             .argv(&ArgvRequest { served_tools_url: Some(url), ..request(resume, None, true) });
         let hook = argv.iter().position(|a| a == HOOK).expect("the reminder");
         assert_eq!(argv[hook + 1], "-c");
@@ -52,7 +52,7 @@ fn the_served_tools_stand_after_the_reminder() {
         assert_eq!(argv[hook + 5], "--model");
         assert_eq!(argv.last().map(String::as_str), Some("-"));
     }
-    let plain = descriptor::CODEX.argv(&request(None, None, false));
+    let plain = cli_agents::CODEX.argv(&request(None, None, false));
     assert!(!plain.iter().any(|a| a.starts_with("mcp_servers.")), "{plain:?}");
 }
 
@@ -60,7 +60,7 @@ fn the_served_tools_stand_after_the_reminder() {
 /// vector, in the order of the contract surface, with `-` last.
 #[test]
 fn a_fresh_codex_vector_with_every_optional_part() {
-    let argv = descriptor::CODEX.argv(&request(None, Some(ResultContract::WorkResult), true));
+    let argv = cli_agents::CODEX.argv(&request(None, Some(ResultContract::WorkResult), true));
     assert_eq!(
         argv,
         [
@@ -87,7 +87,7 @@ fn a_fresh_codex_vector_with_every_optional_part() {
 #[test]
 fn a_resumed_codex_vector_with_every_optional_part() {
     let argv =
-        descriptor::CODEX.argv(&request(Some("thr"), Some(ResultContract::ReviewVerdict), true));
+        cli_agents::CODEX.argv(&request(Some("thr"), Some(ResultContract::ReviewVerdict), true));
     assert_eq!(
         argv,
         [
@@ -118,7 +118,7 @@ fn each_optional_codex_part_appears_only_under_its_condition() {
     for resume in [None, Some("thr")] {
         for contract in [None, Some(ResultContract::PullRequestSummary)] {
             for reminder in [false, true] {
-                let argv = descriptor::CODEX.argv(&request(resume, contract, reminder));
+                let argv = cli_agents::CODEX.argv(&request(resume, contract, reminder));
                 assert_eq!(argv.last().map(String::as_str), Some("-"), "{argv:?}");
                 assert_eq!(argv.iter().any(|a| a == "--output-schema"), contract.is_some());
                 assert_eq!(argv.iter().any(|a| a == "--dangerously-bypass-hook-trust"), reminder);
@@ -135,10 +135,10 @@ fn each_optional_codex_part_appears_only_under_its_condition() {
 #[test]
 fn codex_supports_its_six_effort_levels_alone() {
     for level in ["low", "medium", "high", "xhigh", "max", "ultra"] {
-        assert!(descriptor::CODEX.effort_supported(level), "{level}");
+        assert!(cli_agents::CODEX.effort_supported(level), "{level}");
     }
     for level in ["minimal", "none", "persistent", "", "high\"", "ULTRA"] {
-        assert!(!descriptor::CODEX.effort_supported(level), "{level:?}");
+        assert!(!cli_agents::CODEX.effort_supported(level), "{level:?}");
     }
 }
 
@@ -158,21 +158,21 @@ fn claude_s_vector_with_the_reminder_is_unchanged_but_for_the_reminder() {
             served_tools_url: Some("http://host.docker.internal:40123/mcp"),
             served_tool_timeout_ms: None,
         };
-        let mut expected = descriptor::CLAUDE_CODE.vendor_args(
+        let mut expected = cli_agents::CLAUDE_CODE.vendor_args(
             Some("opus"),
             Some("high"),
             "SID",
             resume,
             Some(ResultContract::ReviewVerdict),
         );
-        expected.extend(descriptor::claude_code::served_tools_args(
+        expected.extend(cli_agents::claude_code::served_tools_args(
             "http://host.docker.internal:40123/mcp",
         ));
-        expected.extend(descriptor::claude_code::milestone_reminder_args());
-        assert_eq!(descriptor::CLAUDE_CODE.argv(&request), expected);
+        expected.extend(cli_agents::claude_code::milestone_reminder_args());
+        assert_eq!(cli_agents::CLAUDE_CODE.argv(&request), expected);
         // CCP-FR-07 / EAC-FR-AXJP: its schema rides on the vector, and its one
         // launch file is the reminder script.
-        let files = descriptor::CLAUDE_CODE.launch_files();
+        let files = cli_agents::CLAUDE_CODE.launch_files();
         assert_eq!(files.iter().map(|f| f.name).collect::<Vec<_>>(), ["milestone-reminder.sh"]);
     }
 }
@@ -182,7 +182,7 @@ fn claude_s_vector_with_the_reminder_is_unchanged_but_for_the_reminder() {
 /// names a file of that set only, and the set does not depend on the turn.
 #[test]
 fn codex_launch_files_are_one_fixed_set_for_every_turn() {
-    let files = descriptor::CODEX.launch_files();
+    let files = cli_agents::CODEX.launch_files();
     let names: Vec<&str> = files.iter().map(|f| f.name).collect();
     assert_eq!(
         names,
@@ -200,11 +200,11 @@ fn codex_launch_files_are_one_fixed_set_for_every_turn() {
     }
 
     assert_eq!(files[4].contents, super::super::milestone::reminder_script().into_bytes());
-    assert_eq!(files, descriptor::CODEX.launch_files());
+    assert_eq!(files, cli_agents::CODEX.launch_files());
 
     // Every file a vector names is in the set.
     for contract in codex::RESULT_CONTRACTS {
-        let argv = descriptor::CODEX.argv(&request(None, Some(contract), true));
+        let argv = cli_agents::CODEX.argv(&request(None, Some(contract), true));
         let at = argv.iter().position(|a| a == "--output-schema").expect("schema");
         let named = argv[at + 1].strip_prefix("/opt/synthesis/vendor/").expect("vendor dir");
         assert!(names.contains(&named), "{named} is a launch file");
@@ -217,14 +217,14 @@ fn codex_launch_files_are_one_fixed_set_for_every_turn() {
 fn the_launch_files_digest_is_content_addressed() {
     let a = LaunchFile { name: "a.json", contents: b"{}".to_vec() };
     let b = LaunchFile { name: "b.json", contents: b"[]".to_vec() };
-    let one = descriptor::launch_files_digest(&[a.clone(), b.clone()]);
-    assert_eq!(one, descriptor::launch_files_digest(&[b.clone(), a.clone()]));
+    let one = cli_agents::launch_files_digest(&[a.clone(), b.clone()]);
+    assert_eq!(one, cli_agents::launch_files_digest(&[b.clone(), a.clone()]));
     assert_eq!(one.len(), 64);
     assert!(one.chars().all(|c| c.is_ascii_hexdigit()));
     let changed = LaunchFile { name: "b.json", contents: b"[1]".to_vec() };
-    assert_ne!(one, descriptor::launch_files_digest(&[a.clone(), changed]));
+    assert_ne!(one, cli_agents::launch_files_digest(&[a.clone(), changed]));
     let renamed = LaunchFile { name: "c.json", contents: b"[]".to_vec() };
-    assert_ne!(one, descriptor::launch_files_digest(&[a, renamed]));
+    assert_ne!(one, cli_agents::launch_files_digest(&[a, renamed]));
 }
 
 /// Every object schema inside `schema`, with the JSON pointer it sits at.
@@ -406,14 +406,14 @@ fn escalation_with_nulls(result: Value) -> String {
 #[test]
 fn a_null_at_an_optional_position_reads_as_absent_under_a_contract() {
     let stream = codex_stdout(&escalation_with_nulls(Value::Null));
-    let (envelope, _) = descriptor::CODEX
+    let (envelope, _) = cli_agents::CODEX
         .extract_for(&stream, None, Some(ResultContract::WorkResult))
         .expect("the nulls read as absent");
     let escalation = envelope.escalation.expect("an escalation");
     assert!(escalation.kind.is_none());
     assert!(escalation.questions[0].options.is_empty());
     // CDX-FR-14: a turn with no contract is held to no strict schema.
-    assert_eq!(descriptor::CODEX.extract(&stream, None).unwrap_err(), EnvelopeInvalid::Malformed);
+    assert_eq!(cli_agents::CODEX.extract(&stream, None).unwrap_err(), EnvelopeInvalid::Malformed);
 
     // Inside the contract: `waived_by` and `no_checks_reason` are optional, and
     // `exit_status` is required and nullable, so it keeps its `null`.
@@ -451,7 +451,7 @@ fn a_null_at_a_required_position_stays_a_violation() {
             .unwrap();
     assert_eq!(stripped["summary"], Value::Null);
     let stream = codex_stdout(&text);
-    assert!(descriptor::CODEX
+    assert!(cli_agents::CODEX
         .extract_for(&stream, None, Some(ResultContract::WorkResult))
         .is_err());
 
@@ -478,7 +478,7 @@ fn text_that_is_not_one_document_is_left_to_the_decoder() {
     let two = format!("{}{}", envelope_json("success"), envelope_json("success"));
     assert_eq!(codex::strip_optional_nulls(&two, ResultContract::WorkResult), two);
     assert_eq!(
-        descriptor::CODEX
+        cli_agents::CODEX
             .extract_for(&codex_stdout(&two), None, Some(ResultContract::WorkResult))
             .unwrap_err(),
         EnvelopeInvalid::MultipleDocuments
@@ -492,10 +492,10 @@ fn an_error_item_does_not_fail_extraction() {
     let notice = json!({"type": "item.completed", "item": {"id": "item_0", "type": "error",
         "message": "`--dangerously-bypass-hook-trust` is enabled."}});
     let stream = format!("{notice}\n{}", codex_stdout(&envelope_json("success")));
-    let (envelope, session) = descriptor::CODEX.extract(&stream, None).expect("extracts");
+    let (envelope, session) = cli_agents::CODEX.extract(&stream, None).expect("extracts");
     assert_eq!(envelope.outcome, AgentOutcome::Success);
     assert_eq!(session.as_deref(), Some(CODEX_THREAD_ID));
-    let activity = descriptor::CODEX.activity(&notice.to_string());
+    let activity = cli_agents::CODEX.activity(&notice.to_string());
     assert_eq!(activity.kind, descriptor::ActivityKind::Error);
     assert!(activity.summary.contains("bypass-hook-trust"), "{}", activity.summary);
 }
@@ -506,12 +506,12 @@ fn a_collaboration_tool_call_reads_as_a_tool_call() {
     let line = json!({"type": "item.completed", "item": {"id": "i", "type": "collab_tool_call",
         "tool": "spawn_agent", "sender_thread_ids": "t0", "receiver_thread_ids": ["t1", "t2"],
         "status": "completed"}});
-    let activity = descriptor::CODEX.activity(&line.to_string());
+    let activity = cli_agents::CODEX.activity(&line.to_string());
     assert_eq!(activity.kind, descriptor::ActivityKind::ToolCall);
     assert_eq!(activity.summary, "spawn_agent · 2 agents");
     let started = json!({"type": "item.started", "item": {"id": "i", "type": "collab_tool_call",
         "tool": "wait", "receiver_thread_ids": []}});
-    assert_eq!(descriptor::CODEX.activity(&started.to_string()).summary, "wait · 0 agents…");
+    assert_eq!(cli_agents::CODEX.activity(&started.to_string()).summary, "wait · 0 agents…");
 }
 
 /// CDX-FR-ACFG — a call of a served tool, as `codex exec --json` writes it at `0.179.0`, reads as
@@ -524,7 +524,7 @@ fn a_served_tool_call_reads_as_a_tool_call() {
         "result": {"content": [{"type": "text", "text": "{}"}]}, "error": null,
         "status": "completed"}})
     .to_string();
-    let read = descriptor::CODEX.activity(&line);
+    let read = cli_agents::CODEX.activity(&line);
     assert_eq!(read.kind, descriptor::ActivityKind::ToolCall);
     assert!(read.summary.contains("synthesis.update_milestones"), "{}", read.summary);
 }
@@ -537,7 +537,7 @@ fn the_author_tools_carry_the_tool_timeout_in_seconds() {
     let url = "http://host.docker.internal:40123/mcp";
     for resume in [None, Some("thr")] {
         for (ms, seconds) in [(1_920_000, "1920"), (1, "1"), (120_001, "121")] {
-            let argv = descriptor::CODEX.argv(&ArgvRequest {
+            let argv = cli_agents::CODEX.argv(&ArgvRequest {
                 served_tools_url: Some(url),
                 served_tool_timeout_ms: Some(ms),
                 ..request(resume, None, false)
@@ -548,10 +548,10 @@ fn the_author_tools_carry_the_tool_timeout_in_seconds() {
                 .unwrap_or_else(|| panic!("the timeout of {ms} ms: {argv:?}"));
             assert_eq!(argv[at - 1], "-c");
         }
-        let without = descriptor::CODEX
+        let without = cli_agents::CODEX
             .argv(&ArgvRequest { served_tools_url: Some(url), ..request(resume, None, false) });
         assert!(!without.iter().any(|a| a.contains("tool_timeout_sec")), "{without:?}");
-        let no_tools = descriptor::CODEX.argv(&ArgvRequest {
+        let no_tools = cli_agents::CODEX.argv(&ArgvRequest {
             served_tool_timeout_ms: Some(1_920_000),
             ..request(resume, None, false)
         });
@@ -564,7 +564,7 @@ fn the_author_tools_carry_the_tool_timeout_in_seconds() {
 /// object without the key.
 #[test]
 fn claude_code_gets_the_tool_timeout_in_its_mcp_config() {
-    use crate::tools::agent_exec::descriptor::claude_code;
+    use crate::tools::agent_exec::cli_agents::claude_code;
     let url = "http://host.docker.internal:40123/mcp";
     let with = claude_code::served_tools_args_with(url, Some(1_920_000));
     assert_eq!(with[0], "--mcp-config");
@@ -575,7 +575,7 @@ fn claude_code_gets_the_tool_timeout_in_its_mcp_config() {
     let without: Value =
         serde_json::from_str(&claude_code::served_tools_args(url)[1]).expect("JSON");
     assert!(without["mcpServers"]["synthesis"].get("timeout").is_none());
-    let argv = descriptor::CLAUDE_CODE.argv(&ArgvRequest {
+    let argv = cli_agents::CLAUDE_CODE.argv(&ArgvRequest {
         served_tools_url: Some(url),
         served_tool_timeout_ms: Some(1_920_000),
         ..request(None, None, false)

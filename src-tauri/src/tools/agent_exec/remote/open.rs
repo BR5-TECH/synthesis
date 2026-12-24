@@ -77,7 +77,7 @@ impl RemoteLaunch {
         if gate.discarded() {
             return Err(cancelled().into());
         }
-        exchange_turn::prepare(sink, opening.exchange, opening.execution_directory).await
+        Ok(exchange_turn::prepare(sink, opening.exchange, opening.execution_directory).await?)
     }
 
     /// REX-FR-SKRK: all that needs only this computer, so that a refusal makes
@@ -500,7 +500,7 @@ pub(super) async fn endpoint(
     tokio::task::spawn_blocking(move || scope.remote.endpoint(&directory))
         .await
         .map_err(|_| remote_failed("The git remote of the project could not be read."))?
-        .map_err(exchange_turn::launch_error)
+        .map_err(|error| exchange_turn::launch_error(error).into())
 }
 
 /// The git token on one line, for the standard input of a script.

@@ -163,7 +163,7 @@ mod tests {
         assert!(input.validate(run.checkpoint.pass_limit).is_ok());
         assert_eq!(
             task_input::turn_kind_for_run(&run, phases::PART_PROOF),
-            crate::tools::agent_exec::TurnKind::Proof
+            crate::implementation_agents::TurnKind::Proof
         );
     }
 

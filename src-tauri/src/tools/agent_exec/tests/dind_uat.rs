@@ -415,9 +415,6 @@ fn launch_shape(shape: &Shape) -> Verdict {
         &Silent,
         &context,
         AgentExecutionRequest {
-            stage_overrides: None,
-            steering: None,
-            permissions: None,
             author_desk: None,
             pull_request_desk: None,
             exchange: None,

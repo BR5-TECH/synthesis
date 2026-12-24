@@ -517,7 +517,7 @@ fn metadata_large_enough_to_burst_the_envelope_bound_still_refuses() {
 #[test]
 fn the_vendor_schema_states_the_empty_metadata_allowlist() {
     let schema: serde_json::Value =
-        serde_json::from_str(descriptor::claude_code::ENVELOPE_SCHEMA).expect("valid JSON Schema");
+        serde_json::from_str(cli_agents::claude_code::ENVELOPE_SCHEMA).expect("valid JSON Schema");
     assert_eq!(schema["properties"]["metadata"]["maxProperties"], 0);
     // Still nullable, and that matters: `null` is the overwhelmingly common
     // answer, and a tightening that made it invalid would refuse almost every
@@ -536,7 +536,7 @@ fn the_vendor_schema_states_the_empty_metadata_allowlist() {
 #[test]
 fn the_vendor_schema_closes_every_field_set_the_decoder_closes() {
     let schema: serde_json::Value =
-        serde_json::from_str(descriptor::claude_code::ENVELOPE_SCHEMA).expect("valid JSON Schema");
+        serde_json::from_str(cli_agents::claude_code::ENVELOPE_SCHEMA).expect("valid JSON Schema");
 
     assert_eq!(schema["additionalProperties"], json!(false), "the envelope");
     for object in ["failure", "escalation", "session"] {
@@ -699,7 +699,7 @@ fn a_plan_update_may_ask_no_question_and_an_ordinary_escalation_may_not() {
 #[test]
 fn the_vendor_schema_states_the_plan_update_kind_and_its_question_count() {
     let schema: serde_json::Value =
-        serde_json::from_str(crate::tools::agent_exec::descriptor::claude_code::ENVELOPE_SCHEMA)
+        serde_json::from_str(crate::tools::agent_exec::cli_agents::claude_code::ENVELOPE_SCHEMA)
             .expect("the vendor schema parses");
     let escalation = &schema["properties"]["escalation"];
     assert_eq!(escalation["properties"]["kind"]["enum"], json!(["plan_update"]));

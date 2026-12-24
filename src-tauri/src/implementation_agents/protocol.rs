@@ -24,6 +24,7 @@ use serde_json::{Map, Value};
 
 mod envelope;
 mod envelope_schema;
+pub mod strict;
 pub use envelope::*;
 pub use envelope_schema::ENVELOPE_SCHEMA;
 

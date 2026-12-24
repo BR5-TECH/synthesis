@@ -41,6 +41,8 @@ The backend module that runs the author's own interactive terminals. A terminal 
 
 ### Input, output and flow control
 22. **TRS-FR-HIIK** `attach_terminal` sends the whole history, with the mode sequences of TRS-FR-KKZU at its start, on the given channel first and then the live output, with no byte lost or sent twice between the two. A session has at most one attached channel. A new attach ends the earlier channel.
+22. **TRS-FR-VQNB** The output of a session has a position, which is the number of bytes that the process wrote. An attach with `after` sends only the output after that position, with no mode sequences, where the history still holds it. The answer then says `continued`. Else it sends the history as TRS-FR-HIIK does.
+22. **TRS-FR-MOLC** An attach with `most` sends at most that number of bytes from the end of the history, from the start of a line. The mode sequences then include the modes of the bytes that it leaves out.
 23. **TRS-FR-PACY** The module sends output as binary frames of at most 64 KiB. A frame goes out at most 16 ms after its first byte was read.
 24. **TRS-FR-VYIB** While more than 1 MiB that the module sent on the attached channel is not acknowledged, the module stops reading the session's output. It reads again when the unacknowledged amount is 256 KiB or less. `acknowledge_terminal_output` reports the bytes the tab has consumed.
 25. **TRS-FR-KENG** While no channel is attached, the module keeps reading the session's output into the history, so a process never stops on a hidden or closed tab.
@@ -119,7 +121,7 @@ Names match `../ui/TRM-terminals.md` byte-for-byte:
 - `"list terminal targets"` → `list_terminal_targets(project_id)` → `[TerminalTarget]`. No side effect.
 - `"list terminals"` → `list_terminals(project_id)` → `[TerminalSummary]`. No side effect.
 - `"create terminal (target, kind, vendor, start folder)"` → `create_terminal(project_id, target, kind, vendor?, start_folder?)` → `TerminalSummary`. `start_folder` is a path relative to the target's directory, with `/` separators. Side effects: a process, and for some kinds a container, a dev container, or a tmux session; one `"terminals changed"`.
-- `"attach terminal (id, output)"` → `attach_terminal(project_id, terminal_id, output: Channel<bytes>)` → `TerminalAttachment`. Side effect: an earlier channel of the session ends.
+- `"attach terminal (id, output, after, most)"` → `attach_terminal(project_id, terminal_id, output: Channel<bytes>, after?, most?)` → `TerminalAttachment`. Side effect: an earlier channel of the session ends.
 - `"detach terminal (id)"` → `detach_terminal(project_id, terminal_id)` → `()`. Side effect: the channel ends, and the history goes where TRS-FR-NULR says.
 - `"write terminal input (id, data)"` → `write_terminal_input(project_id, terminal_id, data: bytes)` → `()`.
 - `"save terminal paste image (id, image)"` → `save_terminal_paste_image(project_id, terminal_id, mime, bytes)` → `string`, the absolute path of the file. Side effect: one file in the paste folder; older files there are removed (TRS-FR-ZDUI).
@@ -181,7 +183,9 @@ TerminalSummary {
 
 TerminalAttachment {
   state,
-  history_bytes        // the size of the history sent before the live output
+  history_bytes,       // the size of the history sent before the live output
+  position,            // the position of the output at the end of that history
+  continued            // the history starts at `after`
 }
 ```
 

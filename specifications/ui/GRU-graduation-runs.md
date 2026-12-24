@@ -240,4 +240,5 @@ The surface an author watches a graduation run on. It is a section of the Runs b
 
 ## Non-functional requirements
 - The section renders from one queue read and reloads only the run an event names.
+- The surfaces of one window share one read of the queue. While a read runs, no second one starts, and a change that comes in the meantime gives one more read after its end.
 - A run region holding hundreds of changed paths renders without blocking the panel.

@@ -139,6 +139,26 @@ pub struct ContinuesByItself {
     allowed: std::sync::atomic::AtomicBool,
     /// Each container that a run left before this time is gone.
     free_before: std::sync::OnceLock<String>,
+    /// The runs that this start of the service continued.
+    continued: Mutex<std::collections::HashSet<String>>,
+}
+
+impl ContinuesByItself {
+    /// Whether nobody continues the run yet. The start of the service and a laptop
+    /// that opens the project can come together, and a second continue would run
+    /// the same turn again.
+    pub(super) fn begins(&self, run_id: &str) -> bool {
+        self.runs().insert(run_id.to_string())
+    }
+
+    /// It did not continue, so the next open of the project tries again.
+    pub(super) fn did_not(&self, run_id: &str) {
+        self.runs().remove(run_id);
+    }
+
+    fn runs(&self) -> MutexGuard<'_, std::collections::HashSet<String>> {
+        self.continued.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 }
 
 // Only the service of an environment has it.
@@ -225,6 +245,10 @@ pub(crate) fn resume_unread<R: Runtime>(app: &AppHandle<R>, queue: &GraduationQu
         if !unread && !freed {
             continue;
         }
+        let own = app.try_state::<ContinuesByItself>();
+        if own.is_some_and(|state| !state.begins(&run.id)) {
+            continue;
+        }
         let app = app.clone();
         let run_id = run.id.clone();
         crate::project_scope::context::spawn_blocking(move || {
@@ -233,6 +257,11 @@ pub(crate) fn resume_unread<R: Runtime>(app: &AppHandle<R>, queue: &GraduationQu
             }
             let continued =
                 super::continue_graduation_run(app.clone(), run_id.clone(), Default::default());
+            if let Some(state) = app.try_state::<ContinuesByItself>() {
+                if continued.is_err() {
+                    state.did_not(&run_id);
+                }
+            }
             crate::logging::log_info(
                 &app,
                 &crate::logging::BUFFER,

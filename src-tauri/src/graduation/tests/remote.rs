@@ -388,6 +388,11 @@ fn a_service_continues_its_runs_when_the_credentials_can_be_read() {
     credentials_arrived(&fx.app);
     within_the_deadline(|| !rests(&left), "the container of an earlier service is gone");
     assert_eq!(fx.reload(&left).checkpoint.block_attempts, 0, "no failed attempt of the run");
+    // A laptop that opens the project at this moment continues no run again.
+    let state = fx.app.state::<ContinuesByItself>();
+    assert!(!state.begins(&left) && !state.begins(&ended));
+    state.did_not(&left);
+    assert!(state.begins(&left), "one that did not continue is tried again");
     within_the_deadline(|| !waits(&ended), "the run did not continue");
     assert!(waits(&paused), "the author paused this one");
 }

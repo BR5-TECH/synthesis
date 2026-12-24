@@ -312,6 +312,13 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
     }),
     make({
       id: "run-t1",
+      // MGD-FR-LZFV: what the review found for each behavior.
+      behaviors: [
+        { behavior: "A card number becomes a token before it is stored", state: "confirmed", note: "tokens.test.ts covers the store." },
+        { behavior: "A card that is not valid shows its reason", state: "confirmed" },
+        { behavior: "The same card gives the same token for one merchant", state: "confirmed", note: "tokens.test.ts covers two calls." },
+        { behavior: "The form keeps its text after a refused card", state: "not_clear", note: "No test shows it. Enter a card that is not valid and look at the form." },
+      ],
       draftId: "d-tok",
       state: "completed",
       streamId: "s-t1",

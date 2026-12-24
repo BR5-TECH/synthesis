@@ -101,6 +101,99 @@ pub struct AcceptedOutcome {
     pub comment_id: Option<String>,
 }
 
+/// DHS-FR-FMUR: write a prompt that the author accepted in a plan proposal, and
+/// settle it as one version. It settles the `Original` first where the draft
+/// holds no entry. A failed write restores the prompt and removes the entries.
+/// A text equal to the prompt settles nothing and answers `None`.
+pub fn record_accepted_text<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    store: &fs::RootFs,
+    draft_id: &str,
+    text: &str,
+    (proposal_id, agent): (&str, &Participant),
+) -> Result<Option<DraftHistoryEntry>, String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    let _guard = draft_proposals::draft_lock(draft_id);
+    reconcile_locked(app, root, store, draft_id)?;
+    let dir = draft_dir(root, draft_id)?;
+    let prompt = drafts::require_prompt(root, draft_id)?;
+    let hist = dir.join(drafts::HISTORY_DIR);
+    let normalised = drafts::normalise_for_write(root, text);
+    let prompt_abs = drafts::draft_file_abs_path(root, draft_id, &prompt)?;
+    let prior = root.read_text(&prompt_abs).map_err(|_| ERR_WRITE_FAILED.to_string())?;
+    if normalised == prior {
+        return Ok(None);
+    }
+    let held = manifests(root, &hist);
+    let original_id = held.is_empty().then(new_note_id);
+    let entry_id = new_note_id();
+    let base_seq = held.iter().map(|e| e.seq).max().unwrap_or(0);
+    let write = || -> Result<(Option<DraftHistoryEntry>, DraftHistoryEntry), String> {
+        let original = match original_id.as_deref() {
+            Some(id) => Some(write_entry(
+                root,
+                &hist,
+                NewEntry {
+                    entry_id: id,
+                    draft_id,
+                    seq: base_seq + 1,
+                    path: &prompt,
+                    source: DraftHistorySource::Original,
+                },
+                prior.as_bytes(),
+            )?),
+            None => None,
+        };
+        let entry = write_entry(
+            root,
+            &hist,
+            NewEntry {
+                entry_id: &entry_id,
+                draft_id,
+                seq: base_seq + 1 + u32::from(original.is_some()),
+                path: &prompt,
+                source: DraftHistorySource::ProposalAccepted {
+                    proposal_id: proposal_id.to_string(),
+                    hunk_id: None,
+                    agent: agent.clone(),
+                },
+            },
+            normalised.as_bytes(),
+        )?;
+        drafts::save_prompt_at(root, &dir, draft_id, &prompt, text)?;
+        Ok((original, entry))
+    };
+    let (original, entry) = match write() {
+        Ok(entries) => entries,
+        Err(reason) => {
+            let _ = drafts::save_prompt_at(root, &dir, draft_id, &prompt, &prior);
+            for id in [Some(entry_id.as_str()), original_id.as_deref()].into_iter().flatten() {
+                for name in [format!("{id}.{SNAPSHOT_EXT}"), format!("{id}.{MANIFEST_EXT}")] {
+                    let _ = root.delete_under(&hist, &name, false);
+                }
+            }
+            logging::log_warn(
+                app,
+                &BUFFER,
+                &[Domain::Backend],
+                "accepted text not written",
+                crate::log_fields! { "draft_id" => draft_id, "reason" => reason },
+            );
+            return Err(ERR_WRITE_FAILED.to_string());
+        }
+    };
+    drafts::announce(app, drafts::DraftChange::to(draft_id, vec![prompt]));
+    crate::synthesis_store::state::share_draft(app, draft_id);
+    if let Some(original) = original.as_ref() {
+        announce_entry(app, draft_id, Some(original));
+    }
+    announce_entry(app, draft_id, Some(&entry));
+    Ok(Some(entry))
+}
+
 /// DHS-FR-15: the whole acceptance, in the one fixed order that makes it
 /// recoverable.
 ///

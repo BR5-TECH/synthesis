@@ -53,6 +53,37 @@ describe("Tooltip (SNV-FR-49)", () => {
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   });
 
+  it("WSS-FR-LRFG: a floating bubble takes window coordinates under its control, follows a scroll, and goes while the control is scrolled out of its region", () => {
+    render(
+      <div data-testid="region" style={{ overflowY: "auto" }}>
+        <Tooltip label="Update stream" side="below" floating>
+          {(aria) => <button type="button" {...aria} />}
+        </Tooltip>
+      </div>,
+    );
+    const region = screen.getByTestId("region");
+    const button = screen.getByRole("button", { name: "Update stream" });
+    let bottom = 40;
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    box.mockImplementation(function (this: HTMLElement) {
+      const edges = this === region ? { top: 0, bottom: 100 } : { top: bottom - 20, bottom };
+      return { ...edges, right: -20 } as DOMRect;
+    });
+    try {
+      act(() => button.focus());
+      // jsdom gives the document no width, so the trailing offset is `-right`.
+      expect(screen.getByRole("tooltip")).toHaveStyle({ top: "46px", right: "20px" });
+      for (const [moved, top] of [[30, "36px"], [-20, null], [30, "36px"], [160, null]] as const) {
+        bottom = moved;
+        fireEvent.scroll(region);
+        if (top === null) expect(screen.queryByRole("tooltip")).toBeNull();
+        else expect(screen.getByRole("tooltip")).toHaveStyle({ top });
+      }
+    } finally {
+      box.mockRestore();
+    }
+  });
+
   it("is dismissed by Escape", async () => {
     renderToggle();
     screen.getByRole("button", { name: "Notes" }).focus();

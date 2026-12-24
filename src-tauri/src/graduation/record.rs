@@ -187,6 +187,8 @@ pub enum GraduationInterruptionReason {
     LaunchFailed,
     /// GBX-FR-BFVX: the git branch exchange failed after a protocol turn.
     ExchangeFailed,
+    /// REX-FR-REST: the remote machine of the turn failed.
+    RemoteFailed,
 }
 
 impl GraduationInterruptionReason {
@@ -204,6 +206,7 @@ impl GraduationInterruptionReason {
             Self::UnreadableAnswer => "unreadable_answer",
             Self::LaunchFailed => "launch_failed",
             Self::ExchangeFailed => "exchange_failed",
+            Self::RemoteFailed => "remote_failed",
         }
     }
 
@@ -275,6 +278,9 @@ pub struct GraduationBlocker {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraduationCheckpoint {
+    /// REX-FR-CKPT: the machine and the session of a remote turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<super::remote_run::RemoteCheckpoint>,
     /// GXD-FR-GMDI: the pass the run stands at.
     ///
     /// **This is the one place the pass is counted.** It advances at exactly one
@@ -559,6 +565,9 @@ pub struct GraduationRun {
     pub observability: observability::GraduationObservability,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub escalation: Option<GraduationEscalation>,
+    /// REX-FR-VIEW: the machine of the run, where its target is remote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<super::remote_run::RemoteRunView>,
     /// GRD-FR-GGNZ / RST-FR-VYNG: the run's steering log.
     #[serde(default)]
     pub steering: Vec<super::live_turn::SteeringEntry>,
@@ -607,6 +616,9 @@ pub struct GraduationRun {
     /// ended on. Absent on every other run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_summary: Option<RunSummary>,
+    /// GRD-FR-NUSG: the latest list that a review of the run gave.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub behaviors: Vec<BehaviorCheck>,
     /// GRD-FR-PXQN: where the work of this completed run stands on a branch.
     /// Empty until the run's work is on one.
     #[serde(default)]
@@ -766,6 +778,7 @@ impl GraduationRun {
             checkpoint: GraduationCheckpoint::default(),
             observability: observability::GraduationObservability::default(),
             escalation: None,
+            remote: None,
             steering: Vec::new(),
             live_turn: None,
             work_backend: None,
@@ -781,6 +794,7 @@ impl GraduationRun {
             pr_summary: None,
             openspec: None,
             run_summary: None,
+            behaviors: Vec::new(),
             landings: Vec::new(),
             reverts: Vec::new(),
             proof: ProofRecord::default(),

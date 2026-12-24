@@ -12,7 +12,7 @@ import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
 import { factoryKindColumn, discussionColumnState, resetDiscussionColumns, restoreDiscussionColumns } from "../../state/discussionColumn";
 import { resetToasts, visibleToasts } from "../../state/toasts";
 import { configureFactoryShell, resetFactoryTabsForTest, takeHldRequest, type FactoryShellRoutes } from "../../state/factoryTabs";
-import { factoryState, gaps, hldIndex, inboxItem, settings, spend, PLAN_DOC } from "../../test/factoryFixtures";
+import { coverageResult, factoryState, gaps, hldIndex, inboxItem, settings, spend, PLAN_DOC } from "../../test/factoryFixtures";
 import type { DeliveryMilestones, FactoryState, HldIndex, InboxItem, LayoutPreferences } from "../../types";
 import type { ReconcileFinding } from "../../types/reconcile";
 
@@ -122,7 +122,7 @@ beforeEach(() => {
       case "load_hld_index":
         return Promise.resolve(index);
       case "load_hld_gaps":
-        return Promise.resolve(gaps());
+        return Promise.resolve({ ...gaps(), offHldSpecifications: ["specs/a.md"] });
       case "list_factory_inbox":
         return Promise.resolve(inbox);
       case "get_factory_settings":
@@ -131,6 +131,8 @@ beforeEach(() => {
         return Promise.resolve(spend({ scope: args.scope as never }));
       case "list_reconcile_findings":
         return Promise.resolve(findings);
+      case "load_task_coverage":
+        return Promise.resolve([]);
       default:
         return Promise.reject(new Error(`unexpected command ${cmd}`));
     }
@@ -392,12 +394,34 @@ describe("Factory region: the limit dialog", () => {
 });
 
 describe("Factory region: HLD line and filters", () => {
-  it("FRG-FR-LYUU, FRG-FR-NNAN: six steps; the HLD features step warns with both counts", async () => {
+  it("FRG-FR-LYUU, FRG-FR-NNAN, FRG-FR-KQVD: six steps; the HLD features step warns with both counts and names the specs not in the HLD", async () => {
     renderDashboard();
     const step = await screen.findByTestId("factory-step-features");
     await waitFor(() => expect(step).toHaveTextContent("1 not planned · 1 changed"));
     expect(step).toHaveAttribute("data-warn", "true");
+    expect(within(step).getByText("1 spec not in the HLD")).toBeInTheDocument();
     expect(screen.getByTestId("factory-hld-line").querySelectorAll(".fac-step")).toHaveLength(6);
+  });
+
+  it("FRG-FR-MFEZ, TCC-FR-PNFF, TCC-FR-BDGU, TCC-FR-CAHA: an old coverage check shows under the HLD line, opens its feature, follows the component, and goes when it is checked again", async () => {
+    let old = true;
+    handlers.load_task_coverage = () => [coverageResult({ old })];
+    renderDashboard();
+    const line = await screen.findByTestId("coverage-old-line");
+    expect(screen.getByTestId("factory-hld-line").nextElementSibling).toBe(line);
+    await waitFor(() => expect(line).toHaveTextContent("Task coverage is old:Card capture"));
+    const openTab = vi.fn();
+    configureFactoryShell({ openTab } as unknown as FactoryShellRoutes);
+    await userEvent.click(within(line).getByRole("button", { name: "Card capture" }));
+    expect(openTab).toHaveBeenCalledWith({ kind: "plan_feature", itemId: "f1" }, expect.anything());
+    configureFactoryShell(null);
+    await userEvent.click(await screen.findByRole("radio", { name: "server" }));
+    expect(screen.queryByTestId("coverage-old-line")).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "desktop" }));
+    expect(await screen.findByTestId("coverage-old-line")).toBeInTheDocument();
+    old = false;
+    emitEvent("factory-changed", { revision: "rev-1" });
+    await waitFor(() => expect(screen.queryByTestId("coverage-old-line")).toBeNull());
   });
 
   it("FRG-FR-SHHG, FRG-FR-LJNN: To merge counts the items with the proof attached, and Merged the findings to reconcile, read again on their event", async () => {

@@ -29,7 +29,7 @@ A conversation agent can split a large task into parts and give each part to ano
 
 ### Tools
 15. **DLG-FR-WRDE** A sub-agent has the read and work tools that the delegating turn has: the tools that search and read the project, its plan, documents, notes and skills, the OpenSpec read tools, the factory read tools, the MCP tools, and the provider-native web search.
-16. **DLG-FR-BUIU** A sub-agent has no tool that talks to the author, posts a comment, shows a surface, proposes an edit or a plan change, decides a proposal, pauses runs, asks advisors, or delegates.
+16. **DLG-FR-BUIU** A sub-agent has no tool that talks to the author, posts a comment, shows a surface, proposes an edit or a plan change, decides a proposal, reports a task coverage check, pauses runs, asks advisors, or delegates.
 17. **DLG-FR-LTNE** A tool name is attached to a sub-agent only when it is in the fixed list of sub-agent tools or names an MCP tool. Each tool of a delegating turn is either in that list or in the list of withheld tools.
     - *Why:* A new tool must not reach a sub-agent by default.
 18. **DLG-FR-UILG** A sub-agent reads through an agent session of its own, which ends when the sub-agent ends.

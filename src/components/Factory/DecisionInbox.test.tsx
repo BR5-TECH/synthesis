@@ -337,6 +337,21 @@ describe("DecisionInbox — a run question whose agent waits", () => {
   });
 });
 
+describe("DecisionInbox — change requests with no task", () => {
+  it("INB-FR-PJWW, INB-FR-LRMQ, INB-FR-AFJU: a waiting change set names its feature once, with its count, and Review opens the change request tab", async () => {
+    const { onRoute } = renderInbox([
+      inboxItem("cs", "change_set", { title: "Card capture", itemId: "f1", featureIds: ["FA-1"], waitingCount: 2 }),
+    ]);
+    const row = screen.getByTestId("inbox-row-cs");
+    expect(row).toHaveTextContent("Card capture: 2 change requests have no task yet");
+    expect(row.textContent!.match(/Card capture/g)).toHaveLength(1);
+    expect(row).not.toHaveTextContent("tasks wait");
+    expect(within(row).getByText("no task yet")).toHaveClass("badge");
+    await userEvent.click(within(row).getByRole("button", { name: "Review" }));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "change_request", itemId: "f1" });
+  });
+});
+
 describe("DecisionInbox — follow-ups and agent notes", () => {
   const ITEMS = [
     inboxItem("fq", "run_question", { title: "Which window?", runId: "r1" }),

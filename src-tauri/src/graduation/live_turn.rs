@@ -212,6 +212,8 @@ pub fn cancel_pending(run_id: &str) -> usize {
 /// pending permissions this process holds for it. A run that does no agent
 /// work holds neither. A run with a pending permission waits at its stage.
 pub fn overlay(run: &mut GraduationRun) {
+    // REX-FR-VIEW: every copy of the run shows the remote phase of this process.
+    super::remote_run::overlay(run);
     // RST-FR-VYNG: the steering log this process holds for the run.
     super::steering::overlay(run);
     let held = live();

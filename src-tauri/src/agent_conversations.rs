@@ -98,8 +98,10 @@ mod delivery;
 mod dispatch;
 pub mod document_language;
 mod estimate;
+mod external_set;
 mod factory_context;
 mod failures;
+mod feature_context;
 mod flow_context;
 mod groups;
 mod image_probe;
@@ -132,6 +134,7 @@ mod speech;
 mod steering;
 mod sub_agent;
 mod tool_dispatch;
+mod tool_server;
 pub(crate) mod tool_wiring;
 mod translation;
 mod turn_body;
@@ -148,9 +151,12 @@ use citation_markers::strip_reply_citation_markers;
 pub use context_figures::*;
 pub use delegate_tool::DELEGATION_PROMPT_TEMPLATE;
 use delegate_tool::*;
+#[cfg(test)]
+pub(crate) use delegate_tool::{DELEGATE_TOOL_NAME, MAX_TASKS as DELEGATE_MAX_TASKS};
 use delivery::*;
 pub use dispatch::*;
 pub use estimate::*;
+pub(crate) use external_set::{external_tools, external_tools_ungated};
 pub use failures::*;
 pub use groups::*;
 pub use image_probe::*;
@@ -162,8 +168,12 @@ use plan_card::*;
 pub use progress_update::*;
 use prose_tool_calls::*;
 use slots::*;
+pub(crate) use sub_agent::is_read_only_tool;
+#[cfg(test)]
+pub(crate) use sub_agent::RESULT_MAX_CHARS as SUB_AGENT_RESULT_CHARS;
 pub use sub_agent::SUB_AGENT_PROMPT_TEMPLATE;
 use sub_agent::*;
+use tool_server::*;
 // The memories are read and written in this module only, so the re-export is
 // private. The two seams a test clears them through are reached the same way.
 use change_material::*;
@@ -608,18 +618,7 @@ fn conversation_tools<R: tauri::Runtime>(
             })
         });
     if openspec {
-        tools.push(erase_tool(crate::tools::openspec_list_specs::ListOpenSpecSpecsTool::new(
-            app.clone(),
-            session,
-        )));
-        tools.push(erase_tool(crate::tools::openspec_read_spec::ReadOpenSpecSpecTool::new(
-            app.clone(),
-            session,
-        )));
-        tools.push(erase_tool(crate::tools::openspec_list_changes::ListOpenSpecChangesTool::new(
-            app.clone(),
-            session,
-        )));
+        tools.extend(openspec_read_tools(app, session));
     }
     // CVL-FR-08: a discussion origin is attached `ask_discussion_questions`
     // beside the nine, and an anchored comment origin is attached none — a

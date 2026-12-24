@@ -1,0 +1,343 @@
+.compute {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.compute-heading {
+  margin: var(--sp-4) 0 0;
+  font-size: var(--fs-ui-md);
+  font-weight: var(--fw-medium);
+  color: var(--fg-1);
+}
+
+.compute-heading--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.compute-heading__text {
+  margin: 0;
+  font: inherit;
+}
+
+.compute-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compute-card,
+.compute-form {
+  padding: var(--sp-3);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-sm);
+}
+.compute-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.compute-card__name {
+  font-weight: var(--fw-medium);
+  color: var(--fg-1);
+}
+.compute-card__kind,
+.compute-run__badge {
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-2);
+}
+.compute-card__facts {
+  margin: var(--sp-1) 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-3);
+  overflow-wrap: anywhere;
+}
+.compute-card__warn {
+  margin: var(--sp-1) 0;
+  font-size: var(--fs-ui-xs);
+  line-height: var(--lh-normal);
+  color: var(--fg-2);
+}
+.compute-confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.compute-confirm__key {
+  font-family: var(--font-mono);
+  font-size: var(--fs-ui-sm);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.compute-form__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--sp-2);
+}
+.compute-form .compute-form__key {
+  width: 100%;
+  resize: vertical;
+}
+
+.compute-form__list {
+  align-self: flex-start;
+  margin-bottom: var(--sp-2);
+}
+
+.size-picker {
+  container-type: inline-size;
+  margin-bottom: var(--sp-3);
+}
+.size-picker__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 0 var(--sp-2);
+}
+/* `relative`, so that a radio button scrolls with its row. The padding keeps a
+   row that gets the focus out from under the head. */
+.size-picker__list {
+  position: relative;
+  max-height: 264px;
+  margin-bottom: var(--sp-1);
+  overflow: auto;
+  scroll-padding: 34px 0 var(--sp-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-sm);
+}
+.size-row {
+  display: grid;
+  grid-template-columns:
+    16px minmax(84px, 1fr) 66px var(--size-cpu, ) 60px var(--size-disk, ) var(--size-arch) 90px;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-ui-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-1);
+  cursor: pointer;
+}
+.size-picker__list {
+  --size-arch: 68px;
+}
+/* A column that only some vendors fill. */
+.size-picker__list[data-cpu="true"] {
+  --size-cpu: 60px;
+}
+.size-picker__list[data-disk="true"] {
+  --size-disk: 56px;
+}
+.size-row + .size-row {
+  border-top: 1px solid var(--border-1);
+}
+.size-row[data-offered="true"][data-selected="false"]:hover {
+  background: var(--bg-hover);
+}
+.size-row[data-selected="true"] {
+  background: var(--accent-soft);
+}
+.size-row[data-offered="false"] {
+  color: var(--fg-3);
+  cursor: default;
+}
+.size-row[data-offered="false"][data-selected="true"],
+.size-row[data-selected="true"] .size-row__note {
+  color: var(--fg-2);
+}
+.size-row--head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-2);
+  background: var(--bg-elevated);
+  cursor: default;
+}
+.size-row input {
+  margin: 0;
+  align-self: center;
+}
+.size-row__name {
+  overflow-wrap: anywhere;
+}
+.size-row__number {
+  text-align: right;
+}
+.size-row__note {
+  display: block;
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-3);
+}
+.size-row__narrow {
+  display: none;
+}
+/* The settings window can be 800 px wide. Then the name holds the facts that
+   the author can also filter by. */
+@container (max-width: 590px) {
+  .size-picker__list[data-cpu] {
+    --size-arch: ;
+    --size-cpu: ;
+  }
+  .size-row__wide {
+    display: none;
+  }
+  .size-row__narrow {
+    display: block;
+  }
+}
+/* A fieldset is not smaller than its content without this. */
+.compute-size {
+  min-width: 0;
+}
+/* The text gets the focus to be read, and it is no control. */
+.compute-size-price:focus {
+  outline: none;
+}
+.compute-size-actions .btn[aria-disabled="true"],
+.compute-form__list[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.compute-sign-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.compute-form .compute-sign-in {
+  margin-bottom: var(--sp-3);
+}
+.compute-sign-in .btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.compute-machine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--border-1);
+}
+.compute-machine__what {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  min-width: 0;
+}
+.compute-machine__cost {
+  display: flex;
+  flex-direction: column;
+}
+.compute-machine__state {
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-2);
+}
+.compute-machine__failure {
+  margin: 0;
+  font-size: var(--fs-ui-xs);
+  line-height: var(--lh-normal);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+/* The buttons and the sentence are items of the row. So the sentence gets a
+   line of its own, and the button stays below the pointer for the second press. */
+.compute-destroy {
+  display: contents;
+}
+.compute-destroy__loss {
+  order: 1;
+  flex-basis: 100%;
+  text-align: right;
+  font-size: var(--fs-ui-xs);
+  line-height: var(--lh-normal);
+  color: var(--fg-1);
+}
+.compute-destroy__loss:empty {
+  position: absolute;
+}
+.compute-destroy .btn[aria-disabled="true"],
+.compute-heading--row .btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.compute-run__machine {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.compute-machine__cost,
+.compute-run__cost {
+  font-size: var(--fs-ui-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-2);
+}
+
+.compute-leaves {
+  padding: var(--sp-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-ui-sm);
+  line-height: var(--lh-normal);
+  color: var(--fg-1);
+}
+.compute-leaves__title {
+  margin: 0 0 var(--sp-1);
+  font-weight: var(--fw-medium);
+}
+.compute-leaves ul {
+  margin: 0;
+  padding-left: var(--sp-4);
+}
+
+.compute-run {
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--accent);
+  background: var(--bg-sunken);
+}
+.compute-run__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-ui-sm);
+  color: var(--fg-1);
+}
+.compute-run__phase {
+  font-weight: var(--fw-medium);
+}
+.compute-run__note,
+.compute-run__cost {
+  margin: var(--sp-1) 0 0;
+}
+.compute-run__note {
+  overflow-wrap: anywhere;
+  font-size: var(--fs-ui-xs);
+  line-height: var(--lh-normal);
+  color: var(--fg-3);
+}
+
+.compute-card__test[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}

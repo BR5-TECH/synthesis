@@ -144,6 +144,7 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
         checkpoint: GraduationCheckpoint::default(),
         observability: GraduationObservability::default(),
         escalation: None,
+        remote: None,
         steering: Vec::new(),
         live_turn: None,
         work_backend: None,
@@ -159,6 +160,7 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
         pr_summary: None,
         openspec: None,
         run_summary: None,
+        behaviors: Vec::new(),
         landings: Vec::new(),
         reverts: Vec::new(),
         proof: ProofRecord::default(),
@@ -452,7 +454,7 @@ fn the_pr_summary_prompt_names_the_template_both_modes_and_no_change() {
     assert!(!text.contains("escalate_to_user"), "pr-summary.md offers no escalation");
 }
 
-// GRL-FR-FRNJ: `review.md` asks a `ready` verdict for the run summary, and
+// GRL-FR-FRNJ, GRL-FR-BBYM: `review.md` asks a `ready` verdict for the run summary, and
 // directs the turn to the repository's template, skills and agent
 // instructions for its shape.
 #[test]
@@ -465,6 +467,10 @@ fn the_review_prompt_asks_a_ready_verdict_for_a_run_summary() {
         "skills",
         "agent instructions",
         "**one line**",
+        // GRL-FR-BBYM: the behaviors, from a prompt of any form.
+        "\"behaviors\"",
+        "The task can have any form",
+        "This list is information",
     ] {
         assert!(text.contains(required), "review.md does not say `{required}`");
     }

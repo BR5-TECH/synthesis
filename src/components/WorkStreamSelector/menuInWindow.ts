@@ -18,11 +18,18 @@ export function useMenuInWindow(
   useLayoutEffect(() => {
     const element = menu.current;
     if (!open || !element) return;
-    element.style.left = "";
-    const box = element.getBoundingClientRect();
-    const over = box.right - (window.innerWidth - GUTTER);
-    if (over > 0) {
-      element.style.left = `${-Math.min(over, box.left - GUTTER)}px`;
-    }
+    const place = () => {
+      element.style.left = "";
+      const box = element.getBoundingClientRect();
+      const over = box.right - (window.innerWidth - GUTTER);
+      if (over > 0) {
+        element.style.left = `${-Math.min(over, box.left - GUTTER)}px`;
+      }
+    };
+    place();
+    // The actions of a row stand at the trailing edge, so they are the first
+    // controls that a narrower window would cut.
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [menu, open, contentKey]);
 }

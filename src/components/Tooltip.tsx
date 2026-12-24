@@ -31,6 +31,12 @@ interface TooltipProps {
    */
   side: "left" | "right" | "below";
   /**
+   * For `below` alone: place the bubble in window coordinates, so a scrolling
+   * region around the control neither cuts it nor grows to hold it
+   * (`WSS-work-stream-selector.md` WSS-FR-LRFG).
+   */
+  floating?: boolean;
+  /**
    * What the bubble shows, where it says more than the accessible name. Absent,
    * the bubble shows `label`.
    */
@@ -53,21 +59,46 @@ interface TooltipProps {
   }) => React.ReactNode;
 }
 
+/** The gap between a control and a floating bubble under it. */
+const FLOATING_GAP_PX = 6;
+
+/**
+ * Under the control, aligned to its trailing edge, in window coordinates. Null
+ * while a scrolling region hides the control: a bubble then points at nothing.
+ */
+function placeBelow(anchor: HTMLElement | null) {
+  if (!anchor) return null;
+  const box = anchor.getBoundingClientRect();
+  const middle = (box.top + box.bottom) / 2;
+  for (let region = anchor.parentElement; region; region = region.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(region).overflowY)) continue;
+    const edge = region.getBoundingClientRect();
+    if (middle < edge.top || middle > edge.bottom) return null;
+  }
+  return {
+    top: box.bottom + FLOATING_GAP_PX,
+    right: document.documentElement.clientWidth - box.right,
+  };
+}
+
 export function Tooltip({
   label,
   side,
+  floating = false,
   content,
   delayMs = TOOLTIP_DELAY_MS,
   blocked,
   children,
 }: TooltipProps) {
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<{ top: number; right: number } | null>(null);
   const id = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchor = useRef<HTMLSpanElement | null>(null);
 
   const show = () => {
     if (blocked && anchor.current && blocked(anchor.current)) return;
+    if (floating) setPlace(placeBelow(anchor.current));
     setOpen(true);
   };
 
@@ -97,6 +128,19 @@ export function Tooltip({
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
+  // A floating bubble does not move with its control, so it follows each scroll
+  // and each change of the window's size while it is up.
+  useEffect(() => {
+    if (!open || !floating) return;
+    const follow = () => setPlace(placeBelow(anchor.current));
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+    };
+  }, [open, floating]);
+
   return (
     <span
       ref={anchor}
@@ -123,12 +167,14 @@ export function Tooltip({
         "aria-label": label,
         ...(open ? { "aria-describedby": id } : {}),
       })}
-      {open && (
+      {open && (!floating || place) && (
         <span
           id={id}
           role="tooltip"
           className="tooltip"
           data-side={side}
+          data-floating={floating || undefined}
+          style={floating ? (place ?? undefined) : undefined}
           data-testid={`tooltip-${label}`}
         >
           {content ?? label}

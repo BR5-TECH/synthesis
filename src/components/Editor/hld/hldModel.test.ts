@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { factoryState, gaps, hldIndex, item } from "../../../test/factoryFixtures";
 import {
+  analyzeDraft,
   citedNote,
   decomposeDraft,
   duplicatesOf,
@@ -176,5 +177,10 @@ describe("texts", () => {
   it("HLE-FR-RKBB: the draft names the selected features and the file", () => {
     expect(decomposeDraft(["FA-3"], "docs/HLD.md")).toBe("Propose the roadmap items for FA-3 of HLD.md.");
     expect(decomposeDraft([], "docs/HLD.md")).toContain("that are not planned");
+  });
+
+  it("HLE-FR-UDGS: the draft asks for a gap analysis of the selected feature, or of the file", () => {
+    expect(analyzeDraft("FA-3", "docs/HLD.md")).toBe("Make a gap analysis of FA-3 of HLD.md against the specifications and the plan.");
+    expect(analyzeDraft(null, "docs/HLD.md")).toBe("Make a gap analysis of HLD.md against the specifications and the plan.");
   });
 });

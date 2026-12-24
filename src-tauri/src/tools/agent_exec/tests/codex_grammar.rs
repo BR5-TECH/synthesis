@@ -334,6 +334,7 @@ fn every_contract_s_strict_schema_accepts_a_good_answer_and_refuses_a_bad_one() 
         let result = match contract {
             ResultContract::ReviewVerdict => {
                 json!({"verdict": "ready", "rationale": "fine", "findings": [], "summary": null,
+                    "behaviors": [{"behavior": "It says so", "state": "confirmed", "note": null}],
                     "prior_findings": [{"id": "R1.1", "status": "resolved", "note": null}]})
             }
             ResultContract::GraduationVerdict => {

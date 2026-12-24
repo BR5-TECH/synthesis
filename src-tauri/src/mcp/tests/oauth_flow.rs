@@ -227,6 +227,8 @@ async fn a_sign_in_registers_exchanges_and_connects() {
 
     let slot = read_slot(secrets.as_ref(), &"/repo".into(), "t").unwrap();
     assert!(slot.signed_in());
+    // MCS-FR-TKBM: the server that gave the tokens is stored with them.
+    assert!(slot.credentials.as_ref().is_some_and(|c| c.issuer.is_some()));
     let registration = slot.registration.unwrap();
     assert_eq!(registration.client_id, "client-1");
     assert!(registration.redirect_uri.starts_with("http://127.0.0.1:"));
@@ -342,7 +344,7 @@ async fn no_tokens_need_a_sign_in() {
 
 /// The `oauth` slot of a server signed in with `at-1`, whose token expires in
 /// `remaining` seconds.
-fn signed_in_slot(remaining: u64) -> String {
+fn signed_in_slot(remaining: u64, issuer: Option<&str>) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     serde_json::json!({
         "registration": { "clientId": "client-1", "redirectUri": "http://127.0.0.1:1/callback" },
@@ -355,6 +357,7 @@ fn signed_in_slot(remaining: u64) -> String {
                 "refresh_token": "rt-1",
             },
             "token_received_at": now - (3600 - remaining),
+            "issuer": issuer,
         }
     })
     .to_string()
@@ -403,7 +406,7 @@ async fn connect_with(
 #[tokio::test(flavor = "multi_thread")]
 async fn a_token_about_to_expire_is_refreshed() {
     let server = auth_server().await;
-    let (status, secrets) = connect_with(&server, signed_in_slot(10)).await;
+    let (status, secrets) = connect_with(&server, signed_in_slot(10, Some(&server.base))).await;
     assert_eq!(status, McpServerStatus::Ready { tool_count: 5 });
     let seen = server.seen.lock().unwrap();
     assert!(seen
@@ -420,9 +423,24 @@ async fn a_token_about_to_expire_is_refreshed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_token_with_time_left_is_used_as_it_is() {
     let server = auth_server().await;
-    let (status, _secrets) = connect_with(&server, signed_in_slot(3000)).await;
+    let (status, _secrets) = connect_with(&server, signed_in_slot(3000, Some(&server.base))).await;
     assert_eq!(status, McpServerStatus::Ready { tool_count: 5 });
     assert!(server.seen.lock().unwrap().token_requests.is_empty());
+}
+
+// MCS-FR-TKBM: tokens of an unknown or another authorization server are removed and
+// never sent, and the registered client stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_token_of_an_unconfirmed_server_needs_a_new_sign_in() {
+    for issuer in [None, Some("https://other.example")] {
+        let server = auth_server().await;
+        let (status, secrets) = connect_with(&server, signed_in_slot(3000, issuer)).await;
+        assert_eq!(status, McpServerStatus::NeedsSignIn, "{issuer:?}");
+        assert!(server.seen.lock().unwrap().token_requests.is_empty());
+        let stored = read_slot(secrets.as_ref(), &"/repo".into(), "t").unwrap();
+        assert!(!stored.signed_in());
+        assert_eq!(stored.registration.unwrap().client_id, "client-1");
+    }
 }
 
 // MCS-FR-SQWD: a refresh that the authorization server refuses removes the
@@ -431,7 +449,7 @@ async fn a_token_with_time_left_is_used_as_it_is() {
 async fn a_refused_refresh_needs_a_new_sign_in() {
     let server = auth_server().await;
     server.seen.lock().unwrap().refuse_refresh = true;
-    let (status, secrets) = connect_with(&server, signed_in_slot(10)).await;
+    let (status, secrets) = connect_with(&server, signed_in_slot(10, Some(&server.base))).await;
     assert_eq!(status, McpServerStatus::NeedsSignIn);
     let stored = read_slot(secrets.as_ref(), &"/repo".into(), "t").unwrap();
     assert!(!stored.signed_in());

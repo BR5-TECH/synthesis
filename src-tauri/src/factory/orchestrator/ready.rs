@@ -21,7 +21,7 @@ use crate::logging::{log_warn, Domain, LogBuffer};
 use super::effects::FactoryEffects;
 use super::model::{ApprovalState, FactoryItem};
 use super::oplog::Op;
-use super::ops_items::{approval_of, approve_at, approve_impl, put_approval, revoke_impl};
+use super::ops_items::{approval_of, approve_at, put_approval, revoke_impl};
 use super::snapshot::{view_of, Snapshot};
 
 /// FOR contract surface `ApprovalAnswer`.
@@ -100,7 +100,19 @@ pub fn approve_and_mark<R: Runtime>(
     item_id: &str,
     plan_revision: &str,
 ) -> Result<ApprovalAnswer, FactoryError> {
-    let item = approve_impl(app, buffer, effects, item_id, plan_revision)?;
+    approve_at_and_mark(app, buffer, effects, item_id, Some(plan_revision))
+}
+
+/// [`approve_and_mark`], which with no revision approves the item of the plan
+/// as it is now (FOR-FR-FDHE: the action that made the plan current).
+pub(super) fn approve_at_and_mark<R: Runtime>(
+    app: &AppHandle<R>,
+    buffer: &'static LogBuffer,
+    effects: &dyn FactoryEffects<R>,
+    item_id: &str,
+    plan_revision: Option<&str>,
+) -> Result<ApprovalAnswer, FactoryError> {
+    let item = approve_at(app, buffer, effects, item_id, plan_revision)?;
     let status_error = mark(app, buffer, item_id, |now| {
         let waits = now.status.as_deref().is_none_or(|s| now.field.is_before(s));
         (now.open && waits).then(|| now.field.name().to_string())

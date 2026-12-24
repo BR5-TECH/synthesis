@@ -22,25 +22,11 @@ pub(super) struct TurnPlan {
     /// AGC-FR-16: the agent participant this turn contributes as, for whichever
     /// of its two contributions it makes — an answer, or a question.
     pub(super) author: Participant,
-    /// CVL-FR-15: whether `ask_user_comment` posted a question during this turn.
-    ///
-    /// Written by the tool and read by the loop, which otherwise sees only a
-    /// rendered result and could not tell a question that went out from one the
-    /// conversation refused — and the whole of CVL-FR-15 turns on that
-    /// difference: the first ends the turn, the second ends nothing.
-    pub(super) asked: Arc<AtomicBool>,
-    /// CVL-FR-15: whether `ask_discussion_questions` recorded a question set
-    /// during this turn.
-    ///
-    /// A flag of its own rather than a second writer of `asked`, because the two
-    /// terminal states differ in what they leave behind: a posted question is a
-    /// comment of the conversation, and a recorded set appends nothing at all
-    /// (ADQ-FR-DHZK). One flag for both would make the loop's own record say a
-    /// question was posted when none was.
-    pub(super) asked_questions: Arc<AtomicBool>,
-    /// CVL-FR-15: whether `propose_draft_changes` recorded a proposal during this
-    /// turn. The twin of `asked`, read on exactly the same terms.
-    pub(super) proposed: Arc<AtomicBool>,
+    /// CVL-FR-15, CVL-FR-IULT: the turn grant that the tool calls go through,
+    /// which also says whether a call ended the turn. The name of a call says
+    /// what the model asked for, and only its result says whether a question or
+    /// a proposal went out: a refused one ends nothing.
+    pub(super) tool_server: TurnToolServer,
     /// PPT-FR-ZMBA, CVL-FR-KYBE: the plan card of this turn, shared with
     /// `propose_plan_changes`. The loop reads it when the turn ends.
     pub(super) plan_card: Arc<crate::tools::propose_plan_changes::PlanTurnCard>,
@@ -422,6 +408,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     // overlaps, which need the run queue only the application holds.
     flow_context::extend_flow_material(app, roots, &document_budget, &mut input);
     // AGC-FR-HFLM: a Factory turn's material is its Sees list.
+    super::feature_context::extend_change_feature(app, &origin, &mut input);
     super::factory_context::extend_factory_material(
         app,
         roots,
@@ -552,6 +539,8 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     let asked = Arc::new(AtomicBool::new(false));
     let asked_questions = Arc::new(AtomicBool::new(false));
     let proposed = Arc::new(AtomicBool::new(false));
+    // AGC-FR-DIZM: set where the group holds the contribution instead.
+    let held = Arc::new(AtomicBool::new(false));
     let plan_card = Arc::new(crate::tools::propose_plan_changes::PlanTurnCard::default());
     // CVL-FR-08: named here, and decided by the origin kind. The definitions the
     // request carries are taken from the very tools the loop will dispatch, so
@@ -604,13 +593,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         // AGC-FR-DIZM: the diagram tool is not offered to an addressed agent of a
         // synthesis group. The synthesis turn keeps it.
         tools.retain(|tool| tool.definition().name != crate::tools::propose_diagram_changes::NAME);
-        tools = capture_contributions(
-            tools,
-            &setup.state,
-            &agent.nickname,
-            &asked_questions,
-            &proposed,
-        );
+        tools = capture_contributions(tools, &setup.state, &agent.nickname, &held);
     }
     let instructions = {
         let base = compile_prompt_spoken(
@@ -690,6 +673,14 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         Trigger::Speech { .. } => None,
     };
     let definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
+    // CVL-FR-RWWP, CVL-FR-CHSF: every tool but the ones that control the loop
+    // is called through the MCP server of the application.
+    let mut local = vec![ADVISORS_TOOL_NAME, delegate_tool::DELEGATE_TOOL_NAME];
+    if setup.as_ref().is_some_and(|s| s.role == GroupRole::Participant) {
+        local.extend(CAPTURED_TOOLS);
+    }
+    let (tools, tool_server) =
+        serve_turn_tools(tools, &local, vec![asked, asked_questions, proposed], held);
     let replay = replay_for_dispatch(
         app,
         turns.buffer(),
@@ -713,9 +704,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         roots: roots.owned(),
         origin,
         author,
-        asked,
-        asked_questions,
-        proposed,
+        tool_server,
         plan_card,
         max_model_calls,
         request: AgentRequest {

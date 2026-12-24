@@ -5,7 +5,7 @@ description: Decompose the HLD into plan features - slice HLD features into rele
 
 # Feature decomposition
 
-A plan feature is the unit that the author approves before any task is planned (the Decompose stage of the Factory). The author approves what the feature body says, so the body must say exactly what the feature delivers and how anybody can check it. A feature that is vague gets vague change requests, and the runs then build the wrong thing.
+A plan feature is the unit that the author approves before any run starts (the Decompose stage of the Factory). The author approves what the feature body says, so the body must say exactly what the feature delivers and how anybody can check it. A feature that is vague gets vague change requests, and the runs then build the wrong thing.
 
 This skill tells you how to go from HLD features to plan features with stories and scenarios.
 
@@ -17,7 +17,7 @@ For the general rules of a row (fields, labels, milestones, updates of a proposa
 
 ## Procedure
 
-1. **Read the HLD and the plan.** Find the HLD features that are unplanned or changed since planned (`list_hld_features`, or the coverage in the Factory context). A feature that is `specified` has a specification and no plan item: read that specification, and plan only the part that it does not state. Read the plan items that already cite them. Do not propose a feature that the plan already holds: propose an edit of it.
+1. **Read the HLD and the plan.** Find the HLD features that are unplanned or changed since planned (`list_hld_features`, or the coverage in the Factory context). A feature that is `specified` has a specification and no plan item: read that specification, which states what is built, and plan only the part that it does not state. Read the plan items that already cite them. Do not propose a feature that the plan already holds: propose an edit of it.
 2. **Slice.** Divide the HLD features into plan features. Read `references/slicing.md`. Each plan feature gives value that the author can approve and check alone, and cites each HLD feature that it delivers in the `hld` field.
 3. **Place.** Put each feature in a milestone, and each milestone in a release (the `release` field of a milestone row), by the order of the value and the dependencies. Plan a new milestone in the same proposal, as its first row.
 4. **Write the body.** Write the body in the form of `references/feature-body.md`: the summary, the `Value:` line, one `### S<n>` story for each user goal, Gherkin scenarios for each story, and the sections Qualities, Out of scope, and Open questions. Read `references/stories-and-scenarios.md` for the rules of a good story and a good scenario.
@@ -35,7 +35,7 @@ For the general rules of a row (fields, labels, milestones, updates of a proposa
 
 ## After the author decides
 
-- An approved feature goes to its next stage, change requests: use the `change-requests` skill in the discussion of that feature.
+- A feature goes to its next stage, change requests: use the `change-requests` skill in the discussion of that feature.
 - A change of the name, the description, the stories, or the HLD citation of an approved feature resets its approval, and its tasks cannot start until the author approves it again. Say so before you propose such an edit. A change of the order, the milestone, or the priority keeps the approval.
 - The author can edit the stories of a card before the accept. You do not see that edit. Read the feature again before you propose a change to it.
 

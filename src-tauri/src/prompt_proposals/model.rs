@@ -110,7 +110,7 @@ pub enum PromptProposalState {
 }
 
 impl PromptProposalState {
-    pub(super) fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             PromptProposalState::Pending => "pending",
             PromptProposalState::Accepted => "accepted",

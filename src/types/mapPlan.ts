@@ -99,7 +99,10 @@ export interface RowChange {
     | "state"
     | "release"
     | "priority"
-    | "hld";
+    | "hld"
+    // MPR-FR-GVOD: a `modify_draft` row alone.
+    | "name"
+    | "after";
   before: unknown;
   after: unknown;
   /** Labels only: the names the change adds. */
@@ -146,7 +149,34 @@ export interface NewDraftFields {
   name: string;
   body: string;
   /** PPT-FR-JCPZ: the plan item that the change is a change request of. */
-  item?: { id: string; name: string };
+  item?: ChangeItem;
+  /** MPR-FR-YQBK: what must merge first. */
+  after?: OrderRef[];
+}
+
+/** PPT-FR-JCPZ: the plan item of a change request. An older row carries no `kind`. */
+export interface ChangeItem {
+  id: string;
+  name: string;
+  kind?: "feature" | "task" | "defect";
+}
+
+/** MPR-FR-YQBK: a row of the proposal, a change request with no task, or a task or a defect of the plan. */
+export type OrderRef = { row: string } | { draft: string; name: string } | { item: string; name: string };
+
+/** MPR-FR-GVOD: a change to a change request that has no task yet: `name`, `body`, and `after`. */
+export interface ModifyDraftFields {
+  draftId: string;
+  name: string;
+  item: ChangeItem;
+  changes: RowChange[];
+}
+
+/** MPR-FR-GVOD: the drop of a change request that has no task yet. */
+export interface DropDraftFields {
+  draftId: string;
+  name: string;
+  item: ChangeItem;
 }
 
 interface MapPlanRowBase {
@@ -165,7 +195,9 @@ export type MapPlanRow =
   | (MapPlanRowBase & { kind: "modify_issue"; fields: ModifyIssueFields })
   | (MapPlanRowBase & { kind: "create_milestone"; fields: CreateMilestoneFields })
   | (MapPlanRowBase & { kind: "modify_milestone"; fields: ModifyMilestoneFields })
-  | (MapPlanRowBase & { kind: "new_draft"; fields: NewDraftFields });
+  | (MapPlanRowBase & { kind: "new_draft"; fields: NewDraftFields })
+  | (MapPlanRowBase & { kind: "modify_draft"; fields: ModifyDraftFields })
+  | (MapPlanRowBase & { kind: "drop_draft"; fields: DropDraftFields });
 
 /** MPR-FR-TQVZ: one batch of rows that belongs to one comment. */
 export interface MapPlanProposal {

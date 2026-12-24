@@ -82,6 +82,41 @@ where
     }
 }
 
+/// DCP-FR-TZPN: a new draft that takes over a part of an unpublished change
+/// request is a change request of the same feature, after the accepted draft
+/// with the next lower position. A refusal keeps the draft and is logged.
+fn keep_feature<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    record: &NewDraftProposal,
+    created_id: &str,
+) where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    use crate::factory::orchestrator::{effects::LiveEffects, ops_publish, store};
+    let feature = store::home(app).and_then(|home| store::load(&home)).ok().and_then(|state| {
+        let of = state.unpublished.iter().find(|u| u.draft_id == record.draft_id)?;
+        Some(of.feature_id.clone())
+    });
+    let Some(feature_id) = feature else { return };
+    let buffer = &crate::logging::BUFFER;
+    let kept =
+        ops_publish::attach_change_request(app, buffer, &LiveEffects, &feature_id, created_id);
+    if let Err(e) = kept {
+        return log_refusal(app, "keep_feature", &record.draft_id, &e.code);
+    }
+    let before = super::list_impl(root, &record.draft_id)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| p.state == NewDraftState::Accepted && p.position < record.position)
+        .max_by_key(|p| p.position)
+        .and_then(|p| p.created_draft_id);
+    if let Some(before) = before {
+        let after = vec![before];
+        let _ = ops_publish::set_change_request_order(app, buffer, &LiveEffects, created_id, after);
+    }
+}
+
 fn decide_locked<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &fs::RootFs,
@@ -164,6 +199,7 @@ where
             drafts::DraftChange::to(&created.draft.id, vec![created.file.clone()]),
         );
         crate::synthesis_store::state::share_draft(app, &created.draft.id);
+        keep_feature(app, root, &record, &created.draft.id);
     }
 
     // DCP-FR-PDCP: one comment into the proposal's own thread, through the

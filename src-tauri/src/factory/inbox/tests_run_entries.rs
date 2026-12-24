@@ -13,6 +13,7 @@ use super::tests::Fx;
 use super::tests_adapters::{records, started_t1};
 use crate::factory::orchestrator::model::{ApprovalState, FactoryPause, PauseReason};
 use crate::factory::orchestrator::model::{QueueProposal, QueueStep};
+use crate::factory::orchestrator::store::UnpublishedChangeRequest;
 use crate::factory::orchestrator::tests_fake::FakeEffects;
 use crate::factory::spend::model::SpendScope;
 use crate::graduation::{
@@ -74,6 +75,7 @@ impl Fx {
             hunks: &self.hunks,
             gaps: &self.gaps,
             queue_proposals: &self.queue,
+            unpublished: &self.store.unpublished,
             now: "2026-12-20T00:00:00Z",
         };
         let live = HashMap::new();
@@ -251,13 +253,13 @@ fn queue(id: &str, at: &str) -> QueueProposal {
     }
 }
 
-// DIB-FR-WQQN, DIB-FR-JBAS: with all twelve kinds at once, a follow-up comes
+// DIB-FR-WQQN, DIB-FR-JBAS: with every kind at once, a follow-up comes
 // after a queue proposal and before a merge, in the group `approvals`, and an
 // agent note comes after the HLD gaps, in the group `reminders`. Items of
 // one kind are ordered by their instant, the oldest first, and not by their
 // id or their place in the source.
 #[test]
-fn all_twelve_kinds_are_ordered_by_group_kind_and_age() {
+fn every_kind_is_ordered_by_group_kind_and_age() {
     let mut fx = Fx::new();
     fx.items[0].approval = ApprovalState::Proposed;
     fx.pause =
@@ -272,7 +274,8 @@ fn all_twelve_kinds_are_ordered_by_group_kind_and_age() {
         created_at: "2026-01-04T00:00:00Z".into(),
     });
     fx.queue.push(queue("q1", "2026-01-01T00:00:00Z"));
-    fx.gaps = GapFact { unplanned: vec!["A-2".into()], changed: vec![] };
+    fx.gaps = GapFact { unplanned: vec!["A-2".into()], ..GapFact::default() };
+    fx.store.unpublished = vec![UnpublishedChangeRequest::new("f1", "d-1")];
     // The newer entry comes first in the source and has the lower id.
     let map = HashMap::from([(
         "r1".to_string(),
@@ -306,23 +309,25 @@ fn all_twelve_kinds_are_ordered_by_group_kind_and_age() {
             FollowUp,
             Merge,
             HldGaps,
+            ChangeSet,
             AgentNote,
             AgentNote
         ]
     );
     let ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
     assert_eq!(&ids[9..11], ["follow_up:r1:f2", "follow_up:r1:f1"]);
-    assert_eq!(&ids[13..15], ["agent_note:r1:n2", "agent_note:r1:n1"]);
+    assert_eq!(&ids[14..16], ["agent_note:r1:n2", "agent_note:r1:n1"]);
     use InboxGroup::*;
     let groups: Vec<InboxGroup> = items.iter().map(|i| i.group).collect();
     assert_eq!(
         groups,
         [
             BlocksWork, BlocksWork, BlocksWork, Approvals, Approvals, Approvals, Approvals,
-            Approvals, Approvals, Approvals, Approvals, Merges, Reminders, Reminders, Reminders
+            Approvals, Approvals, Approvals, Approvals, Merges, Reminders, Reminders, Reminders,
+            Reminders
         ]
     );
-    assert_eq!(InboxKind::ALL.len(), 12);
+    assert_eq!(InboxKind::ALL.len(), 13);
     let ordered: Vec<InboxKind> = InboxKind::ALL.to_vec();
     let mut sorted = ordered.clone();
     sorted.sort();

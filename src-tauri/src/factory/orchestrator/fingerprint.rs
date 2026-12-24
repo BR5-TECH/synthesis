@@ -19,7 +19,7 @@ use super::status::change_request_of;
 use super::store::{AdhocRecord, StateFile};
 
 /// The folder of the OpenSpec changes, relative to the project root.
-pub(super) const OPENSPEC_CHANGES: &str = "openspec/changes";
+pub(crate) const OPENSPEC_CHANGES: &str = "openspec/changes";
 /// A bound on the files of one change that the fingerprint reads.
 const MAX_CHANGE_FILES: usize = 2000;
 
@@ -104,6 +104,20 @@ pub fn openspec_change_hash(root: &RootFs, change: &str) -> String {
         lines.push_str(&format!("{}\0{hash}\n", rel.to_string_lossy()));
     }
     crate::fs::sha256_bytes(lines.as_bytes())
+}
+
+/// The text of the Markdown files of an OpenSpec change, in path order.
+pub fn openspec_change_text(root: &RootFs, change: &str) -> String {
+    let Ok(dir) = crate::fs::resolve_under(root.path(), format!("{OPENSPEC_CHANGES}/{change}"))
+    else {
+        return String::new();
+    };
+    let files = files_under(root, &dir).into_iter();
+    files
+        .filter(|rel| is_markdown(&rel.to_string_lossy()))
+        .filter_map(|rel| root.read_text(dir.join(rel)).ok())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// FOR-FR-PGML: the hash of the text of a change request: the prompt checksum

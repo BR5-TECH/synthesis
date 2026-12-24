@@ -2,12 +2,13 @@
 
 Write the report in Markdown, in this order. Keep it short: the author reads it to decide, not to learn the whole project.
 
-1. **Scope and sources.** One or two lines: the HLD files or capability, the specifications that you read, and the plan. Say that you see the specifications and not the source code.
+1. **Scope and sources.** One or two lines: the HLD files or capability, the specifications that you read, and the plan.
 2. **Summary.** The counts of features by status, and the two or three gaps that matter most, in one short paragraph.
 3. **By capability.** One table for each capability of the scope.
 4. **Off-HLD.** The specified areas with no HLD feature, grouped by spec or area.
-5. **Open points.** The `unknown` features and the questions that the author must answer.
-6. **Next steps.** The proposals that you offer (see `follow-up.md`).
+5. **Plan items to correct.** Each open plan item that is built, or built in part, with the requirements that prove it. Leave the section out where there is none.
+6. **Open points.** The `unknown` features and the questions that the author must answer.
+7. **Next steps.** The proposals that you offer (see `follow-up.md`).
 
 ## The table of a capability
 

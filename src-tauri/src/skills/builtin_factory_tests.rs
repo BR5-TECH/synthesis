@@ -11,7 +11,8 @@ use super::*;
 use crate::factory::orchestrator::model::ItemStatus;
 use crate::tools::propose_plan_changes::rows::{self, OP_CREATE, OP_DRAFT, OP_DRAFT_ALIAS};
 use crate::tools::{
-    ask_discussion_questions, factory_tools, propose_plan_changes, propose_prompt_changes,
+    ask_discussion_questions, factory_tools, plan_issue_read, propose_plan_changes,
+    propose_prompt_changes,
 };
 
 /// Each Factory skill and the reference files that its `SKILL.md` names.
@@ -37,6 +38,7 @@ const SKILLS: [(&str, &[&str]); 4] = [
         "change-requests",
         &[
             "references/change-request-writing.md",
+            "references/coverage-check.md",
             "references/lifecycle.md",
             "references/splitting.md",
         ],
@@ -181,9 +183,10 @@ fn the_feature_body_example_follows_the_feature_form() {
     assert!(text.contains(&format!("`{OP_CREATE}` row of `{}`", propose_plan_changes::NAME)));
 }
 
-// DSL-FR-YEDR: a change request is one `new_change` row with a name and a
-// body, never a `create_issue` row for its task, because the publication
-// creates the task (per `FOR-factory-orchestrator.md` FOR-FR-EWIO).
+// DSL-FR-YEDR, DSL-FR-XESR, FDS-FR-ZGXD: a change request is one `new_change`
+// row with a name and a body, never a `create_issue` row for its task, because
+// the author creates the task (per `FOR-factory-orchestrator.md` FOR-FR-EWIO).
+// The skills and the prompts that plan a feature ask for few of them.
 #[test]
 fn the_change_requests_skill_writes_a_change_request_as_a_new_change_row() {
     let text = skill("change-requests");
@@ -192,9 +195,41 @@ fn the_change_requests_skill_writes_a_change_request_as_a_new_change_row() {
     assert!(text.contains(&format!("Do not propose a `{OP_CREATE}` row for the task")));
     assert!(reference("change-requests", "references/lifecycle.md")
         .contains("the feature as its parent"));
+    for text in [
+        reference("change-requests", "references/splitting.md"),
+        reference("roadmap", "references/intent.md"),
+        include_str!("../../../resources/prompts/discuss-map.md"),
+        include_str!("../../../resources/prompts/factory-planning.md"),
+        include_str!("../../../resources/prompts/factory-floor.md"),
+    ] {
+        assert!(text.contains("one or two"), "{}", &text[..60]);
+    }
     for (name, _) in SKILLS {
         for (path, body) in skill_texts(name) {
             assert!(!body.contains(OP_DRAFT_ALIAS), "{path} names the internal row kind");
+        }
+    }
+}
+
+// DSL-FR-QKTP, FDS-FR-LVGE: the procedure of the coverage check names both tools
+// and each state of an answer, with the bound of the ticket. The two slot prompts
+// send the agent there.
+#[test]
+fn the_coverage_check_has_a_procedure_and_the_prompts_name_it() {
+    let text = reference("change-requests", "references/coverage-check.md");
+    for state in ["covered", "partial", "not_covered", "asks_nothing"] {
+        assert!(text.contains(&format!("| `{state}` |")), "{state}");
+    }
+    assert!(text.contains(&crate::factory::coverage::ticket::TICKET_MAX_CHARS.to_string()));
+    // TCV-FR-RJPN: the agent takes a ticket as it is.
+    assert!(text.contains("Any form of ticket is good"));
+    for body in [
+        text,
+        include_str!("../../../resources/prompts/factory-planning.md"),
+        include_str!("../../../resources/prompts/factory-floor.md"),
+    ] {
+        for tool in [factory_tools::READ_TASK_COVERAGE, factory_tools::REPORT_TASK_COVERAGE] {
+            assert!(body.contains(&format!("`{tool}`")), "{tool}: {}", &body[..60]);
         }
     }
 }
@@ -229,12 +264,20 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         factory_tools::LIST_HLD_FEATURES,
         factory_tools::LIST_SPECIFICATIONS,
         factory_tools::PROPOSE_QUEUE_CHANGE,
+        crate::agent_conversations::DELEGATE_TOOL_NAME,
+        plan_issue_read::LIST_NAME,
+        plan_issue_read::READ_NAME,
+        factory_tools::READ_TASK_COVERAGE,
+        factory_tools::REPORT_TASK_COVERAGE,
+        crate::tools::file_read::NAME,
+        crate::tools::draft_read::NAME,
     ];
     // The gap kinds of the HLD index (per `HLI-hld-index.md` HLI-FR-KMWT,
     // HLI-FR-XBRW).
     let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations"];
     // PPT-FR-JCPZ: the field of a `new_change` row that names its item.
-    let row_fields = ["parent_issue"];
+    // TCV-FR-GRJP: the state of an answer that is not one word.
+    let row_fields = ["parent_issue", "ticket_only", "not_covered", "asks_nothing"];
     let all: String =
         SKILLS.iter().flat_map(|(name, _)| skill_texts(name)).map(|(_, t)| t).collect();
     for tool in tools {
@@ -285,14 +328,41 @@ fn the_gap_report_example_gives_each_feature_a_status_and_evidence() {
     }
 }
 
-// FDS-FR-QHYG, FDS-FR-PSNM, FDS-FR-OZIK, CVL-FR-VYNF, CVL-FR-PDXW: each
+// DSL-FR-PLRM, DSL-FR-GWZT, HLI-FR-RAUK: a requirement states what is built,
+// the open plan items are compared with the requirements, and a large scope is
+// divided between other agents inside the limits of their results.
+#[test]
+fn the_gap_analysis_skill_reads_specifications_as_what_is_built() {
+    let text = skill("gap-analysis");
+    assert!(text.contains("**A requirement states what is built.**"));
+    assert!(text.contains("**Compare the open plan items.**"));
+    use crate::agent_conversations::{
+        DELEGATE_MAX_TASKS, DELEGATE_TOOL_NAME, SUB_AGENT_RESULT_CHARS,
+    };
+    for part in [
+        format!("Call `{DELEGATE_TOOL_NAME}` with one task for each group"),
+        format!("at most {DELEGATE_MAX_TASKS} tasks"),
+        format!("cut at {SUB_AGENT_RESULT_CHARS} characters"),
+        format!("to read with `{}`", factory_tools::READ_HLD_FEATURE),
+        "the path of each specification to read".to_string(),
+        "the definitions of the statuses".to_string(),
+        format!("to read with `{}`", plan_issue_read::READ_NAME),
+        "for each open plan item, `built`, `built in part`, or `not built`".to_string(),
+        "for each specification with no HLD line".to_string(),
+        "do one group in each turn".to_string(),
+    ] {
+        assert!(text.contains(&part), "{part}");
+    }
+}
+
+// FDS-FR-QHYG, FDS-FR-PSNM, FDS-FR-OZIK, CVL-FR-HWQD, CVL-FR-VYNF, CVL-FR-PDXW: each
 // skill that a prompt or a skill names is a built-in skill, so a rename of a
 // skill folder fails here and not in a model turn.
 #[test]
 fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
     let (skills, _) = enumerate_builtin();
     let names: BTreeSet<&str> = skills.iter().map(|s| s.name.as_str()).collect();
-    let texts: [(&str, &str, &[&str]); 9] = [
+    let texts: [(&str, &str, &[&str]); 10] = [
         (
             "discuss-artifact.md",
             include_str!("../../../resources/prompts/discuss-artifact.md"),
@@ -313,7 +383,11 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
             include_str!("../../../resources/prompts/factory-reconcile.md"),
             &["gap-analysis", "hld-design"],
         ),
-        ("discuss-map.md", include_str!("../../../resources/prompts/discuss-map.md"), &["roadmap"]),
+        (
+            "discuss-map.md",
+            include_str!("../../../resources/prompts/discuss-map.md"),
+            &["roadmap", "gap-analysis"],
+        ),
         (
             "feature-decomposition/SKILL.md",
             skill("feature-decomposition"),
@@ -332,7 +406,13 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
         (
             "gap-analysis/references/follow-up.md",
             reference("gap-analysis", "references/follow-up.md"),
-            &["feature-decomposition", "change-requests", "hld-design"],
+            &["feature-decomposition", "change-requests", "hld-design", "roadmap"],
+        ),
+        // EXA-FR-VFGQ: the skill for external agents names the gap analysis.
+        (
+            "synthesis-factory/SKILL.md",
+            skill("synthesis-factory"),
+            &["gap-analysis", "change-requests"],
         ),
     ];
     for (file, text, named) in texts {
@@ -378,6 +458,8 @@ fn a_query_for_the_work_of_each_factory_skill_ranks_it_first() {
         ("write the user stories of this feature", "feature-decomposition"),
         ("split the approved feature into change requests", "change-requests"),
         ("write the change request prompt for this task", "change-requests"),
+        // DSL-FR-QKTP.
+        ("are the tasks of this feature enough for its ticket", "change-requests"),
         ("make a gap analysis of the HLD against the specifications", "gap-analysis"),
         ("what is missing from the implementation compared to the design", "gap-analysis"),
     ] {

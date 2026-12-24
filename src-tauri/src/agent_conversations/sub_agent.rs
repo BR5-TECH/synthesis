@@ -15,12 +15,12 @@ pub const SUB_AGENT_PROMPT_TEMPLATE: &str = include_str!("../../../resources/pro
 pub(super) const MAX_SUB_AGENT_MODEL_CALLS: usize = 12;
 
 /// DLG-FR-APWG: the longest result, in characters.
-pub(super) const RESULT_MAX_CHARS: usize = 6000;
+pub(crate) const RESULT_MAX_CHARS: usize = 6000;
 const CUT_LINE: &str = "\n[The result was cut at 6000 characters.]";
 
 /// DLG-FR-WRDE, DLG-FR-LTNE: the only tools, besides MCP tools, that a
 /// sub-agent is attached.
-pub(super) const SUB_AGENT_TOOLS: [&str; 25] = [
+pub(super) const SUB_AGENT_TOOLS: [&str; 26] = [
     crate::tools::spec_search::NAME,
     crate::tools::file_read::NAME,
     crate::tools::draft_search::NAME,
@@ -46,13 +46,14 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 25] = [
     crate::tools::factory_tools::READ_FACTORY_INBOX,
     crate::tools::factory_tools::READ_FACTORY_SPEND,
     crate::tools::factory_tools::READ_RUN_FACTS,
+    crate::tools::factory_tools::READ_TASK_COVERAGE,
 ];
 
 /// DLG-FR-BUIU, DLG-FR-LTNE: the tools of a delegating turn that a sub-agent
 /// does not get. Each tool of such a turn stands in one of the two lists, and
 /// the test of the tool sets keeps it so.
 #[cfg(test)]
-pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 20] = [
+pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 21] = [
     crate::tools::ask_user_comment::NAME,
     crate::tools::ask_discussion_questions::NAME,
     crate::tools::request_document_export::NAME,
@@ -71,6 +72,7 @@ pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 20] = [
     crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
     crate::tools::factory_tools::PROPOSE_RUN_START,
     crate::tools::factory_tools::PAUSE_FACTORY_RUNS,
+    crate::tools::factory_tools::REPORT_TASK_COVERAGE,
     "ask_advisors",
     super::delegate_tool::DELEGATE_TOOL_NAME,
 ];
@@ -78,6 +80,12 @@ pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 20] = [
 /// DLG-FR-LTNE: whether a tool of this name goes to a sub-agent.
 pub(super) fn sub_agent_may_use(name: &str) -> bool {
     SUB_AGENT_TOOLS.contains(&name) || name.starts_with(crate::mcp::tool::NAME_PREFIX)
+}
+
+/// AME-FR-ZOQN: whether a tool of the application is declared read-only. The
+/// tools that a sub-agent gets are exactly these.
+pub(crate) fn is_read_only_tool(name: &str) -> bool {
+    SUB_AGENT_TOOLS.contains(&name)
 }
 
 /// What the plan of a sub-agent turn holds besides the plan of any turn.
@@ -391,6 +399,8 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
         );
         let input = vec![section("task_brief", Vec::new(), brief)];
         let definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
+        // CVL-FR-IULT: no tool of a sub-agent ends its turn.
+        let (tools, tool_server) = serve_turn_tools(tools, &[], Vec::new(), Arc::default());
         logging::log_info(
             app,
             turns.buffer(),
@@ -414,9 +424,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
             progress_label: progress_label_of(roots, &origin, &agent.nickname),
             origin,
             author,
-            asked,
-            asked_questions,
-            proposed,
+            tool_server,
             plan_card,
             max_model_calls: MAX_SUB_AGENT_MODEL_CALLS,
             request: AgentRequest {

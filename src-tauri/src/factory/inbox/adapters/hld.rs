@@ -25,11 +25,16 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
     // DIB-FR-VTNS: one reminder, while a gap stands.
     let gaps = base.gaps;
     if !gaps.unplanned.is_empty() || !gaps.changed.is_empty() {
-        let title = format!(
+        let mut title = format!(
             "{} unplanned, {} changed since planned",
             gaps.unplanned.len(),
             gaps.changed.len()
         );
+        match gaps.off_hld_specifications {
+            0 => {}
+            1 => title.push_str(", 1 specification not in the HLD"),
+            n => title.push_str(&format!(", {n} specifications not in the HLD")),
+        }
         let mut entry = InboundItem::new(InboxKind::HldGaps, None, title, base.now.to_string());
         entry.feature_ids = gaps.unplanned.iter().chain(gaps.changed.iter()).cloned().collect();
         out.push(entry);

@@ -80,6 +80,8 @@ export interface HldStep {
   count: number;
   /** FRG-FR-LJNN: the muted waiting line, or null where its count is zero. */
   waiting: string | null;
+  /** FRG-FR-KQVD: one more line that is muted in each tone. */
+  note?: string;
   /** FRG-FR-NNAN: the warning tone of the HLD features step. */
   warn: boolean;
 }
@@ -126,6 +128,9 @@ export function hldSteps(
     .filter(Boolean)
     .join(" · ");
 
+  // FRG-FR-KQVD: a specification with no HLD line is of no component.
+  const offHldSpecs = component === null ? (gaps?.offHldSpecifications.length ?? 0) : 0;
+
   const featuresToApprove = countOf(features, (f) => live(f) && f.approval !== "approved");
   const withRequest = leaves.filter((item) => item.changeRequest !== null);
   const requestsToApprove = countOf(withRequest, (item) => live(item) && item.approval !== "approved");
@@ -149,6 +154,7 @@ export function hldSteps(
       label: "HLD features",
       count: hldFeatures,
       waiting: featureWaiting || null,
+      note: offHldSpecs > 0 ? `${plural(offHldSpecs, "spec", "specs")} not in the HLD` : undefined,
       warn: unplanned > 0 || changed > 0,
     },
     {

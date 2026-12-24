@@ -19,7 +19,7 @@ import {
   spendAmount,
   spendTooltip,
 } from "./factoryModel";
-import { inboxRoute, keepSelection, mergeFacts, sections, KIND_LOOK } from "./inboxModel";
+import { inboxRoute, keepSelection, mergeFacts, rowTitle, sections, KIND_LOOK } from "./inboxModel";
 import { tabLabel } from "./tabs/frtModel";
 import { citation, isAdhoc, itemName, taskLabels } from "./tabs/tabModel";
 import { adhocRoute, adhocRows, chipRoute, lanesOf, movedPriority, queueMilestone, statusWord, toneOf } from "./queueModel";
@@ -105,6 +105,15 @@ describe("factoryModel", () => {
     const steps = hldSteps(state, hldIndex(), NO_GAPS, null);
     expect(steps.every((s) => s.waiting === null)).toBe(true);
     expect(steps[0].warn).toBe(false);
+  });
+
+  it("FRG-FR-KQVD: specifications with no HLD line make a muted line with no warning tone, and none under a component", () => {
+    const step = (paths: string[], component: string | null) =>
+      hldSteps(factoryState(), hldIndex(), { ...NO_GAPS, offHldSpecifications: paths }, component)[0];
+    expect(step(["a.md", "b.md"], null)).toMatchObject({ waiting: null, note: "2 specs not in the HLD", warn: false });
+    expect(step(["a.md"], null).note).toBe("1 spec not in the HLD");
+    expect(step([], null).note).toBeUndefined();
+    expect(step(["a.md"], "desktop").note).toBeUndefined();
   });
 
   it("FRG-FR-NNAN: a changed feature alone takes the warning tone", () => {
@@ -224,10 +233,19 @@ describe("inboxModel", () => {
     expect(KIND_LOOK.hld_hunk.badge).toBe("HLD hunks");
     expect(KIND_LOOK.queue_proposal.badge).toBe("queue");
     expect(KIND_LOOK.hld_gaps.badge).toBe("HLD gaps");
-    for (const kind of ["feature", "change_request", "hld_hunk", "queue_proposal", "hld_gaps"] as const) {
+    expect(KIND_LOOK.change_set.badge).toBe("no task yet");
+    for (const kind of ["feature", "change_request", "hld_hunk", "queue_proposal", "hld_gaps", "change_set"] as const) {
       expect(KIND_LOOK[kind].action).toBe("Review");
       expect(KIND_LOOK[kind].tone).toBeNull();
     }
+  });
+
+  it("INB-FR-PJWW: a waiting change set names its feature and its count, and opens the change request tab of the feature", () => {
+    const set = inboxItem("s", "change_set", { title: "Card capture", itemId: "f1", waitingCount: 2 });
+    expect(rowTitle(set)).toBe("Card capture: 2 change requests have no task yet");
+    expect(rowTitle({ ...set, waitingCount: 1 })).toBe("Card capture: 1 change request has no task yet");
+    expect(rowTitle(inboxItem("m", "merge", { title: "T1" }))).toBe("T1");
+    expect(inboxRoute(set, null)).toEqual({ kind: "change_request", itemId: "f1" });
   });
 
   it("INB-FR-MMGR, INB-FR-LFYP: each kind routes to its surface", () => {

@@ -39,7 +39,7 @@ pub(super) fn failed(code: &str, message: &str) -> Applied {
     )
 }
 
-/// Apply the row at `at`. A `new_draft` row makes no request to GitHub.
+/// Apply the row at `at`. A draft row makes no request to GitHub.
 pub(super) fn apply_row_kind<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     project: &ProjectState,
@@ -47,8 +47,15 @@ pub(super) fn apply_row_kind<R: tauri::Runtime>(
     proposal: &MapPlanProposal,
     at: usize,
 ) -> Applied {
-    if let RowFields::NewDraft(fields) = &proposal.rows[at].fields {
-        return create_draft(app, project, store, fields);
+    match &proposal.rows[at].fields {
+        RowFields::NewDraft(fields) => return create_draft(app, project, store, fields),
+        RowFields::ModifyDraft(fields) => {
+            return super::draft_rows::modify_draft(app, project, store, proposal, fields);
+        }
+        RowFields::DropDraft(fields) => {
+            return super::draft_rows::drop_draft(app, project, fields);
+        }
+        _ => {}
     }
     // MPR-FR-VMXC: the source that the proposal recorded is the source now.
     match super::flow_apply::source_now(project) {
@@ -66,7 +73,9 @@ pub(super) fn apply_row_kind<R: tauri::Runtime>(
     }
     debug_assert_eq!(proposal.source, PlanSource::Github);
     match &proposal.rows[at].fields {
-        RowFields::NewDraft(fields) => create_draft(app, project, store, fields),
+        RowFields::NewDraft(_) | RowFields::ModifyDraft(_) | RowFields::DropDraft(_) => {
+            row_invalid()
+        }
         RowFields::CreateIssue(fields) => match create_write(proposal, at, fields) {
             Ok(write) => write_issue_row(app, write),
             Err(applied) => applied,
@@ -306,6 +315,7 @@ fn create_resume(proposal: &MapPlanProposal, at: usize) -> Option<CreateResume> 
     Some(CreateResume {
         issue: progress.issue,
         since: progress.first_attempt_at.unwrap_or_else(|| proposal.created_at.clone()),
+        titles: Vec::new(),
     })
 }
 

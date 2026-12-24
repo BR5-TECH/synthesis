@@ -11,13 +11,13 @@ use crate::delegation::{record, DelegationRun, Delegations};
 use crate::project_scope::events::EmitToProject;
 use crate::project_scope::ProjectStores;
 
-pub(super) const DELEGATE_TOOL_NAME: &str = "delegate_tasks";
+pub(crate) const DELEGATE_TOOL_NAME: &str = "delegate_tasks";
 
 /// DLG-FR-DKCH, DLG-FR-DENC: the delegation rules of a turn that holds the tool.
 pub const DELEGATION_PROMPT_TEMPLATE: &str =
     include_str!("../../../resources/prompts/delegation.md");
 
-const MAX_TASKS: usize = 20;
+pub(crate) const MAX_TASKS: usize = 20;
 const MAX_TITLE_CHARS: usize = 120;
 const MAX_BRIEF_CHARS: usize = 8000;
 

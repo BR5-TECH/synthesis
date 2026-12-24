@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use super::errors::{announce, error, store_unavailable};
 use super::model::{MapPlanError, MapPlanProposal, MapPlanRow, RowFields, RowState};
 use super::recording::open_store;
-use super::reprepare::{dispatch_turn, join, proposer, TurnRequest};
+use super::reprepare::{join, proposer, start_turn, TurnRequest};
 use super::store;
 use crate::comments::{Participant, Stamp};
 use crate::delivery::github::ERR_CHANGED_ON_TRACKER;
@@ -72,6 +72,8 @@ fn title_of(row: &MapPlanRow) -> String {
         RowFields::CreateMilestone(fields) => fields.title.clone(),
         RowFields::ModifyMilestone(fields) => fields.title.clone(),
         RowFields::NewDraft(fields) => fields.name.clone(),
+        RowFields::ModifyDraft(fields) => fields.name.clone(),
+        RowFields::DropDraft(fields) => fields.name.clone(),
     }
 }
 
@@ -82,6 +84,19 @@ fn subject(row: &MapPlanRow) -> String {
     let result = row.result.as_ref();
     match (&row.fields, row.state) {
         (RowFields::NewDraft(_), _) => format!("the new change \"{title}\""),
+        // MPR-FR-HXPF.
+        (RowFields::ModifyDraft(fields), RowState::Accepted) => {
+            format!("the change {} \"{title}\", which was updated", fields.draft_id)
+        }
+        (RowFields::DropDraft(fields), RowState::Accepted) => {
+            format!("the change {} \"{title}\", which was archived", fields.draft_id)
+        }
+        (RowFields::ModifyDraft(fields), _) => {
+            format!("the update of the change {} \"{title}\"", fields.draft_id)
+        }
+        (RowFields::DropDraft(fields), _) => {
+            format!("the drop of the change {} \"{title}\"", fields.draft_id)
+        }
         (RowFields::CreateMilestone(_) | RowFields::ModifyMilestone(_), RowState::Accepted) => {
             let number = result.and_then(|r| r.milestone_number.clone());
             let url = result.and_then(|r| r.milestone_url.clone());
@@ -241,8 +256,7 @@ fn request<R: tauri::Runtime>(
         nickname: handle,
         trigger_comment_id: comment_id,
     };
-    dispatch_turn(app, &turn)
-        .map_err(|failure| error(&failure, "The agent turn did not start."))?;
+    start_turn(app, store, proposal, &turn)?;
     proposal.follow_up_requested_at = Some(now);
     if let Err(e) = store::write(store, proposal) {
         proposal.follow_up_requested_at = None;

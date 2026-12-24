@@ -59,7 +59,7 @@ pub(super) const LIST_MAX: usize = 100;
 const SEARCH_DEFAULT: usize = 20;
 const SEARCH_MAX: usize = 50;
 /// PIR-FR-GYHA: the body of an issue is cut at this many characters.
-const BODY_MAX_CHARS: usize = 20_000;
+pub(crate) const BODY_MAX_CHARS: usize = 20_000;
 
 pub(super) const WORDS: GateWords = GateWords { plan_unavailable: PLAN_UNAVAILABLE };
 

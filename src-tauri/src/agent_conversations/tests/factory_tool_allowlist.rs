@@ -27,13 +27,16 @@ const GATHERING: [&str; 11] = [
     "ask_user_comment",
 ];
 
-/// FTL-FR-VMCA, FTL-FR-GDOQ: the five Factory tools that each surface takes.
-const FACTORY: [&str; 5] = [
+/// FTL-FR-VMCA, FTL-FR-GDOQ, RTC-FR-ONAT: the five Factory tools that each
+/// surface takes, and the two of the task coverage check.
+const FACTORY: [&str; 7] = [
     "read_factory_state",
     "read_factory_inbox",
     "read_factory_spend",
     "read_run_facts",
     "propose_queue_change",
+    "read_task_coverage",
+    "report_task_coverage",
 ];
 
 /// CVL-FR-HDQY, FTL-FR-VMCA: the tools of the plan-work set that no other rule
@@ -107,6 +110,9 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
 // to a main branch.
 #[test]
 fn a_factory_turn_is_offered_exactly_its_tools() {
+    // RTC-FR-JZCN: a turn goes on after its coverage report.
+    let report = crate::tools::factory_tools::REPORT_TASK_COVERAGE;
+    assert!(!super::super::turn_body::ends_turn(report));
     let h = Harness::new((0..FactorySurface::ALL.len()).map(|_| Ok("ok".into())).collect());
     h.mount();
     h.create_agent("arch", "");

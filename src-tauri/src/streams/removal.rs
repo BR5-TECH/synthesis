@@ -43,6 +43,8 @@ pub(super) fn end_stream<R: tauri::Runtime>(
         project_key.to_string(),
         stream_id.to_string(),
     );
+    // CPV-FR-DEST / WKS-FR-RMVM: and its remote VMs are destroyed.
+    crate::graduation::remote_run::end_stream(app, project_key, stream_id);
     update
 }
 

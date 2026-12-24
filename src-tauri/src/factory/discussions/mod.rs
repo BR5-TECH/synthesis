@@ -5,6 +5,7 @@
 //! Factory-only: the role slot of each surface, the prompt of each slot, the
 //! Sees list, and the routing of a comment that addresses no agent.
 
+pub mod change_feature;
 pub mod routing;
 pub mod sees;
 

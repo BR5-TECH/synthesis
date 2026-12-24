@@ -233,6 +233,7 @@ describe("one side nav, two labelled groups (SWN-FR-QXTV / SWN-FR-MRNB / SWN-FR-
       "Docker",
       "Isolation",
       "Remote connectivity",
+      "Compute",
     ]);
     expect(rowsOf("Project")).toEqual([
       "Project",
@@ -244,9 +245,11 @@ describe("one side nav, two labelled groups (SWN-FR-QXTV / SWN-FR-MRNB / SWN-FR-
       "Factory",
       "Agent adapters",
       "MCP servers",
+      "External agents",
       "Plugins",
       "Project Agents",
       "Docker",
+      "Execution",
       "Implementation",
       "Indexing",
     ]);

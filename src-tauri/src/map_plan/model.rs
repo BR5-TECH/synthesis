@@ -148,9 +148,7 @@ pub fn parent_row_of(fields: &RowFields) -> Option<&str> {
             .find(|c| c.field == "parent")
             .and_then(|c| c.after.get("row"))
             .and_then(serde_json::Value::as_str),
-        RowFields::CreateMilestone(_) | RowFields::ModifyMilestone(_) | RowFields::NewDraft(_) => {
-            None
-        }
+        _ => None,
     }
 }
 
@@ -258,20 +256,56 @@ pub struct ModifyMilestoneFields {
 }
 
 /// MPR-FR-XPXP: the fields of a new draft.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewDraftFields {
     pub name: String,
     pub body: String,
     /// PPT-FR-JCPZ: the plan item that the change is a change request of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<ChangeItem>,
+    /// MPR-FR-YQBK: what must merge before the change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<OrderRef>,
 }
 
 /// PPT-FR-JCPZ: a plan item with the name that it had at the proposal.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChangeItem {
     pub id: String,
     pub name: String,
+    /// `feature`, `task`, or `defect`. Absent in a row stored before the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+}
+
+/// MPR-FR-YQBK: one thing that must merge first: a row of the proposal, an
+/// unpublished change request, or a task or a defect of the plan.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum OrderRef {
+    Row { row: String },
+    Draft { draft: String, name: String },
+    Item { item: String, name: String },
+}
+
+/// MPR-FR-GVOD: a change to one unpublished change request. A change has the
+/// field `name`, `body`, or `after`, whose values are lists of [`OrderRef`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModifyDraftFields {
+    pub draft_id: String,
+    pub name: String,
+    pub item: ChangeItem,
+    pub changes: Vec<RowChange>,
+}
+
+/// MPR-FR-GVOD: the drop of one unpublished change request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DropDraftFields {
+    pub draft_id: String,
+    pub name: String,
+    pub item: ChangeItem,
 }
 
 /// The fields of a row, by kind. On the wire the kind is the `kind` of the row
@@ -284,6 +318,8 @@ pub enum RowFields {
     CreateMilestone(CreateMilestoneFields),
     ModifyMilestone(ModifyMilestoneFields),
     NewDraft(NewDraftFields),
+    ModifyDraft(ModifyDraftFields),
+    DropDraft(DropDraftFields),
 }
 
 /// MPR-FR-TQVZ: one row of a proposal.

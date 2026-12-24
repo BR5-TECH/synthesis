@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fs;
 
+mod compute_providers;
 mod github_apps;
 mod preferences;
 pub use preferences::*;
@@ -145,6 +146,8 @@ pub struct PersistedState {
     pub github_tokens: Vec<crate::github_tokens::GithubTokenRecord>,
     /// GSS-FR-DBCD: the GitHub App registry. No key and no token is here.
     pub github_apps: Vec<crate::github_apps::GithubAppRecord>,
+    /// GSS-FR-CPRV: the compute providers, with no secret.
+    pub compute_providers: Vec<crate::compute::registry::ProviderRecord>,
     /// GSS-FR-14: the agentic integration registry, one record per configured
     /// CLI vendor: its binary path and how it was found, its last successful
     /// verification, its model list, and the model and effort chosen for it.
@@ -224,6 +227,12 @@ pub struct PersistedState {
     /// of tables in the shape of `.synthesis/project.toml`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub personal_mcp_servers: Vec<toml::Table>,
+    /// GSS-FR-KIXN: the connections of external agents and the saved port of
+    /// the MCP server. No token is in it.
+    #[serde(
+        skip_serializing_if = "crate::external_agents::connections::SavedConnections::is_empty"
+    )]
+    pub external_connections: crate::external_agents::connections::SavedConnections,
     /// Per-project slots, keyed by project (GSS-FR-18). A `BTreeMap` so the
     /// serialised file has a stable key order rather than churning on save.
     pub projects: std::collections::BTreeMap<String, ProjectSlot>,
@@ -236,6 +245,7 @@ mod agent_group;
 mod agentic_stages;
 mod document_limit;
 mod embeddings;
+mod external_connections;
 mod extracted_text_limit;
 mod history_limit;
 mod legacy;
@@ -278,6 +288,9 @@ pub struct GlobalSettingsStore {
     /// GSS-FR-TVIZ: the copy of an unreadable `synthesis.toml` that failed at
     /// load. Each save tries it again first and writes nothing while it fails.
     owed_copy: Mutex<Option<PathBuf>>,
+    /// GSS-FR-KIXN: the external connections as the MCP server reads them for
+    /// each request, so no request waits for a write of the file.
+    external_index: external_connections::Index,
 }
 
 /// GSS-FR-OTOZ: record a failure of the store. No app handle reaches the
@@ -323,6 +336,7 @@ impl GlobalSettingsStore {
             access: None,
             unavailable: None,
             owed_copy: Mutex::new(None),
+            external_index: Default::default(),
         }
     }
 
@@ -354,6 +368,7 @@ impl GlobalSettingsStore {
             access,
             unavailable,
             owed_copy: Mutex::new(owed_copy),
+            external_index: Default::default(),
         };
         if migrated {
             let persisted = store.lock().and_then(|state| store.persist(&state));

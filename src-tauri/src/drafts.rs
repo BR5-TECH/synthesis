@@ -762,7 +762,7 @@ impl DraftChange {
     }
 
     /// A change to the draft's record alone — no file of it moved.
-    fn record_of(draft_id: &str) -> DraftChange {
+    pub(crate) fn record_of(draft_id: &str) -> DraftChange {
         DraftChange::to(draft_id, Vec::new())
     }
 }

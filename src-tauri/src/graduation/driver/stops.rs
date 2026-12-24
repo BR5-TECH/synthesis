@@ -239,9 +239,17 @@ pub(super) fn stop_of_launch_error(error: &AgentExecutionError, limit_ms: u64) -
             socket_detail.as_str()
         }
         AgentExecutionError::ExchangeFailed(_) => "The exchange branch failed.",
+        // REX-FR-REST: the machine's own sentence, which holds no secret.
+        AgentExecutionError::RemoteFailed(failure) => {
+            socket_detail = failure.message.clone();
+            socket_detail.as_str()
+        }
     };
     Stop {
-        reason: GraduationInterruptionReason::LaunchFailed,
+        reason: match error {
+            AgentExecutionError::RemoteFailed(_) => GraduationInterruptionReason::RemoteFailed,
+            _ => GraduationInterruptionReason::LaunchFailed,
+        },
         detail: detail.to_string(),
         facts: StopFacts {
             process_outcome: None,
@@ -297,6 +305,7 @@ pub(super) fn launch_error_kind(error: &AgentExecutionError) -> &'static str {
         AgentExecutionError::DevcontainerLaunchFailed(_) => "devcontainer_launch_failed",
         AgentExecutionError::ProtocolLaunchFailed(_) => "protocol_launch_failed",
         AgentExecutionError::ExchangeFailed(_) => "exchange_failed",
+        AgentExecutionError::RemoteFailed(failure) => failure.code,
     }
 }
 
@@ -416,7 +425,11 @@ fn devcontainer_detail(failure: &crate::tools::agent_exec::DevcontainerFailure) 
 /// the text may carry credential material.
 pub(super) fn launch_error_text(error: &AgentExecutionError) -> Option<String> {
     match error {
-        AgentExecutionError::CredentialUnavailable(_) => None,
+        // REX-FR-SXUK: the sentence can hold output of the machine, which is
+        // for the author and not for the log. The kind holds the code.
+        AgentExecutionError::CredentialUnavailable(_) | AgentExecutionError::RemoteFailed(_) => {
+            None
+        }
         other => Some(format!("{other:?}")),
     }
 }
@@ -447,7 +460,9 @@ pub(super) fn detail_of(reason: GraduationInterruptionReason) -> &'static str {
 pub(super) fn settled_detail(stop: &Stop, committed: Option<bool>) -> String {
     if matches!(
         stop.reason,
-        GraduationInterruptionReason::LaunchFailed | GraduationInterruptionReason::ExchangeFailed
+        GraduationInterruptionReason::LaunchFailed
+            | GraduationInterruptionReason::ExchangeFailed
+            | GraduationInterruptionReason::RemoteFailed
     ) {
         return stop.detail.clone();
     }

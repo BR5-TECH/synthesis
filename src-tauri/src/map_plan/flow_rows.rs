@@ -384,7 +384,9 @@ pub fn apply_to_document(
                 ..RowResult::default()
             })
         }
-        RowFields::NewDraft(_) => return Err(invalid()),
+        RowFields::NewDraft(_) | RowFields::ModifyDraft(_) | RowFields::DropDraft(_) => {
+            return Err(invalid())
+        }
     };
     *doc = next;
     Ok(outcome)

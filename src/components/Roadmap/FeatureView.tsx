@@ -52,7 +52,7 @@ export interface FeatureTabLayout {
 export interface ChangeRequestEntry {
   key: string;
   title: string;
-  /** The mark of the entry, such as `not published`. */
+  /** The mark of the entry, such as `no task yet`. */
   mark: string | null;
 }
 
@@ -128,6 +128,7 @@ export function FeatureView({
   discussion,
   layout,
   changeRequests,
+  coverage,
 }: {
   subject: FeatureSubject | null;
   /** RMP-FR-EHXP: `N of M` among the cards of the tab, or null. */
@@ -149,6 +150,8 @@ export function FeatureView({
   layout?: FeatureTabLayout;
   /** RMP-FR-NTCR: the change requests of a feature in the plan, and the open of one. */
   changeRequests?: { entries: readonly ChangeRequestEntry[]; onOpen: (key: string) => void };
+  /** RMP-FR-JKKN: the coverage card of a feature in the plan. */
+  coverage?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -272,6 +275,7 @@ export function FeatureView({
           ))}
         </>
       )}
+      {coverage}
       <p className="rmp-fv__foot">
         {doc!.form && `${doc!.scenarios} ${doc!.scenarios === 1 ? "scenario" : "scenarios"} · `}
         {doc!.lines} lines

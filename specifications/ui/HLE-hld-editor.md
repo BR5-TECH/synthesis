@@ -11,7 +11,7 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 2. **HLE-FR-WXMB** The Editor tab of an HLD file shows the **HLD outline** as a pane at its leading side, before the document column. The outline lists the capabilities of the file in file order, and under each capability its features, each with its ID in monospace and its title.
 3. **HLE-FR-RVOZ** Each feature in the outline shows one state dot: `--ok` where an approved plan item cites it, `--live` where a run of such an item is active, and none otherwise. An unplanned feature shows the badge `no plan`, a specified feature the quiet badge `specified`, and a feature changed since planned `changed`, all from `load_hld_gaps`.
 4. **HLE-FR-NYCS** A feature whose text a pending hunk of the file changes shows the badge `N hunks` in the outline. Activating the badge reveals the first such hunk in the document column (per `PCR-prompt-change-review.md`).
-5. **HLE-FR-MJHZ** The outline footer shows one muted legend line for the dots and the count `N features are not planned` of the unplanned features, and the action **Decompose with @<agent>…**, where `<agent>` is the agent that `roles` of `"get factory state"` names for the `planning` slot.
+5. **HLE-FR-MJHZ** The outline footer shows one muted legend line for the dots and the count `N features are not planned` of the unplanned features, and the actions **Decompose with @<agent>…** and **Analyze gaps with @<agent>…**, where `<agent>` is the agent that `roles` of `"get factory state"` names for the `planning` slot.
 6. **HLE-FR-PNUW** Activating a feature in the outline scrolls the document to its line and selects it. Moving the caret into the text of a feature also selects that feature in the outline.
 7. **HLE-FR-ESMW** The outline header holds a **Gaps** filter. While it is on, the outline shows only the features with a `no plan` or `changed` badge, and their capabilities. The HLD line of `FRG-factory-region.md` turns the filter on when it opens the file.
 8. **HLE-FR-ZQZR** While a feature is selected, a **trace band** shows above the editing surface: the breadcrumb `<file> › <capability>`, the feature ID and title, the counts of its roadmap items, change requests, runs, and merged items from `load_hld_trace`, and the count of off-HLD items in the milestones of its roadmap items.
@@ -20,9 +20,12 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 11. **HLE-FR-AIDV** The discussion column of an HLD file is the artifact discussion of the file (per `DDS-draft-discussion.md`). A new discussion addresses first the agent that `roles` of `"get factory state"` names for the `architecture` slot. Its toggle, presets, and accelerator are those of `EDT-editor.md` EDT-FR-16.
 12. **HLE-FR-BABV** The column header of an HLD file shows a **Sees** line: the file name, the selected feature, `plan`, and `no source code`. The line follows the selected feature.
 13. **HLE-FR-RKBB** **Decompose with @<agent>…** opens the roadmap proposal tab (per `RMP-roadmap-proposal.md`) with its composer focused and the selected features named in the composer as a draft text. It sends nothing.
+13. **HLE-FR-UDGS** **Analyze gaps with @<agent>…** opens the roadmap proposal tab with its composer focused. The composer holds a draft text that asks for a gap analysis of the selected feature, or of the open file where no feature is selected. It sends nothing.
 14. **HLE-FR-UTAO** Where `load_hld_index` lists more than one file, the outline shows the **HLD tree**: one node for each file, in the order of the settings, with the file name, its component name where it has one, and its feature count. The node of the open file is expanded.
 15. **HLE-FR-MKCV** Activating a feature under another file node opens that file in its Editor tab, or focuses the tab that shows it, and selects the feature there.
 16. **HLE-FR-NKEA** Where `load_hld_index` reports a feature ID in more than one place, each copy shows the badge `duplicate ID` in the outline, with a tooltip that names the other files and lines.
+16. **HLE-FR-JWKE** Where `load_hld_gaps` returns `off_hld_specifications`, the outline ends with one group **Not in the HLD** and its count, after the features of all HLD files. The group is closed at first. Open, it holds one row for each specification with its file name, and the path as its tooltip. The **Gaps** filter keeps the group.
+16. **HLE-FR-BNYR** Activating a row of **Not in the HLD** opens that specification in its Editor tab. The group is a reminder and blocks nothing.
 17. **HLE-FR-FJSB** The outline and the trace band re-invoke their loaders on `"hld index changed"` and `"factory changed"`. A selected feature that no longer exists clears the selection and hides the band.
 18. **HLE-FR-WLMF** One control in the Editor toolbar hides and shows the HLD outline. The hidden state is kept per file for the session.
 19. **HLE-FR-KQDM** A vertical **splitter** stands between the outline pane and the document column. The pointer over the splitter shows the resize cursor. While the author drags the splitter, the width of the outline follows the pointer with no delay. A drag that the system cancels restores the width that the outline had before the drag.
@@ -47,16 +50,18 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 │    FA-9 Trace [no plan]                                              │                        │
 │  ● FA-16 Who orch. [2 hunks] │ ┌ hunk 1 of 2 @agent [Accept][Reject][Discuss]┐                │
 │ ▸ server/HLD.md (server) 11 │ │ N plan items cite FA-16. After you accept…  │                │
+│ ▸ Not in the HLD 23 │ │                                              │ │                     │
 │ ─────────────────── │ └──────────────────────────────────────────────┘ │                     │
 │ ● planned ● in runs │                                                │                        │
 │ 3 are not planned   │                                                │ [Reply to @architect]  │
 │ [Decompose with @planner…]                                           │                        │
+│ [Analyze gaps with @planner…]                                        │                        │
 └─────────────────────┴────────────────────────────────────────────────┴────────────────────────┘
 ```
 - Layout notes: the outline pane has the width of its splitter (HLE-FR-KQDM) and scrolls on its own. Feature IDs use the monospace face and `--fg-3`. The state dots use the `dot` classes and the badges the `badge` classes, each with its word. The trace band sits in the band of `EDT-editor.md` between the action cluster and the editing surface, and never moves the text below it while it expands.
 
 ## UI contract boundary
-- **Owned by the UI**: the outline pane and its tree, the dots and badges, the Gaps filter, the selection that follows the caret, the trace band and its expanded list, the hunk note, the Sees line, the outline toggle and its restored state, the outline splitter with its width, and the draft text of the Decompose action.
+- **Owned by the UI**: the outline pane and its tree, the dots and badges, the Gaps filter, the selection that follows the caret, the trace band and its expanded list, the hunk note, the Sees line, the outline toggle and its restored state, the outline splitter with its width, the **Not in the HLD** group and its open state, and the draft texts of the Decompose and Analyze gaps actions.
 - **Delegated to backend (abstract)**:
   - `"load hld index"`, `"load hld trace (feature_id)"`, `"load hld gaps"`, and the event `"hld index changed"` — owned by `../core/HLI-hld-index.md`.
   - `"get factory state"` and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.

@@ -8,20 +8,20 @@
 //! Type, a milestone, or a Status that the model gave. It holds no other text
 //! of the model.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use rig::tool::ToolErrorKind;
 use serde_json::{json, Value};
 
 use super::basis::{Basis, Plan};
-use super::{milestones, plan_fields};
+use super::{changes, milestones, plan_fields};
 use super::{PlanRowArg, MAX_ROWS};
 use crate::delivery::github::plan_fields::{issue_priority, label_release, split_hld};
 use crate::delivery::github::plan_reads::{PlanFacts, PlanIssueDetail};
 use crate::delivery::settings::{IssueKind, TypeMapping};
 use crate::map_plan::{
-    CreateIssueFields, MapPlanRow, MilestoneRef, ModifyIssueFields, NewDraftFields, ParentRef,
-    RowChange, RowFields, RowState,
+    CreateIssueFields, MapPlanRow, MilestoneRef, ModifyIssueFields, ParentRef, RowChange,
+    RowFields, RowState,
 };
 use crate::tools::bounded_argument;
 use crate::tools::plan_refusals::PlanRefusal;
@@ -32,8 +32,18 @@ pub const OP_MODIFY: &str = "modify_issue";
 pub const OP_CREATE_MILESTONE: &str = "create_milestone";
 pub const OP_MODIFY_MILESTONE: &str = "modify_milestone";
 /// Every `op` that a row can have.
-pub const OPS: [&str; 5] =
-    [OP_CREATE, OP_MODIFY, OP_CREATE_MILESTONE, OP_MODIFY_MILESTONE, OP_DRAFT];
+pub const OPS: [&str; 7] = [
+    OP_CREATE,
+    OP_MODIFY,
+    OP_CREATE_MILESTONE,
+    OP_MODIFY_MILESTONE,
+    OP_DRAFT,
+    OP_MODIFY_CHANGE,
+    OP_DROP_CHANGE,
+];
+/// PPT-FR-PGIA, PPT-FR-UTGK: the rework of a change request that has no task.
+pub const OP_MODIFY_CHANGE: &str = "modify_change";
+pub const OP_DROP_CHANGE: &str = "drop_change";
 /// PVC-FR-RWDM: the `op` a model sends for a new change. The stored row kind
 /// stays `RowFields::NewDraft` (PVC-FR-ODXM).
 pub const OP_DRAFT: &str = "new_change";
@@ -154,8 +164,13 @@ pub struct Needs {
     pub milestones: bool,
     /// PPT-FR-CKTB: a row names an HLD feature, so the HLD is read.
     pub hld: bool,
-    /// PPT-FR-JCPZ: a `new_change` row names its plan item.
+    /// PPT-FR-JCPZ, PPT-FR-IOEE to PPT-FR-WSPA: a row names an item of the
+    /// Factory state, so that state is read.
     pub change_items: bool,
+    /// PPT-FR-WSPA: the keys of the rows that `after` can name.
+    pub change_keys: HashSet<String>,
+    /// PPT-FR-IOEE: the Type of each `create_issue` row.
+    pub create_types: HashMap<String, Option<String>>,
 }
 
 /// What the rows before a row hold: the keys of the `create_issue` rows, which
@@ -181,6 +196,22 @@ pub(super) fn given(text: &Option<String>) -> Option<&str> {
 
 /// A field that only another kind of row has.
 fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
+    let change_only = row.change.is_some() || row.after.is_some();
+    if (change_only && !changes::is_change_op(op)) || (row.ticket_only.is_some() && op != OP_CREATE)
+    {
+        return true;
+    }
+    if op == OP_DRAFT && row.change.is_some() {
+        return true;
+    }
+    if op == OP_DROP_CHANGE && (row.name.is_some() || row.body.is_some() || row.after.is_some()) {
+        return true;
+    }
+    if matches!(op, OP_MODIFY_CHANGE | OP_DROP_CHANGE)
+        && (row.parent_issue.is_some() || row.title.is_some() || row.type_name.is_some())
+    {
+        return true;
+    }
     let create_only = row.labels.is_some();
     let modify_only = row.labels_add.is_some()
         || row.labels_remove.is_some()
@@ -236,9 +267,15 @@ pub fn check_shape_for(rows: &[PlanRowArg], flow: bool) -> Result<(Needs, Refuse
             return Err(bad_rows());
         }
     }
+    if changes::names_a_change_twice(rows.iter().filter_map(|r| r.change.as_deref())) {
+        return Err(changes::named_twice());
+    }
     let mut needs = Needs::default();
     let mut refused = Refused::new();
     let mut earlier = Earlier { flow, ..Earlier::default() };
+    for row in rows {
+        note_facts(&row.key, &row.op, row.type_name.as_deref(), &mut needs);
+    }
     for (index, row) in rows.iter().enumerate() {
         let at = index + 1;
         if let Err(refusal) = check_row(row, at, &mut earlier, &mut needs) {
@@ -247,6 +284,11 @@ pub fn check_shape_for(rows: &[PlanRowArg], flow: bool) -> Result<(Needs, Refuse
         note_earlier(row, &mut earlier);
     }
     Ok((needs, refused))
+}
+
+/// What a row of the proposal says about the rows that name it.
+pub fn note_facts(key: &str, op: &str, issue_type: Option<&str>, needs: &mut Needs) {
+    changes::note_row(key, op, issue_type, &mut needs.change_keys, &mut needs.create_types);
 }
 
 /// The keys that a row makes available to the rows after it.
@@ -283,17 +325,10 @@ pub fn check_row(
     if op == OP_CREATE_MILESTONE || op == OP_MODIFY_MILESTONE {
         return milestones::check_milestone_row(op, row, earlier, needs);
     }
-    if op != OP_DRAFT {
-        return check_issue_row(op, row, at, earlier, needs);
+    if changes::is_change_op(op) {
+        return changes::check_shape(row, at, needs);
     }
-    if given(&row.name).is_none() {
-        return Err(invalid("blank_name", BLANK_NAME));
-    }
-    if given(&row.body).is_none() {
-        return Err(invalid("blank_body", BLANK_BODY));
-    }
-    needs.change_items |= matches!(row.parent_issue, Some(Some(_)));
-    Ok(())
+    check_issue_row(op, row, at, earlier, needs)
 }
 
 fn check_issue_row(
@@ -339,6 +374,8 @@ fn check_issue_row(
         needs.labels = true;
     }
     if op == OP_CREATE {
+        // PPT-FR-IOEE: whether the parent is a feature.
+        needs.change_items |= row.ticket_only != Some(true) && row.parent_issue.is_some();
         return Ok(());
     }
     // PPT-FR-DNJA: a Flow row names an item id, read from the Flow file.
@@ -492,6 +529,9 @@ pub fn build_row(
     basis: &Basis,
     closing: &HashSet<u64>,
 ) -> Result<MapPlanRow, PlanRefusal> {
+    if changes::is_change_op(&row.op) {
+        return changes::build(row, at, basis).map(|fields| waiting(&row.key, fields));
+    }
     let facts = match &basis.plan {
         Plan::Github(facts) => facts,
         // PPT-FR-UYZS: a Flow row is checked against the Flow file.
@@ -504,57 +544,9 @@ pub fn build_row(
         OP_MODIFY_MILESTONE => {
             return milestones::build_modify_milestone(row, at, facts, closing);
         }
-        _ => RowFields::NewDraft(draft_fields(row, at, basis)?),
+        _ => return Err(bad_rows()),
     };
     Ok(waiting(&row.key, fields))
-}
-
-/// PPT-FR-QCTM, PPT-FR-JCPZ: a new change, with the plan item that it is a
-/// change request of where the row names one.
-pub(super) fn draft_fields(
-    row: &PlanRowArg,
-    at: usize,
-    basis: &Basis,
-) -> Result<NewDraftFields, PlanRefusal> {
-    let item = match &row.parent_issue {
-        Some(Some(named)) => Some(change_item(named, at, basis)?),
-        _ => None,
-    };
-    Ok(NewDraftFields {
-        name: given(&row.name).unwrap_or_default().to_string(),
-        body: row.body.clone().unwrap_or_default(),
-        item,
-    })
-}
-
-fn change_item(
-    named: &crate::map_plan::ItemArg,
-    at: usize,
-    basis: &Basis,
-) -> Result<crate::map_plan::ChangeItem, PlanRefusal> {
-    // GDP-FR-NFWA: the item id of a GitHub issue. The Factory state shows the
-    // agent that id, so the id itself is read too.
-    let (id, in_plan) = match &basis.plan {
-        Plan::Github(facts) => {
-            let text = named.as_id();
-            let number = text.strip_prefix("issue-").unwrap_or(&text).parse::<u64>().ok();
-            let in_plan = number.is_some_and(|n| facts.plan_numbers.contains(&n));
-            (number.map(|n| format!("issue-{n}")).unwrap_or(text), in_plan)
-        }
-        Plan::Flow(doc) => {
-            let id = named.as_id();
-            let in_plan = doc.items.iter().any(|i| i.id == id);
-            (id, in_plan)
-        }
-    };
-    match basis.change_items.get(&id) {
-        Some(target) if target.open => Ok(target.item.clone()),
-        None if !in_plan => Err(not_a_plan_issue(named)),
-        _ => Err(invalid(
-            "no_change_request_here",
-            format!("Row {at}: a new change belongs to a feature, or to a task or a defect that has no change request yet. Name such an item in `parent_issue`, or leave it out."),
-        )),
-    }
 }
 
 /// PPT-FR-OVKT.
@@ -579,6 +571,7 @@ fn create_fields(
         (_, Some(key)) => Some(ParentRef::Row(key.trim().to_string())),
         _ => None,
     };
+    changes::check_ticket(row, at, basis, issue_type.as_deref(), parent.as_ref())?;
     Ok(CreateIssueFields {
         release,
         priority,

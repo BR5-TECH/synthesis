@@ -848,6 +848,7 @@ describe("the History rail (NAW-FR-07 … NAW-FR-43)", () => {
       // NAW-FR-TSQE: the publication read, on mount and on its own event. It
       // reaches no history operation and renders no version.
       "get_draft_publication",
+      "get_factory_state",
       // CTA-FR-XSGX: the unsupported-image notice, read alongside the offer to
       // retry and on exactly the same terms.
       "list_agent_turn_image_notices",

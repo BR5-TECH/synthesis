@@ -107,6 +107,8 @@ A project can connect to **MCP servers** (Model Context Protocol), so that the a
 53. **MCS-FR-CMWV** A sign-in with no valid redirect after 5 minutes ends as `failed` with `oauth_failed`. `cancel_mcp_sign_in(id)` ends a sign-in at once and sets the status the server had before it. Both close the listener.
 54. **MCS-FR-SZOY** Before a request, an access token that expires in less than 30 seconds is refreshed with the refresh token. A request that gets a 401 response refreshes the token one time and sends the request again.
 55. **MCS-FR-SQWD** A refresh that the authorization server refuses removes the tokens from the `oauth` slot, keeps the registered client, and sets the status `needs_sign_in`. A refresh that cannot reach the server keeps the tokens and sets `failed` with `unreachable`.
+55. **MCS-FR-TKBM** The `oauth` slot holds the authorization server that gave the tokens. At a connection, tokens with no recorded server, or with another server than the one that the MCP server names now, are removed. The registered client stays, and the status is `needs_sign_in`.
+    - *Why:* A token must never go to an authorization server that did not give it.
 56. **MCS-FR-QRIB** `sign_out_mcp_server(id)` removes the tokens from the `oauth` slot, keeps the registered client, ends the session, and sets the status `needs_sign_in`.
 
 ### Test

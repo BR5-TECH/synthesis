@@ -74,6 +74,7 @@ import type {
   OpenSpecFailure,
 } from "../../types";
 import { RunProgress } from "../RunProgress";
+import { RemoteIndicator } from "./remoteIndicator";
 import { OpenSpecFailureNotice } from "../OpenSpecFailureNotice";
 import { RunActionRow, type PressedAction, type RunAct } from "./actionRow";
 import type { RunPlaceHandlers } from "./placeActions";
@@ -321,6 +322,8 @@ export function RunRegion({
           <span className="graduation__instruction-text">{run.openspec.instruction}</span>
         </p>
       )}
+      {/* RXU-FR-INDI: where the turns of the run execute, when not here. */}
+      <RemoteIndicator run={run} />
       {/* GRU-FR-KWNI / GRU-FR-DLMZ / GRU-FR-RSNM / GRU-FR-UFPW: the target
           branch, and the pull request or why none was made. */}
       <RunPullRequestLines run={pullRequest.shown} unreadable={pullRequest.unreadable} />

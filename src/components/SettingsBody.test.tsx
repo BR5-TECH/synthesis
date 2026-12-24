@@ -19,11 +19,20 @@ import {
  */
 
 describe("the section vocabulary", () => {
-  it("SWN-FR-QXTV, GLS-FR-03: the Global group lists 16 sections, the Project group 14, in the keys a route names", () => {
+  it("SWN-FR-QXTV, GLS-FR-03: the Global group lists 17 sections, the Project group 16, in the keys a route names", () => {
     expect(GLOBAL_SECTIONS.map(([key]) => key)).toEqual([...GLOBAL_SECTION_KEYS]);
     expect(PROJECT_SECTIONS.map(([key]) => key)).toEqual([...PROJECT_SECTION_KEYS]);
-    expect(GLOBAL_SECTIONS).toHaveLength(16);
-    expect(PROJECT_SECTIONS).toHaveLength(14);
+    expect(GLOBAL_SECTIONS).toHaveLength(17);
+    expect(PROJECT_SECTIONS).toHaveLength(16);
+  });
+
+  it("SET-FR-AECJ, EXU-FR-JUZX: External agents follows MCP servers and says who decides", () => {
+    const at = PROJECT_SECTIONS.findIndex(([key]) => key === "external-agents");
+    expect(PROJECT_SECTIONS[at - 1][0]).toBe("mcp");
+    expect(PROJECT_SECTIONS[at].slice(1)).toEqual([
+      "External agents",
+      "Connect an agent outside Synthesis, such as Claude Code, to this project. It can read the project and propose changes. You decide each proposal in Synthesis.",
+    ]);
   });
 
   it("SET-FR-03: Delivery follows GitHub Project settings, then Factory, then Agent adapters", () => {

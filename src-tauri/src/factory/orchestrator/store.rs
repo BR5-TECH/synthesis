@@ -18,7 +18,7 @@ use crate::factory::FactoryError;
 use crate::fs::RootFs;
 use crate::project::OpenProject as _;
 
-use super::model::{FactoryPause, Hold, ItemProfiles, QueueProposal};
+use super::model::{DecidedProposal, FactoryPause, Hold, ItemProfiles, QueueProposal};
 
 /// The folder of the Factory under the store root, beside `q/` and `g/` of the
 /// run store.
@@ -60,12 +60,42 @@ pub struct ChangeLink {
 }
 
 /// FOR-FR-KZHC: a draft that the Factory state records for one feature, and
-/// that no plan item links yet.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// that is not a task of the plan yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnpublishedChangeRequest {
     pub feature_id: String,
     pub draft_id: String,
+    /// FOR-FR-HJIP: the ids of the drafts and the plan items that must merge
+    /// first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<String>,
+    /// FOR-FR-JWAH: the task, once it exists. The record stays until the whole
+    /// action ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// FOR-FR-JWAH, GDP-FR-LQWE: the instant from which a second attempt looks
+    /// for an issue that the first one made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_attempt_at: Option<String>,
+    /// FOR-FR-JWAH, GDP-FR-LQWE: the title of each attempt. The author can
+    /// rename the change between two of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attempt_titles: Vec<String>,
+    /// FOR-FR-JWAH, GDP-FR-RXUD: the issue that a failed attempt made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<crate::delivery::github::edits::CreatedIssue>,
+}
+
+impl UnpublishedChangeRequest {
+    /// FOR-FR-KZHC: a new record, with no order and no progress.
+    pub fn new(feature_id: &str, draft_id: &str) -> Self {
+        Self {
+            feature_id: feature_id.to_string(),
+            draft_id: draft_id.to_string(),
+            ..Self::default()
+        }
+    }
 }
 
 /// FOR-FR-KNKB: the profile overrides of one item.
@@ -151,12 +181,31 @@ pub struct StateFile {
     pub holds: Vec<Hold>,
     #[serde(default)]
     pub queue_proposals: Vec<QueueProposal>,
+    /// FOR-FR-QLXC: the newest decisions, the oldest one first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decided_proposals: Vec<DecidedProposal>,
     /// FOR-FR-JZSS: the ad-hoc items, in creation order.
     #[serde(default)]
     pub adhoc: Vec<AdhocRecord>,
 }
 
+/// FOR-FR-QLXC: how many decisions the state keeps.
+const MAX_DECIDED: usize = 100;
+
 impl StateFile {
+    /// FOR-FR-JNZO, FOR-FR-QLXC: take a decided proposal out of the waiting
+    /// ones, and keep the decision.
+    pub fn decide_proposal(&mut self, proposal: &QueueProposal, accepted: bool) {
+        self.queue_proposals.retain(|p| p.id != proposal.id);
+        self.decided_proposals.push(DecidedProposal {
+            id: proposal.id.clone(),
+            comment_ref: proposal.comment_ref.clone(),
+            accepted,
+        });
+        let over = self.decided_proposals.len().saturating_sub(MAX_DECIDED);
+        self.decided_proposals.drain(..over);
+    }
+
     /// FOR-FR-JZSS: the ad-hoc item with this id.
     pub fn adhoc_item(&self, item_id: &str) -> Option<&AdhocRecord> {
         self.adhoc.iter().find(|a| a.id == item_id)
@@ -314,9 +363,9 @@ pub fn start_lock_for(project_key: &str) -> Arc<Mutex<()>> {
     lock_for(&format!("start:{project_key}"))
 }
 
-/// FOR-FR-JWAH: the lock that each publication of a change request of the
-/// project holds from its check to the removal of its record, so two calls
-/// never create two tasks for one draft.
+/// FOR-FR-JWAH: the lock that each creation of the tasks of a feature holds
+/// from its check to the removal of the records, so two calls never create two
+/// tasks for one draft.
 pub fn publish_lock_for(project_key: &str) -> Arc<Mutex<()>> {
     lock_for(&format!("publish:{project_key}"))
 }

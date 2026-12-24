@@ -215,6 +215,12 @@ export function decomposeDraft(featureIds: readonly string[], path: string): str
   return `Propose the roadmap items for ${featureIds.join(", ")} of ${fileName(path)}.`;
 }
 
+/** HLE-FR-UDGS: the draft text that asks for a gap analysis of the selected feature, or of the file. */
+export function analyzeDraft(featureId: string | null, path: string): string {
+  const scope = featureId ? `${featureId} of ${fileName(path)}` : fileName(path);
+  return `Make a gap analysis of ${scope} against the specifications and the plan.`;
+}
+
 /** HLE-FR-BUSC: the line of the action chip of a hunk that changes a cited feature. */
 export function citedNote(state: FactoryState | null, featureId: string | null): string | null {
   if (!state || !featureId) return null;

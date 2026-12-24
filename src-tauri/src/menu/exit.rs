@@ -234,7 +234,14 @@ pub(super) fn finish_exit_for<R: tauri::Runtime>(
         return true;
     }
     if exit_decision(answer == ExitAnswer::Quit, gate) {
+        // SNV-FR-YCAR: the question comes first, because a cancel of it keeps
+        // the application as it is.
+        let Some(busy) = crate::compute::quit::ask(app) else {
+            return false;
+        };
         shut_down_projects(app);
+        // CPV-FR-HZUP: after the runs stopped, so that no turn takes a VM.
+        crate::compute::quit::before_exit(app, busy);
         // TRS-FR-OTLH: every terminal session ends before the process goes.
         crate::terminals::service::end_all(app);
         // EAC-FR-ABHG: the runs are stopped, so every sandbox VM stops before

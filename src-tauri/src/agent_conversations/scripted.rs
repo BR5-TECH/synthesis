@@ -605,6 +605,9 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::factory_tools::READ_FACTORY_SPEND,
             crate::tools::factory_tools::READ_RUN_FACTS,
             crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
+            // RTC-FR-ONAT.
+            crate::tools::factory_tools::READ_TASK_COVERAGE,
+            crate::tools::factory_tools::REPORT_TASK_COVERAGE,
         ]);
         let mut floor = factory.clone();
         floor.extend([crate::tools::factory_tools::PROPOSE_RUN_START, pause]);

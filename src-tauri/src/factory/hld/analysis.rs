@@ -244,5 +244,9 @@ pub fn gaps(
             }
         }
     }
+    // HLI-FR-OQWN: a project that does not use the HLD line has no such gap.
+    if out.specifications.is_empty() {
+        out.off_hld_specifications.clear();
+    }
     out
 }

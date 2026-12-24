@@ -84,6 +84,11 @@ export const AGENT_TURN_FAILURES = {
    * answered. Recoverable: the author can retry, but the loop does not repeat it.
    */
   outputLimit: "output_limit",
+  /**
+   * CVL-FR-IDBZ: the MCP server of the application gave the turn no tools, so
+   * no model call was made. Recoverable: the author can retry.
+   */
+  toolsUnavailable: "tools_unavailable",
 } as const;
 
 export type AgentTurnFailure =

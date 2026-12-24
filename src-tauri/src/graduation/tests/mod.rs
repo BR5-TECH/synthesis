@@ -94,6 +94,7 @@ mod pull_request_desk;
 mod pull_request_end;
 mod pull_request_state;
 mod pull_request_support;
+mod remote;
 mod revert_commits;
 mod revert_refusals;
 mod review_checkout;

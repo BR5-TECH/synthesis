@@ -16,18 +16,26 @@
  * code (`unknown_draft`, `unknown_change`, `not_approvable`), and
  * `?factoryStoriesFlow` serves the stories of a feature from a Flow
  * description (RMP-FR-WOTA). `set_factory_limit` keeps the limits it is given
- * (FRG-FR-DEIV) and refuses as SPL-FR-OPOU says. `publish_change_request`
- * refuses with `publish_unsupported` unless the plan is on GitHub
- * (`?deliveryGithub`); there it creates the task under the feature.
+ * (FRG-FR-DEIV) and refuses as SPL-FR-OPOU says. `create_feature_tasks`
+ * creates the tasks under the feature with `?deliveryGithub`, and in the state
+ * alone without it. `?factoryCreatePartial` stops its first call after the
+ * first task. The feature f5 has no change request, for the planning entry.
+ * `?factoryManyTasks` adds 14 open tasks with long names to f1
+ * (`mock-flow-plan.ts`), `?changeSetProposal` adds the change request d-5 to it
+ * (`mock-change-set.ts`), and `?factoryNextGate` sets the level `next_gate`.
  */
 
 import { deliveryIsGithub } from "./mock-delivery";
+import { MANY_TASKS } from "./mock-flow-plan";
 import { NOT_HANDLED } from "./mock-github-polling";
 import { createGithubTask } from "./mock-github-plan";
 import { T7_LIVE_UNTIL, T7_RESTS, runNoteInboxRows } from "./mock-factory-runs";
 
-/** The names of the drafts of `mock-core.ts` that a change request can publish. */
-const DRAFT_NAMES: Record<string, string> = { "d-2": "Comments export" };
+/** The names of the drafts of `mock-core.ts` that are change requests with no task. */
+const DRAFT_NAMES: Record<string, string> = { "d-1": "NAW-new-artifact", "d-2": "Comments export" };
+
+/** `?factoryCreatePartial`: whether the first call of `create_feature_tasks` still stops. */
+let createStops = new URLSearchParams(location.search).has("factoryCreatePartial");
 
 const flag = (name: string) => new URLSearchParams(location.search).has(name);
 
@@ -121,14 +129,19 @@ let state: Item = {
     item("f4", "feature", "waiting", { hld: ["PAY-4"], level: "batch" }),
     item("t8", "task", "ready", { hld: ["PAY-4"], changeRequest: draft("d-payout"), level: "batch" }),
     item("f5", "feature", "not_approved", { hld: ["PAY-5"], approval: "scope_changed" }),
+    ...MANY_TASKS.map((t) => item(t.id, "task", "not_approved", { hld: ["PAY-1"] })),
   ],
-  order: ["t1", "x1", "t7", "t2", "t3", "t4", "t5", "t6", "t8"],
+  order: ["t1", "x1", "t7", "t2", "t3", "t4", "t5", "t6", "t8", ...MANY_TASKS.map((t) => t.id)],
   // CRA-FR-WGYA: a proposed edge between two tasks of Card capture.
   queueProposals: [
     { id: "qp-1", change: [{ kind: "add_edge", from: "t2", to: "t3" }], agentId: "planner", commentRef: "c-1", planRevision: "rev-1", at: minutesAgo(20) },
   ],
-  // FOR-FR-OBVS: one draft of Card capture that is not a task yet.
-  unpublished: [{ featureId: "f1", draftId: "d-2" }],
+  // FOR-FR-OBVS: two drafts of Card capture that have no task yet, in an order.
+  unpublished: [
+    { featureId: "f1", draftId: "d-2", after: [], itemId: null },
+    { featureId: "f1", draftId: "d-1", after: ["d-2"], itemId: null },
+    ...(flag("changeSetProposal") ? [{ featureId: "f1", draftId: "d-5", after: [], itemId: null }] : []),
+  ],
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
 };
 
@@ -181,7 +194,7 @@ const gaps = () => ({
   unplanned: ["PAY-6"],
   specified: ["PAY-5"],
   specifications: [{ featureId: "PAY-5", paths: ["specifications/ui/LIB-library.md"] }],
-  offHldSpecifications: [],
+  offHldSpecifications: ["specifications/ui/TRM-terminals.md", "specifications/core/PLG-plugins-system.md"],
   unknownSpecificationCitations: [],
   changedSincePlanned: [{ featureId: "PAY-5", itemIds: ["f5"] }],
   offHld: ["x1"],
@@ -331,6 +344,23 @@ function inbox() {
       since: minutesAgo(300),
     },
   );
+  // INB-FR-PJWW: a set of change requests with no task yet, one row for each feature.
+  for (const featureId of new Set<string>(state.unpublished.map((u: Item) => u.featureId))) {
+    rows.push({
+      id: `cs:${featureId}`,
+      kind: "change_set",
+      group: "reminders",
+      title: "Card capture",
+      itemId: featureId,
+      itemIds: [],
+      featureIds: state.items.find((i: Item) => i.itemId === featureId)?.hld ?? [],
+      runId: null,
+      proposalRef: null,
+      askedBy: null,
+      waitingCount: state.unpublished.filter((u: Item) => u.featureId === featureId).length,
+      since: minutesAgo(0),
+    });
+  }
   // DIB-FR-OTGI / DIB-FR-WQQN: a warning of run-t7 that waits, the last kind.
   rows.push(...runNoteInboxRows("agent_note"));
   return rows;
@@ -420,6 +450,21 @@ export function addFactoryFeature(itemId: string, hld: string[]): void {
   changed();
 }
 
+if (flag("factoryNextGate")) {
+  state.autonomy.project = "next_gate";
+  for (const i of state.items) if (i.level === "step") i.level = "next_gate";
+}
+
+/** MPR-FR-GVOD / FOR-FR-KZHC: set the order of a change request with no task, add it, or drop it (`after` null). */
+export function reworkUnpublished(featureId: string, draftId: string, after: string[] | null): void {
+  const kept = state.unpublished.filter((u: Item) => u.draftId !== draftId);
+  const held = state.unpublished.find((u: Item) => u.draftId === draftId);
+  if (after === null) state.unpublished = kept;
+  else if (held) held.after = after;
+  else state.unpublished = [...kept, { featureId, draftId, after, itemId: null }];
+  changed();
+}
+
 /** The Factory commands; NOT_HANDLED for every other one. */
 export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
   switch (cmd) {
@@ -475,27 +520,38 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       changed();
       return done;
     }
-    case "publish_change_request": {
-      // FOR-FR-NVRM / FOR-FR-EWIO: the draft becomes a new task of the feature, linked to it.
-      const known = state.unpublished.some((u: Item) => u.featureId === a.featureId && u.draftId === a.draftId);
-      if (!known) return Promise.reject({ code: "unknown_draft", message: "Not a change request of this feature." });
-      // FOR-FR-NVRM: only a plan on GitHub takes a published change request; run with `?deliveryGithub`.
-      if (!deliveryIsGithub()) {
-        return Promise.reject({ code: "publish_unsupported", message: "Only a plan on GitHub takes a published change request." });
+    case "create_feature_tasks": {
+      // FOR-FR-NVRM to FOR-FR-FDHE: a task for each change request of the feature, approved last.
+      const set = state.unpublished.filter((u: Item) => u.featureId === a.featureId);
+      if (set.length === 0) return Promise.reject({ code: "nothing_to_create", message: "Nothing to create." });
+      if (a.planRevision !== state.planRevision) return Promise.reject({ code: "stale_plan", message: "The plan changed." });
+      const after = (id: string): string[] => a.order.find((o: Item) => o.draftId === id)?.after ?? [];
+      if (set.some((u: Item) => after(u.draftId).some((id) => after(id).includes(u.draftId)))) {
+        return Promise.reject({ code: "order_cycle", message: "The change requests wait for each other." });
       }
-      // FOR-FR-EWIO: the task is created in the feature, so the plan shows it under the feature.
       const feature = state.items.find((i: Item) => i.itemId === a.featureId);
-      const taskId = createGithubTask(DRAFT_NAMES[a.draftId] ?? a.draftId, a.featureId, "", a.draftId);
-      const task = item(taskId, "task", "not_approved", {
-        approval: "proposed",
-        hld: feature?.hld ?? [],
-        changeRequest: draft(a.draftId),
-      });
-      state.unpublished = state.unpublished.filter((u: Item) => u.draftId !== a.draftId);
-      state.items.push(task);
-      state.order.push(task.itemId);
+      const stop = createStops;
+      createStops = false;
+      for (const u of set) {
+        if (u.itemId) continue;
+        const name = DRAFT_NAMES[u.draftId] ?? u.draftId;
+        u.itemId = deliveryIsGithub() ? createGithubTask(name, a.featureId, "", u.draftId) : `new-${u.draftId}`;
+        state.items.push(item(u.itemId, "task", "not_approved", { approval: "proposed", hld: feature?.hld ?? [], changeRequest: draft(u.draftId) }));
+        state.order.push(u.itemId);
+        if (stop) break;
+      }
+      const tasks = set.map((u: Item) => ({ draftId: u.draftId, itemId: u.itemId }));
+      if (stop) {
+        changed();
+        const error = { code: "github_unreachable", message: "GitHub did not answer.", draftId: null };
+        return { tasks, complete: false, error, statusError: null };
+      }
+      if (a.approve) {
+        for (const id of [a.featureId, ...tasks.map((t: Item) => t.itemId)]) setItem(id, { approval: "approved" });
+      }
+      state.unpublished = state.unpublished.filter((u: Item) => u.featureId !== a.featureId);
       changed();
-      return task;
+      return { tasks, complete: true, error: null, statusError: null };
     }
     case "set_factory_item_profile": {
       // FOR-FR-TFKN: a profile change keeps the approval and adds no marker.
@@ -504,6 +560,31 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       changed();
       return done;
     }
+    // TCV-FR-YUSN: `coverageOld` marks the result old, `coverageNone` serves none.
+    case "load_task_coverage":
+      return flag("coverageNone")
+        ? []
+        : [
+            {
+              featureId: "f1",
+              status: "gaps",
+              old: flag("coverageOld"),
+              at: minutesAgo(125),
+              agent: "planner",
+              requirements: [
+                { id: "S1.1", kind: "scenario", title: "a card is tokenized", state: "covered", sources: ["d-2"], evidence: "The server receives a token and never the number", missing: "" },
+                { id: "S1.2", kind: "scenario", title: "a card that the network declines shows the reason in the words of the shopper", state: "not_covered", sources: [], evidence: "", missing: "" },
+                { id: "Q1", kind: "quality", title: "No card number is in a log", state: "partial", sources: ["d-1"], evidence: "The form logs no number", missing: "the logs of the payment service" },
+              ],
+              other: [{ text: "The checkout works with a screen reader", state: "not_covered", sources: [], evidence: "", missing: "" }],
+              unused: ["d-1"],
+              changeRequests: [
+                { id: "d-2", kind: "draft", itemId: null, name: "Tokenize the card" },
+                { id: "d-1", kind: "draft", itemId: null, name: "Rename the checkout panel" },
+              ],
+              notJudged: [{ itemId: "t2", name: "Card form" }],
+            },
+          ];
     case "load_feature_stories":
       return {
         text: [
@@ -552,7 +633,11 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
     }
     case "get_run_pull_request":
       // RPR-FR-INSP: the task that waits for its merge has an open pull request.
-      if (a.runId !== "run-t1") return undefined;
+      // A test sets `__runPullRequests[runId]` to give another run an answer.
+      if (a.runId !== "run-t1") {
+        return (window as unknown as { __runPullRequests?: Record<string, unknown> })
+          .__runPullRequests?.[String(a.runId)];
+      }
       return {
         targetBranch: "main",
         prNote: null,

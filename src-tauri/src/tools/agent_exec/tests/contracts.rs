@@ -733,6 +733,26 @@ fn the_review_document_admits_a_run_summary_on_a_ready_verdict_alone() {
             "review_verdict refuses {case}: {value}"
         );
     }
+    // EAC-FR-ABIM: the optional behaviors, on both verdicts.
+    let with = |verdict: &str, behaviors: serde_json::Value| {
+        let findings = match verdict {
+            "ready" => json!([]),
+            _ => json!([{ "severity": "major", "description": "d", "correction": "c" }]),
+        };
+        json!({ "verdict": verdict, "rationale": "r", "findings": findings, "behaviors": behaviors })
+    };
+    let list = json!([{ "behavior": "It says so", "state": "not_clear", "note": null }]);
+    for (admitted, verdict, behaviors) in [
+        (true, "ready", list.clone()),
+        (true, "ready", json!(null)),
+        (true, "revise", list),
+        (false, "revise", json!([{ "behavior": " ", "state": "confirmed" }])),
+        (false, "ready", json!([{ "behavior": "b", "state": "missing" }])),
+        (false, "ready", json!([{ "behavior": "b", "state": "confirmed", "id": "S1" }])),
+    ] {
+        let answer = with(verdict, behaviors);
+        assert_eq!(schema_admits(review, &answer), admitted, "{answer}");
+    }
     // The validation turn's document is unchanged: it defines no summary.
     let graduation = ResultContract::GraduationVerdict.schema_value();
     assert!(!schema_admits(graduation, &ready(summary)), "graduation_verdict defines no summary");

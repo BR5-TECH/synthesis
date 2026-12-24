@@ -232,6 +232,15 @@ pub struct QueueProposal {
     pub at: String,
 }
 
+/// FOR-FR-QLXC: what the author decided about a queue proposal.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecidedProposal {
+    pub id: String,
+    pub comment_ref: String,
+    pub accepted: bool,
+}
+
 /// FOR contract surface: the autonomy part of `FactoryState`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -251,8 +260,68 @@ pub struct FactoryState {
     pub order: Vec<String>,
     pub queue_proposals: Vec<QueueProposal>,
     /// FOR-FR-OBVS.
-    pub unpublished: Vec<super::store::UnpublishedChangeRequest>,
+    pub unpublished: Vec<UnpublishedView>,
     pub roles: ResolvedRoles,
+}
+
+/// FOR-FR-OBVS: one unpublished change request, as a surface reads it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnpublishedView {
+    pub feature_id: String,
+    pub draft_id: String,
+    pub after: Vec<String>,
+    /// The task, where it exists already (FOR-FR-JWAH).
+    pub item_id: Option<String>,
+}
+
+impl UnpublishedView {
+    pub fn of(record: &super::store::UnpublishedChangeRequest) -> Self {
+        UnpublishedView {
+            feature_id: record.feature_id.clone(),
+            draft_id: record.draft_id.clone(),
+            after: record.after.clone(),
+            item_id: record.item_id.clone(),
+        }
+    }
+}
+
+/// FOR contract surface `ChangeRequestOrder`: the order that the author
+/// confirmed for one change request.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeRequestOrder {
+    pub draft_id: String,
+    #[serde(default)]
+    pub after: Vec<String>,
+}
+
+/// FOR contract surface `FeatureTasksAnswer`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeatureTasksAnswer {
+    pub tasks: Vec<FeatureTask>,
+    pub complete: bool,
+    pub error: Option<FeatureTasksError>,
+    /// FOR-FR-AXWL: the first status that GitHub did not take.
+    pub status_error: Option<crate::factory::FactoryError>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeatureTask {
+    pub draft_id: String,
+    pub item_id: Option<String>,
+}
+
+/// FOR-FR-JWAH: the failure that stopped the action. `draft_id` names the
+/// change request where the failure is about one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeatureTasksError {
+    pub code: String,
+    pub message: String,
+    pub draft_id: Option<String>,
 }
 
 /// FOR-FR-MSQP: the scope of an autonomy level.

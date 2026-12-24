@@ -108,6 +108,17 @@ pub(super) fn plan_tools_for_turn<R: tauri::Runtime>(
     if !plan_tools_wanted(origin, map_plan_tools_enabled(app)) {
         return Vec::new();
     }
+    plan_tools(app, roots, origin, author, plan_card)
+}
+
+/// The five tools of [`plan_tools_for_turn`], without its gate.
+pub(super) fn plan_tools<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    author: &Participant,
+    plan_card: &Arc<crate::tools::propose_plan_changes::PlanTurnCard>,
+) -> Vec<rig::tool::DynamicTool> {
     vec![
         erase_tool(crate::tools::plan_issue_read::ListPlanIssuesTool::new(
             app.clone(),
@@ -132,6 +143,19 @@ pub(super) fn plan_tools_for_turn<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(plan_card),
         )),
+    ]
+}
+
+/// CVL-FR-DPWP: the three OpenSpec read tools, without their gate.
+pub(super) fn openspec_read_tools<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    session: &str,
+) -> Vec<rig::tool::DynamicTool> {
+    use crate::tools as t;
+    vec![
+        erase_tool(t::openspec_list_specs::ListOpenSpecSpecsTool::new(app.clone(), session)),
+        erase_tool(t::openspec_read_spec::ReadOpenSpecSpecTool::new(app.clone(), session)),
+        erase_tool(t::openspec_list_changes::ListOpenSpecChangesTool::new(app.clone(), session)),
     ]
 }
 
@@ -248,6 +272,9 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(proposed),
         )),
+        // RTC-FR-ONAT: the task coverage check, on each surface.
+        erase_tool(ftl::ReadTaskCoverageTool::new(app.clone())),
+        erase_tool(ftl::ReportTaskCoverageTool::new(app.clone(), author.clone())),
     ];
     // FTL-FR-GDOQ: only a surface of the `floor` slot gets the start proposal
     // and the pause tool.
@@ -293,7 +320,7 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
 /// Arguments that do not decode are the tool's own `InvalidArgs` refusal, which
 /// reaches the model as a result it can correct (CVL-FR-14) rather than as
 /// anything that ends the turn.
-pub(super) fn erase_tool<T>(tool: T) -> rig::tool::DynamicTool
+pub(crate) fn erase_tool<T>(tool: T) -> rig::tool::DynamicTool
 where
     T: rig::tool::PortableTool + Send + Sync + 'static,
 {

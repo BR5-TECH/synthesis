@@ -48,6 +48,8 @@ pub const FAIL_REFUSED_REQUEST: &str = "refused_request";
 /// CVL-FR-RLOV: the reply used the whole output budget of the model before it
 /// wrote anything to deliver.
 pub const FAIL_OUTPUT_LIMIT: &str = "output_limit";
+/// CVL-FR-IDBZ: the MCP server of the application gave the turn no tools.
+pub const FAIL_TOOLS_UNAVAILABLE: &str = "tools_unavailable";
 /// Every command here answers only while a project is open.
 pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
 /// `cancel_agent_turn` was given an id no turn carries.
@@ -286,6 +288,7 @@ pub fn is_recoverable(failure: &str) -> bool {
             | FAIL_INVALID_REQUEST
             | FAIL_REFUSED_REQUEST
             | FAIL_OUTPUT_LIMIT
+            | FAIL_TOOLS_UNAVAILABLE
     )
 }
 

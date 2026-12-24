@@ -31,6 +31,7 @@ pub mod changes;
 pub mod child_group;
 pub mod command_thread;
 pub mod comments;
+pub mod compute;
 pub mod dashboard;
 pub mod delegation;
 pub mod delivery;
@@ -48,6 +49,7 @@ pub mod draft_watcher;
 pub mod drafts;
 pub mod edit_redirect;
 pub mod embeddings;
+pub mod external_agents;
 pub mod factory;
 pub mod flow_delivery;
 pub mod flow_overlap;
@@ -78,6 +80,7 @@ pub mod new_change_proposals;
 pub mod new_draft_proposals;
 pub mod notes;
 pub mod notifications;
+pub mod oauth_redirect;
 mod onnx_runtime;
 pub mod open_in;
 pub mod openspec;
@@ -161,6 +164,8 @@ pub fn run() {
         // The registry of descriptions is NOT here — it lives in the
         // user-global store above (GSS-FR-22).
         .manage(github_tokens::GithubTokens::default())
+        // CPV-compute-providers.md: the machines of remote runs.
+        .manage(compute::commands::ComputeState::default())
         // GAC-FR-SNEK: the vault store of the GitHub App keys, and the kept
         // installation tokens of this process.
         .manage(github_apps::GithubApps::default())
@@ -273,6 +278,8 @@ pub fn run() {
             tls::load_at_start(app.handle());
             // MCS-FR-NOKX, MCS-FR-KEEF: MCP status changes reach the window and the log.
             mcp::install(app.handle());
+            // EXA-FR-GSGW: the connections of external agents.
+            external_agents::install(app.handle());
             // EMB-FR-VXIS: read the embeddings settings. The model loads, and
             // downloads, only when the Global switch is on.
             embeddings::on_app_started(app.handle());
@@ -326,6 +333,8 @@ pub fn run() {
             github_publication::metadata_refresh::listen_for_token_changes(app.handle());
             // FOR-FR-MDXF: the Factory computes its statuses again on each change of a source.
             factory::orchestrator::recompute::listen(app.handle());
+            // CPV-FR-ORPH, CPV-FR-HBEA: the orphan scan and the VM timer.
+            compute::commands::start(app.handle());
             Ok(())
         })
         // SNV-FR-24 / SNV-FR-25 / SNV-FR-26: route menu activations. New folder,
@@ -617,7 +626,7 @@ pub fn run() {
             factory::commands_orchestrator::revoke_factory_approval,
             factory::commands_orchestrator::get_ready_effect,
             factory::commands_orchestrator::link_change_request,
-            factory::commands_orchestrator::publish_change_request,
+            factory::commands_orchestrator::create_feature_tasks,
             factory::commands_orchestrator::add_factory_adhoc_item,
             factory::commands_orchestrator::set_factory_autonomy,
             factory::commands_orchestrator::start_factory_runs,
@@ -627,6 +636,7 @@ pub fn run() {
             factory::commands_orchestrator::resume_factory,
             factory::commands_orchestrator::set_factory_item_profile,
             factory::commands_orchestrator::load_feature_stories,
+            factory::commands_orchestrator::load_task_coverage,
             factory::commands_orchestrator::preview_queue_change,
             factory::commands_orchestrator::apply_queue_change,
             factory::commands_orchestrator::decide_queue_proposal,
@@ -893,6 +903,10 @@ pub fn run() {
             embeddings::start_reindex,
             model_downgrades::load_model_downgrade_suppressions,
             model_downgrades::save_model_downgrade_suppression,
+            external_agents::commands::list_external_connections,
+            external_agents::commands::create_external_connection,
+            external_agents::commands::remove_external_connection,
+            external_agents::commands::save_current_external_port,
             mcp::commands::list_mcp_servers,
             mcp::commands::save_mcp_server,
             mcp::commands::remove_mcp_server,
@@ -905,6 +919,29 @@ pub fn run() {
             mcp::commands::cancel_mcp_sign_in,
             mcp::commands::sign_out_mcp_server,
             mcp::commands::set_mcp_server_enabled,
+            compute::commands::list_compute_providers,
+            compute::commands::save_compute_provider,
+            compute::commands::remove_compute_provider,
+            compute::commands::test_compute_provider,
+            compute::commands::confirm_compute_host_key,
+            compute::commands::confirm_compute_spend,
+            compute::commands::list_compute_server_types,
+            compute::commands::start_compute_sign_in,
+            compute::commands::cancel_compute_sign_in,
+            compute::commands::list_compute_roles,
+            compute::commands::list_compute_machines,
+            compute::commands::check_compute_machines,
+            compute::commands::forget_compute_machine,
+            compute::commands::list_compute_notices,
+            compute::commands::destroy_compute_machine,
+            compute::commands::list_orphan_machines,
+            compute::commands::destroy_orphan_machine,
+            project_settings::execution_target::load_execution_target,
+            project_settings::execution_target::save_execution_target,
+            compute::size_commands::list_compute_kinds,
+            project_settings::machine_sizes::load_machine_size,
+            compute::size_commands::quote_machine_size,
+            project_settings::machine_sizes::save_machine_size,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -921,6 +958,9 @@ pub fn run() {
                     api.prevent_exit();
                     return;
                 }
+                // CPV-FR-HZUP: also on an exit that did not pass through the
+                // exit gate. There nobody can answer, so a busy VM stays.
+                compute::quit::before_exit(app, compute::quit::Busy::Keep);
                 // TRS-FR-OTLH: no terminal process outlives the application.
                 terminals::service::end_all(app);
                 // EAC-FR-ABHG: every sandbox VM stops on this path too. After

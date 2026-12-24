@@ -1,5 +1,7 @@
 /* Browser-side stand-in for the Tauri IPC bridge, for UI/visual auditing only. */
 
+import { computeCommand, remoteRunView } from "./mock-compute";
+import { externalAgentsCommand } from "./mock-external-agents";
 import { cardOf, delegationCommand } from "./mock-delegation";
 import { toUnifiedEvent, unifiedInvoke } from "./mock-unified-discussions";
 import {
@@ -9511,6 +9513,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   if (decomposition !== NOT_HANDLED) return decomposition;
   const delegation = delegationCommand(cmd, a);
   if (delegation) return delegation.value;
+  const external = externalAgentsCommand(cmd, a);
+  if (external) return external.value;
+  const compute = computeCommand(cmd, a);
+  if (compute) return compute.value;
   switch (cmd) {
     // SSC-synthesis-status-chrome.md. `?oldcopies` starts with a project whose
     // code branch still tracks old copies, so that the top chrome shows them.
@@ -10615,6 +10621,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // WKS-FR-KHJS: the stream's newest merge run that is neither discarded
         // nor archived, read from the queue alone.
         mergeRun: mergeRunOf(stream.id),
+        // A test sets `__streamSummaryPatch[id]` to override the counts, the
+        // update record or another field of a row beside its stream.
+        ...(window as unknown as { __streamSummaryPatch?: Record<string, object> })
+          .__streamSummaryPatch?.[stream.id],
       }));
     case "get_work_stream": {
       const stream = workStreams.find((s) => s.id === String(a.streamId ?? ""));
@@ -10773,9 +10783,13 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         projectKey: "/Users/demo/dev/acme",
         // GRU-FR-HKBD: a project with an empty queue, which the seeded one is
         // not: http://localhost:5199/?noGraduations
+        // `?remoteRun` shows each run as a run on a provisioned VM.
         runs: harnessFlag("noGraduations")
           ? []
-          : graduationRuns.map((r) => ({ ...r })),
+          : graduationRuns.map((r) => ({
+              ...r,
+              ...(harnessFlag("remoteRun") ? { remote: remoteRunView() } : {}),
+            })),
       };
     case "get_graduation_run":
       return { ...findRun(String(a.runId ?? "")) };

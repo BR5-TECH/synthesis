@@ -100,6 +100,10 @@ pub fn list_graduation_queue<R: tauri::Runtime>(
         return Ok(queue);
     }
     sweep_abandoned_runs(&app, &queue);
+    // REX-FR-AUTO: after the sweep, so a run a crash stopped is included.
+    if let Some(swept) = queue::project_queue(&app) {
+        super::remote_run::resume_unread(&app, &swept);
+    }
     // A sweep that moved a run changed the answer, so it is read again only
     // where something actually moved.
     if queue.runs.iter().any(|run| run.state.is_agent_work()) {
@@ -575,15 +579,12 @@ pub fn discard_graduation_run<R: tauri::Runtime>(
     {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()));
     }
-    if let Some(state) = app.try_project_store::<GraduationState>() {
-        state.cancel_run(&run_id, GraduationInterruptionReason::AuthorPause);
-    }
     end_discarded(&app, &mut run)?;
     Ok(run)
 }
 
-/// GRD-FR-EWTN, GRD-FR-QCZF: move a run to `discarded`, and remove the runs
-/// queued behind it where it held its queue.
+/// GRD-FR-EWTN, GRD-FR-QCZF: stop the turn of a run, move the run to
+/// `discarded`, and remove the runs queued behind it where it held its queue.
 ///
 /// The caller holds the store hold (GRD-FR-WSXA), and this holds the dispatch
 /// pass as well, so the removal and the discard are one step to every other
@@ -601,19 +602,27 @@ fn end_discarded<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
 ) -> Result<(), String> {
+    use crate::tools::agent_exec::remote::{mark_discarded, unmark_discarded};
+
     let state = app.try_project_store::<GraduationState>();
+    // REX-FR-KILL: the remote turn hears of the discard before its cancel.
+    mark_discarded(&run.id);
+    if let Some(state) = &state {
+        state.cancel_run(&run.id, GraduationInterruptionReason::AuthorPause);
+    }
     let _pass = state.as_ref().map(|state| state.dispatch_guard());
     // Read before the move: the move takes the run out of the state that says it
     // held its queue.
     let held = run.holds_queue();
-    let removed = cascade::remove_behind_discarded(app, run, held)?;
+    let removed = cascade::remove_behind_discarded(app, run, held)
+        .inspect_err(|_| unmark_discarded(&run.id))?;
     // OPU-FR-ZBXF: the question set of a plan update goes with the run.
     plan_updates::delete_plan_question_set(app, run);
     let ended = transitions::transition(app, run, GraduationRunState::Discarded);
     if !removed.is_empty() {
         cascade::announce_removed(app, run, &removed);
     }
-    ended?;
+    ended.inspect_err(|_| unmark_discarded(&run.id))?;
     plan_updates::reclaim_plan_base(app, run);
     drop(_pass);
     // GRD-FR-NYSH: a run at rest held a slot and has no loop behind it to offer
@@ -823,6 +832,7 @@ pub(crate) fn build_run(
         },
         observability,
         escalation: None,
+        remote: None,
         steering: Vec::new(),
         live_turn: None,
         work_backend: None,
@@ -838,6 +848,7 @@ pub(crate) fn build_run(
         pr_summary: None,
         openspec: None,
         run_summary: None,
+        behaviors: Vec::new(),
         landings: Vec::new(),
         reverts: Vec::new(),
         proof: ProofRecord::default(),

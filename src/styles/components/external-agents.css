@@ -1,0 +1,54 @@
+/* EXU-external-agents-settings.md: the External agents section of Project
+   settings. The cards follow the MCP servers section above it. */
+.external-agents { display: flex; flex-direction: column; gap: var(--sp-3); max-width: 680px; }
+.external-agents p { margin: 0; }
+.external-agents__note { color: var(--fg-3); }
+.external-agents__problem { margin: 0; font-size: var(--fs-ui-sm); color: var(--danger); }
+.external-agents__notice {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  font-size: var(--fs-ui-sm); color: var(--fg-1);
+}
+.external-agents__notice p { flex: 1; min-width: 0; }
+.external-agents__notice .btn { flex: none; }
+.external-agents__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.external-agents__add { display: flex; justify-content: flex-end; }
+
+.external-agent {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+}
+.external-agent__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.external-agent__name { font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); overflow-wrap: anywhere; }
+.external-agent__facts { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+
+.modal.external-agent-dialog { max-width: 600px; width: 100%; }
+.external-agent-dialog__field { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.external-agent-dialog__hint { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.external-agent-dialog__field + .external-agents__problem { margin-top: var(--sp-2); }
+.external-agent-dialog__done { display: flex; flex-direction: column; gap: var(--sp-3); }
+.external-agent-dialog__done p { margin: 0; }
+.external-agent-dialog__choice { align-self: flex-start; }
+
+/* A value stands under its label and wraps, so the whole of it can be read
+   and selected. */
+.external-agent-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-2); align-items: start; }
+.external-agent-copy__label { grid-column: 1 / -1; font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.external-agent-copy__value {
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-1);
+  /* The configuration is long, and the dialog must fit the smallest window. */
+  max-height: 220px; overflow: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
+}
+.external-agent-copy__value:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.external-agent-copy__state { grid-column: 1 / -1; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.external-agent-copy__state:empty { display: none; }

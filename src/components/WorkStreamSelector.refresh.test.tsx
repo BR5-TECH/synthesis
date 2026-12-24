@@ -69,6 +69,8 @@ async function openMenu() {
 describe("the Refresh button (WSS-FR-ZTQB, WSS-FR-HNYC)", () => {
   it("WSS-FR-ZTQB, WSS-FR-HNYC: one refresh runs at a time, and a merged stream then leaves the open dropdown", async () => {
     await openMenu();
+    act(() => button().focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Refresh streams from GitHub");
     await userEvent.click(button());
     expect(button()).toHaveAttribute("aria-busy", "true");
     // A disabled button would lose the focus in a browser; jsdom does not show it.

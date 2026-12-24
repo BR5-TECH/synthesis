@@ -42,3 +42,208 @@ fn a_new_change_names_the_item_that_it_belongs_to() {
     row["parent_row"] = json!("a");
     assert_eq!(refused(f.rows(json!([create("a", "New"), row]))).code, "bad_rows");
 }
+
+/// An unpublished change request of the feature `issue-2`.
+fn open_change(f: &Fixture, name: &str) -> String {
+    let root = f.plan.h.root();
+    let made = crate::drafts::create_draft_impl(&root, Some(name), None).unwrap();
+    let id = made.draft.id;
+    crate::drafts::save_draft_file_impl(&root, &id, &made.file, "Old.\n").unwrap();
+    crate::factory::orchestrator::ops_publish::attach_change_request(
+        &f.plan.app(),
+        &crate::logging::BUFFER,
+        &crate::factory::orchestrator::effects::LiveEffects,
+        "issue-2",
+        &id,
+    )
+    .unwrap();
+    id
+}
+
+// PPT-FR-IOEE: a new task under a feature is refused, for a feature of the plan
+// and for a feature row of the same call. The author can ask for a ticket
+// alone. A task under another item passes. A row whose Type says no kind
+// is a ticket too.
+#[test]
+fn a_task_of_a_feature_needs_a_change_request() {
+    let f = Fixture::new();
+    let task = |key: &str, more: Value| {
+        let mut row = create(key, "Task");
+        row["type"] = json!("Task");
+        row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        row
+    };
+    let mut feature = create("f", "New feature");
+    feature["type"] = json!("Feature");
+    let code = "task_needs_change_request";
+    let under_plan = f.rows(json!([task("a", json!({ "parent_issue": 2 }))]));
+    assert_eq!(refused(under_plan).code, code);
+    let under_row = f.rows(json!([feature, task("a", json!({ "parent_row": "f" }))]));
+    assert_eq!(refused(under_row).code, code);
+    let untyped = json!({ "key": "a", "op": "create_issue", "title": "T", "parent_issue": 2 });
+    assert_eq!(refused(f.rows(json!([untyped]))).code, code);
+    f.rows(json!([
+        task("a", json!({ "parent_issue": 2, "ticket_only": true })),
+        task("b", json!({ "parent_issue": 1 })),
+        task("c", json!({})),
+    ]))
+    .unwrap();
+}
+
+// PPT-FR-PMQL, PPT-FR-PGIA, PPT-FR-UTGK, PPT-FR-WSPA: the rows that rework the
+// set record what they change, with the values before, and the order names rows,
+// change requests, and tasks.
+#[test]
+fn the_change_requests_of_a_feature_can_be_reworked() {
+    let f = Fixture::new();
+    let (a, b) = (open_change(&f, "A"), open_change(&f, "B"));
+    crate::factory::orchestrator::ops_publish::set_change_request_order(
+        &f.plan.app(),
+        &crate::logging::BUFFER,
+        &crate::factory::orchestrator::effects::LiveEffects,
+        &a,
+        vec![b.clone(), "issue-3".to_string()],
+    )
+    .unwrap();
+    let mut new = draft("n");
+    new["parent_issue"] = json!(2);
+    new["after"] = json!(["m", b.clone(), 3]);
+    f.rows(json!([
+        { "key": "m", "op": "modify_change", "change": a, "name": "A", "body": "New.\n", "after": [] },
+        { "key": "d", "op": "drop_change", "change": b },
+        new,
+    ]))
+    .unwrap();
+    let proposal = f.proposals().pop().unwrap();
+    let m = serde_json::to_value(&proposal.rows[0]).unwrap();
+    assert_eq!((&m["kind"], &m["fields"]["draftId"]), (&json!("modify_draft"), &json!(a)));
+    assert_eq!(m["fields"]["item"]["id"], json!("issue-2"));
+    // The name is the same, so it is no change. An empty list removes the order.
+    let task = &f.plan.h.fake.lock().issues.iter().find(|i| i.number == 3).unwrap().title.clone();
+    let order = json!([{ "draft": b, "name": "B" }, { "item": "issue-3", "name": task }]);
+    let expected = json!([
+        { "field": "body", "before": "Old.\n", "after": "New.\n" },
+        { "field": "after", "before": order, "after": [] },
+    ]);
+    assert_eq!(m["fields"]["changes"], expected);
+    let RowFields::DropDraft(d) = &proposal.rows[1].fields else { panic!("a dropped row") };
+    assert_eq!((d.draft_id.as_str(), d.name.as_str()), (b.as_str(), "B"));
+    let wire = serde_json::to_value(&proposal.rows[2]).unwrap();
+    assert_eq!(wire["fields"]["after"][0], json!({ "row": "m" }));
+    assert_eq!(wire["fields"]["after"][1], json!({ "draft": b, "name": "B" }));
+    assert_eq!(wire["fields"]["after"][2]["item"], json!("issue-3"));
+    assert_eq!(wire["fields"]["item"]["kind"], json!("feature"));
+}
+
+// PPT-FR-PGIA, PPT-FR-UTGK, PPT-FR-GEYG, PPT-FR-WSPA: what a change row cannot
+// say.
+#[test]
+fn a_bad_rework_is_refused() {
+    let f = Fixture::new();
+    let a = open_change(&f, "A");
+    let modify = |key: &str, more: Value| {
+        let mut row = json!({ "key": key, "op": "modify_change", "change": a });
+        row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        row
+    };
+    let drop = json!({ "key": "d", "op": "drop_change", "change": a });
+    let mut stray = drop.clone();
+    stray["name"] = json!("X");
+    let mut of_issue = create("i", "Issue");
+    of_issue["after"] = json!(["a"]);
+    for (name, rows, code) in [
+        (
+            "another draft",
+            json!([modify("m", json!({ "change": "d-x", "name": "X" }))]),
+            "not_an_open_change_request",
+        ),
+        (
+            "a drop of another draft",
+            json!([{ "key": "d", "op": "drop_change", "change": "d-x" }]),
+            "not_an_open_change_request",
+        ),
+        ("nothing", json!([modify("m", json!({}))]), "no_change"),
+        ("the same values", json!([modify("m", json!({ "name": "A", "after": [] }))]), "no_change"),
+        ("a blank prompt", json!([modify("m", json!({ "body": " " }))]), "blank_body"),
+        ("itself", json!([modify("m", json!({ "after": ["m"] }))]), "bad_order"),
+        ("its own draft", json!([modify("m", json!({ "after": [a] }))]), "bad_order"),
+        ("a feature", json!([modify("m", json!({ "after": [2] }))]), "bad_order"),
+        ("twice", json!([modify("m", json!({ "name": "X" })), drop]), "bad_rows"),
+        ("a stray field", json!([stray]), "bad_rows"),
+        ("an order of an issue", json!([of_issue]), "bad_rows"),
+    ] {
+        assert_eq!(refused(f.rows(rows)).code, code, "{name}");
+    }
+}
+
+// PPT-FR-NSTR: in a discussion of a feature, a `new_change` row with no
+// `parent_issue` records the feature of the discussion.
+#[test]
+fn a_new_change_in_a_discussion_of_a_feature_belongs_to_it() {
+    use crate::comments::{DiscussionTarget, FactorySurface};
+    let f = Fixture::new();
+    for surface in [FactorySurface::Feature, FactorySurface::ChangeRequest] {
+        let target = DiscussionTarget::Factory { surface, subject: Some("issue-2".into()) };
+        let thread = crate::comments::open_discussion_unchecked(
+            &f.plan.store(),
+            &target,
+            None,
+            "@planner plan it".into(),
+            Vec::new(),
+            &Participant::synthesis(),
+            "2026-01-01T00:00:00Z",
+        )
+        .unwrap();
+        let origin = crate::agent_conversations::ConversationOrigin::of(&thread);
+        let id = origin.discussion_id().to_string();
+        run(&f.tool_for(origin), json!({ "rationale": RATIONALE, "rows": [draft("a")] })).unwrap();
+        let proposals = crate::map_plan::proposals_in(&f.plan.store(), &id);
+        let RowFields::NewDraft(fields) = &proposals[0].rows[0].fields else { panic!("a draft") };
+        let item = fields.item.clone().unwrap();
+        assert_eq!((item.id.as_str(), item.kind.as_deref()), ("issue-2", Some("feature")));
+    }
+}
+
+// PPT-FR-GEYG, PPT-FR-IOEE, PPT-FR-WSPA, PPT-FR-KOTV: an update is checked against
+// the rows that the open proposal keeps.
+#[test]
+fn an_update_reads_the_change_rows_that_the_proposal_keeps() {
+    let f = Fixture::new();
+    let a = open_change(&f, "A");
+    let mut feature = create("f", "New feature");
+    feature["type"] = json!("Feature");
+    let mut second = draft("n2");
+    second["after"] = json!(["n1"]);
+    let modify = json!({ "key": "m", "op": "modify_change", "change": a, "name": "A2" });
+    f.rows(json!([feature, draft("n1"), second, modify])).unwrap();
+    let mut task = create("t", "Task");
+    task["type"] = json!("Task");
+    task["parent_row"] = json!("f");
+    let after = |key: &str| {
+        let mut row = draft("x");
+        row["after"] = json!([key]);
+        row
+    };
+    let drop = json!({ "op": "drop_change", "change": a });
+    let action =
+        |action: &str, key: &str, row: Value| json!({ "action": action, "key": key, "row": row });
+    let withdraw = json!({ "action": "withdraw", "key": "n1" });
+    for (name, updates, code) in [
+        ("a change that a kept row names", json!([action("add", "d", drop)]), "bad_rows"),
+        (
+            "a task under a kept feature row",
+            json!([action("add", "t", task)]),
+            "task_needs_change_request",
+        ),
+        (
+            "an order on a withdrawn row",
+            json!([withdraw, action("add", "x", after("n1"))]),
+            "bad_order",
+        ),
+    ] {
+        assert_eq!(refused(f.updates(updates)).code, code, "{name}");
+    }
+    f.updates(json!([action("add", "x", after("m"))])).unwrap();
+    let wire = serde_json::to_value(f.row("x")).unwrap();
+    assert_eq!(wire["fields"]["after"], json!([{ "row": "m" }]));
+}

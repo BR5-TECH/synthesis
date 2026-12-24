@@ -1,0 +1,103 @@
+/**
+ * Compute providers and the execution target
+ * (`../../specifications/core/CPV-compute-providers.md`).
+ *
+ * One part of the typed wrappers over the backend's `#[tauri::command]` set;
+ * `./index.ts` carries the whole rule these files are written under.
+ */
+import { invoke } from "./invoke";
+import type {
+  AwsSettings,
+  ComputeMachine,
+  ComputeNotice,
+  ComputeProvider,
+  ComputeProviderInput,
+  ComputeProviderTest,
+  ComputeSignIn,
+  ExecutionTarget,
+  ExecutionTargetState,
+  KindFacts,
+  MachineSize,
+  OrphanMachine,
+  PriceQuote,
+  ProjectSize,
+  ProviderKind,
+  ServerType,
+  SizeQuote,
+} from "../types/compute";
+
+export const listComputeProviders = () => invoke<ComputeProvider[]>("list_compute_providers");
+
+export const saveComputeProvider = (provider: ComputeProviderInput) =>
+  invoke<ComputeProvider>("save_compute_provider", { provider });
+
+export const removeComputeProvider = (id: string) =>
+  invoke<void>("remove_compute_provider", { id });
+
+export const testComputeProvider = (id: string) =>
+  invoke<ComputeProviderTest>("test_compute_provider", { id });
+
+export const confirmComputeHostKey = (id: string, fingerprint: string) =>
+  invoke<ComputeProvider>("confirm_compute_host_key", { id, fingerprint });
+
+export const confirmComputeSpend = (id: string, price: PriceQuote) =>
+  invoke<ComputeProvider>("confirm_compute_spend", { id, price });
+
+export const listComputeMachines = () => invoke<ComputeMachine[]>("list_compute_machines");
+
+/** CPV-FR-SYAH. `secret` or `signInId` is a credential that is not saved yet. */
+export const listComputeServerTypes = (
+  kind: ProviderKind,
+  id: string | null,
+  secret: string | null,
+  form: { location?: string; aws?: AwsSettings; signInId?: string } = {},
+) => invoke<ServerType[]>("list_compute_server_types", { kind, id, secret, ...form });
+
+/** MSZ-FR-PPCK. */
+export const listComputeKinds = () => invoke<KindFacts[]>("list_compute_kinds");
+
+/** MSZ-FR-UGBM: the size of the open project for a provider, or `null`. */
+export const loadMachineSize = (providerId: string) =>
+  invoke<ProjectSize | null>("load_machine_size", { providerId });
+
+export const quoteMachineSize = (providerId: string, size: MachineSize) =>
+  invoke<SizeQuote>("quote_machine_size", { providerId, size });
+
+/** MSZ-FR-HGMG: a size with its confirmed price, or no size. */
+export const saveMachineSize = (
+  providerId: string,
+  size: MachineSize | null,
+  quote: SizeQuote | null,
+) => invoke<ProjectSize | null>("save_machine_size", { providerId, size, quote });
+
+/** AWP-FR-BUQT: open the browser and wait for the approval of the author. */
+export const startComputeSignIn = (startUrl: string, region: string) =>
+  invoke<ComputeSignIn>("start_compute_sign_in", { startUrl, region });
+
+export const cancelComputeSignIn = () => invoke<void>("cancel_compute_sign_in");
+
+export const listComputeRoles = (signInId: string, accountId: string) =>
+  invoke<string[]>("list_compute_roles", { signInId, accountId });
+
+/** CPV-FR-VSVE: ask the vendor and each VM now. */
+export const checkComputeMachines = () => invoke<ComputeMachine[]>("check_compute_machines");
+
+export const listComputeNotices = () => invoke<ComputeNotice[]>("list_compute_notices");
+
+/** CPV-FR-SDMQ. */
+export const forgetComputeMachine = (id: string) =>
+  invoke<void>("forget_compute_machine", { id });
+
+export const destroyComputeMachine = (id: string) =>
+  invoke<void>("destroy_compute_machine", { id });
+
+export const listOrphanMachines = () => invoke<OrphanMachine[]>("list_orphan_machines");
+
+export const destroyOrphanMachine = (providerId: string, vendorId: string) =>
+  invoke<void>("destroy_orphan_machine", { providerId, vendorId });
+
+export const loadExecutionTarget = () =>
+  invoke<ExecutionTargetState>("load_execution_target");
+
+export const saveExecutionTarget = (target: ExecutionTarget) =>
+  invoke<ExecutionTargetState>("save_execution_target", { target });

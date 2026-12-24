@@ -54,6 +54,7 @@ This run implements the OpenSpec change `openspec/changes/{{ change-name }}/`. V
 - **Completeness**: every task of the OpenSpec change is done, and every requirement of each delta below `specs/` is implemented.
 - **Correctness**: the code does what each requirement and each of its scenarios states.
 - **Coherence**: the code follows the design of the OpenSpec change, where it has one.
+- The `behaviors` of your verdict are the requirements and the scenarios of the deltas.
 - A file of the folder of the OpenSpec change that the work changed, other than `tasks.md`, is a finding.
 - Give each issue you find a severity: a CRITICAL issue is a finding of severity `critical`, a WARNING is `major`, and a SUGGESTION is `minor`.
 - Answer each finding of `input.open_findings` in `prior_findings`, as the standing instruction says. An open finding of `kind: "plan"` is `resolved` where the plan now says what its correction asked for. It is also `resolved` where `input.decisions` shows that the author decided it: an entry `<path> edit <n>` with the answer `rejected` keeps the plan as it is, and that decision is binding.

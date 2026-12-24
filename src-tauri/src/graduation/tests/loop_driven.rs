@@ -732,9 +732,13 @@ fn no_outcome_of_the_seam_ends_a_run() {
         assert_eq!(run.state, GraduationRunState::Interrupted);
     }
 
-    for error in [
-        AgentExecutionError::RuntimeUnavailable,
-        AgentExecutionError::IntegrationUnresolved("none".to_string()),
+    use GraduationInterruptionReason::{LaunchFailed, RemoteFailed};
+    let lost = crate::compute::ComputeError::new("ssh_unreachable", "The machine is gone.");
+    for (error, reason) in [
+        (AgentExecutionError::RuntimeUnavailable, LaunchFailed),
+        (AgentExecutionError::IntegrationUnresolved("none".to_string()), LaunchFailed),
+        // REX-FR-REST: a failed machine rests the run with its own sentence.
+        (AgentExecutionError::RemoteFailed(lost), RemoteFailed),
     ] {
         let fx = Fixture::new();
         let stream = fx.stream("editor");
@@ -744,6 +748,14 @@ fn no_outcome_of_the_seam_ends_a_run() {
             ScriptedDispatch::new(vec![Turn::answering(Answer::Unlaunchable(error.clone()))]),
         );
         assert!(!run.state.is_terminal(), "{error:?} ended the run at {:?}", run.state);
+        let stop = run.interruption.expect("a stop");
+        assert_eq!(stop.reason, reason, "{error:?}");
+        if reason == RemoteFailed {
+            assert_eq!(stop.detail, "The machine is gone.");
+            // REX-FR-SXUK: a message of a machine is on the run, and in no log.
+            let (log, _) = crate::logging::BUFFER.export_text(&Default::default()).expect("a log");
+            assert!(!log.contains("The machine is gone."), "{log}");
+        }
     }
 }
 

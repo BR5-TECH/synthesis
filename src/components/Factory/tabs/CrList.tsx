@@ -4,13 +4,13 @@
  * the edge diagram with its proposed edges, **Accept edges**, and **Add edge…**
  * with the preview of its effect before the author confirms it.
  */
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import type { FactoryItem, QueuePreview } from "../../../types";
-import { badgeClass, countLine, crBadge, unpublishedRowId } from "./craModel";
+import { badgeClass, countLine, crBadge, NO_TASK_MARK, unpublishedRowId } from "./craModel";
 import { EdgeDiagram } from "./EdgeDiagram";
 import type { Edge, Overlap, ProposedEdge } from "./tabModel";
 
@@ -20,7 +20,9 @@ export interface CrListProps {
   labels: ReadonlyMap<string, string>;
   titles: ReadonlyMap<string, string>;
   /** CRA-FR-RCBB: the unpublished change requests of the feature, with their draft names. */
-  unpublished: readonly { draftId: string; title: string }[];
+  unpublished: readonly { draftId: string; title: string; after: string[] }[];
+  /** CRA-FR-RFPI: the button that opens the create dialog, or null where nothing waits for a task. */
+  create: { label: string; onOpen: (button: HTMLButtonElement) => void } | null;
   selectedId: string | null;
   edges: readonly Edge[];
   proposed: readonly ProposedEdge[];
@@ -34,6 +36,8 @@ export interface CrListProps {
   /** CRA-FR-WGYA / CRA-FR-NZCT / CRA-FR-TENW: apply edges to the plan. */
   onApply: (edges: Edge[], what: "accept" | "accept_all" | "add", revision?: string) => void;
   onKeyDown: (e: KeyboardEvent) => void;
+  /** CRA-FR-GXCS: the coverage card of the feature. */
+  coverage?: ReactNode;
 }
 
 /** CRA-FR-TENW: the Add edge… form, with its preview. */
@@ -138,6 +142,7 @@ export function CrList({
   labels,
   titles,
   unpublished,
+  create,
   selectedId,
   edges,
   proposed,
@@ -148,8 +153,16 @@ export function CrList({
   onSelect,
   onApply,
   onKeyDown,
+  coverage,
 }: CrListProps) {
   const [adding, setAdding] = useState(false);
+  // CRA-FR-TSGD: a row that an open selects can be out of view in a long list.
+  // The tasks can arrive after the unpublished rows, and they push the row down.
+  const loaded = tasks.length > 0;
+  const rows = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    rows.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedId, loaded]);
   const label = (id: string) => labels.get(id) ?? id;
   const overlapOf = (id: string) => overlaps.filter((o) => o.a === id || o.b === id).map((o) => (o.a === id ? o.b : o.a));
   return (
@@ -162,7 +175,7 @@ export function CrList({
           {countLine(tasks, unpublished.length)}
         </p>
       </div>
-      <ul className="fac-cr__rows" role="listbox" aria-label="Change requests of the feature">
+      <ul ref={rows} className="fac-cr__rows" role="listbox" aria-label="Change requests of the feature">
         {tasks.map((task) => {
           const badge = crBadge(task);
           const others = overlapOf(task.itemId);
@@ -203,14 +216,26 @@ export function CrList({
                 onClick={() => onSelect(rowId)}
               >
                 <span className="fac-cr__row-head">
-                  <span className="badge badge--warn">not published</span>
+                  <span className="badge badge--warn">{NO_TASK_MARK}</span>
                 </span>
                 <span className="fac-cr__row-title">{cr.title}</span>
+                {cr.after.length > 0 && <span className="fac-cr__row-after">after {cr.after.join(", ")}</span>}
               </button>
             </li>
           );
         })}
       </ul>
+      {create && (
+        <button
+          type="button"
+          className="btn btn--primary btn--sm fac-cr__create"
+          onClick={(e) => create.onOpen(e.currentTarget)}
+          data-testid="cra-create"
+        >
+          {create.label}
+        </button>
+      )}
+      {coverage}
       <section className="fac-cr__edges" aria-label="Dependency edges">
         <p className="t-eyebrow">Dependency edges{proposed.length > 0 ? " · proposed" : ""}</p>
         <EdgeDiagram

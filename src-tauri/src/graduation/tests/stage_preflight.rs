@@ -67,3 +67,56 @@ fn a_stage_vendor_without_an_image_refuses_the_start() {
         assert_eq!(crate::graduation::image_preflight(&fx.app), Ok(()), "{stage}");
     }
 }
+
+/// REX-FR-ZRCG, REX-FR-SHIP: a remote machine that builds its image needs no
+/// Docker on this computer. A shipped image comes from this computer.
+#[test]
+fn only_a_remote_build_starts_with_no_docker_here() {
+    use crate::project_settings::execution_target::{
+        write_execution_target_to, ExecutionTarget, ImageDelivery, TargetKind,
+    };
+    let fx = Fixture::new();
+    fx.allow_execution();
+    // A backend that was never verified.
+    let store = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
+    store.save_docker_backend(&Default::default()).expect("a backend");
+    let access = fx.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
+    let root = crate::fs::RootFs::new(fx.root(), access);
+    let refused = Err(ERR_DOCKER_BACKEND_UNVERIFIED.to_string());
+
+    for (kind, image_delivery, expected) in [
+        (TargetKind::Local, ImageDelivery::Build, refused.clone()),
+        (TargetKind::RemoteSsh, ImageDelivery::Ship, refused.clone()),
+        (TargetKind::RemoteVm, ImageDelivery::Ship, refused.clone()),
+        (TargetKind::RemoteSsh, ImageDelivery::Build, Ok(())),
+        (TargetKind::RemoteVm, ImageDelivery::Build, Ok(())),
+        // The project has no Dockerfile.
+        (TargetKind::RemoteVm, ImageDelivery::Auto, refused.clone()),
+    ] {
+        let target = ExecutionTarget { kind, provider_id: None, image_delivery };
+        write_execution_target_to(&root, &target).expect("a target");
+
+        let answered = crate::graduation::image_preflight(&fx.app);
+
+        assert_eq!(answered, expected, "{kind:?} {image_delivery:?}");
+    }
+
+    // The machine builds the image of a project with a Dockerfile.
+    let config = fx.root().join(".synthesis/project.toml");
+    let images = std::fs::read_to_string(&config).unwrap_or_default();
+    let table = images.parse::<toml::Table>().expect("the project settings");
+    let mut table = table;
+    for vendor in ["claude_code", "codex"] {
+        let entry = table
+            .entry("dockerImages")
+            .or_insert_with(|| toml::Value::Table(Default::default()))
+            .as_table_mut()
+            .and_then(|images| images.get_mut(vendor))
+            .and_then(toml::Value::as_table_mut);
+        if let Some(entry) = entry {
+            entry.insert("dockerfile".to_string(), "Dockerfile".into());
+        }
+    }
+    std::fs::write(&config, table.to_string()).expect("a Dockerfile entry");
+    assert_eq!(crate::graduation::image_preflight(&fx.app), Ok(()));
+}

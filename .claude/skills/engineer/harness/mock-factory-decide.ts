@@ -17,8 +17,11 @@
  * submodule `vendor/ui-kit` (FOR-FR-UXLQ), then merges two writes.
  * `?factoryStart` adds two start proposals to the Floor thread (FFL-FR-MFIK):
  * one with ready, waiting and unknown items, and one with no ready item.
+ * `?changeSetProposal` seeds the change request discussion of `f1` with a plan
+ * proposal that reworks its change requests (`mock-change-set.ts`).
  */
 
+import { changeSetComment, changeSetInvoke } from "./mock-change-set";
 import { NOT_HANDLED } from "./mock-github-polling";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH } from "./mock-factory-surfaces";
 
@@ -80,6 +83,10 @@ thread({ kind: "factory", surface: "reconcile", subject: null }, [
     createdAt: AT,
   },
 ]);
+if (flag("changeSetProposal")) {
+  const t = thread({ kind: "factory", surface: "change_request", subject: "f1" });
+  t.comments.push(changeSetComment(t.id, FOREMAN));
+}
 
 const byId = (id: string) => [...threads.values()].find((t) => t.id === id);
 
@@ -267,6 +274,6 @@ export function factoryDecideInvoke(cmd: string, a: Record<string, any>): unknow
     case "set_prompt_change_hunk_discussing":
       return a.proposalId === "pp-hld-1" ? decideHunk(a.discussing ? "discussing" : "pending").proposal : NOT_HANDLED;
     default:
-      return NOT_HANDLED;
+      return changeSetInvoke(cmd, a);
   }
 }

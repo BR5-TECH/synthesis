@@ -771,6 +771,13 @@ button.top-chrome__project { background: transparent; border: 0; cursor: pointer
   white-space: normal;
   padding: var(--sp-2) var(--sp-2-5);
 }
+/* WSS-FR-LRFG: `Tooltip` gives the window coordinates of a floating bubble. It
+   opens over a dropdown of its own tone, so its edge and its shadow are the
+   stronger ones. */
+.tooltip[data-floating] {
+  position: fixed; width: max-content; max-width: 260px;
+  border-color: var(--border-3); box-shadow: var(--shadow-3);
+}
 
 .vpanel {
   grid-area: panel;

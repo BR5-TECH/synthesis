@@ -10,6 +10,7 @@
 //! resumes, sets a level or a limit, answers a run question, merges,
 //! publishes a proof, or writes to a main branch (FTL-FR-JCGI).
 
+mod coverage;
 mod queue;
 mod reads;
 mod refusal;
@@ -19,10 +20,13 @@ mod tests;
 #[cfg(test)]
 mod tests_adhoc;
 #[cfg(test)]
+mod tests_coverage;
+#[cfg(test)]
 mod tests_facts;
 #[cfg(test)]
 mod tests_state;
 
+pub use coverage::{ReadTaskCoverageTool, ReportTaskCoverageTool};
 pub use queue::{PauseFactoryRunsTool, ProposeQueueChangeTool, StepArg};
 pub use reads::{
     ListHldFeaturesTool, ListSpecificationsTool, ReadFactoryInboxTool, ReadFactorySpendTool,
@@ -42,6 +46,11 @@ pub const READ_RUN_FACTS: &str = "read_run_facts";
 pub const PROPOSE_QUEUE_CHANGE: &str = "propose_queue_change";
 pub const PROPOSE_RUN_START: &str = "propose_run_start";
 pub const PAUSE_FACTORY_RUNS: &str = "pause_factory_runs";
+
+/// RTC-FR-QOPS: the names of the two tools of the task coverage check. They are
+/// a set of their own (`RTC-task-coverage-tools.md`).
+pub const READ_TASK_COVERAGE: &str = "read_task_coverage";
+pub const REPORT_TASK_COVERAGE: &str = "report_task_coverage";
 
 /// FTL-FR-VMCA: each name of the set, in contract order.
 pub const NAMES: [&str; 10] = [
@@ -69,6 +78,10 @@ pub const READ_RUN_FACTS_DESCRIPTION: &str = "Read the facts of one run: its sta
 pub const PROPOSE_QUEUE_CHANGE_DESCRIPTION: &str = "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.";
 pub const PROPOSE_RUN_START_DESCRIPTION: &str = "Propose that the author starts items that are ready. It starts nothing: the author reviews the start and confirms it. Read the Factory state first, because each item must have the status `ready`. Your turn ends after this call.";
 pub const PAUSE_FACTORY_RUNS_DESCRIPTION: &str = "Pause new runs of the Factory. Runs in flight continue. Only the author can resume. Use it when new runs would add risk.";
+
+/// RTC contract surface: the fixed descriptions (TLC-FR-05).
+pub const READ_TASK_COVERAGE_DESCRIPTION: &str = "Read what the task coverage check of one feature compares: each requirement of its ticket with an id, and the change requests of the feature. It also gives the `basis` that your report must name, and the last result. Read the text of each change request before you judge it: with `read_change` for the kind `draft`, and with `read_file` in `openspec/changes/<id>/` for the kind `openspec`.";
+pub const REPORT_TASK_COVERAGE_DESCRIPTION: &str = "Report the task coverage check of one feature: for each requirement, if a change request or a specification covers it. Answer every requirement of `read_task_coverage` one time. Synthesis computes the result and shows it to the author as advice. It approves nothing and blocks nothing. Your turn goes on: tell the author the result, and propose the changes that close the gaps.";
 
 /// FTL-FR-CWOF: the record of one call: the tool name, the outcome, and the
 /// duration. No record holds a reason, an item name, or a description.

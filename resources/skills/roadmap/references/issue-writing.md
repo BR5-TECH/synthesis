@@ -21,7 +21,7 @@ Keep the body short. A task needs less text than a feature.
 
 - **Type**: the Type that matches the level: an epic, a feature, or a task, by the names that the repository offers.
 - **Milestone**: the milestone in which the work must be done. Leave it out when the author did not decide it and the plan does not show it.
-- **Parent**: an epic holds features, and a feature holds tasks. Set `parent_issue` for an existing parent, or `parent_row` for a new parent of the same proposal.
+- **Parent**: an epic holds features, and a feature holds tasks. The task of a feature starts as a `new_change` row, not as an issue row, unless the author asks for a ticket with no change request: then set `ticket_only`. Set `parent_issue` for an existing parent, or `parent_row` for a new parent of the same proposal.
 - **Labels**: only labels that exist. Do not add a label only to decorate the issue.
 
 ## An edit to an issue

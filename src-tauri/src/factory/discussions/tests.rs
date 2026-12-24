@@ -120,6 +120,70 @@ fn a_feature_sees_its_stories_its_hld_and_its_release() {
     let text = section_text(&assemble(&reader, S::Feature, Some("f1"), &sel));
     assert!(text.contains("The user signs in with a token."), "{text}");
     assert!(text.contains("Given a story"), "{text}");
+    // HLI-FR-OQWN: no specification of this project names a feature.
+    assert!(text.contains("Specifications with no HLD line: not known"), "{text}");
+}
+
+// FDS-FR-YUXW, FDS-FR-ZAOO, FDS-FR-ORXA: the change request surface of a
+// feature sees the feature with its stories, each change request with no task
+// and its id, the one of each task, the edges, and the HLD. The selected one
+// comes first after the stories.
+#[test]
+fn the_change_request_surface_sees_the_feature_and_its_change_requests() {
+    use crate::factory::orchestrator::ops_publish::record_unpublished_change_request;
+    let h = harness();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    h.write("openspec/changes/c-t1/proposal.md", "Add the login form.\n");
+    let cr = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-t1".into() };
+    link_change_request_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
+    let ids: Vec<String> = ["One", "Two"]
+        .into_iter()
+        .map(|name| {
+            let made = crate::drafts::create_draft_impl(&h.root(), Some(name), None).unwrap();
+            let id = made.draft.id;
+            let text = format!("Prompt of {name}.\n");
+            crate::drafts::save_draft_file_impl(&h.root(), &id, &made.file, &text).unwrap();
+            record_unpublished_change_request(&app, &BUFFER, &fx, "f1", &id).unwrap();
+            id
+        })
+        .collect();
+    // An id that names nothing any more is no part of the order that the agent reads.
+    let first = vec!["d-dropped".to_string(), ids[0].clone()];
+    crate::factory::orchestrator::ops_publish::set_change_request_order(
+        &app, &BUFFER, &fx, &ids[1], first,
+    )
+    .unwrap();
+    let sel = FactorySelection { draft_id: Some(ids[1].clone()), ..FactorySelection::default() };
+    let reader = Reader::new(&app, &fx);
+    let entries = assemble(&reader, S::ChangeRequest, Some("f1"), &sel);
+    let shown: Vec<(&str, Option<&str>)> =
+        entries.iter().map(|e| (e.entry.kind, e.entry.reference.as_deref())).collect();
+    assert_eq!(
+        shown,
+        [
+            ("feature", Some("f1")),
+            ("feature", Some("f1")),
+            ("change_request", Some(ids[1].as_str())),
+            ("change_request", Some(ids[0].as_str())),
+            ("change_request", Some("t1")),
+            ("item", Some("t2")),
+            ("edges", Some("f1")),
+            ("overlap", None),
+            ("hld", Some("A-1")),
+            ("isolation", None),
+        ]
+    );
+    let text = section_text(&entries);
+    for part in [
+        "Given a story",
+        "Prompt of One.",
+        "Add the login form.",
+        "- t1 blocks t2",
+        &format!("It waits for: {}.", ids[0]),
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
 }
 
 // FDS-FR-YUXW: a change request sees its text, its feature, its edges, its
@@ -242,16 +306,23 @@ fn each_slot_prompt_states_the_limits() {
     }
 }
 
-// FDS-FR-ZGXD: only the `planning` prompt says that a change request of a
-// feature is one `new_change` row, which the author publishes as a task.
+// FDS-FR-ZGXD: only the `planning` prompt says how the change requests of a
+// feature are proposed and reworked, and that the author creates the tasks.
 #[test]
 fn the_planning_prompt_says_how_a_change_request_is_written() {
+    const REWORK: &str = "the author creates the tasks with **Create tasks**";
     let planning = prompt_template(FactorySlot::Planning);
-    for needle in ["`new_change` row", "change of the feature", "publishes it as a task"] {
+    for needle in [
+        "`new_change` row",
+        "as few change requests as",
+        "`modify_change` to change",
+        "`drop_change` to remove",
+        REWORK,
+    ] {
         assert!(planning.contains(needle), "the planning prompt lacks {needle}");
     }
     for slot in [FactorySlot::Floor, FactorySlot::Reconcile] {
-        assert!(!prompt_template(slot).contains("publishes it as a task"), "{slot:?}");
+        assert!(!prompt_template(slot).contains(REWORK), "{slot:?}");
     }
 }
 

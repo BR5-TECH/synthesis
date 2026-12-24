@@ -44,6 +44,9 @@ use crate::tools::agent_exec::mock_binary::mock_binary;
 mod boundary;
 mod claude_turns;
 mod codex_turns;
+/// The machine of a remote turn runs Linux (REX-FR-ENTR).
+#[cfg(target_os = "linux")]
+mod remote_turns;
 
 /// A scenario file on disk, kept alive for the length of a test.
 struct Scenario {

@@ -23,7 +23,8 @@ export type DashboardWidgetKey =
   | "factory_inbox"
   | "factory_spend"
   | "queue_spend"
-  | "reconcile_findings";
+  | "reconcile_findings"
+  | "task_coverage";
 
 /**
  * DSH-FR-17 / DSH-FR-18 / DSH-FR-19: what one widget knows about its own data.

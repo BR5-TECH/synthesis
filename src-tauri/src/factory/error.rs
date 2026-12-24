@@ -39,11 +39,10 @@ pub const ERR_NOT_A_FEATURE: &str = "not_a_feature";
 pub const ERR_UNKNOWN_CHANGE: &str = "unknown_change";
 /// FOR-FR-HUXS, FOR-FR-YOFQ: the draft of a link is not in the project.
 pub const ERR_UNKNOWN_DRAFT: &str = "unknown_draft";
-/// FOR-FR-NVRM: the plan is not on GitHub, so a change request has no task
-/// to be published as.
-pub const ERR_PUBLISH_UNSUPPORTED: &str = "publish_unsupported";
-/// FOR-FR-JWAH: the task is created and its draft link failed.
-pub const ERR_LINK_FAILED: &str = "link_failed";
+/// FOR-FR-NVRM: the feature has no unpublished change request.
+pub const ERR_NOTHING_TO_CREATE: &str = "nothing_to_create";
+/// FOR-FR-NVRM: the change requests wait for each other.
+pub const ERR_ORDER_CYCLE: &str = "order_cycle";
 /// FOR-FR-YOFQ: the name of an ad-hoc item is blank.
 pub const ERR_BLANK_NAME: &str = "blank_name";
 /// FOR-FR-YOFQ: the OpenSpec change name of an ad-hoc item is not valid.
@@ -70,21 +69,17 @@ pub struct FactoryError {
     /// `flow_invalid`: the report of `FGV-flow-graph-validation.md`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<crate::flow_validation::ValidationReport>,
-    /// MBW-FR-YSMC, FOR-FR-JWAH: the parts of a refusal beside its code, as
-    /// the fields `guard` and `itemId` of the error. Boxed, so the error
-    /// stays small on every other path.
+    /// MBW-FR-YSMC: the part of a refusal beside its code, as the field
+    /// `guard` of the error. Boxed, so the error stays small on every other
+    /// path.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub merge: Option<Box<MergeRefusal>>,
 }
 
-/// The parts of a refusal beside its code: the guard of a main branch write,
-/// and the item of `link_failed`.
+/// The part of a refusal beside its code: the guard of a main branch write.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeRefusal {
-    /// FOR-FR-JWAH: the item id of the new task, on `link_failed`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub item_id: Option<String>,
     /// MBW-FR-YSMC: the guard of the branch that needs the
     /// confirmation, on `main_branch_write_unconfirmed`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -100,18 +95,6 @@ impl FactoryError {
             report: None,
             merge: None,
         }
-    }
-
-    /// FOR-FR-JWAH: the refusal names the item id of a new task.
-    pub fn with_item_id(self, item_id: &str) -> Self {
-        let mut merge = self.merge.unwrap_or_default();
-        merge.item_id = Some(item_id.to_string());
-        Self { merge: Some(merge), ..self }
-    }
-
-    /// FOR-FR-JWAH: the item id of a `link_failed` refusal.
-    pub fn item_id(&self) -> Option<&str> {
-        self.merge.as_ref()?.item_id.as_deref()
     }
 
     /// MBW-FR-YSMC: the guard of a refused write.
@@ -186,8 +169,7 @@ impl FactoryError {
             .then(|| reason.split_once(": "))
             .flatten()
             .and_then(|(_, json)| serde_json::from_str(json).ok());
-        let merge = guard
-            .map(|guard| Box::new(MergeRefusal { guard: Some(guard), ..MergeRefusal::default() }));
+        let merge = guard.map(|guard| Box::new(MergeRefusal { guard: Some(guard) }));
         Self { merge, ..Self::new(code, reason.to_string()) }
     }
 }

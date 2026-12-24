@@ -4,11 +4,40 @@
  * `../../specifications/core/REX-remote-execution.md`).
  */
 
-export type ProviderKind = "ssh" | "hetzner";
+export type ProviderKind = "ssh" | "hetzner" | "aws";
 
 export interface PriceQuote {
   hourly: number;
   currency: string;
+}
+
+/** CPV-FR-BILL: what a powered-off VM costs, and how the vendor counts the time. */
+export interface ComputeBilling {
+  poweredOff: "full" | "disk_only";
+  step: "hour" | "second";
+}
+
+/** AWP-FR-OWLF: the settings that only an AWS provider has. */
+export interface AwsSettings {
+  startUrl: string;
+  ssoRegion: string;
+  accountId: string;
+  accountName: string;
+  roleName: string;
+  diskGb: number;
+  /** Empty for the default network of the region. */
+  subnetId: string;
+}
+
+export interface AwsAccount {
+  id: string;
+  name: string;
+}
+
+/** AWP-FR-RIIF: a completed sign-in that waits for the save of its provider. */
+export interface ComputeSignIn {
+  signInId: string;
+  accounts: AwsAccount[];
 }
 
 /** CPV-FR-PUVF: when the VM of a stream is not needed any more. */
@@ -26,6 +55,7 @@ export interface ComputeProvider {
   serverType: string;
   location: string;
   image: string;
+  aws?: AwsSettings;
   /** The architecture of the server type, after a connection test. */
   architecture?: string;
   destroyWhen: DestroyWhen;
@@ -36,6 +66,9 @@ export interface ComputeProvider {
   maskedHint: string;
   /** CPV-FR-ONEP: the application creates and destroys the machines of this provider. */
   provisions: boolean;
+  billing: ComputeBilling | null;
+  /** AWP-FR-QVEK: the author must sign in again. */
+  loginRequired: boolean;
 }
 
 /** What the author enters. An absent secret keeps the stored one. */
@@ -55,6 +88,9 @@ export interface ComputeProviderInput {
   maxMachines: number;
   secret?: string;
   passphrase?: string;
+  aws?: AwsSettings;
+  /** AWP-FR-WXNB: the completed sign-in that the provider uses from now. */
+  signInId?: string;
 }
 
 /** CPV-FR-TSSH, CPV-FR-THTZ. */
@@ -113,6 +149,7 @@ export interface ComputeMachine {
   loses: "nothing" | "turn" | "edits";
   hourly: number;
   currency: string;
+  billing: ComputeBilling | null;
   createdAtMs: number;
   expiresAtMs: number;
   endsBy: MachineEndReason;
@@ -125,7 +162,7 @@ export interface ComputeMachine {
 /** CPV-FR-AGSD: what the author must hear about the VMs. */
 export interface ComputeNotice {
   id: string;
-  kind: "orphans_found" | "orphans_destroyed" | "destroy_failed" | "edits_waiting";
+  kind: "orphans_found" | "orphans_destroyed" | "destroy_failed" | "edits_waiting" | "login_required";
   names: string[];
   projectName: string;
   hourly: number | null;

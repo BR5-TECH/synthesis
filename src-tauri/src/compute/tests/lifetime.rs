@@ -12,7 +12,7 @@ use crate::compute::notices::{notices, NoticeKind};
 use crate::compute::provider::{VendorMachine, LABEL_ENDS, LABEL_OWNER};
 use crate::compute::quit::{busy_machines, end_machines, question, Busy};
 use crate::compute::views::{machine_views, Loses, MachineView};
-use crate::compute::{ERR_PROVIDER_IN_USE, ERR_PROVISIONING_FAILED, ERR_TOKEN_REJECTED};
+use crate::compute::{ERR_LOGIN, ERR_PROVIDER_IN_USE, ERR_PROVISIONING_FAILED, ERR_TOKEN_REJECTED};
 
 /// A VM of the stream that no turn uses.
 async fn held(world: &World, stream: &str) -> String {
@@ -36,7 +36,7 @@ fn kinds(world: &World, open: &[String]) -> Vec<NoticeKind> {
 
 // CPV-FR-FRJR, CPV-FR-AGSD, CPV-FR-SDMQ: a delete that the vendor refuses stays
 // on the record and is tried again, the author hears of it after 3 tries, and
-// only a rejected token lets the author remove the record.
+// only rejected credentials or an ended sign-in let the author remove the record.
 #[tokio::test]
 async fn an_end_is_recorded_and_tried_until_the_vendor_confirms_it() {
     let world = world();
@@ -57,13 +57,15 @@ async fn an_end_is_recorded_and_tried_until_the_vendor_confirms_it() {
     let kept = world.manager.forget_unreachable(&id).unwrap_err();
     assert_eq!(kept.code, ERR_PROVIDER_IN_USE);
 
-    *world.provider.refuses.lock().unwrap() = Some(ERR_TOKEN_REJECTED);
-    let second = held(&world, "s2").await;
-    world.manager.request_stream_end("/work/widgets", "s2", EndReason::Stream);
-    world.manager.reap(&providers).await;
-    assert!(view(&world, &second).forgettable);
-    world.manager.forget_unreachable(&second).unwrap();
-    assert!(world.manager.ledger.machine(&second).is_none());
+    for refusal in [ERR_TOKEN_REJECTED, ERR_LOGIN] {
+        *world.provider.refuses.lock().unwrap() = Some(refusal);
+        let second = held(&world, "s2").await;
+        world.manager.request_stream_end("/work/widgets", "s2", EndReason::Stream);
+        world.manager.reap(&providers).await;
+        assert!(view(&world, &second).forgettable, "{refusal}");
+        world.manager.forget_unreachable(&second).unwrap();
+        assert!(world.manager.ledger.machine(&second).is_none(), "{refusal}");
+    }
 
     *world.provider.refuses.lock().unwrap() = None;
     world.manager.reap(&providers).await;
@@ -200,14 +202,25 @@ async fn the_check_gives_each_vm_one_state() {
     *world.shell.answers.lock().unwrap() = vec![("tmux ls", "synth-9\n", 0)];
     world.manager.survey(&[record()]).await;
     world.connector.refusals.store(1, Ordering::SeqCst);
-    world.manager.heartbeat().await;
+    world.manager.heartbeat(&[record()]).await;
     CLOCK.fetch_add(31 * MINUTE, Ordering::SeqCst);
     assert!(!world.manager.reap(&[record()]).await, "the turn can still run there");
     world.shell.answers.lock().unwrap().clear();
-    world.manager.heartbeat().await;
+    world.manager.heartbeat(&[record()]).await;
     assert!(world.manager.reap(&[record()]).await, "the turn ended");
 
-    let gone = held(&world, "s1").await;
+    // AWP-FR-SKVD: a silent VM is looked at again where its firewall changed.
+    let moved = held(&world, "s1").await;
+    for (changes, state) in [(false, MachineState::Unreachable), (true, Idle)] {
+        world.provider.firewall_changes.store(changes, Ordering::SeqCst);
+        world.provider.let_in.lock().unwrap().clear();
+        world.connector.refusals.store(1, Ordering::SeqCst);
+        world.manager.heartbeat(&[record()]).await;
+        assert_eq!(view(&world, &moved).state, state, "{changes}");
+        assert_eq!(world.provider.let_in.lock().unwrap().len(), 1, "{changes}");
+    }
+
+    let gone = moved;
     world.provider.machines.lock().unwrap().clear();
     world.manager.survey(&[record()]).await;
     assert!(world.manager.ledger.machine(&gone).is_none(), "{id} and {gone} are gone");

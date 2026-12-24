@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-pub use self::lifetime::ENDS_AFTER_TRIES;
+pub use self::lifetime::{is_forgettable, ENDS_AFTER_TRIES};
 use self::orphans::Scan;
 pub use self::orphans::{Orphan, Owner};
 pub use self::survey::MachineState;
@@ -484,21 +484,37 @@ impl ComputeManager {
         if !vendor.running && !self.holds_results(&machine.id) {
             return Ok(None);
         }
-        let target = self.vm_target(machine)?;
+        let mut target = self.vm_target(machine)?;
+        // AWP-FR-SKVD. The connection can still work where this fails, and
+        // where it does not, this failure is the reason.
+        let allowed = self.allow_access(adapter.clone()).await;
         let shell = if vendor.running {
             (request.phase)("connecting", &format!("Connecting to the VM {}", machine.id));
-            self.connector.connect(&target).await?
+            let connected = self.connector.connect(&target).await;
+            match (connected, allowed) {
+                (Err(_), Err(error)) => return Err(error),
+                (connected, _) => connected?,
+            }
         } else {
             (request.phase)("provisioning", &format!("Starting the VM {}", machine.id));
             let (starting, id) = (adapter.clone(), vendor.vendor_id);
             let started = id.clone();
             blocking(move || starting.start(&started)).await?;
-            self.wait_ready(request, adapter.clone(), id).await?;
+            // CPV-FR-MNHZ: the vendor can give another address.
+            let address = self.wait_ready(request, adapter.clone(), id).await?;
+            self.ledger.update_machine(&machine.id, |held| held.address = Some(address.clone()))?;
+            target.host = address;
             self.first_connection(request, &machine.id, &target).await?
         };
         // The watchdog must see the application before its next look.
         self.beat(machine, shell.as_ref()).await?;
         Ok(Some(self.lease_of(request.provider, machine, target, shell)))
+    }
+
+    /// CPV-FR-PORT: let this computer through the firewall of the vendor.
+    async fn allow_access(&self, adapter: Arc<dyn ComputeProvider>) -> Result<bool, ComputeError> {
+        let owner = self.ledger.owner.clone();
+        blocking(move || adapter.allow_access(&owner)).await
     }
 
     /// What refuses a new VM before any call to the vendor, or its price.

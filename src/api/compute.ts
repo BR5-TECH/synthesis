@@ -7,11 +7,13 @@
  */
 import { invoke } from "./invoke";
 import type {
+  AwsSettings,
   ComputeMachine,
   ComputeNotice,
   ComputeProvider,
   ComputeProviderInput,
   ComputeProviderTest,
+  ComputeSignIn,
   ExecutionTarget,
   ExecutionTargetState,
   OrphanMachine,
@@ -39,12 +41,22 @@ export const confirmComputeSpend = (id: string, price: PriceQuote) =>
 
 export const listComputeMachines = () => invoke<ComputeMachine[]>("list_compute_machines");
 
-/** CPV-FR-SYAH. `secret` is a token that is not saved yet. */
+/** CPV-FR-SYAH. `secret` or `signInId` is a credential that is not saved yet. */
 export const listComputeServerTypes = (
   kind: ProviderKind,
   id: string | null,
   secret: string | null,
-) => invoke<ServerType[]>("list_compute_server_types", { kind, id, secret });
+  form: { location?: string; aws?: AwsSettings; signInId?: string } = {},
+) => invoke<ServerType[]>("list_compute_server_types", { kind, id, secret, ...form });
+
+/** AWP-FR-BUQT: open the browser and wait for the approval of the author. */
+export const startComputeSignIn = (startUrl: string, region: string) =>
+  invoke<ComputeSignIn>("start_compute_sign_in", { startUrl, region });
+
+export const cancelComputeSignIn = () => invoke<void>("cancel_compute_sign_in");
+
+export const listComputeRoles = (signInId: string, accountId: string) =>
+  invoke<string[]>("list_compute_roles", { signInId, accountId });
 
 /** CPV-FR-VSVE: ask the vendor and each VM now. */
 export const checkComputeMachines = () => invoke<ComputeMachine[]>("check_compute_machines");

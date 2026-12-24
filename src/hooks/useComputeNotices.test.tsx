@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 
 import { useComputeNotices } from "./useComputeNotices";
-import { failedDestroyRaise, onFailedDestroy } from "../state/computeNotices";
+import { failedDestroyRaise, noticeKey, onFailedDestroy } from "../state/computeNotices";
 import { resetLogBufferForTest } from "../logging";
 import { resetToasts, visibleToasts } from "../state/toasts";
 import type { ComputeNotice } from "../types/compute";
@@ -48,7 +48,7 @@ beforeEach(() => {
 });
 
 describe("the notices of the VMs", () => {
-  it("RXU-FR-ORPT: with a project open, each notice shows one time with a link, and a failed delete is reported to the raising surface", async () => {
+  it("RXU-FR-ORPT, CPV-FR-AGSD: with a project open, each notice shows one time with a link, and a failed delete is reported to the raising surface", async () => {
     const failed: ComputeNotice[] = [];
     const stop = onFailedDestroy((reported) => failed.push(reported));
     const { rerender } = renderHook(({ project }) => useComputeNotices(project), {
@@ -77,5 +77,21 @@ describe("the notices of the VMs", () => {
     expect(raise.level).toBe("Error");
     expect(raise.address).toContain("settings/global/compute");
     stop();
+
+    // A notice that ended shows again when its cause comes back.
+    const login = notice({ id: "LoginRequired:d", kind: "login_required", names: ["d"] });
+    const toast = () => visibleToasts().find((shown) => shown.key === noticeKey(login));
+    const asked = () => invokeMock.mock.calls.filter(([n]) => n === "list_compute_notices").length;
+    notices = [login];
+    changed();
+    await waitFor(() => expect(toast()?.revision).toBe(0));
+    expect(toast()?.body).toContain("cannot reach 1 VM at AWS");
+    notices = [];
+    const before = asked();
+    changed();
+    await waitFor(() => expect(asked()).toBe(before + 1));
+    notices = [login];
+    changed();
+    await waitFor(() => expect(toast()?.revision).toBe(1));
   });
 });

@@ -612,7 +612,7 @@ fn eac_ts56_a_semantic_rebase_execution_writes_no_content_into_the_log() {
     let mut input = serde_json::Map::new();
     input.insert("prompt".to_string(), serde_json::json!(PROMPT));
     request_task.input = Some(input);
-    let _ = block_on(executor.execute_agent_cli(
+    let _ = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {

@@ -14,9 +14,10 @@ import type {
   WorktreeEntry,
 } from "../../types";
 import { sameTarget } from "../terminals";
-import { reasonText, vendorName } from "../terminalGroups";
+import { reasonText } from "../terminalGroups";
 import { isPrSummaryRun } from "./prSummary";
 import { runTitle } from "./merge";
+import { cliVendorName, isCliVendor } from "../../cliVendors";
 
 /** GRU-FR-GDUL: the stream of a stream run, or the pinned worktree of a direct run. */
 export type RunPlace =
@@ -114,10 +115,6 @@ export function placeBlocks(place: RunPlace, facts: PlaceFacts): PlaceBlocks {
 /** GRU-FR-PWJY: the CLI vendor the run used, or why the run gives none. */
 export type RunAgent = { vendor: CliVendor; reason: null } | { vendor: null; reason: string };
 
-function isCliVendor(vendor: string): vendor is CliVendor {
-  return vendor === "claude_code" || vendor === "codex" || vendor === "opencode";
-}
-
 export function runAgent(run: GraduationRun): RunAgent {
   const work = run.workBackend;
   if (work?.kind === "protocol") {
@@ -139,7 +136,7 @@ export function agentCliBlock(
   const found = targets.find((t) => sameTarget(t.target, target));
   if (!found) return "The checkout of this run is not a terminal target.";
   const kind = found.kinds.find((k) => k.kind === "agent_cli" && k.vendor === vendor);
-  if (!kind) return `${vendorName(vendor)} is not available for this target.`;
+  if (!kind) return `${cliVendorName(vendor)} is not available for this target.`;
   return kind.available ? null : reasonText(kind.reason);
 }
 

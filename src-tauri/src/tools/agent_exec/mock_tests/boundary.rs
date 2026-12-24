@@ -80,7 +80,7 @@ fn concurrent_launches_over_real_processes_stay_separate() {
             .with_session_state_root(harness.sessions_root());
         let context = harness.context();
         tokio::join!(
-            one.execute_agent_cli(
+            one.execute_resolved(
                 &Silent,
                 &context,
                 AgentExecutionRequest {
@@ -99,7 +99,7 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                     addressable_ids: Vec::new(),
                 },
             ),
-            two.execute_agent_cli(
+            two.execute_resolved(
                 &Silent,
                 &context,
                 AgentExecutionRequest {

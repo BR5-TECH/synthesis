@@ -4,6 +4,8 @@
 // Every name is re-exported from `./index`, so `from "../types"` still
 // resolves to the same set and no import site moved.
 
+import type { CliVendorId } from "../cliVendors";
+
 // --- Agentic integrations (AIC-agentic-integrations.md / AII-ai-integrations.md)
 
 /**
@@ -11,7 +13,7 @@
  * Ids are stable and are what every command below is keyed by; the display
  * name travels on the record so the UI never has to carry its own table.
  */
-export type AgenticVendorId = "claude_code" | "codex" | "opencode";
+export type AgenticVendorId = CliVendorId;
 
 /**
  * Claude Code's authentication mode (AIC-FR-WNQR): a subscription's OAuth token,

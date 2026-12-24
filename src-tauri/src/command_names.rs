@@ -163,7 +163,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "acknowledge_github_claim",
     "open_github_task_issue",
     // Graduation (GRD-graduation.md / GRU-graduation-runs.md /
-    // GRV-graduation-review.md). `dispatch_graduation_turn`,
+    // GRV-graduation-review.md). `agent_for`,
     // `recompute_manifest`, `execution_directory`, `record_escalation`,
     // `record_checkpoint`, and `publish_change_set` are deliberately absent:
     // each is an internal seam that launches an agent, computes the manifest,

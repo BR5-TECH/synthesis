@@ -51,7 +51,7 @@ impl Fixture {
             .expect("providers");
     }
 
-    fn project_fs(&self) -> crate::fs::RootFs {
+    pub(super) fn project_fs(&self) -> crate::fs::RootFs {
         let access = self.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
         crate::fs::RootFs::new(self.root(), access)
     }

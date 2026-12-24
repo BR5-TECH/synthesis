@@ -12,6 +12,7 @@ import type {
   UnavailableReason,
 } from "../types";
 import { isLiveTerminal, targetKey } from "./terminals";
+import { cliVendorName } from "../cliVendors";
 
 export type TargetRole = "active" | "worktree" | "stream";
 
@@ -104,18 +105,7 @@ export function kindName(kind: TerminalKind, vendor?: CliVendor): string {
     case "microsandbox_shell":
       return "Microsandbox shell";
     case "agent_cli":
-      return `Agent CLI · ${vendor ? vendorName(vendor) : "unknown"}`;
-  }
-}
-
-export function vendorName(vendor: CliVendor): string {
-  switch (vendor) {
-    case "claude_code":
-      return "Claude Code";
-    case "codex":
-      return "Codex";
-    case "opencode":
-      return "OpenCode";
+      return `Agent CLI · ${vendor ? cliVendorName(vendor) : "unknown"}`;
   }
 }
 

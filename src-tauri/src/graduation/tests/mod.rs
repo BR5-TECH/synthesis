@@ -22,6 +22,7 @@ use crate::implementation_agents::{AgentTurn, ProcessOutcome, TurnFailure, TurnK
 
 mod a2a_escalation;
 mod activity_stream;
+mod agent_resolver;
 mod archive_support;
 mod assisted_work;
 mod blocking;

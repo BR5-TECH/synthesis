@@ -26,7 +26,7 @@ fn probe_under(
     let request =
         ToolCheck { command: ToolCommand::OpenSpecVersion, cancellation: CancellationToken::new() };
     let executor = AgentCliExecutor::new(runtime).with_isolation(isolation);
-    tauri::async_runtime::block_on(executor.probe_agent_image(&Silent, &harness.context(), request))
+    tauri::async_runtime::block_on(executor.probe_resolved(&Silent, &harness.context(), request))
 }
 
 /// One probe under the isolation `none` that ran.
@@ -162,7 +162,7 @@ fn a_dev_container_skips_the_probe() {
         LaunchContext { devcontainer: Some(Err("not ready".to_string())), ..harness.context() };
     let executor = AgentCliExecutor::new(runtime.clone()).with_isolation(ResolvedIsolation::None);
     let outcome =
-        tauri::async_runtime::block_on(executor.probe_agent_image(&Silent, &context, request));
+        tauri::async_runtime::block_on(executor.probe_resolved(&Silent, &context, request));
     assert_eq!(outcome, Ok(ToolCheckOutcome::Skipped));
     assert_eq!(runtime.launched(), 0);
 }

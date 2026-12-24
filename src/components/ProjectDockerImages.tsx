@@ -38,16 +38,16 @@ import type {
   ProjectVendorImageStatus,
   TreeNode,
 } from "../types";
+import { CLI_VENDORS, cliVendorName } from "../cliVendors";
 
 /**
  * SET-FR-21: one tab per vendor, in this order, Claude Code selected when the
  * section opens.
  */
-export const DOCKER_VENDOR_TABS: [AgenticCliVendor, string][] = [
-  ["claude_code", "Claude Code"],
-  ["codex", "Codex"],
-  ["opencode", "OpenCode"],
-];
+export const DOCKER_VENDOR_TABS: [AgenticCliVendor, string][] = CLI_VENDORS.map((vendor) => [
+  vendor.id,
+  vendor.name,
+]);
 
 /** SET-FR-22: which of PSS-FR-24's three refusals a configured path failed. */
 export function dockerfileProblemMessage(status: ProjectVendorImageStatus): string | null {
@@ -733,7 +733,7 @@ export function ProjectDockerImages({ contentRoot = "" }: ProjectDockerImagesPro
         ))}
       </div>
 
-      <div role="tabpanel" aria-label={vendorLabel(status.vendor)}>
+      <div role="tabpanel" aria-label={cliVendorName(status.vendor)}>
         {/* SET-FR-GVED: the statement comes first. A disabled fieldset then
             disables every field and control of the tab at once, while the
             stored entry and the graduation mark still show. */}
@@ -945,9 +945,4 @@ export function ProjectDockerImages({ contentRoot = "" }: ProjectDockerImagesPro
       </div>
     </div>
   );
-}
-
-/** A vendor's tab label, for the panel that tab presents. */
-function vendorLabel(vendor: AgenticCliVendor): string {
-  return DOCKER_VENDOR_TABS.find(([id]) => id === vendor)?.[1] ?? vendor;
 }

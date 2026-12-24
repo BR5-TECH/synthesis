@@ -1,4 +1,5 @@
 use super::*;
+use crate::tools::agent_exec::cli_agents::claude_code::DEVCONTAINER_FEATURE as CLAUDE_CODE_FEATURE;
 
 fn project() -> (tempfile::TempDir, crate::fs::RootFs) {
     let dir = tempfile::tempdir().unwrap();

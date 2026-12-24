@@ -340,7 +340,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
 
     let runtime = RecordingRuntime::replying("");
     let executor = AgentCliExecutor::new(runtime.clone());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &context,
         AgentExecutionRequest {
@@ -397,7 +397,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
     let runtime = RecordingRuntime::replying("");
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &context,
         AgentExecutionRequest {
@@ -436,7 +436,7 @@ fn an_unusable_execution_directory_is_refused_before_launch() {
     for (path, expected) in
         [(missing, DirectoryProblem::Missing), (file, DirectoryProblem::NotADirectory)]
     {
-        let error = block_on(executor.execute_agent_cli(
+        let error = block_on(executor.execute_resolved(
             &Silent,
             &harness.context(),
             AgentExecutionRequest {

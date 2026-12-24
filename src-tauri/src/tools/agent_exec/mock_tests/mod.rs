@@ -347,7 +347,7 @@ fn drive_with(
     cancel: CancellationToken,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {

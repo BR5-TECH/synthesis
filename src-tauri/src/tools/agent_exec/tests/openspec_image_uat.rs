@@ -174,7 +174,7 @@ fn probe(harness: &Harness, root: &crate::fs::RootFs) -> ProbeVerdict {
     let executor = AgentCliExecutor::default().with_session_state_root(harness.sessions_root());
     let (docker_in_docker, images) = project_launch_inputs(root.clone());
     let context = LaunchContext { images: &images, docker_in_docker, ..harness.context() };
-    let outcome = rt.block_on(executor.probe_agent_image(
+    let outcome = rt.block_on(executor.probe_resolved(
         &Silent,
         &context,
         ToolCheck { command: ToolCommand::OpenSpecVersion, cancellation: CancellationToken::new() },

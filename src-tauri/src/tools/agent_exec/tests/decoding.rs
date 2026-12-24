@@ -515,7 +515,7 @@ fn the_container_is_created_from_the_image_the_project_commits() {
 
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    let result = block_on(executor.execute_agent_cli(
+    let result = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
@@ -575,7 +575,7 @@ fn a_project_that_configures_no_image_launches_nothing() {
         build_folders: &[],
         devcontainer: None,
     };
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &context,
         AgentExecutionRequest {
@@ -612,7 +612,7 @@ fn a_configured_image_that_cannot_be_pulled_is_image_unavailable() {
 
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
@@ -647,7 +647,7 @@ fn the_seam_receives_the_specification_the_cli_vector_is_rendered_from() {
 
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
@@ -694,7 +694,7 @@ fn an_unverified_docker_backend_refuses_before_any_container() {
     // The production binding, against a store whose Docker backend has never
     // verified — which is what a fresh machine holds (GSS-FR-35).
     let executor = AgentCliExecutor::default().with_session_state_root(harness.sessions_root());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {

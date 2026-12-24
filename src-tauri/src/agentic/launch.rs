@@ -125,7 +125,7 @@ pub fn resolve_agent_launch_credential(
 
     // The gate is "can this application execute it": OpenCode is refused,
     // because no execution protocol is pinned for it (EAC-FR-04).
-    if !descriptor.container_executable {
+    if crate::tools::agent_exec::cli_agents::cli_agent(vendor).is_none() {
         return Err(ERR_NOT_AN_EXECUTABLE_CLI.into());
     }
 

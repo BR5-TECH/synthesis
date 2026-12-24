@@ -200,7 +200,9 @@ fn aic_ts38_this_module_names_the_agent_and_holds_no_image_or_backend() {
     // may be configured like any other CLI vendor and resolves no
     // launch, so a project that configures an image for it has configured
     // one nothing can yet run.
-    assert_eq!(crate::project_settings::images::EXECUTABLE_VENDORS, ["claude_code", "codex"]);
+    let runnable: Vec<_> =
+        crate::tools::agent_exec::cli_agents::runnable().map(|facts| facts.id).collect();
+    assert_eq!(runnable, ["claude_code", "codex"]);
     assert!(!crate::project_settings::images::is_executable_vendor("opencode"));
     for retired in ["claude_agent_api", "custom_agent_api"] {
         assert!(!crate::project_settings::images::is_executable_vendor(retired));

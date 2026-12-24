@@ -5,13 +5,14 @@
 //! [`AgentCliExecutor`] and reads the module's own private items through
 //! `super`.
 
-use std::path::PathBuf;
 use std::time::Instant;
 
+use super::compose_turn::{Basis, Composition};
 use super::final_event::FinalEventRule;
 use super::launch_outcome::{
     cancelled_before_launch, note_resume, resume_refusal, resume_unavailable, stamp_session,
 };
+use super::place::{Place, PlaceRun};
 use super::remote;
 use super::*;
 use crate::implementation_agents::execution_directory;
@@ -108,16 +109,9 @@ impl AgentCliExecutor {
         let mount_source = descriptor::mount_source(&execution_directory)
             .ok_or(AgentExecutionError::ExecutionDirectoryInvalid(DirectoryProblem::Unmountable))?;
 
-        // EAC-FR-SNMS: a graduation launch under Microsandbox runs in the
-        // scope's VM. Decided before anything is mounted, because the mount set
-        // differs (EAC-FR-BJLI).
-        // EAC-FR-RMTG: a remote launch uses no isolation of this machine. A
-        // launch that only brings earlier edits back runs here (REX-FR-CJSE).
-        let remote = self.remote.as_ref().filter(|remote| !remote.stay_local);
-        let sandboxed = match remote {
-            Some(_) => None,
-            None => self.sandbox_settings(context, &request)?,
-        };
+        // Decided before anything is mounted, because the mount set differs
+        // (EAC-FR-BJLI).
+        let place = self.place_of(context, &request, devcontainer)?;
 
         // --- 5. Launch material, from AIC and nowhere else -------------------
         let credential =
@@ -147,325 +141,63 @@ impl AgentCliExecutor {
             return Ok(resume_unavailable(started));
         }
 
-        if remote.is_some() {
+        if matches!(place, Place::Remote) {
             let local = cli.local_credential(credential_mode.as_deref());
             remote::refuse(devcontainer.is_some(), local)?;
         }
 
-        // EAC-FR-ZKMR: the execution directory alone decides the shape. Where
-        // its host path is one a container can be given, the container names it
-        // and the application and the turn inside name one string for one file;
-        // where it is not, the launch takes the fallback shape and the directory
-        // stands at the fixed path.
-        let aligned = descriptor::container_path(&execution_directory);
-        let workspace = aligned.clone().unwrap_or_else(|| WORKSPACE_TARGET.to_string());
-        let mut mounts = vec![BindMount {
-            source: mount_source.clone(),
-            target: workspace.clone(),
-            read_only: false,
-        }];
-        // EAC-FR-15 / EAC-FR-16 / EAC-FR-QHIU: what the credential gives the
-        // container, composed as an interactive terminal composes it.
-        // AIC-FR-ISOC: `masked_env` holds the variables whose values a record
-        // may not carry. EAC-FR-29 bars a credential's location from a record
-        // as firmly as it bars a token, so `masked_paths` keeps a credential
-        // mount's paths, to be masked out of a stderr excerpt.
-        let session_state =
-            cli.session_state(matches!(credential.material, agentic::LaunchMaterial::Mount { .. }));
-        let credential::CredentialParts {
+        // --- 5a. What the container gets ------------------------------------
+        let basis = Basis {
+            cli,
+            vendor: &vendor,
+            directory: &execution_directory,
+            mount_source: &mount_source,
+        };
+        let Composition {
+            aligned,
+            workspace,
+            mounts,
             mut env_names,
             mut env,
             mut masked_env,
-            mounts: credential_mounts,
-            mut env_literals,
+            env_literals,
             masked_paths,
-        } = credential::credential_parts(cli, credential)
-            .map_err(AgentExecutionError::CredentialUnavailable)?;
-        mounts.extend(credential_mounts);
-
-        // EAC-FR-31: a vendor whose session directory is its own gets a
-        // dedicated mount. Without it every session dies with the container that
-        // created it and a later resume has nothing to continue.
-        // EAC-FR-40: held beyond this block, because the supplementary mount is
-        // validated against it — a bundle overlapping the session-state
-        // directory would sit behind a mount the container may **write** to.
-        let mut session_state_dir: Option<PathBuf> = None;
-        if let Some((host_dir, env_name, target)) =
-            self.session_state_for(context.fs, &vendor, session_state, context.project_key)?
-        {
-            let source = descriptor::mount_source(&host_dir).ok_or(
-                AgentExecutionError::ExecutionDirectoryInvalid(DirectoryProblem::Unmountable),
-            )?;
-            mounts.push(BindMount { source, target: target.to_string(), read_only: false });
-            env_literals.push((env_name.to_string(), target.to_string()));
-            session_state_dir = Some(host_dir);
-        }
-
-        // --- 5a. EAC-FR-HRTK: the served tools; EAC-FR-BOXF: launch files --
-        //
-        // EAC-FR-QOWE: the grant comes before any container or process. It
-        // ends when `served` is dropped at the end of the call (EAC-FR-ZCNC).
-        // IMA-FR-DVMR: a CLI that attaches no MCP tools gets none.
-        let served = abilities
-            .served_tools
-            .then(|| {
-                super::served::attach(sink, &request, &mut env_names, &mut env, &mut masked_env)
-            })
-            .flatten();
-        // EAC-FR-WBIF: a launch with the served tools whose instruction holds
-        // the milestone block carries the vendor's reminder.
-        let milestone_reminder = abilities.milestone_reminder
-            && served.is_some()
-            && milestone::instruction_holds_block(&request.task.instruction);
-        let argv_files = cli.launch_files();
-        let mut launch_files_dir: Option<PathBuf> = None;
-        if !argv_files.is_empty() {
-            let dir = self.launch_files_dir(context.fs, &argv_files)?;
-            let source = descriptor::mount_source(&dir).ok_or_else(|| {
-                AgentExecutionError::LaunchFailed("launch files: unmountable path".to_string())
-            })?;
-            mounts.push(BindMount {
-                source,
-                target: cli_agents::LAUNCH_FILES_TARGET.to_string(),
-                read_only: true,
-            });
-            launch_files_dir = Some(dir);
-        }
-
-        // --- 5b. EAC-FR-40: the one typed supplementary mount ----------------
-        //
-        // Validated before any container is created, and every check refuses
-        // with `SupplementaryMountInvalid` naming which. Nothing here reads a
-        // byte inside the bundle: its contents are the caller's material.
-        if let Some(mount) = request.supplementary_mount.as_ref() {
-            let host = mount.host_path();
-            validate_supplementary_mount(
-                context.fs,
-                &self.data_roots()?,
-                host,
-                &mount_source,
-                session_state_dir.as_deref(),
-                launch_files_dir.as_deref(),
-                &masked_paths,
-            )?;
-            let source = descriptor::mount_source(host).ok_or_else(|| {
-                AgentExecutionError::SupplementaryMountInvalid("unmountable path".to_string())
-            })?;
-            mounts.push(BindMount {
-                source,
-                target: mount.container_root().to_string(),
-                // Read-only, always. Not a caller's to choose.
-                read_only: true,
-            });
-        }
-
-        // --- 5c. EAC-FR-41: repository metadata, masked ----------------------
-        //
-        // A launch rule, because the mount set alone does not hide a repository
-        // (a linked worktree, metadata inside the tree, a nested checkout). It is
-        // keyed on either condition, and masking wins over the read-only access
-        // below wherever both would apply.
-        let masked =
-            request.supplementary_mount.is_some() || request.turn_kind == TurnKind::SemanticRebase;
-        if masked {
-            let mask = self.empty_mask_dir(context.fs)?;
-            for (rel, kind) in repository_metadata_paths(context.fs, &request.execution_directory)?
-            {
-                // EAC-FR-41: masked by something of its own kind, or the kernel
-                // refuses the mount and the repository stays reachable.
-                let source = descriptor::mount_source(mask.source_for(kind)).ok_or_else(|| {
-                    AgentExecutionError::RepositoryMaskingUnavailable(
-                        "the mask cannot be mounted".to_string(),
-                    )
-                })?;
-                mounts.push(BindMount {
-                    source,
-                    target: format!("{workspace}/{rel}"),
-                    read_only: true,
-                });
-            }
-        }
-
-        // --- 5d. EAC-FR-FNFV: repository metadata, mounted read-only ---------
-        //
-        // A turn that revises or judges a change set has to know what changed in
-        // it, and the only alternative to asking Git is reading every file of
-        // the working copy whole — which costs more than the judgement and grows
-        // with the size of the project rather than with the size of the change.
-        //
-        // Best-effort by contract: a directory that belongs to no repository, or
-        // metadata that cannot be mounted, launches **without** this and returns
-        // no error. Repository access is a convenience of a turn and never a
-        // precondition of one, which is the opposite of the masking above.
-        //
-        // EAC-FR-BJLI: a sandbox launch gets the same grant, file mounts and Git
-        // environment included, so a turn in a VM reads its change set as a
-        // turn in a container does.
-        // REX-FR-DIRT: a remote machine has the clone with its own metadata.
-        if !masked && remote.is_none() {
-            let granted = if sandboxed.is_some() {
-                // EAC-FR-TMQS: the store as a generated directory.
-                self.sandbox_repository_mounts(
-                    sink,
-                    context.fs,
-                    &execution_directory,
-                    &workspace,
-                    aligned.is_some(),
-                )
-            } else {
-                self.repository_mounts(
-                    context.fs,
-                    &execution_directory,
-                    &workspace,
-                    aligned.is_some(),
-                )
-            };
-            match granted {
-                Some((repository, env, linked)) => {
-                    mounts.extend(repository);
-                    env_literals.extend(env);
-                    crate::logging::log_debug(
-                        sink,
-                        &crate::logging::BUFFER,
-                        // The same two domains every other record of a launch
-                        // carries, so neither of the panel's filters misses it.
-                        &[crate::logging::Domain::Ai, crate::logging::Domain::Backend],
-                        "agent execution reaches its repository read-only",
-                        crate::log_fields! {
-                            "turn_kind" => request.turn_kind.as_str(),
-                            "linked_worktree" => linked,
-                            "sandboxed" => sandboxed.is_some(),
-                        },
-                    );
-                }
-                // The handled degradation, recorded rather than silent. A turn
-                // that read every file whole because it could not reach Git is
-                // otherwise a mystery to whoever reads the log afterwards.
-                None => crate::logging::log_debug(
-                    sink,
-                    &crate::logging::BUFFER,
-                    &[crate::logging::Domain::Ai, crate::logging::Domain::Backend],
-                    "agent execution reaches no repository and reads files instead",
-                    crate::log_fields! { "turn_kind" => request.turn_kind.as_str() },
-                ),
-            }
-        }
-
-        // --- 5e. EAC-FR-DKRS / EAC-FR-HWQN: Docker-in-Docker -----------------
-        //
-        // The application read the settings; nothing the model wrote reaches
-        // this point. A socket that is not usable fails the launch before any
-        // container exists, and the group is read from the socket here, at
-        // every launch, so a recreated socket never leaves a stale group.
-        //
-        // EAC-FR-DKRS: a masked turn gets none of it. The socket reaches the
-        // host repository that the masking of step 5c hides, so a masked turn
-        // is launched as though the setting were off.
-        // EAC-FR-DARS: a sandbox launch gets none of these additions, and the
-        // socket check does not run. EAC-FR-QMRW: where its VM runs a Docker
-        // daemon of its own, the process reaches it through `DOCKER_HOST`.
-        let dind_settings = &context.docker_in_docker;
-        let vm_daemon = sandboxed.is_some()
-            && crate::isolation::runs_docker_daemon(
-                dind_settings.enabled,
-                dind_settings.under_microsandbox,
-            );
-        // EAC-FR-GOAR: a dev container gets Docker from its own config only.
-        let local_only = sandboxed.is_none() && devcontainer.is_none() && remote.is_none();
-        let mut dind = if masked || !local_only {
-            docker_in_docker::DockerInDockerAdditions::default()
-        } else {
-            docker_in_docker::additions(&context.docker_in_docker)?
-        };
-        if context.docker_in_docker.enabled && !masked && local_only {
-            logging::log_info(
-                sink,
-                &BUFFER,
-                &[Domain::Ai, Domain::Backend],
-                "agent execution reaches the host Docker daemon through its socket",
-                log_fields! {
-                    "turn_kind" => request.turn_kind.as_str(),
-                    "host_gateway" => context.docker_in_docker.host_gateway,
-                },
-            );
-        }
-        mounts.extend(dind.mounts);
-        env_literals.extend(dind.env_literals);
-        // EAC-FR-WQNH: a long check runs to its end, whatever the image and the project set.
-        env_literals.extend(cli.extra_environment(&env_names));
-        if vm_daemon {
-            env_literals.push((
-                descriptor::DOCKER_HOST_ENV.to_string(),
-                descriptor::VM_DOCKER_HOST_VALUE.to_string(),
-            ));
-        }
+            session_state_dir,
+            launch_files_dir,
+            argv_files,
+            served,
+            milestone_reminder,
+            masked,
+            mut dind,
+        } = self.compose_turn(sink, context, &request, &basis, &place, credential)?;
 
         // --- 6. The runtime --------------------------------------------------
         //
-        // EAC-FR-SNMS: a sandbox launch reaches no Docker runtime here. The
-        // verified Docker backend is read only by its export fallback.
-        let runtime = match (&sandboxed, devcontainer) {
-            (None, None) if remote.is_none() => Some(self.runtime_for(context.store)?),
+        // EAC-FR-SNMS: only a launch in Docker reaches a Docker runtime here.
+        let runtime = match place {
+            Place::Docker => {
+                let ready =
+                    self.docker_ready(sink, context, &vendor, &image, &request.cancellation);
+                let Some(runtime) = ready.await? else {
+                    // EAC-FR-25: a cancel during the pull is a cancelled run. No
+                    // container was created, so there is nothing to remove.
+                    logging::log_info(
+                        sink,
+                        &BUFFER,
+                        &[Domain::Ai, Domain::Backend],
+                        "agent execution finished",
+                        log_fields! {
+                            "vendor" => vendor.as_str(),
+                            "outcome" => ProcessOutcome::Cancelled.as_str(),
+                            "duration_ms" => started.elapsed().as_millis() as u64,
+                        },
+                    );
+                    return Ok(cancelled_before_launch(started));
+                };
+                Some(runtime)
+            }
             _ => None,
         };
-        if let Some(runtime) = &runtime {
-            if runtime.ensure_available().await.is_err() {
-                // EAC-FR-37: what was run and where it was looked for. Without it a
-                // machine whose runtime is installed and running reports having
-                // none, and the author is left to guess at the difference between
-                // an absent runtime, a stopped one, and one this process cannot
-                // reach — three different corrections behind one sentence.
-                logging::log_warn(
-                    sink,
-                    &BUFFER,
-                    &[Domain::Backend],
-                    "no container runtime answered",
-                    log_fields! {
-                        "program" => runtime.resolved_program().unwrap_or_default(),
-                        "searched" => descriptor::docker_search_paths(),
-                        "path" => std::env::var("PATH").unwrap_or_default(),
-                    },
-                );
-                return Err(AgentExecutionError::RuntimeUnavailable);
-            }
-
-            // EAC-FR-38: where the configured image is absent from the local image
-            // store the backend may ask Docker to pull that reference, and a pull
-            // that cannot find or fetch it is `ImageUnavailable`. `ensure_image`
-            // inspects before it pulls, so an image the author built locally runs
-            // without a registry ever being reached.
-            // EAC-FR-GRVN: the pull has its own bound and the launch's token.
-            let ready = super::image_pull::ensure_image(
-                sink,
-                runtime.as_ref(),
-                &image,
-                &request.cancellation,
-            )
-            .await
-            .map_err(|error| match error {
-                RuntimeError::ImageUnavailable => {
-                    AgentExecutionError::ImageUnavailable(vendor.clone())
-                }
-                RuntimeError::Unavailable => AgentExecutionError::RuntimeUnavailable,
-                RuntimeError::LaunchFailed(reason) => AgentExecutionError::LaunchFailed(reason),
-            })?;
-            if ready == super::image_pull::ImageReady::Cancelled {
-                // EAC-FR-25: a cancel during the pull is a cancelled run. No
-                // container was created, so there is nothing to remove.
-                logging::log_info(
-                    sink,
-                    &BUFFER,
-                    &[Domain::Ai, Domain::Backend],
-                    "agent execution finished",
-                    log_fields! {
-                        "vendor" => vendor.as_str(),
-                        "outcome" => ProcessOutcome::Cancelled.as_str(),
-                        "duration_ms" => started.elapsed().as_millis() as u64,
-                    },
-                );
-                return Ok(cancelled_before_launch(started));
-            }
-        }
 
         // --- 7. The invocation ------------------------------------------------
         let (host_uid, host_gid) = descriptor::host_ids();
@@ -553,7 +285,11 @@ impl AgentCliExecutor {
                 url => Some(url?),
             },
             _ => served.as_ref().map(|served| {
-                served.wire(sandboxed.is_some(), devcontainer.is_some(), &mut dind.extra_hosts)
+                served.wire(
+                    place.is_micro_vm(),
+                    matches!(place, Place::DevContainer(_)),
+                    &mut dind.extra_hosts,
+                )
             }),
         };
         let vendor_args = cli.argv(&cli_agents::ArgvRequest {
@@ -601,13 +337,13 @@ impl AgentCliExecutor {
             host_uid,
             host_gid,
             workdir: workspace.clone(),
-            mounts: mounts.clone(),
+            mounts,
             volumes,
             groups: dind.groups,
             extra_hosts: dind.extra_hosts,
             env_names: env_names.clone(),
-            env_literals: env_literals.clone(),
-            vendor_args: vendor_args.clone(),
+            env_literals,
+            vendor_args,
             entrypoint: None,
             network: descriptor::NETWORK,
         };
@@ -615,19 +351,7 @@ impl AgentCliExecutor {
             let local = [session_state_dir.as_deref(), launch_files_dir.as_deref()];
             turn.place(&vendor, &mut container, &mount_source, local)?;
         }
-        // EAC-FR-DWBS: the VM of this launch's scope, named from the project
-        // and the queue.
-        let vm = request
-            .sandbox_scope
-            .as_ref()
-            .filter(|_| sandboxed.is_some())
-            .map(|scope| sandbox::vm_name(context.project_key, scope));
-        let (program, argv) = match &vm {
-            Some(vm) => {
-                (super::sandbox_launch::SANDBOX_PROGRAM, Self::sandbox_invocation(vm, &container))
-            }
-            None => (descriptor::DOCKER_PROGRAM, container.docker_run_args()),
-        };
+        let (program, argv) = place.invocation(&container);
 
         // EAC-FR-29: everything this launch handed the container that a record
         // may not carry — the secrets in its environment, the credential paths
@@ -665,7 +389,7 @@ impl AgentCliExecutor {
                 // the fallback one, so a reader who does not know which is
                 // reading those paths without knowing what they name. A boolean
                 // of this module's own, and not a path.
-                "paths_aligned" => aligned.is_some(),
+                "paths_aligned" => aligned,
                 // EAC-FR-43: which shape this turn's answer is held to, so a
                 // reader can tell an answer the vendor validated from one
                 // nobody did. An identifier of a closed set, and not sensitive.
@@ -676,7 +400,7 @@ impl AgentCliExecutor {
                 "timeout_ms" => request.task.execution.timeout_ms,
                 "task_bytes" => stdin_bytes.len(),
                 // EAC-FR-SNMS: whether this turn runs in a micro VM.
-                "isolation" => if sandboxed.is_some() { "microsandbox" } else { "none" },
+                "isolation" => if place.is_micro_vm() { "microsandbox" } else { "none" },
                 // EAC-FR-BOXF: how many fixed files the vector names. A count,
                 // never their text.
                 "launch_files" => argv_files.len(),
@@ -736,7 +460,6 @@ impl AgentCliExecutor {
         let limit = Duration::from_millis(request.task.execution.timeout_ms);
         let turn_clock =
             super::turn_clock::TurnClock::new(served.as_ref().and_then(|s| s.clock()), limit);
-        let runtime_limit = turn_clock.runtime_limit();
         // The identity is asserted back only where the executor supplied it: on
         // a resumed turn the session is the vendor's own, and there is nothing
         // of ours for it to have to match.
@@ -748,104 +471,35 @@ impl AgentCliExecutor {
                 .then(|| assigned_session_id.clone()),
         };
         let attached = remote_turn.as_ref().is_some_and(|turn| turn.attached());
-        let (mut outcome, container_removed) =
-            match (&runtime, &sandboxed, &vm, &request.sandbox_scope) {
-                // EAC-FR-RMTG: one session on the remote machine.
-                _ if remote_turn.is_some() => {
-                    let turn = remote_turn.as_mut().expect("matched above");
-                    let run = remote::RemoteRun {
-                        vendor: &vendor,
-                        turn_kind: request.turn_kind,
-                        container: &container,
-                        env_names: &env_names,
-                        env: &env,
-                        stdin: &stdin_bytes,
-                        timeout: remote::machine_limit(limit, runtime_limit),
-                        cancel: run_cancel.clone(),
-                        observer: &observer,
-                        final_event,
-                        expected_session_id: expected_session_id.clone(),
-                    };
-                    match turn_clock.bounded(turn.run(sink, run), &run_cancel).await {
-                        Err(error) if remote::is_cancel(&error) => {
-                            return Ok(cancelled_before_launch(started))
-                        }
-                        ran => ran?,
-                    }
-                }
-                // EAC-FR-GOAR: one exec in the scope's dev container, which stays.
-                _ if devcontainer.is_some() => {
-                    let run = super::devcontainer_launch::DevcontainerRun {
-                        launch: devcontainer.expect("matched above"),
-                        scope: request.sandbox_scope.as_ref(),
-                        vendor: &vendor,
-                        worktree: &workspace,
-                        aligned: aligned.is_some(),
-                        mounts: &mounts[1..],
-                        env: &env,
-                        env_names: &env_names,
-                        env_literals: &env_literals,
-                        vendor_args: &vendor_args,
-                        stdin: &stdin_bytes,
-                        timeout: runtime_limit,
-                        cancel: run_cancel.clone(),
-                        observer: &observer,
-                        final_event,
-                    };
-                    let outcome = turn_clock
-                        .bounded(self.run_in_devcontainer(sink, context, run), &run_cancel)
-                        .await?;
-                    // DVC-FR-TQHM: the turn's processes are the container here.
-                    let ended = !outcome.stop_unconfirmed;
-                    (outcome, ended)
-                }
-                (None, Some(settings), Some(vm), Some(scope)) => {
-                    // EAC-FR-PZNB: the VM outlives the call, and the end of the
-                    // process is what a sandbox launch confirms.
-                    let sandbox_run = self.run_in_sandbox(
-                        sink,
-                        context,
-                        vm,
-                        super::sandbox_launch::SandboxRun {
-                            settings,
-                            scope,
-                            turn_kind: request.turn_kind,
-                            image: &image,
-                            mounts: &mounts,
-                            container: &container,
-                            env: &env,
-                            stdin: &stdin_bytes,
-                            timeout: runtime_limit,
-                            cancel: run_cancel.clone(),
-                            observer: &observer,
-                            final_event,
-                            served_port: served.as_ref().map(|served| served.port),
-                        },
-                    );
-                    let outcome = turn_clock.bounded(sandbox_run, &run_cancel).await?;
-                    (outcome, true)
-                }
-                (Some(runtime), _, _, _) => {
-                    let container_run = self.run_in_container(
-                        sink,
-                        runtime,
-                        super::container_run::ContainerRun {
-                            vendor: &vendor,
-                            argv: &argv,
-                            container: &container,
-                            env: &env,
-                            stdin: &stdin_bytes,
-                            timeout: runtime_limit,
-                            cancel: run_cancel.clone(),
-                            observer: &observer,
-                            final_event,
-                        },
-                    );
-                    // EAC-FR-MSFR: the container path runs under the turn clock too.
-                    turn_clock.bounded(container_run, &run_cancel).await?
-                }
-                _ => return Err(AgentExecutionError::RuntimeUnavailable),
-            };
+        let run = PlaceRun {
+            vendor: &vendor,
+            turn_kind: request.turn_kind,
+            scope: request.sandbox_scope.as_ref(),
+            container: &container,
+            argv: &argv,
+            env: &env,
+            stdin: &stdin_bytes,
+            limit,
+            clock: &turn_clock,
+            cancel: run_cancel,
+            observer: &observer,
+            final_event,
+            expected_session_id: expected_session_id.clone(),
+            aligned,
+            served_port: served.as_ref().map(|served| served.port),
+        };
+        let ran = self.run_in_place(
+            sink,
+            context,
+            &place,
+            runtime.as_ref(),
+            remote_turn.as_deref_mut(),
+            run,
+        );
+        let (mut outcome, container_removed) = match ran.await {
+            Err(error) if remote::is_cancel(&error) => return Ok(cancelled_before_launch(started)),
+            ran => ran?,
+        };
 
         // EAC-FR-ZVRP: a run stopped for a durable failure is reported as that
         // failure, whatever the process outcome was. It is returned after the

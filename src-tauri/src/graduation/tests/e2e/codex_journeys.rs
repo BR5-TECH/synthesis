@@ -261,8 +261,7 @@ impl crate::graduation::driver::scripted::TurnScript for ExecutorDispatch {
                 build_folders: &[],
                 devcontainer: None,
             };
-            let execution =
-                self.executor.execute_agent_cli(app, &context, request_of(turn)).await?;
+            let execution = self.executor.execute_resolved(app, &context, request_of(turn)).await?;
             Ok(report_of("codex", execution))
         })
     }

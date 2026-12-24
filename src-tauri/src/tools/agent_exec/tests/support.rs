@@ -257,7 +257,7 @@ pub(super) fn run_with_cancel(
     cancellation: CancellationToken,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
@@ -311,7 +311,7 @@ pub(super) fn run_in(
     execution_directory: PathBuf,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
@@ -351,7 +351,7 @@ pub(super) fn run_as(
     turn_kind: super::super::TurnKind,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
@@ -502,7 +502,7 @@ pub(super) fn run_watching(
     sink: Arc<CollectedActivity>,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {

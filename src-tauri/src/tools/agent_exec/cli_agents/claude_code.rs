@@ -24,12 +24,15 @@ mod usage;
 pub use calls::parts;
 pub use usage::reported_usage;
 
+/// DVC-FR-SEXK: the Feature that installs this CLI in a dev container.
+pub const DEVCONTAINER_FEATURE: &str = "ghcr.io/anthropics/devcontainer-features/claude-code";
+
 /// IMA-FR-FHPO.
 pub const FACTS: CliFacts = CliFacts {
     id: "claude_code",
     display_name: "Claude Code",
     executable: "claude",
-    devcontainer_feature: Some("ghcr.io/anthropics/devcontainer-features/claude-code"),
+    devcontainer_feature: Some(DEVCONTAINER_FEATURE),
 };
 
 /// The adapter of Claude Code (EAC-FR-11).

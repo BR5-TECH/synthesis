@@ -53,6 +53,7 @@ mod acp_turns_tools;
 mod bash_timeouts;
 mod build_folder_volumes;
 mod capture;
+mod cli_registry;
 mod codex_grammar;
 mod codex_launch;
 mod concurrency;

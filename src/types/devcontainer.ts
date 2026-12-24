@@ -17,7 +17,7 @@ export interface AgentEnvironment {
 export type AgentCliState = "found" | "missing" | "unknown";
 
 export interface AgentCliRow {
-  vendor: Extract<AgenticCliVendor, "claude_code" | "codex">;
+  vendor: AgenticCliVendor;
   state: AgentCliState;
   knownFeature: string | null;
 }

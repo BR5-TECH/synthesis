@@ -62,18 +62,16 @@ pub enum ProbeFinding {
 pub struct DevcontainerProbe {
     pub config: String,
     pub config_hash: String,
-    pub claude_code: Option<ProbeFinding>,
-    pub codex: Option<ProbeFinding>,
+    /// The finding of each CLI, by its vendor id. Each one is a key of the
+    /// probe itself in the store.
+    #[serde(flatten)]
+    pub findings: std::collections::BTreeMap<String, ProbeFinding>,
 }
 
 impl DevcontainerProbe {
     /// The finding for `vendor`, where the probe holds one.
     pub fn finding(&self, vendor: &str) -> Option<ProbeFinding> {
-        match vendor {
-            "claude_code" => self.claude_code,
-            "codex" => self.codex,
-            _ => None,
-        }
+        self.findings.get(vendor).copied()
     }
 }
 
@@ -199,10 +197,15 @@ mod tests {
         let probe = DevcontainerProbe {
             config: ".devcontainer.json".to_string(),
             config_hash: "abc".to_string(),
-            claude_code: Some(ProbeFinding::Found),
-            codex: Some(ProbeFinding::Missing),
+            findings: [
+                ("claude_code".to_string(), ProbeFinding::Found),
+                ("codex".to_string(), ProbeFinding::Missing),
+            ]
+            .into(),
         };
         write_devcontainer_probe_to(&root, &probe).unwrap();
+        let stored = load_local(&root).get(DEVCONTAINER_PROBE_KEY).cloned().unwrap();
+        assert_eq!(stored.get("codex").and_then(toml::Value::as_str), Some("missing"));
         let read = load_devcontainer_probe_from(&root).unwrap();
         assert_eq!(read, probe);
         assert_eq!(read.finding("codex"), Some(ProbeFinding::Missing));

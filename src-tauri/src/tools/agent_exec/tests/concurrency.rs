@@ -81,7 +81,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
     let codex_context = LaunchContext { fs: &codex_fs, ..codex.context() };
     let (a, b) = block_on(async {
         tokio::join!(
-            executor.execute_agent_cli(
+            executor.execute_resolved(
                 &Silent,
                 &claude_context,
                 AgentExecutionRequest {
@@ -100,7 +100,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                     addressable_ids: Vec::new(),
                 },
             ),
-            executor.execute_agent_cli(
+            executor.execute_resolved(
                 &Silent,
                 &codex_context,
                 AgentExecutionRequest {
@@ -166,7 +166,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
         let codex_executor = AgentCliExecutor::new(codex_runtime.clone())
             .with_session_state_root(codex.sessions_root());
         tokio::join!(
-            claude_executor.execute_agent_cli(
+            claude_executor.execute_resolved(
                 &Silent,
                 &claude_context,
                 AgentExecutionRequest {
@@ -185,7 +185,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                     addressable_ids: Vec::new(),
                 },
             ),
-            codex_executor.execute_agent_cli(
+            codex_executor.execute_resolved(
                 &Silent,
                 &codex_context,
                 AgentExecutionRequest {

@@ -373,7 +373,7 @@ fn launch_with(
     runtime: Arc<PullingRuntime>,
 ) -> Result<AgentExecution, AgentExecutionError> {
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
@@ -442,7 +442,7 @@ fn probe_with(
         AgentCliExecutor::new(runtime).with_isolation(crate::isolation::ResolvedIsolation::None);
     let request =
         ToolCheck { command: ToolCommand::OpenSpecVersion, cancellation: CancellationToken::new() };
-    block_on(executor.probe_agent_image(&Silent, &harness.context(), request))
+    block_on(executor.probe_resolved(&Silent, &harness.context(), request))
 }
 
 /// EAC-FR-GRVN (EAC-FR-WYYZ, EAC-FR-17): an image probe whose pull timed out
@@ -469,7 +469,7 @@ fn eac_grvn_an_image_probe_cancelled_during_its_pull_is_cancelled() {
     let request =
         ToolCheck { command: ToolCommand::OpenSpecVersion, cancellation: CancellationToken::new() };
 
-    let outcome = block_on(executor.probe_agent_image(&Silent, &harness.context(), request))
+    let outcome = block_on(executor.probe_resolved(&Silent, &harness.context(), request))
         .expect("a probe outcome");
 
     match outcome {

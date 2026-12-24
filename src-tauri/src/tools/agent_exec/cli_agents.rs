@@ -44,20 +44,30 @@ pub struct CliEntry {
 pub static REGISTRY: &[CliEntry] = &[
     CliEntry { facts: claude_code::FACTS, agent: Some(&claude_code::ClaudeCode) },
     CliEntry { facts: codex::FACTS, agent: Some(&codex::Codex) },
-    CliEntry {
-        facts: CliFacts {
-            id: "opencode",
-            display_name: "OpenCode",
-            executable: "opencode",
-            devcontainer_feature: None,
-        },
-        agent: None,
-    },
+    CliEntry { facts: OPENCODE_FACTS, agent: None },
 ];
+
+/// AIC-FR-01: OpenCode can be configured and used in a terminal.
+pub const OPENCODE_FACTS: CliFacts = CliFacts {
+    id: "opencode",
+    display_name: "OpenCode",
+    executable: "opencode",
+    devcontainer_feature: None,
+};
+
+/// Every CLI that the application knows, in the order of the registry.
+pub fn known() -> impl Iterator<Item = &'static CliFacts> {
+    REGISTRY.iter().map(|entry| &entry.facts)
+}
+
+/// Every CLI that the application can run, in the order of the registry.
+pub fn runnable() -> impl Iterator<Item = &'static CliFacts> {
+    REGISTRY.iter().filter(|entry| entry.agent.is_some()).map(|entry| &entry.facts)
+}
 
 /// The facts of the CLI `id`.
 pub fn facts_of(id: &str) -> Option<&'static CliFacts> {
-    REGISTRY.iter().map(|entry| &entry.facts).find(|facts| facts.id == id)
+    known().find(|facts| facts.id == id)
 }
 
 /// The adapter of the CLI `id`, where the application can run it.

@@ -114,7 +114,7 @@ pub struct TurnObservers {
     pub durable_output: Option<Arc<dyn DurableOutputSink>>,
 }
 
-/// EAC-FR-40: the fixed container path a semantic-rebase bundle is mounted at.
+/// EAC-FR-40: where the agent sees the read-only bundle of its turn.
 pub const SEMANTIC_REBASE_TARGET: &str = "/rebase";
 /// EAC-FR-08: the ceiling on any one file within the bundle, checked before any
 /// container exists.

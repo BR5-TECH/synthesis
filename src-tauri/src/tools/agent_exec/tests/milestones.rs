@@ -163,7 +163,7 @@ fn launch_of(vendor: &str, kind: TurnKind, instruction: &str) -> Recorded {
         });
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    block_on(executor.execute_agent_cli(
+    block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
@@ -477,7 +477,7 @@ fn launch_calling(
     let kept = Arc::new(KeptActivity::default());
     let durable: Arc<dyn DurableOutputSink> = kept.clone();
     let executor = AgentCliExecutor::new(runtime).with_session_state_root(harness.sessions_root());
-    let execution = block_on(executor.execute_agent_cli(
+    let execution = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {

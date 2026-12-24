@@ -91,7 +91,7 @@ impl<R: Runtime> CliAdapter<R> {
         let context = parts.context(&self.project_key);
         let execution = AgentCliExecutor::default()
             .with_remote(remote)
-            .execute_selected(app, &context, &self.selection, request)
+            .execute_agent_cli(app, &context, &self.selection, request)
             .await?;
         Ok(report_of(&self.selection.vendor, execution))
     }
@@ -119,7 +119,7 @@ impl<R: Runtime> ImplementationAgent for CliAdapter<R> {
             let parts = LaunchParts::resolve(&self.app)?;
             let context = parts.context(&self.project_key);
             AgentCliExecutor::default()
-                .probe_image_of(&self.app, &context, &self.selection.vendor, check)
+                .probe_agent_image(&self.app, &context, &self.selection.vendor, check)
                 .await
                 .map_err(TurnFailure::from)
         })

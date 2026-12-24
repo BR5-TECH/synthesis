@@ -400,6 +400,18 @@ fn an_acp_run_takes_a_permission_answer_and_a_steering_message() {
 fn an_a2a_run_exchanges_code_and_takes_a_steering_message() {
     // Arrange: the project, the exchange remote, the backend, and the script.
     let fx = Fixture::new();
+    // IMA-FR-MDUA, REX-FR-KIND: a remote agent has no local place. The project
+    // names no image and a compute machine that does not exist, and the run
+    // looks for neither.
+    crate::project_settings::execution_target::write_execution_target_to(
+        &fx.project_fs(),
+        &crate::project_settings::execution_target::ExecutionTarget {
+            kind: crate::project_settings::execution_target::TargetKind::RemoteVm,
+            provider_id: Some("gone".to_string()),
+            ..Default::default()
+        },
+    )
+    .expect("a target");
     let stream = fx.stream("editor");
     let remote = tempfile::tempdir().expect("a remote directory");
     git2::Repository::init_bare(remote.path()).expect("a bare remote");

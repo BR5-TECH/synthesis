@@ -27,17 +27,12 @@ import {
 import { aiErrorMessage } from "./aiErrorMessage";
 import { isAgenticVendorImplemented } from "./agenticImplemented";
 import { backendSummary, causeWords } from "./protocolBackendText";
-
-const VENDOR_NAMES: Record<string, string> = {
-  claude_code: "Claude Code",
-  codex: "Codex",
-  opencode: "OpenCode",
-};
+import { cliVendorName } from "../cliVendors";
 
 /** The display name of a vendor, or its id where the name is not known. */
 export function vendorName(vendor: AgenticVendorId | null): string {
   if (vendor === null) return "none";
-  return VENDOR_NAMES[vendor] ?? vendor;
+  return cliVendorName(vendor);
 }
 
 /** The display name of a stage agent: a vendor, or a protocol backend. */

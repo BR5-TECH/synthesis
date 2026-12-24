@@ -170,7 +170,7 @@ async fn probe(
     let result = std::path::PathBuf::from(directory).join(".probe/result.json");
     let _ = std::fs::remove_file(&result);
     let execution = executor
-        .execute_agent_cli(
+        .execute_resolved(
             &Silent,
             &context,
             AgentExecutionRequest {
@@ -407,7 +407,7 @@ fn sandbox_real_a_turn_that_outlives_its_answer_is_stopped_and_completes() {
     let (execution, elapsed, first, after) = rt.block_on(async {
         let started = std::time::Instant::now();
         let execution = executor
-            .execute_agent_cli(
+            .execute_resolved(
                 &Silent,
                 &LaunchContext { images: &PROBE_IMAGES, ..harness.context() },
                 AgentExecutionRequest {

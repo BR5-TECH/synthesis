@@ -1,4 +1,4 @@
-//! EAC-FR-WYYZ: `probe_image_of`, the one other entry point of the
+//! EAC-FR-WYYZ: `probe_agent_image`, the one other entry point of the
 //! executor. It runs one fixed probe command in one container of the image of
 //! EAC-FR-38, under the runtime and the launch conditions of EAC-FR-13 and
 //! EAC-FR-14, and removes the container. It mounts no execution directory, no
@@ -60,9 +60,9 @@ pub(super) fn probe_spec(image: &str, command: ToolCommand) -> ContainerSpec {
 }
 
 impl AgentCliExecutor {
-    /// [`Self::probe_image_of`] for the CLI that the store resolves for work.
+    /// [`Self::probe_agent_image`] for the CLI that the store resolves for work.
     #[cfg(test)]
-    pub async fn probe_agent_image<S>(
+    pub async fn probe_resolved<S>(
         &self,
         sink: &S,
         context: &LaunchContext<'_>,
@@ -75,7 +75,7 @@ impl AgentCliExecutor {
             context,
             crate::implementation_agents::AgentRole::Work,
         )?;
-        self.probe_image_of(sink, context, &selection.vendor, request).await
+        self.probe_agent_image(sink, context, &selection.vendor, request).await
     }
 
     /// EAC-FR-WYYZ: run the probe command in one container of the project's
@@ -84,7 +84,7 @@ impl AgentCliExecutor {
     /// OFP-FR-RKMB: where the effective isolation is Microsandbox, the probe
     /// does not run and does not go to Docker in its place: it answers
     /// [`ToolCheckOutcome::Skipped`].
-    pub async fn probe_image_of<S>(
+    pub async fn probe_agent_image<S>(
         &self,
         sink: &S,
         context: &LaunchContext<'_>,

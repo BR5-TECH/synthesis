@@ -91,7 +91,7 @@ fn a_directory_outside_the_allowlist_is_refused_by_the_guard() {
     let runtime = RecordingRuntime::replying("");
     let executor =
         AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
@@ -154,7 +154,7 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
 
     let runtime = RecordingRuntime::replying("");
     let executor = AgentCliExecutor::new(runtime.clone());
-    let error = block_on(executor.execute_agent_cli(
+    let error = block_on(executor.execute_resolved(
         &Silent,
         &LaunchContext {
             store: &store,

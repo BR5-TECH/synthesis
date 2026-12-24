@@ -162,7 +162,7 @@ fn run_dev_with(
     if let Some(timeout_ms) = options.timeout_ms {
         task.execution.timeout_ms = timeout_ms;
     }
-    let result = block_on(executor.execute_agent_cli(
+    let result = block_on(executor.execute_resolved(
         &Silent,
         &context,
         AgentExecutionRequest {

@@ -67,6 +67,7 @@ pub use live_turn::{
 // The parts this file was split into. They hold no surface of their own: every
 // item they carry is named through this module, exactly as before.
 mod build_folders;
+mod compose_turn;
 mod container_run;
 mod credential;
 mod devcontainer_launch;
@@ -83,6 +84,7 @@ mod launch_parts;
 pub mod live_containers;
 mod milestone;
 mod observer;
+mod place;
 pub mod remote;
 mod repository;
 mod sandbox_launch;
@@ -658,10 +660,10 @@ impl AgentCliExecutor {
         self
     }
 
-    /// [`Self::execute_selected`] with the CLI that the store resolves for the
+    /// [`Self::execute_agent_cli`] with the CLI that the store resolves for the
     /// kind of the turn, as the resolver of the port does.
     #[cfg(test)]
-    pub async fn execute_agent_cli<S>(
+    pub async fn execute_resolved<S>(
         &self,
         sink: &S,
         context: &LaunchContext<'_>,
@@ -671,7 +673,7 @@ impl AgentCliExecutor {
         S: LogSink + Clone + Send + Sync + 'static,
     {
         let selection = adapter::CliSelection::resolved(context, request.turn_kind.role())?;
-        self.execute_selected(sink, context, &selection, request).await
+        self.execute_agent_cli(sink, context, &selection, request).await
     }
 
     /// EAC-FR-01: the one entry point. One call is one container. The CLI, its
@@ -679,7 +681,7 @@ impl AgentCliExecutor {
     ///
     /// Not a `#[tauri::command]`, not registered in `generate_handler!`, and
     /// unreachable from `src/**`.
-    pub async fn execute_selected<S>(
+    pub async fn execute_agent_cli<S>(
         &self,
         sink: &S,
         context: &LaunchContext<'_>,

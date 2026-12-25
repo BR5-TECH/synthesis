@@ -207,6 +207,8 @@ describe("Add a machine", () => {
     await show("AWS");
     expect(await screen.findByDisplayValue(START)).toBeVisible();
 
+    // Enter goes on, because the values are there.
+    expect(button("Sign in to AWS")).toHaveFocus();
     await user.click(button("Sign in to AWS"));
     expect(screen.getByText("Approve the sign-in in your browser.")).toBeVisible();
     expect(calls("start_compute_sign_in")).toEqual([{ startUrl: START, region: "eu-north-1" }]);

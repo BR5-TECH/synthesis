@@ -23,26 +23,11 @@ import {
   KIND_LABELS,
   ownMachineReason,
 } from "./computeText";
-
-const KINDS: readonly [ProviderKind, string, string][] = [
-  [
-    "ssh",
-    "A computer that you have",
-    "Runs work on a host that you reach over SSH or Tailscale. It costs nothing more.",
-  ],
-  [
-    "hetzner",
-    "Hetzner",
-    "Synthesis makes a cloud server for a run and destroys it after it. You pay by the hour, with your own token.",
-  ],
-  [
-    "aws",
-    "AWS",
-    "Synthesis makes an EC2 instance for a run and terminates it after it. You sign in with IAM Identity Center.",
-  ],
-];
+import { KINDS } from "./MachineKinds";
 
 interface AddMachineProps {
+  /** The kind that the author chose already. Without it the flow asks for it. */
+  start?: ProviderKind;
   /** The machine also goes into the pool of the project of this window. */
   project?: boolean;
   /** The flow ended. `pool` is the new pool of the project. */
@@ -64,10 +49,10 @@ interface Known {
   pool: ExecutorPoolState | null;
 }
 
-export function AddMachine({ project = false, onAdded, onCancel }: AddMachineProps) {
+export function AddMachine({ start, project = false, onAdded, onCancel }: AddMachineProps) {
   const host = useWindowHost();
   const [known, setKnown] = useState<Known | null>(null);
-  const [kind, setKind] = useState<ProviderKind | null>(null);
+  const [kind, setKind] = useState<ProviderKind | null>(start ?? null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -127,9 +112,11 @@ export function AddMachine({ project = false, onAdded, onCancel }: AddMachinePro
       {title && (
         <div className="add-machine__head">
           <h3 className="env-heading">{title}</h3>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setKind(null)}>
-            Another kind
-          </button>
+          {!start && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setKind(null)}>
+              Another kind
+            </button>
+          )}
         </div>
       )}
       {error && (

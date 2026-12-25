@@ -257,6 +257,8 @@ const HOST_ANSWERS: Record<string, any> = {
 };
 const confirmedHosts = new Set<string>();
 const correctedHosts = new Set<string>();
+/** The author gave this host another sign-in. */
+export const isCorrected = (id: string) => correctedHosts.has(id);
 async function testHost(host: any) {
   await pause(700);
   const label = host.label;
@@ -275,6 +277,7 @@ export const CONFIG_HOSTS = [
   { alias: "lab", host: "10.0.0.7" },
   { alias: "vault", host: "vault.example.com" },
   { alias: "locked", host: "locked.example.com" },
+  { alias: "inner", host: "10.1.0.4", jump: "edge" },
   {
     alias: "ssm",
     host: "i-0abc1234",
@@ -311,7 +314,7 @@ export function keepProvider(input: any): any {
   const known = at < 0 ? {} : providers[at];
   const isVm = input.kind !== "ssh";
   const { secret, passphrase, signInId, ...rest } = input;
-  if (passphrase || at >= 0) correctedHosts.add(input.id);
+  if (input.id) correctedHosts.add(input.id);
   const next = {
     maskedHint: isVm ? "••••7c21" : "keys of the computer",
     provisions: isVm,

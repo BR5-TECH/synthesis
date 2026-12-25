@@ -22,12 +22,15 @@ import { SecretModeChoice, SettingsGroups, useSettingsGroups } from "./FirstSetu
 import { LockedSecrets } from "./LockedSecrets";
 import { useChangedSettings } from "./useChangedSettings";
 
+const NO_DOCKER: readonly SettingsLeft[] = [{ name: "Docker", reason: "docker_not_verified" }];
+
 export function ServiceSettings({ environment }: { environment: Environment }) {
   const id = environment.id;
   const [status, setStatus] = useState<EnvironmentStatus | null>(null);
   const [laptops, setLaptops] = useState<readonly PairedLaptop[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const docker = useEnvironmentInstall(id, "docker");
 
   const act = useCallback(async (what: string, work: () => Promise<unknown>) => {
     setBusy(true);
@@ -113,7 +116,19 @@ export function ServiceSettings({ environment }: { environment: Environment }) {
             )}
         </section>
       )}
-      <CopyAgain environment={environment} />
+      {/* RNU-FR-JQTP: a later visit offers the installation too. */}
+      {!status.locked && (!status.dockerWorks || docker.answer) && (
+        <section>
+          <h3 className="env-heading">Docker</h3>
+          <CopyLeft
+            name={environment.name}
+            docker={docker}
+            left={status.dockerWorks ? [] : NO_DOCKER}
+            onInstalled={() => void act("read", read)}
+          />
+        </section>
+      )}
+      <CopyAgain environment={environment} onCopied={() => void act("read", read)} />
       <DirectConnections
         key={`${status.direct.enabled}:${status.direct.address}:${status.direct.port}`}
         environment={id}
@@ -190,14 +205,13 @@ function KeepsRunning({ environment, text, warns, onDone }: KeepsRunningProps) {
 }
 
 /** RNV-FR-COPY. */
-function CopyAgain({ environment }: { environment: Environment }) {
+function CopyAgain({ environment, onCopied }: { environment: Environment; onCopied: () => void }) {
   const [open, setOpen] = useState(false);
   const { chosen, toggle } = useSettingsGroups();
   const [changed, readChanged] = useChangedSettings(environment.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [left, setLeft] = useState<readonly SettingsLeft[] | null>(null);
-  const docker = useEnvironmentInstall(environment.id, "docker");
 
   const copy = async (groups: SettingsGroup[], secretsOnly = false) => {
     setBusy(true);
@@ -206,6 +220,7 @@ function CopyAgain({ environment }: { environment: Environment }) {
       setLeft(await api.copySettingsToEnvironment(environment.id, groups, secretsOnly));
       setOpen(false);
       readChanged();
+      onCopied();
     } catch (reason) {
       setError(sentenceOf(reason));
     } finally {
@@ -219,7 +234,7 @@ function CopyAgain({ environment }: { environment: Environment }) {
       {left !== null && (
         <div role="status">
           <p className="env-note">The settings were copied to {environment.name}.</p>
-          <CopyLeft name={environment.name} docker={docker} left={left} />
+          <CopyLeft name={environment.name} left={left} />
         </div>
       )}
       {/* RNU-FR-CHNG. */}

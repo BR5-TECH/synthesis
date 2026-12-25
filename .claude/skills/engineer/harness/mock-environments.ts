@@ -13,10 +13,11 @@
 //   ?linger        the host ends the programs of the user at a logout
 //   ?nothingtoopen there is no project to list, so the folder browser starts
 //
-// The hosts "vault" and "locked" of ~/.ssh/config refuse the first sign-in.
+// The hosts "vault" and "locked" of ~/.ssh/config refuse the first sign-in, and
+// "inner" is behind "edge", which refuses it.
 //
 // `window.__env.set(id, change)` changes the state and tells the page.
-import { CONFIG_HOSTS, TAILNET } from "./mock-compute";
+import { CONFIG_HOSTS, isCorrected, TAILNET } from "./mock-compute";
 
 const flag = (name: string) => new URLSearchParams(location.search).has(name);
 const tailscale = () => new URLSearchParams(location.search).get("tailscale") ?? "running";
@@ -85,6 +86,7 @@ let status: any = {
   turns: [],
   autostart: "off",
   endsWithLogin: flag("linger"),
+  dockerWorks: !flag("nodocker"),
 };
 if (flag("nothingtoopen")) status.openProjects = [];
 let laptops = [{ id: "l1", name: "Demo laptop", lastSeenMs: Date.now() - 60_000 }];
@@ -105,7 +107,9 @@ const FOLDERS: Record<string, { name: string; repository: boolean }[]> = {
 
 /** The SSH host of a new environment, which the first try saves. */
 let newHost: any = null;
-const REFUSED: Record<string, { code: string; message: string }> = {
+const EDGE = { id: "cp-edge", label: "edge", kind: "ssh", host: "edge.example.com", port: 22, user: "demo", auth: "automatic", provisions: false };
+const REFUSED: Record<string, any> = {
+  inner: { code: "ssh_auth_failed", message: "edge refuses the user demo and each key. Check the user and the sign-in.", signInHost: { id: EDGE.id, label: EDGE.label } },
   vault: { code: "ssh_auth_failed", message: "vault refuses the user demo and each key. Check the user and the sign-in." },
   locked: { code: "ssh_key_locked", message: "The key ~/.ssh/id_ed25519 needs its passphrase." },
 };
@@ -118,7 +122,7 @@ async function connect(input: any) {
     // A second sign-in of the same host is accepted.
     newHost = { ...input.newHost, id: "cp-new", kind: "ssh", provisions: false, accepted: input.newHost.id === "cp-new" };
   }
-  const refused = !input.environment && newHost && !newHost.accepted && REFUSED[newHost.label];
+  const refused = !input.environment && newHost && !newHost.accepted && !(newHost.label === "inner" && isCorrected(EDGE.id)) && REFUSED[newHost.label];
   if (refused) {
     await wait(500);
     return { environment: null, sshHost: "cp-new", failure: { ...refused, fatal: true } };
@@ -194,7 +198,7 @@ export function environmentsCommand(cmd: string, a: any): { value: unknown } | n
     case "list_tailscale_computers":
       return answer(TAILNET());
     case "list_laptop_ssh_hosts":
-      return answer([{ id: "cp-ssh", label: "Build server", kind: "ssh", host: "build.example.com", port: 22, user: "agent", auth: "agent", provisions: false }, ...(newHost ? [newHost] : [])]);
+      return answer([{ id: "cp-ssh", label: "Build server", kind: "ssh", host: "build.example.com", port: 22, user: "agent", auth: "agent", provisions: false }, ...(newHost ? [newHost, EDGE] : [])]);
     case "list_projects_to_clone":
       return answer(
         flag("nothingtoopen")
@@ -208,6 +212,7 @@ export function environmentsCommand(cmd: string, a: any): { value: unknown } | n
     case "install_environment_tools": {
       const byHand = a.what === "docker" ? COMMANDS.docker : COMMANDS.linger;
       if (flag("byhand")) return answer(wait(600).then(() => ({ state: "by_hand", command: byHand, left: [] })));
+      if (a.what === "docker") status = { ...status, dockerWorks: true };
       if (a.what === "linger") status = { ...status, endsWithLogin: false, autostart: "on" };
       return answer(wait(1500).then(() => ({ state: "installed", left: [] })));
     }

@@ -88,7 +88,6 @@ beforeEach(() => {
 });
 
 const addCloud = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(await screen.findByRole("button", { name: "Add a machine…" }));
   await user.click(await screen.findByRole("button", { name: "Add Cloud" }));
 };
 const row = (name: string) => screen.findByRole("listitem", { name });
@@ -222,21 +221,24 @@ describe("Project settings, Execution", () => {
     expect(screen.queryByRole("listitem", { name: "Cloud" })).toBeNull();
   });
 
-  it("RXU-FR-RYVS, RXU-FR-ACQN: the flow starts in this window also where each provider is in the pool, and gives the focus back", async () => {
+  it("RXU-FR-RYVS, RXU-FR-ACQN: one act adds a provider that is set up already or starts the flow of a kind, and the focus comes back", async () => {
     const user = userEvent.setup();
-    state = executorPoolState([executorView()], { available: [] });
-    render(<ProjectExecution />);
-    await user.click(await screen.findByRole("button", { name: "Add a machine…" }));
-    await user.click(await screen.findByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Add a machine…" })).toHaveFocus();
-
-    cleanup();
-    state = executorPoolState();
     render(<ProjectExecution />);
     await addCloud(user);
     expect(await row("Cloud")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("Cloud is added.");
-    expect(screen.getByRole("button", { name: "Add a machine…" })).toHaveFocus();
+    const kinds = within(screen.getByRole("group", { name: "Add a machine" }));
+    await waitFor(() => expect(kinds.queryByRole("button", { name: "Add Cloud" })).toBeNull());
+
+    cleanup();
+    state = executorPoolState([executorView()], { available: [] });
+    render(<ProjectExecution />);
+    const aws = { name: "AWS…" };
+    await user.click(await screen.findByRole("button", aws));
+    const flow = within(screen.getByRole("region", { name: "Add a machine" }));
+    expect(await flow.findByRole("heading", { name: "AWS" })).toBeVisible();
+    await user.click(await flow.findByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", aws)).toHaveFocus();
     expect(invokeMock).not.toHaveBeenCalledWith("open_settings_window", expect.anything());
   });
 
@@ -276,6 +278,6 @@ describe("Project settings, Execution", () => {
     render(<ProjectExecution />);
 
     expect(await screen.findByText(/dev container, which cannot run on another/)).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Add a machine…" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Add a machine" })).not.toBeInTheDocument();
   });
 });

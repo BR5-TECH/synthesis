@@ -52,7 +52,7 @@ export function HostSignIn({
         {locked ? (
           <div className="docker-field">
             <label className="t-label" htmlFor={`${id}-passphrase`}>
-              Passphrase of the key
+              Passphrase of the key for {host.label}
             </label>
             <input
               id={`${id}-passphrase`}

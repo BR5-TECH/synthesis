@@ -163,7 +163,7 @@ describe("Global settings, Compute", () => {
     expect(price).toHaveTextContent("has the architecture amd64");
     expect(price).toHaveTextContent("The vendor can bill more");
     expect(price).toHaveTextContent(
-      "A VM ends when the pull request of its run is merged, after 30 minutes with no turn, and after 480 minutes at most.",
+      "A VM ends when the pull request is merged, after 30 min with no turn, and after 8 h at most.",
     );
     expect(hetzner.getByRole("button", { name: "Test connection" })).toHaveFocus();
 
@@ -352,12 +352,12 @@ describe("Global settings, Compute", () => {
     render(<Window />);
     expect(await screen.findByRole("form", { name: "Edit Hetzner provider" })).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Add a machine…" }));
+    await user.click(screen.getByRole("button", { name: "Hetzner…" }));
     expect(screen.queryByRole("form")).toBeNull();
     const flow = within(screen.getByRole("region", { name: "Add a machine" }));
-    expect(await flow.findByRole("button", { name: "Choose Hetzner" })).toBeVisible();
+    expect(await flow.findByLabelText("API token")).toHaveFocus();
     await user.click(flow.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Add a machine…" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Hetzner…" })).toHaveFocus();
   });
 
   const signedIn = {

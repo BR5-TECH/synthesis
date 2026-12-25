@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   cloneEnvironmentRepository: vi.fn(),
   resolveProjectAtPath: vi.fn(),
   createEnvironmentFolder: vi.fn(),
+  saveComputeProvider: vi.fn(),
   copySettingsToEnvironment: vi.fn(),
   listRecentProjects: vi.fn(),
   listProjectsToClone: vi.fn(),
@@ -268,11 +269,41 @@ describe("connect to a remote environment", () => {
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("id_rsa needs its passphrase");
     expect(screen.queryByLabelText("Sign in with")).toBeNull();
-    await userEvent.type(screen.getByLabelText("Passphrase of the key"), "words");
+    await userEvent.type(screen.getByLabelText("Passphrase of the key for vault"), "words");
     await press("Try again");
     expect(api.connectEnvironment).toHaveBeenLastCalledWith({
       newHost: expect.objectContaining({ ...changed, passphrase: "words" }),
     });
+  });
+
+  it("RNU-FR-OZVA, RNC-FR-VOKH: a jump host that refused is corrected on its own record, and then the first host goes on", async () => {
+    const edge = { id: "h8", label: "edge", host: "edge.example.com", port: 22, user: "me", auth: "automatic", maxRuns: 3 };
+    api.listLaptopSshHosts.mockResolvedValue([edge]);
+    const failure = {
+      code: "ssh_auth_failed",
+      message: "The host refuses the user.",
+      fatal: true,
+      signInHost: { id: "h8", label: "edge" },
+    };
+    api.connectEnvironment.mockResolvedValueOnce(answer({ sshHost: "h9", failure }));
+    api.saveComputeProvider.mockRejectedValueOnce("keychain_unavailable: The keychain is locked.");
+    await show([]);
+    await userEvent.click(row(/^gpu/));
+    await press("Connect");
+    const user = await screen.findByLabelText("User on edge");
+    await userEvent.clear(user);
+    await userEvent.type(user, "root{Enter}");
+    // A sign-in that was not saved leaves the fields, and nothing connects.
+    expect(await screen.findByText("The keychain is locked.")).toBeVisible();
+    expect(api.connectEnvironment).toHaveBeenCalledTimes(1);
+    await userEvent.clear(screen.getByLabelText("User on edge"));
+    await userEvent.type(screen.getByLabelText("User on edge"), "admin{Enter}");
+    await waitFor(() => expect(api.connectEnvironment).toHaveBeenCalledTimes(2));
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({ sshHost: "h9" });
+    expect(api.saveComputeProvider).toHaveBeenCalledTimes(2);
+    expect(api.saveComputeProvider).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "h8", label: "edge", user: "admin", maxRuns: 3 }),
+    );
   });
 
   it("RNU-FR-MGNX: an environment with no settings asks before the copy, also after a refusal, and a skip copies nothing", async () => {

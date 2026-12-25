@@ -53,6 +53,7 @@ const status = (over: Partial<EnvironmentStatus> = {}): EnvironmentStatus => ({
   turns: [],
   autostart: "on",
   endsWithLogin: false,
+  dockerWorks: true,
   ...over,
 });
 
@@ -242,5 +243,25 @@ describe("Global settings, Environments", () => {
     api.environmentStatus.mockResolvedValue(status());
     await userEvent.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(screen.queryByText(/when you log out/)).toBeNull());
+  });
+
+  it("RNU-FR-JQTP, RNU-FR-CKAT: a host with no Docker offers its installation at each visit, and not while its secrets are locked", async () => {
+    api.listEnvironments.mockResolvedValue([environment()]);
+    api.environmentStatus.mockResolvedValue(status({ dockerWorks: false, locked: true }));
+    const shown = render(<EnvironmentsSettings />);
+    await screen.findByText(/^me@build-box/);
+    const install = { name: "Install on Build box" };
+    expect(screen.queryByRole("button", install)).toBeNull();
+    shown.unmount();
+
+    api.environmentStatus.mockResolvedValue(status({ dockerWorks: false }));
+    api.installEnvironmentTools.mockResolvedValue({ state: "installed", left: [] });
+    render(<EnvironmentsSettings />);
+    expect(await screen.findByText(/Docker does not work on the host yet/)).toBeVisible();
+    api.environmentStatus.mockResolvedValue(status());
+    await userEvent.click(screen.getByRole("button", install));
+    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "docker");
+    expect(await screen.findByText("Docker is on Build box now.")).toBeVisible();
+    expect(screen.queryByRole("button", install)).toBeNull();
   });
 });

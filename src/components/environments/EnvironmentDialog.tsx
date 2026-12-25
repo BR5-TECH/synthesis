@@ -9,6 +9,7 @@ import * as api from "../../api";
 import { onEnvironmentChanged } from "../../environmentEvents";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { logInfo, logWarn } from "../../logging";
+import { windowEnvironment } from "../../state/environmentAddress";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
 import type {
   ComputeProvider,
@@ -18,7 +19,9 @@ import type {
   EnvironmentFailure,
   ProjectHandle,
   SettingsLeft,
+  SshHostInput,
 } from "../../types";
+import { initialInput } from "../compute/formFields";
 import { ChooseProject } from "./ChooseProject";
 import { ConnectHost } from "./ConnectHost";
 import { ConnectSteps } from "./ConnectSteps";
@@ -65,6 +68,14 @@ const failed = (reason: unknown): EnvironmentFailure => ({
 /** RNU-FR-OZVA: the host answers, and it wants another user, key, or passphrase. */
 const REFUSED_SIGN_INS = ["ssh_auth_failed", "ssh_key_locked"];
 
+/** The host whose sign-in the author corrects. A jump host is not the target. */
+interface RefusedSignIn {
+  host: ComputeProvider;
+  isTarget: boolean;
+  /** The connection that goes on after the correction. */
+  goOn: Call;
+}
+
 /** The record of a saved SSH host, or `null` where it cannot be read. */
 const hostOf = async (id: string | null | undefined): Promise<ComputeProvider | null> => {
   if (!id) return null;
@@ -75,6 +86,20 @@ const hostOf = async (id: string | null | undefined): Promise<ComputeProvider | 
   }
 };
 
+const refusedBy = async (
+  failure: EnvironmentFailure,
+  target: string | null,
+  goOn: Call,
+): Promise<RefusedSignIn | null> => {
+  const id = failure.signInHost?.id ?? target;
+  const isTarget = id === target;
+  // The save of a jump host goes to the computer of the window. In a window of an
+  // environment that is not this laptop, and the record of the laptop is the one.
+  if (!isTarget && windowEnvironment() !== null) return null;
+  const host = await hostOf(id);
+  return host && { host, isTarget, goOn };
+};
+
 export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogProps) {
   const environments = useEnvironments();
   const loaded = useEnvironmentsLoaded();
@@ -82,7 +107,7 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
   const [step, setStep] = useState<ShownStep | null>(null);
   const [approval, setApproval] = useState<string | null>(null);
   const [failure, setFailure] = useState<EnvironmentFailure | null>(null);
-  const [refusedHost, setRefusedHost] = useState<ComputeProvider | null>(null);
+  const [refused, setRefused] = useState<RefusedSignIn | null>(null);
   const copy = useCopyChoice();
   const [connecting, setConnecting] = useState<string | null>(null);
   const connectingRef = useRef(connecting);
@@ -164,34 +189,47 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
     }
   };
 
-  const run = async (name: string, call: Call, copies = false, more: More = {}) => {
+  /** `corrects` is the sign-in that this try changes. */
+  const run = async (
+    name: string,
+    call: Call,
+    copies = false,
+    more: More = {},
+    corrects: RefusedSignIn | null = null,
+  ) => {
     const mine = ++attempt.current;
     setStep(null);
     setApproval(null);
     setFailure(null);
     setView({ kind: "connect", name, call, copies });
     let answer: ConnectAnswer;
+    let isStored = true;
     try {
       answer = await call(more);
     } catch (reason) {
+      isStored = false;
       answer = { environment: null, sshHost: null, failure: failed(reason) };
     }
     if (mine !== attempt.current) return;
     if (answer.failure || !answer.environment) {
       const why = answer.failure ?? failed("");
       logWarn(["frontend"], "an environment was not reached", { code: why.code });
-      const refused = REFUSED_SIGN_INS.includes(why.code)
-        ? await hostOf(answer.sshHost ?? answer.environment?.sshHost)
-        : null;
-      if (mine !== attempt.current) return;
       // The host is saved now, so the next try does not save it again.
-      const next = answer.environment
+      const again = answer.environment
         ? known(answer.environment.id)
         : answer.sshHost
           ? toHost({ sshHost: answer.sshHost })
           : call;
-      setView({ kind: "connect", name, call: next, copies });
-      setRefusedHost(refused);
+      const target = answer.sshHost ?? answer.environment?.sshHost ?? null;
+      const next = REFUSED_SIGN_INS.includes(why.code)
+        ? await refusedBy(why, target, again)
+        : // A sign-in that could not be saved is still the one to correct.
+          isStored
+          ? null
+          : corrects;
+      if (mine !== attempt.current) return;
+      setView({ kind: "connect", name, call: again, copies });
+      setRefused(next);
       setFailure(why);
       return;
     }
@@ -208,6 +246,14 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
       setConnecting(null);
       return api.connectEnvironment({ ...input, ...more });
     };
+  /** RNU-FR-OZVA. The number of runs of the record is no part of the fields. */
+  const corrected = ({ host, isTarget, goOn }: RefusedSignIn, input: SshHostInput): Call =>
+    isTarget
+      ? toHost({ newHost: { ...input, ...{ maxRuns: host.maxRuns } } })
+      : async (more) => {
+          await api.saveComputeProvider({ ...initialInput("ssh", host), ...input });
+          return goOn(more);
+        };
   const known =
     (id: string): Call =>
     (more) => {
@@ -323,7 +369,7 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
             step={step}
             approval={approval}
             failure={failure}
-            refusedHost={refusedHost}
+            refusedHost={refused?.host ?? null}
             onCancel={cancel}
             onRetry={() => void run(connection.name, connection.call, connection.copies)}
             onConfirmKey={(confirmedKey, confirmedHost) =>
@@ -332,9 +378,11 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
                 confirmedHost,
               })
             }
-            onSignIn={(newHost) =>
-              void run(connection.name, toHost({ newHost }), connection.copies)
-            }
+            onSignIn={(input) => {
+              if (!refused) return;
+              const call = corrected(refused, input);
+              void run(connection.name, call, connection.copies, {}, refused);
+            }}
             onUpdateNow={() =>
               void run(connection.name, connection.call, connection.copies, { updateNow: true })
             }

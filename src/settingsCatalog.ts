@@ -687,9 +687,9 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         [
           {
             item: "add-machine",
-            label: "New machine",
+            label: "Add a machine",
             note: "A computer that you have, or virtual machines at Hetzner or AWS.",
-            words: "add a machine ssh host hetzner aws amazon vm cloud server provider executor tailscale",
+            words: "new ssh host hetzner aws amazon vm cloud server provider executor tailscale",
           },
         ],
       ),

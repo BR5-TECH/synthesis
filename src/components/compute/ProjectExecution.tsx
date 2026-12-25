@@ -17,6 +17,7 @@ import type {
   ExecutorView,
   ImageDelivery,
   PoolMember,
+  ProviderKind,
 } from "../../types/compute";
 import { AddMachine } from "./AddMachine";
 import {
@@ -27,6 +28,7 @@ import {
   RUNS_CONTINUE,
 } from "./computeText";
 import { ExecutorRow, type Direction } from "./ExecutorRow";
+import { MachineKinds } from "./MachineKinds";
 import { ProjectMachineSize } from "./ProjectMachineSize";
 import { useComputeChanged } from "./useComputeData";
 
@@ -43,11 +45,12 @@ const DELIVERIES: ReadonlyArray<[ImageDelivery, string, string]> = [
 export function ProjectExecution() {
   const [state, setState] = useState<ExecutorPoolState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<ProviderKind | null>(null);
+  /** The kind whose flow just closed. */
+  const [closed, setClosed] = useState<ProviderKind | null>(null);
   const host = useWindowHost();
   const [said, setSaid] = useState("");
   const id = useId();
-  const addButton = useRef<HTMLButtonElement>(null);
   const saidText = useRef<HTMLParagraphElement>(null);
   /** The buttons that move an executor, so that the focus follows it. */
   const movers = useRef(new Map<string, HTMLButtonElement>());
@@ -82,13 +85,6 @@ export function ProjectExecution() {
     refocus.current = null;
     if (key) movers.current.get(key)?.focus();
   }, [state]);
-  // The flow goes away, and the focus goes back to the button that opened it.
-  const focusLater = useRef(false);
-  useEffect(() => {
-    if (adding || !focusLater.current) return;
-    focusLater.current = false;
-    addButton.current?.focus();
-  }, [adding]);
 
   /**
    * Change the pool. Each change starts from the one before it, also where that
@@ -132,7 +128,7 @@ export function ProjectExecution() {
     );
   }
 
-  const { pool, executors, vmProviders, devcontainer, codexLoginFolder } = state;
+  const { pool, executors, available, vmProviders, devcontainer, codexLoginFolder } = state;
   const members = pool.executors;
   const away = members.some((member) => member.providerId);
   const key = (id: string | null | undefined, direction: Direction) => `${id ?? ""}:${direction}`;
@@ -157,16 +153,28 @@ export function ProjectExecution() {
     );
   };
 
+  const closeFlow = () => {
+    setClosed(adding);
+    setAdding(null);
+  };
+  /** RXU-FR-RYVS: a provider that is set up already is added with one act. */
+  const addReady = (provider: ComputeProvider) =>
+    change(
+      (current) =>
+        current.some((member) => idOf(member) === provider.id)
+          ? current
+          : [...current, { providerId: provider.id }],
+      `${provider.label} is added.`,
+    );
   /** The flow of a new machine stored the pool itself. */
   const added = (provider: ComputeProvider, next: ExecutorPoolState | null) => {
-    setAdding(false);
+    closeFlow();
     if (next) {
       saves.current += 1;
       latest.current = next.pool;
       setState(next);
     }
     setSaid(`${provider.label} is added.`);
-    focusLater.current = true;
   };
 
   return (
@@ -220,24 +228,22 @@ export function ProjectExecution() {
             {devcontainer && !away ? (
               <p className="t-ui-xs">{ownMachineReason(state, host)}</p>
             ) : adding ? (
-              <AddMachine
-                project
-                onAdded={added}
-                onCancel={() => {
-                  setAdding(false);
-                  focusLater.current = true;
-                }}
-              />
+              <AddMachine project start={adding} onAdded={added} onCancel={closeFlow} />
             ) : (
               <div className="executors__add">
-                <button
-                  ref={addButton}
-                  type="button"
-                  className="btn btn--default btn--sm"
-                  onClick={() => setAdding(true)}
-                >
-                  Add a machine…
-                </button>
+                <span className="t-label" id={`${id}-add`}>
+                  Add a machine
+                </span>
+                <MachineKinds
+                  labelId={`${id}-add`}
+                  ready={available}
+                  onReady={addReady}
+                  onKind={(kind) => {
+                    setSaid("");
+                    setAdding(kind);
+                  }}
+                  returnTo={closed}
+                />
               </div>
             )}
             <p className="docker-state agent-env__local">

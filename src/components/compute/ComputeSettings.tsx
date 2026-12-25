@@ -5,7 +5,7 @@
  * holds, and the VMs at a vendor with no record. Every change applies at once,
  * so the section holds no dirty state.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
@@ -14,10 +14,12 @@ import type {
   ComputeProviderInput,
   KindFacts,
   OrphanMachine,
+  ProviderKind,
 } from "../../types/compute";
 import { computeErrorCode, computeErrorMessage, NO_LOCAL_ISOLATION } from "./computeText";
 import { SettingsCard, SettingsRow } from "../settings/SettingsRow";
 import { AddMachine } from "./AddMachine";
+import { MachineKinds } from "./MachineKinds";
 import { MachineList } from "./MachineList";
 import { ProviderForm } from "./ProviderForm";
 import { ProviderRow } from "./ProviderRow";
@@ -28,9 +30,6 @@ export interface ProviderEditRequest {
   providerId: string;
   nonce: number;
 }
-
-/** The key of the add flow, beside the ids of the providers. */
-const ADD = "add";
 
 interface ComputeSettingsProps {
   editRequest?: ProviderEditRequest | null;
@@ -43,13 +42,16 @@ export function ComputeSettings({ editRequest, onEditRequestHandled }: ComputeSe
   const [kinds, setKinds] = useState<KindFacts[]>([]);
   const [orphans, setOrphans] = useState<OrphanMachine[]>([]);
   const [editing, setEditing] = useState<ComputeProvider | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<ProviderKind | null>(null);
+  /** The kind whose flow just closed. */
+  const [closed, setClosed] = useState<ProviderKind | null>(null);
+  const labelId = useId();
   const [said, setSaid] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [machines, reloadMachines] = useComputeMachines(true);
-  /** The button that opened the form or the flow that just closed. */
+  /** The provider whose form just closed. */
   const returnTo = useRef<string | null>(null);
   const focusReturn = (key: string) => (button: HTMLButtonElement | null) => {
     if (button && returnTo.current === key) {
@@ -111,11 +113,12 @@ export function ComputeSettings({ editRequest, onEditRequestHandled }: ComputeSe
     if (!next && editing) returnTo.current = editing.id;
     setFormError(null);
     setEditing(next);
-    setAdding(false);
+    setAdding(null);
+    setClosed(null);
   };
   const closeFlow = (sentence: string) => {
-    returnTo.current = ADD;
-    setAdding(false);
+    setClosed(adding);
+    setAdding(null);
     setSaid(sentence);
   };
 
@@ -157,9 +160,12 @@ export function ComputeSettings({ editRequest, onEditRequestHandled }: ComputeSe
       <SettingsCard>
         <SettingsRow
           setting="global/compute:add-machine"
+          labelId={labelId}
+          wide
           below={
             adding ? (
               <AddMachine
+                start={adding}
                 onAdded={(provider) => {
                   closeFlow(`${provider.label} is ready.`);
                   reload();
@@ -176,18 +182,15 @@ export function ComputeSettings({ editRequest, onEditRequestHandled }: ComputeSe
           }
         >
           {!adding && (
-            <button
-              type="button"
-              ref={focusReturn(ADD)}
-              className="btn btn--default btn--sm"
-              onClick={() => {
+            <MachineKinds
+              labelId={labelId}
+              onKind={(kind) => {
                 open(null);
                 setSaid("");
-                setAdding(true);
+                setAdding(kind);
               }}
-            >
-              Add a machine…
-            </button>
+              returnTo={closed}
+            />
           )}
         </SettingsRow>
       </SettingsCard>

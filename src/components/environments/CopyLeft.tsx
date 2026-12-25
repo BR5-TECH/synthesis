@@ -42,13 +42,17 @@ const hasSame = (list: readonly SettingsLeft[], one: SettingsLeft) =>
 
 interface CopyLeftProps {
   name: string;
-  /** Held by the surface, so that its answer stays while the surface changes. */
-  docker: EnvironmentInstallState;
+  /**
+   * Held by the surface, so that its answer stays while the surface changes.
+   * Absent where another part of the surface has the installation.
+   */
+  docker?: EnvironmentInstallState;
+  onInstalled?: () => void;
   left: readonly SettingsLeft[];
 }
 
-export function CopyLeft({ name, docker, left }: CopyLeftProps) {
-  const { answer } = docker;
+export function CopyLeft({ name, docker, left, onInstalled }: CopyLeftProps) {
+  const answer = docker?.answer ?? null;
   const isDone = answer !== null && answer.state !== "by_hand";
   // What did not go along stays, and the host says again what does not work.
   const shown = isDone
@@ -56,7 +60,10 @@ export function CopyLeft({ name, docker, left }: CopyLeftProps) {
     : left;
   const isWaiting = answer?.state === "waits";
   const lacksDocker = shown.some(needsDocker) && !isWaiting;
-  const install = () => void docker.install();
+  const install = async () => {
+    const made = await docker?.install();
+    if (made && made.state !== "by_hand") onInstalled?.();
+  };
   if (shown.length === 0 && !answer) return null;
   return (
     <div className="env-left-box">
@@ -73,18 +80,18 @@ export function CopyLeft({ name, docker, left }: CopyLeftProps) {
           ))}
         </ul>
       )}
-      {lacksDocker && (
+      {docker && lacksDocker && (
         <InstallTools
           host={name}
           tools={["docker"]}
           byHand={answer?.state === "by_hand"}
           command={answer?.command}
           busy={docker.busy}
-          onInstall={install}
-          onCheck={install}
+          onInstall={() => void install()}
+          onCheck={() => void install()}
         />
       )}
-      {docker.error && (
+      {docker?.error && (
         <p className="env-note env-note--error" role="alert">
           {docker.error}
         </p>

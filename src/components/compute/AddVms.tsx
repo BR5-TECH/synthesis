@@ -20,7 +20,7 @@ import type {
 import { AwsLogin } from "./AwsLogin";
 import {
   computeErrorCode,
-  durationText,
+  endsWhen,
   EXTRA_COST,
   formatHourly,
   KIND_LABELS,
@@ -83,6 +83,9 @@ export function AddVms({ facts, providers, onAdded, onCancel }: AddVmsProps) {
   );
   const [entries, setEntries] = useState<readonly AwsSignInEntry[]>([]);
   const [entry, setEntry] = useState("");
+  /** The values of the laptop are read, so that no field changes under the author. */
+  const [isFilled, setFilled] = useState(kind !== "aws");
+  const [chose, setChose] = useState(false);
   const [saved, setSaved] = useState<ComputeProvider | null>(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -124,6 +127,7 @@ export function AddVms({ facts, providers, onAdded, onCancel }: AddVmsProps) {
         setEntries(known);
         const first = known[0] ?? lastSignIn(providers);
         if (first) fill(first);
+        setFilled(true);
       });
     return () => {
       live = false;
@@ -240,11 +244,14 @@ export function AddVms({ facts, providers, onAdded, onCancel }: AddVmsProps) {
               options={entries.map((one) => [signInKey(one), one.name] as const)}
               onChange={(key) => {
                 const next = entries.find((one) => signInKey(one) === key);
+                setChose(true);
                 if (next) fill(next);
               }}
             />
           )}
-          <AwsLogin key={entry} input={input} patch={patch} primary />
+          {isFilled && (
+            <AwsLogin key={entry} input={input} patch={patch} primary takesFocus={!chose} />
+          )}
         </>
       )}
       {(list.reading || typed !== secret) && (
@@ -291,7 +298,7 @@ export function AddVms({ facts, providers, onAdded, onCancel }: AddVmsProps) {
                 : "Reading the price…"}
           </p>
           {quote?.extraCost && <p className="env-note">{EXTRA_COST}</p>}
-          <p className="env-note">{endsText(input)}</p>
+          <p className="env-note">Ends {endsWhen(input)}.</p>
           <details className="set-more">
             <summary>Options</summary>
             <div className="set-more__text compute-form__fields">
@@ -328,15 +335,6 @@ export function AddVms({ facts, providers, onAdded, onCancel }: AddVmsProps) {
 }
 
 const countText = (count: number) => (count === 1 ? "1 VM" : `${count} VMs`);
-
-const ENDS = {
-  merged: "Ends when the pull request is merged, ",
-  work_done: "Ends when the work of the run is done, ",
-  limits_only: "Ends ",
-};
-
-const endsText = (input: ComputeProviderInput) =>
-  `${ENDS[input.destroyWhen]}after ${durationText(input.idleTimeoutMinutes)} with no turn, and after ${durationText(input.maxLifetimeMinutes)} at most.`;
 
 function VmFacts({ input, type }: { input: ComputeProviderInput; type?: ServerType }) {
   return (

@@ -15,9 +15,11 @@ import { useAwsSignIn } from "./useAwsSignIn";
 interface AwsLoginProps extends Pick<KindFieldsProps, "input" | "patch" | "provider"> {
   /** The sign-in is the next step of the surface. */
   primary?: boolean;
+  /** Take the focus: the sign-in button, or the start URL where it is empty. */
+  takesFocus?: boolean;
 }
 
-export function AwsLogin({ input, patch, provider, primary = false }: AwsLoginProps) {
+export function AwsLogin({ input, patch, provider, primary = false, takesFocus = false }: AwsLoginProps) {
   const aws = input.aws as AwsSettings;
   const { waiting, error, signIn, cancel } = useAwsSignIn();
   const [accounts, setAccounts] = useState<AwsAccount[]>([]);
@@ -69,6 +71,7 @@ export function AwsLogin({ input, patch, provider, primary = false }: AwsLoginPr
       <div className="compute-form__row">
         <TextField
           label="Start URL"
+          first={takesFocus && !aws.startUrl}
           value={aws.startUrl}
           placeholder="https://acme.awsapps.com/start"
           note="The address of your AWS access portal (IAM Identity Center)."
@@ -84,6 +87,7 @@ export function AwsLogin({ input, patch, provider, primary = false }: AwsLoginPr
         <button
           ref={signInButton}
           type="button"
+          autoFocus={takesFocus && Boolean(aws.startUrl)}
           className={primary && !signedIn ? "btn btn--primary" : "btn btn--default"}
           // Not `disabled`, so the button keeps the focus during the sign-in.
           aria-disabled={waiting || !aws.startUrl.trim()}

@@ -81,6 +81,8 @@ export function leftText({ name, reason }: SettingsLeft): string {
       return "Docker was not found on the host, and the agents need it.";
     case "docker_daemon_unreachable":
       return "Docker on the host does not answer your user there, and the agents need it.";
+    case "docker_not_verified":
+      return "Docker does not work on the host yet, and the agents need it.";
     case "needs_sign_in":
       return `${shown} was copied without its sign-in. Sign in again in the settings of the environment, in the Compute section.`;
     case "path_empty":
@@ -95,7 +97,7 @@ export function leftText({ name, reason }: SettingsLeft): string {
 
 /** RNU-FR-CKAT: what the installation of Docker on the host corrects. */
 export const needsDocker = ({ reason }: SettingsLeft): boolean =>
-  reason === "docker_not_found" || reason === "docker_daemon_unreachable";
+  ["docker_not_found", "docker_daemon_unreachable", "docker_not_verified"].includes(reason);
 
 /** RNU-FR-DVLH: what a clone on the host does not have, or `null` for nothing. */
 export function staysText({

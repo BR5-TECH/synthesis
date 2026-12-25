@@ -112,14 +112,20 @@ export const DESTROY_WHEN: ReadonlyArray<[DestroyWhen, string]> = [
 ];
 
 const ENDS: Record<DestroyWhen, string> = {
-  merged: "when the pull request of its run is merged, ",
-  work_done: "when the work of its run is done, ",
+  merged: "when the pull request is merged, ",
+  work_done: "when the work of the run is done, ",
   limits_only: "",
 };
 
+type EndLimits = Pick<ComputeProvider, "destroyWhen" | "idleTimeoutMinutes" | "maxLifetimeMinutes">;
+
+/** When a VM ends, after "A VM ends" or "Ends". */
+export const endsWhen = (p: EndLimits) =>
+  `${ENDS[p.destroyWhen]}after ${durationText(p.idleTimeoutMinutes)} with no turn, and after ${durationText(p.maxLifetimeMinutes)} at most`;
+
 /** RXU-FR-SPND: the limits that a confirmation of the price is for. */
 export const limitsText = (p: ComputeProvider) =>
-  `A VM ends ${ENDS[p.destroyWhen]}after ${p.idleTimeoutMinutes} minutes with no turn, and after ${p.maxLifetimeMinutes} minutes at most. At most ${p.maxMachines} VMs exist at one time.`;
+  `A VM ends ${endsWhen(p)}. At most ${p.maxMachines === 1 ? "1 VM exists" : `${p.maxMachines} VMs exist`} at one time.`;
 
 /** Minutes as a person says them, such as `8 h` or `1 h 30 min`. */
 export function durationText(minutes: number): string {

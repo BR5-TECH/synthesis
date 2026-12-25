@@ -21,6 +21,7 @@ pub(crate) mod client;
 mod conditional;
 pub(crate) mod create;
 pub(crate) mod link;
+pub(crate) mod merge;
 mod model;
 pub(crate) mod protection;
 pub(crate) mod stack;

@@ -7,7 +7,7 @@
 import type { FactoryItem, ReconcileFinding } from "../../../types";
 import { routeFactoryFromTab } from "../../../state/factoryTabs";
 import type { HldHunk } from "./useHldHunk";
-import { BADGES, effectLine, findingRef, hunkLines, inSyncLine } from "./rctModel";
+import { BADGES, effectLine, findingRef, hunkLines } from "./rctModel";
 
 export interface ReconcileDetailProps {
   finding: ReconcileFinding;
@@ -156,16 +156,6 @@ export function ReconcileDetail(props: ReconcileDetailProps) {
               </li>
             ))}
           </ul>
-          <div className="fac-rct__actions">
-            <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={props.onDismiss}>
-              Dismiss
-            </button>
-          </div>
-        </>
-      )}
-      {finding.kind === "in_sync" && (
-        <>
-          <p className="fac-rct__why">{inSyncLine(finding)}</p>
           <div className="fac-rct__actions">
             <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={props.onDismiss}>
               Dismiss

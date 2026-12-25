@@ -7,12 +7,14 @@
  * tail following are those of each other column. It adds the header that
  * names the agent of the role slot (FFL-FR-KFHW), a second view where the host
  * has one (FFL-FR-ECZA), the Sees line (FFL-FR-MSIG, FFL-FR-FKUE), and what it
- * draws below an agent comment: a queue proposal card (FFL-FR-KHTZ), a start
+ * draws below an agent comment: a queue proposal card (FFL-FR-KHTZ), a focus
+ * proposal card (FFL-FR-NFED), a start
  * proposal card (FFL-FR-MFIK), a pause state row (FFL-FR-OWSW), and the line of a plan proposal that adds an item
  * (FFL-FR-UJEJ). It offers no control that approves, starts, merges, or raises
  * a limit on behalf of the agent (FFL-FR-SBBE).
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 import * as api from "../../../api";
 import { onFactoryChanged } from "../../../factoryEvents";
@@ -21,10 +23,12 @@ import { useDiscussions } from "../../../hooks/useDiscussions";
 import { logInfo, logWarn } from "../../../logging";
 import { useProjectAgents } from "../../../state/agentRegistry";
 import { focusDiscussion, requestPendingFocus } from "../../../state/discussionFocus";
-import { setComposerBody } from "../../../state/discussionSession";
+import { getDiscussionSession, setComposerBody } from "../../../state/discussionSession";
 import { useRailSelection, type ColumnKey } from "../../../state/discussionColumn";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { loadFactoryPlan } from "../../../state/factoryPlan";
+import { takeFactoryPost, useFactoryPostVersion } from "../../../state/factoryPosts";
+import type { FocusProposal } from "../../../types/factoryBrief";
 import type { Comment, Discussion, FactoryDiscussionTarget, FactorySeesEntry, FactorySelection } from "../../../types";
 import { DiscussionColumn, discussionsLoadFailures } from "../../DraftDiscussion/DiscussionColumn";
 import type { HunkOpening } from "../../DraftDiscussion/OpenDiscussion";
@@ -39,7 +43,17 @@ import { addsPlanItem, askAbout, planProposalIds, PROPOSED_LINE, reportsPause, p
 import { openSeesEntry } from "./openSeesEntry";
 import { PauseRow } from "./PauseRow";
 import { QueueProposalCard } from "./QueueProposalCard";
+import { FactoryBrief } from "./FactoryBrief";
+import { FocusProposalCard } from "./FocusProposalCard";
 import { RunStartCard } from "./RunStartCard";
+
+/** FFL-FR-VFDN, FFL-FR-AGJN: the view of the brief that is saved per project. */
+export interface FloorBriefView {
+  briefFolded: boolean;
+  setBriefFolded: (folded: boolean) => void;
+  briefSetupDismissed: boolean;
+  dismissBriefSetup: () => void;
+}
 
 export interface FactoryFloorColumnProps {
   target: FactoryDiscussionTarget;
@@ -73,6 +87,13 @@ export interface FactoryFloorColumnProps {
   onCancelHunk?: () => void;
   /** RCT-FR-QNMB: the discussion of a hunk was opened. */
   onOpened?: (discussion: Discussion) => void;
+  /** FFL-FR-VFDN: the column shows the brief above its thread. */
+  brief?: FloorBriefView;
+}
+
+/** FFL-FR-LFSD: the issue of another project, in the browser. The log holds no address. */
+function openWebLink(url: string): void {
+  void openUrl(url).catch(() => logWarn(["frontend"], "external blocker not opened", {}));
 }
 
 /** The session key of the unsent first message of a surface. */
@@ -100,6 +121,7 @@ export function FactoryFloorColumn({
   openingHunk = null,
   onCancelHunk,
   onOpened,
+  brief,
 }: FactoryFloorColumnProps) {
   const [view, setView] = useState<"discussion" | "second">("discussion");
   // FFL-FR-GOPF / CMS-FR-JDDO: each comment carries the selection of the host surface.
@@ -169,20 +191,40 @@ export function FactoryFloorColumn({
   }, [nonce]);
 
   // RCT-FR-RWLK: the host posts a request to the agent of the slot.
+  const send = (text: string) => {
+    const done = shownThread
+      ? discussions.reply(shownThread, text, [], [])
+      : discussions.open(text, [], null).then((d) => setSelected(d.id));
+    return Promise.resolve(done).catch((e: unknown) => {
+      logWarn(["frontend"], "factory discussion post failed", { surface: target.surface, outcome: factoryErrorCode(e) });
+      // The text is not lost: it waits in the composer, after what the author typed there.
+      const place = shownThread ?? opening;
+      const typed = getDiscussionSession(place).body.trim();
+      setComposerBody(place, typed ? `${typed}\n\n${text}` : text);
+    });
+  };
   const postNonce = post?.nonce ?? 0;
   useEffect(() => {
     if (!post) return;
-    const done = shownThread
-      ? discussions.reply(shownThread, post.text, [], [])
-      : discussions.open(post.text, [], null).then((d) => setSelected(d.id));
-    void Promise.resolve(done)
-      .catch((e: unknown) =>
-        logWarn(["frontend"], "factory discussion post failed", { surface: target.surface, outcome: factoryErrorCode(e) }),
-      )
-      .finally(() => onPosted?.());
+    void send(post.text).finally(() => onPosted?.());
     // The nonce names the post.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [postNonce]);
+
+  // HLE-FR-TVLF / FFL-FR-VDUV: a request that another surface left for this
+  // column. It waits until the discussion of the target is known, so it goes
+  // into the thread that the column shows and opens no second one.
+  const postVersion = useFactoryPostVersion();
+  const settled = shownThread !== null;
+  useEffect(() => {
+    if (!settled) return;
+    const text = takeFactoryPost(target);
+    if (text === null) return;
+    setView("discussion");
+    void send(text);
+    // The version and the settled thread name the request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [postVersion, settled, targetKey]);
 
   // FFL-FR-UJEJ: the plan proposals of the shown thread, as the review of
   // MPV-map-proposal-review.md reads them for their summary rows.
@@ -205,6 +247,7 @@ export function FactoryFloorColumn({
     [labels, plan.data],
   );
   const refreshState = state.refresh;
+  const [focusProposal, setFocusProposal] = useState<FocusProposal | null>(null);
 
   const extras = useCallback(
     (comment: Comment): ReactNode => {
@@ -212,7 +255,8 @@ export function FactoryFloorColumn({
       const starts = comment.attachments.flatMap((a) => (a.kind === "runStartProposal" ? [a.itemIds] : []));
       const pause = reportsPause(comment);
       const proposes = planProposalIds(comment).some((id) => adding.has(id));
-      if (cards.length === 0 && starts.length === 0 && !pause && !proposes) return null;
+      const focus = focusProposal?.commentRef === comment.id ? focusProposal : null;
+      if (cards.length === 0 && starts.length === 0 && !pause && !proposes && !focus) return null;
       return (
         <>
           {cards.map((proposal) => (
@@ -227,6 +271,7 @@ export function FactoryFloorColumn({
               onDecided={refreshState}
             />
           ))}
+          {focus && <FocusProposalCard key={focus.id} proposal={focus} label={label} onDecided={() => setFocusProposal(null)} />}
           {starts.map((itemIds) => (
             <RunStartCard
               key={itemIds.join(" ")}
@@ -246,7 +291,7 @@ export function FactoryFloorColumn({
         </>
       );
     },
-    [factory, plan.data, label, target.surface, seedComposer, refreshState, adding],
+    [factory, plan.data, label, target.surface, seedComposer, refreshState, adding, focusProposal],
   );
 
   // FFL-FR-KFHW: the agent of the slot, by `roles` of the Factory state.
@@ -282,6 +327,20 @@ export function FactoryFloorColumn({
         </div>
         <SeesLine entries={sees} testId={`${testId}-sees`} onOpen={(entry) => void openSeesEntry(entry)} />
       </div>
+      {brief && (
+        <FactoryBrief
+          factory={factory}
+          plan={plan.data}
+          label={label}
+          folded={brief.briefFolded}
+          onFolded={brief.setBriefFolded}
+          setupDismissed={brief.briefSetupDismissed}
+          onDismissSetup={brief.dismissBriefSetup}
+          nicknameOf={(id) => nicknameOf(agents.length > 0 ? agents : discussions.agents, id)}
+          onOpenExternal={openWebLink}
+          onFocusProposal={setFocusProposal}
+        />
+      )}
       {view === "second" && secondView?.content}
       <ComposerPlaceholderContext.Provider value={askAbout(subject)}>
       <CommentExtrasProvider value={extras}>

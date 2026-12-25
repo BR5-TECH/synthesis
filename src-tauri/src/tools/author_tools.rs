@@ -358,6 +358,8 @@ struct StrictOption {
     answer: String,
     summary: String,
     description: String,
+    #[serde(default)]
+    recommended: Option<bool>,
 }
 
 impl From<StrictArgs> for EscalateToUserArgs {
@@ -376,6 +378,7 @@ impl From<StrictArgs> for EscalateToUserArgs {
                                 answer: o.answer,
                                 summary: o.summary,
                                 description: o.description,
+                                recommended: o.recommended,
                             })
                             .collect()
                     }),
@@ -392,7 +395,7 @@ pub fn read_escalation(
 ) -> Result<(String, Vec<GraduationEscalationQuestion>), String> {
     let strict: StrictArgs = serde_json::from_value(arguments).map_err(|error| {
         format!(
-            "The escalate_to_user arguments could not be read: {error}. Give `reason` and `questions`, where each question has `question` and optional `options` of `answer`, `summary`, and `description`, and no other field."
+            "The escalate_to_user arguments could not be read: {error}. Give `reason` and `questions`, where each question has `question` and optional `options` of `answer`, `summary`, `description`, and optional `recommended`, and no other field."
         )
     })?;
     escalate_to_user::normalize(&strict.into()).map_err(|refusal| refusal.to_string())
@@ -438,6 +441,10 @@ fn escalate_schema() -> Value {
                                     "description": {
                                         "type": "string",
                                         "maxLength": escalate_to_user::OPTION_DESCRIPTION_LIMIT
+                                    },
+                                    "recommended": {
+                                        "type": "boolean",
+                                        "description": "True on the one response that you would choose. Leave it out where you have no preference."
                                     }
                                 }
                             }

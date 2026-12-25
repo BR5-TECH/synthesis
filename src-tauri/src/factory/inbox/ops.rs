@@ -36,19 +36,15 @@ struct InboxChanged {
 /// adapter did to make it.
 pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Assembled {
     let mut read = Reads::default();
-    let (hunks, gap) = read.timed(adapters::HLD, || reads::hld(app, snapshot)).unwrap_or_default();
+    let hunks = read.timed(adapters::HLD, || reads::hld(snapshot)).unwrap_or_default();
     let proposals =
         read.timed(adapters::APPROVALS, || reads::plan_proposals(app)).unwrap_or_default();
     let live = read
         .timed(adapters::RUN_QUESTIONS, || reads::live_questions(app, snapshot))
         .unwrap_or_default();
-    // DIB-FR-VUWC: the two adapters read the same run records, so a read that
-    // fails removes the items of both.
-    let entries = read
-        .timed_shared(&[adapters::FOLLOW_UPS, adapters::AGENT_NOTES], || {
-            reads::run_entries(app, snapshot)
-        })
-        .unwrap_or_default();
+    let entries =
+        read.timed(adapters::FOLLOW_UPS, || reads::run_entries(app, snapshot)).unwrap_or_default();
+    let (draft_instants, open_titles) = reads::drafts_and_titles(snapshot);
     let now = crate::notes::now_rfc3339();
     let unpublished = snapshot.unpublished();
     let inputs = InboxInputs {
@@ -60,9 +56,12 @@ pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Asse
         reached: &snapshot.reached,
         plan_proposals: &proposals,
         hunks: &hunks,
-        gaps: &gap,
         queue_proposals: &snapshot.store.queue_proposals,
+        focus_proposal: snapshot.store.focus_proposal.as_ref(),
+        focus_items: snapshot.settings.focus.as_ref().map_or(&[], |f| f.item_ids.as_slice()),
         unpublished: &unpublished,
+        draft_instants: &draft_instants,
+        open_titles: &open_titles,
         now: &now,
     };
     assemble(&AdapterInputs { base: &inputs, live_questions: &live, run_entries: &entries }, &read)
@@ -116,31 +115,16 @@ pub fn list_impl<R: Runtime>(
     Ok(assembled.items)
 }
 
-/// What one item says for DIB-FR-YWOK: its id, its items, its run, its
-/// title, its count, and the end of its live wait. The instant of an item
-/// that waits since the call is not part of it.
-type Entry = (String, Vec<String>, Option<String>, String, usize, Option<String>);
-
-fn signature(items: &[InboxItem]) -> Vec<Entry> {
-    items
-        .iter()
-        .map(|i| {
-            (
-                i.id.clone(),
-                i.item_ids.clone(),
-                i.run_id.clone(),
-                i.title.clone(),
-                i.waiting_count,
-                i.live_until.clone(),
-            )
-        })
-        .collect()
+/// What the list says for DIB-FR-YWOK: each field of each item, less the
+/// instant of an item that waits since the call.
+fn signature(items: &[InboxItem]) -> Vec<InboxItem> {
+    items.iter().map(|i| InboxItem { since: String::new(), ..i.clone() }).collect()
 }
 
 /// DIB-FR-YWOK: emit `"factory inbox changed"` where the list differs from
 /// the list of the last emission of the project.
 pub fn emit_if_changed<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> bool {
-    type Last = Mutex<HashMap<String, Vec<Entry>>>;
+    type Last = Mutex<HashMap<String, Vec<InboxItem>>>;
     static LAST: OnceLock<Last> = OnceLock::new();
     let assembled = assembled_of(app, snapshot);
     for fields in assembled.reports.iter().filter_map(fault_fields) {

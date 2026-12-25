@@ -162,6 +162,7 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
         openspec: None,
         run_summary: None,
         behaviors: Vec::new(),
+        pushed_head: None,
         landings: Vec::new(),
         reverts: Vec::new(),
         proof: ProofRecord::default(),

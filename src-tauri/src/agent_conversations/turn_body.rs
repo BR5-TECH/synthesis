@@ -83,6 +83,7 @@ pub(super) fn ends_turn(name: &str) -> bool {
         crate::tools::request_change_action::NAME,
         crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
         crate::tools::factory_tools::PROPOSE_RUN_START,
+        crate::tools::factory_tools::PROPOSE_FOCUS,
     ]
     .contains(&name)
 }

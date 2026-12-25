@@ -65,6 +65,8 @@ pub struct FakeState {
     /// The highest issue number that the fake made, so a deleted issue never
     /// gives its number to a new one.
     pub last_issue: u64,
+    /// GDP-FR-KIMT: the issues of other repositories that the token reads.
+    pub outside: Vec<IssueLink>,
     /// Fail every read with this code.
     pub read_error: Option<String>,
     /// Fail `read_issue` of this issue alone with this code, so the other
@@ -130,6 +132,10 @@ pub fn issue(number: u64, issue_type: Option<&str>) -> TrackerIssue {
     }
 }
 
+fn at(link: &IssueLink) -> IssueAddress {
+    IssueAddress { owner: link.owner.clone(), repo: link.repo.clone(), number: link.number }
+}
+
 pub fn link(number: u64, state: &str) -> IssueLink {
     IssueLink {
         owner: "acme".into(),
@@ -175,6 +181,7 @@ impl FakeTracker {
                 writes: 0,
                 lost_answer: None,
                 last_issue: 0,
+                outside: Vec::new(),
                 read_error: None,
                 read_issue_error: None,
                 clock: 0,
@@ -453,6 +460,30 @@ impl TrackerAdapter for FakeTracker {
     fn remove_blocked_by(&self, number: u64, blocker: u64) -> Result<(), String> {
         let mut s = self.write(format!("remove_blocked_by {number} {blocker}"))?;
         s.issue_mut(number)?.blocked_by.retain(|b| b.number != blocker);
+        Ok(())
+    }
+
+    fn read_address(&self, address: &IssueAddress) -> Result<Option<IssueLink>, String> {
+        let s = self.lock();
+        Ok(s.outside.iter().find(|l| at(l) == *address).cloned())
+    }
+
+    fn add_external_blocker(&self, number: u64, blocker: &IssueAddress) -> Result<(), String> {
+        let mut s = self.write(format!(
+            "add_external_blocker {number} {}/{}#{}",
+            blocker.owner, blocker.repo, blocker.number
+        ))?;
+        let found = s.outside.iter().find(|l| at(l) == *blocker).cloned();
+        s.issue_mut(number)?.blocked_by.extend(found);
+        Ok(())
+    }
+
+    fn remove_external_blocker(&self, number: u64, blocker: &IssueAddress) -> Result<(), String> {
+        let mut s = self.write(format!(
+            "remove_external_blocker {number} {}/{}#{}",
+            blocker.owner, blocker.repo, blocker.number
+        ))?;
+        s.issue_mut(number)?.blocked_by.retain(|b| at(b) != *blocker);
         Ok(())
     }
 

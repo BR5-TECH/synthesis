@@ -76,6 +76,9 @@ pub struct ProposedResponseArgs {
     pub answer: String,
     pub summary: String,
     pub description: String,
+    /// ESU-FR-ZHYT.
+    #[serde(default)]
+    pub recommended: Option<bool>,
 }
 
 /// ESU contract surface: one question, as the model writes it.
@@ -186,12 +189,13 @@ pub fn normalize(
                 answer: answer.to_string(),
                 summary: summary.to_string(),
                 description: description.to_string(),
+                recommended: option.recommended == Some(true),
             });
         }
         questions.push(GraduationEscalationQuestion {
             position: position as u32,
             question: text.to_string(),
-            options,
+            options: crate::graduation::one_recommendation(options),
         });
     }
     Ok((reason.to_string(), questions))

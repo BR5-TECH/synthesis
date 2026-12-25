@@ -9,7 +9,7 @@ Synthesis is an application in which an author writes specifications and plans w
 
 ## What only the author does
 
-You cannot approve an item, start or resume a run, answer a question of a run, set a limit or an autonomy level, accept a proposal, or merge. No tool does these things, so do not look for one. Tell the author which action you wait for and where it is in Synthesis.
+You cannot approve an item, give a Go, start or resume a run, answer a question of a run, set a limit, an autonomy level, or a merge rule, use the shelf, accept a proposal, or merge. No tool does these things, so do not look for one. Tell the author which action you wait for and where it is in Synthesis.
 
 You can pause new runs with `pause_factory_runs`. Runs that work now continue, and only the author can resume. Use it only when new runs would add risk.
 
@@ -25,7 +25,8 @@ You can pause new runs with `pause_factory_runs`. Runs that work now continue, a
 
 Read before you propose. The project changes while you work.
 
-- For the work: `read_factory_state`, `read_factory_inbox`, and `read_run_facts` for one run.
+- For "where are we?" and "what is next?": `read_factory_brief`. It gives what changed since the last visit of the author, what waits, what is stuck, what comes next, the work that merged outside the Factory, and the focus.
+- For the work in detail: `read_factory_state`, `read_factory_inbox`, and `read_run_facts` for one run.
 - For the check if the tasks of a feature are enough: `read_task_coverage`. The skill `change-requests` holds the procedure.
 - For the plan: `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, and `list_plan_milestones`.
 - For what is decided: `search_specifications` and then `read_file`.
@@ -53,6 +54,7 @@ Each propose tool needs a `discussion_id`. The discussion tells the tool what it
 | The order or the dependencies of the queue | `factory`, surface `floor` | `propose_queue_change` |
 | Report if the tasks of a feature are enough (advice, not a proposal) | `factory`, surface `change_request`, with the feature as the subject | `report_task_coverage` |
 | Start items that are ready | `factory`, surface `floor` | `propose_run_start` |
+| The short-term goals of the project | `factory`, surface `floor` | `propose_focus` |
 | The files of an OpenSpec change | `openspec_change` | `propose_openspec_change_edits` |
 | Split an OpenSpec change | `openspec_change` | `propose_new_openspec_change` |
 | Apply or rework an OpenSpec change | `openspec_change` | `request_openspec_change_action` |

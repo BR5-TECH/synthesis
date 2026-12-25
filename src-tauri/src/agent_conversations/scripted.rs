@@ -597,9 +597,10 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::ask_discussion_questions::NAME,
         ];
         let pause = crate::tools::factory_tools::PAUSE_FACTORY_RUNS;
-        // FTL-FR-OOUJ: the five Factory tools; the HLD read tools follow the
+        // FTL-FR-OOUJ: the six Factory tools; the HLD read tools follow the
         // plan tools (CVL-FR-HDQY).
         factory.extend([
+            crate::tools::factory_tools::READ_FACTORY_BRIEF,
             crate::tools::factory_tools::READ_FACTORY_STATE,
             crate::tools::factory_tools::READ_FACTORY_INBOX,
             crate::tools::factory_tools::READ_FACTORY_SPEND,
@@ -610,7 +611,11 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::factory_tools::REPORT_TASK_COVERAGE,
         ]);
         let mut floor = factory.clone();
-        floor.extend([crate::tools::factory_tools::PROPOSE_RUN_START, pause]);
+        floor.extend([
+            crate::tools::factory_tools::PROPOSE_RUN_START,
+            crate::tools::factory_tools::PROPOSE_FOCUS,
+            pause,
+        ]);
         for mut set in [factory, floor] {
             set.push(crate::tools::propose_prompt_changes::NAME);
             let mut with_plan = set.clone();

@@ -9,7 +9,7 @@ use crate::logging::BUFFER;
 
 use super::discussions::{context_impl, open_impl, Sees};
 use super::orchestrator::effects::LiveEffects;
-use super::reconcile::{Finding, ReconcileStart};
+use super::reconcile::{Finding, Findings, ReconcileStart};
 use super::FactoryError;
 
 /// FDS-FR-CNWP: `"open factory discussion (target)"`.
@@ -43,7 +43,7 @@ pub fn start_reconcile(app: AppHandle) -> Result<ReconcileStart, FactoryError> {
 /// RCN-FR-GKGH: `"list reconcile findings"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn list_reconcile_findings(app: AppHandle) -> Result<Vec<Finding>, FactoryError> {
+pub fn list_reconcile_findings(app: AppHandle) -> Result<Findings, FactoryError> {
     super::reconcile::list_impl(&app, &BUFFER)
 }
 

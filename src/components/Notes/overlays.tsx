@@ -1,4 +1,5 @@
 import type { NoteListItem, NoteScope } from "../../types";
+import { PlanThisEntry } from "../PlanThisEntry";
 import type { MoveTarget, Overlay, PublishAvailability } from "./helpers";
 
 // Overlays (NTS-FR-19 … NTS-FR-24)
@@ -118,7 +119,7 @@ export function NoteOverlay({
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
   if (overlay.kind === "menu") {
-    // NTS-FR-19: exactly six entries, in this order.
+    // NTS-FR-19: exactly seven entries, in this order.
     const publishReason =
       publishAvailability.status === "loading"
         ? "Checking the GitHub publication…"
@@ -160,6 +161,23 @@ export function NoteOverlay({
             Set Reminder…
           </div>
         )}
+        {/* NTS-FR-CERX: the text of the note, as one package of the plan. */}
+        <PlanThisEntry
+          source={{ kind: "note", text: item.note.body }}
+          refusal={item.note.body.trim() === "" ? "This note has no text" : null}
+          onDone={onClose}
+        >
+          {(label, reason, run) => (
+            <div
+              className={reason ? "menu-item menu-item--disabled" : "menu-item"}
+              aria-disabled={reason ? "true" : undefined}
+              title={reason}
+              onClick={reason ? undefined : run}
+            >
+              {label}
+            </div>
+          )}
+        </PlanThisEntry>
         {/* NTS-FR-FYUJ: enabled only where the availability read answered
             `available`; otherwise disabled with the reason on hover and in its
             accessible description. */}

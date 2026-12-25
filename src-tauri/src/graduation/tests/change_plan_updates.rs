@@ -44,6 +44,7 @@ pub(super) fn questions() -> Vec<AgentEscalationQuestion> {
                 answer: "Keep the name session_id.".into(),
                 summary: "Keep the name".into(),
                 description: "Old clients keep working.".into(),
+                recommended: false,
             }],
         },
         AgentEscalationQuestion {

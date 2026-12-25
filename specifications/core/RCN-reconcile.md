@@ -15,12 +15,12 @@ The backend of the Reconcile stage of the Factory. The HLD states the target sta
 6. **RCN-FR-TQFI** The reconcile turn reads the material of `FDS-factory-discussions.md` FDS-FR-SOHD: for each merged item, the run summary, the review verdicts, the answers of the decision ledger, the changed paths with their line counts, and the text of each HLD feature that it cites. It reads no proof of delivery page (per `POD-proof-of-delivery.md` POD-FR-DEGH).
 7. **RCN-FR-HQEB** The reconcile turn proposes changes to an HLD file through `propose_prompt_changes`, bound to the HLD files of the project (per `../ai/CVL-conversation-loop.md` CVL-FR-PWEK). It has no tool that writes the HLD or the plan.
 8. **RCN-FR-RXQO** Each proposal that the reconcile turn records on an HLD file gets one finding of the kind `hld_hunk`. The finding holds the proposal reference, the feature id where the proposal changes the text of one feature, the merged items that it rests on, and their evidence.
-9. **RCN-FR-OKWL** A merged item of the pass that has no `off_hld` finding and no `hld_hunk` finding when the reconcile turn ends `delivered` gets one finding of the kind `in_sync`.
+9. **RCN-FR-OKWL** A merged item of the pass that has no `off_hld` finding and no `hld_hunk` finding when the reconcile turn ends `delivered` is **in sync**. It gets no finding. The answer of `list_reconcile_findings` counts the items in sync of the last pass.
 10. **RCN-FR-SSRC** A pass ends when the reconcile turn ends. A turn that fails, is cancelled, or is refused with `slot_agent_unavailable` ends the pass with its deterministic findings alone, and keeps its merges as pending, so the next pass covers them again.
 11. **RCN-FR-MYZI** An `hld_hunk` finding is **open** while its proposal has an undecided hunk. It closes when the author decides each hunk of the proposal, through the decision path of the proposal (per `PCP-prompt-change-proposals.md`).
-12. **RCN-FR-OMRR** `dismiss_reconcile_finding(id)` closes an `off_hld` finding (Keep off-HLD), an `in_sync` finding, or a `changed_since_planned` finding. It is refused with `not_dismissable` for an `hld_hunk` finding.
+12. **RCN-FR-OMRR** `dismiss_reconcile_finding(id)` closes an `off_hld` finding (Keep off-HLD) or a `changed_since_planned` finding. It is refused with `not_dismissable` for an `hld_hunk` finding.
 13. **RCN-FR-BAEO** A dismissed `changed_since_planned` finding calls `record_hld_review` with its items (per `FOR-factory-orchestrator.md` FOR-FR-ZNDW), so the gap analysis no longer reports them. It changes no approval.
-14. **RCN-FR-GKGH** `list_reconcile_findings()` returns the open findings in the order `hld_hunk`, `off_hld`, `changed_since_planned`, `in_sync`, then by the time of the merge, newest first. A closed finding is not returned.
+14. **RCN-FR-GKGH** `list_reconcile_findings()` returns the open findings in the order `hld_hunk`, `off_hld`, `changed_since_planned`, then by the time of the merge, newest first, and the count of RCN-FR-OKWL. A closed finding is not returned.
 15. **RCN-FR-YMXX** Each change of a finding emits `"reconcile findings changed"`. An `hld_hunk` finding that is open is also an item of the decision inbox (per `DIB-decision-inbox.md`).
 16. **RCN-FR-VKUG** Reconcile writes no HLD file, no plan item, no edge, and no approval. A change to the HLD comes only from a hunk that the author accepts.
 17. **RCN-FR-FUYK** The findings and the pending merges live in the Factory state on the machine. They are never committed.
@@ -29,7 +29,7 @@ The backend of the Reconcile stage of the Factory. The HLD states the target sta
 ## Contract surface
 ### Tauri commands
 - `"start reconcile"` → `start_reconcile()` → `{ started: boolean }`. `started` is false where a pass is running or no merge is pending. Errors `no_project_open`. Invoked by `../ui/RCT-reconcile-tab.md`.
-- `"list reconcile findings"` → `list_reconcile_findings()` → `Finding[]`. Errors `no_project_open`. Invoked by `../ui/RCT-reconcile-tab.md`.
+- `"list reconcile findings"` → `list_reconcile_findings()` → `{ findings: Finding[], in_sync: number }`. Errors `no_project_open`. Invoked by `../ui/RCT-reconcile-tab.md`.
 - `"dismiss reconcile finding (id)"` → `dismiss_reconcile_finding(id)` → `Finding[]`. Errors `no_project_open`, `finding_not_found`, `not_dismissable`. Invoked by `../ui/RCT-reconcile-tab.md`.
 
 ### Events
@@ -38,7 +38,7 @@ The backend of the Reconcile stage of the Factory. The HLD states the target sta
 ```
 Finding {
   id,
-  kind,               // "in_sync" | "hld_hunk" | "off_hld" | "changed_since_planned"
+  kind,               // "hld_hunk" | "off_hld" | "changed_since_planned"
   feature_id,         // string | null
   item_ids,           // the merged plan items that the finding rests on
   evidence: {

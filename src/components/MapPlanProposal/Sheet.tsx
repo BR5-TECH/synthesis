@@ -18,6 +18,7 @@ import {
   summaryOf,
   type RowStatus,
 } from "../../state/mapPlan/derive";
+import { openPackageGo, packageIsOpen, packageOfRow } from "../../state/mapPlan/packages";
 import type { MapPlanReviewStore } from "../../state/mapPlan/reviewStore";
 import { Icon } from "../icons";
 import { Detail } from "./Detail";
@@ -86,6 +87,7 @@ function ReviewBar({
   statuses,
   selectedKey,
   onSelect,
+  onGo,
   onAll,
   onRetryFailed,
 }: {
@@ -93,6 +95,8 @@ function ReviewBar({
   statuses: readonly RowStatus[];
   selectedKey: string | null;
   onSelect: (key: string) => void;
+  /** MPV-FR-DSCA: open the Go window on the package of the selected row, or null. */
+  onGo: (() => void) | null;
   onAll: (action: "accept" | "reject") => void;
   onRetryFailed: () => void;
 }) {
@@ -151,9 +155,15 @@ function ReviewBar({
       <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => onAll("reject")}>
         Reject all
       </button>
-      <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => onAll("accept")}>
+      {/* MPV-FR-DSCA: the package of the selected row goes in one step. */}
+      <button type="button" className={onGo ? "btn btn--sm" : "btn btn--primary btn--sm"} disabled={busy} onClick={() => onAll("accept")}>
         Accept all
       </button>
+      {onGo && (
+        <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={onGo} data-testid="pp-go">
+          Go…
+        </button>
+      )}
     </div>
   );
 }
@@ -211,6 +221,7 @@ export function ReviewSheet({
   const index = at >= 0 ? at : 0;
   const row = proposal.rows[index];
   const agentRow = held?.rows[index] ?? row;
+  const pack = packageOfRow(proposal, row.key);
   const { discussionId } = review;
   const keepFocus = () => {
     refocus.current = true;
@@ -310,6 +321,7 @@ export function ReviewSheet({
         statuses={statuses}
         selectedKey={row.key}
         onSelect={store.select}
+        onGo={pack && packageIsOpen(proposal, pack) ? () => openPackageGo(store, discussionId, proposal.id, pack.key) : null}
         onAll={(action) => {
           void store.decideAll(discussionId, proposal.id, action).then((sent) => {
             store.advanceFrom(row.key);

@@ -20,6 +20,8 @@ pub struct FakeEffects {
     pub calls: Mutex<Vec<String>>,
     pub streams: Mutex<Vec<String>>,
     pub refuse_start: Mutex<Option<String>>,
+    /// FMR-FR-FQVU: the refusal of the next merges.
+    pub refuse_merge: Mutex<Option<String>>,
     /// FOR-FR-EHHU: how many times the base was read from the remote.
     pub refreshes: Mutex<usize>,
 }
@@ -133,6 +135,23 @@ impl<R: Runtime> FactoryEffects<R> for FakeEffects {
         self.call(format!("send back {run_id}: {instruction}"));
         let stream_id = self.runs.lock().unwrap()[run_id].stream_id.clone();
         self.new_sent_back_run(&stream_id)
+    }
+
+    fn merge_pull_request(
+        &self,
+        _app: &AppHandle<R>,
+        run_id: &str,
+        head: &str,
+    ) -> Result<(), FactoryError> {
+        self.call(format!("merge {run_id} at {head}"));
+        if let Some(refusal) = self.refuse_merge.lock().unwrap().clone() {
+            return Err(FactoryError::passed_on(&refusal));
+        }
+        let mut runs = self.runs.lock().unwrap();
+        if let Some(held) = runs.get_mut(run_id).and_then(|run| run.pull_request.as_mut()) {
+            held.state = crate::graduation::PullRequestState::Merged;
+        }
+        Ok(())
     }
 
     fn restart_sent_back_run(

@@ -20,6 +20,7 @@ import { MoveLayer } from "./components/move/MoveLayer";
 import { PlaceControl } from "./components/move/PlaceControl";
 import { ConnectionLine, EnvironmentLayer } from "./components/environments/EnvironmentLayer";
 import { HostPickerHost } from "./components/environments/HostPickerHost";
+import { BatchDecisionHost } from "./components/Factory/BatchDecision";
 import { parseAddress } from "./state/environmentAddress";
 import { ProjectWindowLoading } from "./components/ProjectWindowLoading";
 import type { ProjectWindowBoot } from "./projectWindowBoot";
@@ -586,6 +587,8 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
           takes no focus and is outside the single-overlay rule (SNV-FR-56). */}
       <NotificationToasts onActivate={notifications.activate} />
       <HostPickerHost />
+      {/* BTD-FR-ZBAB: a Go opens from the Dashboard and from each Factory tab. */}
+      <BatchDecisionHost />
       <AppShell
         s={shell}
         overlays={overlays}

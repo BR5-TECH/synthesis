@@ -86,7 +86,7 @@ pub(super) fn no_change(at: usize, number: impl std::fmt::Display) -> PlanRefusa
     invalid("no_change", format!("Row {at} changes nothing in issue {number} as it stands."))
 }
 
-fn bad_parent_row(at: usize) -> PlanRefusal {
+pub(super) fn bad_parent_row(at: usize) -> PlanRefusal {
     invalid(
         "bad_parent_row",
         format!("`parent_row` of row {at} must name the `key` of an earlier `create_issue` row."),
@@ -240,7 +240,7 @@ fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
                 || modify_only
                 || number
                 || milestone_only
-                || row.parent_row.is_some()
+                || (op != OP_DRAFT && row.parent_row.is_some())
                 || row.priority.is_some()
                 || row.hld.is_some()
         }
@@ -326,6 +326,16 @@ pub fn check_row(
         return milestones::check_milestone_row(op, row, earlier, needs);
     }
     if changes::is_change_op(op) {
+        // PPT-FR-WFCQ: a new change names an item of the plan or an earlier row,
+        // never both.
+        if let Some(parent) = &row.parent_row {
+            if row.parent_issue.is_some() {
+                return Err(bad_rows());
+            }
+            if !earlier.creates.contains(parent.trim()) {
+                return Err(bad_parent_row(at));
+            }
+        }
         return changes::check_shape(row, at, needs);
     }
     check_issue_row(op, row, at, earlier, needs)

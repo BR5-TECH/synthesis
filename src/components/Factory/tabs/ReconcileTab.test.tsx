@@ -48,6 +48,7 @@ const finding = (id: string, kind: ReconcileFinding["kind"], over: Partial<Recon
 });
 
 let findings: ReconcileFinding[];
+let inSync = 0;
 let state: FactoryState;
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
 let proposal: Record<string, unknown>;
@@ -75,8 +76,8 @@ beforeEach(() => {
     finding("h1", "hld_hunk", { featureId: "FA-16", proposalRef: { proposalId: "pp1", path: "docs/HLD.md" } }),
     finding("o1", "off_hld", { itemIds: ["t2"] }),
     finding("s1", "changed_since_planned", { featureId: "FA-7", itemIds: ["t1", "t2"] }),
-    finding("i1", "in_sync", { featureId: "FA-11" }),
   ];
+  inSync = 0;
   proposal = {
     id: "pp1",
     artifactId: "docs/HLD.md",
@@ -100,7 +101,7 @@ beforeEach(() => {
       case "append_log_records":
         return Promise.resolve();
       case "list_reconcile_findings":
-        return Promise.resolve(structuredClone(findings));
+        return Promise.resolve({ findings: structuredClone(findings), inSync });
       case "dismiss_reconcile_finding":
         findings = findings.filter((f) => f.id !== args.id);
         return Promise.resolve(structuredClone(findings));
@@ -157,7 +158,6 @@ describe("the findings rail", () => {
     expect(await row("h1")).toHaveTextContent("HLD hunkFA-16");
     expect(await row("o1")).toHaveTextContent("off-HLD");
     expect(await row("s1")).toHaveTextContent("staleFA-7");
-    expect(await row("i1")).toHaveTextContent("in syncFA-11");
     expect(calls("list_reconcile_findings")).toHaveLength(1);
     emit("reconcile-findings-changed", { open: 3, running: false });
     await waitFor(() => expect(calls("list_reconcile_findings")).toHaveLength(2));
@@ -361,12 +361,16 @@ describe("the other findings", () => {
     await waitFor(() => expect(calls("dismiss_reconcile_finding")).toEqual([{ id: "s1" }]));
   });
 
-  it("RCT-FR-IMHM: an in sync finding says the feature matches the HLD and offers Dismiss", async () => {
+  it("RCT-FR-IMHM: the items in sync make no row; the rail states their count, and nothing where it is zero", async () => {
+    const { unmount } = renderTab();
+    await row("h1");
+    expect(screen.queryByTestId("rct-in-sync")).toBeNull();
+    unmount();
+    inSync = 3;
+    findings = [];
     renderTab();
-    await userEvent.click(await row("i1"));
-    const detail = screen.getByTestId("rct-detail");
-    expect(detail).toHaveTextContent("FA-11 matches the HLD.");
-    expect(within(detail).getByRole("button", { name: "Dismiss" })).toBeInTheDocument();
+    expect(await screen.findByTestId("rct-in-sync")).toHaveTextContent("3 in sync");
+    expect(screen.getByTestId("rct-empty")).toBeInTheDocument();
   });
 
   it("RCT-FR-WHAH: the tab hosts the discussion of the surface reconcile with the selected finding", async () => {

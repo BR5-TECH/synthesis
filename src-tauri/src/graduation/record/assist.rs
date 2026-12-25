@@ -182,6 +182,13 @@ pub struct PullRequestRead {
     /// and it starts nothing (AWK-FR-QRUZ).
     pub changes_requested: bool,
     pub approvals: u32,
+    /// FMR-FR-XANN: how many checks the head has. `0` in a read of an earlier
+    /// build, so an old read never proves that a check passed.
+    pub check_count: u32,
+    /// FMR-FR-SBHQ: GitHub held more checks than one read takes.
+    pub checks_cut: bool,
+    /// FMR-FR-XANN: the `mergeable_state` word of GitHub.
+    pub merge_state: String,
 }
 
 /// The maintainer attempt that runs, or that waits for its dispatch.

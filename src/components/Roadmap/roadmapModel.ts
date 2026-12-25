@@ -10,7 +10,8 @@
  */
 import type { FactoryPlan } from "../../state/factoryPlan";
 import { milestoneOf } from "../../state/factoryPlan";
-import type { DeliverySource, FactoryState, HldGaps, HldIndex, MapPlanProposal, MapPlanRow } from "../../types";
+import { rowTitle } from "../../state/mapPlan/derive";
+import type { DeliverySource, FactoryState, HldGaps, HldIndex, MapPlanProposal, MapPlanRow, OrderRef } from "../../types";
 import { parseFeatureBody, type FeatureDoc } from "./featureBody";
 
 /** RMP-FR-YETW: the decision state of a card. */
@@ -60,6 +61,55 @@ export interface FeatureCard {
   state: CardState;
   /** The plan item of an accepted row, or null. */
   itemId: string | null;
+  /** RMP-FR-KLYF: the change requests of the package, in their order. */
+  changes: PackageChange[];
+}
+
+/** RMP-FR-KLYF: one change request of a package. */
+export interface PackageChange {
+  key: string;
+  name: string;
+  /** The prompt of the change, as Markdown. */
+  body: string;
+  /** What must merge first, in words, or null. */
+  after: string | null;
+}
+
+/**
+ * MPR-FR-SDHR, RMP-FR-KLYF: the change requests that name `featureKey` as
+ * their feature. Each one stands after the ones of the package that it waits
+ * for. A rejected one is no part of the package.
+ */
+export function packageChanges(proposal: MapPlanProposal, featureKey: string): PackageChange[] {
+  const rows = proposal.rows.filter(
+    (row): row is Extract<MapPlanRow, { kind: "new_draft" }> =>
+      row.kind === "new_draft" && row.fields.parentRow === featureKey && row.state !== "rejected",
+  );
+  const refs = (row: (typeof rows)[number]) => row.fields.after ?? [];
+  const placed = new Set<string>();
+  const ordered: typeof rows = [];
+  while (ordered.length < rows.length) {
+    const left = rows.filter((r) => !placed.has(r.key));
+    // A loop of the order has no first row, so its rows keep the proposal order.
+    const next = left.find((r) => refs(r).every((ref) => !("row" in ref) || !left.some((l) => l.key === ref.row))) ?? left[0];
+    placed.add(next.key);
+    ordered.push(next);
+  }
+  const nameOf = (ref: OrderRef): string | null => {
+    if (!("row" in ref)) return ref.name;
+    const named = proposal.rows.find((r) => r.key === ref.row);
+    return named ? rowTitle(named) : null;
+  };
+  return ordered.map((row) => ({
+    key: row.key,
+    name: row.fields.name,
+    body: row.fields.body,
+    after:
+      refs(row)
+        .map(nameOf)
+        .filter((name) => name !== null)
+        .join(", ") || null,
+  }));
 }
 
 type SourceKind = "github" | "file";
@@ -139,6 +189,7 @@ export function featureCards(proposals: readonly MapPlanProposal[]): FeatureCard
         doc: parseFeatureBody(body),
         state: cardState(row),
         itemId,
+        changes: row.kind === "create_issue" ? packageChanges(proposal, row.key) : [],
       });
     }
   }

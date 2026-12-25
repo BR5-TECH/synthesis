@@ -1,6 +1,6 @@
 //! The shapes of Reconcile (`RCN-reconcile.md` contract surface) and the pure
 //! rules over them: the deterministic findings (RCN-FR-UJVB, RCN-FR-MUTP), the
-//! `in_sync` findings (RCN-FR-OKWL), and the order of the list (RCN-FR-GKGH).
+//! count of the items in sync (RCN-FR-OKWL), and the order of the list (RCN-FR-GKGH).
 
 use std::collections::BTreeMap;
 
@@ -16,6 +16,7 @@ pub enum FindingKind {
     HldHunk,
     OffHld,
     ChangedSincePlanned,
+    /// Only a state file of an older version holds it. It is never open.
     InSync,
 }
 
@@ -59,6 +60,15 @@ pub struct Finding {
     pub evidence: Evidence,
     pub proposal_ref: Option<ProposalRef>,
     pub merged_at: String,
+}
+
+/// RCN contract surface: the answer of `"list reconcile findings"`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Findings {
+    pub findings: Vec<Finding>,
+    /// RCN-FR-OKWL: the count of the items in sync of the last pass.
+    pub in_sync: usize,
 }
 
 /// RCN contract surface: the answer of `"start reconcile"`.
@@ -132,6 +142,9 @@ pub struct ReconcileFile {
     pub pass: Option<RunningPass>,
     #[serde(default)]
     pub findings: Vec<StoredFinding>,
+    /// RCN-FR-OKWL: the count of the items in sync of the last pass.
+    #[serde(default)]
+    pub in_sync: usize,
 }
 
 /// The facts of one merged item that the deterministic findings read.
@@ -202,12 +215,9 @@ pub fn same_finding(a: &StoredFinding, b: &StoredFinding) -> bool {
     a.kind == b.kind && a.feature_id == b.feature_id && a.item_ids == b.item_ids
 }
 
-/// RCN-FR-OKWL: the items of the pass that get an `in_sync` finding: each item
+/// RCN-FR-OKWL: the count of the items of the pass that are in sync: each item
 /// with no open `off_hld` finding and no `hld_hunk` finding that rests on it.
-pub fn in_sync_items<'a>(
-    items: &'a [MergedItem],
-    findings: &[StoredFinding],
-) -> Vec<&'a MergedItem> {
+pub fn in_sync_count(items: &[MergedItem], findings: &[StoredFinding]) -> usize {
     items
         .iter()
         .filter(|i| {
@@ -217,12 +227,7 @@ pub fn in_sync_items<'a>(
                     && f.item_ids.contains(&i.item_id)
             })
         })
-        .collect()
-}
-
-/// RCN-FR-OKWL: an `in_sync` finding of one item.
-pub fn in_sync_finding(item: &MergedItem) -> StoredFinding {
-    finding(FindingKind::InSync, item)
+        .count()
 }
 
 /// RCN-FR-GKGH: the order of the list: by kind, then by the time of the merge,

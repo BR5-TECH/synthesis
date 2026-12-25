@@ -25,6 +25,8 @@
  * (`mock-change-set.ts`), and `?factoryNextGate` sets the level `next_gate`.
  */
 
+import { briefInvoke } from "./mock-factory-brief";
+import { acceptedRows, goInvoke, goRows, mergeOf, recommendedRows } from "./mock-factory-go";
 import { deliveryIsGithub } from "./mock-delivery";
 import { MANY_TASKS } from "./mock-flow-plan";
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -67,6 +69,8 @@ const item = (
   runs: [],
   status,
   waitsOn: [],
+  externalWaits: [],
+  blockedOnTracker: false,
   heldFor: [],
   hld: [],
   offHld: false,
@@ -91,7 +95,10 @@ const draft = (draftId: string) => ({ kind: "draft", draftId });
 let revision = 1;
 let state: Item = {
   planRevision: `rev-${revision}`,
-  autonomy: { project: "step", milestones: [{ itemId: "m2", level: "batch" }] },
+  autonomy: { project: "step", items: [{ itemId: "m2", level: "batch" }] },
+  mergeRule: { project: "ask", features: [] },
+  shelf: [],
+  gos: [],
   paused: null,
   items: [
     item("f1", "feature", "waiting", { hld: ["PAY-1"] }),
@@ -157,7 +164,8 @@ let settings: Item = {
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
   proofOfDelivery: true,
   autonomy: "step",
-  milestoneAutonomy: [{ itemId: "m2", level: "batch" }],
+  mergeRule: "ask",
+  itemAutonomy: [{ itemId: "m2", level: "batch" }],
 };
 
 const FEATURES = [
@@ -250,50 +258,7 @@ function inbox() {
       since: minutesAgo(2),
     });
   }
-  rows.push(
-    {
-      id: "a:m1",
-      kind: "feature",
-      group: "approvals",
-      title: "2 features to approve in Beta",
-      itemId: "m1",
-      itemIds: ["f2", "f5"],
-      featureIds: ["PAY-2", "PAY-5"],
-      runId: null,
-      proposalRef: null,
-      askedBy: "@planner",
-      waitingCount: 0,
-      since: minutesAgo(60),
-    },
-    {
-      id: "cr:f1",
-      kind: "change_request",
-      group: "approvals",
-      title: "1 change request for Card capture",
-      itemId: "f1",
-      itemIds: ["t3"],
-      featureIds: ["PAY-1"],
-      runId: null,
-      proposalRef: null,
-      askedBy: null,
-      waitingCount: 0,
-      since: minutesAgo(90),
-    },
-    {
-      id: "b:m2",
-      kind: "batch_start",
-      group: "approvals",
-      title: "Start 1 approved change request",
-      itemId: "m2",
-      itemIds: ["t8"],
-      featureIds: ["PAY-4"],
-      runId: null,
-      proposalRef: null,
-      askedBy: null,
-      waitingCount: 0,
-      since: minutesAgo(120),
-    },
-  );
+  rows.push(...goRows(state), ...recommendedRows());
   if (flag("factoryInboxMany")) {
     for (let i = 0; i < 4; i += 1) {
       rows.push({
@@ -313,7 +278,7 @@ function inbox() {
     }
   }
   // DIB-FR-PGHP / DIB-FR-WQQN: a proposed follow-up of run-t7, after the queue proposals.
-  rows.push(...runNoteInboxRows("follow_up"));
+  rows.push(...runNoteInboxRows());
   rows.push(
     {
       id: "m:t1",
@@ -328,42 +293,14 @@ function inbox() {
       askedBy: null,
       waitingCount: 1,
       since: minutesAgo(30),
-    },
-    {
-      id: "g:hld",
-      kind: "hld_gaps",
-      group: "reminders",
-      title: "1 HLD feature with no plan item · 1 changed",
-      itemId: null,
-      itemIds: [],
-      featureIds: ["PAY-5", "PAY-6"],
-      runId: null,
-      proposalRef: null,
-      askedBy: null,
-      waitingCount: 0,
-      since: minutesAgo(300),
+      reviewVerdict: "ready",
+      reviewCount: 2,
+      proofAttached: true,
+      pullRequestState: "open",
+      merge: mergeOf(state),
     },
   );
-  // INB-FR-PJWW: a set of change requests with no task yet, one row for each feature.
-  for (const featureId of new Set<string>(state.unpublished.map((u: Item) => u.featureId))) {
-    rows.push({
-      id: `cs:${featureId}`,
-      kind: "change_set",
-      group: "reminders",
-      title: "Card capture",
-      itemId: featureId,
-      itemIds: [],
-      featureIds: state.items.find((i: Item) => i.itemId === featureId)?.hld ?? [],
-      runId: null,
-      proposalRef: null,
-      askedBy: null,
-      waitingCount: state.unpublished.filter((u: Item) => u.featureId === featureId).length,
-      since: minutesAgo(0),
-    });
-  }
-  // DIB-FR-OTGI / DIB-FR-WQQN: a warning of run-t7 that waits, the last kind.
-  rows.push(...runNoteInboxRows("agent_note"));
-  return rows;
+  return rows.filter((row) => !acceptedRows.has(row.id));
 }
 
 // SPL-FR-ZZMH: the limits of the milestones and the releases, by scope key.
@@ -467,17 +404,21 @@ export function reworkUnpublished(featureId: string, draftId: string, after: str
 
 /** The Factory commands; NOT_HANDLED for every other one. */
 export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
+  const brief = briefInvoke(cmd, a, inbox);
+  if (brief !== undefined) return brief;
+  const given = goInvoke(cmd, a, { state: () => state, set: (next) => (state = next), setItem, changed });
+  if (given !== undefined) return given;
   switch (cmd) {
     case "get_factory_state":
       if (flag("factoryFails")) return Promise.reject({ code: "no_project_open", message: "No project is open." });
-      return structuredClone(state);
+      return structuredClone({ ...state, items: state.items.map((i: Item) => (i.status === "awaiting_merge" ? { ...i, merge: mergeOf(state) } : i)) });
     case "set_factory_autonomy": {
       const { scope, level } = a;
-      if (scope?.kind === "milestone") {
-        const rest = state.autonomy.milestones.filter((m: Item) => m.itemId !== scope.itemId);
+      if (scope?.kind === "item") {
+        const rest = state.autonomy.items.filter((m: Item) => m.itemId !== scope.itemId);
         state = {
           ...state,
-          autonomy: { ...state.autonomy, milestones: level ? [...rest, { itemId: scope.itemId, level }] : rest },
+          autonomy: { ...state.autonomy, items: level ? [...rest, { itemId: scope.itemId, level }] : rest },
         };
       } else {
         state = { ...state, autonomy: { ...state.autonomy, project: level } };

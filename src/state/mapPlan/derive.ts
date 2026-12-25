@@ -136,6 +136,19 @@ export function isDraftRow(
   return row.kind === "new_draft" || row.kind === "modify_draft" || row.kind === "drop_draft";
 }
 
+/**
+ * MPV-FR-EWRH / MPV-FR-LOYY: the name of the item that a draft row is a change
+ * request of: an item of the plan, or a feature row of the same proposal.
+ */
+export function itemNameOfRow(proposal: MapPlanProposal, row: MapPlanRow): string | null {
+  if (!isDraftRow(row)) return null;
+  if (row.kind === "new_draft" && row.fields.parentRow !== undefined) {
+    const feature = proposal.rows.find((r) => r.key === row.fields.parentRow);
+    return feature ? rowTitle(feature) : null;
+  }
+  return row.fields.item?.name ?? null;
+}
+
 /** MPV-FR-WKWS / MPV-FR-BRYT: the feature that a draft row is about, or null. */
 export function featureOfRow(row: MapPlanRow): string | null {
   if (!isDraftRow(row)) return null;

@@ -1,6 +1,6 @@
 /**
  * The Markdown markers that HTML comments carry (EDT-FR-QALB, EDT-FR-XPMC,
- * EDT-FR-UYPS).
+ * EDT-FR-UYPS, EDT-FR-CJCF).
  *
  * Markdown has no syntax for vertical space or for alignment, so the author
  * writes both as HTML comments and the file stays valid Markdown. This module
@@ -42,6 +42,23 @@ export type MarkerLine =
 // A carriage return at the end of a CRLF line is white space too.
 const BREAK_RE = /^ {0,3}<!--[ \t]*(%+)[ \t]*-->[ \t\r]*$/;
 const ALIGN_RE = /^ {0,3}<!--[ \t]*(center|right)[ \t]*-->[ \t\r]*$/;
+
+/**
+ * One line of text without its comments. A comment that does not end on the line
+ * stays. The answer is plain text and no safe HTML: a caller never renders it as
+ * markup (EDT-FR-KMAR).
+ */
+export function withoutComments(line: string): string {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = line.indexOf("<!--", at);
+    const close = open < 0 ? -1 : line.indexOf("-->", open + 4);
+    if (close < 0) return out + line.slice(at);
+    out += line.slice(at, open);
+    at = close + 3;
+  }
+}
 
 /** EDT-FR-QALB: five or more `%` is V4. */
 function levelOf(percents: number): BreakLevel {
@@ -91,6 +108,35 @@ export function findCommentClose(text: string, from: number): { at: number; end:
   if (plain === -1 && bang === -1) return null;
   if (bang === -1 || (plain !== -1 && plain < bang)) return { at: plain, end: plain + 3 };
   return { at: bang, end: bang + 4 };
+}
+
+/** HLI-FR-MJIS: one token with no space that holds a `-` and a digit. */
+export function isFeatureId(token: string): boolean {
+  return /^\S+$/.test(token) && token.includes("-") && /[0-9]/.test(token);
+}
+
+/** The first word of a text. */
+export function firstWord(text: string): string {
+  return text.trimStart().split(/\s+/, 1)[0] ?? "";
+}
+
+/** HLI-FR-PRNP / EDT-FR-CJCF: the ID that an ID marker holds, or null. */
+export function idOfMarker(raw: string): string | null {
+  const id = /^<!--\s*id:\s*(\S+)\s*-->$/.exec(raw)?.[1] ?? null;
+  return id !== null && isFeatureId(id) ? id : null;
+}
+
+/**
+ * HLI-FR-PRNP, HLI-FR-TWFI: the feature ID that a line of Markdown hides. A
+ * line whose title starts with a visible ID hides none.
+ */
+export function hiddenIdOf(line: string, title: string): string | null {
+  if (isFeatureId(firstWord(title)) && firstWord(title) !== title.trim()) return null;
+  for (const [raw] of line.matchAll(/<!--[\s\S]*?-->/g)) {
+    const id = idOfMarker(raw);
+    if (id) return id;
+  }
+  return null;
 }
 
 /** A line that starts an HTML comment, after an indent of up to 3 spaces. */

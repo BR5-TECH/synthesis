@@ -26,6 +26,8 @@ const FACTORY_DIR: &str = "fy";
 const STATE_FILE: &str = "state.json";
 /// SPL-FR-NCAH: the spend records, beside the Factory state.
 pub const SPEND_FILE: &str = "spend.jsonl";
+/// FBR-FR-CJCH: the changes of status, beside the spend records.
+const JOURNAL_FILE: &str = "journal.jsonl";
 const STATE_VERSION: u32 = 1;
 
 /// FOR-FR-NYEM: an approval.
@@ -131,6 +133,12 @@ pub struct TaskRecord {
     /// FOR-FR-BIPY: the pull request record, written once it reads `merged`.
     #[serde(default)]
     pub pull_request: Option<crate::graduation::RunPullRequest>,
+    /// FMR-FR-HXTN: how the application merged the pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_by: Option<crate::factory::merge_rule::model::MergeRecord>,
+    /// FMR-FR-FQVU: the refusal of GitHub for one head.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_refusal: Option<crate::factory::merge_rule::model::MergeRefusal>,
 }
 
 /// FOR-FR-JZSS: one ad-hoc item. It has no plan item. Its change request is
@@ -187,6 +195,19 @@ pub struct StateFile {
     /// FOR-FR-JZSS: the ad-hoc items, in creation order.
     #[serde(default)]
     pub adhoc: Vec<AdhocRecord>,
+    /// FOR-FR-TNRU: each Go that is not complete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gos: Vec<super::go::model::GoRecord>,
+    /// FBR-FR-CJCH: the statuses of the last computation. `None` before the
+    /// first one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_statuses: Option<crate::factory::brief::journal::Statuses>,
+    /// FBR-FR-ESSI: the last visit of the author.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_visit: Option<String>,
+    /// FBR-FR-LIII: the focus proposal that waits for a decision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_proposal: Option<crate::factory::brief::model::FocusProposal>,
 }
 
 /// FOR-FR-QLXC: how many decisions the state keeps.
@@ -292,6 +313,10 @@ impl FactoryHome {
         self.dir.path().join(STATE_FILE)
     }
 
+    pub fn journal_path(&self) -> PathBuf {
+        self.dir.path().join(JOURNAL_FILE)
+    }
+
     pub fn spend_path(&self) -> PathBuf {
         self.dir.path().join(SPEND_FILE)
     }
@@ -380,6 +405,11 @@ pub fn start_lock_for(project_key: &str) -> Arc<Mutex<()>> {
 /// tasks for one draft.
 pub fn publish_lock_for(project_key: &str) -> Arc<Mutex<()>> {
     lock_for(&format!("publish:{project_key}"))
+}
+
+/// FOR-FR-TNRU: the lock that a Go holds, so two of them never run together.
+pub fn go_lock_for(project_key: &str) -> Arc<Mutex<()>> {
+    lock_for(&format!("go:{project_key}"))
 }
 
 /// Read, change, and write the state under the project lock. A change that

@@ -36,6 +36,7 @@ pub mod concurrency;
 pub mod delivery_settings;
 pub mod docker_in_docker;
 pub mod executor_pool;
+pub mod factory_rules;
 pub mod factory_settings;
 pub mod github_polling;
 pub mod graduation_loop;

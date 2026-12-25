@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import { useProjectAgents } from "../../../state/agentRegistry";
+import { openGo } from "../../../state/batchDecision";
 import { factoryColumn, factoryKindColumn } from "../../../state/discussionColumn";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { loadFactoryPlan } from "../../../state/factoryPlan";
@@ -363,6 +364,13 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
             pending.length === 0
               ? null
               : { label: createTasksLabel(pending.length, pending.some((u) => u.itemId !== null)), onOpen: setCreating }
+          }
+          onGo={
+            subjectItem?.kind === "feature" &&
+            subjectItem.status !== "shelved" &&
+            (unpublished.length > 0 || tasks.some((t) => waitsForApproval(t) || t.status === "ready"))
+              ? () => openGo({ scope: { kind: "feature", itemId: subject }, name: head.name })
+              : null
           }
           selectedId={selectedId}
           edges={edges}

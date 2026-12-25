@@ -8,6 +8,8 @@
  */
 import { invoke } from "./invoke";
 import type { Discussion } from "../types/comments";
+import type { FactoryBrief, FactoryFocus } from "../types/factoryBrief";
+import type { GoAnswer, GoPreview, GoScope, GoSeen } from "../types/factoryGo";
 import type {
   ApprovalAnswer,
   ReadyEffect,
@@ -27,9 +29,14 @@ import type {
   FeatureStories,
   FeatureTasksAnswer,
   HldGaps,
+  MergeReason,
+  MergeRule,
+  ShelfTarget,
   HldIndex,
   HldTrace,
+  AcceptedRecommendation,
   InboxItem,
+  InboxRecommendation,
   QueueChange,
   QueuePreview,
   Spend,
@@ -41,6 +48,25 @@ import type {
 
 /** FOR: `"get factory state"`. */
 export const getFactoryState = () => invoke<FactoryState>("get_factory_state");
+
+/** FBR-FR-JZNK: `"get factory brief (since)"`. With no `since`, it counts from the last visit. */
+export const getFactoryBrief = (since?: string) =>
+  invoke<FactoryBrief>("get_factory_brief", { since: since ?? null });
+
+/** FBR-FR-ESSI: `"mark factory brief seen (at)"`. */
+export const markFactoryBriefSeen = (at: string) => invoke<void>("mark_factory_brief_seen", { at });
+
+/** FBR-FR-BJEJ: `"set factory focus (focus)"`. Null removes the focus. */
+export const setFactoryFocus = (focus: FactoryFocus | null) =>
+  invoke<FactoryBrief>("set_factory_focus", { focus });
+
+/** FBR-FR-LIII: `"decide focus proposal (proposal_id, decision)"`. */
+export const decideFocusProposal = (proposalId: string, decision: "accept" | "reject") =>
+  invoke<FactoryBrief>("decide_focus_proposal", { proposalId, decision });
+
+/** HLI-FR-EFVS: `"assign hld feature id (path, line, title)"`. */
+export const assignHldFeatureId = (path: string, line: number, title: string) =>
+  invoke<{ id: string }>("assign_hld_feature_id", { path, line, title });
 
 /** FOR-FR-QIHM: `"approve factory item (item_id, plan_revision)"`. */
 export const approveFactoryItem = (itemId: string, planRevision: string) =>
@@ -64,6 +90,32 @@ export const createFeatureTasks = (
   order: ChangeRequestOrder[],
   approve: boolean,
 ) => invoke<FeatureTasksAnswer>("create_feature_tasks", { featureId, planRevision, order, approve });
+
+/** FOR-FR-UBZD: `"preview factory go (scope, order)"`. It writes nothing. */
+export const previewFactoryGo = (scope: GoScope, order: ChangeRequestOrder[]) =>
+  invoke<GoPreview>("preview_factory_go", { scope, order });
+
+/** FOR-FR-MPXG: `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"`. */
+export const goFactory = (go: {
+  scope: GoScope;
+  planRevision: string;
+  seen: GoSeen[];
+  order: ChangeRequestOrder[];
+  hold: FactoryHold[];
+  mergeRule: MergeRule | null;
+}) => invoke<GoAnswer>("go_factory", go);
+
+/** FOR-FR-YVJQ: `"set factory shelf (target, entry)"`. A null entry takes it off the shelf. */
+export const setFactoryShelf = (target: ShelfTarget, entry: { note: string | null; until: string | null } | null) =>
+  invoke<FactoryState>("set_factory_shelf", { target, entry });
+
+/** FMR-FR-FJRP: `"set factory merge rule (scope, rule)"`. A null rule removes the rule of a feature. */
+export const setFactoryMergeRule = (scope: FactoryAutonomyScope, rule: MergeRule | null) =>
+  invoke<FactoryState>("set_factory_merge_rule", { scope, rule });
+
+/** FMR-FR-QHIS: `"merge factory item (item_id, expected_head, accept_reasons)"`. */
+export const mergeFactoryItem = (itemId: string, expectedHead: string, acceptReasons: MergeReason[]) =>
+  invoke<FactoryItem>("merge_factory_item", { itemId, expectedHead, acceptReasons });
 
 /** FOR-FR-MSQP: `"set factory autonomy (scope, level)"`. A null level removes a milestone's own level. */
 export const setFactoryAutonomy = (scope: FactoryAutonomyScope, level: FactoryLevel | null) =>
@@ -123,6 +175,10 @@ export const setFactorySettings = (settings: FactorySettings) =>
 
 /** DIB-FR-RPGJ: `"list factory inbox"`. */
 export const listFactoryInbox = () => invoke<InboxItem[]>("list_factory_inbox");
+
+/** DIB-FR-EEKX: `"accept inbox recommendations (items)"`, each with the answer that the author saw. */
+export const acceptInboxRecommendations = (items: ({ id: string } & Pick<InboxRecommendation, "answer" | "basis">)[]) =>
+  invoke<AcceptedRecommendation[]>("accept_inbox_recommendations", { items });
 
 /** SPL-FR-TNGS: `"load factory spend (scope)"`. */
 export const loadFactorySpend = (scope: SpendScope) =>

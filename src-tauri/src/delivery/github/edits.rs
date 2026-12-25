@@ -27,6 +27,7 @@ use super::plan::{build_plan, issue_id, milestone_id, parse_item_id, BuiltPlan, 
 use super::*;
 
 mod apply;
+mod external;
 mod extra;
 mod fields;
 mod people;
@@ -133,6 +134,17 @@ pub enum GithubDeliveryEdit {
         to: String,
         #[serde(rename = "type")]
         edge_type: EdgeType,
+        updated_at: String,
+    },
+    /// GDP-FR-KIMT: the issue at `url`, outside the plan, blocks the item.
+    AddExternalBlocker {
+        item_id: String,
+        url: String,
+        updated_at: String,
+    },
+    RemoveExternalBlocker {
+        item_id: String,
+        url: String,
         updated_at: String,
     },
     RemoveItem {
@@ -256,6 +268,8 @@ impl GithubDeliveryEdit {
             Self::Move { .. } => "move",
             Self::AddEdge { .. } => "add_edge",
             Self::RemoveEdge { .. } => "remove_edge",
+            Self::AddExternalBlocker { .. } => "add_external_blocker",
+            Self::RemoveExternalBlocker { .. } => "remove_external_blocker",
             Self::RemoveItem { .. } => "remove_item",
             Self::AddExistingIssue { .. } => "add_existing_issue",
             Self::SetLabels { .. } => "set_labels",
@@ -687,6 +701,12 @@ impl TrackerEdit<'_> {
                     false => w.run(e.adapter.remove_blocked_by(blocked, blocking)),
                 })?;
                 Ok(None)
+            }
+            GithubDeliveryEdit::AddExternalBlocker { item_id, url, updated_at } => {
+                self.set_external_blocker(item_id, url, true, updated_at).map(|_| None)
+            }
+            GithubDeliveryEdit::RemoveExternalBlocker { item_id, url, updated_at } => {
+                self.set_external_blocker(item_id, url, false, updated_at).map(|_| None)
             }
             GithubDeliveryEdit::RemoveItem { item_id, mode, updated_at } => {
                 let item = self.item(item_id)?;

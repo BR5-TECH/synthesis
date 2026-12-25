@@ -43,6 +43,49 @@ where
     decide_in_process(app, "accept_hunk", root, repo_store, request, tracker)
 }
 
+/// DIB-FR-EEKX: the hunks of a proposal that wait, with their revisions. An
+/// agent that adds or changes a hunk gives another text.
+pub(crate) fn pending_basis(proposal: &PromptChangeProposal) -> String {
+    let waiting = proposal.ledger.iter().filter(|row| row.state == HunkState::Pending);
+    waiting.map(|row| format!("{}:{}", row.id, row.revision)).collect::<Vec<_>>().join(",")
+}
+
+/// PCP-FR-ZIHB / DIB-FR-EEKX: accept each hunk of a proposal that waits, as the
+/// author, in one batch. A hunk that the author holds for a discussion stays.
+pub(crate) fn accept_pending_in_process<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    proposal_id: &str,
+) -> Result<(), String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    use crate::project::OpenProject as _;
+    use crate::project_scope::ProjectStores as _;
+    use tauri::Manager as _;
+    // PCP-FR-RDSM: the main branch write check, before the file is written.
+    crate::git::write_guard::commands::require_project_branch_write(
+        app,
+        "accept_prompt_change_hunks",
+    )?;
+    let no_project = || ERR_NO_PROJECT_OPEN.to_string();
+    let settings = app.try_state::<GlobalSettingsStore>().ok_or_else(no_project)?;
+    let project = app.open_project_state().ok_or_else(no_project)?;
+    let tracker = app.try_project_store::<ContentTracker>().ok_or_else(no_project)?;
+    let (root, repo_store) = (require_root(&project)?, require_store(&project)?);
+    let by = comments::acting_participant(&settings, &project)?;
+    let hunk_ids: Vec<String> = read_proposal(&root, proposal_id)?
+        .ledger
+        .into_iter()
+        .filter(|row| row.state == HunkState::Pending)
+        .map(|row| row.id)
+        .collect();
+    let request = BatchRequest { proposal_id, hunk_ids: &hunk_ids, feedback: None, by: &by };
+    let outcome = accept_batch(app, &root, &repo_store, request, &tracker)
+        .inspect_err(|e| log_refusal(app, "accept_hunks", e))?;
+    // PCP-FR-XTSA: a batch that stopped is not the whole answer.
+    outcome.stopped.map_or(Ok(()), |stop| Err(stop.error))
+}
+
 /// PCP-FR-RJHN / PCP-FR-MXSB: reject one hunk, with no feedback.
 pub(crate) fn reject_hunk_in_process<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

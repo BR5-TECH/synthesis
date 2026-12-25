@@ -1,7 +1,7 @@
 //! FOR-FR-SREF, FOR-FR-UTFO: the plan as the orchestrator reads it, through
 //! `DSR-delivery-source.md`. The orchestrator keeps no copy of it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tauri::{AppHandle, Runtime};
 
@@ -10,6 +10,8 @@ use crate::factory::settings::project_root;
 use crate::factory::FactoryError;
 use crate::flow_delivery::ItemDeliveryState;
 use crate::flow_validation::model::FlowDocument;
+
+use super::model::ExternalWait;
 
 /// Where the plan lives.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,6 +37,17 @@ pub struct Plan {
     /// FOR-FR-DQWM: the ids of the items of a GitHub plan whose issue is
     /// closed or whose Project `Status` is `Done`. A Flow plan has none.
     pub done_on_tracker: HashSet<String>,
+    /// FOR-FR-PQUQ: what holds an item of a GitHub plan from outside the plan.
+    pub outside_waits: OutsideWaits,
+}
+
+/// FOR-FR-PQUQ: the open external blockers of each item that has one
+/// (GDP-FR-URZL), and the items with the Blocked status (FDL-FR-SBLQ). A Flow
+/// plan has none.
+#[derive(Clone, Debug, Default)]
+pub struct OutsideWaits {
+    pub blockers: HashMap<String, Vec<ExternalWait>>,
+    pub blocked_status: HashSet<String>,
 }
 
 /// FOR-FR-DQWM: whether the tracker facts of an item say that it is done: its
@@ -61,6 +74,7 @@ impl Plan {
             states: Vec::new(),
             updated_at: Vec::new(),
             done_on_tracker: HashSet::new(),
+            outside_waits: OutsideWaits::default(),
         }
     }
 
@@ -74,6 +88,7 @@ impl Plan {
             states,
             updated_at: Vec::new(),
             done_on_tracker: HashSet::new(),
+            outside_waits: OutsideWaits::default(),
         }
     }
 
@@ -114,6 +129,27 @@ pub fn read_plan<R: Runtime>(app: &AppHandle<R>) -> Result<Plan, FactoryError> {
                 .filter(|t| is_done_on_tracker(t.state, t.status.as_deref()))
                 .map(|t| t.item_id.clone())
                 .collect();
+            let outside_waits = OutsideWaits {
+                blockers: plan
+                    .tracker
+                    .iter()
+                    .filter(|t| !t.external_blockers.is_empty())
+                    .map(|t| {
+                        let waits = t
+                            .external_blockers
+                            .iter()
+                            .map(|b| ExternalWait { title: b.title.clone(), url: b.url.clone() })
+                            .collect();
+                        (t.item_id.clone(), waits)
+                    })
+                    .collect(),
+                blocked_status: plan
+                    .tracker
+                    .iter()
+                    .filter(|t| t.status_is_blocked)
+                    .map(|t| t.item_id.clone())
+                    .collect(),
+            };
             Ok(Plan {
                 source: PlanSource::Github,
                 revision: revision_of(&plan.document),
@@ -121,6 +157,7 @@ pub fn read_plan<R: Runtime>(app: &AppHandle<R>) -> Result<Plan, FactoryError> {
                 states: plan.states,
                 updated_at,
                 done_on_tracker,
+                outside_waits,
             })
         }
         DeliverySource::File { flow_id, .. } => {

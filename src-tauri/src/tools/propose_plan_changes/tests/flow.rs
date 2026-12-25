@@ -107,12 +107,12 @@ fn the_plan_fields_are_checked() {
         ("bad_priority", "`priority` is `high`, `normal`, or `low`.")
     );
     let refusal = refused(
-        f.rows(json!([{ "key": "a", "op": "create_issue", "title": "X", "hld": ["NOPE-1"] }])),
+        f.rows(json!([{ "key": "a", "op": "create_issue", "title": "X", "hld": ["NOPE-7"] }])),
     );
     assert_eq!(refusal.code, "unknown_hld_feature");
     assert_eq!(
         refusal.message,
-        "Row 1: the HLD has no feature with the id NOPE-1. Use the ids of the HLD."
+        "Row 1: the HLD has no feature with the id NOPE-7. Use the ids of the HLD, or the next free id of a capability for a feature that you add to the HLD in this turn."
     );
     let refusal = refused(f.rows(json!([{ "key": "a", "op": "create_issue", "title": "X", "type": "Task", "release": "R1" }])));
     assert_eq!(refusal.code, "release_not_allowed");
@@ -129,8 +129,9 @@ fn the_plan_fields_are_checked() {
     .unwrap();
 }
 
-/// PPT-FR-CKTB: an HLD id that the HLD of the project holds is accepted, and
-/// the row keeps it.
+/// PPT-FR-CKTB, PPT-FR-JUWZ: an HLD id that the HLD of the project holds is
+/// accepted, and the row keeps it. A new issue can cite the feature that the turn
+/// adds: a free number of the capability, or the first one of a new capability.
 #[test]
 fn a_known_hld_feature_is_accepted() {
     let f = flow_fixture();
@@ -143,6 +144,24 @@ fn a_known_hld_feature_is_accepted() {
     )
     .unwrap();
     assert_eq!(create_fields(&f.only_row()).hld, Some(vec!["AUTH-1".to_string()]));
+    let cite = |op: &str, id: &str| {
+        let row = match op {
+            "create_issue" => json!({ "key": "a", "op": op, "title": "X", "hld": [id] }),
+            _ => json!({ "key": "a", "op": op, "issue_id": "f1", "hld": [id] }),
+        };
+        let f = flow_fixture();
+        f.plan.h.write(
+            "docs/HLD.md",
+            "### Access\n\n- **AUTH-3 Sign in.** The author signs in.\n- **F-PAY-2 Pay.** x\n",
+        );
+        f.rows(json!([row])).map(|_| ()).map_err(|e| format!("{e:?}"))
+    };
+    for id in ["AUTH-4", "PAY-1", "F-PAY-3"] {
+        assert!(cite("create_issue", id).is_ok(), "{id}");
+    }
+    for id in ["AUTH-2", "PAY-2", "auth-4", "AUTH"] {
+        assert!(cite("create_issue", id).unwrap_err().contains("unknown_hld_feature"), "{id}");
+    }
 }
 
 /// MPR-FR-ZCAM, PPT-FR-DDSX: a Flow that does not pass validation is the **plan

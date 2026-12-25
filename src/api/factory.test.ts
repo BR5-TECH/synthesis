@@ -34,6 +34,7 @@ const KNOWN = new Set([
   "get_factory_settings",
   "set_factory_settings",
   "list_factory_inbox",
+  "accept_inbox_recommendations",
   "load_factory_spend",
   "set_factory_limit",
   "load_hld_index",
@@ -74,8 +75,8 @@ describe("Factory command wrappers", () => {
     ],
     [
       "set_factory_autonomy",
-      () => factory.setFactoryAutonomy({ kind: "milestone", itemId: "m1" }, null),
-      { scope: { kind: "milestone", itemId: "m1" }, level: null },
+      () => factory.setFactoryAutonomy({ kind: "item", itemId: "m1" }, null),
+      { scope: { kind: "item", itemId: "m1" }, level: null },
     ],
     [
       "start_factory_runs",
@@ -114,6 +115,11 @@ describe("Factory command wrappers", () => {
     ["get_factory_settings", () => factory.getFactorySettings(), undefined],
     ["list_factory_inbox", () => factory.listFactoryInbox(), undefined],
     [
+      "accept_inbox_recommendations",
+      () => factory.acceptInboxRecommendations([{ id: "hld_hunk:p1", answer: "accept", basis: "b" }]),
+      { items: [{ id: "hld_hunk:p1", answer: "accept", basis: "b" }] },
+    ],
+    [
       "load_factory_spend",
       () => factory.loadFactorySpend({ kind: "release", name: "R1" }),
       { scope: { kind: "release", name: "R1" } },
@@ -140,7 +146,8 @@ describe("Factory command wrappers", () => {
       roles: { planning: null, floor: "a1", reconcile: null, architecture: null },
       proofOfDelivery: true,
       autonomy: "step" as const,
-      milestoneAutonomy: [],
+      mergeRule: "ask" as const,
+      itemAutonomy: [],
     };
     await factory.setFactorySettings(settings);
     expect(call()).toEqual(["set_factory_settings", { settings }]);

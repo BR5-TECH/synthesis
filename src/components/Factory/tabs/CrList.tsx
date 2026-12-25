@@ -23,6 +23,8 @@ export interface CrListProps {
   unpublished: readonly { draftId: string; title: string; after: string[] }[];
   /** CRA-FR-RFPI: the button that opens the create dialog, or null where nothing waits for a task. */
   create: { label: string; onOpen: (button: HTMLButtonElement) => void } | null;
+  /** CRA-FR-IOHG: open the Go window on the feature, or null where nothing waits for a Go. */
+  onGo: (() => void) | null;
   selectedId: string | null;
   edges: readonly Edge[];
   proposed: readonly ProposedEdge[];
@@ -143,6 +145,7 @@ export function CrList({
   titles,
   unpublished,
   create,
+  onGo,
   selectedId,
   edges,
   proposed,
@@ -228,11 +231,17 @@ export function CrList({
       {create && (
         <button
           type="button"
-          className="btn btn--primary btn--sm fac-cr__create"
+          className="btn btn--sm fac-cr__create"
           onClick={(e) => create.onOpen(e.currentTarget)}
           data-testid="cra-create"
         >
           {create.label}
+        </button>
+      )}
+      {/* CRA-FR-IOHG: approve, create, and start in one step. */}
+      {onGo && (
+        <button type="button" className="btn btn--primary btn--sm fac-cr__create" onClick={onGo} data-testid="cra-go">
+          Go…
         </button>
       )}
       {coverage}

@@ -14,6 +14,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { WorkQueue, ORDER_NOTE } from "./WorkQueue";
 import { STALE_NOTICE } from "./QueueMove";
 import { resetLogBufferForTest } from "../../logging";
+import { batchDecisionRequest, resetBatchDecisionForTest } from "../../state/batchDecision";
 import { resetToasts, visibleToasts } from "../../state/toasts";
 import { factoryState, plan, spend } from "../../test/factoryFixtures";
 import type { FactoryState, QueuePreview } from "../../types";
@@ -34,6 +35,7 @@ const PREVIEW: QueuePreview = {
 beforeEach(() => {
   resetLogBufferForTest();
   resetToasts();
+  resetBatchDecisionForTest();
   handlers = { preview_queue_change: () => PREVIEW };
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
@@ -202,15 +204,15 @@ describe("WorkQueue: lanes", () => {
   it("WQU-FR-SHRU: the milestone autonomy menu sets the milestone scope, and Project level removes it", async () => {
     handlers.set_factory_autonomy = (args) => {
       const level = args.level as "batch" | null;
-      return factoryState({ autonomy: { project: "step", milestones: level ? [{ itemId: "m1", level }] : [] } });
+      return factoryState({ autonomy: { project: "step", items: level ? [{ itemId: "m1", level }] : [] } });
     };
     renderQueue();
     const menu = screen.getByRole("combobox", { name: "Autonomy for this milestone" });
     await userEvent.selectOptions(menu, "batch");
-    expect(calls("set_factory_autonomy")[0]).toEqual({ scope: { kind: "milestone", itemId: "m1" }, level: "batch" });
+    expect(calls("set_factory_autonomy")[0]).toEqual({ scope: { kind: "item", itemId: "m1" }, level: "batch" });
     expect(await within(queue()).findByText("Batch", { selector: ".fac-queue__level" })).toBeInTheDocument();
     await userEvent.selectOptions(menu, "project");
-    expect(calls("set_factory_autonomy")[1]).toEqual({ scope: { kind: "milestone", itemId: "m1" }, level: null });
+    expect(calls("set_factory_autonomy")[1]).toEqual({ scope: { kind: "item", itemId: "m1" }, level: null });
     await waitFor(() => expect(queue().querySelector(".fac-queue__level")).toBeNull());
   });
 
@@ -365,27 +367,99 @@ describe("WorkQueue: moves", () => {
 });
 
 describe("WorkQueue: start", () => {
-  it("WQU-FR-QVED, BTD-FR-ZBAB: Start… opens the batch decision on each ready item of the milestone, and Start on a ready chip on that one item", async () => {
+  const ready = () => {
     const base = factoryState();
-    const ready = factoryState({
-      items: base.items.map((i) =>
-        i.itemId === "t2" || i.itemId === "x1" ? { ...i, status: "ready" as const, waitsOn: [] } : i,
-      ),
+    return factoryState({
+      items: base.items.map((i) => (i.itemId === "t2" || i.itemId === "x1" ? { ...i, status: "ready" as const, waitsOn: [] } : i)),
     });
-    const { onRoute } = renderQueue(ready);
-    await userEvent.click(screen.getByTestId("queue-start"));
-    expect(onRoute).toHaveBeenLastCalledWith({ kind: "batch_decision", itemId: "m1", itemIds: ["t2", "x1"] });
+  };
+
+  it("WQU-FR-QVED, BTD-FR-ZBAB: Go… opens the Go window on the milestone, a lane on its feature, and Start on one item", async () => {
+    const { onRoute } = renderQueue(ready());
+    await userEvent.click(screen.getByTestId("queue-go"));
+    expect(batchDecisionRequest()?.go).toEqual({ scope: { kind: "milestone", itemId: "m1" }, name: "Beta" });
+    await userEvent.click(screen.getByTestId("queue-go-f1"));
+    expect(batchDecisionRequest()?.go?.scope).toEqual({ kind: "feature", itemId: "f1" });
+    await userEvent.click(screen.getByTestId("queue-go-x1"));
+    expect(batchDecisionRequest()?.go?.scope).toEqual({ kind: "items", itemIds: ["x1"] });
     await userEvent.click(screen.getByRole("button", { name: "Start Card form" }));
     expect(onRoute).toHaveBeenLastCalledWith({ kind: "batch_decision", itemId: "m1", itemIds: ["t2"] });
-    await userEvent.click(screen.getByTestId("queue-chip-start-x1"));
-    expect(onRoute).toHaveBeenLastCalledWith({ kind: "batch_decision", itemId: "m1", itemIds: ["x1"] });
     // A chip that is not ready has no Start.
     expect(screen.queryByTestId("queue-chip-start-t1")).toBeNull();
   });
 
-  it("WQU-FR-QVED: with no ready item, Start… is disabled and no chip offers Start", () => {
+  it("WQU-FR-SHRU: the menu of a lane sets the level of its feature, and shows it", async () => {
+    handlers.set_factory_autonomy = () =>
+      factoryState({ autonomy: { project: "step", items: [{ itemId: "f1", level: "next_gate" }] } });
     renderQueue();
-    expect(screen.getByTestId("queue-start")).toBeDisabled();
-    expect(queue().querySelector("[data-testid^='queue-chip-start-']")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Actions of Card capture" }));
+    expect(screen.getByRole("menuitem", { name: "✓ Milestone level" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Run to next gate" }));
+    expect(calls("set_factory_autonomy")).toEqual([{ scope: { kind: "item", itemId: "f1" }, level: "next_gate" }]);
+    await waitFor(() => expect(screen.getByTestId("queue-lane-f1")).toHaveTextContent("Run to next gate"));
+  });
+
+  it("WQU-FR-SHRU: the menu of a chip sets the level of one task, under the one of its feature", async () => {
+    handlers.set_factory_autonomy = () => factoryState();
+    renderQueue();
+    fireEvent.contextMenu(screen.getByTestId("queue-chip-t2"));
+    expect(screen.getByRole("menuitem", { name: /Feature level/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Step by step" }));
+    expect(calls("set_factory_autonomy")).toEqual([{ scope: { kind: "item", itemId: "t2" }, level: "step" }]);
+  });
+
+  it("WQU-FR-NRBJ, FMR-FR-FJRP: the menu of a feature sets and removes its own merge rule, also while its work runs", async () => {
+    const own = factoryState({ mergeRule: { project: "ask", features: [{ itemId: "f1", rule: "when_green" }] } });
+    handlers.set_factory_merge_rule = () => factoryState();
+    renderQueue(own);
+    await userEvent.click(screen.getByRole("button", { name: "Actions of Card capture" }));
+    expect(screen.getByRole("menuitem", { name: "✓ Merge: when green" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Merge: project rule" }));
+    expect(calls("set_factory_merge_rule")).toEqual([{ scope: { kind: "item", itemId: "f1" }, rule: null }]);
+  });
+
+  it("WQU-FR-PZSF, WQU-FR-MMNV: shelved work leaves the lanes for a closed group, which gives it back", async () => {
+    const entry = { target: { kind: "item" as const, itemId: "f1" }, note: "After the audit", until: "2027-02-01", at: "2026-12-01T00:00:00Z" };
+    const base = factoryState();
+    handlers.set_factory_shelf = () => factoryState();
+    renderQueue(
+      factoryState({
+        shelf: [entry, { ...entry, target: { kind: "hld_feature" as const, featureId: "FA-9" } }],
+        items: base.items.map((i) => (["f1", "t1", "t2"].includes(i.itemId) ? { ...i, status: "shelved" as const } : i)),
+      }),
+    );
+    expect(screen.queryByTestId("queue-lane-f1")).toBeNull();
+    const group = screen.getByTestId("queue-shelf");
+    expect(group).not.toHaveAttribute("open");
+    expect(group).toHaveTextContent("On the shelf · 1");
+    expect(within(group).getByText("After the audit")).toBeInTheDocument();
+    // The date has a place of its own, so a long note never hides it.
+    expect(within(group).getByText("look again on 2027-02-01")).toBeInTheDocument();
+    await userEvent.click(within(group).getByRole("button", { name: "Take off the shelf" }));
+    expect(calls("set_factory_shelf")).toEqual([{ target: entry.target, entry: null }]);
+    expect(await screen.findByTestId("queue-lane-f1")).toBeInTheDocument();
+  });
+
+  it("WQU-FR-LVUN, WQU-FR-LFBP: a chip waits for another project only where the plan is on GitHub", async () => {
+    renderQueue();
+    fireEvent.contextMenu(screen.getByTestId("queue-chip-t1"));
+    const entry = screen.getByRole("menuitem", { name: "Waits for another project…" });
+    expect(entry).toHaveAttribute("title", "The plan must be a GitHub Project");
+    await userEvent.click(entry);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    cleanup();
+    handlers.get_delivery_source = () => ({ kind: "github" });
+    handlers.get_factory_state = () => factoryState({ planRevision: "rev-7" });
+    handlers.apply_queue_change = () => factoryState();
+    renderQueue();
+    fireEvent.contextMenu(screen.getByTestId("queue-chip-t1"));
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Waits for another project…" })).not.toHaveAttribute("aria-disabled"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Waits for another project…" }));
+    await userEvent.type(screen.getByLabelText("Address of the issue"), "https://github.com/acme/api/issues/9");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls("apply_queue_change")).toEqual([
+      { change: [{ kind: "add_external_blocker", itemId: "t1", url: "https://github.com/acme/api/issues/9" }], planRevision: "rev-7" },
+    ]);
   });
 });

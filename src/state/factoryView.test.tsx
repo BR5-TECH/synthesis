@@ -57,10 +57,10 @@ afterEach(cleanup);
 
 describe("factoryView", () => {
   it("DSH-FR-DFDW, FRG-FR-YHJH: a value that is not a string reads as unset", () => {
-    expect(readFactoryView({})).toEqual({ milestone: null, component: null, showDelivered: false });
+    expect(readFactoryView({})).toEqual({ milestone: null, component: null, showDelivered: false, briefFolded: false, briefSetupDismissed: false });
     expect(
       readFactoryView({ factoryView: { selectedMilestone: 3 as unknown as string, component: "x" } }),
-    ).toEqual({ milestone: null, component: "x", showDelivered: false });
+    ).toEqual({ milestone: null, component: "x", showDelivered: false, briefFolded: false, briefSetupDismissed: false });
   });
 
   it("DSH-FR-DFDW, FRG-FR-YHJH: restores the view of the project, and a project change reads the other one", async () => {

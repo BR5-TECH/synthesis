@@ -213,8 +213,13 @@ fn the_creation_of_the_tasks_keeps_the_result() {
     let (h, fx, draft) = project();
     record(&h, &fx);
     let plan_revision = Snapshot::take(&h.handle(), &fx).unwrap().plan.revision;
-    let args =
-        CreateTasks { feature_id: "f1", plan_revision: &plan_revision, order: &[], approve: false };
+    let args = CreateTasks {
+        feature_id: "f1",
+        plan_revision: &plan_revision,
+        order: &[],
+        only: None,
+        approve: false,
+    };
     assert!(create_feature_tasks_impl(&h.handle(), &BUFFER, &fx, args).unwrap().complete);
     let now = &loaded(&h, &fx)[0];
     assert!(!now.old);

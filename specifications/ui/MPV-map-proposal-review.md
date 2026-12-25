@@ -108,6 +108,8 @@ The surface on which the author decides the work that an agent proposed for the 
 ### Review bar
 45. **MPV-FR-MTSP** While any row is `pending`, a **review bar** on the accent-soft ground ends the sheet: `reviewing change n of N` for the selected row, **Previous**, **Next**, a flexible space, **Reject all**, and **Accept all**. **Previous** is disabled on the first row and **Next** on the last.
 46. **MPV-FR-TWSY** **Accept all** accepts each `pending` row that is not blocked, one after the other, in proposal order, and sends each row with its edits (MPV-FR-EDAC). **Reject all** rejects each `pending` row the same way. A refused or failed row does not stop the next one. Rows that are not `pending` are not touched.
+46. **MPV-FR-DSCA** While the selected row belongs to a package (per `../core/MPR-map-plan-proposals.md`) with a `pending` row, the review bar also shows **Go…**. It opens the Go window with that package and the draft edits of its rows (per `BTD-batch-decision.md`). The sheet follows the rows that the Go accepts.
+46. **MPV-FR-EWRH** A `change` row whose item is an `added` row of the same proposal shows `Change request of <title of that row>`, and follows MPV-FR-FUQG while that row is `pending`.
 46. **MPV-FR-BCWB** While any row is `failed` with a retryable error, the review bar, and the neutral line of MPV-FR-IZLJ, show **Retry failed (N)**, where N is the count of those rows. It retries each of them, one after the other, in proposal order. A failed retry does not stop the next one.
 47. **MPV-FR-IZLJ** When no row is `pending`, the review bar is a neutral line on the panel ground: `All rows decided: A applied, R rejected`, and `, F failed` where any row failed.
 

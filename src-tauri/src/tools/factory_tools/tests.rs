@@ -62,15 +62,16 @@ fn steps(json: serde_json::Value) -> Vec<StepArg> {
     serde_json::from_value(json).unwrap()
 }
 
-// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is ten tools with the
+// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is twelve tools with the
 // fixed descriptions and schemas of the contract surface, and none of them
 // approves, starts, resumes, merges, or sets a level or a limit.
 #[test]
-fn the_set_has_ten_tools_with_fixed_definitions() {
+fn the_set_has_twelve_tools_with_fixed_definitions() {
     type M = tauri::test::MockRuntime;
     let h = harness();
     let app = h.handle();
     let names = [
+        <ReadFactoryBriefTool<M> as PortableTool>::NAME,
         <ReadFactoryStateTool<M> as PortableTool>::NAME,
         <ReadFactoryInboxTool<M> as PortableTool>::NAME,
         <ReadHldFeatureTool<M> as PortableTool>::NAME,
@@ -80,6 +81,7 @@ fn the_set_has_ten_tools_with_fixed_definitions() {
         <ReadRunFactsTool<M> as PortableTool>::NAME,
         <ProposeQueueChangeTool<M> as PortableTool>::NAME,
         <ProposeRunStartTool<M> as PortableTool>::NAME,
+        <ProposeFocusTool<M> as PortableTool>::NAME,
         <PauseFactoryRunsTool<M> as PortableTool>::NAME,
     ];
     assert_eq!(names, NAMES);
@@ -451,7 +453,7 @@ fn hld_findings_after_a_proposal_on(surface: FactorySurface) -> usize {
     let out = block_on(prompt_tool(&h, thread.clone()).call(hld_change("docs/HLD.md"))).unwrap();
     assert!(out.proposed);
     assert!(comments_of(&h, &thread).iter().any(|c| c.body.contains("The run built passkeys")));
-    let findings = crate::factory::reconcile::list_impl(&h.handle(), &BUFFER).unwrap();
+    let findings = crate::factory::reconcile::list_impl(&h.handle(), &BUFFER).unwrap().findings;
     let update = serde_json::from_value(serde_json::json!({
         "path": "docs/HLD.md",
         "updates": [{ "action": "add", "after_text": "# HLD", "after": "\n\nThe design." }],

@@ -100,7 +100,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  *
  * FRG-FR-SHHG: `N with proof` counts the `awaiting_merge` items whose latest
  * run has the proof `attached`. `N to reconcile` counts the findings of
- * `list_reconcile_findings` that are not `in_sync`. A finding that names no
+ * `list_reconcile_findings`. A finding that names no
  * HLD feature counts under Program alone.
  */
 export function hldSteps(
@@ -142,7 +142,7 @@ export function hldSteps(
   const toMerge = leaves.filter((item) => item.status === "awaiting_merge");
   const withProof = countOf(toMerge, (item) => item.latestRun?.proof === "attached");
   const toReconcile = (findings ?? []).filter(
-    (f) => f.kind !== "in_sync" && inComponent(f.featureId === null ? [] : [f.featureId], component, components),
+    (f) => inComponent(f.featureId === null ? [] : [f.featureId], component, components),
   ).length;
   const runWaiting = [asks > 0 ? plural(asks, "ask", "asks") : null, failed > 0 ? `${failed} failed` : null]
     .filter(Boolean)
@@ -191,8 +191,8 @@ export function hldSteps(
 
 /** FRG-FR-SMQR: the inbox kind that a step filters to, where it filters. */
 export const STEP_INBOX_KIND: Partial<Record<HldStep["key"], InboxKind>> = {
-  approved: "feature",
-  change_requests: "change_request",
+  approved: "go",
+  change_requests: "go",
   to_merge: "merge",
 };
 

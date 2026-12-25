@@ -21,6 +21,7 @@ Where the author answers work that has stopped to ask them something. A graduati
     - *Why:* A decision between two versions of a requirement is a decision about named files, and an author cannot take it without knowing which.
 6. **GEA-FR-UIEA** Those paths are read text on the terms `GRU-graduation-runs.md` sets for every path that surface renders, and they open nothing. They stand in the block's context, between its head and the question.
 7. **GEA-FR-DNBI** Each recorded proposed response — up to three per question — is one option of the question block: its `summary` is the option label, and its `description` is the option description that the rails show.
+7. **GEA-FR-FWDO** A response that the agent recommends (per `../tools/ESU-escalate-to-user-tool.md` ESU-FR-ZHYT) shows the word `Recommended` after its label. It keeps its place in the order, and it is not selected.
 8. **GEA-FR-ZGHY** A question recorded with no proposed responses renders on the terms of `DQA-discussion-question-answering.md` DQA-FR-ZNOQ: the own-answer field alone, open, with nothing to choose between.
 9. **GEA-FR-BHKU** A proposed response's `description` is display-only and is submitted nowhere.
 10. **GEA-FR-VWQH** Submitting invokes `"answer graduation escalation"` once with the whole ordered set, each entry naming the question's recorded position and its effective `{ answer, summary, note }` value, so the loop matches every answer to the question it was given for without reading a word of either.

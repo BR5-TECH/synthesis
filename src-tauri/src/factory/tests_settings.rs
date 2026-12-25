@@ -24,7 +24,8 @@ fn get_returns_the_settings_with_defaults() {
             "roles": { "planning": null, "floor": null, "reconcile": null, "architecture": null },
             "proofOfDelivery": true,
             "autonomy": "step",
-            "milestoneAutonomy": []
+            "itemAutonomy": [],
+            "mergeRule": "ask"
         })
     );
 }
@@ -37,10 +38,7 @@ fn set_stores_the_editable_settings_and_keeps_the_rest() {
     let h = Harness::new();
     let stored = FactorySettingsRecord {
         autonomy: AutonomyLevel::Batch,
-        milestone_autonomy: vec![MilestoneAutonomy {
-            item_id: "m1".into(),
-            level: AutonomyLevel::NextGate,
-        }],
+        item_autonomy: vec![ItemAutonomy { item_id: "m1".into(), level: AutonomyLevel::NextGate }],
         limits: vec![FactoryLimit {
             scope: LimitScope::Release { name: "R1".into() },
             money: Some(5.0),
@@ -63,7 +61,7 @@ fn set_stores_the_editable_settings_and_keeps_the_rest() {
     assert_eq!(answer.roles.planning.as_deref(), Some("agent-a"));
     assert!(!answer.proof_of_delivery);
     assert_eq!(answer.autonomy, AutonomyLevel::Batch, "the stored level stays");
-    assert_eq!(answer.milestone_autonomy, stored.milestone_autonomy);
+    assert_eq!(answer.item_autonomy, stored.item_autonomy);
     let record = load_factory_settings_from(&h.root()).unwrap();
     assert_eq!(record.limits, stored.limits, "the limits stay");
     assert_eq!(get_settings_impl(&h.handle(), &BUFFER).unwrap(), answer);

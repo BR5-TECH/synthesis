@@ -8,7 +8,6 @@ use std::collections::HashMap;
 
 use tauri::{AppHandle, Runtime};
 
-use crate::factory::hld::analysis::{gaps, PlanView};
 use crate::factory::hld::index::read_index;
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::orchestrator::status::latest_run;
@@ -17,7 +16,8 @@ use crate::graduation::{GraduationRun, GraduationRunState};
 use crate::project::OpenProject as _;
 
 use super::adapters::{live_question_of, run_ids_of, LiveQuestion, RunEntries};
-use super::model::{GapFact, HunkFact, PlanProposalFact};
+use super::model::{HunkFact, PackageFact, PlanProposalFact};
+use crate::map_plan::{MapPlanProposal, MapPlanRow, RowFields, RowState};
 
 /// DIB-FR-OSKZ: each plan proposal of the project that holds a waiting row.
 /// A file that does not read is skipped, as the plan proposals module does
@@ -45,36 +45,92 @@ pub(super) fn proposals_in(store: &RootFs) -> Result<Vec<PlanProposalFact>, &'st
         .filter_map(|e| store.read_text(dir.join(&e.name)).ok())
         .filter_map(|text| serde_json::from_str::<crate::map_plan::MapPlanProposal>(&text).ok())
         .filter(|p| p.rows.iter().any(|r| r.state == crate::map_plan::RowState::Waiting))
-        .map(|p| PlanProposalFact { id: p.id, created_at: p.created_at })
+        .map(|p| proposal_fact(&p))
         .collect();
     out.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
     Ok(out)
 }
 
-/// DIB-FR-EIXK, DIB-FR-VTNS: the pending proposals to the HLD files, with
-/// the count of hunks that wait, and the gap analysis. DIB-FR-FSBB: each
+/// DIB-FR-OSKZ, DIB-FR-UJNE: the packages of a proposal that hold a waiting row,
+/// and its waiting rows outside each package.
+fn proposal_fact(proposal: &MapPlanProposal) -> PlanProposalFact {
+    let waits = |r: &MapPlanRow| r.state == RowState::Waiting;
+    let of = |r: &MapPlanRow| match &r.fields {
+        RowFields::NewDraft(f) => f.parent_row.clone(),
+        _ => None,
+    };
+    let mut packages = Vec::new();
+    let mut covered: Vec<&str> = Vec::new();
+    for row in &proposal.rows {
+        let RowFields::CreateIssue(feature) = &row.fields else { continue };
+        let changes: Vec<&MapPlanRow> = proposal
+            .rows
+            .iter()
+            .filter(|r| of(r).as_deref() == Some(row.key.as_str()) && r.state != RowState::Rejected)
+            .collect();
+        if changes.is_empty() || row.state == RowState::Rejected {
+            continue;
+        }
+        covered.push(&row.key);
+        covered.extend(changes.iter().map(|r| r.key.as_str()));
+        covered.extend(feature.milestone_row.as_deref());
+        if waits(row) || changes.iter().any(|r| waits(r)) {
+            packages.push(PackageFact {
+                row_key: row.key.clone(),
+                title: feature.title.clone(),
+                feature_ids: feature.hld.clone().unwrap_or_default(),
+                changes: changes.len(),
+            });
+        }
+    }
+    let loose = proposal.rows.iter().find(|r| waits(r) && !covered.contains(&r.key.as_str()));
+    PlanProposalFact {
+        id: proposal.id.clone(),
+        discussion_id: proposal.discussion_id.clone(),
+        created_at: proposal.created_at.clone(),
+        packages,
+        loose: loose.map(|r| r.title().to_string()),
+    }
+}
+
+/// DIB-FR-FSBB, DIB-FR-ZAAZ: the instant of each active draft, by its id, and
+/// the titles of the open plan items and of the active drafts.
+pub fn drafts_and_titles(snapshot: &Snapshot) -> (HashMap<String, String>, Vec<String>) {
+    let done = |id: &str| {
+        snapshot
+            .view
+            .status(id)
+            .is_some_and(crate::factory::orchestrator::model::ItemStatus::is_finished)
+    };
+    let mut titles: Vec<String> = snapshot
+        .plan
+        .document
+        .items
+        .iter()
+        .filter(|i| {
+            !i.kind.is_container() || i.kind == crate::flow_validation::model::Kind::Feature
+        })
+        .filter(|i| !done(&i.id))
+        .map(|i| i.name.clone())
+        .collect();
+    let mut instants = HashMap::new();
+    let drafts = crate::drafts::list_drafts_impl(&snapshot.root).drafts;
+    for draft in drafts.into_iter().filter(|d| d.status == crate::drafts::DraftStatus::Active) {
+        titles.push(draft.name.clone());
+        instants.insert(draft.id, draft.updated_at);
+    }
+    (instants, titles)
+}
+
+/// DIB-FR-EIXK: the pending proposals to the HLD files, with the count of hunks
+/// that wait. DIB-FR-FSBB: each
 /// hunk names the project-relative path of its HLD file, as the settings
 /// give it. An HLD file that is there and does not read is a fault.
-pub fn hld<R: Runtime>(
-    app: &AppHandle<R>,
-    snapshot: &Snapshot,
-) -> Result<(Vec<HunkFact>, GapFact), &'static str> {
+pub fn hld(snapshot: &Snapshot) -> Result<Vec<HunkFact>, &'static str> {
     let (index, unreadable) = read_index(&snapshot.root, &snapshot.settings);
     if !unreadable.is_empty() {
         return Err("unreadable");
     }
-    let facts = crate::factory::orchestrator::facts::OrchestratorFacts::of(snapshot);
-    let found = gaps(
-        &index,
-        &PlanView { document: &snapshot.plan.document, states: &snapshot.plan.states },
-        &facts,
-        &crate::factory::hld::specs::list_specification_links(app, &snapshot.root),
-    );
-    let gap = GapFact {
-        unplanned: found.unplanned,
-        off_hld_specifications: found.off_hld_specifications.len(),
-        changed: found.changed_since_planned.into_iter().map(|c| c.feature_id).collect(),
-    };
     let hunks = index
         .files
         .iter()
@@ -82,13 +138,16 @@ pub fn hld<R: Runtime>(
         .filter_map(|f| {
             crate::prompt_proposals::pending_for(&snapshot.root, &f.path).map(|p| HunkFact {
                 waiting: p.counts.pending + p.counts.discussing,
+                discussing: p.counts.discussing,
+                basis: crate::prompt_proposals::pending_basis(&p),
                 proposal_id: p.id,
                 path: f.path.clone(),
                 created_at: p.created_at,
+                reason: crate::comments::without_spoken_tags(&p.rationale).into_owned(),
             })
         })
         .collect();
-    Ok((hunks, gap))
+    Ok(hunks)
 }
 
 /// DIB-FR-VRDP: the open tool-form escalations, by run id. Only the latest
@@ -129,7 +188,7 @@ pub fn live_questions<R: Runtime>(
     Ok(out)
 }
 
-/// DIB-FR-PGHP, DIB-FR-OTGI: the notes and the follow-ups of each run record
+/// DIB-FR-PGHP, FBR-FR-HWAJ: the notes and the follow-ups of each run record
 /// of each Factory item, by run id. Every run of the item counts, a
 /// discarded run and the merge run included, because a note and a follow-up
 /// outlive their run (RNF-FR-BTXR). A record that holds neither is left out.

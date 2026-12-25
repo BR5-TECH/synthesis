@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use super::focus::ProposeFocusArgs;
 use super::queue::{PauseFactoryRunsArgs, ProposeQueueChangeArgs};
 use super::reads::{
     ListHldFeaturesArgs, ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs,
@@ -51,7 +52,7 @@ fn decided_project() -> Harness {
     approve_impl(&app, &BUFFER, &fx, "f1", &revision).unwrap();
     set_autonomy_impl(&app, &BUFFER, &fx, AutonomyScope::Project, Some(AutonomyLevel::Batch))
         .unwrap();
-    let m1 = AutonomyScope::Milestone { item_id: "m1".into() };
+    let m1 = AutonomyScope::Item { item_id: "m1".into() };
     set_autonomy_impl(&app, &BUFFER, &fx, m1, Some(AutonomyLevel::Step)).unwrap();
     let limit = SpendLimit { money: Some(5.0), tokens: Some(1000) };
     set_limit_impl(&app, &BUFFER, SpendScope::Milestone { item_id: "m1".into() }, Some(limit))
@@ -267,4 +268,86 @@ fn propose_run_start_names_ready_items_and_starts_nothing() {
     let item_ids = vec!["t1".to_string(), "d1".to_string()];
     assert_eq!(card.attachments, [crate::comments::Attachment::RunStartProposal { item_ids }]);
     assert_eq!(decided(&h), before);
+}
+
+// FTL-FR-HDGD, FTL-FR-JCGI: a focus proposal records the text with its comment
+// and ends the turn. It sets no focus. A text that is too long, an id that the
+// plan does not hold, and a blank reason record nothing.
+#[test]
+fn propose_focus_records_a_proposal_and_sets_nothing() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let h = decided_project();
+    let app = h.handle();
+    let origin = floor_origin(&h);
+    let proposed = Arc::new(AtomicBool::new(false));
+    let tool = ProposeFocusTool::new(app.clone(), roots(&h), origin, agent(), proposed.clone());
+    let run = |reason: &str, text: &str, ids: &[&str]| {
+        tool.run(args::<ProposeFocusArgs>(
+            serde_json::json!({ "reason": reason, "text": text, "item_ids": ids }),
+        ))
+    };
+    let waiting = || {
+        let home = crate::factory::orchestrator::store::home(&app).unwrap();
+        crate::factory::orchestrator::store::load(&home).unwrap().focus_proposal
+    };
+    let long = "x".repeat(501);
+    for (name, reason, text, ids, code) in [
+        ("no reason", " ", "Ship", &[][..], "blank_reason"),
+        ("no text", "Now.", " ", &[][..], "focus_too_long"),
+        ("a long text", "Now.", long.as_str(), &[][..], "focus_too_long"),
+        ("an unknown item", "Now.", "Ship", &["zz"][..], "bad_items"),
+    ] {
+        assert_eq!(run(reason, text, ids).unwrap_err().code, code, "{name}");
+        assert!(waiting().is_none(), "{name}");
+    }
+    assert!(!proposed.load(Ordering::SeqCst));
+
+    let out = run("The release needs it.", " Ship the API ", &["f1", "f1"]).unwrap();
+    assert!(proposed.load(Ordering::SeqCst));
+    let found = waiting().unwrap();
+    assert_eq!((found.id, found.text.as_str()), (out.proposal_id, "Ship the API"));
+    assert_eq!(found.item_ids, ["f1"]);
+    assert!(!found.comment_ref.is_empty());
+    let record = crate::factory::settings::read_record(&h.root()).unwrap();
+    assert_eq!(record.focus, None, "only the author sets the focus");
+}
+
+// FOR-FR-PSZE, FMR-FR-KDIX, FBR-FR-IFPO, HLI-FR-XYYC, DIB-FR-GBVX: the code of
+// the agent tools names none of the operations that only the author's surface
+// calls: a Go, a level, the shelf, the merge rule, a merge, the focus, the ID of an HLD
+// feature, and the acceptance of recommendations.
+#[test]
+fn no_agent_tool_names_an_operation_of_the_author() {
+    const AUTHOR_ONLY: [&str; 12] = [
+        "go_impl",
+        "set_autonomy_impl",
+        "set_shelf_impl",
+        "set_rule_impl",
+        "merge_item_impl",
+        "merge_when_green",
+        "set_focus_impl",
+        "decide_focus_impl",
+        "mark_seen_impl",
+        "assign_impl",
+        "inbox::accept",
+        "accept_pending_in_process",
+    ];
+    let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tools");
+    let source = crate::fs::RootFs::for_root(&tools);
+    let (mut files, mut found, mut folders) = (0, Vec::new(), vec![tools]);
+    while let Some(folder) = folders.pop() {
+        for entry in source.list_dir(&folder).unwrap() {
+            let path = folder.join(&entry.name);
+            if entry.kind == crate::fs::EntryKind::Dir {
+                folders.push(path);
+            } else if entry.name.ends_with(".rs") && !entry.name.starts_with("tests") {
+                files += 1;
+                let text = source.read_text(&path).unwrap();
+                let hits = AUTHOR_ONLY.iter().filter(|op| text.contains(**op));
+                found.extend(hits.map(|op| format!("{}: {op}", entry.name)));
+            }
+        }
+    }
+    assert!(files > 20, "the scan reads the tools");
+    assert!(found.is_empty(), "{found:?}");
 }

@@ -19,6 +19,7 @@ import { factoryErrorCode, factoryErrorKey, factoryErrorMessage } from "../state
 import type {
   FactoryComponent,
   FactoryLevel,
+  MergeRule,
   FactoryRoleSlot,
   FactorySettings,
   ProjectAgent,
@@ -40,7 +41,7 @@ const ROLES: { slot: FactoryRoleSlot; label: string }[] = [
 ];
 
 /** The setting a write changed, so its error shows beside it (SET-FR-IGPE). */
-type Key = "autonomy" | "hldPaths" | "components" | "roles" | "proofOfDelivery";
+type Key = "autonomy" | "mergeRule" | "hldPaths" | "components" | "roles" | "proofOfDelivery";
 
 /** SET-FR-CJXN: a picked file outside the project is refused inline. */
 export const HLD_OUTSIDE_PROJECT = "The file is outside the project. Pick a file in the project.";
@@ -118,6 +119,23 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
     } catch (e) {
       logWarn(["frontend"], "factory autonomy refused", { scope: "project", code: factoryErrorCode(e) });
       setError({ key: "autonomy", message: `autonomy: ${factoryErrorMessage(e)}` });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // SET-FR-PIPZ: the rule of the project persists through `set_factory_merge_rule`.
+  const setMergeRule = async (rule: MergeRule) => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      const state = await api.setFactoryMergeRule({ kind: "project" }, rule);
+      logInfo(["frontend"], "factory merge rule set", { rule: state.mergeRule.project });
+      setSettings({ ...settings, mergeRule: state.mergeRule.project });
+      setError(null);
+    } catch (e) {
+      logWarn(["frontend"], "factory merge rule refused", { code: factoryErrorCode(e) });
+      setError({ key: "mergeRule", message: `merge: ${factoryErrorMessage(e)}` });
     } finally {
       setSaving(false);
     }
@@ -210,6 +228,25 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
             choices={LEVELS.map(({ level, label }) => ({ value: level, label }))}
             disabled={saving}
             onChange={(level) => void setLevel(level)}
+          />
+        </SettingsRow>
+        <SettingsRow
+          setting="project/factory:merge"
+          testId="factory-merge-group"
+          labelId="factory-merge-label"
+          wide
+          below={errorFor("mergeRule")}
+        >
+          <SettingsChoices
+            name="factory-merge"
+            labelledBy="factory-merge-label"
+            value={settings.mergeRule}
+            choices={[
+              { value: "ask" as const, label: "Ask me" },
+              { value: "when_green" as const, label: "Merge when green" },
+            ]}
+            disabled={saving}
+            onChange={(rule) => void setMergeRule(rule)}
           />
         </SettingsRow>
         <SettingsRow

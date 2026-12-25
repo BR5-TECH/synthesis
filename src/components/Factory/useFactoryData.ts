@@ -25,6 +25,8 @@ export const FACTORY_ERROR_TEXT: WidgetErrorText = {
   code: factoryErrorCode,
 };
 
+const loadFindings = () => api.listReconcileFindings().then((answer) => answer.findings);
+
 type Part<T> = ReturnType<typeof useWidget<T>>;
 
 export interface FactoryData {
@@ -61,7 +63,7 @@ export function useFactoryData(): FactoryData {
   const inbox = useWidget<InboxItem[]>("factory_inbox", api.listFactoryInbox, FACTORY_ERROR_TEXT);
   const plan = useWidget<FactoryPlan | null>("factory_plan", loadFactoryPlan, FACTORY_ERROR_TEXT);
   const settings = useWidget<FactorySettings>("factory_settings", api.getFactorySettings, FACTORY_ERROR_TEXT);
-  const findings = useWidget<ReconcileFinding[]>("reconcile_findings", api.listReconcileFindings, FACTORY_ERROR_TEXT);
+  const findings = useWidget<ReconcileFinding[]>("reconcile_findings", loadFindings, FACTORY_ERROR_TEXT);
   const coverage = useWidget<TaskCoverage[]>("task_coverage", api.loadTaskCoverage, FACTORY_ERROR_TEXT);
 
   const { refresh: rState, reset: xState } = state;

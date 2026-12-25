@@ -8,6 +8,8 @@ use crate::graduation::{GraduationEscalationRoute, GraduationRun, GraduationRunS
 
 use super::{name_of, AdapterInputs, InboundItem, LiveQuestion};
 use crate::factory::inbox::model::InboxKind;
+use crate::factory::merge_rule::model::{MergeColor, MergeState};
+use crate::project_settings::factory_settings::MergeRule;
 
 /// DIB-FR-VRDP: the open tool-form escalation of a run record, where the run
 /// is `working` or `reviewing` (per GXD-FR-QPXW).
@@ -101,16 +103,29 @@ pub fn failed_runs(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
         .collect()
 }
 
-/// DIB-FR-OVFP: a merge for each item in `awaiting_merge`, with the review
-/// verdict and the proof.
+/// DIB-FR-OVFP: whether the merge needs the author: it is not green, or it is
+/// green and the rule asks.
+fn needs_author(merge: &MergeState) -> bool {
+    match merge.state {
+        MergeColor::NotGreen => true,
+        MergeColor::Green => merge.rule == MergeRule::Ask,
+        MergeColor::Pending => false,
+    }
+}
+
+/// DIB-FR-OVFP: a merge for each item in `awaiting_merge` that needs the author,
+/// with the review verdict and the proof.
 pub fn merges(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
     with_runs(inputs, ItemStatus::AwaitingMerge)
+        .filter(|(item, _, _)| item.merge.as_ref().is_none_or(needs_author))
         .map(|(item, run_id, run)| {
             let mut entry =
                 run_item(inputs, InboxKind::Merge, item, run_id, run.updated_at.clone());
             entry.review_verdict = run.review_verdict.clone();
             entry.review_count = Some(run.review_count);
             entry.proof_attached = Some(run.proof_saved);
+            entry.pull_request_state = run.pull_request.as_ref().map(|p| p.state);
+            entry.merge = item.merge.clone();
             entry
         })
         .collect()

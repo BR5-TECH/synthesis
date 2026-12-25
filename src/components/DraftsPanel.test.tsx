@@ -553,7 +553,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
   // Menus (DRP-FR-10, DRP-FR-KDVX, DRP-FR-18, DRP-FR-35, DRP-FR-22, LCM-FR-07)
   // -------------------------------------------------------------------------
 
-  it("DRP-FR-10, DRP-FR-KDVX, DRP-FR-18, DRP-FR-35: the draft menu offers exactly six entries and no folder action", async () => {
+  it("DRP-FR-10, DRP-FR-KDVX, DRP-FR-18, DRP-FR-35: the draft menu offers exactly seven entries and no folder action", async () => {
     renderPanel();
     await screen.findByText("artifact-window");
 
@@ -567,6 +567,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
       "Information",
       "Rename…",
       "Move to Folder…",
+      "Plan this with @planner",
       "Restore",
       "Delete",
     ]);
@@ -582,6 +583,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
       "Information",
       "Rename…",
       "Move to Folder…",
+      "Plan this with @planner",
       "Archive",
       "Delete",
     ]);

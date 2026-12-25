@@ -1,6 +1,6 @@
 /**
  * The Factory region of the Dashboard (`FRG-factory-region.md`): the header,
- * the HLD line, the Delivery widget, the decision inbox, and the work queue,
+ * the HLD line, the decision inbox, the Delivery widget, and the work queue,
  * from top to bottom (FRG-FR-FEJR). The region decides nothing on its own:
  * each decision is a click of the author, sent to the core as one operation.
  *
@@ -18,7 +18,6 @@ import { FactoryHeader } from "./FactoryHeader";
 import { HldLine } from "./HldLine";
 import { OldCoverageLine } from "./taskCoverage/OldCoverageLine";
 import { WorkQueue } from "./WorkQueue";
-import { BatchDecisionHost } from "./BatchDecision";
 import {
   STEP_INBOX_KIND,
   featureComponents,
@@ -39,7 +38,7 @@ interface Props {
    * while the first reads are outstanding.
    */
   showFactory: boolean;
-  /** DSH-FR-AHRJ: the Delivery widget, under the HLD line. */
+  /** DSH-FR-AHRJ: the Delivery widget, under the decision inbox. */
   delivery: ReactNode;
   deliveryAnswer: ReleasedMilestones | null;
   /** DSH-FR-DFDW: the selected milestone, or null. */
@@ -204,7 +203,6 @@ export function FactoryRegion({
           onOpen={(itemId) => route({ kind: "plan_feature", itemId })}
         />
       )}
-      {delivery}
       {showFactory && (
         <DecisionInbox
           inbox={data.inbox.state}
@@ -217,6 +215,7 @@ export function FactoryRegion({
           now={now}
         />
       )}
+      {delivery}
       {showFactory && (
         <WorkQueue
           state={data.state.state}
@@ -232,8 +231,6 @@ export function FactoryRegion({
           onRoute={route}
         />
       )}
-      {/* BTD-FR-ZBAB: the batch decision of the inbox and of the work queue. */}
-      {showFactory && <BatchDecisionHost />}
     </section>
   );
 

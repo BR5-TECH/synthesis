@@ -12,6 +12,7 @@ import { SplitControls } from "../../DraftDiscussion/SplitControls";
 import { gridTemplate } from "../../DraftDiscussion/ratio";
 import type { useDiscussionSplit } from "../../DraftDiscussion/useDiscussionSplit";
 import { FactoryFloor } from "./FactoryFloor";
+import type { FloorBriefView } from "./FactoryFloorColumn";
 
 type Split = ReturnType<typeof useDiscussionSplit>;
 
@@ -35,7 +36,13 @@ export function FloorControls({ split }: { split: Split }) {
  * again when the region appears: the Floor joins beside it while the Factory
  * region shows (`shown`), and the Dashboard takes the full width otherwise.
  */
-export function FloorDock({ split, shown, children }: { split: Split; shown: boolean; children: ReactNode }) {
+export function FloorDock({ split, shown, brief, children }: {
+  split: Split;
+  shown: boolean;
+  /** FFL-FR-VFDN: the saved view of the brief. */
+  brief?: FloorBriefView;
+  children: ReactNode;
+}) {
   const open = shown && !split.view.hidden;
   return (
     <div
@@ -49,7 +56,7 @@ export function FloorDock({ split, shown, children }: { split: Split; shown: boo
       {shown && (
         <Splitter ratio={split.view.ratio} onChange={split.setRatio} boundsRef={split.splitRef} hidden={split.view.hidden} />
       )}
-      {shown && <FactoryFloor hidden={split.view.hidden} />}
+      {shown && <FactoryFloor hidden={split.view.hidden} brief={brief} />}
     </div>
   );
 }

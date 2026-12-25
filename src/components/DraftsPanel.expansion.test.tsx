@@ -543,6 +543,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
       "Information",
       "Rename…",
       "Move to Folder…",
+      "Plan this with @planner",
       "Archive",
       "Delete",
     ]);

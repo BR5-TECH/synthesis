@@ -20,6 +20,7 @@ vi.mock("../../logging", () => ({
 
 import { rowOp, rowRef, rowTitle } from "../../state/mapPlan/derive";
 import { takeTabView, resetTabViewsForTest } from "../../state/factoryTabRequests";
+import { recomputeBlocks } from "../../state/mapPlan/edits";
 import { configureFactoryShell, factoryTabId, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../state/factoryTabs";
 import { resetToasts } from "../../state/toasts";
 import { createRow, draftRow, proposal } from "../../test/mapPlanFixtures";
@@ -83,6 +84,16 @@ describe("the change requests of a feature in a proposal", () => {
     expect(within(fields).getByText("First, Other")).toHaveClass("pp-v--new");
     expect(within(detail()).getByRole("region", { name: "Prompt" })).toHaveTextContent("The whole new prompt.");
     expect(within(detail()).queryByRole("button", { name: /^Edit/ })).toBeNull();
+  });
+
+  it("MPV-FR-EWRH: a change of a package names its feature row, and waits for it", async () => {
+    const child = added("n", "Show it", { blockedBy: { rowKey: "i", reason: "waiting", on: "parent" } }, { item: undefined, parentRow: "i" });
+    await renderReview(backend(invokeMock, proposal([child, createRow("i", "Alerts")])));
+    await openSheet();
+    expect(within(detail()).getByText("Change request of Alerts")).toBeInTheDocument();
+    expect(within(detail()).getByRole("button", { name: /^Accept/ })).toBeDisabled();
+    expect(recomputeBlocks([child, createRow("i", "Alerts", { state: "accepted" })])[0].blockedBy).toBeNull();
+    expect(recomputeBlocks([child, createRow("i", "Alerts")])[0].blockedBy).toEqual(child.blockedBy);
   });
 
   it("MPV-FR-LQLS, MPV-FR-WKWS: a new change of a feature shows its order and says that it creates no task", async () => {

@@ -91,6 +91,17 @@ describe("parseMarkdownBlocks (DFV-FR-19)", () => {
 });
 
 describe("parseInline (DFV-FR-17)", () => {
+  it.each([
+    ["**Capture.** <!-- id: FA-1 --> Text", []],
+    ["Alerts <!-- id: FA-3 -->", []],
+    // HLI-FR-TWFI: a visible ID counts, so the marker is an ordinary comment.
+    ["**FA-1 Capture.** <!-- id: FA-9 --> Text", ["<!-- id: FA-9 -->"]],
+    ["Some <!-- id: FA-1 --> prose", ["<!-- id: FA-1 -->"]],
+    ["**Capture.** <!-- a note -->", ["<!-- a note -->"]],
+  ])("EDT-FR-CJCF: the comments that %j shows", (text, shown) => {
+    expect(parseInline(text).flatMap((s) => (s.kind === "comment" ? [s.raw] : []))).toEqual(shown);
+  });
+
   it("reads emphasis, code, and links as formatting rather than syntax", () => {
     expect(parseInline("a **bold** and *soft* and `code` word")).toEqual([
       { kind: "text", text: "a " },

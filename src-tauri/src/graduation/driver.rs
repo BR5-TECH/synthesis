@@ -28,9 +28,8 @@ use crate::logging::{self, Domain};
 use super::{
     observability, transitions, GraduationDecision, GraduationEscalationAnswer,
     GraduationEscalationOrigin, GraduationEscalationQuestion, GraduationInterruptionReason,
-    GraduationProposedResponse, GraduationQueue, GraduationResumeRef, GraduationRun,
-    GraduationRunState, GraduationState, ReviewHistoryEntry, ReviewOutcome, ReviewSeverity,
-    ReviewVerdict,
+    GraduationQueue, GraduationResumeRef, GraduationRun, GraduationRunState, GraduationState,
+    ReviewHistoryEntry, ReviewOutcome, ReviewSeverity, ReviewVerdict,
 };
 
 pub mod change_review;

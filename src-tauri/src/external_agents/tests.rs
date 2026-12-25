@@ -126,14 +126,14 @@ fn the_external_set_is_the_stated_one_and_decides_nothing() {
     let stated = [
         "search_specifications read_file search_changes read_change search_notes",
         "search_documents get_document list_skills search_skills load_skill read_hld_feature",
-        "list_hld_features list_specifications read_factory_state read_factory_inbox",
+        "list_hld_features list_specifications read_factory_brief read_factory_state read_factory_inbox",
         "read_factory_spend read_run_facts read_task_coverage",
         "list_plan_issues search_plan_issues read_plan_issue",
         "list_plan_milestones list_openspec_specs read_openspec_spec list_openspec_changes",
         "list_discussions read_discussion open_discussion post_comment",
         "propose_change_edits propose_prompt_changes propose_diagram_changes propose_new_change",
         "propose_plan_changes propose_openspec_change_edits propose_new_openspec_change",
-        "request_openspec_change_action propose_queue_change propose_run_start",
+        "request_openspec_change_action propose_queue_change propose_run_start propose_focus",
         "pause_factory_runs report_task_coverage",
     ]
     .join(" ");

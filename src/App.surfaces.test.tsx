@@ -8,6 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -21,6 +22,7 @@ import App from "./App";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
 import { selectorButton, selectorValue } from "./test/selectors";
+import { closeBatchDecision, openGo } from "./state/batchDecision";
 import { resetPanelReveals } from "./state/panelReveal";
 import { treeCommand } from "./test/treeCommands";
 import type { TreeNode } from "./types";
@@ -586,5 +588,18 @@ describe("Dashboard tab and Home affordance (SNV-FR-09 / SNV-FR-41 / TAB-FR-08)"
     // viewport is rendering it rather than nothing.
     await waitFor(() => expect(strip()).toEqual([dashboardTab(true, true)]));
     expect(await screen.findByText("Recently edited")).toBeInTheDocument();
+  });
+});
+
+describe("the Go window", () => {
+  afterEach(() => act(closeBatchDecision));
+
+  it("BTD-FR-ZBAB: it opens over the shell, whatever tab is active", async () => {
+    render(<App />);
+    await enterIde();
+    act(() => openGo({ scope: { kind: "feature", itemId: "f1" }, name: "Card capture" }));
+    const window = await screen.findByRole("dialog", { name: "Go: Card capture" });
+    // The Dashboard mounts only while its tab is active, so the window is no part of it.
+    expect(window.closest(".dash")).toBeNull();
   });
 });

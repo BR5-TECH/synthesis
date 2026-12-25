@@ -39,6 +39,8 @@ The backend that reads and writes the project's delivery plan when its source is
 26. **GDP-FR-EJTS** `set_kind` writes the create Type of the new kind to the issue. A change to or from the kind `milestone` is refused with `kind_change_unsupported`.
 27. **GDP-FR-NJJZ** `move` sets an issue's parent to its nearest container that is an issue, or removes the parent where there is none. It sets the issue's milestone to its nearest container that is a milestone, or removes the milestone where there is none. A milestone item has no container, and a `move` of one is refused with `kind_change_unsupported`.
 28. **GDP-FR-YGXA** `add_edge` with the type `blocks` adds a blocked-by relation to the blocked issue, and `remove_edge` removes it. A `blocks` edge with a milestone at either end is refused with `milestone_edge_unsupported`.
+28. **GDP-FR-KIMT** `add_external_blocker` adds a blocked-by relation from a plan issue to an open issue that the edit names by URL, and `remove_external_blocker` removes it. The URL is an issue address on the host of the polling repository, else the edit is refused with `tracker_url_refused`. An issue that is a plan issue is refused with `already_in_plan`, because it takes an edge.
+28. **GDP-FR-QGYY** An issue that the token cannot read is refused with `tracker_item_not_found`, and a relation that GitHub refuses with `dependency_refused` and the reason of GitHub. A refusal writes nothing.
 29. **GDP-FR-WAKG** `remove_item` with the mode `remove_from_board` removes the issue, and each plan issue under it, from the selected Project. The mode `close_not_planned` closes each of them with the reason not planned. For a milestone item, either mode also closes the milestone.
 30. **GDP-FR-HULQ** `add_existing_issue` adds an issue of the polling repository to the selected Project, then moves it to the container the edit names. It refuses with `tracker_item_not_found` for no such issue or a pull request, with `already_in_plan`, and with `type_unmapped`.
 31. **GDP-FR-YBHD** The overlay edits `set_references`, `set_footprint`, `link_draft`, `unlink_draft`, `add_edge` and `remove_edge` with the type `relates`, `set_plan_references`, and `set_milestone_order` write to `DMS-delivery-machine-state.md` (DMS-FR-VEHN). They make no GitHub request.
@@ -174,6 +176,8 @@ GithubDeliveryEdit =
   | { kind: "set_due", item_id, due, updated_at }
   | { kind: "set_kind", item_id, item_kind, updated_at }
   | { kind: "move", item_id, container_id, updated_at }
+  | { kind: "add_external_blocker", item_id, url, updated_at }
+  | { kind: "remove_external_blocker", item_id, url, updated_at }
   | { kind: "add_edge", from, to, type, updated_at }
   | { kind: "remove_edge", from, to, type, updated_at }
   | { kind: "remove_item", item_id, mode: "remove_from_board" | "close_not_planned", updated_at }

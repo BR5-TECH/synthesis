@@ -18,6 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import { resetLogBufferForTest } from "../../../logging";
+import { EditSessionStore } from "../../../state/editSessions";
 import { getDiscussionSession } from "../../../state/discussionSession";
 import { configureFactoryShell, openHldFile, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../../state/factoryTabs";
 import { resetHldIndexForTest } from "../../../state/hldIndex";
@@ -103,7 +104,7 @@ const review = (hunks: Partial<EditorReview["hunks"][number]>[]): EditorReview =
     onPlaced: vi.fn(),
   }) as unknown as EditorReview;
 
-function useHld(artifactId: string, extra: { enabled?: boolean; review?: EditorReview } = {}) {
+function useHld(artifactId: string, extra: { enabled?: boolean; review?: EditorReview; sessions?: EditSessionStore } = {}) {
   return renderHook(
     (props: { artifactId: string }) =>
       useHldEditor({
@@ -115,6 +116,7 @@ function useHld(artifactId: string, extra: { enabled?: boolean; review?: EditorR
         sourceRef: { current: textarea },
         review: extra.review,
         agents: AGENTS,
+        sessions: extra.sessions ?? new EditSessionStore(),
       }),
     { initialProps: { artifactId } },
   );

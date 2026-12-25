@@ -74,7 +74,8 @@
 /* INB-FR-NGPZ: the list box holds the focus; the selected row shows the ring. */
 .fac-inbox__list { display: flex; flex-direction: column; border-radius: var(--r-sm); }
 .fac-inbox__list:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
-.fac-inbox__title { display: inline-flex; align-items: baseline; gap: 8px; }
+.fac-inbox__head { flex-wrap: wrap; row-gap: 6px; }
+.fac-inbox__title { display: inline-flex; align-items: baseline; gap: 8px; white-space: nowrap; }
 .fac-inbox__filter { border: 0; cursor: pointer; font: inherit; font-size: var(--fs-ui-xs); }
 .fac-keys { font-size: var(--fs-ui-xs); color: var(--fg-3); white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
 .fac-inbox__group { display: flex; flex-direction: column; gap: 2px; }
@@ -89,13 +90,25 @@
 .fac-inbox__row[data-selected="true"] { background: var(--bg-hover); box-shadow: var(--shadow-focus); }
 .fac-inbox__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fac-inbox__meta {
-  display: flex; min-width: 0;
+  display: block; min-width: 0; overflow-wrap: anywhere;
   font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3);
-  white-space: pre;
 }
-.fac-inbox__meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* INB-FR-FBQS: the wait of the agent is cut last, never first. */
-.fac-inbox__meta-wait { flex: none; }
+
+
+/* INB-FR-FBQS: the wait of the agent stands out of the muted line. */
+.fac-inbox__meta-wait { color: var(--fg-2); }
+/* INB-FR-YOZS / INB-FR-FGTX: the recommended answer, and the list of them. */
+.fac-inbox__recommended { font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
+.fac-inbox__accept { white-space: nowrap; }
+.modal.fac-rec { width: min(640px, calc(100vw - 48px)); max-height: calc(100vh - 96px); display: flex; flex-direction: column; }
+.fac-rec__body { overflow-y: auto; min-height: 0; }
+.fac-rec__rows { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; }
+.fac-rec__row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; padding: 8px 0; border-top: 1px solid var(--border-1); }
+.fac-rec__pick { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.fac-rec__text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fac-rec__title { font-size: var(--fs-ui-md); color: var(--fg-1); overflow-wrap: anywhere; }
+.fac-rec__reason { font-size: var(--fs-ui-sm); color: var(--fg-2); overflow-wrap: anywhere; }
+.fac-rec__refusal { flex-basis: 100%; }
 .fac-inbox__more {
   align-self: flex-start;
   padding: 4px 8px; border: 0; background: none;

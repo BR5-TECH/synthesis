@@ -340,3 +340,19 @@ fn the_record_and_the_note_have_the_wire_shape_of_the_contract() {
     assert_eq!(held["state"], "open");
     assert!(wire["prNote"].is_null());
 }
+
+// FMR-FR-VQLT, FMR-FR-LFBJ: a merge names the head, and the state is read at
+// once. A pull request that is not open is not sent.
+#[test]
+fn a_merge_reads_the_state_at_once_and_is_sent_for_an_open_pull_request() {
+    let fx = Fixture::new();
+    let (_stream, run, remote) = ended_in_pull_request(&fx);
+    let merge = || crate::graduation::merge_run_pull_request(&fx.app, &run.id, "abc");
+    merge().unwrap();
+    let state = fx.reload(&run.id).pull_request.map(|p| p.state);
+    assert_eq!(state, Some(PullRequestState::Merged));
+    assert!(merge().is_err());
+    let sent: Vec<String> =
+        remote.calls().into_iter().filter(|c| c.starts_with("merge ")).collect();
+    assert_eq!(sent, ["merge 101 at abc"]);
+}

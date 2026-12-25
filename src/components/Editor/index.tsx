@@ -792,7 +792,7 @@ function LiveEditor({
   );
 
   // HLE-hld-editor.md: the HLD parts of an HLD file, in the Editor tab alone.
-  const hld = useHldEditor({ artifactId, enabled: toc && isMarkdown && !reader, editor, mode, source: session.buffer, sourceRef, review: activeReview, agents: comments.agents });
+  const hld = useHldEditor({ artifactId, enabled: toc && isMarkdown && !reader, editor, mode, source: session.buffer, sourceRef, review: activeReview, agents: comments.agents, sessions });
   const shownReview = useMemo(() => (hld && activeReview ? { ...activeReview, chipNote: hld.chipNote } : activeReview), [hld, activeReview]);
 
   // CMT-FR-28 / CMT-FR-05 / DTV-FR-GAEL: the marks and the Comment affordance

@@ -38,7 +38,12 @@ pub fn feature_fingerprint(item: &Item, stories: &str) -> String {
 /// FOR-FR-PGML: the fingerprint of a task or a defect from its name and the
 /// hash of the text of its change request.
 pub fn task_fingerprint(item: &Item, change_request_hash: &str) -> String {
-    sha_of_parts(&[&item.name, change_request_hash])
+    sha_of_task(&item.name, change_request_hash)
+}
+
+/// [`task_fingerprint`] of a task with this name.
+pub fn sha_of_task(name: &str, change_request_hash: &str) -> String {
+    sha_of_parts(&[name, change_request_hash])
 }
 
 fn is_markdown(path: &str) -> bool {

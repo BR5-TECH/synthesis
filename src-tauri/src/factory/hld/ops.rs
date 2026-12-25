@@ -172,7 +172,8 @@ pub fn load_gaps_impl<R: Runtime>(
     };
     let root = project_root(app).map_err(fail)?;
     let links = super::specs::list_specification_links(app, &root);
-    let found = gaps(&index, &PlanView { document, states }, facts, &links);
+    let shelf = read_record(&root).map_err(fail)?.shelf;
+    let found = gaps(&index, &PlanView { document, states }, facts, &links).without_shelf(&shelf);
     log_info(
         app,
         buffer,

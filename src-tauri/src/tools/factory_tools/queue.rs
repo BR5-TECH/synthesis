@@ -139,7 +139,7 @@ impl<R: Runtime> Turn<R> {
         Ok(())
     }
 
-    fn agent_id(&self) -> String {
+    pub(super) fn agent_id(&self) -> String {
         match &self.author {
             Participant::Agent { agent_id, .. } => agent_id.clone(),
             _ => String::new(),

@@ -136,6 +136,9 @@ fn the_library_writes_and_the_accepts_run_the_check() {
     // DCP-FR-DRYI, PCP-FR-ZIHB: the batch accepts write too.
     assert_checked_before(prompts, "accept_prompt_change_hunks", project, "accept_batch(");
     assert!(off_main_thread(prompts, "accept_prompt_change_hunks"));
+    // HLI-FR-FSMX: the ID of an HLD feature is a write to the HLD file too.
+    let assign = include_str!("../../factory/hld/assign.rs");
+    assert_checked_before(assign, "assign_impl", project, "write_text_atomic(");
 }
 
 /// Whether `source` declares `name` as a non-generic sync command that carries

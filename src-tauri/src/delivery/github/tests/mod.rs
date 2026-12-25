@@ -10,6 +10,7 @@ use tauri::Manager;
 
 mod edit_cases;
 mod edit_refusals;
+mod external_blockers;
 pub(crate) mod fake;
 mod field_edits;
 mod milestone_edits;

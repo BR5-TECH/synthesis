@@ -92,6 +92,8 @@ export interface GraduationProposedResponse {
   answer: string;
   summary: string;
   description: string;
+  /** ESU-FR-ZHYT: the answer that the agent would choose. Display-only. */
+  recommended?: boolean;
 }
 
 /** GXD-FR-HGSU: one recorded question, at its stable position. */

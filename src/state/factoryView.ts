@@ -21,9 +21,21 @@ export interface FactoryView {
   component: string | null;
   /** WQU-FR-ZVNH: the work queue shows the features delivered outside the Factory. */
   showDelivered: boolean;
+  /** FFL-FR-VFDN: the brief shows its headline alone. */
+  briefFolded: boolean;
+  /** FFL-FR-AGJN: the author dismissed the line of the unset role slots. */
+  briefSetupDismissed: boolean;
 }
 
-const EMPTY: FactoryView = { milestone: null, component: null, showDelivered: false };
+const EMPTY: FactoryView = {
+  milestone: null,
+  component: null,
+  showDelivered: false,
+  briefFolded: false,
+  briefSetupDismissed: false,
+};
+/** The fields that the author chose before the stored view was read. */
+const NOT_CHOSEN = { milestone: false, component: false, showDelivered: false, briefFolded: false, briefSetupDismissed: false };
 
 /** The view of `prefs`, with a value that is not a string read as unset. */
 export function readFactoryView(prefs: { factoryView?: FactoryViewPreferences | null }): FactoryView {
@@ -32,6 +44,8 @@ export function readFactoryView(prefs: { factoryView?: FactoryViewPreferences | 
     milestone: typeof saved.selectedMilestone === "string" ? saved.selectedMilestone : null,
     component: typeof saved.component === "string" ? saved.component : null,
     showDelivered: saved.showDeliveredOutside === true,
+    briefFolded: saved.briefFolded === true,
+    briefSetupDismissed: saved.briefSetupDismissed === true,
   };
 }
 
@@ -43,14 +57,16 @@ export function useFactoryView(projectKey: string | undefined): FactoryView & {
   selectMilestone: (itemId: string | null) => void;
   selectComponent: (name: string | null) => void;
   setShowDelivered: (on: boolean) => void;
+  setBriefFolded: (folded: boolean) => void;
+  dismissBriefSetup: () => void;
 } {
   const [view, setView] = useState<FactoryView>(EMPTY);
   // A choice made before the read lands wins over the read, for its own
   // field alone: the other field still takes the stored value.
-  const chosen = useRef({ milestone: false, component: false, showDelivered: false });
+  const chosen = useRef(NOT_CHOSEN);
 
   useEffect(() => {
-    chosen.current = { milestone: false, component: false, showDelivered: false };
+    chosen.current = NOT_CHOSEN;
     setView(EMPTY);
     if (!projectKey) return;
     let cancelled = false;
@@ -61,6 +77,8 @@ export function useFactoryView(projectKey: string | undefined): FactoryView & {
         milestone: chosen.current.milestone ? v.milestone : stored.milestone,
         component: chosen.current.component ? v.component : stored.component,
         showDelivered: chosen.current.showDelivered ? v.showDelivered : stored.showDelivered,
+        briefFolded: chosen.current.briefFolded ? v.briefFolded : stored.briefFolded,
+        briefSetupDismissed: chosen.current.briefSetupDismissed ? v.briefSetupDismissed : stored.briefSetupDismissed,
       }));
     });
     return () => {
@@ -107,5 +125,20 @@ export function useFactoryView(projectKey: string | undefined): FactoryView & {
     [save],
   );
 
-  return { ...view, selectMilestone, selectComponent, setShowDelivered };
+  const setBriefFolded = useCallback(
+    (folded: boolean) => {
+      chosen.current = { ...chosen.current, briefFolded: true };
+      setView((v) => ({ ...v, briefFolded: folded }));
+      save({ briefFolded: folded });
+    },
+    [save],
+  );
+
+  const dismissBriefSetup = useCallback(() => {
+    chosen.current = { ...chosen.current, briefSetupDismissed: true };
+    setView((v) => ({ ...v, briefSetupDismissed: true }));
+    save({ briefSetupDismissed: true });
+  }, [save]);
+
+  return { ...view, selectMilestone, selectComponent, setShowDelivered, setBriefFolded, dismissBriefSetup };
 }

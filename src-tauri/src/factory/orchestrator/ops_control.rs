@@ -5,13 +5,12 @@
 
 use tauri::{AppHandle, Runtime};
 
-use crate::factory::error::ERR_UNKNOWN_PROPOSAL;
+use crate::factory::error::{ERR_NOT_APPROVABLE, ERR_UNKNOWN_PROPOSAL};
+use crate::factory::settings::change_record;
 use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
 use crate::logging::LogBuffer;
-use crate::project_settings::factory_settings::{
-    save_factory_settings_to, AutonomyLevel, FactorySaveError, MilestoneAutonomy,
-};
+use crate::project_settings::factory_settings::{AutonomyLevel, ItemAutonomy};
 
 use super::effects::FactoryEffects;
 use super::events::emit_if_changed;
@@ -25,7 +24,7 @@ use super::snapshot::Snapshot;
 use super::store::{home, update};
 
 /// The state of a fresh snapshot, emitted where it changed.
-fn state_after<R: Runtime>(
+pub(in crate::factory) fn state_after<R: Runtime>(
     app: &AppHandle<R>,
     effects: &dyn FactoryEffects<R>,
     force: bool,
@@ -63,34 +62,36 @@ pub fn set_autonomy_impl<R: Runtime>(
     let op = Op::start(app, buffer, "set_factory_autonomy");
     let run = || {
         let snapshot = Snapshot::take(app, effects)?;
-        let mut record = snapshot.settings.clone();
-        match &scope {
-            // A project level of null is the default level.
-            AutonomyScope::Project => record.autonomy = level.unwrap_or_default(),
-            AutonomyScope::Milestone { item_id } => {
-                let is_milestone =
-                    snapshot.plan.item(item_id).is_some_and(|i| i.kind == Kind::Milestone);
-                if !is_milestone {
-                    return Err(FactoryError::unknown_item());
+        if let AutonomyScope::Item { item_id } = &scope {
+            match snapshot.plan.item(item_id).map(|i| i.kind) {
+                None => return Err(FactoryError::unknown_item()),
+                Some(Kind::Epic) => {
+                    return Err(FactoryError::new(
+                        ERR_NOT_APPROVABLE,
+                        "An epic has no autonomy level.",
+                    ))
                 }
-                record.milestone_autonomy.retain(|m| m.item_id != *item_id);
-                if let Some(level) = level {
-                    record
-                        .milestone_autonomy
-                        .push(MilestoneAutonomy { item_id: item_id.clone(), level });
-                }
+                Some(_) => {}
             }
         }
-        save_factory_settings_to(&snapshot.root, &record).map_err(|e| match e {
-            FactorySaveError::Invalid(r) => FactoryError::settings_invalid(r.key, r.message),
-            FactorySaveError::Store(cause) => FactoryError::store(&cause),
+        change_record(&snapshot.root, |record| {
+            match &scope {
+                // A project level of null is the default level.
+                AutonomyScope::Project => record.autonomy = level.unwrap_or_default(),
+                AutonomyScope::Item { item_id } => {
+                    record.item_autonomy.retain(|m| m.item_id != *item_id);
+                    let own = level.map(|level| ItemAutonomy { item_id: item_id.clone(), level });
+                    record.item_autonomy.extend(own);
+                }
+            }
+            Ok(())
         })?;
         super::recompute::schedule(app);
         state_after(app, effects, true)
     };
     let state = run().map_err(|e| op.refuse(e))?;
     op.done(crate::log_fields! {
-        "scope" => match scope { AutonomyScope::Project => "project", AutonomyScope::Milestone { .. } => "milestone" },
+        "scope" => match scope { AutonomyScope::Project => "project", AutonomyScope::Item { .. } => "item" },
         "level" => level.map(AutonomyLevel::as_str).unwrap_or("none"),
     });
     Ok(state)

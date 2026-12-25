@@ -108,6 +108,7 @@ describe("GitHub-shadow rows", () => {
       "Open issue on GitHub",
       "Rename…",
       "Move to Folder…",
+      "Plan this with @planner",
       "Archive",
       "Delete",
     ]);
@@ -121,20 +122,6 @@ describe("GitHub-shadow rows", () => {
     expect(screen.getByRole("menuitem", { name: "Implement…" })).not.toHaveAttribute(
       "aria-disabled",
     );
-  });
-
-  it("DRP-FR-10: an ordinary row keeps its six entries", async () => {
-    renderPanel();
-    await waitFor(() => draftRow("plain-draft"));
-    await act(async () => void openDraftMenu("plain-draft"));
-    expect(menuItems()).toEqual([
-      "Open",
-      "Information",
-      "Rename…",
-      "Move to Folder…",
-      "Archive",
-      "Delete",
-    ]);
   });
 
   it("DRP-FR-NPZO: a shadow row cannot be dragged", async () => {

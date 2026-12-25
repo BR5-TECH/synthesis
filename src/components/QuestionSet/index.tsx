@@ -49,6 +49,8 @@ export interface SetOption {
   position: number;
   /** DQA-FR-QWTB: the recorded label the row reads as. */
   label: string;
+  /** GEA-FR-FWDO: the agent would choose it. It is not selected. */
+  recommended?: boolean;
   /** DQA-FR-MIBQ: what the right rail shows for it, where there is one. */
   description?: string | null;
 }
@@ -497,7 +499,15 @@ export function QuestionSetBlock<Answer>({
           // was — the note belongs to the question, not to the option.
           onChange={() => write({ selected: option.position, ownWords: false })}
         />
-        <span className="discussion-questions__option">{option.label}</span>
+        <span className="discussion-questions__option">
+          {option.label}
+          {option.recommended && (
+            <>
+              {" "}
+              <span className="discussion-questions__recommended">Recommended</span>
+            </>
+          )}
+        </span>
       </label>
       {/* DQA-FR-CLHJ: the row's own description, read with its label by a
             screen reader; the visible rail is not announced. */}

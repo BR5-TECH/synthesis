@@ -173,6 +173,8 @@ export function EscalationForm({
           position: index + 1,
           label: option.summary,
           description: option.description,
+          // GEA-FR-FWDO: a word after the label, and no selection.
+          recommended: option.recommended === true,
         })),
       })),
     [escalation.questions],

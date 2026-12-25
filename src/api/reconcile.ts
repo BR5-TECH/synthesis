@@ -6,10 +6,10 @@
  * `./index.ts` carries the whole rule these files are written under.
  */
 import { invoke } from "./invoke";
-import type { PublishedProof, ReconcileFinding, ReconcileStart } from "../types/reconcile";
+import type { PublishedProof, ReconcileFinding, ReconcileFindings, ReconcileStart } from "../types/reconcile";
 
 /** RCN-FR-GKGH: `"list reconcile findings"`. */
-export const listReconcileFindings = () => invoke<ReconcileFinding[]>("list_reconcile_findings");
+export const listReconcileFindings = () => invoke<ReconcileFindings>("list_reconcile_findings");
 
 /** RCN-FR-OMRR: `"dismiss reconcile finding (id)"`. */
 export const dismissReconcileFinding = (id: string) =>

@@ -7,7 +7,7 @@
  *   proposal `qp-1` of `mock-factory.ts` and reports a pause of new runs.
  * - The task `t1` waits for its merge on `factory/t1` against `main`; its run
  *   `run-t1` has a saved proof (`mock-factory-runs.ts`).
- * - Reconcile holds four findings: an HLD hunk on PAY-1 (proposal `pp-hld-1`
+ * - Reconcile holds three findings: an HLD hunk on PAY-1 (proposal `pp-hld-1`
  *   against `flows/payments-hld.md`), an off-HLD defect, a stale feature, and
  *   one in sync.
  *
@@ -116,7 +116,6 @@ let findings: any[] = [
   },
   { id: "rf-off", kind: "off_hld", featureId: null, itemIds: ["x1"], evidence: { commits: ["1b3d5f7a90"], runId: "run-x1", hasProof: false, answers: [] }, proposalRef: null, mergedAt: AT },
   { id: "rf-stale", kind: "changed_since_planned", featureId: "PAY-5", itemIds: ["f5"], evidence: { commits: [], runId: null, hasProof: false, answers: [] }, proposalRef: null, mergedAt: AT },
-  { id: "rf-sync", kind: "in_sync", featureId: "PAY-4", itemIds: ["t8"], evidence: { commits: [], runId: null, hasProof: false, answers: [] }, proposalRef: null, mergedAt: AT },
 ];
 
 const HUNK = {
@@ -209,7 +208,7 @@ export function factoryDecideInvoke(cmd: string, a: Record<string, any>): unknow
       return structuredClone(t);
     }
     case "list_reconcile_findings":
-      return structuredClone(findings);
+      return { findings: structuredClone(findings), inSync: 1 };
     case "dismiss_reconcile_finding": {
       const f = findings.find((x) => x.id === a.id);
       if (!f) return Promise.reject({ code: "finding_not_found", message: "The finding is gone." });

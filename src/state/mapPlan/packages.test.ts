@@ -1,10 +1,16 @@
 /** The packages of a plan proposal (MPR-FR-SDHR, MPV-FR-DSCA). */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const list = vi.fn();
+vi.mock("../../api", () => ({ listMapPlanProposals: (id: string) => list(id) }));
+const refused = vi.fn();
+vi.mock("../factoryToasts", () => ({ showFactoryRefusal: (title: string) => refused(title) }));
+vi.mock("../../logging", () => ({ logDebug: vi.fn(), logInfo: vi.fn(), logWarn: vi.fn(), logError: vi.fn() }));
 
 import type { MapPlanProposal, MapPlanRow, RowEdits } from "../../types";
 import { batchDecisionRequest, resetBatchDecisionForTest } from "../batchDecision";
 import { effectiveProposal } from "./edits";
-import { openPackageGo, packageIsOpen, packageOfRow } from "./packages";
+import { openPackageGo, openProposedGo, packageIsOpen, packageOfRow } from "./packages";
 
 const base = { state: "waiting", blockedBy: null, error: null, result: null } as const;
 const feature = (key: string, over: Partial<MapPlanRow> = {}) =>
@@ -13,7 +19,10 @@ const change = (key: string, parentRow?: string, over: Partial<MapPlanRow> = {})
   ({ ...base, key, kind: "new_draft", fields: { name: `Change ${key}`, body: `Text ${key}`, parentRow }, ...over }) as MapPlanRow;
 const proposal = (rows: MapPlanRow[]): MapPlanProposal => ({ id: "p", discussionId: "d", commentId: "c", createdAt: "", rows });
 
-beforeEach(resetBatchDecisionForTest);
+beforeEach(() => {
+  resetBatchDecisionForTest();
+  refused.mockClear();
+});
 
 describe("packages", () => {
   it("MPV-FR-DSCA: a feature with changes and each of its changes are the package; a single row is none", () => {
@@ -50,5 +59,21 @@ describe("packages", () => {
       edits: [{ rowKey: "a", edits: { name: "Send alerts" } }],
     });
     expect([...go.texts!.values()].map((t) => t.name)).toEqual(["Alerts", "Send alerts", "Change b"]);
+  });
+
+  it("INB-FR-MMGR: a package that no tab holds opens with its stored texts; one that is gone opens nothing and says so", async () => {
+    list.mockResolvedValue([proposal([feature("f"), change("a", "f")])]);
+    const scope = { kind: "package", discussionId: "d", proposalId: "p", rowKey: "f" } as const;
+    await openProposedGo(scope);
+    expect(list).toHaveBeenCalledWith("d");
+    const go = batchDecisionRequest()!.go!;
+    expect(go.scope).toMatchObject({ ...scope, edits: [] });
+    expect(go.texts!.get("a")).toEqual({ name: "Change a", text: "Text a" });
+    resetBatchDecisionForTest();
+    await openProposedGo({ ...scope, proposalId: "gone" });
+    list.mockRejectedValue({ code: "no_project_open" });
+    await openProposedGo(scope);
+    expect(batchDecisionRequest()).toBeNull();
+    expect(refused).toHaveBeenCalledTimes(2);
   });
 });

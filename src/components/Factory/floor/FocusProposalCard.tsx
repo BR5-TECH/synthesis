@@ -1,10 +1,11 @@
 /** The card of a focus proposal below the comment that carries its reason (FFL-FR-NFED). */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
+import { clearQueueProposalFocus, requestedQueueProposal, useQueueProposalFocusVersion } from "../../../state/queueProposalFocus";
 import type { FocusProposal } from "../../../types/factoryBrief";
 import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
 
@@ -14,6 +15,15 @@ export function FocusProposalCard({ proposal, label, onDecided }: {
   onDecided: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  // INB-FR-LFYP: a focus proposal row of the inbox focuses this card.
+  const focusVersion = useQueueProposalFocusVersion();
+  useEffect(() => {
+    if (requestedQueueProposal() !== proposal.id) return;
+    ref.current?.scrollIntoView?.({ block: "nearest" });
+    ref.current?.focus();
+    clearQueueProposalFocus(proposal.id);
+  }, [focusVersion, proposal.id]);
   const decide = async (decision: "accept" | "reject") => {
     setBusy(true);
     try {
@@ -28,7 +38,7 @@ export function FocusProposalCard({ proposal, label, onDecided }: {
     }
   };
   return (
-    <div className="dds-question fac-qp" role="group" aria-label="Focus proposal" data-testid="focus-proposal-card">
+    <div ref={ref} tabIndex={-1} className="dds-question fac-qp" role="group" aria-label="Focus proposal" data-testid="focus-proposal-card">
       <div className="fac-qp__head">
         <TypeChip kind="proposal" />
         <span className="fac-qp__title">New focus</span>

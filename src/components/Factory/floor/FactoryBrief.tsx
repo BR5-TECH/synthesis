@@ -21,7 +21,7 @@ import { planFeature } from "../../../state/planThis";
 import type { FactoryState } from "../../../types";
 import type { BriefNext, FactoryBrief as Brief, FocusProposal } from "../../../types/factoryBrief";
 import { chipRoute, statusWord } from "../queueModel";
-import { inboxRoute, rowTitle } from "../inboxModel";
+import { KIND_LOOK, inboxRoute } from "../inboxModel";
 import { BriefPart, type BriefRow } from "./BriefPart";
 import { FocusPart } from "./FocusPart";
 import {
@@ -199,7 +199,7 @@ export function FactoryBrief({
                   title="Waits for you"
                   rows={brief.waits.first.map((i): BriefRow => {
                     const route = inboxRoute(i, null);
-                    return { key: i.id, name: rowTitle(i), onOpen: route ? () => routeFactoryFromTab(route) : undefined };
+                    return { key: i.id, name: i.title, fact: KIND_LOOK[i.kind].badge, onOpen: route ? () => routeFactoryFromTab(route) : undefined };
                   })}
                 />
               )}

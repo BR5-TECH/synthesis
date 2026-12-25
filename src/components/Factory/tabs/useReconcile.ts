@@ -15,6 +15,8 @@ import type { ReconcileFinding } from "../../../types";
 
 export interface Reconcile {
   findings: ReconcileFinding[] | null;
+  /** RCT-FR-IMHM: the count of the items in sync of the last pass. */
+  inSync: number;
   error: string | null;
   running: boolean;
   busy: boolean;
@@ -25,6 +27,7 @@ export interface Reconcile {
 
 export function useReconcile(): Reconcile {
   const [findings, setFindings] = useState<ReconcileFinding[] | null>(null);
+  const [inSync, setInSync] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -37,7 +40,8 @@ export function useReconcile(): Reconcile {
       .then(
         (next) => {
           if (mine !== seq.current) return;
-          setFindings(next);
+          setFindings(next.findings);
+          setInSync(next.inSync);
           setError(null);
         },
         (e: unknown) => {
@@ -97,5 +101,5 @@ export function useReconcile(): Reconcile {
     }
   }, []);
 
-  return { findings, error, running, busy, refresh, start, dismiss };
+  return { findings, inSync, error, running, busy, refresh, start, dismiss };
 }

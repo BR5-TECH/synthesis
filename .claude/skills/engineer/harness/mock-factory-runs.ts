@@ -188,45 +188,25 @@ const T7_FOLLOW_UPS = (): Run[] => [
 /** The seeded `run-t7`, so the inbox rows read its notes and follow-ups. */
 let t7: Run | null = null;
 
-/**
- * DIB-FR-PGHP / DIB-FR-OTGI: the inbox rows of the proposed follow-ups and of
- * the warning notes in the state `new` of `run-t7`.
- */
-export function runNoteInboxRows(kind: "follow_up" | "agent_note"): Run[] {
+/** DIB-FR-PGHP: the inbox rows of the proposed follow-ups of `run-t7`. */
+export function runNoteInboxRows(): Run[] {
   if (!t7) return [];
-  if (kind === "follow_up") {
-    return (t7.followUps as Run[])
-      .filter((f) => f.state === "proposed")
-      .map((f) => ({
-        id: `fu:run-t7:${f.id}`,
-        kind: "follow_up",
-        group: "approvals",
-        title: f.title,
-        itemId: "t7",
-        itemIds: ["t7"],
-        featureIds: ["PAY-3"],
-        runId: "run-t7",
-        proposalRef: { kind: "follow_up", id: f.id },
-        askedBy: "implementation agent",
-        waitingCount: 0,
-        since: f.at,
-      }));
-  }
-  return (t7.agentNotes as Run[])
-    .filter((n) => n.level === "warning" && n.state === "new")
-    .map((n) => ({
-      id: `n:run-t7:${n.id}`,
-      kind: "agent_note",
-      group: "reminders",
-      title: String(n.text).slice(0, 120),
+  return (t7.followUps as Run[])
+    .filter((f) => f.state === "proposed")
+    .map((f) => ({
+      id: `fu:run-t7:${f.id}`,
+      kind: "follow_up",
+      group: "approvals",
+      title: f.title,
       itemId: "t7",
       itemIds: ["t7"],
       featureIds: ["PAY-3"],
       runId: "run-t7",
-      proposalRef: { kind: "note", id: n.id },
+      proposalRef: { kind: "follow_up", id: f.id },
       askedBy: "implementation agent",
       waitingCount: 0,
-      since: n.at,
+      since: f.at,
+      recommendation: { answer: "accept", reason: f.reason },
     }));
 }
 

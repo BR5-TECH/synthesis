@@ -52,6 +52,15 @@ describe("routeFactory", () => {
     expect(targets.showPlanItem.mock.calls).toEqual([["m1"], ["t3"], ["t8"], ["m2"]]);
   });
 
+  it("INB-FR-MMGR: a go opens the Go window with its scope, or its plan item where the host has no window", () => {
+    const scope = { kind: "feature", itemId: "f1" } as const;
+    const openGo = vi.fn();
+    routeFactory({ kind: "go", scope, name: "Card capture" }, { ...targets, openGo } as unknown as FactoryRouteTargets);
+    expect(openGo).toHaveBeenCalledWith(scope, "Card capture");
+    go({ kind: "go", scope, name: "Card capture" });
+    expect(targets.showPlanItem.mock.calls).toEqual([["f1"]]);
+  });
+
   it("FRG-FR-SMQR, INB-FR-LFYP: the Reconcile tab and a queue proposal open the Map on its Delivery lens", () => {
     go({ kind: "reconcile" });
     go({ kind: "queue_proposal", proposalId: "p1" });

@@ -34,7 +34,9 @@ import type {
   ShelfTarget,
   HldIndex,
   HldTrace,
+  AcceptedRecommendation,
   InboxItem,
+  InboxRecommendation,
   QueueChange,
   QueuePreview,
   Spend,
@@ -173,6 +175,10 @@ export const setFactorySettings = (settings: FactorySettings) =>
 
 /** DIB-FR-RPGJ: `"list factory inbox"`. */
 export const listFactoryInbox = () => invoke<InboxItem[]>("list_factory_inbox");
+
+/** DIB-FR-EEKX: `"accept inbox recommendations (items)"`, each with the answer that the author saw. */
+export const acceptInboxRecommendations = (items: { id: string; answer: InboxRecommendation["answer"] }[]) =>
+  invoke<AcceptedRecommendation[]>("accept_inbox_recommendations", { items });
 
 /** SPL-FR-TNGS: `"load factory spend (scope)"`. */
 export const loadFactorySpend = (scope: SpendScope) =>

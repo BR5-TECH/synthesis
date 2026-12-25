@@ -302,19 +302,39 @@ export type InboxKind =
   | "run_question"
   | "failed_run"
   | "cost_gate"
-  | "feature"
-  | "change_request"
-  | "batch_start"
+  | "go"
   | "hld_hunk"
   | "queue_proposal"
-  | "merge"
-  | "hld_gaps"
-  | "change_set"
+  | "focus_proposal"
   | "follow_up"
-  | "agent_note";
+  | "merge";
 
 /** DIB-FR-JBAS. */
-export type InboxGroup = "blocks_work" | "approvals" | "merges" | "reminders";
+export type InboxGroup = "blocks_work" | "approvals" | "merges";
+
+/** DIB-FR-ZAAZ: the recommended answer, with its reason in one line. */
+export interface InboxRecommendation {
+  answer: "accept" | "dismiss";
+  reason: string;
+}
+
+/** DIB-FR-WLAM: what a go item waits for. */
+export interface InboxGo {
+  scope: GoScope;
+  /** The items to approve. */
+  approves: string[];
+  /** The items that can start. */
+  starts: string[];
+  /** The count of the change requests with no task. */
+  withoutTask: number;
+}
+
+/** DIB-FR-EEKX: the result of one accepted recommendation. */
+export interface AcceptedRecommendation {
+  id: string;
+  result: "applied" | "refused";
+  error: { code: string; message: string } | null;
+}
 
 /** DIB contract surface: `InboxItem`. */
 export interface InboxItem {
@@ -326,8 +346,8 @@ export interface InboxItem {
   itemIds: string[];
   featureIds: string[];
   runId: string | null;
-  /** DIB-FR-PGHP / DIB-FR-OTGI: a follow-up and an agent note name their id here. */
-  proposalRef: { kind: "plan" | "prompt" | "queue" | "follow_up" | "note"; id: string } | null;
+  /** DIB-FR-PGHP: a follow-up names its id here. */
+  proposalRef: { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up"; id: string } | null;
   askedBy: string | null;
   waitingCount: number;
   since: string;
@@ -339,6 +359,12 @@ export interface InboxItem {
   proofAttached?: boolean | null;
   /** DIB-FR-OVFP: on a merge item alone, the state of the pull request of the latest run. Null where it has none. */
   pullRequestState?: "open" | "closed" | null;
+  /** DIB-FR-WLAM: on a go item alone. Absent for the rows of a plan proposal that are in no package. */
+  go?: InboxGo;
+  /** DIB-FR-OVFP: on a merge item alone. */
+  merge?: MergeState;
+  /** DIB-FR-ZAAZ. */
+  recommendation?: InboxRecommendation;
   /**
    * DIB-FR-VRDP: RFC 3339 UTC. On a run question alone, the instant at which
    * the wait of the agent that asked ends, while it waits. Otherwise `null`.

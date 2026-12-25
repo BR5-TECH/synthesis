@@ -611,6 +611,7 @@
   line-height: var(--lh-snug);
   color: var(--fg-2);
 }
+.discussion-questions__recommended { font-size: var(--fs-ui-xs); color: var(--fg-3); white-space: nowrap; }
 .dds-discussion .discussion-questions__choice[data-selected="true"] .discussion-questions__option,
 .graduation__escalation .discussion-questions__choice[data-selected="true"] .discussion-questions__option {
   color: var(--fg-1);

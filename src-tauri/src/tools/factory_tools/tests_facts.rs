@@ -128,11 +128,16 @@ fn fields(item: &InboxItem) -> serde_json::Value {
 #[test]
 fn read_factory_inbox_returns_kind_group_title_and_references_in_order() {
     let h = flow_harness();
-    h.write(
-        "docs/HLD.md",
-        "# HLD\n\n### Sign in\n\n#### A-1 Login.\n\nThe user signs in.\n\n#### A-9 Export.\n\nThe user exports.\n",
-    );
     let app = h.handle();
+    let request = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-t1".into() };
+    crate::factory::orchestrator::ops_items::link_change_request_impl(
+        &app,
+        &BUFFER,
+        &FakeEffects::default(),
+        "t1",
+        request,
+    )
+    .unwrap();
     let revision = get_state_impl(&app, &BUFFER, &FakeEffects::default()).unwrap().plan_revision;
     let change = vec![QueueStep::AddEdge { from: "d1".into(), to: "t1".into() }];
     let proposal =
@@ -155,16 +160,15 @@ fn read_factory_inbox_returns_kind_group_title_and_references_in_order() {
     assert_eq!(
         shape,
         vec![
-            (InboxKind::Feature, InboxGroup::Approvals, "M1", Some("m1"), vec!["f1"], vec!["A-1"]),
-            (InboxKind::QueueProposal, InboxGroup::Approvals, "D1", None, vec!["d1", "t1"], vec![]),
             (
-                InboxKind::HldGaps,
-                InboxGroup::Reminders,
-                "1 unplanned, 0 changed since planned",
-                None,
-                vec![],
-                vec!["A-9"]
+                InboxKind::Go,
+                InboxGroup::Approvals,
+                "Secret feature",
+                Some("f1"),
+                vec!["f1", "t1"],
+                vec!["A-1"]
             ),
+            (InboxKind::QueueProposal, InboxGroup::Approvals, "D1", None, vec!["d1", "t1"], vec![]),
         ]
     );
     let queue = &out.items[1];

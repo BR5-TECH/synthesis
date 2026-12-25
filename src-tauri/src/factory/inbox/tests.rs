@@ -5,15 +5,20 @@ use std::collections::HashMap;
 use serde_json::json;
 
 use super::model::{
-    derive, GapFact, HunkFact, InboxGroup, InboxInputs, InboxItem, InboxKind, PlanProposalFact,
+    derive, HunkFact, InboxGroup, InboxInputs, InboxItem, InboxKind, PackageFact, PlanProposalFact,
+    RecommendedAnswer,
 };
 use super::ops::{list_impl, FACTORY_INBOX_CHANGED};
 use crate::delivery::github::tests::fake::listen;
+use crate::factory::brief::model::FocusProposal;
 use crate::factory::hld::ChangeRequestRef;
+use crate::factory::merge_rule::model::{MergeColor, MergeState};
+use crate::factory::orchestrator::go::model::GoScope;
 use crate::factory::orchestrator::model::{
     ApprovalState, FactoryItem, FactoryItemKind, FactoryPause, ItemProfiles, ItemStatus,
     PauseReason, QueueProposal, QueueStep,
 };
+use crate::factory::orchestrator::ops_items::link_change_request_impl;
 use crate::factory::orchestrator::status::RunFact;
 use crate::factory::orchestrator::store::{StateFile, TaskRecord};
 use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects};
@@ -21,7 +26,7 @@ use crate::factory::spend::model::SpendScope;
 use crate::flow_validation::model::{parse_valid, FlowDocument};
 use crate::graduation::GraduationRunState as S;
 use crate::logging::{LogBuffer, LogFilter, LogLevel, BUFFER};
-use crate::project_settings::factory_settings::AutonomyLevel;
+use crate::project_settings::factory_settings::{AutonomyLevel, MergeRule};
 
 pub(super) fn plan() -> FlowDocument {
     parse_valid(
@@ -80,8 +85,11 @@ pub(super) struct Fx {
     pub(super) reached: Vec<SpendScope>,
     pub(super) proposals: Vec<PlanProposalFact>,
     pub(super) hunks: Vec<HunkFact>,
-    pub(super) gaps: GapFact,
     pub(super) queue: Vec<QueueProposal>,
+    pub(super) focus: Option<FocusProposal>,
+    pub(super) focus_items: Vec<String>,
+    pub(super) instants: HashMap<String, String>,
+    pub(super) titles: Vec<String>,
 }
 
 impl Fx {
@@ -104,8 +112,11 @@ impl Fx {
             reached: Vec::new(),
             proposals: Vec::new(),
             hunks: Vec::new(),
-            gaps: GapFact::default(),
             queue: Vec::new(),
+            focus: None,
+            focus_items: Vec::new(),
+            instants: HashMap::new(),
+            titles: Vec::new(),
         };
         fx.items[4].waits_on = vec!["t2".into()];
         for (id, run, state) in
@@ -133,8 +144,8 @@ impl Fx {
         fx
     }
 
-    fn derive(&self) -> Vec<InboxItem> {
-        derive(&InboxInputs {
+    pub(super) fn inputs(&self) -> InboxInputs<'_> {
+        InboxInputs {
             document: &self.doc,
             items: &self.items,
             store: &self.store,
@@ -143,47 +154,87 @@ impl Fx {
             reached: &self.reached,
             plan_proposals: &self.proposals,
             hunks: &self.hunks,
-            gaps: &self.gaps,
             queue_proposals: &self.queue,
+            focus_proposal: self.focus.as_ref(),
+            focus_items: &self.focus_items,
             unpublished: &self.store.unpublished,
+            draft_instants: &self.instants,
+            open_titles: &self.titles,
             now: "2026-12-20T00:00:00Z",
-        })
+        }
     }
+
+    fn derive(&self) -> Vec<InboxItem> {
+        derive(&self.inputs())
+    }
+
+    /// One source for each kind that needs no run.
+    pub(super) fn with_each_proposal(mut self) -> Self {
+        self.pause =
+            Some(FactoryPause { reason: PauseReason::CostGate, at: "2026-03-01T00:00:00Z".into() });
+        self.reached = vec![SpendScope::Project];
+        self.proposals.push(proposal("p1", &["F9"], Some("A lone row")));
+        self.hunks.push(hunk("pp1", 1, 0));
+        self.queue.push(queue("q1", "2026-01-01T00:00:00Z"));
+        self.focus = Some(FocusProposal {
+            id: "fp1".into(),
+            text: "Finish the\nimport.".into(),
+            item_ids: vec!["t1".into()],
+            agent_id: "agent-7".into(),
+            comment_ref: "c".into(),
+            at: "2026-01-03T00:00:00Z".into(),
+        });
+        self
+    }
+}
+
+/// A plan proposal with one package for each title, and a loose row.
+pub(super) fn proposal(id: &str, packages: &[&str], loose: Option<&str>) -> PlanProposalFact {
+    PlanProposalFact {
+        id: id.into(),
+        discussion_id: "disc".into(),
+        created_at: "2026-01-02T00:00:00Z".into(),
+        packages: packages
+            .iter()
+            .map(|title| PackageFact {
+                row_key: format!("row-{title}"),
+                title: title.to_string(),
+                feature_ids: vec!["A-3".into()],
+                changes: 2,
+            })
+            .collect(),
+        loose: loose.map(str::to_string),
+    }
+}
+
+pub(super) fn hunk(id: &str, waiting: u32, discussing: u32) -> HunkFact {
+    HunkFact {
+        proposal_id: id.into(),
+        path: "docs/HLD.md".into(),
+        waiting,
+        discussing,
+        created_at: "2026-01-04T00:00:00Z".into(),
+        reason: "The merge\n made it true.".into(),
+    }
+}
+
+pub(super) fn queue(id: &str, at: &str) -> QueueProposal {
+    QueueProposal {
+        id: id.into(),
+        change: vec![QueueStep::AddEdge { from: "t1".into(), to: "t4".into() }],
+        agent_id: "agent-7".into(),
+        comment_ref: "c".into(),
+        plan_revision: "r".into(),
+        at: at.into(),
+    }
+}
+
+fn go_of<'a>(items: &'a [InboxItem], id: &str) -> &'a InboxItem {
+    items.iter().find(|i| i.id == id).unwrap_or_else(|| panic!("no {id}"))
 }
 
 fn kinds(items: &[InboxItem]) -> Vec<InboxKind> {
     items.iter().map(|i| i.kind).collect()
-}
-
-// DIB-FR-VBRZ, DIB-FR-JBAS, DIB-FR-WQQN: one reminder for each feature with
-// change requests that have no task yet, with their count.
-#[test]
-fn change_requests_with_no_task_make_one_reminder_for_each_feature() {
-    use crate::factory::orchestrator::store::UnpublishedChangeRequest as Change;
-    let mut fx = Fx::new();
-    fx.store.unpublished =
-        vec![Change::new("f1", "d-1"), Change::new("f2", "d-2"), Change::new("f1", "d-3")];
-    // A change request whose task exists does not wait for one.
-    let made = |f: &str, d: &str| Change { item_id: Some("t".into()), ..Change::new(f, d) };
-    fx.store.unpublished.extend([made("f1", "d-4"), made("f3", "d-5")]);
-    fx.gaps.unplanned = vec!["A-9".into()];
-    let items = fx.derive();
-    let set = items.iter().find(|i| i.kind == InboxKind::ChangeSet).unwrap();
-    let cited = &fx.items.iter().find(|i| i.item_id == "f1").unwrap().hld;
-    assert_eq!((set.title.as_str(), &set.feature_ids), ("F1", cited));
-    let reminders: Vec<(InboxKind, Option<&str>, usize)> = items
-        .iter()
-        .filter(|i| i.group == InboxGroup::Reminders)
-        .map(|i| (i.kind, i.item_id.as_deref(), i.waiting_count))
-        .collect();
-    assert_eq!(
-        reminders,
-        [
-            (InboxKind::HldGaps, None, 0),
-            (InboxKind::ChangeSet, Some("f1"), 2),
-            (InboxKind::ChangeSet, Some("f2"), 1),
-        ]
-    );
 }
 
 // DIB-FR-VRDP, DIB-FR-IJDO, DIB-FR-OVFP: a run question, a failed run with
@@ -210,7 +261,11 @@ fn runs_that_wait_make_items() {
     assert_eq!(wire["reviewVerdict"], "ready");
     assert_eq!(wire["reviewCount"], 2);
     assert_eq!(wire["proofAttached"], true);
-    assert!(serde_json::to_value(question).unwrap().get("proofAttached").is_none());
+    // DIB-FR-OVFP: the merge fields are on a merge item alone.
+    let wire = serde_json::to_value(question).unwrap();
+    for key in ["reviewVerdict", "reviewCount", "proofAttached", "merge", "go"] {
+        assert!(wire.get(key).is_none(), "{key}");
+    }
 }
 
 // DIB-FR-NVLC: the cost gate names each scope whose limit is reached.
@@ -232,198 +287,195 @@ fn the_cost_gate_makes_one_item() {
     assert!(!kinds(&fx.derive()).contains(&InboxKind::CostGate), "another reason");
 }
 
-// DIB-FR-OSKZ, DIB-FR-UJNE: a plan proposal with a waiting row, a milestone
-// with features to approve, and a feature with change requests to approve.
+// DIB-FR-OSKZ, DIB-FR-WLAM, DIB-FR-FSBB: one feature is one go item, from its
+// approval to its start. It names what the Go approves, what starts, and the
+// count of the change requests with no task, and waits since the newest of them.
 #[test]
-fn approvals_make_items_by_container() {
+fn a_feature_makes_one_go_item() {
+    use crate::factory::orchestrator::store::UnpublishedChangeRequest as Change;
     let mut fx = Fx::new();
-    fx.items[0].approval = ApprovalState::Proposed;
-    fx.proposals
-        .push(PlanProposalFact { id: "p1".into(), created_at: "2026-01-02T00:00:00Z".into() });
+    let made = Change { item_id: Some("t5".into()), ..Change::new("f1", "d-3") };
+    fx.store.unpublished = vec![Change::new("f1", "d-1"), Change::new("f1", "d-2"), made];
+    fx.instants.insert("d-1".into(), "2026-02-01T00:00:00Z".into());
+    fx.instants.insert("d-2".into(), "2026-02-03T00:00:00Z".into());
     let items = fx.derive();
-    let features: Vec<&InboxItem> = items.iter().filter(|i| i.kind == InboxKind::Feature).collect();
-    assert_eq!(features.len(), 2);
-    assert_eq!(
-        features
-            .iter()
-            .find(|i| i.id == "feature:plan:p1")
-            .unwrap()
-            .proposal_ref
-            .as_ref()
-            .unwrap()
-            .kind,
-        "plan"
-    );
-    let by_milestone = features.iter().find(|i| i.id == "feature:m1").unwrap();
-    assert_eq!(by_milestone.item_ids, ["f1"]);
-    assert_eq!(by_milestone.feature_ids, ["A-1"]);
-    let requests = items.iter().find(|i| i.kind == InboxKind::ChangeRequest).unwrap();
-    assert_eq!(requests.id, "change_request:f1");
-    assert_eq!(requests.item_ids, ["t5"]);
-}
-
-// DIB-FR-HNCP: a feature and a task that GitHub reports as done wait for no
-// approval and are not started, so a feature or a task with the approval
-// `proposed` makes no feature item, no change request item, and no batch start
-// item once it is delivered outside the Factory. The same items make them
-// before.
-#[test]
-fn work_delivered_outside_makes_no_approval_or_start_item() {
-    let mut fx = Fx::new();
+    assert_eq!(kinds(&items).iter().filter(|k| **k == InboxKind::Go).count(), 1);
+    let item = go_of(&items, "go:f1");
+    let go = item.go.as_ref().unwrap();
+    assert_eq!(go.scope, GoScope::Feature { item_id: "f1".into() });
+    assert_eq!((&go.approves[..], &go.starts[..]), (&["t5".into()][..], &["t4".into()][..]));
+    assert_eq!(go.without_task, 2, "the task of d-3 exists");
+    assert_eq!((item.title.as_str(), &item.feature_ids[..]), ("F1", &["A-1".into()][..]));
+    assert_eq!(item.item_ids, ["f1", "t5", "t4"]);
+    assert_eq!(item.since, "2026-02-03T00:00:00Z");
+    // A feature that is not approved is approved first: nothing of it starts.
     fx.items[0].approval = ApprovalState::Proposed;
-    fx.items[5].approval = ApprovalState::Proposed;
-    let before = kinds(&fx.derive());
-    for kind in [InboxKind::Feature, InboxKind::ChangeRequest, InboxKind::BatchStart] {
-        assert!(before.contains(&kind), "{kind:?} is made by open work");
-    }
-    // The feature, the task that waits for an approval, and the ready task.
-    for index in [0, 4, 5] {
-        fx.items[index].delivered_outside = true;
-    }
-    let after = kinds(&fx.derive());
-    for kind in [InboxKind::Feature, InboxKind::ChangeRequest, InboxKind::BatchStart] {
-        assert!(!after.contains(&kind), "{kind:?} is made by work delivered outside: {after:?}");
-    }
-}
-
-// DIB-FR-WLAM: ready items at `step` or `batch` make a batch start; at
-// `next_gate` they make none.
-#[test]
-fn ready_items_make_a_batch_start_below_next_gate() {
-    let mut fx = Fx::new();
-    let batch = fx.derive().into_iter().find(|i| i.kind == InboxKind::BatchStart).unwrap();
-    assert_eq!(
-        (batch.id.as_str(), batch.item_ids.clone()),
-        ("batch_start:m1", vec!["t4".to_string()])
-    );
+    fx.store.unpublished.clear();
+    let items = fx.derive();
+    let item = go_of(&items, "go:f1");
+    assert_eq!(item.go.as_ref().unwrap().approves, ["f1", "t5"]);
+    assert_eq!(item.since, "2026-12-20T00:00:00Z", "no instant: the call");
+    // At `next_gate` the ready task starts on its own.
+    fx.items[0].approval = ApprovalState::Approved;
     fx.items[4].level = AutonomyLevel::NextGate;
-    assert!(!kinds(&fx.derive()).contains(&InboxKind::BatchStart));
+    fx.items.remove(5);
+    assert!(!kinds(&fx.derive()).contains(&InboxKind::Go), "nothing to decide");
 }
 
-// DIB-FR-EIXK, DIB-FR-HEOW, DIB-FR-VTNS: HLD hunks that wait, queue
-// proposals, and one HLD gaps reminder.
+// DIB-FR-HNCP: work on the shelf, and work delivered outside the Factory, waits
+// for no Go. A merge and a run question of it stay.
 #[test]
-fn hunks_queue_proposals_and_gaps_make_items() {
+fn work_on_the_shelf_or_done_outside_makes_no_go_item() {
+    let change: [fn(&mut FactoryItem); 2] =
+        [|i| i.status = ItemStatus::Shelved, |i| i.delivered_outside = true];
+    for set in change {
+        let mut fx = Fx::new();
+        for index in [4, 5] {
+            set(&mut fx.items[index]);
+        }
+        let after = kinds(&fx.derive());
+        assert!(!after.contains(&InboxKind::Go), "{after:?}");
+        assert!(after.contains(&InboxKind::Merge) && after.contains(&InboxKind::RunQuestion));
+        let mut fx = Fx::new();
+        set(&mut fx.items[0]);
+        assert!(!kinds(&fx.derive()).contains(&InboxKind::Go), "the feature closes its tasks");
+    }
+}
+
+// DIB-FR-UJNE: a defect and an ad-hoc item with no feature are items of their
+// own. A task with no change request is not one: the brief names it.
+#[test]
+fn what_has_no_feature_makes_its_own_go_item() {
+    use ApprovalState::*;
+    use FactoryItemKind::*;
     let mut fx = Fx::new();
-    fx.hunks.push(HunkFact {
-        proposal_id: "pp1".into(),
-        path: "docs/HLD.md".into(),
-        waiting: 2,
-        created_at: "a".into(),
-    });
-    fx.hunks.push(HunkFact {
-        proposal_id: "pp2".into(),
-        path: "x.md".into(),
-        waiting: 0,
-        created_at: "a".into(),
-    });
-    fx.queue.push(QueueProposal {
-        id: "q1".into(),
-        change: vec![QueueStep::AddEdge { from: "t1".into(), to: "t4".into() }],
-        agent_id: "agent-7".into(),
-        comment_ref: "c".into(),
-        plan_revision: "r".into(),
-        at: "2026-01-03T00:00:00Z".into(),
-    });
-    fx.gaps = GapFact {
-        unplanned: vec!["A-2".into()],
-        changed: vec!["A-1".into()],
-        off_hld_specifications: 0,
-    };
+    fx.doc = parse_valid(
+        &json!({ "version": 3, "items": [
+            { "id": "d1", "kind": "defect", "name": "D1" },
+            { "id": "f2", "kind": "feature", "name": "F2" },
+            { "id": "t9", "kind": "task", "name": "T9", "parentId": "f2" }
+        ] })
+        .to_string(),
+    )
+    .unwrap();
+    let mut empty = item("t9", Task, ItemStatus::NoChangeRequest, Proposed);
+    empty.change_request = None;
+    let mut adhoc = item("AH-1", Adhoc, ItemStatus::Ready, Approved);
+    adhoc.name = Some("Logo".into());
+    fx.items = vec![
+        item("d1", Defect, ItemStatus::NotApproved, ScopeChanged),
+        item("f2", Feature, ItemStatus::NoChangeRequest, Proposed),
+        empty,
+        adhoc,
+    ];
+    let items: Vec<InboxItem> =
+        fx.derive().into_iter().filter(|i| i.kind == InboxKind::Go).collect();
+    let shape: Vec<(&str, &str, &GoScope)> = items
+        .iter()
+        .map(|i| (i.id.as_str(), i.title.as_str(), &i.go.as_ref().unwrap().scope))
+        .collect();
+    let own = |id: &str| GoScope::Items { item_ids: vec![id.into()] };
+    assert_eq!(shape, [("go:AH-1", "Logo", &own("AH-1")), ("go:d1", "D1", &own("d1"))]);
+}
+
+// DIB-FR-OSKZ, DIB-FR-UJNE, DIB-FR-FSBB: each package of a plan proposal is one
+// go item with the title of its feature row, and the rows outside each package
+// are one item with no Go.
+#[test]
+fn a_plan_proposal_makes_an_item_for_each_package_and_one_for_the_rest() {
+    let mut fx = Fx::new();
+    fx.proposals.push(proposal("p1", &["F8", "F9"], Some("A lone row")));
+    fx.proposals.push(proposal("p2", &["F7"], None));
     let items = fx.derive();
-    let hunks: Vec<&InboxItem> = items.iter().filter(|i| i.kind == InboxKind::HldHunk).collect();
-    assert_eq!(hunks.len(), 1);
-    assert_eq!(hunks[0].title, "docs/HLD.md");
-    let queue = items.iter().find(|i| i.kind == InboxKind::QueueProposal).unwrap();
+    let package = go_of(&items, "go:package:p1:row-F8");
+    assert_eq!((package.title.as_str(), package.since.as_str()), ("F8", "2026-01-02T00:00:00Z"));
+    assert_eq!(package.feature_ids, ["A-3"]);
+    let go = package.go.as_ref().unwrap();
+    assert_eq!(go.without_task, 2);
+    let GoScope::Package { discussion_id, proposal_id, row_key, .. } = &go.scope else {
+        panic!("a package")
+    };
+    assert_eq!(
+        (discussion_id.as_str(), proposal_id.as_str(), row_key.as_str()),
+        ("disc", "p1", "row-F8")
+    );
+    let rest = go_of(&items, "go:plan:p1");
+    assert_eq!((rest.title.as_str(), rest.go.is_none()), ("A lone row", true));
+    let count = |p: &str| {
+        items.iter().filter(|i| i.proposal_ref.as_ref().is_some_and(|r| r.id == p)).count()
+    };
+    assert_eq!((count("p1"), count("p2")), (3, 1));
+}
+
+// DIB-FR-OVFP: a merge needs the author where it is not green, or where it is
+// green and the rule asks. A merge with no finding needs the author too.
+#[test]
+fn a_merge_item_exists_where_the_merge_needs_the_author() {
+    let state =
+        |state, rule| Some(MergeState { state, head: Some("abc".into()), reasons: vec![], rule });
+    for (merge, shown) in [
+        (None, true),
+        (state(MergeColor::NotGreen, MergeRule::WhenGreen), true),
+        (state(MergeColor::Green, MergeRule::Ask), true),
+        (state(MergeColor::Green, MergeRule::WhenGreen), false),
+        (state(MergeColor::Pending, MergeRule::Ask), false),
+    ] {
+        let mut fx = Fx::new();
+        fx.items[3].merge = merge.clone();
+        let items = fx.derive();
+        let found = items.iter().find(|i| i.kind == InboxKind::Merge);
+        assert_eq!(found.is_some(), shown, "{merge:?}");
+        assert_eq!(found.and_then(|i| i.merge.clone()), merge.filter(|_| shown));
+    }
+}
+
+// DIB-FR-EIXK, DIB-FR-HEOW, DIB-FR-ZAAZ, DIB-FR-DWWK: hunks that wait, queue
+// proposals, and a focus proposal make items with a recommendation in one line.
+// A hunk that the author discusses has none, and no other kind has one.
+#[test]
+fn proposals_of_agents_carry_a_recommendation() {
+    let mut fx = Fx::new().with_each_proposal();
+    fx.hunks.push(hunk("pp2", 0, 0));
+    fx.hunks.push(hunk("pp3", 2, 1));
+    let items = fx.derive();
+    let of = |id: &str| go_of(&items, id).recommendation.as_ref();
+    let hunk = of("hld_hunk:pp1").unwrap();
+    assert_eq!(hunk.answer, RecommendedAnswer::Accept);
+    assert_eq!(hunk.reason, "The merge made it true.");
+    assert_eq!(go_of(&items, "hld_hunk:pp1").title, "docs/HLD.md");
+    assert!(of("hld_hunk:pp3").is_none());
+    assert!(!items.iter().any(|i| i.id == "hld_hunk:pp2"), "no hunk of it waits");
+    let queue = go_of(&items, "queue_proposal:q1");
     assert_eq!(queue.asked_by.as_deref(), Some("agent-7"));
     assert_eq!(queue.item_ids, ["t1", "t4"]);
-    let gaps = items.iter().find(|i| i.kind == InboxKind::HldGaps).unwrap();
-    assert_eq!(gaps.group, InboxGroup::Reminders);
-    assert_eq!(gaps.feature_ids, ["A-2", "A-1"]);
-    assert_eq!(gaps.title, "1 unplanned, 1 changed since planned");
-    // The specifications with no HLD line add their count, and make no item alone.
-    for (count, end) in
-        [(1, "1 specification not in the HLD"), (3, "3 specifications not in the HLD")]
-    {
-        fx.gaps.off_hld_specifications = count;
-        let items = fx.derive();
-        let gaps = items.iter().find(|i| i.kind == InboxKind::HldGaps).unwrap();
-        assert_eq!(gaps.title, format!("1 unplanned, 1 changed since planned, {end}"));
-    }
-    fx.gaps = GapFact { off_hld_specifications: 3, ..GapFact::default() };
-    assert!(!kinds(&fx.derive()).contains(&InboxKind::HldGaps));
-}
-
-// DIB-FR-FSBB: a feature, change request, or batch start item waits since its
-// earliest approval instant, and since the call where no item has one. An HLD
-// hunk item is titled by its HLD path, and a plan proposal item has no title.
-#[test]
-fn instants_and_titles_follow_their_sources() {
-    let mut fx = Fx::new();
-    fx.items[0].approval = ApprovalState::Proposed;
-    fx.proposals
-        .push(PlanProposalFact { id: "p1".into(), created_at: "2026-01-02T00:00:00Z".into() });
-    fx.hunks.push(HunkFact {
-        proposal_id: "pp1".into(),
-        path: "docs/hld/core.md".into(),
-        waiting: 1,
-        created_at: "2026-01-04T00:00:00Z".into(),
-    });
-    // t4 is ready and approved; t5 waits for its change request approval.
-    fx.store.approvals.push(crate::factory::orchestrator::store::Approval {
-        item_id: "t4".into(),
-        fingerprint: "fp".into(),
-        hld_hashes: Default::default(),
-        at: "2026-01-07T00:00:00Z".into(),
-    });
-    let items = fx.derive();
-    let batch = items.iter().find(|i| i.kind == InboxKind::BatchStart).unwrap();
-    assert_eq!(batch.since, "2026-01-07T00:00:00Z");
-    let feature = items.iter().find(|i| i.id == "feature:m1").unwrap();
-    assert_eq!(feature.since, "2026-12-20T00:00:00Z", "no approval: the call instant");
-    let request = items.iter().find(|i| i.kind == InboxKind::ChangeRequest).unwrap();
-    assert_eq!(request.since, "2026-12-20T00:00:00Z");
-    let plan = items.iter().find(|i| i.id == "feature:plan:p1").unwrap();
-    assert_eq!(plan.title, "");
-    assert_eq!(plan.since, "2026-01-02T00:00:00Z");
-    let hunk = items.iter().find(|i| i.kind == InboxKind::HldHunk).unwrap();
-    assert_eq!(hunk.title, "docs/hld/core.md");
-    // DIB-FR-OVFP: items of other kinds leave the merge fields out.
-    for item in items.iter().filter(|i| i.kind != InboxKind::Merge) {
-        let wire = serde_json::to_value(item).unwrap();
-        for key in ["reviewVerdict", "reviewCount", "proofAttached"] {
-            assert!(wire.get(key).is_none(), "{} carries {key}", item.id);
-        }
-    }
-}
-
-// DIB-FR-JBAS, DIB-FR-WQQN, DIB-FR-SHUT: the list is ordered by group, then
-// by kind, then the oldest first, and each id is stable.
-#[test]
-fn the_list_is_ordered_and_its_ids_are_stable() {
-    let mut fx = Fx::new();
-    fx.pause =
-        Some(FactoryPause { reason: PauseReason::CostGate, at: "2026-03-01T00:00:00Z".into() });
-    fx.gaps = GapFact { unplanned: vec!["A-2".into()], ..GapFact::default() };
-    let items = fx.derive();
+    let focus = go_of(&items, "focus_proposal:fp1");
     assert_eq!(
-        kinds(&items),
-        [
-            InboxKind::RunQuestion,
-            InboxKind::FailedRun,
-            InboxKind::CostGate,
-            InboxKind::ChangeRequest,
-            InboxKind::BatchStart,
-            InboxKind::Merge,
-            InboxKind::HldGaps
-        ]
+        (focus.title.as_str(), &focus.item_ids[..]),
+        ("Finish the import.", &["t1".into()][..])
     );
-    let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
-    assert_eq!(ids, fx.derive().iter().map(|i| i.id.clone()).collect::<Vec<_>>());
-    let wire = serde_json::to_value(&items[0]).unwrap();
-    assert_eq!(wire["kind"], "run_question");
-    assert_eq!(wire["group"], "blocks_work");
-    assert_eq!(wire["runId"], "r1");
+    assert_eq!(focus.proposal_ref.as_ref().unwrap().kind, "focus");
+    use InboxKind::*;
+    for item in &items {
+        let can = matches!(item.kind, HldHunk | QueueProposal | FocusProposal | FollowUp);
+        assert_eq!(item.recommendation.is_some(), can && item.id != "hld_hunk:pp3", "{}", item.id);
+    }
+}
+
+// DIB-FR-WQQN: of one kind, what the focus names comes first, and then the
+// oldest.
+#[test]
+fn the_focus_comes_first_in_its_kind() {
+    let mut fx = Fx::new();
+    let mut late = queue("qa", "2026-02-01T00:00:00Z");
+    late.change = vec![QueueStep::AddEdge { from: "t2".into(), to: "t3".into() }];
+    fx.queue = vec![late, queue("qm", "2026-01-15T00:00:00Z"), queue("qz", "2026-01-01T00:00:00Z")];
+    let ids = |fx: &Fx| -> Vec<String> {
+        let items = fx.derive().into_iter().filter(|i| i.kind == InboxKind::QueueProposal);
+        items.map(|i| i.id).collect()
+    };
+    assert_eq!(ids(&fx), ["queue_proposal:qz", "queue_proposal:qm", "queue_proposal:qa"]);
+    fx.focus_items = vec!["t3".into()];
+    assert_eq!(ids(&fx), ["queue_proposal:qa", "queue_proposal:qz", "queue_proposal:qm"]);
 }
 
 // DIB-FR-RPGJ, DIB-FR-ECNU, DIB-FR-IJHY: the list reads the project and logs
@@ -447,18 +499,20 @@ fn list_reads_the_project_and_logs_counts() {
     h.write("specifications/core/B-b.md", "# Beta\n");
     let fx = FakeEffects::default();
     let items = list_impl(&h.handle(), &LOG, &fx).unwrap();
-    let feature = items.iter().find(|i| i.kind == InboxKind::Feature).unwrap();
-    assert_eq!(feature.item_ids, ["f1"]);
-    // DIB-FR-VTNS: A-9 is unplanned, and B-b.md has no HLD line.
-    let gaps = items.iter().find(|i| i.kind == InboxKind::HldGaps).unwrap();
-    assert!(gaps.title.ends_with(", 1 specification not in the HLD"), "{}", gaps.title);
+    // DIB-FR-WLAM: a feature with no change request is work to plan, and not a Go.
+    assert!(items.is_empty(), "{items:?}");
+    h.write("openspec/changes/c-t1/proposal.md", "## Why\nA reason.\n");
+    let cr = ChangeRequestRef::Openspec { change: "c-t1".into() };
+    link_change_request_impl(&h.handle(), &LOG, &fx, "t1", cr).unwrap();
+    let items = list_impl(&h.handle(), &LOG, &fx).unwrap();
+    assert_eq!(items[0].go.as_ref().unwrap().approves, ["f1", "t1"]);
     let page = LOG
         .query(&LogFilter { min_level: LogLevel::Debug, ..LogFilter::default() }, None, 1000)
         .unwrap();
     let text = serde_json::to_string(&page.records).unwrap();
     assert!(!text.contains("Secret feature"), "{text}");
-    let done = page.records.iter().find(|r| r.message == "factory operation done").unwrap();
-    assert!(done.fields.contains_key("feature"));
+    let done = page.records.iter().rfind(|r| r.message == "factory operation done").unwrap();
+    assert_eq!(done.fields["go"], 1);
     h.close();
     assert_eq!(list_impl(&h.handle(), &BUFFER, &fx).unwrap_err().code, "no_project_open");
 }
@@ -482,183 +536,16 @@ fn the_inbox_event_is_emitted_on_a_change() {
     assert!(events[1].contains("\"count\""));
 }
 
-fn queue(id: &str, at: &str) -> QueueProposal {
-    QueueProposal {
-        id: id.into(),
-        change: vec![QueueStep::AddEdge { from: "t1".into(), to: "t4".into() }],
-        agent_id: "agent-7".into(),
-        comment_ref: "c".into(),
-        plan_revision: "r".into(),
-        at: at.into(),
-    }
-}
-
-// DIB-FR-WQQN, DIB-FR-JBAS: with all ten kinds at once, the list is ordered
-// by group, then by kind in the order of the spec. Items of one kind are
-// ordered by their instant, the oldest first, and not by their id.
+// DIB-FR-ODMQ, DIB-FR-GBVX: the module offers the list and the acceptance of
+// recommendations, and no agent tool reaches the second.
 #[test]
-fn all_ten_kinds_are_ordered_by_group_kind_and_age() {
-    let mut fx = Fx::new();
-    fx.items[0].approval = ApprovalState::Proposed;
-    fx.pause =
-        Some(FactoryPause { reason: PauseReason::CostGate, at: "2026-03-01T00:00:00Z".into() });
-    fx.reached = vec![SpendScope::Project];
-    // `feature:m1` waits since the call; the plan proposal is older, and its
-    // id sorts after `feature:m1`.
-    fx.proposals
-        .push(PlanProposalFact { id: "p1".into(), created_at: "2026-01-02T00:00:00Z".into() });
-    fx.hunks.push(HunkFact {
-        proposal_id: "pp1".into(),
-        path: "docs/HLD.md".into(),
-        waiting: 1,
-        created_at: "2026-01-04T00:00:00Z".into(),
-    });
-    // The newer proposal comes first in the source and has the lower id.
-    fx.queue.push(queue("qa", "2026-02-01T00:00:00Z"));
-    fx.queue.push(queue("qz", "2026-01-01T00:00:00Z"));
-    fx.gaps = GapFact { unplanned: vec!["A-2".into()], ..GapFact::default() };
-    let items = fx.derive();
-    use InboxKind::*;
-    assert_eq!(
-        kinds(&items),
-        [
-            RunQuestion,
-            FailedRun,
-            CostGate,
-            Feature,
-            Feature,
-            ChangeRequest,
-            BatchStart,
-            HldHunk,
-            QueueProposal,
-            QueueProposal,
-            Merge,
-            HldGaps
-        ]
-    );
-    let ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
-    assert_eq!(&ids[3..5], ["feature:plan:p1", "feature:m1"]);
-    assert_eq!(&ids[8..10], ["queue_proposal:qz", "queue_proposal:qa"]);
-    let groups: Vec<InboxGroup> = items.iter().map(|i| i.group).collect();
-    use InboxGroup::*;
-    assert_eq!(
-        groups,
-        [
-            BlocksWork, BlocksWork, BlocksWork, Approvals, Approvals, Approvals, Approvals,
-            Approvals, Approvals, Approvals, Merges, Reminders
-        ]
-    );
-}
-
-// DIB-FR-UJNE: a change request item exists for each feature that holds a
-// task or a defect with a change request in `proposed` or `scope_changed`,
-// and names those items. A task with no change request, an approved change
-// request, and a feature make no change request item.
-#[test]
-fn change_request_items_name_the_items_that_wait_by_feature() {
-    use ApprovalState::*;
-    use FactoryItemKind::*;
-    let mut fx = Fx::new();
-    fx.doc = parse_valid(
-        &json!({ "version": 3, "items": [
-            { "id": "m1", "kind": "milestone", "name": "M1" },
-            { "id": "f1", "kind": "feature", "name": "F1", "parentId": "m1" },
-            { "id": "t1", "kind": "task", "name": "T1", "parentId": "f1" },
-            { "id": "d1", "kind": "defect", "name": "D1", "parentId": "f1" },
-            { "id": "t2", "kind": "task", "name": "T2", "parentId": "f1" },
-            { "id": "t3", "kind": "task", "name": "T3", "parentId": "f1" },
-            { "id": "f2", "kind": "feature", "name": "F2", "parentId": "m1" },
-            { "id": "t4", "kind": "task", "name": "T4", "parentId": "f2" }
-        ] })
-        .to_string(),
-    )
-    .unwrap();
-    let mut no_request = item("t4", Task, ItemStatus::NoChangeRequest, Proposed);
-    no_request.change_request = None;
-    fx.items = vec![
-        item("f1", Feature, ItemStatus::Waiting, Proposed),
-        item("t1", Task, ItemStatus::NotApproved, Proposed),
-        item("d1", Defect, ItemStatus::NotApproved, ScopeChanged),
-        item("t2", Task, ItemStatus::Waiting, Approved),
-        item("t3", Task, ItemStatus::NotApproved, ScopeChanged),
-        item("f2", Feature, ItemStatus::Waiting, Approved),
-        no_request,
-    ];
-    fx.store = StateFile::default();
-    fx.runs.clear();
-    let requests: Vec<InboxItem> =
-        fx.derive().into_iter().filter(|i| i.kind == InboxKind::ChangeRequest).collect();
-    assert_eq!(requests.len(), 1, "f2 holds only a task with no change request");
-    assert_eq!(requests[0].id, "change_request:f1");
-    assert_eq!(requests[0].item_id.as_deref(), Some("f1"));
-    assert_eq!(requests[0].title, "F1");
-    assert_eq!(requests[0].item_ids, ["t1", "d1", "t3"]);
-    assert_eq!(requests[0].group, InboxGroup::Approvals);
-}
-
-// DIB-FR-ODMQ: an item carries no action. Its wire shape holds exactly the
-// fields of the contract, and the merge fields on a merge item alone.
-#[test]
-fn an_item_carries_only_the_contract_fields() {
-    let mut fx = Fx::new();
-    fx.items[0].approval = ApprovalState::Proposed;
-    fx.pause =
-        Some(FactoryPause { reason: PauseReason::CostGate, at: "2026-03-01T00:00:00Z".into() });
-    fx.proposals.push(PlanProposalFact { id: "p1".into(), created_at: "a".into() });
-    fx.hunks.push(HunkFact {
-        proposal_id: "pp1".into(),
-        path: "docs/HLD.md".into(),
-        waiting: 1,
-        created_at: "a".into(),
-    });
-    fx.queue.push(queue("q1", "a"));
-    fx.gaps = GapFact { unplanned: vec!["A-2".into()], ..GapFact::default() };
-    let items = fx.derive();
-    assert_eq!(items.len(), 11, "each kind is present");
-    let contract = [
-        "id",
-        "kind",
-        "group",
-        "title",
-        "itemId",
-        "itemIds",
-        "featureIds",
-        "runId",
-        "proposalRef",
-        "askedBy",
-        "waitingCount",
-        "liveUntil",
-        "since",
-    ];
-    for item in &items {
-        let wire = serde_json::to_value(item).unwrap();
-        let mut keys: Vec<&str> = wire.as_object().unwrap().keys().map(String::as_str).collect();
-        keys.sort_unstable();
-        let mut expected: Vec<&str> = contract.to_vec();
-        if item.kind == InboxKind::Merge {
-            expected.extend(["reviewVerdict", "reviewCount", "proofAttached"]);
-        }
-        expected.sort_unstable();
-        assert_eq!(keys, expected, "{}", item.id);
-        if let Some(reference) = wire["proposalRef"].as_object() {
-            let mut keys: Vec<&str> = reference.keys().map(String::as_str).collect();
-            keys.sort_unstable();
-            assert_eq!(keys, ["id", "kind"], "{}", item.id);
-        }
-    }
-}
-
-// DIB-FR-ODMQ: the module offers one command, and it only reads. There is no
-// command to decide or to dismiss an inbox item.
-#[test]
-fn the_inbox_offers_no_command_that_decides() {
-    let inbox: Vec<&str> = crate::command_names::COMMAND_NAMES
+fn the_inbox_offers_two_commands_and_no_tool_that_decides() {
+    let factory_inbox: Vec<&str> = crate::command_names::COMMAND_NAMES
         .iter()
         .copied()
-        .filter(|n| n.contains("inbox"))
+        .filter(|n| n.contains("factory_inbox") || n.contains("inbox_rec"))
         .collect();
-    let factory_inbox: Vec<&str> = inbox.into_iter().filter(|n| n.contains("factory")).collect();
-    assert_eq!(factory_inbox, ["list_factory_inbox"]);
+    assert_eq!(factory_inbox, ["list_factory_inbox", "accept_inbox_recommendations"]);
 }
 
 // DIB-FR-ODMQ, DIB-FR-RPGJ: the author decides an item through the operation
@@ -667,7 +554,7 @@ fn the_inbox_offers_no_command_that_decides() {
 #[test]
 fn an_item_leaves_the_list_when_its_source_changes() {
     use crate::factory::orchestrator::ops_control::get_state_impl;
-    use crate::factory::orchestrator::ops_items::{approve_impl, link_change_request_impl};
+    use crate::factory::orchestrator::ops_items::approve_impl;
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
@@ -675,22 +562,23 @@ fn an_item_leaves_the_list_when_its_source_changes() {
     let ids = |fx: &FakeEffects| -> Vec<String> {
         list_impl(&app, &BUFFER, fx).unwrap().into_iter().map(|i| i.id).collect()
     };
-    let flow = h.read(crate::factory::orchestrator::tests_fake::FLOW);
-    let first = ids(&fx);
-    assert!(first.contains(&"feature:m1".to_string()), "{first:?}");
-    // A read does not decide: the item stays, and the plan is not written.
-    assert_eq!(ids(&fx), first);
-    assert_eq!(h.read(crate::factory::orchestrator::tests_fake::FLOW), flow);
-    approve_impl(&app, &BUFFER, &fx, "f1", &revision(&fx)).unwrap();
-    assert!(!ids(&fx).contains(&"feature:m1".to_string()));
-    // DIB-FR-UJNE: t1 has no change request, so no item; a linked change
-    // request makes one, and its approval removes it.
-    assert!(!ids(&fx).contains(&"change_request:f1".to_string()));
+    assert!(ids(&fx).is_empty(), "no change request, so nothing to decide");
     let cr = ChangeRequestRef::Openspec { change: "c-t1".into() };
     link_change_request_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
-    let items = list_impl(&app, &BUFFER, &fx).unwrap();
-    let request = items.iter().find(|i| i.id == "change_request:f1").unwrap();
-    assert_eq!(request.item_ids, ["t1"]);
+    // A read does not decide: the item stays, and the plan is not written.
+    let flow = h.read(crate::factory::orchestrator::tests_fake::FLOW);
+    let go = |fx: &FakeEffects| {
+        let items = list_impl(&app, &BUFFER, fx).unwrap();
+        items.into_iter().find(|i| i.id == "go:f1").map(|i| i.go.unwrap())
+    };
+    let first = go(&fx).unwrap();
+    assert_eq!(go(&fx).unwrap(), first);
+    assert_eq!(h.read(crate::factory::orchestrator::tests_fake::FLOW), flow);
+    assert_eq!(first.approves, ["f1", "t1"]);
+    // Each approval leaves the item with what still waits.
+    approve_impl(&app, &BUFFER, &fx, "f1", &revision(&fx)).unwrap();
+    assert_eq!(go(&fx).unwrap().approves, ["t1"]);
     approve_impl(&app, &BUFFER, &fx, "t1", &revision(&fx)).unwrap();
-    assert!(!ids(&fx).contains(&"change_request:f1".to_string()));
+    let last = go(&fx).unwrap();
+    assert_eq!((last.approves.len(), &last.starts[..]), (0, &["t1".into()][..]));
 }

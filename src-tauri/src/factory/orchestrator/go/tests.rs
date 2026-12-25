@@ -358,3 +358,28 @@ fn the_shelf_holds_an_item_and_keeps_its_approval() {
     assert!(off.shelf.is_empty());
     assert_eq!(statuses(&off, &["t1"]), [ItemStatus::Ready]);
 }
+
+// DIB-FR-UJNE, FOR-FR-UBZD, FOR-FR-FVUV: a Go on an ad-hoc item approves its
+// changed text and starts it, because no level holds for it. While the Factory
+// is paused it stays ready.
+#[test]
+fn a_go_on_an_adhoc_item_starts_it() {
+    use super::super::ops_adhoc::add_adhoc_impl;
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    let draft = crate::drafts::create_draft_impl(&h.root(), Some("Work"), None).unwrap();
+    let item = add_adhoc_impl(&app, &BUFFER, &fx, &draft.draft.id, "Fix", None).unwrap().item_id;
+    crate::drafts::save_draft_file_impl(&h.root(), &draft.draft.id, &draft.file, "New").unwrap();
+    let scope = GoScope::Items { item_ids: vec![item.clone()] };
+    let shown = seen_now(&h, &fx, &scope);
+    assert_eq!((&shown.approves, &shown.starts_now), (&vec![item.clone()], &vec![item.clone()]));
+    pause_impl(&app, &BUFFER, &fx, PauseReason::Author).unwrap();
+    let paused = go(&h, &fx, go_of(&scope, &shown)).unwrap();
+    assert!(paused.complete, "{:?}", paused.error);
+    assert_eq!(statuses(&paused.state, &[&item]), [ItemStatus::Ready]);
+    assert!(paused.state.autonomy.items.is_empty(), "it has no place in the plan");
+    super::super::ops_control::resume_impl(&app, &BUFFER, &fx).unwrap();
+    let again = go(&h, &fx, go_of(&scope, &seen_now(&h, &fx, &scope))).unwrap();
+    assert_eq!(statuses(&again.state, &[&item]), [ItemStatus::Running]);
+}

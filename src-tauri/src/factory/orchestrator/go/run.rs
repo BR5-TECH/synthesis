@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use tauri::{AppHandle, Runtime};
 
 use crate::factory::error::{
-    ERR_GO_IN_PROGRESS, ERR_NOT_A_FEATURE, ERR_SCOPE_CHANGED, ERR_WAITS_FOR_LEFT_OUT,
+    ERR_GO_IN_PROGRESS, ERR_NOT_A_FEATURE, ERR_PAUSED, ERR_SCOPE_CHANGED, ERR_WAITS_FOR_LEFT_OUT,
 };
 use crate::factory::FactoryError;
 use crate::logging::LogBuffer;
@@ -25,6 +25,7 @@ use super::super::oplog::Op;
 use super::super::ops_create_tasks::{create_feature_tasks_impl, CreateTasks};
 use super::super::ready::approve_at_and_mark;
 use super::super::snapshot::Snapshot;
+use super::super::start::start_factory_runs_impl;
 use super::super::store::{go_lock_for, home, update, FactoryHome};
 use super::cover::{cover, draft_fingerprint, item_of_draft};
 use super::model::{Go, GoAnswer, GoError, GoRecord, GoStep, Made, Seen};
@@ -341,7 +342,34 @@ impl<R: Runtime> Action<'_, R> {
             record.item_autonomy.retain(|m| m.item_id != id);
             record.item_autonomy.push(ItemAutonomy { item_id: id, level: AutonomyLevel::NextGate });
         }
-        save_settings(&snapshot, &record).map_err(plain)
+        save_settings(&snapshot, &record).map_err(plain)?;
+        self.start_adhoc(&snapshot)
+    }
+
+    /// No level holds for an ad-hoc item, so the Go starts it. A refusal, for
+    /// example of a pause, leaves the item `ready`.
+    fn start_adhoc(&self, snapshot: &Snapshot) -> Result<(), StepError> {
+        let ready: Vec<String> = self
+            .go
+            .seen
+            .iter()
+            .filter(|s| snapshot.store.adhoc_item(&s.id).is_some())
+            .filter(|s| snapshot.view.status(&s.id) == Some(ItemStatus::Ready))
+            .map(|s| s.id.clone())
+            .collect();
+        if ready.is_empty() {
+            return Ok(());
+        }
+        let started =
+            start_factory_runs_impl(self.app, self.buffer, self.effects, ready, Vec::new())
+                .map_err(plain)?;
+        match started.refused.iter().find(|r| r.reason != ERR_PAUSED) {
+            None => Ok(()),
+            Some(refused) => Err(about(&refused.item_id)(FactoryError::new(
+                &refused.reason,
+                "The run did not start.",
+            ))),
+        }
     }
 
     fn run(&mut self) -> Result<(), StepError> {

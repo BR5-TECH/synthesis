@@ -6,17 +6,20 @@
 
 use std::collections::HashMap;
 
-use super::model::{InboxInputs, InboxKind, ProposalRef};
+use super::model::{
+    GoEntry, InboxInputs, InboxKind, ProposalRef, Recommendation, RecommendedAnswer,
+};
+use crate::factory::merge_rule::model::MergeState;
 
-mod approvals;
-mod change_sets;
 mod cost_gate;
+mod focus_proposals;
+mod go;
 mod hld;
 mod queue_proposals;
 mod run_entries;
 mod runs;
 
-pub use run_entries::{note_title, run_ids_of, unread_warnings, RunEntries, NOTE_TITLE_CHARS};
+pub use run_entries::{run_ids_of, unread_warnings, RunEntries};
 pub use runs::live_question_of;
 
 /// DIB-FR-YAIQ: the names of the adapters.
@@ -26,10 +29,9 @@ pub const COST_GATE: &str = "cost_gate";
 pub const APPROVALS: &str = "approvals";
 pub const HLD: &str = "hld";
 pub const QUEUE_PROPOSALS: &str = "queue_proposals";
-pub const CHANGE_SETS: &str = "change_sets";
+pub const FOCUS_PROPOSALS: &str = "focus_proposals";
 pub const MERGES: &str = "merges";
 pub const FOLLOW_UPS: &str = "follow_ups";
-pub const AGENT_NOTES: &str = "agent_notes";
 
 /// DIB-FR-VRDP: an open tool-form escalation of a `working` or `reviewing`
 /// run (per GXD-FR-QPXW).
@@ -58,25 +60,24 @@ pub struct Adapter {
 }
 
 /// DIB-FR-YAIQ: the registry. A new source of decisions adds one entry.
-pub const ADAPTERS: [Adapter; 10] = [
+pub const ADAPTERS: [Adapter; 9] = [
     Adapter { name: RUN_QUESTIONS, kinds: &[InboxKind::RunQuestion], items: runs::run_questions },
     Adapter { name: FAILED_RUNS, kinds: &[InboxKind::FailedRun], items: runs::failed_runs },
     Adapter { name: COST_GATE, kinds: &[InboxKind::CostGate], items: cost_gate::items },
-    Adapter {
-        name: APPROVALS,
-        kinds: &[InboxKind::Feature, InboxKind::ChangeRequest, InboxKind::BatchStart],
-        items: approvals::items,
-    },
-    Adapter { name: HLD, kinds: &[InboxKind::HldHunk, InboxKind::HldGaps], items: hld::items },
+    Adapter { name: APPROVALS, kinds: &[InboxKind::Go], items: go::items },
+    Adapter { name: HLD, kinds: &[InboxKind::HldHunk], items: hld::items },
     Adapter {
         name: QUEUE_PROPOSALS,
         kinds: &[InboxKind::QueueProposal],
         items: queue_proposals::items,
     },
-    Adapter { name: CHANGE_SETS, kinds: &[InboxKind::ChangeSet], items: change_sets::items },
+    Adapter {
+        name: FOCUS_PROPOSALS,
+        kinds: &[InboxKind::FocusProposal],
+        items: focus_proposals::items,
+    },
     Adapter { name: MERGES, kinds: &[InboxKind::Merge], items: runs::merges },
     Adapter { name: FOLLOW_UPS, kinds: &[InboxKind::FollowUp], items: run_entries::follow_ups },
-    Adapter { name: AGENT_NOTES, kinds: &[InboxKind::AgentNote], items: run_entries::agent_notes },
 ];
 
 /// What an adapter returns for one item: every field of an `InboxItem`
@@ -100,6 +101,10 @@ pub struct InboundItem {
     pub review_verdict: Option<String>,
     pub review_count: Option<u32>,
     pub proof_attached: Option<bool>,
+    pub pull_request_state: Option<crate::graduation::PullRequestState>,
+    pub go: Option<GoEntry>,
+    pub merge: Option<MergeState>,
+    pub recommendation: Option<Recommendation>,
 }
 
 impl InboundItem {
@@ -120,8 +125,31 @@ impl InboundItem {
             review_verdict: None,
             review_count: None,
             proof_attached: None,
+            pull_request_state: None,
+            go: None,
+            merge: None,
+            recommendation: None,
         }
     }
+}
+
+/// DIB-FR-ZAAZ: the longest reason of a recommendation, in characters.
+const REASON_CHARS: usize = 200;
+
+/// DIB-FR-ZAAZ: `text` as one line of a reason.
+fn one_line(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= REASON_CHARS {
+        return line;
+    }
+    format!("{}…", line.chars().take(REASON_CHARS - 1).collect::<String>())
+}
+
+/// DIB-FR-ZAAZ: `accept`, because an agent proposes the item.
+fn accept(reason: &str) -> Option<Recommendation> {
+    let reason = one_line(reason);
+    let reason = if reason.is_empty() { "An agent proposes it.".to_string() } else { reason };
+    Some(Recommendation { answer: RecommendedAnswer::Accept, reason })
 }
 
 /// The name of a plan item, or an empty text.

@@ -1,7 +1,7 @@
 //! DIB-FR-HEOW: the adapter `queue_proposals`. Its source is the queue
 //! proposals of agents in the Factory state.
 
-use super::{name_of, AdapterInputs, InboundItem};
+use super::{accept, name_of, AdapterInputs, InboundItem};
 use crate::factory::inbox::model::{InboxKind, ProposalRef};
 
 /// One item for each queue proposal.
@@ -25,6 +25,7 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
             entry.asked_by = Some(q.agent_id.clone());
             entry.proposal_ref = Some(ProposalRef { kind: "queue", id: q.id.clone() });
             entry.item_ids = ids;
+            entry.recommendation = accept("The agent gives its reason in its comment.");
             entry
         })
         .collect()

@@ -415,6 +415,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("apply_queue_change", ENVIRONMENT),
     ("decide_queue_proposal", ENVIRONMENT),
     ("list_factory_inbox", ENVIRONMENT),
+    ("accept_inbox_recommendations", ENVIRONMENT),
     ("load_factory_spend", ENVIRONMENT),
     ("set_factory_limit", ENVIRONMENT),
     ("open_factory_discussion", ENVIRONMENT),

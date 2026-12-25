@@ -13,6 +13,7 @@ use super::brief::model::FactoryBrief;
 use super::brief::ops as brief;
 use super::coverage::model::TaskCoverage;
 use super::hld::ChangeRequestRef;
+use super::inbox::accept::{AcceptedItem, Chosen};
 use super::inbox::model::InboxItem;
 use super::merge_rule::model::MergeReason;
 use super::orchestrator::effects::LiveEffects;
@@ -311,6 +312,17 @@ pub fn decide_queue_proposal(
     plan_revision: String,
 ) -> Result<FactoryState, FactoryError> {
     ops_control::decide_impl(&app, &BUFFER, &LiveEffects, &proposal_id, decision, &plan_revision)
+}
+
+/// DIB-FR-EEKX: `"accept inbox recommendations (items)"`. No agent tool reaches it
+/// (DIB-FR-GBVX).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn accept_inbox_recommendations(
+    app: AppHandle,
+    items: Vec<Chosen>,
+) -> Result<Vec<AcceptedItem>, FactoryError> {
+    super::inbox::accept::accept_impl(&app, &BUFFER, &LiveEffects, &items)
 }
 
 /// DIB-FR-RPGJ: `"list factory inbox"`.

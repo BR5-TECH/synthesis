@@ -32,7 +32,10 @@ pub fn level_targets(
             out.extend(of_release(plan, name, Kind::Defect));
             out
         }
-        GoScope::Items { item_ids } => item_ids.clone(),
+        // An ad-hoc item has no place in the plan, so it has no level.
+        GoScope::Items { item_ids } => {
+            item_ids.iter().filter(|id| plan.item(id).is_some()).cloned().collect()
+        }
     }
 }
 

@@ -465,6 +465,7 @@ pub(crate) fn commands(
         factory::commands_orchestrator::apply_queue_change,
         factory::commands_orchestrator::decide_queue_proposal,
         factory::commands_orchestrator::list_factory_inbox,
+        factory::commands_orchestrator::accept_inbox_recommendations,
         factory::commands_orchestrator::load_factory_spend,
         factory::commands_orchestrator::set_factory_limit,
         factory::commands_discussions::open_factory_discussion,

@@ -124,6 +124,35 @@ fn a_part_that_cannot_be_read_leaves_the_others() {
     assert_eq!(brief.setup.len(), 4, "each role slot is unset");
 }
 
+/// FBR-FR-HWAJ, HLI-FR-AZCB: the gaps of the HLD are counts of the brief. A
+/// specification closes a gap, and a feature on the shelf is not one. An HLD
+/// file that does not read leaves the part out.
+#[test]
+fn the_gaps_of_the_hld_are_reminders() {
+    let h = flow_harness();
+    let app = h.handle();
+    h.write("docs/HLD.md", "- **A-1 Cited.** x\n- **A-8 Shelf.** z\n- **A-9 Free.** y\n");
+    h.write("specifications/core/A-a.md", "# Alpha\n**HLD:** A-1\n");
+    h.write("specifications/core/B-b.md", "# Beta\n");
+    let mut record = read_record(&h.root()).unwrap();
+    record.shelf = vec![ShelfEntry {
+        target: ShelfTarget::HldFeature { feature_id: "A-8".into() },
+        note: None,
+        until: None,
+        at: "2026-01-01T00:00:00Z".into(),
+    }];
+    save_factory_settings_to(&h.root(), &record).unwrap();
+    let counts = || {
+        let brief = get_brief_impl(&app, &BUFFER, &FakeEffects::default(), None).unwrap();
+        brief.reminders.map(|r| (r.unplanned, r.off_hld_specifications))
+    };
+    assert_eq!(counts(), Some((1, 1)));
+    h.write("specifications/core/B-b.md", "# Beta\n**HLD:** A-9\n");
+    assert_eq!(counts(), Some((0, 0)));
+    h.root().write_bytes_atomic("docs/HLD.md", &[0xff, 0xfe, 0x41]).unwrap();
+    assert_eq!(counts(), None);
+}
+
 /// FBR-FR-HWAJ, FOR-FR-RFUY: a shelf entry is a reminder from its date on.
 #[test]
 fn a_shelf_entry_comes_back_on_its_date() {

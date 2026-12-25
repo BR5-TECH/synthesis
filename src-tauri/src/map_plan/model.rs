@@ -373,6 +373,21 @@ pub struct MapPlanProposal {
     pub rows: Vec<MapPlanRow>,
 }
 
+impl MapPlanRow {
+    /// The title of the issue of the row, or the name of its draft.
+    pub fn title(&self) -> &str {
+        match &self.fields {
+            RowFields::CreateIssue(fields) => &fields.title,
+            RowFields::ModifyIssue(fields) => &fields.title,
+            RowFields::CreateMilestone(fields) => &fields.title,
+            RowFields::ModifyMilestone(fields) => &fields.title,
+            RowFields::NewDraft(fields) => &fields.name,
+            RowFields::ModifyDraft(fields) => &fields.name,
+            RowFields::DropDraft(fields) => &fields.name,
+        }
+    }
+}
+
 /// MPR contract: a typed error of a plan proposal operation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MapPlanError {

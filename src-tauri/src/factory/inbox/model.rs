@@ -4,8 +4,11 @@
 
 use std::collections::HashMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use crate::factory::brief::model::FocusProposal;
+use crate::factory::merge_rule::model::MergeState;
+use crate::factory::orchestrator::go::model::GoScope;
 use crate::factory::orchestrator::model::{FactoryItem, FactoryPause, QueueProposal};
 use crate::factory::orchestrator::status::RunFact;
 use crate::factory::orchestrator::store::{StateFile, UnpublishedChangeRequest};
@@ -23,34 +26,26 @@ pub enum InboxKind {
     RunQuestion,
     FailedRun,
     CostGate,
-    Feature,
-    ChangeRequest,
-    BatchStart,
+    Go,
     HldHunk,
     QueueProposal,
+    FocusProposal,
     FollowUp,
     Merge,
-    HldGaps,
-    ChangeSet,
-    AgentNote,
 }
 
 impl InboxKind {
     /// Each kind, in the order of DIB-FR-WQQN.
-    pub const ALL: [InboxKind; 13] = [
+    pub const ALL: [InboxKind; 9] = [
         Self::RunQuestion,
         Self::FailedRun,
         Self::CostGate,
-        Self::Feature,
-        Self::ChangeRequest,
-        Self::BatchStart,
+        Self::Go,
         Self::HldHunk,
         Self::QueueProposal,
+        Self::FocusProposal,
         Self::FollowUp,
         Self::Merge,
-        Self::HldGaps,
-        Self::ChangeSet,
-        Self::AgentNote,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -58,16 +53,12 @@ impl InboxKind {
             Self::RunQuestion => "run_question",
             Self::FailedRun => "failed_run",
             Self::CostGate => "cost_gate",
-            Self::Feature => "feature",
-            Self::ChangeRequest => "change_request",
-            Self::BatchStart => "batch_start",
+            Self::Go => "go",
             Self::HldHunk => "hld_hunk",
             Self::QueueProposal => "queue_proposal",
+            Self::FocusProposal => "focus_proposal",
             Self::FollowUp => "follow_up",
             Self::Merge => "merge",
-            Self::HldGaps => "hld_gaps",
-            Self::ChangeSet => "change_set",
-            Self::AgentNote => "agent_note",
         }
     }
 
@@ -75,14 +66,12 @@ impl InboxKind {
     pub fn group(self) -> InboxGroup {
         match self {
             Self::RunQuestion | Self::FailedRun | Self::CostGate => InboxGroup::BlocksWork,
-            Self::Feature
-            | Self::ChangeRequest
-            | Self::BatchStart
+            Self::Go
             | Self::HldHunk
             | Self::QueueProposal
+            | Self::FocusProposal
             | Self::FollowUp => InboxGroup::Approvals,
             Self::Merge => InboxGroup::Merges,
-            Self::HldGaps | Self::ChangeSet | Self::AgentNote => InboxGroup::Reminders,
         }
     }
 }
@@ -94,7 +83,34 @@ pub enum InboxGroup {
     BlocksWork,
     Approvals,
     Merges,
-    Reminders,
+}
+
+/// DIB-FR-WLAM: what a go item waits for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoEntry {
+    pub scope: GoScope,
+    /// The items to approve.
+    pub approves: Vec<String>,
+    /// The items that can start.
+    pub starts: Vec<String>,
+    /// The count of the change requests with no task.
+    pub without_task: usize,
+}
+
+/// DIB-FR-ZAAZ: the recommended answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecommendedAnswer {
+    Accept,
+    Dismiss,
+}
+
+/// DIB-FR-ZAAZ: the recommended answer, with its reason in one line.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Recommendation {
+    pub answer: RecommendedAnswer,
+    pub reason: String,
 }
 
 /// DIB contract surface: the source of a proposal item.
@@ -133,14 +149,42 @@ pub struct InboxItem {
     /// delivery is saved.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proof_attached: Option<bool>,
+    /// DIB-FR-OVFP: on a merge item alone, the state of the pull request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pull_request_state: Option<crate::graduation::PullRequestState>,
+    /// DIB-FR-WLAM: on a go item alone. `None` for the rows of a plan proposal
+    /// that are in no package.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub go: Option<GoEntry>,
+    /// DIB-FR-OVFP: on a merge item alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merge: Option<MergeState>,
+    /// DIB-FR-ZAAZ, DIB-FR-DWWK.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recommendation: Option<Recommendation>,
 }
 
-/// DIB-FR-OSKZ: a plan proposal of `MPR-map-plan-proposals.md` that holds a
-/// waiting row.
+/// DIB-FR-OSKZ: a package of a plan proposal that holds a waiting row.
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackageFact {
+    pub row_key: String,
+    /// DIB-FR-FSBB: the title of the feature row.
+    pub title: String,
+    pub feature_ids: Vec<String>,
+    /// The count of its change requests with no task.
+    pub changes: usize,
+}
+
+/// DIB-FR-OSKZ, DIB-FR-UJNE: a plan proposal of `MPR-map-plan-proposals.md`
+/// that holds a waiting row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlanProposalFact {
     pub id: String,
+    pub discussion_id: String,
     pub created_at: String,
+    pub packages: Vec<PackageFact>,
+    /// The title of the first waiting row outside each package, where one is.
+    pub loose: Option<String>,
 }
 
 /// DIB-FR-EIXK: a proposal to an HLD file that holds hunks that wait.
@@ -149,16 +193,11 @@ pub struct HunkFact {
     pub proposal_id: String,
     pub path: String,
     pub waiting: u32,
+    /// The hunks that the author holds for a discussion.
+    pub discussing: u32,
     pub created_at: String,
-}
-
-/// DIB-FR-VTNS: the counts of the gap analysis, with the features it names.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct GapFact {
-    pub unplanned: Vec<String>,
-    pub changed: Vec<String>,
-    /// The count of the specifications with no HLD line (HLI-FR-SQWE).
-    pub off_hld_specifications: usize,
+    /// DIB-FR-ZAAZ: why the agent proposes it.
+    pub reason: String,
 }
 
 /// Everything the list is derived from.
@@ -171,10 +210,17 @@ pub struct InboxInputs<'a> {
     pub reached: &'a [SpendScope],
     pub plan_proposals: &'a [PlanProposalFact],
     pub hunks: &'a [HunkFact],
-    pub gaps: &'a GapFact,
     pub queue_proposals: &'a [QueueProposal],
-    /// DIB-FR-VBRZ: the unpublished change requests (FOR-FR-OBVS).
+    /// DIB-FR-HEOW.
+    pub focus_proposal: Option<&'a FocusProposal>,
+    /// DIB-FR-WQQN: the items of the focus.
+    pub focus_items: &'a [String],
+    /// DIB-FR-OSKZ: the unpublished change requests (FOR-FR-OBVS).
     pub unpublished: &'a [UnpublishedChangeRequest],
+    /// DIB-FR-FSBB: the instant of each draft, by its id.
+    pub draft_instants: &'a HashMap<String, String>,
+    /// DIB-FR-ZAAZ: the titles of the open plan items and of the active drafts.
+    pub open_titles: &'a [String],
     /// The instant of the call, for an item that has no instant of its own.
     pub now: &'a str,
 }

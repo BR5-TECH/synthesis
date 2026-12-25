@@ -3,6 +3,7 @@
 //! never a second source of truth. Each source feeds the list through one
 //! inbound adapter (`adapters`); the core (`assemble`) makes the list.
 
+pub mod accept;
 pub mod adapters;
 pub mod assemble;
 pub mod model;
@@ -11,6 +12,8 @@ pub mod reads;
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod tests_accept;
 #[cfg(test)]
 mod tests_adapters;
 #[cfg(test)]

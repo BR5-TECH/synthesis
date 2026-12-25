@@ -565,7 +565,10 @@ pub fn cover<R: Runtime>(
         }
         GoScope::Items { item_ids } => {
             for id in item_ids {
-                require_kind(plan, id, &[Kind::Task, Kind::Defect])?;
+                // DIB-FR-UJNE: an ad-hoc item has no plan item.
+                if snapshot.store.adhoc_item(id).is_none() {
+                    require_kind(plan, id, &[Kind::Task, Kind::Defect])?;
+                }
                 work.add_leaf(id);
             }
         }

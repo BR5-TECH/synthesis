@@ -4,9 +4,12 @@
 use tauri::{AppHandle, Runtime};
 
 use crate::factory::error::{ERR_FOCUS_TOO_LONG, ERR_UNKNOWN_PROPOSAL};
+use crate::factory::hld::analysis::{gaps, HldGaps, PlanView};
+use crate::factory::hld::index::read_index;
 use crate::factory::hld::specs::list_specification_links;
 use crate::factory::inbox::{adapters, reads};
 use crate::factory::orchestrator::effects::FactoryEffects;
+use crate::factory::orchestrator::facts::OrchestratorFacts;
 use crate::factory::orchestrator::model::ProposalDecision;
 use crate::factory::orchestrator::oplog::Op;
 use crate::factory::orchestrator::snapshot::Snapshot;
@@ -36,13 +39,26 @@ fn days_ago(days: i64) -> String {
     crate::notes::format_rfc3339_utc(now - days * 86_400)
 }
 
+/// FBR-FR-HWAJ, HLI-FR-AZCB: the gap analysis, less the shelf. An HLD file that
+/// is there and does not read is a fault.
+fn hld_gaps<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Result<HldGaps, &'static str> {
+    let (index, unreadable) = read_index(&snapshot.root, &snapshot.settings);
+    if !unreadable.is_empty() {
+        return Err("unreadable");
+    }
+    let plan = PlanView { document: &snapshot.plan.document, states: &snapshot.plan.states };
+    let facts = OrchestratorFacts::of(snapshot);
+    let links = list_specification_links(app, &snapshot.root);
+    Ok(gaps(&index, &plan, &facts, &links).without_shelf(&snapshot.settings.shelf))
+}
+
 /// FBR-FR-HWAJ: the reminders, or the error kind of the source that did not
 /// read.
 fn reminders<R: Runtime>(
     app: &AppHandle<R>,
     snapshot: &Snapshot,
 ) -> Result<Reminders, &'static str> {
-    let (_, gaps) = reads::hld(app, snapshot)?;
+    let gaps = hld_gaps(app, snapshot)?;
     let entries = reads::run_entries(app, snapshot)?;
     let mut change_sets: Vec<ChangeSet> = Vec::new();
     for change in snapshot.unpublished().iter().filter(|u| u.item_id.is_none()) {
@@ -54,8 +70,8 @@ fn reminders<R: Runtime>(
     let today = crate::notes::now_rfc3339()[..10].to_string();
     Ok(Reminders {
         unplanned: gaps.unplanned.len(),
-        changed_since_planned: gaps.changed.len(),
-        off_hld_specifications: gaps.off_hld_specifications,
+        changed_since_planned: gaps.changed_since_planned.len(),
+        off_hld_specifications: gaps.off_hld_specifications.len(),
         change_sets,
         notes: adapters::unread_warnings(snapshot, &entries)
             .into_iter()

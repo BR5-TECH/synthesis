@@ -23,7 +23,9 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 13. **HLE-FR-UDGS** **Analyze gaps with @<agent>…** opens the roadmap proposal tab with its composer focused. The composer holds a draft text that asks for a gap analysis of the selected feature, or of the open file where no feature is selected. It sends nothing.
 13. **HLE-FR-TVLF** **Plan this with @<agent>** stands on the row of a feature in the outline, in the trace band, and in the context menu of a selection of at least one character in the document. `<agent>` is the agent of the `planning` slot. It posts one request of the author at once and shows the discussion that answers it.
 13. **HLE-FR-HQYT** Where one open feature of the plan cites the HLD feature, the request goes to the Factory discussion of that feature. Otherwise it goes to the roadmap discussion. Text inside an HLD feature counts as that feature.
-13. **HLE-FR-VAGT** The request names the file, the HLD feature, and the selected text as a quote, and asks for one package: the feature, its change requests, and their order. For text in no HLD feature, it also asks for the HLD hunk with the new feature ID. The text of the document does not change.
+13. **HLE-FR-VAGT** The request names the file, the HLD feature, and the selected text as a quote, and asks for one package: the feature, its change requests, and their order. For text in no feature and with no title of its own, it also asks where the text belongs in the HLD.
+13. **HLE-FR-KWVJ** Where the text stands in a titled list item or heading with no feature ID, **Plan this** first invokes `"assign hld feature id (path, line, title)"`, and the request names the new ID. The outline then lists the feature. A refusal posts nothing and shows its reason in an Error toast.
+13. **HLE-FR-TQZX** A feature with a hidden ID (per `../core/HLI-hld-index.md` HLI-FR-PRNP) shows its ID in the outline and in the trace band, as each other feature does. **Copy ID** in the row menu copies it.
 13. **HLE-FR-HBNC** An edit of the HLD file that is not saved is saved first, because the agent reads the file from disk. A save that is refused posts nothing and shows the refusal of the editor.
 13. **HLE-FR-VWFZ** The row menu of a feature offers **Put on the shelf…** and, on a shelved one, **Take off the shelf**, which invoke `"set factory shelf (target, entry)"` with the HLD feature. A shelved feature shows the quiet badge `on the shelf` in place of `no plan` and `changed`, and the **Gaps** filter leaves it out.
 14. **HLE-FR-UTAO** Where `load_hld_index` lists more than one file, the outline shows the **HLD tree**: one node for each file, in the order of the settings, with the file name, its component name where it has one, and its feature count. The node of the open file is expanded.
@@ -68,11 +70,11 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 ## UI contract boundary
 - **Owned by the UI**: the outline pane and its tree, the dots and badges, the Gaps filter, the selection that follows the caret, the trace band and its expanded list, the hunk note, the Sees line, the outline toggle and its restored state, the outline splitter with its width, the **Not in the HLD** group and its open state, the draft texts of the Decompose and Analyze gaps actions, and the text of the request of **Plan this**.
 - **Delegated to backend (abstract)**:
-  - `"load hld index"`, `"load hld trace (feature_id)"`, `"load hld gaps"`, and the event `"hld index changed"` — owned by `../core/HLI-hld-index.md`.
+  - `"assign hld feature id (path, line, title)"`, `"load hld index"`, `"load hld trace (feature_id)"`, `"load hld gaps"`, and the event `"hld index changed"` — owned by `../core/HLI-hld-index.md`.
   - `"get factory state"`, `"set factory shelf (target, entry)"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
   - `"open factory discussion (target)"` — owned by `../core/FDS-factory-discussions.md`, and `"add comment to discussion (discussion, body, quotes, attachments)"` — owned by `../core/CMS-comments-storage.md`.
   - `"load app preferences"` and `"save app preferences"` — owned by `../core/GSS-global-settings-storage.md`.
 
 ## Non-functional requirements
-- The HLD file stays a plain Markdown file. The outline and the band read it and write nothing to it. Only an accepted hunk or an edit of the author changes it.
+- The HLD file stays a plain Markdown file. The outline and the band read it and write nothing to it. Only an accepted hunk, an edit of the author, and the ID marker of **Plan this** change it.
 - The outline answers fast enough to follow each edit of the author without a visible delay on an HLD of a few thousand lines.

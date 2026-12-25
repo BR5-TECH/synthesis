@@ -9,10 +9,18 @@ The backend that reads the HLD of a project and links it to the delivered work. 
 ## Functional requirements
 1. **HLI-FR-MNWL** The **HLD files** of a project are the paths of the Factory settings (per `PSS-project-settings-storage.md` PSS-FR-MOQI). Where the setting is unset, the HLD files are `docs/HLD.md` where that file exists, and none otherwise. The author decides how many files there are and how they divide the work.
 2. **HLI-FR-OBQV** Each HLD file has an optional **component**: the name of the component of the Factory settings whose path holds the file. A file under no component path has no component.
-3. **HLI-FR-MJIS** A **feature** starts at a list item that starts with bold text `**<ID> <title>.**`, or at a heading of level 3 to 6 that starts with `<ID> `. `<ID>` is one token with no space that holds a `-` and a digit. The title is the rest of the bold text or heading, less a final `.`.
+3. **HLI-FR-MJIS** A **feature** starts at a list item that starts with bold text, or at a heading of level 3 to 6, that carries an ID: a **visible** one as its first word, as in `**<ID> <title>.**`, or a **hidden** one in an ID marker (HLI-FR-PRNP). An ID is one token with no space that holds a `-` and a digit.
+3. **HLI-FR-OVEU** The **title** of a feature is the bold text or the heading, less a visible ID and a final `.`.
+3. **HLI-FR-PRNP** The **ID marker** is the HTML comment `<!-- id: <ID> -->` on the first line of the feature, after the bold text of a list item or in a heading, with spaces inside the comment allowed. It is part of neither the title nor the feature text that an agent, a hash, or a quote takes.
+3. **HLI-FR-TWFI** Where a feature has a visible ID and an ID marker, the visible ID counts and the marker is an ordinary comment. Of two markers on one line, the first one counts.
+3. **HLI-FR-EFVS** `assign_hld_feature_id(path, line, title)` gives an ID to a titled list item or heading that has none, and returns the ID. It writes the ID marker after the bold text, or at the end of the heading, and changes no other byte. For an item that has an ID, it writes nothing and returns that ID.
+3. **HLI-FR-SHXJ** It refuses a path that is no HLD file with `unknown_hld_file`, a line that starts no titled list item and no heading of level 3 to 6 with `not_a_feature_line`, and a title that differs from the one on the line with `hld_changed`. A refusal writes nothing.
+3. **HLI-FR-RIKY** The new ID has the prefix that most features of the same capability have, and the number after the highest one of that prefix. The highest one is taken over all HLD files, the citations of the plan, and the HLD lines of the specifications, so the ID of a removed feature is not used again.
+3. **HLI-FR-OGPB** A capability with no feature gives the code before the `:` of its heading as the prefix, for example `WS` for `WS: Project workspace`. A heading with no such code gives the first letters of its name in capitals: two, or more where another capability uses that prefix.
+3. **HLI-FR-XYYC** Only the author's surface calls `assign_hld_feature_id`. No agent tool reaches it.
 4. **HLI-FR-JZTS** A feature's **text** is its list item with each nested list item under it, or its heading with the content under it up to the next heading of the same or a higher level. Text in a fenced code block is never a feature.
 5. **HLI-FR-DHRD** A feature's **capability** is the text of the nearest heading of level 3 above it that is not itself a feature, or none. A feature's **line** is the 1-based line where it starts.
-6. **HLI-FR-GGAY** A feature's **text hash** is the sha256 of its text with the trailing space of each line removed. Two reads of the same text give the same hash.
+6. **HLI-FR-GGAY** A feature's **text hash** is the sha256 of its text with each ID marker, the space before it, and the trailing space of each line removed. Two reads of the same text give the same hash, and an ID marker that is added changes no hash.
 7. **HLI-FR-KXUJ** A feature ID is unique across all the HLD files of a project. Where an ID occurs more than once, the first occurrence in the order of the HLD files, then in line order, is the feature. Each other occurrence is listed in `duplicates` with its path and line.
 8. **HLI-FR-WQSZ** `load_hld_index()` returns each HLD file in the order of the settings with its path, its component, and its features in line order. A file that does not exist is returned with `missing` true and no feature. The call writes nothing.
 9. **HLI-FR-RIGY** A plan item **cites** the HLD features of its HLD citation (per `FGV-flow-graph-validation.md` FGV-FR-PHDV and `GDP-github-delivery-plan.md` GDP-FR-YFYS). A task or a defect with no citation of its own cites what its nearest feature ancestor cites.
@@ -37,6 +45,7 @@ The backend that reads the HLD of a project and links it to the delivered work. 
 ## Contract surface
 ### Tauri commands
 - `"load hld index"` → `load_hld_index()` → `HldIndex`. Invoked by `../ui/HLE-hld-editor.md` and `../ui/FRG-factory-region.md`, and in-process by `../tools/FTL-factory-tools.md` and `RCN-reconcile.md`.
+- `"assign hld feature id (path, line, title)"` → `assign_hld_feature_id(path, line, title)` → `{ id }`. Side effect: the ID marker in the HLD file. Errors `unknown_hld_file`, `not_a_feature_line`, `hld_changed`. Invoked by `../ui/HLE-hld-editor.md`.
 - `"load hld trace (feature_id)"` → `load_hld_trace(feature_id)` → `HldTrace`. Invoked by `../ui/HLE-hld-editor.md`.
 - `"load hld gaps"` → `load_hld_gaps()` → `HldGaps`. Invoked by `../ui/FRG-factory-region.md` and `../ui/HLE-hld-editor.md`, and in-process by `DIB-decision-inbox.md` and `RCN-reconcile.md`.
 

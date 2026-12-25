@@ -883,7 +883,8 @@ The Factory is the lead capability. It is built on the other capabilities. It ad
 6. **Release.** A release is complete when all its milestones and defects are done.
 7. **Reconcile.** After a merge, an agent compares the delivered work with the HLD and proposes updates to the HLD or to the plan. The author decides.
 
-- **FA-1 HLD.** The HLD is a document in the repository. The author and agents edit it in a discussion. An agent proposes hunks, and the author decides each one, as in any discussion. Each feature of the HLD has a stable ID that the author chooses.
+- **FA-1 HLD.** The HLD is a document in the repository. The author and agents edit it in a discussion. An agent proposes hunks, and the author decides each one, as in any discussion. Each feature of the HLD has a stable ID. The author chooses it, or Synthesis gives the next free one when the author asks to plan the text.
+  - **Hidden IDs.** The ID can stand in the title, or in a Markdown comment that the IDE does not show. The text then reads as plain prose, and the outline of the HLD shows the ID.
   - **HLD tree.** The author names the HLD files of a project in the project settings. A small project has one file. A larger project can have one program HLD and one HLD for each component. The author decides how to frame the work. A feature ID is unique in all the HLD files of the project.
 - **FA-2 Roadmap from the HLD.** A planning agent proposes releases, milestones, and features from the HLD. Each item cites the HLD feature that it delivers. The author decides each item. A planning agent reads the HLD, the specifications, and the plan. It has no access to the source code, and it only proposes.
   - **Release.** A release is a group of milestones in the plan. The UI shows it as a label above its milestones. It adds no new kind of plan item.

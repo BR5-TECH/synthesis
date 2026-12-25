@@ -385,7 +385,7 @@ export function VoiceAiSettings() {
   }, [record, unverified]);
 
   if (!integrations || !record || !draft) {
-    return <div className="t-muted">Loading…</div>;
+    return <div className="t-muted set-loading">Loading…</div>;
   }
 
   const custom = provider === "custom";

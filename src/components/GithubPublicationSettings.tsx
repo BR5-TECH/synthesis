@@ -197,7 +197,7 @@ export function GithubPublicationSettingsGroup() {
         </p>
       </SettingsMore>
 
-      {settings === null && !readError && <p className="set-card__block t-ui-sm">Loading…</p>}
+      {settings === null && !readError && <p className="set-card__block t-ui-sm set-loading">Loading…</p>}
       {readError && <SettingsError>✗ {readError}</SettingsError>}
 
       {types.kind === "loading" && settings && (

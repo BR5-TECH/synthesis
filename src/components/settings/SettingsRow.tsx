@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
-import { settingDef } from "../../settingsCatalog";
+import { leadingSetting, settingDef } from "../../settingsCatalog";
 import { markedParts } from "../../settingsSearch";
 import { parseSectionAddress } from "../../settingsWindow";
 import { useSectionFrame, useSettingsView } from "./settingsView";
@@ -84,18 +84,26 @@ export function SettingsRow({
   // that shows the setting that was. A control that still loads is disabled, so
   // each render tries again until one takes the focus. Which rows are present
   // is known only here, after every row of the section registered itself.
+  const reached = useRef<number | null>(null);
   useEffect(() => {
-    if (!focus || !address || !row.current) return;
+    const own = row.current;
+    if (!focus || !address || !own) return;
     if (focus.scope !== address.scope || focus.section !== address.section) return;
-    const leads =
-      settingDef(focus.scope, focus.section, focus.item)?.when?.item === item &&
-      !isPresent(focus.item);
-    if (focus.item !== item && !leads) return;
-    const target = focusTarget(row.current);
+    if (leadingSetting(focus.scope, focus.section, focus.item, isPresent) !== item) return;
+    if (reached.current !== focus.nonce) {
+      reached.current = focus.nonce;
+      own.scrollIntoView?.({ block: "center" });
+      own.dataset.marked = "true";
+      // The row holds the focus until a control of it can take it.
+      own.focus({ preventScroll: true });
+    } else if (document.activeElement !== own) {
+      // The author moved on while the control was still disabled.
+      onFocusHandled();
+      return;
+    }
+    const target = focusTarget(own);
     if (!target) return;
-    row.current.scrollIntoView?.({ block: "center" });
-    target.focus();
-    row.current.dataset.marked = "true";
+    target.focus({ preventScroll: true });
     onFocusHandled();
   });
 
@@ -106,6 +114,7 @@ export function SettingsRow({
     <div
       ref={row}
       className="set-row"
+      tabIndex={-1}
       data-setting={setting}
       data-testid={testId}
       data-wide={wide || undefined}

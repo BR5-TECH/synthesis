@@ -510,22 +510,24 @@ export function AiApiIntegrations() {
           names the Agents section as where an agent's model is chosen, and says
           nothing that implies a selection made here changes what an agent runs
           on. The selectors below behave exactly as they otherwise would. */}
-      <div data-testid="ai-api-explanation">
+      <div className="set-section" data-testid="ai-api-explanation">
         <p className="set-section__sentence">
           The model and reasoning here are used only by the implementation loop and by the driver
           classifier of multi-persona conversations. An agent uses its own model and reasoning, set
           in the Agents section.
         </p>
-        <SettingsMore summary="Which provider agents use, and where your key is kept">
-          <p>
-            Agents are served by the provider that is active for the project, so activating a
-            provider here changes the endpoint every agent uses.
-          </p>
-          <p>
-            Configure as many endpoints as you like. Your key is kept {keptWhere(host)} and is
-            never shown back to you.
-          </p>
-        </SettingsMore>
+        <SettingsCard>
+          <SettingsMore summary="Which provider agents use, and where your key is kept">
+            <p>
+              Agents are served by the provider that is active for the project, so activating a
+              provider here changes the endpoint every agent uses.
+            </p>
+            <p>
+              Configure as many endpoints as you like. Your key is kept {keptWhere(host)} and is
+              never shown back to you.
+            </p>
+          </SettingsMore>
+        </SettingsCard>
       </div>
 
       {/* GLS-FR-DLMP, GLS-FR-UTNL, GLS-FR-GLFQ, GLS-FR-LZLG: one setting each for
@@ -536,7 +538,7 @@ export function AiApiIntegrations() {
         <AiApiExtractedTextLimitRow />
       </SettingsCard>
 
-      {integrations === null && <div className="t-muted">Loading…</div>}
+      {integrations === null && <div className="t-muted set-loading">Loading…</div>}
 
       <div
         role="tablist"

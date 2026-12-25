@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { logInfo } from "../logging";
 import {
@@ -164,10 +164,14 @@ export function SettingsBody({
   const lastOf = useRef(new Map<string, SettingsSelection>());
   const nonce = useRef(0);
 
+  /** SES-FR-DXPD: more than zero while the tab of the section takes the focus. */
+  const [tabFocus, setTabFocus] = useState(0);
+
   const present = useCallback((next: SettingsSelection, item?: SettingFocus | null) => {
     setQuery("");
     setSelected(next);
     setFocus(item ?? null);
+    setTabFocus(0);
   }, []);
 
   const handledNonce = useRef(sectionRequest?.nonce ?? null);
@@ -203,6 +207,7 @@ export function SettingsBody({
         { scope, section: key },
         item ? { scope, section: key, item, nonce: -nonce.current } : null,
       );
+      if (!item) setTabFocus(nonce.current);
     },
     [present],
   );
@@ -235,9 +240,25 @@ export function SettingsBody({
   const order: SettingsScope[] =
     results?.[0]?.section.scope === "project" ? ["project", "global"] : ["global", "project"];
 
+  // SES-FR-RMKC: another section and another query start at the top. Before the
+  // paint, and before a row of the section scrolls itself into view.
+  const region = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (region.current) region.current.scrollTop = 0;
+  }, [selected, query]);
+
   const idBase = useId();
   return (
-    <div className="set-window">
+    <div
+      className="set-window"
+      onKeyDownCapture={(event) => {
+        // SES-FR-KHMW: the Enter that opened a setting can still be down when
+        // the focus arrives on its button.
+        if (event.key === "Enter" && event.repeat && event.target instanceof HTMLButtonElement) {
+          event.preventDefault();
+        }
+      }}
+    >
       <div className="set-bar">
         <SettingsSearchField
           value={query}
@@ -277,6 +298,7 @@ export function SettingsBody({
             topic={topic}
             sections={topic.sections}
             selected={section}
+            focusRequest={tabFocus}
             onSelect={(next) => present({ scope: next.scope, section: next.section })}
           />
         )}
@@ -284,6 +306,7 @@ export function SettingsBody({
           {/* SWN-FR-XXUG: one region, named by the group and the section on
               screen, so a section that both groups have is told apart. */}
           <div
+            ref={region}
             className="set-region"
             id={settingsPanelId(idBase)}
             data-results={results !== null || undefined}

@@ -1,4 +1,3 @@
-import { sectionDef } from "../settingsCatalog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -76,11 +75,9 @@ afterEach(cleanup);
 const embeddingsSwitch = () => screen.findByRole("switch", { name: "Use embeddings" });
 
 describe("Global Indexing section", () => {
-  it("GLS-FR-JDUM, GLS-FR-QRJM: the switch is off on a fresh install and states that BM25 is always on", async () => {
+  it("GLS-FR-JDUM, GLS-FR-QRJM: the switch is off on a fresh install", async () => {
     render(<IndexingSettings />);
     expect(await embeddingsSwitch()).not.toBeChecked();
-    // The frame of the section shows its sentence.
-    expect(sectionDef("global", "indexing")?.sentence).toMatch(/Search always ranks with BM25/);
     expect(calls("save_embeddings_settings")).toHaveLength(0);
   });
 

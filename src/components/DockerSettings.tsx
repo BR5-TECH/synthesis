@@ -310,7 +310,7 @@ export function DockerSettings({ onBackendChange }: DockerSettingsProps) {
     return saveError ? (
       <SettingsError>{saveError}</SettingsError>
     ) : (
-      <p className="t-p">Reading the Docker settings…</p>
+      <p className="t-p set-loading">Reading the Docker settings…</p>
     );
   }
 

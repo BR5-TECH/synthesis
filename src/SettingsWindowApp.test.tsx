@@ -11,6 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 
 import { SettingsWindowApp } from "./SettingsWindowApp";
+import { resetLogBufferForTest } from "./logging";
 import { openSettingsSection } from "./test/settingsHarness";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetSettingsSections } from "./state/settingsSweep";
@@ -162,6 +163,7 @@ function backend() {
 beforeEach(() => {
   context = CONTEXT;
   invokeMock.mockReset();
+  resetLogBufferForTest();
   emitMock.mockReset();
   for (const k in eventHandlers) delete eventHandlers[k];
   resetAppPreferencesCache();
@@ -232,8 +234,18 @@ describe("the topics and their sections (SWN-FR-QXTV / SWN-FR-CQRQ / SWN-FR-MRNB
     ]);
     expect(topic("Look and behavior")).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("settings-legend")).toHaveTextContent("GlobalProject acme");
+    // The presented section shows its scope as a word beside its sentence.
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("GlobalHow Synthesis looks.");
     // The nav moves the focus in an effect after its first paint.
     await waitFor(() => expect(topic("Look and behavior")).toHaveFocus());
+  });
+
+  it("SWN-FR-FCRT: a route to a section focuses its topic, and a route to a setting focuses the setting", async () => {
+    const view = renderWindow("global/github");
+    await waitFor(() => expect(topic("GitHub and delivery")).toHaveFocus());
+    view.unmount();
+    renderWindow("project/graduation:stage-time-limit");
+    await waitFor(() => expect(screen.getByRole("slider", { name: "Time per turn" })).toHaveFocus());
   });
 
   it("SWN-FR-XXUG, SWN-FR-QXTV: a section that both groups have is told apart, and names the one region", async () => {

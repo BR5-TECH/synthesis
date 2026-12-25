@@ -526,3 +526,34 @@ fn menu_event_action_ignores_unowned_ids() {
         assert_eq!(menu_event_action(id), None, "id {id:?} must be unowned");
     }
 }
+
+// SES-FR-AJEA, SWN-FR-02: while the settings window is open, Find goes to its
+// search field and not to the project window. Find & Replace goes nowhere.
+#[test]
+fn find_goes_to_the_open_settings_window_and_not_to_the_project_window() {
+    use std::sync::{Arc, Mutex};
+    use tauri::Listener as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = mock_app_with_window(dir.path());
+    let settings = tauri::WebviewWindowBuilder::new(
+        &app,
+        crate::settings_window::SETTINGS_WINDOW_LABEL,
+        tauri::WebviewUrl::default(),
+    )
+    .build()
+    .unwrap();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let sink = heard.clone();
+    settings.listen(crate::settings_window::EVENT_FIND, move |_| {
+        sink.lock().unwrap().push("settings find");
+    });
+    for name in [MENU_FIND, MENU_FIND_REPLACE] {
+        let sink = heard.clone();
+        app.listen_any(name, move |_| sink.lock().unwrap().push("project find"));
+    }
+
+    handle_menu_event(app.handle(), MENU_FIND);
+    handle_menu_event(app.handle(), MENU_FIND_REPLACE);
+    assert_eq!(*heard.lock().unwrap(), ["settings find"]);
+}

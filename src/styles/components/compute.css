@@ -462,6 +462,7 @@
     grid-template-columns: 1.5rem 1fr auto;
   }
   .executor__use,
+  .executor__state,
   .executor__acts {
     grid-column: 2 / -1;
     justify-content: flex-start;

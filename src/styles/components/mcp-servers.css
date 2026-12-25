@@ -17,7 +17,7 @@
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--border-1);
   border-radius: var(--r-md);
-  background: var(--bg-panel);
+  background: var(--bg-canvas);
 }
 .mcp-server__head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
 .mcp-server__name { font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }

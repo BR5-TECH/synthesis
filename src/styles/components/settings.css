@@ -82,6 +82,13 @@
   background: transparent; color: var(--fg-2);
   font: inherit; font-size: var(--fs-ui-md); white-space: nowrap; cursor: pointer;
 }
+/* The selected label is bolder. A hidden bold copy holds its width, so the tabs
+   do not move. */
+.set-tabs__label { display: inline-grid; }
+.set-tabs__label::after {
+  content: attr(data-label); height: 0; overflow: hidden; visibility: hidden;
+  font-weight: var(--fw-semi);
+}
 .set-tabs__tab:hover { color: var(--fg-1); }
 .set-tabs__tab[aria-selected="true"] {
   color: var(--fg-1); font-weight: var(--fw-semi); border-bottom-color: var(--accent);
@@ -97,6 +104,7 @@
   flex: 1; min-height: 0; overflow-y: auto;
   display: flex; flex-direction: column;
   padding: var(--sp-4) var(--sp-8) var(--sp-6);
+  accent-color: var(--accent);
 }
 .set-stack { display: flex; flex-direction: column; gap: var(--sp-5); max-width: 760px; width: 100%; }
 .set-region:not([data-results]) .set-stack { flex: 1 0 auto; }
@@ -125,6 +133,7 @@
 .set-card__block { padding: var(--sp-3) var(--sp-4); }
 .set-row { padding: 11px var(--sp-4); }
 .set-row[hidden] { display: none; }
+.set-row:focus { outline: none; }
 .set-row[data-marked] { background: var(--bg-active); box-shadow: inset 0 0 0 1px var(--accent); }
 .set-row__main { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--ctl-h-lg); }
 .set-row[data-wide] .set-row__main { flex-direction: column; align-items: stretch; gap: var(--sp-2-5); }
@@ -186,7 +195,8 @@
 .set-switch:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .set-range { display: flex; align-items: center; gap: var(--sp-3); }
-.set-range input { width: 132px; margin: 0; accent-color: var(--accent); }
+.set-range input { width: 132px; margin: 0; }
+.set-range input:focus-visible { outline: none; border-radius: var(--r-sm); box-shadow: var(--shadow-focus); }
 .set-range output {
   min-width: 76px; text-align: right; white-space: nowrap;
   font-size: var(--fs-ui-sm); font-weight: var(--fw-medium); color: var(--fg-1);
@@ -212,29 +222,41 @@
 .set-more__text p { margin: 0 0 var(--sp-2); line-height: 1.5; text-wrap: pretty; }
 .set-more__text p:last-child { margin-bottom: 0; }
 /* A disclosure of a section, outside a card. */
-.set-section > .set-more > summary { padding-left: 0; }
+.set-section__rows > .set-more > summary { padding-left: 0; }
 
 /* ---------- SEARCH RESULTS (SES) ---------- */
 .set-results__count { margin: 0; font-size: var(--fs-ui-lg); font-weight: var(--fw-semi); color: var(--fg-1); }
 .set-region[data-results] .set-results__count { margin-bottom: var(--sp-4); overflow-wrap: anywhere; }
 .set-region[data-results] .set-stack + .set-stack { margin-top: var(--sp-5); }
-.set-group { gap: var(--sp-2); }
+.set-section[data-group] { gap: var(--sp-2); }
 .set-group__head { display: flex; align-items: center; gap: var(--sp-2); }
 .set-group__path { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-ui-sm); font-weight: var(--fw-semi); color: var(--fg-1); }
 .set-group__path mark { background: var(--bg-selection); color: inherit; border-radius: 2px; }
-.set-group__card {
+/* Without a search the two boxes around the section draw nothing. */
+.set-section__card, .set-section__rows { display: contents; }
+.set-section[data-group] .set-section__card {
+  display: block;
   background: var(--bg-canvas);
   border: 1px solid var(--border-1); border-radius: var(--r-md);
   overflow: hidden;
 }
 /* Each row carries its own top line, and the card cuts the first one off. */
-.set-group__rows { margin-top: -1px; }
+.set-section[data-group] .set-section__rows { display: block; margin-top: -1px; }
 /* A result is the section itself with only its matching rows. What is not a
-   row, does not hold one, and is no error or dialog of the section, hides. */
-.set-group__rows
-  :not(.set-row:not([hidden])):not(.set-row:not([hidden]) *):not(:has(.set-row:not([hidden]))):not([role="alert"]):not([role="alert"] *):not(.set-keep):not(.set-keep *):not(:has([aria-modal="true"])):not([aria-modal="true"]):not([aria-modal="true"] *) { display: none; }
-.set-group__rows .set-card, .set-group__rows .set-card__body, .set-group__rows .set-rows { display: contents; }
-.set-group__rows .set-row { border-top: 1px solid var(--border-1); }
+   row, does not hold one, and is no error, loading line, or dialog of the
+   section, hides, also where it has an inline display. */
+.set-section[data-group] .set-section__rows
+  :not(.set-row:not([hidden])):not(.set-row:not([hidden]) *):not(:has(.set-row:not([hidden]))):not([role="alert"]):not([role="alert"] *):not(:has([role="alert"])):not(.picker-error):not(.picker-error *):not(:has(.picker-error)):not(.set-loading):not(:has(.set-loading)):not(.set-keep):not(.set-keep *):not(:has([aria-modal="true"])):not([aria-modal="true"]):not([aria-modal="true"] *) { display: none !important; }
+.set-section[data-group] .set-section__rows .set-section,
+.set-section[data-group] .set-section__rows .set-card,
+.set-section[data-group] .set-section__rows .set-card__body,
+.set-section[data-group] .set-section__rows .set-rows { display: contents; }
+.set-section[data-group] .set-section__rows .set-row { border-top: 1px solid var(--border-1); }
+.set-section[data-group] .set-section__rows .picker-error:not(.set-row *),
+.set-section[data-group] .set-section__rows .set-loading:not(.set-row *),
+.set-section[data-group] .set-section__rows [role="alert"]:not(.set-row *) {
+  display: block; margin: 0; padding: var(--sp-3) var(--sp-4);
+}
 
 /* ---------- APPEARANCE: a font role ---------- */
 .set-font { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--sp-2-5); }
@@ -261,6 +283,7 @@
 
 /* The prose of a section stands at the size of the interface, not of a document. */
 .set-region .t-p { font-size: var(--fs-ui-md); line-height: 1.5; margin-bottom: 0; }
-.set-section > * > .t-p { margin-bottom: var(--sp-3); }
-.set-section > .t-ui-xs { margin: 0; }
+.set-section__rows > * > .t-p { margin-bottom: var(--sp-3); }
+.set-section__rows > .t-ui-xs { margin: 0; }
 .set-region .t-h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-ui-lg); }
+.docker-images > .set-card { margin: var(--sp-3) 0; }

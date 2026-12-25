@@ -95,15 +95,24 @@ export function SectionTabs({
   topic,
   sections,
   selected,
+  focusRequest,
   onSelect,
 }: {
   idBase: string;
   topic: TopicDef;
   sections: ReadonlyArray<SectionDef>;
   selected: SectionDef;
+  /** SES-FR-DXPD: counts the times the focus was asked onto the selected tab. */
+  focusRequest: number;
   onSelect: (section: SectionDef) => void;
 }) {
   const tabs = useRef(new Map<SectionDef, HTMLButtonElement | null>());
+  const current = useRef<HTMLButtonElement | null>(null);
+  // The strip mounts again when a search ends, so the count that it saw last
+  // cannot live here: the caller sets it back to zero.
+  useEffect(() => {
+    if (focusRequest > 0) current.current?.focus();
+  }, [focusRequest]);
   return (
     <div className="set-tabs" role="tablist" aria-label={topic.label}>
       {sections.map((section, index) => (
@@ -111,6 +120,7 @@ export function SectionTabs({
           key={`${section.scope}/${section.section}`}
           ref={(el) => {
             tabs.current.set(section, el);
+            if (section === selected && el) current.current = el;
           }}
           id={settingsTabId(idBase, section)}
           type="button"
@@ -129,7 +139,9 @@ export function SectionTabs({
             tabs.current.get(sections[next])?.focus();
           }}
         >
-          {section.label}
+          <span className="set-tabs__label" data-label={section.label}>
+            {section.label}
+          </span>
           <ScopeIcon scope={section.scope} />
         </button>
       ))}

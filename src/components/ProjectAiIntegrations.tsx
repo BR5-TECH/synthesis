@@ -121,6 +121,8 @@ function ProjectIntegrationControl<Id extends string>(props: {
         <select
           className="select"
           aria-label={props.title}
+          // The button that had the focus is gone.
+          autoFocus
           defaultValue={resolved?.overrideId ?? ""}
           onChange={(e) => {
             setChoosing(false);

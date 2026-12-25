@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveSelection } from "./SettingsBody";
+import { resolveSelection, settingFocusOf } from "./SettingsBody";
 import { PROJECT_SECTION_KEYS } from "../settingsWindow";
 
 /**
@@ -51,5 +51,18 @@ describe("resolving an address (SWN-FR-HZWD / SWN-FR-16)", () => {
       scope: "global",
       section: "agents",
     });
+  });
+});
+
+describe("the setting that an address names (SES-FR-YVEZ, GRU-FR-QLRQ)", () => {
+  it.each([
+    ["a setting", "project/graduation:stage-time-limit", "project", "stage-time-limit"],
+    ["the section alone", "project/graduation", "project", null],
+    ["a setting of a group that is not offered", "project/graduation:stage-time-limit", "global", null],
+    ["an item that is no setting", "project/agents:new", "project", null],
+  ] as const)("%s", (_name, section, scope, item) => {
+    expect(settingFocusOf({ section, nonce: 3 }, [scope])).toEqual(
+      item === null ? null : { scope: "project", section: "graduation", item, nonce: 3 },
+    );
   });
 });

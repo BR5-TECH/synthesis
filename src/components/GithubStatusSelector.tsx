@@ -46,8 +46,7 @@ export function StatusSelector({
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       <select
         id={id}
-        className="input input--sm"
-        style={{ justifySelf: "start" }}
+        className="select"
         value={value ?? UNSET}
         // SET-FR-JGAK: no choice while the options are unread.
         disabled={disabled || !loaded}

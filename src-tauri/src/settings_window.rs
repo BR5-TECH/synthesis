@@ -735,7 +735,15 @@ pub fn a_settings_window_is_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -
 /// SES-FR-AJEA: hand the Find accelerator of the application menu to the open
 /// window.
 pub fn relay_find<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    let _ = app.emit_to(SETTINGS_WINDOW_LABEL, EVENT_FIND, ());
+    if let Err(e) = app.emit_to(SETTINGS_WINDOW_LABEL, EVENT_FIND, ()) {
+        logging::log_warn(
+            app,
+            &BUFFER,
+            &DOMAINS,
+            "the settings window did not get the find request",
+            log_fields! { "reason" => e.to_string() },
+        );
+    }
 }
 
 /// SWN-FR-13: the in-process entry point the application menu opens the window

@@ -89,7 +89,7 @@ export const GRADUATION_LOOP_SETTINGS: readonly GraduationLoopSetting[] = [
     step: 1,
     defaultValue: 2,
     helper:
-      "Work and review passes before a run stops for you. Not for merge runs.",
+      "Work and review passes before a run stops for you, but not for merge runs.",
     format: formatPasses,
     refusalCode: "graduation_pass_budget_invalid",
     refusal: "The passes per run must be a whole number from 1 to 10. Nothing was saved.",
@@ -118,7 +118,7 @@ export const GRADUATION_LOOP_SETTINGS: readonly GraduationLoopSetting[] = [
     step: HALF_HOUR_MS,
     defaultValue: 10 * HALF_HOUR_MS,
     helper:
-      "Also for a merge run. It counts only working and reviewing time, not the time that the run waits.",
+      "Counts only the working and reviewing time of a run, also of a merge run.",
     format: formatDurationMs,
     refusalCode: "graduation_total_time_limit_invalid",
     refusal:
@@ -133,7 +133,7 @@ export const GRADUATION_LOOP_SETTINGS: readonly GraduationLoopSetting[] = [
     step: FIVE_MINUTES_MS,
     defaultValue: 6 * FIVE_MINUTES_MS,
     helper:
-      "How long an agent that asks you a question waits before the run stops for it. Not counted against the time limits.",
+      "How long an agent that asks you a question waits before the run stops for it; this time does not count against the time limits.",
     format: formatQuestionWait,
     refusalCode: "graduation_question_wait_invalid",
     refusal:

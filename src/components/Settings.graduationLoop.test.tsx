@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 
 import { resetLogBufferForTest } from "../logging";
 import { Settings } from "../test/settingsHarness";
-import { settingFocusOf, resolveSelection } from "./SettingsBody";
 
 // SET-FR-PSLD through SET-FR-OVTW: the pass and time limit sliders of the
 // Project settings Graduation section, and the routes to them from a run that
@@ -218,13 +217,13 @@ describe("Project settings — Graduation loop sliders", () => {
     backend();
     await openGraduation();
     expect(screen.getByTestId("graduation-pass-budget-note")).toHaveTextContent(
-      "Not for merge runs.",
+      "but not for merge runs.",
     );
     expect(screen.getByTestId("graduation-stage-time-limit-note")).toHaveTextContent(
       "Bounds each work, review, merge and rebase turn.",
     );
     expect(screen.getByTestId("graduation-total-time-limit-note")).toHaveTextContent(
-      "It counts only working and reviewing time,",
+      "Counts only the working and reviewing time of a run",
     );
     expect(slider("total-time-limit")).toHaveAttribute(
       "aria-describedby",
@@ -232,9 +231,9 @@ describe("Project settings — Graduation loop sliders", () => {
     );
     const waitNote = screen.getByTestId("graduation-question-wait-note");
     expect(waitNote).toHaveTextContent(
-      "How long an agent that asks you a question waits before the run stops for it.",
+      "How long an agent that asks you a question waits before the run stops for it;",
     );
-    expect(waitNote).toHaveTextContent("Not counted against the time limits.");
+    expect(waitNote).toHaveTextContent("this time does not count against the time limits.");
       });
 
   it("SET-FR-WTOS: the question wait saves at once on release, also the value 0", async () => {
@@ -441,21 +440,6 @@ describe("Project settings — Graduation loop sliders", () => {
       />,
     );
     await waitFor(() => expect(slider("total-time-limit")).toHaveFocus());
-  });
-
-  it("SWN-FR-HZWD: an address with a Graduation item presents the Graduation section", () => {
-    expect(resolveSelection("project/graduation:total-time-limit", ["project"])).toEqual({
-      scope: "project",
-      section: "graduation",
-    });
-    expect(
-      settingFocusOf({ section: "project/graduation:stage-time-limit", nonce: 3 }, ["project"]),
-    ).toEqual({ scope: "project", section: "graduation", item: "stage-time-limit", nonce: 3 });
-    expect(settingFocusOf({ section: "project/graduation", nonce: 3 }, ["project"])).toBeNull();
-    expect(
-      settingFocusOf({ section: "project/graduation:total-time-limit", nonce: 3 }, ["global"]),
-    ).toBeNull();
-    expect(settingFocusOf({ section: "project/agents:new", nonce: 3 }, ["project"])).toBeNull();
   });
 
   it("SET-FR-RTDF: settings that cannot be read say so instead of sliders", async () => {

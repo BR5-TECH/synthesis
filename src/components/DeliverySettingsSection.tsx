@@ -262,7 +262,7 @@ export function DeliverySettingsSection() {
 
   return (
     <div className="set-section" data-testid="settings-delivery">
-      {settings === null && !readError && <div className="t-muted t-ui-sm">Loading…</div>}
+      {settings === null && !readError && <div className="t-muted t-ui-sm set-loading">Loading…</div>}
       {readError && (
         <span className="picker-error" role="alert" style={{ display: "block" }}>
           ✗ {readError}

@@ -36,18 +36,24 @@ describe("searchSettings", () => {
   });
 
   it("SES-FR-QCWQ: the start of a label or name, then a label, then the rest, in nav order", () => {
-    const groups = searchSettings("time", ["project"]);
-    const ranks = groups.map((group) => group.rank);
-    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    const order = (query: string) =>
+      searchSettings(query, ["project"]).map(({ section }) => section.section);
     // "Time limit per task" and "Time per turn" start with it, in nav order.
-    expect(groups.slice(0, 2).map((g) => g.section.section)).toEqual(["agents", "graduation"]);
+    expect(order("time").slice(0, 2)).toEqual(["agents", "graduation"]);
+    // OpenSpec stands before both in the nav, but names agents only in a note.
+    const agents = order("agents");
+    expect(agents).toContain("openspec");
+    expect(agents.indexOf("openspec")).toBeGreaterThan(agents.indexOf("agents"));
+    expect(agents.indexOf("openspec")).toBeGreaterThan(agents.indexOf("external-agents"));
   });
 
   it("SES-FR-OXRD: the groups of one scope stand together, the scope with the best match first", () => {
     const scopesOf = (query: string) =>
       searchSettings(query, both).map(({ section }) => section.scope);
-    const line = scopesOf("line endings");
-    expect(line[0]).toBe("project");
+    // Both groups match, and only a Project label starts with the word.
+    const time = scopesOf("time");
+    expect(time).toContain("global");
+    expect(time[0]).toBe("project");
     for (const query of ["docker", "agent", "token", "time"]) {
       const scopes = scopesOf(query);
       const changes = scopes.filter((scope, i) => i > 0 && scope !== scopes[i - 1]).length;

@@ -566,14 +566,9 @@ describe("Recent projects section (GLS-FR-06..06)", () => {
 });
 
 describe("Navigation section (GLS-FR-03 / GLS-FR-28)", () => {
-  it("GLS-FR-03, GLS-FR-28, GLS-FR-10, GLS-FR-13, GLS-FR-14, GSS-FR-33, GSS-FR-20: is one of the tab's sections, directly after Appearance", async () => {
+  it("GLS-FR-03, GLS-FR-28, GLS-FR-10, GLS-FR-13, GLS-FR-14, GSS-FR-33, GSS-FR-20: is one of the window's sections", async () => {
     wireBackend({});
     render(<GlobalSettings />);
-
-    const sections = screen
-      .getAllByRole("tab")
-      .map((el) => el.textContent?.trim());
-    expect(sections).toContain("Navigation");
 
     await openSettingsSection("Navigation");
 

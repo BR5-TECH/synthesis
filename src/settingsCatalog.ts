@@ -13,9 +13,12 @@ import type {
   SettingsScope,
 } from "./settingsWindow";
 
-/** SES-FR-MYIA: the setting that shows a hidden one, and the condition in words. */
+/** SES-FR-MYIA: what shows a hidden setting, and the condition in words. */
 export interface SettingCondition {
-  item: string;
+  /** The setting of the same section that shows it. */
+  item?: string;
+  /** The other section that decides, where no setting of its own section does. */
+  opens?: { scope: SettingsScope; section: GlobalSectionKey | ProjectSectionKey };
   text: string;
 }
 
@@ -81,6 +84,10 @@ const MICROSANDBOX: SettingCondition = {
 const PROJECT_SELECTED: SettingCondition = {
   item: "github-project",
   text: "Shown while a GitHub Project is selected.",
+};
+const ANOTHER_AGENT: SettingCondition = {
+  opens: { scope: "global", section: "ai-agentic" },
+  text: "Shown while Agentic AI has another agent that a run can use.",
 };
 const DIND_ON: SettingCondition = {
   item: "docker-in-docker",
@@ -157,7 +164,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         {
           item: "margins",
           label: "Page margins",
-          note: "For every page of a DOCX export. Smaller margins show pictures larger. A PDF export keeps its own margins.",
+          note: "For every page of a DOCX export: smaller margins show pictures larger. A PDF export keeps its own margins.",
           words: "top bottom left right docx millimetres",
         },
       ]),
@@ -330,7 +337,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           {
             item: "multi-persona",
             label: "Multi-persona conversations",
-            note: "The other agents advise the one you tag. With several tags or @all, one agent writes a Synthesis. The choice is yours: it is stored on this machine and never committed.",
+            note: "The other agents advise the one you tag, and with several tags or @all, one agent writes a Synthesis. The choice is yours: it is stored on this machine and never committed.",
             words: "advisors group synthesis",
           },
           {
@@ -500,12 +507,22 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           { item: "stage-time-limit", label: "Time per turn", words: "timeout hours limit" },
           { item: "total-time-limit", label: "Total time per run", words: "timeout hours limit" },
           { item: "question-wait", label: "Wait for an answer", words: "timeout question escalation" },
-          { item: "work-agent", label: "Work agent", words: "cli claude codex backend" },
-          { item: "review-agent", label: "Review agent", words: "cli claude codex backend" },
+          {
+            item: "work-agent",
+            label: "Work agent",
+            words: "cli claude codex backend",
+            when: ANOTHER_AGENT,
+          },
+          {
+            item: "review-agent",
+            label: "Review agent",
+            words: "cli claude codex backend",
+            when: ANOTHER_AGENT,
+          },
           {
             item: "execution-time-limit",
             label: "Execution time limit",
-            note: "Bounds each conversation turn whose provider sets no turn timeout. It does not bound implementation turns. Empty uses 2 hours.",
+            note: "Bounds each conversation turn whose provider sets no turn timeout. It does not bound implementation turns, and empty uses 2 hours.",
             words: "timeout minutes",
           },
           {
@@ -744,6 +761,23 @@ export function topicOf(scope: SettingsScope, section: string): TopicDef | null 
       topic.sections.some((s) => s.scope === scope && s.section === section),
     ) ?? null
   );
+}
+
+/**
+ * SES-FR-MYIA: the setting that is on screen and leads to `item`: itself, or the
+ * first one up the chain of conditions that its section holds now.
+ */
+export function leadingSetting(
+  scope: SettingsScope,
+  section: string,
+  item: string,
+  isPresent: (item: string) => boolean,
+): string | null {
+  for (let at: string | undefined = item; at !== undefined; ) {
+    if (isPresent(at)) return at;
+    at = settingDef(scope, section, at)?.when?.item;
+  }
+  return null;
 }
 
 export function settingDef(

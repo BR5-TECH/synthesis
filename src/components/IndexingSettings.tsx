@@ -110,7 +110,7 @@ export function IndexingSettings() {
     );
   }
   if (!settings || !models) {
-    return <p className="t-p">Reading the indexing settings…</p>;
+    return <p className="t-p set-loading">Reading the indexing settings…</p>;
   }
 
   const recommended = models.filter((m) => m.recommended);

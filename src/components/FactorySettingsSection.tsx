@@ -190,7 +190,7 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
       </span>
     );
   }
-  if (!settings) return <div className="t-muted t-ui-sm">Loading…</div>;
+  if (!settings) return <div className="t-muted t-ui-sm set-loading">Loading…</div>;
 
   const hldPaths = settings.hldPaths;
   return (

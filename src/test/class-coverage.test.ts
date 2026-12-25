@@ -53,7 +53,6 @@ const UNSTYLED = new Set([
   // Queried with `closest()` to decide what a click landed in.
   "drafts-overlay",
   // Blocks whose own box needs no rule: their children carry the treatment.
-  "docker-images",
   "rollback-confirm",
   "search-results",
   "draft-info__body",

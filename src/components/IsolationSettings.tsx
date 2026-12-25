@@ -234,7 +234,7 @@ export function IsolationSettings() {
         <p className="t-p" style={{ marginBottom: 20 }}>
           How the agents of implementation runs are contained on this machine.
         </p>
-        <p className="t-p">Reading the isolation settings…</p>
+        <p className="t-p set-loading">Reading the isolation settings…</p>
       </div>
     );
   }

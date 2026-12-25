@@ -196,7 +196,7 @@ export function RemoteConnectivitySettings({
     return saveError ? (
       <SettingsError>{saveError}</SettingsError>
     ) : (
-      <p className="t-p">Reading the relay settings…</p>
+      <p className="t-p set-loading">Reading the relay settings…</p>
     );
   }
 

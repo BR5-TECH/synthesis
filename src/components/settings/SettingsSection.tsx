@@ -1,6 +1,12 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { sectionDef, settingDef, topicOf, type SettingDef } from "../../settingsCatalog";
+import {
+  leadingSetting,
+  sectionDef,
+  topicOf,
+  type SectionDef,
+  type SettingDef,
+} from "../../settingsCatalog";
 import type { SettingsScope } from "../../settingsWindow";
 import { Icon } from "../icons";
 import { MarkedText } from "./SettingsRow";
@@ -86,71 +92,87 @@ export function SettingsSection({
   if (!def || !topic) return null;
   const note = view.environmentNote(scope, section);
 
-  if (!searching) {
-    return (
-      <section className="set-section" data-fill={fill || undefined}>
-        <h2 className="sr-only">{def.label}</h2>
-        <div className="set-section__head">
-          <ScopeBadge scope={scope} />
-          <p className="set-section__sentence">{def.sentence}</p>
-        </div>
-        {note && <p className="env-scope">{note}</p>}
-        <SectionFrameContext.Provider value={frame}>{children}</SectionFrameContext.Provider>
-      </section>
-    );
-  }
-
-  /** The first setting that is on screen and leads to `setting`, or null. */
-  const leader = (setting: SettingDef): SettingDef | null => {
-    if (!setting.when) return null;
-    if (present.has(setting.when.item)) return setting;
-    const next = settingDef(scope, section, setting.when.item);
-    return next ? leader(next) : null;
-  };
-  const hidden = def.settings.filter(
-    (s) => items?.includes(s.item) && !present.has(s.item) && leader(s) !== null,
-  );
+  // A search keeps this one tree, so a section that stays on screen keeps what
+  // the author typed in it (SES-FR-RCXJ).
+  const listed = !searching || (items !== undefined && items.length > 0);
+  // SES-FR-MYIA: the matching settings that the section does not show now. A
+  // section that still loads holds no row, and says nothing about them.
+  const hidden =
+    searching && present.size > 0
+      ? def.settings.flatMap((setting) => {
+          if (!setting.when || !items?.includes(setting.item) || present.has(setting.item)) {
+            return [];
+          }
+          const lead = leadingSetting(scope, section, setting.item, (item) => present.has(item));
+          const shows = lead
+            ? def.settings.find((s) => s.when?.item === lead && leadsTo(def, setting, s))
+            : setting;
+          return shows?.when && (lead || shows.when.opens)
+            ? [{ setting, text: shows.when.text, lead, opens: shows.when.opens }]
+            : [];
+        })
+      : [];
 
   return (
     <section
-      className="set-section set-group"
-      data-testid={`settings-result-${scope}-${section}`}
-      aria-label={`${SCOPE_NAMES[scope]} ${def.label}`}
+      className="set-section"
+      data-fill={(fill && !searching) || undefined}
+      data-group={searching || undefined}
+      data-testid={searching ? `settings-result-${scope}-${section}` : undefined}
+      aria-label={searching ? `${SCOPE_NAMES[scope]} ${def.label}` : undefined}
     >
-      <div className="set-group__head">
-        <ScopeBadge scope={scope} />
-        <h2 className="set-group__path">
-          {topic.label} / <MarkedText text={def.label} words={view.words} />
-        </h2>
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          aria-label={`Open section ${SCOPE_NAMES[scope]} ${def.label}`}
-          onClick={() => view.open(scope, section)}
-        >
-          Open section
-        </button>
-      </div>
-      {note && <p className="env-scope">{note}</p>}
-      {items && items.length > 0 ? (
-        <div className="set-group__card">
-          <div className="set-group__rows">
+      {searching ? (
+        <div key="head" className="set-group__head">
+          <ScopeBadge scope={scope} />
+          <h2 className="set-group__path">
+            {topic.label} / <MarkedText text={def.label} words={view.words} />
+          </h2>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            aria-label={`Open section ${SCOPE_NAMES[scope]} ${def.label}`}
+            onClick={() => view.open(scope, section)}
+          >
+            Open section
+          </button>
+        </div>
+      ) : (
+        <Fragment key="head">
+          <h2 className="sr-only">{def.label}</h2>
+          <div className="set-section__head">
+            <ScopeBadge scope={scope} />
+            <p className="set-section__sentence">{def.sentence}</p>
+          </div>
+        </Fragment>
+      )}
+      {note && (
+        <p key="note" className="env-scope">
+          {note}
+        </p>
+      )}
+      {listed ? (
+        <div key="body" className="set-section__card">
+          <div className="set-section__rows">
             <SectionFrameContext.Provider value={frame}>{children}</SectionFrameContext.Provider>
-            {hidden.map((s) => (
-              <div key={s.item} className="set-row" data-setting-hidden={s.item}>
+            {hidden.map(({ setting, text, lead, opens }) => (
+              <div key={setting.item} className="set-row" data-setting-hidden={setting.item}>
                 <div className="set-row__main">
                   <div className="set-row__text">
                     <span className="set-row__label">
-                      <MarkedText text={s.label} words={view.words} />
+                      <MarkedText text={setting.label} words={view.words} />
                     </span>
-                    <span className="set-row__note">{leader(s)?.when?.text}</span>
+                    <span className="set-row__note">{text}</span>
                   </div>
                   <div className="set-row__control">
                     <button
                       type="button"
                       className="btn btn--default btn--sm"
-                      aria-label={`Show setting ${s.label}`}
-                      onClick={() => view.open(scope, section, leader(s)?.when?.item)}
+                      aria-label={`Show setting ${setting.label}`}
+                      onClick={() =>
+                        opens
+                          ? view.open(opens.scope, opens.section)
+                          : view.open(scope, section, lead ?? undefined)
+                      }
                     >
                       Show setting
                     </button>
@@ -161,8 +183,20 @@ export function SettingsSection({
           </div>
         </div>
       ) : (
-        <p className="set-section__sentence">{def.sentence}</p>
+        <p key="body" className="set-section__sentence">
+          {def.sentence}
+        </p>
       )}
     </section>
   );
+}
+
+/** Whether `step` stands on the chain of conditions of `setting`. */
+function leadsTo(def: SectionDef, setting: SettingDef, step: SettingDef): boolean {
+  for (let at: SettingDef | undefined = setting; at; ) {
+    if (at === step) return true;
+    const next: string | undefined = at.when?.item;
+    at = def.settings.find((s) => s.item === next);
+  }
+  return false;
 }

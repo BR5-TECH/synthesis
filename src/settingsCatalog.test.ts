@@ -3,13 +3,17 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { SETTINGS_SECTIONS, SETTINGS_TOPICS } from "./settingsCatalog";
+import { SETTINGS_SECTIONS, SETTINGS_TOPICS, sectionDef } from "./settingsCatalog";
 import {
   GLOBAL_SECTION_KEYS,
   PROJECT_SECTION_KEYS,
   firstSectionOf,
   formatSectionAddress,
+  type SettingsScope,
 } from "./settingsWindow";
+import { FONT_ROLE_ORDER } from "./state/fontRoles";
+import { GRADUATION_LOOP_SETTINGS } from "./state/graduationLoopSettings";
+import type { GraduationStage } from "./types";
 
 /**
  * The list of topics, sections and settings
@@ -47,17 +51,13 @@ function rowAddresses(): Set<string> {
   return found;
 }
 
-/** The rows that a component builds from a list of its own. */
+/** The rows that a component builds from a list, from that list. */
 const FROM_A_LIST = [
-  "global/appearance:font-ui",
-  "global/appearance:font-rich",
-  "global/appearance:font-source",
-  "project/graduation:pass-budget",
-  "project/graduation:stage-time-limit",
-  "project/graduation:total-time-limit",
-  "project/graduation:question-wait",
-  "project/graduation:work-agent",
-  "project/graduation:review-agent",
+  ...FONT_ROLE_ORDER.map((role) => `global/appearance:font-${role}`),
+  ...GRADUATION_LOOP_SETTINGS.map(({ item }) => `project/graduation:${item}`),
+  ...(["work", "review"] satisfies GraduationStage[]).map(
+    (stage) => `project/graduation:${stage}-agent`,
+  ),
 ];
 
 describe("the settings catalog", () => {
@@ -91,12 +91,36 @@ describe("the settings catalog", () => {
     expect([...rowAddresses(), ...FROM_A_LIST].sort()).toEqual([...catalog].sort());
   });
 
-  it("SES-FR-MYIA: a condition names a setting of the same section", () => {
+  it("SES-FR-MYIA: a condition names a setting of the same section, or another section", () => {
     for (const section of SETTINGS_SECTIONS) {
       const items = section.settings.map((s) => s.item);
       for (const setting of section.settings) {
-        if (setting.when) expect(items, setting.label).toContain(setting.when.item);
+        if (!setting.when) continue;
+        const { item, opens } = setting.when;
+        if (opens) expect(sectionDef(opens.scope, opens.section), setting.label).not.toBeNull();
+        else expect(items, setting.label).toContain(item);
       }
     }
+  });
+
+  it.each([
+    [
+      "EXU-FR-JUZX",
+      "project/external-agents",
+      "Connect an agent outside Synthesis, such as Claude Code, to this project. It can read the project and propose changes. You decide each proposal in Synthesis.",
+    ],
+    [
+      "AII-FR-54",
+      "global/ai-api",
+      "The endpoints Synthesis calls itself. One is active at a time, and a project can use another.",
+    ],
+    [
+      "GLS-FR-JDUM",
+      "global/indexing",
+      "Search always ranks with BM25. Embeddings improve how specifications and documents rank.",
+    ],
+  ])("%s: the sentence of %s says what its specification requires", (_id, address, sentence) => {
+    const [scope, section] = address.split("/") as [SettingsScope, string];
+    expect(sectionDef(scope, section)?.sentence).toBe(sentence);
   });
 });

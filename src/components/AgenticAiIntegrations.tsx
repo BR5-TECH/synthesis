@@ -403,7 +403,7 @@ export function AgenticAiIntegrations() {
         Configure as many as you like. A project can override the active CLI in its own settings.
       </p>
 
-      {integrations === null && <div className="t-muted">Loading…</div>}
+      {integrations === null && <div className="t-muted set-loading">Loading…</div>}
 
       {/* AII-FR-16: one strip of CLI integrations. */}
       <div

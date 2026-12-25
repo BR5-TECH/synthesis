@@ -292,7 +292,7 @@ export function GithubPollingSection() {
           issue on the Blocked status counts as blocked in the delivery plan.
         </p>
       </SettingsMore>
-      {view === null && !readError && <p className="set-card__block t-ui-sm">Loading…</p>}
+      {view === null && !readError && <p className="set-card__block t-ui-sm set-loading">Loading…</p>}
       {readError && <SettingsError>✗ {readError}</SettingsError>}
 
       {view && (

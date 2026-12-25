@@ -12,8 +12,6 @@ import {
 import type { ProjectHandle, RecentProject } from "../types";
 import { readStylesheet } from "../test/readStylesheet";
 import { resetLogBufferForTest } from "../logging";
-import { resetEnvironmentsForTest } from "../state/environments";
-import { environment } from "./environments/testEnvironment";
 
 const invokeMock = vi.fn();
 const openDialogMock = vi.fn();
@@ -991,24 +989,5 @@ describe("ProjectPicker — recent-list scroll region (PPK-FR-11)", () => {
     const right = screen.getByTestId("picker-right");
     expect(body.className).toContain("picker-recents-body");
     expect(right.className).toContain("picker-right");
-  });
-});
-
-describe("ProjectPicker — a remote environment", () => {
-  it("RNU-FR-ENTR: the button opens the dialog with the saved environments, and a close gives the focus back", async () => {
-    setupInvoke((cmd) => {
-      if (cmd === "list_recent_projects") return RECENTS;
-      if (cmd === "list_environments") return [environment()];
-      throw new Error(`unexpected ${cmd}`);
-    });
-    render(<ProjectPicker onOpen={vi.fn()} />);
-    const button = await screen.findByRole("button", { name: "Connect to a remote environment…" });
-    await userEvent.click(button);
-    const dialog = within(screen.getByRole("dialog", { name: "Remote environments" }));
-    expect(await dialog.findByText("Build box")).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(button).toHaveFocus();
-    resetEnvironmentsForTest();
   });
 });

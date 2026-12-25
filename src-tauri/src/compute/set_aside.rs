@@ -13,8 +13,8 @@ use super::{
     ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_IMAGE_ARCH, ERR_IMAGE_MISSING,
     ERR_IMAGE_PREPARE, ERR_LOGIN, ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_PERMISSION,
     ERR_PROVIDER_INVALID, ERR_PROVIDER_MISSING, ERR_PROVISIONING_FAILED, ERR_SETUP, ERR_SPEND,
-    ERR_SSH_AGENT, ERR_SSH_APPROVAL, ERR_SSH_AUTH, ERR_SSH_UNREACHABLE, ERR_TIMEOUT,
-    ERR_TOKEN_REJECTED, ERR_TOOL_MISSING,
+    ERR_SSH_AGENT, ERR_SSH_APPROVAL, ERR_SSH_AUTH, ERR_SSH_KEY_LOCKED, ERR_SSH_UNREACHABLE,
+    ERR_TIMEOUT, ERR_TOKEN_REJECTED, ERR_TOOL_MISSING,
 };
 
 /// EXP-FR-DOWN: how long a provider of VMs rests before the next try.
@@ -44,6 +44,7 @@ pub fn aside_kind(code: &str) -> Option<AsideKind> {
         | ERR_LOGIN
         | ERR_PERMISSION
         | ERR_SSH_AUTH
+        | ERR_SSH_KEY_LOCKED
         | ERR_SSH_APPROVAL
         | ERR_HOST_KEY_MISMATCH
         | ERR_HOST_KEY_UNCONFIRMED
@@ -75,11 +76,42 @@ pub struct SetAside {
 }
 
 #[derive(Default)]
-pub struct SetAsides(Mutex<Vec<SetAside>>);
+pub struct SetAsides {
+    held: Mutex<Vec<SetAside>>,
+    /// EXP-FR-OVDN: the providers whose last refusal an act of the author ended,
+    /// each with its project where the act was for one project.
+    corrected: Mutex<Vec<(String, Option<String>)>>,
+}
 
 impl SetAsides {
     fn lock(&self) -> MutexGuard<'_, Vec<SetAside>> {
-        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn corrections(&self) -> MutexGuard<'_, Vec<(String, Option<String>)>> {
+        self.corrected.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// EXP-FR-OVDN: the author removed the cause of a refusal. `project_key` is
+    /// `None` where that is so for each project.
+    pub fn correct(&self, provider_id: &str, project_key: Option<&str>) {
+        self.lock().retain(|s| {
+            s.provider_id != provider_id
+                || (project_key.is_some() && s.project_key.as_deref() != project_key)
+        });
+        let next = (provider_id.to_string(), project_key.map(str::to_string));
+        let mut corrected = self.corrections();
+        if !corrected.contains(&next) {
+            corrected.push(next);
+        }
+    }
+
+    /// Whether a run that the executor refused can go on there by itself.
+    pub fn is_corrected(&self, provider_id: &str, project_key: &str) -> bool {
+        self.of(provider_id, project_key).is_none()
+            && self.corrections().iter().any(|(id, project)| {
+                id == provider_id && project.as_deref().is_none_or(|key| key == project_key)
+            })
     }
 
     /// EXP-FR-ASID: note a failure. `tries` counts the stops of one run on this
@@ -103,6 +135,9 @@ impl SetAsides {
             message: failure.message.clone(),
             retry_at_ms: now_ms + rest + u64::from(tries.saturating_sub(1).min(10)) * 60_000,
         };
+        self.corrections().retain(|(id, project)| {
+            id != &next.provider_id || project.as_deref().is_some_and(|key| key != project_key)
+        });
         let mut held = self.lock();
         held.retain(|s| s.provider_id != next.provider_id || s.project_key != next.project_key);
         held.push(next);
@@ -118,11 +153,6 @@ impl SetAsides {
                     && s.project_key.as_deref().is_none_or(|key| key == project_key)
             })
             .cloned()
-    }
-
-    /// EXP-FR-REFS: the author changed or tested the provider.
-    pub fn forget_provider(&self, provider_id: &str) {
-        self.lock().retain(|s| s.provider_id != provider_id);
     }
 
     /// EXP-FR-REFS: the author saved the pool of the project.

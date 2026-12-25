@@ -94,6 +94,8 @@ pub enum SshAuth {
     /// The private key is in the vault.
     #[default]
     StoredKey,
+    /// CPV-FR-WQZD: each key that this computer has. `key_path` comes first.
+    Automatic,
     /// The private key is in a file of this computer and is read at each use.
     KeyFile,
     /// The SSH agent of this computer signs.
@@ -113,7 +115,7 @@ pub struct ProviderRecord {
     pub port: u16,
     pub user: String,
     pub auth: SshAuth,
-    /// The file of [`SshAuth::KeyFile`].
+    /// The file of [`SshAuth::KeyFile`], and optional for [`SshAuth::Automatic`].
     #[serde(skip_serializing_if = "String::is_empty")]
     pub key_path: String,
     /// The SSH host that a connection goes through.
@@ -289,8 +291,12 @@ impl Registry {
         settings: &GlobalSettingsStore,
     ) -> Result<Vec<ProviderRecord>, ComputeError> {
         let records = settings.load_compute_providers().map_err(stored)?;
-        *self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = records.clone();
+        self.remember(records.clone());
         Ok(records)
+    }
+
+    fn remember(&self, records: Vec<ProviderRecord>) {
+        *self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = records;
     }
 
     /// The record of a jump host.
@@ -428,18 +434,22 @@ impl Registry {
         let had_key =
             previous.is_some_and(|p| p.kind != ProviderKind::Ssh || p.auth == SshAuth::StoredKey);
         let secret = secret.filter(|_| stored_key);
+        let reads_files = matches!(input.auth, SshAuth::KeyFile | SshAuth::Automatic);
         if !stored_key {
             record.masked_hint = match input.auth {
+                SshAuth::Automatic if record.key_path.is_empty() => {
+                    "keys of the computer".to_string()
+                }
                 SshAuth::Agent => "SSH agent".to_string(),
                 SshAuth::Tailscale => "Tailscale SSH".to_string(),
                 _ => record.key_path.clone(),
             };
             self.secrets.delete(&record.id).map_err(|_| vault())?;
             match passphrase {
-                Some(passphrase) if input.auth == SshAuth::KeyFile => {
+                Some(passphrase) if reads_files => {
                     self.secrets.set(&passphrase_id(&record.id), passphrase).map_err(|_| vault())?
                 }
-                _ if input.auth != SshAuth::KeyFile => {
+                _ if !reads_files => {
                     self.secrets.delete(&passphrase_id(&record.id)).map_err(|_| vault())?
                 }
                 _ => {}
@@ -517,7 +527,9 @@ impl Registry {
             .ok_or_else(|| ComputeError::new(ERR_PROVIDER_MISSING, "No such provider."))?;
         change(record);
         let changed = record.clone();
-        settings.save_compute_providers(records).map_err(stored)?;
+        settings.save_compute_providers(records.clone()).map_err(stored)?;
+        // The next connection can go through this host.
+        self.remember(records);
         Ok(changed)
     }
 
@@ -570,6 +582,13 @@ fn checked_aws(
     Ok(settings)
 }
 
+/// CPV-FR-UJNO: the user account of this computer, as `ssh` uses it.
+pub(super) fn local_user() -> String {
+    let named = |name: &str| std::env::var(name).ok().filter(|user| !user.is_empty());
+    let home = || Some(dirs::home_dir()?.file_name()?.to_string_lossy().into_owned());
+    ["USER", "LOGNAME", "USERNAME"].into_iter().find_map(named).or_else(home).unwrap_or_default()
+}
+
 /// The record an input describes, or why it is not valid.
 fn validate(
     input: &ProviderInput,
@@ -612,11 +631,14 @@ fn validate(
         ProviderKind::Ssh => {
             record.max_runs = input.max_runs.filter(|runs| *runs > 0);
             record.host = input.host.trim().to_string();
-            record.user = input.user.trim().to_string();
+            record.user = match input.user.trim() {
+                "" => local_user(),
+                user => user.to_string(),
+            };
             record.port = if input.port == 0 { 22 } else { input.port };
             record.auth = input.auth;
             record.key_path = match input.auth {
-                SshAuth::KeyFile => input.key_path.trim().to_string(),
+                SshAuth::KeyFile | SshAuth::Automatic => input.key_path.trim().to_string(),
                 _ => String::new(),
             };
             if input.auth == SshAuth::KeyFile && record.key_path.is_empty() {

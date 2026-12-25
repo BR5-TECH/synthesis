@@ -4,13 +4,16 @@ use std::sync::Arc;
 
 use super::{ssh_server, FakeProvider, FixedConnector, LocalMachine, MemorySecrets};
 use crate::compute::commands::{remove_provider, save_provider, test_provider};
-use crate::compute::keys;
+use crate::compute::config_hosts::save_config_host;
 use crate::compute::ledger::{Ledger, MachineRecord, SessionRecord};
 use crate::compute::manager::ComputeManager;
 use crate::compute::provider::{ComputeProvider, VendorMachine};
 use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord, Registry};
+use crate::compute::setup_commands::quote_input;
 use crate::compute::size::{DiskSize, MachineSize};
 use crate::compute::size_commands::quote_size;
+use crate::compute::ssh_config;
+use crate::compute::{host_keys, keys, ERR_HOST_KEY_MISMATCH, ERR_SPEND};
 use crate::compute::{ComputeError, ERR_PROVIDER_INVALID, ERR_PROVIDER_IN_USE, ERR_TOKEN_REJECTED};
 use crate::github_tokens::SecretStore as _;
 use crate::global_settings::GlobalSettingsStore;
@@ -32,7 +35,7 @@ async fn a_test_reports_the_host_and_a_provider_with_a_vm_stays() {
         secrets,
         FixedConnector::new(LocalMachine::new(Vec::new())),
     );
-    let mut provider = ProviderRecord {
+    let provider = ProviderRecord {
         id: "box".to_string(),
         kind: ProviderKind::Ssh,
         host: "127.0.0.1".to_string(),
@@ -41,13 +44,22 @@ async fn a_test_reports_the_host_and_a_provider_with_a_vm_stays() {
         ..Default::default()
     };
 
-    let first = test_provider(&manager, &provider, &|_| {}).await.unwrap();
+    let settings = GlobalSettingsStore::in_memory();
+    settings.save_compute_providers(vec![provider.clone()]).unwrap();
+    let test = || test_provider(&manager, &settings, &provider, "", &|_| {});
+    let first = test().await.unwrap();
     assert_eq!(first.fingerprint.as_deref(), Some(server.fingerprint.as_str()));
-    assert!(!first.confirmed && first.system.is_none());
-    provider.host_fingerprint = first.fingerprint;
-    let second = test_provider(&manager, &provider, &|_| {}).await.unwrap();
+    assert!(!first.confirmed && !first.key_differs && first.system.is_none());
+    host_keys::confirm(&manager, &settings, "box", &server.fingerprint).unwrap();
+    let second = test().await.unwrap();
     assert!(second.confirmed);
     assert!(!second.system.unwrap().is_empty());
+    // REX-FR-QMXA: how a missing tool can come to the host.
+    assert_eq!(second.install.is_some(), !second.missing.is_empty());
+    // CPV-FR-MISM: the author can confirm a changed key, and it is a warning.
+    host_keys::confirm(&manager, &settings, "box", "SHA256:earlier").unwrap();
+    let changed = test().await.unwrap();
+    assert!(!changed.confirmed && changed.key_differs, "{changed:?}");
 
     ledger
         .change(|data| {
@@ -58,7 +70,6 @@ async fn a_test_reports_the_host_and_a_provider_with_a_vm_stays() {
             });
         })
         .unwrap();
-    let settings = GlobalSettingsStore::in_memory();
     let refused = remove_provider(&manager, &settings, "box").unwrap_err();
     assert_eq!(refused.code, ERR_PROVIDER_IN_USE);
 
@@ -115,7 +126,7 @@ async fn a_new_token_must_reach_the_held_vms() {
         secret: Some(token.to_string()),
         ..Default::default()
     };
-    let id = save_provider(&manager, &settings, input(None, "revoked")).await.unwrap().id;
+    let id = save_provider(&manager, &settings, input(None, "revoked"), None).await.unwrap().id;
     vendor.machines.lock().unwrap().push(VendorMachine {
         vendor_id: "v1".to_string(),
         name: "synth-1".to_string(),
@@ -137,7 +148,7 @@ async fn a_new_token_must_reach_the_held_vms() {
         ("unknown", Some(ERR_TOKEN_REJECTED)),
         ("same-project", None),
     ] {
-        let saved = save_provider(&manager, &settings, input(Some(&id), token)).await;
+        let saved = save_provider(&manager, &settings, input(Some(&id), token), None).await;
         assert_eq!(saved.err().map(|error| error.code), refusal, "{token}");
         let stored = secrets.get(&id).unwrap().unwrap();
         assert_eq!(stored, if refusal.is_some() { "revoked" } else { token }, "{token}");
@@ -178,4 +189,97 @@ async fn a_quote_is_for_the_chosen_size() {
     size.disk = Some(DiskSize { gb: 1, ..Default::default() });
     let refused = quote_size(&manager, provider, &size).await.unwrap_err();
     assert_eq!((refused.code, asked.lock().unwrap().len()), (ERR_PROVIDER_INVALID, 1));
+}
+
+// CPV-FR-GLRT, CPV-FR-DKZE, CPV-FR-NYBS, RNC-FR-ZQTB, CPV-FR-UJNO: a host of the
+// SSH configuration is saved with its jump host, and only a key that the author
+// does not know is a question, which names its host.
+#[tokio::test]
+async fn the_known_hosts_file_answers_the_question_of_a_key() {
+    let client = keys::generate("client").unwrap();
+    let (jump, server) =
+        (ssh_server::start(&client.public).await, ssh_server::start(&client.public).await);
+    let folder = tempfile::tempdir().unwrap();
+    let key_file = folder.path().join("key");
+    std::fs::write(&key_file, client.private.expose()).unwrap();
+    let secrets = Arc::new(MemorySecrets::default());
+    let manager = ComputeManager::new(
+        Arc::new(Ledger::in_memory()),
+        Registry::new(secrets.clone()),
+        secrets,
+        FixedConnector::new(LocalMachine::new(Vec::new())),
+    );
+    let settings = GlobalSettingsStore::in_memory();
+    let hosts = ssh_config::hosts(&format!(
+        "Host gate\n Port {}\nHost box\n Port {}\n ProxyJump gate\nHost *\n HostName 127.0.0.1\n IdentityFile {}\n",
+        jump.port,
+        server.port,
+        key_file.display()
+    ));
+    let saved = save_config_host(&manager, &settings, &hosts, "box").await.unwrap();
+    let again = save_config_host(&manager, &settings, &hosts, "box").await.unwrap();
+    assert_eq!((&saved.id, saved.user.is_empty()), (&again.id, false));
+    let all = manager.registry.list(&settings).unwrap();
+    assert_eq!(all.iter().map(|host| host.label.as_str()).collect::<Vec<_>>(), ["gate", "box"]);
+    assert_eq!(saved.jump_host_id.as_ref(), Some(&all[0].id));
+
+    let entry = |server: &ssh_server::TestServer, mark: &str, public: &str| {
+        let key = public.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
+        format!("{mark}[127.0.0.1]:{} {key}\n", server.port)
+    };
+    let look = |known: String| {
+        let (manager, settings, id) = (&manager, &settings, saved.id.clone());
+        async move { host_keys::look(manager, settings, &id, &known, &|_| {}).await.err() }
+    };
+    let gate = entry(&jump, "", &jump.public);
+    let asked = |refused: Option<host_keys::Refused>| {
+        let question = refused.expect("refused").question.expect("a question");
+        (question.host.label, question.differs)
+    };
+    assert_eq!(asked(look(String::new()).await), ("gate".to_string(), false));
+    let other = keys::generate("other").unwrap().public;
+    assert_eq!(asked(look(entry(&jump, "", &other)).await), ("gate".to_string(), true));
+    assert_eq!(asked(look(gate.clone()).await), ("box".to_string(), false));
+    let revoked = look(entry(&server, "@revoked ", &server.public)).await.expect("refused");
+    assert_eq!((revoked.error.code, revoked.question), (ERR_HOST_KEY_MISMATCH, None));
+    assert!(server.logins.lock().unwrap().is_empty(), "no sign-in before the key is known");
+    assert!(look(entry(&server, "", &server.public)).await.is_none(), "connected");
+
+    // The key of the jump host changed after that.
+    host_keys::confirm(&manager, &settings, &all[0].id, "SHA256:earlier").unwrap();
+    assert_eq!(asked(look(gate).await), ("gate".to_string(), true));
+}
+
+// CPV-FR-BWTE, CPV-FR-SPND: the price of settings that are not saved confirms the
+// spend of those settings, and of no other ones.
+#[tokio::test]
+async fn a_quote_confirms_the_spend_of_its_settings() {
+    let secrets = Arc::new(MemorySecrets::default());
+    let mut registry = Registry::new(secrets.clone());
+    registry.adapters = Arc::new(|registry: &Registry, record: &ProviderRecord| {
+        assert_eq!(registry.secret(&record.id)?.expose(), "token");
+        Ok(Arc::new(FakeProvider::default()) as Arc<dyn ComputeProvider>)
+    });
+    let manager = ComputeManager::new(
+        Arc::new(Ledger::in_memory()),
+        registry,
+        secrets,
+        FixedConnector::new(LocalMachine::new(Vec::new())),
+    );
+    let settings = GlobalSettingsStore::in_memory();
+    let input = |max_machines| ProviderInput {
+        label: "Cloud".to_string(),
+        kind: ProviderKind::Hetzner,
+        secret: Some("token".to_string()),
+        max_machines,
+        ..Default::default()
+    };
+    let quote = quote_input(&manager, &settings, &input(2)).await.unwrap();
+    assert!(manager.registry.list(&settings).unwrap().is_empty(), "a quote saves nothing");
+    let refused = save_provider(&manager, &settings, input(3), Some(quote.clone())).await;
+    assert_eq!(refused.unwrap_err().code, ERR_SPEND);
+    assert!(manager.registry.list(&settings).unwrap().is_empty());
+    let saved = save_provider(&manager, &settings, input(2), Some(quote.clone())).await.unwrap();
+    assert_eq!(saved.confirmed_price, Some(quote.quote.price));
+    assert_eq!(saved.architecture.as_deref(), Some("amd64"));
 }

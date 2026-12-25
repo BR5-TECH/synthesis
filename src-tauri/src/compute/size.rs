@@ -65,6 +65,9 @@ pub struct KindFacts {
     /// The default disk.
     pub disk: Option<DiskSize>,
     pub disk_rules: Option<DiskRules>,
+    /// AWP-FR-TUVC: what the login needs, by name. Empty where the vendor has no
+    /// names.
+    pub permissions: &'static [&'static str],
 }
 
 /// MSZ-FR-JMUR: a price, and what it is for.
@@ -98,6 +101,7 @@ impl ProviderKind {
                 image: hetzner::DEFAULT_IMAGE,
                 disk: None,
                 disk_rules: None,
+                permissions: &[],
             }),
             ProviderKind::Aws => Some(KindFacts {
                 kind: self,
@@ -106,6 +110,7 @@ impl ProviderKind {
                 image: aws::DEFAULT_IMAGE,
                 disk: Some(aws::DEFAULT_DISK),
                 disk_rules: Some(aws::DISK_RULES),
+                permissions: &aws::PERMISSIONS,
             }),
         }
     }

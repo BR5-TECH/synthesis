@@ -191,7 +191,7 @@ pub fn save_machine_size<R: Runtime>(
     if saved.is_ok() {
         // EXP-FR-REFS: a confirmed size makes the provider an executor again.
         if let Some(manager) = crate::compute::commands::manager(&app) {
-            manager.aside.forget_refusals(&project.slot_key());
+            manager.aside.correct(&provider_id, Some(&project.slot_key()));
         }
         crate::compute::commands::announce(&app);
         crate::graduation::offer_all(&app);

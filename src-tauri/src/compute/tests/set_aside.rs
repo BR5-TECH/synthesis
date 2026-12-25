@@ -38,6 +38,16 @@ async fn a_provider_that_fails_is_set_aside_until_it_can_serve() {
     assert!(aside.of("box", "/a").is_some());
     aside.forget_refusals("/a");
     assert_eq!(aside.of("box", "/a"), None);
+    // EXP-FR-HFLB, EXP-FR-OVDN: only an act that removes the cause is a correction,
+    // and the next refusal ends it.
+    assert!(!aside.is_corrected("box", "/a"));
+    for (of_project, other_too) in [(None, true), (Some("/a"), false)] {
+        aside.note(&host, "/a", &failed(ERR_IMAGE_MISSING), 1, now());
+        assert!(!aside.is_corrected("box", "/a"));
+        aside.correct("box", of_project);
+        assert!(aside.is_corrected("box", "/a"));
+        assert_eq!(aside.is_corrected("box", "/b"), other_too);
+    }
 
     // A host that does not answer is tried at each pass, for every project.
     aside.note(&host, "/a", &failed(ERR_SSH_UNREACHABLE), 1, now());

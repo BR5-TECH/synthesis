@@ -2,6 +2,7 @@
 //! (`specifications/core/AWP-aws-provider.md`).
 
 pub mod api;
+pub mod config_file;
 pub mod login;
 mod network;
 mod prices;
@@ -53,6 +54,25 @@ const LEAST_MEMORY_GB: f64 = 4.0;
 /// The parts of a type that say that it has an accelerator.
 const ACCELERATORS: [&str; 5] =
     ["gpuInfo", "inferenceAcceleratorInfo", "fpgaInfo", "mediaAcceleratorInfo", "neuronInfo"];
+
+/// The IAM actions of the adapter (AWP, "Contract surface").
+pub const PERMISSIONS: [&str; 15] = [
+    "ec2:RunInstances",
+    "ec2:CreateTags",
+    "ec2:DescribeInstances",
+    "ec2:StartInstances",
+    "ec2:TerminateInstances",
+    "ec2:DescribeInstanceTypes",
+    "ec2:DescribeImages",
+    "ec2:DescribeVpcs",
+    "ec2:DescribeSubnets",
+    "ec2:DescribeSecurityGroups",
+    "ec2:CreateSecurityGroup",
+    "ec2:AuthorizeSecurityGroupIngress",
+    "ec2:RevokeSecurityGroupIngress",
+    "ssm:GetParameter",
+    "pricing:GetProducts",
+];
 
 /// AWP-FR-OWLF: the settings that only this kind of provider has. They hold no
 /// secret.

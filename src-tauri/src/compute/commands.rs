@@ -10,6 +10,8 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use super::aws::login::{self, Account, Endpoints};
 use super::aws::AwsSettings;
+use super::host_keys::{look, KeyHost, Refused};
+use super::host_tools::{self, HostInstall};
 use super::ledger::{EndReason, Ledger};
 use super::login::Asks;
 use super::manager::{ComputeManager, SshConnector};
@@ -20,11 +22,11 @@ use super::registry::{
     PROVIDER_SECRETS,
 };
 use super::shell::{capture, Input};
-use super::ssh;
+use super::size::SizeQuote;
 use super::views::{machine_views, MachineView, OrphanView};
 use super::{
-    ComputeError, ERR_CANCELLED, ERR_HOST_KEY_UNCONFIRMED, ERR_LOGIN, ERR_PROVIDER_INVALID,
-    ERR_PROVIDER_IN_USE, ERR_STORE,
+    ComputeError, ERR_CANCELLED, ERR_HOST_KEY_MISMATCH, ERR_LOGIN, ERR_PROVIDER_INVALID,
+    ERR_PROVIDER_IN_USE, ERR_SPEND, ERR_STORE,
 };
 use crate::global_settings::GlobalSettingsStore;
 use crate::logging::{self, Domain, BUFFER};
@@ -117,11 +119,26 @@ pub struct ProviderTest {
     pub architecture: Option<String>,
     /// MSZ-FR-GRME: the vendor can bill more than the price.
     pub extra_cost: bool,
+    /// CPV-FR-NYBS: the host that the key question is of.
+    pub key_host: Option<KeyHost>,
+    /// CPV-FR-DKZE, CPV-FR-MISM: the author knows another key of that host.
+    pub key_differs: bool,
+    /// REX-FR-QMXA: how the missing tools can come to the host.
+    pub install: Option<HostInstall>,
+}
+
+impl ProviderTest {
+    /// Runs can use it now.
+    pub fn is_ready(&self) -> bool {
+        self.missing.is_empty() && (self.confirmed || self.price.is_some())
+    }
 }
 
 pub async fn test_provider(
     manager: &ComputeManager,
+    settings: &GlobalSettingsStore,
     provider: &ProviderRecord,
+    known: &str,
     asks: Asks<'_>,
 ) -> Result<ProviderTest, ComputeError> {
     if provider.kind.provisions() {
@@ -134,19 +151,29 @@ pub async fn test_provider(
             ..Default::default()
         });
     }
-    let target = manager.host_target(provider)?;
-    let shell = match ssh::connect_for(&target, Some(asks)).await {
+    let shell = match look(manager, settings, &provider.id, known, asks).await {
         Ok(shell) => shell,
         // CPV-FR-HKEY: nothing runs before the author confirms the key.
-        Err((error, Some(fingerprint))) if error.code == ERR_HOST_KEY_UNCONFIRMED => {
-            return Ok(ProviderTest { fingerprint: Some(fingerprint), ..Default::default() });
+        Err(Refused { error, question: Some(question) }) => {
+            return Ok(ProviderTest {
+                fingerprint: Some(question.fingerprint),
+                key_host: Some(question.host),
+                key_differs: question.differs || error.code == ERR_HOST_KEY_MISMATCH,
+                ..Default::default()
+            });
         }
-        Err((error, _)) => return Err(error),
+        Err(refused) => return Err(refused.error),
     };
     let system = capture(&shell, "uname -sr", Input::None).await?.text().trim().to_string();
     let missing = super::setup::missing_tools(&shell).await?;
+    let install = match missing.is_empty() {
+        true => None,
+        false => Some(host_tools::plan(&shell, &missing).await?),
+    };
     Ok(ProviderTest {
-        fingerprint: provider.host_fingerprint.clone(),
+        install,
+        // The connection can have confirmed the key by itself (CPV-FR-GLRT).
+        fingerprint: manager.registry.get(settings, &provider.id)?.host_fingerprint,
         confirmed: true,
         system: Some(system),
         missing,
@@ -170,7 +197,17 @@ pub async fn save_provider(
     manager: &ComputeManager,
     settings: &GlobalSettingsStore,
     input: ProviderInput,
+    confirmed: Option<SizeQuote>,
 ) -> Result<ProviderRecord, ComputeError> {
+    // CPV-FR-BWTE: a price of other settings confirms nothing.
+    if let Some(quote) = &confirmed {
+        if manager.registry.candidate(settings, &input)?.spend_terms() != quote.terms {
+            return Err(ComputeError::new(
+                ERR_SPEND,
+                "The settings changed after the price was read. Read the price again.",
+            ));
+        }
+    }
     if let (true, Some(id)) = (input.kind.provisions(), &input.id) {
         let machines = manager.ledger.read().machines;
         let held = machines.into_iter().filter(|m| &m.provider_id == id);
@@ -189,7 +226,12 @@ pub async fn save_provider(
             }
         }
     }
-    manager.registry.save(settings, input)
+    let saved = manager.registry.save(settings, input)?;
+    let Some(SizeQuote { quote, .. }) = confirmed else { return Ok(saved) };
+    manager.registry.update(settings, &saved.id, |record| {
+        record.confirmed_price = Some(quote.price);
+        record.architecture = quote.architecture;
+    })
 }
 
 /// CPV-FR-EDIT, AWP-FR-OFAX: the adapter of the new settings, where the input
@@ -255,8 +297,8 @@ fn providers<R: Runtime>(
 
 /// EXP-FR-REFS: the author changed or tested the provider, so it is no longer
 /// set aside.
-fn back_in_use<R: Runtime>(app: &AppHandle<R>, manager: &ComputeManager, id: &str) {
-    manager.aside.forget_provider(id);
+pub(super) fn back_in_use<R: Runtime>(app: &AppHandle<R>, manager: &ComputeManager, id: &str) {
+    manager.aside.correct(id, None);
     crate::graduation::executors::offer_all(app);
 }
 
@@ -294,11 +336,13 @@ pub async fn list_compute_providers<R: Runtime>(
 #[tauri::command]
 pub async fn save_compute_provider<R: Runtime>(
     provider: ProviderInput,
+    confirmed: Option<SizeQuote>,
     app: AppHandle<R>,
     state: State<'_, ComputeState>,
 ) -> Result<ProviderView, String> {
     let manager = state.manager();
-    let saved = save_provider(&manager, &app.state::<GlobalSettingsStore>(), provider).await;
+    let settings = app.state::<GlobalSettingsStore>();
+    let saved = save_provider(&manager, &settings, provider, confirmed).await;
     if let Ok(record) = &saved {
         back_in_use(&app, &manager, &record.id);
         announce(&app);
@@ -328,15 +372,14 @@ pub async fn test_compute_provider<R: Runtime>(
     state: State<'_, ComputeState>,
 ) -> Result<ProviderTest, String> {
     let manager = state.manager();
-    let provider = manager.registry.get(&app.state::<GlobalSettingsStore>(), &id);
+    let settings = app.state::<GlobalSettingsStore>();
+    let provider = manager.registry.get(&settings, &id);
     let tested = match provider {
         Ok(provider) => {
             // CPV-FR-CLDC: the author waits for this test.
-            let asks = |address: Option<&str>| {
-                let payload = serde_json::json!({ "providerId": id, "address": address });
-                let _ = app.emit(APPROVAL_EVENT, payload);
-            };
-            test_provider(&manager, &provider, &asks).await
+            let asks = super::setup_commands::asks_for(&app, &id);
+            let known = super::known_hosts::text();
+            test_provider(&manager, &settings, &provider, &known, &asks).await
         }
         Err(error) => Err(error),
     };
@@ -346,8 +389,7 @@ pub async fn test_compute_provider<R: Runtime>(
             record.architecture = Some(architecture.clone())
         });
     }
-    if matches!(&tested, Ok(found) if found.missing.is_empty() && (found.confirmed || found.price.is_some()))
-    {
+    if matches!(&tested, Ok(found) if found.is_ready()) {
         back_in_use(&app, &manager, &id);
         announce(&app);
     }
@@ -361,10 +403,9 @@ pub async fn confirm_compute_host_key<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, ComputeState>,
 ) -> Result<ProviderView, String> {
+    let manager = state.manager();
     let confirmed =
-        state.manager().registry.update(&app.state::<GlobalSettingsStore>(), &id, |record| {
-            record.host_fingerprint = Some(fingerprint)
-        });
+        super::host_keys::confirm(&manager, &app.state::<GlobalSettingsStore>(), &id, &fingerprint);
     if confirmed.is_ok() {
         announce(&app);
     }
@@ -379,11 +420,13 @@ pub async fn confirm_compute_spend<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, ComputeState>,
 ) -> Result<ProviderView, String> {
-    let confirmed =
-        state.manager().registry.update(&app.state::<GlobalSettingsStore>(), &id, |record| {
-            record.confirmed_price = Some(price)
-        });
+    let manager = state.manager();
+    let confirmed = manager.registry.update(&app.state::<GlobalSettingsStore>(), &id, |record| {
+        record.confirmed_price = Some(price)
+    });
     if confirmed.is_ok() {
+        // EXP-FR-OVDN: the runs that waited for this go on.
+        back_in_use(&app, &manager, &id);
         announce(&app);
     }
     answer(&app, "confirm_spend", confirmed.map(ProviderView::from))

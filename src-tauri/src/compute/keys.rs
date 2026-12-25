@@ -33,6 +33,18 @@ pub fn fingerprint(key: &PublicKey) -> String {
     key.fingerprint(HashAlg::Sha256).to_string()
 }
 
+/// The key that a host showed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostKey {
+    /// As a line of a known hosts file names it, such as `ssh-ed25519`.
+    pub algorithm: String,
+    pub fingerprint: String,
+}
+
+pub fn host_key(key: &PublicKey) -> HostKey {
+    HostKey { algorithm: key.algorithm().to_string(), fingerprint: fingerprint(key) }
+}
+
 /// The fingerprint of a public key line, such as `ssh-ed25519 AAAA... host`.
 pub fn fingerprint_of_line(line: &str) -> Result<String, ComputeError> {
     PublicKey::from_openssh(line.trim()).map(|key| fingerprint(&key)).map_err(|_| {
@@ -48,6 +60,30 @@ pub fn decode(private: &str, passphrase: Option<&str>) -> Result<PrivateKey, Com
             "The private key cannot be read. Check the key and its passphrase.",
         )
     })
+}
+
+/// A private key of a file, for a sign-in that tries more than one.
+pub enum FileKey {
+    Ready(PrivateKey),
+    /// It needs a passphrase, or another one.
+    Locked,
+    /// No file, or no key.
+    Absent,
+}
+
+/// CPV-FR-WQZD: the key of a file, with the passphrase where it needs one.
+pub fn try_file(path: &str, passphrase: Option<&str>) -> FileKey {
+    let Ok(text) = read_file(path) else { return FileKey::Absent };
+    match russh::keys::decode_secret_key(text.expose(), None) {
+        Ok(key) => FileKey::Ready(key),
+        Err(russh::keys::Error::KeyIsEncrypted) => {
+            match russh::keys::decode_secret_key(text.expose(), Some(passphrase.unwrap_or(""))) {
+                Ok(key) => FileKey::Ready(key),
+                Err(_) => FileKey::Locked,
+            }
+        }
+        Err(_) => FileKey::Absent,
+    }
 }
 
 /// RNC-FR-SSHA: the key in a file that the author named. `~` is the home folder.

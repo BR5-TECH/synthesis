@@ -13,6 +13,7 @@ pub mod record;
 #[cfg(feature = "windowless")]
 pub mod rehearsal;
 pub mod routes;
+pub mod setup;
 mod sink;
 
 use std::collections::HashMap;

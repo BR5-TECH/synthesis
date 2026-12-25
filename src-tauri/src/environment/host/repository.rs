@@ -10,6 +10,29 @@ pub fn name_of(url: &str) -> Option<String> {
     good.then(|| name.to_string())
 }
 
+/// The host and the path that a URL names, in one form for SSH and HTTPS.
+fn place_of(url: &str) -> String {
+    let url = url.trim().trim_end_matches('/');
+    let (rest, is_url) = match url.split_once("://") {
+        Some((_, rest)) => (rest, true),
+        None => (url, false),
+    };
+    let start = rest.split('/').next().unwrap_or_default();
+    let rest = &rest[start.rfind('@').map_or(0, |at| at + 1)..];
+    // `host:path` of SSH, and `host:port/path` of a URL.
+    let (host, path) = match (is_url, rest.split_once(if is_url { '/' } else { ':' })) {
+        (_, Some((host, path))) => (host.split(':').next().unwrap_or(host), path),
+        (_, None) => ("", rest),
+    };
+    let path = path.trim_start_matches('/');
+    format!("{host}/{}", path.strip_suffix(".git").unwrap_or(path)).to_lowercase()
+}
+
+/// RNV-FR-XGPE: whether two URLs name one repository.
+pub fn is_same(one: &str, other: &str) -> bool {
+    place_of(one) == place_of(other)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -28,6 +51,22 @@ mod tests {
             ("", None),
         ] {
             assert_eq!(name_of(url).as_deref(), name, "{url}");
+        }
+    }
+
+    // RNV-FR-XGPE.
+    #[test]
+    fn two_urls_can_name_one_repository() {
+        let own = "https://github.com/acme/widgets.git";
+        for (url, same) in [
+            ("https://token@github.com/Acme/Widgets/", true),
+            ("git@github.com:acme/widgets.git", true),
+            ("ssh://git@github.com:22/acme/widgets", true),
+            ("https://github.com/acme/widgets-2", false),
+            ("https://example.com/acme/widgets", false),
+            ("/srv/github.com/acme/widgets", false),
+        ] {
+            assert_eq!(is_same(own, url), same, "{url}");
         }
     }
 }

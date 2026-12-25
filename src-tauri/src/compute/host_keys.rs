@@ -1,0 +1,147 @@
+//! A connection that the author looks at: the question of a host key, for the
+//! host and for each jump host before it (CPV-FR-HKEY, CPV-FR-NYBS).
+
+use serde::Serialize;
+
+use super::keys::HostKey;
+use super::known_hosts::{verdict, Verdict};
+use super::login::Asks;
+use super::manager::ComputeManager;
+use super::registry::ProviderRecord;
+use super::ssh::{connect_for, SshShell};
+use super::{ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_PROVIDER_INVALID};
+use crate::global_settings::GlobalSettingsStore;
+
+/// The host that a question is of.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct KeyHost {
+    pub id: String,
+    pub label: String,
+}
+
+/// What the author must confirm before a connection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyQuestion {
+    pub host: KeyHost,
+    pub fingerprint: String,
+    /// CPV-FR-DKZE: the author accepted another key for this host before.
+    pub differs: bool,
+}
+
+pub struct Refused {
+    pub error: ComputeError,
+    pub question: Option<KeyQuestion>,
+}
+
+impl From<ComputeError> for Refused {
+    fn from(error: ComputeError) -> Self {
+        Self { error, question: None }
+    }
+}
+
+fn question(host: &ProviderRecord, key: HostKey, differs: bool) -> Option<KeyQuestion> {
+    let host = KeyHost { id: host.id.clone(), label: host.label.clone() };
+    Some(KeyQuestion { host, fingerprint: key.fingerprint, differs })
+}
+
+/// The jump hosts before a host and the host itself, the first one of the way
+/// first.
+fn way(manager: &ComputeManager, host: &ProviderRecord) -> Vec<ProviderRecord> {
+    let mut hosts = vec![host.clone()];
+    while let Some(jump) = hosts.last().and_then(|host| host.jump_host_id.clone()) {
+        match manager.registry.jump_host(&jump) {
+            // `host_target` refuses a longer way, and a ring.
+            Some(jump) if hosts.len() < 6 => hosts.push(jump),
+            _ => break,
+        }
+    }
+    hosts.reverse();
+    hosts
+}
+
+/// Connect to a host for an author who looks at it. `known` is the text of the
+/// known hosts file.
+pub async fn look(
+    manager: &ComputeManager,
+    settings: &GlobalSettingsStore,
+    id: &str,
+    known: &str,
+    asks: Asks<'_>,
+) -> Result<SshShell, Refused> {
+    let provider = manager.registry.get(settings, id)?;
+    for host in way(manager, &provider).iter().filter(|host| host.host_fingerprint.is_none()) {
+        let Err((error, key)) = connect_for(&manager.host_target(host)?, Some(asks)).await else {
+            continue;
+        };
+        let Some(key) = key.filter(|_| error.code == ERR_HOST_KEY_UNCONFIRMED) else {
+            return Err(error.into());
+        };
+        let says = verdict(known, &host.host, host.port, &key);
+        match says {
+            // CPV-FR-GLRT.
+            Verdict::Known => {
+                manager.registry.update(settings, &host.id, |record| {
+                    record.host_fingerprint = Some(key.fingerprint);
+                })?;
+                super::manager::log_info("host key was known", &host.id, "ok");
+            }
+            // CPV-FR-DKZE.
+            Verdict::Revoked => {
+                return Err(ComputeError::new(
+                    ERR_HOST_KEY_MISMATCH,
+                    format!("The key of {} is revoked in your ~/.ssh/known_hosts. Synthesis does not connect to it.", host.label),
+                )
+                .into())
+            }
+            Verdict::Unknown | Verdict::Differs => {
+                let question = question(host, key, says == Verdict::Differs);
+                return Err(Refused { error, question });
+            }
+        }
+    }
+    // The keys are stored now, so the target has them.
+    let provider = manager.registry.get(settings, id)?;
+    match connect_for(&manager.host_target(&provider)?, Some(asks)).await {
+        Ok(shell) => Ok(shell),
+        Err((error, key)) if error.code == ERR_HOST_KEY_MISMATCH => {
+            let question = match key {
+                Some(key) => question(&provider, key, false),
+                None => changed_on_the_way(manager, &provider, asks).await,
+            };
+            Err(Refused { error, question })
+        }
+        Err((error, _)) => Err(error.into()),
+    }
+}
+
+/// The first jump host that shows another key than its confirmed one.
+async fn changed_on_the_way(
+    manager: &ComputeManager,
+    provider: &ProviderRecord,
+    asks: Asks<'_>,
+) -> Option<KeyQuestion> {
+    for host in way(manager, provider) {
+        let target = manager.host_target(&host).ok()?;
+        if let Err((error, Some(key))) = connect_for(&target, Some(asks)).await {
+            if error.code == ERR_HOST_KEY_MISMATCH {
+                return question(&host, key, false);
+            }
+        }
+    }
+    None
+}
+
+/// Store the key that the author confirmed, on the host that it is of.
+pub fn confirm(
+    manager: &ComputeManager,
+    settings: &GlobalSettingsStore,
+    id: &str,
+    fingerprint: &str,
+) -> Result<ProviderRecord, ComputeError> {
+    if !fingerprint.starts_with("SHA256:") {
+        return Err(ComputeError::new(ERR_PROVIDER_INVALID, "This is no host key fingerprint."));
+    }
+    manager.registry.update(settings, id, |record| {
+        record.host_fingerprint = Some(fingerprint.to_string());
+    })
+}

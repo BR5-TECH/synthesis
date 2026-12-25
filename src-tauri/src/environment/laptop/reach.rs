@@ -9,7 +9,8 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
 use super::record::Endpoint;
-pub use crate::compute::login::Asks;
+pub use crate::compute::host_keys::{look, KeyHost, Refused};
+use crate::compute::login::Asks;
 use crate::compute::shell::{RemoteShell, ShellFuture};
 use crate::compute::{
     ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_APPROVAL, ERR_SSH_AUTH,
@@ -45,11 +46,24 @@ pub struct Failure {
     /// The host key that the author can confirm.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<String>,
+    /// RNC-FR-VOKH: the SSH host that the key is of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_host: Option<KeyHost>,
+    /// CPV-FR-DKZE: the author knows another key of that host.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub key_differs: bool,
 }
 
 impl Failure {
     pub fn new(code: &str, message: impl Into<String>, fatal: bool) -> Self {
-        Self { code: code.to_string(), message: message.into(), fatal, fingerprint: None }
+        Self {
+            code: code.to_string(),
+            message: message.into(),
+            fatal,
+            fingerprint: None,
+            key_host: None,
+            key_differs: false,
+        }
     }
 }
 
@@ -60,6 +74,7 @@ impl From<ComputeError> for Failure {
             ERR_HOST_KEY_UNCONFIRMED,
             ERR_SSH_AUTH,
             ERR_SSH_APPROVAL,
+            crate::compute::ERR_SSH_KEY_LOCKED,
             crate::compute::ERR_PROVIDER_INVALID,
             crate::compute::ERR_PROVIDER_MISSING,
             crate::compute::ERR_VAULT,
@@ -72,7 +87,7 @@ impl From<LinkError> for Failure {
     fn from(error: LinkError) -> Self {
         // What the service refuses, it refuses again.
         let fatal = error.code != crate::environment::link::ERR_UNREACHABLE;
-        Self { code: error.code, message: error.message, fatal, fingerprint: None }
+        Self::new(&error.code, error.message, fatal)
     }
 }
 
@@ -134,18 +149,16 @@ impl Machines for SshMachines {
                 Failure::new("environment_failed", "The SSH hosts cannot be read.", true)
             })?;
             let settings = app.state::<GlobalSettingsStore>();
-            let target = {
-                // A read of all records also tells the registry the jump hosts.
-                manager.registry.list(&settings)?;
-                manager.host_target(&manager.registry.get(&settings, host)?)?
-            };
-            match crate::compute::ssh::connect_for(&target, Some(asks)).await {
+            let known = crate::compute::known_hosts::text();
+            match look(&manager, &settings, host, &known, asks).await {
                 Ok(shell) => Ok(Arc::new(shell) as Arc<dyn Machine>),
-                Err((error, fingerprint)) => {
-                    let confirms = [ERR_HOST_KEY_UNCONFIRMED, ERR_HOST_KEY_MISMATCH];
-                    let fingerprint = fingerprint.filter(|_| confirms.contains(&error.code));
-                    Err(Failure { fingerprint, ..error.into() })
-                }
+                Err(Refused { error, question: None }) => Err(error.into()),
+                Err(Refused { error, question: Some(question) }) => Err(Failure {
+                    fingerprint: Some(question.fingerprint),
+                    key_host: Some(question.host),
+                    key_differs: question.differs,
+                    ..error.into()
+                }),
             }
         })
     }

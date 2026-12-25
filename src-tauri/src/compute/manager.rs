@@ -26,7 +26,7 @@ use super::provider::{
 use super::registry::{ProviderRecord, Registry, SshAuth};
 use super::setup;
 use super::shell::{self, Input, Shell, ShellFuture};
-use super::ssh::{self, SignIn, SshTarget};
+use super::ssh::{self, Automatic, SignIn, SshTarget};
 use super::{
     keys, ComputeError, ERR_CANCELLED, ERR_HOST_KEY_UNCONFIRMED, ERR_MACHINE_DESTROYED,
     ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED, ERR_SPEND,
@@ -342,6 +342,15 @@ impl ComputeManager {
         let sign_in = match provider.auth {
             SshAuth::StoredKey => with_key(self.registry.secret(&provider.id)?)?,
             SshAuth::KeyFile => with_key(keys::read_file(&provider.key_path)?)?,
+            SshAuth::Automatic => SignIn::Automatic(Arc::new(Automatic {
+                own_file: Some(provider.key_path.clone()).filter(|path| !path.is_empty()),
+                uses_agent: true,
+                files: crate::git::fetch::ssh_key_candidates()
+                    .into_iter()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .collect(),
+                passphrase: self.registry.passphrase(&provider.id)?,
+            })),
             SshAuth::Agent => SignIn::Agent,
             SshAuth::Tailscale => SignIn::Tailscale,
         };

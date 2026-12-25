@@ -148,19 +148,18 @@ fn a_run_goes_on_by_itself_only_where_nothing_is_lost() {
             assert_eq!(next_of(&fx.app, &stopped.id), Next::Continue, "{case}: room again");
         }
 
-        // EXP-FR-DOWN: the machine answers again.
-        manager(&fx).aside.forget_provider("box");
+        // EXP-FR-DOWN: the machine answers again, or the author corrected it.
+        manager(&fx).aside.correct("box", None);
         let answered = next == Next::Rest && code == ERR_SSH_UNREACHABLE;
         if answered {
             assert_eq!(next_of(&fx.app, &stopped.id), Next::Continue, "{case}: it answers");
             let paused = rest(&fx, &run, GraduationInterruptionReason::AuthorPause);
             assert_eq!(next_of(&fx.app, &paused.id), Next::Rest, "{case}: the author paused it");
-        } else if code == ERR_SSH_APPROVAL {
-            assert_eq!(
-                next_of(&fx.app, &stopped.id),
-                Next::Rest,
-                "{case}: the author continues it"
-            );
+        } else if next == Next::Rest {
+            // EXP-FR-OVDN: also where the edits of the run are still there.
+            // The run with a missing image has another executor by now.
+            let expected = if code == ERR_SSH_APPROVAL { Next::Continue } else { Next::Rest };
+            assert_eq!(next_of(&fx.app, &stopped.id), expected, "{case}: corrected");
         }
     }
 }
@@ -176,7 +175,7 @@ fn a_run_that_stops_five_times_rests_for_the_author() {
 
     for stops in 1..=5 {
         let stopped = stop(&fx, &run, ERR_SSH_UNREACHABLE);
-        manager(&fx).aside.forget_provider("box");
+        manager(&fx).aside.correct("box", None);
         let next = if stops < 5 { Next::Continue } else { Next::Rest };
         assert_eq!(next_of(&fx.app, &stopped.id), next, "stop {stops}");
     }
@@ -287,7 +286,7 @@ fn a_waiting_run_continues_after_a_start() {
     pool(&fx, vec![PoolMember::provider("box")]);
     stop(&fx, &run, ERR_SSH_UNREACHABLE);
     // A start keeps the ledger and forgets what is set aside.
-    manager(&fx).aside.forget_provider("box");
+    manager(&fx).aside.correct("box", None);
     fx.app.state::<GraduationState>().relaunch_for_test();
     crate::graduation::executors::forget_shown_for_test();
     assert_eq!(executor_of(&fx, &run).as_deref(), Some("box"), "the record holds it");

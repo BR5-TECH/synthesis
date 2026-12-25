@@ -462,8 +462,10 @@ async fn new_settings_must_reach_the_held_vms() {
         let login = Login::open(place, Some(&text), Some(endpoints("http://127.0.0.1:9")));
         manager.registry.sign_ins.hold(Arc::new(login))
     };
-    let id =
-        save_provider(&manager, &settings, input(None, Some(sign_in("acme")))).await.unwrap().id;
+    let id = save_provider(&manager, &settings, input(None, Some(sign_in("acme"))), None)
+        .await
+        .unwrap()
+        .id;
     let request = crate::compute::provider::MachineRequest {
         name: "synth-1".to_string(),
         labels: Default::default(),
@@ -498,7 +500,7 @@ async fn new_settings_must_reach_the_held_vms() {
         let mut next = input(Some(id.clone()), portal.map(sign_in));
         change(&mut next);
         let before = manager.registry.get(&settings, &id).unwrap();
-        let saved = save_provider(&manager, &settings, next).await;
+        let saved = save_provider(&manager, &settings, next, None).await;
         assert_eq!(saved.err().map(|error| error.code), refusal, "{name}");
         let after = manager.registry.get(&settings, &id).unwrap();
         assert!(refusal.is_none() || after == before, "{name}: the record stays");

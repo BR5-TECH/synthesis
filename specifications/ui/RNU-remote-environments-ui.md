@@ -9,14 +9,22 @@ The surfaces with which the author connects to a remote environment, opens a pro
 ## Functional requirements
 
 ### Open a project in an environment
-1. **RNU-FR-ENTR** The Project picker has the button **Connect to a remote environment…** in its Open card, in the picker window and in the picker modal. It opens a dialog with the saved environments and the state of each. A connected one has **Open…**, and another one has **Connect**. With no saved environment the dialog starts with the form that adds one.
-2. **RNU-FR-ADDS** The author adds an environment over SSH, from a saved SSH host, a host of the SSH configuration file, a computer of the tailnet, or new values, or with a pairing code. The form for the code has an optional address of the host.
-2. **RNU-FR-WAPS** The computers of `../core/TSC-tailscale.md` TSC-FR-TJLA are a group of the list of SSH hosts. A choice fills the name and the address, and selects Tailscale SSH where the computer offers it. A computer that is offline says so. Where Tailscale is installed and not connected, one line says so. Where it is not installed, nothing about it shows here.
-3. **RNU-FR-STEP** While it connects, the surface shows the current step in words: connect, confirm the host key, install or replace the service, start the service. It has a **Cancel** button. A failure shows its sentence and **Try again**. A host key that is not known, or that changed, shows its fingerprint and asks for a confirmation. Where an older service still works, the surface waits and offers **Update now**. A package that is not found names the task that makes it.
+1. **RNU-FR-ENTR** The Project picker has the button **Connect to a remote environment…** in its Open card, in the picker window and in the picker modal. It opens a dialog with the saved environments and the state of each. A connected one has **Open…**, and another one has **Connect**. With no saved environment the dialog starts with the host list of RNU-FR-PUXI.
+1. **RNU-FR-PUXI** The **host list** shows one row for each saved SSH host, each host of the SSH configuration file, and each computer of the tailnet, in groups, with a filter field where there are more than 8 rows. A row shows the name and the address. One computer that is in two groups shows one time, in the first one.
+1. **RNU-FR-WBQJ** A row is selected with one click or with the keyboard, and it asks for nothing else. **Another host…** has one field for `user@host:port`, where the user and the port are optional. The sign-in, the jump host, and the proxy command stand under **Options**.
+2. **RNU-FR-ADDS** The author adds an environment from the host list, or with **Pairing code…**. The form for the code has an optional address of the host.
+2. **RNU-FR-WAPS** The computers of `../core/TSC-tailscale.md` TSC-FR-TJLA are a group of the host list. A choice takes the name and the address, and uses Tailscale SSH where the computer offers it. A computer that is offline says so. Where Tailscale is installed and not connected, one line says so. Where it is not installed, nothing about it shows here.
+3. **RNU-FR-STEP** While it connects, the surface shows the current step in words: connect, confirm the host key, install or replace the service, start the service, copy the settings. It has a **Cancel** button. A failure shows its sentence and **Try again**. Where an older service still works, the surface waits and offers **Update now**. A missing package names its task.
+3. **RNU-FR-TEKF** A host key that is not known, or that changed, shows its fingerprint and the name of its host, and asks for a confirmation. The confirmation continues the connection. Where the known hosts file has another key, the question is a warning.
+3. **RNU-FR-OZVA** Where the host refuses the user or the key, the failure shows the user and the sign-in in fields, and **Try again** uses them. Where a key file needs a passphrase, it shows the field for it.
 3. **RNU-FR-YGYV** Where the host waits for an approval in the browser (`../core/CPV-compute-providers.md` CPV-FR-CLDC), the surface says so, names the site, and has **Open in browser**. The line of RNU-FR-LOST does the same for a connection that comes back.
-4. **RNU-FR-FRST** The first connection to an environment with no settings offers **Copy from this computer**, with the groups to copy, and the choice of where the key of the secrets is kept. The author can skip it. After the copy it names each entry that did not go along or that does not work on the host yet.
+4. **RNU-FR-FRST** Beside **Connect** to a host with no saved environment, the surface says that Synthesis installs its service in `~/.synthesis-host`, and copies the settings and the keys of this computer where the host has none. **Change…** opens the groups to copy and the choice of where the key of the secrets is kept. The connection then does both.
+4. **RNU-FR-MGNX** An environment that has no settings, and for which the author did not see this text, shows the same choice after the connection, with **Copy and continue** and **Skip**.
+4. **RNU-FR-CKAT** After the copy the project step names each entry that did not go along or that does not work on the host yet. Where Docker is missing, it has **Install on** the host, with the rules of `RXU-remote-execution-ui.md` RXU-FR-PEMA. None of this stops the author from the choice of a project.
 5. **RNU-FR-KEEP** The choice of the key says the effect of each value. `Only on my computers`: after a restart of the host, runs wait until one of the computers of the author connects. `Also on the host`: runs continue by themselves, and each person who can use this account or administer the host can read the secrets.
-6. **RNU-FR-BRWS** The author chooses a folder of the host in a folder browser, clones a Git URL, or makes a new project there. The browser goes up and down, accepts a typed path, and marks Git repositories.
+6. **RNU-FR-BRWS** The project step lists the recent projects of the host, and then **Projects on this computer** (`../core/RNV-remote-environments.md` RNV-FR-CIUW), with the project of the window first. A choice of the second kind opens the clone on the host, or makes it (RNV-FR-XGPE).
+6. **RNU-FR-DVLH** A project of this computer with commits that are on no remote, or with changes that are not committed, says that these do not go along.
+6. **RNU-FR-YSNW** **Another folder…** opens a folder browser of the host, where the author chooses a folder, clones a Git URL, or makes a new project. The browser goes up and down, accepts a typed path, and marks Git repositories. With no project to list, the step starts there.
 7. **RNU-FR-RCNT** A recent project of an environment shows the name of the environment. An environment that is not connected does not make it `missing`.
 
 ### Window of a remote project
@@ -41,6 +49,8 @@ The surfaces with which the author connects to a remote environment, opens a pro
 18. **RNU-FR-CHNG** Where a key or a token changed on the laptop after its copy (RNV-FR-CHNG), the settings of the environment name the groups and offer **Update on** that environment. The menu of the badge says that there is one.
 18. **RNU-FR-SETT** In the Settings window of a remote project, the Global group edits the settings of the environment under its name. The sections that belong to the laptop say so.
 19. **RNU-FR-ENVS** Global settings has an `Environments` section. For each environment it shows the connections and their way, the addresses of the service, the own addresses of the author, direct connections with the place to listen, port, and paired laptops, where the key of the secrets is kept, the version of the service, and a remove button.
+19. **RNU-FR-JQTP** The `Environments` section has **Connect to a remote environment…**. This button, and **Connect** of an environment, open the dialog of RNU-FR-ENTR, so that a host key, an approval, and an update can be answered there. A connection that is made there stays, and the dialog offers its projects.
+19. **RNU-FR-RHBU** Where the services of the user on the host end with the login (RNV-FR-HLOG), the section has a button that corrects it, and the command only where the button cannot.
 20. **RNU-FR-DIRW** The switch for direct connections says that a paired laptop has all the rights of the user account on the host, terminals included.
 20. **RNU-FR-BPVJ** The place to listen is `Each network`, `Only Tailscale`, or `One address`, which has a field. `Only Tailscale` shows where the host has Tailscale or already uses this choice. Where Tailscale does not run on the host, the surface says so.
 21. **RNU-FR-CODE** The pairing code shows one time with a copy button and the time that is left.
@@ -63,6 +73,29 @@ The surfaces with which the author connects to a remote environment, opens a pro
 │                [Add an environment…] │
 └──────────────────────────────────────┘
 
+┌ Connect to a host ───────────────── ✕┐
+│ From ~/.ssh/config                   │
+│ (•) build        build.example.com   │
+│ ( ) lab          10.0.0.7            │
+│ From Tailscale                       │
+│ ( ) office-mac   office-mac  offline │
+│ Another host…   Pairing code…        │
+├──────────────────────────────────────┤
+│ Synthesis installs its service in    │
+│ ~/.synthesis-host and copies your    │
+│ settings and keys. Change…           │
+│                    [Back] [Connect]  │
+└──────────────────────────────────────┘
+
+┌ Open a project on build ─────────── ✕┐
+│ On build                             │
+│ api-server   ~/api-server     [Open] │
+│ Projects on this computer            │
+│ synthesis    2 commits are not       │
+│              pushed           [Open] │
+│ Another folder…                      │
+└──────────────────────────────────────┘
+
 ┌──────────────────────────────────────────────────────────────┐
 │ No connection to Build box. Runs continue there. Next try in 8 s. [Try now]
 ├──────────────────────────────────────────────────────────────┤
@@ -76,4 +109,4 @@ The surfaces with which the author connects to a remote environment, opens a pro
 
 **Owned by the UI:** the steps and sentences above, the folder browser, the badge, the line of a lost connection, and the summary.
 
-**Delegated to backend (abstract):** `list_environments`, `connect_environment`, `disconnect_environment`, `save_environment`, `remove_environment`, `pair_environment`, `list_ssh_config_hosts`, `create_pairing_code`, `list_paired_laptops`, `remove_paired_laptop`, `set_direct_connections`, `update_environment_service`, `environment_status`, `list_environment_folder`, `clone_environment_repository`, `create_environment_folder`, `list_changed_settings`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`, `copy_settings_to_environment`, `list_ended_while_away`, `pair_connected_laptop`, `retry_environment`, `list_laptop_ssh_hosts`, `list_environment_windows`, `list_tailscale_computers`.
+**Delegated to backend (abstract):** `list_environments`, `connect_environment`, `disconnect_environment`, `save_environment`, `remove_environment`, `pair_environment`, `list_ssh_config_hosts`, `create_pairing_code`, `list_paired_laptops`, `remove_paired_laptop`, `set_direct_connections`, `update_environment_service`, `environment_status`, `list_environment_folder`, `clone_environment_repository`, `create_environment_folder`, `list_changed_settings`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`, `copy_settings_to_environment`, `list_ended_while_away`, `pair_connected_laptop`, `retry_environment`, `list_laptop_ssh_hosts`, `list_environment_windows`, `list_tailscale_computers`, `list_projects_to_clone`, `install_environment_tools`.

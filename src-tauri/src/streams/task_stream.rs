@@ -3,7 +3,7 @@
 //! upstream before the author pulls it.
 
 use std::path::Path;
-use std::sync::mpsc;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use tauri::Manager;
@@ -13,6 +13,7 @@ use super::WorkStream;
 use crate::git::{self as gtc, Upstream};
 use crate::log_fields;
 use crate::logging::{self, Domain};
+use crate::project::OpenProject;
 use crate::project_scope::ProjectStores;
 
 /// WKS-FR-DVLB: the base branch and its upstream each hold work that the other
@@ -45,21 +46,26 @@ pub fn refresh_task_base<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     if upstream(&root).is_none() {
         return;
     }
-    let (report, answered) = mpsc::channel();
+    let (report, answered) = mpsc::channel::<()>();
     let handle = app.clone();
     crate::project_scope::context::thread_spawn(move || {
         fetch(&handle, &root);
         let _ = report.send(());
     });
-    if answered.recv_timeout(FETCH_BOUND).is_err() {
-        logging::log_warn(
-            app,
-            &logging::BUFFER,
-            &[Domain::Backend, Domain::Remote],
-            "task stream base not fetched in time",
-            log_fields! { "seconds" => FETCH_BOUND.as_secs() },
-        );
-    }
+    let (message, reason) = match answered.recv_timeout(FETCH_BOUND) {
+        Ok(()) => return,
+        Err(RecvTimeoutError::Timeout) => ("task stream base not fetched in time", "timeout"),
+        // The thread ended with no report. That is a fault of the application,
+        // and no slow remote.
+        Err(RecvTimeoutError::Disconnected) => ("task stream base fetch broke off", "broke_off"),
+    };
+    logging::log_warn(
+        app,
+        &logging::BUFFER,
+        &[Domain::Backend, Domain::Remote],
+        message,
+        log_fields! { "reason" => reason, "bound_seconds" => FETCH_BOUND.as_secs() },
+    );
 }
 
 /// The fetch, which logs its own outcome.
@@ -67,7 +73,7 @@ fn fetch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, root: &Path) {
     let store = app.state::<crate::global_settings::GlobalSettingsStore>();
     let tokens = app.state::<crate::github_tokens::GithubTokens>();
     let registry = app.project_store::<crate::progress::ProgressRegistry>();
-    let key = app.state::<crate::project::ProjectState>().slot_key();
+    let key = app.open_project_state_or_default().slot_key();
     let _ = crate::worktree::refresh_and_announce(app, root, || {
         gtc::fetch_remote_branches(app, &logging::BUFFER, &registry, root, &store, &tokens, &key)
     });

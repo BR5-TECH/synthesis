@@ -111,7 +111,9 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
     [state.data, subject],
   );
   const pendingIds = useMemo(() => pending.map((u) => u.draftId), [pending]);
-  const draftNames = useDraftNames(pendingIds);
+  // FOR-FR-HJIP: an order can also name a change request of another feature that has no task yet.
+  const openDrafts = useMemo(() => (state.data?.unpublished ?? []).map((u) => u.draftId), [state.data]);
+  const draftNames = useDraftNames(openDrafts);
   // One that has a task already shows as the row of that task.
   const unpublishedIds = useMemo(() => pending.filter((u) => u.itemId === null).map((u) => u.draftId), [pending]);
   const rowIds = useMemo(
@@ -120,13 +122,13 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   );
   const rowTitle = (id: string) => titles.get(id) ?? plan.data?.byId.get(id)?.name ?? id;
   const draftTitle = (draftId: string) => draftNames.get(draftId) ?? draftId;
-  const nameOf = (id: string) => (pendingIds.includes(id) ? draftTitle(id) : rowTitle(id));
+  const nameOf = (id: string) => (openDrafts.includes(id) ? draftTitle(id) : rowTitle(id));
   const unpublished = pending
     .filter((u) => u.itemId === null)
     .map((u) => ({
       draftId: u.draftId,
       title: draftTitle(u.draftId),
-      after: u.after.filter((id) => pendingIds.includes(id) || plan.data?.byId.has(id)).map(nameOf),
+      after: u.after.filter((id) => openDrafts.includes(id) || plan.data?.byId.has(id)).map(nameOf),
     }));
   const ids = useMemo(() => tasks.map((t) => t.itemId), [tasks]);
   const edges = useMemo(() => edgesAmong(plan.data, ids), [plan.data, ids]);
@@ -525,8 +527,8 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
             ...u,
             title: draftTitle(u.draftId),
             outside: u.after
-              .filter((id) => plan.data?.byId.has(id) && !tasks.some((t) => t.itemId === id))
-              .map((id) => ({ itemId: id, title: rowTitle(id) })),
+              .filter((id) => (plan.data?.byId.has(id) && !tasks.some((t) => t.itemId === id)) || (openDrafts.includes(id) && !pendingIds.includes(id)))
+              .map((id) => ({ itemId: id, title: nameOf(id) })),
           }))}
           tasks={tasks
             .filter((t) => !["merged", "dropped"].includes(t.status) && !pending.some((u) => u.itemId === t.itemId))

@@ -22,7 +22,7 @@ export interface PendingChange {
   title: string;
   after: string[];
   itemId: string | null;
-  /** The plan items outside the feature that the stored order names. They stay choices, so no order goes without a word. */
+  /** What the stored order names outside the feature: a plan item, or a change request with no task. They stay choices, so no order goes without a word. */
   outside: { itemId: string; title: string }[];
 }
 

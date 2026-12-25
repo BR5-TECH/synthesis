@@ -424,7 +424,6 @@ fn the_modules_free_functions_are_only_the_ones_the_spec_names() {
         // Pure helpers: no file is opened by any of them.
         "sha256_bytes",
         "merge_gitignore",
-        "first_gitignore",
         "resolve_under",
         "resolve_inside",
         "map_dialog_result",

@@ -5,9 +5,9 @@ use super::pull_support::{branch_of, commit_on, head_of, local_commit};
 use super::*;
 
 /// The fixture with a bare remote that its branch tracks, and the state that a
-/// fetch reads.
+/// fetch reads, each where the application holds it.
 fn with_remote() -> (Fixture, TempDir) {
-    let fx = Fixture::new();
+    let fx = Fixture::scoped();
     fx.app.manage(crate::global_settings::GlobalSettingsStore::default());
     fx.app.manage(crate::github_tokens::GithubTokens::default());
     let remote = TempDir::new().expect("remote dir");

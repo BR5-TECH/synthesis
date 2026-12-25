@@ -24,33 +24,54 @@ fn canonical(path: &Path) -> PathBuf {
 
 impl Fixture {
     fn new() -> Self {
+        Self::build(false)
+    }
+
+    /// The state of the project stands in its scope, as in the application. Code
+    /// that asks the application for it fails here, and passes with `new`.
+    fn scoped() -> Self {
+        Self::build(true)
+    }
+
+    fn build(scoped: bool) -> Self {
+        use crate::project_scope::ProjectScopes;
+
         let project = TempDir::new().expect("project dir");
         let store = TempDir::new().expect("store dir");
         let root = canonical(project.path());
         init_repo(&root);
 
-        let app = tauri::test::mock_app();
-        let handle = app.handle().clone();
-        handle.manage(crate::fs::FsAccessState::default());
-        handle.manage(crate::project::ProjectState::default());
-        handle.manage(StreamState::rooted_at(canonical(store.path())));
-        // The run order index a stream listing counts its queue from stands
-        // under the same root, so a test never reads the machine's own store.
-        handle.manage(crate::graduation::GraduationState::rooted_at(canonical(store.path())));
-        // GRB-FR-XPLV: what a running merge attributes through.
-        handle.manage(crate::progress::ProgressRegistry::default());
-        // GRB-FR-KZUN: where a merge turn's activity is filed.
-        handle.manage(std::sync::Arc::new(crate::agent_activity::ActivityStore::new()));
-
-        handle
-            .state::<crate::fs::FsAccessState>()
+        let access = crate::fs::FsAccessState::default();
+        access
             .install_for_worktree_and(&root, &canonical(store.path()))
             .expect("two real directories");
-        let access = handle.state::<crate::fs::FsAccessState>().get().expect("an instance");
-        let state = handle.state::<crate::project::ProjectState>();
-        state.set_root_with_access(root.clone(), Some(access));
+        let state = crate::project::ProjectState::default();
+        state.set_root_with_access(root.clone(), Some(access.get().expect("an instance")));
         state.set_anchor(root.to_string_lossy().into_owned());
+        let streams = StreamState::rooted_at(canonical(store.path()));
+        // The run order index a stream listing counts its queue from stands
+        // under the same root, so a test never reads the machine's own store.
+        let runs = crate::graduation::GraduationState::rooted_at(canonical(store.path()));
 
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        // GRB-FR-KZUN: where a merge turn's activity is filed.
+        handle.manage(std::sync::Arc::new(crate::agent_activity::ActivityStore::new()));
+        if scoped {
+            let scopes = ProjectScopes::default();
+            scopes.set("p1", access);
+            scopes.set("p1", state);
+            scopes.set("p1", streams);
+            scopes.set("p1", runs);
+            handle.manage(scopes);
+        } else {
+            handle.manage(access);
+            handle.manage(state);
+            handle.manage(streams);
+            handle.manage(runs);
+            // GRB-FR-XPLV: what a running merge attributes through.
+            handle.manage(crate::progress::ProgressRegistry::default());
+        }
         Fixture { app: handle, project, store }
     }
 

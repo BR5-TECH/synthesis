@@ -204,7 +204,7 @@ pub fn preflight(input: &Input<'_>) -> Result<(), MigrationBlocker> {
 }
 
 /// Whether a tracked change, or a not-ignored untracked path, stands under the
-/// moved set.
+/// moved set. The ignore file that the project open wrote is none (SBM-FR-DHPO).
 fn has_uncommitted_changes(input: &Input<'_>) -> bool {
     let mut options = git2::StatusOptions::new();
     options
@@ -215,19 +215,18 @@ fn has_uncommitted_changes(input: &Input<'_>) -> bool {
     let Ok(statuses) = input.author.statuses(Some(&mut options)) else {
         return true;
     };
-    let own_ignore = repo_path(input.offset, ".gitignore");
+    let ignore_file = repo_path(input.offset, ".gitignore");
+    let of_the_open = fsa::merge_gitignore("", fsa::REQUIRED_GITIGNORE_ENTRIES);
+    let is_own = |entry: &git2::StatusEntry<'_>, path: &str| {
+        entry.status() == git2::Status::WT_NEW
+            && path == ignore_file
+            && input
+                .content
+                .read_text(".synthesis/.gitignore")
+                .is_ok_and(|text| text == of_the_open)
+    };
     statuses.iter().any(|entry| {
-        entry.path().is_ok_and(|path| {
-            // The open of the project writes this file at the same time, so it is no
-            // change of the author.
-            let is_own = path == own_ignore
-                && entry.status() == git2::Status::WT_NEW
-                && input
-                    .content
-                    .read_text(".synthesis/.gitignore")
-                    .is_ok_and(|text| text == crate::fs::first_gitignore());
-            !is_own && is_moved_path(input.offset, path)
-        })
+        entry.path().is_ok_and(|path| is_moved_path(input.offset, path) && !is_own(&entry, path))
     })
 }
 

@@ -203,7 +203,7 @@ fn one_action_creates_orders_and_approves_the_tasks() {
     // nothing has no effect.
     let after = vec![first.clone(), "d-gone".to_string()];
     set_change_request_order(&app, &BUFFER, &fx, &second, after).unwrap();
-    assert_eq!(unpublished(&h, &fx)[0].after, [first.clone(), "d-gone".to_string()]);
+    assert_eq!(unpublished(&h, &fx)[0].after, std::slice::from_ref(&first));
     let seen = listen(&app, FACTORY_CHANGED);
     let shares = crate::synthesis_store::tests::ShareLog::install(&app);
     let answer = create(&h, &fx, "issue-2", &[], true).unwrap();
@@ -378,4 +378,46 @@ fn a_flow_plan_takes_the_tasks_and_the_edges() {
         assert_eq!(approval(&h, &fx, id), ApprovalState::Approved);
     }
     assert!(unpublished(&h, &fx).is_empty());
+}
+
+// FOR-FR-VGKX, FOR-FR-NVRM, FOR-FR-LLEM, FOR-FR-HJIP: a change request can wait
+// for one of another feature. With no task there, the action is refused and the
+// order stays. With a task, the edge comes from that task.
+#[test]
+fn an_order_between_two_features_becomes_an_edge() {
+    let h = two_features();
+    let fx = FakeEffects::default();
+    let first = change(&h, &fx, "f1", "First", "Text.");
+    let later = change(&h, &fx, "f2", "Later", "Text.");
+    set_change_request_order(&h.handle(), &BUFFER, &fx, &later, vec![first.clone()]).unwrap();
+
+    let refused = create(&h, &fx, "f2", &[], true).unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.key), ("waits_for_left_out", Some(later.clone())));
+    let all = unpublished(&h, &fx);
+    assert_eq!(all.iter().find(|u| u.draft_id == later).unwrap().after, [first]);
+
+    let task = create(&h, &fx, "f1", &[], true).unwrap().tasks[0].item_id.clone().unwrap();
+    // The surfaces send back the order that they read.
+    let all = unpublished(&h, &fx);
+    assert_eq!(all[0].after, std::slice::from_ref(&task));
+    let made = create(&h, &fx, "f2", &[], true).unwrap().tasks[0].item_id.clone().unwrap();
+    assert_eq!(blockers(&h, &made), [task]);
+}
+
+/// The Flow plan of the tests with one more feature, `f2`, in the milestone.
+pub(in crate::factory::orchestrator) fn two_features() -> Harness {
+    let h = flow_harness();
+    let mut body = super::tests_fake::plan_body();
+    let feature =
+        serde_json::json!({ "id": "f2", "kind": "feature", "name": "F2", "parentId": "m1" });
+    body["items"].as_array_mut().unwrap().push(feature);
+    h.write(FLOW, &body.to_string());
+    h
+}
+
+/// The items that the Flow plan names as blockers of `item`.
+pub(in crate::factory::orchestrator) fn blockers(h: &Harness, item: &str) -> Vec<String> {
+    let file = h.root().read_text(h.root().path().join(FLOW)).unwrap();
+    let doc = crate::flow_validation::model::parse_valid(&file).unwrap();
+    doc.edges.iter().filter(|e| e.to == item).map(|e| e.from.clone()).collect()
 }

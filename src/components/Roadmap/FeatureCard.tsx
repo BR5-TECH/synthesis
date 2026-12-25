@@ -6,6 +6,7 @@
  */
 import { useEffect, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
+import { openPackageGo } from "../../state/mapPlan/packages";
 import { useMapPlan } from "../MapPlanProposal";
 import { PackageChanges } from "./PackageChanges";
 import { approvalOf, STATE_TONE, type FeatureCard as Card } from "./roadmapModel";
@@ -73,6 +74,7 @@ export function FeatureCard({
   onDiscuss: () => void;
 }) {
   const [moving, setMoving] = useState(false);
+  const { store } = useMapPlan();
   const busy = roadmap.busy(card);
   const refusal = roadmap.refusal(card);
   const approval = approvalOf(roadmap.state.data, card.itemId);
@@ -135,6 +137,17 @@ export function FeatureCard({
             <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => void roadmap.accept(card)}>
               Accept feature
             </button>
+            {/* RMP-FR-DTPP: the whole package, in one step. */}
+            {card.changes.length > 0 && (
+              <button
+                type="button"
+                className="btn btn--sm"
+                disabled={busy}
+                onClick={() => openPackageGo(store, card.discussionId, card.proposalId, card.row.key)}
+              >
+                Go…
+              </button>
+            )}
             <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void roadmap.reject(card)}>
               Reject
             </button>

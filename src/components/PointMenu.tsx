@@ -6,10 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
-export interface PointMenuEntry {
-  label: string;
-  onSelect: () => void;
-}
+import type { OverflowMenuEntry } from "./OverflowMenu";
 
 export function PointMenu({
   label,
@@ -19,7 +16,7 @@ export function PointMenu({
 }: {
   label: string;
   at: { x: number; y: number };
-  entries: readonly PointMenuEntry[];
+  entries: readonly OverflowMenuEntry[];
   onClose: () => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -82,8 +79,11 @@ export function PointMenu({
           key={entry.label}
           type="button"
           role="menuitem"
-          className="menu-item"
+          className={entry.disabled ? "menu-item menu-item--disabled" : "menu-item"}
+          aria-disabled={entry.disabled ? "true" : undefined}
+          title={entry.disabled}
           onClick={() => {
+            if (entry.disabled) return;
             onClose();
             back.current?.focus();
             entry.onSelect();

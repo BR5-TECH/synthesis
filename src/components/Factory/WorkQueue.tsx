@@ -4,7 +4,7 @@
  * each task. A move goes to the plan through the Factory, and the author sees
  * its effect before confirming it.
  */
-import { Fragment, useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
@@ -15,10 +15,14 @@ import { showFactoryRefusal } from "../../state/factoryToasts";
 import type { FactoryItem, FactoryLevel, FactoryState, Spend } from "../../types";
 import { WidgetNotice, type WidgetState } from "../dashboardWidget";
 import { LEVELS, levelLabel, spendAmount, spendTooltip } from "./factoryModel";
-import { adhocRows, chipRoute, deliveredFeatures, lanesOf, movedPriority, type QueueChip, type QueueLane } from "./queueModel";
+import { openGo } from "../../state/batchDecision";
+import { OverflowMenu } from "../OverflowMenu";
+import { adhocRows, deliveredFeatures, lanesOf, movedPriority, shelfOf } from "./queueModel";
 import { AdhocRow } from "./AdhocRow";
 import { DeliveredLane } from "./DeliveredLane";
+import { Lane, ShelfGroup } from "./QueueLane";
 import { QueuePreviewPanel, useQueueMove } from "./QueueMove";
+import { useFactoryLoad } from "./useFactoryLoad";
 
 interface Props {
   state: WidgetState<FactoryState>;
@@ -68,25 +72,30 @@ export function WorkQueue({
   // WQU-FR-TSFA: the ad-hoc rows, whatever milestone is selected.
   const adhoc = useMemo(() => (data ? adhocRows(data, keep) : []), [data, keep]);
   const move = useQueueMove({ state: data, onState, onReload });
-  // WQU-FR-QVED / BTD-FR-ZBAB: the ready items of the milestone and the ready ad-hoc items, which Start… offers to the batch decision.
-  const ready = [
-    ...lanes.flatMap((lane) => lane.chips.filter((c) => c.item.status === "ready").map((c) => c.itemId)),
-    ...adhoc.filter((row) => row.chip.item.status === "ready").map((row) => row.itemId),
-  ];
+  const shelf = useMemo(
+    () => (data && planData && milestoneId ? shelfOf(data, planData, milestoneId) : []),
+    [data, planData, milestoneId],
+  );
+  // WQU-FR-LFBP: a Flow file holds no relation to an issue outside it.
+  const source = useFactoryLoad("delivery_source", api.getDeliverySource, { enabled: true });
+  const isGithub = source.data?.kind === "github";
+  const release = milestoneId ? planData?.byId.get(milestoneId)?.release ?? null : null;
   const [dragged, setDragged] = useState<string | null>(null);
 
   const ownLevel = data?.autonomy.items.find((m) => m.itemId === milestoneId)?.level ?? null;
 
   // WQU-FR-SHRU: Project level removes the milestone's own level.
   const setLevel = async (value: string) => {
-    if (!milestoneId) return;
-    const level = value === PROJECT_LEVEL ? null : (value as FactoryLevel);
+    if (milestoneId) await setLevelOf(milestoneId, value === PROJECT_LEVEL ? null : (value as FactoryLevel));
+  };
+  const setLevelOf = async (itemId: string, level: FactoryLevel | null) => {
+    const scope = itemId === milestoneId ? "milestone" : "item";
     try {
-      const next = await api.setFactoryAutonomy({ kind: "item", itemId: milestoneId }, level);
-      logInfo(["frontend"], "factory autonomy set", { scope: "milestone", level: level ?? "project" });
+      const next = await api.setFactoryAutonomy({ kind: "item", itemId }, level);
+      logInfo(["frontend"], "factory autonomy set", { scope, level: level ?? "inherited" });
       onState(next);
     } catch (e) {
-      logWarn(["frontend"], "factory autonomy refused", { scope: "milestone", code: factoryErrorCode(e) });
+      logWarn(["frontend"], "factory autonomy refused", { scope, code: factoryErrorCode(e) });
       showFactoryRefusal("Autonomy not changed", e);
     }
   };
@@ -124,35 +133,6 @@ export function WorkQueue({
       void move.start([{ kind: "add_edge", from: itemId, to: from }], from);
     },
   });
-
-  const chipEl = (chip: QueueChip, laneKind: QueueLane["kind"]) => (
-    <Fragment key={chip.itemId}>
-      <button
-        type="button"
-        className="fac-chip"
-        data-tone={chip.tone ?? undefined}
-        data-testid={`queue-chip-${chip.itemId}`}
-        title={laneKind === "feature" ? chip.name : undefined}
-        onClick={() => onRoute(chipRoute(chip))}
-        onKeyDown={(e) => onMoveKey(e, chip.itemId)}
-        {...dragProps(chip.itemId)}
-      >
-        {laneKind === "feature" ? `${chip.label} ${chip.word}` : chip.word}
-      </button>
-      {/* WQU-FR-QVED: a ready chip starts its one item through the batch decision. */}
-      {chip.item.status === "ready" && (
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          data-testid={`queue-chip-start-${chip.itemId}`}
-          aria-label={`Start ${chip.name}`}
-          onClick={() => onRoute({ kind: "batch_decision", itemId: milestoneId, itemIds: [chip.itemId] })}
-        >
-          Start
-        </button>
-      )}
-    </Fragment>
-  );
 
   const spendData = spend.data;
   return (
@@ -234,15 +214,25 @@ export function WorkQueue({
             Delivered outside
           </button>
         )}
+        {/* WQU-FR-QVED: a Go on the milestone, or on its release from the menu. */}
         <button
           type="button"
-          className="btn btn--sm"
-          disabled={ready.length === 0}
-          data-testid="queue-start"
-          onClick={() => onRoute({ kind: "batch_decision", itemId: milestoneId, itemIds: ready })}
+          className="btn btn--primary btn--sm"
+          disabled={!milestoneId || !data}
+          data-testid="queue-go"
+          onClick={() => milestoneId && openGo({ scope: { kind: "milestone", itemId: milestoneId }, name: milestoneName ?? milestoneId })}
         >
-          Start…
+          Go…
         </button>
+        {release && (
+          <OverflowMenu
+            floating
+            label="More for this milestone"
+            entries={[
+              { label: `Go on release ${release}…`, onSelect: () => openGo({ scope: { kind: "release", name: release }, name: `release ${release}` }) },
+            ]}
+          />
+        )}
         {spendData && (
           <span
             className="fac-queue__spend"
@@ -263,7 +253,7 @@ export function WorkQueue({
           <WidgetNotice kind="loading">Loading…</WidgetNotice>
         ) : !milestoneId && adhoc.length === 0 ? (
           <WidgetNotice kind="empty">No milestone is selected.</WidgetNotice>
-        ) : lanes.length === 0 && adhoc.length === 0 ? (
+        ) : lanes.length === 0 && adhoc.length === 0 && shelf.length === 0 ? (
           <WidgetNotice kind="empty">This milestone holds no work.</WidgetNotice>
         ) : (
           <>
@@ -271,56 +261,20 @@ export function WorkQueue({
             lane.deliveredOutside ? (
               <DeliveredLane key={lane.itemId} lane={lane} onRoute={onRoute} />
             ) : (
-            <div
-              key={lane.itemId}
-              role="group"
-              className="fac-lane"
-              data-testid={`queue-lane-${lane.itemId}`}
-              data-kind={lane.kind}
-              data-moved={move.preview?.movedId === lane.itemId ? "true" : undefined}
-              tabIndex={0}
-              aria-label={lane.name}
-              onKeyDown={(e) => onMoveKey(e, lane.itemId)}
-              {...dragProps(lane.itemId)}
-            >
-              <span className="fac-lane__ids">{lane.hld.join(", ")}</span>
-              {lane.kind === "feature" ? (
-                // WQU-FR-MSPQ / RMP-FR-VHAE: a feature in the plan opens in the full feature view.
-                <button
-                  type="button"
-                  className="fac-lane__name fac-lane__open"
-                  title="Open the feature"
-                  onClick={() => onRoute({ kind: "plan_feature", itemId: lane.itemId })}
-                >
-                  {lane.name}
-                </button>
-              ) : (
-                <span className="fac-lane__name">{lane.name}</span>
-              )}
-              {lane.kind !== "feature" && (
-                <span className="chip-type" data-type={lane.kind}>
-                  {lane.kind}
-                </span>
-              )}
-              {lane.offHld && <span className="badge badge--warn">off-HLD</span>}
-              {lane.scopeChanged && <span className="badge badge--warn">scope changed</span>}
-              <span className="fac-lane__chips">
-                {lane.toApprove ? (
-                  <button
-                    type="button"
-                    className="fac-chip"
-                    onClick={() => onRoute({ kind: "roadmap_proposal", itemId: lane.itemId })}
-                  >
-                    to approve
-                  </button>
-                ) : (
-                  lane.chips.map((chip) => chipEl(chip, lane.kind))
-                )}
-                {lane.tasksToApprove > 0 && (
-                  <span className="badge badge--accent">{lane.tasksToApprove} to approve</span>
-                )}
-              </span>
-            </div>
+              <Lane
+                key={lane.itemId}
+                lane={lane}
+                milestoneId={milestoneId}
+                milestoneName={milestoneName}
+                state={data!}
+                isGithub={isGithub}
+                moved={move.preview?.movedId === lane.itemId}
+                dragProps={dragProps}
+                onMoveKey={onMoveKey}
+                onLevel={setLevelOf}
+                onState={onState}
+                onRoute={onRoute}
+              />
             ),
           )}
           {/* WQU-FR-TSFA: each ad-hoc item is one row after the defects, in queue order. */}
@@ -337,6 +291,7 @@ export function WorkQueue({
             ))}
           </>
         )}
+        {data && <ShelfGroup rows={shelf} onState={onState} />}
         <QueuePreviewPanel move={move} plan={planData} />
         {/* WQU-FR-LMUC: the muted count of the features that GitHub reports as done. */}
         {deliveredCount > 0 && (

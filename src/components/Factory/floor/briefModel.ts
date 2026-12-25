@@ -3,7 +3,7 @@
  * FFL-FR-OLMZ). Pure: it reads the answer of the core and computes no state of
  * its own.
  */
-import type { FactoryItem, FactoryItemStatus } from "../../../types";
+import type { FactoryItem, FactoryItemStatus, GoScope } from "../../../types";
 import type { FactoryBrief, OutsideMerge, RootBlocker } from "../../../types/factoryBrief";
 
 /** FFL-FR-RLGR: a part shows this many rows before `N more`. */
@@ -130,3 +130,8 @@ export const instantOf = (at: Date): string => at.toISOString().replace(/\.\d+Z$
 /** FFL-FR-LFSD: the item of a row, or null where the plan no longer holds it. */
 export const itemOf = (items: readonly FactoryItem[], id: string): FactoryItem | null =>
   items.find((i) => i.itemId === id) ?? null;
+
+/** FFL-FR-UBNR: the scope of a Go on one item: a feature with its work, or the item alone. */
+export function goScopeOf(item: FactoryItem | null | undefined, itemId: string): GoScope {
+  return item?.kind === "feature" ? { kind: "feature", itemId } : { kind: "items", itemIds: [itemId] };
+}

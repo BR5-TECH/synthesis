@@ -18,6 +18,8 @@ const CODE_TEXT: Record<string, string> = {
   unknown_item: "The item is not in the plan.",
   paused: "New runs are paused.",
   cost_gate: "A cost limit is reached.",
+  scope_changed: "The work changed since you read it.",
+  go_in_progress: "Another Go runs. Wait for it.",
   flow_invalid: "The change makes the plan not valid.",
   factory_settings_invalid: "The Factory setting is not valid.",
   limit_invalid: "The limit is not valid.",

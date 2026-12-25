@@ -205,7 +205,7 @@ describe("HLD outline", () => {
     await userEvent.click(within(screen.getByTestId("hld-trace-band")).getByRole("button", { name: "Plan this with @planner" }));
     expect(hld.planFeature).toHaveBeenLastCalledWith(hld.file, "FA-1");
     await userEvent.click(screen.getByRole("button", { name: "Actions of FA-2" }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Plan this with @planner", "Copy ID"]);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Plan this with @planner", "Copy ID", "Put on the shelf…"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Plan this with @planner" }));
     expect(hld.planFeature).toHaveBeenLastCalledWith(hld.file, "FA-2");
     await userEvent.click(screen.getByRole("button", { name: "Actions of FA-2" }));

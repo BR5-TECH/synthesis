@@ -12,7 +12,7 @@ import * as api from "../../../api";
 import { onFactoryBriefChanged, onFactoryChanged, onFactoryInboxChanged, onHldIndexChanged } from "../../../factoryEvents";
 import { logDebug, logInfo, logWarn } from "../../../logging";
 import { onProjectWindowCloseRequested } from "../../../projectWindowEvents";
-import { openBatchDecision } from "../../../state/batchDecision";
+import { openBatchDecision, openGo } from "../../../state/batchDecision";
 import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErrors";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import { requestFactoryPost } from "../../../state/factoryPosts";
@@ -25,6 +25,7 @@ import { inboxRoute, rowTitle } from "../inboxModel";
 import { BriefPart, type BriefRow } from "./BriefPart";
 import { FocusPart } from "./FocusPart";
 import {
+  goScopeOf,
   changeText,
   headline,
   instantOf,
@@ -145,7 +146,7 @@ export function FactoryBrief({
     logInfo(["frontend"], "factory brief action", { reason: next.reason });
     if (next.reason === "plan") planFeature(next.itemId, named(next.itemId));
     else if (next.reason === "start") openBatchDecision([next.itemId]);
-    else routeFactoryFromTab({ kind: "change_request", itemId: next.itemId });
+    else openGo({ scope: goScopeOf(itemOf(items, next.itemId), next.itemId), name: named(next.itemId) });
   };
   const openReminder = (row: ReminderRow) => {
     if (row.key === "gaps") void openRoadmapProposal(null);

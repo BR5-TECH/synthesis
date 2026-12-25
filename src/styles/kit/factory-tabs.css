@@ -153,6 +153,61 @@
 .fac-btd__choice { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-ui-sm); color: var(--fg-1); }
 .fac-btd__stop { margin: 0; font-size: var(--fs-ui-sm); color: var(--warn); }
 .fac-btd__actions { align-items: center; }
+
+/* The Go window (BTD): one column of features and their change requests. The
+   summary line is the largest text, because it says what one click does. */
+.fac-go__new { color: var(--fg-3); font-weight: 400; }
+.fac-go__lead { display: grid; gap: 2px; }
+.fac-go__summary { margin: 0; font-size: var(--fs-ui-lg); font-weight: 600; color: var(--fg-1); }
+.fac-go__note { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-go__feature { display: grid; gap: var(--sp-1); }
+.fac-go__feature-name { font-weight: 600; color: var(--fg-1); }
+.fac-go__hint { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-go__rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border-1); }
+.fac-go__row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px var(--sp-2);
+  align-items: baseline; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border-1);
+}
+.fac-go__row[data-off="true"] .fac-go__name { color: var(--fg-3); text-decoration: line-through; }
+.fac-go__text { min-width: 0; }
+.fac-go__text > summary, .fac-go__waits > summary, .fac-go__left > summary, .fac-shelf > summary { cursor: pointer; border-radius: var(--r-sm); }
+.fac-go__text > summary:focus-visible, .fac-go__waits > summary:focus-visible,
+.fac-go__left > summary:focus-visible, .fac-shelf > summary:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.fac-go__text > summary > * + * { margin-left: var(--sp-2); }
+.fac-go__name { color: var(--fg-1); }
+.fac-go__open {
+  max-height: 320px; overflow: auto; margin: var(--sp-2) 0; padding: var(--sp-3);
+  background: var(--bg-panel); border: 1px solid var(--border-1); border-radius: var(--r-md);
+}
+.fac-go__edit { float: right; margin-left: var(--sp-2); }
+.fac-go__when { font-size: var(--fs-ui-sm); color: var(--fg-3); text-align: right; }
+.fac-go__when--now { color: var(--ok); font-weight: 600; }
+.fac-go__facts { grid-column: 2; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-go__facts:empty { display: none; }
+.fac-go__areas { margin-left: var(--sp-2); font-family: var(--font-mono); }
+.fac-go__waits { grid-column: 2; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-go__left { font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-go__left ul { margin: var(--sp-1) 0; padding-left: 1.6em; }
+.fac-go__rule { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.fac-go__rule legend { float: left; padding: 0; margin-right: var(--sp-2); font-weight: 600; color: var(--fg-1); }
+.fac-go__refusal { margin: 0; color: var(--danger); font-size: var(--fs-ui-sm); }
+
+/* The two dialogs of a plan item: the shelf, and the wait for another project. */
+.fac-dialog { display: grid; gap: var(--sp-3); }
+.fac-dialog__lead { margin: 0; color: var(--fg-2); }
+.fac-dialog__field { display: grid; gap: 4px; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.fac-dialog__error { margin: 0; color: var(--danger); font-size: var(--fs-ui-sm); }
+
+/* The shelf of the work queue: quiet, closed, after the lanes. */
+.fac-shelf { font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-shelf__rows { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+.fac-shelf__row { display: flex; align-items: center; gap: var(--sp-2); padding: 2px 0; }
+.fac-shelf__name { color: var(--fg-1); flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fac-shelf__note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fac-shelf__age { flex: none; font-size: var(--fs-ui-xs); }
+.fac-lane__acts { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.fac-lane .fac-lane__menu { opacity: 0; }
+.fac-lane:hover .fac-lane__menu, .fac-lane:focus-within .fac-lane__menu, .fac-lane__menu[aria-expanded="true"] { opacity: 1; }
 .fac-btd__foot { margin: 0 auto 0 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
 
 /* ---------- Run tab ---------- */

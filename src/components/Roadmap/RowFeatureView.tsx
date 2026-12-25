@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { logDebug } from "../../logging";
 import type { FactoryDiscussionTarget } from "../../types";
+import { openPackageGo } from "../../state/mapPlan/packages";
 import { useMapPlan } from "../MapPlanProposal";
 import { FeatureView, type FeatureSubject, type FeatureTabLayout } from "./FeatureView";
 import { PackageChanges } from "./PackageChanges";
@@ -123,6 +124,16 @@ export function RowFeatureView({
           <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => void roadmap.accept(card)}>
             Accept feature
           </button>
+          {card.changes.length > 0 && (
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={busy}
+              onClick={() => openPackageGo(store, card.discussionId, card.proposalId, card.row.key)}
+            >
+              Go…
+            </button>
+          )}
         </>
       )}
     </>

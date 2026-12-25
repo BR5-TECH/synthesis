@@ -9,6 +9,7 @@
 import { invoke } from "./invoke";
 import type { Discussion } from "../types/comments";
 import type { FactoryBrief, FactoryFocus } from "../types/factoryBrief";
+import type { GoAnswer, GoPreview, GoScope, GoSeen } from "../types/factoryGo";
 import type {
   ApprovalAnswer,
   ReadyEffect,
@@ -28,6 +29,8 @@ import type {
   FeatureStories,
   FeatureTasksAnswer,
   HldGaps,
+  MergeRule,
+  ShelfTarget,
   HldIndex,
   HldTrace,
   InboxItem,
@@ -84,6 +87,28 @@ export const createFeatureTasks = (
   order: ChangeRequestOrder[],
   approve: boolean,
 ) => invoke<FeatureTasksAnswer>("create_feature_tasks", { featureId, planRevision, order, approve });
+
+/** FOR-FR-UBZD: `"preview factory go (scope, order)"`. It writes nothing. */
+export const previewFactoryGo = (scope: GoScope, order: ChangeRequestOrder[]) =>
+  invoke<GoPreview>("preview_factory_go", { scope, order });
+
+/** FOR-FR-MPXG: `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"`. */
+export const goFactory = (go: {
+  scope: GoScope;
+  planRevision: string;
+  seen: GoSeen[];
+  order: ChangeRequestOrder[];
+  hold: FactoryHold[];
+  mergeRule: MergeRule | null;
+}) => invoke<GoAnswer>("go_factory", go);
+
+/** FOR-FR-YVJQ: `"set factory shelf (target, entry)"`. A null entry takes it off the shelf. */
+export const setFactoryShelf = (target: ShelfTarget, entry: { note: string | null; until: string | null } | null) =>
+  invoke<FactoryState>("set_factory_shelf", { target, entry });
+
+/** FMR-FR-FJRP: `"set factory merge rule (scope, rule)"`. A null rule removes the rule of a feature. */
+export const setFactoryMergeRule = (scope: FactoryAutonomyScope, rule: MergeRule | null) =>
+  invoke<FactoryState>("set_factory_merge_rule", { scope, rule });
 
 /** FOR-FR-MSQP: `"set factory autonomy (scope, level)"`. A null level removes a milestone's own level. */
 export const setFactoryAutonomy = (scope: FactoryAutonomyScope, level: FactoryLevel | null) =>

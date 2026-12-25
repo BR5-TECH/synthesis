@@ -8,6 +8,7 @@
  */
 import type { FlowValidationReport } from "./core";
 import type { BranchWriteGuard } from "./mainBranchWrite";
+import type { GoScope, GoStep } from "./factoryGo";
 import type { FlowOverlap } from "./flowPlan";
 import type { DeliveryMilestone, DeliveryMilestones } from "./delivery";
 
@@ -146,6 +147,9 @@ export type FactoryRoleSlot = keyof FactoryRoles;
 export type QueueStep =
   | { kind: "add_edge"; from: string; to: string }
   | { kind: "remove_edge"; from: string; to: string }
+  /** FOR-FR-PQUQ: an issue outside the plan, by its address. */
+  | { kind: "add_external_blocker"; itemId: string; url: string }
+  | { kind: "remove_external_blocker"; itemId: string; url: string }
   | { kind: "set_priority"; itemId: string; priority: FactoryPriority }
   | { kind: "set_release"; itemId: string; release: string | null }
   | { kind: "move"; itemId: string; containerId: string };
@@ -172,6 +176,8 @@ export interface FactoryState {
   mergeRule: { project: MergeRule; features: { itemId: string; rule: MergeRule }[] };
   /** FOR-FR-YVJQ. */
   shelf: ShelfEntry[];
+  /** FOR-FR-TNRU: each Go that is not complete. */
+  gos: { scope: GoScope; step: GoStep; error: string | null }[];
   paused: FactoryPause | null;
   items: FactoryItem[];
   /** FOR-FR-TXHL: task and defect ids in queue order. */

@@ -77,6 +77,7 @@ export function factoryState(extra: Partial<FactoryState> = {}): FactoryState {
     autonomy: { project: "step", items: [] },
     mergeRule: { project: "ask", features: [] },
     shelf: [],
+    gos: [],
     paused: null,
     items: [
       item("f1", "feature", { hld: ["FA-1"], changeRequest: null, status: "waiting" }),

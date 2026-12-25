@@ -1,0 +1,443 @@
+/**
+ * The Go window (`BTD-batch-decision.md`): the one page where the author lets
+ * the work of a scope run. It shows what `preview_factory_go` answers, and one
+ * **Go** approves exactly that, less the rows that the author cleared.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import * as api from "../../api";
+import { logInfo, logWarn } from "../../logging";
+import { isMacPlatform } from "../../platform";
+import { closeBatchDecision, type GoRequest } from "../../state/batchDecision";
+import { factoryColumn } from "../../state/discussionColumn";
+import { factoryErrorCode, factoryErrorMessage } from "../../state/factoryErrors";
+import { loadFactoryPlan, milestoneOf, type FactoryPlan } from "../../state/factoryPlan";
+import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
+import type { ChangeRequestOrder, ChangeRequestRef, FactoryHold, GoAnswer, GoPreview, GoSeen, MergeRule } from "../../types";
+import { Modal } from "../DraftsPanelParts";
+import { DocumentMarkdown } from "../DocumentViewer/DocumentMarkdown";
+import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
+import { GoFactCells, useGoFacts } from "./GoFacts";
+import { GoOverlaps } from "./GoOverlaps";
+import { freeSlots, holdList, limitLine, pausedLine, refusalWords, type HoldChoice } from "./tabs/btdModel";
+import { editChangeRequest, useCrText } from "./tabs/CrDocument";
+import { changedIds, goFeatures, goRows, goStarts, leftOutLines, seenOf, summaryLine, toggleRow, type GoRow } from "./tabs/goModel";
+import { itemName, overlapsAmong, profileOf } from "./tabs/tabModel";
+import { useFactoryLoad } from "./useFactoryLoad";
+
+const RULE_WORDS: Readonly<Record<MergeRule, string>> = { ask: "Ask me", when_green: "Merge when green" };
+/** BTD-FR-PFYA: `project` takes the rule of the project. */
+type RuleChoice = MergeRule | "project";
+
+/** BTD-FR-KNVT: the text of a change request, read-only. It is read when the row opens. */
+function RowText({ changeRequest }: { changeRequest: ChangeRequestRef }) {
+  const { text, error } = useCrText(changeRequest);
+  if (error) return <p className="fac-go__note">{error}</p>;
+  if (!text) return <p className="fac-go__note">Reading the change request…</p>;
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn--sm fac-go__edit"
+        onClick={() => {
+          closeBatchDecision();
+          editChangeRequest(changeRequest);
+        }}
+      >
+        Edit
+      </button>
+      {text.parts.map((part, i) => (
+        <DocumentMarkdown key={`${part.heading ?? ""}:${i}`} text={part.text} />
+      ))}
+    </>
+  );
+}
+
+/** BTD-FR-KNVT: a text that is read when the author opens it, and not before. */
+function Opens({ summary, children }: { summary: ReactNode; children: () => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="fac-go__text" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{summary}</summary>
+      {open && <div className="fac-go__open doc">{children()}</div>}
+    </details>
+  );
+}
+
+/** BTD-FR-KNVT: the stories of a feature of the plan. */
+function FeatureStories({ itemId }: { itemId: string }) {
+  const load = useCallback(() => api.loadFeatureStories(itemId), [itemId]);
+  const stories = useFactoryLoad("go_stories", load, { enabled: true, key: itemId });
+  if (stories.error) return <p className="fac-go__note">{stories.error}</p>;
+  if (!stories.data) return <p className="fac-go__note">Reading the stories…</p>;
+  if (stories.data.text.trim() === "") return <p className="fac-go__note">This feature has no stories.</p>;
+  return <DocumentMarkdown text={stories.data.text} />;
+}
+
+/** The spend milestone of the scope, or null. */
+function milestoneOfScope(go: GoRequest, preview: GoPreview | null, plan: FactoryPlan | null): string | null {
+  if (go.scope.kind === "milestone") return go.scope.itemId;
+  if (!plan) return null;
+  const first = go.scope.kind === "feature" ? go.scope.itemId : preview?.seen.find((s) => plan.byId.has(s.id))?.id;
+  return first ? milestoneOf(plan, first) : null;
+}
+
+export function GoWindow({ go }: { go: GoRequest }) {
+  const { scope, name, texts } = go;
+  const isPackage = scope.kind === "package";
+  const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled: true, events: ["factory"] });
+  const plan = useFactoryLoad("factory_plan", loadFactoryPlan, { enabled: true, events: ["factory"] });
+  const integrations = useFactoryLoad("stage_integrations", api.getProjectAgenticStageIntegrations, { enabled: true });
+
+  const [order, setOrder] = useState<ChangeRequestOrder[]>([]);
+  const [cleared, setCleared] = useState<ReadonlySet<string>>(new Set());
+  const [choices, setChoices] = useState(new Map<string, HoldChoice>());
+  const [rule, setRule] = useState<RuleChoice | null>(null);
+  const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [discussion, setDiscussion] = useState(false);
+  /** BTD-FR-LIFP: the Go that did not end. **Continue** makes the same call. */
+  const [pending, setPending] = useState<{ args: Parameters<typeof api.goFactory>[0]; answer: GoAnswer } | null>(null);
+
+  const load = useCallback(() => api.previewFactoryGo(scope, order), [scope, order]);
+  const read = useFactoryLoad("go_preview", load, { enabled: pending === null, events: ["factory"] });
+  // A change of the order reads the preview again, and the old rows stay until it comes.
+  const refresh = read.refresh;
+  const firstOrder = useRef(order);
+  useEffect(() => {
+    if (order !== firstOrder.current) refresh();
+  }, [order, refresh]);
+  const preview = read.data;
+  // The rows of a Go that did not end stay as the author gave it.
+  const shown = useRef<GoPreview | null>(null);
+  if (preview && pending === null) shown.current = preview;
+  const now = shown.current;
+
+  // SNV-FR-56: the search overlay (SCH-FR-BMTH) opens in place of the window.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((isMacPlatform() ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k") closeBatchDecision();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  const features = useMemo(() => (now ? goFeatures(now, plan.data) : new Set<string>()), [now, plan.data]);
+  const rows = useMemo(() => (now ? goRows(now, plan.data, features) : []), [now, plan.data, features]);
+  const nameOf = (id: string) =>
+    texts?.get(id)?.name ?? now?.creates.find((c) => c.id === id)?.name ?? itemName(plan.data, state.data, id);
+  const kept = rows.filter((r) => !cleared.has(r.id));
+  const ids = kept.map((r) => r.id);
+  const overlaps = overlapsAmong(now?.overlaps ?? [], ids, [], ids);
+  const hold: FactoryHold[] = holdList(overlaps, choices);
+  const held = new Set(hold.map((h) => h.itemId));
+  const milestone = milestoneOfScope(go, now, plan.data);
+  const facts = useGoFacts(milestone, milestone ? itemName(plan.data, state.data, milestone) : "project");
+  const starts = now ? goStarts(now, kept, held, freeSlots(facts.capacity)) : new Map<string, string>();
+  const seen = now ? seenOf(now, rows, cleared, features) : [];
+  const ready = kept.filter((r) => state.data?.items.some((i) => i.itemId === r.id && i.status === "ready")).map((r) => r.id);
+  const paused = state.data?.paused ?? null;
+  const reached = facts.spend?.reached === true;
+
+  const ownRule = scope.kind === "feature" ? state.data?.mergeRule.features.find((f) => f.itemId === scope.itemId)?.rule : undefined;
+  const ruleChoice: RuleChoice = rule ?? ownRule ?? "project";
+  const projectRule = state.data?.mergeRule.project ?? "ask";
+  const hasRule = scope.kind === "feature" || isPackage;
+
+  const approvedNow = (id: string) => {
+    if (!pending) return false;
+    return pending.answer.state.items.some(
+      (i) =>
+        i.approval === "approved" &&
+        (i.itemId === id || (i.changeRequest?.kind === "draft" && i.changeRequest.draftId === id)),
+    );
+  };
+
+  const give = async () => {
+    if (busy || !now) return;
+    setBusy(true);
+    setRefusal(null);
+    const args = pending?.args ?? {
+      scope,
+      planRevision: now.planRevision,
+      seen,
+      order,
+      hold,
+      mergeRule: ruleChoice === "project" ? null : ruleChoice,
+    };
+    const fields = { scope: scope.kind, seen: args.seen.length, held: args.hold.length };
+    try {
+      // BTD-FR-PFYA: the rule of the project holds again for a feature that had its own.
+      if (!pending && scope.kind === "feature" && rule === "project" && ownRule) {
+        await api.setFactoryMergeRule({ kind: "item", itemId: scope.itemId }, null);
+      }
+      const answer = await api.goFactory(args);
+      if (answer.complete) {
+        logInfo(["frontend"], "go given", { ...fields, outcome: "complete", starts: args.seen.length });
+        if (answer.statusError) {
+          showFactoryRefusal("The work goes on, but GitHub did not take a status", answer.statusError);
+        } else {
+          showFactoryDone(paused ? "Approved. Nothing starts until you resume" : "The work goes on its own now");
+        }
+        closeBatchDecision();
+        return;
+      }
+      logWarn(["frontend"], "go not complete", { ...fields, step: answer.step ?? "", code: answer.error?.code ?? "" });
+      setPending({ args, answer });
+      const what = answer.error?.id ? `${nameOf(answer.error.id)}: ` : "";
+      setRefusal(`${what}${factoryErrorMessage(answer.error)} What is done stays done.`);
+    } catch (e) {
+      const code = factoryErrorCode(e);
+      logWarn(["frontend"], "go refused", { ...fields, code });
+      if (code === "scope_changed" || code === "stale_plan") await readAgain(args.seen);
+      else setRefusal(factoryErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** BTD-FR-FWGD: show what is there now, with a mark on what changed. */
+  const readAgain = async (before: GoSeen[]) => {
+    setPending(null);
+    try {
+      const next = await api.previewFactoryGo(scope, order);
+      setChanged(changedIds(before, next.seen));
+      setRefusal("Nothing was approved. The work changed while you read it. Look at it again.");
+      refresh();
+    } catch (e) {
+      setRefusal(factoryErrorMessage(e));
+    }
+  };
+
+  /** BTD-FR-YIZK: start what is ready, and approve nothing. */
+  const startReady = async () => {
+    if (busy) return;
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const result = await api.startFactoryRuns(ready, hold.filter((h) => ready.includes(h.itemId)));
+      logInfo(["frontend"], "go window started ready items", { started: result.started.length, refused: result.refused.length });
+      if (result.refused.length === 0) {
+        showFactoryDone(`${result.started.length} ${result.started.length === 1 ? "run" : "runs"} started`);
+        closeBatchDecision();
+        return;
+      }
+      setRefusal(result.refused.map((r) => `${nameOf(r.itemId)}: ${refusalWords(r.reason)}`).join(" "));
+    } catch (e) {
+      setRefusal(factoryErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setAfter = (id: string, after: string[]) => {
+    setPending(null);
+    setOrder((o) => [...o.filter((x) => x.draftId !== id), { draftId: id, after }]);
+  };
+
+  const renderRow = (row: GoRow) => {
+    const item = state.data?.items.find((i) => i.itemId === row.id) ?? null;
+    const off = cleared.has(row.id);
+    const own = texts?.get(row.id);
+    const changeRequest: ChangeRequestRef | null =
+      item?.changeRequest ?? (row.creates?.draftId ? { kind: "draft", draftId: row.creates.draftId } : null);
+    const others = (now?.creates ?? []).filter((c) => c.featureId === row.featureId && c.id !== row.id);
+    const areas = plan.data?.byId.get(row.id)?.footprint ?? [];
+    const when = off ? "not in this Go" : starts.get(row.id) ?? "";
+    return (
+      <li key={row.id} className="fac-go__row" data-off={off ? "true" : undefined} data-testid={`go-row-${row.id}`}>
+        <input
+          type="checkbox"
+          aria-label={`In this Go: ${nameOf(row.id)}`}
+          checked={!off}
+          disabled={busy || pending !== null}
+          onChange={() => setCleared((c) => toggleRow(c, row.id, now?.creates ?? []))}
+        />
+        <Opens
+          summary={
+            <>
+              <span className="fac-go__name">{nameOf(row.id)}</span>
+              {changed.has(row.id) && <span className="badge badge--warn">changed</span>}
+              {approvedNow(row.id) && <span className="badge badge--ok">done</span>}
+            </>
+          }
+        >
+          {() => (own ? <DocumentMarkdown text={own.text} /> : changeRequest && <RowText changeRequest={changeRequest} />)}
+        </Opens>
+        <span className={when === "now" ? "fac-go__when fac-go__when--now" : "fac-go__when"}>{when}</span>
+        <span className="fac-go__facts">
+          {item && (
+            <>
+              {profileOf(item, "implementation", integrations.data).words}, review {profileOf(item, "review", integrations.data).words}
+            </>
+          )}
+          {areas.length > 0 && <span className="fac-go__areas">{areas.join(", ")}</span>}
+        </span>
+        {/* BTD-FR-GKVX: only a change request with no task has an order that is still open. */}
+        {row.creates && !off && others.length > 0 && !(isPackage && row.creates.draftId === null) && (
+          <details className="fac-go__waits">
+            <summary>Waits for</summary>
+            {others.map((other) => {
+              const after = row.creates!.after;
+              return (
+                <label key={other.id} className="fac-link__choice">
+                  <input
+                    type="checkbox"
+                    checked={after.includes(other.id)}
+                    disabled={busy}
+                    onChange={() =>
+                      setAfter(row.id, after.includes(other.id) ? after.filter((a) => a !== other.id) : [...after, other.id])
+                    }
+                  />
+                  <span className="fac-link__name">{other.name}</span>
+                </label>
+              );
+            })}
+          </details>
+        )}
+      </li>
+    );
+  };
+
+  const groups = [...features].map((id) => ({ id, rows: rows.filter((r) => r.featureId === id) }));
+  const loose = rows.filter((r) => r.featureId === null);
+  const title = `Go: ${name}`;
+  const blocked = busy || !now || (!pending && seen.length === 0);
+  return (
+    <Modal label={title} onClose={closeBatchDecision} className={`modal--wide fac-btd${discussion ? " fac-btd--discussion" : ""}`}>
+      <div className="fac-btd__frame" data-testid="go-window">
+        <div className="fac-btd__main">
+          <div className="modal__head">
+            <h2 className="modal__title">
+              {title}
+              {isPackage && " "}
+              {isPackage && <span className="fac-go__new">· new feature</span>}
+            </h2>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              aria-pressed={discussion}
+              aria-label={discussion ? "Hide the discussion" : "Show the discussion"}
+              onClick={() => setDiscussion((d) => !d)}
+            >
+              Discussion
+            </button>
+          </div>
+          <div className="modal__body fac-btd__body">
+            {!now && <p className="fac-go__note">{read.error ?? "Reading the work…"}</p>}
+            {now && (
+              <>
+                <div className="fac-go__lead">
+                  <p className="fac-go__summary" data-testid="go-summary">
+                    {rows.length === 0 ? "This Go covers no work yet." : summaryLine(now, seen, features, held)}
+                  </p>
+                  {rows.length > 0 && (
+                    <p className="fac-go__note">Work that is ready later in this scope starts on its own. New items still need your approval.</p>
+                  )}
+                </div>
+                {groups.map((group) => (
+                  <section key={group.id} className="fac-go__feature" aria-label={nameOf(group.id)}>
+                    <Opens
+                      summary={
+                        <>
+                          <span className="fac-go__feature-name">{nameOf(group.id)}</span>
+                          {changed.has(group.id) && <span className="badge badge--warn">changed</span>}
+                          <span className="fac-go__hint">stories</span>
+                        </>
+                      }
+                    >
+                      {() =>
+                        texts?.has(group.id) ? <DocumentMarkdown text={texts.get(group.id)!.text} /> : <FeatureStories itemId={group.id} />
+                      }
+                    </Opens>
+                    <ul className="fac-go__rows">{group.rows.map(renderRow)}</ul>
+                  </section>
+                ))}
+                {loose.length > 0 && <ul className="fac-go__rows">{loose.map(renderRow)}</ul>}
+                {leftOutLines(now).map((line) => (
+                  <details key={line.reason} className="fac-go__left" data-testid={`go-left-${line.reason}`}>
+                    <summary>{line.line}</summary>
+                    <ul>
+                      {line.ids.map((id) => (
+                        <li key={id}>{nameOf(id)}</li>
+                      ))}
+                    </ul>
+                  </details>
+                ))}
+                <GoOverlaps
+                  overlaps={overlaps}
+                  choices={choices}
+                  nameOf={nameOf}
+                  onPick={(key, choice) => setChoices((m) => new Map(m).set(key, choice))}
+                />
+                {hasRule ? (
+                  <fieldset className="fac-go__rule" disabled={busy || pending !== null}>
+                    <legend>Merge</legend>
+                    {(["project", "ask", "when_green"] as const).map((value) => (
+                      <label key={value} className="fac-btd__choice">
+                        <input type="radio" name="go-merge-rule" checked={ruleChoice === value} onChange={() => setRule(value)} />
+                        {value === "project" ? `Project rule: ${RULE_WORDS[projectRule]}` : RULE_WORDS[value]}
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : (
+                  <p className="fac-go__note">Merge: {RULE_WORDS[projectRule]}, the rule of the project.</p>
+                )}
+                <GoFactCells facts={facts} />
+              </>
+            )}
+            {paused && (
+              <p className="fac-btd__stop" role="status" data-testid="btd-paused">
+                {pausedLine(paused)} Nothing starts until you resume.
+              </p>
+            )}
+            {reached && facts.spend && (
+              <p className="fac-btd__stop" role="status" data-testid="btd-limit-reached">
+                {limitLine(facts.spend, facts.scopeName)}
+              </p>
+            )}
+            {refusal && (
+              <p className="fac-go__refusal" role="alert" data-testid="go-refusal">
+                {refusal}
+              </p>
+            )}
+          </div>
+          <div className="modal__actions fac-btd__actions">
+            <p className="fac-btd__foot">Spend is reported after each turn.</p>
+            <button type="button" className="btn" onClick={closeBatchDecision}>
+              {pending ? "Close" : "Cancel"}
+            </button>
+            {ready.length > 0 && !pending && (
+              <button type="button" className="btn" disabled={busy || paused !== null || reached} onClick={() => void startReady()}>
+                Start ready only
+              </button>
+            )}
+            <button type="button" className="btn btn--primary" disabled={blocked} onClick={() => void give()} data-testid="go-give">
+              {pending ? "Continue" : "Go"}
+            </button>
+          </div>
+        </div>
+        {discussion && (
+          <FactoryFloorColumn
+            target={{ kind: "factory", surface: "batch", subject: milestone }}
+            column={factoryColumn(`batch:${milestone ?? "project"}`)}
+            selection={milestone ? { itemId: milestone } : {}}
+            fallbackSees={[
+              { kind: "batch", label: `go ${rows.length} CRs`, ref: null },
+              { kind: "spend", label: `${facts.scopeName} spend so far`, ref: null },
+              { kind: "limits", label: "run limits", ref: null },
+              { kind: "isolation", label: "no source code", ref: null },
+            ]}
+            hidden={false}
+            focusSignal={0}
+            noun="batch"
+            ownerLabel="Go"
+            subject="this Go"
+            testId="btd-discussion"
+          />
+        )}
+      </div>
+    </Modal>
+  );
+}

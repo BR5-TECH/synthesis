@@ -153,7 +153,7 @@ describe("Global settings, Compute", () => {
     });
     await user.click(await ssh.findByRole("button", { name: "Install on Build server" }));
     expect(await ssh.findByText(/The runs that stopped there continue by themselves/)).toBeVisible();
-    expect(calls("install_host_tools")).toEqual([{ id: "cp-ssh" }]);
+    expect(calls("install_host_tools")).toEqual([{ id: "cp-ssh", password: null }]);
     expect(calls("confirm_compute_host_key")).toEqual([
       { id: "cp-ssh", fingerprint: "SHA256:abc" },
     ]);

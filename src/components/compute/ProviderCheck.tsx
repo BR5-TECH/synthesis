@@ -67,10 +67,11 @@ export function ProviderCheck({
           primary
           host={provider.label}
           tools={result.missing}
-          byHand={!result.install?.possible}
+          byHand={!result.install?.possible && !result.install?.needsPassword}
+          password={result.install?.needsPassword ? "needed" : "no"}
           command={result.install?.command}
           busy={doing !== null}
-          onInstall={() => void check.install()}
+          onInstall={(password) => void check.install(password)}
           onCheck={() => void check.checkAgain()}
         />
       )}
@@ -231,9 +232,13 @@ export function CheckedProvider({ provider, onReady, holdsFocus = true }: Checke
     // The test starts one time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const hasAsked = ["ssh_auth_failed", "ssh_key_locked", "permission_missing"].includes(
-    check.refusal?.code ?? "",
-  );
+  const hasAsked = [
+    "ssh_auth_failed",
+    "ssh_key_locked",
+    "permission_missing",
+    "sudo_password_refused",
+    "sudo_not_permitted",
+  ].includes(check.refusal?.code ?? "");
   return (
     <div className="compute-check">
       {check.doing === "test" && (

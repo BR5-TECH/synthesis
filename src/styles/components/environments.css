@@ -160,6 +160,11 @@
 .host-sign-in, .host-sign-in__fields { display: flex; flex-direction: column; gap: var(--sp-3); }
 .host-sign-in p, .host-sign-in .docker-field { margin: 0; }
 
+.sudo-password { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); align-self: stretch; }
+.sudo-password > .docker-field, .sudo-password > .set-more { align-self: stretch; margin: 0; }
+.sudo-password > .set-more > summary { padding-inline: 0; }
+.sudo-password > .set-more > .set-more__text { padding: var(--sp-2) 0 0; }
+
 /* A text that the author runs or pastes in another place. */
 .copy-text { display: flex; flex-direction: column; gap: var(--sp-2); align-self: stretch; min-width: 0; }
 .copy-text__text {

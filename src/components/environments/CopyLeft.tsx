@@ -16,11 +16,11 @@ export function useEnvironmentInstall(environment: string, what: "docker" | "lin
   const [answer, setAnswer] = useState<EnvironmentInstall | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const install = async (): Promise<EnvironmentInstall | null> => {
+  const install = async (password?: string): Promise<EnvironmentInstall | null> => {
     setBusy(true);
     setError("");
     try {
-      const made = await api.installEnvironmentTools(environment, what);
+      const made = await api.installEnvironmentTools(environment, what, password);
       logInfo(["frontend"], "an installation on a host ended", { what, state: made.state });
       setAnswer(made);
       return made;
@@ -34,6 +34,10 @@ export function useEnvironmentInstall(environment: string, what: "docker" | "lin
   };
   return { answer, busy, error, install };
 }
+
+/** Not where the author must still do something for it. */
+export const isInstalled = (answer: EnvironmentInstall | null) =>
+  answer?.state === "installed" || answer?.state === "waits";
 
 export type EnvironmentInstallState = ReturnType<typeof useEnvironmentInstall>;
 
@@ -53,16 +57,16 @@ interface CopyLeftProps {
 
 export function CopyLeft({ name, docker, left, onInstalled }: CopyLeftProps) {
   const answer = docker?.answer ?? null;
-  const isDone = answer !== null && answer.state !== "by_hand";
+  const isDone = isInstalled(answer);
   // What did not go along stays, and the host says again what does not work.
-  const shown = isDone
+  const shown = isDone && answer
     ? [...left.filter((one) => !needsDocker(one) && !hasSame(answer.left, one)), ...answer.left]
     : left;
   const isWaiting = answer?.state === "waits";
   const lacksDocker = shown.some(needsDocker) && !isWaiting;
-  const install = async () => {
-    const made = await docker?.install();
-    if (made && made.state !== "by_hand") onInstalled?.();
+  const install = async (password?: string) => {
+    const made = await docker?.install(password);
+    if (made && isInstalled(made)) onInstalled?.();
   };
   if (shown.length === 0 && !answer) return null;
   return (
@@ -85,9 +89,10 @@ export function CopyLeft({ name, docker, left, onInstalled }: CopyLeftProps) {
           host={name}
           tools={["docker"]}
           byHand={answer?.state === "by_hand"}
+          password={answer?.state === "needs_password" ? "asked" : "no"}
           command={answer?.command}
           busy={docker.busy}
-          onInstall={() => void install()}
+          onInstall={(password) => void install(password)}
           onCheck={() => void install()}
         />
       )}

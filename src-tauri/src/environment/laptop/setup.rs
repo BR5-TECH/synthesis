@@ -16,8 +16,10 @@ use super::keep::{this_laptop, State as LinkState};
 use super::reach::{Failure, Machine};
 use super::record::Way;
 use super::Environments;
-use crate::compute::host_tools;
+use crate::agentic::SecretString;
+use crate::compute::host_tools::{self, Rights};
 use crate::compute::setup::missing_tools;
+use crate::compute::setup_commands::entered;
 use crate::environment::copy::Left;
 use crate::environment::protocol::ComesBack;
 use crate::global_settings::GlobalSettingsStore;
@@ -35,6 +37,8 @@ pub enum InstallState {
     Installed,
     /// RNV-FR-SLJD: the service starts again after the work on the host.
     Waits,
+    /// RNV-FR-JTQK: `sudo` asks for the password of the user.
+    NeedsPassword,
     ByHand,
 }
 
@@ -55,6 +59,11 @@ impl Installed {
     fn by_hand(command: String) -> Self {
         Self { state: InstallState::ByHand, command: Some(command), left: Vec::new() }
     }
+
+    /// The author can also run the command.
+    fn needs_password(command: String) -> Self {
+        Self { state: InstallState::NeedsPassword, ..Self::by_hand(command) }
+    }
 }
 
 const LINGER: &str = r#"sudo loginctl enable-linger "$USER""#;
@@ -66,16 +75,23 @@ const END_LIMIT: Duration = Duration::from_secs(30);
 pub async fn install_environment_tools(
     environment: String,
     what: What,
+    password: Option<String>,
     all: State<'_, Arc<Environments>>,
 ) -> Result<Installed, String> {
     let all = all.inner().clone();
-    let installed = install(&all, &environment, what).await;
+    let password = entered(password);
+    let installed = install(&all, &environment, what, password.as_ref()).await;
     let code = installed.as_ref().err().map_or("ok", |failure| failure.code.as_str());
     all.log("tools were installed on a host", &environment, None, code);
     installed.map_err(|failure| failure.message)
 }
 
-async fn install(all: &Arc<Environments>, id: &str, what: What) -> Result<Installed, Failure> {
+async fn install(
+    all: &Arc<Environments>,
+    id: &str,
+    what: What,
+    password: Option<&SecretString>,
+) -> Result<Installed, Failure> {
     let record = all.record(id)?;
     let command = if what == What::Docker { DOCKER } else { LINGER };
     let Some(host) = &record.ssh_host else { return Ok(Installed::by_hand(command.to_string())) };
@@ -86,10 +102,13 @@ async fn install(all: &Arc<Environments>, id: &str, what: What) -> Result<Instal
     let machine = all.machines().open(&app, host, &asks).await?;
     match what {
         What::Linger => {
-            if !host_tools::has_rights(&*machine).await? {
-                return Ok(Installed::by_hand(LINGER.to_string()));
-            }
-            host_tools::allow_linger(&*machine).await?;
+            let password = match (host_tools::rights(&*machine).await?, password) {
+                (Rights::Has, _) => None,
+                (Rights::Asks, Some(password)) => Some(password),
+                (Rights::Asks, None) => return Ok(Installed::needs_password(LINGER.to_string())),
+                (Rights::Never, _) => return Ok(Installed::by_hand(LINGER.to_string())),
+            };
+            host_tools::allow_linger(&*machine, password).await?;
             return Ok(Installed::done(InstallState::Installed, Vec::new()));
         }
         What::Docker => {
@@ -99,10 +118,15 @@ async fn install(all: &Arc<Environments>, id: &str, what: What) -> Result<Instal
             // has its earlier groups.
             if !missing.is_empty() {
                 let plan = host_tools::plan(&*machine, &missing).await?;
-                if !plan.possible {
-                    return Ok(Installed::by_hand(plan.command));
-                }
-                host_tools::install(&*machine).await?;
+                let password = match password {
+                    _ if plan.possible => None,
+                    Some(password) if plan.needs_password => Some(password),
+                    None if plan.needs_password => {
+                        return Ok(Installed::needs_password(plan.command))
+                    }
+                    _ => return Ok(Installed::by_hand(plan.command)),
+                };
+                host_tools::install(&*machine, password).await?;
                 super::commands::corrected(all, host);
             }
         }

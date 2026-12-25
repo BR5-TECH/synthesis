@@ -53,6 +53,9 @@ pub const ERR_SSH_UNREACHABLE: &str = "ssh_unreachable";
 pub const ERR_SSH_AUTH: &str = "ssh_auth_failed";
 /// CPV-FR-HVXK: each key was refused, and a key file needs a passphrase.
 pub const ERR_SSH_KEY_LOCKED: &str = "ssh_key_locked";
+/// REX-FR-YCNV: what `sudo` on a host of the author answers.
+pub const ERR_SUDO_PASSWORD: &str = "sudo_password_refused";
+pub const ERR_SUDO_PERMISSION: &str = "sudo_not_permitted";
 /// CPV-FR-SBLD: the author must approve the connection in the browser.
 pub const ERR_SSH_APPROVAL: &str = "ssh_needs_approval";
 /// The agent can answer at the next try, for example after the laptop wakes up.

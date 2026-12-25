@@ -249,7 +249,7 @@ const UNKNOWN = { ...GOOD, confirmed: false, system: null };
 const COMMAND = "sudo apt-get update && sudo apt-get install -y tmux git docker.io && sudo usermod -aG docker $USER";
 /** What the test of a host answers, by the name of the host. */
 const HOST_ANSWERS: Record<string, any> = {
-  gpu: { ...GOOD, missing: ["docker", "tmux"], install: { possible: true, command: COMMAND } },
+  gpu: { ...GOOD, missing: ["docker", "tmux"], install: has("sudo") ? { possible: false, needsPassword: true, command: COMMAND } : { possible: true, command: COMMAND } },
   nas: { ...GOOD, missing: ["docker"], install: { possible: false, command: COMMAND } },
   ssm: { ...UNKNOWN, keyDiffers: true, keyHost: { id: "cp-edge", label: "edge" } },
   vault: "ssh_auth_failed: vault refuses the user demo and each key. Check the user and the sign-in.",
@@ -440,6 +440,8 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
       };
     }
     case "install_host_tools":
+      // `?sudo`: `sesame` is the right password.
+      if (has("sudo") && a.password !== "sesame") return { value: pause(600).then(() => Promise.reject("sudo_password_refused: The host did not accept the password. Nothing was changed. Enter it again.")) };
       correctedHosts.add(a.id);
       return { value: pause(1500).then(() => GOOD) };
     case "list_aws_sign_ins":

@@ -1,6 +1,6 @@
 //! The tools of a host that the author has (REX-FR-QMXA). The application
-//! installs them only on an act of the author, and with a `sudo` that asks for no
-//! password.
+//! installs them only on an act of the author, as `root` or with `sudo`. Where
+//! `sudo` asks for a password, the author enters it for that one act (REX-FR-HWBP).
 
 use std::time::Duration;
 
@@ -8,7 +8,8 @@ use serde::Serialize;
 
 use super::setup::INSTALL_TOOLS;
 use super::shell::{capture, quote, Input, OutputSink, RemoteShell};
-use super::{ComputeError, ERR_TOOL_MISSING};
+use super::{ComputeError, ERR_SUDO_PASSWORD, ERR_SUDO_PERMISSION, ERR_TOOL_MISSING};
+use crate::agentic::SecretString;
 use crate::tools::agent_exec::remote::Tail;
 
 const LIMIT: Duration = Duration::from_secs(15 * 60);
@@ -17,33 +18,76 @@ const LIMIT: Duration = Duration::from_secs(15 * 60);
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostInstall {
-    /// The application can install them.
+    /// The application can install them with no more help.
     pub possible: bool,
+    /// The application can install them with the password of the user.
+    pub needs_password: bool,
     /// What the author can run on the host.
     pub command: String,
 }
 
 /// The rights and the package program of the host.
 const PROBE: &str = r#"for m in apt-get dnf; do command -v $m >/dev/null 2>&1 && { echo "$m"; break; }; done
-if [ "$(id -u)" = 0 ] || sudo -n true >/dev/null 2>&1; then echo rights; fi
+if [ "$(id -u)" = 0 ] || sudo -n true >/dev/null 2>&1; then echo rights
+elif command -v sudo >/dev/null 2>&1; then echo asks; fi
 exit 0"#;
 
+/// `sudo` reads one line of the standard input as the password. It uses no earlier
+/// one that it remembers, so the line never reaches the program that it starts.
+const WITH_PASSWORD: &str = "LC_ALL=C sudo -k -S -p ''";
+
 /// Run a script as the administrator. `$1` in it is the user of the connection.
-fn as_root(script: &str) -> String {
+fn as_root(script: &str, asks: bool) -> String {
     let words = format!(r#"sh -c {} sh "$(id -un)""#, quote(script));
-    format!(r#"if [ "$(id -u)" = 0 ]; then {words}; else sudo -n {words}; fi"#)
+    let sudo = if asks { WITH_PASSWORD } else { "sudo -n" };
+    format!(r#"if [ "$(id -u)" = 0 ]; then {words}; else {sudo} {words}; fi"#)
+}
+
+/// REX-FR-HWBP: the password goes on the standard input, and in no argument.
+fn line_of(password: &SecretString) -> Input {
+    Input::Bytes(format!("{}\n", password.expose()).into_bytes())
+}
+
+/// REX-FR-YCNV: one try with the password, before anything changes.
+async fn check_password(
+    shell: &dyn RemoteShell,
+    password: &SecretString,
+) -> Result<(), ComputeError> {
+    let refused = || {
+        ComputeError::new(
+            ERR_SUDO_PASSWORD,
+            "The host did not accept the password. Nothing was changed. Enter it again.",
+        )
+    };
+    // A second line would be a second try.
+    if password.expose().contains(['\n', '\r', '\0']) {
+        return Err(refused());
+    }
+    let tried = capture(shell, &format!("{WITH_PASSWORD} true"), line_of(password)).await?;
+    if tried.status == 0 {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&tried.stderr).to_lowercase();
+    Err(match ["password", "authentication", "try again"].iter().any(|w| said.contains(w)) {
+        true => refused(),
+        false => ComputeError::new(
+            ERR_SUDO_PERMISSION,
+            "Your user is not permitted to use `sudo` on this host. Ask its administrator to run the command that is shown here.",
+        ),
+    })
 }
 
 /// REX-FR-QMXA: the packages, then Docker, then the group of the user. The group
 /// comes also where Docker did not start, because the author can start it.
-fn install_script() -> String {
-    as_root(&format!(
+fn install_script(asks: bool) -> String {
+    let script = format!(
         r#"( {INSTALL_TOOLS}
 command -v systemctl >/dev/null 2>&1 && systemctl enable --now docker >/dev/null 2>&1 || true )
 s=$?
 if [ "$1" != root ] && getent group docker >/dev/null 2>&1; then usermod -aG docker "$1" || s=$?; fi
 exit $s"#
-    ))
+    );
+    as_root(&script, asks)
 }
 
 /// The package of each tool that [`super::setup::CHECK_TOOLS`] can miss.
@@ -93,31 +137,63 @@ pub async fn plan(
     let probed = capture(shell, PROBE, Input::None).await?;
     let text = probed.text().to_string();
     let manager = text.lines().find(|line| matches!(*line, "apt-get" | "dnf"));
-    let rights = text.lines().any(|line| line == "rights");
+    let has = |word: &str| manager == Some("apt-get") && text.lines().any(|line| line == word);
     Ok(HostInstall {
-        possible: manager == Some("apt-get") && rights,
+        possible: has("rights"),
+        needs_password: has("asks"),
         command: command(missing, manager),
     })
 }
 
 /// Install the tools. A group counts only in a new connection.
-pub async fn install(shell: &dyn RemoteShell) -> Result<(), ComputeError> {
-    run(shell, &install_script(), "The installation").await
+pub async fn install(
+    shell: &dyn RemoteShell,
+    password: Option<&SecretString>,
+) -> Result<(), ComputeError> {
+    run(shell, &install_script(password.is_some()), password, "The installation").await
 }
 
 /// RNV-FR-KTYA: let the services of the user run with no login.
-pub async fn allow_linger(shell: &dyn RemoteShell) -> Result<(), ComputeError> {
-    run(shell, &as_root(r#"loginctl enable-linger "$1""#), "The change").await
+pub async fn allow_linger(
+    shell: &dyn RemoteShell,
+    password: Option<&SecretString>,
+) -> Result<(), ComputeError> {
+    let script = as_root(r#"loginctl enable-linger "$1""#, password.is_some());
+    run(shell, &script, password, "The change").await
 }
 
-/// Whether the application has the rights of an administrator there.
-pub async fn has_rights(shell: &dyn RemoteShell) -> Result<bool, ComputeError> {
-    Ok(capture(shell, PROBE, Input::None).await?.text().lines().any(|line| line == "rights"))
+/// How the application gets the rights of an administrator on a host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rights {
+    Has,
+    /// With the password of the user.
+    Asks,
+    Never,
 }
 
-async fn run(shell: &dyn RemoteShell, script: &str, what: &str) -> Result<(), ComputeError> {
+pub async fn rights(shell: &dyn RemoteShell) -> Result<Rights, ComputeError> {
+    let probed = capture(shell, PROBE, Input::None).await?;
+    let text = probed.text();
+    let has = |word: &str| text.lines().any(|line| line == word);
+    Ok(match (has("rights"), has("asks")) {
+        (true, _) => Rights::Has,
+        (false, true) => Rights::Asks,
+        (false, false) => Rights::Never,
+    })
+}
+
+async fn run(
+    shell: &dyn RemoteShell,
+    script: &str,
+    password: Option<&SecretString>,
+    what: &str,
+) -> Result<(), ComputeError> {
+    if let Some(password) = password {
+        check_password(shell, password).await?;
+    }
     let mut tail = Tail::default();
-    let work = shell.run(script, Input::None, &mut tail as &mut dyn OutputSink);
+    let input = password.map_or(Input::None, line_of);
+    let work = shell.run(script, input, &mut tail as &mut dyn OutputSink);
     let ended = tokio::time::timeout(LIMIT, work).await;
     let failed = |why: &str| {
         let message = format!("{what} on the host {why}.{}", tail.cause(&[]));

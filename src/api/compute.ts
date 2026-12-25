@@ -49,9 +49,9 @@ export const listHostSources = () =>
 export const saveSshConfigHost = (alias: string) =>
   invoke<ComputeProvider>("save_ssh_config_host", { alias });
 
-/** REX-FR-QMXA: only on an act of the author. */
-export const installHostTools = (id: string) =>
-  invoke<ComputeProviderTest>("install_host_tools", { id });
+/** REX-FR-QMXA: only on an act of the author. `password` is for `sudo` there. */
+export const installHostTools = (id: string, password: string | null = null) =>
+  invoke<ComputeProviderTest>("install_host_tools", { id, password });
 
 /** AWP-FR-MSRG: always of this laptop. */
 export const listAwsSignIns = () => invoke<AwsSignInEntry[]>("list_aws_sign_ins");

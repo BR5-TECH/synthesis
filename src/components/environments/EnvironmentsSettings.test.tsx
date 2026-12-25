@@ -238,11 +238,38 @@ describe("Global settings, Environments", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Keep my programs running on Build box" }),
     );
-    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "linger");
+    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "linger", undefined);
     expect(await screen.findByText("sudo loginctl enable-linger me")).toBeVisible();
     api.environmentStatus.mockResolvedValue(status());
     await userEvent.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(screen.queryByText(/when you log out/)).toBeNull());
+  });
+
+  it.each([
+    ["docker", { dockerWorks: false }, "Install on Build box"],
+    ["linger", { endsWithLogin: true }, "Keep my programs running on Build box"],
+  ])("RNU-FR-MWSE, RNV-FR-JTQK: %s asks for the password of sudo after the press", async (what, lacks, label) => {
+    api.listEnvironments.mockResolvedValue([environment()]);
+    api.environmentStatus.mockResolvedValue(status(lacks));
+    api.installEnvironmentTools
+      .mockResolvedValueOnce({ state: "needs_password", command: "sudo x", left: [] })
+      .mockRejectedValueOnce("The host did not accept the password.")
+      .mockResolvedValueOnce({ state: "installed", left: [] });
+    render(<EnvironmentsSettings />);
+    await userEvent.click(await screen.findByRole("button", { name: label }));
+    const password = await screen.findByLabelText("Your password on Build box");
+    expect(password).toHaveFocus();
+    await userEvent.keyboard("wrong{Enter}");
+    expect(await screen.findByText("The host did not accept the password.")).toBeVisible();
+    expect(password).toHaveValue("");
+    api.environmentStatus.mockResolvedValue(status());
+    await userEvent.type(password, "right{Enter}");
+    await waitFor(() => expect(screen.queryByLabelText("Your password on Build box")).toBeNull());
+    expect(api.installEnvironmentTools.mock.calls).toEqual([
+      ["b01d", what, undefined],
+      ["b01d", what, "wrong"],
+      ["b01d", what, "right"],
+    ]);
   });
 
   it("RNU-FR-JQTP, RNU-FR-CKAT: a host with no Docker offers its installation at each visit, and not while its secrets are locked", async () => {
@@ -260,7 +287,7 @@ describe("Global settings, Environments", () => {
     expect(await screen.findByText(/Docker does not work on the host yet/)).toBeVisible();
     api.environmentStatus.mockResolvedValue(status());
     await userEvent.click(screen.getByRole("button", install));
-    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "docker");
+    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "docker", undefined);
     expect(await screen.findByText("Docker is on Build box now.")).toBeVisible();
     expect(screen.queryByRole("button", install)).toBeNull();
   });

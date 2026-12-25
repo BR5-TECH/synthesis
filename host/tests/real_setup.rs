@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use synthesis_lib::environment::laptop::reach::SshMachines;
+use synthesis_lib::environment::laptop::rehearsal::invoke;
 
 mod support;
 use support::Laptop;
@@ -45,7 +46,7 @@ impl Host {
         let host = Self;
         let port = docker(&["port", NAME, "22/tcp"]);
         let port = port.trim().rsplit(':').next().unwrap().parse().unwrap();
-        for user in ["author", "guest"] {
+        for user in ["author", "guest", "visitor"] {
             let file = format!("/home/{user}/.ssh/authorized_keys");
             host.sh(&format!("echo '{key}' >{file} && chown {user} {file}"));
         }
@@ -71,7 +72,7 @@ impl Drop for Host {
 }
 
 // CPV-FR-WQZD, CPV-FR-HVXK, CPV-FR-GLRT, CPV-FR-NYBS, RNC-FR-ZQTB, RNC-FR-VOKH,
-// CPV-FR-TSSH, REX-FR-QMXA, REX-FR-TWCI, RNV-FR-KTYA: from an SSH configuration to
+// CPV-FR-TSSH, REX-FR-QMXA, REX-FR-HWBP, REX-FR-YCNV, REX-FR-TWCI, RNV-FR-KTYA: from an SSH configuration to
 // a host with Docker.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a Docker daemon that allows privileged containers; run `task uat:environment`"]
@@ -103,8 +104,9 @@ async fn a_new_server_becomes_a_host() {
         ssh.join("config"),
         format!(
             "Host gate\n HostName 127.0.0.1\n Port {port}\n\
-             Host box locked\n HostName localhost\n ProxyJump gate\n\
+             Host box locked visitor\n HostName localhost\n ProxyJump gate\n\
              Host locked\n User guest\n\
+             Host visitor\n User visitor\n\
              Host box gate\n User author\n\
              Host *\n IdentityFile ~/.ssh/work\n"
         ),
@@ -144,18 +146,41 @@ async fn a_new_server_becomes_a_host() {
     let status = || laptop.ask("main", "environment_status", json!({ "environment": environment }));
     assert_eq!(status().await["dockerWorks"], json!(false));
 
-    // A user with no `sudo` gets the command, and nothing changes.
-    let saved = laptop.ask("main", "save_ssh_config_host", json!({ "alias": "locked" })).await;
-    let id = json!({ "id": saved["id"] });
-    let mut tested = laptop.ask("main", "test_compute_provider", id.clone()).await;
-    if tested["confirmed"] != json!(true) {
-        let args = json!({ "id": saved["id"], "fingerprint": tested["fingerprint"] });
-        laptop.ask("main", "confirm_compute_host_key", args).await;
-        tested = laptop.ask("main", "test_compute_provider", id.clone()).await;
-    }
-    assert_eq!(tested["install"]["possible"], json!(false), "{tested}");
-    let command = tested["install"]["command"].as_str().unwrap();
-    assert!(command.starts_with("sudo apt-get update && sudo apt-get install -y"), "{command}");
+    // The `sudo` of another user asks for a password. A wrong one changes nothing.
+    let install_as = |alias: &'static str, passwords: &'static [&'static str]| {
+        let laptop = &laptop;
+        async move {
+            let saved = laptop.ask("main", "save_ssh_config_host", json!({ "alias": alias })).await;
+            let id = saved["id"].clone();
+            let mut tested = laptop.ask("main", "test_compute_provider", json!({ "id": id })).await;
+            if tested["confirmed"] != json!(true) {
+                let args = json!({ "id": id, "fingerprint": tested["fingerprint"] });
+                laptop.ask("main", "confirm_compute_host_key", args).await;
+                tested = laptop.ask("main", "test_compute_provider", json!({ "id": id })).await;
+            }
+            assert_eq!(tested["install"]["possible"], json!(false), "{tested}");
+            assert_eq!(tested["install"]["needsPassword"], json!(true), "{tested}");
+            let mut answers = Vec::new();
+            for password in passwords {
+                let args = json!({ "id": id, "password": password });
+                answers.push(invoke(&laptop.app, "main", "install_host_tools", args).await);
+            }
+            answers
+        }
+    };
+    let code = |answer: &Result<Value, Value>| answer.as_ref().err().map(|why| why.to_string());
+    let refused = install_as("visitor", &["open sesame"]).await;
+    let why = code(&refused[0]).expect("refused");
+    assert!(why.contains("sudo_not_permitted"), "{why}");
+    let tried = install_as("locked", &["wrong", "open sesame"]).await;
+    let why = code(&tried[0]).expect("refused");
+    assert!(why.contains("sudo_password_refused"), "{why}");
+    let ready = tried[1].as_ref().expect("installed");
+    assert_eq!((&ready["missing"], &ready["confirmed"]), (&json!([]), &json!(true)), "{ready}");
+    assert!(host.sh("id -nG guest").contains("docker"));
+    let kept = host.sh("grep -rl 'open sesame' /home /tmp /var/log /etc 2>/dev/null; true");
+    assert_eq!(kept, "", "no file of the host holds the password");
+    host.sh("apt-get remove -y docker.io tmux && apt-get autoremove -y");
 
     // The author has the rights, so one act is enough, and the service has Docker.
     let started = Instant::now();

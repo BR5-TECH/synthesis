@@ -212,6 +212,9 @@ export function environmentsCommand(cmd: string, a: any): { value: unknown } | n
     case "install_environment_tools": {
       const byHand = a.what === "docker" ? COMMANDS.docker : COMMANDS.linger;
       if (flag("byhand")) return answer(wait(600).then(() => ({ state: "by_hand", command: byHand, left: [] })));
+      // `?sudo`: the host asks for a password, and `sesame` is the right one.
+      if (flag("sudo") && !a.password) return answer(wait(600).then(() => ({ state: "needs_password", command: byHand, left: [] })));
+      if (flag("sudo") && a.password !== "sesame") return answer(wait(600).then(() => Promise.reject("The host did not accept the password. Nothing was changed. Enter it again.")));
       if (a.what === "docker") status = { ...status, dockerWorks: true };
       if (a.what === "linger") status = { ...status, endsWithLogin: false, autostart: "on" };
       return answer(wait(1500).then(() => ({ state: "installed", left: [] })));

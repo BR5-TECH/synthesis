@@ -351,7 +351,7 @@ describe("connect to a remote environment", () => {
     await screen.findByRole("button", { name: "Open this folder" });
     expect(screen.getByText(/the rights of an administrator/)).toBeVisible();
     await press("Install on Build box");
-    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "docker");
+    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "docker", undefined);
     // CPV-FR-CLDC: the installation connects again, and the host can ask.
     tell(environment({ approval: "https://login.example.com/a/1f2" }));
     expect(button("Open in browser")).toBeVisible();

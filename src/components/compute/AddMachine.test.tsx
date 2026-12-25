@@ -267,11 +267,19 @@ describe("Add a machine", () => {
         keyHost: { id: "cp-edge", label: "edge" },
       }),
       () => ({ ...good, missing: ["docker"], install: { possible: false, command: "sudo apt-get" } }),
-      () => ({ ...good, missing: ["docker", "git"], install: { possible: true, command: "x" } }),
+      () => ({
+        ...good,
+        missing: ["docker", "git"],
+        install: { possible: false, needsPassword: true, command: "sudo x" },
+      }),
     ];
     answers.test_compute_provider = () => tests.shift()?.();
     answers.confirm_compute_host_key = () => computeProvider({ id: "cp-edge" });
-    answers.install_host_tools = () => good;
+    const installs = [
+      () => Promise.reject(new Error("sudo_password_refused: The host did not accept the password.")),
+      () => good,
+    ];
+    answers.install_host_tools = () => installs.shift()?.();
     await show("A computer that you have");
 
     // A host that is there already cannot be chosen, so the next one is.
@@ -292,8 +300,18 @@ describe("Add a machine", () => {
       "A member of this group has the rights of an administrator of the host.",
     );
     expect(onAdded).not.toHaveBeenCalled();
+    // RXU-FR-DGZL: one entry is for one try.
+    const password = () => screen.getByLabelText("Your password on gpu");
+    await user.type(password(), "wrong{Enter}");
+    expect(await screen.findByText("The host did not accept the password.")).toBeVisible();
+    expect(password()).toHaveValue("");
+    await user.type(password(), "right");
     await user.click(button("Install on gpu"));
     await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+    expect(calls("install_host_tools")).toEqual([
+      { id: "cp-gpu", password: "wrong" },
+      { id: "cp-gpu", password: "right" },
+    ]);
     expect(onAdded.mock.calls[0][0]).toMatchObject({ id: "cp-gpu", user: "root" });
     // It started in Global settings, so no pool changes.
     expect(calls("save_executor_pool")).toEqual([]);

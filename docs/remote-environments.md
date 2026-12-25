@@ -42,7 +42,7 @@ Synthesis signs in as `ssh` does: with the key file of your configuration, your 
 
 A clone has what is on the Git remote. The list says when your computer has commits that are not pushed, or changes that are not committed.
 
-Where the host has no Docker, select **Install on** the host. This needs Ubuntu or Debian, and a `sudo` that asks for no password. It adds your user to the `docker` group, whose members have the rights of an administrator. On another host, Synthesis shows the command, and you run it there.
+Where the host has no Docker, select **Install on** the host. This needs Ubuntu or Debian. It adds your user to the `docker` group, whose members have the rights of an administrator. Where `sudo` on the host asks for a password, enter it. Synthesis sends it to `sudo` over the SSH connection, uses it one time, and does not store it. On another host, Synthesis shows the command, and you run it there.
 
 The status bar shows the name of the environment and the state of the connection. Select it for a menu.
 

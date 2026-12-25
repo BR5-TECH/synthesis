@@ -59,7 +59,7 @@ A compute provider gives an implementation run a reachable machine and takes it 
 25. **CPV-FR-JHUQ** A new VM serves no turn before its setup is complete. The setup waits for the end of cloud-init, verifies that the watchdog runs, installs the missing tools of `REX-remote-execution.md` REX-FR-TOOL, and verifies each tool and at least 10 GB of free disk. A failure is `machine_setup_failed` and names the step and the last lines of its output.
 26. **CPV-FR-FAIL** Where provisioning, the first connection, or the setup of CPV-FR-JHUQ fails, the application destroys the VM that it created, and removes its record after the vendor confirms.
 27. **CPV-FR-LIMT** A provisioning above the maximum number of machines of the provider fails with `machine_limit`.
-28. **CPV-FR-ERRS** Each failure has a typed code and a sentence that says what to do: `provisioning_failed`, `capacity_unavailable`, `token_rejected`, `ssh_unreachable`, `ssh_auth_failed`, `ssh_key_locked`, `ssh_needs_approval`, `host_key_mismatch`, `host_key_unconfirmed`, `login_required`, `permission_missing`, `machine_not_ready`, `machine_setup_failed`, `machine_destroyed`, `image_missing`, and `remote_timeout`. A resource limit of the vendor is `capacity_unavailable`.
+28. **CPV-FR-ERRS** Each failure has a typed code and a sentence that says what to do: `provisioning_failed`, `capacity_unavailable`, `token_rejected`, `ssh_unreachable`, `ssh_auth_failed`, `ssh_key_locked`, `sudo_password_refused`, `sudo_not_permitted`, `ssh_needs_approval`, `host_key_mismatch`, `host_key_unconfirmed`, `login_required`, `permission_missing`, `machine_not_ready`, `machine_setup_failed`, `machine_destroyed`, `image_missing`, and `remote_timeout`. A resource limit of the vendor is `capacity_unavailable`.
 
 ### Lifetime and cost
 29. **CPV-FR-STRM** A provisioned VM serves one stream. Each turn of that stream, in the same run or a later run, reuses it until it is destroyed.
@@ -98,11 +98,11 @@ quote_compute_provider(input)           -> SizeQuote       // of MSZ
 save_compute_provider(input, confirmed?: SizeQuote) -> Provider
 save_ssh_config_host(alias)             -> Provider        // RNC-FR-ZQTB
 list_host_sources()                     -> { config: ConfigHost[], tailscale }
-install_host_tools(providerId)          -> ProviderTest
+install_host_tools(id, password?)       -> ProviderTest
 list_compute_roles(signInId, accountId) -> string[]
 ```
 
-The result of `test_compute_provider` of an `ssh` provider has `keyHost` with the id and the label of the host that a key question is of, `keyDiffers` where the author knows another key of that host (CPV-FR-DKZE, CPV-FR-MISM), `jumpRefused` with the host, the code, and the sentence of a jump host that refused the sign-in, and `install` with `possible` and `command`.
+The result of `test_compute_provider` of an `ssh` provider has `keyHost` with the id and the label of the host that a key question is of, `keyDiffers` where the author knows another key of that host (CPV-FR-DKZE, CPV-FR-MISM), `jumpRefused` with the host, the code, and the sentence of a jump host that refused the sign-in, and `install` with `possible`, `needsPassword`, and `command`.
 
 `list_host_sources` reads the SSH configuration file and the tailnet of the computer that holds the provider.
 

@@ -197,6 +197,8 @@ export interface KeyHost {
 export interface HostInstall {
   /** The application can install the missing tools with one act of the author. */
   possible: boolean;
+  /** REX-FR-HWBP: the same, with the password of the user on the host. */
+  needsPassword?: boolean;
   /** What the author can run on the host instead. */
   command: string;
 }

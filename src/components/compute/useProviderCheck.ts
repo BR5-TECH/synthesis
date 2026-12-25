@@ -118,12 +118,13 @@ export function useProviderCheck(
     }
   };
 
-  const install = async () => {
+  /** REX-FR-HWBP: `password` is for this one installation. */
+  const install = async (password?: string) => {
     if (doing) return;
     setDoing("install");
     setRefusal(null);
     try {
-      const answer = await api.installHostTools(provider.id);
+      const answer = await api.installHostTools(provider.id, password);
       logInfo(["frontend", "remote"], "tools of a host installed", {
         missing: answer.missing.length,
       });

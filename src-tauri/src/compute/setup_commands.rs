@@ -12,6 +12,7 @@ use super::registry::{ProviderInput, ProviderView};
 use super::size::SizeQuote;
 use super::ssh_config::{self, ConfigHost};
 use super::{host_keys, host_tools, known_hosts, ComputeError, ERR_PROVIDER_INVALID};
+use crate::agentic::SecretString;
 use crate::global_settings::GlobalSettingsStore;
 
 /// CPV-FR-BWTE: the price of settings that are not saved.
@@ -85,12 +86,19 @@ pub(super) fn asks_for<R: Runtime>(
     }
 }
 
+/// REX-FR-HWBP: a password that the author entered for one installation.
+pub(crate) fn entered(password: Option<String>) -> Option<SecretString> {
+    password.filter(|password| !password.is_empty()).map(SecretString::new)
+}
+
 #[tauri::command]
 pub async fn install_host_tools<R: Runtime>(
     id: String,
+    password: Option<String>,
     app: AppHandle<R>,
     state: State<'_, ComputeState>,
 ) -> Result<ProviderTest, String> {
+    let password = entered(password);
     let manager = state.manager();
     let settings = app.state::<GlobalSettingsStore>();
     let asks = asks_for(&app, &id);
@@ -99,7 +107,7 @@ pub async fn install_host_tools<R: Runtime>(
         let shell = host_keys::look(&manager, &settings, &id, &known, &asks)
             .await
             .map_err(|refused| refused.error)?;
-        host_tools::install(&shell).await?;
+        host_tools::install(&shell, password.as_ref()).await?;
         // REX-FR-TWCI: a session keeps its old groups, so the test connects again.
         drop(shell);
         let provider = manager.registry.get(&settings, &id)?;

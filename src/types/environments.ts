@@ -148,8 +148,8 @@ export interface CloneableProject {
 /** RNV-FR-KTYA, RNV-FR-SLJD. */
 export interface EnvironmentInstall {
   /** `waits`: installed, and the service starts again after the work on the host. */
-  state: "installed" | "waits" | "by_hand";
-  /** For `by_hand`. */
+  state: "installed" | "waits" | "needs_password" | "by_hand";
+  /** For `needs_password` and `by_hand`. */
   command?: string;
   /** What does not work on the host yet. */
   left: SettingsLeft[];

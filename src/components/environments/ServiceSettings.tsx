@@ -16,7 +16,8 @@ import type {
   SettingsLeft,
 } from "../../types";
 import { CopyableText } from "../hosts/CopyableText";
-import { CopyLeft, useEnvironmentInstall } from "./CopyLeft";
+import { SudoPassword } from "../hosts/SudoPassword";
+import { CopyLeft, isInstalled, useEnvironmentInstall } from "./CopyLeft";
 import { codeOf, groupNames, secondsUntil, sentenceOf } from "./environmentText";
 import { SecretModeChoice, SettingsGroups, useSettingsGroups } from "./FirstSetup";
 import { LockedSecrets } from "./LockedSecrets";
@@ -169,11 +170,12 @@ interface KeepsRunningProps {
 /** RNU-FR-RHBU: let the services of the user run with no login. */
 function KeepsRunning({ environment, text, warns, onDone }: KeepsRunningProps) {
   const { answer, busy, error, install } = useEnvironmentInstall(environment.id, "linger");
-  const allow = async () => {
-    const made = await install();
-    if (made && made.state !== "by_hand") onDone();
+  const allow = async (password?: string) => {
+    const made = await install(password);
+    if (made && isInstalled(made)) onDone();
   };
   const command = answer?.state === "by_hand" ? answer.command : null;
+  const label = `Keep my programs running on ${environment.name}`;
   return (
     <section>
       <p className={warns ? "env-note env-note--error" : "env-note"}>{text}</p>
@@ -185,16 +187,29 @@ function KeepsRunning({ environment, text, warns, onDone }: KeepsRunningProps) {
           <CopyableText text={command} />
         </>
       )}
-      <button
-        type="button"
-        className="btn btn--default btn--sm"
-        aria-disabled={busy}
-        onClick={() => {
-          if (!busy) void allow();
-        }}
-      >
-        {command ? "Check again" : `Keep my programs running on ${environment.name}`}
-      </button>
+      {answer?.state === "needs_password" ? (
+        // RNU-FR-MWSE.
+        <SudoPassword
+          autoFocus
+          host={environment.name}
+          command={answer.command}
+          busy={busy}
+          label={label}
+          doing="Changing it…"
+          onSubmit={(password) => void allow(password)}
+        />
+      ) : (
+        <button
+          type="button"
+          className="btn btn--default btn--sm"
+          aria-disabled={busy}
+          onClick={() => {
+            if (!busy) void allow();
+          }}
+        >
+          {command ? "Check again" : label}
+        </button>
+      )}
       {error && (
         <p className="docker-alert" role="alert">
           {error}

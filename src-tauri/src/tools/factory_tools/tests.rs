@@ -453,7 +453,7 @@ fn hld_findings_after_a_proposal_on(surface: FactorySurface) -> usize {
     let out = block_on(prompt_tool(&h, thread.clone()).call(hld_change("docs/HLD.md"))).unwrap();
     assert!(out.proposed);
     assert!(comments_of(&h, &thread).iter().any(|c| c.body.contains("The run built passkeys")));
-    let findings = crate::factory::reconcile::list_impl(&h.handle(), &BUFFER).unwrap();
+    let findings = crate::factory::reconcile::list_impl(&h.handle(), &BUFFER).unwrap().findings;
     let update = serde_json::from_value(serde_json::json!({
         "path": "docs/HLD.md",
         "updates": [{ "action": "add", "after_text": "# HLD", "after": "\n\nThe design." }],

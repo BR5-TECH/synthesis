@@ -161,6 +161,7 @@ fn question() -> GraduationEscalationQuestion {
             answer: "Keep it".into(),
             summary: "Keep".into(),
             description: "The old table stays.".into(),
+            recommended: false,
         }],
     }
 }

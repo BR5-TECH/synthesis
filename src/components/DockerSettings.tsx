@@ -13,6 +13,12 @@
  * line to unverified without invoking any verification: the success that was
  * earned belonged to the values that earned it (GSS-FR-39).
  */
+import {
+  SettingsCard,
+  SettingsError,
+  SettingsRow,
+  SettingsSegments,
+} from "./settings/SettingsRow";
 import { useCallback, useEffect, useState } from "react";
 
 import * as api from "../api";
@@ -301,87 +307,70 @@ export function DockerSettings({ onBackendChange }: DockerSettingsProps) {
   };
 
   if (!backend) {
-    return (
-      <div>
-        <p className="t-p" style={{ marginBottom: 20 }}>
-          How this machine reaches Docker, for the containers your agents run
-          in.
-        </p>
-        <p className="t-p">{saveError ?? "Reading the Docker settings…"}</p>
-      </div>
+    return saveError ? (
+      <SettingsError>{saveError}</SettingsError>
+    ) : (
+      <p className="t-p">Reading the Docker settings…</p>
     );
   }
 
   const engineMode = backend.mode === "bollard";
-
   return (
-    <div>
-      <p className="t-p" style={{ marginBottom: 20 }}>
-        How this machine reaches Docker, for the containers your agents run in.
-        It belongs to you and this machine — a project never carries it.
-      </p>
-
-      <fieldset style={{ border: 0, padding: 0, margin: "0 0 20px" }}>
-        <legend className="t-label">Backend</legend>
-        {DOCKER_MODE_CHOICES.map(([value, label]) => (
-          <label
-            key={value}
-            style={{ display: "flex", alignItems: "center", gap: 8 }}
-          >
-            <input
-              type="radio"
-              name="docker-backend-mode"
-              value={value}
-              checked={backend.mode === value}
-              onChange={() => onMode(value)}
-            />
-            <span>{label}</span>
-          </label>
-        ))}
-      </fieldset>
-
+    <SettingsCard title="Docker backend">
+      <SettingsRow setting="global/docker:backend">
+        <SettingsSegments
+          name="docker-backend-mode"
+          label="Backend"
+          value={backend.mode}
+          choices={DOCKER_MODE_CHOICES.map(([value, label]) => ({ value, label }))}
+          onChange={onMode}
+        />
+      </SettingsRow>
       {engineMode ? (
-        <div style={{ marginBottom: 20 }}>
-          <label className="t-label" htmlFor="docker-endpoint-kind">
-            Docker endpoint
-          </label>
-          <select
-            id="docker-endpoint-kind"
-            value={kind}
-            onChange={(e) => onKind(e.target.value as DockerEndpointKind)}
-          >
-            {DOCKER_ENDPOINT_CHOICES.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          {kind !== "automatic" && (
-            <input
-              type="text"
-              aria-label="Docker endpoint"
-              value={endpointText}
-              placeholder={
-                kind === "unix_socket"
-                  ? "/var/run/docker.sock"
-                  : kind === "windows_pipe"
-                    ? "//./pipe/docker_engine"
-                    : "tcp://127.0.0.1:2375"
-              }
-              onChange={(e) => setEndpointText(e.target.value)}
-              onBlur={onEndpointBlur}
-              style={{ display: "block", marginTop: 8, width: "100%" }}
-            />
-          )}
-        </div>
+        <SettingsRow setting="global/docker:endpoint" htmlFor="docker-endpoint-kind">
+          <div className="set-field set-field--stack">
+            <select
+              id="docker-endpoint-kind"
+              className="select"
+              value={kind}
+              onChange={(e) => onKind(e.target.value as DockerEndpointKind)}
+            >
+              {DOCKER_ENDPOINT_CHOICES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            {kind !== "automatic" && (
+              <input
+                type="text"
+                className="input input--mono"
+                aria-label="Docker endpoint address"
+                value={endpointText}
+                placeholder={
+                  kind === "unix_socket"
+                    ? "/var/run/docker.sock"
+                    : kind === "windows_pipe"
+                      ? "//./pipe/docker_engine"
+                      : "tcp://127.0.0.1:2375"
+                }
+                onChange={(e) => setEndpointText(e.target.value)}
+                onBlur={onEndpointBlur}
+              />
+            )}
+          </div>
+        </SettingsRow>
       ) : (
-        <div style={{ marginBottom: 20 }}>
-          <label className="t-label" htmlFor="docker-cli-path">
-            Docker CLI path
-          </label>
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <SettingsRow
+          setting="global/docker:cli-path"
+          htmlFor="docker-cli-path"
+          wide
+          below={detected && <span>Found on this machine.</span>}
+        >
+          <div className="set-field">
             <input
               id="docker-cli-path"
+              className="input input--mono"
               type="text"
               value={cliPath}
               placeholder="/usr/local/bin/docker"
@@ -390,37 +379,35 @@ export function DockerSettings({ onBackendChange }: DockerSettingsProps) {
                 setDetected(false);
               }}
               onBlur={onCliPathBlur}
-              style={{ flex: 1 }}
             />
-            <button type="button" onClick={() => void browse()}>
+            <button type="button" className="btn btn--default" onClick={() => void browse()}>
               Browse…
             </button>
           </div>
-          {detected && (
-            <p className="t-ui-xs" style={{ marginTop: 6 }}>
-              Found on this machine.
-            </p>
-          )}
-        </div>
+        </SettingsRow>
       )}
-
-      <button type="button" onClick={() => void verify()} disabled={verifying}>
-        {verifying ? "Verifying…" : "Verify"}
-      </button>
-
-      <p className="t-p" role="status" style={{ marginTop: 12 }}>
-        {failure
-          ? failure
-          : backend.state === "verified"
-            ? `Verified — Docker ${backend.serverVersion ?? "answered"}.`
-            : "Not verified yet."}
-      </p>
-
-      {saveError && (
-        <p className="t-p" role="alert" style={{ marginTop: 8 }}>
-          {saveError}
-        </p>
-      )}
-    </div>
+      <SettingsRow
+        setting="global/docker:docker-status"
+        note={
+          <span role="status">
+            {failure
+              ? failure
+              : backend.state === "verified"
+                ? `Verified — Docker ${backend.serverVersion ?? "answered"}.`
+                : "Not verified yet."}
+          </span>
+        }
+        below={saveError && <SettingsError>{saveError}</SettingsError>}
+      >
+        <button
+          type="button"
+          className="btn btn--default btn--sm"
+          onClick={() => void verify()}
+          disabled={verifying}
+        >
+          {verifying ? "Verifying…" : "Verify"}
+        </button>
+      </SettingsRow>
+    </SettingsCard>
   );
 }

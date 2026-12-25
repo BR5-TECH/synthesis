@@ -7,6 +7,7 @@
  * change that the window writes with its other pending changes, so the section
  * has no Save control of its own and writes nothing when a choice is made.
  */
+import { SettingsRow } from "./settings/SettingsRow";
 import {
   limitChoices,
   limitKey,
@@ -48,22 +49,45 @@ export function GraduationSettings({
   }
 
   return (
-    <div
-      className="card"
-      style={{ padding: "14px 16px", marginBottom: 16 }}
-      data-testid="settings-graduation"
+    <SettingsRow
+      setting="project/graduation:concurrency"
+      testId="settings-graduation"
+      htmlFor="graduation-concurrency"
+      below={
+        <>
+          <span className="t-ui-xs t-muted">
+            A lower limit stops no run that works now. It starts no new run until fewer runs work
+            than the limit.
+          </span>
+          {saving && (
+            <p className="t-ui-xs t-muted" role="status">
+              Saving…
+            </p>
+          )}
+          {!saving && pending && !saveError && (
+            <p className="t-ui-xs t-muted" data-testid="graduation-pending">
+              This change is not saved yet. It is saved with the other changes when you close this
+              window.
+            </p>
+          )}
+          {saveError && (
+            <div role="alert">
+              <span className="picker-error" style={{ display: "block" }}>
+                ✗ The limit could not be saved. {saveError}
+              </span>
+              <button
+                type="button"
+                className="btn btn--default btn--sm"
+                style={{ marginTop: 6 }}
+                onClick={() => void setting.save()}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+        </>
+      }
     >
-      <label
-        htmlFor="graduation-concurrency"
-        style={{ fontSize: "var(--fs-ui-md)", fontWeight: 600, color: "var(--fg-1)" }}
-      >
-        Concurrent implementation runs
-      </label>
-      <div className="t-ui-sm t-muted" style={{ marginBottom: 10 }}>
-        The most runs this project works at the same time. Stream runs and
-        direct runs count together. Each stream or worktree still works one
-        run at a time.
-      </div>
       <select
         id="graduation-concurrency"
         className="select"
@@ -77,41 +101,6 @@ export function GraduationSettings({
           </option>
         ))}
       </select>
-      <p className="t-ui-xs t-muted" style={{ margin: "8px 0 0" }}>
-        A lower limit stops no run that works now. It starts no new run until
-        fewer runs work than the limit.
-      </p>
-
-      {saving && (
-        <p className="t-ui-xs t-muted" role="status" style={{ margin: "8px 0 0" }}>
-          Saving…
-        </p>
-      )}
-      {!saving && pending && !saveError && (
-        <p
-          className="t-ui-xs t-muted"
-          data-testid="graduation-pending"
-          style={{ margin: "8px 0 0" }}
-        >
-          This change is not saved yet. It is saved with the other changes when
-          you close this window.
-        </p>
-      )}
-      {saveError && (
-        <div role="alert" style={{ marginTop: 8 }}>
-          <span className="picker-error" style={{ display: "block" }}>
-            ✗ The limit could not be saved. {saveError}
-          </span>
-          <button
-            type="button"
-            className="btn btn--default btn--sm"
-            style={{ marginTop: 6 }}
-            onClick={() => void setting.save()}
-          >
-            Retry
-          </button>
-        </div>
-      )}
-    </div>
+    </SettingsRow>
   );
 }

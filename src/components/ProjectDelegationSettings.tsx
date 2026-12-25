@@ -6,6 +6,7 @@
  * machine only and persists at once, outside the section dirty state and the
  * save-before-close sweep.
  */
+import { SettingsCard, SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -85,60 +86,42 @@ export function ProjectDelegationSettings() {
   };
 
   return (
-    <section
-      data-testid="project-delegation-settings"
-      aria-labelledby="delegation-heading"
-      style={{ marginBottom: 24, maxWidth: 560 }}
-    >
-      <h3 id="delegation-heading" className="t-label">
-        Delegation
-      </h3>
-      <p className="t-p" style={{ marginBottom: 12 }}>
-        An agent can give parts of a large task to sub-agents, which work at the same time.
-      </p>
-      <label className="t-ui-sm" htmlFor="delegation-time-limit">
-        Time limit per task (seconds)
-      </label>
-      <input
-        id="delegation-time-limit"
-        data-testid="delegation-time-limit"
-        className="input"
-        type="text"
-        inputMode="numeric"
-        value={text}
-        disabled={!loaded}
-        aria-invalid={rangeError !== null}
-        aria-describedby="delegation-time-limit-note"
-        style={{ width: 96, marginLeft: 8 }}
-        onChange={(event) => {
-          setText(event.target.value);
-          setRangeError(null);
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !isImeComposing(event)) commit();
-        }}
-      />
+    <SettingsCard title="Delegation" testId="project-delegation-settings">
       {/* SET-FR-LMXP */}
-      <p id="delegation-time-limit-note" className="t-ui-xs t-muted">
-        The limit applies to each sub-agent task that starts after you change it. The time that
-        a task waits in the queue does not count.
-      </p>
-      {rangeError && (
-        <p
-          className="t-ui-xs"
-          role="alert"
-          data-testid="delegation-time-limit-error"
-          style={{ color: "var(--danger)" }}
-        >
-          {rangeError}
-        </p>
-      )}
-      {error && (
-        <p className="t-ui-xs" role="alert" style={{ marginTop: 8, color: "var(--danger)" }}>
-          {error}
-        </p>
-      )}
-    </section>
+      <SettingsRow
+        setting="project/agents:delegation-time-limit"
+        htmlFor="delegation-time-limit"
+        noteId="delegation-time-limit-note"
+        below={
+          <>
+            {rangeError && (
+              <SettingsError testId="delegation-time-limit-error">{rangeError}</SettingsError>
+            )}
+            {error && <SettingsError>{error}</SettingsError>}
+          </>
+        }
+      >
+        <input
+          id="delegation-time-limit"
+          data-testid="delegation-time-limit"
+          className="input input--number"
+          type="text"
+          inputMode="numeric"
+          value={text}
+          disabled={!loaded}
+          aria-invalid={rangeError !== null}
+          aria-describedby="delegation-time-limit-note"
+          onChange={(event) => {
+            setText(event.target.value);
+            setRangeError(null);
+          }}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !isImeComposing(event)) commit();
+          }}
+        />
+        <span className="set-row__unit">seconds</span>
+      </SettingsRow>
+    </SettingsCard>
   );
 }

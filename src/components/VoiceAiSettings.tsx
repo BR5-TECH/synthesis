@@ -6,6 +6,7 @@
  * here until a verification commits them, and a key never comes back from the
  * backend (VAI-FR-LLAE).
  */
+import { SettingsCard, SettingsRow, SettingsSegments } from "./settings/SettingsRow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -161,40 +162,33 @@ function PushToTalkSettings() {
   };
 
   return (
-    <div data-testid="voice-push-to-talk" style={{ marginTop: 20 }}>
-      <h3 className="t-h3">Push-to-Talk</h3>
+    <SettingsCard title="Push-to-Talk" testId="voice-push-to-talk">
       {/* VAI-FR-HVNJ, VAI-FR-RASA. */}
-      <div className="t-ui-sm t-muted" data-testid="voice-ptt-scope" style={{ marginBottom: 10 }}>
-        These settings apply to Push-to-Talk only.
-      </div>
-      <div role="radiogroup" aria-label="Push-to-Talk behaviour" style={{ marginBottom: 10 }}>
-        {(["hold", "toggle"] as const).map((value) => (
-          <label key={value} style={{ marginRight: 12 }}>
-            <input
-              type="radio"
-              name="voice-behaviour"
-              checked={behaviour === value}
-              onChange={() => chooseBehaviour(value)}
-            />{" "}
-            {value === "hold" ? "Hold" : "Toggle"}
-          </label>
-        ))}
-      </div>
-      <div className="voice-settings__hotkey">
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          data-testid="voice-hotkey"
-          aria-label={`Push-to-Talk hotkey: ${hotkey}`}
-          onClick={() => {
-            setMessage(null);
-            setCapturing(true);
-          }}
-          onKeyDown={onCaptureKey}
-          onBlur={() => setCapturing(false)}
-        >
-          {capturing ? "Press a key…" : hotkey}
-        </button>
+      <SettingsRow
+        setting="global/voice-ai:ptt-behaviour"
+        note={<span data-testid="voice-ptt-scope">These settings apply to Push-to-Talk only.</span>}
+      >
+        <SettingsSegments
+          name="voice-behaviour"
+          label="Push-to-Talk behaviour"
+          value={behaviour}
+          choices={[
+            { value: "hold", label: "Hold" },
+            { value: "toggle", label: "Toggle" },
+          ]}
+          onChange={chooseBehaviour}
+        />
+      </SettingsRow>
+      <SettingsRow
+        setting="global/voice-ai:ptt-hotkey"
+        below={
+          message && (
+            <span role="status" data-testid="voice-hotkey-message">
+              {message}
+            </span>
+          )
+        }
+      >
         <button
           type="button"
           className="btn btn--ghost btn--sm"
@@ -206,13 +200,22 @@ function PushToTalkSettings() {
         >
           Restore default
         </button>
-      </div>
-      {message && (
-        <div className="t-ui-sm t-muted" role="status" data-testid="voice-hotkey-message">
-          {message}
-        </div>
-      )}
-    </div>
+        <button
+          type="button"
+          className="btn btn--default btn--sm"
+          data-testid="voice-hotkey"
+          aria-label={`Push-to-Talk hotkey: ${hotkey}`}
+          onClick={() => {
+            setMessage(null);
+            setCapturing(true);
+          }}
+          onKeyDown={onCaptureKey}
+          onBlur={() => setCapturing(false)}
+        >
+          {capturing ? "Press a key…" : hotkey}
+        </button>
+      </SettingsRow>
+    </SettingsCard>
   );
 }
 
@@ -412,10 +415,10 @@ export function VoiceAiSettings() {
     record.transcriptionRoute === "http" || capabilities?.realtimeTranscription === "turn";
   return (
     <>
-      <div style={{ marginBottom: 16 }} data-testid="voice-ai-explanation">
-        <p className="t-p" style={{ margin: 0 }}>
-          The service that turns speech into text and text into speech. It has its own keys, kept{" "}
-          {keptWhere(host)} and never shown back to you. One provider is active at a time.
+      <div data-testid="voice-ai-explanation">
+        <p className="set-section__sentence">
+          Its keys are its own, kept {keptWhere(host)} and never shown back to you. One provider is
+          active at a time.
         </p>
         {/* VAI-FR-KWOT. */}
         {integrations.active === null && (
@@ -647,7 +650,7 @@ export function VoiceAiSettings() {
           <label className="t-ui-sm">
             Transcription{" "}
             <select
-              className="input"
+              className="select"
               data-testid="voice-transcription-route"
               disabled={!capabilities || unverified}
               value={record.transcriptionRoute}
@@ -670,7 +673,7 @@ export function VoiceAiSettings() {
           <label className="t-ui-sm">
             Speech{" "}
             <select
-              className="input"
+              className="select"
               data-testid="voice-speech-route"
               disabled={!capabilities || unverified || speechRoutes(capabilities).length === 0}
               value={record.speechRoute ?? ""}

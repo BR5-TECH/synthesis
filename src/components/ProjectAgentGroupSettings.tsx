@@ -7,6 +7,7 @@
  * persist at once, outside the section dirty state and the save-before-close
  * sweep.
  */
+import { SettingsCard, SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 
@@ -99,22 +100,15 @@ export function ProjectAgentGroupSettings() {
   };
 
   return (
-    <section
-      data-testid="project-agent-group-settings"
-      aria-labelledby="agent-group-heading"
-      style={{ marginBottom: 24, maxWidth: 560 }}
-    >
-      <h3 id="agent-group-heading" className="t-label">
-        Multi-persona conversations
-      </h3>
-      <p className="t-p" style={{ marginBottom: 12 }}>
-        Hear more voices. When you tag one agent, the other agents advise it. When you tag several
-        agents or use @all, one of them writes a Synthesis of the replies. The choice belongs to
-        you: it is stored on this machine and is never committed.
-      </p>
-
-      <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <SettingsCard testId="project-agent-group-settings">
+      <SettingsRow
+        setting="project/agents:multi-persona"
+        htmlFor="agent-group-switch"
+        below={error && <SettingsError>{error}</SettingsError>}
+      >
         <input
+          id="agent-group-switch"
+          className="set-switch"
           type="checkbox"
           role="switch"
           data-testid="agent-group-switch"
@@ -122,24 +116,27 @@ export function ProjectAgentGroupSettings() {
           disabled={settings === null}
           onChange={(event) => settings && save({ ...settings, enabled: event.target.checked })}
         />
-        <span>Multi-persona conversations</span>
-      </label>
-
-      <div style={{ marginTop: 12 }}>
-        <label className="t-ui-sm" htmlFor="agent-group-timeout">
-          Join timeout (seconds)
-        </label>
+      </SettingsRow>
+      <SettingsRow
+        setting="project/agents:join-timeout"
+        htmlFor="agent-group-timeout"
+        noteId="agent-group-timeout-note"
+        below={
+          timeoutError && (
+            <SettingsError testId="agent-group-timeout-error">{timeoutError}</SettingsError>
+          )
+        }
+      >
         <input
           id="agent-group-timeout"
           data-testid="agent-group-timeout"
-          className="input"
+          className="input input--number"
           type="text"
           inputMode="numeric"
           value={timeoutText}
           disabled={settings === null}
           aria-invalid={timeoutError !== null}
           aria-describedby="agent-group-timeout-note"
-          style={{ width: 96, marginLeft: 8 }}
           onChange={(event) => {
             setTimeoutText(event.target.value);
             setTimeoutError(null);
@@ -149,22 +146,8 @@ export function ProjectAgentGroupSettings() {
             if (event.key === "Enter" && !isImeComposing(event)) commitTimeout();
           }}
         />
-        <p id="agent-group-timeout-note" className="t-ui-xs t-muted">
-          The wait starts when most of the agents have answered. Agents that have not answered
-          when it ends are skipped.
-        </p>
-        {timeoutError && (
-          <p className="t-ui-xs" role="alert" data-testid="agent-group-timeout-error" style={{ color: "var(--danger)" }}>
-            {timeoutError}
-          </p>
-        )}
-      </div>
-
-      {error && (
-        <p className="t-ui-xs" role="alert" style={{ marginTop: 8, color: "var(--danger)" }}>
-          {error}
-        </p>
-      )}
-    </section>
+        <span className="set-row__unit">seconds</span>
+      </SettingsRow>
+    </SettingsCard>
   );
 }

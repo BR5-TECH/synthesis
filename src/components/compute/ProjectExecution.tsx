@@ -4,6 +4,7 @@
  * The pool of executors of this project. It is kept on this machine and each
  * change persists at once, so the section holds no dirty state.
  */
+import { SettingsCard, SettingsChoices, SettingsRow } from "../settings/SettingsRow";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import * as api from "../../api";
@@ -161,93 +162,90 @@ export function ProjectExecution() {
 
   return (
     <div className="compute">
-      <section className="executors" aria-labelledby={`${addId}-title`}>
-        <h4 className="compute-heading" id={`${addId}-title`}>
-          Executors
-        </h4>
-        <p className="t-ui-xs">
-          A run goes to the first executor in this list that has room. The runs of one stream stay on
-          one executor.
-        </p>
-        <ol className="executors__list">
-          {executors.map((executor, at) => (
-            <ExecutorRow
-              key={executor.providerId ?? "this_machine"}
-              executor={executor}
-              at={at}
-              count={executors.length}
-              onMove={(direction) => move(executor, at, direction)}
-              onRemove={() =>
-                change(
-                  (current) => current.filter((member) => idOf(member) !== executor.providerId),
-                  `${executor.label} is removed. A run that it has stays there.`,
-                )
-              }
-              onLimit={(maxRuns) =>
-                change(
-                  (current) =>
-                    current.map((m) => (idOf(m) === executor.providerId ? { ...m, maxRuns } : m)),
-                  "The number of runs is saved.",
-                )
-              }
-              moveRef={(direction) => (node) => {
-                const name = key(executor.providerId, direction);
-                if (node) movers.current.set(name, node);
-                else movers.current.delete(name);
-              }}
-            />
-          ))}
-        </ol>
-        {/* Always mounted, so that a screen reader hears each change. */}
-        <p className="t-ui-xs" role="status">
-          {said}
-        </p>
-        {error && (
-          <p className="docker-alert" role="alert">
-            {error}
-          </p>
-        )}
-        {devcontainer && !away ? (
-          <p className="t-ui-xs">
-            This project runs its agents in a dev container, which cannot run on another machine. So
-            its runs stay {host ? `on ${host}` : "on this machine"}.
-          </p>
-        ) : available.length > 0 ? (
-          <div className="executors__add">
-            <label className="t-label" htmlFor={addId}>
-              Add an executor
-            </label>
-            <select
-              id={addId}
-              className="input"
-              value={adding || available[0].id}
-              onChange={(e) => setAdding(e.target.value)}
-            >
-              {available.map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.label} ({provider.provisions ? "virtual machines" : "SSH host"})
-                </option>
+      <SettingsCard>
+        <SettingsRow setting="project/execution:executors" labelId={`${addId}-title`} wide>
+          <section className="executors" aria-labelledby={`${addId}-title`}>
+            <ol className="executors__list">
+              {executors.map((executor, at) => (
+                <ExecutorRow
+                  key={executor.providerId ?? "this_machine"}
+                  executor={executor}
+                  at={at}
+                  count={executors.length}
+                  onMove={(direction) => move(executor, at, direction)}
+                  onRemove={() =>
+                    change(
+                      (current) => current.filter((member) => idOf(member) !== executor.providerId),
+                      `${executor.label} is removed. A run that it has stays there.`,
+                    )
+                  }
+                  onLimit={(maxRuns) =>
+                    change(
+                      (current) =>
+                        current.map((m) => (idOf(m) === executor.providerId ? { ...m, maxRuns } : m)),
+                      "The number of runs is saved.",
+                    )
+                  }
+                  moveRef={(direction) => (node) => {
+                    const name = key(executor.providerId, direction);
+                    if (node) movers.current.set(name, node);
+                    else movers.current.delete(name);
+                  }}
+                />
               ))}
-            </select>
-            <button type="button" className="btn btn--default" onClick={add}>
-              Add
-            </button>
-          </div>
-        ) : (
-          <div className="executors__add">
-            <p className="t-ui-xs">
-              Add an SSH host or a provider of virtual machines in Global settings to use it here.
+            </ol>
+            {/* Always mounted, so that a screen reader hears each change. */}
+            <p className="t-ui-xs" role="status">
+              {said}
             </p>
-            <button type="button" className="btn btn--default btn--sm" onClick={openCompute}>
-              Open Compute settings
-            </button>
-          </div>
-        )}
-        <p className="docker-state agent-env__local">
-          This list is kept {host ? `on ${host}` : "on this machine"} and is not committed with the
-          project.
-        </p>
-      </section>
+            {error && (
+              <p className="docker-alert" role="alert">
+                {error}
+              </p>
+            )}
+            {devcontainer && !away ? (
+              <p className="t-ui-xs">
+                This project runs its agents in a dev container, which cannot run on another machine. So
+                its runs stay {host ? `on ${host}` : "on this machine"}.
+              </p>
+            ) : available.length > 0 ? (
+              <div className="executors__add">
+                <label className="t-label" htmlFor={addId}>
+                  Add an executor
+                </label>
+                <select
+                  id={addId}
+                  className="select"
+                  value={adding || available[0].id}
+                  onChange={(e) => setAdding(e.target.value)}
+                >
+                  {available.map((provider) => (
+                    <option key={provider.id} value={provider.id}>
+                      {provider.label} ({provider.provisions ? "virtual machines" : "SSH host"})
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn--default" onClick={add}>
+                  Add
+                </button>
+              </div>
+            ) : (
+              <div className="executors__add">
+                <p className="t-ui-xs">
+                  Add an SSH host or a provider of virtual machines in Global settings to use it here.
+                </p>
+                <button type="button" className="btn btn--default btn--sm" onClick={openCompute}>
+                  Open Compute settings
+                </button>
+              </div>
+            )}
+            <p className="docker-state agent-env__local">
+              This list is kept {host ? `on ${host}` : "on this machine"} and is not committed with the
+              project.
+            </p>
+          </section>
+        </SettingsRow>
+      </SettingsCard>
       {codexLoginFolder && (
         <p className={away ? "docker-alert" : "t-ui-xs"} role={away ? "alert" : undefined}>
           Codex in login folder mode cannot run on another machine. Change it to an access token in
@@ -277,32 +275,23 @@ export function ProjectExecution() {
           {vmProviders.map((provider) => (
             <ProjectMachineSize key={provider.id} provider={provider} />
           ))}
-          <fieldset className="agent-env">
-            <legend className="agent-env__legend">Vendor image on other machines</legend>
-            <div className="agent-env__choices" role="radiogroup" aria-label="Vendor image">
-              {DELIVERIES.map(([way, label, note]) => (
-                <label
-                  className="agent-env__choice"
-                  key={way}
-                  data-selected={pool.imageDelivery === way}
-                >
-                  <input
-                    type="radio"
-                    name="image-delivery"
-                    value={way}
-                    checked={pool.imageDelivery === way}
-                    onChange={() =>
-                      save((current) => ({ ...current, imageDelivery: way }), "The image way is saved.")
-                    }
-                  />
-                  <span className="agent-env__choice-text">
-                    <span className="agent-env__choice-label">{label}</span>
-                    <span className="agent-env__choice-note">{note}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <SettingsCard>
+            <SettingsRow
+              setting="project/execution:image-delivery"
+              labelId={`${addId}-image`}
+              wide
+            >
+              <SettingsChoices
+                name="image-delivery"
+                labelledBy={`${addId}-image`}
+                value={pool.imageDelivery}
+                choices={DELIVERIES.map(([value, label, note]) => ({ value, label, note }))}
+                onChange={(way) =>
+                  save((current) => ({ ...current, imageDelivery: way }), "The image way is saved.")
+                }
+              />
+            </SettingsRow>
+          </SettingsCard>
         </>
       )}
     </div>

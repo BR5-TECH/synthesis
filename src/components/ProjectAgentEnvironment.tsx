@@ -7,6 +7,7 @@
  * is never committed, and it persists at once through "save agent
  * environment", outside the dirty state of SET-FR-08.
  */
+import { SettingsCard, SettingsChoices, SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -105,34 +106,23 @@ export function ProjectAgentEnvironment({ contentRoot = "" }: ProjectAgentEnviro
 
   return (
     <>
-      <fieldset className="agent-env" aria-label="Agent environment">
-        <legend className="agent-env__legend">Agent environment</legend>
-        <div className="agent-env__choices" role="radiogroup" aria-label="Agent environment">
-          {SOURCE_CHOICES.map(([source, label, note]) => (
-            <label className="agent-env__choice" key={source} data-selected={shown === source}>
-              <input
-                type="radio"
-                name="agent-environment"
-                value={source}
-                checked={shown === source}
-                onChange={() => void choose(source)}
-              />
-              <span className="agent-env__choice-text">
-                <span className="agent-env__choice-label">{label}</span>
-                <span className="agent-env__choice-note">{note}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <p className="docker-state agent-env__local">
-          This choice is kept on this machine and is not committed with the project.
-        </p>
-        {refusal && (
-          <p className="docker-alert" role="alert">
-            {refusal}
-          </p>
-        )}
-      </fieldset>
+      <SettingsCard>
+        <SettingsRow
+          setting="project/docker:agent-environment"
+          labelId="agent-environment-label"
+          wide
+          note="This choice is kept on this machine and is not committed with the project."
+          below={refusal && <SettingsError>{refusal}</SettingsError>}
+        >
+          <SettingsChoices
+            name="agent-environment"
+            labelledBy="agent-environment-label"
+            value={shown}
+            choices={SOURCE_CHOICES.map(([value, label, note]) => ({ value, label, note }))}
+            onChange={(source) => void choose(source)}
+          />
+        </SettingsRow>
+      </SettingsCard>
       {shown === "devcontainer" ? (
         <ProjectDevcontainer state={state} onState={applied} />
       ) : (

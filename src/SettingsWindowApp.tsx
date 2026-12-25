@@ -296,6 +296,7 @@ export function SettingsWindowApp({
     <div className="app settings-window">
       <SettingsBody
         environmentName={environmentNameOf(context?.projectKey ?? "", environments)}
+        projectName={context?.projectName ?? ""}
         scopes={scopes}
         sectionRequest={sectionRequest}
         autoFocus

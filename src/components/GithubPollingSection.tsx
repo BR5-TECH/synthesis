@@ -8,6 +8,7 @@
  * change persists at once, outside the section dirty state (SET-FR-VLQJ), so
  * this section holds nothing to save.
  */
+import { SettingsCard, SettingsError, SettingsMore, SettingsRow } from "./settings/SettingsRow";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -283,37 +284,56 @@ export function GithubPollingSection() {
   const report = view ? configurationText(view) : null;
 
   return (
-    <div
-      className="card"
-      style={{ padding: "14px 16px", marginBottom: 16 }}
-      data-testid="settings-github-polling"
-    >
-      <div style={{ fontSize: "var(--fs-ui-md)", fontWeight: 600, color: "var(--fg-1)" }}>
-        Ready tasks from GitHub
-      </div>
-      <div className="t-ui-sm t-muted" style={{ marginBottom: 12 }}>
-        The Git panel lists the open Tasks of this repository whose Status in
-        the selected GitHub Project is the Ready status chosen below. A claim
-        moves the Task to the In Progress status. An open issue on the Blocked
-        status counts as blocked in the delivery plan.
-      </div>
-
-      {view === null && !readError && <div className="t-muted t-ui-sm">Loading…</div>}
-      {readError && (
-        <span className="picker-error" role="alert" style={{ display: "block" }}>
-          ✗ {readError}
-        </span>
-      )}
+    <SettingsCard title="Ready tasks from GitHub" testId="settings-github-polling">
+      <SettingsMore summary="How the Git panel uses these settings">
+        <p>
+          The Git panel lists the open Tasks of this repository whose Status in the selected GitHub
+          Project is the Ready status. A claim moves the Task to the In Progress status. An open
+          issue on the Blocked status counts as blocked in the delivery plan.
+        </p>
+      </SettingsMore>
+      {view === null && !readError && <p className="set-card__block t-ui-sm">Loading…</p>}
+      {readError && <SettingsError>✗ {readError}</SettingsError>}
 
       {view && (
-        <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: "10px 12px", alignItems: "center" }}>
-          <label className="t-ui-sm" htmlFor="github-polling-project">
-            GitHub Project
-          </label>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <>
+          <SettingsRow
+            setting="project/github-polling:github-project"
+            htmlFor="github-polling-project"
+            below={
+              <>
+                {projects === null && !projectsError && <span>Loading Projects…</span>}
+                {projectsError && (
+                  <div className="set-field">
+                    <span className="picker-error" role="alert" data-testid="github-projects-error">
+                      ✗ {projectsError}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => void loadProjects()}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+                {report && (
+                  <p
+                    className={report.error ? "picker-error t-ui-sm" : "t-ui-sm"}
+                    data-testid="github-polling-configuration"
+                    role={report.error ? "alert" : undefined}
+                    style={{ margin: 0 }}
+                  >
+                    {report.text}
+                  </p>
+                )}
+              </>
+            }
+          >
             <select
               id="github-polling-project"
-              className="input input--sm"
+              className="select"
+              style={{ maxWidth: 300 }}
               value={selected ?? NONE}
               disabled={busy}
               onChange={(e) =>
@@ -332,65 +352,55 @@ export function GithubPollingSection() {
                 </option>
               ))}
             </select>
-            {projects === null && !projectsError && (
-              <span className="t-ui-xs t-muted">Loading Projects…</span>
-            )}
-          </div>
+          </SettingsRow>
 
           {selected !== null && (
             <>
-              <label className="t-ui-sm" htmlFor="github-polling-ready-status">
-                Ready status
-              </label>
-              <StatusSelector
-                id="github-polling-ready-status"
-                value={readyStatus}
-                others={[
-                  { name: inProgressStatus, label: "In Progress status" },
-                  { name: blockedStatus, label: "Blocked status" },
-                ]}
-                options={statusOptions}
-                loading={statusOptions === null && statusError === null}
-                disabled={busy}
-                onChange={(name) => void save(selected, interval, { ...names, readyStatus: name })}
-              />
-              <label className="t-ui-sm" htmlFor="github-polling-in-progress-status">
-                In Progress status
-              </label>
-              <StatusSelector
-                id="github-polling-in-progress-status"
-                value={inProgressStatus}
-                others={[
-                  { name: readyStatus, label: "Ready status" },
-                  { name: blockedStatus, label: "Blocked status" },
-                ]}
-                options={statusOptions}
-                loading={statusOptions === null && statusError === null}
-                disabled={busy}
-                onChange={(name) =>
-                  void save(selected, interval, { ...names, inProgressStatus: name })
-                }
-              />
-              <label className="t-ui-sm" htmlFor="github-polling-blocked-status">
-                Blocked status
-              </label>
-              <StatusSelector
-                id="github-polling-blocked-status"
-                value={blockedStatus}
-                others={[
-                  { name: readyStatus, label: "Ready status" },
-                  { name: inProgressStatus, label: "In Progress status" },
-                ]}
-                optional
-                options={statusOptions}
-                loading={statusOptions === null && statusError === null}
-                disabled={busy}
-                onChange={(name) => void save(selected, interval, { ...names, blockedStatus: name })}
-              />
+              <SettingsRow setting="project/github-polling:ready-status" htmlFor="github-polling-ready-status">
+                <StatusSelector
+                  id="github-polling-ready-status"
+                  value={readyStatus}
+                  others={[
+                    { name: inProgressStatus, label: "In Progress status" },
+                    { name: blockedStatus, label: "Blocked status" },
+                  ]}
+                  options={statusOptions}
+                  loading={statusOptions === null && statusError === null}
+                  disabled={busy}
+                  onChange={(name) => void save(selected, interval, { ...names, readyStatus: name })}
+                />
+              </SettingsRow>
+              <SettingsRow setting="project/github-polling:in-progress-status" htmlFor="github-polling-in-progress-status">
+                <StatusSelector
+                  id="github-polling-in-progress-status"
+                  value={inProgressStatus}
+                  others={[
+                    { name: readyStatus, label: "Ready status" },
+                    { name: blockedStatus, label: "Blocked status" },
+                  ]}
+                  options={statusOptions}
+                  loading={statusOptions === null && statusError === null}
+                  disabled={busy}
+                  onChange={(name) => void save(selected, interval, { ...names, inProgressStatus: name })}
+                />
+              </SettingsRow>
+              <SettingsRow setting="project/github-polling:blocked-status" htmlFor="github-polling-blocked-status">
+                <StatusSelector
+                  id="github-polling-blocked-status"
+                  value={blockedStatus}
+                  others={[
+                    { name: readyStatus, label: "Ready status" },
+                    { name: inProgressStatus, label: "In Progress status" },
+                  ]}
+                  optional
+                  options={statusOptions}
+                  loading={statusOptions === null && statusError === null}
+                  disabled={busy}
+                  onChange={(name) => void save(selected, interval, { ...names, blockedStatus: name })}
+                />
+              </SettingsRow>
               {statusError && (
-                <div
-                  style={{ gridColumn: "2", display: "flex", alignItems: "center", gap: 8 }}
-                >
+                <div className="set-card__block set-field set-keep">
                   <span
                     className="picker-error t-ui-sm"
                     role="alert"
@@ -410,77 +420,51 @@ export function GithubPollingSection() {
             </>
           )}
 
-          <label className="t-ui-sm" htmlFor="github-polling-interval">
-            Polling interval
-          </label>
-          <select
-            id="github-polling-interval"
-            className="input input--sm"
-            style={{ justifySelf: "start" }}
-            value={interval === null ? NONE : String(interval)}
-            disabled={busy}
-            onChange={(e) =>
-              void save(
-                selected,
-                e.target.value === NONE
-                  ? null
-                  : (Number(e.target.value) as GithubPollingInterval),
-                names,
+          <SettingsRow
+            setting="project/github-polling:polling-interval"
+            htmlFor="github-polling-interval"
+            below={
+              view.settings.intervalMinutes === null &&
+              view.settings.projectNodeId !== null &&
+              view.configuration.state !== "valid" && (
+                <span>
+                  The interval is Off: nothing is polled on launch or on a timer, and Refresh in the
+                  Git panel still works.
+                </span>
               )
             }
           >
-            <option value={NONE}>Off</option>
-            {GITHUB_POLLING_INTERVALS.map((m) => (
-              <option key={m} value={String(m)}>
-                {m} {m === 1 ? "minute" : "minutes"}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {projectsError && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-          <span className="picker-error" role="alert" data-testid="github-projects-error">
-            ✗ {projectsError}
-          </span>
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            onClick={() => void loadProjects()}
-          >
-            Retry
-          </button>
-        </div>
+            <select
+              id="github-polling-interval"
+              className="select"
+              value={interval === null ? NONE : String(interval)}
+              disabled={busy}
+              onChange={(e) =>
+                void save(
+                  selected,
+                  e.target.value === NONE
+                    ? null
+                    : (Number(e.target.value) as GithubPollingInterval),
+                  names,
+                )
+              }
+            >
+              <option value={NONE}>Off</option>
+              {GITHUB_POLLING_INTERVALS.map((m) => (
+                <option key={m} value={String(m)}>
+                  {m} {m === 1 ? "minute" : "minutes"}
+                </option>
+              ))}
+            </select>
+          </SettingsRow>
+        </>
       )}
 
       {saveError && (
-        <span
-          className="picker-error"
-          role="alert"
-          data-testid="github-polling-save-error"
-          style={{ display: "block", marginTop: 10 }}
-        >
-          ✗ {saveError}
-        </span>
+        <div className="set-card__block set-keep">
+          <SettingsError testId="github-polling-save-error">✗ {saveError}</SettingsError>
+        </div>
       )}
-
-      {report && (
-        <p
-          className={report.error ? "picker-error t-ui-sm" : "t-ui-sm"}
-          data-testid="github-polling-configuration"
-          role={report.error ? "alert" : undefined}
-          style={{ marginTop: 12, marginBottom: 0 }}
-        >
-          {report.text}
-        </p>
-      )}
-      {view && view.settings.intervalMinutes === null && view.settings.projectNodeId !== null && view.configuration.state !== "valid" && (
-        <p className="t-ui-xs t-muted" style={{ marginTop: 6, marginBottom: 0 }}>
-          The interval is Off: nothing is polled on launch or on a timer, and
-          Refresh in the Git panel still works.
-        </p>
-      )}
-    </div>
+    </SettingsCard>
   );
 }

@@ -9,6 +9,12 @@
  * A choice persists at once through `"save project embeddings mode"`, outside
  * the section dirty state and the save-before-close sweep (SET-FR-DHIZ).
  */
+import {
+  SettingsCard,
+  SettingsError,
+  SettingsRow,
+  SettingsSegments,
+} from "./settings/SettingsRow";
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -125,82 +131,75 @@ export function ProjectIndexingSettings() {
 
   return (
     <div data-testid="project-indexing-settings">
-      <p className="t-p" style={{ marginBottom: 20, maxWidth: 560 }}>
-        Whether embeddings improve search in this project. The choice belongs to
-        you: it is stored on this machine, is the same in every worktree, and is
-        never committed.
-      </p>
-
-      <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
-        <legend className="t-label">Embeddings</legend>
-        {MODE_CHOICES.map(([value, label]) => (
-          <label key={value} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <input
-              type="radio"
-              name="project-embeddings-mode"
-              value={value}
-              checked={effectiveMode === value}
-              disabled={mode === null}
-              onChange={() => choose(value)}
-            />
-            <span>{label}</span>
-          </label>
-        ))}
-      </fieldset>
-
-      {/* SET-FR-MKDJ: whether they work, and why not. */}
-      {status && (
-        <p className="t-ui-xs t-muted" data-testid="project-indexing-working" style={{ maxWidth: 560 }}>
-          {reason ??
-            (project ? "Embeddings work for this project." : "The index status is not known yet.")}{" "}
-          {!globalEnabled && (
-            <button type="button" className="btn btn--sm btn--ghost" onClick={openGlobal}>
-              Open Global Indexing
-            </button>
-          )}
-        </p>
-      )}
-
-      {/* SET-FR-VGQB: the model download, which the Global section starts. */}
-      {status && <DownloadProgress status={status} />}
-
-      {/* SET-FR-UNRY: the index status of the open project. */}
-      {project && (
-        <div style={{ marginTop: 16, maxWidth: 560 }} data-testid="project-indexing-status">
-          <p className="t-ui-sm">{STATE_LABELS[project.state]}</p>
-          <p className="t-ui-xs t-muted">{gitLine(project)}</p>
-          <p className="t-ui-xs t-muted">
-            {project.specChunks} specification chunks and {project.documentChunks} document chunks
-            have vectors.
-          </p>
-          <JobProgress job={project.job} />
-          {project.lastError && (
-            <p className="t-ui-xs" role="alert" style={{ color: "var(--danger)" }}>
-              The last embedding job failed: {project.lastError}
-            </p>
-          )}
-        </div>
-      )}
-
-      <div style={{ marginTop: 16 }}>
-        {/* SET-FR-HRRN: disabled while embeddings do not work, with the reason
-            stated above. */}
-        <button
-          ref={reindexButton}
-          type="button"
-          className="btn btn--default"
-          disabled={!project?.working}
-          onClick={() => setReindexOpen(true)}
+      <SettingsCard>
+        <SettingsRow
+          setting="project/indexing:project-embeddings"
+          below={
+            <>
+              {/* SET-FR-MKDJ: whether they work, and why not. */}
+              {status && (
+                <span data-testid="project-indexing-working">
+                  {reason ??
+                    (project
+                      ? "Embeddings work for this project."
+                      : "The index status is not known yet.")}{" "}
+                  {!globalEnabled && (
+                    <button type="button" className="btn btn--sm btn--ghost" onClick={openGlobal}>
+                      Open Global Indexing
+                    </button>
+                  )}
+                </span>
+              )}
+              {error && <SettingsError>{error}</SettingsError>}
+            </>
+          }
         >
-          Reindex…
-        </button>
-      </div>
-
-      {error && (
-        <p className="t-ui-xs" role="alert" style={{ marginTop: 12, color: "var(--danger)" }}>
-          {error}
-        </p>
-      )}
+          <SettingsSegments
+            name="project-embeddings-mode"
+            label="Embeddings"
+            value={effectiveMode}
+            choices={MODE_CHOICES.map(([value, label]) => ({ value, label }))}
+            disabled={mode === null}
+            onChange={choose}
+          />
+        </SettingsRow>
+        <SettingsRow
+          setting="project/indexing:reindex"
+          below={
+            <>
+              {/* SET-FR-VGQB: the model download, which the Global section starts. */}
+              {status && <DownloadProgress status={status} />}
+              {/* SET-FR-UNRY: the index status of the open project. */}
+              {project && (
+                <div data-testid="project-indexing-status">
+                  <p className="t-ui-sm">{STATE_LABELS[project.state]}</p>
+                  <p className="t-ui-xs t-muted">{gitLine(project)}</p>
+                  <p className="t-ui-xs t-muted">
+                    {project.specChunks} specification chunks and {project.documentChunks} document
+                    chunks have vectors.
+                  </p>
+                  <JobProgress job={project.job} />
+                  {project.lastError && (
+                    <SettingsError>The last embedding job failed: {project.lastError}</SettingsError>
+                  )}
+                </div>
+              )}
+            </>
+          }
+        >
+          {/* SET-FR-HRRN: disabled while embeddings do not work, with the reason
+              stated above. */}
+          <button
+            ref={reindexButton}
+            type="button"
+            className="btn btn--default btn--sm"
+            disabled={!project?.working}
+            onClick={() => setReindexOpen(true)}
+          >
+            Reindex…
+          </button>
+        </SettingsRow>
+      </SettingsCard>
 
       {reindexOpen && project && (
         <ReindexDialog

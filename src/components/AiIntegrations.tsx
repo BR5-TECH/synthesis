@@ -1,3 +1,4 @@
+import { SettingsCard, SettingsMore } from "./settings/SettingsRow";
 import {
   useCallback,
   useEffect,
@@ -502,36 +503,38 @@ export function AiApiIntegrations() {
     // The section is named by the Global settings heading above it, so it
     // carries no heading of its own — a second one would name the same thing
     // twice.
-    <section data-testid="ai-api-level">
+    <section className="set-section" data-testid="ai-api-level">
       {/* AII-FR-54: the explanation sits above the tab strip and before any
           field, and says who uses what is chosen here — the one thing about this
           section an author cannot work out from the fields in front of them. It
           names the Agents section as where an agent's model is chosen, and says
           nothing that implies a selection made here changes what an agent runs
           on. The selectors below behave exactly as they otherwise would. */}
-      <div style={{ marginBottom: 16 }} data-testid="ai-api-explanation">
-        <p className="t-p" style={{ marginBottom: 8 }}>
-          The endpoints Synthesis calls itself. Configure as many as you like;
-          one is active at a time, and a project can override that choice in its
-          own settings. Your key is kept {keptWhere(host)} and is never shown back to
-          you.
-        </p>
-        <p className="t-p" style={{ margin: 0 }}>
-          The model and reasoning here are used only by the implementation loop and
-          by the driver classifier of multi-persona conversations. An agent
-          uses its own model and reasoning, set in the Agents section.
-        </p>
-        <p className="t-p" style={{ margin: "8px 0 0" }}>
-          Agents are served by the provider that is active for the project, so
-          activating a provider here changes the endpoint every agent uses.
-        </p>
+      <div data-testid="ai-api-explanation">
+        <SettingsMore summary="What the endpoint, the model and the key are used for">
+          <p>
+            Configure as many endpoints as you like. Your key is kept {keptWhere(host)} and is
+            never shown back to you.
+          </p>
+          <p>
+            The model and reasoning here are used only by the implementation loop and by the driver
+            classifier of multi-persona conversations. An agent uses its own model and reasoning,
+            set in the Agents section.
+          </p>
+          <p>
+            Agents are served by the provider that is active for the project, so activating a
+            provider here changes the endpoint every agent uses.
+          </p>
+        </SettingsMore>
       </div>
 
-      {/* GLS-FR-DLMP, GLS-FR-UTNL: one setting each for every provider, above the tabs. */}
-      <AiApiDocumentLimitRow />
-      <AiApiHistoryLimitRow />
-      {/* GLS-FR-GLFQ, GLS-FR-LZLG */}
-      <AiApiExtractedTextLimitRow />
+      {/* GLS-FR-DLMP, GLS-FR-UTNL, GLS-FR-GLFQ, GLS-FR-LZLG: one setting each for
+          every provider, above the tabs. */}
+      <SettingsCard title="Limits for every provider">
+        <AiApiDocumentLimitRow />
+        <AiApiHistoryLimitRow />
+        <AiApiExtractedTextLimitRow />
+      </SettingsCard>
 
       {integrations === null && <div className="t-muted">Loading…</div>}
 

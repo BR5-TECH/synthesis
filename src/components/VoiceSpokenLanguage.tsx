@@ -3,6 +3,7 @@
  * VAI-FR-JPZK). It saves at once, and the main window reads it again through
  * the app-preferences change event (VAI-FR-AVBR).
  */
+import { SettingsCard, SettingsRow } from "./settings/SettingsRow";
 import { useEffect, useState } from "react";
 
 import { logWarn } from "../logging";
@@ -51,15 +52,38 @@ export function VoiceSpokenLanguage() {
   };
 
   return (
-    <div data-testid="voice-spoken-language" style={{ marginTop: 20 }}>
-      <h3 className="t-h3">Spoken language</h3>
-      <div className="picker-field" style={{ marginBottom: 10, maxWidth: 360 }}>
-        <label className="picker-field__label" htmlFor="voice-spoken-language-choice">
-          Spoken language
-        </label>
+    <SettingsCard title="Language" testId="voice-spoken-language">
+      <SettingsRow
+        setting="global/voice-ai:spoken-language"
+        htmlFor="voice-spoken-language-choice"
+        // VAI-FR-JPZK.
+        note={
+          <span data-testid="voice-spoken-language-note">
+            Your speech is translated into the language of the document before it posts.
+            {isSpokenLanguage(stored) && " Agents speak to you in this language."}
+          </span>
+        }
+        below={
+          choice === OTHER && (
+            <div className="set-field">
+              <label htmlFor="voice-spoken-language-other">Language name</label>
+              <input
+                id="voice-spoken-language-other"
+                className="input"
+                data-testid="voice-spoken-language-other"
+                maxLength={SPOKEN_LANGUAGE_LIMIT}
+                placeholder="Basque"
+                value={free}
+                onChange={(e) => setFree(e.target.value)}
+                onBlur={() => save(free)}
+              />
+            </div>
+          )
+        }
+      >
         <select
           id="voice-spoken-language-choice"
-          className="input"
+          className="select"
           data-testid="voice-spoken-language-choice"
           value={choice}
           onChange={(e) => {
@@ -80,29 +104,7 @@ export function VoiceSpokenLanguage() {
           ))}
           <option value={OTHER}>Other…</option>
         </select>
-      </div>
-      {choice === OTHER && (
-        <div className="picker-field" style={{ marginBottom: 10, maxWidth: 360 }}>
-          <label className="picker-field__label" htmlFor="voice-spoken-language-other">
-            Language name
-          </label>
-          <input
-            id="voice-spoken-language-other"
-            className="input"
-            data-testid="voice-spoken-language-other"
-            maxLength={SPOKEN_LANGUAGE_LIMIT}
-            placeholder="Basque"
-            value={free}
-            onChange={(e) => setFree(e.target.value)}
-            onBlur={() => save(free)}
-          />
-        </div>
-      )}
-      {/* VAI-FR-JPZK. */}
-      <div className="t-ui-sm t-muted" data-testid="voice-spoken-language-note">
-        Your speech is translated into the language of the document before it posts.
-        {isSpokenLanguage(stored) && " Agents speak to you in this language."}
-      </div>
-    </div>
+      </SettingsRow>
+    </SettingsCard>
   );
 }

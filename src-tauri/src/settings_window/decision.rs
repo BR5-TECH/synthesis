@@ -128,19 +128,17 @@ pub fn route_allowed(request: &Request, project_open: bool) -> bool {
 ///
 /// `stored` is the size the author last gave the window and `work_area` the
 /// logical size of the work area of the display it opens on. A size nobody
-/// stored is the default. A stored size is clamped to the work area and never
-/// goes below the minimum; when the work area cannot hold the minimum at all,
-/// the window falls back to the default size. An unknown work area clamps
-/// nothing, since there is nothing to clamp against.
+/// stored is the default. Either is clamped to the work area and never goes
+/// below the minimum; when the work area cannot hold the minimum at all, the
+/// window opens at the minimum. An unknown work area clamps nothing, since
+/// there is nothing to clamp against.
 pub fn opening_size(stored: Option<(u32, u32)>, work_area: Option<(u32, u32)>) -> (u32, u32) {
-    let Some((width, height)) = stored else {
-        return DEFAULT_WINDOW_SIZE;
-    };
+    let (width, height) = stored.unwrap_or(DEFAULT_WINDOW_SIZE);
     let Some((work_w, work_h)) = work_area else {
         return (width.max(MIN_WINDOW_SIZE.0), height.max(MIN_WINDOW_SIZE.1));
     };
     if work_w < MIN_WINDOW_SIZE.0 || work_h < MIN_WINDOW_SIZE.1 {
-        return DEFAULT_WINDOW_SIZE;
+        return MIN_WINDOW_SIZE;
     }
     (width.clamp(MIN_WINDOW_SIZE.0, work_w), height.clamp(MIN_WINDOW_SIZE.1, work_h))
 }

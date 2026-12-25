@@ -84,7 +84,7 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
         </label>
         <select
           id={`${id}-auth`}
-          className="input"
+          className="select"
           value={value.auth}
           onChange={(e) => onChange({ auth: e.target.value as SshAuth })}
         >
@@ -147,7 +147,7 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
           </label>
           <select
             id={`${id}-jump`}
-            className="input"
+            className="select"
             value={value.jumpHostId ?? ""}
             onChange={(e) => onChange({ jumpHostId: e.target.value || null })}
           >

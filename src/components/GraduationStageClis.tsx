@@ -10,6 +10,7 @@
  * save-before-close sweep (SET-FR-NCSF).
  */
 
+import { SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -95,7 +96,6 @@ export function stageChoiceError(e: unknown): string {
 }
 
 function StageRow(props: {
-  label: string;
   testId: string;
   stageKey: GraduationStage;
   stage: StageIntegration;
@@ -125,10 +125,28 @@ function StageRow(props: {
   const protocolOverride = stored !== null && isProtocolRef(stored);
 
   return (
-    <div data-testid={props.testId} style={{ marginBottom: 20, maxWidth: 520 }}>
-      <label className="t-label" htmlFor={id}>
-        {props.label}
-      </label>
+    <SettingsRow
+      setting={`project/graduation:${stageKey}-agent`}
+      testId={props.testId}
+      htmlFor={id}
+      below={
+        <>
+          {stage.resolution === "override_unavailable" && (
+            <p
+              className="t-ui-xs"
+              role="status"
+              data-testid={`${props.testId}-unavailable`}
+              style={{ margin: 0, color: "var(--warn)" }}
+            >
+              {protocolOverride
+                ? `Runs of this stage cannot start until ${agentName(stored, backends)} serves it again or another agent is chosen.`
+                : `${agentName(stored, backends)} is not available. ${agentName(stage.vendor, backends)} runs this stage instead.`}
+            </p>
+          )}
+          {props.error && <SettingsError>{props.error}</SettingsError>}
+        </>
+      }
+    >
       <select
         id={id}
         className="select"
@@ -144,7 +162,7 @@ function StageRow(props: {
           if (value === NO_BACKENDS) return;
           props.onChoose(value === SAME_AS_PROJECT ? null : (value as StageAgentRef));
         }}
-        style={{ display: "block", width: "100%", marginTop: 8 }}
+        style={{ maxWidth: 280 }}
       >
         <option value={SAME_AS_PROJECT}>{sameLabel}</option>
         <optgroup label="Local CLIs">
@@ -184,24 +202,7 @@ function StageRow(props: {
           )}
         </optgroup>
       </select>
-      {stage.resolution === "override_unavailable" && (
-        <p
-          className="t-ui-xs"
-          role="status"
-          data-testid={`${props.testId}-unavailable`}
-          style={{ marginTop: 6, color: "var(--warn)" }}
-        >
-          {protocolOverride
-            ? `Runs of this stage cannot start until ${agentName(stored, backends)} serves it again or another agent is chosen.`
-            : `${agentName(stored, backends)} is not available. ${agentName(stage.vendor, backends)} runs this stage instead.`}
-        </p>
-      )}
-      {props.error && (
-        <p className="t-ui-xs" role="alert" style={{ marginTop: 6, color: "var(--danger)" }}>
-          {props.error}
-        </p>
-      )}
-    </div>
+    </SettingsRow>
   );
 }
 
@@ -283,11 +284,10 @@ export function GraduationStageClis() {
   // SET-FR-EHKP: two more rows of the section, in the look of the sliders
   // above them, and one helper line for both (SET-FR-YERT).
   return (
-    <div data-testid="graduation-stage-clis">
+    <div className="set-rows" data-testid="graduation-stage-clis">
       {ROWS.map((row) => (
         <StageRow
           key={row.stage}
-          label={row.label}
           testId={row.testId}
           stageKey={row.stage}
           stage={stages[row.stage]}
@@ -299,11 +299,7 @@ export function GraduationStageClis() {
           onChoose={(vendor) => choose(row.stage, vendor)}
         />
       ))}
-      <p
-        id="graduation-stage-clis-note"
-        className="t-ui-xs t-muted"
-        style={{ marginTop: -14, marginBottom: 20, maxWidth: 520 }}
-      >
+      <p id="graduation-stage-clis-note" className="set-card__block t-ui-xs t-muted" style={{ margin: 0 }}>
         The Work agent writes the change and the Review agent reviews it. A protocol backend
         accepts steering while it runs. Each uses its own model and effort from Global settings.
         This choice applies to your own runs only.

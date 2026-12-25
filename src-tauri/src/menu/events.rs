@@ -122,6 +122,11 @@ pub fn handle_menu_event<R: tauri::Runtime>(app: &tauri::AppHandle<R>, id: &str)
     if !action.reaches_past_a_settings_window()
         && crate::settings_window::a_settings_window_is_open(app)
     {
+        // SES-FR-AJEA: the accelerator of Find can reach the menu before the
+        // Settings window, whose search field it belongs to while it is open.
+        if action == MenuAction::Find {
+            crate::settings_window::relay_find(app);
+        }
         return;
     }
     let mut payload = serde_json::Value::Null;

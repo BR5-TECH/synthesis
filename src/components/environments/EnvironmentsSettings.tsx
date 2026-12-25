@@ -141,7 +141,7 @@ function EnvironmentCard({ environment, hosts }: EnvironmentCardProps) {
           </label>
           <select
             id={`${id}-way`}
-            className="input"
+            className="select"
             value={environment.way}
             onChange={(event) => void save({ way: event.target.value as EnvironmentWay })}
           >
@@ -160,7 +160,7 @@ function EnvironmentCard({ environment, hosts }: EnvironmentCardProps) {
           </label>
           <select
             id={`${id}-ssh`}
-            className="input"
+            className="select"
             value={environment.sshHost ?? ""}
             onChange={(event) => void save({ sshHost: event.target.value || null })}
           >

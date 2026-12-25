@@ -10,6 +10,7 @@
  * (GLS-FR-UWFA). Changes are written one at a time, so a later write never
  * carries a value that an earlier change replaced.
  */
+import { SettingsCard, SettingsError, SettingsMore, SettingsRow } from "./settings/SettingsRow";
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -125,96 +126,92 @@ export function IndexingSettings() {
 
   return (
     <div data-testid="indexing-settings">
-      <p className="t-p" style={{ marginBottom: 20, maxWidth: 560 }}>
-        Search always ranks with BM25. Embeddings improve how specifications and
-        documents rank, for agents and for the Semantic mode of the search bar.
-        The model runs on this machine.
-      </p>
-
-      <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={settings.enabled}
-          onChange={(e) => persist({ ...settings, enabled: e.target.checked })}
-        />
-        <span>Use embeddings</span>
-      </label>
-      <p className="t-ui-xs t-muted" style={{ marginTop: 6, marginBottom: 20, maxWidth: 560 }}>
-        Turning this on downloads the selected model once, then embeds the open
-        project in the background. A project can turn embeddings off for itself
-        in its own Indexing section.
-      </p>
-
-      <label className="t-label" htmlFor="embeddings-model">
-        Model
-      </label>
-      <div style={{ marginTop: 6, marginBottom: 6 }}>
-        <select
-          ref={modelSelect}
-          id="embeddings-model"
-          className="input"
-          value={settings.model}
-          onChange={(e) => chooseModel(e.target.value)}
-          style={{ maxWidth: 520, width: "100%" }}
+      <SettingsCard>
+        <SettingsRow setting="global/indexing:embeddings" htmlFor="embeddings-enabled">
+          <input
+            id="embeddings-enabled"
+            className="set-switch"
+            type="checkbox"
+            role="switch"
+            checked={settings.enabled}
+            onChange={(e) => persist({ ...settings, enabled: e.target.checked })}
+          />
+        </SettingsRow>
+        <SettingsMore summary="What embeddings change">
+          <p>
+            Embeddings improve how specifications and documents rank, for agents and for the
+            Semantic mode of the search bar. A project can turn embeddings off for itself in its
+            own Indexing section.
+          </p>
+        </SettingsMore>
+        <SettingsRow
+          setting="global/indexing:embeddings-model"
+          htmlFor="embeddings-model"
+          wide
+          below={
+            status && (
+              <div data-testid="indexing-model-state">
+                <DownloadProgress status={status} />
+                {status.modelState === "loading" && <span>Loading the model…</span>}
+                {status.enabled && status.modelState === "ready" && (
+                  <span>The model is ready.</span>
+                )}
+                {status.modelState === "failed" && (
+                  // GLS-FR-HEPP: the reason, and a way to try again.
+                  <div role="alert">
+                    <p className="set-error">
+                      The model could not be downloaded: {status.modelError ?? "unknown error"}.
+                      Search uses BM25 only until the model is ready.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn--default btn--sm"
+                      onClick={() => {
+                        void api.retryEmbeddingsModelDownload().catch((e) => {
+                          setError(errorText(e));
+                          logWarn(["frontend"], "embeddings model download retry failed", {
+                            error: errorText(e),
+                          });
+                        });
+                      }}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+                {/* GLS-FR-RQFK: with no project open, the model state is all there is. */}
+                {status.project && <JobProgress job={status.project.job} />}
+              </div>
+            )
+          }
         >
-          <optgroup label="Recommended">
-            {recommended.map((m) => (
-              <option key={m.id} value={m.id}>
-                {modelLabel(m)}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Other models">
-            {others.map((m) => (
-              <option key={m.id} value={m.id}>
-                {modelLabel(m)}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-      </div>
+          <select
+            ref={modelSelect}
+            id="embeddings-model"
+            className="select"
+            value={settings.model}
+            onChange={(e) => chooseModel(e.target.value)}
+            style={{ width: "100%" }}
+          >
+            <optgroup label="Recommended">
+              {recommended.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {modelLabel(m)}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Other models">
+              {others.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {modelLabel(m)}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </SettingsRow>
+      </SettingsCard>
 
-      {status && (
-        <div style={{ marginTop: 16, maxWidth: 560 }} data-testid="indexing-model-state">
-          <DownloadProgress status={status} />
-          {status.modelState === "loading" && <p className="t-ui-xs t-muted">Loading the model…</p>}
-          {status.enabled && status.modelState === "ready" && (
-            <p className="t-ui-xs t-muted">The model is ready.</p>
-          )}
-          {status.modelState === "failed" && (
-            // GLS-FR-HEPP: the reason, and a way to try again.
-            <div role="alert">
-              <p className="t-ui-xs" style={{ color: "var(--danger)" }}>
-                The model could not be downloaded: {status.modelError ?? "unknown error"}. Search
-                uses BM25 only until the model is ready.
-              </p>
-              <button
-                type="button"
-                className="btn btn--default btn--sm"
-                onClick={() => {
-                  void api.retryEmbeddingsModelDownload().catch((e) => {
-                    setError(errorText(e));
-                    logWarn(["frontend"], "embeddings model download retry failed", {
-                      error: errorText(e),
-                    });
-                  });
-                }}
-              >
-                Retry
-              </button>
-            </div>
-          )}
-          {/* GLS-FR-RQFK: with no project open, the model state is all there is. */}
-          {status.project && <JobProgress job={status.project.job} />}
-        </div>
-      )}
-
-      {error && (
-        <p className="t-ui-xs" role="alert" style={{ marginTop: 12, color: "var(--danger)" }}>
-          {error}
-        </p>
-      )}
+      {error && <SettingsError>{error}</SettingsError>}
 
       {pendingModel && (
         // The shared modal keeps Tab inside the dialog, closes on Escape and

@@ -12,6 +12,12 @@
  * `patchAppPreferences`, which is what carries every other field of the record
  * through unchanged (GSS-FR-20).
  */
+import {
+  SettingsCard,
+  SettingsError,
+  SettingsMore,
+  SettingsRow,
+} from "./settings/SettingsRow";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -104,38 +110,35 @@ export function NavigationSettings() {
   );
 
   return (
-    <div>
-      <p className="t-p" style={{ marginBottom: 20 }}>
-        Keep the side panel in step with what you are working on, so switching
-        to a tab also shows you where its file or change lives.
-      </p>
-
-      <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <SettingsCard>
+      <SettingsRow
+        setting="global/navigation:selection-follows-tab"
+        htmlFor="navigation-follows-tab"
+        below={error && <SettingsError>{error}</SettingsError>}
+      >
         <input
+          id="navigation-follows-tab"
+          className="set-switch"
           type="checkbox"
           checked={enabled ?? true}
           disabled={enabled === null}
           onChange={(e) => void onToggle(e.target.checked)}
         />
-        <span>Selection follows tab</span>
-      </label>
-
-      <p className="t-ui-xs t-muted" style={{ marginTop: 12, maxWidth: 520 }}>
-        When you switch to a different tab, the panel that holds its item becomes
-        the active one and selects it: Project for a file or a Flow, Changes for a
-        change, Commits for a diff. Other tabs leave the panel alone, and you can
-        always select something else afterwards.
-      </p>
-
-      {error && (
-        <p className="t-ui-xs" style={{ marginTop: 12, color: "var(--danger)" }} role="alert">
-          {error}
+      </SettingsRow>
+      <SettingsMore summary="Which tabs move the side panel">
+        <p>
+          The panel that holds the item of the tab becomes the active one and selects it: Project
+          for a file or a Flow, Changes for a change, Commits for a diff. Other tabs leave the
+          panel alone, and you can always select something else afterwards.
         </p>
-      )}
-
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 24 }}>
-        <span id="navigation-open-project-in">Open another project in</span>
+      </SettingsMore>
+      <SettingsRow
+        setting="global/navigation:open-project-in"
+        labelId="navigation-open-project-in"
+        below={openInError && <SettingsError>{openInError}</SettingsError>}
+      >
         <select
+          className="select"
           aria-labelledby="navigation-open-project-in"
           value={openIn ?? "ask"}
           disabled={openIn === null}
@@ -147,19 +150,7 @@ export function NavigationSettings() {
             </option>
           ))}
         </select>
-      </div>
-
-      <p className="t-ui-xs t-muted" style={{ marginTop: 12, maxWidth: 520 }}>
-        When you choose another project in the project switcher, it can ask where to
-        open it, replace the project in this tab, or open it in a new tab. File → New
-        Tab always opens a new tab.
-      </p>
-
-      {openInError && (
-        <p className="t-ui-xs" style={{ marginTop: 12, color: "var(--danger)" }} role="alert">
-          {openInError}
-        </p>
-      )}
-    </div>
+      </SettingsRow>
+    </SettingsCard>
   );
 }

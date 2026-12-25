@@ -1,3 +1,4 @@
+import { SettingsCard, SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import {
@@ -184,89 +185,68 @@ export function NotificationSettings({
     !enabled || !granted || !rehearsalTarget || pendingRehearsal;
 
   return (
-    <div>
-      <p className="t-p" style={{ marginBottom: 20 }}>
-        Synthesis can tell you when something finishes or needs you while you
-        are looking elsewhere. Notifications are shown by your operating system,
-        and clicking one brings you back to where it happened.
-      </p>
-
-      <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <SettingsCard>
+      <SettingsRow
+        setting="global/notifications:os-notifications"
+        htmlFor="os-notifications"
+        below={
+          // GLS-FR-26: state what the operating system allows, and offer the
+          // request only while it is a thing that can succeed.
+          <>
+            {permission === "not_requested" && (
+              <div className="set-row__main">
+                <span>Your operating system has not been asked yet.</span>
+                <button
+                  type="button"
+                  className="btn btn--default btn--sm"
+                  onClick={() => void onRequestPermission()}
+                >
+                  Allow notifications
+                </button>
+              </div>
+            )}
+            {permission === "denied" && (
+              <span>
+                Notifications are turned off for Synthesis in your operating system's settings.
+                Turn them back on there to receive them.
+              </span>
+            )}
+            {permission === "unsupported" && (
+              <span>
+                {/* GLS-FR-26: also a development run outside an application bundle. */}
+                This build of Synthesis cannot post notifications: the system has no notification
+                centre it can reach, or the application is not running from an application bundle.
+              </span>
+            )}
+            {permission === "granted" && (
+              <span>Your operating system permits notifications from Synthesis.</span>
+            )}
+            {error && <SettingsError>✗ {error}</SettingsError>}
+          </>
+        }
+      >
         <input
+          id="os-notifications"
+          className="set-switch"
           type="checkbox"
           checked={enabled ?? true}
           disabled={enabled === null || permission === "unsupported"}
           onChange={(e) => void onToggle(e.target.checked)}
         />
-        <span>Enable notifications</span>
-      </label>
-
-      {/* GLS-FR-26: state what the operating system allows, and offer the
-          request only while it is a thing that can succeed. */}
-      <div style={{ marginTop: 16 }}>
-        {permission === "not_requested" && (
-          <>
-            <p className="t-ui-xs t-muted" style={{ marginBottom: 8 }}>
-              Your operating system has not been asked yet.
-            </p>
-            <button
-              type="button"
-              className="btn btn--default btn--sm"
-              onClick={() => void onRequestPermission()}
-            >
-              Allow notifications
-            </button>
-          </>
-        )}
-        {permission === "denied" && (
-          <p className="t-ui-xs t-muted">
-            Notifications are turned off for Synthesis in your operating
-            system's settings. Turn them back on there to receive them.
-          </p>
-        )}
-        {permission === "unsupported" && (
-          <p className="t-ui-xs t-muted">
-            {/* GLS-FR-26: also a development run outside an application bundle. */}
-            This build of Synthesis cannot post notifications: the system has no
-            notification centre it can reach, or the application is not running
-            from an application bundle.
-          </p>
-        )}
-        {permission === "granted" && (
-          <p className="t-ui-xs t-muted">
-            Your operating system permits notifications from Synthesis.
-          </p>
-        )}
-      </div>
-
+      </SettingsRow>
       {/* GLS-FR-27: the rehearsal. */}
-      <h3 className="t-eyebrow" style={{ margin: "28px 0 10px" }}>
-        Try it
-      </h3>
-      <p className="t-p" style={{ marginBottom: 12 }}>
-        Send yourself a notification in {Math.round(REHEARSAL_DELAY_MS / 1000)}{" "}
-        seconds — enough time to switch to another window. Clicking it brings
-        you back here.
-      </p>
-      <button
-        type="button"
-        className="btn btn--default btn--sm"
-        disabled={rehearsalDisabled}
-        onClick={onRehearse}
-      >
-        {pendingRehearsal
-          ? "Sending…"
-          : `Send a test notification in ${Math.round(REHEARSAL_DELAY_MS / 1000)}s`}
-      </button>
-
-      {error && (
-        <span
-          className="picker-error"
-          style={{ display: "block", marginTop: 8 }}
+      <SettingsRow setting="global/notifications:rehearsal">
+        <button
+          type="button"
+          className="btn btn--default btn--sm"
+          disabled={rehearsalDisabled}
+          onClick={onRehearse}
         >
-          ✗ {error}
-        </span>
-      )}
-    </div>
+          {pendingRehearsal
+            ? "Sending…"
+            : `Send a test notification in ${Math.round(REHEARSAL_DELAY_MS / 1000)}s`}
+        </button>
+      </SettingsRow>
+    </SettingsCard>
   );
 }

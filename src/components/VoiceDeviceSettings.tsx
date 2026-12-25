@@ -4,6 +4,7 @@
  * and the level meter check the devices alone, so a device fault and a
  * provider fault look different.
  */
+import { SettingsCard, SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { logInfo, logWarn } from "../logging";
@@ -35,48 +36,41 @@ function choiceOf(saved: VoiceDevice | null, devices: AudioDeviceOption[]): stri
 
 function DeviceSelect({
   id,
-  label,
   saved,
   devices,
   onChoose,
 }: {
   id: string;
-  label: string;
   saved: VoiceDevice | null;
   devices: AudioDeviceOption[];
   onChoose: (device: VoiceDevice | null) => void;
 }) {
   const value = choiceOf(saved, devices);
   return (
-    <div className="picker-field" style={{ marginBottom: 10, maxWidth: 360 }}>
-      <label className="picker-field__label" htmlFor={id}>
-        {label}
-      </label>
-      <select
-        id={id}
-        className="input"
-        data-testid={id}
-        value={value}
-        onChange={(event) => {
-          const next = event.target.value;
-          if (next === SAVED_ABSENT) return;
-          const device = devices.find((d) => d.id === next);
-          onChoose(device ? { id: device.id, label: device.label } : null);
-        }}
-      >
-        <option value={DEFAULT}>System default</option>
-        {value === SAVED_ABSENT && saved && (
-          <option value={SAVED_ABSENT}>{`${saved.label || saved.id} (not connected)`}</option>
-        )}
-        {devices
-          .filter((device) => device.id !== "" && device.id !== "default")
-          .map((device, index) => (
-            <option key={device.id} value={device.id}>
-              {device.label || `Device ${index + 1}`}
-            </option>
-          ))}
-      </select>
-    </div>
+    <select
+      id={id}
+      className="select"
+      data-testid={id}
+      value={value}
+      onChange={(event) => {
+        const next = event.target.value;
+        if (next === SAVED_ABSENT) return;
+        const device = devices.find((d) => d.id === next);
+        onChoose(device ? { id: device.id, label: device.label } : null);
+      }}
+    >
+      <option value={DEFAULT}>System default</option>
+      {value === SAVED_ABSENT && saved && (
+        <option value={SAVED_ABSENT}>{`${saved.label || saved.id} (not connected)`}</option>
+      )}
+      {devices
+        .filter((device) => device.id !== "" && device.id !== "default")
+        .map((device, index) => (
+          <option key={device.id} value={device.id}>
+            {device.label || `Device ${index + 1}`}
+          </option>
+        ))}
+    </select>
   );
 }
 
@@ -236,106 +230,112 @@ export function VoiceDeviceSettings() {
   const echo = prefs?.voiceEchoCancellation !== false;
 
   return (
-    <div data-testid="voice-device-settings" style={{ marginTop: 20 }}>
-      <h3 className="t-h3">Audio devices</h3>
-      <div className="t-ui-sm t-muted" style={{ marginBottom: 10 }}>
-        These devices apply to voice mode and to Hold to test.
-      </div>
-
-      {!hasLabels(inputs) && (
-        <div style={{ marginBottom: 10 }}>
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            data-testid="voice-device-allow"
-            onClick={() => void allowAccess()}
-          >
-            Allow microphone access
-          </button>
-        </div>
-      )}
-
-      <DeviceSelect
-        id="voice-device-microphone"
-        label="Microphone"
-        saved={savedInput}
-        devices={inputs}
-        onChoose={(device) => chooseDevice("voiceInputDevice", device)}
-      />
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 6 }}>
-        <button
-          type="button"
-          className="btn btn--sm"
-          aria-pressed={testing}
-          data-testid="voice-device-test-microphone"
-          onClick={() => void toggleTest()}
-        >
-          {testing ? "Stop microphone test" : "Test microphone"}
-        </button>
-        {testing && <LevelMeter level={level} />}
-      </div>
-      {micError && (
-        <div className="t-ui-sm" role="alert" data-testid="voice-device-mic-error" style={{ color: "var(--danger)" }}>
-          {voiceMessage(micError)}
-        </div>
-      )}
-
-      <div style={{ marginTop: 12 }}>
+    <SettingsCard title="Audio devices" testId="voice-device-settings">
+      <SettingsRow
+        setting="global/voice-ai:microphone"
+        htmlFor="voice-device-microphone"
+        note="For voice mode and for Hold to test."
+        below={
+          <>
+            <div className="set-field">
+              <button
+                type="button"
+                className="btn btn--default btn--sm"
+                aria-pressed={testing}
+                data-testid="voice-device-test-microphone"
+                onClick={() => void toggleTest()}
+              >
+                {testing ? "Stop microphone test" : "Test microphone"}
+              </button>
+              {!hasLabels(inputs) && (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  data-testid="voice-device-allow"
+                  onClick={() => void allowAccess()}
+                >
+                  Allow microphone access
+                </button>
+              )}
+              {testing && <LevelMeter level={level} />}
+            </div>
+            {micError && (
+              <SettingsError testId="voice-device-mic-error">{voiceMessage(micError)}</SettingsError>
+            )}
+          </>
+        }
+      >
+        <DeviceSelect
+          id="voice-device-microphone"
+          saved={savedInput}
+          devices={inputs}
+          onChoose={(device) => chooseDevice("voiceInputDevice", device)}
+        />
+      </SettingsRow>
+      <SettingsRow
+        setting="global/voice-ai:speaker"
+        htmlFor="voice-device-speaker"
+        note={
+          !canRoute && (
+            <span data-testid="voice-device-speaker-note">
+              Voice plays through the system output. Change it in the system sound settings.
+            </span>
+          )
+        }
+        below={
+          <div className="set-field">
+            <button
+              type="button"
+              className="btn btn--default btn--sm"
+              data-testid="voice-device-play-tone"
+              disabled={tone === "playing"}
+              onClick={playTone}
+            >
+              Play test sound
+            </button>
+            <span role="status" data-testid="voice-device-tone-status">
+              {tone === "playing" && "Playing…"}
+              {tone === "failed" && "The test sound could not play. See the log for details."}
+            </span>
+          </div>
+        }
+      >
         {canRoute ? (
           <DeviceSelect
             id="voice-device-speaker"
-            label="Speaker"
             saved={savedOutput}
             devices={outputs}
             onChoose={(device) => chooseDevice("voiceOutputDevice", device)}
           />
         ) : (
-          <div className="picker-field" style={{ marginBottom: 10, maxWidth: 360 }}>
-            <label className="picker-field__label" htmlFor="voice-device-speaker">
-              Speaker
-            </label>
-            <select id="voice-device-speaker" className="input" data-testid="voice-device-speaker" disabled value={DEFAULT}>
-              <option value={DEFAULT}>System default</option>
-            </select>
-            <div className="t-ui-sm t-muted" data-testid="voice-device-speaker-note" style={{ marginTop: 4 }}>
-              Voice plays through the system output. Change it in the system sound settings.
-            </div>
-          </div>
-        )}
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button
-            type="button"
-            className="btn btn--sm"
-            data-testid="voice-device-play-tone"
-            disabled={tone === "playing"}
-            onClick={playTone}
+          <select
+            id="voice-device-speaker"
+            className="select"
+            data-testid="voice-device-speaker"
+            disabled
+            value={DEFAULT}
           >
-            Play test sound
-          </button>
-          <span className="t-ui-sm t-muted" role="status" data-testid="voice-device-tone-status">
-            {tone === "playing" && "Playing…"}
-            {tone === "failed" && "The test sound could not play. See the log for details."}
-          </span>
-        </div>
-      </div>
-
-      <div style={{ marginTop: 14 }}>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-          <input
-            type="checkbox"
-            data-testid="voice-device-echo"
-            checked={echo}
-            onChange={(event) =>
-              save({ voiceEchoCancellation: event.target.checked }, "voiceEchoCancellation")
-            }
-          />
-          <span className="t-label">Echo cancellation</span>
-        </label>
-        <div className="t-ui-sm t-muted" data-testid="voice-device-echo-note" style={{ marginTop: 4 }}>
-          Turn off when you use headphones and the agent's voice is too quiet. With speakers, the
-          agent can hear itself.
-        </div>
-      </div>
-    </div>
+            <option value={DEFAULT}>System default</option>
+          </select>
+        )}
+      </SettingsRow>
+      <SettingsRow
+        setting="global/voice-ai:echo"
+        htmlFor="voice-device-echo"
+        noteId="voice-device-echo-note"
+      >
+        <input
+          id="voice-device-echo"
+          className="set-switch"
+          type="checkbox"
+          data-testid="voice-device-echo"
+          aria-describedby="voice-device-echo-note"
+          checked={echo}
+          onChange={(event) =>
+            save({ voiceEchoCancellation: event.target.checked }, "voiceEchoCancellation")
+          }
+        />
+      </SettingsRow>
+    </SettingsCard>
   );
 }

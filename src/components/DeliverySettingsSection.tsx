@@ -9,6 +9,7 @@
  * save. A refused write keeps the previous value and shows the error beside the
  * control that made the change.
  */
+import { SettingsCard, SettingsChoices, SettingsRow } from "./settings/SettingsRow";
 import { useCallback, useEffect, useState } from "react";
 import { listenProject } from "../projectEvents";
 
@@ -91,6 +92,16 @@ export function describeSource(source: DeliverySource): string {
 
 /** DSR-FR-MKIG: Type names compare exactly. */
 const holds = (names: string[], name: string) => names.includes(name);
+
+const SOURCE_CHOICES = [
+  { value: "automatic", label: "Automatic", note: "The selected GitHub Project, when there is one." },
+  {
+    value: "github",
+    label: "GitHub Project",
+    note: "The GitHub Project selected in GitHub Project settings.",
+  },
+  { value: "file", label: "Flow file", note: "One Flow file of this project." },
+] as const;
 
 /**
  * SET-FR-RUPL: the Type that Add gives a new read entry: the first offered Type
@@ -250,7 +261,7 @@ export function DeliverySettingsSection() {
   const addType = settings ? nextReadType(settings, offered) : null;
 
   return (
-    <div data-testid="settings-delivery">
+    <div className="set-section" data-testid="settings-delivery">
       {settings === null && !readError && <div className="t-muted t-ui-sm">Loading…</div>}
       {readError && (
         <span className="picker-error" role="alert" style={{ display: "block" }}>
@@ -259,91 +270,72 @@ export function DeliverySettingsSection() {
       )}
 
       {settings && (
-        <div className="card" style={{ padding: "14px 16px", marginBottom: 16 }} data-testid="delivery-source-group">
-          <div style={{ fontSize: "var(--fs-ui-md)", fontWeight: 600, color: "var(--fg-1)" }} id="delivery-source-label">
-            Source
-          </div>
-          <div className="t-ui-sm t-muted" style={{ marginBottom: 10 }}>
-            Where the project&rsquo;s delivery plan lives. The Map tab shows it, and agents read it.
-          </div>
-          <div role="radiogroup" aria-labelledby="delivery-source-label" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {(
-              [
-                ["automatic", "Automatic", "The selected GitHub Project, when there is one."],
-                ["github", "GitHub Project", "The GitHub Project selected in GitHub Project settings."],
-                ["file", "Flow file", "One Flow file of this project."],
-              ] as const
-            ).map(([kind, label, hint]) => (
-              <label key={kind} className="t-ui-sm" style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
-                <input
-                  type="radio"
-                  name="delivery-source"
-                  value={kind}
-                  checked={shownKind === kind}
-                  disabled={saving}
-                  onChange={() => chooseSource(kind)}
-                />
-                <span>
-                  {label}
-                  <span className="t-ui-xs t-muted" style={{ display: "block" }}>
-                    {hint}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-          {shownKind === "file" && (
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, marginLeft: 22 }}>
-              <label className="t-ui-sm" htmlFor="delivery-flow-file">
-                Flow file
-              </label>
-              <select
-                id="delivery-flow-file"
-                className="input input--sm"
-                value={storedFlowId ?? ""}
-                disabled={saving}
-                onChange={(e) =>
-                  e.target.value !== "" &&
-                  void save({ ...settings, source: { kind: "file", flowId: e.target.value } }, "source")
-                }
-              >
-                {storedFlowId === null && (
-                  <option value="" disabled>
-                    {files.length === 0 ? "No Flow file in this project" : "Choose a Flow file…"}
-                  </option>
+        <SettingsCard>
+          <SettingsRow
+            setting="project/delivery:source"
+            testId="delivery-source-group"
+            labelId="delivery-source-label"
+            wide
+            below={
+              <>
+                {errorBeside("source")}
+                {source && (
+                  <p className="t-ui-sm" role="status" data-testid="delivery-resolved-source" style={{ margin: 0 }}>
+                    {describeSource(source)}
+                  </p>
                 )}
-                {fileChoices.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.path}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {errorBeside("source")}
-          {source && (
-            <p className="t-ui-sm" role="status" data-testid="delivery-resolved-source" style={{ marginTop: 10, marginBottom: 0 }}>
-              {describeSource(source)}
-            </p>
-          )}
-        </div>
+              </>
+            }
+          >
+            <SettingsChoices
+              name="delivery-source"
+              labelledBy="delivery-source-label"
+              value={shownKind}
+              choices={SOURCE_CHOICES}
+              disabled={saving}
+              onChange={chooseSource}
+            />
+            {shownKind === "file" && (
+              <div className="set-field" style={{ marginTop: 10, marginLeft: 22 }}>
+                <label className="t-ui-sm" htmlFor="delivery-flow-file">
+                  Flow file
+                </label>
+                <select
+                  id="delivery-flow-file"
+                  className="select select--sm"
+                  value={storedFlowId ?? ""}
+                  disabled={saving}
+                  onChange={(e) =>
+                    e.target.value !== "" &&
+                    void save({ ...settings, source: { kind: "file", flowId: e.target.value } }, "source")
+                  }
+                >
+                  {storedFlowId === null && (
+                    <option value="" disabled>
+                      {files.length === 0 ? "No Flow file in this project" : "Choose a Flow file…"}
+                    </option>
+                  )}
+                  {fileChoices.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.path}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </SettingsRow>
+        </SettingsCard>
       )}
 
       {settings && (
-        <div className="card" style={{ padding: "14px 16px", marginBottom: 16 }} data-testid="delivery-type-mapping">
-          <div style={{ fontSize: "var(--fs-ui-md)", fontWeight: 600, color: "var(--fg-1)" }}>Type mapping</div>
-          <div className="t-ui-sm t-muted" style={{ marginBottom: 12 }}>
-            Which GitHub issue Type each plan kind is created with, and which kind an issue of another
-            Type takes when the plan is read.
-          </div>
-
+        <SettingsCard title="Type mapping" testId="delivery-type-mapping">
           {types.kind === "loading" && (
-            <p className="t-ui-xs t-muted" role="status" data-testid="delivery-types-loading">
+            <p className="set-card__block t-ui-xs t-muted" style={{ margin: 0 }} role="status" data-testid="delivery-types-loading">
               Loading issue Types…
             </p>
           )}
           {types.kind === "unavailable" && (
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }} data-testid="delivery-types-error">
+            <div className="set-card__block set-field set-keep" data-testid="delivery-types-error">
               <span className="picker-error t-ui-sm" role="alert">
                 ✗ {types.error} Your saved choices are kept.
               </span>
@@ -353,7 +345,7 @@ export function DeliverySettingsSection() {
             </div>
           )}
           {types.kind === "loaded" && types.names.length === 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }} data-testid="delivery-types-empty">
+            <div className="set-card__block set-field set-keep" data-testid="delivery-types-empty">
               <span className="t-ui-sm t-muted" role="status">
                 GitHub lists no issue Type for this repository&rsquo;s owner. Your saved choices are kept.
               </span>
@@ -362,115 +354,117 @@ export function DeliverySettingsSection() {
               </button>
             </div>
           )}
-
-          <div className="t-ui-xs t-muted" style={{ fontWeight: 600, marginBottom: 6 }}>
-            Create Types
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "8px 12px", alignItems: "center", marginBottom: 6 }}>
-            {KINDS.map(({ kind, label }) => {
-              const stored = settings.createTypes[kind];
-              const id = `delivery-create-${kind}`;
-              return (
-                <div key={kind} style={{ display: "contents" }}>
-                  <label className="t-ui-sm" htmlFor={id}>
-                    {label}
-                  </label>
+          <SettingsRow
+            setting="project/delivery:create-types"
+            wide
+            below={errorBeside("create")}
+          >
+            <div style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "8px 12px", alignItems: "center" }}>
+              {KINDS.map(({ kind, label }) => {
+                const stored = settings.createTypes[kind];
+                const id = `delivery-create-${kind}`;
+                return (
+                  <div key={kind} style={{ display: "contents" }}>
+                    <label className="t-ui-sm" htmlFor={id}>
+                      {label}
+                    </label>
+                    <select
+                      id={id}
+                      className="select select--sm"
+                      value={stored}
+                      disabled={saving}
+                      onChange={(e) =>
+                        void save({ ...settings, createTypes: { ...settings.createTypes, [kind]: e.target.value } }, "create")
+                      }
+                    >
+                      {typeChoices(stored).map(typeOption)}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          </SettingsRow>
+          <SettingsRow
+            setting="project/delivery:read-entries"
+            wide
+            below={errorBeside("read")}
+          >
+            {settings.readEntries.length === 0 && (
+              <p className="t-ui-sm t-muted" style={{ margin: "0 0 8px" }}>
+                No other Type is read into the plan.
+              </p>
+            )}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-testid="delivery-read-entries">
+              {settings.readEntries.map((entry, index) => (
+                <div key={`${entry.type}-${index}`} style={{ display: "flex", alignItems: "center", gap: 8 }} data-testid="delivery-read-entry">
                   <select
-                    id={id}
-                    className="input input--sm"
-                    value={stored}
+                    aria-label={`Type of read entry ${index + 1}`}
+                    className="select select--sm"
+                    value={entry.type}
                     disabled={saving}
-                    onChange={(e) =>
-                      void save({ ...settings, createTypes: { ...settings.createTypes, [kind]: e.target.value } }, "create")
+                    onChange={(e) => setEntry(index, { ...entry, type: e.target.value })}
+                  >
+                    {typeChoices(entry.type).map(typeOption)}
+                  </select>
+                  <span className="t-ui-sm t-muted" aria-hidden="true">
+                    →
+                  </span>
+                  <select
+                    aria-label={`Kind of read entry ${index + 1}`}
+                    className="select select--sm"
+                    value={entry.kind}
+                    disabled={saving}
+                    onChange={(e) => setEntry(index, { ...entry, kind: e.target.value as DeliveryReadEntry["kind"] })}
+                  >
+                    {KINDS.map(({ kind, label }) => (
+                      <option key={kind} value={kind}>
+                        {label}
+                      </option>
+                    ))}
+                    <option value={EXCLUDE}>Leave out</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    aria-label={`Remove read entry ${index + 1}`}
+                    disabled={saving}
+                    onClick={() =>
+                      void save({ ...settings, readEntries: settings.readEntries.filter((_, i) => i !== index) }, "read")
                     }
                   >
-                    {typeChoices(stored).map(typeOption)}
-                  </select>
+                    Remove
+                  </button>
                 </div>
-              );
-            })}
-          </div>
-          {errorBeside("create")}
-
-          <div className="t-ui-xs t-muted" style={{ fontWeight: 600, margin: "14px 0 6px" }}>
-            Read entries
-          </div>
-          {settings.readEntries.length === 0 && (
-            <p className="t-ui-sm t-muted" style={{ margin: "0 0 8px" }}>
-              No other Type is read into the plan.
-            </p>
-          )}
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-testid="delivery-read-entries">
-            {settings.readEntries.map((entry, index) => (
-              <div key={`${entry.type}-${index}`} style={{ display: "flex", alignItems: "center", gap: 8 }} data-testid="delivery-read-entry">
-                <select
-                  aria-label={`Type of read entry ${index + 1}`}
-                  className="input input--sm"
-                  value={entry.type}
-                  disabled={saving}
-                  onChange={(e) => setEntry(index, { ...entry, type: e.target.value })}
-                >
-                  {typeChoices(entry.type).map(typeOption)}
-                </select>
-                <span className="t-ui-sm t-muted" aria-hidden="true">
-                  →
-                </span>
-                <select
-                  aria-label={`Kind of read entry ${index + 1}`}
-                  className="input input--sm"
-                  value={entry.kind}
-                  disabled={saving}
-                  onChange={(e) => setEntry(index, { ...entry, kind: e.target.value as DeliveryReadEntry["kind"] })}
-                >
-                  {KINDS.map(({ kind, label }) => (
-                    <option key={kind} value={kind}>
-                      {label}
-                    </option>
-                  ))}
-                  <option value={EXCLUDE}>Leave out</option>
-                </select>
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--sm"
-                  aria-label={`Remove read entry ${index + 1}`}
-                  disabled={saving}
-                  onClick={() =>
-                    void save({ ...settings, readEntries: settings.readEntries.filter((_, i) => i !== index) }, "read")
-                  }
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            style={{ marginTop: 6 }}
-            disabled={saving || addType === null}
-            title={
-              addType !== null
-                ? undefined
-                : types.kind === "loaded" && types.names.length > 0
-                  ? "Every Type GitHub lists is mapped already."
-                  : "Add needs the list of issue Types from GitHub."
-            }
-            onClick={() =>
-              addType !== null &&
-              void save({ ...settings, readEntries: [...settings.readEntries, { type: addType, kind: "task" }] }, "read")
-            }
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              style={{ marginTop: 6 }}
+              disabled={saving || addType === null}
+              title={
+                addType !== null
+                  ? undefined
+                  : types.kind === "loaded" && types.names.length > 0
+                    ? "Every Type GitHub lists is mapped already."
+                    : "Add needs the list of issue Types from GitHub."
+              }
+              onClick={() =>
+                addType !== null &&
+                void save({ ...settings, readEntries: [...settings.readEntries, { type: addType, kind: "task" }] }, "read")
+              }
+            >
+              Add
+            </button>
+          </SettingsRow>
+          <SettingsRow
+            setting="project/delivery:untyped"
+            htmlFor="delivery-untyped"
+            below={errorBeside("untyped")}
           >
-            Add
-          </button>
-          {errorBeside("read")}
-
-          <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14 }}>
-            <label className="t-ui-sm" htmlFor="delivery-untyped">
-              Issues with no Type
-            </label>
             <select
               id="delivery-untyped"
-              className="input input--sm"
+              className="select"
               value={settings.untyped ?? NOT_SET}
               disabled={saving}
               onChange={(e) =>
@@ -491,9 +485,8 @@ export function DeliverySettingsSection() {
               ))}
               <option value={EXCLUDE}>Leave out</option>
             </select>
-          </div>
-          {errorBeside("untyped")}
-        </div>
+          </SettingsRow>
+        </SettingsCard>
       )}
     </div>
   );

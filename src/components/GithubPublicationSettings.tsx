@@ -13,6 +13,13 @@
  * value (SET-FR-LJYT): the group states what it could not check and leaves the
  * author's choices alone.
  */
+import {
+  SettingsCard,
+  SettingsChoices,
+  SettingsError,
+  SettingsMore,
+  SettingsRow,
+} from "./settings/SettingsRow";
 import { useCallback, useEffect, useState } from "react";
 
 import * as api from "../api";
@@ -169,38 +176,42 @@ export function GithubPublicationSettingsGroup() {
     void save({ ...settings, parentIssueTypes: next });
   };
 
-  return (
-    <div
-      className="card"
-      style={{ padding: "14px 16px", marginBottom: 16 }}
-      data-testid="settings-github-publication"
-    >
-      <div style={{ fontSize: "var(--fs-ui-md)", fontWeight: 600, color: "var(--fg-1)" }}>
-        Publishing changes as issues
-      </div>
-      <div className="t-ui-sm t-muted" style={{ marginBottom: 12 }}>
-        Publish to GitHub can create a root issue, or a sub-issue of an open
-        issue in the same repository. These settings decide which issues can be
-        a parent and how a sub-issue is typed and scheduled.
-      </div>
+  const typeOptions = (names: string[]) =>
+    names.map((name) => (
+      <option key={name} value={name}>
+        {unavailable(name) ? `${name} (unavailable)` : name}
+      </option>
+    ));
+  // A stored Type that differs from GitHub's spelling in case alone selects the
+  // listed option.
+  const storedType = (type: string | null) =>
+    type === null ? NO_TYPE : (offered.find((n) => sameType(n, type)) ?? type);
 
-      {settings === null && !readError && <div className="t-muted t-ui-sm">Loading…</div>}
-      {readError && (
-        <span className="picker-error" role="alert" style={{ display: "block" }}>
-          ✗ {readError}
-        </span>
-      )}
+  return (
+    <SettingsCard title="Publishing changes as issues" testId="settings-github-publication">
+      <SettingsMore summary="What these settings decide">
+        <p>
+          Publish to GitHub can create a root issue, or a sub-issue of an open issue in the same
+          repository. These settings decide which issues can be a parent and how a sub-issue is
+          typed and scheduled.
+        </p>
+      </SettingsMore>
+
+      {settings === null && !readError && <p className="set-card__block t-ui-sm">Loading…</p>}
+      {readError && <SettingsError>✗ {readError}</SettingsError>}
 
       {types.kind === "loading" && settings && (
-        <p className="t-ui-xs t-muted" role="status" data-testid="github-types-loading">
+        <p
+          className="set-card__block t-ui-xs t-muted"
+          style={{ margin: 0 }}
+          role="status"
+          data-testid="github-types-loading"
+        >
           Loading issue Types…
         </p>
       )}
       {types.kind === "unavailable" && (
-        <div
-          style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}
-          data-testid="github-types-error"
-        >
+        <div className="set-card__block set-field set-keep" data-testid="github-types-error">
           <span className="picker-error t-ui-sm" role="alert">
             ✗ {types.error} Your saved choices are kept.
           </span>
@@ -210,10 +221,7 @@ export function GithubPublicationSettingsGroup() {
         </div>
       )}
       {types.kind === "loaded" && types.names.length === 0 && (
-        <div
-          style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}
-          data-testid="github-types-empty"
-        >
+        <div className="set-card__block set-field set-keep" data-testid="github-types-empty">
           <span className="t-ui-sm t-muted" role="status">
             GitHub lists no issue Type for this repository’s owner. Your saved choices are kept.
           </span>
@@ -224,99 +232,80 @@ export function GithubPublicationSettingsGroup() {
       )}
 
       {settings && (
-        <div style={{ display: "grid", gridTemplateColumns: "180px 1fr", gap: "12px 12px", alignItems: "start" }}>
-          <span className="t-ui-sm" id="publication-parent-types-label">
-            Parent issue Types
-          </span>
-          <div
-            role="group"
-            aria-labelledby="publication-parent-types-label"
-            style={{ display: "flex", flexDirection: "column", gap: 4 }}
+        <>
+          <SettingsRow
+            setting="project/github-polling:parent-types"
+            labelId="publication-parent-types-label"
+            wide
           >
-            {parentChoices.map((name) => {
-              const checked = settings.parentIssueTypes.some((stored) => sameType(stored, name));
-              const last = checked && settings.parentIssueTypes.length === 1;
-              return (
-                <label key={name} className="t-ui-sm" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={saving || last}
-                    title={last ? "At least one Type must stay selected." : undefined}
-                    onChange={(e) => toggleParent(name, e.target.checked)}
-                  />
-                  <span>{name}</span>
-                  {checked && unavailable(name) && (
-                    <span className="t-ui-xs t-muted" data-testid="github-type-unavailable">
-                      (unavailable)
-                    </span>
-                  )}
-                </label>
-              );
-            })}
-          </div>
+            <div
+              role="group"
+              aria-labelledby="publication-parent-types-label"
+              className="set-checks"
+            >
+              {parentChoices.map((name) => {
+                const checked = settings.parentIssueTypes.some((stored) => sameType(stored, name));
+                const last = checked && settings.parentIssueTypes.length === 1;
+                return (
+                  <label key={name}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={saving || last}
+                      title={last ? "At least one Type must stay selected." : undefined}
+                      onChange={(e) => toggleParent(name, e.target.checked)}
+                    />
+                    <span>{name}</span>
+                    {checked && unavailable(name) && (
+                      <span className="t-ui-xs t-muted" data-testid="github-type-unavailable">
+                        (unavailable)
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          </SettingsRow>
 
-          <label className="t-ui-sm" htmlFor="publication-sub-issue-type">
-            Sub-issue Type
-          </label>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <SettingsRow
+            setting="project/github-polling:sub-issue-type"
+            htmlFor="publication-sub-issue-type"
+          >
             <select
               id="publication-sub-issue-type"
-              className="input input--sm"
+              className="select"
               value={settings.subIssueType}
               disabled={saving}
               onChange={(e) => void save({ ...settings, subIssueType: e.target.value })}
             >
-              {subChoices.map((name) => (
-                <option key={name} value={name}>
-                  {unavailable(name) ? `${name} (unavailable)` : name}
-                </option>
-              ))}
+              {typeOptions(subChoices)}
             </select>
-          </div>
+          </SettingsRow>
 
-          <span className="t-ui-sm" id="publication-milestone-policy-label">
-            Sub-issue milestone
-          </span>
-          <div
-            role="radiogroup"
-            aria-labelledby="publication-milestone-policy-label"
-            style={{ display: "flex", flexDirection: "column", gap: 6 }}
+          <SettingsRow
+            setting="project/github-polling:milestone-policy"
+            labelId="publication-milestone-policy-label"
+            wide
           >
-            {POLICIES.map((policy) => (
-              <label key={policy.value} className="t-ui-sm" style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
-                <input
-                  type="radio"
-                  name="publication-milestone-policy"
-                  value={policy.value}
-                  checked={settings.subIssueMilestonePolicy === policy.value}
-                  disabled={saving}
-                  onChange={() => void save({ ...settings, subIssueMilestonePolicy: policy.value })}
-                />
-                <span>
-                  {policy.label}
-                  <span className="t-ui-xs t-muted" style={{ display: "block" }}>
-                    {policy.hint}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
+            <SettingsChoices
+              name="publication-milestone-policy"
+              labelledBy="publication-milestone-policy-label"
+              value={settings.subIssueMilestonePolicy}
+              choices={POLICIES.map(({ value, label, hint }) => ({ value, label, note: hint }))}
+              disabled={saving}
+              onChange={(policy) => void save({ ...settings, subIssueMilestonePolicy: policy })}
+            />
+          </SettingsRow>
 
-          <label className="t-ui-sm" htmlFor="publication-root-issue-type">
-            Root issue Type
-          </label>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <SettingsRow
+            setting="project/github-polling:root-issue-type"
+            htmlFor="publication-root-issue-type"
+            note="The Type control of a root issue starts on this Type. You can change it for one publication."
+          >
             <select
               id="publication-root-issue-type"
-              className="input input--sm"
-              // A stored Type that differs from GitHub's spelling in case alone
-              // selects the listed option.
-              value={
-                rootType === null
-                  ? NO_TYPE
-                  : (offered.find((n) => sameType(n, rootType)) ?? rootType)
-              }
+              className="select"
+              value={storedType(rootType)}
               disabled={saving}
               onChange={(e) =>
                 void save({
@@ -326,30 +315,19 @@ export function GithubPublicationSettingsGroup() {
               }
             >
               <option value={NO_TYPE}>No Type</option>
-              {rootChoices.map((name) => (
-                <option key={name} value={name}>
-                  {unavailable(name) ? `${name} (unavailable)` : name}
-                </option>
-              ))}
+              {typeOptions(rootChoices)}
             </select>
-            <span className="t-ui-xs t-muted">
-              The Type control of a root issue starts on this Type. You can change it for one
-              publication.
-            </span>
-          </div>
+          </SettingsRow>
 
-          <label className="t-ui-sm" htmlFor="publication-note-issue-type">
-            Note issue Type
-          </label>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <SettingsRow
+            setting="project/github-polling:note-issue-type"
+            htmlFor="publication-note-issue-type"
+            note="The Type control of Publish to GitHub on a note starts on this Type. It does not change the Types of changes."
+          >
             <select
               id="publication-note-issue-type"
-              className="input input--sm"
-              value={
-                noteType === null
-                  ? NO_TYPE
-                  : (offered.find((n) => sameType(n, noteType)) ?? noteType)
-              }
+              className="select"
+              value={storedType(noteType)}
               disabled={saving}
               onChange={(e) =>
                 void save({
@@ -359,30 +337,17 @@ export function GithubPublicationSettingsGroup() {
               }
             >
               <option value={NO_TYPE}>No Type</option>
-              {noteChoices.map((name) => (
-                <option key={name} value={name}>
-                  {unavailable(name) ? `${name} (unavailable)` : name}
-                </option>
-              ))}
+              {typeOptions(noteChoices)}
             </select>
-            <span className="t-ui-xs t-muted">
-              The Type control of Publish to GitHub on a note starts on this Type. It does not
-              change the Types of changes.
-            </span>
-          </div>
-        </div>
+          </SettingsRow>
+        </>
       )}
 
       {saveError && (
-        <span
-          className="picker-error"
-          role="alert"
-          data-testid="github-publication-save-error"
-          style={{ display: "block", marginTop: 10 }}
-        >
-          ✗ {saveError}
-        </span>
+        <div className="set-card__block set-keep">
+          <SettingsError testId="github-publication-save-error">✗ {saveError}</SettingsError>
+        </div>
       )}
-    </div>
+    </SettingsCard>
   );
 }

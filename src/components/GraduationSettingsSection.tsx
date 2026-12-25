@@ -9,6 +9,7 @@
  * (SET-FR-PSLD).
  */
 
+import { SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 
@@ -131,60 +132,36 @@ export function GraduationSettingsSection() {
   }
 
   return (
-    <>
-      <div className="picker-field" style={{ marginBottom: 4 }}>
-        <label className="picker-field__label" htmlFor="graduation-time-limit">
-          Execution time limit
-        </label>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <input
-            id="graduation-time-limit"
-            className="input"
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            data-testid="graduation-time-limit"
-            aria-invalid={invalid || undefined}
-            aria-describedby="graduation-time-limit-note"
-            disabled={stored === undefined}
-            placeholder={TIME_LIMIT_PLACEHOLDER}
-            style={{
-              width: 96,
-              borderColor: invalid ? "var(--danger, #d9534f)" : undefined,
-            }}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setError("");
-            }}
-            onBlur={() => void commit()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !isImeComposing(e)) void commit();
-            }}
-          />
-          <span className="t-ui-xs t-muted">min</span>
-        </div>
-      </div>
-      <div
-        id="graduation-time-limit-note"
-        className="t-ui-xs t-muted"
-        data-testid="graduation-time-limit-note"
-        style={{ marginBottom: error ? 4 : 18 }}
-      >
-        Bounds each conversation turn whose provider sets no turn timeout. It
-        does not bound implementation turns: Time per turn bounds them. Empty uses 2
-        hours.
-      </div>
-      {error && (
-        <span
-          className="picker-error"
-          role="alert"
-          style={{ display: "block", marginBottom: 18 }}
-          data-testid="graduation-time-limit-error"
-        >
-          ✗ {error}
-        </span>
-      )}
-    </>
+    <SettingsRow
+      setting="project/graduation:execution-time-limit"
+      htmlFor="graduation-time-limit"
+      noteId="graduation-time-limit-note"
+      testId="graduation-time-limit-row"
+      below={error && <SettingsError testId="graduation-time-limit-error">✗ {error}</SettingsError>}
+    >
+      <input
+        id="graduation-time-limit"
+        className="input input--number"
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        data-testid="graduation-time-limit"
+        aria-invalid={invalid || undefined}
+        aria-describedby="graduation-time-limit-note"
+        disabled={stored === undefined}
+        placeholder={TIME_LIMIT_PLACEHOLDER}
+        style={{ borderColor: invalid ? "var(--danger)" : undefined }}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setError("");
+        }}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !isImeComposing(e)) void commit();
+        }}
+      />
+      <span className="set-row__unit">min</span>
+    </SettingsRow>
   );
 }

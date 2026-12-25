@@ -550,7 +550,7 @@ export function GithubApps() {
   };
 
   return (
-    <section data-testid="github-apps" aria-labelledby="github-apps-title" style={{ marginTop: 32 }}>
+    <section data-testid="github-apps" aria-labelledby="github-apps-title">
       <h3 className="t-h3" id="github-apps-title">
         GitHub Apps for agents
       </h3>

@@ -8,6 +8,7 @@
  * A refused write keeps the previous value on screen and shows the error
  * inline with the name of the key.
  */
+import { SettingsCard, SettingsChoices, SettingsRow } from "./settings/SettingsRow";
 import { useCallback, useEffect, useState } from "react";
 import { pickProjectPath } from "../state/hostPicker";
 
@@ -193,177 +194,187 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
 
   const hldPaths = settings.hldPaths;
   return (
-    <div data-testid="factory-settings">
-      <div className="card fac-set" data-testid="factory-autonomy-group">
-        <div className="fac-set__title" id="factory-autonomy-label">
-          Autonomy
-        </div>
-        <div className="t-ui-sm t-muted fac-set__lead">How approved work starts.</div>
-        <div role="radiogroup" aria-labelledby="factory-autonomy-label" className="fac-set__stack">
-          {LEVELS.map(({ level, label }) => (
-            <label key={level} className="t-ui-sm fac-set__option">
-              <input
-                type="radio"
-                name="factory-autonomy"
-                checked={settings.autonomy === level}
-                disabled={saving}
-                onChange={() => void setLevel(level)}
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-        {errorFor("autonomy")}
-      </div>
+    <div className="set-section" data-testid="factory-settings">
+      <SettingsCard>
+        <SettingsRow
+          setting="project/factory:autonomy"
+          testId="factory-autonomy-group"
+          labelId="factory-autonomy-label"
+          wide
+          below={errorFor("autonomy")}
+        >
+          <SettingsChoices
+            name="factory-autonomy"
+            labelledBy="factory-autonomy-label"
+            value={settings.autonomy}
+            choices={LEVELS.map(({ level, label }) => ({ value: level, label }))}
+            disabled={saving}
+            onChange={(level) => void setLevel(level)}
+          />
+        </SettingsRow>
+        <SettingsRow
+          setting="project/factory:proof"
+          testId="factory-proof-group"
+          htmlFor="factory-proof"
+          below={errorFor("proofOfDelivery")}
+        >
+          <input
+            id="factory-proof"
+            className="set-switch"
+            type="checkbox"
+            checked={settings.proofOfDelivery}
+            disabled={saving}
+            onChange={(e) =>
+              void write("proofOfDelivery", { ...settings, proofOfDelivery: e.target.checked })
+            }
+          />
+        </SettingsRow>
+      </SettingsCard>
 
-      <div className="card fac-set" data-testid="factory-hld-group">
-        <div className="fac-set__title">HLD files</div>
-        {hldPaths === null || hldPaths.length === 0 ? (
-          <p className="t-ui-sm t-muted fac-set__lead" data-testid="factory-hld-default">
-            {hldPaths === null
-              ? "No HLD file is set. The Factory uses docs/HLD.md where it exists."
-              : "No HLD file is set."}
-          </p>
-        ) : (
+      <SettingsCard>
+        <SettingsRow
+          setting="project/factory:hld-files"
+          testId="factory-hld-group"
+          wide
+          note={
+            (hldPaths === null || hldPaths.length === 0) && (
+              <span data-testid="factory-hld-default">
+                {hldPaths === null
+                  ? "No HLD file is set. The Factory uses docs/HLD.md where it exists."
+                  : "No HLD file is set."}
+              </span>
+            )
+          }
+          below={errorFor("hldPaths")}
+        >
+          {hldPaths !== null && hldPaths.length > 0 && (
+            <ol className="fac-set__list">
+              {hldPaths.map((path) => (
+                <li key={path} className="fac-set__row">
+                  <span className="fac-set__path">{path}</span>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    disabled={saving}
+                    onClick={() => removeHld(path)}
+                    aria-label={`Remove ${path}`}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+          <button
+            type="button"
+            className="btn btn--default btn--sm"
+            disabled={saving}
+            onClick={() => void addHld()}
+          >
+            Add HLD file…
+          </button>
+        </SettingsRow>
+        <SettingsRow
+          setting="project/factory:components"
+          testId="factory-components-group"
+          wide
+          below={errorFor("components")}
+        >
           <ol className="fac-set__list">
-            {hldPaths.map((path) => (
-              <li key={path} className="fac-set__row">
-                <span className="fac-set__path">{path}</span>
+            {settings.components.map((c, i) => (
+              <li key={`${c.name}-${i}`} className="fac-set__row">
+                <span className="fac-set__name">{c.name}</span>
+                <span className="fac-set__path">{c.path}</span>
                 <button
                   type="button"
                   className="btn btn--ghost btn--sm"
                   disabled={saving}
-                  onClick={() => removeHld(path)}
-                  aria-label={`Remove ${path}`}
+                  onClick={() => setDraft({ index: i, name: c.name, path: c.path })}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  disabled={saving}
+                  onClick={() => removeComponent(i)}
+                  aria-label={`Remove ${c.name}`}
                 >
                   Remove
                 </button>
               </li>
             ))}
           </ol>
-        )}
-        <button type="button" className="btn btn--ghost btn--sm" disabled={saving} onClick={() => void addHld()}>
-          Add HLD file…
-        </button>
-        {errorFor("hldPaths")}
-      </div>
-
-      <div className="card fac-set" data-testid="factory-components-group">
-        <div className="fac-set__title">Components</div>
-        <p className="t-ui-sm t-muted fac-set__lead">
-          A component only filters the Factory. It changes no rule.
-        </p>
-        <ol className="fac-set__list">
-          {settings.components.map((c, i) => (
-            <li key={`${c.name}-${i}`} className="fac-set__row">
-              <span className="fac-set__name">{c.name}</span>
-              <span className="fac-set__path">{c.path}</span>
+          {draft ? (
+            <div className="fac-set__row" data-testid="factory-component-form">
+              <input
+                className="input input--sm"
+                aria-label="Component name"
+                placeholder="Name"
+                value={draft.name}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              />
+              <input
+                className="input input--sm"
+                aria-label="Component path"
+                placeholder="Folder or submodule path"
+                value={draft.path}
+                onChange={(e) => setDraft({ ...draft, path: e.target.value })}
+              />
               <button
                 type="button"
-                className="btn btn--ghost btn--sm"
+                className="btn btn--default btn--sm"
                 disabled={saving}
-                onClick={() => setDraft({ index: i, name: c.name, path: c.path })}
+                onClick={() => void saveComponent()}
               >
-                Edit
+                Save
               </button>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                disabled={saving}
-                onClick={() => removeComponent(i)}
-                aria-label={`Remove ${c.name}`}
-              >
-                Remove
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setDraft(null)}>
+                Cancel
               </button>
-            </li>
-          ))}
-        </ol>
-        {draft ? (
-          <div className="fac-set__row" data-testid="factory-component-form">
-            <input
-              className="input input--sm"
-              aria-label="Component name"
-              placeholder="Name"
-              value={draft.name}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            />
-            <input
-              className="input input--sm"
-              aria-label="Component path"
-              placeholder="Folder or submodule path"
-              value={draft.path}
-              onChange={(e) => setDraft({ ...draft, path: e.target.value })}
-            />
+            </div>
+          ) : (
             <button
               type="button"
-              className="btn btn--default btn--sm"
+              className="btn btn--ghost btn--sm"
               disabled={saving}
-              onClick={() => void saveComponent()}
+              onClick={() => setDraft({ index: null, name: "", path: "" })}
             >
-              Save
+              Add component
             </button>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setDraft(null)}>
-              Cancel
-            </button>
+          )}
+        </SettingsRow>
+        <SettingsRow
+          setting="project/factory:role-slots"
+          testId="factory-roles-group"
+          wide
+          below={errorFor("roles")}
+        >
+          <div className="fac-set__grid">
+            {ROLES.map(({ slot, label }) => (
+              <div key={slot} className="fac-set__cell">
+                <label className="t-ui-sm" htmlFor={`factory-role-${slot}`}>
+                  {label}
+                </label>
+                <select
+                  id={`factory-role-${slot}`}
+                  className="select select--sm"
+                  value={settings.roles[slot] ?? DEFAULT_AGENT}
+                  disabled={saving}
+                  onChange={(e) => setRole(slot, e.target.value)}
+                >
+                  <option value={DEFAULT_AGENT}>Default agent</option>
+                  {agents.map((a) => (
+                    <option key={a.agent.id} value={a.agent.id}>
+                      {a.agent.nickname}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
           </div>
-        ) : (
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            disabled={saving}
-            onClick={() => setDraft({ index: null, name: "", path: "" })}
-          >
-            Add component
-          </button>
-        )}
-        {errorFor("components")}
-      </div>
-
-      <div className="card fac-set" data-testid="factory-roles-group">
-        <div className="fac-set__title">Role slots</div>
-        <div className="fac-set__grid">
-          {ROLES.map(({ slot, label }) => (
-            <div key={slot} className="fac-set__cell">
-              <label className="t-ui-sm" htmlFor={`factory-role-${slot}`}>
-                {label}
-              </label>
-              <select
-                id={`factory-role-${slot}`}
-                className="input input--sm"
-                value={settings.roles[slot] ?? DEFAULT_AGENT}
-                disabled={saving}
-                onChange={(e) => setRole(slot, e.target.value)}
-              >
-                <option value={DEFAULT_AGENT}>Default agent</option>
-                {agents.map((a) => (
-                  <option key={a.agent.id} value={a.agent.id}>
-                    {a.agent.nickname}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </div>
-        {errorFor("roles")}
-      </div>
-
-      <div className="card fac-set" data-testid="factory-proof-group">
-        <label className="t-ui-sm fac-set__option">
-          <input
-            type="checkbox"
-            checked={settings.proofOfDelivery}
-            disabled={saving}
-            onChange={(e) => void write("proofOfDelivery", { ...settings, proofOfDelivery: e.target.checked })}
-          />
-          <span>
-            <span className="fac-set__title">Proof of delivery</span>
-            <span className="t-ui-xs t-muted fac-set__hint">
-              Each run then makes one HTML brief of its change.
-            </span>
-          </span>
-        </label>
-        {errorFor("proofOfDelivery")}
-      </div>
+        </SettingsRow>
+      </SettingsCard>
     </div>
   );
 }

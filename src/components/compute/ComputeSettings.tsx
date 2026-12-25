@@ -115,8 +115,7 @@ export function ComputeSettings() {
   return (
     <div className="compute">
       <p className="t-p">
-        The machines that implementation runs can use besides the computer that holds the project.
-        Each project chooses its own in Project settings, in the Execution section.
+        Each project chooses its own machines in Project settings, in the Execution section.
       </p>
       <p className="t-ui-xs">{NO_LOCAL_ISOLATION}</p>
       {error && (

@@ -16,10 +16,8 @@ export const DOCUMENT_LIMIT_MAX = PERCENT_LIMIT_MAX;
 export const documentLimitToCommit = percentLimitToCommit;
 
 const DOCUMENT_LIMIT: PercentLimitConfig = {
-  label: "Document size limit",
+  setting: "global/ai-api:document-limit",
   idPrefix: "ai-api-document-limit",
-  note:
-    "How much of the model's context window the document under discussion may fill. A larger document is given to the agent in part, and the agent reads the rest when it needs it.",
   logName: "document size limit",
   load: () => api.loadDocumentLimitPercent(),
   save: (percent) => api.saveDocumentLimitPercent(percent),

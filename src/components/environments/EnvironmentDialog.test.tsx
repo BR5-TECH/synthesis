@@ -149,8 +149,10 @@ describe("connect to a remote environment", () => {
     tell({ id: null, sshHost: "h9", step: "approve", approval });
     expect(screen.getByText(/asks you to approve this connection on login\.example\.com/)).toBeVisible();
     expect(openUrl).not.toHaveBeenCalled();
+    openUrl.mockRejectedValueOnce(new Error("no browser"));
     await press("Open in browser");
     expect(openUrl).toHaveBeenCalledWith(approval);
+    expect(await screen.findByText(`The browser did not open. Open this address yourself: ${approval}`)).toBeVisible();
     tell({ id: null, sshHost: "h9", step: "approve", approval: "file:///etc/passwd" });
     expect(screen.queryByRole("button", { name: "Open in browser" })).toBeNull();
     tell({ id: null, sshHost: "h9", step: "install", approval: null });
@@ -179,6 +181,20 @@ describe("connect to a remote environment", () => {
     await waitFor(() =>
       expect(onOpen).toHaveBeenCalledWith({ name: "acme", path: "remote://e5/home/me/acme" }),
     );
+  });
+
+  it("RNU-FR-YGYV: a saved host asks under its own name", async () => {
+    api.connectEnvironment.mockImplementationOnce(() => new Promise(() => {}));
+    await show([]);
+    await waitFor(() => expect(screen.getByLabelText("SSH host")).toHaveValue("saved:h1"));
+    await press("Connect");
+    const approval = "https://login.example.com/a/1f2";
+    tell({ id: null, sshHost: "h1", step: "approve", approval });
+    expect(screen.getByRole("status")).toHaveTextContent("Build server asks you to approve");
+    await press("Open in browser");
+    // The button goes away with the approval, and the keyboard stays in the dialog.
+    tell({ id: null, sshHost: "h1", step: "start", approval: null });
+    expect(button("Cancel")).toHaveFocus();
   });
 
   it("RNU-FR-ENTR: a connected environment opens its folders at once, and clones or creates there", async () => {
@@ -330,6 +346,7 @@ describe("connect to a remote environment", () => {
     await screen.findByRole("option", { name: "ssm" });
     await userEvent.selectOptions(screen.getByLabelText("SSH host"), "config:ssm");
     expect(screen.getByLabelText(/^Proxy command/)).toHaveValue("aws ssm start-session --target %h");
+    expect(screen.getByLabelText(/^Jump host/)).toBeDisabled();
     expect(api.connectEnvironment).not.toHaveBeenCalled();
     await press("Connect");
     expect(api.connectEnvironment).toHaveBeenLastCalledWith({

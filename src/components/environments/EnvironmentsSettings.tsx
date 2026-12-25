@@ -173,31 +173,29 @@ function EnvironmentCard({ environment, hosts }: EnvironmentCardProps) {
             ))}
           </select>
         </div>
-        {environment.direct && (
-          <div className="docker-field">
-            <label className="t-label" htmlFor={`${id}-addresses`}>
-              Your addresses for the direct connection{" "}
-              <span className="docker-field__optional">(optional)</span>
-            </label>
-            <input
-              id={`${id}-addresses`}
-              className="input input--mono"
-              value={addresses}
-              placeholder="box.example.com:7421"
-              spellCheck={false}
-              aria-describedby={`${id}-addresses-note`}
-              onChange={(event) => setAddresses(event.target.value)}
-              onBlur={() => addresses !== saved && void save({ addresses })}
-            />
-          </div>
-        )}
       </div>
       {environment.direct && (
-        <p className="env-note" id={`${id}-addresses-note`}>
-          The host says that it answers on {environment.direct.addresses.join(", ")}, port{" "}
-          {environment.direct.port}. Add others for a VPN or a forwarded port, with a comma between
-          them.
-        </p>
+        <div className="docker-field">
+          <label className="t-label" htmlFor={`${id}-addresses`}>
+            Your addresses for the direct connection{" "}
+            <span className="docker-field__optional">(optional)</span>
+          </label>
+          <input
+            id={`${id}-addresses`}
+            className="input input--mono"
+            value={addresses}
+            placeholder="box.example.com:7421"
+            spellCheck={false}
+            aria-describedby={`${id}-addresses-note`}
+            onChange={(event) => setAddresses(event.target.value)}
+            onBlur={() => addresses !== saved && void save({ addresses })}
+          />
+          <p className="env-note" id={`${id}-addresses-note`}>
+            The host says that it answers on {environment.direct.addresses.join(", ")}, port{" "}
+            {environment.direct.port}. Add others for a VPN or a forwarded port, with a comma between
+            them.
+          </p>
+        </div>
       )}
       {environment.approval && (
         <div role="status">

@@ -75,6 +75,7 @@ describe("Global settings, Environments", () => {
 
     await userEvent.selectOptions(await screen.findByLabelText("Connection"), "direct_only");
     expect(api.saveEnvironment).toHaveBeenLastCalledWith({ ...record, way: "direct_only" });
+    expect(screen.getByText(/^The host says that it answers on 192\.0\.2\.7, port 7421\./)).toBeVisible();
     const addresses = screen.getByLabelText(/^Your addresses for the direct connection/);
     await userEvent.type(addresses, ", box.local:80");
     await userEvent.tab();
@@ -108,6 +109,7 @@ describe("Global settings, Environments", () => {
     api.environmentStatus.mockResolvedValue(status({ direct, paired: true }));
     api.listPairedLaptops.mockResolvedValue([{ id: "l1", name: "Office Mac", lastSeenMs: 1 }]);
     api.removePairedLaptop.mockResolvedValue([]);
+    expect(screen.queryByRole("option", { name: "Only Tailscale" })).toBeNull();
     const accept = screen.getByRole("checkbox", { name: /^Accept connections from the network/ });
     expect(accept).toHaveAccessibleName(/all the rights of the account me on this host, terminals included/);
     await user.click(accept);
@@ -127,7 +129,7 @@ describe("Global settings, Environments", () => {
     expect(screen.queryByText("synthesis-pair-x")).toBeNull();
   });
 
-  it("RNU-FR-BPVJ, RNC-FR-HCXM: the author chooses where the host listens", async () => {
+  it("RNU-FR-BPVJ: the author chooses where the host listens", async () => {
     api.listEnvironments.mockResolvedValue([environment()]);
     api.environmentStatus.mockResolvedValue(status({ tailscale: "stopped" }));
     render(<EnvironmentsSettings />);
@@ -136,6 +138,10 @@ describe("Global settings, Environments", () => {
     expect(place).toHaveDisplayValue("Each network");
     await userEvent.selectOptions(place, "One address");
     expect(accept).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Address"), "192.0.2.7");
+    await userEvent.click(accept);
+    const one = { enabled: true, address: "192.0.2.7", port: 7421 };
+    expect(api.setDirectConnections).toHaveBeenLastCalledWith("b01d", one);
     await userEvent.selectOptions(place, "Only Tailscale");
     expect(screen.getByText(/Tailscale is not connected on the host now/)).toBeVisible();
 

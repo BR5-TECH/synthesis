@@ -93,7 +93,7 @@ describe("the line of a lost connection", () => {
     expect(line).toHaveTextContent("Trying now.");
     // RNU-FR-YGYV.
     tell(lost({ step: "approve", approval: "https://login.example.com/a/1f2" }));
-    expect(line).toHaveTextContent(/^Build box asks you to approve this connection on login/);
+    expect(line).toHaveTextContent(/^No connection to Build box\. Runs continue there\.Build box asks you to approve this connection on login/);
     expect(screen.getByRole("button", { name: "Open in browser" })).toBeInTheDocument();
     tell(
       lost({ state: "failed", failure: { code: "environment_identity_mismatch", message: "Another service answers.", fatal: true } }),

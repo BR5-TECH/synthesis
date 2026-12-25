@@ -115,7 +115,7 @@ export function lostText(environment: Environment, nowMs: number): string {
     return `${name} answers with another key than before. Someone can be between you and the host, or the host was installed again. Trust the new key only if you know why it changed: ${failure.fingerprint}`;
   if (state === "failed") return `No connection to ${name}. ${failure?.message ?? ""}`.trim();
   if (failure?.code === "service_update_waits") return `${name}: ${failure.message}`;
-  if (environment.approval) return "";
+  if (environment.approval) return `No connection to ${name}. Runs continue there.`;
   const next =
     nextTryMs === null ? "Trying now." : `Next try in ${secondsUntil(nextTryMs, nowMs)} s.`;
   return `No connection to ${name}. Runs continue there. ${next}`;

@@ -15,7 +15,8 @@ import type {
 import { SshHostFields, type SshFields } from "./SshHostFields";
 
 interface AddEnvironmentProps {
-  onConnect: (input: ConnectInput) => void;
+  /** `name` is what the author calls the host. */
+  onConnect: (input: ConnectInput, name: string) => void;
   onPair: (code: string, address: string | null) => void;
   onBack: (() => void) | null;
 }
@@ -115,19 +116,24 @@ export function AddEnvironment({ onConnect, onPair, onBack }: AddEnvironmentProp
       return;
     }
     if (!usesForm) {
-      onConnect({ sshHost: source.slice("saved:".length) });
+      const sshHost = source.slice("saved:".length);
+      onConnect({ sshHost }, saved.find((host) => host.id === sshHost)?.label ?? "The host");
       return;
     }
     const { secret, passphrase, label, ...rest } = fields;
-    onConnect({
-      newHost: {
-        ...rest,
-        label: label.trim() || rest.host.trim(),
-        secret: rest.auth === "stored_key" ? secret : undefined,
-        passphrase:
-          rest.auth === "agent" || rest.auth === "tailscale" ? undefined : passphrase || undefined,
+    const name = label.trim() || rest.host.trim();
+    onConnect(
+      {
+        newHost: {
+          ...rest,
+          label: name,
+          secret: rest.auth === "stored_key" ? secret : undefined,
+          passphrase:
+            rest.auth === "agent" || rest.auth === "tailscale" ? undefined : passphrase || undefined,
+        },
       },
-    });
+      name,
+    );
   };
 
   const ready =

@@ -199,6 +199,8 @@ describe("Global settings, Compute", () => {
 
   it("RXU-FR-FORM, RXU-FR-SECR: an edit with an empty secret keeps the stored one, and a refusal shows", async () => {
     const user = userEvent.setup();
+    // A way that the edit does not touch stays (CPV-FR-JXME).
+    answers.list_compute_providers = () => [computeProvider({ proxyCommand: "nc %h %p" })];
     answers.save_compute_provider = () =>
       Promise.reject(new Error("provider_invalid: Give a host and a user."));
     render(<ComputeSettings />);
@@ -218,7 +220,28 @@ describe("Global settings, Compute", () => {
     expect(await form.findByRole("alert")).toHaveTextContent("Give a host and a user.");
     const [{ provider }] = calls("save_compute_provider") as [{ provider: object }];
     expect(provider).toMatchObject({ id: "cp-ssh", host: "build.example.com", maxRuns: 4 });
+    expect(provider).toMatchObject({ proxyCommand: "nc %h %p", jumpHostId: null });
     expect(provider).toMatchObject({ secret: undefined, passphrase: undefined });
+  });
+
+  it("RXU-FR-FORM, CPV-FR-XSIM: the author can leave a jump host that is gone", async () => {
+    const user = userEvent.setup();
+    answers.list_compute_providers = () => [
+      computeProvider({ jumpHostId: "cp-gone" }),
+      computeProvider({ id: "cp-edge", label: "Edge" }),
+    ];
+    render(<ComputeSettings />);
+    await user.click(within(await card("Build server")).getByRole("button", { name: "Edit" }));
+    const jump = screen.getByLabelText(/^Jump host/);
+    const proxy = screen.getByLabelText(/^Proxy command/);
+    expect(jump).toHaveDisplayValue("Removed host");
+    expect(proxy).toBeDisabled();
+    await user.selectOptions(jump, "None");
+    expect(proxy).toBeEnabled();
+    await user.type(proxy, "nc");
+    expect(jump).toBeDisabled();
+    await user.clear(proxy);
+    expect(jump).toBeEnabled();
   });
 
   it("RXU-FR-FDEF, RXU-FR-VYZV: a VM that the vendor does not delete says why and can be forgotten, and a check shows the new state", async () => {

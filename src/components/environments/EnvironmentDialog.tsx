@@ -221,7 +221,7 @@ export function EnvironmentDialog({ onOpen, onClose }: EnvironmentDialogProps) {
         )}
         {shown === "add" && (
           <AddEnvironment
-            onConnect={(input) => void run(input.newHost?.label ?? "Connect", toHost(input))}
+            onConnect={(input, name) => void run(name, toHost(input))}
             onPair={(code, address) => void run("Pair", () => api.pairEnvironment(code, address))}
             onBack={environments.length > 0 ? () => setView({ kind: "list" }) : null}
           />

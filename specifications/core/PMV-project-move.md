@@ -24,11 +24,11 @@ A move takes a project from one computer to another one: from the laptop to a re
 ### Transfer
 10. **PMV-FR-HZLH** The destination first clones `origin` where it can reach it. The source then sends only the objects that the destination does not have. Where the clone fails, or the source has no `origin`, the source sends all objects.
 11. **PMV-FR-NTAL** A file of the transfer goes in parts of at most 4 MiB, on each transport of `RNC-remote-connection.md`. The receiver writes each part to its disk and knows how much it has. After a lost link, or a restart of the application or the service, the transfer continues there.
-12. **PMV-FR-CWJQ** The receiver compares the SHA-256 of the complete file, and the commit of each ref. A difference fails the move with `move_damaged`, and nothing of it is used.
+12. **PMV-FR-CWJQ** The receiver compares the SHA-256 of the complete file, and the commit of each ref. A difference fails the move with `move_damaged`, and nothing of it is used. A name from the other side that would lead out of the project is refused before its first use.
 13. **PMV-FR-GYAG** Before the transfer, the destination needs free disk space for two times its size and 2 GiB more. With less, the move fails with `move_no_space`, and its sentence names the space.
 
 ### On the destination
-14. **PMV-FR-INMO** With no clone of the repository there, the project goes to `<home folder>/<name>`, or to a name with a number where that one is in use. On the laptop, the author can choose the folder.
+14. **PMV-FR-INMO** With no clone of the repository there, the project goes to `<home folder>/<name>`, or to a name with a number where that one is in use. A caller of the contract can name the folder above it.
 15. **PMV-FR-MUGP** Where the destination has a clone of the same repository, the move brings the work into it. The clone must have no blocker of PMV-FR-TUSX and PMV-FR-CQNT. Each branch only moves forward, and a branch that is ahead there stays.
 16. **PMV-FR-CFOI** A branch that has different new commits on both sides, and a record that changed on both sides, stop the move with `move_diverged` and the name of each one. The author can then move the project to a new folder. The move overwrites no work of the destination.
 17. **PMV-FR-HYBO** Each side keeps the digests of the records of its last move with the other side. A record changed on one side where its digest differs from that one. With no such digests, a draft of the destination changed where it is not shared.
@@ -39,7 +39,7 @@ A move takes a project from one computer to another one: from the laptop to a re
     - *Why:* The list of the streams removes the record of a stream whose working copy is not there.
 
 ### End, failure, and cancel
-21. **PMV-FR-VPTL** During the move, no run and no turn starts on the source, and the store of the drafts makes its pending commit first. This hold ends with the move, also where it fails. A project of a host that is closed there opens for the move.
+21. **PMV-FR-VPTL** During the move, no run and no turn starts on the source, and the store of the drafts makes its pending commit first. This hold ends with the move, also where it fails. A project of a host that is closed there opens for the move. New work on the source that is not in the transfer stops the move before the destination changes.
 22. **PMV-FR-HILL** The project opens on the destination before it closes on the source. Then the window that started the move shows it there.
 23. **PMV-FR-IJQH** The project on the source stays as it is and is a usual project. A host closes it. No mark connects the two copies.
 23. **PMV-FR-EMHX** `find_laptop_copy` gives the recent project of the laptop that has digests of a move with a project of an environment. It needs no connection to the environment.

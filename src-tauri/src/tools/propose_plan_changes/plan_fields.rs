@@ -120,11 +120,15 @@ fn is_new_id(id: &str, known: &HashSet<String>) -> bool {
         Some((prefix.to_string(), number.parse::<u64>().ok()?))
     };
     let Some((prefix, number)) = split(id) else { return false };
-    let code = prefix.starts_with(|c: char| c.is_ascii_uppercase())
-        && prefix.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
     let highest =
         known.iter().filter_map(|k| split(k)).filter(|k| k.0 == prefix).map(|k| k.1).max();
-    code && highest.map_or(number == 1, |highest| number > highest)
+    // A capability of the HLD keeps its own form of an ID, for example `F-AUTH-3`.
+    if let Some(highest) = highest {
+        return number > highest;
+    }
+    number == 1
+        && prefix.starts_with(|c: char| c.is_ascii_uppercase())
+        && prefix.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
 }
 
 /// PPT-FR-CKTB: the HLD ids that the row gives, trimmed and once each, each one

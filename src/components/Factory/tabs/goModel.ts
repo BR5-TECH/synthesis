@@ -108,9 +108,14 @@ export function goStarts(
   const cells = new Map<string, string>();
   let starting = 0;
   for (const { id } of rows) {
-    const wait = preview.waits.find((w) => w.id === id)?.on[0];
-    if (wait?.kind === "author") cells.set(id, "when you start it");
-    else if (wait) cells.set(id, wait.kind === "item" ? `after ${wait.label} merges` : `after ${wait.label} closes`);
+    const on = preview.waits.find((w) => w.id === id)?.on ?? [];
+    const wait = on.find((w) => w.kind !== "author");
+    // FOR-FR-URID: a nearer level holds, so the author starts it, also after its waits.
+    const yours = on.some((w) => w.kind === "author") ? "when you start it" : null;
+    if (wait) {
+      const after = wait.kind === "item" ? `after ${wait.label} merges` : `after ${wait.label} closes`;
+      cells.set(id, yours ? `${after}, ${yours}` : after);
+    } else if (yours) cells.set(id, yours);
     else if (held.has(id)) cells.set(id, "held");
     else {
       starting += 1;

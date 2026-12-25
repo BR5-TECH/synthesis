@@ -65,6 +65,8 @@ describe("a Go", () => {
     expect(goStarts(PREVIEW, rows, new Set(["t1"]), null).get("t1")).toBe("held");
     const own = { ...PREVIEW, waits: [{ id: "t1", on: [{ kind: "author" as const, id: null, label: "step" }] }] };
     expect(goStarts(own, rows, none, null).get("t1")).toBe("when you start it");
+    const both = [{ kind: "item" as const, id: "a", label: "Change a" }, ...own.waits[0].on];
+    expect(goStarts({ ...PREVIEW, waits: [{ id: "t1", on: both }] }, rows, none, null).get("t1")).toBe("after Change a merges, when you start it");
   });
 
   it("BTD-FR-HPYA: one line for each reason", () => {

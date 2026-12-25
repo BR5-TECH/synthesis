@@ -162,7 +162,7 @@ export function FactoryBrief({
     } else if (item) routeFactoryFromTab({ kind: "plan_feature", itemId: id });
     else routeFactoryFromTab({ kind: "plan_item", itemId: id });
   };
-  // FBR-FR-BJEJ: the open milestones and features. A focus names no single task.
+  // FBR-FR-BJEJ: the milestones, and the features that are not finished. A focus names no single task.
   const finished = new Set(items.filter((i) => i.status === "merged" || i.status === "dropped").map((i) => i.itemId));
   const choices = [...(plan?.byId.values() ?? [])].filter((i) => (i.kind === "milestone" || i.kind === "feature") && !finished.has(i.id));
   const act = (next: BriefNext) => {

@@ -31,9 +31,15 @@ pub fn refresh_impl<R: Runtime>(
         return false;
     }
     let domains = [Domain::Backend, Domain::Remote];
-    if let Err(e) = crate::delivery::github::load_plan_impl(app, true) {
-        // The last known blockers stay.
-        let fields = crate::log_fields! { "code" => &e.code };
+    // The last known blockers stay where the read fails, also where the answer is
+    // the plan of an earlier read.
+    let failed = match crate::delivery::github::load_plan_impl(app, true) {
+        Ok(plan) if !plan.stale => None,
+        Ok(_) => Some("stale".to_string()),
+        Err(e) => Some(e.code),
+    };
+    if let Some(code) = failed {
+        let fields = crate::log_fields! { "code" => code };
         log_warn(app, buffer, &domains, "factory plan not read again", fields);
         return false;
     }

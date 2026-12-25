@@ -400,9 +400,7 @@ impl<'a> Work<'a> {
                     if item.level != AutonomyLevel::NextGate
                         && self.snapshot.store.adhoc_item(&unit.at).is_none() =>
                 {
-                    let label = item.level.as_str().to_string();
-                    let on = vec![WaitOn { kind: WaitKind::Author, id: None, label }];
-                    out.waits.push(Waits { id: unit.id.clone(), on });
+                    out.waits.push(Waits { id: unit.id.clone(), on: vec![author_wait(item)] });
                 }
                 ItemStatus::Ready => out.starts_now.push(unit.id.clone()),
                 ItemStatus::Waiting | ItemStatus::Held => {
@@ -430,6 +428,10 @@ impl<'a> Work<'a> {
                             id: None,
                             label: "the Blocked status on GitHub".into(),
                         });
+                    }
+                    // Nor does it start on its own after these waits.
+                    if item.level != AutonomyLevel::NextGate {
+                        on.push(author_wait(item));
                     }
                     out.waits.push(Waits { id: unit.id.clone(), on });
                 }
@@ -460,6 +462,11 @@ impl<'a> Work<'a> {
             .collect();
         out
     }
+}
+
+/// FOR-FR-URID: the wait for the author, where a nearer level holds.
+fn author_wait(item: &FactoryItem) -> WaitOn {
+    WaitOn { kind: WaitKind::Author, id: None, label: item.level.as_str().to_string() }
 }
 
 /// FOR-FR-URID: why the Go leaves the item out, or `None`.

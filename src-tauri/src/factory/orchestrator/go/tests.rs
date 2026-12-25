@@ -446,13 +446,18 @@ fn a_nearer_level_is_not_said_to_start() {
     use super::super::ops_control::set_autonomy_impl;
     let h = flow_harness();
     let fx = FakeEffects::default();
-    link(&h, &fx, &["t1"]);
+    link(&h, &fx, &["t1", "t2"]);
     let own = crate::factory::orchestrator::model::AutonomyScope::Item { item_id: "f1".into() };
     set_autonomy_impl(&h.handle(), &BUFFER, &fx, own, Some(AutonomyLevel::Step)).unwrap();
     let milestone = GoScope::Milestone { item_id: "m1".into() };
     let shown = seen_now(&h, &fx, &milestone);
     assert!(shown.starts_now.is_empty());
-    assert_eq!((shown.waits[0].id.as_str(), shown.waits[0].on[0].kind), ("t1", WaitKind::Author));
+    let waits = |at: usize| {
+        let wait = &shown.waits[at];
+        (wait.id.as_str(), wait.on.iter().map(|w| w.kind).collect::<Vec<_>>())
+    };
+    assert_eq!(waits(0), ("t1", vec![WaitKind::Author]));
+    assert_eq!(waits(1), ("t2", vec![WaitKind::Item, WaitKind::Author]));
     assert_eq!(seen_now(&h, &fx, &feature("f1")).starts_now, ["t1"]);
     assert!(go(&h, &fx, go_of(&milestone, &shown)).unwrap().complete);
     assert!(start_due(&h.handle(), &BUFFER, &fx).unwrap().is_empty());

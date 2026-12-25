@@ -150,10 +150,13 @@ fn a_known_hld_feature_is_accepted() {
             _ => json!({ "key": "a", "op": op, "issue_id": "f1", "hld": [id] }),
         };
         let f = flow_fixture();
-        f.plan.h.write("docs/HLD.md", "### Access\n\n- **AUTH-3 Sign in.** The author signs in.\n");
+        f.plan.h.write(
+            "docs/HLD.md",
+            "### Access\n\n- **AUTH-3 Sign in.** The author signs in.\n- **F-PAY-2 Pay.** x\n",
+        );
         f.rows(json!([row])).map(|_| ()).map_err(|e| format!("{e:?}"))
     };
-    for id in ["AUTH-4", "PAY-1"] {
+    for id in ["AUTH-4", "PAY-1", "F-PAY-3"] {
         assert!(cite("create_issue", id).is_ok(), "{id}");
     }
     for id in ["AUTH-2", "PAY-2", "auth-4", "AUTH"] {

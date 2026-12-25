@@ -11,7 +11,7 @@ The tab where the author follows the runs of the Factory and decides what happen
 2. **FRT-FR-BJFY** The tab's label is `Run` and the task's HLD citation and id. Its label is `Run … · failed` while the run is `failed` or rests on a spent pass budget.
 3. **FRT-FR-VPNQ** The **runs rail** at the leading edge lists the Factory runs of the selected run's milestone, from `"get factory state"`. Its header names the milestone and the slots in use of the concurrency limit, from `get_graduation_capacity`.
 4. **FRT-FR-RXBH** Each rail row shows a state badge, the task's HLD citation and id, its title, and one line with the pass, the phase, and the time in that phase. The badge reads `asks you`, `working`, `reviewing`, `proving`, `failed`, or `pull request`.
-5. **FRT-FR-TTJR** A **Waiting** group under the rows lists the items of the milestone that wait, each with its reason in words: `held`, `starts after <task> merges`, `waits for <task>`, or `paused`.
+5. **FRT-FR-TTJR** A **Waiting** group under the rows lists the items of the milestone that wait, each with its reason in words: `held`, `held by the Maintainer`, `starts after <task> merges`, `waits for <task>`, `waits for a slot`, or `paused`.
 6. **FRT-FR-MZIA** Selecting a rail row shows that run in the main column. The rail and the tab re-read on `"factory changed"`, `"graduation queue changed"`, and `"graduation run changed"`.
 7. **FRT-FR-GMSZ** The main column's header names the task's title, its HLD citation, its id, and its task branch, and holds **Pause**, **Restart**, and **Discard** for the run.
 8. **FRT-FR-AYNV** **Pause** invokes `pause_graduation_run`, and **Discard** invokes `discard_graduation_run` after the confirmation of `GRU-graduation-runs.md`.
@@ -36,6 +36,7 @@ The tab where the author follows the runs of the Factory and decides what happen
 25. **FRT-FR-RQTO** The banner reads `"load factory spend (scope)"` when the tab opens and on `"factory changed"`.
 26. **FRT-FR-VCUS** The tab hosts the docked Factory discussion of the surface `run`, or `failure` while the failure view shows, with the run as its subject (per `FFL-factory-floor.md`).
 27. **FRT-FR-WNWQ** The tab logs each restart, discard, limit change, and resume through `LOG-logs.md`, with the run id and the outcome, and with no agent text.
+27. **FRT-FR-IONJ** Where the Maintainer acted on the selected run, a **Maintainer** list stands above the live output or the failure view, from `"list maintainer actions (run_id, since)"`. Each row shows the time, `message` or `restart`, and the text, escaped. It reads again on `"maintainer actions changed"`. With no action, nothing is shown.
 28. **FRT-FR-AHWO** A run of an ad-hoc item (per `../core/FOR-factory-orchestrator.md` FOR-FR-VSBY) shows `AH-<n>` and the mark `off-HLD` in place of the HLD citation and id, in the tab label, the rail row, and the header.
 
 ## Wireframes
@@ -63,6 +64,7 @@ The tab where the author follows the runs of the Factory and decides what happen
 - **Owned by the UI**: the rail, the Waiting group, the Merge box of the pass strip, the failure view and its wording, the cost-gate banner and its collapsed state, the option transfer from a message to the answering surface, button enablement, and focus.
 - **Delegated to backend (abstract)**:
   - `"get factory state"`, `"restart factory item (item_id)"`, `"resume factory"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"list maintainer actions (run_id, since)"` and the event `"maintainer actions changed"` — owned by `../core/MNT-maintainer.md`.
   - `"load factory spend (scope)"` and `"set factory limit (scope, limit)"` — owned by `../core/SPL-spend-and-limits.md`.
   - `get_graduation_run`, `get_graduation_capacity`, `pause_graduation_run`, `discard_graduation_run`, `read_graduation_logs`, and the events `"graduation queue changed"` and `"graduation run changed"` — owned by `../core/GRD-graduation.md`, through `GRU-graduation-runs.md`.
   - `answer_graduation_escalation` — owned by `../core/GRD-graduation.md`, through `GEA-graduation-escalation-answering.md`.

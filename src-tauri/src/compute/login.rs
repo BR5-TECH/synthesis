@@ -263,7 +263,7 @@ async fn with_file(
     if !offered.note(key.public_key()) {
         return Ok(false);
     }
-    note_cut(with_key(handle, &target.user, key).await, offered)
+    note_cut(with_key(handle, &target.user, *key).await, offered)
 }
 
 fn note_cut(

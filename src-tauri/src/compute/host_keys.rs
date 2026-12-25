@@ -20,11 +20,14 @@ pub struct KeyHost {
 }
 
 /// What the author must confirm before a connection.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct KeyQuestion {
+    #[serde(rename = "keyHost")]
     pub host: KeyHost,
     pub fingerprint: String,
-    /// CPV-FR-DKZE: the author accepted another key for this host before.
+    /// CPV-FR-DKZE, CPV-FR-MISM: the author accepted another key for this host
+    /// before.
+    #[serde(rename = "keyDiffers")]
     pub differs: bool,
 }
 
@@ -105,7 +108,7 @@ pub async fn look(
         Ok(shell) => Ok(shell),
         Err((error, key)) if error.code == ERR_HOST_KEY_MISMATCH => {
             let question = match key {
-                Some(key) => question(&provider, key, false),
+                Some(key) => question(&provider, key, true),
                 None => changed_on_the_way(manager, &provider, asks).await,
             };
             Err(Refused { error, question })
@@ -124,7 +127,7 @@ async fn changed_on_the_way(
         let target = manager.host_target(&host).ok()?;
         if let Err((error, Some(key))) = connect_for(&target, Some(asks)).await {
             if error.code == ERR_HOST_KEY_MISMATCH {
-                return question(&host, key, false);
+                return question(&host, key, true);
             }
         }
     }

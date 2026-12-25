@@ -50,7 +50,7 @@ A remote environment is one Synthesis service on one computer, the host. It hold
 
 ## Contract surface
 
-Commands of the service: `environment_status`, `list_environment_folder`, `clone_environment_repository`, `create_environment_folder`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`, `list_ended_while_away`, `import_environment_settings`.
+Commands of the service: `environment_status`, `list_environment_folder`, `clone_environment_repository`, `create_environment_folder`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`, `list_ended_while_away`, `import_environment_settings`, and `check_environment`, which looks for Docker and the agents of the host again.
 
 Commands of the laptop: `copy_settings_to_environment`, `list_projects_to_clone`, `install_environment_tools`.
 

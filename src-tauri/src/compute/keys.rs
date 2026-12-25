@@ -64,7 +64,7 @@ pub fn decode(private: &str, passphrase: Option<&str>) -> Result<PrivateKey, Com
 
 /// A private key of a file, for a sign-in that tries more than one.
 pub enum FileKey {
-    Ready(PrivateKey),
+    Ready(Box<PrivateKey>),
     /// It needs a passphrase, or another one.
     Locked,
     /// No file, or no key.
@@ -75,10 +75,10 @@ pub enum FileKey {
 pub fn try_file(path: &str, passphrase: Option<&str>) -> FileKey {
     let Ok(text) = read_file(path) else { return FileKey::Absent };
     match russh::keys::decode_secret_key(text.expose(), None) {
-        Ok(key) => FileKey::Ready(key),
+        Ok(key) => FileKey::Ready(Box::new(key)),
         Err(russh::keys::Error::KeyIsEncrypted) => {
             match russh::keys::decode_secret_key(text.expose(), Some(passphrase.unwrap_or(""))) {
-                Ok(key) => FileKey::Ready(key),
+                Ok(key) => FileKey::Ready(Box::new(key)),
                 Err(_) => FileKey::Locked,
             }
         }

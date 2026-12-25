@@ -29,12 +29,20 @@ task build:host                     # for a host like this computer
 
 ## Connect
 
-1. In the project picker, select **Connect to a remote environment…**, and then **Add an environment…**.
-2. Select an SSH host: a saved one, one from your `~/.ssh/config`, or a new one. Synthesis signs in with your SSH agent, a key file, a key that it stores, or Tailscale SSH.
-3. Compare the key of the host at the first connection, and confirm it.
-4. Synthesis installs its service. The first time takes some minutes.
-5. Select the settings to copy from your computer, and where the key of the secrets is kept. Synthesis looks for Docker on the host and says what does not work there yet.
-6. Open a folder, clone a Git URL, or make a new project.
+1. In the project picker, or in Settings, **Environments**, select **Connect to a remote environment…**.
+2. Select a host. The list has your saved hosts, the hosts of your `~/.ssh/config`, and the computers of your tailnet. For another one, select **Another host…** and enter `user@host:port`.
+3. Select **Connect**. Synthesis installs its service, which takes some minutes the first time, and copies your settings and keys. Select **Change…** before that to copy less, or to keep the key of the secrets on the host too.
+4. Select a project. A project of your computer is cloned to the host. For a folder, a Git URL, or a new project, select **Another folder…**.
+
+Synthesis signs in as `ssh` does: with the key file of your configuration, your SSH agent, and your usual key files. It asks only what it cannot know:
+
+- The key of a host that is not in your `~/.ssh/known_hosts`. Compare it with the key of the host, and confirm it.
+- The passphrase of a key file, where no other key opens the host.
+- Another user, where the host refuses the first one. With no user, Synthesis uses the name of your account.
+
+A clone has what is on the Git remote. The list says when your computer has commits that are not pushed, or changes that are not committed.
+
+Where the host has no Docker, select **Install on** the host. This needs Ubuntu or Debian, and a `sudo` that asks for no password. It adds your user to the `docker` group, whose members have the rights of an administrator. On another host, Synthesis shows the command, and you run it there.
 
 The status bar shows the name of the environment and the state of the connection. Select it for a menu.
 

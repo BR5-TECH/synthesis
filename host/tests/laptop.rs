@@ -32,6 +32,8 @@ impl Host {
     fn sh(&self, script: &str) -> tokio::process::Command {
         let mut sh = tokio::process::Command::new("sh");
         sh.args(["-c", script]).env("HOME", &self.home).env_remove("SYNTHESIS_HOST_HOME");
+        let path = std::env::var("PATH").unwrap_or_default();
+        sh.env("PATH", format!("{}:{path}", self.home.join("bin").display()));
         sh.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         sh
     }
@@ -207,6 +209,15 @@ async fn the_author_works_on_a_host() {
     let listed = laptop.ask("main", "list_environment_folder", home).await;
     assert_eq!(listed["folders"][0], json!({ "name": "widgets", "repository": true }));
 
+    // RNV-FR-XGPE: a project of the laptop comes to the home folder one time, next
+    // to another folder of its name.
+    let url = json!({ "environment": id, "url": format!("file://{project}") });
+    for _ in 0..2 {
+        let cloned = laptop.ask("main", "clone_environment_repository", url.clone()).await;
+        let path = cloned["path"].as_str().unwrap_or_default();
+        assert!(path.ends_with("/widgets-2") && Path::new(path).join(".git").exists(), "{cloned}");
+    }
+
     let address = format!("remote://{id}{project}");
     let own = json!({ "projectId": address, "path": "" });
     let opened = laptop.ask("main", "open_project_at_path", json!({ "path": address })).await;
@@ -296,6 +307,22 @@ async fn the_author_works_on_a_host() {
     }
     let tree = laptop.ask("main", "list_tree_children", own.clone()).await;
     assert!(tree.to_string().contains("new.md"), "{tree}");
+
+    // RNV-FR-KTYA: the service starts again, so that it has the rights that an
+    // installation gave to the user, and its projects stay open. The Docker of the
+    // host is a program that always succeeds, so that nothing is installed.
+    let docker = host.home.join("bin/docker");
+    std::fs::create_dir_all(docker.parent().unwrap()).unwrap();
+    std::fs::write(&docker, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&docker, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let pid = || std::fs::read_to_string(host.home.join(".synthesis-host/service.pid")).unwrap();
+    let before = pid();
+    let install = json!({ "environment": id, "what": "docker" });
+    let installed = laptop.ask("main", "install_environment_tools", install).await;
+    assert_eq!(installed["state"], json!("installed"), "{installed}");
+    assert_ne!(pid(), before);
+    let status = laptop.ask("main", "environment_status", json!({ "environment": id })).await;
+    assert_eq!(status["openProjects"], json!([project]), "{status}");
 
     // Direct connections, for a laptop that is paired through the SSH one.
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();

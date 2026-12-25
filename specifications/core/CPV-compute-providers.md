@@ -102,7 +102,7 @@ install_host_tools(providerId)          -> ProviderTest
 list_compute_roles(signInId, accountId) -> string[]
 ```
 
-The result of `test_compute_provider` of an `ssh` provider has `keyHost` with the id and the label of the host that a key question is of, `keyDiffers` for CPV-FR-DKZE, and `install` with `possible` and `command`.
+The result of `test_compute_provider` of an `ssh` provider has `keyHost` with the id and the label of the host that a key question is of, `keyDiffers` where the author knows another key of that host (CPV-FR-DKZE, CPV-FR-MISM), and `install` with `possible` and `command`.
 
 `list_host_sources` reads the SSH configuration file and the tailnet of the computer that holds the provider.
 

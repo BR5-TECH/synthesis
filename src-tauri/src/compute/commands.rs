@@ -25,8 +25,8 @@ use super::shell::{capture, Input};
 use super::size::SizeQuote;
 use super::views::{machine_views, MachineView, OrphanView};
 use super::{
-    ComputeError, ERR_CANCELLED, ERR_HOST_KEY_MISMATCH, ERR_LOGIN, ERR_PROVIDER_INVALID,
-    ERR_PROVIDER_IN_USE, ERR_SPEND, ERR_STORE,
+    ComputeError, ERR_CANCELLED, ERR_LOGIN, ERR_PROVIDER_INVALID, ERR_PROVIDER_IN_USE, ERR_SPEND,
+    ERR_STORE,
 };
 use crate::global_settings::GlobalSettingsStore;
 use crate::logging::{self, Domain, BUFFER};
@@ -154,11 +154,11 @@ pub async fn test_provider(
     let shell = match look(manager, settings, &provider.id, known, asks).await {
         Ok(shell) => shell,
         // CPV-FR-HKEY: nothing runs before the author confirms the key.
-        Err(Refused { error, question: Some(question) }) => {
+        Err(Refused { question: Some(question), .. }) => {
             return Ok(ProviderTest {
                 fingerprint: Some(question.fingerprint),
                 key_host: Some(question.host),
-                key_differs: question.differs || error.code == ERR_HOST_KEY_MISMATCH,
+                key_differs: question.differs,
                 ..Default::default()
             });
         }

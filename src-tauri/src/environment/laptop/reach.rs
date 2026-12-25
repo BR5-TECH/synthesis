@@ -9,8 +9,8 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
 use super::record::Endpoint;
-pub use crate::compute::host_keys::{look, KeyHost, Refused};
-use crate::compute::login::Asks;
+use crate::compute::host_keys::{look, KeyQuestion, Refused};
+pub use crate::compute::login::Asks;
 use crate::compute::shell::{RemoteShell, ShellFuture};
 use crate::compute::{
     ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_APPROVAL, ERR_SSH_AUTH,
@@ -43,27 +43,14 @@ pub struct Failure {
     pub message: String,
     /// RNC-FR-FAIL: only the author can correct it, so no further try is made.
     pub fatal: bool,
-    /// The host key that the author can confirm.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fingerprint: Option<String>,
-    /// RNC-FR-VOKH: the SSH host that the key is of.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub key_host: Option<KeyHost>,
-    /// CPV-FR-DKZE: the author knows another key of that host.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub key_differs: bool,
+    /// RNC-FR-VOKH: the host key that the author can confirm.
+    #[serde(flatten)]
+    pub key: Option<Box<KeyQuestion>>,
 }
 
 impl Failure {
     pub fn new(code: &str, message: impl Into<String>, fatal: bool) -> Self {
-        Self {
-            code: code.to_string(),
-            message: message.into(),
-            fatal,
-            fingerprint: None,
-            key_host: None,
-            key_differs: false,
-        }
+        Self { code: code.to_string(), message: message.into(), fatal, key: None }
     }
 }
 
@@ -152,13 +139,9 @@ impl Machines for SshMachines {
             let known = crate::compute::known_hosts::text();
             match look(&manager, &settings, host, &known, asks).await {
                 Ok(shell) => Ok(Arc::new(shell) as Arc<dyn Machine>),
-                Err(Refused { error, question: None }) => Err(error.into()),
-                Err(Refused { error, question: Some(question) }) => Err(Failure {
-                    fingerprint: Some(question.fingerprint),
-                    key_host: Some(question.host),
-                    key_differs: question.differs,
-                    ..error.into()
-                }),
+                Err(Refused { error, question }) => {
+                    Err(Failure { key: question.map(Box::new), ..error.into() })
+                }
             }
         })
     }

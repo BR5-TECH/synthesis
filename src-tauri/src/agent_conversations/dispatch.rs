@@ -275,6 +275,12 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     }
     let resolution_baseline = at_dispatch.as_ref().map(|d| d.resolving_events());
 
+    // PMV-FR-VPTL.
+    if crate::project_move::moves_now(app) {
+        log_refusal(app, turns.buffer(), nickname, &origin, crate::project_move::ERR_RUNNING);
+        return Err(crate::project_move::ERR_RUNNING.to_string());
+    }
+
     // AGC-FR-29: a reply is answered by a fresh turn and never by resuming the
     // one that asked. If this agent was awaiting a reply in this conversation,
     // that is what this dispatch is — so the wait is over: the awaiting turn

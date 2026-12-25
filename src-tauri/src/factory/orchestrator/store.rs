@@ -312,6 +312,18 @@ pub fn key_segment(key: &str) -> String {
     }
 }
 
+/// The Factory folder of the project with this key, below the store root.
+pub(crate) fn folder_in(root: &std::path::Path, key: &str) -> PathBuf {
+    root.join(FACTORY_DIR).join(key_segment(key))
+}
+
+/// FOR-FR-QJMR: whether the author paused the Factory of a project. The project can
+/// be closed.
+pub(crate) fn is_paused(fs: &crate::fs::FsAccess, root: &std::path::Path, key: &str) -> bool {
+    let bytes = fs.read_bytes(folder_in(root, key).join(STATE_FILE)).unwrap_or_default();
+    serde_json::from_slice::<StateFile>(&bytes).is_ok_and(|state| state.pause.is_some())
+}
+
 /// FOR-FR-NBWQ: the Factory folder of the open project, or `no_project_open`.
 pub fn home<R: Runtime>(app: &AppHandle<R>) -> Result<FactoryHome, FactoryError> {
     crate::factory::settings::project_root(app)?;
@@ -321,7 +333,7 @@ pub fn home<R: Runtime>(app: &AppHandle<R>) -> Result<FactoryHome, FactoryError>
     }
     let fs = crate::graduation::store_fs(app).map_err(|_| FactoryError::no_project())?;
     let base = crate::graduation::store_base(app).map_err(|_| FactoryError::state_unavailable())?;
-    let dir = base.root.join(FACTORY_DIR).join(key_segment(&key));
+    let dir = folder_in(&base.root, &key);
     Ok(FactoryHome { dir: RootFs::new(dir, fs), project_key: key })
 }
 

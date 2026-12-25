@@ -1,0 +1,59 @@
+//! The part of the service in the move of a project (`PMV-project-move.md`).
+
+use std::sync::Arc;
+
+use serde::Serialize as _;
+use serde_json::Value;
+use tauri::ipc::InvokeBody;
+
+use super::hub::{Hub, Outcome};
+use crate::project_move::ops::{self, Answer, ARGS_HEADER};
+use crate::project_move::{MoveError, ERR_FAILED};
+
+pub async fn run(
+    hub: &Arc<Hub>,
+    cmd: &str,
+    body: InvokeBody,
+    headers: Vec<(String, String)>,
+) -> Outcome {
+    let (args, part) = match body {
+        InvokeBody::Json(args) => (args, Vec::new()),
+        InvokeBody::Raw(part) => {
+            let args = headers.iter().find(|(name, _)| name == ARGS_HEADER);
+            let args = args.and_then(|(_, text)| serde_json::from_str(text).ok());
+            (args.unwrap_or(Value::Null), part)
+        }
+    };
+    let done = match hub.app().cloned() {
+        None => Err(MoveError::new(ERR_FAILED, "The service is not ready.")),
+        Some(app) => {
+            if cmd == "prepare_move" {
+                close_rested(hub, &app, &args).await;
+            }
+            ops::run(&app, cmd, args, part).await
+        }
+    };
+    match done {
+        Ok(Answer::Json(value)) => super::hub::answer(&value),
+        Ok(Answer::Bytes(bytes)) => Ok((true, bytes)),
+        Err(error) => {
+            hub.log("a step of a project move failed", cmd, &error.code);
+            Err(error.serialize(serde_json::value::Serializer).unwrap_or(Value::Null))
+        }
+    }
+}
+
+/// The copy on this host is open for its runs. With no laptop in it, it closes for
+/// the move, which refuses a copy with work.
+async fn close_rested(hub: &Arc<Hub>, app: &crate::runtime::AppHandle, args: &Value) {
+    let Ok(manifest) = serde_json::from_value(args["manifest"].clone()) else { return };
+    if args["newFolder"] == Value::Bool(true) {
+        return;
+    }
+    let Some(path) = crate::project_move::copy_here(app, &manifest) else { return };
+    let project = path.to_string_lossy().into_owned();
+    let works = super::work::in_progress(hub).contains(&project);
+    if !works && !hub.shows(&project) {
+        let _ = hub.stop_project(&project).await;
+    }
+}

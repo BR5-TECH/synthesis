@@ -25,7 +25,8 @@ pub(super) fn claim<R: tauri::Runtime>(
     stream_id: &str,
 ) -> Option<LoopTicket> {
     let state = app.try_project_store::<GraduationState>()?;
-    if !state.loop_enabled() {
+    // PMV-FR-VPTL: a run waits in its queue while the project moves.
+    if !state.loop_enabled() || crate::project_move::moves_now(app) {
         return None;
     }
     let limit = crate::graduation::scheduler::concurrency_limit(app);

@@ -94,6 +94,7 @@ pub mod openspec;
 pub mod openspec_archive;
 pub mod progress;
 pub mod project;
+pub mod project_move;
 pub mod project_scope;
 pub mod project_settings;
 pub mod project_windows;
@@ -160,6 +161,10 @@ pub(crate) fn commands(
         environment::laptop::commands::pair_environment,
         environment::laptop::commands::list_ssh_config_hosts,
         environment::laptop::setup::list_projects_to_clone,
+        project_move::commands::check_project_move,
+        project_move::commands::start_project_move,
+        project_move::commands::get_project_move,
+        project_move::commands::cancel_project_move,
         environment::laptop::setup::install_environment_tools,
         environment::laptop::commands::list_laptop_ssh_hosts,
         tailscale::list_tailscale_computers,

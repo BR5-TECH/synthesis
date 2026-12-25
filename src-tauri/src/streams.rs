@@ -49,6 +49,7 @@ pub use branch_names::on_branches_renamed;
 pub use commands::*;
 pub use conflict_types::{StreamMergeConflict, StreamMergeDecision, SEMANTIC_REBASE_TURN};
 pub use default_update::{read_default_branch_update, update_from_default_branch_blocking};
+pub(crate) use lookup::{fresh_id, streams_of, uncommitted_paths, worktree_with};
 pub use lookup::{live_streams, stream_at_path, stream_by_id, stream_on_branch};
 pub use merge_apply::{merge_tips_moved, MergeApplied, MergeApplyFailure};
 pub use merge_carry::{restart_merge, CarriedMerge, MergeRestartFailure, MergeRestarted};

@@ -2,6 +2,8 @@
 // Each test program uses a part of it.
 #![allow(dead_code)]
 
+pub mod folder_host;
+
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -47,12 +49,13 @@ pub struct Laptop {
     _whole: App,
 }
 
-const EVENTS: [&str; 5] = [
+const EVENTS: [&str; 6] = [
     "environment-changed",
     "project-continued",
     "project-resynced",
     "project-tree-changed",
     "graduation-queue-changed",
+    "project-move-changed",
 ];
 
 impl Laptop {

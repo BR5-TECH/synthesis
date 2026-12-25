@@ -19,6 +19,7 @@ pub mod laptop;
 pub mod link;
 pub mod pairing;
 pub mod protocol;
+pub mod repository;
 #[cfg(feature = "windowless")]
 pub mod service;
 pub mod tls;

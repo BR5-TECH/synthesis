@@ -38,6 +38,7 @@ pub mod branch_deletion;
 pub(crate) mod branch_deletion_remote;
 pub mod branch_info;
 pub mod branches;
+pub mod clone;
 pub mod commit;
 pub mod default_update;
 pub mod diff;

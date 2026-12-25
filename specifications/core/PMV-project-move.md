@@ -10,15 +10,15 @@ A move takes a project from one computer to another one: from the laptop to a re
 
 ### Check
 1. **PMV-FR-JCIW** `check_project_move` reads the source and gives the **blockers**, the **notes**, and the counts of what goes along. It changes nothing. A move starts only where the source has no blocker, and the application checks again after PMV-FR-VPTL.
-2. **PMV-FR-TUSX** These are blockers of work in progress: an implementation run that is not completed, failed, cancelled, or discarded; an agent turn; a Factory that is not paused; and a virtual machine that holds a turn or edits of the project. A run that is queued, paused, or waits for an answer is not completed.
+2. **PMV-FR-TUSX** These are blockers of work in progress: a run that did not end; an agent turn; a Factory that can start work by itself; and a virtual machine that holds a turn or edits. A run that is queued, paused, or waits for an answer did not end. A run that only waits for its merge is no blocker.
 3. **PMV-FR-CQNT** These are blockers of the repository: uncommitted or untracked files in the active worktree or in the working copy of a stream, a submodule included; a merge, rebase, or similar Git operation in progress there; a merge conflict or a migration of the `synthesis` branch that is not done; no Git repository; and no commit.
 4. **PMV-FR-AXCP** A note names what stays on the source and stops no move: the ignored files of the top folders, the stashes, the terminals, the uncommitted files of other worktrees of the author, a signing key, and files of Git LFS that the destination must get from the remote.
 
 ### What goes along
 5. **PMV-FR-NGVA** The move takes each local branch, each tag, and the refs below `refs/synthesis/`, with the commits that no remote has. It does the same for each initialized submodule. It pushes nothing to a remote.
-6. **PMV-FR-OMFV** The move takes these records: the repository store of `RMS-repository-machine-storage.md` without its identity file and its vector store; drafts that are not shared, and the private files of each draft; the work streams; each implementation run that ended, with its logs; and the state of the Factory.
+6. **PMV-FR-OMFV** The move takes these records: the repository store of `RMS-repository-machine-storage.md` without its identity file and its vector store; drafts that are not shared, and the private files of each draft; the work streams; each implementation run that is no blocker, with its logs; and the state of the Factory.
 7. **PMV-FR-TRHG** The move takes the settings of the project, the project-local store included. It leaves out each fact of the source as a machine, the trust in MCP servers, and each reference to a provider or token that the destination does not have. The answer names what the author must do again on the destination.
-8. **PMV-FR-ALGR** The secrets of the MCP servers of the project go in a request of their own. They are in no file of the transfer and in no log record.
+8. **PMV-FR-ALGR** On a move from the laptop, the secrets of the MCP servers of the project go in a request of their own. They are in no file of the transfer and in no log record. A move from a host takes no secret (per `RNV-remote-environments.md` RNV-FR-VLTF), and the answer names the servers that need one.
 9. **PMV-FR-DGKE** The clone on the destination gets the name and the email address with which the source commits, and the remotes of the source with no credential. A GitHub remote with an SSH URL gets the HTTPS URL where the destination has a token for it.
 
 ### Transfer
@@ -32,8 +32,9 @@ A move takes a project from one computer to another one: from the laptop to a re
 15. **PMV-FR-MUGP** Where the destination has a clone of the same repository, the move brings the work into it. The clone must have no blocker of PMV-FR-TUSX and PMV-FR-CQNT. Each branch only moves forward, and a branch that is ahead there stays.
 16. **PMV-FR-CFOI** A branch that has different new commits on both sides, and a record that changed on both sides, stop the move with `move_diverged` and the name of each one. The author can then move the project to a new folder. The move overwrites no work of the destination.
 17. **PMV-FR-HYBO** Each side keeps the digests of the records of its last move with the other side. A record changed on one side where its digest differs from that one. With no such digests, a draft of the destination changed where it is not shared.
-18. **PMV-FR-NEVP** An append-only log merges by the id of its events. A layout or a view takes the version of the source.
+18. **PMV-FR-NEVP** An append-only log merges by the id of its events. A layout, a view, and the project-local settings take the version of the source.
 19. **PMV-FR-WVFH** Each record that holds the path of the project or of a working copy gets the path on the destination. A run log keeps its text.
+19. **PMV-FR-VTYE** Where one computer has two copies of a project, the streams and the runs of the second copy get ids of their own. A later move from that copy still knows them as the same streams and runs.
 20. **PMV-FR-NEWP** The repository comes first, then the working copy of each stream from its branch, then the records. The project opens last.
     - *Why:* The list of the streams removes the record of a stream whose working copy is not there.
 

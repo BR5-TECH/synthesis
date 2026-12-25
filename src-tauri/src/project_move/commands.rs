@@ -1,0 +1,36 @@
+//! The commands of the laptop for a move (`PMV-project-move.md`, "Contract
+//! surface").
+
+use tauri::State;
+
+use super::runner::{self, Checked, Move, Moves, Wish};
+use super::MoveError;
+use crate::runtime::AppHandle;
+
+#[tauri::command]
+pub async fn check_project_move(project: String, app: AppHandle) -> Result<Checked, MoveError> {
+    runner::check(&app, &project).await
+}
+
+/// `to` is `laptop` or the id of an environment.
+#[tauri::command]
+pub fn start_project_move(
+    project: String,
+    to: String,
+    folder: Option<String>,
+    new_folder: Option<bool>,
+    app: AppHandle,
+) -> Result<(), MoveError> {
+    let to = (to != "laptop").then_some(to);
+    runner::start(&app, Wish { project, to, folder, new_folder: new_folder.unwrap_or(false) })
+}
+
+#[tauri::command]
+pub fn get_project_move(project: String, moves: State<'_, Moves>) -> Option<Move> {
+    moves.get(&project)
+}
+
+#[tauri::command]
+pub fn cancel_project_move(project: String, moves: State<'_, Moves>) {
+    moves.cancel(&project);
+}

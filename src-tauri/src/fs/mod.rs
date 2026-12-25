@@ -93,7 +93,7 @@ pub use service_files::{
 #[cfg(all(unix, not(feature = "desktop")))]
 pub use service_files::{install_program, remove_other_programs};
 pub use socket_probe::{probe_unix_socket, SocketProbeError};
-pub use volume_probe::probe_volume_size;
+pub use volume_probe::{probe_free_space, probe_volume_size};
 
 /// Convenience alias used throughout this module and re-exported for
 /// downstream callers.

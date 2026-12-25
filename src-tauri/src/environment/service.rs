@@ -5,6 +5,7 @@ mod clone;
 mod hub;
 mod journal;
 mod listen;
+mod moves;
 mod own;
 mod ports;
 mod session;

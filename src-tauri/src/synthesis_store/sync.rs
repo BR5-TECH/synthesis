@@ -357,9 +357,14 @@ pub enum Msg {
     ShareAll,
     /// Try the push now.
     Retry,
+    /// Commit what waits now, and tell when it is done.
+    Flush(Sender<()>),
     /// End the thread.
     Stop,
 }
+
+/// How long a caller waits for a commit. Its files are on the disk in any case.
+const FLUSH_LIMIT: Duration = Duration::from_secs(20);
 
 /// The handle that sends to the background thread.
 #[derive(Clone)]
@@ -386,6 +391,14 @@ impl Worker {
     /// Ask for a push now.
     pub fn retry(&self) {
         let _ = self.sender.send(Msg::Retry);
+    }
+
+    /// PMV-FR-VPTL: commit what waits, and wait for it.
+    pub fn flush(&self) {
+        let (done, ready) = mpsc::channel();
+        if self.sender.send(Msg::Flush(done)).is_ok() {
+            let _ = ready.recv_timeout(FLUSH_LIMIT);
+        }
     }
 
     /// End the thread.
@@ -489,7 +502,23 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
             None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
         match received {
-            Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+            // SBY-FR-MLQN: a change that waits for its commit does not wait for the
+            // next open. The push is tried again then.
+            Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => {
+                if commit_at.is_some() {
+                    let _ = open_store(&store_dir).and_then(|repo| commit_shared(&repo, &shares));
+                }
+                return;
+            }
+            // PMV-FR-VPTL.
+            Ok(Msg::Flush(done)) => {
+                if open_store(&store_dir).and_then(|repo| commit_shared(&repo, &shares)).is_ok() {
+                    shares = Shares::default();
+                    commit_at = None;
+                    push_at = push_at.or(Some(Instant::now() + timing.push_debounce));
+                }
+                let _ = done.send(());
+            }
             Ok(Msg::Changed) => {
                 commit_at = Some(Instant::now() + timing.commit_debounce);
             }

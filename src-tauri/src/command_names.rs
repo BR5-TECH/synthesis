@@ -70,6 +70,11 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("copy_settings_to_environment", LAPTOP),
     ("list_changed_settings", LAPTOP),
     ("list_environment_windows", LAPTOP),
+    // PMV-project-move.md.
+    ("check_project_move", LAPTOP),
+    ("start_project_move", LAPTOP),
+    ("get_project_move", LAPTOP),
+    ("cancel_project_move", LAPTOP),
     // VOP-voice-ai-providers.md.
     ("list_voice_ai_integrations", ENVIRONMENT),
     ("verify_voice_ai_integration", ENVIRONMENT),
@@ -822,7 +827,7 @@ pub const SERVICE_COMMANDS: &[&str] = &[
 ];
 
 pub fn is_service_command(name: &str) -> bool {
-    SERVICE_COMMANDS.contains(&name)
+    SERVICE_COMMANDS.contains(&name) || crate::project_move::ops::COMMANDS.contains(&name)
 }
 
 const NAMES: [&str; COMMANDS.len()] = {

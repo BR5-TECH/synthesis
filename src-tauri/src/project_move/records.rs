@@ -1,0 +1,653 @@
+//! The records of the application beside the code (PMV-FR-OMFV … PMV-FR-WVFH).
+//!
+//! In the archive, each record has a name that starts with its **shelf**. A shelf
+//! is one folder of the source, and the same folder of the destination. The
+//! records are in their neutral form (`places.rs`).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::ids::{self, Ids};
+use super::merge::{act, missing_lines, Act, Kind};
+use super::places::To;
+use super::{Diverged, Ground, MoveError};
+use crate::fs::{EntryKind, FsAccess, OpenMode};
+use crate::graduation::{QueueIndex, StoreBase};
+use crate::streams::StreamStore;
+
+/// PMV-FR-HYBO: the digests after the last move with each other side.
+const LAST_MOVES: &str = "moves.json";
+const DRAFTS: &str = ".synthesis/drafts";
+const LOCAL: &str = ".synthesis";
+/// The facts of a run that belong to the computer or to one CLI session there.
+const RUN_FACTS: [&[&str]; 4] =
+    [&["remote"], &["liveTurn"], &["checkpoint", "remote"], &["checkpoint", "resume"]];
+/// The sections of `local.toml` that are facts of the computer.
+const LOCAL_FACTS: [&[&str]; 3] =
+    [&["devcontainer_probe"], &["docker_in_docker"], &["github_pending_claims"]];
+
+/// What the archive says beside its files.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Contents {
+    pub streams: Vec<Stream>,
+    pub queue: QueueIndex,
+    /// The id of each document that has a discussion, and its path in the project.
+    pub documents: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Stream {
+    pub id: String,
+    pub branch: String,
+}
+
+pub struct Shelves {
+    ground: Ground,
+    ids: Ids,
+}
+
+impl Shelves {
+    pub fn new(ground: &Ground) -> Self {
+        Self { ground: ground.clone(), ids: Ids::of(ground) }
+    }
+
+    /// The repository store of the project.
+    pub fn folder_of(ground: &Ground) -> PathBuf {
+        let identity = crate::repository_store::normalize_identity(&ground.anchor);
+        crate::repository_store::store_dir_in(&ground.data, &identity)
+    }
+
+    pub fn repository(&self) -> PathBuf {
+        Self::folder_of(&self.ground)
+    }
+
+    /// The hidden worktree of the drafts.
+    pub fn store(&self) -> PathBuf {
+        crate::synthesis_store::store_dir_in(&self.ground.short, &self.ground.anchor)
+    }
+
+    pub fn drafts(&self) -> PathBuf {
+        crate::synthesis_store::store_root_in(&self.store(), &self.ground.offset).join(DRAFTS)
+    }
+
+    fn folder(&self, shelf: &str) -> Option<PathBuf> {
+        let Ground { short, data, anchor, offset, .. } = &self.ground;
+        Some(match shelf {
+            "repository" => self.repository(),
+            "drafts" => self.drafts(),
+            "streams" => StreamStore::new(short.clone()).streams_root(),
+            "updates" => StreamStore::new(short.clone()).updates_root(),
+            "runs" => StoreBase::new(short.clone()).home("run").parent()?.to_path_buf(),
+            "activity" => data.join(crate::agent_activity::ACTIVITY_DIRNAME),
+            "factory" => crate::factory::orchestrator::store::folder_in(short, &self.ground.key()),
+            "local" => crate::worktree::content_root_in(anchor, offset).join(LOCAL),
+            _ => return None,
+        })
+    }
+
+    /// Where a record of the archive is on this computer. A name that leaves its
+    /// shelf has no place.
+    pub fn path(&self, name: &str) -> Option<PathBuf> {
+        let (shelf, rest) = name.split_once('/')?;
+        let plain = |part: &str| !part.is_empty() && part != "." && part != ".." && part != ".git";
+        let good =
+            rest.split('/').all(plain) && !rest.contains(['\\', '\0']) && !rest.contains(':');
+        good.then(|| self.folder(shelf).map(|folder| folder.join(self.ids.here(rest)))).flatten()
+    }
+
+    /// A record of this computer in its neutral form, or `None` where it is not
+    /// there.
+    fn neutral(&self, name: &str) -> Option<Vec<u8>> {
+        let path = self.path(name)?;
+        let bytes = self.ids.first_in(self.ground.fs.read_bytes(path).ok()?);
+        Some(neutral(&self.ground, name, &bytes))
+    }
+}
+
+fn kind_of(name: &str) -> Kind {
+    if name.ends_with(".jsonl") {
+        Kind::Log
+    } else if name.contains("/attachments/") {
+        Kind::Blob
+    } else if name.starts_with("repository/delivery/layout/")
+        || name.starts_with("repository/delivery/view/")
+        || name.starts_with("local/")
+    {
+        Kind::View
+    } else {
+        Kind::Record
+    }
+}
+
+/// PMV-FR-WVFH: the log of a run keeps its text, and it can be large.
+fn is_run_log(name: &str) -> bool {
+    name.starts_with("runs/") || name.starts_with("activity/")
+}
+
+fn neutral(ground: &Ground, name: &str, bytes: &[u8]) -> Vec<u8> {
+    let bytes = match name {
+        "local/local.toml" => without(bytes, &LOCAL_FACTS),
+        _ if name.starts_with("runs/") && name.ends_with("/run.toml") => without(bytes, &RUN_FACTS),
+        _ => bytes.to_vec(),
+    };
+    ground.places().rewrite(name, &bytes, To::Neutral)
+}
+
+/// A TOML record without some of its fields.
+fn without(bytes: &[u8], fields: &[&[&str]]) -> Vec<u8> {
+    let Some(mut record) =
+        std::str::from_utf8(bytes).ok().and_then(|text| toml::from_str::<toml::Table>(text).ok())
+    else {
+        return bytes.to_vec();
+    };
+    let mut changed = false;
+    for path in fields {
+        let Some((last, above)) = path.split_last() else { continue };
+        let mut table = Some(&mut record);
+        for name in above {
+            table =
+                table.and_then(|table| table.get_mut(*name)).and_then(|value| value.as_table_mut());
+        }
+        changed |= table.is_some_and(|table| table.remove(*last).is_some());
+    }
+    match changed.then(|| toml::to_string(&record).ok()).flatten() {
+        Some(text) => text.into_bytes(),
+        None => bytes.to_vec(),
+    }
+}
+
+// ---- The source ---------------------------------------------------------------
+
+/// The files of a shelf below `rest`, as names of the archive.
+fn files(fs: &FsAccess, folder: &Path, name: &str, into: &mut Vec<String>) {
+    for entry in fs.list_dir(folder).unwrap_or_default() {
+        let below = format!("{name}/{}", entry.name);
+        match entry.kind {
+            EntryKind::Dir => files(fs, &folder.join(&entry.name), &below, into),
+            EntryKind::File => into.push(below),
+            // A link would name a place of the source.
+            EntryKind::Symlink | EntryKind::Other => {}
+        }
+    }
+}
+
+/// The drafts files that the `synthesis` branch does not carry: held drafts, and
+/// the private files of each draft.
+fn drafts_beside_git(store: &Path, drafts: &Path) -> Vec<String> {
+    let Ok(repo) = git2::Repository::open(store) else { return Vec::new() };
+    let Some(root) = repo.workdir().map(Path::to_path_buf) else { return Vec::new() };
+    let real = |path: &Path| crate::repository_store::normalize_identity(path);
+    let Some(prefix) =
+        real(drafts).strip_prefix(&real(&root)).map(|p| p.trim_matches('/').to_string())
+    else {
+        return Vec::new();
+    };
+    let mut options = git2::StatusOptions::new();
+    options
+        .include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .include_ignored(true)
+        .recurse_ignored_dirs(true);
+    let Ok(statuses) = repo.statuses(Some(&mut options)) else { return Vec::new() };
+    statuses
+        .iter()
+        .filter(|entry| !entry.status().is_wt_deleted())
+        .filter_map(|entry| entry.path().ok().map(str::to_string))
+        .filter_map(|path| Some(path.strip_prefix(&prefix)?.strip_prefix('/')?.to_string()))
+        .filter(|path| !path.ends_with('/'))
+        .filter(|path| {
+            !crate::scanning::is_atomic_tmp_name(path.rsplit('/').next().unwrap_or(path))
+        })
+        .collect()
+}
+
+fn queue_of(ground: &Ground) -> Result<QueueIndex, MoveError> {
+    let base = StoreBase::new(ground.short.clone());
+    let queue = crate::graduation::try_read_queue_index(&ground.fs, &base, &ground.key())?;
+    Ok(queue)
+}
+
+/// The streams of the project with their ids on this computer.
+pub fn streams_of(ground: &Ground) -> Vec<Stream> {
+    let store = StreamStore::new(ground.short.clone());
+    crate::streams::streams_of(&ground.fs, &store, &ground.key())
+        .into_iter()
+        // A stream whose working copy is gone has only its branch.
+        .filter(|stream| !stream.is_missing)
+        .map(|stream| Stream { id: stream.id, branch: stream.branch })
+        .collect()
+}
+
+/// The name of each record that goes along.
+fn names(ground: &Ground, contents: &Contents) -> Vec<String> {
+    let (shelves, fs) = (Shelves::new(ground), &ground.fs);
+    let mut names = Vec::new();
+    files(fs, &shelves.repository(), "repository", &mut names);
+    names.retain(|name| {
+        let file = name.trim_start_matches("repository/");
+        file != crate::repository_store::IDENTITY_FILE
+            && file != LAST_MOVES
+            && file != ids::FILE
+            && !file.starts_with("embeddings.sqlite")
+    });
+    let drafts = drafts_beside_git(&shelves.store(), &shelves.drafts());
+    names.extend(drafts.into_iter().map(|file| format!("drafts/{file}")));
+    for stream in &contents.streams {
+        for shelf in ["streams", "updates"] {
+            names.push(format!("{shelf}/{}.toml", stream.id));
+        }
+    }
+    let base = StoreBase::new(ground.short.clone());
+    for run in &contents.queue.runs {
+        let id = &run.run_id;
+        names.push(format!("runs/{id}/run.toml"));
+        files(fs, &base.logs(&shelves.ids.here(id)), &format!("runs/{id}/logs"), &mut names);
+        names.push(format!("activity/{id}.jsonl"));
+    }
+    if let Some(factory) = shelves.folder("factory") {
+        files(fs, &factory, "factory", &mut names);
+    }
+    names.push("local/local.toml".to_string());
+    for name in &mut names {
+        *name = shelves.ids.first(name);
+    }
+    names.retain(|name| shelves.path(name).is_some_and(|path| fs.is_file(path)));
+    names
+}
+
+/// The documents with a discussion, by the id that their path gives.
+fn documents_of(ground: &Ground) -> BTreeMap<String, String> {
+    let folder = Shelves::new(ground).repository().join("comments/documents");
+    let held: BTreeSet<String> = ground
+        .fs
+        .list_dir(folder)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|entry| entry.kind == EntryKind::Dir)
+        .map(|entry| entry.name)
+        .collect();
+    if held.is_empty() {
+        return BTreeMap::new();
+    }
+    let index = git2::Repository::open(&ground.anchor).and_then(|repo| repo.index());
+    let Ok(index) = index else { return BTreeMap::new() };
+    let paths = index.iter().filter_map(|entry| String::from_utf8(entry.path).ok());
+    paths
+        .map(|path| (document_id(ground, &path), path))
+        .filter(|(id, _)| held.contains(id))
+        .collect()
+}
+
+fn document_id(ground: &Ground, path: &str) -> String {
+    let whole = ground.anchor.join(path);
+    crate::documents::id_of_path(&whole.to_string_lossy())
+}
+
+pub fn contents(ground: &Ground) -> Result<Contents, MoveError> {
+    let mut queue = queue_of(ground)?;
+    let places = ground.places();
+    let ids = Ids::of(ground);
+    queue.project_key = String::new();
+    for run in &mut queue.runs {
+        run.run_id = ids.first(&run.run_id);
+        run.stream_id = ids.first(&run.stream_id);
+        if let Some(hidden) = places.hide(&run.worktree_path) {
+            run.worktree_path = ids.first(&hidden);
+        }
+    }
+    let mut streams = streams_of(ground);
+    for stream in &mut streams {
+        stream.id = ids.first(&stream.id);
+    }
+    Ok(Contents { streams, queue, documents: documents_of(ground) })
+}
+
+/// A file of the application as a stream.
+struct Reading<'a>(crate::fs::FileHandle<'a>);
+
+impl Read for Reading<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf).map_err(|_| io::Error::other("the file was not read"))
+    }
+}
+
+struct Writing<'a>(crate::fs::FileHandle<'a>);
+
+impl io::Write for Writing<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.write_all(buf).map_err(|_| io::Error::other("the file was not written"))?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn broken(_: impl std::fmt::Display) -> MoveError {
+    MoveError::new(super::ERR_FAILED, "The records of the project were not packed.")
+}
+
+/// Write the archive of the records.
+pub fn pack(ground: &Ground, contents: &Contents, into: &Path) -> Result<(), MoveError> {
+    let shelves = Shelves::new(ground);
+    let file = Writing(ground.fs.open_file(into, OpenMode::Truncate)?);
+    let mut archive = tar::Builder::new(zstd::Encoder::new(file, 3).map_err(broken)?);
+    for name in names(ground, contents) {
+        let Some(path) = shelves.path(&name) else { continue };
+        let mut header = tar::Header::new_gnu();
+        header.set_mode(0o600);
+        // A log can be large, and it stays as it is.
+        if kind_of(&name) == Kind::Log && (shelves.ids.is_empty() || is_run_log(&name)) {
+            let size = ground.fs.file_info(&path)?.size;
+            header.set_size(size);
+            let file = Reading(ground.fs.open_file(&path, OpenMode::ReadOnly)?);
+            archive.append_data(&mut header, &name, file.take(size)).map_err(broken)?;
+        } else if let Some(bytes) = shelves.neutral(&name) {
+            header.set_size(bytes.len() as u64);
+            archive.append_data(&mut header, &name, bytes.as_slice()).map_err(broken)?;
+        }
+    }
+    let Writing(mut file) = archive.into_inner().map_err(broken)?.finish().map_err(broken)?;
+    file.sync()?;
+    Ok(())
+}
+
+// ---- The destination -----------------------------------------------------------
+
+/// Unpack an archive below `folder`, and give the names of its records on this
+/// computer.
+pub fn open(
+    ground: &Ground,
+    contents: &Contents,
+    archive: &Path,
+    folder: &Path,
+) -> Result<Vec<String>, MoveError> {
+    let shelves = Shelves::new(ground);
+    let file = Reading(ground.fs.open_file(archive, OpenMode::ReadOnly)?);
+    let mut archive =
+        tar::Archive::new(zstd::Decoder::new(file).map_err(|_| MoveError::damaged())?);
+    let mut names = Vec::new();
+    for entry in archive.entries().map_err(|_| MoveError::damaged())? {
+        let mut entry = entry.map_err(|_| MoveError::damaged())?;
+        let name = entry.path().map_err(|_| MoveError::damaged())?;
+        let name = name.to_string_lossy().replace('\\', "/");
+        // The other side is another computer, so its names are checked here.
+        if !entry.header().entry_type().is_file() || shelves.path(&name).is_none() {
+            return Err(MoveError::damaged());
+        }
+        let name = document_here(ground, contents, name);
+        let mut file = ground.fs.open_file(folder.join(&name), OpenMode::Truncate)?;
+        io::copy(&mut entry, &mut WritingTo(&mut file)).map_err(|_| MoveError::damaged())?;
+        names.push(name);
+    }
+    Ok(names)
+}
+
+/// The id of a document comes from its path, so it is another one here.
+fn document_here(ground: &Ground, contents: &Contents, name: String) -> String {
+    const DOCUMENTS: &str = "repository/comments/documents/";
+    let known = name
+        .strip_prefix(DOCUMENTS)
+        .and_then(|rest| rest.split_once('/'))
+        .and_then(|(id, file)| Some((contents.documents.get(id)?, file)));
+    match known {
+        Some((path, file)) => format!("{DOCUMENTS}{}/{file}", document_id(ground, path)),
+        None => name,
+    }
+}
+
+struct WritingTo<'a, 'b>(&'a mut crate::fs::FileHandle<'b>);
+
+impl io::Write for WritingTo<'_, '_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.write_all(buf).map_err(|_| io::Error::other("the file was not written"))?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+pub type Digests = BTreeMap<String, String>;
+
+fn last_moves(ground: &Ground) -> BTreeMap<String, Digests> {
+    let path = Shelves::new(ground).repository().join(LAST_MOVES);
+    let bytes = ground.fs.read_bytes(path).unwrap_or_default();
+    serde_json::from_slice(&bytes).unwrap_or_default()
+}
+
+/// PMV-FR-HYBO: note what both sides have now. A log needs no digest.
+pub fn note_move(ground: &Ground, peer: &str, digests: Digests) -> Result<(), MoveError> {
+    let repository = Shelves::new(ground).repository();
+    crate::repository_store::ensure_store_in(
+        &ground.data,
+        &crate::repository_store::normalize_identity(&ground.anchor),
+        &ground.fs,
+    )
+    .map_err(|_| MoveError::new(super::ERR_FAILED, "The records of the project have no folder."))?;
+    let mut moves = last_moves(ground);
+    moves.insert(peer.to_string(), digests);
+    let text = serde_json::to_vec(&moves).map_err(broken)?;
+    ground.fs.write_bytes_atomic(repository.join(LAST_MOVES), &text)?;
+    Ok(())
+}
+
+/// Whether a project changed its records after its last move (CLH-FR-CDLH). With
+/// no last move, each record is a change.
+pub fn changed_after_last_move(ground: &Ground) -> Result<usize, MoveError> {
+    let shelves = Shelves::new(ground);
+    let now: Digests = names(ground, &contents(ground)?)
+        .into_iter()
+        .filter(|name| kind_of(name) == Kind::Record)
+        .filter_map(|name| {
+            let digest = crate::fs::sha256_bytes(&shelves.neutral(&name)?);
+            Some((name, digest))
+        })
+        .collect();
+    let moves = last_moves(ground);
+    let changed =
+        |last: &Digests| now.iter().filter(|(name, d)| last.get(*name) != Some(d)).count();
+    Ok(moves.values().map(changed).min().unwrap_or(now.len()))
+}
+
+/// What the archive does to the records of this computer.
+pub struct Plan {
+    acts: Vec<(String, Act)>,
+    /// PMV-FR-HYBO: what both sides have after this. A record that only one side
+    /// has is not in it.
+    pub agreed: Digests,
+}
+
+/// Compare the unpacked records with those of this computer. It changes nothing.
+pub fn plan(
+    ground: &Ground,
+    folder: &Path,
+    names: &[String],
+    peer: &str,
+) -> Result<(Plan, Vec<Diverged>), MoveError> {
+    let shelves = Shelves::new(ground);
+    let moves = last_moves(ground);
+    let last = moves.get(peer);
+    let held: BTreeSet<String> =
+        drafts_beside_git(&shelves.store(), &shelves.drafts()).into_iter().collect();
+    let mut all: BTreeSet<&String> = names.iter().collect();
+    all.extend(last.into_iter().flat_map(Digests::keys));
+    let there: BTreeSet<&String> = names.iter().collect();
+    let (mut acts, mut diverged, mut agreed) = (Vec::new(), Vec::new(), Digests::new());
+    for name in all {
+        let kind = kind_of(name);
+        let digest = |bytes: Vec<u8>| crate::fs::sha256_bytes(&bytes);
+        let mine = match kind {
+            // The lines decide, and not the digest.
+            Kind::Log => shelves.path(name).filter(|p| ground.fs.is_file(p)).map(|_| "here".into()),
+            _ => shelves.neutral(name).map(digest),
+        };
+        let theirs = match (there.contains(name), kind) {
+            (false, _) => None,
+            (true, Kind::Log) => Some("there".to_string()),
+            (true, _) => Some(digest(ground.fs.read_bytes(folder.join(name))?)),
+        };
+        let mut before = last.and_then(|last| last.get(name)).cloned();
+        // PMV-FR-HYBO: a shared draft of the destination is on the branch, which
+        // brought its own changes.
+        let is_shared = name.strip_prefix("drafts/").is_some_and(|file| !held.contains(file));
+        if before.is_none() && is_shared {
+            before = mine.clone();
+        }
+        let act = act(kind, before.as_deref(), mine.as_deref(), theirs.as_deref());
+        if act == Act::Conflict {
+            diverged.push(name_of(&shelves, folder, name));
+        }
+        if let (Kind::Record, Some(theirs)) = (kind, &theirs) {
+            if act == Act::Take || mine.as_ref() == Some(theirs) {
+                agreed.insert(name.clone(), theirs.clone());
+            }
+        }
+        acts.push((name.clone(), act));
+    }
+    diverged.dedup();
+    Ok((Plan { acts, agreed }, diverged))
+}
+
+/// The words with which the author knows a record.
+fn name_of(shelves: &Shelves, folder: &Path, name: &str) -> Diverged {
+    let of = |kind: &str, name: String| Diverged {
+        kind: kind.to_string(),
+        name,
+        source: None,
+        destination: None,
+    };
+    let Some(file) = name.strip_prefix("drafts/") else {
+        let words = match name.split('/').nth(if name.starts_with("repository/") { 1 } else { 0 }) {
+            Some("drafts") => "publication of a draft",
+            Some("streams" | "updates") => "work stream",
+            Some("runs") => "implementation run",
+            Some("factory") => "Factory",
+            Some("delivery") => "Delivery map",
+            _ => "record of the project",
+        };
+        return of("record", words.to_string());
+    };
+    // The folder of the draft holds its record.
+    let title = Path::new(file).ancestors().skip(1).find_map(|above| {
+        let record = above.join("draft.toml");
+        [folder.join("drafts").join(&record), shelves.drafts().join(&record)].iter().find_map(
+            |at| {
+                let table: toml::Table = shelves.ground.fs.read_toml(at).ok()?;
+                table.get("name")?.as_str().map(str::to_string)
+            },
+        )
+    });
+    of("draft", title.unwrap_or_else(|| file.split('/').next().unwrap_or(file).to_string()))
+}
+
+impl Plan {
+    /// Put the records in their places (PMV-FR-NEVP, PMV-FR-WVFH).
+    pub fn apply(
+        &self,
+        ground: &Ground,
+        folder: &Path,
+        contents: &Contents,
+    ) -> Result<(), MoveError> {
+        let shelves = Shelves::new(ground);
+        let (fs, places) = (&ground.fs, ground.places());
+        for (name, act) in &self.acts {
+            let Some(place) = shelves.path(name) else { continue };
+            let unpacked = folder.join(name);
+            match act {
+                Act::Keep | Act::Conflict => {}
+                Act::Remove => fs.delete_path(&place, false)?,
+                Act::Take if is_run_log(name) && kind_of(name) == Kind::Log => {
+                    copy(fs, &unpacked, &place, OpenMode::Truncate)?;
+                }
+                Act::Take => {
+                    let bytes = places.rewrite(name, &fs.read_bytes(&unpacked)?, To::Here);
+                    fs.write_bytes_atomic(&place, &shelves.ids.here_in(bytes))?;
+                }
+                Act::Join => {
+                    let here = fs.read_text(&place)?;
+                    let there = fs.read_text(&unpacked)?;
+                    let there = if is_run_log(name) { there } else { shelves.ids.here(&there) };
+                    let lines = missing_lines(&here, &there);
+                    if !lines.is_empty() {
+                        fs.append_lines(&place, &lines)?;
+                    }
+                }
+            }
+        }
+        self.queue(ground, contents)
+    }
+
+    /// The order of the runs of both sides. A run that both have takes the entry
+    /// of the side whose record counts.
+    fn queue(&self, ground: &Ground, contents: &Contents) -> Result<(), MoveError> {
+        let base = StoreBase::new(ground.short.clone());
+        let ids = Ids::of(ground);
+        let mut queue = queue_of(ground)?;
+        queue.project_key = ground.key();
+        let taken: BTreeSet<&str> = self
+            .acts
+            .iter()
+            .filter(|(_, act)| *act == Act::Take)
+            .filter_map(|(name, _)| name.strip_prefix("runs/")?.strip_suffix("/run.toml"))
+            .collect();
+        for run in &contents.queue.runs {
+            let (mut run, is_taken) = (run.clone(), taken.contains(run.run_id.as_str()));
+            if let Some(path) = ground.places().show(&run.worktree_path) {
+                run.worktree_path = ids.here(&path);
+            }
+            run.run_id = ids.here(&run.run_id);
+            run.stream_id = ids.here(&run.stream_id);
+            match queue.runs.iter_mut().find(|own| own.run_id == run.run_id) {
+                Some(own) if is_taken => *own = run,
+                Some(_) => {}
+                None => queue.runs.push(run),
+            }
+        }
+        if queue.runs.is_empty() {
+            return Ok(());
+        }
+        crate::graduation::write_queue_index(&ground.fs, &base, &queue).map_err(|_| {
+            MoveError::new(super::ERR_FAILED, "The order of the runs was not written.")
+        })
+    }
+
+    /// The held drafts here that the last move brought and nobody changed: the
+    /// branch or the archive brings their next version.
+    pub fn unchanged_drafts(ground: &Ground, peer: &str) -> Vec<String> {
+        let shelves = Shelves::new(ground);
+        let moves = last_moves(ground);
+        let Some(last) = moves.get(peer) else { return Vec::new() };
+        drafts_beside_git(&shelves.store(), &shelves.drafts())
+            .into_iter()
+            .filter(|file| {
+                let name = format!("drafts/{file}");
+                let now = shelves.neutral(&name).map(|bytes| crate::fs::sha256_bytes(&bytes));
+                kind_of(&name) == Kind::Record && now.is_some() && now.as_ref() == last.get(&name)
+            })
+            .collect()
+    }
+}
+
+fn copy(fs: &FsAccess, from: &Path, to: &Path, mode: OpenMode) -> Result<(), MoveError> {
+    let mut source = fs.open_file(from, OpenMode::ReadOnly)?;
+    let mut target = fs.open_file(to, mode)?;
+    let mut part = vec![0; 1024 * 1024];
+    loop {
+        let read = source.read(&mut part)?;
+        if read == 0 {
+            return Ok(target.sync()?);
+        }
+        target.write_all(&part[..read])?;
+    }
+}
+
+#[cfg(test)]
+mod tests;

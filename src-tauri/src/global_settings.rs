@@ -870,6 +870,32 @@ impl GlobalSettingsStore {
         self.persist(&state)
     }
 
+    /// PMV-FR-TRHG: the slot of a project, as a move takes it along.
+    pub(crate) fn project_slot(&self, key: &str) -> Result<serde_json::Value, String> {
+        let slot = Self::slot(&*self.lock()?, key);
+        serde_json::to_value(slot).map_err(|error| error.to_string())
+    }
+
+    /// PMV-FR-TRHG: take the slot that a move brought. The trust in the MCP
+    /// servers, the export folder, and a token that only this computer has stay
+    /// those of this computer.
+    pub(crate) fn take_project_slot(
+        &self,
+        key: &str,
+        slot: serde_json::Value,
+    ) -> Result<(), String> {
+        let new: ProjectSlot = serde_json::from_value(slot).map_err(|error| error.to_string())?;
+        self.update_slot(key, |own| {
+            let github_token_id = new.github_token_id.clone().or(own.github_token_id.take());
+            *own = ProjectSlot {
+                github_token_id,
+                mcp_trust: std::mem::take(&mut own.mcp_trust),
+                export_preference: own.export_preference.take(),
+                ..new
+            };
+        })
+    }
+
     /// GSS-FR-17: the project's layout preferences, backing
     /// `"load layout preferences"` (PSS-FR-06).
     pub fn load_project_layout(

@@ -25,6 +25,30 @@ pub fn probe_volume_size(path: &Path) -> Option<u64> {
     Some((stats.f_blocks as u64).saturating_mul(stats.f_frsize as u64))
 }
 
+/// PMV-FR-GYAG: the space, in bytes, that this user can still use on the file
+/// system that holds `path`.
+#[cfg(unix)]
+pub fn probe_free_space(path: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let name = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: a zeroed `statvfs` is a valid value of that plain C struct.
+    let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `name` is a NUL-terminated C string and `stats` is a valid,
+    // writable `statvfs` for the whole call.
+    if unsafe { libc::statvfs(name.as_ptr(), &mut stats) } != 0 {
+        return None;
+    }
+    #[allow(clippy::unnecessary_cast)] // The field widths differ between targets.
+    Some((stats.f_bavail as u64).saturating_mul(stats.f_frsize as u64))
+}
+
+/// A platform with no `statvfs` reports no space.
+#[cfg(not(unix))]
+pub fn probe_free_space(_path: &Path) -> Option<u64> {
+    None
+}
+
 /// A platform with no `statvfs` reports no size.
 #[cfg(not(unix))]
 pub fn probe_volume_size(_path: &Path) -> Option<u64> {

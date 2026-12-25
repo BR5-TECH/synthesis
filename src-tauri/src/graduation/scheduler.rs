@@ -53,7 +53,7 @@ pub(super) fn concurrency_limit<R: tauri::Runtime>(
 /// passed over and records why (GRD-FR-XRDY), so the run behind it may start. A
 /// run that needs a slot starts nothing while no slot is free, which is how a
 /// limit lowered below the slots held starts nothing (GRD-FR-IJKV).
-pub(super) fn dispatch_pending<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+pub(crate) fn dispatch_pending<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     dispatch_with(app, |run_id, key| driver::spawn(app, run_id, key));
 }
 

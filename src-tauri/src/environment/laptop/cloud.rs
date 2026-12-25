@@ -224,12 +224,13 @@ where
             let failure = if failure.code == ERR_CANCELLED { cancelled() } else { failure };
             match delete().await {
                 Ok(()) => Err(failure),
-                Err(_) => Err(Failure {
+                // The author must read this, also where the author cancelled.
+                Err(kept) => Err(Failure {
                     message: format!(
                         "{} The VM is not deleted yet. The application tries again each minute.",
                         failure.message
                     ),
-                    ..failure
+                    ..kept
                 }),
             }
         }
@@ -404,6 +405,8 @@ pub struct HostWork {
 #[serde(rename_all = "camelCase", default)]
 pub struct ProjectWork {
     pub name: String,
+    /// The path on the host.
+    pub path: String,
     /// The commits that are on no remote.
     pub commits: usize,
     pub uncommitted: usize,

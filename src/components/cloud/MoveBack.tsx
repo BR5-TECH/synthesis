@@ -6,6 +6,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import * as api from "../../api";
+import { useKeepsFocus } from "../../hooks/useKeepsFocus";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { logInfo, logWarn } from "../../logging";
 import { refreshCloudHosts } from "../../state/cloudHosts";
@@ -26,6 +27,7 @@ function Dialog({ title, onClose, actions, children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
   useModalFocus(ref, onClose, { capture: true });
+  useKeepsFocus(ref);
   return (
     <div className="scrim env-dialog__scrim">
       <div
@@ -146,17 +148,21 @@ interface DeleteVmProps {
   onClose: () => void;
 }
 
+const NO_PROJECTS: CloudHostWork["projects"] = [];
+
 export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
   const { environment } = host;
   const [work, setWork] = useState<CloudHostWork | null>(null);
-  const back = useMoveBack(environment ?? "");
+  const back = useMoveBack(environment ?? "", work?.projects ?? NO_PROJECTS);
   const [moves, setMoves] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let live = true;
-    const nothing: CloudHostWork = { known: !environment, projects: [], working: [] };
+    // A VM with no record can be of another computer, and nobody here knows its work.
+    const isEmpty = !environment && !host.unrecorded;
+    const nothing: CloudHostWork = { known: isEmpty, projects: [], working: [] };
     if (!environment) {
       setWork(nothing);
       return;
@@ -173,7 +179,7 @@ export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
     return () => {
       live = false;
     };
-  }, [environment, host.id]);
+  }, [environment, host.id, host.unrecorded]);
 
   const remove = async () => {
     if (busy) return;
@@ -194,8 +200,15 @@ export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
   };
   const moveThenDelete = async () => {
     setMoves(true);
-    // One project that did not move keeps the VM.
-    if (await back.start()) await remove();
+    setError("");
+    // One project that did not move keeps the VM, and so does one that possibly is
+    // not in the list.
+    if (!(await back.start())) return;
+    if (work?.known) await remove();
+    else
+      setError(
+        `Each project that this computer knows is here now. ${host.name} can have more, so it is not deleted.`,
+      );
   };
 
   const lost = work?.projects ?? [];
@@ -251,10 +264,10 @@ export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
         <p className="env-note env-note--error" role="alert">
           {host.state === "stopped"
             ? `${host.name} is stopped, so it is not known if work is only there. Start it to see.`
-            : `${host.name} does not answer, so it is not known if work is only there.`}
+            : `Synthesis could not read all work on ${host.name}, so more can be only there.`}
         </p>
       )}
-      {lost.length > 0 && !moves && (
+      {lost.length > 0 && (
         <div className="move-block" data-tone="danger">
           <p className="move-block__head">
             {lost.length === 1

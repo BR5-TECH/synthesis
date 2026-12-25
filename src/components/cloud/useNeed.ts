@@ -52,6 +52,8 @@ export function useNeed({ project, host }: NeedOptions) {
           code: computeErrorCode(reason),
         });
         if (mine !== turn.current) return;
+        // The machines of an earlier need are no answer to this one.
+        setAnswers(null);
         setError(computeErrorMessage(reason));
       }
       setReading(false);

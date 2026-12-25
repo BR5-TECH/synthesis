@@ -60,7 +60,7 @@ list_cloud_hosts()                       -> CloudHost[]
 start_cloud_host(host) / stop_cloud_host(host, evenBusy?)
 resize_cloud_host(host, offer, evenBusy?)
 set_cloud_host_idle_stop(host, on)
-check_cloud_host_work(host)              -> { known, projects: [{ name, commits, uncommitted, records }], working: [name] }
+check_cloud_host_work(host)              -> { known, projects: [{ name, path, commits, uncommitted, records }], working: [name] }
 delete_cloud_host(host)
 forget_cloud_host(host)                  // state gone
 

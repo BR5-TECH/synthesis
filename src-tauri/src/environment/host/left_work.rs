@@ -71,6 +71,7 @@ pub fn of(name: &str, path: &Path) -> Result<Option<ProjectWork>, NotRead> {
     let repository = Repository::discover(path)?;
     let work = ProjectWork {
         name: name.to_string(),
+        path: path.to_string_lossy().into_owned(),
         commits: unpushed(&repository)?,
         uncommitted: uncommitted_everywhere(&repository)?,
         records: records_after_last_move(&repository, path)?,
@@ -99,7 +100,8 @@ mod tests {
             repository.find_commit(made).unwrap()
         };
         let work = |commits, uncommitted| {
-            Ok(Some(ProjectWork { name: "widgets".into(), commits, uncommitted, records: 0 }))
+            let path = path.to_string_lossy().into_owned();
+            Ok(Some(ProjectWork { name: "widgets".into(), path, commits, uncommitted, records: 0 }))
         };
         let first = commit("HEAD", &[]);
         assert_eq!(read(), work(1, 0), "no remote");

@@ -19,6 +19,10 @@ const joined = (parts: readonly string[]): string =>
 
 export const capital = (text: string): string => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
 
+/** A place at the start of a sentence. The name of a computer stays as it is. */
+export const placeTitle = (place: string): string =>
+  place === "this computer" ? capital(place) : place;
+
 /** MPU-FR-HLRZ. */
 export function goesText({ goes }: MoveCheck): string {
   return joined([

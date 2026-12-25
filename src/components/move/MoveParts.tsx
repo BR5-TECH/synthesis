@@ -8,7 +8,7 @@ import type { MoveBlocker, MoveCheck, MoveDiverged, ProjectMove } from "../../ty
 import { Icon } from "../icons";
 import {
   blockerText,
-  capital,
+  placeTitle,
   differsText,
   goesText,
   sizeText,
@@ -71,6 +71,7 @@ export function MoveBlockers({ blockers, onAct }: MoveBlockersProps) {
           );
         })}
       </ul>
+      <p className="env-note move-block__foot">Each line goes away when it is done.</p>
     </div>
   );
 }
@@ -226,8 +227,8 @@ export function MoveDifferences({
       <thead>
         <tr>
           <th scope="col">What differs</th>
-          <th scope="col">{capital(from)}</th>
-          <th scope="col">{capital(to)}</th>
+          <th scope="col">{placeTitle(from)}</th>
+          <th scope="col">{placeTitle(to)}</th>
         </tr>
       </thead>
       <tbody>

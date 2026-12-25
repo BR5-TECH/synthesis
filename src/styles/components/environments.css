@@ -229,7 +229,7 @@
   margin: 0 0 var(--sp-1); padding: var(--sp-2);
   border-bottom: 1px solid var(--border-1);
 }
-.env-badge__facts dt { color: var(--fg-3); }
+.env-badge__facts dt { color: var(--fg-2); }
 .env-badge__facts dd { margin: 0; color: var(--fg-1); overflow-wrap: anywhere; }
 .env-badge__menu > button {
   min-height: var(--ctl-h-md); padding: 0 var(--sp-2);

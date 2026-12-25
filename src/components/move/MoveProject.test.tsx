@@ -46,11 +46,12 @@ vi.mock("../../state/appPreferences", () => prefs);
 
 import { resetLogBufferForTest } from "../../logging";
 import { resetCloudHostsForTest } from "../../state/cloudHosts";
-import { resetEnvironmentsForTest } from "../../state/environments";
+import { refreshEnvironments, resetEnvironmentsForTest } from "../../state/environments";
+import { resetToasts, visibleToasts } from "../../state/toasts";
 import { cloudHost, hostOffer, idleOffer, NEED } from "../../test/cloudHostFixtures";
 import { awsProvider, computeKinds, hetznerProvider } from "../../test/computeFixtures";
 import { environment, HOST, OFFLINE } from "../environments/testEnvironment";
-import { MoveProject } from "./MoveProject";
+import { MoveProject, resetKeptDestinationForTest } from "./MoveProject";
 
 const PROJECT = "/Users/me/acme";
 const CHECK: MoveCheck = {
@@ -59,7 +60,12 @@ const CHECK: MoveCheck = {
   stays: [{ kind: "ignored", names: [".env"] }],
 };
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
-const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+/** Press a button when it can be pressed. */
+const press = async (name: string | RegExp, user: Pick<typeof userEvent, "click"> = userEvent) => {
+  const found = await screen.findByRole("button", { name });
+  await waitFor(() => expect(found).toBeEnabled());
+  await user.click(found);
+};
 
 /** What the backend tells of the move and of the cloud hosts. */
 let tellMove: (move: Partial<ProjectMove>) => void = () => {};
@@ -88,6 +94,8 @@ beforeEach(() => {
   resetEnvironmentsForTest();
   resetCloudHostsForTest();
   resetLogBufferForTest();
+  resetKeptDestinationForTest();
+  resetToasts();
   for (const mock of Object.values(api)) mock.mockReset().mockResolvedValue(undefined);
   prefs.loadAppPreferences.mockReset().mockResolvedValue({});
   prefs.patchAppPreferences.mockReset().mockResolvedValue({});
@@ -201,7 +209,9 @@ describe("a move to a computer that is there", () => {
   });
 
   it("MPU-FR-RTHN: edits that cannot be written start nothing", async () => {
-    await show({ beforeMove: vi.fn().mockResolvedValue(false) });
+    const props = await show({ beforeMove: vi.fn().mockResolvedValue(false) });
+    await screen.findByRole("radio", { name: /^Build box/ });
+    await waitFor(() => expect(props.beforeMove).toHaveBeenCalled());
     await act(async () => {});
     expect(api.checkProjectMove).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Move to Build box" })).toBeDisabled();
@@ -243,7 +253,9 @@ describe("what stops a move", () => {
     await user.click(button("Commit: 5 files are not committed"));
     expect(props.onCommit).toHaveBeenCalledTimes(1);
 
-    api.checkProjectMove.mockResolvedValue({ ...CHECK, blockers: [run] });
+    api.pauseFactory.mockImplementation(async () => {
+      api.checkProjectMove.mockResolvedValue({ ...CHECK, blockers: [run] });
+    });
     await user.click(button("Pause: The Factory is on"));
     expect(api.pauseFactory).toHaveBeenCalledWith("author");
     expect(await screen.findByText("1 thing to finish before the move")).toBeVisible();
@@ -252,6 +264,63 @@ describe("what stops a move", () => {
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(screen.getByRole("radio", { name: /^Build box/ })).toBeChecked();
     expect(button("Move to Build box")).toBeEnabled();
+    // MPU-FR-NHSG.
+    expect(screen.getByText("Nothing stops the move now.")).toHaveAttribute("role", "status");
+  });
+
+  it("MPU-FR-CVUD: the next opening after an action has the same destination", async () => {
+    await show();
+    await userEvent.click(await screen.findByRole("radio", { name: /^Office Mac/ }));
+    api.checkProjectMove.mockResolvedValue({ ...CHECK, blockers: [{ kind: "uncommitted", count: 1 }] });
+    api.getProjectMove.mockResolvedValue(null);
+    api.startProjectMove.mockRejectedValue({ code: "move_blocked", message: "x", blockers: [] });
+    api.connectEnvironment.mockResolvedValue({
+      environment: environment({ id: "0ff1", name: "Office Mac" }),
+      sshHost: null,
+      failure: null,
+    });
+    await press("Move to Office Mac");
+    await press("Commit: 1 file is not committed");
+    cleanup();
+    api.checkProjectMove.mockResolvedValue(CHECK);
+    prefs.loadAppPreferences.mockResolvedValue({});
+    await show();
+    expect(await screen.findByRole("radio", { name: /^Office Mac/ })).toBeChecked();
+    // It counts one time.
+    cleanup();
+    await show();
+    expect(await screen.findByRole("radio", { name: /^Build box/ })).toBeChecked();
+  });
+
+  it("MPU-FR-QAXE: a cancel that does not arrive can be tried again, and one before the start starts nothing", async () => {
+    api.cancelProjectMove.mockRejectedValueOnce("internal: x");
+    let written: (ok: boolean) => void = () => {};
+    const beforeMove = vi.fn().mockResolvedValueOnce(true);
+    beforeMove.mockImplementationOnce(() => new Promise<boolean>((resolve) => (written = resolve)));
+    const props = await show({ beforeMove });
+    await press("Move to Build box");
+    await press("Cancel");
+    await act(async () => written(true));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    expect(api.startProjectMove).not.toHaveBeenCalled();
+    cleanup();
+
+    await show();
+    await press("Move to Build box");
+    await waitFor(() => expect(api.startProjectMove).toHaveBeenCalled());
+    await press("Cancel");
+    expect(await screen.findByRole("button", { name: "Cancel" })).toHaveAttribute("aria-disabled", "false");
+    await press("Cancel");
+    expect(api.cancelProjectMove).toHaveBeenCalledTimes(2);
+  });
+
+  it("MPU-FR-RTHN: a write that throws does not lock the dialog", async () => {
+    const beforeMove = vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce("io_error: The disk is full.");
+    const props = await show({ beforeMove });
+    await press("Move to Build box");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The disk is full.");
+    await userEvent.keyboard("{Escape}");
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
   it("MPU-FR-KVHF: two copies that both changed", async () => {
@@ -382,7 +451,7 @@ describe("a move to a new VM", () => {
     api.saveComputeProvider.mockResolvedValue(hetznerProvider());
     await show();
     await toVm();
-    await press("Enter a token: Hetzner");
+    expect(await screen.findByLabelText("API token")).toHaveFocus();
     expect(button("Create VM and move")).toBeDisabled();
     await userEvent.type(screen.getByLabelText("API token"), "  token ");
     api.listComputeProviders.mockResolvedValue([hetznerProvider()]);
@@ -393,6 +462,39 @@ describe("a move to a new VM", () => {
       expect.objectContaining({ kind: "hetzner", secret: "token" }),
     );
     expect(screen.getByRole("slider", { name: /^CPUs/ })).toBeVisible();
+  });
+
+  it("MPU-FR-GMOC, GSS-FR-EJVZ: opens on a new VM where there is no computer, or where the last destination is a provider", async () => {
+    saved();
+    await show();
+    expect(await screen.findByRole("radio", { name: "New VM" })).toBeChecked();
+    cleanup();
+    resetEnvironmentsForTest();
+    saved(environment());
+    prefs.loadAppPreferences.mockResolvedValue({ lastMoveDestination: "cp-aws" });
+    await show();
+    expect(await screen.findByRole("radio", { name: "New VM" })).toBeChecked();
+    await waitFor(() => expect(screen.getByRole("radio", { name: /^Amazon/ })).toBeChecked());
+    cleanup();
+    // An id that nobody knows any more counts as none.
+    prefs.loadAppPreferences.mockResolvedValue({ lastMoveDestination: "gone" });
+    await show();
+    expect(await screen.findByRole("radio", { name: /^Build box/ })).toBeChecked();
+  });
+
+  it("MPU-FR-LUIU: a provider that fails says why, and offers of an earlier need go away with a failure", async () => {
+    api.findHostOffers.mockResolvedValue([
+      { providerId: "cp-hz", label: "Cloud", offers: [hostOffer()] },
+      { providerId: "cp-aws", label: "Amazon", offers: [], failure: { code: "login_required", message: "Sign in to AWS." } },
+    ]);
+    await show();
+    await toVm();
+    expect(await screen.findByText("Sign in to AWS.")).toBeVisible();
+    expect(button("Sign in again: Amazon")).toBeEnabled();
+    api.findHostOffers.mockRejectedValue("internal: The list was not read.");
+    await userEvent.selectOptions(screen.getByLabelText("Location"), "asia");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The list was not read.");
+    expect(button("Create VM and move")).toBeDisabled();
   });
 
   /** Create the VM, up to its set up. */
@@ -456,8 +558,35 @@ describe("a move to a new VM", () => {
     await press("Cancel and delete the VM");
     expect(api.cancelProjectMove).toHaveBeenCalledWith(PROJECT);
     expect(api.deleteCloudHost).not.toHaveBeenCalled();
+    // A delete that does not work keeps the dialog, because the VM still costs.
+    api.deleteCloudHost.mockRejectedValueOnce("login_required: Sign in first.");
     tellMove({ to: "c10d", failure: { code: "move_cancelled", message: "x" } });
-    await waitFor(() => expect(api.deleteCloudHost).toHaveBeenCalledWith("clh-1"));
-    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Sign in first.")).toBeVisible();
+    expect(screen.getByText("The VM stays and costs EUR 0.0360/h.")).toBeVisible();
+    expect(props.onClose).not.toHaveBeenCalled();
+    await press("Delete the VM");
+    await waitFor(() => expect(api.deleteCloudHost).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(/The VM stays/)).toBeNull());
+  });
+
+  it("MPU-FR-LRGE, MPU-FR-IZDQ: a blocker after the VM is made leads to the same VM, and to no second one", async () => {
+    const { props, made } = await creating();
+    saved(environment(), environment({ id: "c10d", name: "acme-vm" }));
+    await act(async () => made());
+    await waitFor(() => expect(api.startProjectMove).toHaveBeenCalled());
+    await act(refreshEnvironments);
+    api.checkProjectMove.mockResolvedValue(CHECK);
+    tellMove({ to: "c10d", failure: { code: "move_blocked", message: "x" } });
+    expect(await screen.findByText("The VM stays and costs EUR 0.0360/h.")).toBeVisible();
+    await press("Move to acme-vm");
+    await waitFor(() => expect(api.startProjectMove).toHaveBeenCalledTimes(2));
+    expect(api.startProjectMove).toHaveBeenLastCalledWith(PROJECT, "c10d", false);
+    expect(api.createCloudHost).toHaveBeenCalledTimes(1);
+
+    // An edit that cannot be written closes the dialog, and the VM still costs.
+    tellMove({ to: "c10d", failure: { code: "move_failed", message: "No." } });
+    vi.mocked(props.beforeMove).mockResolvedValue(false);
+    await press("Try again");
+    await waitFor(() => expect(visibleToasts()[0]?.key).toBe("vm-stays"));
   });
 });

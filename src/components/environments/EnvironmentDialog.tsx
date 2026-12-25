@@ -5,14 +5,14 @@
  */
 import { useEffect, useRef, useState } from "react";
 
+import { useKeepsFocus } from "../../hooks/useKeepsFocus";
 import { useModalFocus } from "../../hooks/useModalFocus";
-import * as api from "../../api";
-import { logWarn } from "../../logging";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
 import type { Environment, HostNeed, ProjectHandle, SettingsLeft } from "../../types";
 import { hourText, sizeText } from "../cloud/needModel";
 import { PartChoice, type Part } from "../cloud/PartChoice";
 import type { ChosenOffer } from "../cloud/useNeed";
+import { deleteOwnVm, OwnVmBox, type VmThatStays } from "../cloud/OwnVm";
 import { useVmCreation } from "../cloud/useVmCreation";
 import type { NewVmStep } from "../move/MoveParts";
 import { MoveRuns } from "../move/MoveRuns";
@@ -20,7 +20,7 @@ import { ChooseProject } from "./ChooseProject";
 import { ConnectHost } from "./ConnectHost";
 import { ConnectSteps } from "./ConnectSteps";
 import { CreateVm } from "./CreateVm";
-import { codeOf, STATE_TEXT, TRANSPORT_TEXT } from "./environmentText";
+import { STATE_TEXT, TRANSPORT_TEXT } from "./environmentText";
 import { FirstSetup, useCopyChoice } from "./FirstSetup";
 import { LockedSecrets } from "./LockedSecrets";
 import { PairHost } from "./PairHost";
@@ -48,10 +48,16 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
   const loaded = useEnvironmentsLoaded();
   const [view, setView] = useState<View>({ kind: start === "hosts" ? "hosts" : "list" });
   const copy = useCopyChoice();
+  /** The VM that this dialog made, until its settings are copied. */
+  const [ownVm, setOwnVm] = useState<(VmThatStays & { step: NewVmStep }) | null>(null);
+  const [vmError, setVmError] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  const choose = (id: string, left: readonly SettingsLeft[] = []) =>
+  const choose = (id: string, left: readonly SettingsLeft[] = []) => {
+    // The VM is an environment of the author from now.
+    setOwnVm(null);
     setView({ kind: "project", id, left });
+  };
 
   const arrive = (environment: Environment) => {
     const isFresh = environment.host && !environment.host.hasSettings && !environment.host.locked;
@@ -68,8 +74,6 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
   const { making, failure, isTrying } = connection;
   const [part, setPart] = useState<Part>("computers");
   const creation = useVmCreation();
-  /** The VM that this dialog made, until its settings are copied. */
-  const [ownVm, setOwnVm] = useState<{ id: string; step: NewVmStep; price: string } | null>(null);
   const copiesToVm = ownVm !== null && making !== null && !failure;
   const makesVm = creation.making !== null || copiesToVm;
   const createVm = async (chosen: ChosenOffer, name: string, need: HostNeed | null) => {
@@ -77,6 +81,7 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
     if (!made) return;
     setOwnVm({
       id: made.host.id,
+      name: made.host.name,
       step: { provider: chosen.label, size: sizeText(chosen.offer), step: "settings" },
       price: hourText(chosen.offer),
     });
@@ -86,10 +91,10 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
     if (creation.making) return creation.cancel();
     connection.cancel();
     if (!ownVm) return;
-    void api.deleteCloudHost(ownVm.id).catch((reason) => {
-      logWarn(["frontend", "remote"], "a VM was not deleted", { code: codeOf(reason) });
+    void deleteOwnVm(ownVm).then((refusal) => {
+      if (refusal === null) setOwnVm(null);
+      else setVmError(refusal);
     });
-    setOwnVm(null);
   };
   const toStart = () => setView({ kind: "list" });
   const cancelRef = useRef<() => void>(() => {});
@@ -104,12 +109,9 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
     { capture: true },
   );
 
-  // A step takes its controls with it, so the focus goes to the dialog, and a
-  // step that has a first choice takes it from there.
-  const seen = `${making ? "connect" : view.kind} ${failure?.code ?? ""}`;
-  useEffect(() => {
-    if (document.activeElement === document.body) dialogRef.current?.focus();
-  }, [seen]);
+  // A step takes its controls with it. A step that has a first choice takes the focus
+  // from the dialog.
+  useKeepsFocus(dialogRef);
 
   const begun = useRef(false);
   useEffect(() => {
@@ -200,6 +202,18 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
             </div>
           </>
         )}
+        {/* A VM whose settings are not copied yet. It costs, so the author sees it. */}
+        {ownVm && !makesVm && shown !== "project" && (
+          <OwnVmBox
+            vm={ownVm}
+            error={vmError}
+            onDeleted={() => {
+              setOwnVm(null);
+              setVmError("");
+              toStart();
+            }}
+          />
+        )}
         {shown === "vm" && (
           <MoveRuns
             move={null}
@@ -247,7 +261,7 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
             onBack={() => setView({ kind: "hosts" })}
           />
         )}
-        {steps && <ConnectSteps {...steps} />}
+        {shown === "connect" && steps && <ConnectSteps {...steps} />}
         {shown === "setup" && view.kind === "setup" && current && (
           <FirstSetup
             environment={current}

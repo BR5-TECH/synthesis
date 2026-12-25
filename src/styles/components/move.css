@@ -1,10 +1,11 @@
 /* The move dialog and the choice of a machine (MPU-move-project-ui.md). They use
    the dialog, the host list, and the segments of the application. */
 
-.move-body { display: flex; flex-direction: column; gap: var(--sp-3); }
+/* The dialog stands above the page, so its frames need the stronger line. */
+.move-body { --border-1: var(--border-2); display: flex; flex-direction: column; gap: var(--sp-3); }
 /* A flex child does not give its height away, so the body scrolls. */
 .move-body > * { flex: none; }
-.move-body .host-pick__list { max-height: clamp(120px, calc(100vh - 480px), 320px); }
+.move-body .host-pick__list { max-height: clamp(150px, calc(100vh - 430px), 320px); }
 
 /* Two parts of one width, over the whole dialog. */
 .set-segments.move-parts { display: flex; flex-wrap: nowrap; }
@@ -52,6 +53,7 @@
 .move-block__what { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .move-block__title { font-weight: var(--fw-medium); color: var(--fg-1); overflow-wrap: anywhere; }
 .move-block li .btn { flex: none; }
+.move-block__foot { padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border-1); }
 
 /* ---------- The steps ---------- */
 .move-steps { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
@@ -107,6 +109,8 @@
   min-height: var(--ctl-h-md); color: var(--fg-1);
 }
 .need__slider input { width: 100%; margin: 0; accent-color: var(--accent); }
+/* WebKit draws no ring of its own on a slider. */
+.need__slider input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-xs); }
 .need__label { font-weight: var(--fw-medium); }
 .need__value { text-align: right; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .need__choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); }
@@ -156,3 +160,18 @@
 .cloud-host__idle label { font-size: var(--fs-ui-md); font-weight: var(--fw-medium); }
 .cloud-host__failure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
 .env-line[data-state="starts"] { background: var(--accent-soft); }
+.own-vm .move-chosen__note { overflow: visible; white-space: normal; }
+.own-vm { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) 18px 0; }
+
+/* ---------- Buttons ---------- */
+/* A name of a computer can be long, and each button stays in the dialog. */
+.env-dialog .modal__actions { flex-wrap: wrap; }
+.env-dialog .modal__actions .btn {
+  max-width: 100%; height: auto; min-height: var(--ctl-h-sm);
+  white-space: normal; overflow-wrap: anywhere; text-align: left;
+}
+/* A button that works now keeps the focus, so it is not `disabled`. */
+.env-dialog .btn[aria-disabled="true"],
+.env-card .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+/* The dialog takes the focus where a control went away. */
+.env-dialog:focus, .env-dialog:focus-visible { outline: none; }

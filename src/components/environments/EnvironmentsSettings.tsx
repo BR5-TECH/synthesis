@@ -12,7 +12,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import * as api from "../../api";
 import { logWarn } from "../../logging";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
-import { useCloudHostOf } from "../../state/cloudHosts";
+import { useCloudHostOf, useCloudHosts } from "../../state/cloudHosts";
 import type { ComputeProvider, Environment, EnvironmentWay, ProjectHandle } from "../../types";
 import { CloudHostCard, OtherVms } from "../cloud/CloudHostCard";
 import { SettingsCard, SettingsError, SettingsRow } from "../settings/SettingsRow";
@@ -28,6 +28,10 @@ export function EnvironmentsSettings() {
   /** What the dialog starts with, or `null` where it is closed. */
   const [dialog, setDialog] = useState<"hosts" | Environment | null>(null);
   const [error, setError] = useState("");
+  // A VM costs, so it stands first.
+  const vms = useCloudHosts();
+  const isVm = (environment: Environment) => vms.some((vm) => vm.environment === environment.id);
+  const ordered = [...environments].sort((a, b) => Number(isVm(b)) - Number(isVm(a)));
   const isOpen = dialog !== null;
 
   const openProject = async (handle: ProjectHandle) => {
@@ -84,7 +88,7 @@ export function EnvironmentsSettings() {
           </button>
         </SettingsRow>
       </SettingsCard>
-      {environments.map((environment) => (
+      {ordered.map((environment) => (
         <EnvironmentCard
           key={environment.id}
           environment={environment}
@@ -158,6 +162,7 @@ function EnvironmentCard({ environment, hosts, onConnect }: EnvironmentCardProps
     <section className="compute-card env-card" aria-label={environment.name}>
       <div className="compute-card__head">
         <span className="compute-card__name">{environment.name}</span>
+        {vm && <span className="compute-card__kind">Made by Synthesis</span>}
         <span className="env-list__state" data-state={environment.state}>
           {STATE_TEXT[environment.state]}
           {environment.transport && ` over ${TRANSPORT_TEXT[environment.transport]}`}

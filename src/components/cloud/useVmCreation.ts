@@ -63,7 +63,9 @@ export function useVmCreation() {
     } catch (reason) {
       const code = computeErrorCode(reason);
       logWarn(["frontend", "remote"], "a cloud host was not created", { code });
-      if (!wasCancelled.current) setFailure({ code, message: computeErrorMessage(reason) });
+      // A cancel that also deleted the VM has nothing more to say.
+      if (!wasCancelled.current || code !== "cancelled")
+        setFailure({ code, message: computeErrorMessage(reason) });
       return null;
     } finally {
       setMaking(null);

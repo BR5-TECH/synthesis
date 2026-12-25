@@ -620,4 +620,27 @@ describe("connect to a remote environment", () => {
     expect(api.copySettingsToEnvironment).toHaveBeenCalledWith("c10d", expect.any(Array));
     expect(api.connectEnvironment).not.toHaveBeenCalled();
   });
+
+  it("RNU-FR-QILF, MPU-FR-LRGE: a cancel while the settings go to a new VM deletes it, and a refusal keeps it in sight", async () => {
+    api.suggestHostNeed.mockResolvedValue({ need: NEED, source: "laptop" });
+    api.listComputeKinds.mockResolvedValue(computeKinds());
+    api.listComputeProviders.mockResolvedValue([hetznerProvider()]);
+    api.findHostOffers.mockResolvedValue([
+      { providerId: "cp-hz", label: "Cloud", offers: [hostOffer()] },
+    ]);
+    api.createCloudHost.mockResolvedValue({ host: cloudHost(), environment: "c10d" });
+    api.copySettingsToEnvironment.mockReturnValue(new Promise(() => {}));
+    api.deleteCloudHost.mockRejectedValueOnce("login_required: Sign in first.");
+    await show([]);
+    await userEvent.click(row(/^New VM/));
+    await userEvent.click(await screen.findByRole("button", { name: /^Create VM,/ }));
+    // One surface shows the steps, and it has one way out.
+    const cancel = await screen.findByRole("button", { name: /Cancel/ });
+    expect(cancel).toHaveTextContent("Cancel and delete the VM");
+    await userEvent.click(cancel);
+    expect(await screen.findByText("Sign in first.")).toBeVisible();
+    await press("Delete the VM");
+    await waitFor(() => expect(api.deleteCloudHost).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(/The VM stays/)).toBeNull());
+  });
 });

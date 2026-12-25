@@ -72,7 +72,17 @@ export function useMove(project: string) {
     ready,
     isMoving: runs(move),
     start,
-    cancel: () => void api.cancelProjectMove(project).catch(() => {}),
+    /** `false` where the request did not arrive, so the move goes on. */
+    cancel: () =>
+      api.cancelProjectMove(project).then(
+        () => true,
+        (reason: unknown) => {
+          logWarn(["frontend", "remote"], "a project move was not cancelled", {
+            code: failureOf(reason).code,
+          });
+          return false;
+        },
+      ),
     forget: () => setMove(null),
   };
 }

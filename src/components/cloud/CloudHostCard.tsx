@@ -87,6 +87,7 @@ export function CloudHostCard({ host }: { host: CloudHost }) {
   // the element that had it.
   const show = (next: Open) => (event: MouseEvent<HTMLButtonElement>) => {
     event.currentTarget.focus();
+    clear();
     setOpen(next);
   };
   const isRefused = failure?.code === "host_busy";
@@ -109,16 +110,18 @@ export function CloudHostCard({ host }: { host: CloudHost }) {
           <dt>State</dt>
           <dd role="status">{stateText(host, Date.now())}</dd>
         </div>
-        <div>
-          <dt>While it works</dt>
-          <dd>{hourText(offer)}</dd>
-        </div>
+        {state !== "gone" && (
+          <div>
+            <dt>While it works</dt>
+            <dd>{hourText(offer)}</dd>
+          </div>
+        )}
         <div>
           <dt>Now</dt>
           <dd>{priceNow(host)}</dd>
         </div>
       </dl>
-      {offer.stopsWhenIdle && (
+      {offer.stopsWhenIdle && state !== "gone" && (
         <div className="cloud-host__idle">
           <div>
             <label className="env-choice__name" htmlFor={`${id}-idle`}>
@@ -134,7 +137,7 @@ export function CloudHostCard({ host }: { host: CloudHost }) {
             role="switch"
             className="set-switch"
             checked={host.idleStop}
-            disabled={busy || state === "gone"}
+            disabled={busy}
             aria-describedby={`${id}-idle-note`}
             onChange={(event) => {
               const on = event.target.checked;

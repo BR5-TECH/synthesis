@@ -5,19 +5,23 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import * as api from "../../api";
+import { useKeepsFocus } from "../../hooks/useKeepsFocus";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { logWarn } from "../../logging";
 import { loadAppPreferences, patchAppPreferences } from "../../state/appPreferences";
 import { parseAddress } from "../../state/environmentAddress";
+import { showVmStays } from "../../state/moveToast";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
 import type { Environment, MoveBlocker, MoveFailure, SettingsLeft } from "../../types";
 import { PartChoice, type Part } from "../cloud/PartChoice";
 import { chosenOf, NewVm, useNewVm } from "../cloud/NewVm";
 import { hourText, machineText, sizeText, vmNameOf } from "../cloud/needModel";
 import { AllMatches, matchesTitle } from "../cloud/Offers";
+import { deleteOwnVm, OwnVmBox, type VmThatStays } from "../cloud/OwnVm";
 import { useVmCreation } from "../cloud/useVmCreation";
 import { inputOf } from "../environments/ConnectHost";
 import { ConnectSteps } from "../environments/ConnectSteps";
+import { sentenceOf } from "../environments/environmentText";
 import { FirstSetup, useCopyChoice } from "../environments/FirstSetup";
 import { LockedSecrets } from "../environments/LockedSecrets";
 import { PairHost } from "../environments/PairHost";
@@ -25,7 +29,7 @@ import { useConnection } from "../environments/useConnection";
 import { MoveFailed } from "./MoveFailed";
 import { MoveBlockers, MoveSummary, type NewVmStep } from "./MoveParts";
 import { MoveRuns } from "./MoveRuns";
-import { capital, type BlockerAction } from "./moveText";
+import { placeTitle, type BlockerAction } from "./moveText";
 import { failureOf, useMove, useMoveCheck } from "./useMove";
 import { CopyConsent, useDestinations, YourComputers } from "./YourComputers";
 
@@ -62,12 +66,25 @@ interface MoveProjectProps {
 }
 
 /** A VM of this dialog that is there already. */
-interface OwnVm {
-  id: string;
+interface OwnVm extends VmThatStays {
   step: NewVmStep;
-  price: string;
-  name: string;
 }
+
+/**
+ * MPU-FR-CVUD: what the author chose before a blocker took them to another surface.
+ * The next dialog of the project takes it.
+ */
+let kept: { project: string; part: Part; row: string | null; provider: string | null } | null = null;
+
+const takeKept = (project: string) => {
+  const one = kept?.project === project ? kept : null;
+  kept = null;
+  return one;
+};
+
+export const resetKeptDestinationForTest = (): void => {
+  kept = null;
+};
 
 export function MoveProject(props: MoveProjectProps) {
   const [last, setLast] = useState<string | null>(null);
@@ -106,14 +123,19 @@ function MoveDialog({
   const vm = useNewVm(projectId);
   const creation = useVmCreation();
   const [ownVm, setOwnVm] = useState<OwnVm | null>(null);
+  /** Why its delete did not work. */
+  const [vmError, setVmError] = useState("");
+  const [before] = useState(() => takeKept(projectId));
   const [view, setView] = useState<View>({ kind: "choose" });
-  const [picksPart, setPart] = useState<Part | null>(null);
+  const [picksPart, setPart] = useState<Part | null>(before?.part ?? null);
   /** The author looks at the destinations while something stops the move. */
   const [showsPlaces, setShowsPlaces] = useState(false);
   const [openFailure, setOpenFailure] = useState<MoveFailure | null>(null);
   const [cancelling, setCancelling] = useState(false);
   /** The edits are written, and the move starts then. */
   const [starting, setStarting] = useState(false);
+  /** The author cancelled before the move started. */
+  const cancelsStart = useRef(false);
   const left = useRef<readonly SettingsLeft[]>([]);
   const copy = useCopyChoice();
 
@@ -129,18 +151,31 @@ function MoveDialog({
     from,
     laptopCopy: check?.laptopCopy,
     last,
+    kept: before?.row ?? null,
   });
   const { pick } = destinations;
   const isProvider = vm.kinds.providers.some((one) => one.id === last);
   // MPU-FR-GMOC: with nothing to choose from, a new VM is the way.
   const hasNoPlace = destinations.read && pick.rows.length === 0;
   const part: Part = picksPart ?? (isProvider || hasNoPlace ? "vm" : "computers");
+  const { kinds, providers, error: kindsError } = vm.kinds;
+  // The dialog shows its part when it knows which one, so that it does not change
+  // under the author.
+  const isSettled =
+    picksPart !== null ||
+    (destinations.read &&
+      (last === "" ||
+        environments.some((one) => one.id === last) ||
+        kinds !== null ||
+        kindsError !== ""));
   const chosenVm = chosenOf(vm);
+  const firstProvider =
+    before?.provider ?? (providers.some((one) => one.id === last) ? last : null);
   useEffect(() => {
-    if (isProvider) vm.need.select(last);
+    if (firstProvider) vm.need.select(firstProvider);
     // The last provider is selected one time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isProvider]);
+  }, [firstProvider]);
 
   const remember = (lastMoveDestination: string) =>
     void patchAppPreferences({ lastMoveDestination }).catch((reason) => {
@@ -152,12 +187,25 @@ function MoveDialog({
     setOpenFailure(null);
     setCancelling(false);
     setStarting(true);
-    const canStart = await beforeMove();
-    if (canStart) {
-      if (to !== "laptop") remember(to);
-      void start(to, newFolder);
+    cancelsStart.current = false;
+    try {
+      const canStart = await beforeMove();
+      if (cancelsStart.current) return void endCancelled();
+      if (canStart) {
+        if (to !== "laptop") remember(to);
+        void start(to, newFolder);
+      } else if (ownVmRef.current) {
+        // The dialog closes for the edit that could not be written.
+        showVmStays(ownVmRef.current.name, ownVmRef.current.price);
+      }
+    } catch (reason) {
+      logWarn(["frontend"], "the edits were not written before a move", {
+        error: String(reason),
+      });
+      setOpenFailure({ code: "move_not_started", message: sentenceOf(reason) });
+    } finally {
+      setStarting(false);
     }
-    setStarting(false);
   };
 
   const arrive = ({ host, id }: Environment) => {
@@ -235,28 +283,37 @@ function MoveDialog({
     if (opened) void openRef.current();
   }, [opened]);
 
-  const deleteVm = async () => {
-    if (!ownVm) return;
-    await api.deleteCloudHost(ownVm.id);
-    setOwnVm(null);
+  const ownVmRef = useRef(ownVm);
+  ownVmRef.current = ownVm;
+  /** Nothing runs any more. The dialog closes when the VM of this move is gone too. */
+  const endCancelled = async () => {
+    const one = ownVmRef.current;
+    const refusal = one && (await deleteOwnVm(one));
+    if (!refusal) return onClose();
+    // The VM still costs, so the author reads it here.
+    setVmError(refusal);
+    setCancelling(false);
+    setPart("computers");
+    forget();
   };
   const failure = move?.failure ?? null;
   const isCancelled = failure?.code === "move_cancelled";
   useEffect(() => {
-    if (!isCancelled) return;
     // The host forgets the transfer first, and then its VM goes.
-    void deleteVm()
-      .catch((reason) =>
-        logWarn(["frontend", "remote"], "a VM was not deleted", { code: failureOf(reason).code }),
-      )
-      .finally(onClose);
+    if (isCancelled) void endCancelled();
     // The end of the move closes the dialog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isCancelled]);
   // What stops the move shows as before its start.
   const isBlockedHere = failure?.code === "move_blocked" && !failure.copy;
   useEffect(() => {
-    if (isBlockedHere) forget();
+    if (!isBlockedHere) return;
+    // A VM of this move is there, so the next try goes to it and makes no other one.
+    if (ownVm && move) {
+      setPart("computers");
+      pick.select(`environment:${move.to}`);
+    }
+    forget();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBlockedHere]);
 
@@ -287,13 +344,17 @@ function MoveDialog({
   const cancelRun = () => {
     setCancelling(true);
     if (creation.making) return creation.cancel();
-    if (!copiesToVm) return cancel();
-    connection.cancel();
-    void deleteVm()
-      .catch((reason) =>
-        logWarn(["frontend", "remote"], "a VM was not deleted", { code: failureOf(reason).code }),
-      )
-      .finally(onClose);
+    if (copiesToVm) {
+      connection.cancel();
+      return void endCancelled();
+    }
+    if (starting) {
+      cancelsStart.current = true;
+      return;
+    }
+    void cancel().then((arrived) => {
+      if (!arrived) setCancelling(false);
+    });
   };
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -310,11 +371,16 @@ function MoveDialog({
       : making
         ? "connect"
         : view.kind;
-  useEffect(() => {
-    if (document.activeElement === document.body) dialogRef.current?.focus();
-  }, [shown]);
+  useKeepsFocus(dialogRef);
 
   const act = (action: BlockerAction, { runId }: MoveBlocker) => {
+    if (action !== "pause")
+      kept = {
+        project: projectId,
+        part,
+        row: pick.row?.key ?? null,
+        provider: vm.need.selected,
+      };
     if ((action === "run" || action === "answer") && runId) onOpenRun(runId);
     else if (action === "commit") onCommit();
     else if (action === "pause")
@@ -326,6 +392,8 @@ function MoveDialog({
         );
   };
 
+  const [wasBlocked, setWasBlocked] = useState(false);
+  if (isBlocked && !wasBlocked) setWasBlocked(true);
   const titleId = useId();
   const current = view.kind === "setup" || view.kind === "locked" ? view.id : null;
   const environment = environments.find((one) => one.id === current);
@@ -337,7 +405,7 @@ function MoveDialog({
     shown === "runs"
       ? `Moving ${projectName} to ${destination}`
       : shown === "failed" && isDiverged
-        ? `${capital(destination)} has another copy of ${projectName}`
+        ? `${placeTitle(destination)} has another copy of ${projectName}`
         : shown === "matches" && vm.need.need
           ? matchesTitle(vm.need.need)
           : `Move ${projectName}`;
@@ -364,6 +432,23 @@ function MoveDialog({
             </button>
           )}
         </div>
+        {/* MPU-FR-NHSG: the blockers say how many are left, and this says the end. */}
+        <span className="sr-only" role="status">
+          {wasBlocked && !isBlocked && shown === "choose" ? "Nothing stops the move now." : ""}
+        </span>
+        {ownVm && !isRunning && (
+          <OwnVmBox
+            vm={ownVm}
+            error={vmError}
+            onDeleted={() => {
+              setOwnVm(null);
+              setVmError("");
+              setView({ kind: "choose" });
+              setPart("computers");
+              forget();
+            }}
+          />
+        )}
         {shown === "runs" && (
           <MoveRuns
             move={move}
@@ -381,15 +466,13 @@ function MoveDialog({
             isThere={openFailure !== null}
             place={destination}
             source={from ? nameOf(from) : "this computer"}
-            vm={ownVm && { name: ownVm.name, price: ownVm.price }}
-            onDeleteVm={deleteVm}
             onRetry={() => (openFailure ? void open() : move && void go(move.to))}
             onNewFolder={() => move && void go(move.to, true)}
             onClose={onClose}
             onBack={() => {
               if (openFailure) return onClose();
               // The VM is a usual environment from now, and its row is in the list.
-              setOwnVm(null);
+              if (ownVm && move) pick.select(`environment:${move.to}`);
               setPart("computers");
               forget();
             }}
@@ -451,7 +534,7 @@ function MoveDialog({
                   </button>
                 </div>
               )}
-              {hasList && (
+              {hasList && isSettled && (
                 <>
                   <PartChoice part={part} onChange={setPart} />
                   {creation.failure && part === "vm" && (
@@ -509,7 +592,7 @@ function MoveDialog({
               <button
                 type="button"
                 className="btn btn--primary btn--sm"
-                disabled={!check || isBlocked || !(part === "vm" ? chosenVm : pick.choice)}
+                disabled={!check || isBlocked || !isSettled || !(part === "vm" ? chosenVm : pick.choice)}
                 onClick={submit}
               >
                 {part === "vm"

@@ -5,6 +5,7 @@
 import { useId, useRef, useState } from "react";
 
 import * as api from "../../api";
+import { useKeepsFocus } from "../../hooks/useKeepsFocus";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { logWarn } from "../../logging";
 import { refreshCloudHosts } from "../../state/cloudHosts";
@@ -40,6 +41,7 @@ export function ChangeSize({ host, onClose }: { host: CloudHost; onClose: () => 
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
   useModalFocus(ref, busy ? null : onClose, { capture: true });
+  useKeepsFocus(ref);
 
   const answer = state.answers?.[0];
   const offers = (answer?.offers ?? []).filter((one) => !isSame(one, now));
@@ -88,6 +90,7 @@ export function ChangeSize({ host, onClose }: { host: CloudHost; onClose: () => 
                 state.change(next);
               }}
               isFixedPlace
+              leastDiskGb={now.diskGb}
             />
           )}
           <div className="offers" aria-busy={state.reading}>

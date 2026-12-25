@@ -24,6 +24,8 @@ interface NeedPickerProps {
   onLikeThisComputer?: () => void;
   /** A VM that exists keeps its location and its processor. */
   isFixedPlace?: boolean;
+  /** A disk that exists cannot shrink. */
+  leastDiskGb?: number;
 }
 
 export function NeedPicker({
@@ -32,6 +34,7 @@ export function NeedPicker({
   onChange,
   onLikeThisComputer,
   isFixedPlace = false,
+  leastDiskGb = 0,
 }: NeedPickerProps) {
   // A value that is no stop stays a stop, so that the slider does not jump under
   // the pointer.
@@ -58,7 +61,8 @@ export function NeedPicker({
         {NEED_PARTS.map(([part, label]) => {
           const value = need[part];
           extra.current[part].add(value);
-          const steps = stepsWith(part, extra.current[part]);
+          const all = stepsWith(part, extra.current[part]);
+          const steps = part === "diskGb" ? all.filter((gb) => gb >= leastDiskGb) : all;
           return (
             <label key={part} className="need__slider">
               <span className="need__label">{label}</span>

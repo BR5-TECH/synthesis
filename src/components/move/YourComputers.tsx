@@ -16,9 +16,9 @@ import type { HostChoice, HostSources, KnownPlace } from "../hosts/hostModel";
 
 /** The state of an environment, as a row says it. */
 export function placeText(environment: Environment, cloud: CloudHost | undefined): string {
-  if (environment.state !== "connected" && cloud?.state === "stopped")
-    return "Stopped. It starts when you connect";
   const { state, transport } = environment;
+  if (state !== "connected" && cloud?.state === "stopped")
+    return "Stopped. It starts when you connect";
   return `${STATE_TEXT[state]}${state === "connected" && transport ? ` over ${TRANSPORT_TEXT[transport]}` : ""}`;
 }
 
@@ -46,6 +46,8 @@ interface DestinationsOptions {
   laptopCopy: MoveCheck["laptopCopy"];
   /** The environment of the last move. */
   last: string;
+  /** The row that the author chose before the dialog closed for a blocker. */
+  kept: string | null;
 }
 
 export function useDestinations({
@@ -53,6 +55,7 @@ export function useDestinations({
   from,
   laptopCopy,
   last,
+  kept,
 }: DestinationsOptions): Destinations {
   const [hosts, read] = useLaptopHosts();
   const cloud = useCloudHosts();
@@ -85,7 +88,7 @@ export function useDestinations({
   const pick = useHostPick(
     sources,
     undefined,
-    first ? `environment:${first}` : from ? "laptop:laptop" : undefined,
+    kept ?? (first ? `environment:${first}` : from ? "laptop:laptop" : undefined),
   );
   const isNew = pick.choice !== null && !["laptop", "environment"].includes(pick.choice.kind);
   return { sources, pick, read, isNew };

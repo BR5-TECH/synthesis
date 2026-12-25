@@ -19,9 +19,6 @@ interface MoveFailedProps {
   /** What the author calls the destination. */
   place: string;
   source: string;
-  /** The VM that this move made. It stays. */
-  vm: { name: string; price: string } | null;
-  onDeleteVm: () => Promise<void>;
   onRetry: () => void;
   onNewFolder: () => void;
   onBack: () => void;
@@ -33,8 +30,6 @@ export function MoveFailed({
   isThere,
   place,
   source,
-  vm,
-  onDeleteVm,
   onRetry,
   onNewFolder,
   onBack,
@@ -96,20 +91,6 @@ export function MoveFailed({
                 : `The project is still on ${source}, and it did not change.`}
             </p>
           </>
-        )}
-        {vm && (
-          <div className="move-chosen">
-            <span className="move-chosen__name">{vm.name}</span>
-            <span className="move-chosen__note">The VM stays and costs {vm.price}.</span>
-            <button
-              type="button"
-              className="btn btn--danger btn--sm"
-              aria-disabled={busy}
-              onClick={() => void attempt("delete_vm", onDeleteVm).then((done) => done && onBack())}
-            >
-              Delete the VM
-            </button>
-          </div>
         )}
         {error && (
           <p className="env-note env-note--error" role="alert">

@@ -23,6 +23,14 @@ export interface BackRow extends HostProject {
   here?: string;
 }
 
+const rowOf = (environment: string, { name, path }: HostProject): BackRow => ({
+  name,
+  path,
+  id: addressOf(environment, path),
+  state: "waits",
+  text: "",
+});
+
 const runningText = ({ step, done, total, waits }: ProjectMove): string =>
   waits
     ? "No connection. It continues by itself"
@@ -57,7 +65,8 @@ async function moveToLaptop(id: string, tell: (move: ProjectMove) => void): Prom
   }
 }
 
-export function useMoveBack(environment: string) {
+/** `more` are projects that the host names, and that this laptop possibly does not know. */
+export function useMoveBack(environment: string, more: readonly HostProject[] = []) {
   const [rows, setRows] = useState<readonly BackRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const current = useRef<string | null>(null);
@@ -72,18 +81,22 @@ export function useMoveBack(environment: string) {
     void hostProjects(environment).then((found) => {
       if (!live) return;
       setRows(
-        found.map((one) => ({
-          ...one,
-          id: addressOf(environment, one.path),
-          state: "waits" as const,
-          text: "",
-        })),
+        found.map((one) => rowOf(environment, one)),
       );
     });
     return () => {
       live = false;
     };
   }, [environment]);
+
+  // What the host says of its work can come later than the list of the laptop.
+  useEffect(() => {
+    setRows((prev) => {
+      if (!prev) return prev;
+      const news = more.filter(({ path }) => !prev.some((row) => row.path === path));
+      return news.length === 0 ? prev : [...prev, ...news.map((one) => rowOf(environment, one))];
+    });
+  }, [environment, more, rows === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = (id: string, next: Partial<BackRow>) =>
     setRows((prev) => prev && prev.map((row) => (row.id === id ? { ...row, ...next } : row)));

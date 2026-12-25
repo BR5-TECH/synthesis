@@ -9326,6 +9326,8 @@ export async function invoke(cmd: string, args?: Record<string, any>): Promise<a
   if (mockEmptyCommands.has(cmd)) return [];
   // OCW-FR-TRLG / OCW-FR-COLR: the discussions and the edit proposal of the
   // demo change on its stream (see mock-openspec.ts).
+  const moves = movesCommand(cmd, args ?? {});
+  if (moves) return moves.value;
   const change = openspecDiscussionInvoke(cmd, args ?? {});
   if (change !== NOT_HANDLED) return change;
   // FFL / MGD / RCT: the Factory Floor, the merge decision, and Reconcile (see mock-factory-decide.ts).
@@ -9518,8 +9520,6 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   if (delegation) return delegation.value;
   const external = externalAgentsCommand(cmd, a);
   if (external) return external.value;
-  const moves = movesCommand(cmd, a);
-  if (moves) return moves.value;
   const environments = environmentsCommand(cmd, a);
   if (environments) return environments.value;
   const compute = computeCommand(cmd, a);

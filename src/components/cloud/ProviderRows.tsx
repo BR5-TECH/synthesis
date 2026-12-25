@@ -2,7 +2,7 @@
  * The kinds of provider that are not set up yet, each with its sign-in beside it
  * (`../../../specifications/ui/MPU-move-project-ui.md` MPU-FR-VIIO).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
@@ -50,7 +50,10 @@ interface ProviderRowsProps {
 }
 
 export function ProviderRows({ kinds, providers, onAdded }: ProviderRowsProps) {
-  const [open, setOpen] = useState<string | null>(null);
+  // With no provider at all, the token is the only thing to enter, so its field is there.
+  const [open, setOpen] = useState<string | null>(
+    () => (providers.length === 0 && kinds.find((one) => one.login === "token")?.kind) || null,
+  );
   return (
     <div className="offers">
       <span className="offers__title">Add a provider to see its machines and prices</span>
@@ -102,6 +105,12 @@ function Login({ facts, providers, onAdded }: LoginProps) {
   const known = useAwsEntries(facts.kind, providers, patch);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The account and the role come below the sign-in.
+  const button = useRef<HTMLButtonElement>(null);
+  const { signInId } = input;
+  useEffect(() => {
+    if (signInId) button.current?.scrollIntoView?.({ block: "nearest" });
+  }, [signInId]);
   const isReady =
     facts.login === "token"
       ? Boolean(input.secret?.trim())
@@ -162,6 +171,7 @@ function Login({ facts, providers, onAdded }: LoginProps) {
         </p>
       )}
       <button
+        ref={button}
         type="submit"
         className="btn btn--default btn--sm"
         aria-disabled={!isReady || busy}

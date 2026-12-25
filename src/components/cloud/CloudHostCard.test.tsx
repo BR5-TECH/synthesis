@@ -24,6 +24,8 @@ const api = vi.hoisted(() => ({
   onProjectMoveChanged: vi.fn(),
   openProjectWindow: vi.fn(),
   retryEnvironment: vi.fn(),
+  disconnectEnvironment: vi.fn(),
+  openSettingsWindow: vi.fn(),
   findLaptopCopy: vi.fn(),
   appendLogRecords: vi.fn(),
 }));
@@ -122,9 +124,14 @@ describe("the card of a cloud host", () => {
     // The one with an environment is on the card of that environment.
     expect(screen.queryByRole("region", { name: "acme-vm" })).toBeNull();
     await userEvent.click(within(lost).getByRole("button", { name: "Delete VM…" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Delete VM" }));
+    // It can be of another computer, so nobody here knows its work.
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not read all work on lost");
+    await press("Delete VM and work");
     expect(api.deleteCloudHost).toHaveBeenCalledWith("lost");
-    // No environment, so there is no work to look for.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(within(half).getByRole("button", { name: "Delete VM…" }));
+    await press("Delete VM");
+    expect(api.deleteCloudHost).toHaveBeenLastCalledWith("half");
     expect(api.checkCloudHostWork).not.toHaveBeenCalled();
   });
 });
@@ -143,6 +150,8 @@ describe("another size", () => {
     expect(rows).toHaveLength(1);
     expect(dialog).toHaveTextContent("now USD 0.48/h");
     expect(within(dialog).queryByLabelText("Processor")).toBeNull();
+    // A disk cannot shrink, so its slider starts at the disk of now.
+    expect(within(dialog).getByRole("slider", { name: /^Disk/ })).toHaveValue("0");
     const need = { cpus: 8, memoryGb: 32, diskGb: 100, area: "", architecture: "amd64" };
     expect(api.findHostOffers).toHaveBeenCalledWith(need, "clh-1");
 
@@ -156,19 +165,22 @@ describe("another size", () => {
 });
 
 describe("the end of a cloud host", () => {
-  const WORK = { known: true, working: [], projects: [{ name: "acme", commits: 2, uncommitted: 0, records: 0 }] };
+  const project = (name: string) => ({ name, path: `/home/s/${name}`, commits: 2, uncommitted: 0, records: 0 });
+  const WORK = { known: true, working: [], projects: [project("acme")] };
 
   it("RNU-FR-EVGR: names the work that is only there, brings each project back, and then deletes", async () => {
-    api.checkCloudHostWork.mockResolvedValue(WORK);
+    // This laptop does not know the last one.
+    api.checkCloudHostWork.mockResolvedValue({ ...WORK, projects: [project("acme"), project("hidden")] });
     movesEnd((project) => ({ opened: { project: project.replace("remote://c10d/home/s", "/Users/me"), left: [] } }));
     render(<CloudHostCard host={cloudHost()} />);
     await press("Delete VM…");
-    expect(await screen.findByText("2 commits that are not pushed")).toBeVisible();
+    expect(await screen.findAllByText("2 commits that are not pushed")).toHaveLength(2);
     await press("Move back, then delete");
     await waitFor(() => expect(api.deleteCloudHost).toHaveBeenCalledWith("clh-1"));
     expect(api.startProjectMove.mock.calls).toEqual([
       ["remote://c10d/home/s/acme", "laptop"],
       ["remote://c10d/home/s/widgets", "laptop"],
+      ["remote://c10d/home/s/hidden", "laptop"],
     ]);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
@@ -188,6 +200,17 @@ describe("the end of a cloud host", () => {
     expect(api.deleteCloudHost).not.toHaveBeenCalled();
     await press("Open widgets");
     expect(api.openProjectWindow).toHaveBeenCalledWith("/Users/me/widgets");
+  });
+
+  it("RNU-FR-EVGR, CLH-FR-CDLH: where the host cannot say all its work, a move back deletes nothing", async () => {
+    api.checkCloudHostWork.mockResolvedValue({ ...WORK, known: false });
+    api.environmentStatus.mockRejectedValue("environment_failed: No answer.");
+    movesEnd(() => ({ opened: { project: "/Users/me/acme", left: [] } }));
+    render(<CloudHostCard host={cloudHost()} />);
+    await press("Delete VM…");
+    await press("Move back, then delete");
+    expect(await screen.findByText(/acme-vm can have more, so it is not deleted/)).toBeVisible();
+    expect(api.deleteCloudHost).not.toHaveBeenCalled();
   });
 
   it("RNU-FR-EVGR, CLH-FR-CDLH: work that is not known is said, and a delete that fails keeps the dialog", async () => {
@@ -232,12 +255,15 @@ describe("the line of a window whose VM has no connection", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "acme-vm was stopped. It starts now, and this window connects by itself.",
     );
-    expect(screen.queryByRole("button")).toBeNull();
+    fireEvent.click(button("Cancel"));
+    expect(api.disconnectEnvironment).toHaveBeenCalledWith("b01d");
     rerender(line("author", "login_required"));
     expect(button("Sign in again: acme-vm")).toBeEnabled();
     rerender(line("capacity", "capacity_unavailable"));
     fireEvent.click(button("Try now"));
     expect(api.retryEnvironment).toHaveBeenCalledWith("b01d");
+    fireEvent.click(button("Change the size…"));
+    expect(api.openSettingsWindow).toHaveBeenCalledWith("global/environments");
     rerender(line("gone"));
     await press("Open the local copy");
     expect(api.findLaptopCopy).toHaveBeenCalledWith("remote://b01d/home/me/acme");

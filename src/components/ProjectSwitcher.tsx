@@ -248,6 +248,8 @@ export function ProjectSwitcher({
               className="proj-switch__footer"
               onClick={() => {
                 setOpen(false);
+                // The dialog gives the focus back to this control.
+                rootRef.current?.querySelector("button")?.focus();
                 onMove();
               }}
             >

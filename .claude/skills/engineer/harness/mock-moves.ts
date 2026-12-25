@@ -289,7 +289,7 @@ export function movesCommand(cmd: string, a: any): { value: unknown } | null {
         wait(500).then(() =>
           flag("unknownwork")
             ? { known: false, projects: [], working: [] }
-            : { known: true, projects: [{ name: "acme", commits: 2, uncommitted: 0, records: 7 }], working: [] },
+            : { known: true, projects: [{ name: "acme", path: "/home/synthesis/dev/acme", commits: 2, uncommitted: 0, records: 7 }], working: [] },
         ),
       );
     case "save_compute_provider":

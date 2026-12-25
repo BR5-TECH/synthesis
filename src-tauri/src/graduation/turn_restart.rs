@@ -8,13 +8,14 @@ use crate::project_scope::ProjectStores;
 
 /// GRD-FR-JSKF, GRD-FR-IYYT: in-process `restart_live_turn(run_id, text)`: stop
 /// the live turn and start the same phase again. The text goes to the next work
-/// turn as a delivered message of the Maintainer (RST-FR-SDEN). Where the run
-/// cannot go on, it stays `interrupted`, and the author can continue it.
+/// turn as a delivered message of the Maintainer (RST-FR-SDEN). Answers whether
+/// the run goes on. Where it cannot, it stays `interrupted`, and the author can
+/// continue it.
 pub fn restart_live_turn<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run_id: &str,
     text: &str,
-) -> Result<GraduationRun, String> {
+) -> Result<bool, String> {
     let text = steering::checked_text(text)?;
     {
         let state = app.try_project_store::<GraduationState>();
@@ -43,8 +44,17 @@ pub fn restart_live_turn<R: tauri::Runtime>(
         "graduation restarted a live turn",
         log_fields! { "run_id" => run_id },
     );
-    continue_graduation_run(app.clone(), run_id.to_string(), Default::default())
-        .map_err(|refusal| refusal.to_string())
+    let goes_on = continue_graduation_run(app.clone(), run_id.to_string(), Default::default());
+    if goes_on.is_err() {
+        logging::log_warn(
+            app,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "graduation stopped a live turn and could not start it again",
+            log_fields! { "run_id" => run_id },
+        );
+    }
+    Ok(goes_on.is_ok())
 }
 
 /// MNT-FR-ZDRT: whether no answer and no permission of the author is open.

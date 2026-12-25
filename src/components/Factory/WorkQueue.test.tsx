@@ -412,6 +412,7 @@ describe("WorkQueue: start", () => {
     await userEvent.click(screen.getByTestId("queue-release-t2"));
     await waitFor(() => expect(screen.getByTestId("queue-chip-t2")).toHaveTextContent("ready"));
     expect(calls("release_factory_hold")).toEqual([{ itemId: "t2" }]);
+    expect(screen.getByTestId("queue-chip-t2")).toHaveFocus();
   });
 
   it("WQU-FR-SHRU: the menu of a lane sets the level of its feature, and shows it", async () => {

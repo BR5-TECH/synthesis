@@ -2,7 +2,9 @@
 //! sides.
 
 use super::model::{Signal, SignalKind, SignalSubject};
-use super::signals::{find, Facts, LiveFacts, ReviewedPass, RunFacts, StuckFacts};
+use super::signals::{
+    find, quiet_keys, Facts, LiveFacts, ReviewedPass, RunFacts, Stopped, StuckFacts,
+};
 
 const MINUTE: u64 = 60_000;
 
@@ -10,7 +12,6 @@ fn run() -> RunFacts {
     RunFacts {
         run_id: "g1".into(),
         item_id: "t1".into(),
-        item_name: "T1".into(),
         state: "working".into(),
         pass: 1,
         open: true,
@@ -23,17 +24,13 @@ fn of(run: RunFacts) -> Facts {
 }
 
 fn idle(ms: u64) -> Facts {
-    let live = LiveFacts {
-        last_step_at: "2026-12-25T10:00:00Z".into(),
-        idle_ms: ms,
-        ..Default::default()
-    };
+    let live = LiveFacts { still_since: 1_000, idle_ms: ms, ..Default::default() };
     of(RunFacts { live: Some(live), ..run() })
 }
 
-fn failing(times: usize, target: &str) -> Facts {
-    let failed_calls = vec![("Bash".to_string(), target.to_string()); times];
-    of(RunFacts { live: Some(LiveFacts { failed_calls, ..Default::default() }), ..run() })
+fn failing(times: usize, command: &str) -> Facts {
+    let failed_commands = vec![command.to_string(); times];
+    of(RunFacts { live: Some(LiveFacts { failed_commands, ..Default::default() }), ..run() })
 }
 
 fn reviewed(findings: &[(bool, usize)]) -> Facts {
@@ -54,11 +51,12 @@ fn spent(tokens: u64, finished: &[u64]) -> Facts {
 }
 
 fn stopped(run_id: &str, cause: &str) -> RunFacts {
-    RunFacts { run_id: run_id.into(), stopped: Some(cause.into()), ..run() }
+    let stopped = Stopped { cause: cause.into(), mark: "m1".into() };
+    RunFacts { run_id: run_id.into(), stopped: Some(stopped), ..run() }
 }
 
 fn merged(work_left: bool) -> Facts {
-    Facts { merged: vec![("t0".into(), "T0".into())], work_left, ..Facts::default() }
+    Facts { merged: vec!["t0".into()], work_left, ..Facts::default() }
 }
 
 fn kinds(found: &[Signal]) -> Vec<SignalKind> {
@@ -106,11 +104,14 @@ fn a_key_changes_only_with_what_it_stands_for() {
     assert_eq!(keys(&idle(16 * MINUTE)), keys(&idle(30 * MINUTE)), "the same stall");
     assert_eq!(keys(&idle(45 * MINUTE))[0], keys(&idle(16 * MINUTE))[0]);
     let mut later = idle(16 * MINUTE);
-    later.runs[0].live.as_mut().unwrap().last_step_at = "2026-12-25T11:00:00Z".into();
+    later.runs[0].live.as_mut().unwrap().still_since = 2_000;
     assert_ne!(keys(&later), keys(&idle(16 * MINUTE)), "another step came between");
     assert_eq!(keys(&failing(4, "a")), keys(&failing(9, "a")));
     assert_ne!(keys(&failing(4, "a")), keys(&failing(4, "b")));
     assert_eq!(keys(&spent(301, &[100; 5])), keys(&spent(900, &[100; 5])));
+    let mut again = stopped("g1", "agent_exited");
+    again.stopped.as_mut().unwrap().mark = "m2".into();
+    assert_ne!(keys(&of(again)), keys(&of(stopped("g1", "agent_exited"))), "after a Continue");
 }
 
 // MNT contract surface `same_cause`, MNT-FR-UAHW: two runs with one cause give a
@@ -136,12 +137,20 @@ fn two_runs_with_one_cause_give_a_signal_of_the_floor() {
 #[test]
 fn one_blocker_gives_one_signal() {
     let stuck = |item: &str| StuckFacts {
-        item_name: item.into(),
+        item_id: item.into(),
         root: "t9".into(),
         root_state: "not approved".into(),
     };
     let facts = Facts { stuck: vec![stuck("T1"), stuck("T2")], ..Facts::default() };
     assert_eq!(kinds(&find(&facts)), [SignalKind::ItemStuck]);
+}
+
+// MNT-FR-JDKX: a merge with no work left is no signal, and its key is kept, so it
+// is none later either.
+#[test]
+fn a_merge_with_no_work_left_is_quiet() {
+    assert_eq!(quiet_keys(&merged(false)), ["merged:t0"]);
+    assert!(quiet_keys(&merged(true)).is_empty());
 }
 
 // MNT-FR-CHEN, MNT-FR-NROY: a signal never holds the command that failed.

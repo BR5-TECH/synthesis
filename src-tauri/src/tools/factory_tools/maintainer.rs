@@ -10,7 +10,7 @@ use tauri::{AppHandle, Runtime};
 use super::queue::portable;
 use super::refusal::FactoryToolRefusal;
 use super::*;
-use crate::factory::maintainer::model::{ActionCause, MAX_ACTION_TEXT};
+use crate::factory::maintainer::model::{ActionCause, ActionOutcome, MAX_ACTION_TEXT};
 use crate::factory::maintainer::ops::{self, Done};
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::ops_holds::MAX_HOLD_ITEMS;
@@ -60,7 +60,8 @@ pub struct HoldItemArgs {
     pub reason: String,
 }
 
-/// FTL contract surface: `{ done: true, actions_left }`.
+/// FTL contract surface: `{ done, actions_left }`. `done` is false for a
+/// restart that stopped the turn and could not start it again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ActionOutput {
     pub done: bool,
@@ -69,7 +70,10 @@ pub struct ActionOutput {
 
 impl From<Done> for ActionOutput {
     fn from(done: Done) -> Self {
-        ActionOutput { done: true, actions_left: done.actions_left }
+        ActionOutput {
+            done: done.action.outcome == ActionOutcome::Done,
+            actions_left: done.actions_left,
+        }
     }
 }
 

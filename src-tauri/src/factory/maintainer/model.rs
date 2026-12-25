@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// MNT-FR-NAIU: the actions of one run that an event can cause.
+/// MNT-FR-NAIU: the actions of one run that the author did not ask for.
 pub const RUN_BUDGET: usize = 2;
 /// MNT-FR-AZLW: how many actions are kept.
 pub const MAX_ACTIONS: usize = 200;
@@ -106,15 +106,34 @@ impl ActionKind {
 pub enum ActionCause {
     Event,
     Author,
+    /// An agent outside the application, through its connection (EXA).
+    External,
 }
 
 impl ActionCause {
+    /// MNT-FR-NAIU: whether the budget of a run limits the action. The author
+    /// asked for it in the application, or nobody did.
+    pub fn is_limited(self) -> bool {
+        self != Self::Author
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Event => "event",
             Self::Author => "author",
+            Self::External => "external",
         }
     }
+}
+
+/// MNT-FR-AZLW: what an action did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionOutcome {
+    #[default]
+    Done,
+    /// GRD-FR-IYYT: a restart stopped the turn, and it did not start again.
+    StoppedOnly,
 }
 
 /// MNT contract surface: `MaintainerAction`.
@@ -134,6 +153,8 @@ pub struct MaintainerAction {
     pub reason: String,
     #[serde(default)]
     pub until: Vec<String>,
+    #[serde(default)]
+    pub outcome: ActionOutcome,
 }
 
 /// MNT-FR-DSGE: the event turn that runs now.
@@ -187,13 +208,13 @@ impl MaintainerFile {
         self.seen.iter().any(|s| s.key == key)
     }
 
-    /// MNT-FR-NAIU: how many actions of the cause `event` the run has left.
+    /// MNT-FR-NAIU: how many limited actions the run has left.
     pub fn budget_left(&self, run_id: &str) -> usize {
         let used = self
             .actions
             .iter()
             .filter(|a| {
-                a.cause == ActionCause::Event
+                a.cause.is_limited()
                     && a.run_id.as_deref() == Some(run_id)
                     && matches!(a.kind, ActionKind::Message | ActionKind::Restart)
             })

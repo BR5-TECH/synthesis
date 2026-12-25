@@ -4,6 +4,7 @@
  */
 import * as api from "../../../api";
 import { clockOf } from "../../AgentActivityLine";
+import { actionWord } from "../floor/maintainerModel";
 import { useFactoryLoad } from "../useFactoryLoad";
 
 export function MaintainerActions({ runId }: { runId: string }) {
@@ -22,7 +23,7 @@ export function MaintainerActions({ runId }: { runId: string }) {
             <time className="fac-mnt__at" dateTime={action.at}>
               {clockOf(action.at)}
             </time>
-            <span className="fac-mnt__kind">{action.kind}</span>
+            <span className="fac-mnt__kind">{actionWord(action)}</span>
             <span className="fac-mnt__text">{action.reason}</span>
           </li>
         ))}

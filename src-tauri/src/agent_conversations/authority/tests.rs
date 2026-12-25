@@ -91,7 +91,7 @@ impl Fixture {
             &self.handle(),
             Roots::same(&self.root),
             &self.origin(),
-            turn_id,
+            Decider { turn_id, agent: &Participant::synthesis() },
             instruction,
         )
     }
@@ -239,10 +239,33 @@ fn a_turn_with_no_received_comment_is_not_authorized() {
         &bare.handle().clone(),
         Roots::same(&f.root),
         &f.origin(),
-        &turn,
+        Decider { turn_id: &turn, agent: &Participant::synthesis() },
         "accept",
     );
     assert_eq!(refused.err(), Some(AuthorityRefusal::NotAuthorized));
+}
+
+// EXA-FR-RQHZ: an external agent has no turn. The newest comment of the
+// discussion authorizes its call, and only where the author wrote it.
+#[test]
+fn an_external_agent_decides_on_the_newest_comment_of_the_author_alone() {
+    let f = Fixture::new();
+    let external = crate::external_agents::participant("c1", "claude");
+    let authorize = |instruction: &str| {
+        authorize_decision(
+            &f.handle(),
+            Roots::same(&f.root),
+            &f.origin(),
+            Decider { turn_id: "", agent: &external },
+            instruction,
+        )
+    };
+    let words = "accept the second change";
+    assert_eq!(authorize(words).err(), Some(AuthorityRefusal::NotAuthorized), "not in this run");
+    f.authored_turn();
+    assert_eq!(authorize("reject it").err(), Some(AuthorityRefusal::InstructionNotFound));
+    authorize(words).expect("authorized").commit();
+    assert_eq!(authorize(words).err(), Some(AuthorityRefusal::InstructionUsed));
 }
 
 // DDC-FR-NKAB / DDC-FR-VYLJ
@@ -312,7 +335,7 @@ fn two_concurrent_calls_on_one_comment_never_both_hold_it() {
                     &handle,
                     Roots::same(&root),
                     &origin,
-                    &turn,
+                    Decider { turn_id: &turn, agent: &Participant::synthesis() },
                     "accept the second change",
                 )
             })

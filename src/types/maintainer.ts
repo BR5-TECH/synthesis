@@ -9,10 +9,12 @@ export interface MaintainerAction {
   runId: string | null;
   /** The item of the run, or the held item. Null for a pause. */
   itemId: string | null;
-  cause: "event" | "author";
+  cause: "event" | "author" | "external";
   signals: string[];
   /** The message, the text of the restart, or the reason. Text of an agent. */
   reason: string;
   /** The items that a hold waits for. */
   until: string[];
+  /** `stopped_only`: a restart stopped the turn, and it did not start again. */
+  outcome: "done" | "stopped_only";
 }

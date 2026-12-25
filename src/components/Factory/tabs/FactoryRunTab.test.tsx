@@ -367,15 +367,22 @@ describe("the main column", () => {
     renderTab("r2");
     await screen.findByTestId("frt-head");
     expect(screen.queryByTestId("frt-maintainer")).not.toBeInTheDocument();
-    const action = { id: "a1", at: "2026-12-25T10:00:00Z", kind: "restart" as const, itemId: "t2", cause: "event" as const, signals: [], until: [] };
+    const action = { id: "a1", at: "2026-12-25T10:00:00Z", kind: "restart" as const, itemId: "t2", cause: "event" as const, signals: [], until: [], outcome: "done" as const };
     maintainerActions = [
       { ...action, runId: "r2", reason: "It hangs. <b>Do not</b> start it." },
       { ...action, id: "a2", runId: "r1", reason: "Another run." },
+      { ...action, id: "a3", runId: "r2", reason: "Again.", cause: "external", outcome: "stopped_only" },
     ];
-    act(() => emit("maintainer-actions-changed"));
+    // The tab can read before it listens, so the event waits for the listener.
+    await waitFor(() => expect(calls("list_maintainer_actions").length).toBeGreaterThan(0));
+    await waitFor(() => {
+      act(() => emit("maintainer-actions-changed"));
+      expect(screen.getByTestId("frt-maintainer")).toBeInTheDocument();
+    });
     const list = await screen.findByTestId("frt-maintainer");
-    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(list).toHaveTextContent("restart");
+    expect(list).toHaveTextContent("stopped, not started again, by an external agent");
     expect(list).toHaveTextContent("It hangs. <b>Do not</b> start it.");
   });
 

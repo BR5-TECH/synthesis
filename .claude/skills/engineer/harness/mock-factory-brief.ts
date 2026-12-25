@@ -21,9 +21,9 @@ let lastVisit = daysAgo(3);
 
 /** MNT contract surface: what the Maintainer did, newest first. */
 export const MAINTAINER_ACTIONS: Item[] = [
-  { id: "ma-3", at: daysAgo(0), kind: "hold", runId: null, itemId: "t8", cause: "event", signals: [], until: ["t7"], reason: "Both tasks change the payout form. The second one starts from the merged form." },
-  { id: "ma-2", at: daysAgo(0), kind: "restart", runId: "run-t7", itemId: "t7", cause: "event", signals: [], until: [], reason: "The command `pnpm dev` does not end, so the turn made no step for 47 minutes. Do not start the dev server. Run the tests of the changed files." },
-  { id: "ma-1", at: daysAgo(1), kind: "message", runId: "run-t7", itemId: "t7", cause: "author", signals: [], until: [], reason: "Stay inside the velocity limits. The change request does not ask for a new settings page." },
+  { id: "ma-3", at: daysAgo(0), kind: "hold", runId: null, itemId: "t8", cause: "event", signals: [], until: ["t7"], outcome: "done", reason: "Both tasks change the payout form. The second one starts from the merged form." },
+  { id: "ma-2", at: daysAgo(0), kind: "restart", runId: "run-t7", itemId: "t7", cause: "event", signals: [], until: [], outcome: "done", reason: "The command `pnpm dev` does not end, so the turn made no step for 47 minutes. Do not start the dev server. Run the tests of the changed files." },
+  { id: "ma-1", at: daysAgo(1), kind: "message", runId: "run-t7", itemId: "t7", cause: "author", signals: [], until: [], outcome: "done", reason: "Stay inside the velocity limits. The change request does not ask for a new settings page." },
 ];
 
 function brief(since: string | null, inbox: Item[]): Item {

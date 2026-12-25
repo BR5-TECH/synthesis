@@ -18,9 +18,10 @@ use crate::logging::{log_warn, Domain, LogBuffer, BUFFER};
 use crate::project::OpenProject as _;
 use crate::statistics::time::parse_instant_ms;
 
+use super::awake;
 use super::facts::read_facts;
 use super::model::{EventTurn, MaintainerFile, SeenKey, Signal, SignalSubject};
-use super::signals::find;
+use super::signals::{find, quiet_keys};
 use super::{load, update};
 
 /// MNT-FR-CDWI: the time between two looks while a turn is live.
@@ -43,18 +44,29 @@ fn run_of(subject: &SignalSubject) -> Option<String> {
 }
 
 /// MNT-FR-JDKX, MNT-FR-OUGV, MNT-FR-UAHW, MNT-FR-MJXL: put the signals that
-/// stand now into the state. A pending signal that stands no more goes, and a new
-/// one becomes pending. The first look keeps the keys and wakes for a live turn
-/// alone. Answers how many signals are new.
+/// stand now into the state. A new signal becomes pending. A pending signal that
+/// stands no more goes with its key: it woke nobody, so it can come again, also
+/// where a look with older facts dropped it. The `quiet` keys are kept and wake
+/// nobody. The first look wakes for a live turn alone. Answers how many signals
+/// are new.
 pub(super) fn take_in(
     state: &mut MaintainerFile,
     standing: &[Signal],
+    quiet: &[String],
     open_runs: &[String],
 ) -> usize {
     let first = !std::mem::replace(&mut state.started, true);
+    let (pending, dropped): (Vec<Signal>, Vec<Signal>) = std::mem::take(&mut state.pending)
+        .into_iter()
+        .partition(|p| standing.iter().any(|s| s.key == p.key));
+    state.pending = pending;
     // MNT-FR-JDKX: the keys of a run that is no latest run of an open item go.
-    state.seen.retain(|s| s.run_id.as_ref().is_none_or(|id| open_runs.contains(id)));
-    state.pending.retain(|p| standing.iter().any(|s| s.key == p.key));
+    state.seen.retain(|s| {
+        s.run_id.as_ref().is_none_or(|id| open_runs.contains(id))
+            && !dropped.iter().any(|d| d.key == s.key)
+    });
+    let quiet: Vec<&String> = quiet.iter().filter(|key| !state.has_seen(key)).collect();
+    state.seen.extend(quiet.into_iter().map(|key| SeenKey { key: key.clone(), run_id: None }));
     let mut added = 0;
     for signal in standing {
         if state.has_seen(&signal.key) {
@@ -110,6 +122,9 @@ fn target_of(signals: &[Signal]) -> DiscussionTarget {
 pub trait Waker<R: Runtime> {
     /// MNT-FR-AFGG: whether the slot has an available agent.
     fn has_agent(&self, app: &AppHandle<R>) -> bool;
+    /// MNT-FR-DSGE: whether a turn of the agent runs in the discussion. It would
+    /// take the comment of the event as a message, with its own cause.
+    fn is_busy(&self, app: &AppHandle<R>, target: &DiscussionTarget) -> bool;
     /// Post the comment `comment_id` and start the turn. Answers the turn id.
     fn wake(
         &self,
@@ -125,6 +140,12 @@ pub struct LiveWaker;
 impl<R: Runtime> Waker<R> for LiveWaker {
     fn has_agent(&self, app: &AppHandle<R>) -> bool {
         crate::factory::discussions::slot_agent(app, FactorySlot::Floor).is_some()
+    }
+
+    fn is_busy(&self, app: &AppHandle<R>, target: &DiscussionTarget) -> bool {
+        crate::factory::discussions::slot_agent(app, FactorySlot::Floor).is_some_and(|agent| {
+            crate::agent_conversations::agent_turn_runs_on(app, target, &agent.nickname)
+        })
     }
 
     fn wake(
@@ -162,12 +183,14 @@ impl<R: Runtime> Waker<R> for LiveWaker {
 
 /// MNT-FR-EBMO: a turn that gave nothing drops its signals.
 fn warn_dropped<R: Runtime>(app: &AppHandle<R>, turn: &EventTurn, code: &str) {
+    // MNT-FR-CHEN: a refusal that is no code is free text, so it is not logged.
+    let code = FactoryError::passed_on(code).code;
     log_warn(
         app,
         &BUFFER,
         &[Domain::Ai, Domain::Backend],
         "maintainer event turn gave no answer",
-        crate::log_fields! { "code" => code, "signals" => turn.signals.len() },
+        crate::log_fields! { "code" => &code, "signals" => turn.signals.len() },
     );
 }
 
@@ -178,7 +201,8 @@ fn start_turn<R: Runtime>(
     waker: &dyn Waker<R>,
     now: &str,
 ) -> Result<Option<usize>, FactoryError> {
-    if next_turn(&load(home)?, now).is_empty() || !waker.has_agent(app) {
+    let due = next_turn(&load(home)?, now);
+    if due.is_empty() || !waker.has_agent(app) || waker.is_busy(app, &target_of(&due)) {
         return Ok(None);
     }
     let comment_id = crate::notes::new_note_id();
@@ -244,14 +268,15 @@ pub fn look_with<R: Runtime>(
     }
     let op = Op::start(app, buffer, "look_for_signals");
     let run = || {
-        let facts = read_facts(app, snapshot);
+        let facts = read_facts(app, snapshot, awake::since());
         let standing = find(&facts);
+        let quiet = quiet_keys(&facts);
         let open_runs: Vec<String> = facts.runs.iter().map(|r| r.run_id.clone()).collect();
         let added = update(home, |state| {
             if let Some(turn) = state.turn.take_if(|t| t.started_at.as_str() < began) {
                 warn_dropped(app, &turn, "application_stopped");
             }
-            Ok(take_in(state, &standing, &open_runs))
+            Ok(take_in(state, &standing, &quiet, &open_runs))
         })?;
         Ok((added, start_turn(app, home, waker, now)?))
     };
@@ -268,6 +293,8 @@ pub fn look_with<R: Runtime>(
 
 /// MNT-FR-CDWI: the look of an orchestrator pass.
 pub fn look_for_signals<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
+    // Before `now`: a turn that this process starts must not read as older.
+    process_start();
     let now = crate::notes::now_rfc3339_millis();
     look_with(app, &BUFFER, snapshot, &LiveWaker, &now);
 }
@@ -328,6 +355,7 @@ pub fn start_timer<R: Runtime>(app: &AppHandle<R>) {
         ticker.tick().await;
         loop {
             ticker.tick().await;
+            awake::tick();
             let app = app.clone();
             // The look reads files, so it does not stand on the timer.
             let _ = tauri::async_runtime::spawn_blocking(move || {

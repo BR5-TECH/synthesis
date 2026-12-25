@@ -27,9 +27,9 @@ pub(crate) fn external_tools<R: tauri::Runtime>(
             asked_questions: &unread,
             proposed: &unread,
             plan_card: &Arc::default(),
-            cause: None,
+            // MNT-FR-CKVS: nobody in the application asked for an action.
+            cause: Some(crate::factory::maintainer::model::ActionCause::External),
         },
-        // `measure_document` is not in the external set.
         DocumentBudget::default_window(),
         &crate::agent_mcp::skills::external_filter(),
     )

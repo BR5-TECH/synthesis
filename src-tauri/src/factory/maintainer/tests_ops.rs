@@ -2,7 +2,9 @@
 //! refusals of the actions. The effect of a message and of a restart on a live
 //! turn is in `graduation/tests/maintainer_text.rs`.
 
-use super::model::{ActionCause, ActionKind, EventTurn, MaintainerAction, MaintainerFile};
+use super::model::{
+    ActionCause, ActionKind, ActionOutcome, EventTurn, MaintainerAction, MaintainerFile,
+};
 use super::ops::{
     cause_of, hold_factory_item, list_actions, message_factory_run, record_maintainer_pause,
     restart_factory_run_turn,
@@ -43,6 +45,7 @@ fn acted(kind: ActionKind, run_id: &str, cause: ActionCause) -> MaintainerAction
         signals: vec![],
         reason: "R".into(),
         until: vec![],
+        outcome: ActionOutcome::Done,
     }
 }
 
@@ -61,7 +64,7 @@ fn only_the_author_and_a_running_event_give_a_cause() {
 }
 
 // MNT-FR-NAIU, MNT-FR-AZLW: the budget counts the messages and the restarts of
-// one run that an event caused, and nothing else.
+// one run that the author did not ask for, and nothing else.
 #[test]
 fn the_budget_counts_the_actions_of_events_on_one_run() {
     use ActionCause as C;
@@ -73,7 +76,7 @@ fn the_budget_counts_the_actions_of_events_on_one_run() {
         (K::Message, "g2", C::Event, 2),
         (K::Hold, "g1", C::Event, 2),
         (K::Message, "g1", C::Event, 1),
-        (K::Restart, "g1", C::Event, 0),
+        (K::Restart, "g1", C::External, 0),
     ] {
         file.record(acted(kind, run, cause));
         assert_eq!(file.budget_left("g1"), left, "{kind:?} {run} {cause:?}");

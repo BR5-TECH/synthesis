@@ -36,7 +36,7 @@ The tab where the author follows the runs of the Factory and decides what happen
 25. **FRT-FR-RQTO** The banner reads `"load factory spend (scope)"` when the tab opens and on `"factory changed"`.
 26. **FRT-FR-VCUS** The tab hosts the docked Factory discussion of the surface `run`, or `failure` while the failure view shows, with the run as its subject (per `FFL-factory-floor.md`).
 27. **FRT-FR-WNWQ** The tab logs each restart, discard, limit change, and resume through `LOG-logs.md`, with the run id and the outcome, and with no agent text.
-27. **FRT-FR-IONJ** Where the Maintainer acted on the selected run, a **Maintainer** list stands above the live output or the failure view, from `"list maintainer actions (run_id, since)"`. Each row shows the time, `message` or `restart`, and the text, escaped. It reads again on `"maintainer actions changed"`. With no action, nothing is shown.
+27. **FRT-FR-IONJ** Where the Maintainer acted on the selected run, a **Maintainer** list stands above the live output or the failure view, from `"list maintainer actions (run_id, since)"`. Each row shows the time and `message` or `restart`, and the text, escaped, on a line under them. A restart with the outcome `stopped_only` shows `stopped, not started again`. An action with the cause `external` also shows `by an external agent`. It reads again on `"maintainer actions changed"`. With no action, nothing is shown.
 28. **FRT-FR-AHWO** A run of an ad-hoc item (per `../core/FOR-factory-orchestrator.md` FOR-FR-VSBY) shows `AH-<n>` and the mark `off-HLD` in place of the HLD citation and id, in the tab label, the rail row, and the header.
 
 ## Wireframes

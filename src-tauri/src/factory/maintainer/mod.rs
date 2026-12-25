@@ -6,10 +6,13 @@
 //! The keys, the pending signals, the running event turn, and the actions are
 //! one file in the Factory folder of the project, beside the Factory state.
 
+mod awake;
 mod facts;
 pub mod model;
 pub mod ops;
 pub mod signals;
+#[cfg(test)]
+mod tests_facts;
 #[cfg(test)]
 mod tests_ops;
 #[cfg(test)]

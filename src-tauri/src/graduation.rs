@@ -135,6 +135,8 @@ pub use queue::{
 };
 pub use record::*;
 pub use run_activity::{run_activity, RunActivity};
+#[cfg(test)]
+pub(crate) use run_activity::{ActivityRow, LastStep};
 pub use run_notes::{record_agent_note, record_follow_up, FollowUpInput};
 #[cfg(test)]
 pub(crate) use run_notes_commands::record_change_request;

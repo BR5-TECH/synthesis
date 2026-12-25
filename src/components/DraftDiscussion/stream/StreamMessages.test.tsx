@@ -15,6 +15,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
+import contract from "../../../test/contracts/factoryEvent.json";
 import { StreamMessages } from "./StreamMessages";
 import type { PairedHalf } from "../../discussion/questionPairs";
 import type { Attachment, Comment, Participant } from "../../../types";
@@ -41,9 +42,8 @@ function comment(id: string, body: string, attachments: Attachment[] = []): Comm
 
 /** The comment that starts an event turn of the Maintainer. */
 function event(id: string): Comment {
-  const lead = "An event of the Factory started this turn. The author did not write, and does not wait for an answer.";
   const author: Participant = { kind: "agent", agentId: "synthesis", handle: "synthesis" };
-  return { ...comment(id, `${lead}\n\n- The run g1 made no step for 16 minutes.`), author };
+  return { ...comment(id, `${contract.lead}\n\n- The run g1 made no step for 16 minutes.`), author };
 }
 
 function renderStream(comments: Comment[], marked: string[]) {
@@ -98,6 +98,13 @@ describe("an event of the Factory", () => {
     expect(row).toHaveTextContent("The run g1 made no step for 16 minutes.");
     expect(row).not.toHaveTextContent("The author did not write");
     expect(screen.getAllByTestId("dds-message")).toHaveLength(1);
+  });
+
+  it("FFL-FR-LJHT: an event after the opening line of the application is still a row", () => {
+    const opening = { ...comment("c0", "The run g1 of t1."), author: event("c1").author };
+    renderStream([opening, event("c1"), comment("c2", "It works again.")], []);
+    expect(screen.getAllByTestId("dds-event")).toHaveLength(1);
+    expect(screen.getAllByTestId("dds-message")).toHaveLength(2);
   });
 
   it("FFL-FR-LJHT: the same words of another agent are no event", () => {

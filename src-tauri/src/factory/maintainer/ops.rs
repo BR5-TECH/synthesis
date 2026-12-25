@@ -13,7 +13,7 @@ use crate::factory::FactoryError;
 use crate::implementation_agents::SteeringMode;
 use crate::logging::{LogBuffer, BUFFER};
 
-use super::model::{ActionCause, ActionKind, MaintainerAction, MAX_ACTION_TEXT};
+use super::model::{ActionCause, ActionKind, ActionOutcome, MaintainerAction, MAX_ACTION_TEXT};
 use super::{emit_changed, load, update};
 
 /// MNT-FR-YJOJ.
@@ -86,7 +86,7 @@ fn record<R: Runtime>(
             action.signals = file.turn.as_ref().map(|t| t.signals.clone()).unwrap_or_default();
         }
         file.record(action.clone());
-        let left = action.run_id.as_deref().filter(|_| action.cause == ActionCause::Event);
+        let left = action.run_id.as_deref().filter(|_| action.cause.is_limited());
         Ok(Done { actions_left: left.map(|id| file.budget_left(id)), action })
     })?;
     emit_changed(app);
@@ -104,6 +104,7 @@ fn action(kind: ActionKind, cause: ActionCause, reason: &str) -> MaintainerActio
         signals: Vec::new(),
         reason: reason.to_string(),
         until: Vec::new(),
+        outcome: ActionOutcome::Done,
     }
 }
 
@@ -116,7 +117,7 @@ fn act_on_run<R: Runtime>(
     run_id: &str,
     text: &str,
     act: (ActionKind, Option<ActionCause>),
-    carry_out: impl FnOnce(&str) -> Result<(), String>,
+    carry_out: impl FnOnce(&str) -> Result<ActionOutcome, String>,
 ) -> Result<Done, FactoryError> {
     let (kind, cause) = act;
     let op = Op::start(app, buffer, "maintainer_action");
@@ -129,13 +130,14 @@ fn act_on_run<R: Runtime>(
         let item = load_factory(&home)?.item_of_run(run_id).map(str::to_string);
         let item_id =
             item.ok_or_else(|| refused(ERR_UNKNOWN_RUN, "No run of a Factory item has this id."))?;
-        if cause == ActionCause::Event && load(&home)?.budget_left(run_id) == 0 {
+        if cause.is_limited() && load(&home)?.budget_left(run_id) == 0 {
             return Err(refused(ERR_BUDGET_SPENT, "The budget of this run is spent."));
         }
-        carry_out(text).map_err(|e| FactoryError::passed_on(&e))?;
+        let outcome = carry_out(text).map_err(|e| FactoryError::passed_on(&e))?;
         let done = MaintainerAction {
             run_id: Some(run_id.to_string()),
             item_id: Some(item_id),
+            outcome,
             ..action(kind, cause, text)
         };
         record(app, &home, done)
@@ -156,7 +158,8 @@ pub fn message_factory_run<R: Runtime>(
     cause: Option<ActionCause>,
 ) -> Result<Done, FactoryError> {
     act_on_run(app, &BUFFER, run_id, text, (ActionKind::Message, cause), |text| {
-        crate::graduation::steer_from_maintainer(app, run_id, text, mode).map(|_| ())
+        crate::graduation::steer_from_maintainer(app, run_id, text, mode)
+            .map(|_| ActionOutcome::Done)
     })
 }
 
@@ -168,7 +171,12 @@ pub fn restart_factory_run_turn<R: Runtime>(
     cause: Option<ActionCause>,
 ) -> Result<Done, FactoryError> {
     act_on_run(app, &BUFFER, run_id, text, (ActionKind::Restart, cause), |text| {
-        crate::graduation::restart_live_turn(app, run_id, text).map(|_| ())
+        // MNT-FR-QYJC: the stop of the turn was carried out, so it is an action
+        // also where the run could not go on.
+        crate::graduation::restart_live_turn(app, run_id, text).map(|goes_on| match goes_on {
+            true => ActionOutcome::Done,
+            false => ActionOutcome::StoppedOnly,
+        })
     })
 }
 

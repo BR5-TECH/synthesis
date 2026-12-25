@@ -22,7 +22,7 @@ Most of the time the answer is yes. Then do nothing, and say so in one sentence.
 | Case | What the facts show | What helps |
 | --- | --- | --- |
 | A long command | One call runs for a long time, and commands like it took as long before, for example a full build or a full test suite | Nothing. It works. |
-| A command that hangs | One call runs far longer than the same command before, or it starts something that never ends: a server, a watcher, a prompt that waits for input | `restart_run_turn`. Say which command hung, and that the agent must not start it that way. A message does not help: a coding CLI reads it only at its next tool call. |
+| A command that hangs | One call runs far longer than the same command before, or it starts something that never ends: a server, a watcher, a prompt that waits for input | `restart_run_turn`. Say which command hung, and that the agent must not start it that way. A message does not help: a coding CLI reads it only between its calls. |
 | A circle | The same command fails again and again, with small edits between the calls | `message_run` with `interrupt`. Say what repeats, and ask the agent to find the cause before the next try, or to ask the author. |
 | Drift | The messages, the plan steps, or the changed paths are about work that the change request does not ask for | `message_run` with `after_step`. Quote the part of the change request that the work must stay in. |
 | A broken environment | A tool or a library is missing, or the agent works around it | `message_run`: the agent must report this and not work around it. If two runs show it, also `pause_factory_runs`, because the next runs meet the same fault. |

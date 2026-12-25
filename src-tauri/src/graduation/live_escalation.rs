@@ -209,6 +209,8 @@ pub fn answer(
     }
     run.checkpoint.decisions.extend(entries);
     run.escalation = None;
+    drop(held);
+    super::live_turn::note_wait_end(&run.id);
     Some(if delivered { Delivery::ToTheWaitingCall } else { Delivery::ToThePhaseThatAsked })
 }
 

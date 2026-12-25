@@ -132,7 +132,7 @@ describe("the brief", () => {
 
   it("FFL-FR-AQAJ, FFL-FR-RLGR: one line counts what the Maintainer did, and opens the list with each reason", async () => {
     const at = "2026-12-25T10:00:00Z";
-    const base = { at, cause: "event" as const, signals: [], until: [] };
+    const base = { at, cause: "event" as const, signals: [], until: [], outcome: "done" as const };
     answer = factoryBrief({
       maintainer: [
         { ...base, id: "a2", kind: "hold", runId: null, itemId: "t2", until: ["t1"], reason: "Both change the API." },

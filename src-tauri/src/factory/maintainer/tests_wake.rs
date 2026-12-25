@@ -44,15 +44,31 @@ fn a_key_wakes_one_time_and_the_first_look_wakes_for_a_live_turn_alone() {
     let mut state = MaintainerFile::default();
     let live = signal(SignalKind::NoProgress, "stall", Some(("g1", false)));
     let runs = ["g1".to_string()];
-    assert_eq!(take_in(&mut state, &[floor("old"), live.clone()], &runs), 1);
+    assert_eq!(take_in(&mut state, &[floor("old"), live.clone()], &[], &runs), 1);
     assert_eq!(keys(&state.pending), ["stall"]);
-    assert_eq!(take_in(&mut state, &[floor("old"), floor("new")], &runs), 1);
+    assert_eq!(take_in(&mut state, &[floor("old"), floor("new")], &[], &runs), 1);
     assert_eq!(keys(&state.pending), ["new"], "the stall ended");
     state.pending.clear();
-    assert_eq!(take_in(&mut state, &[floor("old"), floor("new"), live], &runs), 0);
+    assert_eq!(take_in(&mut state, &[floor("old"), floor("new"), live.clone()], &[], &runs), 1);
+    state.pending.clear();
+    assert_eq!(take_in(&mut state, &[live], &[], &runs), 0, "it woke the agent");
     // The keys of a run that is closed go; the keys of the floor stay.
-    take_in(&mut state, &[], &[]);
+    take_in(&mut state, &[], &[], &[]);
     assert!(!state.has_seen("stall") && state.has_seen("old"));
+}
+
+// MNT-FR-JDKX: a look with older facts can drop a pending signal of a newer look.
+// The signal woke nobody, so the next look finds it again. A quiet key never
+// wakes.
+#[test]
+fn a_dropped_signal_comes_again_and_a_quiet_key_does_not() {
+    let mut state = MaintainerFile { started: true, ..MaintainerFile::default() };
+    let quiet = ["old".to_string()];
+    assert_eq!(take_in(&mut state, &[floor("new")], &quiet, &[]), 1);
+    assert_eq!(take_in(&mut state, &[], &[], &[]), 0, "the look with older facts");
+    assert!(state.pending.is_empty());
+    assert_eq!(take_in(&mut state, &[floor("old"), floor("new")], &[], &[]), 1);
+    assert_eq!(keys(&state.pending), ["new"]);
 }
 
 // MNT-FR-UAHW, MNT-FR-DSGE: one event turn takes the signals of one subject, the
@@ -86,6 +102,7 @@ fn one_event_turn_takes_the_signals_of_one_subject() {
 #[derive(Default)]
 struct FakeWaker {
     no_agent: bool,
+    busy: bool,
     refuse: bool,
     woken: Mutex<Vec<(DiscussionTarget, String, String)>>,
 }
@@ -93,6 +110,10 @@ struct FakeWaker {
 impl Waker<M> for FakeWaker {
     fn has_agent(&self, _app: &tauri::AppHandle<M>) -> bool {
         !self.no_agent
+    }
+
+    fn is_busy(&self, _app: &tauri::AppHandle<M>, _target: &DiscussionTarget) -> bool {
+        self.busy
     }
 
     fn wake(
@@ -165,7 +186,11 @@ fn a_new_signal_starts_one_event_turn() {
         *target,
         DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None }
     );
-    assert!(body.contains("does not wait for an answer") && body.contains("t1 (T1) merged"));
+    assert!(
+        body.contains("does not wait for an answer")
+            && body.contains("t1 merged")
+            && !body.contains("T1")
+    );
     let turn = stored(&h).turn.expect("the turn");
     assert_eq!((turn.turn_id.as_deref(), &turn.comment_id), (Some("turn-1"), comment_id));
     on_turn_ended(&h.handle(), "another", None, AgentTurnState::Delivered);
@@ -173,6 +198,34 @@ fn a_new_signal_starts_one_event_turn() {
     on_turn_ended(&h.handle(), "turn-1", None, AgentTurnState::Delivered);
     let state = stored(&h);
     assert!(state.turn.is_none() && state.turn_ended_at.is_some());
+}
+
+// MNT-FR-RXLH, FFL-FR-LJHT: the frontend finds the comment of an event by these
+// words, so both sides read them from one file.
+#[test]
+fn the_comment_of_an_event_starts_with_the_words_of_the_contract() {
+    const CONTRACT: &str = include_str!("../../../../src/test/contracts/factoryEvent.json");
+    let contract: serde_json::Value = serde_json::from_str(CONTRACT).unwrap();
+    assert_eq!(super::wake::EVENT_LEAD, contract["lead"].as_str().unwrap());
+}
+
+// MNT-FR-DSGE: a turn of the agent that runs on the same subject is found, and a
+// turn on another one is not.
+#[test]
+fn a_turn_of_the_agent_on_the_same_subject_is_found() {
+    use crate::agent_conversations::{agent_turn_runs_on, authority_for_test, ConversationOrigin};
+    let h = flow_harness();
+    let on = |surface| DiscussionTarget::Factory { surface, subject: None };
+    let origin = ConversationOrigin {
+        discussion_id: "d1".into(),
+        target: on(FactorySurface::Floor),
+        fragment_target: None,
+    };
+    authority_for_test::register_turn(&h.handle(), origin, None, None);
+    let nickname = crate::agents::Agent::default().nickname;
+    assert!(agent_turn_runs_on(&h.handle(), &on(FactorySurface::Floor), &nickname));
+    assert!(!agent_turn_runs_on(&h.handle(), &on(FactorySurface::Roadmap), &nickname));
+    assert!(!agent_turn_runs_on(&h.handle(), &on(FactorySurface::Floor), "another"));
 }
 
 // MNT-FR-RWWD, MNT-FR-OUGV: with the setting off nothing wakes. What stands when
@@ -194,7 +247,8 @@ fn nothing_wakes_while_the_setting_is_off_or_for_what_stood_before() {
     assert!(stored(&h).has_seen("merged:t1"));
 }
 
-// MNT-FR-AFGG, MNT-FR-EBMO: with no agent in the slot the signal stays pending
+// MNT-FR-AFGG, MNT-FR-DSGE, MNT-FR-EBMO: with no agent in the slot, or while a
+// turn of the agent runs in the discussion, the signal stays pending
 // and nothing is posted. A refused dispatch drops it.
 #[test]
 fn a_signal_waits_for_an_agent_and_a_refused_turn_drops_it() {
@@ -204,6 +258,9 @@ fn a_signal_waits_for_an_agent_and_a_refused_turn_drops_it() {
     look(&h, &fx, &absent);
     assert!(absent.woken.lock().unwrap().is_empty());
     assert_eq!(keys(&stored(&h).pending), ["merged:t1"]);
+    let busy = FakeWaker { busy: true, ..FakeWaker::default() };
+    look(&h, &fx, &busy);
+    assert!(busy.woken.lock().unwrap().is_empty(), "a turn of the agent runs there");
     let refusing = FakeWaker { refuse: true, ..FakeWaker::default() };
     look(&h, &fx, &refusing);
     look(&h, &fx, &refusing);

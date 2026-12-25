@@ -12,8 +12,6 @@ use crate::tools::milestone_tool::MilestoneStatus;
 
 /// FTL-FR-HPOX: the longest text of one row.
 const MAX_TEXT: usize = 200;
-/// The kind of the record that a CLI writes when a turn starts.
-const KIND_STARTED: &str = "started";
 
 /// One message, or one call.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -38,6 +36,10 @@ pub struct ActivityRow {
     pub exit_code: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<u64>,
+    /// MNT contract surface `repeated_failure`: the whole command of a shell
+    /// call. It stays in the backend.
+    #[serde(skip)]
+    pub command: Option<String>,
 }
 
 /// One step of the plan of the agent.
@@ -67,9 +69,6 @@ pub struct RunActivity {
     pub rows: Vec<ActivityRow>,
     pub last_step: Option<LastStep>,
     pub plan: Vec<ActivityStep>,
-    /// The sequence of the record that started the newest turn of the pass.
-    #[serde(skip)]
-    pub turn_sequence: u64,
 }
 
 fn cut(text: &str) -> String {
@@ -93,6 +92,7 @@ fn row_of(phase: &'static str, row: &Row, now: &str) -> Option<ActivityRow> {
         outcome: None,
         exit_code: None,
         duration_ms: None,
+        command: None,
     };
     match (row.row_type, row.call.as_ref()) {
         (RowType::Message, _) => Some(base),
@@ -107,6 +107,7 @@ fn row_of(phase: &'static str, row: &Row, now: &str) -> Option<ActivityRow> {
                 outcome: Some(call.outcome.as_str()),
                 exit_code: call.exit_code,
                 duration_ms: end.map(|end| millis_between(&row.at, end)),
+                command: call.command().map(str::to_string),
                 ..base
             })
         }
@@ -115,12 +116,10 @@ fn row_of(phase: &'static str, row: &Row, now: &str) -> Option<ActivityRow> {
 }
 
 /// MNT-FR-CEDX: the newest step of the rows: the start of a message or of a
-/// call, or the end of a call. A turn with no step yet has its start.
+/// call, or the end of a call.
 fn last_step_of(rows: &[Row]) -> Option<LastStep> {
     rows.iter()
-        .filter(|r| {
-            matches!(r.row_type, RowType::Message | RowType::Call) || r.kind == KIND_STARTED
-        })
+        .filter(|r| matches!(r.row_type, RowType::Message | RowType::Call))
         .map(|r| {
             let ended = r.call.as_ref().and_then(|c| c.ended_at.clone());
             LastStep { sequence: r.updated_sequence, at: ended.unwrap_or_else(|| r.at.clone()) }
@@ -128,7 +127,9 @@ fn last_step_of(rows: &[Row]) -> Option<LastStep> {
         .max_by(|a, b| a.at.cmp(&b.at).then(a.sequence.cmp(&b.sequence)))
 }
 
-/// Join the folds of the phases of one pass, in the order of the phases.
+/// Join the folds of the phases of one pass, in the order of the phases. A proof
+/// turn writes to the phase `working` after the review, so the newest step is
+/// found by its instant.
 fn activity_of(
     run_id: &str,
     pass: u32,
@@ -139,10 +140,9 @@ fn activity_of(
     for (phase, fold) in folds {
         out.rows.extend(fold.rows.iter().filter_map(|row| row_of(phase, row, now)));
         if let Some(step) = last_step_of(&fold.rows) {
-            out.last_step = Some(step);
-        }
-        if let Some(started) = fold.rows.iter().rev().find(|r| r.kind == KIND_STARTED) {
-            out.turn_sequence = started.sequence;
+            if out.last_step.as_ref().is_none_or(|last| last.at <= step.at) {
+                out.last_step = Some(step);
+            }
         }
         if !fold.plan.is_empty() {
             out.plan = fold
@@ -222,15 +222,18 @@ mod tests {
         assert_eq!(activity.rows.len(), 1, "{:?}", activity.rows);
         assert_eq!(activity.rows[0].text.chars().count(), MAX_TEXT + 1);
         assert_eq!(activity.last_step.unwrap().at, "2026-12-25T10:00:10Z", "no diagnostic");
-        assert_eq!(activity.turn_sequence, 1);
     }
 
-    // MNT-FR-CEDX: a turn that started and did nothing yet counts from its
-    // start.
+    // MNT-FR-CEDX: a proof turn writes to the phase `working` after the review of
+    // the pass, so the newest step is in the first fold.
     #[test]
-    fn a_turn_with_no_step_counts_from_its_start() {
-        let records = [json!({ "sequence": 7, "at": "2026-12-25T10:00:00Z", "kind": "started" })];
-        let step = last_step_of(&folded(&records, true).rows).unwrap();
-        assert_eq!((step.sequence, step.at.as_str()), (7, "2026-12-25T10:00:00Z"));
+    fn the_last_step_is_the_newest_one_of_both_phases() {
+        let said = |sequence: u64, at: &str| json!({ "sequence": sequence, "at": at, "kind": "message", "summary": "M" });
+        let working =
+            folded(&[said(1, "2026-12-25T10:00:00Z"), said(9, "2026-12-25T10:30:00Z")], true);
+        let review = folded(&[said(5, "2026-12-25T10:20:00Z")], false);
+        let folds = [("working", &working), ("review", &review)];
+        let last = activity_of("g1", 1, &folds, "2026-12-25T10:31:00Z").last_step.unwrap();
+        assert_eq!((last.sequence, last.at.as_str()), (9, "2026-12-25T10:30:00Z"));
     }
 }

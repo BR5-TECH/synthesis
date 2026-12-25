@@ -17,6 +17,8 @@
  * submodule `vendor/ui-kit` (FOR-FR-UXLQ), then merges two writes.
  * `?factoryStart` adds two start proposals to the Floor thread (FFL-FR-MFIK):
  * one with ready, waiting and unknown items, and one with no ready item.
+ * `?factoryEvent` adds two event comments and a reply to the Floor thread
+ * (FFL-FR-LJHT): one with a short fact and one with a long fact.
  * `?changeSetProposal` seeds the change request discussion of `f1` with a plan
  * proposal that reworks its change requests (`mock-change-set.ts`).
  */
@@ -55,6 +57,12 @@ function startComment(id: string, body: string, itemIds: string[]) {
   return { id, author: FOREMAN, body, quotes: [], attachments: [{ kind: "runStartProposal", itemIds }], createdAt: AT };
 }
 
+/** FFL-FR-LJHT: the comment that starts an event turn, in the words of `wake.rs`. */
+function eventComment(id: string, fact: string) {
+  const lead = "An event of the Factory started this turn. The author did not write, and does not wait for an answer.";
+  return { id, author: { ...FOREMAN, agentId: "synthesis", handle: "synthesis" }, body: `${lead}\n\n- ${fact}`, quotes: [], attachments: [], createdAt: AT };
+}
+
 thread({ kind: "factory", surface: "floor", subject: null }, [
   { id: "c-0", author: ME, body: "Can T3 start before T2 merges?", quotes: [], attachments: [], createdAt: AT },
   {
@@ -70,6 +78,13 @@ thread({ kind: "factory", surface: "floor", subject: null }, [
     ? [
         startComment("c-2", "The payout change request can start now.", ["t8", "t2", "gone-item-with-a-long-identifier-that-is-not-in-the-plan"]),
         startComment("c-3", "This one is next.", ["t2"]),
+      ]
+    : []),
+  ...(flag("factoryEvent")
+    ? [
+        eventComment("c-4", "The run of T7 failed."),
+        eventComment("c-5", "The turn of run-t7 has had no output for 24 minutes, and its last tool call `cargo nextest run --profile ci graduation::tests::e2e` did not end."),
+        { id: "c-6", author: FOREMAN, body: "I restarted the turn of T7.", quotes: [], attachments: [], createdAt: AT },
       ]
     : []),
 ]);

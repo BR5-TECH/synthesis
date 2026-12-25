@@ -347,12 +347,16 @@ fn steer<R: tauri::Runtime>(
     let mut run = command_run(&app, &run_id).map_err(|code| refuse(&code))?;
     let text = checked_text(&text).map_err(refuse)?;
     // RST-FR-BXLC: a run is steerable while a protocol turn of it is live.
+    // MNT-FR-ZDRT: the Maintainer writes to no run that waits for the author.
+    let maintainer = by == SteeringSender::Maintainer;
+    if maintainer && (run.live_turn.is_none() || !waits_for_nobody(&run)) {
+        return Err(refuse(ERR_RUN_STATE_NOT_PERMITTED));
+    }
     let live = run.live_turn.clone().ok_or_else(|| refuse(ERR_NO_LIVE_TURN))?;
     if !live.steerable {
         return Err(refuse(ERR_STEERING_UNSUPPORTED));
     }
-    if by == SteeringSender::Maintainer && !matches!(live.turn_kind.as_str(), "work" | "merge_work")
-    {
+    if maintainer && !matches!(live.turn_kind.as_str(), "work" | "merge_work") {
         return Err(refuse(ERR_NOT_A_WORK_TURN));
     }
     let entry = SteeringEntry {

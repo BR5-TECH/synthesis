@@ -694,6 +694,9 @@ pub(crate) fn commands(
         documents::commands::read_document_pdf,
         document_export::commands::export_document,
         document_export::commands::list_export_calm_sources,
+        document_export::preference::load_export_preference,
+        document_export::preference::save_export_preference,
+        document_export::preference::check_export_destination,
         // DXP-FR-NXGQ / DXP-FR-LHAG: the export requests of an agent.
         document_export::requests::get_export_request,
         document_export::requests::resolve_export_request,

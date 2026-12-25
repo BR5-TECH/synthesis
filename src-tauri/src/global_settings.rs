@@ -29,6 +29,8 @@ use crate::fs;
 
 mod compute_providers;
 mod environments;
+mod export_preference;
+pub use export_preference::ExportPreference;
 mod github_apps;
 mod preferences;
 pub use preferences::*;

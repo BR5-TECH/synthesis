@@ -59,6 +59,11 @@
   background: var(--bg-sunken);
 }
 
+.export-dialog__occupied {
+  font-size: var(--fs-ui-sm);
+  color: var(--fg-2, inherit);
+}
+
 .export-dialog__progress {
   display: flex;
   align-items: center;

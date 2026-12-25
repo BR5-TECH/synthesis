@@ -9,6 +9,12 @@ import type { DiscussionTarget } from "./comments";
 /** DXP-FR-IEQA: the two formats an export writes. */
 export type ExportFormat = "pdf" | "docx";
 
+/** DXP-FR-LRWR: what the last export of the project gives the next one. */
+export interface ExportDefaults {
+  format: ExportFormat;
+  destination: string;
+}
+
 /** DXP-FR-IOFM: a diagram that stayed as code. `index` counts from 1. */
 export interface ExportWarning {
   kind: "diagram_failed";

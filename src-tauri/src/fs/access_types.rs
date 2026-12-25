@@ -100,7 +100,9 @@ impl OpenMode {
     }
 }
 
-/// An absolute path the *user* chose in a native dialog (FSA-FR-28).
+/// An absolute path the *user* chose (FSA-FR-28, FSA-FR-POAG): in a native
+/// dialog, or by confirming the destination that the Export dialog shows from
+/// the folder of an earlier export.
 ///
 /// Holding one is the key that opens the two writes able to land outside the
 /// allowlist, and it is constructible only inside this crate, at one named

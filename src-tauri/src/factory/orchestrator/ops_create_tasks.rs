@@ -15,7 +15,7 @@ use crate::delivery::github::plan::{issue_id, parse_item_id, PlanRef};
 use crate::delivery::DeliveryError;
 use crate::factory::error::{
     ERR_DELIVERED_OUTSIDE, ERR_NOTHING_TO_CREATE, ERR_NOT_A_FEATURE, ERR_ORDER_CYCLE,
-    ERR_UNKNOWN_DRAFT,
+    ERR_UNKNOWN_DRAFT, ERR_WAITS_FOR_LEFT_OUT,
 };
 use crate::factory::hld::ChangeRequestRef;
 use crate::factory::FactoryError;
@@ -65,19 +65,16 @@ fn unknown_draft() -> FactoryError {
 
 /// FOR-FR-NVRM, FOR-FR-LLEM: the change requests of the feature with the order
 /// that `order` gives, each one after the ones that it waits for. An id that
-/// names no other change request of the set, and no task or defect of the plan,
-/// is left out. Pure.
+/// names no change request, and no task or defect of the plan, is left out.
 pub(super) fn ordered(
     set: Vec<UnpublishedChangeRequest>,
     order: &[ChangeRequestOrder],
-    plan: &Plan,
+    snapshot: &Snapshot,
 ) -> Result<Vec<UnpublishedChangeRequest>, FactoryError> {
     let ids: HashSet<String> = set.iter().map(|u| u.draft_id.clone()).collect();
     if order.iter().any(|o| !ids.contains(&o.draft_id)) {
         return Err(unknown_draft());
     }
-    let in_plan =
-        |id: &str| plan.item(id).is_some_and(|i| matches!(i.kind, Kind::Task | Kind::Defect));
     let mut left: Vec<UnpublishedChangeRequest> = set
         .into_iter()
         .map(|mut u| {
@@ -86,12 +83,8 @@ pub(super) fn ordered(
             }
             let mut seen = HashSet::new();
             let (own, task) = (u.draft_id.clone(), u.item_id.clone());
-            u.after.retain(|id| {
-                *id != own
-                    && Some(id) != task.as_ref()
-                    && (ids.contains(id) || in_plan(id))
-                    && seen.insert(id.clone())
-            });
+            u.after = snapshot.resolved(&u.after, &ids);
+            u.after.retain(|id| *id != own && Some(id) != task.as_ref() && seen.insert(id.clone()));
             u
         })
         .collect();
@@ -111,6 +104,18 @@ pub(super) fn ordered(
         }
     }
     Ok(out)
+}
+
+/// FOR-FR-WKUE, FOR-FR-NVRM: the change request `id` waits for one that gets no
+/// task now.
+pub(super) fn waits_for_left_out(id: &str) -> FactoryError {
+    FactoryError {
+        key: Some(id.to_string()),
+        ..FactoryError::new(
+            ERR_WAITS_FOR_LEFT_OUT,
+            "A change request waits for one that has no task and is not part of this action.",
+        )
+    }
 }
 
 /// FOR-FR-LLEM: the `blocks` edges that the order asks for and that the plan
@@ -415,7 +420,16 @@ pub fn create_feature_tasks_impl<R: Runtime>(
                 "The feature has no change request without a task.",
             ));
         }
-        let set = ordered(set, args.order, &snapshot.plan)?;
+        let set = ordered(set, args.order, &snapshot)?;
+        // FOR-FR-NVRM: no edge can hold this order yet, and without it the work
+        // would start too early.
+        let own: HashSet<&str> = set.iter().map(|u| u.draft_id.as_str()).collect();
+        let waits = |u: &&UnpublishedChangeRequest| {
+            u.after.iter().any(|id| !own.contains(id.as_str()) && snapshot.plan.item(id).is_none())
+        };
+        if let Some(found) = set.iter().find(waits) {
+            return Err(waits_for_left_out(&found.draft_id));
+        }
         // FOR-FR-JWAH: the order that the author confirmed is the one that a
         // second call continues with.
         update(&snapshot.home, |state| {

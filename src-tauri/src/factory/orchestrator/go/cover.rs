@@ -11,7 +11,9 @@ use tauri::{AppHandle, Runtime};
 use crate::flow_delivery::{DraftRef, ItemDeliveryState, ItemState};
 use crate::flow_overlap::Overlap;
 use crate::flow_validation::model::{Edge, EdgeType, Hierarchy, Item, Kind};
-use crate::map_plan::{OrderRef, ParentRef, RowFields, RowState};
+use crate::map_plan::{
+    ModifyDraftFields, NewDraftFields, OrderRef, ParentRef, RowFields, RowState,
+};
 
 use crate::factory::FactoryError;
 use crate::project_settings::factory_settings::{AutonomyLevel, ItemAutonomy};
@@ -28,6 +30,8 @@ use super::package::{self, Package};
 /// What a Go covers now.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cover {
+    /// FOR-FR-WKUE: what waits for work that has no task and is not in the scope.
+    pub waits_outside: HashSet<String>,
     pub seen: Vec<Seen>,
     pub approves: Vec<String>,
     pub creates: Vec<Creates>,
@@ -57,6 +61,9 @@ fn at_row(key: &str) -> String {
     format!("row:{key}")
 }
 
+/// The first part of the id of an edge that a Go adds to the copy of the plan.
+const GO_EDGE: &str = "go:";
+
 /// The copy of the plan, while it grows.
 struct Work<'a> {
     snapshot: &'a Snapshot,
@@ -66,6 +73,9 @@ struct Work<'a> {
     units: Vec<Unit>,
     /// The items that take the level of the Go, in the copy of the plan.
     targets: Vec<String>,
+    /// The rows outside the scope that an order names and that have no draft
+    /// yet: the row key and the name, by the id in the copy of the plan.
+    outside: HashMap<String, (String, String)>,
 }
 
 /// FOR-FR-LPUN: the fingerprint of a change request with no task. It is the one
@@ -87,6 +97,7 @@ impl<'a> Work<'a> {
             features: Vec::new(),
             units: Vec::new(),
             targets: Vec::new(),
+            outside: HashMap::new(),
         }
     }
 
@@ -144,7 +155,7 @@ impl<'a> Work<'a> {
     fn put_edges(&mut self, at: &str, after: &[String]) {
         for from in after {
             self.plan.document.edges.push(Edge {
-                id: format!("go:{from}:{at}"),
+                id: format!("{GO_EDGE}{from}:{at}"),
                 from: from.clone(),
                 to: at.to_string(),
                 edge_type: EdgeType::Blocks,
@@ -170,7 +181,7 @@ impl<'a> Work<'a> {
             .filter(|o| set.iter().any(|u| u.draft_id == o.draft_id))
             .cloned()
             .collect();
-        let set = ordered(set, &of_set, &self.snapshot.plan)?;
+        let set = ordered(set, &of_set, self.snapshot)?;
         let at_of: HashMap<String, String> = set
             .iter()
             .map(|u| {
@@ -286,7 +297,7 @@ impl<'a> Work<'a> {
             let draft = package::made_draft(row);
             let task = draft.as_ref().and_then(|d| {
                 let waiting = unpublished.iter().find(|u| u.draft_id == *d);
-                waiting.and_then(|u| u.item_id.clone()).or_else(|| item_of_draft(self.snapshot, d))
+                waiting.and_then(|u| u.item_id.clone()).or_else(|| self.snapshot.task_of(d))
             });
             let task = task.filter(|id| self.snapshot.plan.item(id).is_some());
             at_of.insert(row.key.clone(), task.unwrap_or_else(|| at_row(&row.key)));
@@ -309,9 +320,22 @@ impl<'a> Work<'a> {
                 OrderRef::Item { item, .. } => item.clone(),
             });
             let given = order.iter().find(|o| o.draft_id == row.key).map(|o| o.after.clone());
-            let after: Vec<String> = given.unwrap_or_else(|| own.collect());
-            let edges: Vec<String> =
-                after.iter().map(|id| at_of.get(id).unwrap_or(id).clone()).collect();
+            let after = given.unwrap_or_else(|| own.collect());
+            let after: Vec<String> = after
+                .iter()
+                .filter_map(|id| match at_of.contains_key(id) {
+                    true => Some(id.clone()),
+                    false => self.of_other_package(package, id),
+                })
+                .collect();
+            let edges: Vec<String> = after
+                .iter()
+                .map(|id| match (at_of.get(id), self.outside.get(&at_row(id))) {
+                    (Some(at), _) => at.clone(),
+                    (None, Some(_)) => at_row(id),
+                    (None, None) => id.clone(),
+                })
+                .collect();
             self.put_edges(&at, &edges);
             self.units.push(Unit {
                 id: row.key.clone(),
@@ -329,12 +353,59 @@ impl<'a> Work<'a> {
         }
     }
 
+    /// FOR-FR-VGKX, FOR-FR-WKUE: what `id` of an order names outside the package:
+    /// a row of the same proposal, a draft, or a plan item. `None` where it
+    /// gives no order.
+    fn of_other_package(&mut self, package: &Package, id: &str) -> Option<String> {
+        let draft = match package.row(id) {
+            None => id.to_string(),
+            Some(row) => match (&row.state, &row.fields) {
+                (RowState::Rejected, _) => return None,
+                (RowState::Accepted, _) => package::made_draft(row)?,
+                (
+                    _,
+                    RowFields::NewDraft(NewDraftFields { name, .. })
+                    | RowFields::ModifyDraft(ModifyDraftFields { name, .. }),
+                ) => {
+                    self.outside.insert(at_row(id), (id.to_string(), name.clone()));
+                    return Some(id.to_string());
+                }
+                _ => return None,
+            },
+        };
+        self.snapshot.resolved(&[draft], &HashSet::new()).pop()
+    }
+
+    /// FOR-FR-URID: work outside the scope that has no task yet stands in the copy
+    /// of the plan, so that what waits for it does not look ready. The answer
+    /// names each unit that waits so.
+    fn put_outside(&mut self) -> HashSet<String> {
+        let there: HashSet<String> =
+            self.plan.document.items.iter().map(|i| i.id.clone()).collect();
+        // An edge of the plan to a missing item holds nothing back, so only the
+        // edges that the Go adds count.
+        let edges = self.plan.document.edges.iter().filter(|e| e.id.starts_with(GO_EDGE));
+        let open = edges.filter(|e| !there.contains(&e.from));
+        let (froms, waiting): (HashSet<String>, HashSet<String>) =
+            open.map(|e| (e.from.clone(), e.to.clone())).unzip();
+        for at in froms {
+            let name = self.outside.get(&at).map(|(_, name)| name.clone());
+            let name = name.or_else(|| Some(draft_fingerprint(self.snapshot, &at)?.0));
+            let name = name.unwrap_or_else(|| at.clone());
+            self.plan.document.items.push(new_item(&at, Kind::Task, &name, None));
+            self.plan.states.push(state_of(&at, &name));
+        }
+        let of = |u: &&Unit| waiting.contains(&u.at);
+        self.units.iter().filter(of).map(|u| u.id.clone()).collect()
+    }
+
     /// The real approval of a unit. What is not in the plan yet has none.
     fn approved(&self, unit: &Unit) -> bool {
         self.snapshot.view.item(&unit.at).is_some_and(|i| i.approval == ApprovalState::Approved)
     }
 
-    fn answer(self) -> Cover {
+    fn answer(mut self) -> Cover {
+        let waits_outside = self.put_outside();
         let mut store = self.snapshot.store.clone();
         let mut fingerprints = self.fingerprints.clone();
         for unit in self.features.iter().chain(&self.units) {
@@ -361,13 +432,14 @@ impl<'a> Work<'a> {
             &fingerprints,
             &self.snapshot.gated,
         );
-        let mut out = Cover::default();
+        let mut out = Cover { waits_outside, ..Cover::default() };
         // The surface id of each unit, by its id in the copy of the plan.
         let ids: HashMap<&str, &str> = self
             .features
             .iter()
             .chain(&self.units)
             .map(|u| (u.at.as_str(), u.id.as_str()))
+            .chain(self.outside.iter().map(|(at, (id, _))| (at.as_str(), id.as_str())))
             .collect();
         let name_of = |id: &str| self.plan.item(id).map_or(id, |i| i.name.as_str()).to_string();
         let mut closed: HashSet<&str> = HashSet::new();
@@ -518,14 +590,6 @@ fn state_of(id: &str, name: &str) -> ItemDeliveryState {
         hld: Vec::new(),
         hld_inherited: false,
     }
-}
-
-/// The task or the defect whose change request is the draft, or `None`.
-pub fn item_of_draft(snapshot: &Snapshot, draft_id: &str) -> Option<String> {
-    use crate::factory::hld::ChangeRequestRef;
-    let wanted = ChangeRequestRef::Draft { draft_id: draft_id.to_string() };
-    let found = snapshot.view.items.iter().find(|i| i.change_request.as_ref() == Some(&wanted));
-    found.map(|i| i.item_id.clone())
 }
 
 fn leaves_under(plan: &Plan, id: &str) -> Vec<String> {

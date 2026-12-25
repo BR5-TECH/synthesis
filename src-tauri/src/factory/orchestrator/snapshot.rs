@@ -10,6 +10,7 @@ use crate::factory::settings::{project_root, read_record};
 use crate::factory::spend::ledger::{read_ledger, Ledger};
 use crate::factory::spend::model::{gated_items, SpendScope};
 use crate::factory::FactoryError;
+use crate::flow_validation::model::Kind;
 use crate::fs::RootFs;
 use crate::project_settings::factory_settings::FactorySettingsRecord;
 
@@ -163,7 +164,12 @@ impl Snapshot {
             items: self.view.items.clone(),
             order: self.view.order.clone(),
             queue_proposals: self.store.queue_proposals.clone(),
-            unpublished: self.unpublished().iter().map(UnpublishedView::of).collect(),
+            // FOR-FR-VGKX: a surface reads each order as it holds now.
+            unpublished: self
+                .unpublished()
+                .iter()
+                .map(|u| UnpublishedView { after: self.order_of(u), ..UnpublishedView::of(u) })
+                .collect(),
             roles,
         }
     }
@@ -188,16 +194,43 @@ impl Snapshot {
             .collect()
     }
 
-    /// FOR-FR-HJIP: the ids that an unpublished change request waits for. An id
-    /// that names no change request of the set and no plan item has no effect,
-    /// for example the one of a dropped change request.
-    pub fn order_of(&self, change: &super::store::UnpublishedChangeRequest) -> Vec<String> {
-        let set = self.unpublished();
-        let live = |id: &&String| {
-            self.plan.item(id).is_some()
-                || set.iter().any(|u| u.feature_id == change.feature_id && u.draft_id == **id)
+    /// FOR-FR-VGKX: the task or the defect whose change request is the draft.
+    /// The record of an unfinished creation can name a task that has no draft
+    /// link yet.
+    pub fn task_of(&self, draft_id: &str) -> Option<String> {
+        let linked = self.view.items.iter().find(|i| {
+            matches!(&i.change_request,
+                Some(crate::factory::hld::ChangeRequestRef::Draft { draft_id: d }) if d == draft_id)
+        });
+        let made =
+            || self.store.unpublished.iter().find(|u| u.draft_id == draft_id)?.item_id.clone();
+        // An ad-hoc item is no part of the plan, so no edge can name it.
+        let in_plan = |id: &String| self.plan.item(id).is_some();
+        linked.map(|i| i.item_id.clone()).filter(in_plan).or_else(|| made().filter(in_plan))
+    }
+
+    /// FOR-FR-HJIP, FOR-FR-VGKX: the order with each draft that has a task
+    /// replaced by the task. An id that names no change request and no task or
+    /// defect goes. `own` holds the drafts that keep their id.
+    pub fn resolved(&self, after: &[String], own: &HashSet<String>) -> Vec<String> {
+        let open: HashSet<String> = self.unpublished().into_iter().map(|u| u.draft_id).collect();
+        let is_work = |id: &str| {
+            self.plan.item(id).is_some_and(|i| matches!(i.kind, Kind::Task | Kind::Defect))
         };
-        change.after.iter().filter(live).cloned().collect()
+        let of = |id: &String| match own.contains(id) || is_work(id) {
+            true => Some(id.clone()),
+            false => self.task_of(id).or_else(|| open.contains(id).then(|| id.clone())),
+        };
+        after.iter().filter_map(of).collect()
+    }
+
+    /// FOR-FR-HJIP: the ids that an unpublished change request waits for. An id
+    /// that names no change request and no plan item has no effect, for example
+    /// the one of a dropped change request.
+    pub fn order_of(&self, change: &super::store::UnpublishedChangeRequest) -> Vec<String> {
+        let of_feature =
+            self.unpublished().into_iter().filter(|u| u.feature_id == change.feature_id);
+        self.resolved(&change.after, &of_feature.map(|u| u.draft_id).collect())
     }
 
     /// FOR-FR-NZVU: the role slots of the settings, resolved.

@@ -82,7 +82,8 @@ impl DirectAddress {
 fn own_address(text: &str) -> Option<(String, Option<u16>)> {
     let known = |host: &str| host.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c));
     let is_v6 = |host: &str| {
-        host.split('%').next().is_some_and(|ip| ip.parse::<std::net::Ipv6Addr>().is_ok())
+        let (ip, scope) = host.split_once('%').unwrap_or((host, "0"));
+        ip.parse::<std::net::Ipv6Addr>().is_ok() && !scope.is_empty() && known(scope)
     };
     let port = |text: &str| text.parse::<u16>().ok().filter(|port| *port > 0);
     if text.is_empty() || text.len() > 253 {
@@ -172,7 +173,6 @@ pub fn note(records: &mut Vec<EnvironmentRecord>, learned: EnvironmentRecord) {
                     record.own_addresses.insert(0, address);
                 }
             }
-            record.own_addresses.truncate(MOST_ADDRESSES);
         }
     }
 }
@@ -227,6 +227,9 @@ mod tests {
             let record = EnvironmentRecord { way, ..records[0].clone() };
             assert_eq!(record.ways(), expected, "{way:?}");
         }
+        // RNC-FR-MRVY: with direct connections off, an own address leads nowhere.
+        let off = EnvironmentRecord { direct: None, ..records[0].clone() };
+        assert_eq!(off.ways(), (None, Some("h1")));
     }
 
     // RNC-FR-MRVY.
@@ -239,6 +242,7 @@ mod tests {
             ("fd7a:115c:a1e0::1", Some(("fd7a:115c:a1e0::1", None))),
             ("[fd7a:115c:a1e0::1]:80", Some(("fd7a:115c:a1e0::1", Some(80)))),
             ("fe80::1%en0", Some(("fe80::1%en0", None))),
+            ("fe80::1%e n", None),
             ("box:0", None),
             ("box:port", None),
             ("[box]:80", None),

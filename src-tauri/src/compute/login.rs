@@ -64,7 +64,8 @@ pub async fn sign_in(
         match (&target.sign_in, key) {
             (SignIn::Tailscale, _) => {
                 let answer = handle.authenticate_none(&target.user).await;
-                accepted(handle, answer.map_err(|_| lost())?).await
+                // The sentence of a lost sign-in with a key says nothing here.
+                accepted(handle, answer.map_err(|_| lost())?).await.map_err(|_| lost())
             }
             (_, None) => with_agent(handle, &target.user).await,
             (_, Some(key)) => {
@@ -76,9 +77,19 @@ pub async fn sign_in(
         }
     };
     if !matches!(target.sign_in, SignIn::Tailscale) {
-        // The address of another host is a notice, and no approval.
+        // The address of another host is a notice, and no approval. A host that
+        // waits after it asks for one, whatever key it gets.
         let answer = tokio::time::timeout(CONNECT_TIMEOUT, answer).await;
-        return answer.map_err(|_| too_slow(&target.host))?;
+        return answer.map_err(|_| match approval_address(&banner.text()) {
+            None => too_slow(&target.host),
+            Some(_) => ComputeError::new(
+                ERR_SSH_APPROVAL,
+                format!(
+                    "{} uses Tailscale SSH and asks you to approve the connection. Edit this SSH host and select Tailscale SSH as the sign-in.",
+                    target.host
+                ),
+            ),
+        })?;
     }
     with_approval(answer, &target.host, banner, asks).await
 }
@@ -125,17 +136,20 @@ async fn with_approval(
     }
 }
 
-/// A host of the tailnet says why it refuses the author, and then it ends the
-/// connection. So the end is no fault of the network. An end in the wait for an
-/// approval is one.
+/// What Tailscale writes before its reason.
+const REFUSES: &str = "tailscale:";
+
+/// A host of the tailnet says why it refuses the author, and then it can end the
+/// connection. So that end is no fault of the network. Each other text, such as a
+/// notice for each visitor, says nothing of the end.
 fn refused_in_words(
     signed_in: Result<bool, ComputeError>,
     banner: &Banner,
 ) -> Result<bool, ComputeError> {
-    let said = banner.text();
-    let refuses = !said.is_empty() && approval_address(&said).is_none();
     match signed_in {
-        Err(error) if error.code == ERR_SSH_UNREACHABLE && refuses => Ok(false),
+        Err(error) if error.code == ERR_SSH_UNREACHABLE && banner.text().starts_with(REFUSES) => {
+            Ok(false)
+        }
         signed_in => signed_in,
     }
 }
@@ -241,7 +255,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn an_approval_waits_for_an_author_who_looks() {
         const ASKS: &str = "To authenticate, visit: https://login.example.com/a/1f2";
-        const REFUSES: &str = "tailnet policy does not permit you";
+        const REFUSES: &str = "tailscale: tailnet policy does not permit you";
+        const NOTICE: &str = "Authorized users only";
         let unreachable = Some(ERR_SSH_UNREACHABLE);
         for (name, said, answers, accepts, looks, expected) in [
             ("at once", ASKS, 1, Some(true), false, Ok(true)),
@@ -250,6 +265,7 @@ mod tests {
             ("nobody looks", ASKS, 290, Some(true), false, Err(Some(ERR_SSH_APPROVAL))),
             ("a lost network", ASKS, 9, None, true, Err(unreachable)),
             ("refused in words", REFUSES, 1, None, true, Ok(false)),
+            ("a notice, and a lost network", NOTICE, 1, None, true, Err(unreachable)),
             ("a silent host", "", 400, Some(true), true, Err(unreachable)),
         ] {
             let banner = Banner::default();

@@ -92,6 +92,10 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
                     "Turn direct connections on before you pair a laptop.",
                 ));
             }
+            // A code with no address pairs nobody.
+            place::to_set_up(&direct.address, tailscale::read_again)
+                .await
+                .map_err(|message| failure("direct_address_not_usable", &message))?;
             let secret = super::lock(&hub.book).open((hub.now_ms)());
             let code = Code {
                 addresses: place::addresses(&direct.address, &tailscale::now().await),

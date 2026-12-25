@@ -94,19 +94,28 @@ impl Machine for Shell {
             Ok((Box::new(reader) as Reader, Box::new(writer) as Writer))
         })
     }
+
+    fn address(&self) -> String {
+        "box".to_string()
+    }
 }
 
 struct OneHost(Arc<Host>);
+
+/// Where the host asks the author for an approval.
+const APPROVAL: &str = "https://login.example.com/a/1f2";
 
 impl Machines for OneHost {
     fn open<'a>(
         &'a self,
         _app: &'a AppHandle,
         _host: &'a str,
-        _asks: Asks<'a>,
+        asks: Asks<'a>,
     ) -> ShellFuture<'a, Result<Arc<dyn Machine>, Failure>> {
         Box::pin(async move {
             if self.0.reachable.load(Ordering::SeqCst) {
+                asks(Some(APPROVAL));
+                asks(None);
                 Ok(Arc::new(Shell(self.0.clone())) as Arc<dyn Machine>)
             } else {
                 Err(ComputeError { code: ERR_SSH_UNREACHABLE, message: "No way.".into() }.into())
@@ -184,6 +193,16 @@ async fn the_author_works_on_a_host() {
     assert_eq!(added["environment"]["state"], json!("connected"), "{added}");
     laptop.until_event("environment-changed", |event| event["step"] == json!("install")).await;
     let id = added["environment"]["id"].as_str().unwrap().to_string();
+    // CPV-FR-CLDC, RNC-FR-STAT: the first connection has no id yet.
+    for asks in [Value::Null, json!(id)] {
+        let is_there = |event: &Value| {
+            let told = (&event["step"], &event["approval"], &event["id"]);
+            told == (&json!("approve"), &json!(APPROVAL), &asks)
+        };
+        laptop.until_event("environment-changed", is_there).await;
+    }
+    let now = &added["environment"];
+    assert_eq!((&now["address"], &now["approval"]), (&json!("box"), &Value::Null), "{added}");
     let home = json!({ "environment": id, "path": "" });
     let listed = laptop.ask("main", "list_environment_folder", home).await;
     assert_eq!(listed["folders"][0], json!({ "name": "widgets", "repository": true }));

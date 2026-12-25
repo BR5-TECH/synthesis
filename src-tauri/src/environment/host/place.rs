@@ -2,10 +2,11 @@
 //! (RNC-FR-DOFF, RNC-FR-HCXM, RNC-FR-YWRJ).
 
 use std::future::Future;
+use std::net::IpAddr;
 use std::time::Duration;
 
 use super::record::{DIRECT_PORT, TAILSCALE};
-use crate::tailscale::Tailnet;
+use crate::tailscale::{is_address_of_a_tailnet, Tailnet};
 
 /// How often the service looks at its address in the tailnet.
 const CHECK: Duration = Duration::from_secs(60);
@@ -37,6 +38,24 @@ pub async fn to_bind<F: Future<Output = Tailnet>>(
         return Some(listens_on.to_string());
     }
     tailnet().await.addresses.first().map(ToString::to_string)
+}
+
+/// [`to_bind`] for a setup that the author makes now.
+pub async fn to_set_up<F: Future<Output = Tailnet>>(
+    listens_on: &str,
+    tailnet: impl Fn() -> F,
+) -> Result<String, String> {
+    to_bind(listens_on, tailnet).await.ok_or_else(|| {
+        "Tailscale does not run on this host, or it is not signed in. Connect it there, then try again."
+            .to_string()
+    })
+}
+
+/// Whether the service takes a connection from `peer`. A computer on another
+/// network of the host can send to the address in the tailnet too. Tailscale
+/// drops a packet from there that names a sender in the tailnet.
+pub fn accepts(listens_on: &str, peer: IpAddr) -> bool {
+    listens_on != TAILSCALE || is_address_of_a_tailnet(peer)
 }
 
 /// Ends when Tailscale gives this host another address than `bound`. A Tailscale
@@ -85,7 +104,6 @@ pub fn addresses(listens_on: &str, tailnet: &Tailnet) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::IpAddr;
 
     // RNC-FR-DOFF.
     #[test]
@@ -122,8 +140,23 @@ mod tests {
             };
             let expected = if listens_on == TAILSCALE { now } else { Some(listens_on) };
             assert_eq!(to_bind(listens_on, tailnet).await.as_deref(), expected, "{name}");
+            assert_eq!(to_set_up(listens_on, tailnet).await.ok().as_deref(), expected, "{name}");
             let ended = tokio::time::timeout(CHECK * 3, moved(listens_on, BOUND, tailnet)).await;
             assert_eq!(ended.is_ok(), ends, "{name}");
+        }
+    }
+
+    // RNC-FR-HCXM: a neighbour on another network of the host is no computer of
+    // the tailnet.
+    #[test]
+    fn only_the_tailnet_reaches_a_service_that_listens_there() {
+        for (listens_on, peer, accepted) in [
+            (TAILSCALE, "100.64.0.2", true),
+            (TAILSCALE, "fd7a:115c:a1e0::2", true),
+            (TAILSCALE, "172.18.0.4", false),
+            ("0.0.0.0", "172.18.0.4", true),
+        ] {
+            assert_eq!(accepts(listens_on, peer.parse().unwrap()), accepted, "{listens_on} {peer}");
         }
     }
 

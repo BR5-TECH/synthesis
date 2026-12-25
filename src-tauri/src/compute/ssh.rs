@@ -253,12 +253,18 @@ async fn unreachable(target: &SshTarget, carrier: &mut Carrier) -> ComputeError 
         "No SSH connection to {}:{}. Check the host and the network.",
         target.host, target.port
     );
+    // CPV-FR-KZJA.
     if let Carrier::Proxy(proxy) = carrier {
-        // CPV-FR-KZJA.
-        return ComputeError::new(ERR_SSH_UNREACHABLE, proxy.why_it_ended(&message).await);
+        if let Some(said) = proxy.why_it_ended().await {
+            return ComputeError::new(ERR_SSH_UNREACHABLE, said);
+        }
     }
     match (carrier, crate::tailscale::why_unreachable(&[&target.host]).await) {
-        (Carrier::Network, Some(why)) => ComputeError::new(
+        (Carrier::Proxy(_), None) => ComputeError::new(
+            ERR_SSH_UNREACHABLE,
+            format!("{message} The connection goes through the proxy command."),
+        ),
+        (Carrier::Network | Carrier::Proxy(_), Some(why)) => ComputeError::new(
             ERR_SSH_UNREACHABLE,
             format!("No SSH connection to {}. {why}", target.host),
         ),

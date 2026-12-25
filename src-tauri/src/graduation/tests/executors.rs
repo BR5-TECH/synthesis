@@ -7,7 +7,9 @@ use tauri::Listener as _;
 use super::*;
 use crate::compute::ledger::{Ledger, MachineRecord, Placement, SessionRecord};
 use crate::compute::manager::ComputeManager;
-use crate::compute::{ComputeError, ERR_EDITS_LEFT, ERR_IMAGE_MISSING, ERR_SSH_UNREACHABLE};
+use crate::compute::{
+    ComputeError, ERR_EDITS_LEFT, ERR_IMAGE_MISSING, ERR_SSH_APPROVAL, ERR_SSH_UNREACHABLE,
+};
 use crate::graduation::executors::{
     next_of, note_outcome, place, ExecutorKind, ExecutorState, Next, ERR_EXECUTOR_FULL,
     ERR_EXECUTOR_NOT_ELIGIBLE,
@@ -111,6 +113,8 @@ fn a_run_goes_on_by_itself_only_where_nothing_is_lost() {
         (ERR_SSH_UNREACHABLE, true, true, Next::Rest, "box"),
         (ERR_SSH_UNREACHABLE, false, false, Next::Rest, "box"),
         (ERR_IMAGE_MISSING, false, false, Next::Rest, "box"),
+        // REX-FR-RCON: the host asks for an approval, and the turn is there still.
+        (ERR_SSH_APPROVAL, true, true, Next::Rest, "box"),
         // Only the author goes on without the edits.
         (ERR_EDITS_LEFT, false, true, Next::Rest, "box"),
     ] {
@@ -151,6 +155,12 @@ fn a_run_goes_on_by_itself_only_where_nothing_is_lost() {
             assert_eq!(next_of(&fx.app, &stopped.id), Next::Continue, "{case}: it answers");
             let paused = rest(&fx, &run, GraduationInterruptionReason::AuthorPause);
             assert_eq!(next_of(&fx.app, &paused.id), Next::Rest, "{case}: the author paused it");
+        } else if code == ERR_SSH_APPROVAL {
+            assert_eq!(
+                next_of(&fx.app, &stopped.id),
+                Next::Rest,
+                "{case}: the author continues it"
+            );
         }
     }
 }

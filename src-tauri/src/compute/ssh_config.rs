@@ -52,7 +52,10 @@ fn option(line: &str) -> Option<(String, String)> {
     }
     let (word, value) = line.split_once(|c: char| c.is_whitespace() || c == '=')?;
     let value = value.trim_start_matches(|c: char| c.is_whitespace() || c == '=').trim();
-    Some((word.to_lowercase(), value.trim_matches('"').to_string()))
+    let word = word.to_lowercase();
+    // `ssh` gives a proxy command to the shell as it is written, with its quotes.
+    let value = if word == "proxycommand" { value } else { value.trim_matches('"') };
+    Some((word, value.to_string()))
 }
 
 /// The key words and the values of one block.
@@ -143,7 +146,7 @@ Host old.example.org
   ProxyJump none
   ProxyCommand never
 Host ssm
-  ProxyCommand aws ssm start-session --target \"%h\" --port %p
+  ProxyCommand sh -c \"aws ssm start-session --target %h --parameters 'portNumber=%p'\"
   ProxyJump box
 Host *
   Port 2200
@@ -157,7 +160,8 @@ Host *
             jump: jump.to_string(),
             proxy_command: String::new(),
         };
-        let command = "aws ssm start-session --target \"%h\" --port %p".to_string();
+        let command =
+            "sh -c \"aws ssm start-session --target %h --parameters 'portNumber=%p'\"".to_string();
         assert_eq!(
             hosts(text),
             [

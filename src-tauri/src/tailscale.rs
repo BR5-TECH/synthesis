@@ -133,7 +133,7 @@ fn read(answer: &str) -> Tailnet {
 }
 
 /// TSC-FR-GULX.
-fn find() -> Option<String> {
+fn folders() -> Vec<PathBuf> {
     let path = std::env::var("PATH").ok();
     let mut folders = crate::agentic::detection_directories(path.as_deref(), None);
     for folder in [
@@ -144,17 +144,21 @@ fn find() -> Option<String> {
     ] {
         folders.push(PathBuf::from(folder));
     }
-    let names = ["tailscale", "Tailscale", "tailscale.exe"];
-    crate::agentic::detect_in(&folders, &names, &crate::agentic::RealFileProbe)
+    folders
 }
 
-fn ask() -> Tailnet {
+fn find_in(folders: &[PathBuf]) -> Option<String> {
+    let names = ["tailscale", "Tailscale", "tailscale.exe"];
+    crate::agentic::detect_in(folders, &names, &crate::agentic::RealFileProbe)
+}
+
+fn ask(program: Option<String>, limit: Duration) -> Tailnet {
     let state = |state| Tailnet { state, ..Default::default() };
-    let Some(program) = find() else { return state(State::NotInstalled) };
+    let Some(program) = program else { return state(State::NotInstalled) };
     let mut command = std::process::Command::new(program);
     // The program of the macOS application opens its window without this.
     command.args(["status", "--json"]).env("TAILSCALE_BE_CLI", "1");
-    match run_bounded(command, READ_LIMIT) {
+    match run_bounded(command, limit) {
         Ok(answer) => read(&answer),
         // The program is there, and what it talks to is not.
         Err(RunError::Status) => state(State::Stopped),
@@ -162,26 +166,40 @@ fn ask() -> Tailnet {
     }
 }
 
-static LAST: Mutex<Option<(Instant, Tailnet)>> = Mutex::new(None);
+/// The last answer of a Tailscale that runs, and the last name of the tailnet.
+/// The program gives no name while its service is away.
+static LAST: Mutex<(Option<(Instant, Tailnet)>, String)> = Mutex::new((None, String::new()));
 
 /// The Tailscale of this computer now. It starts a program, so an async caller
 /// uses [`now`].
-fn now_blocking() -> Tailnet {
+fn now_blocking(fresh: Duration) -> Tailnet {
     let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some((_, tailnet)) = last.as_ref().filter(|(at, _)| at.elapsed() < FRESH) {
+    if let Some((_, tailnet)) = last.0.as_ref().filter(|(at, _)| at.elapsed() < fresh) {
         return tailnet.clone();
     }
-    let tailnet = ask();
-    *last = Some((Instant::now(), tailnet.clone()));
+    let mut tailnet = ask(find_in(&folders()), READ_LIMIT);
+    match tailnet.suffix.is_empty() {
+        true => tailnet.suffix.clone_from(&last.1),
+        false => last.1.clone_from(&tailnet.suffix),
+    }
+    // The author corrects each other state and tries again at once.
+    let runs = tailnet.state == State::Running;
+    last.0 = runs.then(|| (Instant::now(), tailnet.clone()));
     tailnet
 }
 
 /// TSC-FR-WYCJ: the Tailscale of the computer where this process runs.
 pub async fn now() -> Tailnet {
-    tokio::task::spawn_blocking(now_blocking).await.unwrap_or_default()
+    tokio::task::spawn_blocking(|| now_blocking(FRESH)).await.unwrap_or_default()
 }
 
-fn is_address_of_a_tailnet(ip: IpAddr) -> bool {
+/// [`now`] with no earlier answer, for a setup that the author makes.
+pub async fn read_again() -> Tailnet {
+    tokio::task::spawn_blocking(|| now_blocking(Duration::ZERO)).await.unwrap_or_default()
+}
+
+/// Whether an address is one that Tailscale gives.
+pub fn is_address_of_a_tailnet(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => ip.octets()[0] == 100 && ip.octets()[1] & 0b1100_0000 == 64,
         IpAddr::V6(ip) => ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
@@ -204,7 +222,7 @@ fn explain(host: &str, tailnet: &Tailnet) -> Option<&'static str> {
             Some("Tailscale is not connected on this computer. Open Tailscale and connect it.")
         }
         State::NeedsSignIn if there => {
-            Some("Tailscale on this computer needs a sign-in. Open Tailscale and sign in.")
+            Some("Tailscale on this computer needs a sign-in or an approval. Open Tailscale and complete it.")
         }
         _ => None,
     }
@@ -272,7 +290,11 @@ mod tests {
                 "d": { "DNSName": "old.tail1.ts.net.", "OS": "linux", "Expired": true },
                 "e": { "DNSName": "se-1.mullvad.ts.net.", "Online": true,
                        "TailscaleIPs": ["100.101.1.5"] },
-                "f": { "HostName": "bare" }
+                "f": { "HostName": "bare" },
+                "g": { "DNSName": "shared.other.ts.net.", "OS": "linux", "Online": true,
+                       "TailscaleIPs": ["100.101.1.6"], "ShareeNode": true },
+                "h": { "DNSName": "attic.tail1.ts.net.", "OS": "macOS", "Online": true,
+                       "TailscaleIPs": ["100.101.1.7"] }
             }
         })
     }
@@ -281,28 +303,35 @@ mod tests {
     // that the author can connect to, with those that are online first.
     #[test]
     fn a_tailnet_gives_its_computers() {
-        let host = |name: &str, address: &str, online, tailscale_ssh| Computer {
-            name: name.to_string(),
-            address: address.to_string(),
-            os: "linux".to_string(),
-            online,
-            tailscale_ssh,
-        };
         let tailnet = read(&running().to_string());
-        assert_eq!(tailnet.state, State::Running);
         assert_eq!(tailnet.addresses[0].to_string(), "100.101.1.1");
-        assert_eq!(tailnet.name, "laptop.tail1.ts.net");
         assert_eq!(
-            tailnet.computers,
-            [
-                host("box", "box.tail1.ts.net", true, true),
-                host("nas", "nas.tail1.ts.net", false, false)
-            ]
+            (tailnet.name.as_str(), tailnet.suffix.as_str()),
+            ("laptop.tail1.ts.net", "tail1.ts.net")
+        );
+        let host = |name: &str, os: &str, online: bool, ssh: bool| {
+            json!({
+                "name": name, "address": format!("{name}.tail1.ts.net"), "os": os,
+                "online": online, "tailscaleSsh": ssh
+            })
+        };
+        // The contract of the command.
+        let listed = Listed { state: tailnet.state, computers: tailnet.computers };
+        assert_eq!(
+            serde_json::to_value(listed).unwrap(),
+            json!({
+                "state": "running",
+                "computers": [
+                    host("attic", "macOS", true, false),
+                    host("box", "linux", true, true),
+                    host("nas", "linux", false, false),
+                ]
+            })
         );
 
         let mut unnamed = running();
         unnamed["CurrentTailnet"]["MagicDNSEnabled"] = json!(false);
-        assert_eq!(read(&unnamed.to_string()).computers[0].address, "100.101.1.2");
+        assert_eq!(read(&unnamed.to_string()).computers[1].address, "100.101.1.2");
     }
 
     // TSC-FR-IUPB: the vendor can change its answer, and that is no error.
@@ -320,6 +349,31 @@ mod tests {
             let tailnet = read(answer);
             assert_eq!(tailnet.state, state, "{answer}");
             assert!(tailnet.computers.is_empty() && tailnet.addresses.is_empty(), "{answer}");
+        }
+    }
+
+    // TSC-FR-GULX, TSC-FR-IUPB, TSC-FR-UURQ: the program is only asked for its
+    // state, and as a command, so that it opens no window.
+    #[cfg(unix)]
+    #[test]
+    fn the_program_is_only_asked_for_its_state() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let folders = [folder.path().to_path_buf()];
+        let asked = || ask(find_in(&folders), Duration::from_secs(30)).state;
+        assert_eq!(asked(), State::NotInstalled);
+        let program = folder.path().join("tailscale");
+        for (body, state) in [
+            (
+                r#"[ "$TAILSCALE_BE_CLI $*" = "1 status --json" ] && echo '{"BackendState":"Running"}'"#,
+                State::Running,
+            ),
+            ("exit 1", State::Stopped),
+            ("echo something else", State::Unknown),
+        ] {
+            std::fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+            assert_eq!(asked(), state, "{body}");
         }
     }
 

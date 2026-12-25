@@ -41,15 +41,12 @@ pub async fn serve_user(hub: Arc<Hub>, listener: UnixListener) {
 }
 
 /// Whether the service could listen there. The port that it has now is free for
-/// itself.
+/// itself, so then only the address is tried.
 pub async fn try_address(direct: &Direct, now: &Direct) -> Result<(), String> {
-    let Some(address) = place::to_bind(&direct.address, tailscale::now).await else {
-        return Err("Tailscale does not run on this host, or it is not signed in. Connect it there, then try again.".to_string());
-    };
-    if now.enabled && now.port == direct.port {
-        return Ok(());
-    }
-    TcpListener::bind((address.as_str(), direct.port))
+    let address = place::to_set_up(&direct.address, tailscale::read_again).await?;
+    let has_port = now.enabled && now.port == direct.port;
+    let port = if has_port { 0 } else { direct.port };
+    TcpListener::bind((address.as_str(), port))
         .await
         .map(|_| ())
         .map_err(|error| format!("The service cannot listen on {address}:{}: {error}", direct.port))
@@ -58,9 +55,12 @@ pub async fn try_address(direct: &Direct, now: &Direct) -> Result<(), String> {
 /// Listen on the network while the author wants it. A change of the setup starts
 /// again.
 pub async fn serve_network(hub: Arc<Hub>) {
+    // A network that is away for hours is one record.
+    let mut failed = false;
     loop {
         let direct = hub.config().direct;
         if !direct.enabled {
+            failed = false;
             hub.direct_changed.notified().await;
             continue;
         }
@@ -71,13 +71,17 @@ pub async fn serve_network(hub: Arc<Hub>) {
         };
         let config = tls::service_config(&hub.identity);
         let (Ok(listener), Ok(config)) = (bound, config) else {
-            hub.log("the service cannot listen on the network", "", "not_bound");
+            hub.listens.send_replace(false);
+            if !std::mem::replace(&mut failed, true) {
+                hub.log("the service cannot listen on the network", "", "not_bound");
+            }
             tokio::select! {
                 () = hub.direct_changed.notified() => {}
                 () = tokio::time::sleep(Duration::from_secs(30)) => {}
             }
             continue;
         };
+        failed = false;
         hub.log("the service listens on the network", "", "ok");
         hub.listens.send_replace(true);
         let acceptor = TlsAcceptor::from(config);
@@ -92,10 +96,13 @@ pub async fn serve_network(hub: Arc<Hub>) {
                     break;
                 }
                 accepted = listener.accept() => {
-                    let Ok((stream, _)) = accepted else {
+                    let Ok((stream, peer)) = accepted else {
                         tokio::time::sleep(Duration::from_millis(200)).await;
                         continue;
                     };
+                    if !place::accepts(&direct.address, peer.ip()) {
+                        continue;
+                    }
                     let Ok(place) = places.clone().try_acquire_owned() else { continue };
                     let _ = stream.set_nodelay(true);
                     let (hub, acceptor) = (hub.clone(), acceptor.clone());

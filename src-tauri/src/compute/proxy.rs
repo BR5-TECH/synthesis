@@ -98,7 +98,9 @@ impl Proxy {
         #[cfg(unix)]
         wrapped.wrap(process_wrap::tokio::ProcessGroup::leader());
         #[cfg(windows)]
-        wrapped.wrap(process_wrap::tokio::JobObject);
+        wrapped
+            .wrap(process_wrap::tokio::CreationFlags(crate::host_program::NO_WINDOW))
+            .wrap(process_wrap::tokio::JobObject);
         let not_started =
             || ComputeError::new(ERR_SSH_UNREACHABLE, "The proxy command did not start.");
         let mut child = wrapped.spawn().map_err(|_| not_started())?;
@@ -116,8 +118,8 @@ impl Proxy {
         Ok(tokio::io::join(stdout, stdin))
     }
 
-    /// CPV-FR-KZJA: the last line of the error output, or `otherwise`.
-    pub async fn why_it_ended(&mut self, otherwise: &str) -> String {
+    /// CPV-FR-KZJA: a sentence with the last line of the error output.
+    pub async fn why_it_ended(&mut self) -> Option<String> {
         if let Some(reader) = self.reader.take() {
             let _ = tokio::time::timeout(END_LIMIT, reader).await;
         }
@@ -126,10 +128,7 @@ impl Proxy {
         let last = said.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or_default();
         let last: String =
             last.trim().chars().filter(|c| !c.is_control()).take(LONGEST_LINE).collect();
-        match last.is_empty() {
-            true => format!("{otherwise} The connection goes through the proxy command."),
-            false => format!("The proxy command made no connection. It says: {last}"),
-        }
+        (!last.is_empty()).then(|| format!("The proxy command made no connection. It says: {last}"))
     }
 }
 
@@ -161,6 +160,7 @@ mod tests {
         for (command, expected) in [
             ("nc %h %p", "nc box 2222"),
             ("ssm %r@%n 100%%", "ssm me@box 100%"),
+            ("a %n", "a box"),
             ("date +%s %", "date +%s %"),
         ] {
             assert_eq!(expand(command, "box", 2222, "me"), expected, "{command}");

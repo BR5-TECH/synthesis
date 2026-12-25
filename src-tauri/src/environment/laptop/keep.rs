@@ -354,7 +354,14 @@ impl Environment {
             return self.open_direct(&address, &identity, &laptop, false).await;
         };
         let asks = |address: Option<&str>| {
+            if address.is_some() {
+                all.log("an environment asks for an approval", &self.id, None, "asks");
+            }
             self.change(all, |status| {
+                // The author can leave while the host asks.
+                if !self.wanted.load(Ordering::SeqCst) {
+                    return;
+                }
                 status.step = Some(if address.is_some() { Step::Approve } else { Step::Connect });
                 status.approval = address.map(str::to_string);
             });

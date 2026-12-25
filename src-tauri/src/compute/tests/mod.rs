@@ -166,14 +166,16 @@ pub(crate) struct FixedConnector {
     pub(crate) targets: Mutex<Vec<(String, Option<String>)>>,
     /// The connections that fail before one succeeds.
     pub(crate) refusals: AtomicU32,
+    /// The code of these failures, where it is not that of a lost link.
+    pub(crate) refusal: Mutex<Option<&'static str>>,
     /// A connection waits while this is set.
     pub(crate) slow: AtomicBool,
 }
 
 impl FixedConnector {
     pub(crate) fn new(shell: Shell) -> Arc<Self> {
-        let (targets, refusals, slow) = Default::default();
-        Arc::new(Self { shell, targets, refusals, slow })
+        let (targets, refusals, refusal, slow) = Default::default();
+        Arc::new(Self { shell, targets, refusals, refusal, slow })
     }
 }
 
@@ -189,7 +191,8 @@ impl super::manager::Connector for FixedConnector {
             }
             if self.refusals.load(Ordering::SeqCst) > 0 {
                 self.refusals.fetch_sub(1, Ordering::SeqCst);
-                return Err(lost());
+                let code = *self.refusal.lock().unwrap();
+                return Err(code.map_or_else(lost, |code| ComputeError::new(code, "Refused.")));
             }
             Ok(self.shell.clone())
         })

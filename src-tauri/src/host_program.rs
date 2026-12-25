@@ -5,6 +5,11 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+/// A program of the command line opens a window of its own on Windows without
+/// this (`CREATE_NO_WINDOW`).
+#[cfg(windows)]
+pub const NO_WINDOW: u32 = 0x0800_0000;
+
 /// Why a program gave no output. It names the cause and never holds output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunError {
@@ -30,6 +35,8 @@ pub fn run_bounded(
     use std::process::Stdio;
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     child_group::lead_group(&mut command);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, NO_WINDOW);
     let mut child = command.spawn().map_err(|_| RunError::Spawn)?;
     let mut stdout = child.stdout.take().ok_or(RunError::Spawn)?;
     // The output goes to a thread of its own, so a large capture never fills

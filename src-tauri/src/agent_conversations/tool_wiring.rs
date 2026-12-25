@@ -225,7 +225,7 @@ pub(super) fn maintainer_cause<R: tauri::Runtime>(
         return Some(crate::factory::maintainer::model::ActionCause::Author);
     };
     let thread =
-        comments::locate_discussion_of(&roots.store, &origin.target, origin.discussion_id())?;
+        comments::locate_discussion_of(roots.store, &origin.target, origin.discussion_id())?;
     let comment = thread.comments.iter().find(|c| c.id == comment_id)?;
     crate::factory::maintainer::ops::cause_of(app, comment_id, &comment.author)
 }

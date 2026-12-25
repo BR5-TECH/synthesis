@@ -12,6 +12,14 @@ use crate::tools::milestone_tool::MilestoneStatus;
 
 /// FTL-FR-HPOX: the longest text of one row.
 const MAX_TEXT: usize = 200;
+/// MNT-FR-CEDX: the kinds that a protocol agent writes for its calls. It
+/// delivers no facts of a call (EAC-FR-IACL), so each record is a step.
+const CALL_KINDS: [&str; 4] = ["tool_call", "tool_result", "command", "file_change"];
+
+/// Whether an event row stands for a call with no facts.
+fn is_bare_call(row: &Row) -> bool {
+    row.row_type == RowType::Event && CALL_KINDS.contains(&row.kind.as_str())
+}
 
 /// One message, or one call.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -96,6 +104,7 @@ fn row_of(phase: &'static str, row: &Row, now: &str) -> Option<ActivityRow> {
     };
     match (row.row_type, row.call.as_ref()) {
         (RowType::Message, _) => Some(base),
+        _ if is_bare_call(row) => Some(ActivityRow { kind: "call", ..base }),
         (RowType::Call, Some(call)) => {
             let running = call.outcome == RowOutcome::Running;
             let end = if running { Some(now) } else { call.ended_at.as_deref() };
@@ -119,7 +128,7 @@ fn row_of(phase: &'static str, row: &Row, now: &str) -> Option<ActivityRow> {
 /// call, or the end of a call.
 fn last_step_of(rows: &[Row]) -> Option<LastStep> {
     rows.iter()
-        .filter(|r| matches!(r.row_type, RowType::Message | RowType::Call))
+        .filter(|r| matches!(r.row_type, RowType::Message | RowType::Call) || is_bare_call(r))
         .map(|r| {
             let ended = r.call.as_ref().and_then(|c| c.ended_at.clone());
             LastStep { sequence: r.updated_sequence, at: ended.unwrap_or_else(|| r.at.clone()) }
@@ -127,9 +136,8 @@ fn last_step_of(rows: &[Row]) -> Option<LastStep> {
         .max_by(|a, b| a.at.cmp(&b.at).then(a.sequence.cmp(&b.sequence)))
 }
 
-/// Join the folds of the phases of one pass, in the order of the phases. A proof
-/// turn writes to the phase `working` after the review, so the newest step is
-/// found by its instant.
+/// Join the folds of the phases of one pass, in the order of their instants: a
+/// proof turn writes to the phase `working` after the review.
 fn activity_of(
     run_id: &str,
     pass: u32,
@@ -153,6 +161,7 @@ fn activity_of(
                 .collect();
         }
     }
+    out.rows.sort_by(|a, b| a.at.cmp(&b.at));
     out
 }
 
@@ -282,6 +291,22 @@ mod tests {
         assert_eq!(activity.last_step.unwrap().at, "2026-12-25T10:00:10Z", "no diagnostic");
     }
 
+    // MNT-FR-CEDX, FTL-FR-HPOX: a protocol agent delivers no facts of a call. Its
+    // records of calls are steps, and its other events are none.
+    #[test]
+    fn a_call_with_no_facts_is_a_step() {
+        let of = |sequence: u64, minute: u32, kind: &str| {
+            json!({ "sequence": sequence, "at": format!("2026-12-25T10:{minute:02}:00Z"),
+                "kind": kind, "summary": "Run the tests" })
+        };
+        let fold =
+            folded(&[of(1, 1, "tool_call"), of(2, 2, "command"), of(3, 9, "diagnostic")], true);
+        let activity = activity_of("g1", 1, &[("working", &fold)], "2026-12-25T10:10:00Z");
+        let found: Vec<_> = activity.rows.iter().map(|r| (r.kind, r.text.as_str())).collect();
+        assert_eq!(found, [("call", "Run the tests"); 2]);
+        assert_eq!(activity.last_step.unwrap().at, "2026-12-25T10:02:00Z");
+    }
+
     // MNT-FR-CEDX: a proof turn writes to the phase `working` after the review of
     // the pass, so the newest step is in the first fold.
     #[test]
@@ -291,7 +316,10 @@ mod tests {
             folded(&[said(1, "2026-12-25T10:00:00Z"), said(9, "2026-12-25T10:30:00Z")], true);
         let review = folded(&[said(5, "2026-12-25T10:20:00Z")], false);
         let folds = [("working", &working), ("review", &review)];
-        let last = activity_of("g1", 1, &folds, "2026-12-25T10:31:00Z").last_step.unwrap();
+        let activity = activity_of("g1", 1, &folds, "2026-12-25T10:31:00Z");
+        let order: Vec<u64> = activity.rows.iter().map(|r| r.sequence).collect();
+        assert_eq!(order, [1, 5, 9], "the newest rows are the last ones");
+        let last = activity.last_step.unwrap();
         assert_eq!((last.sequence, last.at.as_str()), (9, "2026-12-25T10:30:00Z"));
     }
 }

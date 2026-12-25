@@ -10,7 +10,7 @@ The Maintainer is the agent of the `floor` role slot (per `FDS-factory-discussio
 1. **MNT-FR-NRTR** The module watches each run of each task record of the Factory state (per `FOR-factory-orchestrator.md` FOR-FR-BIPY), also a run that the author started, and the items of the plan. It watches no other run.
 2. **MNT-FR-RWWD** The project setting `maintainerActs` (per `PSS-project-settings-storage.md` PSS-FR-MOQI) rules the wake-up. While it is false, the module finds no signal and starts no turn. The agent of the slot still answers the author.
 3. **MNT-FR-RXTK** A **signal** has a kind, a subject, and a **key**. One pure function finds the signals from the run records, the run log rows, the token ledger, and the brief. The same facts always give the same signals. The kinds and their thresholds are the signal table of the contract surface.
-4. **MNT-FR-CEDX** A **step** is a message of the agent, or a call that starts or ends, in the rows of `GRS-graduation-run-log-storage.md`. A diagnostic, a usage record, and a progress event of a call that runs are no steps. The time with no step counts from the newest of these instants: the last step, the start of the live turn, the end of the last wait of the turn for the author, and the end of the last sleep of the machine.
+4. **MNT-FR-CEDX** A **step** is a message of the agent, or a call that starts or ends, in the rows of `GRS-graduation-run-log-storage.md`. A record of a call, a command, or a changed file with no facts of a call, as a protocol agent writes it (per `../tools/EAC-execute-agent-cli.md` EAC-FR-IACL), is a step. A diagnostic, a usage record, and a progress event of a call that runs are no steps. The time with no step counts from the newest of these instants: the last step, the start of the live turn, the end of the last wait of the turn for the author, and the end of the last sleep of the machine.
     - *Why:* an agent CLI reports progress while its command hangs, so any activity would hide the case that matters most.
 5. **MNT-FR-FFOX** The function reads normalized records alone. It reads no output of a call, no text of the source code, and no field that one agent backend alone has.
 6. **MNT-FR-NROY** No text from a pull request, a review comment, a tracker, or an external agent makes a signal. A signal names runs and items by their ids alone, because the name of an item can be text of a tracker.
@@ -46,7 +46,7 @@ The Maintainer is the agent of the `floor` role slot (per `FDS-factory-discussio
 | Kind | It stands where | Key |
 | --- | --- | --- |
 | `no_progress` | a live turn has no new step for 15 minutes, and again at 45 minutes | run, start of the time with no step, threshold |
-| `repeated_failure` | one shell command failed 4 times in the live turn | run, turn, command digest |
+| `repeated_failure` | one shell command failed 4 times in the live turn, where the agent delivers the facts of its calls | run, turn, command digest |
 | `review_not_converging` | the last 3 reviewed passes answered `revise`, and the count of findings did not get less from the first to the last | run, pass |
 | `high_spend` | the tokens of the ended turns of the run are more than 3 times the median of the `completed` runs of the project, where at least 5 have a count | run |
 | `run_stopped` | the run is `failed`, or rests for a cause other than a question or a permission of the author, or a pause | run, state, cause, pass, and the instant or the attempt of the stop |

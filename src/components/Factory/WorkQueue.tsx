@@ -272,6 +272,7 @@ export function WorkQueue({
                 moved={move.preview?.movedId === lane.itemId}
                 dragProps={dragProps}
                 onMoveKey={onMoveKey}
+                nameOf={(id) => planData?.byId.get(id)?.name ?? id}
                 onLevel={setLevelOf}
                 onState={onState}
                 onRoute={onRoute}

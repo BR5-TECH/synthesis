@@ -159,6 +159,7 @@ pub fn estimate_impl<R: tauri::Runtime>(
             asked_questions: &unset,
             proposed: &unset,
             plan_card: &Arc::default(),
+            cause: None,
         },
         budget,
         // CVL-FR-VZZR: the filter changes no definition, so the estimate holds

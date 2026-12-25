@@ -202,7 +202,7 @@ export function pausedBy(reason: FactoryPauseReason): string {
     case "author":
       return "you";
     case "agent":
-      return "the Factory Floor";
+      return "the Maintainer";
     case "cost_gate":
       return "the cost limit";
     case "failure":

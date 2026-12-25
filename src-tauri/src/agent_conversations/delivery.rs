@@ -407,6 +407,9 @@ pub(super) fn finish<R: tauri::Runtime>(
             .factory_target()
             .is_some_and(|(s, _)| s == comments::FactorySurface::Reconcile);
         crate::factory::reconcile::on_turn_ended(app, &turn.id, turn.state, reconcile);
+        // MNT-FR-DSGE: the end of an event turn lets the next one start.
+        let trigger = turn.trigger_comment_id.as_deref();
+        crate::factory::maintainer::wake::on_turn_ended(app, &turn.id, trigger, turn.state);
     }
     if let Some(operation) = operation {
         progress::terminate_and_publish(

@@ -257,6 +257,28 @@ fn the_capacity_lists_the_runs_that_wait_for_a_slot_alone() {
     assert!(!capacity.waiting_for_slot.contains(&paused.id));
 }
 
+// GRD-FR-KPNP, GRD-FR-FSQF: while a slot is free, a pass of the scheduler asks
+// the Factory for its next item; while none is, it does not.
+#[test]
+fn a_free_slot_goes_to_the_factory() {
+    use crate::factory::orchestrator::recompute::scheduled_for_test;
+    let fx = quiet_fixture();
+    let asked = || {
+        let before = scheduled_for_test();
+        crate::graduation::scheduler::dispatch_pending(&fx.app);
+        scheduled_for_test() - before
+    };
+    assert!(crate::graduation::has_free_slot(&fx.app));
+    assert_eq!(asked(), 1);
+    let stream = fx.stream("a");
+    let working = fx.enqueue_for(&stream, "working", "d1");
+    work(&fx, &working);
+    assert!(!crate::graduation::has_free_slot(&fx.app));
+    assert_eq!(asked(), 0);
+    set_limit(&fx, GraduationConcurrency::limited(2));
+    assert_eq!(asked(), 1);
+}
+
 // GRD-FR-GRHC, GRD-FR-KPET: no run waits for a slot while a slot is free, and
 // none ever does under `unlimited`.
 #[test]

@@ -15,8 +15,8 @@ use crate::project_settings::factory_settings::{
 };
 
 use super::model::{
-    ApprovalState, ExternalWait, FactoryItem, FactoryItemKind, ItemStatus, LatestRun, ProofMark,
-    RunPhase,
+    ApprovalState, ExternalWait, FactoryItem, FactoryItemKind, HeldBy, ItemStatus, LatestRun,
+    ProofMark, RunPhase,
 };
 use super::plan::OutsideWaits;
 use super::store::{AdhocRecord, StateFile};
@@ -95,11 +95,14 @@ pub struct StatusView {
     pub items: Vec<FactoryItem>,
     /// FOR-FR-TXHL: the task and defect ids in queue order.
     pub order: Vec<String>,
-    /// FOR-FR-KOML: the `ready` items at the level `next_gate` that the
-    /// orchestrator starts now, in queue order. Empty while paused.
+    /// FOR-FR-KOML, FOR-FR-FJZW: the `ready` items at the level `next_gate`, and
+    /// the accepted starts, in queue order. The orchestrator starts them while a
+    /// slot is free. Empty while paused.
     pub auto_start: Vec<String>,
-    /// FOR-FR-RGWB: the held items whose hold ended, in queue order.
+    /// FOR-FR-RGWB: the items whose hold of the author ended, in queue order.
     pub holds_ended: Vec<String>,
+    /// The items whose hold still waits for an item that is not finished.
+    pub holds_standing: HashSet<String>,
 }
 
 impl StatusView {
@@ -345,6 +348,9 @@ fn adhoc_item(
         external_waits: Vec::new(),
         blocked_on_tracker: false,
         held_for,
+        held_by: held_by(inputs, &adhoc.id, status),
+        waits_for_slot: false,
+        start_accepted: inputs.store.start_accepted(&adhoc.id),
         hld: Vec::new(),
         off_hld: true,
         delivered_outside: false,
@@ -355,6 +361,11 @@ fn adhoc_item(
         merge: merge_of(inputs, &adhoc.id, status, None),
         merged_by: record.and_then(|r| r.merged_by.as_ref()).map(|m| m.by),
     }
+}
+
+/// FOR-FR-SDCO: who holds a `held` item.
+fn held_by(inputs: &StatusInputs<'_>, item_id: &str, status: ItemStatus) -> Option<HeldBy> {
+    (status == ItemStatus::Held).then(|| inputs.store.hold(item_id).map(|h| h.by)).flatten()
 }
 
 /// FMR-FR-FWGM, FMR-FR-LXII: the merge state of an item that awaits its merge,
@@ -491,7 +502,8 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                     held_for.insert(id, h.until.clone());
                     ItemStatus::Held
                 } else {
-                    if inputs.store.hold(id).is_some() {
+                    // FOR-FR-VTAO: a hold by the Maintainer starts nothing.
+                    if inputs.store.hold(id).is_some_and(|h| h.by == HeldBy::Author) {
                         holds_ended.insert(id);
                     }
                     ItemStatus::Ready
@@ -557,6 +569,9 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                 external_waits,
                 blocked_on_tracker,
                 held_for: held_for.remove(id).unwrap_or_default(),
+                held_by: held_by(inputs, id, statuses[id]),
+                waits_for_slot: false,
+                start_accepted: inputs.store.start_accepted(id),
                 off_hld: hld.is_empty(),
                 delivered_outside: outside.contains(id),
                 hld,
@@ -587,11 +602,13 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     let order = queue_order_with(doc, &adhoc_ids);
     let ready_at_gate = |id: &String| {
         items.iter().any(|i| {
-            i.item_id == *id && i.status == ItemStatus::Ready && i.level == AutonomyLevel::NextGate
+            i.item_id == *id
+                && i.status == ItemStatus::Ready
+                && (i.level == AutonomyLevel::NextGate || i.start_accepted)
         })
     };
     // FOR-FR-KOML: nothing starts while paused or at the cost gate.
-    let auto_start = if inputs.paused {
+    let auto_start: Vec<String> = if inputs.paused {
         Vec::new()
     } else {
         order
@@ -600,7 +617,22 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
             .cloned()
             .collect()
     };
-    let holds_ended =
+    let holds_ended: Vec<String> =
         order.iter().filter(|id| holds_ended.contains(id.as_str())).cloned().collect();
-    StatusView { items, order, auto_start, holds_ended }
+    // FOR-FR-HLXI: what starts by itself and did not start waits for a slot.
+    if !inputs.paused {
+        for item in items.iter_mut().filter(|i| i.status == ItemStatus::Ready) {
+            let id = &item.item_id;
+            item.waits_for_slot =
+                !inputs.gated.contains(id) && (auto_start.contains(id) || holds_ended.contains(id));
+        }
+    }
+    let holds_standing = inputs
+        .store
+        .holds
+        .iter()
+        .filter(|h| !h.until.iter().all(|u| finished(u)))
+        .map(|h| h.item_id.clone())
+        .collect();
+    StatusView { items, order, auto_start, holds_ended, holds_standing }
 }

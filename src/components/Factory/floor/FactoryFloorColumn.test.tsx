@@ -205,10 +205,10 @@ describe("the column of the Factory Floor", () => {
     expect(await screen.findByText("Order the form work.")).toBeInTheDocument();
   });
 
-  it("FFL-FR-KFHW: the header names the agent of the floor slot and the role Factory", async () => {
+  it("FFL-FR-KFHW: the header names the agent of the floor slot and the role Maintainer", async () => {
     renderFloor();
     await waitFor(() => expect(screen.getByTestId("floor-agent")).toHaveTextContent("@foreman"));
-    expect(screen.getByTestId("floor")).toHaveTextContent("· Factory");
+    expect(screen.getByTestId("floor")).toHaveTextContent("· Maintainer");
   });
 
   it("FFL-FR-MSIG: the Sees line shows each entry in order and ends with no source code", async () => {

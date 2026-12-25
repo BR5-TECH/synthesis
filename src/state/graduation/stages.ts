@@ -285,6 +285,8 @@ function interruptionSentence(run: GraduationRun): string {
       return "Stopped when the application closed";
     case "project_changed":
       return "Stopped when the project changed";
+    case "maintainer_restart":
+      return "The Maintainer restarts this turn";
     case undefined:
       return "Stopped — waiting for Continue";
     default:
@@ -323,6 +325,8 @@ export function interruptionCause(reason: GraduationInterruptionReason): string 
       return "the exchange branch failed";
     case "remote_failed":
       return "the remote machine failed";
+    case "maintainer_restart":
+      return "the Maintainer restarted it";
     case "retryable_failure":
       return "the cause was not recorded";
   }
@@ -336,7 +340,8 @@ export function isFailureStop(reason: GraduationInterruptionReason): boolean {
   return (
     reason !== "author_pause" &&
     reason !== "application_shutdown" &&
-    reason !== "project_changed"
+    reason !== "project_changed" &&
+    reason !== "maintainer_restart"
   );
 }
 

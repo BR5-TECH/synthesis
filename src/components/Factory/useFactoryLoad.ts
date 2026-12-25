@@ -17,7 +17,7 @@ import { logWarn } from "../../logging";
 import { factoryErrorCode, factoryErrorMessage } from "../../state/factoryErrors";
 
 /** The events that a loader can follow. */
-export type FactoryLoadEvent = "factory" | "hld" | "run";
+export type FactoryLoadEvent = "factory" | "hld" | "run" | "maintainer";
 
 export interface FactoryLoad<T> {
   data: T | null;
@@ -81,6 +81,7 @@ export function useFactoryLoad<T>(
     const pending: Promise<() => void>[] = [];
     if (eventKey.includes("factory")) pending.push(factoryEvents.onFactoryChanged(() => refresh()));
     if (eventKey.includes("hld")) pending.push(factoryEvents.onHldIndexChanged(() => refresh()));
+    if (eventKey.includes("maintainer")) pending.push(factoryEvents.onMaintainerActionsChanged(() => refresh()));
     // MGD-FR-IACG: `"graduation run changed"`.
     if (eventKey.includes("run")) pending.push(onGraduationRunChanged(() => refresh()));
     return () => {

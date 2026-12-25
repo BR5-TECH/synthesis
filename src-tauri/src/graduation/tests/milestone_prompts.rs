@@ -103,8 +103,7 @@ fn each_of_the_four_instructions_carries_the_author_block() {
             "Progress goes into the milestones",
             // GRL-FR-BTOY: the messages of the author.
             "Each answer of a `synthesis` tool carries `author_messages_waiting`. Where it \
-             is more than 0, call `read_author_messages` and follow the messages before you \
-             continue: they come from the author and can change your task.",
+             is more than 0, call `read_author_messages`",
             // GRL-FR-NBEC: the pull request tools.
             "Where the pull request tools are in your tool set",
             "The application opens the pull request by itself when the run is complete",
@@ -112,6 +111,10 @@ fn each_of_the_four_instructions_carries_the_author_block() {
         ] {
             assert!(block.contains(needed), "{name} author block lacks `{needed}`");
         }
+        // RST-FR-GQSE: only a turn that does the work gets a text of the
+        // Maintainer, and its instruction says what such a text is.
+        let advice = block.contains("no decision of the author");
+        assert_eq!(advice, !name.contains("review"), "{name}");
         let milestones = text.find("## Milestones").expect("milestone block");
         let author = text.find(driver::prompts::AUTHOR_HEADING).expect("author block");
         assert!(milestones < author, "{name}: the author block stands after the milestone block");

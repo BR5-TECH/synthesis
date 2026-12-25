@@ -18,6 +18,7 @@ fn steering(id: &str, state: &str, seq: Option<u64>) -> SteeringEntry {
         id: id.into(),
         text: format!("text {id}"),
         mode: "after_step".into(),
+        by: Default::default(),
         state: state.into(),
         turn_kind: "work".into(),
         pass: 1,
@@ -76,11 +77,20 @@ fn the_decisions_view_holds_the_ledger_and_the_delivered_steering_in_order() {
         steering("s2", steering::STATE_DELIVERED, Some(1)),
         steering("s4", "withdrawn", None),
     ];
-    let view = decisions_view(&run);
+    run.steering[2].by = crate::implementation_agents::SteeringSender::Maintainer;
+    let view = decisions_view(&run, "work");
     let questions: Vec<_> = view.decisions.iter().map(|d| d.question.as_str()).collect();
     assert_eq!(questions, ["First?", "Second?"]);
     let texts: Vec<_> = view.author_steering.iter().map(|s| s.text.as_str()).collect();
     assert_eq!(texts, ["text s2", "text s3"]);
+    let from: Vec<_> = view.author_steering.iter().map(|s| s.from).collect();
+    assert_eq!(from, ["maintainer", "author"]);
+    // RST-FR-ADRQ: a review reads no text of the Maintainer.
+    for kind in ["review", "merge_review"] {
+        let view = decisions_view(&run, kind);
+        let texts: Vec<_> = view.author_steering.iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(texts, ["text s3"], "{kind}");
+    }
 }
 
 // GXD-FR-QPXW, GOB-FR-PFRX: an overlay gives a working run the live

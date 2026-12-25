@@ -253,6 +253,15 @@
 .fac-run__transfer { display: inline-flex; gap: var(--sp-1); flex-wrap: wrap; }
 
 
+/* FRT-FR-IONJ: what the Maintainer did on the run. */
+.fac-mnt { display: flex; flex-direction: column; gap: var(--sp-1); padding-left: var(--sp-3); border-left: 2px solid var(--border-1); }
+.fac-mnt__title { margin: 0; font-size: var(--fs-ui-xs); font-weight: 600; color: var(--fg-3); }
+.fac-mnt__rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); }
+.fac-mnt__row { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.fac-mnt__at { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-mnt__kind { color: var(--fg-1); }
+.fac-mnt__text { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+
 /* FRT-FR-PZXM: the failure view. */
 .fac-run__failure { display: flex; flex-direction: column; gap: var(--sp-2); }
 .fac-run__headline { margin: 0; font-size: var(--fs-ui-md); color: var(--fg-1); }

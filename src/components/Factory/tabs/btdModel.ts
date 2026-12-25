@@ -13,6 +13,7 @@ import type {
   FactoryPause,
   GraduationCapacity,
   Spend,
+  StartResult,
 } from "../../../types";
 import type { Overlap } from "./tabModel";
 
@@ -51,6 +52,16 @@ export function holdList(overlaps: readonly Overlap[], choices: ReadonlyMap<stri
     until.set(o.b, list);
   }
   return [...until.entries()].map(([itemId, list]) => ({ itemId, until: list }));
+}
+
+/** BTD-FR-VGSF: what a start did, in words. An item past the free slots is accepted and starts later. */
+export function startedWords(result: StartResult): string {
+  const { length: started } = result.started;
+  const queued = result.queued?.length ?? 0;
+  const now = `${started} ${started === 1 ? "run" : "runs"} started`;
+  if (queued === 0) return now;
+  const later = `${queued} ${queued === 1 ? "starts" : "start"} when a slot is free`;
+  return started === 0 ? later : `${now}, ${later}`;
 }
 
 /** The free slots of the project, or null where the limit is `unlimited` or not read. */

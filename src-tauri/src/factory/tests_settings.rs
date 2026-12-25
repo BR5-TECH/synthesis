@@ -23,6 +23,7 @@ fn get_returns_the_settings_with_defaults() {
             "components": [],
             "roles": { "planning": null, "floor": null, "reconcile": null, "architecture": null },
             "proofOfDelivery": true,
+            "maintainerActs": false,
             "autonomy": "step",
             "itemAutonomy": [],
             "mergeRule": "ask"
@@ -52,6 +53,7 @@ fn set_stores_the_editable_settings_and_keeps_the_rest() {
         "components": [{ "name": "app", "path": "app" }],
         "roles": { "planning": "agent-a", "floor": null, "reconcile": null, "architecture": null },
         "proofOfDelivery": false,
+        "maintainerActs": true,
         "autonomy": "next_gate",
         "milestoneAutonomy": []
     }))
@@ -60,6 +62,7 @@ fn set_stores_the_editable_settings_and_keeps_the_rest() {
     assert_eq!(answer.hld_paths.as_deref().map(<[String]>::len), Some(2));
     assert_eq!(answer.roles.planning.as_deref(), Some("agent-a"));
     assert!(!answer.proof_of_delivery);
+    assert!(answer.maintainer_acts);
     assert_eq!(answer.autonomy, AutonomyLevel::Batch, "the stored level stays");
     assert_eq!(answer.item_autonomy, stored.item_autonomy);
     let record = load_factory_settings_from(&h.root()).unwrap();
@@ -70,6 +73,7 @@ fn set_stores_the_editable_settings_and_keeps_the_rest() {
     let minimal: FactorySettings =
         serde_json::from_value(json!({ "hldPaths": null, "components": [], "roles": {} })).unwrap();
     assert!(minimal.proof_of_delivery, "the proof defaults to on");
+    assert!(!minimal.maintainer_acts, "MNT-FR-RWWD: the wake-up defaults to off");
 }
 
 /// FOR-FR-KQRA, PSS-FR-YIKN: a value that is not valid refuses the set with

@@ -173,6 +173,8 @@ pub fn revoke_impl<R: Runtime>(
         item_of(&snapshot, item_id)?;
         update(&snapshot.home, |state| {
             state.approvals.retain(|a| a.item_id != item_id);
+            // FOR-FR-WGVT: the accepted start of the item ends.
+            state.accepted_starts.retain(|id| id != item_id);
             Ok(())
         })?;
         after_change(app, snapshot, item_id)

@@ -51,7 +51,15 @@ const PLAN_WORK: [&str; 5] = [
 ];
 
 /// FTL-FR-GDOQ: the Factory tools that only a surface of the `floor` slot takes.
-const PAUSE: [&str; 3] = ["propose_run_start", "propose_focus", "pause_factory_runs"];
+const PAUSE: [&str; 7] = [
+    "propose_run_start",
+    "propose_focus",
+    "pause_factory_runs",
+    "read_run_activity",
+    "message_run",
+    "restart_run_turn",
+    "hold_item",
+];
 
 /// CVL-FR-PWEK: the HLD edits of each surface.
 const HLD_EDITS: [&str; 1] = ["propose_prompt_changes"];

@@ -62,7 +62,7 @@ pub(super) async fn steered<S: LogSink + Clone + Send + Sync + 'static>(
         };
         let target = steering_target(&follow.view);
         let params = message::build(
-            &message.text,
+            &message.prompt(),
             steering.document,
             &target,
             steering.turn_kind,

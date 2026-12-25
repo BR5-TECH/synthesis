@@ -28,7 +28,7 @@ pub use cancel::CancellationToken;
 pub use exchange_turn::ExchangeScope;
 pub use live_turn::{
     steering_summary, PermissionAnswer, PermissionAsk, PermissionDesk, PermissionOption,
-    PermissionToolCall, SteeringInbox, SteeringMessage, SteeringMode, SteeringWait,
+    PermissionToolCall, SteeringInbox, SteeringMessage, SteeringMode, SteeringSender, SteeringWait,
 };
 pub use port::{
     refusal, AgentIdentity, AgentRole, ImplementationAgent, StartStep, SteeringWay, ToolCheck,

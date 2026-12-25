@@ -139,7 +139,7 @@ where
             &self.app,
             self.roots.borrowed(),
             &self.origin,
-            &self.turn_id,
+            crate::agent_conversations::Decider { turn_id: &self.turn_id, agent: &self.agent },
             instruction,
         )
         .map_err(CallRefusal::Authority)?;

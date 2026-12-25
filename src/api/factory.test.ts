@@ -22,6 +22,8 @@ const KNOWN = new Set([
   "create_feature_tasks",
   "set_factory_autonomy",
   "start_factory_runs",
+  "release_factory_hold",
+  "list_maintainer_actions",
   "restart_factory_item",
   "send_back_factory_item",
   "pause_factory",
@@ -83,6 +85,8 @@ describe("Factory command wrappers", () => {
       () => factory.startFactoryRuns(["t1"], [{ itemId: "t2", until: ["t1"] }]),
       { itemIds: ["t1"], hold: [{ itemId: "t2", until: ["t1"] }] },
     ],
+    ["release_factory_hold", () => factory.releaseFactoryHold("t1"), { itemId: "t1" }],
+    ["list_maintainer_actions", () => factory.listMaintainerActions("r1"), { runId: "r1", since: null }],
     ["restart_factory_item", () => factory.restartFactoryItem("t1"), { itemId: "t1" }],
     [
       "send_back_factory_item",

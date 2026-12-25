@@ -14,6 +14,8 @@ use super::refusal::FactoryToolRefusal;
 use super::*;
 use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
 use crate::comments::{self, Participant};
+use crate::factory::maintainer::model::ActionCause;
+use crate::factory::maintainer::ops::record_maintainer_pause;
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::model::{PauseReason, QueueChange, QueuePreview, QueueStep};
 use crate::factory::orchestrator::snapshot::Snapshot;
@@ -294,6 +296,8 @@ fn withdraw<R: Runtime>(app: &AppHandle<R>, proposal_id: &str) {
 /// `pause_factory_runs` (FTL-FR-YNUZ, FTL-FR-VSGI).
 pub struct PauseFactoryRunsTool<R: Runtime> {
     turn: Turn<R>,
+    /// FTL-FR-SZNE: the cause of the turn, for the record of the Maintainer.
+    cause: Option<ActionCause>,
 }
 
 impl<R: Runtime> PauseFactoryRunsTool<R>
@@ -307,7 +311,14 @@ where
         origin: ConversationOrigin,
         author: Participant,
     ) -> Self {
-        PauseFactoryRunsTool { turn: Turn { app, roots, origin, author, buffer: &BUFFER } }
+        let turn = Turn { app, roots, origin, author, buffer: &BUFFER };
+        PauseFactoryRunsTool { turn, cause: None }
+    }
+
+    /// The same tool, in a turn of this cause.
+    pub fn with_cause(mut self, cause: Option<ActionCause>) -> Self {
+        self.cause = cause;
+        self
     }
 
     /// The same tool, reporting into `buffer`.
@@ -347,6 +358,7 @@ where
         if let Ok(snapshot) = Snapshot::take(app, &LiveEffects) {
             crate::factory::orchestrator::events::emit_if_changed(app, &snapshot, true);
         }
+        record_maintainer_pause(app, self.cause, args.reason.trim());
         let body = format!(
             "I paused new runs of the Factory. Runs in flight continue, and only the author can resume.\n\nReason: {}",
             args.reason.trim()

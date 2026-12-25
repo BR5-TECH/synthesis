@@ -9,6 +9,7 @@
 import { invoke } from "./invoke";
 import type { Discussion } from "../types/comments";
 import type { FactoryBrief, FactoryFocus } from "../types/factoryBrief";
+import type { MaintainerAction } from "../types/maintainer";
 import type { GoAnswer, GoPreview, GoScope, GoSeen } from "../types/factoryGo";
 import type {
   ApprovalAnswer,
@@ -172,6 +173,13 @@ export const getFactorySettings = () => invoke<FactorySettings>("get_factory_set
 /** FOR-FR-KQRA: `"set factory settings (settings)"`. */
 export const setFactorySettings = (settings: FactorySettings) =>
   invoke<FactorySettings>("set_factory_settings", { settings });
+
+/** FOR-FR-SDCO: `"release factory hold (item_id)"`. */
+export const releaseFactoryHold = (itemId: string) => invoke<FactoryState>("release_factory_hold", { itemId });
+
+/** MNT-FR-HXMV: `"list maintainer actions (run_id, since)"`. */
+export const listMaintainerActions = (runId: string | null = null, since: string | null = null) =>
+  invoke<MaintainerAction[]>("list_maintainer_actions", { runId, since });
 
 /** DIB-FR-RPGJ: `"list factory inbox"`. */
 export const listFactoryInbox = () => invoke<InboxItem[]>("list_factory_inbox");

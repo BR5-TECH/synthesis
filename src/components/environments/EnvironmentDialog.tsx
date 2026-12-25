@@ -9,7 +9,6 @@ import * as api from "../../api";
 import { onEnvironmentChanged } from "../../environmentEvents";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { logInfo, logWarn } from "../../logging";
-import { windowEnvironment } from "../../state/environmentAddress";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
 import type {
   ComputeProvider,
@@ -21,7 +20,6 @@ import type {
   SettingsLeft,
   SshHostInput,
 } from "../../types";
-import { initialInput } from "../compute/formFields";
 import { ChooseProject } from "./ChooseProject";
 import { ConnectHost } from "./ConnectHost";
 import { ConnectSteps } from "./ConnectSteps";
@@ -56,7 +54,7 @@ type View =
   | { kind: "project"; id: string; left: readonly SettingsLeft[] };
 
 /** What a second try adds to the first one. */
-type More = Pick<ConnectInput, "confirmedKey" | "confirmedHost" | "updateNow">;
+type More = Pick<ConnectInput, "confirmedKey" | "confirmedHost" | "updateNow" | "newHost">;
 type Call = (more: More) => Promise<ConnectAnswer>;
 
 const failed = (reason: unknown): EnvironmentFailure => ({
@@ -71,7 +69,6 @@ const REFUSED_SIGN_INS = ["ssh_auth_failed", "ssh_key_locked"];
 /** The host whose sign-in the author corrects. A jump host is not the target. */
 interface RefusedSignIn {
   host: ComputeProvider;
-  isTarget: boolean;
   /** The connection that goes on after the correction. */
   goOn: Call;
 }
@@ -91,13 +88,8 @@ const refusedBy = async (
   target: string | null,
   goOn: Call,
 ): Promise<RefusedSignIn | null> => {
-  const id = failure.signInHost?.id ?? target;
-  const isTarget = id === target;
-  // The save of a jump host goes to the computer of the window. In a window of an
-  // environment that is not this laptop, and the record of the laptop is the one.
-  if (!isTarget && windowEnvironment() !== null) return null;
-  const host = await hostOf(id);
-  return host && { host, isTarget, goOn };
+  const host = await hostOf(failure.signInHost?.id ?? target);
+  return host && { host, goOn };
 };
 
 export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogProps) {
@@ -247,13 +239,10 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
       return api.connectEnvironment({ ...input, ...more });
     };
   /** RNU-FR-OZVA. The number of runs of the record is no part of the fields. */
-  const corrected = ({ host, isTarget, goOn }: RefusedSignIn, input: SshHostInput): Call =>
-    isTarget
-      ? toHost({ newHost: { ...input, ...{ maxRuns: host.maxRuns } } })
-      : async (more) => {
-          await api.saveComputeProvider({ ...initialInput("ssh", host), ...input });
-          return goOn(more);
-        };
+  const corrected =
+    ({ host, goOn }: RefusedSignIn, input: SshHostInput): Call =>
+    (more) =>
+      goOn({ ...more, newHost: { ...input, ...{ maxRuns: host.maxRuns } } });
   const known =
     (id: string): Call =>
     (more) => {

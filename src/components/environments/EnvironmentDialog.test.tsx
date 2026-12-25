@@ -17,7 +17,6 @@ const api = vi.hoisted(() => ({
   cloneEnvironmentRepository: vi.fn(),
   resolveProjectAtPath: vi.fn(),
   createEnvironmentFolder: vi.fn(),
-  saveComputeProvider: vi.fn(),
   copySettingsToEnvironment: vi.fn(),
   listRecentProjects: vi.fn(),
   listProjectsToClone: vi.fn(),
@@ -265,6 +264,7 @@ describe("connect to a remote environment", () => {
     // The other values of the record stay.
     const changed = { id: "h9", label: "vault", host: "vault.example.com", auth: "automatic" };
     expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      sshHost: "h9",
       newHost: expect.objectContaining({ ...changed, user: "root" }),
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("id_rsa needs its passphrase");
@@ -272,6 +272,7 @@ describe("connect to a remote environment", () => {
     await userEvent.type(screen.getByLabelText("Passphrase of the key for vault"), "words");
     await press("Try again");
     expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      sshHost: "h9",
       newHost: expect.objectContaining({ ...changed, passphrase: "words" }),
     });
   });
@@ -285,25 +286,24 @@ describe("connect to a remote environment", () => {
       fatal: true,
       signInHost: { id: "h8", label: "edge" },
     };
-    api.connectEnvironment.mockResolvedValueOnce(answer({ sshHost: "h9", failure }));
-    api.saveComputeProvider.mockRejectedValueOnce("keychain_unavailable: The keychain is locked.");
+    api.connectEnvironment
+      .mockResolvedValueOnce(answer({ sshHost: "h9", failure }))
+      .mockRejectedValueOnce("keychain_unavailable: The keychain is locked.");
     await show([]);
     await userEvent.click(row(/^gpu/));
     await press("Connect");
     const user = await screen.findByLabelText("User on edge");
     await userEvent.clear(user);
     await userEvent.type(user, "root{Enter}");
-    // A sign-in that was not saved leaves the fields, and nothing connects.
+    // A sign-in that was not saved leaves the fields.
     expect(await screen.findByText("The keychain is locked.")).toBeVisible();
-    expect(api.connectEnvironment).toHaveBeenCalledTimes(1);
     await userEvent.clear(screen.getByLabelText("User on edge"));
     await userEvent.type(screen.getByLabelText("User on edge"), "admin{Enter}");
-    await waitFor(() => expect(api.connectEnvironment).toHaveBeenCalledTimes(2));
-    expect(api.connectEnvironment).toHaveBeenLastCalledWith({ sshHost: "h9" });
-    expect(api.saveComputeProvider).toHaveBeenCalledTimes(2);
-    expect(api.saveComputeProvider).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: "h8", label: "edge", user: "admin", maxRuns: 3 }),
-    );
+    await waitFor(() => expect(api.connectEnvironment).toHaveBeenCalledTimes(3));
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      sshHost: "h9",
+      newHost: expect.objectContaining({ id: "h8", label: "edge", user: "admin", maxRuns: 3 }),
+    });
   });
 
   it("RNU-FR-MGNX: an environment with no settings asks before the copy, also after a refusal, and a skip copies nothing", async () => {
@@ -331,7 +331,9 @@ describe("connect to a remote environment", () => {
     await show([environment({ host: { ...HOST, hasSettings: false } })]);
     await press("Open…");
     await press("Copy and continue");
-    expect(await screen.findByText(/the rights of an administrator/)).toBeVisible();
+    // The step shows its last form when the projects are read, and there are none.
+    await screen.findByRole("button", { name: "Open this folder" });
+    expect(screen.getByText(/the rights of an administrator/)).toBeVisible();
     await press("Install on Build box");
     expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "docker");
     expect(await screen.findByText("sudo apt-get install docker.io")).toBeVisible();

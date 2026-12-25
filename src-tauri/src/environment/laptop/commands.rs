@@ -43,7 +43,8 @@ pub struct ConnectInput {
     pub environment: Option<String>,
     /// A saved SSH host.
     pub ssh_host: Option<String>,
-    /// A new SSH host. It is saved before the first try.
+    /// An SSH host to save before the first try: a new one, or one whose sign-in
+    /// the author corrected, which can be a jump host.
     pub new_host: Option<ProviderInput>,
     /// RNC-FR-ZQTB: the alias of a host of the SSH configuration file.
     pub config_host: Option<String>,
@@ -74,6 +75,10 @@ pub async fn connect_environment(
     all: All<'_>,
 ) -> Result<ConnectAnswer, String> {
     let all = all.inner().clone();
+    let saved = match input.new_host {
+        Some(host) => Some(save_host(&all, host).await.map_err(|failure| failure.message)?.id),
+        None => None,
+    };
     if let Some(id) = &input.environment {
         if let Some(key) = &input.confirmed_key {
             let own = || all.record(id).ok().and_then(|record| record.ssh_host);
@@ -90,13 +95,12 @@ pub async fn connect_environment(
         let environment = all.record(id).ok().map(|record| all.view(record));
         return Ok(ConnectAnswer { environment, ssh_host: None, failure });
     }
-    let host = match (input.ssh_host, input.new_host, input.config_host) {
-        (Some(host), _, _) => host,
-        (None, Some(new), _) => save_host(&all, new).await.map_err(|failure| failure.message)?.id,
-        (None, None, Some(alias)) => {
+    let host = match (input.ssh_host.or(saved), input.config_host) {
+        (Some(host), _) => host,
+        (None, Some(alias)) => {
             save_named(&all, &alias).await.map_err(|failure| failure.message)?.id
         }
-        (None, None, None) => return Err("Choose an SSH host.".to_string()),
+        (None, None) => return Err("Choose an SSH host.".to_string()),
     };
     if let Some(key) = &input.confirmed_key {
         let of = input.confirmed_host.as_ref().unwrap_or(&host);

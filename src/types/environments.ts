@@ -79,6 +79,7 @@ export interface Environment {
 export interface ConnectInput {
   environment?: string;
   sshHost?: string;
+  /** It is saved first. With another host or an environment, it is a corrected sign-in. */
   newHost?: SshHostInput;
   /** RNC-FR-ZQTB: the alias of a host of the SSH configuration file. */
   configHost?: string;

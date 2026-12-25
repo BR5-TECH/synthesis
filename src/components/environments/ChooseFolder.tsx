@@ -3,9 +3,10 @@
  * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-YSNW): a
  * folder, a clone, or a new project.
  */
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import * as api from "../../api";
+import { isFocusLost } from "../../hooks/lostFocus";
 import { addressOf } from "../../state/environmentAddress";
 import type { Environment, HostFolder, ProjectHandle } from "../../types";
 import { sentenceOf } from "./environmentText";
@@ -28,6 +29,10 @@ export function ChooseFolder({ environment, onOpen, onBack, children }: ChooseFo
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const id = useId();
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isFocusLost(body.current)) body.current?.querySelector("input")?.focus();
+  }, []);
 
   const run = async (doing: string, make: () => Promise<ProjectHandle>) => {
     setBusy(doing);
@@ -69,7 +74,7 @@ export function ChooseFolder({ environment, onOpen, onBack, children }: ChooseFo
 
   return (
     <>
-      <div className="modal__body env-dialog__scroll">
+      <div ref={body} className="modal__body env-dialog__scroll">
         {children}
         <HostFolderBrowser environment={environment.id} onChange={setFolder} />
         {making !== "none" && (

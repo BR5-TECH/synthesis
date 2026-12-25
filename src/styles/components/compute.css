@@ -449,8 +449,7 @@
 }
 .executors__add {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--sp-2);
 }
 @container (max-width: 520px) {
@@ -503,6 +502,21 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+}
+.compute-card .compute-confirm p {
+  margin: 0;
+}
+.compute-check:focus {
+  outline: none;
+}
+.compute-check > div:empty {
+  display: none;
+}
+.machine-kinds {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
 }
 .compute-fix p,
 .compute-check p {

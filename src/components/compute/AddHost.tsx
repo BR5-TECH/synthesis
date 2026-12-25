@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import * as api from "../../api";
+import { isFocusLost } from "../../hooks/lostFocus";
 import { logWarn } from "../../logging";
 import { useWindowHost } from "../../state/windowHost";
 import type { ComputeProvider } from "../../types/compute";
@@ -68,6 +69,17 @@ export function AddHost({ providers, held, onAdded, onCancel }: AddHostProps) {
     };
   }, []);
 
+  // The flow opened before the hosts were read, so the focus waits on a button of it.
+  const form = useRef<HTMLFormElement>(null);
+  const isRead = others !== null;
+  useEffect(() => {
+    const own = form.current;
+    if (!isRead || !own) return;
+    const flow = own.closest("section") ?? own;
+    if (!isFocusLost(own) && !flow.contains(document.activeElement)) return;
+    (own.querySelector<HTMLElement>("input:checked") ?? own.querySelector("input"))?.focus();
+  }, [isRead]);
+
   // The list was longer than the test, so the test can stand above the window.
   const step = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -126,7 +138,7 @@ export function AddHost({ providers, held, onAdded, onCancel }: AddHostProps) {
     );
   }
   return (
-    <form className="add-machine__step" onSubmit={(event) => void submit(event)}>
+    <form ref={form} className="add-machine__step" onSubmit={(event) => void submit(event)}>
       {others ? (
         <HostList pick={pick} sources={sources} taken={taken} from={from} />
       ) : (

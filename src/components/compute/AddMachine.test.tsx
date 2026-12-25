@@ -299,6 +299,37 @@ describe("Add a machine", () => {
     expect(calls("save_executor_pool")).toEqual([]);
   });
 
+  it("RXU-FR-VHTN, CPV-FR-NYBS: a jump host that refused is corrected on its own record, and the first host is tested again", async () => {
+    const edge = computeProvider({ id: "cp-edge", label: "edge", auth: "automatic", maxRuns: 3 });
+    const gpu = computeProvider({ id: "cp-gpu", label: "gpu", auth: "automatic", jumpHostId: "cp-edge" });
+    answers.list_compute_providers = () => [edge];
+    answers.save_ssh_config_host = () => gpu;
+    answers.save_compute_provider = ({ provider }) => ({ ...edge, ...provider });
+    const host = { id: "cp-edge", label: "edge" };
+    const nothing = { fingerprint: null, confirmed: false, system: null, missing: [], price: null };
+    const tests = [
+      { ...nothing, jumpRefused: { host, code: "ssh_auth_failed", message: "edge refuses the user." } },
+      { ...nothing, fingerprint: "SHA256:k", confirmed: true, system: "Linux 6.8" },
+    ];
+    answers.test_compute_provider = () => tests.shift();
+    await show("A computer that you have");
+    // The hosts are read after the flow opened, and the focus goes to the list.
+    await waitFor(() => expect(screen.getByRole("radio", { name: /^gpu/ })).toHaveFocus());
+    await user.click(button("Use gpu"));
+    const name = await screen.findByLabelText("User on edge");
+    expect(screen.getByRole("alert")).toHaveTextContent("edge refuses the user.");
+    await user.clear(name);
+    await user.type(name, "root{Enter}");
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+    expect(calls("save_compute_provider")[0].provider).toMatchObject({
+      id: "cp-edge",
+      user: "root",
+      maxRuns: 3,
+    });
+    expect(calls("test_compute_provider")).toEqual([{ id: "cp-gpu" }, { id: "cp-gpu" }]);
+    expect(onAdded.mock.calls[0][0]).toMatchObject({ id: "cp-gpu" });
+  });
+
   it("RXU-FR-ACQN, RXU-FR-TRGT: a vendor that the author set up before is added with one press", async () => {
     render(<AddMachine project onAdded={onAdded} onCancel={() => {}} />);
     await user.click(await screen.findByRole("button", { name: "Add Cloud" }));

@@ -12,6 +12,7 @@ import userEvent from "@testing-library/user-event";
 
 import { SettingsWindowApp } from "./SettingsWindowApp";
 import { resetLogBufferForTest } from "./logging";
+import { computeKinds, hetznerProvider } from "./test/computeFixtures";
 import { openSettingsSection } from "./test/settingsHarness";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetSettingsSections } from "./state/settingsSweep";
@@ -85,6 +86,7 @@ const CONTEXT = {
 /** SWN-FR-15: the same answer while no project is open. */
 const NO_PROJECT = { projectName: "", projectKey: "", contentRoot: "" };
 
+const PRICE = { hourly: 0.012, currency: "EUR" };
 let context = CONTEXT;
 
 let projectConfig: { lineEndings: string; draftTemplate: string | null };
@@ -634,6 +636,23 @@ describe("section routing (SWN-FR-06 / SWN-FR-HZWD)", () => {
     });
     await screen.findByTestId("agents-section");
     expect(screen.queryByLabelText(/nickname/i)).toBeNull();
+  });
+
+  it("RXU-FR-XJOD: a compute address opens the form of its provider one time", async () => {
+    invokeMock.mockImplementation(
+      ((answer) => async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === "list_compute_providers") return [hetznerProvider({ confirmedPrice: PRICE })];
+        if (cmd === "list_compute_kinds") return computeKinds();
+        if (/^list_(compute|orphan)/.test(cmd)) return [];
+        return answer(cmd, args);
+      })(invokeMock.getMockImplementation()!),
+    );
+    renderGlobal("compute:cp-hz");
+    const form = await screen.findByRole("form", { name: "Edit Hetzner provider" });
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    act(() => fireBusEvent("settings-window:route", { section: "global/compute" }));
+    expect(await screen.findByRole("listitem", { name: "Cloud" })).toBeVisible();
+    expect(screen.queryByRole("form")).toBeNull();
   });
 
   it("SWN-FR-HZWD: ignores a section its scope does not have", async () => {

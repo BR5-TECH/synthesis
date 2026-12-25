@@ -3,7 +3,7 @@
  * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-PUXI,
  * RNU-FR-ADDS, RNU-FR-FRST).
  */
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
@@ -75,12 +75,20 @@ export function ConnectHost({ environments, copy, onConnect, onPair, onBack }: C
   const isNew =
     choice?.kind !== "saved" || !environments.some((one) => one.sshHost === choice.id);
 
+  // The dialog opened before the hosts were read. Nothing outside it has the focus.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const own = form.current;
+    if (!read || !own || own.contains(document.activeElement)) return;
+    (own.querySelector<HTMLElement>("input:checked") ?? own.querySelector("input"))?.focus();
+  }, [read]);
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (choice) onConnect(inputOf(choice), choice.name, isNew);
   };
   return (
-    <form className="env-dialog__form" onSubmit={submit}>
+    <form ref={form} className="env-dialog__form" onSubmit={submit}>
       <div className="modal__body env-dialog__scroll">
         {changing && isNew ? (
           <CopyOptions choice={copy} />

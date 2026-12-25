@@ -4,13 +4,15 @@
  * RNU-FR-DVLH): one that the host has, or one of this computer that the host
  * clones.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { getWindowProjectId } from "../../api/invoke";
+import { isFocusLost } from "../../hooks/lostFocus";
 import { logWarn } from "../../logging";
 import { addressOf, parseAddress } from "../../state/environmentAddress";
 import type { CloneableProject, Environment, ProjectHandle, SettingsLeft } from "../../types";
+import { ApprovalNotice } from "./ApprovalNotice";
 import { ChooseFolder } from "./ChooseFolder";
 import { CopyLeft, useEnvironmentInstall } from "./CopyLeft";
 import { codeOf, sentenceOf, staysText } from "./environmentText";
@@ -88,9 +90,25 @@ export function ChooseProject({ environment, left, onOpen, onBack }: ChooseProje
     };
   }, [id]);
 
-  const notes = <CopyLeft name={name} docker={docker} left={left} />;
   const isRead = there !== null && here !== null;
   const isEmpty = isRead && there.length === 0 && here.length === 0;
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isRead && isFocusLost(body.current))
+      body.current?.querySelector<HTMLElement>(".env-list button")?.focus();
+  }, [isRead, browses]);
+
+  const notes = (
+    <>
+      {/* CPV-FR-CLDC: the installation connects again, and the host can ask. */}
+      {environment.approval && (
+        <div role="status">
+          <ApprovalNotice name={name} address={environment.approval} />
+        </div>
+      )}
+      <CopyLeft name={name} docker={docker} left={left} />
+    </>
+  );
   if (browses || isEmpty) {
     return (
       <ChooseFolder
@@ -98,7 +116,7 @@ export function ChooseProject({ environment, left, onOpen, onBack }: ChooseProje
         onOpen={onOpen}
         onBack={isEmpty ? onBack : () => setBrowses(false)}
       >
-        {isEmpty && notes}
+        {(isEmpty || environment.approval) && notes}
       </ChooseFolder>
     );
   }
@@ -143,7 +161,7 @@ export function ChooseProject({ environment, left, onOpen, onBack }: ChooseProje
 
   return (
     <>
-      <div className="modal__body env-dialog__scroll">
+      <div ref={body} className="modal__body env-dialog__scroll">
         {notes}
         {!isRead && (
           <p className="env-note" role="status">

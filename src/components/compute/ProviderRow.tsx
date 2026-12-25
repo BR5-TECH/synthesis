@@ -3,7 +3,7 @@
  * asks for (RXU-FR-TEST, RXU-FR-SPND, RXU-FR-XJOD), what a machine that is
  * powered off costs (RXU-FR-WARN), and a new sign-in to AWS (RXU-FR-GEYG).
  */
-import { useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
@@ -16,12 +16,16 @@ import {
   KIND_LABELS,
   limitsText,
   RUNS_CONTINUE,
+  testedSettings,
 } from "./computeText";
 import { ProviderCheck } from "./ProviderCheck";
+import { fixFor } from "./providerFix";
 import { signInAgain } from "./signInAgain";
 import { sizeText } from "./sizeModel";
 import { useAwsSignIn } from "./useAwsSignIn";
 import { useProviderCheck } from "./useProviderCheck";
+
+const CONFIRM_KEY = fixFor("host_key_unconfirmed")?.label;
 
 interface ProviderRowProps {
   provider: ComputeProvider;
@@ -36,6 +40,8 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
   const [error, setError] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [removing, setRemoving] = useState(false);
+  /** The question of the key takes the place of the button that asked for it. */
+  const [asksKey, setAsksKey] = useState(false);
   const ssh = provider.kind === "ssh";
   const aws = provider.aws;
   const signIn = useAwsSignIn();
@@ -79,6 +85,15 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
       refused("sign_in", reason);
     }
   };
+
+  // RXU-FR-XJOD: to read a price is no decision, so it is there to confirm. Other
+  // settings have another price.
+  const lacksPrice = !ssh && !provider.confirmedPrice && !provider.loginRequired;
+  const settings = testedSettings(provider);
+  useEffect(() => {
+    if (lacksPrice) void check.run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lacksPrice, settings]);
 
   const testing = check.doing === "test";
   const { result } = check;
@@ -170,20 +185,37 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
       )}
       {!ssh && !provider.confirmedPrice && !result?.price && (
         <p className="t-ui-xs">
-          The spend is not confirmed, so no VM starts. Test the connection to read the price.
+          The spend is not confirmed, so no VM starts.
+          {testing && " Reading the price…"}
         </p>
       )}
       {ssh && !provider.hostFingerprint && !result && (
-        <p className="t-ui-xs">
-          The host key is not confirmed, so no turn runs on this host. Test the connection to read it.
-        </p>
+        <div className="compute-confirm">
+          <p className="t-ui-xs">The host key is not confirmed, so no turn runs on this host.</p>
+          {!check.refusal && (
+            <button
+              type="button"
+              className="btn btn--default btn--sm"
+              aria-label={`${CONFIRM_KEY}: ${provider.label}`}
+              aria-disabled={testing}
+              onClick={(event) => {
+                // WebKit does not focus a clicked button.
+                event.currentTarget.focus();
+                setAsksKey(true);
+                void check.run();
+              }}
+            >
+              {CONFIRM_KEY}
+            </button>
+          )}
+        </div>
       )}
       {signedIn && !provider.loginRequired && (
         <p className="t-ui-xs" role="status">
           You are signed in again. {RUNS_CONTINUE}
         </p>
       )}
-      <ProviderCheck provider={provider} check={check} />
+      <ProviderCheck provider={provider} check={check} holdsFocus={asksKey} />
       {(error ?? signIn.error) && (
         <p className="docker-alert" role="alert">
           {error ?? signIn.error}

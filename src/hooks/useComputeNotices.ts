@@ -111,10 +111,13 @@ export function useComputeNotices(projectKey: string | null): void {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     const shown = new Set<string>();
-    const read = () =>
-      listComputeNotices()
+    /** The last read. An earlier answer would show a notice that ended. */
+    let latest = 0;
+    const read = () => {
+      const turn = ++latest;
+      return listComputeNotices()
         .then((notices) => {
-          if (cancelled) return;
+          if (cancelled || turn !== latest) return;
           // A notice that ended shows again when its cause comes back.
           const held = new Set(notices.map((notice) => notice.id));
           for (const id of [...shown]) if (!held.has(id)) shown.delete(id);
@@ -127,6 +130,7 @@ export function useComputeNotices(projectKey: string | null): void {
         .catch((reason) =>
           logDebug(["frontend", "remote"], "compute notices not read", { error: String(reason) }),
         );
+    };
     onComputeNoticesChanged(() => void read())
       .then((stop) => {
         if (cancelled) stop();

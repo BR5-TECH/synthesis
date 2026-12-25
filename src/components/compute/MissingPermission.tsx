@@ -20,8 +20,8 @@ export const policyOf = (permissions: readonly string[]): string =>
 
 interface MissingPermissionProps {
   kind: ProviderKind;
-  /** The sentence of the backend, which names the permission. */
-  message: string;
+  /** The sentence of the backend, which names the permission. The surface can have it. */
+  message?: string;
   busy: boolean;
   onCheck: () => void;
 }
@@ -42,9 +42,11 @@ export function MissingPermission({ kind, message, busy, onCheck }: MissingPermi
   }, [kind]);
   return (
     <div className="compute-confirm">
-      <p className="env-note env-note--error" role="alert">
-        {message}
-      </p>
+      {message && (
+        <p className="env-note env-note--error" role="alert">
+          {message}
+        </p>
+      )}
       {permissions.length > 0 && (
         <>
           <p className="env-note">

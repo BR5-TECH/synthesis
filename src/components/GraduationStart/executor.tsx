@@ -3,7 +3,7 @@
  * (`../../../specifications/ui/GSD-graduation-start-dialog.md` GSD-FR-EXFL,
  * GSD-FR-KWLM).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { logDebug, logInfo } from "../../logging";
@@ -15,10 +15,14 @@ import { useComputeChanged } from "../compute/useComputeData";
 /** The executors of the pool, where it holds a provider. */
 function usePoolWithProvider(): [readonly ExecutorView[], () => void] {
   const [executors, setExecutors] = useState<readonly ExecutorView[]>([]);
+  /** The last read. The answer of an earlier one does not replace a newer one. */
+  const latest = useRef(0);
   const load = useCallback(() => {
+    const turn = ++latest.current;
     void Promise.resolve()
       .then(() => api.loadExecutorPool())
       .then((state) => {
+        if (turn !== latest.current) return;
         const found = state?.executors ?? [];
         setExecutors(found.some((one) => one.providerId !== null) ? found : []);
       })
@@ -26,7 +30,7 @@ function usePoolWithProvider(): [readonly ExecutorView[], () => void] {
         logDebug(["frontend", "remote"], "the executors of a start could not be read", {
           code: computeErrorCode(reason),
         });
-        setExecutors([]);
+        if (turn === latest.current) setExecutors([]);
       });
   }, []);
   useEffect(() => load(), [load]);
@@ -37,12 +41,14 @@ function usePoolWithProvider(): [readonly ExecutorView[], () => void] {
 interface RunExecutorNoteProps {
   /** GSD-FR-EXFL: the run waits for an executor. */
   waits: boolean;
+  /** GSD-FR-KWLM: the run starts now, on an executor that the dialog can name. */
+  names: boolean;
   disabled: boolean;
   /** The pool changed, so the capacity can be another one. */
   onAdded: () => void;
 }
 
-export function RunExecutorNote({ waits, disabled, onAdded }: RunExecutorNoteProps) {
+export function RunExecutorNote({ waits, names, disabled, onAdded }: RunExecutorNoteProps) {
   const [executors, load] = usePoolWithProvider();
   const [adding, setAdding] = useState(false);
   // EXP-FR-PLAC: the first one with room.
@@ -70,9 +76,10 @@ export function RunExecutorNote({ waits, disabled, onAdded }: RunExecutorNotePro
           </div>
         </div>
       ) : (
+        names &&
         next && (
           <p className="t-ui-xs graduation-start__note" data-testid="graduation-start-executor">
-            A run goes to {next.label} now
+            The run goes to {next.label} now
             {next.kind === "vm_provider" && next.price
               ? `, at ${formatHourly(next.price.hourly, next.price.currency)} for its VM`
               : ""}

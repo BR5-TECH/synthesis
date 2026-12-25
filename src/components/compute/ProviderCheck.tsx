@@ -1,12 +1,14 @@
 /**
  * What a connection test found, with the act that ends it
  * (`../../../specifications/ui/RXU-remote-execution-ui.md` RXU-FR-TEST,
- * RXU-FR-SPND, RXU-FR-XJOD, RXU-FR-PEMA, RXU-FR-FYIR).
+ * RXU-FR-SPND, RXU-FR-XJOD, RXU-FR-VHTN, RXU-FR-PEMA, RXU-FR-FYIR).
  */
 import { useEffect, useRef, useState } from "react";
 
+import * as api from "../../api";
+import { isFocusLost } from "../../hooks/lostFocus";
 import { useWindowHost } from "../../state/windowHost";
-import type { ComputeProvider } from "../../types/compute";
+import type { ComputeProvider, ComputeProviderTest } from "../../types/compute";
 import { ApprovalNotice } from "../environments/ApprovalNotice";
 import { isKeyWarning, keyQuestion } from "../environments/environmentText";
 import { HostSignIn } from "../hosts/HostSignIn";
@@ -20,13 +22,32 @@ interface ProviderCheckProps {
   check: ProviderCheckState;
 }
 
-export function ProviderCheck({ provider, check }: ProviderCheckProps) {
+export function ProviderCheck({
+  provider,
+  check,
+  holdsFocus = false,
+}: ProviderCheckProps & {
+  /** The author started the test with a button that goes away. */
+  holdsFocus?: boolean;
+}) {
   const from = useWindowHost();
   const { result, doing, approval, refusal, corrected } = check;
+  const box = useRef<HTMLDivElement>(null);
+  const hadFocus = useRef(false);
+  // A button goes away with its question. The focus goes to the answer and not to
+  // the next button, so that a held Enter key confirms nothing.
+  useEffect(() => {
+    if ((holdsFocus || hadFocus.current) && isFocusLost(box.current)) box.current?.focus();
+  }, [doing, result, refusal, corrected, holdsFocus]);
   const isSsh = provider.kind === "ssh";
   const isLocked = refusal?.code === "ssh_key_locked";
   return (
-    <>
+    <div
+      ref={box}
+      className="compute-check"
+      tabIndex={-1}
+      onFocus={() => (hadFocus.current = true)}
+    >
       <div role="status">
         {approval && <ApprovalNotice name={provider.label} address={approval} />}
         {result && isSsh && !result.confirmed && result.fingerprint && (
@@ -79,7 +100,49 @@ export function ProviderCheck({ provider, check }: ProviderCheckProps) {
             {refusal.message}
           </p>
         ))}
-    </>
+      {result?.jumpRefused && (
+        <JumpSignIn key={result.jumpRefused.code} jump={result.jumpRefused} check={check} />
+      )}
+    </div>
+  );
+}
+
+interface JumpSignInProps {
+  jump: NonNullable<ComputeProviderTest["jumpRefused"]>;
+  check: ProviderCheckState;
+}
+
+/** CPV-FR-NYBS: the fields of the jump host that refused, on its own record. */
+function JumpSignIn({ jump, check }: JumpSignInProps) {
+  const from = useWindowHost();
+  const [host, setHost] = useState<ComputeProvider | null>(null);
+  const { id } = jump.host;
+  useEffect(() => {
+    let live = true;
+    void api
+      .listComputeProviders()
+      .then((all) => live && setHost(all.find((one) => one.id === id) ?? null))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  const message = (
+    <p className="docker-alert" role="alert">
+      {jump.message}
+    </p>
+  );
+  if (!host) return message;
+  return (
+    <HostSignIn
+      host={host}
+      locked={jump.code === "ssh_key_locked"}
+      from={from}
+      busy={check.doing !== null}
+      onTry={(input) => void check.signIn(input, host)}
+    >
+      {message}
+    </HostSignIn>
   );
 }
 
@@ -149,10 +212,12 @@ interface CheckedProviderProps {
   provider: ComputeProvider;
   /** The provider can take runs now. */
   onReady: (provider: ComputeProvider) => void;
+  /** False where the surface opened by itself, and the focus is at another place. */
+  holdsFocus?: boolean;
 }
 
 /** A test that starts by itself, for a surface that opens for it. */
-export function CheckedProvider({ provider, onReady }: CheckedProviderProps) {
+export function CheckedProvider({ provider, onReady, holdsFocus = true }: CheckedProviderProps) {
   const [current, setCurrent] = useState(provider);
   const check = useProviderCheck(current, {
     onChanged: (saved) => saved && setCurrent(saved),
@@ -177,7 +242,7 @@ export function CheckedProvider({ provider, onReady }: CheckedProviderProps) {
           Testing the connection to {current.label}…
         </p>
       )}
-      <ProviderCheck provider={current} check={check} />
+      <ProviderCheck provider={current} check={check} holdsFocus={holdsFocus} />
       {check.refusal && !hasAsked && (
         <button
           type="button"

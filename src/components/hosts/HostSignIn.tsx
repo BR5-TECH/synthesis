@@ -21,7 +21,7 @@ interface HostSignInProps {
   /** The buttons before **Try again**. */
   actions?: ReactNode;
   children: ReactNode;
-  /** The classes of the box of the fields, and of the box of the buttons. */
+  /** In a dialog: the classes of the box of the fields, and of the buttons. */
   bodyClass?: string;
   actionsClass?: string;
 }
@@ -46,8 +46,8 @@ export function HostSignIn({
     if (ready && !busy) onTry({ ...hostInput(host.label, fields), id: host.id });
   };
   return (
-    <form className="env-dialog__form host-sign-in" onSubmit={submit}>
-      <div className={bodyClass}>
+    <form className={bodyClass ? "env-dialog__form" : "host-sign-in"} onSubmit={submit}>
+      <div className={bodyClass ?? "host-sign-in__fields"}>
         {children}
         {locked ? (
           <div className="docker-field">

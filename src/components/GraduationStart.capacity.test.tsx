@@ -161,14 +161,25 @@ describe("the executor of a run", () => {
     pool = executorPoolState([executorView({ state: "full" }), cloud]);
     draw();
     const note = await screen.findByTestId("graduation-start-executor");
-    expect(note).toHaveTextContent("A run goes to Cloud now, at EUR 0.0120/h for its VM.");
-    await userEvent.click(screen.getByRole("radio", { name: "Work directly" }));
-    expect(screen.queryByTestId("graduation-start-executor")).toBeNull();
-
-    cleanup();
-    pool = executorPoolState([executorView()]);
-    draw();
+    expect(note).toHaveTextContent("The run goes to Cloud now, at EUR 0.0120/h for its VM.");
+    // A running stream can have an executor of its own.
     await settled();
+    expect(screen.queryByTestId("graduation-start-executor")).toBeNull();
+  });
+
+  it.each<[string, () => ExecutorPoolState, GraduationCapacity]>([
+    ["the pool holds this machine alone", () => executorPoolState([executorView()]), capacityOf(2, 0)],
+    ["the run waits for a project slot", () => executorPoolState([cloud]), capacityOf(2, 2)],
+  ])("GSD-FR-KWLM: names no executor where %s", async (_, held, now) => {
+    pool = held();
+    capacity = now;
+    draw();
+    await screen.findByRole("textbox", { name: "Name" });
+    await waitFor(() => {
+      const read = invoked.mock.calls.map(([command]) => command);
+      expect(read).toEqual(expect.arrayContaining(["load_executor_pool", "get_graduation_capacity"]));
+    });
+    await act(async () => {});
     expect(screen.queryByTestId("graduation-start-executor")).toBeNull();
   });
 
@@ -384,11 +395,7 @@ describe("a new stream", () => {
     const base = invoked.getMockImplementation()!;
     let refuse = true;
     invoked.mockImplementation(async (command, args, options) => {
-      if (command === "load_executor_pool") return pool;
-    if (command === "save_executor_pool") return (pool = executorPoolState([executorView()]));
-    if (command === "list_compute_providers") return [];
-    if (command === "list_compute_kinds") return computeKinds();
-    if (command === "create_work_stream") {
+      if (command === "create_work_stream") {
         streams = [...streams, stream("made")];
         return { id: "made" };
       }

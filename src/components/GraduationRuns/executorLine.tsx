@@ -3,7 +3,7 @@
  * it, and the move to another one (GRU-FR-EXNM, GRU-FR-WAIX, RXU-FR-XJOD,
  * GRU-FR-MVEX).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
@@ -18,11 +18,16 @@ const RESTS: ReadonlyArray<GraduationRun["state"]> = ["interrupted", "blocked", 
 
 function usePool(enabled: boolean): [ExecutorPoolState | null, () => void] {
   const [pool, setPool] = useState<ExecutorPoolState | null>(null);
+  /** The last read. The answer of an earlier one does not replace a newer one. */
+  const latest = useRef(0);
   const load = useCallback(() => {
     if (!enabled) return;
+    const turn = ++latest.current;
     api
       .loadExecutorPool()
-      .then((loaded) => setPool(Array.isArray(loaded?.executors) ? loaded : null))
+      .then((loaded) => {
+        if (turn === latest.current) setPool(Array.isArray(loaded?.executors) ? loaded : null);
+      })
       .catch((reason) =>
         logWarn(["frontend", "remote"], "executor pool could not be read", {
           code: computeErrorCode(reason),

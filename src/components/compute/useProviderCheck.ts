@@ -105,13 +105,14 @@ export function useProviderCheck(
     }
   };
 
-  /** Another user, key, or passphrase for the host. */
-  const signIn = async (input: SshHostInput) => {
+  /** Another user, key, or passphrase for `host`, which can be a jump host. */
+  const signIn = async (input: SshHostInput, host = provider) => {
     setRefusal(null);
+    const isOwn = host.id === provider.id;
     try {
-      const saved = await api.saveComputeProvider({ ...initialInput("ssh", provider), ...input });
-      onChanged(saved);
-      await run(saved, true);
+      const saved = await api.saveComputeProvider({ ...initialInput("ssh", host), ...input });
+      onChanged(isOwn ? saved : undefined);
+      await run(isOwn ? saved : provider, true);
     } catch (reason) {
       refuse("host_sign_in", reason);
     }

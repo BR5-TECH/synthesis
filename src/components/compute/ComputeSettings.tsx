@@ -68,10 +68,15 @@ export function ComputeSettings({ editRequest, onEditRequestHandled }: ComputeSe
     setError(computeErrorMessage(reason));
   }, []);
 
+  /** The last read. The answer of an earlier one does not replace a newer one. */
+  const latest = useRef(0);
   const reload = useCallback(() => {
+    const turn = ++latest.current;
     api
       .listComputeProviders()
-      .then((loaded) => setProviders(loaded))
+      .then((loaded) => {
+        if (turn === latest.current) setProviders(loaded);
+      })
       .catch((reason) => refused("list_providers", reason));
   }, [refused]);
 

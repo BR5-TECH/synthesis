@@ -3,9 +3,10 @@
  * (`../../../specifications/ui/RXU-remote-execution-ui.md` RXU-FR-XJOD,
  * RXU-FR-FYIR). It stands on the row of an executor and in the run region.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
+import { isFocusLost } from "../../hooks/lostFocus";
 import { logWarn } from "../../logging";
 import { formatSectionAddress } from "../../settingsWindow";
 import type { ComputeProvider, MachineSize, SizeQuote } from "../../types/compute";
@@ -16,10 +17,12 @@ import {
   formatHourly,
   limitsText,
 } from "./computeText";
-import { CheckedProvider } from "./ProviderCheck";
+import { MissingPermission } from "./MissingPermission";
+import { CheckedProvider, ProviderCheck } from "./ProviderCheck";
 import { fixFor, type FixKind } from "./providerFix";
 import { signInAgain } from "./signInAgain";
 import { useAwsSignIn } from "./useAwsSignIn";
+import { useProviderCheck } from "./useProviderCheck";
 
 interface ComputeFixProps {
   providerId: string;
@@ -44,6 +47,8 @@ export function ComputeFix({ providerId, label, code, onFixed }: ComputeFixProps
   const [error, setError] = useState<string | null>(null);
   const signIn = useAwsSignIn();
   const kind = fix?.kind;
+  /** The author pressed the button, which goes away with its question. */
+  const isPressed = useRef(false);
 
   const attempt = useCallback(async (what: string, work: () => Promise<void>) => {
     setBusy(true);
@@ -87,8 +92,9 @@ export function ComputeFix({ providerId, label, code, onFixed }: ComputeFixProps
 
   if (!fix) return null;
 
-  const start = () =>
-    attempt(fix.kind, async () => {
+  const start = () => {
+    isPressed.current = true;
+    return attempt(fix.kind, async () => {
       if (fix.kind === "edit") {
         await api.openSettingsWindow(formatSectionAddress("global", "compute", providerId));
         return;
@@ -101,6 +107,7 @@ export function ComputeFix({ providerId, label, code, onFixed }: ComputeFixProps
       }
       setAsks({ kind: fix.kind, own: null });
     });
+  };
 
   if (asks && provider) {
     const { own } = asks;
@@ -128,8 +135,14 @@ export function ComputeFix({ providerId, label, code, onFixed }: ComputeFixProps
               Use {label} at {formatHourly(own.quote.price.hourly, own.quote.price.currency)}
             </button>
           </div>
+        ) : asks.kind === "policy" ? (
+          <NeededPolicy provider={provider} onReady={onFixed} />
         ) : (
-          <CheckedProvider provider={provider} onReady={onFixed} />
+          <CheckedProvider
+            provider={provider}
+            onReady={onFixed}
+            holdsFocus={isPressed.current}
+          />
         )}
         {error && (
           <p className="docker-alert" role="alert">
@@ -169,6 +182,42 @@ export function ComputeFix({ providerId, label, code, onFixed }: ComputeFixProps
           {error ?? signIn.error}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * RXU-FR-NAPV: the policy, before any test. A connection test does not use each
+ * permission, so only the author starts it.
+ */
+function NeededPolicy({
+  provider,
+  onReady,
+}: {
+  provider: ComputeProvider;
+  onReady: () => void;
+}) {
+  const [current, setCurrent] = useState(provider);
+  const check = useProviderCheck(current, {
+    onChanged: (saved) => saved && setCurrent(saved),
+    onReady,
+  });
+  const { refusal, result } = check;
+  const isMissing = refusal?.code === "permission_missing";
+  // The button that asked for the policy went away with it.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isFocusLost(box.current)) box.current?.focus();
+  }, []);
+  return (
+    <div ref={box} className="compute-check" tabIndex={-1}>
+      <MissingPermission
+        kind={provider.kind}
+        message={isMissing ? refusal.message : undefined}
+        busy={check.doing !== null}
+        onCheck={() => void check.checkAgain()}
+      />
+      {(result || (refusal && !isMissing)) && <ProviderCheck provider={current} check={check} />}
     </div>
   );
 }

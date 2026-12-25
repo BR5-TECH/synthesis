@@ -6,9 +6,9 @@
 
 /**
  * `sign_in` opens the browser, `price` and `check` ask what is missing in
- * place, and `edit` opens the settings of the provider.
+ * place, `policy` shows what the role needs, and `edit` opens the settings of the provider.
  */
-export type FixKind = "sign_in" | "price" | "check" | "edit";
+export type FixKind = "sign_in" | "price" | "check" | "policy" | "edit";
 
 export interface ProviderFix {
   kind: FixKind;
@@ -28,7 +28,7 @@ const FIXES: Record<string, ProviderFix | null> = {
   tool_missing: { kind: "check", label: "Install the tools" },
   ssh_auth_failed: { kind: "check", label: "Correct the sign-in" },
   ssh_key_locked: { kind: "check", label: "Enter the passphrase" },
-  permission_missing: { kind: "check", label: "Show the permissions" },
+  permission_missing: { kind: "policy", label: "Show the permissions" },
   // The project does not permit another machine, so no act on the provider helps.
   devcontainer_unsupported: null,
   codex_login_folder: null,

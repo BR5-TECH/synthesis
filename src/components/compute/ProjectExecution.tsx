@@ -231,9 +231,9 @@ export function ProjectExecution() {
               <AddMachine project start={adding} onAdded={added} onCancel={closeFlow} />
             ) : (
               <div className="executors__add">
-                <span className="t-label" id={`${id}-add`}>
+                <h4 className="env-heading" id={`${id}-add`}>
                   Add a machine
-                </span>
+                </h4>
                 <MachineKinds
                   labelId={`${id}-add`}
                   ready={available}

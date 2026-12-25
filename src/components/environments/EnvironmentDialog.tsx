@@ -116,8 +116,10 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
     setView({ kind: "list" });
   };
   cancelRef.current = cancel;
-  const busy = view.kind === "connect" && !failure;
-  useModalFocus(dialogRef, () => (busy ? cancelRef.current() : onClose()), { capture: true });
+  // A connection that waits for an update still tries, and its answer can come.
+  const isTrying =
+    view.kind === "connect" && (!failure || failure.code === "service_update_waits");
+  useModalFocus(dialogRef, () => (isTrying ? cancelRef.current() : onClose()), { capture: true });
 
   // RNU-FR-STEP: a host that has no record yet tells its steps with no id.
   useEffect(() => {
@@ -250,6 +252,13 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
       return api.connectEnvironment({ environment: id, ...more });
     };
 
+  // A step takes its controls with it, so the focus goes to the dialog, and a
+  // step that has a first choice takes it from there.
+  const seen = `${view.kind} ${failure?.code ?? ""}`;
+  useEffect(() => {
+    if (document.activeElement === document.body) dialogRef.current?.focus();
+  }, [seen]);
+
   const begun = useRef(false);
   useEffect(() => {
     if (begun.current || !start || start === "hosts") return;
@@ -295,7 +304,7 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
             className="btn btn--ghost btn--sm"
             aria-label="Close"
             onClick={() => {
-              if (busy) cancel();
+              if (isTrying) cancel();
               onClose();
             }}
           >
@@ -376,10 +385,8 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
               void run(connection.name, connection.call, connection.copies, { updateNow: true })
             }
             onBack={() => {
-              // A connection that waits for an update still tries.
-              if (connecting) void api.disconnectEnvironment(connecting).catch(() => {});
-              setConnecting(null);
-              setView({ kind: "list" });
+              if (isTrying || connecting) cancel();
+              else setView({ kind: "list" });
             }}
           />
         )}

@@ -3,7 +3,7 @@
  * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-PUXI,
  * RNU-FR-WBQJ, RNU-FR-WAPS). A remote environment and an executor use it.
  */
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import type { TailscaleComputers } from "../../types";
 import {
@@ -99,6 +99,24 @@ export function useHostPick(
   };
 }
 
+/** How many rows stand below the part of the list that shows. */
+function useRowsBelow(list: RefObject<HTMLDivElement | null>, pick: HostPick) {
+  const [count, setCount] = useState(0);
+  const look = useCallback(() => {
+    const box = list.current;
+    if (!box || box.scrollHeight <= box.clientHeight) return setCount(0);
+    const end = box.scrollTop + box.clientHeight;
+    const rows = [...box.querySelectorAll<HTMLElement>(".host-pick__row")];
+    setCount(rows.filter((row) => row.offsetTop + row.offsetHeight > end + 1).length);
+  }, [list]);
+  useEffect(() => {
+    look();
+    window.addEventListener("resize", look);
+    return () => window.removeEventListener("resize", look);
+  }, [look, pick.shown.length, pick.isOther]);
+  return { count, look };
+}
+
 interface HostListProps {
   pick: HostPick;
   sources: HostSources;
@@ -111,6 +129,8 @@ interface HostListProps {
 
 export function HostList({ pick, sources, taken = () => null, from, actions }: HostListProps) {
   const id = useId();
+  const list = useRef<HTMLDivElement>(null);
+  const below = useRowsBelow(list, pick);
   const { rows, filter, setFilter, shown, row: chosen, isOther, select } = pick;
   const note = sources.tailnet && TAILSCALE_NOTE[sources.tailnet.state];
 
@@ -128,40 +148,53 @@ export function HostList({ pick, sources, taken = () => null, from, actions }: H
         />
       )}
       {rows.length > 0 && (
-        <div className="host-pick__list" role="radiogroup" aria-label="Host">
-          {GROUPS.map(([group, title]) => {
-            const members = shown.filter((row) => row.group === group);
-            if (members.length === 0) return null;
-            return (
-              <div key={group} role="group" aria-labelledby={`${id}-${group}`}>
-                <div className="host-pick__group" id={`${id}-${group}`}>
-                  {title}
+        <div className="host-pick__frame">
+          <div
+            ref={list}
+            className="host-pick__list"
+            role="radiogroup"
+            aria-label="Host"
+            onScroll={below.look}
+          >
+            {GROUPS.map(([group, title]) => {
+              const members = shown.filter((row) => row.group === group);
+              if (members.length === 0) return null;
+              return (
+                <div key={group} role="group" aria-labelledby={`${id}-${group}`}>
+                  <div className="host-pick__group" id={`${id}-${group}`}>
+                    {title}
+                  </div>
+                  {members.map((row) => {
+                    const why = taken(row);
+                    return (
+                      <label key={row.key} className="host-pick__row" data-taken={!!why}>
+                        <input
+                          type="radio"
+                          name={`${id}-host`}
+                          checked={row.key === chosen?.key}
+                          disabled={!!why}
+                          onChange={() => select(row.key)}
+                        />
+                        <span className="host-pick__name">{row.name}</span>
+                        <span className="host-pick__where">
+                          <span className="host-pick__address">{row.address}</span>
+                          {(why || row.offline) && (
+                            <span className="host-pick__state">{why ?? "Offline"}</span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
                 </div>
-                {members.map((row) => {
-                  const why = taken(row);
-                  return (
-                    <label key={row.key} className="host-pick__row" data-taken={!!why}>
-                      <input
-                        type="radio"
-                        name={`${id}-host`}
-                        checked={row.key === chosen?.key}
-                        disabled={!!why}
-                        onChange={() => select(row.key)}
-                      />
-                      <span className="host-pick__name">{row.name}</span>
-                      <span className="host-pick__where">
-                        <span className="host-pick__address">{row.address}</span>
-                        {(why || row.offline) && (
-                          <span className="host-pick__state">{why ?? "Offline"}</span>
-                        )}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            );
-          })}
-          {shown.length === 0 && <p className="env-note">No host matches this text.</p>}
+              );
+            })}
+            {shown.length === 0 && <p className="env-note">No host matches this text.</p>}
+          </div>
+          {below.count > 0 && (
+            <p className="host-pick__more" aria-hidden="true">
+              {below.count === 1 ? "1 more host below" : `${below.count} more hosts below`}
+            </p>
+          )}
         </div>
       )}
       {note && <p className="env-note">{note}</p>}

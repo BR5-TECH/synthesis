@@ -223,6 +223,22 @@ describe("connect to a remote environment", () => {
     );
   });
 
+  it("RNU-FR-FRST: a host that has settings gets no copy, and one that has an environment shows no text about the installation", async () => {
+    const known = environment({ ...OFFLINE, sshHost: "h1" });
+    api.connectEnvironment.mockResolvedValueOnce(answer({ environment: environment({ id: "e5" }) }));
+    await show([known]);
+    await press("Add an environment…");
+    expect(await screen.findByRole("radio", { name: /^Build server/ })).toBeChecked();
+    expect(screen.queryByText(/Synthesis installs its service/)).toBeNull();
+    await userEvent.click(row(/^gpu/));
+    expect(screen.getByText(/Synthesis installs its service/)).toBeVisible();
+    tell(environment({ id: "e5" }));
+    await press("Connect");
+    await waitFor(() => expect(api.environmentStatus).toHaveBeenCalledWith("e5"));
+    expect(api.setEnvironmentSecretMode).not.toHaveBeenCalled();
+    expect(api.copySettingsToEnvironment).not.toHaveBeenCalled();
+  });
+
   it("RNU-FR-WBQJ, RNU-FR-ADDS: another host is one field, and its other values are options", async () => {
     await show([]);
     await press("Another host…");
@@ -336,6 +352,10 @@ describe("connect to a remote environment", () => {
     expect(screen.getByText(/the rights of an administrator/)).toBeVisible();
     await press("Install on Build box");
     expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "docker");
+    // CPV-FR-CLDC: the installation connects again, and the host can ask.
+    tell(environment({ approval: "https://login.example.com/a/1f2" }));
+    expect(button("Open in browser")).toBeVisible();
+    tell(environment());
     expect(await screen.findByText("sudo apt-get install docker.io")).toBeVisible();
     await press("Check again");
     expect(await screen.findByText("Docker is on Build box now.")).toBeVisible();
@@ -468,6 +488,28 @@ describe("connect to a remote environment", () => {
     expect(await screen.findByRole("button", { name: "Open this folder" })).toBeVisible();
   });
 
+  it.each([
+    ["Back", () => press("Back")],
+    ["Escape", () => userEvent.keyboard("{Escape}")],
+    ["the close button", () => press("Close")],
+  ])("RNU-FR-STEP: %s ends a try that waits for an update, and its answer opens nothing", async (_, leave) => {
+    const known = environment(OFFLINE);
+    let late: (value: ConnectAnswer) => void = () => {};
+    api.connectEnvironment.mockImplementationOnce(() => new Promise((resolve) => (late = resolve)));
+    await show([known]);
+    await press("Connect");
+    tell({
+      ...known,
+      state: "connecting",
+      step: "update",
+      failure: { code: "service_update_waits", message: "A run works there.", fatal: false },
+    });
+    await leave();
+    expect(api.disconnectEnvironment).toHaveBeenCalledWith("b01d");
+    await act(async () => late(answer({ environment: environment() })));
+    expect(screen.getByRole("dialog", { name: "Remote environments" })).toBeVisible();
+  });
+
   it("RNC-FR-PAIR: a pairing code connects with no SSH host", async () => {
     api.pairEnvironment.mockResolvedValue(
       answer({
@@ -528,6 +570,7 @@ describe("connect to a remote environment", () => {
   ])("RNU-FR-WAPS: with Tailscale %s the form says what is missing", async (state, text) => {
     api.listTailscaleComputers.mockResolvedValue({ state, computers: [] });
     await show([]);
+    await waitFor(() => expect(api.listTailscaleComputers).toHaveBeenCalled());
     await act(async () => {});
     if (text) expect(await screen.findByText(text)).toBeVisible();
     else expect(screen.queryByText(/Tailscale (is|needs)/)).toBeNull();

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { ExecutorLine } from "./executorLine";
 import { resetLogBufferForTest } from "../../logging";
-import { awsProvider, executorPoolState, executorView, sshExecutor } from "../../test/computeFixtures";
+import { awsProvider, computeKinds, executorPoolState, executorView, sshExecutor } from "../../test/computeFixtures";
 import { makeRun } from "../../test/graduationFixtures";
 import type { GraduationRun } from "../../types";
 import type { ExecutorPoolState, ExecutorView } from "../../types/compute";
@@ -42,7 +42,12 @@ beforeEach(() => {
   invokeMock.mockImplementation((command: string) => {
     if (command === "append_log_records") return Promise.resolve();
     if (command === "load_executor_pool") return Promise.resolve(state);
-    if (command === "list_compute_providers") return Promise.resolve([awsProvider()]);
+    const price = { hourly: 0.2, currency: "USD" };
+    if (command === "list_compute_providers") {
+      return Promise.resolve([awsProvider({ confirmedPrice: price })]);
+    }
+    if (command === "list_compute_kinds") return Promise.resolve(computeKinds());
+    if (command === "test_compute_provider") return Promise.resolve({ missing: [], price });
     if (command === "start_compute_sign_in") {
       return Promise.resolve({ signInId: "s1", accounts: [] });
     }
@@ -59,6 +64,23 @@ beforeEach(() => {
 });
 
 describe("the executor of a run", () => {
+  it("RXU-FR-NAPV, RXU-FR-XJOD: a missing permission shows the policy at once, and only Check again tests", async () => {
+    const user = userEvent.setup();
+    const aws = { id: "cp-aws", label: "Amazon", kind: "vm_provider" } as const;
+    state = executorPoolState([onAws({ state: "refused", message: "x", code: "permission_missing" })]);
+    const run = makeRun("r1", "interrupted", { ...stopped("remote_failed"), executor: aws });
+    const onMoved = vi.fn();
+    render(<ExecutorLine run={run} onMoved={onMoved} />);
+    await user.click(await screen.findByRole("button", { name: "Show the permissions: Amazon" }));
+    expect(await screen.findByText(/"ec2:RunInstances"/)).toBeVisible();
+    const tests = () => invokeMock.mock.calls.filter(([name]) => name === "test_compute_provider");
+    expect(tests()).toEqual([]);
+    expect(onMoved).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(onMoved).toHaveBeenCalledTimes(1));
+    expect(tests()).toHaveLength(1);
+  });
+
   it("GRU-FR-EXNM: is named where the project has more than this machine", async () => {
     const shown = render(
       <ExecutorLine run={makeRun("r1", "working", { executor: here })} onMoved={() => {}} />,
@@ -134,10 +156,12 @@ describe("the executor of a run", () => {
     const run = makeRun("r1", "interrupted", { ...stopped("remote_failed"), executor: aws });
     const shown = render(<ExecutorLine run={run} onMoved={() => {}} />);
     await user.click(await screen.findByRole("button", { name: "Sign in again: Amazon" }));
-    expect(invokeMock).toHaveBeenCalledWith("save_compute_provider", {
-      provider: expect.objectContaining({ id: "cp-aws", signInId: "s1" }),
-      confirmed: null,
-    });
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("save_compute_provider", {
+        provider: expect.objectContaining({ id: "cp-aws", signInId: "s1" }),
+        confirmed: null,
+      }),
+    );
 
     expect(
       await screen.findByText("Amazon is corrected. The runs that stopped there continue by themselves."),
@@ -147,8 +171,10 @@ describe("the executor of a run", () => {
     state = executorPoolState([onAws({ state: "refused", message: "x", code: "image_missing" })]);
     render(<ExecutorLine run={run} onMoved={() => {}} />);
     await user.click(await screen.findByRole("button", { name: "Edit: Amazon" }));
-    expect(invokeMock).toHaveBeenCalledWith("open_settings_window", {
-      section: "global/compute:cp-aws",
-    });
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("open_settings_window", {
+        section: "global/compute:cp-aws",
+      }),
+    );
   });
 });

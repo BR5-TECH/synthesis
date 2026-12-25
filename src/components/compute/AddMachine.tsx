@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
+import { isFocusLost } from "../../hooks/lostFocus";
 import { modalFocusables } from "../../hooks/useModalFocus";
 import { logWarn } from "../../logging";
 import { useWindowHost } from "../../state/windowHost";
@@ -81,8 +82,7 @@ export function AddMachine({ start, project = false, onAdded, onCancel }: AddMac
   const isRead = known !== null;
   useEffect(() => {
     if (!isRead) return;
-    // WebKit gives the focus of a clicked button to the row around it.
-    if (!flow.current?.contains(document.activeElement)) modalFocusables(flow.current)[0]?.focus();
+    if (isFocusLost(flow.current)) modalFocusables(flow.current)[0]?.focus();
     flow.current?.scrollIntoView?.({ block: "nearest" });
   }, [kind, isRead]);
 

@@ -262,6 +262,12 @@ export const isCorrected = (id: string) => correctedHosts.has(id);
 async function testHost(host: any) {
   await pause(700);
   const label = host.label;
+  // The way to "inner" goes through "edge", which refuses the first sign-in.
+  if (label === "inner" && !correctedHosts.has("cp-edge")) {
+    const message = "edge refuses the user demo and each key. Check the user and the sign-in.";
+    return { ...UNKNOWN, fingerprint: null, jumpRefused: { host: { id: "cp-edge", label: "edge" }, code: "ssh_auth_failed", message } };
+  }
+  if (label === "inner") return GOOD;
   const answer = HOST_ANSWERS[label] ?? (label === "lab" ? GOOD : UNKNOWN);
   if (typeof answer === "string") {
     if (!correctedHosts.has(host.id)) throw answer;
@@ -416,6 +422,8 @@ export function computeCommand(cmd: string, a: any): { value: unknown } | null {
       return { value: pause(200).then(() => ({ config: CONFIG_HOSTS, tailscale: TAILNET() })) };
     case "save_ssh_config_host": {
       const entry = CONFIG_HOSTS.find((one) => one.alias === a.alias)!;
+      if (entry.jump && !providers.some((p) => p.id === "cp-edge"))
+        providers.push({ ...providers[0], id: "cp-edge", label: "edge", host: "edge.example.com", user: "demo", auth: "automatic", hostFingerprint: KEY, maskedHint: "keys of the computer" });
       return {
         value: keepProvider({
           ...providers[0],

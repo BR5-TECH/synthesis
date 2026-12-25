@@ -108,6 +108,7 @@ describe("Global settings, Compute", () => {
   it("RXU-FR-TEST, RXU-FR-SPND, RXU-FR-XJOD, RXU-FR-PEMA, RXU-FR-FYIR: confirms the host key of an SSH host, installs its tools, and confirms the spend of a Hetzner provider", async () => {
     const user = userEvent.setup();
     let confirmed = false;
+    let hourly = 0.012;
     answers.test_compute_provider = ({ id }) => {
       if (id === "cp-hz") {
         return {
@@ -115,7 +116,7 @@ describe("Global settings, Compute", () => {
           confirmed: false,
           system: null,
           missing: [],
-          price: { hourly: 0.012, currency: "EUR" },
+          price: { hourly, currency: "EUR" },
           architecture: "amd64",
           extraCost: true,
         };
@@ -139,8 +140,10 @@ describe("Global settings, Compute", () => {
     render(<ComputeSettings />);
 
     const ssh = within(await card("Build server"));
-    await user.click(ssh.getByRole("button", { name: "Test connection" }));
+    await user.click(ssh.getByRole("button", { name: "Confirm the key: Build server" }));
     await user.click(await ssh.findByRole("button", { name: "Confirm this host key" }));
+    // The button went away with its question, and the focus is at the answer.
+    await waitFor(() => expect(ssh.getByText(/^Connected to/).closest("[tabindex]")).toHaveFocus());
     answers.install_host_tools = () => ({
       fingerprint: "SHA256:abc",
       confirmed: true,
@@ -157,18 +160,17 @@ describe("Global settings, Compute", () => {
 
     // The form takes the place of the card, so each query finds the card again.
     const cloud = async () => within(await card("Cloud"));
+    // To read a price is no decision, so it is there with no press.
     const hetzner = await cloud();
-    await user.click(hetzner.getByRole("button", { name: "Test connection" }));
     const price = await hetzner.findByText(/One VM costs EUR 0\.0120\/h/);
     expect(price).toHaveTextContent("has the architecture amd64");
     expect(price).toHaveTextContent("The vendor can bill more");
     expect(price).toHaveTextContent(
       "A VM ends when the pull request is merged, after 30 min with no turn, and after 8 h at most.",
     );
-    expect(hetzner.getByRole("button", { name: "Test connection" })).toHaveFocus();
-
     // A price of the earlier settings cannot be confirmed.
     const changed = hetznerProvider({ serverType: "cx43" });
+    hourly = 0.02;
     answers.save_compute_provider = () => changed;
     answers.list_compute_providers = () => [computeProvider(), changed];
     await user.click(hetzner.getByRole("button", { name: "Edit" }));
@@ -181,13 +183,12 @@ describe("Global settings, Compute", () => {
     await waitFor(async () =>
       expect((await cloud()).getByRole("button", { name: "Edit" })).toHaveFocus(),
     );
-    const use = { name: "Use Cloud at EUR 0.0120/h" };
-    expect((await cloud()).queryByRole("button", use)).not.toBeInTheDocument();
-    await user.click((await cloud()).getByRole("button", { name: "Test connection" }));
-    await user.click(await (await cloud()).findByRole("button", use));
+    await user.click(
+      await (await cloud()).findByRole("button", { name: "Use Cloud at EUR 0.0200/h" }),
+    );
     await waitFor(() =>
       expect(calls("confirm_compute_spend")).toEqual([
-        { id: "cp-hz", price: { hourly: 0.012, currency: "EUR" } },
+        { id: "cp-hz", price: { hourly: 0.02, currency: "EUR" } },
       ]),
     );
   });
@@ -195,6 +196,7 @@ describe("Global settings, Compute", () => {
   it("RXU-FR-TEST, CPV-FR-CLDC: a test shows where to approve it, and only for its own host", async () => {
     const user = userEvent.setup();
     let finish: (value: unknown) => void = () => {};
+    answers.list_compute_providers = () => [computeProvider()];
     answers.test_compute_provider = () => new Promise((resolve) => (finish = resolve));
     render(<ComputeSettings />);
     const ssh = within(await card("Build server"));

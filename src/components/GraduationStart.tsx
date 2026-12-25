@@ -833,6 +833,12 @@ export function GraduationStart({
                 (destination === "new" ||
                   (destination === "stream" && Boolean(chosen) && !occupied))
               }
+              names={
+                destination === "new" &&
+                capacityRead.status !== "pending" &&
+                !limitFull &&
+                !executorsFull
+              }
               disabled={busy}
               onAdded={readCapacity}
             />

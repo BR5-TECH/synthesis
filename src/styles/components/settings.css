@@ -247,6 +247,10 @@
    section, hides, also where it has an inline display. */
 .set-section[data-group] .set-section__rows
   :not(.set-row:not([hidden])):not(.set-row:not([hidden]) *):not(:has(.set-row:not([hidden]))):not([role="alert"]):not([role="alert"] *):not(:has([role="alert"])):not(.picker-error):not(.picker-error *):not(:has(.picker-error)):not(.set-loading):not(:has(.set-loading)):not(.set-keep):not(.set-keep *):not(:has([aria-modal="true"])):not([aria-modal="true"]):not([aria-modal="true"] *) { display: none !important; }
+/* A list of machines or environments is no part of a row, so an error in it is
+   not one of the setting that was found. */
+.set-section[data-group] .set-section__rows .compute-list,
+.set-section[data-group] .set-section__rows .env-card { display: none !important; }
 .set-section[data-group] .set-section__rows .set-section,
 .set-section[data-group] .set-section__rows .set-card,
 .set-section[data-group] .set-section__rows .set-card__body,

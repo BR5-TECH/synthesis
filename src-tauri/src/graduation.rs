@@ -93,6 +93,7 @@ mod state;
 mod steering;
 mod store;
 mod transitions;
+mod turn_restart;
 mod write_check;
 
 pub use archive_candidates::{stream_archive_candidates, ArchiveCandidate};
@@ -154,6 +155,8 @@ pub use store::{
     try_read_queue_index, write_queue_index, QueueIndex, QueueIndexEntry, StoreBase,
 };
 pub(crate) use store::{PR_SUMMARY_DIR, REVIEW_DIR};
+pub use turn_restart::restart_live_turn;
+pub(crate) use turn_restart::waits_for_nobody;
 /// The sync of a run's progress operation, for a test that holds a stale copy.
 #[cfg(test)]
 pub(crate) fn run_progress_sync_for_test<R: tauri::Runtime>(

@@ -89,6 +89,11 @@ fn attempts(run: &GraduationRun) -> u32 {
     run.assist.as_ref().map_or(0, |assist| assist.attempts_used)
 }
 
+/// FMR-FR-XANN: the head that the application pushed last.
+fn pushed_head(run: &GraduationRun) -> Option<&str> {
+    run.pushed_head.as_deref()
+}
+
 fn last_action(run: &GraduationRun) -> Option<AssistActionKind> {
     run.assist.as_ref()?.last_action.as_ref().map(|action| action.kind)
 }
@@ -121,6 +126,8 @@ fn each_trigger_gives_one_attempt_that_pushes_and_waits() {
     for case in ["failed_check", "conflict", "base_moved"] {
         let w = Waiting::new();
         let old = w.head();
+        // FMR-FR-XANN: the pull request end keeps the head that it pushed.
+        assert_eq!(pushed_head(&w.now()), Some(old.as_str()), "{case}");
         let mut work = Turn::work().writing(WORK_FILE, "2\n");
         match case {
             "failed_check" => {
@@ -153,6 +160,7 @@ fn each_trigger_gives_one_attempt_that_pushes_and_waits() {
         assert_eq!(last_action(&done), Some(AssistActionKind::Pushed), "{case}");
         assert!(done.attempt().is_none(), "{case}");
         assert!(holds(&w, &w.head(), &old), "{case}: the push needs no force");
+        assert_eq!(pushed_head(&done), Some(w.head().as_str()), "{case}");
         assert_eq!(w.worktree_status(), 0, "{case}");
         if matches!(case, "conflict" | "base_moved") {
             let target = w.fx.repo().head().unwrap().peel_to_commit().unwrap().id().to_string();
@@ -427,8 +435,10 @@ fn an_attempt_with_no_commit_rests_and_a_refused_push_is_tried_again() {
 #[test]
 fn a_push_by_the_author_ends_the_running_attempt() {
     let w = Waiting::new();
+    let ours = w.head();
     w.fail_check("ci");
-    w.watch();
+    // FMR-FR-PLFL: the watch names the runs that it read.
+    assert_eq!(crate::graduation::assist::watch(&w.fx.app), std::slice::from_ref(&w.run.id));
     let (app, remote, branch) = (w.fx.app.clone(), w.remote.clone(), w.stream.branch.clone());
     let push_of_the_author = move || {
         remote.set_head(&branch, "0123456789012345678901234567890123456789");
@@ -440,6 +450,8 @@ fn a_push_by_the_author_ends_the_running_attempt() {
 
     assert_eq!(run.state, GraduationRunState::Waiting);
     assert_eq!(last_action(&run), Some(AssistActionKind::AuthorPushed));
+    // FMR-FR-XANN: a head of another person is not one that the application pushed.
+    assert_eq!(pushed_head(&run), Some(ours.as_str()));
     assert!(run.attempt().is_none());
     assert_eq!(w.worktree_status(), 0);
     let kept = format!("refs/synthesis/abandoned/{}", run.id);

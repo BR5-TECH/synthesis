@@ -21,6 +21,7 @@ pub mod error;
 pub mod hld;
 pub mod hld_text;
 pub mod inbox;
+pub mod merge_rule;
 pub mod orchestrator;
 pub mod reconcile;
 pub mod run_facts;

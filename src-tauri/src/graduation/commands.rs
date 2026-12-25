@@ -852,6 +852,7 @@ pub(crate) fn build_run(
         openspec: None,
         run_summary: None,
         behaviors: Vec::new(),
+        pushed_head: None,
         landings: Vec::new(),
         reverts: Vec::new(),
         proof: ProofRecord::default(),

@@ -89,6 +89,8 @@ pub fn view_of(
         done_on_tracker: &plan.done_on_tracker,
         outside_waits: &plan.outside_waits,
         shelf: &settings.shelf,
+        project_merge_rule: settings.merge_rule,
+        merge_rules: &settings.feature_merge_rules,
     })
 }
 

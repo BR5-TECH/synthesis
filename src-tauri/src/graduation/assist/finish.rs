@@ -268,6 +268,9 @@ fn push<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut GraduationRun, h
     let assist = run.assist.get_or_insert_default();
     let ended = assist.attempt.take().unwrap_or_default();
     let now = crate::notes::now_rfc3339();
+    if pushed.is_ok() {
+        run.pushed_head = Some(head.to_string());
+    }
     match &pushed {
         Ok(()) => {
             // AWK-FR-HJRM: no agent worked, so the attempt does not count.

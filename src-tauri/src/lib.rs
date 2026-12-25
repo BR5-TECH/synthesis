@@ -449,6 +449,8 @@ pub(crate) fn commands(
         factory::commands_orchestrator::preview_factory_go,
         factory::commands_orchestrator::go_factory,
         factory::commands_orchestrator::set_factory_shelf,
+        factory::commands_orchestrator::set_factory_merge_rule,
+        factory::commands_orchestrator::merge_factory_item,
         factory::commands_orchestrator::add_factory_adhoc_item,
         factory::commands_orchestrator::set_factory_autonomy,
         factory::commands_orchestrator::start_factory_runs,

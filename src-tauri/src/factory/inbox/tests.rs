@@ -65,6 +65,8 @@ pub(crate) fn item(
         delivered_outside: false,
         level: AutonomyLevel::Step,
         profiles: ItemProfiles::default(),
+        merge: None,
+        merged_by: None,
         latest_run: None,
     }
 }

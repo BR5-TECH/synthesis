@@ -282,6 +282,57 @@ fn loggable_code(error: &str) -> String {
     crate::git::pull_requests::error_code(&crate::git::redact_credentials(error)).to_string()
 }
 
+/// The commit of a local branch, or `None` where it cannot be read.
+fn local_tip(root: &std::path::Path, branch: &str) -> Option<String> {
+    let repo = crate::changes::open_repo(root).ok()?;
+    let found = repo.find_branch(branch, git2::BranchType::Local).ok()?;
+    let commit = found.get().peel_to_commit().ok()?;
+    Some(commit.id().to_string())
+}
+
+/// FMR-FR-XANN: keep the head that the application pushed. Without it, no merge
+/// is made by the rule.
+fn keep_pushed_head<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    tip: Option<String>,
+) {
+    let kept = records::patch_run(app, run_id, |run| {
+        run.pushed_head = tip;
+        true
+    });
+    if let Err(reason) = kept {
+        logging::log_warn(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "pull request end could not keep the pushed head",
+            log_fields! { "run_id" => run_id.to_string(), "reason" => reason },
+        );
+    }
+}
+
+/// FMR-FR-VQLT, FMR-FR-LFBJ: merge the open pull request of a run where its head
+/// is `head`, then read its state. The error is a typed code, with the reason
+/// of GitHub after a colon.
+pub(crate) fn merge_run_pull_request<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    head: &str,
+) -> Result<(), String> {
+    let run = runs::load_run(app, run_id)?;
+    let held = run
+        .pull_request
+        .filter(|held| held.state == PullRequestState::Open)
+        .ok_or_else(|| ERR_PULL_REQUEST_NOT_APPLICABLE.to_string())?;
+    let site =
+        refresh::site_of(app, &run.project_key).ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
+    gateway::resolve(app).merge(app, &site, held.number, head)?;
+    // GitHub took the merge. A read that fails now is made again by the watch.
+    let _ = refresh::read_state(app, &run.project_key, &run.stream_id, &held, false);
+    Ok(())
+}
+
 /// RPR-FR-PVKG, RPR-FR-JOEU: push the stream branch. It never forces.
 fn push_step<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -290,8 +341,10 @@ fn push_step<R: tauri::Runtime>(
     run: &GraduationRun,
     stream: &crate::streams::WorkStream,
 ) -> Result<(), PullRequestNote> {
+    let tip = local_tip(&site.root, &stream.branch);
     match gateway.push(app, site, &stream.branch) {
         Ok(()) => {
+            keep_pushed_head(app, &run.id, tip);
             logging::log_info(
                 app,
                 &BUFFER,

@@ -122,6 +122,8 @@ impl Fx {
             gated: &self.gated,
             done_on_tracker: &self.done_on_tracker,
             outside_waits: &self.outside_waits,
+            project_merge_rule: Default::default(),
+            merge_rules: &[],
             shelf: &self.shelf,
         })
     }

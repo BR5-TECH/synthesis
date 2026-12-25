@@ -204,7 +204,7 @@ fn a_go_creates_the_tasks_in_their_order() {
     assert_eq!(plain.starts_now, [a.clone(), b.clone()]);
     let order = vec![waits(&b, &[&a])];
     let shown = preview_impl(&h.handle(), &BUFFER, &fx, &scope, &order).unwrap();
-    assert_eq!(shown.starts_now, [a.clone()]);
+    assert_eq!(shown.starts_now, std::slice::from_ref(&a));
     assert_eq!(shown.waits[0].on[0].id.as_deref(), Some(a.as_str()));
     assert_eq!(shown.waits[0].on[0].label, "First");
     let left: BTreeSet<_> = shown.left_out.iter().map(|l| l.id.as_str()).collect();

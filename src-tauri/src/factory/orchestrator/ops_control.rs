@@ -24,7 +24,7 @@ use super::snapshot::Snapshot;
 use super::store::{home, update};
 
 /// The state of a fresh snapshot, emitted where it changed.
-pub(super) fn state_after<R: Runtime>(
+pub(in crate::factory) fn state_after<R: Runtime>(
     app: &AppHandle<R>,
     effects: &dyn FactoryEffects<R>,
     force: bool,

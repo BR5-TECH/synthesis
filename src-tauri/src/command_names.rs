@@ -399,6 +399,8 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("preview_factory_go", ENVIRONMENT),
     ("go_factory", ENVIRONMENT),
     ("set_factory_shelf", ENVIRONMENT),
+    ("set_factory_merge_rule", ENVIRONMENT),
+    ("merge_factory_item", ENVIRONMENT),
     ("add_factory_adhoc_item", ENVIRONMENT),
     ("set_factory_autonomy", ENVIRONMENT),
     ("start_factory_runs", ENVIRONMENT),

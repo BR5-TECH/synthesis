@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::factory::hld::ChangeRequestRef;
+use crate::factory::merge_rule::model::{MergeState, MergedBy};
 use crate::flow_overlap::Overlap;
 use crate::flow_validation::model::Priority;
 use crate::project_settings::factory_settings::{
@@ -160,6 +161,10 @@ pub struct FactoryItem {
     pub profiles: ItemProfiles,
     /// FOR-FR-YIZH: `None` for a feature and for an item with no run.
     pub latest_run: Option<LatestRun>,
+    /// FMR-FR-FWGM: `None` where the item does not await its merge.
+    pub merge: Option<MergeState>,
+    /// FMR-FR-HXTN: who merged it through the application, else `None`.
+    pub merged_by: Option<MergedBy>,
 }
 
 /// FOR-FR-QJMR: who paused new runs.

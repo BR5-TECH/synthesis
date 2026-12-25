@@ -133,6 +133,15 @@ pub struct TaskRecord {
     /// FOR-FR-BIPY: the pull request record, written once it reads `merged`.
     #[serde(default)]
     pub pull_request: Option<crate::graduation::RunPullRequest>,
+    /// FMR-FR-HXTN: how the application merged the pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_by: Option<crate::factory::merge_rule::model::MergeRecord>,
+    /// FMR-FR-FQVU: the refusal of GitHub for one head.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_refusal: Option<crate::factory::merge_rule::model::MergeRefusal>,
+    /// FMR-FR-FQVU: the head of the last automatic merge that was sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_sent: Option<String>,
 }
 
 /// FOR-FR-JZSS: one ad-hoc item. It has no plan item. Its change request is

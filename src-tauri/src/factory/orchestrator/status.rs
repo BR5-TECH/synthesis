@@ -6,11 +6,12 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::factory::hld::ChangeRequestRef;
+use crate::factory::merge_rule::model::MergeState;
 use crate::flow_delivery::{ItemDeliveryState, ItemState};
 use crate::flow_validation::model::{FlowDocument, Hierarchy, Item, Kind};
 use crate::graduation::GraduationRunState;
 use crate::project_settings::factory_settings::{
-    AutonomyLevel, ItemAutonomy, ShelfEntry, ShelfTarget,
+    AutonomyLevel, FeatureMergeRule, ItemAutonomy, MergeRule, ShelfEntry, ShelfTarget,
 };
 
 use super::model::{
@@ -55,6 +56,8 @@ pub struct RunFact {
     /// FOR-FR-YIZH: the proof state, `None` while there is no page and no
     /// missing page.
     pub proof: Option<ProofMark>,
+    /// FMR-FR-FWGM: what keeps its pull request from a merge.
+    pub merge: crate::factory::merge_rule::model::MergeFinding,
 }
 
 /// The inputs of the status function.
@@ -80,6 +83,9 @@ pub struct StatusInputs<'a> {
     pub outside_waits: &'a OutsideWaits,
     /// FOR-FR-YVJQ.
     pub shelf: &'a [ShelfEntry],
+    /// FMR-FR-LXII.
+    pub project_merge_rule: MergeRule,
+    pub merge_rules: &'a [FeatureMergeRule],
 }
 
 /// The answer of the status function.
@@ -346,7 +352,27 @@ fn adhoc_item(
         level: inputs.project_level,
         profiles: inputs.store.profiles_of(&adhoc.id),
         latest_run: latest_run_of(inputs, &adhoc.id),
+        merge: merge_of(inputs, &adhoc.id, status, None),
+        merged_by: record.and_then(|r| r.merged_by.as_ref()).map(|m| m.by),
     }
+}
+
+/// FMR-FR-FWGM, FMR-FR-LXII: the merge state of an item that awaits its merge,
+/// with the rule of its feature or of the project.
+fn merge_of(
+    inputs: &StatusInputs<'_>,
+    item_id: &str,
+    status: ItemStatus,
+    feature: Option<&str>,
+) -> Option<MergeState> {
+    if status != ItemStatus::AwaitingMerge {
+        return None;
+    }
+    let (_, run) = latest_run(inputs.store, item_id, inputs.runs)?;
+    let own = |id: &str| inputs.merge_rules.iter().find(|r| r.item_id == id).map(|r| r.rule);
+    let rule = feature.and_then(own).unwrap_or(inputs.project_merge_rule);
+    let refusal = inputs.store.task(item_id).and_then(|r| r.merge_refusal.as_ref());
+    Some(run.merge.state(rule, refusal))
 }
 
 /// FOR-FR-BUXI to FOR-FR-RGWB, FOR-FR-SPOQ, FOR-FR-KOML: the statuses of the
@@ -539,6 +565,8 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                 latest_run: matches!(item.kind, Kind::Task | Kind::Defect)
                     .then(|| latest_run_of(inputs, id))
                     .flatten(),
+                merge: merge_of(inputs, id, statuses[id], feature_of(id)),
+                merged_by: record.and_then(|r| r.merged_by.as_ref()).map(|m| m.by),
             })
         })
         .collect();

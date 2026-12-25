@@ -43,6 +43,23 @@ export type MarkerLine =
 const BREAK_RE = /^ {0,3}<!--[ \t]*(%+)[ \t]*-->[ \t\r]*$/;
 const ALIGN_RE = /^ {0,3}<!--[ \t]*(center|right)[ \t]*-->[ \t\r]*$/;
 
+/**
+ * One line of text without its comments. A comment that does not end on the line
+ * stays. The answer is plain text and no safe HTML: a caller never renders it as
+ * markup (EDT-FR-KMAR).
+ */
+export function withoutComments(line: string): string {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = line.indexOf("<!--", at);
+    const close = open < 0 ? -1 : line.indexOf("-->", open + 4);
+    if (close < 0) return out + line.slice(at);
+    out += line.slice(at, open);
+    at = close + 3;
+  }
+}
+
 /** EDT-FR-QALB: five or more `%` is V4. */
 function levelOf(percents: number): BreakLevel {
   return Math.min(Math.max(percents, 1), 4) as BreakLevel;

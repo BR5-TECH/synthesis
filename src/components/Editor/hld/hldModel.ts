@@ -7,7 +7,7 @@
  * HLI-FR-JZTS. The index names the features and their IDs. This module finds
  * them again in the buffer, so the outline follows each edit before a save.
  */
-import { firstWord, hiddenIdOf } from "../../../markdown/markers";
+import { firstWord, hiddenIdOf, withoutComments } from "../../../markdown/markers";
 import type { FactoryState, HldFeature, HldFile, HldGaps, HldIndex } from "../../../types";
 
 /** Where one feature stands in the source text, as offsets. */
@@ -57,7 +57,7 @@ export function titledLines(source: string): TitledLine[] {
     const heading = HEADING.exec(line);
     const item = heading ? null : LIST_TITLE.exec(line);
     if (heading ? heading[1].length < 3 : !item) return;
-    const text = heading ? heading[2].replace(/<!--.*?-->/g, "").replace(/\s+#+\s*$/, "") : item![2];
+    const text = heading ? withoutComments(heading[2]).replace(/\s+#+\s*$/, "") : item![2];
     const title = text.trim().replace(/\.$/, "").trimEnd();
     if (title === "") return;
     out.push({

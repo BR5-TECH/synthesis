@@ -263,6 +263,8 @@ function parentKeyOf(row: MapPlanRow): string | null {
     const p = row.fields.parent;
     return p && "row" in p ? p.row : null;
   }
+  // MPR-FR-SDHR: a change of a package waits for the row that makes its feature.
+  if (row.kind === "new_draft") return row.fields.parentRow ?? null;
   const after = changeOf(row, "parent")?.after;
   return after && typeof after === "object" && "row" in after ? String((after as { row: unknown }).row) : null;
 }

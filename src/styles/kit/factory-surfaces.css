@@ -140,6 +140,10 @@
 .hld-feature__main .badge, .hld-feature__main .dot { flex: none; }
 .hld-feature__hunks { flex: none; border: 0; cursor: pointer; margin-right: 4px; }
 .hld-feature__hunks:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+/* The menu of a row shows on the row in use, so a long outline stays calm. */
+.hld-feature .hld-feature__menu { opacity: 0; }
+.hld-feature:hover .hld-feature__menu, .hld-feature:focus-within .hld-feature__menu,
+.hld-feature[data-selected="true"] .hld-feature__menu, .hld-feature__menu[aria-expanded="true"] { opacity: 1; }
 
 /* HLE-FR-UTAO: the HLD tree. */
 .hld-tree { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -170,6 +174,7 @@
 .hld-band__id { font-family: var(--font-mono); color: var(--fg-3); font-weight: 400; }
 .hld-band__counts { display: flex; flex-wrap: wrap; gap: 6px; }
 .hld-band__count { border: 1px solid var(--border-1); background: var(--bg-panel); color: var(--fg-2); cursor: pointer; }
+.hld-band__plan { margin-left: auto; }
 .hld-band__count:disabled { cursor: default; color: var(--fg-4); }
 .hld-band__count[aria-expanded="true"] { background: var(--bg-active); color: var(--accent); }
 .hld-band__count:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
@@ -248,6 +253,16 @@
 }
 .rmp-card__facts { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .rmp-card__decision { color: var(--warn); }
+/* RMP-FR-KLYF: the change requests of a package, as one quiet ordered list. */
+.rmp-package { display: grid; gap: 2px; }
+.rmp-package__title { margin: 0; font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-2); }
+.rmp-package__list { margin: 0; padding-left: 1.6em; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.rmp-package__list > li { padding: 2px 0; }
+.rmp-package__change > summary { cursor: pointer; border-radius: var(--r-sm); }
+.rmp-package__change > summary:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.rmp-package__name { color: var(--fg-1); }
+.rmp-package__after { margin-left: var(--sp-2); }
+.rmp-package__body { margin: var(--sp-1) 0; padding: var(--sp-2) var(--sp-3); border-left: 2px solid var(--border-2); color: var(--fg-2); }
 .rmp-card__note { margin: 0; font-size: var(--fs-ui-sm); color: var(--warn); }
 .rmp-card__error { margin: 0; font-size: var(--fs-ui-sm); color: var(--danger); }
 .rmp-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }

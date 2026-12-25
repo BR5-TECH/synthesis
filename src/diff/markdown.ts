@@ -22,6 +22,7 @@
 
 import {
   classifyMarkerLine,
+  hiddenIdOf,
   scanBlockComment,
   startsComment,
   type MarkerAlignment,
@@ -434,6 +435,18 @@ const INLINE =
   /(<!--[\s\S]*?--!?>)|(`[^`]+`)|(\*\*(?:[^\s*][^*]*[^\s*]|[^\s*])\*\*)|(__(?:[^\s_][^_]*[^\s_]|[^\s_])__)|(\*(?:[^\s*][^*]*[^\s*]|[^\s*])\*)|(_(?:[^\s_][^_]*[^\s_]|[^\s_])_)|(\[[^\]]*\]\([^)\s]*\))/;
 
 /**
+ * EDT-FR-CJCF, HLI-FR-TWFI: whether the comment `raw` is an ID marker: after
+ * the bold text that starts the line, or at the end of a heading. With a
+ * visible ID in that text, the marker is an ordinary comment.
+ */
+function hidesId(before: readonly InlineSpan[], raw: string, after: string): boolean {
+  const shown = before.filter((span) => span.text.trim() !== "");
+  const bold = shown.length === 1 && shown[0].kind === "strong";
+  const title = shown.map((span) => span.text).join("");
+  return title !== "" && (bold || after.trim() === "") && hiddenIdOf(raw, title) !== null;
+}
+
+/**
  * DFV-FR-17: the emphasis, code, and links a rendered document shows as
  * formatting rather than as syntax. Anything unrecognised stays literal text.
  */
@@ -454,7 +467,9 @@ export function parseInline(text: string): InlineSpan[] {
       // escape takes the same two characters as its sentinel, so the offsets
       // of the hidden text are offsets of the original.
       const at = hidden.length - rest.length + match.index;
-      spans.push({ kind: "comment", text: "", raw: text.slice(at, at + token.length) });
+      const raw = text.slice(at, at + token.length);
+      // EDT-FR-CJCF: an ID marker shows nothing.
+      if (!hidesId(spans, raw, rest.slice(match.index + token.length))) spans.push({ kind: "comment", text: "", raw });
     } else if (token.startsWith("`")) {
       spans.push({ kind: "code", text: showEscaped(token.slice(1, -1)) });
     } else if (token.startsWith("**") || token.startsWith("__")) {

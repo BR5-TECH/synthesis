@@ -74,7 +74,11 @@ fn row_subject(fields: &crate::map_plan::RowFields) -> String {
         RowFields::ModifyMilestone(f) => {
             format!("change to milestone {} \"{}\"", f.number, f.title)
         }
-        RowFields::NewDraft(f) => format!("new change \"{}\"", f.name),
+        // MPR-FR-OUMM: a change of a package names the row of its feature.
+        RowFields::NewDraft(f) => match &f.parent_row {
+            Some(row) => format!("new change \"{}\" of the feature of row {row}", f.name),
+            None => format!("new change \"{}\"", f.name),
+        },
         RowFields::ModifyDraft(f) => format!("update of change {} \"{}\"", f.draft_id, f.name),
         RowFields::DropDraft(f) => format!("drop of change {} \"{}\"", f.draft_id, f.name),
     }

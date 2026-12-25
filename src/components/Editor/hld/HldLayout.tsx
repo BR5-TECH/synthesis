@@ -5,18 +5,48 @@
  * (HLE-FR-ZQZR), and the Sees line in the header of the discussion column
  * (HLE-FR-BABV).
  */
-import { useRef } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import { useRef, useState } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
+import { PointMenu } from "../../PointMenu";
 import { fileName } from "./hldModel";
 import { HldOutline } from "./HldOutline";
 import { OutlineSplitter, useOutlineWidth } from "./HldOutlineSplitter";
 import { HldTraceBand } from "./HldTraceBand";
 import type { HldEditor } from "./useHldEditor";
 
+/**
+ * HLE-FR-TVLF: the context menu of a selection in the document. With no
+ * selection, the menu of the system shows.
+ */
+function useSelectionMenu(hld: HldEditor) {
+  const [at, setAt] = useState<{ x: number; y: number; text: string; plan: () => void } | null>(null);
+  const open = (e: MouseEvent) => {
+    if (!(e.target as Element).closest("textarea, .ProseMirror")) return;
+    const selected = hld.selectionPlan();
+    if (!selected) return;
+    e.preventDefault();
+    setAt({ x: e.clientX, y: e.clientY, ...selected });
+  };
+  const shown = at && (
+    <PointMenu
+      label="Actions of the selected text"
+      at={at}
+      onClose={() => setAt(null)}
+      entries={[
+        { label: `Plan this with @${hld.planner ?? "planner"}`, onSelect: at.plan },
+        // The menu stands in place of the one of the system, so it keeps its Copy.
+        { label: "Copy", onSelect: () => void document.execCommand("copy") },
+      ]}
+    />
+  );
+  return { open, shown };
+}
+
 export function HldDocumentLayout({ hld, children }: { hld: HldEditor; children: ReactNode }) {
   const layoutRef = useRef<HTMLDivElement>(null);
   const outline = useOutlineWidth(layoutRef);
+  const menu = useSelectionMenu(hld);
   // HLE-FR-KQDM: the outline takes its width from this variable (HLE-FR-CNSY).
   const style = { "--hld-outline-width": `${outline.width}px` } as CSSProperties;
   return (
@@ -31,9 +61,10 @@ export function HldDocumentLayout({ hld, children }: { hld: HldEditor; children:
       <div className="hld-layout__row">
         {!hld.outlineHidden && <HldOutline hld={hld} />}
         {!hld.outlineHidden && !outline.stacked && <OutlineSplitter outline={outline} />}
-        <div className="hld-layout__doc">
+        <div className="hld-layout__doc" onContextMenu={menu.open}>
           <HldTraceBand hld={hld} />
           {children}
+          {menu.shown}
         </div>
       </div>
     </div>

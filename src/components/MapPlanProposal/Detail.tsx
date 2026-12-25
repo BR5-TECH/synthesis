@@ -3,7 +3,7 @@
  * field changes, its body diff, and its footer.
  */
 import type { MapPlanProposal, MapPlanRow } from "../../types";
-import { isDraftRow, type RowStatus } from "../../state/mapPlan/derive";
+import { itemNameOfRow, type RowStatus } from "../../state/mapPlan/derive";
 import { BodyDiffView } from "./BodyDiff";
 import { EditableFields, HeadingEdit } from "./EditFields";
 import { EditContext, EditedMark, type EditContextValue } from "./editContext";
@@ -63,6 +63,7 @@ export function Detail({
 }) {
   // An applied row shows its mark in the footer (MPV-FR-PIQU).
   const edited = edit.edited.length > 0;
+  const itemName = itemNameOfRow(proposal, row);
   return (
     <EditContext.Provider value={edit}>
     <div className="pp-detail" data-testid="pp-detail" data-row={row.key}>
@@ -76,10 +77,8 @@ export function Detail({
             {edited && <EditedMark field="row" />}
           </div>
           <HeadingEdit row={row} />
-          {/* MPV-FR-LOYY: the item that the change is a change request of. */}
-          {isDraftRow(row) && row.fields.item && (
-            <p className="pp-detail__item">Change request of {row.fields.item.name}</p>
-          )}
+          {/* MPV-FR-LOYY, MPV-FR-EWRH: the item that the change is a change request of. */}
+          {itemName !== null && <p className="pp-detail__item">Change request of {itemName}</p>}
         </div>
         {discard && (
           <div className="pp-note" role="status" data-testid="pp-discarded">

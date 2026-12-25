@@ -10,9 +10,21 @@
 import { useState, type ReactNode } from "react";
 
 import type { HldFeature, HldFile } from "../../../types";
+import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import { Icon } from "../../icons";
+import { OverflowMenu } from "../../OverflowMenu";
 import { duplicatesOf, featureDot, fileName, gapBadges, isSpecified, outlineOf, unplannedCount } from "./hldModel";
 import type { HldEditor } from "./useHldEditor";
+
+/** HLE-FR-TQZX: a hidden ID shows in the outline alone, so the menu copies it. */
+async function copyId(id: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(id);
+    showFactoryDone(`Copied ${id}`);
+  } catch (error) {
+    showFactoryRefusal("The ID was not copied", error);
+  }
+}
 
 function FeatureRow({ hld, file, feature }: { hld: HldEditor; file: HldFile; feature: HldFeature }) {
   const here = file.path === hld.path;
@@ -66,6 +78,15 @@ function FeatureRow({ hld, file, feature }: { hld: HldEditor; file: HldFile; fea
           {hunks.length} {hunks.length === 1 ? "hunk" : "hunks"}
         </button>
       )}
+      <OverflowMenu
+        floating
+        label={`Actions of ${feature.id}`}
+        toggleClassName="hld-feature__menu"
+        entries={[
+          { label: `Plan this with @${hld.planner ?? "planner"}`, onSelect: () => hld.planFeature(file, feature.id) },
+          { label: "Copy ID", onSelect: () => void copyId(feature.id) },
+        ]}
+      />
     </li>
   );
 }

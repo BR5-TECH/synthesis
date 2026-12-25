@@ -7,6 +7,7 @@
  * HLI-FR-JZTS. The index names the features and their IDs. This module finds
  * them again in the buffer, so the outline follows each edit before a save.
  */
+import { firstWord, hiddenIdOf } from "../../../markdown/markers";
 import type { FactoryState, HldFeature, HldFile, HldGaps, HldIndex } from "../../../types";
 
 /** Where one feature stands in the source text, as offsets. */
@@ -18,12 +19,89 @@ export interface FeatureRange {
 
 const FENCE = /^\s*(```|~~~)/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
-const LIST_FEATURE = /^(\s*)(?:[-*+]|\d+[.)])\s+\*\*([^\s*]+)\s/;
+/** A list item that starts with bold text: its indent and the text. */
+const LIST_TITLE = /^(\s*)(?:[-*+]|\d+[.)])\s+\*\*(.+?)\*\*/;
 
-/** The ID that a heading text starts with, where it is one of `ids`. */
-function headingId(text: string, ids: ReadonlySet<string>): string | null {
-  const token = text.split(/\s+/, 1)[0] ?? "";
-  return ids.has(token) ? token : null;
+/** HLI-FR-MJIS, HLI-FR-PRNP: the ID of a line with this title, visible or hidden, where it is one of `ids`. */
+function idOfLine(line: string, title: string, ids: ReadonlySet<string>): string | null {
+  const word = firstWord(title);
+  if (ids.has(word)) return word;
+  const hidden = hiddenIdOf(line, title);
+  return hidden !== null && ids.has(hidden) ? hidden : null;
+}
+
+/** A line that can start a feature: a titled list item, or a heading of level 3 to 6. */
+export interface TitledLine {
+  /** The 1-based line. */
+  line: number;
+  start: number;
+  /** HLI-FR-OVEU: the title, less a final `.` and an ID marker. */
+  title: string;
+  level: number | null;
+  indent: number;
+}
+
+/** HLE-FR-KWVJ: the titled lines of `source` outside code fences, in order. */
+export function titledLines(source: string): TitledLine[] {
+  const out: TitledLine[] = [];
+  let inFence = false;
+  let start = 0;
+  source.split("\n").forEach((line, i) => {
+    const at = start;
+    start += line.length + 1;
+    if (FENCE.test(line)) {
+      inFence = !inFence;
+      return;
+    }
+    if (inFence) return;
+    const heading = HEADING.exec(line);
+    const item = heading ? null : LIST_TITLE.exec(line);
+    if (heading ? heading[1].length < 3 : !item) return;
+    const text = heading ? heading[2].replace(/<!--.*?-->/g, "").replace(/\s+#+\s*$/, "") : item![2];
+    const title = text.trim().replace(/\.$/, "").trimEnd();
+    if (title === "") return;
+    out.push({
+      line: i + 1,
+      start: at,
+      title,
+      level: heading ? heading[1].length : null,
+      indent: item ? item[1].length : 0,
+    });
+  });
+  return out;
+}
+
+/** A capability names its features by a code, as in `### FA: Factory`. It is no feature. */
+const CAPABILITY = /^[A-Z][A-Z0-9]*:/;
+
+/**
+ * HLE-FR-KWVJ: the titled line with no feature ID that holds the text at
+ * `offset`, or null. A heading over features is a capability and takes no ID.
+ */
+export function titledLineAt(source: string, offset: number, ids: ReadonlySet<string>): TitledLine | null {
+  const lines = source.split("\n");
+  const at = lineOf(source, offset);
+  const own = lines[at - 1] ?? "";
+  const ownIndent = own.length - own.trimStart().length;
+  const ranges = featureRanges(source, ids);
+  const before = titledLines(source).filter((t) => t.line <= at);
+  for (const titled of before.reverse()) {
+    if (titled.level === null) {
+      // The text stands in the item when the item starts on this line, or when
+      // each line down to it is empty or is under the item.
+      const holds =
+        titled.line === at ||
+        (ownIndent > titled.indent &&
+          lines.slice(titled.line, at).every((l) => l.trim() === "" || l.length - l.trimStart().length > titled.indent));
+      if (holds) return titled;
+      continue;
+    }
+    const end = lines.findIndex((l, i) => i >= titled.line && (HEADING.exec(l)?.[1].length ?? 7) <= titled.level!);
+    const stop = end < 0 ? source.length : lines.slice(0, end).join("\n").length;
+    const holdsFeature = ranges.some((r) => r.start >= titled.start && r.start < stop);
+    return holdsFeature || CAPABILITY.test(titled.title) ? null : titled;
+  }
+  return null;
 }
 
 /**
@@ -54,15 +132,15 @@ export function featureRanges(source: string, ids: ReadonlySet<string>): Feature
       const level = heading[1].length;
       const current = open as { level: number | null } | null;
       if (current && (current.level === null || level <= current.level)) close(lineStart);
-      const id = level >= 3 ? headingId(heading[2], ids) : null;
+      const id = level >= 3 ? idOfLine(line, heading[2], ids) : null;
       if (id) {
         close(lineStart);
         open = { id, start: lineStart, level, indent: 0 };
       }
       continue;
     }
-    const item = LIST_FEATURE.exec(line);
-    const itemId = item && ids.has(item[2]) ? item[2] : null;
+    const item = LIST_TITLE.exec(line);
+    const itemId = item ? idOfLine(line, item[2], ids) : null;
     const held = open as { level: number | null; indent: number } | null;
     if (held && held.level === null && line.trim() !== "") {
       const indent = line.length - line.trimStart().length;

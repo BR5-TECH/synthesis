@@ -11,6 +11,7 @@ import { logDebug } from "../../logging";
 import type { FactoryDiscussionTarget } from "../../types";
 import { useMapPlan } from "../MapPlanProposal";
 import { FeatureView, type FeatureSubject, type FeatureTabLayout } from "./FeatureView";
+import { PackageChanges } from "./PackageChanges";
 import { RoadmapDiscussion } from "./RoadmapDiscussion";
 import type { FeatureCard } from "./roadmapModel";
 import type { Roadmap } from "./useRoadmap";
@@ -175,6 +176,7 @@ export function RowFeatureView({
       }
       editing={editor}
       layout={layout}
+      packaged={card && card.changes.length > 0 ? <PackageChanges changes={card.changes} /> : undefined}
       discussion={
         <RoadmapDiscussion
           target={target}

@@ -4,7 +4,7 @@
  * outline toggle, and the `HLD` chip of the tab strip.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -56,6 +56,8 @@ function hldEditor(over: Partial<HldEditor> = {}): HldEditor {
     planner: "planner",
     architect: "architect",
     decompose: vi.fn(),
+    planFeature: vi.fn(),
+    selectionPlan: vi.fn(() => null),
     analyzeGaps: vi.fn(),
     openSpecification: vi.fn(),
     chipNote: () => null,
@@ -93,7 +95,7 @@ const outline = () => screen.getByTestId("hld-outline");
 describe("HLD outline", () => {
   it("HLE-FR-UTAO: with several HLD files the outline is a tree in settings order, with name, component, count; the open file is expanded", async () => {
     render(<HldDocumentLayout hld={hldEditor()}>doc</HldDocumentLayout>);
-    const nodes = within(outline()).getAllByRole("button", { expanded: true }).concat(within(outline()).getAllByRole("button", { expanded: false }));
+    const nodes = within(outline()).getAllByRole("button", { name: /HLD\.md/ });
     expect(nodes.map((n) => n.textContent)).toEqual(["▾HLD.mddesktop3", "▸HLD.mdserver1"]);
     expect(within(outline()).queryByText("Refund API")).toBeNull();
     await userEvent.click(nodes[1]);
@@ -195,6 +197,39 @@ describe("HLD outline", () => {
     expect(screen.queryByTestId("hld-off-hld")).toBeNull();
   });
 
+  it("HLE-FR-TVLF, HLE-FR-TQZX: the row menu and the trace band plan the feature; the menu copies its ID", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", Object.assign(Object.create(window.navigator), { clipboard: { writeText } }));
+    const hld = hldEditor({ selected: "FA-1" });
+    render(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
+    await userEvent.click(within(screen.getByTestId("hld-trace-band")).getByRole("button", { name: "Plan this with @planner" }));
+    expect(hld.planFeature).toHaveBeenLastCalledWith(hld.file, "FA-1");
+    await userEvent.click(screen.getByRole("button", { name: "Actions of FA-2" }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Plan this with @planner", "Copy ID"]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Plan this with @planner" }));
+    expect(hld.planFeature).toHaveBeenLastCalledWith(hld.file, "FA-2");
+    await userEvent.click(screen.getByRole("button", { name: "Actions of FA-2" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Copy ID" }));
+    expect(writeText).toHaveBeenCalledWith("FA-2");
+  });
+
+  it("HLE-FR-TVLF: the context menu of a selection plans it; with no selection the system menu stays", async () => {
+    const run = vi.fn();
+    const hld = hldEditor();
+    const { rerender } = render(<HldDocumentLayout hld={hld}><textarea aria-label="doc" /></HldDocumentLayout>);
+    expect(fireEvent.contextMenu(screen.getByLabelText("doc"))).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
+    rerender(
+      <HldDocumentLayout hld={{ ...hld, selectionPlan: () => ({ text: "x", plan: run }) }}>
+        <textarea aria-label="doc" />
+      </HldDocumentLayout>,
+    );
+    expect(fireEvent.contextMenu(screen.getByLabelText("doc"))).toBe(false);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Plan this with @planner" }));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("HLE-FR-WLMF: the toolbar control hides and shows the outline", async () => {
     const onToggle = vi.fn();
     render(<ActionCluster dirty={false} hldOutline={{ hidden: false, onToggle }} />);
@@ -221,6 +256,7 @@ describe("trace band", () => {
       "0 runs",
       "0 merged",
       "off-HLD 1",
+      "Plan this with @planner",
     ]);
   });
 

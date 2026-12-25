@@ -13,6 +13,7 @@ import type { Editor as TiptapEditor } from "@tiptap/react";
 
 import * as api from "../../../api";
 import { logDebug, logInfo } from "../../../logging";
+import type { EditSessionStore } from "../../../state/editSessions";
 import { loadFactoryPlan, type FactoryPlan } from "../../../state/factoryPlan";
 import { openHldFile, openRoadmapProposal, takeHldRequest, useHldRequestVersion } from "../../../state/factoryTabs";
 import { isHldPath, useHldIndex } from "../../../state/hldIndex";
@@ -20,7 +21,8 @@ import type { FactoryState, HldFile, HldGaps, HldIndex, HldTrace, ProjectAgent }
 import { useFactoryLoad, type FactoryLoad } from "../../Factory/useFactoryLoad";
 import type { EditorReview } from "../props";
 import { analyzeDraft, citedNote, decomposeDraft, featureRanges, hunksByFeature } from "./hldModel";
-import { revealFeature, richFeatureAtCaret, sourceFeatureAtCaret } from "./hldSurface";
+import { revealFeature, richFeatureAtCaret, sourceFeatureAtCaret, titledBlockFinder } from "./hldSurface";
+import { planHld, type HldPlanText } from "./planHld";
 
 /** HLE-FR-WLMF: the hidden state of the outline, per file, for the session. */
 const hiddenOutlines = new Set<string>();
@@ -74,6 +76,10 @@ export interface HldEditor {
   planner: string | null;
   architect: string | null;
   decompose: () => void;
+  /** HLE-FR-TVLF: plan one feature of an HLD file. */
+  planFeature: (file: HldFile, featureId: string) => void;
+  /** HLE-FR-TVLF: what plans the selected text, or null where nothing is selected. */
+  selectionPlan: () => { text: string; plan: () => void } | null;
   /** HLE-FR-UDGS: ask the planner for a gap analysis. */
   analyzeGaps: () => void;
   /** HLE-FR-BNYR: open a specification of the group **Not in the HLD**. */
@@ -102,8 +108,9 @@ export function useHldEditor(input: {
   sourceRef: React.RefObject<HTMLTextAreaElement | null>;
   review: EditorReview | undefined;
   agents: readonly ProjectAgent[];
+  sessions: EditSessionStore;
 }): HldEditor | null {
-  const { artifactId, enabled, editor, mode, source, sourceRef, review, agents } = input;
+  const { artifactId, enabled, editor, mode, source, sourceRef, review, agents, sessions } = input;
   const index = useHldIndex(enabled);
   const file = enabled && isHldPath(index, artifactId)
     ? (index.files.find((f) => f.path === artifactId) ?? null)
@@ -214,6 +221,41 @@ export function useHldEditor(input: {
     void openRoadmapProposal(null, decomposeDraft(named, artifactId));
   }, [selected, file, gaps.data, artifactId]);
 
+  const factoryPlan = plan.data;
+  const planText = useCallback(
+    (path: string, about: HldPlanText) => {
+      void planHld({ path, about, ids, sessions, plan: factoryPlan, state: factoryState });
+    },
+    [ids, sessions, factoryPlan, factoryState],
+  );
+
+  const planFeatureOf = useCallback(
+    (at: HldFile, featureId: string) => {
+      const feature = at.features.find((f) => f.id === featureId);
+      if (feature) planText(at.path, { featureId, text: feature.title, offsetIn: () => null });
+    },
+    [planText],
+  );
+
+  const selectionPlan = useCallback(() => {
+    if (mode === "text") {
+      const el = sourceRef.current;
+      if (!el || el.selectionStart === el.selectionEnd) return null;
+      const text = el.value.slice(el.selectionStart, el.selectionEnd);
+      const offset = el.selectionStart;
+      const featureId = sourceFeatureAtCaret(el, ids);
+      if (text.trim() === "") return null;
+      return { text, plan: () => planText(artifactId, { featureId, text, offsetIn: () => offset }) };
+    }
+    if (!editor || editor.state.selection.empty) return null;
+    const { from, to } = editor.state.selection;
+    const text = editor.state.doc.textBetween(from, to, "\n");
+    if (text.trim() === "") return null;
+    const featureId = richFeatureAtCaret(editor, ids);
+    const offsetIn = titledBlockFinder(editor);
+    return { text, plan: () => planText(artifactId, { featureId, text, offsetIn }) };
+  }, [mode, sourceRef, editor, ids, planText, artifactId]);
+
   const analyzeGaps = useCallback(() => {
     logInfo(["frontend"], "gap analysis asked from the hld editor", { feature: selected ?? "" });
     void openRoadmapProposal(null, analyzeDraft(selected, artifactId));
@@ -245,6 +287,8 @@ export function useHldEditor(input: {
     planner,
     architect,
     decompose,
+    planFeature: planFeatureOf,
+    selectionPlan,
     analyzeGaps,
     openSpecification,
     chipNote,

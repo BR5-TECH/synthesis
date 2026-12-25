@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { factoryState, gaps, hldIndex, plan } from "../../test/factoryFixtures";
-import type { DeliverySource, MapPlanProposal, MapPlanRow } from "../../types";
+import type { DeliverySource, MapPlanProposal, MapPlanRow, OrderRef } from "../../types";
 import { parseFeatureBody, separateFactLines, splitScenarios } from "./featureBody";
 import {
   acceptedItemId,
@@ -44,6 +44,27 @@ const proposal = (rows: MapPlanRow[], extra: Partial<MapPlanProposal> = {}): Map
 });
 
 describe("feature cards", () => {
+  it("RMP-FR-KLYF, MPR-FR-SDHR: a card lists the change requests of its package in their order, less the rejected ones", () => {
+    const change = (key: string, after: OrderRef[], over: Partial<MapPlanRow> = {}): MapPlanRow =>
+      ({ key, kind: "new_draft", state: "waiting", blockedBy: null, error: null, result: null, fields: { name: `Change ${key}`, body: "", parentRow: "F-1", after }, ...over }) as MapPlanRow;
+    const [card, other] = featureCards([
+      proposal([
+        issue("F-1", {}),
+        change("c3", [{ row: "c1" }, { item: "t9", name: "Ledger" }]),
+        change("c1", [{ row: "c2" }]),
+        change("c2", []),
+        change("c4", [], { state: "rejected" }),
+        issue("F-2", {}),
+      ]),
+    ]);
+    expect(card.changes.map((c) => [c.name, c.after])).toEqual([
+      ["Change c2", null],
+      ["Change c1", "Change c2"],
+      ["Change c3", "Change c1, Ledger"],
+    ]);
+    expect(other.changes).toEqual([]);
+  });
+
   it("RMP-FR-BTBA: a card for each new or changed issue, with its ID, name, citations, and milestone", () => {
     const cards = featureCards([
       proposal([

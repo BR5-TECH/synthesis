@@ -129,6 +129,7 @@ export function FeatureView({
   layout,
   changeRequests,
   coverage,
+  packaged,
 }: {
   subject: FeatureSubject | null;
   /** RMP-FR-EHXP: `N of M` among the cards of the tab, or null. */
@@ -152,6 +153,8 @@ export function FeatureView({
   changeRequests?: { entries: readonly ChangeRequestEntry[]; onOpen: (key: string) => void };
   /** RMP-FR-JKKN: the coverage card of a feature in the plan. */
   coverage?: ReactNode;
+  /** RMP-FR-KLYF: the change requests of a package. */
+  packaged?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -308,6 +311,7 @@ export function FeatureView({
                 <Parts parts={m.parts} story={null} selected={selectedScenario} onSelect={onSelectScenario} />
               </section>
             ))}
+            {packaged}
           </>
         )}
       </div>

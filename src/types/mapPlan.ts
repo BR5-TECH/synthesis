@@ -150,6 +150,8 @@ export interface NewDraftFields {
   body: string;
   /** PPT-FR-JCPZ: the plan item that the change is a change request of. */
   item?: ChangeItem;
+  /** MPR-FR-SDHR: the key of the row of the same proposal that makes the feature. */
+  parentRow?: string;
   /** MPR-FR-YQBK: what must merge first. */
   after?: OrderRef[];
 }

@@ -315,7 +315,7 @@ pub fn start(app: &AppHandle, wish: Wish) -> Result<(), MoveError> {
                 Ok(opened) => now.opened = Some(opened),
                 Err(mut error) => {
                     if let (Some(path), Some(environment)) = (&error.copy, &wish.to) {
-                        error.copy = Some(address::address_of(environment, path));
+                        error.copy = Some(address::address_of(environment, path).into());
                     }
                     now.failure = Some(error);
                 }

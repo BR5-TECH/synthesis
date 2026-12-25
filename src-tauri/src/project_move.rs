@@ -53,17 +53,21 @@ pub struct MoveError {
     pub code: String,
     pub message: String,
     /// PMV-FR-CFOI: what changed on both sides.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub diverged: Vec<Diverged>,
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub diverged: Box<[Diverged]>,
     /// PMV-FR-MUGP: what stops the move on the destination.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blockers: Vec<Blocker>,
     /// MPU-FR-KVHF: the copy on the destination that stops the move.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub copy: Option<String>,
+    pub copy: Option<Box<str>>,
     /// The kind of the fault for the log, such as `locked`. It holds no path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cause: Option<String>,
+    pub cause: Option<Box<str>>,
+}
+
+fn is_nothing(diverged: &[Diverged]) -> bool {
+    diverged.is_empty()
 }
 
 impl MoveError {
@@ -71,7 +75,7 @@ impl MoveError {
         Self {
             code: code.to_string(),
             message: message.into(),
-            diverged: Vec::new(),
+            diverged: Box::default(),
             blockers: Vec::new(),
             copy: None,
             cause: None,
@@ -90,7 +94,7 @@ impl MoveError {
     }
 
     fn with_copy(self, path: &Path) -> Self {
-        Self { copy: Some(path.to_string_lossy().into_owned()), ..self }
+        Self { copy: Some(path.to_string_lossy().into()), ..self }
     }
 
     fn damaged() -> Self {
@@ -106,7 +110,7 @@ impl From<git2::Error> for MoveError {
         // The text of libgit2 can hold a path or a URL, so only its code goes on.
         let code = format!("{:?}", error.code()).to_lowercase();
         let message = format!("Git did not do a step of the move ({code}).");
-        Self { cause: Some(code), ..Self::new(ERR_FAILED, message) }
+        Self { cause: Some(code.into()), ..Self::new(ERR_FAILED, message) }
     }
 }
 
@@ -114,7 +118,7 @@ impl From<FsError> for MoveError {
     fn from(error: FsError) -> Self {
         let kind = error.kind_name();
         let message = format!("A file of the move was not read or written ({kind}).");
-        Self { cause: Some(kind.to_string()), ..Self::new(ERR_FAILED, message) }
+        Self { cause: Some(kind.into()), ..Self::new(ERR_FAILED, message) }
     }
 }
 

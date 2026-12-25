@@ -438,10 +438,7 @@ pub async fn check_cloud_host_work(host: String, all: All<'_>) -> Result<HostWor
     };
     let environment = manager.hosts.find(&host).filter(is_on).and_then(|host| host.environment);
     let Some(environment) = environment else { return Ok(HostWork::default()) };
-    Ok(match work_of(&all, &environment).await {
-        Some(work) => work,
-        None => HostWork::default(),
-    })
+    Ok(work_of(&all, &environment).await.unwrap_or_default())
 }
 
 /// CLH-FR-AHML: the environment of the laptop first, so nothing starts the VM

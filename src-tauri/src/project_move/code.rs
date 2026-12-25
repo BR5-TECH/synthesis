@@ -407,7 +407,7 @@ impl Forward {
 
 pub fn diverged(what: Vec<Diverged>) -> MoveError {
     let message = "Both copies of the project changed. Move this one to a new folder, or join the copies with Git first.";
-    MoveError { diverged: what, ..MoveError::new(ERR_DIVERGED, message) }
+    MoveError { diverged: what.into(), ..MoveError::new(ERR_DIVERGED, message) }
 }
 
 /// The initialized submodules at each depth, with their path in the project.

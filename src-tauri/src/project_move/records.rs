@@ -21,6 +21,8 @@ use crate::streams::StreamStore;
 /// PMV-FR-HYBO: the digests after the last move with each other side.
 const LAST_MOVES: &str = "moves.json";
 const DRAFTS: &str = ".synthesis/drafts";
+/// How many commits a copy names to a host.
+const NEWEST: usize = 10_000;
 const DOCUMENTS: &str = "repository/comments/documents/";
 const LOCAL: &str = ".synthesis";
 /// The facts of a run that belong to the computer or to one CLI session there.
@@ -455,7 +457,8 @@ struct LastMove {
 pub struct Copy {
     /// The names that a move can have for the copy.
     pub peers: Vec<String>,
-    /// Each commit with a ref or a working copy.
+    /// The newest commits below each ref. The host does not know the last ones, and
+    /// finds the others.
     pub commits: Vec<String>,
     /// Each record and log, by its name on both sides.
     pub records: Digests,
@@ -485,13 +488,32 @@ pub fn copy_of(ground: &Ground, peers: Vec<String>) -> Result<Copy, MoveError> {
     let documents = contents(ground)?.documents;
     let records = work_of(ground)?;
     let records = records.iter().map(|(name, at, _)| (common_name(name, &documents), at.clone()));
-    let main = git2::Repository::open(&ground.anchor)?;
-    let mut commits = super::code::haves(&main)?;
-    for (_, own) in super::code::submodules(&main) {
-        commits.extend(super::code::haves(&own)?);
-        commits.extend(own.head()?.target().map(|head| head.to_string()));
+    let mut records: Digests = records.collect();
+    // A draft that is shared here can be a held one there.
+    let shelves = Shelves::new(ground);
+    let mut drafts = Vec::new();
+    files(&ground.fs, &shelves.drafts(), "drafts", &mut drafts);
+    for name in drafts {
+        let name = shelves.ids.first(&name);
+        if let Some(bytes) = shelves.neutral(&name) {
+            records.entry(name).or_insert_with(|| crate::fs::sha256_bytes(&bytes));
+        }
     }
-    Ok(Copy { peers, commits, records: records.collect() })
+    let main = git2::Repository::open(&ground.anchor)?;
+    let mut commits = newest(&main)?;
+    for (_, own) in super::code::submodules(&main) {
+        commits.extend(newest(&own)?);
+    }
+    Ok(Copy { peers, commits, records })
+}
+
+fn newest(repo: &git2::Repository) -> Result<Vec<String>, MoveError> {
+    let mut walk = repo.revwalk()?;
+    walk.set_sorting(git2::Sort::TIME)?;
+    walk.push_glob("refs/*")?;
+    walk.push_head()?;
+    let found: Result<Vec<_>, _> = walk.take(NEWEST).collect();
+    Ok(found?.iter().map(ToString::to_string).collect())
 }
 
 /// The logs that the source sends. It reads them together with the archive, because

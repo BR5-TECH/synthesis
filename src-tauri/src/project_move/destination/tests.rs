@@ -160,6 +160,22 @@ fn move_drafts(source: &Computer, target: &Computer) {
     }
 }
 
+// CLH-FR-CDLH: the laptop went on after a move back, with a commit and a shared draft.
+// The host still has the versions from before, and these are not only there.
+#[test]
+fn a_laptop_that_went_on_still_has_the_older_work() {
+    let (laptop, host) = (computer("shop"), computer("shop"));
+    share(&laptop, TWO, "x");
+    laptop.put(ONE, "One");
+    move_drafts(&laptop, &host);
+    let before = Repository::open(&laptop.ground.anchor).unwrap();
+    let before = drafts::repo::local_tip(&before).unwrap().to_string();
+    share(&laptop, ONE, "Two");
+    let copy = records::copy_of(&laptop.ground, vec!["other".to_string()]).unwrap();
+    assert!(copy.commits.contains(&before));
+    assert_eq!(records::only_here(&host.ground, &[copy]).unwrap(), 0);
+}
+
 // PMV-FR-HYBO, PMV-FR-MUGP: a draft that went to a host and was shared there comes
 // back with the branch. No move takes that for a removal.
 #[test]

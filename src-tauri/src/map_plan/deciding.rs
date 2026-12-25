@@ -495,13 +495,9 @@ impl StatusMove {
 }
 
 /// MPR-FR-OUMM: the id of the plan item that the accepted row `key` made.
-fn made_item(proposal: &MapPlanProposal, key: &str) -> Option<String> {
+pub fn made_item(proposal: &MapPlanProposal, key: &str) -> Option<String> {
     let row = proposal.rows.iter().find(|r| r.key == key)?;
-    let number = row.result.as_ref()?.issue_number.as_ref()?;
-    match number.as_u64() {
-        Some(n) => Some(crate::delivery::github::plan::issue_id(n)),
-        None => number.as_id().map(str::to_string),
-    }
+    Some(row.result.as_ref()?.issue_number.as_ref()?.item_id())
 }
 
 /// MPR-FR-HNNV, MPR-FR-FKSW: the draft of an accepted `new_draft` row becomes a

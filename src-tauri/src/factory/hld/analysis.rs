@@ -14,6 +14,7 @@ use crate::flow_validation::model::{FlowDocument, Item, Kind};
 use super::specs::SpecLink;
 use super::{ChangeRequestRef, FactoryFacts, HldIndex};
 use crate::factory::FactoryError;
+use crate::project_settings::factory_settings::{ShelfEntry, ShelfTarget};
 
 /// The plan as the trace and the gap analysis read it: the document and the
 /// delivery state of each item (FDL-FR-LKBF gives the citation).
@@ -119,6 +120,20 @@ pub struct HldGaps {
     pub specifications: Vec<FeaturePaths>,
     pub off_hld_specifications: Vec<String>,
     pub unknown_specification_citations: Vec<FeaturePaths>,
+}
+
+impl HldGaps {
+    /// HLI-FR-AZCB: the gaps less the HLD features that are on the shelf.
+    pub fn without_shelf(mut self, shelf: &[ShelfEntry]) -> Self {
+        let on = |id: &str| {
+            shelf.iter().any(
+                |e| matches!(&e.target, ShelfTarget::HldFeature { feature_id } if feature_id == id),
+            )
+        };
+        self.unplanned.retain(|id| !on(id));
+        self.changed_since_planned.retain(|f| !on(&f.feature_id));
+        self
+    }
 }
 
 /// HLI-FR-YBBI: the trace of `feature_id`. An ID that is in no HLD file is

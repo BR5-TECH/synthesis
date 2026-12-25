@@ -261,3 +261,37 @@ fn a_feature_with_a_closed_issue_is_delivered_outside_the_factory() {
     refresh(&h);
     assert_delivered_outside(&h, &fx);
 }
+
+// FOR-FR-PQUQ, FOR-FR-XMOT, FOR-FR-TCQT: a queue change adds an issue of another
+// project as a blocker and removes it, and the item waits in between. A plan in
+// a Flow file cannot hold it.
+#[test]
+fn a_queue_change_makes_an_item_wait_for_another_project() {
+    use super::model::QueueStep;
+    use super::ops_control::apply_impl;
+    let h = github();
+    let fx = FakeEffects::default();
+    let url = "https://github.com/acme/api/issues/9".to_string();
+    h.fake.lock().outside.push(crate::delivery::github::adapter::IssueLink {
+        repo: "api".into(),
+        url: url.clone(),
+        title: "Token endpoint".into(),
+        ..crate::delivery::github::tests::fake::link(9, "open")
+    });
+    let item_id = "issue-3".to_string();
+    let apply = |step: QueueStep| {
+        let revision = revision(&h, &fx);
+        apply_impl(&h.handle(), &BUFFER, &fx, vec![step], &revision).unwrap();
+        item_of_state(&h, &fx, "issue-3").external_waits
+    };
+    let waits = apply(QueueStep::AddExternalBlocker { item_id: item_id.clone(), url: url.clone() });
+    assert_eq!(waits.len(), 1);
+    assert_eq!((waits[0].title.as_str(), waits[0].url.as_str()), ("Token endpoint", url.as_str()));
+    assert!(apply(QueueStep::RemoveExternalBlocker { item_id, url: url.clone() }).is_empty());
+
+    let flow = super::tests_fake::flow_harness();
+    let step = QueueStep::AddExternalBlocker { item_id: "t1".into(), url };
+    let revision = revision(&flow, &fx);
+    let refused = apply_impl(&flow.handle(), &BUFFER, &fx, vec![step], &revision).unwrap_err();
+    assert_eq!(refused.code, "not_github_source");
+}

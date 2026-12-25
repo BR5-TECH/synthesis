@@ -189,6 +189,9 @@ pub struct StateFile {
     /// FOR-FR-JZSS: the ad-hoc items, in creation order.
     #[serde(default)]
     pub adhoc: Vec<AdhocRecord>,
+    /// FOR-FR-TNRU: each Go that is not complete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gos: Vec<super::go::model::GoRecord>,
     /// FBR-FR-CJCH: the statuses of the last computation. `None` before the
     /// first one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -384,6 +387,11 @@ pub fn start_lock_for(project_key: &str) -> Arc<Mutex<()>> {
 /// tasks for one draft.
 pub fn publish_lock_for(project_key: &str) -> Arc<Mutex<()>> {
     lock_for(&format!("publish:{project_key}"))
+}
+
+/// FOR-FR-TNRU: the lock that a Go holds, so two of them never run together.
+pub fn go_lock_for(project_key: &str) -> Arc<Mutex<()>> {
+    lock_for(&format!("go:{project_key}"))
 }
 
 /// Read, change, and write the state under the project lock. A change that

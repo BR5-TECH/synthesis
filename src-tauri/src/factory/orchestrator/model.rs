@@ -205,11 +205,35 @@ pub struct ResolvedRoles {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum QueueStep {
-    AddEdge { from: String, to: String },
-    RemoveEdge { from: String, to: String },
-    SetPriority { item_id: String, priority: Priority },
-    SetRelease { item_id: String, release: Option<String> },
-    Move { item_id: String, container_id: String },
+    AddEdge {
+        from: String,
+        to: String,
+    },
+    RemoveEdge {
+        from: String,
+        to: String,
+    },
+    /// FOR-FR-PQUQ: an issue outside the plan, by its address.
+    AddExternalBlocker {
+        item_id: String,
+        url: String,
+    },
+    RemoveExternalBlocker {
+        item_id: String,
+        url: String,
+    },
+    SetPriority {
+        item_id: String,
+        priority: Priority,
+    },
+    SetRelease {
+        item_id: String,
+        release: Option<String>,
+    },
+    Move {
+        item_id: String,
+        container_id: String,
+    },
 }
 
 impl QueueStep {
@@ -218,6 +242,8 @@ impl QueueStep {
         match self {
             Self::AddEdge { .. } => "add_edge",
             Self::RemoveEdge { .. } => "remove_edge",
+            Self::AddExternalBlocker { .. } => "add_external_blocker",
+            Self::RemoveExternalBlocker { .. } => "remove_external_blocker",
             Self::SetPriority { .. } => "set_priority",
             Self::SetRelease { .. } => "set_release",
             Self::Move { .. } => "move",
@@ -228,7 +254,10 @@ impl QueueStep {
     pub fn item_ids(&self) -> Vec<&str> {
         match self {
             Self::AddEdge { from, to } | Self::RemoveEdge { from, to } => vec![from, to],
-            Self::SetPriority { item_id, .. } | Self::SetRelease { item_id, .. } => vec![item_id],
+            Self::SetPriority { item_id, .. }
+            | Self::SetRelease { item_id, .. }
+            | Self::AddExternalBlocker { item_id, .. }
+            | Self::RemoveExternalBlocker { item_id, .. } => vec![item_id],
             Self::Move { item_id, container_id } => vec![item_id, container_id],
         }
     }
@@ -283,6 +312,8 @@ pub struct FactoryState {
     pub merge_rule: MergeRuleView,
     /// FOR-FR-YVJQ.
     pub shelf: Vec<ShelfEntry>,
+    /// FOR-FR-TNRU: each Go that is not complete.
+    pub gos: Vec<super::go::model::GoView>,
     pub paused: Option<FactoryPause>,
     pub items: Vec<FactoryItem>,
     pub order: Vec<String>,

@@ -51,6 +51,9 @@ fn apply_step(doc: &mut FlowDocument, step: &QueueStep) -> Result<(), FactoryErr
             }
         }
         QueueStep::RemoveEdge { from, to } => doc.edges.retain(|e| !is_blocks(e, from, to)),
+        // GDP-FR-URZL: the tracker holds this relation, and the plan document
+        // does not.
+        QueueStep::AddExternalBlocker { .. } | QueueStep::RemoveExternalBlocker { .. } => {}
         QueueStep::SetPriority { item_id, priority } => {
             if let Some(item) = doc.items.iter_mut().find(|i| i.id == *item_id) {
                 item.priority = Some(*priority);
@@ -157,6 +160,12 @@ fn github_edit(step: &QueueStep, updated_at: &HashMap<String, String>) -> Github
             to,
             edge_type: EdgeType::Blocks,
         },
+        QueueStep::AddExternalBlocker { item_id, url } => {
+            GithubDeliveryEdit::AddExternalBlocker { updated_at: at(&item_id), item_id, url }
+        }
+        QueueStep::RemoveExternalBlocker { item_id, url } => {
+            GithubDeliveryEdit::RemoveExternalBlocker { updated_at: at(&item_id), item_id, url }
+        }
         QueueStep::SetPriority { item_id, priority } => {
             GithubDeliveryEdit::SetPriority { updated_at: at(&item_id), item_id, priority }
         }
@@ -181,6 +190,20 @@ pub fn write_change<R: Runtime>(
 ) -> Result<(), FactoryError> {
     let after = apply_change(&plan.document, change)?;
     match &plan.source {
+        // WQU-FR-LFBP: a Flow file holds no relation to an issue outside it.
+        PlanSource::File { .. }
+            if change.iter().any(|s| {
+                matches!(
+                    s,
+                    QueueStep::AddExternalBlocker { .. } | QueueStep::RemoveExternalBlocker { .. }
+                )
+            }) =>
+        {
+            Err(FactoryError::new(
+                crate::delivery::source::ERR_NOT_GITHUB_SOURCE,
+                "Only a plan in a GitHub Project can wait for another project.",
+            ))
+        }
         PlanSource::File { flow_id } => write_flow(app, flow_id, &after),
         PlanSource::Github => {
             let mut updated_at: HashMap<String, String> = plan.updated_at.iter().cloned().collect();

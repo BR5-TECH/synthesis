@@ -41,6 +41,14 @@ pub struct IssueLink {
     pub state: String,
 }
 
+/// GDP-FR-KIMT: an issue of any repository of the host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IssueAddress {
+    pub owner: String,
+    pub repo: String,
+    pub number: u64,
+}
+
 /// GitHub's reason for a closed issue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -316,6 +324,13 @@ pub trait TrackerAdapter: Send + Sync {
     fn add_blocked_by(&self, number: u64, blocker: u64) -> Result<(), String>;
 
     fn remove_blocked_by(&self, number: u64, blocker: u64) -> Result<(), String>;
+
+    /// The issue at an address, or `None` where the token reads none.
+    fn read_address(&self, address: &IssueAddress) -> Result<Option<IssueLink>, String>;
+
+    fn add_external_blocker(&self, number: u64, blocker: &IssueAddress) -> Result<(), String>;
+
+    fn remove_external_blocker(&self, number: u64, blocker: &IssueAddress) -> Result<(), String>;
 
     /// Add the issue with the node ID `issue_node_id` to the Project, and
     /// return the ID of the new Project item.

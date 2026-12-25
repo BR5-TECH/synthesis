@@ -156,6 +156,7 @@ impl Snapshot {
                 features: self.settings.feature_merge_rules.clone(),
             },
             shelf: self.settings.shelf.clone(),
+            gos: self.store.gos.iter().map(super::go::model::GoView::of).collect(),
             paused: self.store.pause.clone(),
             items: self.view.items.clone(),
             order: self.view.order.clone(),

@@ -20,7 +20,7 @@ use crate::logging::BUFFER;
 
 /// The plan of `Harness::github_plan`: epic `issue-1`, feature `issue-2`
 /// that cites `A-1`, and task `issue-3`. The calls of the fake are cleared.
-fn github() -> Harness {
+pub(in crate::factory::orchestrator) fn github() -> Harness {
     let h = Harness::github_plan();
     h.save_delivery_settings(&DeliverySettings {
         source: DeliverySourceChoice::Github,
@@ -34,7 +34,7 @@ fn github() -> Harness {
 }
 
 /// A draft with the name `name` and the prompt `prompt`. Answers its id.
-fn draft(h: &Harness, name: &str, prompt: &str) -> String {
+pub(in crate::factory::orchestrator) fn draft(h: &Harness, name: &str, prompt: &str) -> String {
     let root = h.root();
     let created = crate::drafts::create_draft_impl(&root, Some(name), None).unwrap();
     crate::drafts::save_draft_file_impl(&root, &created.draft.id, &created.file, prompt).unwrap();
@@ -54,14 +54,23 @@ fn unpublished(h: &Harness, fx: &FakeEffects) -> Vec<UnpublishedView> {
 }
 
 /// A draft that is an unpublished change request of the feature.
-fn change(h: &Harness, fx: &FakeEffects, feature: &str, name: &str, prompt: &str) -> String {
+pub(in crate::factory::orchestrator) fn change(
+    h: &Harness,
+    fx: &FakeEffects,
+    feature: &str,
+    name: &str,
+    prompt: &str,
+) -> String {
     let id = draft(h, name, prompt);
     record_unpublished_change_request(&h.handle(), &BUFFER, fx, feature, &id).unwrap();
     id
 }
 
 /// The order as the frontend sends it.
-fn waits(draft_id: &str, after: &[&str]) -> ChangeRequestOrder {
+pub(in crate::factory::orchestrator) fn waits(
+    draft_id: &str,
+    after: &[&str],
+) -> ChangeRequestOrder {
     serde_json::from_value(serde_json::json!({ "draftId": draft_id, "after": after })).unwrap()
 }
 
@@ -75,11 +84,15 @@ fn create(
 ) -> Result<FeatureTasksAnswer, FactoryError> {
     let app = h.handle();
     let revision = get_state_impl(&app, &BUFFER, fx).unwrap().plan_revision;
-    let args = CreateTasks { feature_id, plan_revision: &revision, order, approve };
+    let args = CreateTasks { feature_id, plan_revision: &revision, order, only: None, approve };
     create_feature_tasks_impl(&app, &BUFFER, fx, args)
 }
 
-fn approval(h: &Harness, fx: &FakeEffects, id: &str) -> ApprovalState {
+pub(in crate::factory::orchestrator) fn approval(
+    h: &Harness,
+    fx: &FakeEffects,
+    id: &str,
+) -> ApprovalState {
     let state = get_state_impl(&h.handle(), &BUFFER, fx).unwrap();
     state.items.iter().find(|i| i.item_id == id).unwrap().approval
 }
@@ -159,8 +172,13 @@ fn a_create_refuses_before_it_writes() {
     for (code, feature, order) in rows {
         assert_eq!(create(&h, &fx, feature, order, true).unwrap_err().code, code);
     }
-    let old =
-        CreateTasks { feature_id: "issue-2", plan_revision: "old", order: &[], approve: true };
+    let old = CreateTasks {
+        feature_id: "issue-2",
+        plan_revision: "old",
+        order: &[],
+        only: None,
+        approve: true,
+    };
     assert_eq!(create_feature_tasks_impl(&app, &BUFFER, &fx, old).unwrap_err().code, "stale_plan");
     assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
     assert_eq!(unpublished(&h, &fx), vec![view("issue-2", &a), view("issue-2", &b)]);

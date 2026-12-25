@@ -44,6 +44,9 @@ pub struct CreateTasks<'a> {
     /// The order that the author confirmed. A change request with no entry
     /// keeps its stored order.
     pub order: &'a [ChangeRequestOrder],
+    /// FOR-FR-IKPU: the drafts that a Go covers. `None` takes each change
+    /// request of the feature.
+    pub only: Option<&'a HashSet<String>>,
     pub approve: bool,
 }
 
@@ -64,7 +67,7 @@ fn unknown_draft() -> FactoryError {
 /// that `order` gives, each one after the ones that it waits for. An id that
 /// names no other change request of the set, and no task or defect of the plan,
 /// is left out. Pure.
-fn ordered(
+pub(super) fn ordered(
     set: Vec<UnpublishedChangeRequest>,
     order: &[ChangeRequestOrder],
     plan: &Plan,
@@ -404,6 +407,7 @@ pub fn create_feature_tasks_impl<R: Runtime>(
             .unpublished()
             .into_iter()
             .filter(|u| u.feature_id == args.feature_id)
+            .filter(|u| args.only.is_none_or(|only| only.contains(&u.draft_id)))
             .collect();
         if set.is_empty() {
             return Err(FactoryError::new(

@@ -7,7 +7,7 @@
 use crate::runtime::AppHandle;
 
 use crate::logging::BUFFER;
-use crate::project_settings::factory_settings::{AutonomyLevel, Focus};
+use crate::project_settings::factory_settings::{AutonomyLevel, Focus, MergeRule, ShelfTarget};
 
 use super::brief::model::FactoryBrief;
 use super::brief::ops as brief;
@@ -15,14 +15,16 @@ use super::coverage::model::TaskCoverage;
 use super::hld::ChangeRequestRef;
 use super::inbox::model::InboxItem;
 use super::orchestrator::effects::LiveEffects;
+use super::orchestrator::go::model::{Go, GoAnswer, GoPreview, GoScope, Seen};
 use super::orchestrator::model::{
     AutonomyScope, ChangeRequestOrder, FactoryItem, FactoryState, FeatureStories,
     FeatureTasksAnswer, Hold, PauseReason, ProfileRole, ProposalDecision, QueueChange,
     QueuePreview, StartResult,
 };
 use super::orchestrator::ops_create_tasks::CreateTasks;
+use super::orchestrator::ops_shelf::ShelfNote;
 use super::orchestrator::ready::{self, ApprovalAnswer, ReadyEffect};
-use super::orchestrator::{ops_adhoc, ops_control, ops_items, start};
+use super::orchestrator::{ops_adhoc, ops_control, ops_items, ops_shelf, start};
 use super::spend::model::{Spend, SpendLimit, SpendScope};
 use super::FactoryError;
 
@@ -92,9 +94,51 @@ pub fn create_feature_tasks(
             feature_id: &feature_id,
             plan_revision: &plan_revision,
             order: &order,
+            only: None,
             approve,
         },
     )
+}
+
+/// FOR-FR-UBZD: `"preview factory go (scope, order)"`. It writes nothing.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn preview_factory_go(
+    app: AppHandle,
+    scope: GoScope,
+    order: Vec<ChangeRequestOrder>,
+) -> Result<GoPreview, FactoryError> {
+    super::orchestrator::go::preview::preview_impl(&app, &BUFFER, &LiveEffects, &scope, &order)
+}
+
+/// FOR-FR-MPXG: `"go factory (scope, plan_revision, seen, order, hold,
+/// merge_rule)"`. Only the author's surface calls it (FOR-FR-PSZE): no agent
+/// tool reaches it.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn go_factory(
+    app: AppHandle,
+    scope: GoScope,
+    plan_revision: String,
+    seen: Vec<Seen>,
+    order: Vec<ChangeRequestOrder>,
+    hold: Vec<Hold>,
+    merge_rule: Option<MergeRule>,
+) -> Result<GoAnswer, FactoryError> {
+    let go = Go { scope, plan_revision, seen, order, hold, merge_rule };
+    super::orchestrator::go::run::go_impl(&app, &BUFFER, &LiveEffects, go)
+}
+
+/// FOR-FR-YVJQ: `"set factory shelf (target, entry)"`. No agent tool reaches
+/// it.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn set_factory_shelf(
+    app: AppHandle,
+    target: ShelfTarget,
+    entry: Option<ShelfNote>,
+) -> Result<FactoryState, FactoryError> {
+    ops_shelf::set_shelf_impl(&app, &BUFFER, &LiveEffects, target, entry)
 }
 
 /// FOR-FR-DQKL: `"add factory adhoc item (draft id, name, openspec change)"`.

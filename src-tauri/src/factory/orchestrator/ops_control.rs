@@ -9,12 +9,11 @@ use crate::factory::error::{ERR_NOT_APPROVABLE, ERR_UNKNOWN_PROPOSAL};
 use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
 use crate::logging::LogBuffer;
-use crate::project_settings::factory_settings::{
-    save_factory_settings_to, AutonomyLevel, FactorySaveError, ItemAutonomy,
-};
+use crate::project_settings::factory_settings::{AutonomyLevel, ItemAutonomy};
 
 use super::effects::FactoryEffects;
 use super::events::emit_if_changed;
+use super::go::run::save_settings;
 use super::model::{
     AutonomyScope, FactoryPause, FactoryState, PauseReason, ProposalDecision, QueueChange,
     QueuePreview, QueueProposal,
@@ -25,7 +24,7 @@ use super::snapshot::Snapshot;
 use super::store::{home, update};
 
 /// The state of a fresh snapshot, emitted where it changed.
-fn state_after<R: Runtime>(
+pub(super) fn state_after<R: Runtime>(
     app: &AppHandle<R>,
     effects: &dyn FactoryEffects<R>,
     force: bool,
@@ -84,10 +83,7 @@ pub fn set_autonomy_impl<R: Runtime>(
                 }
             }
         }
-        save_factory_settings_to(&snapshot.root, &record).map_err(|e| match e {
-            FactorySaveError::Invalid(r) => FactoryError::settings_invalid(r.key, r.message),
-            FactorySaveError::Store(cause) => FactoryError::store(&cause),
-        })?;
+        save_settings(&snapshot, &record)?;
         super::recompute::schedule(app);
         state_after(app, effects, true)
     };

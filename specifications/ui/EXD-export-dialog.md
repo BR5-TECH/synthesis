@@ -11,7 +11,11 @@ The modal dialog in which the author exports a DOC artifact to a `.pdf` or a `.d
 2. **EXD-FR-CDYS** Activating **Export to...** first writes the file's buffer through `"save artifact contents"` at once (per `EDT-editor.md` EDT-FR-70), so the file on disk equals the buffer. The dialog opens only after the write succeeds.
 3. **EXD-FR-CBIW** A write that fails opens no dialog, and the author sees its error in an error notification toast (per `NTF-notifications.md`).
 4. **EXD-FR-DPHQ** The dialog is modal. It shows the file name, a **Format** choice of `.pdf` and `.docx`, a checkbox **Include frontmatter as a metadata table**, a **Destination** row with the chosen path and a **Choose…** button, and the buttons **Cancel** and **Export**.
-5. **EXD-FR-IVAE** The format is `.pdf` when the dialog opens, or the format of the export request that opened it. The frontmatter checkbox is off when the dialog opens.
+5. **EXD-FR-IVAE** The dialog opens with the format of the export request that opened it. Without one, it opens with the format of the project's export preference (per `../core/DXP-document-export.md` DXP-FR-YDKJ), and with no preference, with `.pdf`. The frontmatter checkbox is off when the dialog opens.
+5. **EXD-FR-CHVX** The dialog opens with the destination that `"load export preference (path)"` gives for its file: the remembered folder and the base name of the file, with the extension of the format of EXD-FR-IVAE. **Export** is then ready at once. With no preference, or when the load fails, no destination is chosen.
+5. **EXD-FR-WSDJ** An export that succeeds, with or without warnings, saves its format and its destination through `"save export preference (format, destination)"`, for the project that the dialog opened in. An export that fails and a dialog that the author cancels save nothing. A save that fails changes nothing for the author.
+5. **EXD-FR-ITFS** For each new destination, the dialog asks `"check export destination (destination)"`. When a file is there, the **Destination** row states that **Export** replaces it. The statement does not disable **Export**. A check that fails shows no statement.
+    - *Why:* the save dialog of the OS asks before it replaces a file, and a remembered folder skips that dialog.
 6. **EXD-FR-LQAW** **Choose…** invokes `"browse for save path"` with the file's base name and the extension of the chosen format. A cancel keeps the earlier destination. A change of format after a destination is chosen replaces the destination's extension with the extension of the new format.
 7. **EXD-FR-BKFL** **Export** is disabled while no destination is chosen, and states why on hover.
 8. **EXD-FR-XNLZ** The dialog is one of the main window's mutually exclusive floating overlays (per `SNV-shell-navigation.md` SNV-FR-56).
@@ -29,7 +33,7 @@ The modal dialog in which the author exports a DOC artifact to a `.pdf` or a `.d
 19. **EXD-FR-DHAN** A dialog opened from a card resolves the request through `"resolve export request (id, outcome, destination, error)"` when it closes: `exported` with the destination after a success, `cancelled` when the author closes it with no failed attempt, and `failed` with the last error when the author closes it after a failed attempt.
 20. **EXD-FR-VFFP** A resolution that returns a `commentId` brings the agents back on the terms a decision on a proposal does (per `DCR-draft-change-review.md` DCR-FR-15). A resolution that fails, or that returns `commentFailed: true`, shows an error notification toast that says the conversation was not told.
 21. **EXD-FR-ZQMX** The drawing of the CALM pictures logs one `DEBUG` record under the `frontend` domain with the count of sources, the count of pictures, and the duration. Each source with no picture logs one `WARN` record with the step of its error (per `CLM-calm-model.md` CLM-FR-ODQZ). No record carries CALM text.
-21. **EXD-FR-MRTI** The dialog and the card log under the `frontend` domain: the open, the export start, its success with the warning count, its failure with the typed error, and each resolution with its outcome. No record carries the path, the destination, or document content.
+21. **EXD-FR-MRTI** The dialog and the card log under the `frontend` domain: the open, the export start, its success with the warning count, its failure with the typed error, each resolution with its outcome, and each preference load, preference save, or destination check that fails. No record carries the path, the destination, or document content.
 
 ## Wireframes
 
@@ -41,6 +45,7 @@ The modal dialog in which the author exports a DOC artifact to a `.pdf` or a `.d
 │  [ ] Include frontmatter as a metadata table          │
 │                                                       │
 │  Destination  /Users/me/Desktop/guide.pdf  [Choose…]  │
+│  A file is already there. Export replaces it.         │
 │                                                       │
 │  Rendering diagrams 2 of 5…                           │
 │                                   [Cancel]  [Export]  │
@@ -63,6 +68,7 @@ The modal dialog in which the author exports a DOC artifact to a `.pdf` or a `.d
   - `"browse for save path"` — owned by `../core/FSA-filesystem-access.md` — opens the OS-native save dialog (EXD-FR-LQAW).
   - `"list export CALM sources (path)"` — owned by `../core/DXP-document-export.md` — lists the CALM sources of the saved file (EXD-FR-UKLK).
   - `"export document (path, format, include frontmatter, destination, export id, CALM pictures)"` and the event `"document export progress"` — owned by `../core/DXP-document-export.md`.
+  - `"load export preference (path)"`, `"save export preference (format, destination)"`, and `"check export destination (destination)"` — owned by `../core/DXP-document-export.md` (EXD-FR-CHVX, EXD-FR-WSDJ, EXD-FR-ITFS).
   - `"get export request (id)"`, `"resolve export request (id, outcome, destination, error)"`, and the event `"export request changed"` — owned by `../core/DXP-document-export.md`.
   - `"dispatch agent turn"` — owned by `../core/AGC-agent-conversations.md` — brings the agents back after a resolution (EXD-FR-VFFP).
 

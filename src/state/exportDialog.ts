@@ -10,9 +10,11 @@
  */
 import { useSyncExternalStore } from "react";
 
+import { loadExportPreference } from "../api";
+import { getWindowProjectId } from "../api/invoke";
 import { logInfo, logWarn } from "../logging";
 import { showToast } from "./toasts";
-import type { ExportFormat, ExportRequest } from "../types";
+import type { ExportDefaults, ExportFormat, ExportRequest } from "../types";
 import type { FlushResult } from "./editSessions/types";
 
 /** What the store needs of an edit session store (EDT-FR-70). */
@@ -27,8 +29,15 @@ export interface ExportDialogRequest {
   id: number;
   /** The project-relative path of the DOC artifact. */
   path: string;
+  /** EXD-FR-WSDJ: the project of the window when the dialog opened. */
+  projectId: string | null;
   /** EXD-FR-IVAE: the format the dialog opens with. */
   format: ExportFormat;
+  /**
+   * EXD-FR-CHVX: the destination of the export preference, or `null`. Its
+   * extension is the one of the preference and not always of `format`.
+   */
+  destination: string | null;
   /** EXD-FR-DHAN: the export request a card opened the dialog for. */
   request: ExportRequest | null;
   /** Where focus goes back when the dialog closes. */
@@ -40,6 +49,8 @@ export type ExportCloseReason = "done" | "cancel" | "other-overlay" | "window";
 
 let current: ExportDialogRequest | null = null;
 let nextId = 1;
+/** The number of the latest call that asked for the dialog. */
+let latestCall = 0;
 /** EXD-FR-DHAN / EXD-FR-OOTQ: what the mounted dialog does when another surface closes it. */
 let closeHandler: { id: number; handle: () => void } | null = null;
 let opening: (() => void) | null = null;
@@ -96,6 +107,20 @@ function saveFailure(result: FlushResult, sessions: ExportSessions, path: string
   return sessions.get(path)?.error ?? "The document could not be saved.";
 }
 
+/** EXD-FR-CHVX: the export preference, or `null` when none loads. */
+async function preferenceFor(
+  projectId: string | null,
+  path: string,
+): Promise<ExportDefaults | null> {
+  try {
+    return await loadExportPreference(projectId, path);
+  } catch {
+    // The backend logs the typed error (DXP-FR-KQWT).
+    logWarn(["frontend"], "export preference did not load");
+    return null;
+  }
+}
+
 /**
  * EXD-FR-CDYS / EXD-FR-UDHD: write the file's buffer at once, and open the
  * dialog only when that write succeeds. A write that fails opens nothing and
@@ -110,6 +135,8 @@ export async function openExportDialog(
     opener?: HTMLElement | null;
   } = {},
 ): Promise<boolean> {
+  const projectId = getWindowProjectId();
+  const call = ++latestCall;
   const sessions = options.sessions ?? shellSessions;
   if (sessions) {
     let result: FlushResult;
@@ -136,6 +163,13 @@ export async function openExportDialog(
       return false;
     }
   }
+  const preference = await preferenceFor(projectId, path);
+  // The window can show another project now, or the author can have asked for
+  // another document. The dialog then belongs to that project or that call.
+  if (call !== latestCall || getWindowProjectId() !== projectId) {
+    logInfo(["frontend"], "export dialog did not open: a later action replaced it");
+    return false;
+  }
   // SNV-FR-56: the dialog is one of the window's mutually exclusive overlays.
   opening?.();
   // EXD-FR-DHAN: a dialog that is still open ends its request before the new one.
@@ -143,7 +177,9 @@ export async function openExportDialog(
   current = {
     id: nextId++,
     path,
-    format: options.format ?? options.request?.format ?? "pdf",
+    projectId,
+    format: options.format ?? options.request?.format ?? preference?.format ?? "pdf",
+    destination: preference?.destination ?? null,
     request: options.request ?? null,
     opener: options.opener ?? null,
   };

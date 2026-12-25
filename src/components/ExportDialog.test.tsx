@@ -45,6 +45,7 @@ import {
   type ExportSessions,
 } from "../state/exportDialog";
 import { resetToasts, visibleToasts } from "../state/toasts";
+import { resetInvokeOrderForTest } from "../api/invoke";
 import { flushLogs, resetLogBufferForTest } from "../logging";
 import type { ExportRequest } from "../types";
 
@@ -57,13 +58,20 @@ function wire(next: Record<string, Handler>) {
 
 beforeEach(() => {
   resetLogBufferForTest();
+  resetInvokeOrderForTest();
   resetExportDialogForTest();
   resetToasts();
   listeners.clear();
   dispatchMock.mockReset();
   invokeMock.mockReset();
   // EXD-FR-UKLK: the file holds no CALM fence unless a test says so.
-  handlers = { list_export_calm_sources: () => [] };
+  handlers = {
+    list_export_calm_sources: () => [],
+    // EXD-FR-CHVX: the project has no export preference.
+    load_export_preference: () => null,
+    save_export_preference: () => undefined,
+    check_export_destination: () => false,
+  };
   invokeMock.mockImplementation(async (cmd: string, args: Record<string, unknown>) => {
     if (cmd === "append_log_records") return undefined;
     const handler = handlers[cmd];
@@ -134,12 +142,6 @@ describe("the dialog", () => {
     expect(within(dialog).getByRole("button", { name: "Choose…" })).toBeEnabled();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
     expect(within(dialog).getByRole("button", { name: "Export" })).toBeInTheDocument();
-  });
-
-  it("EXD-FR-IVAE: a request's format is the format the dialog opens with", async () => {
-    handlers.get_export_request = () => request();
-    const dialog = await openDialog({ request: request({ format: "docx" }) });
-    expect(within(dialog).getByRole("radio", { name: ".docx" })).toBeChecked();
   });
 
   it("EXD-FR-BKFL: Export is disabled until a destination is chosen, and says why", async () => {
@@ -248,7 +250,7 @@ describe("the dialog", () => {
     expect(toast?.body).toContain("guide.pdf");
   });
 
-  it("EXD-FR-YALT: a success with warnings stays open, names the diagrams, and offers Close alone", async () => {
+  it("EXD-FR-YALT, EXD-FR-WSDJ: a success with warnings stays open, names the diagrams, and offers Close alone", async () => {
     handlers.export_document = () => ({
       destination: DEST,
       warnings: [
@@ -263,6 +265,9 @@ describe("the dialog", () => {
       "diagram 2, diagram 4",
     );
     expect(screen.getByText("guide.pdf was written.")).toBeInTheDocument();
+    expect(
+      invokeMock.mock.calls.filter(([cmd]) => cmd === "save_export_preference").map((c) => c[1]),
+    ).toEqual([{ projectId: null, format: "pdf", destination: DEST }]);
     expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));

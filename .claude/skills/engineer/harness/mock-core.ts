@@ -4667,6 +4667,7 @@ let agentTurns: any[] = [
 // DXP-FR-YEAQ: the export requests the harness answers for.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const exportRequests: Record<string, any> = {};
+let exportPreference: { format: string; folder: string } | null = null;
 
 // AUI-FR-IAAP: the agent surfaces the harness answers for, one per seeded comment.
 const agentSurfaces: Record<string, any> = {};
@@ -9834,6 +9835,22 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      */
     case "list_export_calm_sources":
       return [CALM_TEMPLATES.find((t) => t.key === "three-tier")!.source, "{ not json"];
+    // DXP-FR-YDKJ: the export preference, held in memory. `?exportOccupied`
+    // reports a file at each destination (DXP-FR-BJMV).
+    case "load_export_preference": {
+      if (!exportPreference) return null;
+      const name = String(a.path).split("/").pop()!.replace(/\.[^.]+$/, "");
+      const { format, folder } = exportPreference;
+      return { format, destination: `${folder}/${name}.${format}` };
+    }
+    case "save_export_preference":
+      exportPreference = {
+        format: String(a.format),
+        folder: String(a.destination).replace(/\/[^/]*$/, ""),
+      };
+      return undefined;
+    case "check_export_destination":
+      return harnessFlag("exportOccupied");
     case "export_document": {
       const exportId = String(a.exportId);
       const stages = ["reading", "diagrams", "converting", "writing"];

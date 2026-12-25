@@ -29,6 +29,8 @@ export interface EnvironmentFailure {
   fingerprint?: string;
   /** RNC-FR-VOKH: the SSH host that the key is of, which can be a jump host. */
   keyHost?: KeyHost;
+  /** RNC-FR-VOKH: the SSH host that refused the sign-in, which can be a jump host. */
+  signInHost?: KeyHost;
   /** CPV-FR-DKZE: the known hosts file has another key for that host. */
   keyDiffers?: boolean;
 }
@@ -178,6 +180,8 @@ export interface EnvironmentStatus {
   turns: string[];
   autostart: "on" | "off" | "needs_linger" | "not_available";
   endsWithLogin: boolean;
+  /** RNV-FR-KTYA: the service has a Docker backend that is verified. */
+  dockerWorks: boolean;
 }
 
 export interface HostFolder {

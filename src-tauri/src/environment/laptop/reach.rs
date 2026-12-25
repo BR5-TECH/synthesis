@@ -9,7 +9,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
 use super::record::Endpoint;
-use crate::compute::host_keys::{look, KeyQuestion, Refused};
+use crate::compute::host_keys::{look, KeyHost, KeyQuestion, Refused};
 pub use crate::compute::login::Asks;
 use crate::compute::shell::{RemoteShell, ShellFuture};
 use crate::compute::{
@@ -46,11 +46,20 @@ pub struct Failure {
     /// RNC-FR-VOKH: the host key that the author can confirm.
     #[serde(flatten)]
     pub key: Option<Box<KeyQuestion>>,
+    /// The SSH host that refused the sign-in, which can be a jump host.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sign_in_host: Option<Box<KeyHost>>,
 }
 
 impl Failure {
     pub fn new(code: &str, message: impl Into<String>, fatal: bool) -> Self {
-        Self { code: code.to_string(), message: message.into(), fatal, key: None }
+        Self {
+            code: code.to_string(),
+            message: message.into(),
+            fatal,
+            key: None,
+            sign_in_host: None,
+        }
     }
 }
 
@@ -139,9 +148,11 @@ impl Machines for SshMachines {
             let known = crate::compute::known_hosts::text();
             match look(&manager, &settings, host, &known, asks).await {
                 Ok(shell) => Ok(Arc::new(shell) as Arc<dyn Machine>),
-                Err(Refused { error, question }) => {
-                    Err(Failure { key: question.map(Box::new), ..error.into() })
-                }
+                Err(Refused { error, question, sign_in_host }) => Err(Failure {
+                    key: question.map(Box::new),
+                    sign_in_host: sign_in_host.map(Box::new),
+                    ..error.into()
+                }),
             }
         })
     }

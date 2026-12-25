@@ -8,12 +8,12 @@ use crate::compute::config_hosts::save_config_host;
 use crate::compute::ledger::{Ledger, MachineRecord, SessionRecord};
 use crate::compute::manager::ComputeManager;
 use crate::compute::provider::{ComputeProvider, VendorMachine};
-use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord, Registry};
+use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord, Registry, SshAuth};
 use crate::compute::setup_commands::quote_input;
 use crate::compute::size::{DiskSize, MachineSize};
 use crate::compute::size_commands::quote_size;
 use crate::compute::ssh_config;
-use crate::compute::{host_keys, keys, ERR_HOST_KEY_MISMATCH, ERR_SPEND};
+use crate::compute::{host_keys, keys, ERR_HOST_KEY_MISMATCH, ERR_SPEND, ERR_SSH_AUTH};
 use crate::compute::{ComputeError, ERR_PROVIDER_INVALID, ERR_PROVIDER_IN_USE, ERR_TOKEN_REJECTED};
 use crate::github_tokens::SecretStore as _;
 use crate::global_settings::GlobalSettingsStore;
@@ -244,6 +244,26 @@ async fn the_known_hosts_file_answers_the_question_of_a_key() {
     assert_eq!((revoked.error.code, revoked.question), (ERR_HOST_KEY_MISMATCH, None));
     assert!(server.logins.lock().unwrap().is_empty(), "no sign-in before the key is known");
     assert!(look(entry(&server, "", &server.public)).await.is_none(), "connected");
+
+    // RNC-FR-VOKH: a refused sign-in names the host that refused.
+    let as_user = |id: &str, key_path: &str| {
+        let change = |host: &mut ProviderRecord| host.key_path = key_path.to_string();
+        manager.registry.update(&settings, id, change).unwrap();
+    };
+    let own = key_file.to_string_lossy().into_owned();
+    let stranger = folder.path().join("stranger");
+    std::fs::write(&stranger, keys::generate("x").unwrap().private.expose()).unwrap();
+    for (host, label) in [(&all[0].id, "gate"), (&saved.id, "box")] {
+        let auth = |auth| {
+            manager.registry.update(&settings, host, |host| host.auth = auth).unwrap();
+        };
+        auth(SshAuth::KeyFile);
+        as_user(host, &stranger.to_string_lossy());
+        let refused = look(String::new()).await.expect("refused");
+        assert_eq!(refused.error.code, ERR_SSH_AUTH, "{label}");
+        assert_eq!(refused.sign_in_host.expect("a host").label, label);
+        as_user(host, &own);
+    }
 
     // The key of the jump host changed after that.
     host_keys::confirm(&manager, &settings, &all[0].id, "SHA256:earlier").unwrap();

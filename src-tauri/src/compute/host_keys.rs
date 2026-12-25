@@ -9,7 +9,10 @@ use super::login::Asks;
 use super::manager::ComputeManager;
 use super::registry::ProviderRecord;
 use super::ssh::{connect_for, SshShell};
-use super::{ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_PROVIDER_INVALID};
+use super::{
+    ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_PROVIDER_INVALID,
+    ERR_SSH_AUTH, ERR_SSH_KEY_LOCKED,
+};
 use crate::global_settings::GlobalSettingsStore;
 
 /// The host that a question is of.
@@ -17,6 +20,12 @@ use crate::global_settings::GlobalSettingsStore;
 pub struct KeyHost {
     pub id: String,
     pub label: String,
+}
+
+impl KeyHost {
+    fn of(host: &ProviderRecord) -> Self {
+        Self { id: host.id.clone(), label: host.label.clone() }
+    }
 }
 
 /// What the author must confirm before a connection.
@@ -34,17 +43,18 @@ pub struct KeyQuestion {
 pub struct Refused {
     pub error: ComputeError,
     pub question: Option<KeyQuestion>,
+    /// RNC-FR-VOKH: the host that refused the sign-in.
+    pub sign_in_host: Option<KeyHost>,
 }
 
 impl From<ComputeError> for Refused {
     fn from(error: ComputeError) -> Self {
-        Self { error, question: None }
+        Self { error, question: None, sign_in_host: None }
     }
 }
 
 fn question(host: &ProviderRecord, key: HostKey, differs: bool) -> Option<KeyQuestion> {
-    let host = KeyHost { id: host.id.clone(), label: host.label.clone() };
-    Some(KeyQuestion { host, fingerprint: key.fingerprint, differs })
+    Some(KeyQuestion { host: KeyHost::of(host), fingerprint: key.fingerprint, differs })
 }
 
 /// The jump hosts before a host and the host itself, the first one of the way
@@ -98,7 +108,7 @@ pub async fn look(
             }
             Verdict::Unknown | Verdict::Differs => {
                 let question = question(host, key, says == Verdict::Differs);
-                return Err(Refused { error, question });
+                return Err(Refused { question, ..error.into() });
             }
         }
     }
@@ -111,10 +121,36 @@ pub async fn look(
                 Some(key) => question(&provider, key, true),
                 None => changed_on_the_way(manager, &provider, asks).await,
             };
-            Err(Refused { error, question })
+            Err(Refused { question, ..error.into() })
         }
-        Err((error, _)) => Err(error.into()),
+        Err((error, _)) => {
+            let sign_in_host = who_refused(manager, &provider, &error, asks).await;
+            Err(Refused { sign_in_host, ..error.into() })
+        }
     }
+}
+
+/// The host that refused the sign-in. A jump host comes before the host.
+async fn who_refused(
+    manager: &ComputeManager,
+    provider: &ProviderRecord,
+    error: &ComputeError,
+    asks: Asks<'_>,
+) -> Option<KeyHost> {
+    let is_refusal =
+        |error: &ComputeError| [ERR_SSH_AUTH, ERR_SSH_KEY_LOCKED].contains(&error.code);
+    if !is_refusal(error) {
+        return None;
+    }
+    let mut hosts = way(manager, provider);
+    let last = hosts.pop()?;
+    for host in hosts {
+        let target = manager.host_target(&host).ok()?;
+        if connect_for(&target, Some(asks)).await.is_err_and(|(error, _)| is_refusal(&error)) {
+            return Some(KeyHost::of(&host));
+        }
+    }
+    Some(KeyHost::of(&last))
 }
 
 /// The first jump host that shows another key than its confirmed one.

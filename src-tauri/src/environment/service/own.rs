@@ -155,7 +155,9 @@ async fn status(hub: &Hub, laptop: &str) -> Outcome {
     if let Some(app) = hub.app() {
         tailscale::note(app, &tailnet);
     }
+    let docker = hub.call_own("load_docker_backend", json!({})).await.unwrap_or_default();
     answer(&json!({
+        "dockerWorks": docker["state"] == json!("verified"),
         "host": hub.host(),
         "secretMode": hub.secret_mode(),
         "locked": hub.secrets.is_locked(),

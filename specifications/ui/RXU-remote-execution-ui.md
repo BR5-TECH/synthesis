@@ -9,8 +9,8 @@ The surfaces on which the author adds compute providers, builds the pool of exec
 ## Functional requirements
 
 ### Global settings
-1. **RXU-FR-SECT** Global settings has a `Compute` section. It lists the providers, and the machines that the application holds. Its button **Add a machine…** starts the flow of RXU-FR-ACQN.
-1. **RXU-FR-ACQN** **Add a machine** is one flow for each kind. It starts in the `Compute` section, in the `Execution` section, and in the start dialog. It first asks for the kind, with one sentence each: a computer that the author has, Hetzner, or AWS. A flow that starts for a project also adds the machine to the pool of that project.
+1. **RXU-FR-SECT** Global settings has a `Compute` section. It lists the providers, and the machines that the application holds. Under **Add a machine** it has one button for each kind, which starts the flow of RXU-FR-ACQN.
+1. **RXU-FR-ACQN** **Add a machine** is one flow for each kind: a computer that the author has, Hetzner, or AWS. The `Compute` and the `Execution` section show a button for each kind. The start dialog shows the kinds after **Add a machine…**. A flow that starts for a project also adds the machine to the pool of that project.
 1. **RXU-FR-LDWS** For a project that can use no other machine (RXU-FR-DEVC, RXU-FR-REFU), the flow gives the reason before it asks for anything.
 1. **RXU-FR-VHTN** For a computer of the author, the flow shows the host list of `RNU-remote-environments-ui.md` RNU-FR-PUXI. A choice saves the host, tests it, and asks only what the test needs: a host key, an approval, a user, a passphrase, or an installation. With a good test the host is ready and the flow ends.
 1. **RXU-FR-YEKR** For Hetzner, the flow has the token field, a button that opens the Hetzner console, and one sentence that says how to make a token. For AWS, it has the values of `../core/AWP-aws-provider.md` AWP-FR-MSRG, else those of the last AWS provider, and the sign-in button. An only account and an only role are selected.
@@ -52,7 +52,7 @@ The surfaces on which the author adds compute providers, builds the pool of exec
 18. **RXU-FR-NOIS** Where the pool holds a provider, the section states that Microsandbox and the local isolation settings do not apply to its turns.
 19. **RXU-FR-DEVC** A dev container project with `This machine` alone shows no way to add a provider, and the section says why.
 20. **RXU-FR-REFU** A refusal of the save shows its correction, for Codex in `login_folder` mode also.
-21. **RXU-FR-RYVS** The `Execution` section always has **Add a machine…**, also where each provider is in the pool already. The flow starts in the same window.
+21. **RXU-FR-RYVS** The `Execution` section always has the kinds of RXU-FR-ACQN under **Add a machine**, also where each provider is in the pool already. The flow starts in the same window. A provider that the pool does not hold has a button that adds it with one act.
 21. **RXU-FR-PLST** Each executor in the list shows its label, its kind, its use and its capacity, such as `2 of 4 runs`, and its state in words. The states `no_answer`, `refused`, and `not_eligible` show their sentence.
 21. **RXU-FR-LAST** The last executor of the pool cannot be removed, and its control says why.
 21. **RXU-FR-ORDR** The section says that a run goes to the first executor in the list that has room, and that the runs of one stream stay on one executor.
@@ -73,7 +73,7 @@ Executors                    A run goes to the first executor with room.
  2  Build box     SSH host   3 of 4 runs   Ready                [up] [down] [Remove]
  3  Hetzner       VMs        0 of 2 runs   Does not answer      [up] [down] [Remove]
     No SSH connection to build.example.com:22. The application tries again each minute.
-[Add a machine…]
+Add a machine   [Amazon]   [A computer that you have…] [Hetzner…] [AWS…]
 ```
 
 ```

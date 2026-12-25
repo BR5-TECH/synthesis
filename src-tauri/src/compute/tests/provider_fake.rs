@@ -4,7 +4,10 @@
 use std::sync::{Arc, Mutex};
 
 use crate::compute::ledger::Ledger;
-use crate::compute::provider::{ComputeProvider, MachineRequest, PriceQuote, Quote, VendorMachine};
+use crate::compute::provider::{
+    ComputeProvider, MachineRequest, Power, PriceQuote, Purpose, Quote, Resize, ServerType,
+    VendorMachine, LABEL_HOST, LABEL_MANAGED,
+};
 use crate::compute::{ComputeError, ERR_CAPACITY};
 
 #[derive(Default)]
@@ -31,6 +34,29 @@ pub(crate) struct FakeProvider {
     pub(crate) firewall_changes: std::sync::atomic::AtomicBool,
     pub(crate) let_in: Mutex<Vec<String>>,
     pub(crate) firewall_refuses: Mutex<Option<&'static str>>,
+    pub(crate) types: Mutex<Vec<ServerType>>,
+    pub(crate) resizes: Mutex<Vec<Resize>>,
+    /// The calls that fail before one succeeds, by the name of the operation.
+    pub(crate) fails: Mutex<Vec<(&'static str, &'static str)>>,
+    /// Only the first change of a size succeeds.
+    pub(crate) refuses_second_resize: std::sync::atomic::AtomicBool,
+    /// A graceful stop has no effect.
+    pub(crate) hears_no_stop: std::sync::atomic::AtomicBool,
+}
+
+impl FakeProvider {
+    fn may(&self, operation: &str) -> Result<(), ComputeError> {
+        let mut fails = self.fails.lock().unwrap();
+        match fails.iter().position(|(name, _)| *name == operation) {
+            Some(at) => Err(ComputeError::new(fails.remove(at).1, "The vendor refused.")),
+            None => Ok(()),
+        }
+    }
+
+    fn change(&self, vendor_id: &str, change: impl FnOnce(&mut VendorMachine)) {
+        let mut machines = self.machines.lock().unwrap();
+        machines.iter_mut().find(|m| m.vendor_id == vendor_id).map(change);
+    }
 }
 
 impl ComputeProvider for FakeProvider {
@@ -41,6 +67,7 @@ impl ComputeProvider for FakeProvider {
 
     fn remove_left_keys(
         &self,
+        _purpose: Purpose,
         _owner: &str,
         in_use: &dyn Fn(&str) -> bool,
     ) -> Result<(), ComputeError> {
@@ -48,7 +75,7 @@ impl ComputeProvider for FakeProvider {
         Ok(())
     }
 
-    fn allow_access(&self, owner: &str) -> Result<bool, ComputeError> {
+    fn allow_access(&self, _purpose: Purpose, owner: &str) -> Result<bool, ComputeError> {
         self.let_in.lock().unwrap().push(owner.to_string());
         if let Some(code) = *self.firewall_refuses.lock().unwrap() {
             return Err(ComputeError::new(code, "The vendor refused."));
@@ -57,6 +84,7 @@ impl ComputeProvider for FakeProvider {
     }
 
     fn provision(&self, request: &MachineRequest) -> Result<VendorMachine, ComputeError> {
+        self.may("provision")?;
         let recorded = self
             .ledger
             .lock()
@@ -74,15 +102,44 @@ impl ComputeProvider for FakeProvider {
             vendor_id: format!("v{}", machines.len() + 1),
             name: request.name.clone(),
             address: Some("192.0.2.1".to_string()),
-            running: true,
+            power: Power::Running,
             labels: request.labels.clone(),
-            created_at: None,
+            ..Default::default()
         };
         machines.push(machine.clone());
         Ok(machine)
     }
 
+    fn server_types(&self) -> Result<Vec<ServerType>, ComputeError> {
+        self.may("types")?;
+        Ok(self.types.lock().unwrap().clone())
+    }
+
+    fn stop(&self, vendor_id: &str, force: bool) -> Result<(), ComputeError> {
+        self.may("stop")?;
+        if force || !self.hears_no_stop.load(std::sync::atomic::Ordering::SeqCst) {
+            self.change(vendor_id, |machine| machine.power = Power::Stopped);
+        }
+        Ok(())
+    }
+
+    fn resize(&self, vendor_id: &str, size: &Resize) -> Result<(), ComputeError> {
+        self.resizes.lock().unwrap().push(size.clone());
+        self.may("resize")?;
+        let refuses = self.refuses_second_resize.load(std::sync::atomic::Ordering::SeqCst);
+        if refuses && self.resizes.lock().unwrap().len() > 1 {
+            return Err(ComputeError::new(ERR_CAPACITY, "The vendor refused."));
+        }
+        self.change(vendor_id, |machine| machine.server_type = Some(size.server_type.clone()));
+        Ok(())
+    }
+
+    fn poll(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(1)
+    }
+
     fn status(&self, vendor_id: &str) -> Result<Option<VendorMachine>, ComputeError> {
+        self.may("status")?;
         Ok(self.machines.lock().unwrap().iter().find(|m| m.vendor_id == vendor_id).cloned())
     }
 
@@ -91,14 +148,12 @@ impl ComputeProvider for FakeProvider {
     }
 
     fn start(&self, vendor_id: &str) -> Result<(), ComputeError> {
-        for machine in self.machines.lock().unwrap().iter_mut() {
-            if machine.vendor_id == vendor_id {
-                machine.running = true;
-                if let Some(address) = self.next_address.lock().unwrap().clone() {
-                    machine.address = Some(address);
-                }
-            }
-        }
+        self.may("start")?;
+        let next = self.next_address.lock().unwrap().clone();
+        self.change(vendor_id, |machine| {
+            machine.power = Power::Running;
+            machine.address = next.or(machine.address.take());
+        });
         Ok(())
     }
 
@@ -113,7 +168,13 @@ impl ComputeProvider for FakeProvider {
         Ok(())
     }
 
-    fn list(&self) -> Result<Vec<VendorMachine>, ComputeError> {
-        Ok(self.machines.lock().unwrap().clone())
+    fn list(&self, purpose: Purpose) -> Result<Vec<VendorMachine>, ComputeError> {
+        let has = |machine: &VendorMachine, label| machine.labels.contains_key(label);
+        let mut machines = self.machines.lock().unwrap().clone();
+        machines.retain(|machine| match purpose {
+            Purpose::Run => has(machine, LABEL_MANAGED) || !has(machine, LABEL_HOST),
+            Purpose::Host => has(machine, LABEL_HOST),
+        });
+        Ok(machines)
     }
 }

@@ -192,6 +192,19 @@ pub fn any_run_works<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
             .is_some_and(|queue| !queue::dispatch_candidates(&queue).is_empty())
 }
 
+/// CLH-FR-TWUH: whether a run works, or goes on by itself when a remote answers.
+/// A run that waits for the author does not count.
+pub fn any_run_goes_on<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    any_run_works(app)
+        || queue::project_queue(app).is_some_and(|queue| queue.runs.iter().any(goes_on))
+}
+
+fn goes_on(run: &GraduationRun) -> bool {
+    let reason = run.assist.as_ref().and_then(|assist| assist.wait_reason);
+    run.state == GraduationRunState::Waiting
+        && reason.is_some_and(super::AssistWaitReason::ends_by_itself)
+}
+
 /// GRD-FR-GRHC: what the project's slots hold now, and which queued runs wait
 /// for a slot alone.
 #[project_scope_macros::project_scoped]

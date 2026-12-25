@@ -1,11 +1,17 @@
 //! What the service still works on, and its end where there is nothing
 //! (RNV-FR-REST).
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use tauri::Manager;
+
 use super::hub::Hub;
+use crate::environment::host::left_work;
 use crate::environment::host::rest::{Rested, REST_MS};
+use crate::environment::laptop::cloud::HostWork;
+use crate::global_settings::GlobalSettingsStore;
 use crate::project_scope::ProjectStores;
 
 const PERIOD: Duration = Duration::from_secs(60);
@@ -28,6 +34,33 @@ pub fn in_progress(hub: &Hub) -> Vec<String> {
         }
     }
     busy
+}
+
+/// CLH-FR-XIFK, CLH-FR-CDLH: the projects in which a run or a turn works now, and
+/// what each project has that is only on this host.
+pub async fn left_here(hub: &Hub) -> HostWork {
+    let Some(app) = hub.app().cloned() else { return HostWork::default() };
+    let recents = app.state::<GlobalSettingsStore>().list_recent_projects().unwrap_or_default();
+    let mut projects = hub.projects().open;
+    projects.extend(recents.into_iter().filter(|r| !r.missing).map(|r| r.path));
+    let mut seen = std::collections::HashSet::new();
+    projects.retain(|path| seen.insert(path.clone()));
+    let working = hub.projects().open.into_iter().filter(|project| {
+        crate::project_scope::context::run_in(project, || {
+            app.try_project_store::<crate::progress::ProgressRegistry>()
+                .is_some_and(|registry| !registry.in_flight().is_empty())
+                || crate::graduation::any_run_in_a_turn(&app)
+        })
+    });
+    let working = working.map(|path| name_of(&path)).collect();
+    let read = tauri::async_runtime::spawn_blocking(move || {
+        projects.iter().filter_map(|path| left_work::of(&name_of(path), Path::new(path))).collect()
+    });
+    HostWork { known: true, projects: read.await.unwrap_or_default(), working }
+}
+
+fn name_of(project: &str) -> String {
+    project.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_string()
 }
 
 /// RNC-FR-UPDT: the projects in which an update ends something: a run that works, or
@@ -65,6 +98,7 @@ pub async fn watch(hub: Arc<Hub>) {
     loop {
         tokio::time::sleep(PERIOD).await;
         hub.sweep();
+        super::activity::note(&hub, PERIOD);
         if hub.ends_when_idle() && in_a_turn(&hub).is_empty() {
             hub.log("the service starts again after an installation", "", "ok");
             super::end_soon(&hub);

@@ -7,10 +7,9 @@
 
 use std::path::Path;
 
-/// The total size, in bytes, of the file system that holds `path`. `None`
-/// where the system does not answer.
+/// The file system facts of the volume that holds `path`.
 #[cfg(unix)]
-pub fn probe_volume_size(path: &Path) -> Option<u64> {
+fn stats_of(path: &Path) -> Option<libc::statvfs> {
     use std::os::unix::ffi::OsStrExt;
 
     let name = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
@@ -18,16 +17,36 @@ pub fn probe_volume_size(path: &Path) -> Option<u64> {
     let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
     // SAFETY: `name` is a NUL-terminated C string and `stats` is a valid,
     // writable `statvfs` for the whole call.
-    if unsafe { libc::statvfs(name.as_ptr(), &mut stats) } != 0 {
-        return None;
-    }
+    (unsafe { libc::statvfs(name.as_ptr(), &mut stats) } == 0).then_some(stats)
+}
+
+/// The total size, in bytes, of the file system that holds `path`. `None`
+/// where the system does not answer.
+#[cfg(unix)]
+pub fn probe_volume_size(path: &Path) -> Option<u64> {
+    let stats = stats_of(path)?;
     #[allow(clippy::unnecessary_cast)] // The field widths differ between targets.
     Some((stats.f_blocks as u64).saturating_mul(stats.f_frsize as u64))
+}
+
+/// CLH-FR-RACB: the bytes in use on the file system that holds `path`.
+#[cfg(unix)]
+pub fn probe_volume_used(path: &Path) -> Option<u64> {
+    let stats = stats_of(path)?;
+    #[allow(clippy::unnecessary_cast)] // The field widths differ between targets.
+    let blocks = (stats.f_blocks as u64).saturating_sub(stats.f_bfree as u64);
+    #[allow(clippy::unnecessary_cast)] // As above.
+    Some(blocks.saturating_mul(stats.f_frsize as u64))
 }
 
 /// A platform with no `statvfs` reports no size.
 #[cfg(not(unix))]
 pub fn probe_volume_size(_path: &Path) -> Option<u64> {
+    None
+}
+
+#[cfg(not(unix))]
+pub fn probe_volume_used(_path: &Path) -> Option<u64> {
     None
 }
 
@@ -42,6 +61,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let size = probe_volume_size(root.path()).expect("a size");
         assert!(size > 0);
+        assert!(probe_volume_used(root.path()).is_some_and(|used| used <= size));
         assert_eq!(probe_volume_size(&root.path().join("absent")), None);
     }
 }

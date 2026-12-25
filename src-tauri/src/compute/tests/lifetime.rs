@@ -9,7 +9,7 @@ use super::world::{acquire, record, unread, world, World, CLOCK, MINUTE};
 use crate::compute::ledger::{EndReason, MachineRecord};
 use crate::compute::manager::MachineState;
 use crate::compute::notices::{notices, NoticeKind};
-use crate::compute::provider::{VendorMachine, LABEL_ENDS, LABEL_OWNER};
+use crate::compute::provider::{Power, VendorMachine, LABEL_ENDS, LABEL_OWNER};
 use crate::compute::quit::{busy_machines, end_machines, question, Busy};
 use crate::compute::views::{machine_views, Loses, MachineView};
 use crate::compute::{ERR_LOGIN, ERR_PROVIDER_IN_USE, ERR_PROVISIONING_FAILED, ERR_TOKEN_REJECTED};
@@ -139,7 +139,7 @@ async fn work_on_a_vm_of_an_earlier_day_gets_one_rescue_time() {
     };
     world.manager.ledger.change(|data| data.machines.push(half)).unwrap();
     CLOCK.fetch_add(2000 * MINUTE, Ordering::SeqCst);
-    world.provider.machines.lock().unwrap().iter_mut().for_each(|m| m.running = false);
+    world.provider.machines.lock().unwrap().iter_mut().for_each(|m| m.power = Power::Stopped);
 
     world.manager.settle_after_start();
     assert_eq!(end_of(&world, "synth-half"), Some((EndReason::Unusable, 0)));
@@ -183,7 +183,8 @@ async fn the_check_gives_each_vm_one_state() {
         if session {
             world.manager.ledger.put_session(unread(&id)).unwrap();
         }
-        world.provider.machines.lock().unwrap()[0].running = on;
+        world.provider.machines.lock().unwrap()[0].power =
+            if on { Power::Running } else { Power::Stopped };
         *world.shell.answers.lock().unwrap() = vec![("tmux ls", there, 0)];
         world.connector.refusals.store(if answers { 0 } else { 1 }, Ordering::SeqCst);
 
@@ -233,10 +234,9 @@ fn labelled(name: &str, owner: Option<&str>, ends_ms: Option<u64>) -> VendorMach
     VendorMachine {
         vendor_id: format!("id-{name}"),
         name: name.to_string(),
-        address: None,
-        running: true,
+        power: Power::Running,
         labels,
-        created_at: None,
+        ..Default::default()
     }
 }
 

@@ -125,7 +125,7 @@ impl Failure {
                 "AWS has no capacity for this instance type now. Choose another type or region, or try again later.".into(),
             ),
             "VcpuLimitExceeded" | "InstanceLimitExceeded" | "MaxSpotInstanceCountExceeded"
-            | "VolumeLimitExceeded" | "PendingVerification" => (
+            | "VolumeLimitExceeded" | "VolumeModificationSizeLimitExceeded" | "PendingVerification" => (
                 ERR_CAPACITY,
                 format!("The AWS account reached a limit ({code}). Destroy a VM, or ask AWS for a higher limit."),
             ),
@@ -141,7 +141,12 @@ impl Failure {
                 ERR_PROVIDER_INVALID,
                 "AWS has no such subnet in this region. Check the subnet in the provider settings.".into(),
             ),
-            "InvalidInstanceType" | "Unsupported" | "InvalidParameterCombination"
+            // AWP-FR-WLYO.
+            "VolumeModificationRateExceeded" | "IncorrectModificationState" => (
+                ERR_PROVIDER_INVALID,
+                "AWS changed this disk a short time ago, and permits the next change only after some hours. Keep the size of the disk, or try again later.".into(),
+            ),
+            "InvalidInstanceAttributeValue" | "InvalidInstanceType" | "Unsupported" | "InvalidParameterCombination"
             | "InvalidParameterValue" => (
                 ERR_PROVIDER_INVALID,
                 format!("AWS refused the VM settings ({code}). Check the instance type, the image, and the subnet."),

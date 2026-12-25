@@ -15,7 +15,7 @@ use crate::compute::aws::api::{Failure, Services};
 use crate::compute::aws::login::RoleCredentials;
 use crate::compute::aws::sign::{signed_headers, timestamp, Call};
 use crate::compute::aws::{adapter, Aws, AwsSettings};
-use crate::compute::provider::{ComputeProvider, CpuKind, MachineRequest};
+use crate::compute::provider::{ComputeProvider, CpuKind, MachineRequest, Power, Purpose, Resize};
 use crate::compute::size::{DiskSize, MachineSize};
 use crate::compute::{
     ERR_CAPACITY, ERR_IMAGE_MISSING, ERR_PERMISSION, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED,
@@ -266,6 +266,7 @@ fn request() -> MachineRequest {
             .into(),
         user_data: "#cloud-config\nssh_pwauth: false\n".to_string(),
         public_key: "ssh-ed25519 AAAA synth-a".to_string(),
+        ..Default::default()
     }
 }
 
@@ -276,7 +277,7 @@ fn request() -> MachineRequest {
 fn a_vm_is_created_behind_a_firewall_for_this_computer() {
     let cloud = Cloud::new(|_, _, _| None);
     let made = cloud.aws.provision(&request()).unwrap();
-    assert_eq!((&*made.vendor_id, made.running), ("i-1", false));
+    assert_eq!((&*made.vendor_id, made.power), ("i-1", Power::Starting));
     let address = cloud.aws.wait_ready("i-1", &|| false, Duration::from_secs(5)).unwrap();
     assert_eq!(address, "192.0.2.7");
 
@@ -430,9 +431,9 @@ fn a_vm_is_gone_only_where_aws_is_sure() {
         });
         let found = cloud.aws.status("i-1").unwrap();
         assert_eq!(found.is_none(), gone, "{name}");
-        assert_eq!(found.is_some_and(|vm| vm.running), running, "{name}");
+        assert_eq!(found.is_some_and(|vm| vm.is_running()), running, "{name}");
         assert_eq!(cloud.aws.destroy("i-1").is_ok(), gone, "{name}");
-        assert_eq!(cloud.aws.list().unwrap().len(), usize::from(!gone), "{name}");
+        assert_eq!(cloud.aws.list(Purpose::Run).unwrap().len(), usize::from(!gone), "{name}");
         assert_eq!(cloud.aws.find("synth-a").unwrap().is_none(), gone, "{name}");
         let asked = cloud.calls("DescribeInstances");
         let filter =
@@ -468,6 +469,56 @@ fn a_vm_that_stops_is_started_later() {
     assert_eq!(ended.code, ERR_PROVISIONING_FAILED);
 }
 
+// AWP-FR-WLYO, CPV-FR-IDEQ: the type changes after the instance is stopped, and then
+// the disk that came with it. A second change of the disk is too early.
+#[test]
+fn a_change_of_the_size_waits_for_the_stop() {
+    let cloud = Cloud::new(|action, count, _| match (action, count) {
+        ("ModifyInstanceAttribute", 1 | 2) => Some(refused("IncorrectInstanceState")),
+        ("DescribeVolumes", _) => Some((
+            200,
+            "<R><volumeSet><item><volumeId>vol-1</volumeId></item></volumeSet></R>".to_string(),
+        )),
+        ("ModifyVolume", 2) => Some(refused("VolumeModificationRateExceeded")),
+        _ => None,
+    });
+    let size = |disk_gb| Resize { server_type: "m8g.large".to_string(), disk_gb };
+    cloud.aws.stop("i-1", false).unwrap();
+    assert_eq!(cloud.calls("StopInstances")[0]["InstanceId.1"], "i-1");
+    cloud.aws.resize("i-1", &size(None)).unwrap();
+    let changes = cloud.calls("ModifyInstanceAttribute");
+    assert_eq!((changes.len(), &*changes[2]["InstanceType.Value"]), (3, "m8g.large"));
+    assert!(cloud.calls("ModifyVolume").is_empty(), "the disk stays");
+    cloud.aws.resize("i-1", &size(Some(200))).unwrap();
+    let volume = cloud.calls("ModifyVolume").remove(0);
+    assert_eq!((&*volume["VolumeId"], &*volume["Size"]), ("vol-1", "200"));
+    assert_eq!(cloud.calls("DescribeVolumes")[0]["Filter.2.Value.1"], "synthesis-host");
+    let early = cloud.aws.resize("i-1", &size(Some(300))).unwrap_err();
+    assert_eq!(early.code, ERR_PROVIDER_INVALID);
+    assert!(early.message.contains("after some hours"), "{early}");
+}
+
+// AWP-FR-ZUMF, CLH-FR-ESOH: a cloud host has a firewall of its own, which follows the
+// address of this computer too, and the scan finds it by its own label.
+#[test]
+fn a_cloud_host_has_a_firewall_of_its_own() {
+    let cloud = Cloud::new(|_, _, _| None);
+    let labels = [("synthesis-host", "h"), ("synthesis-host-owner", "me")];
+    let labels = labels.map(|(k, v)| (k.to_string(), v.to_string())).into();
+    let host = MachineRequest { purpose: Purpose::Host, labels, ..request() };
+    cloud.aws.provision(&host).unwrap();
+    assert_eq!(cloud.calls("CreateSecurityGroup")[0]["GroupName"], "synthesis-hosts-me");
+    cloud.aws.allow_access(Purpose::Host, "me").unwrap();
+    let asked = cloud.calls("DescribeSecurityGroups");
+    assert_eq!(asked.last().unwrap()["Filter.1.Value.1"], "synthesis-hosts-me");
+    cloud.aws.list(Purpose::Host).unwrap();
+    let listed = cloud.calls("DescribeInstances").pop().unwrap();
+    assert_eq!(
+        (&*listed["Filter.1.Name"], &*listed["Filter.1.Value.1"]),
+        ("tag-key", "synthesis-host")
+    );
+}
+
 fn group(rules: &[(&str, &str)]) -> String {
     let rule = |(port, range): &(&str, &str)| {
         format!(
@@ -495,7 +546,7 @@ fn the_firewall_follows_the_address_of_this_computer() {
             "DescribeSecurityGroups" => Some((200, listed.clone())),
             _ => None,
         });
-        assert_eq!(cloud.aws.allow_access("me").unwrap(), added == 1, "{name}");
+        assert_eq!(cloud.aws.allow_access(Purpose::Run, "me").unwrap(), added == 1, "{name}");
         assert_eq!(cloud.calls("AuthorizeSecurityGroupIngress").len(), added, "{name}");
         let gone: Vec<String> = cloud
             .calls("RevokeSecurityGroupIngress")
@@ -519,7 +570,7 @@ fn the_firewall_follows_the_address_of_this_computer() {
     let open = Cloud::new(move |action, _, _| {
         (action == "DescribeSecurityGroups").then(|| (200, six.to_string()))
     });
-    open.aws.allow_access("me").unwrap();
+    open.aws.allow_access(Purpose::Run, "me").unwrap();
     let gone = open.calls("RevokeSecurityGroupIngress").remove(0);
     assert_eq!(gone["IpPermissions.1.Ipv6Ranges.1.CidrIpv6"], "::/0");
     assert!(!gone.contains_key("IpPermissions.1.FromPort"));
@@ -529,7 +580,7 @@ fn the_firewall_follows_the_address_of_this_computer() {
         "address" => Some((200, "<html>".to_string())),
         _ => None,
     });
-    assert_eq!(unknown.aws.allow_access("me").unwrap_err().code, ERR_SSH_UNREACHABLE);
+    assert_eq!(unknown.aws.allow_access(Purpose::Run, "me").unwrap_err().code, ERR_SSH_UNREACHABLE);
     assert!(unknown.calls("AuthorizeSecurityGroupIngress").is_empty());
 }
 

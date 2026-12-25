@@ -44,17 +44,10 @@ fn indent(text: &str, spaces: usize) -> String {
     text.lines().map(|line| format!("{pad}{line}\n")).collect()
 }
 
-/// The `#cloud-config` document of one VM.
+/// The `#cloud-config` document of the VM of a run.
 pub fn user_data(host_key: &KeyPair, idle_minutes: u32, lifetime_minutes: u32) -> String {
     format!(
-        r#"#cloud-config
-ssh_pwauth: false
-ssh_deletekeys: true
-ssh_genkeytypes: [ed25519]
-ssh_keys:
-  ed25519_private: |
-{private}  ed25519_public: {public}
-write_files:
+        r#"{base}write_files:
   - path: /usr/local/sbin/synthesis-watchdog
     permissions: '0755'
     content: |
@@ -70,17 +63,41 @@ write_files:
       OnUnitActiveSec=60
       [Install]
       WantedBy=timers.target
-runcmd:
-  - mkdir -p /var/lib/synthesis
-  - touch /var/lib/synthesis/born
-  - systemctl daemon-reload
+{BORN}  - systemctl daemon-reload
   - systemctl enable --now synthesis-watchdog.timer
 "#,
-        private = indent(host_key.private.expose(), 4),
-        public = host_key.public,
+        base = base(host_key),
         script = indent(&watchdog(idle_minutes, lifetime_minutes), 6),
     )
 }
+
+/// CLH-FR-BLBQ: the document of a cloud host. It has no watchdog, because nothing
+/// but the author ends the VM.
+pub fn host_user_data(host_key: &KeyPair) -> String {
+    format!("{}{BORN}", base(host_key))
+}
+
+/// CPV-FR-BOOT: what each VM has, a login with a key alone and the host key.
+fn base(host_key: &KeyPair) -> String {
+    format!(
+        r#"#cloud-config
+ssh_pwauth: false
+ssh_deletekeys: true
+ssh_genkeytypes: [ed25519]
+ssh_keys:
+  ed25519_private: |
+{private}  ed25519_public: {public}
+"#,
+        private = indent(host_key.private.expose(), 4),
+        public = host_key.public,
+    )
+}
+
+/// The mark that the start-up configuration came to its end.
+const BORN: &str = "runcmd:
+  - mkdir -p /var/lib/synthesis
+  - touch /var/lib/synthesis/born
+";
 
 /// CPV-FR-ROTA: replace the injected host key with one the VM generates, and
 /// print its public line. The SSH server restarts after the answer is sent.

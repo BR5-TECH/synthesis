@@ -1,6 +1,7 @@
 //! The environments of a laptop: which ones it knows, which window shows which
 //! one, and what each window hears of it (`RNC-remote-connection.md`).
 
+pub mod cloud;
 pub mod commands;
 mod export;
 

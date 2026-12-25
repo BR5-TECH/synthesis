@@ -28,6 +28,29 @@ pub enum AssistWaitReason {
     WaitsForMerge,
 }
 
+impl AssistWaitReason {
+    /// CLH-FR-TWUH: whether the wait ends with no act of a person: a remote
+    /// answers, or an agent starts.
+    pub fn ends_by_itself(self) -> bool {
+        match self {
+            Self::CreatingPullRequest
+            | Self::WaitsForAgent
+            | Self::AgentFixingCheck
+            | Self::AgentFixingConflict
+            | Self::AgentUpdatingBranch
+            | Self::WaitsForChecks => true,
+            Self::CheckFailed
+            | Self::HasConflict
+            | Self::ChangesRequested
+            | Self::CheckNeedsAuthor
+            | Self::ChecksUnreadable
+            | Self::BranchBehind
+            | Self::WaitsForReview
+            | Self::WaitsForMerge => false,
+        }
+    }
+}
+
 /// AWK-FR-BVSO: whether assistance works on a run.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -253,6 +276,22 @@ impl RunAssist {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // CLH-FR-TWUH: a run that waits for a person does not keep a host on.
+    #[test]
+    fn only_a_wait_with_no_person_ends_by_itself() {
+        use AssistWaitReason::*;
+        for (reason, by_itself) in [
+            (CreatingPullRequest, true),
+            (WaitsForAgent, true),
+            (WaitsForChecks, true),
+            (CheckNeedsAuthor, false),
+            (WaitsForReview, false),
+            (WaitsForMerge, false),
+        ] {
+            assert_eq!(reason.ends_by_itself(), by_itself, "{reason:?}");
+        }
+    }
 
     // AWK-FR-QRUZ: a record of an earlier build still loads, without the text of
     // its reviews.

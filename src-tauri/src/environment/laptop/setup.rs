@@ -95,11 +95,10 @@ async fn install(
     let record = all.record(id)?;
     let command = if what == What::Docker { DOCKER } else { LINGER };
     let Some(host) = &record.ssh_host else { return Ok(Installed::by_hand(command.to_string())) };
-    let app = all.app();
     let running = all.environment(id);
     // The author waits for this act, and approves it where the host asks.
     let asks = |address: Option<&str>| running.show_approval(all, address);
-    let machine = all.machines().open(&app, host, &asks).await?;
+    let machine = all.open_host(host, &asks, &|_| {}).await?;
     match what {
         What::Linger => {
             let password = match act_with(host_tools::rights(&*machine).await?, password) {
@@ -152,7 +151,7 @@ async fn install(
         }
     }
     // A new connection has the new group, and so does a service that it starts.
-    let machine = all.machines().open(&app, host, &asks).await?;
+    let machine = all.open_host(host, &asks, &|_| {}).await?;
     ask("stop_environment", json!({ "keepProjects": true })).await?;
     start_again(all, id, machine).await?;
     let left = ask("check_environment", json!({})).await?;

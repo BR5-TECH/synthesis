@@ -468,9 +468,7 @@ async fn new_settings_must_reach_the_held_vms() {
         .id;
     let request = crate::compute::provider::MachineRequest {
         name: "synth-1".to_string(),
-        labels: Default::default(),
-        user_data: String::new(),
-        public_key: String::new(),
+        ..Default::default()
     };
     let vendor_id = vendor.provision(&request).unwrap().vendor_id;
     let machine = MachineRecord {

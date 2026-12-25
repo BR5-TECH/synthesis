@@ -3,7 +3,9 @@
 
 use super::commands::save_provider;
 use super::manager::ComputeManager;
-use super::registry::{local_user, ProviderInput, ProviderKind, ProviderRecord, SshAuth};
+use super::registry::{
+    is_cloud_host, local_user, ProviderInput, ProviderKind, ProviderRecord, SshAuth,
+};
 use super::ssh_config::ConfigHost;
 use super::{ComputeError, ERR_PROVIDER_INVALID};
 use crate::global_settings::GlobalSettingsStore;
@@ -75,6 +77,7 @@ pub async fn save_config_host(
         let user = if host.user.is_empty() { local_user() } else { host.user.clone() };
         let saved = manager.registry.list(settings)?.into_iter().find(|record| {
             record.kind == ProviderKind::Ssh
+                && !is_cloud_host(&record.id)
                 && (&record.host, record.port, &record.user) == (&host.host, host.port, &user)
         });
         before = Some(match saved {

@@ -1,6 +1,7 @@
 //! The service of a remote environment (`RNV-remote-environments.md`): the
 //! program `synthesis-host`.
 
+mod activity;
 mod clone;
 mod hub;
 mod journal;

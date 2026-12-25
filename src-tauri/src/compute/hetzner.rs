@@ -6,9 +6,10 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::provider::{
-    ComputeProvider, CpuKind, MachineRequest, PriceQuote, Quote, ServerType, ServerTypeLocation,
-    VendorMachine, LABEL_MANAGED, LABEL_OWNER,
+    ComputeProvider, CpuKind, MachineRequest, Power, PriceQuote, Purpose, Quote, Resize,
+    ServerType, ServerTypeLocation, VendorMachine, LABEL_HOST, LABEL_MANAGED,
 };
+use super::size::AreaFacts;
 use super::{
     ComputeError, ERR_CAPACITY, ERR_IMAGE_MISSING, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED,
     ERR_TOKEN_REJECTED,
@@ -21,9 +22,18 @@ pub const DEFAULT_SERVER_TYPE: &str = "cx33";
 pub const DEFAULT_LOCATION: &str = "fsn1";
 /// CPV-FR-DIMG.
 pub const DEFAULT_IMAGE: &str = "docker-ce";
+/// MSZ-FR-ZDER: the locations of each area, in the order of use.
+pub const AREAS: &[AreaFacts] = &[
+    AreaFacts { area: "europe", locations: &["fsn1", "nbg1", "hel1"] },
+    AreaFacts { area: "north_america", locations: &["ash", "hil"] },
+    AreaFacts { area: "asia", locations: &["sin"] },
+];
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const PAGE: usize = 50;
+/// The reads of an action that is in progress. A copy of a disk takes minutes.
+const ACTION_READS: u32 = 450;
+const ACTION_PAUSE: Duration = Duration::from_secs(2);
 
 pub struct Hetzner {
     pub base: String,
@@ -31,6 +41,20 @@ pub struct Hetzner {
     pub server_type: String,
     pub location: String,
     pub image: String,
+    /// The pause between two reads of an action, which a test makes short.
+    pub pause: Duration,
+}
+
+/// The adapter of a provider record.
+pub fn adapter(token: SecretString, server_type: &str, location: &str, image: &str) -> Hetzner {
+    Hetzner {
+        base: API.to_string(),
+        token,
+        server_type: server_type.to_string(),
+        location: location.to_string(),
+        image: image.to_string(),
+        pause: ACTION_PAUSE,
+    }
 }
 
 enum Call {
@@ -88,6 +112,26 @@ impl Hetzner {
         Ok(self.all("servers", &format!("{query}&"))?.iter().filter_map(machine_of).collect())
     }
 
+    /// Start an action of a server and wait for its end.
+    fn act(&self, vendor_id: &str, action: &str, body: Value) -> Result<(), ComputeError> {
+        let path = format!("/servers/{vendor_id}/actions");
+        let mut answer = self.json(Call::Post(body), &format!("{path}/{action}"))?;
+        for _ in 0..ACTION_READS {
+            let state = &answer["action"];
+            match (state["status"].as_str(), state["id"].as_u64()) {
+                (Some("error"), _) => {
+                    return Err(refusal(200, &json!({ "error": state["error"] })))
+                }
+                (Some("running"), Some(id)) => {
+                    std::thread::sleep(self.pause);
+                    answer = self.json(Call::Get, &format!("{path}/{id}"))?;
+                }
+                _ => return Ok(()),
+            }
+        }
+        Err(ComputeError::new(ERR_PROVISIONING_FAILED, "Hetzner did not end the change in time."))
+    }
+
     /// CPV-FR-HETZ: the IPv4 address that Hetzner makes with a server is a
     /// resource with a price of its own, so it must go with the server. The API
     /// does not say that it does, so this asks for it.
@@ -137,13 +181,22 @@ impl Hetzner {
     }
 }
 
-/// The gross hourly price of one location in a price list.
-fn hourly_in(prices: &[Value], location: &str) -> Option<f64> {
+/// The gross price of one location in a price list.
+fn gross_in(prices: &[Value], location: &str, period: &str) -> Option<f64> {
     prices
         .iter()
         .find(|price| price["location"].as_str() == Some(location))
-        .and_then(|price| price["price_hourly"]["gross"].as_str())
+        .and_then(|price| price[period]["gross"].as_str())
         .and_then(|text| text.parse().ok())
+}
+
+fn hourly_in(prices: &[Value], location: &str) -> Option<f64> {
+    gross_in(prices, location, "price_hourly")
+}
+
+/// The most that Hetzner bills in one month.
+fn monthly_in(prices: &[Value], location: &str) -> Option<f64> {
+    gross_in(prices, location, "price_monthly")
 }
 
 /// The architecture as Docker names it.
@@ -186,6 +239,10 @@ fn refusal(status: u16, body: &Value) -> ComputeError {
             ERR_CAPACITY,
             "Hetzner has no capacity for this server type in this location. Choose another one, or try again later.",
         ),
+        (_, "invalid_server_type") => ComputeError::new(
+            ERR_PROVIDER_INVALID,
+            "This server cannot change to this server type. Choose another one.",
+        ),
         (_, "invalid_input") => ComputeError::new(
             ERR_PROVIDER_INVALID,
             "Hetzner refused the server settings. Check the server type, the location, and the image.",
@@ -206,7 +263,12 @@ fn machine_of(server: &Value) -> Option<VendorMachine> {
         vendor_id: server["id"].as_u64()?.to_string(),
         name: server["name"].as_str()?.to_string(),
         address: server["public_net"]["ipv4"]["ip"].as_str().map(str::to_string),
-        running: server["status"].as_str() == Some("running"),
+        power: match server["status"].as_str() {
+            Some("running") => Power::Running,
+            Some("initializing" | "starting" | "migrating" | "rebuilding") => Power::Starting,
+            Some("stopping") => Power::Stopping,
+            _ => Power::Stopped,
+        },
         labels: server["labels"]
             .as_object()
             .map(|labels| {
@@ -217,6 +279,12 @@ fn machine_of(server: &Value) -> Option<VendorMachine> {
             })
             .unwrap_or_default(),
         created_at: server["created"].as_str().map(str::to_string),
+        server_type: server["server_type"]["name"].as_str().map(str::to_string),
+        // An earlier form of the answer has the location in the data center.
+        location: server["location"]["name"]
+            .as_str()
+            .or(server["datacenter"]["location"]["name"].as_str())
+            .map(str::to_string),
     })
 }
 
@@ -254,6 +322,8 @@ impl ComputeProvider for Hetzner {
                 Some(ServerTypeLocation {
                     name: name.to_string(),
                     hourly: hourly_in(&prices, name)? + hourly_in(&ipv4, name).unwrap_or_default(),
+                    monthly: monthly_in(&prices, name)
+                        .map(|monthly| monthly + monthly_in(&ipv4, name).unwrap_or_default()),
                     offered: offered_in(kind, name),
                 })
             });
@@ -278,10 +348,12 @@ impl ComputeProvider for Hetzner {
 
     fn remove_left_keys(
         &self,
+        purpose: Purpose,
         owner: &str,
         in_use: &dyn Fn(&str) -> bool,
     ) -> Result<(), ComputeError> {
-        for key in self.all("ssh_keys", &format!("label_selector={LABEL_OWNER}%3D{owner}&"))? {
+        let selector = format!("label_selector={}%3D{owner}&", purpose.owner_label());
+        for key in self.all("ssh_keys", &selector)? {
             let used = key["name"].as_str().is_some_and(in_use);
             if let (false, Some(id)) = (used, key["id"].as_u64()) {
                 let response = self.send(Call::Delete, &format!("/ssh_keys/{id}"))?;
@@ -358,6 +430,20 @@ impl ComputeProvider for Hetzner {
         self.json(Call::Post(json!({})), &path).map(|_| ())
     }
 
+    /// The end of a graceful stop shows in the status and not in the action.
+    fn stop(&self, vendor_id: &str, force: bool) -> Result<(), ComputeError> {
+        let action = if force { "poweroff" } else { "shutdown" };
+        self.act(vendor_id, action, json!({}))
+    }
+
+    /// CLH-FR-ZLJS. With `upgrade_disk` off, the server can go back to a type
+    /// with a smaller disk.
+    fn resize(&self, vendor_id: &str, size: &Resize) -> Result<(), ComputeError> {
+        let body =
+            json!({ "server_type": size.server_type, "upgrade_disk": size.disk_gb.is_some() });
+        self.act(vendor_id, "change_type", body)
+    }
+
     fn destroy(&self, vendor_id: &str) -> Result<(), ComputeError> {
         // Again, because a new server can hold its address locked. A server
         // that does not answer here is still deleted.
@@ -374,7 +460,10 @@ impl ComputeProvider for Hetzner {
         }
     }
 
-    fn list(&self) -> Result<Vec<VendorMachine>, ComputeError> {
-        self.servers(&format!("label_selector={LABEL_MANAGED}%3Dtrue"))
+    fn list(&self, purpose: Purpose) -> Result<Vec<VendorMachine>, ComputeError> {
+        self.servers(&match purpose {
+            Purpose::Run => format!("label_selector={LABEL_MANAGED}%3Dtrue"),
+            Purpose::Host => format!("label_selector={LABEL_HOST}"),
+        })
     }
 }

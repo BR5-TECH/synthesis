@@ -15,7 +15,7 @@ use super::{address, keys, Environments, View, ENVIRONMENT_CHANGED};
 use crate::compute::commands::{back_in_use, manager, save_provider};
 use crate::compute::config_hosts::save_config_host;
 use crate::compute::host_keys;
-use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord};
+use crate::compute::registry::{is_cloud_host, ProviderInput, ProviderKind, ProviderRecord};
 use crate::compute::ssh_config::{self, ConfigHost};
 use crate::environment::copy::{self, Group, Left};
 use crate::environment::link::greet;
@@ -163,7 +163,7 @@ fn confirm(all: &Environments, host: &str, fingerprint: &str) -> Result<(), Fail
 
 /// The first connection tells which environment the host has. The connection
 /// that stays is the next one.
-async fn first_connection(
+pub(super) async fn first_connection(
     all: &Arc<Environments>,
     host: &str,
     update_now: bool,
@@ -179,7 +179,7 @@ async fn first_connection(
         tell(if address.is_some() { Step::Approve } else { Step::Connect }, address)
     };
     step(Step::Connect);
-    let machine = all.machines().open(&app, host, &asks).await?;
+    let machine = all.open_host(host, &asks, &step).await?;
     let wish = Wish {
         laptop: &laptop,
         comes_back: ComesBack::default(),
@@ -248,7 +248,10 @@ pub async fn save_environment(environment: SaveInput, all: All<'_>) -> Result<Vi
     all.change_record(&environment.id, |record| {
         record.name = environment.name.trim().to_string();
         record.way = environment.way;
-        record.ssh_host = environment.ssh_host;
+        // CLH-FR-EHCZ: a cloud host and its environment stay together.
+        if !record.ssh_host.as_deref().is_some_and(is_cloud_host) {
+            record.ssh_host = environment.ssh_host;
+        }
         record.own_addresses = own_addresses;
     });
     all.publish(&environment.id);
@@ -262,13 +265,22 @@ pub async fn remove_environment(environment: String, all: All<'_>) -> Result<(),
     if all.shows(&environment) {
         return Err("Close the windows of this environment first.".to_string());
     }
-    all.disconnect(&environment);
+    let hosted = manager(&all.app()).and_then(|manager| manager.hosts.of_environment(&environment));
+    if hosted.is_some() {
+        return Err("This environment is on a cloud host. Delete the VM to remove it.".to_string());
+    }
+    forget(&all, &environment)
+}
+
+/// Remove what this laptop keeps of an environment.
+pub(super) fn forget(all: &Environments, environment: &str) -> Result<(), String> {
+    all.disconnect(environment);
     let app = all.app();
     let store = app.state::<GlobalSettingsStore>();
     store.change_environments(|records| records.retain(|record| record.id != environment))?;
-    store.forget_environment_projects(&environment)?;
-    keys::forget_vault_key(&environment);
-    all.log("an environment was removed from this laptop", &environment, None, "ok");
+    store.forget_environment_projects(environment)?;
+    keys::forget_vault_key(environment);
+    all.log("an environment was removed from this laptop", environment, None, "ok");
     let _ = app.emit(ENVIRONMENT_CHANGED, json!({ "id": environment, "removed": true }));
     Ok(())
 }
@@ -338,7 +350,11 @@ pub async fn list_ssh_config_hosts() -> Result<Vec<ConfigHost>, String> {
 pub async fn list_laptop_ssh_hosts(all: All<'_>) -> Result<Vec<ProviderRecord>, String> {
     let store = all.app();
     let records = store.state::<GlobalSettingsStore>().load_compute_providers()?;
-    Ok(records.into_iter().filter(|record| record.kind == ProviderKind::Ssh).collect())
+    Ok(records
+        .into_iter()
+        // CLH-FR-EHCZ.
+        .filter(|record| record.kind == ProviderKind::Ssh && !is_cloud_host(&record.id))
+        .collect())
 }
 
 /// RNC-FR-UPDT: do not wait for the work on the host.
@@ -366,11 +382,12 @@ pub async fn copy_settings_to_environment(
     all: All<'_>,
 ) -> Result<Vec<Left>, String> {
     let (app, id): (AppHandle, _) = (all.app(), environment.clone());
+    let to_cloud = is_on_cloud_host(&all.record(&id).map_err(|failure| failure.message)?);
     let packed = tauri::async_runtime::spawn_blocking(move || {
         let store = app.state::<GlobalSettingsStore>();
         let vault = crate::secret_vault::global();
-        let digests = digests(&store, &vault, &groups, &id);
-        copy::pack(&store, &vault, &groups).map(|packed| (packed, digests))
+        let digests = digests(&store, &vault, &groups, &id, to_cloud);
+        copy::pack(&store, &vault, &groups, to_cloud).map(|packed| (packed, digests))
     });
     let ((mut bundle, mut left), digests) = packed.await.map_err(|error| error.to_string())??;
     if secrets_only == Some(true) {
@@ -396,6 +413,11 @@ pub async fn copy_settings_to_environment(
     Ok(left)
 }
 
+/// CLH-FR-ZFCF: whether the environment is on a cloud host.
+fn is_on_cloud_host(record: &EnvironmentRecord) -> bool {
+    record.ssh_host.as_deref().is_some_and(is_cloud_host)
+}
+
 type Digests = Vec<(Group, Option<String>)>;
 
 fn digests(
@@ -403,9 +425,10 @@ fn digests(
     vault: &crate::secret_vault::Vault,
     groups: &[Group],
     environment: &str,
+    to_cloud: bool,
 ) -> Digests {
     let of = |group: &Group| {
-        let digest = copy::digest(store, vault, *group, environment).ok()?;
+        let digest = copy::digest(store, vault, *group, environment, to_cloud).ok()?;
         Some((*group, digest))
     };
     groups.iter().filter_map(of).collect()
@@ -422,7 +445,8 @@ pub async fn list_changed_settings(
     let read = tauri::async_runtime::spawn_blocking(move || {
         let groups: Vec<Group> = record.copied.keys().copied().collect();
         let store = app.state::<GlobalSettingsStore>();
-        let now = digests(&store, &crate::secret_vault::global(), &groups, &record.id);
+        let to_cloud = is_on_cloud_host(&record);
+        let now = digests(&store, &crate::secret_vault::global(), &groups, &record.id, to_cloud);
         let changed = |(group, digest): &(Group, Option<String>)| {
             digest.is_some() && record.copied.get(group) != digest.as_ref()
         };

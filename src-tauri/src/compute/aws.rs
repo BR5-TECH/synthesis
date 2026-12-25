@@ -16,10 +16,10 @@ use serde::{Deserialize, Serialize};
 
 use self::api::{filters, pair, Client, Element, Failure};
 use super::provider::{
-    ComputeProvider, CpuKind, MachineRequest, PriceQuote, Quote, ServerType, ServerTypeLocation,
-    VendorMachine, LABEL_MANAGED, LABEL_OWNER,
+    ComputeProvider, CpuKind, MachineRequest, Power, PriceQuote, Purpose, Quote, Resize,
+    ServerType, ServerTypeLocation, VendorMachine, LABEL_HOST, LABEL_MANAGED,
 };
-use super::size::{DiskRules, DiskSize, Limits, MachineSize};
+use super::size::{AreaFacts, DiskRules, DiskSize, Limits, MachineSize};
 use super::{ComputeError, ERR_IMAGE_MISSING, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED};
 
 /// AWP-FR-WQQT.
@@ -36,6 +36,58 @@ pub const DISK_RULES: DiskRules = DiskRules {
     iops_per_gb: Some(500.0),
     throughput_per_iops: Some(0.25),
 };
+/// MSZ-FR-ZDER: the regions of each area, in the order of use. The regions that
+/// an account must turn on first come last.
+pub const AREAS: &[AreaFacts] = &[
+    AreaFacts {
+        area: "europe",
+        locations: &[
+            "eu-central-1",
+            "eu-west-1",
+            "eu-west-3",
+            "eu-north-1",
+            "eu-west-2",
+            "eu-south-1",
+            "eu-south-2",
+            "eu-central-2",
+        ],
+    },
+    AreaFacts {
+        area: "north_america",
+        locations: &[
+            "us-east-1",
+            "us-east-2",
+            "us-west-2",
+            "ca-central-1",
+            "us-west-1",
+            "ca-west-1",
+            "mx-central-1",
+        ],
+    },
+    AreaFacts { area: "south_america", locations: &["sa-east-1"] },
+    AreaFacts {
+        area: "asia",
+        locations: &[
+            "ap-southeast-1",
+            "ap-northeast-1",
+            "ap-south-1",
+            "ap-northeast-2",
+            "ap-northeast-3",
+            "ap-east-1",
+            "ap-south-2",
+            "ap-southeast-3",
+            "ap-southeast-5",
+            "ap-southeast-7",
+            "ap-east-2",
+        ],
+    },
+    AreaFacts {
+        area: "oceania",
+        locations: &["ap-southeast-2", "ap-southeast-4", "ap-southeast-6"],
+    },
+    AreaFacts { area: "middle_east", locations: &["me-central-1", "me-south-1", "il-central-1"] },
+    AreaFacts { area: "africa", locations: &["af-south-1"] },
+];
 const BASE_IOPS: u32 = 3_000;
 const BASE_THROUGHPUT_MIB: u32 = 125;
 
@@ -45,8 +97,8 @@ const PAUSE: Duration = Duration::from_secs(2);
 const LISTED_READS: u32 = 30;
 /// AWP-FR-XUNU.
 const GONE_READS: u32 = 3;
-/// AWP-FR-IZGF: the tries to start a VM that still stops.
-const START_TRIES: u32 = 60;
+/// AWP-FR-IZGF, AWP-FR-WLYO: the tries of an action on a VM that still stops.
+const STATE_TRIES: u32 = 60;
 /// The tries of a create call whose new firewall group AWS does not know yet.
 const GROUP_TRIES: u32 = 5;
 /// AWP-FR-NYXZ.
@@ -56,11 +108,15 @@ const ACCELERATORS: [&str; 5] =
     ["gpuInfo", "inferenceAcceleratorInfo", "fpgaInfo", "mediaAcceleratorInfo", "neuronInfo"];
 
 /// The IAM actions of the adapter (AWP, "Contract surface").
-pub const PERMISSIONS: [&str; 15] = [
+pub const PERMISSIONS: [&str; 19] = [
     "ec2:RunInstances",
     "ec2:CreateTags",
     "ec2:DescribeInstances",
     "ec2:StartInstances",
+    "ec2:StopInstances",
+    "ec2:ModifyInstanceAttribute",
+    "ec2:DescribeVolumes",
+    "ec2:ModifyVolume",
     "ec2:TerminateInstances",
     "ec2:DescribeInstanceTypes",
     "ec2:DescribeImages",
@@ -163,9 +219,17 @@ fn machine_of(instance: &Element) -> Option<VendorMachine> {
         vendor_id: text("instanceId")?,
         name: labels.remove("Name").unwrap_or_default(),
         address: text("ipAddress"),
-        running: state == "running",
+        power: match state {
+            "running" => Power::Running,
+            "pending" => Power::Starting,
+            "stopping" => Power::Stopping,
+            _ => Power::Stopped,
+        },
         labels,
         created_at: text("launchTime"),
+        server_type: text("instanceType"),
+        location: text("placement/availabilityZone")
+            .map(|zone| zone.trim_end_matches(|c: char| c.is_ascii_lowercase()).to_string()),
     })
 }
 
@@ -329,6 +393,40 @@ impl Aws {
         Ok(reservations.iter().flat_map(|r| r.items("instancesSet")).map(machine_of).collect())
     }
 
+    /// AWP-FR-IZGF, AWP-FR-WLYO: call an action, again while the instance is on
+    /// its way to another state.
+    fn when_settled(
+        &self,
+        action: &str,
+        right: &str,
+        params: &[(String, String)],
+    ) -> Result<(), ComputeError> {
+        let mut tries = 1;
+        loop {
+            match self.client.ec2(action, params) {
+                Err(failure) if failure.is("IncorrectInstanceState") && tries < STATE_TRIES => {
+                    tries += 1;
+                    std::thread::sleep(self.client.pause);
+                }
+                answer => return answer.map(|_| ()).map_err(|failure| failure.of(right)),
+            }
+        }
+    }
+
+    /// The disk that came with a cloud host, and not one that the author added.
+    fn disk_of(&self, vendor_id: &str) -> Result<String, ComputeError> {
+        let wanted =
+            filters(&[("attachment.instance-id", &[vendor_id]), ("tag-key", &[LABEL_HOST])]);
+        let volumes = self
+            .client
+            .ec2_all("DescribeVolumes", &wanted, "volumeSet")
+            .map_err(|failure| failure.of("ec2:DescribeVolumes"))?;
+        let found = volumes.first().map(|volume| volume.text("volumeId").to_string());
+        found.ok_or_else(|| {
+            ComputeError::new(ERR_PROVISIONING_FAILED, "AWS does not list the disk of the VM.")
+        })
+    }
+
     /// `None` where AWS does not list the instance, which can be too early.
     fn listed(&self, vendor_id: &str) -> Result<Option<Option<VendorMachine>>, ComputeError> {
         Ok(self.instances(&[("instance-id", &[vendor_id])])?.into_iter().next())
@@ -387,6 +485,7 @@ impl ComputeProvider for Aws {
                 locations: vec![ServerTypeLocation {
                     name: self.client.region.clone(),
                     hourly: hourly.get(name)? + prices::ADDRESS_HOURLY,
+                    monthly: None,
                     offered: true,
                 }],
             })
@@ -400,19 +499,24 @@ impl ComputeProvider for Aws {
         Ok(types)
     }
 
+    fn disk_gb_hourly(&self) -> Result<f64, ComputeError> {
+        prices::disk(&self.client, &DiskSize { gb: 1, ..Default::default() })
+    }
+
     fn poll(&self) -> Duration {
         self.client.pause
     }
 
-    fn allow_access(&self, owner: &str) -> Result<bool, ComputeError> {
-        network::allow(&self.client, owner)
+    fn allow_access(&self, purpose: Purpose, owner: &str) -> Result<bool, ComputeError> {
+        network::allow(&self.client, purpose, owner)
     }
 
     fn provision(&self, request: &MachineRequest) -> Result<VendorMachine, ComputeError> {
         let plan = self.plan()?;
-        let owner = request.labels.get(LABEL_OWNER).map(String::as_str).unwrap_or_default();
+        let label = request.purpose.owner_label();
+        let owner = request.labels.get(label).map(String::as_str).unwrap_or_default();
         let network = network::network(&self.client, &self.settings.subnet_id)?;
-        let group = network::group_in(&self.client, owner, &network)?;
+        let group = network::group_in(&self.client, request.purpose, owner, &network)?;
         let mut params = self.create(&plan);
         let data = base64::engine::general_purpose::STANDARD.encode(user_data(request));
         params.extend([
@@ -460,18 +564,27 @@ impl ComputeProvider for Aws {
 
     /// AWP-FR-IZGF.
     fn start(&self, vendor_id: &str) -> Result<(), ComputeError> {
-        let mut tries = 1;
-        loop {
-            match self.client.ec2("StartInstances", &[pair("InstanceId.1", vendor_id)]) {
-                Err(failure) if failure.is("IncorrectInstanceState") && tries < START_TRIES => {
-                    tries += 1;
-                    std::thread::sleep(self.client.pause);
-                }
-                answer => {
-                    return answer.map(|_| ()).map_err(|failure| failure.of("ec2:StartInstances"))
-                }
-            }
-        }
+        let params = [pair("InstanceId.1", vendor_id)];
+        self.when_settled("StartInstances", "ec2:StartInstances", &params)
+    }
+
+    fn stop(&self, vendor_id: &str, force: bool) -> Result<(), ComputeError> {
+        let params = [pair("InstanceId.1", vendor_id), pair("Force", force.to_string())];
+        let stopped = self.client.ec2("StopInstances", &params);
+        stopped.map(|_| ()).map_err(|failure| failure.of("ec2:StopInstances"))
+    }
+
+    /// AWP-FR-WLYO: the type first, because only a disk cannot go back.
+    fn resize(&self, vendor_id: &str, size: &Resize) -> Result<(), ComputeError> {
+        self.when_settled(
+            "ModifyInstanceAttribute",
+            "ec2:ModifyInstanceAttribute",
+            &[pair("InstanceId", vendor_id), pair("InstanceType.Value", &size.server_type)],
+        )?;
+        let Some(gb) = size.disk_gb else { return Ok(()) };
+        let params = [pair("VolumeId", self.disk_of(vendor_id)?), pair("Size", gb.to_string())];
+        let grown = self.client.ec2("ModifyVolume", &params);
+        grown.map(|_| ()).map_err(|failure| failure.of("ec2:ModifyVolume"))
     }
 
     fn destroy(&self, vendor_id: &str) -> Result<(), ComputeError> {
@@ -487,9 +600,13 @@ impl ComputeProvider for Aws {
         }
     }
 
-    fn list(&self) -> Result<Vec<VendorMachine>, ComputeError> {
+    fn list(&self, purpose: Purpose) -> Result<Vec<VendorMachine>, ComputeError> {
         let managed = format!("tag:{LABEL_MANAGED}");
-        Ok(self.instances(&[(&managed, &["true"])])?.into_iter().flatten().collect())
+        let wanted: (&str, &[&str]) = match purpose {
+            Purpose::Run => (&managed, &["true"]),
+            Purpose::Host => ("tag-key", &[LABEL_HOST]),
+        };
+        Ok(self.instances(&[wanted])?.into_iter().flatten().collect())
     }
 }
 

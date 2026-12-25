@@ -20,6 +20,8 @@ mod aws_login;
 mod commands;
 mod fake_api;
 mod hetzner;
+mod host_life;
+mod host_offers;
 mod host_tools;
 mod lifetime;
 mod manager;
@@ -201,7 +203,7 @@ impl super::manager::Connector for FixedConnector {
 }
 
 /// A folder with executable stand-ins for programs of a machine.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub(crate) fn fake_programs(
     dir: &std::path::Path,
     programs: &[(&str, &str)],
@@ -211,11 +213,8 @@ pub(crate) fn fake_programs(
     for (name, body) in programs {
         let path = bin.join(name);
         std::fs::write(&path, body).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     bin
 }

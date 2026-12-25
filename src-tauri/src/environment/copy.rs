@@ -14,7 +14,9 @@ use crate::agent_protocols::ProtocolBackendRecord;
 use crate::agentic::{AgenticRecord, AuthMode};
 use crate::agents::Agent;
 use crate::ai_api::AiApiRecord;
-use crate::compute::registry::{ProviderKind, ProviderRecord, SshAuth, PROVIDER_SECRETS};
+use crate::compute::registry::{
+    is_cloud_host, ProviderKind, ProviderRecord, SshAuth, PROVIDER_SECRETS,
+};
 use crate::github_apps::GithubAppRecord;
 use crate::github_tokens::GithubTokenRecord;
 use crate::global_settings::GlobalSettingsStore;
@@ -90,18 +92,21 @@ pub fn digest(
     vault: &Vault,
     group: Group,
     environment: &str,
+    to_cloud: bool,
 ) -> Result<Option<String>, String> {
-    let (mut bundle, _) = pack(store, vault, &[group])?;
+    let (mut bundle, _) = pack(store, vault, &[group], to_cloud)?;
     bundle.secrets.sort();
     let text = serde_json::to_string(&(environment, &bundle.secrets)).map_err(|e| e.to_string())?;
     Ok((!bundle.secrets.is_empty()).then(|| crate::fs::sha256_bytes(text.as_bytes())))
 }
 
-/// Pack the chosen groups of this laptop.
+/// Pack the chosen groups of this laptop. With `to_cloud`, the environment is on a
+/// cloud host, and no credential of a vendor goes there (CLH-FR-ZFCF).
 pub fn pack(
     store: &GlobalSettingsStore,
     vault: &Vault,
     groups: &[Group],
+    to_cloud: bool,
 ) -> Result<(Bundle, Vec<Left>), String> {
     let wants = |group| groups.contains(&group);
     let (mut bundle, mut skipped) = (Bundle::default(), Vec::new());
@@ -139,11 +144,13 @@ pub fn pack(
         voice = Some((there, active));
     }
     if wants(Group::Compute) {
-        let records = store.load_compute_providers()?;
+        // CLH-FR-ZFCF: only this laptop starts and ends its cloud hosts.
+        let mut records = store.load_compute_providers()?;
+        records.retain(|record| !is_cloud_host(&record.id));
         // What belongs to this laptop: a key file, the SSH agent, its place in the
         // tailnet, and its programs.
         let of_laptop = |r: &ProviderRecord| match (r.kind.provisions(), r.auth) {
-            (true, _) => None,
+            (true, _) => to_cloud.then_some("not_on_a_cloud_host"),
             _ if r.proxy_command.is_some() => Some("proxy_on_this_computer"),
             (_, SshAuth::StoredKey) => None,
             (_, SshAuth::Tailscale) => Some("tailscale_on_this_computer"),
@@ -374,6 +381,7 @@ impl Bundle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compute::registry::cloud_host_ssh_id;
     use crate::secret_vault::path;
 
     fn empty_vault() -> Vault {
@@ -382,7 +390,7 @@ mod tests {
         vault
     }
 
-    // RNV-FR-COPY: the chosen groups arrive with their secrets, what the
+    // RNV-FR-COPY, CLH-FR-ZFCF: the chosen groups arrive with their secrets, what the
     // environment has stays, and nothing of the laptop as a machine goes along.
     #[test]
     fn a_copy_takes_the_choice_and_no_fact_of_the_laptop() {
@@ -396,6 +404,8 @@ mod tests {
         vault
             .apply_secret_mutations(&[
                 set(crate::agentic::VAULT_NAMESPACE, "claude_code", "t-claude"),
+                set(PROVIDER_SECRETS, "vm", "t-vendor"),
+                set(PROVIDER_SECRETS, &cloud_host_ssh_id("box"), "t-cloud-host"),
                 set(crate::ai_api::VAULT_NAMESPACE, "openai", "t-openai"),
                 set(crate::ai_api::VAULT_NAMESPACE, "local", "t-local"),
                 set(PROVIDER_SECRETS, "h1", "t-host"),
@@ -430,8 +440,11 @@ mod tests {
             auth,
             ..Default::default()
         };
+        let vm = ProviderRecord { kind: ProviderKind::Hetzner, ..host("vm", SshAuth::StoredKey) };
         laptop
             .save_compute_providers(vec![
+                vm,
+                host(&cloud_host_ssh_id("box"), SshAuth::StoredKey),
                 host("h1", SshAuth::StoredKey),
                 host("h2", SshAuth::Agent),
                 host("h3", SshAuth::Tailscale),
@@ -447,7 +460,26 @@ mod tests {
             .unwrap();
 
         let groups = [Group::Agents, Group::AiProviders, Group::Compute];
-        let (bundle, skipped) = pack(&laptop, &vault, &groups).unwrap();
+        let to_cloud = |to_cloud| {
+            let (bundle, skipped) = pack(&laptop, &vault, &[Group::Compute], to_cloud).unwrap();
+            let secrets = bundle.secrets.iter().any(|(_, secret)| secret == "t-vendor");
+            let there = bundle.compute.iter().any(|record| record.kind.provisions());
+            (there, secrets, skipped.contains(&left("vm", "not_on_a_cloud_host")))
+        };
+        assert_eq!(to_cloud(true), (false, false, true));
+        assert_eq!(to_cloud(false), (true, true, false));
+        laptop
+            .save_compute_providers(
+                laptop
+                    .load_compute_providers()
+                    .unwrap()
+                    .into_iter()
+                    .filter(|r| r.id != "vm")
+                    .collect(),
+            )
+            .unwrap();
+        // The SSH host of a cloud host stays here in each case, and nothing names it.
+        let (bundle, skipped) = pack(&laptop, &vault, &groups, false).unwrap();
         assert_eq!(
             skipped,
             [

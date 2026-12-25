@@ -7,7 +7,7 @@ use crate::compute::commands::{remove_provider, save_provider, test_provider};
 use crate::compute::config_hosts::save_config_host;
 use crate::compute::ledger::{Ledger, MachineRecord, SessionRecord};
 use crate::compute::manager::ComputeManager;
-use crate::compute::provider::{ComputeProvider, VendorMachine};
+use crate::compute::provider::{ComputeProvider, Power, VendorMachine};
 use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord, Registry, SshAuth};
 use crate::compute::setup_commands::quote_input;
 use crate::compute::size::{DiskSize, MachineSize};
@@ -128,10 +128,8 @@ async fn a_new_token_must_reach_the_held_vms() {
     vendor.machines.lock().unwrap().push(VendorMachine {
         vendor_id: "v1".to_string(),
         name: "synth-1".to_string(),
-        address: None,
-        running: true,
-        labels: Default::default(),
-        created_at: None,
+        power: Power::Running,
+        ..Default::default()
     });
     let machine = MachineRecord {
         id: "synth-1".to_string(),

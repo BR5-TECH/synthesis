@@ -10,6 +10,7 @@ pub mod folders;
 pub mod hetzner;
 pub mod host_keys;
 pub mod host_tools;
+pub mod hosts;
 pub mod keys;
 pub mod known_hosts;
 pub mod ledger;

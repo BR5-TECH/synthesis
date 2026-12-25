@@ -262,6 +262,11 @@ async fn the_known_hosts_file_answers_the_question_of_a_key() {
         let refused = look(String::new()).await.expect("refused");
         assert_eq!(refused.error.code, ERR_SSH_AUTH, "{label}");
         assert_eq!(refused.sign_in_host.expect("a host").label, label);
+        // The connection test says it where the author must look elsewhere.
+        let provider = manager.registry.get(&settings, &saved.id).unwrap();
+        let tested = test_provider(&manager, &settings, &provider, "", &|_| {}).await;
+        let jump = tested.ok().and_then(|tested| tested.jump_refused);
+        assert_eq!(jump.map(|refused| refused.host.label), (label == "gate").then(|| label.into()));
         as_user(host, &own);
     }
 

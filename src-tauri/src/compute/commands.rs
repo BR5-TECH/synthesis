@@ -125,6 +125,15 @@ pub struct ProviderTest {
     pub key_differs: bool,
     /// REX-FR-QMXA: how the missing tools can come to the host.
     pub install: Option<HostInstall>,
+    /// CPV-FR-NYBS: a jump host refused the sign-in, and not the host.
+    pub jump_refused: Option<JumpRefused>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct JumpRefused {
+    pub host: KeyHost,
+    pub code: &'static str,
+    pub message: String,
 }
 
 impl ProviderTest {
@@ -161,6 +170,11 @@ pub async fn test_provider(
                 key_differs: question.differs,
                 ..Default::default()
             });
+        }
+        Err(Refused { error, sign_in_host: Some(host), .. }) if host.id != provider.id => {
+            let ComputeError { code, message } = error;
+            let jump_refused = Some(JumpRefused { host, code, message });
+            return Ok(ProviderTest { jump_refused, ..Default::default() });
         }
         Err(refused) => return Err(refused.error),
     };

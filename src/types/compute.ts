@@ -185,6 +185,8 @@ export interface ComputeProviderTest {
   keyDiffers?: boolean;
   /** REX-FR-QMXA. Absent where no tool is missing. */
   install?: HostInstall | null;
+  /** CPV-FR-NYBS: a jump host refused the sign-in, so the fields of the host do not help. */
+  jumpRefused?: { host: KeyHost; code: string; message: string } | null;
 }
 
 export interface KeyHost {

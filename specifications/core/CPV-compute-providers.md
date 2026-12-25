@@ -40,7 +40,7 @@ A compute provider gives an implementation run a reachable machine and takes it 
 13. **CPV-FR-HKEY** The application stores one confirmed host key fingerprint for each `ssh` provider. The author confirms it, or CPV-FR-GLRT does. A connection to a host with no confirmed fingerprint runs no command and reports `host_key_unconfirmed`.
 13. **CPV-FR-GLRT** A connection that the author looks at (CPV-FR-CLDC) reads `~/.ssh/known_hosts` for a host with no confirmed fingerprint. A key that agrees with an entry of this host and port is confirmed with no question, also where the entry has a hashed name. The author accepted that key before.
 13. **CPV-FR-DKZE** Where that file has another key of the same type for the host, the question says so as a warning. A key with the mark `@revoked` is refused with `host_key_mismatch` and cannot be confirmed. An entry with the mark `@cert-authority` counts as no entry.
-13. **CPV-FR-NYBS** The key of each jump host is checked in the same way, from the first one of the way. A question about a key names the host that it is of, and a confirmation is stored on that host.
+13. **CPV-FR-NYBS** The key of each jump host is checked in the same way, from the first one of the way. A question about a key, and a refused sign-in, name the host that they are of. An answer is stored on that host.
 14. **CPV-FR-MISM** A host key that differs from the stored fingerprint stops the connection with `host_key_mismatch` before authentication. The application never accepts a key on first use without the author.
 15. **CPV-FR-THTZ** The connection test of a `hetzner` provider checks the token, the server type and location, and the image. It reports the hourly price with the price of the IPv4 address, its currency, and the processor architecture. It refuses an image that is not Ubuntu or Debian.
 16. **CPV-FR-SYAH** The application lists the server types of a provider that provisions machines, with the hourly price in each location. Each entry also holds the architecture, processors, memory, and facts of `MSZ-machine-size.md` MSZ-FR-YDYV. It marks a type that is deprecated or not available in a location. It lists them for a stored credential, and for one that is not saved yet.
@@ -102,7 +102,7 @@ install_host_tools(providerId)          -> ProviderTest
 list_compute_roles(signInId, accountId) -> string[]
 ```
 
-The result of `test_compute_provider` of an `ssh` provider has `keyHost` with the id and the label of the host that a key question is of, `keyDiffers` where the author knows another key of that host (CPV-FR-DKZE, CPV-FR-MISM), and `install` with `possible` and `command`.
+The result of `test_compute_provider` of an `ssh` provider has `keyHost` with the id and the label of the host that a key question is of, `keyDiffers` where the author knows another key of that host (CPV-FR-DKZE, CPV-FR-MISM), `jumpRefused` with the host, the code, and the sentence of a jump host that refused the sign-in, and `install` with `possible` and `command`.
 
 `list_host_sources` reads the SSH configuration file and the tailnet of the computer that holds the provider.
 

@@ -52,10 +52,7 @@ fn is_plain(word: &str) -> bool {
 /// starts has a short one.
 async fn search_path() -> Option<&'static str> {
     #[cfg(unix)]
-    return tokio::task::spawn_blocking(crate::terminals::tmux::locate::login_path)
-        .await
-        .ok()
-        .flatten();
+    return tokio::task::spawn_blocking(crate::host_program::login_path).await.ok().flatten();
     #[cfg(not(unix))]
     None
 }

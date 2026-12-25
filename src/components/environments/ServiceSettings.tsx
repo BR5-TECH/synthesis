@@ -328,7 +328,7 @@ function DirectConnections({
             />
           </div>
         )}
-        <div className="docker-field env-port">
+        <div className="docker-field">
           <label className="t-label" htmlFor={`${id}-port`}>
             Port
           </label>

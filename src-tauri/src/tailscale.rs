@@ -11,10 +11,9 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Runtime};
 
+use crate::host_program::{run_bounded, RunError};
 use crate::log_fields;
 use crate::logging::{self, Domain, BUFFER};
-use crate::terminals::tmux::runner::run_bounded;
-use crate::terminals::tmux::TmuxError;
 
 /// TSC-FR-QLIL.
 const READ_LIMIT: Duration = Duration::from_secs(3);
@@ -158,7 +157,7 @@ fn ask() -> Tailnet {
     match run_bounded(command, READ_LIMIT) {
         Ok(answer) => read(&answer),
         // The program is there, and what it talks to is not.
-        Err(TmuxError::Status) => state(State::Stopped),
+        Err(RunError::Status) => state(State::Stopped),
         Err(_) => state(State::Unknown),
     }
 }

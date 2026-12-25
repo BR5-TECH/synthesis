@@ -68,6 +68,7 @@ pub mod github_publication;
 pub mod github_tokens;
 pub mod global_settings;
 pub mod graduation;
+pub mod host_program;
 pub mod http;
 pub mod http_request;
 pub mod implementation_agents;

@@ -18,7 +18,7 @@ use tokio::sync::oneshot;
 use super::*;
 use crate::implementation_agents::{
     AgentIdentity, ImplementationAgent, PermissionAnswer, PermissionAsk, PermissionDesk,
-    SteeringWay, TurnKind,
+    SteeringSender, SteeringWay, TurnKind,
 };
 
 /// GXD-FR-DMEX: the request is not pending on the run.
@@ -103,6 +103,10 @@ pub struct SteeringEntry {
     pub id: String,
     pub text: String,
     pub mode: String,
+    /// RST-FR-GQSE: a record of an earlier version holds none, and the author
+    /// wrote its entries.
+    #[serde(default)]
+    pub by: SteeringSender,
     pub state: String,
     pub turn_kind: String,
     pub pass: u32,

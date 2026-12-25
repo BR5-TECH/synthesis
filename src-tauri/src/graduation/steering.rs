@@ -19,7 +19,9 @@ use tokio::sync::watch;
 
 use super::live_turn::SteeringEntry;
 use super::*;
-use crate::implementation_agents::{SteeringInbox, SteeringMessage, SteeringMode, SteeringWait};
+use crate::implementation_agents::{
+    SteeringInbox, SteeringMessage, SteeringMode, SteeringSender, SteeringWait,
+};
 use crate::project_scope::events::EmitToProject;
 
 /// RST-FR-MWAE: the trimmed text is empty.
@@ -304,6 +306,37 @@ pub fn steer_graduation_turn<R: tauri::Runtime>(
     text: String,
     mode: SteeringMode,
 ) -> Result<SteeringEntry, String> {
+    steer(app, run_id, text, mode, SteeringSender::Author)
+}
+
+/// RST-FR-GQSE, MNT-FR-BBBF: a message to a turn that the Maintainer may not
+/// steer.
+pub const ERR_NOT_A_WORK_TURN: &str = "not_a_work_turn";
+
+/// RST-FR-GQSE: whether a turn of this kind takes the text of the Maintainer. A
+/// review does not, so that no agent changes a verdict from outside.
+pub(crate) fn takes_maintainer_text(turn_kind: &str) -> bool {
+    !turn_kind.contains("review")
+}
+
+/// RST-FR-GQSE: in-process `steer_from_maintainer(run_id, text, mode)`.
+pub fn steer_from_maintainer<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    text: &str,
+    mode: SteeringMode,
+) -> Result<SteeringEntry, String> {
+    steer(app.clone(), run_id.into(), text.into(), mode, SteeringSender::Maintainer)
+}
+
+/// The one way into the steering log, for each sender.
+fn steer<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    run_id: String,
+    text: String,
+    mode: SteeringMode,
+    by: SteeringSender,
+) -> Result<SteeringEntry, String> {
     const COMMAND: &str = "steer_graduation_turn";
     let state = app.try_project_store::<GraduationState>();
     let _write = state.as_ref().map(|state| state.write_guard());
@@ -318,10 +351,15 @@ pub fn steer_graduation_turn<R: tauri::Runtime>(
     if !live.steerable {
         return Err(refuse(ERR_STEERING_UNSUPPORTED));
     }
+    if by == SteeringSender::Maintainer && !matches!(live.turn_kind.as_str(), "work" | "merge_work")
+    {
+        return Err(refuse(ERR_NOT_A_WORK_TURN));
+    }
     let entry = SteeringEntry {
         id: crate::notes::new_note_id(),
         text,
         mode: mode.as_str().to_string(),
+        by,
         state: STATE_QUEUED.to_string(),
         turn_kind: live.turn_kind.clone(),
         pass: run.pass(),
@@ -479,7 +517,46 @@ impl<R: tauri::Runtime> SteeringInbox for GraduationSteeringInbox<R> {
             "after_step" => SteeringMode::AfterStep,
             _ => SteeringMode::Interrupt,
         };
-        Some(SteeringMessage { id: entry.id, text: entry.text, mode })
+        Some(SteeringMessage { id: entry.id, text: entry.text, mode, by: entry.by })
+    }
+}
+
+/// RST-FR-SDEN: add the text of a restart to the log of `run` as an entry that
+/// is delivered already. The caller writes the run next. Answers the entry id.
+pub(super) fn add_restart_note(run: &GraduationRun, text: &str, turn_kind: &str) -> String {
+    let now = crate::notes::now_rfc3339_millis();
+    let mut held = logs();
+    let log = log_of(&mut held, run);
+    let last = log.entries.iter().filter_map(|e| e.delivery_seq).max().unwrap_or(0);
+    let entry = SteeringEntry {
+        id: crate::notes::new_note_id(),
+        text: text.to_string(),
+        mode: SteeringMode::Interrupt.as_str().to_string(),
+        by: SteeringSender::Maintainer,
+        state: STATE_DELIVERED.to_string(),
+        turn_kind: turn_kind.to_string(),
+        pass: run.pass(),
+        submitted_at: now.clone(),
+        delivered_at: Some(now),
+        delivery_seq: Some(last + 1),
+    };
+    let id = entry.id.clone();
+    log.entries.push(entry);
+    id
+}
+
+/// RST-FR-SDEN: take an entry out again, where the restart did not happen.
+pub(super) fn drop_entry(run_id: &str, id: &str) {
+    if let Some(log) = logs().get_mut(run_id) {
+        log.entries.retain(|e| e.id != id);
+    }
+}
+
+/// RST-FR-NUZP: tell the frontend that the entry `id` is in the log.
+pub(super) fn announce_entry<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run_id: &str, id: &str) {
+    let entry = logs().get(run_id).and_then(|log| log.entries.iter().find(|e| e.id == id).cloned());
+    if let Some(entry) = entry {
+        announce(app, run_id, &entry);
     }
 }
 
@@ -507,6 +584,16 @@ pub(crate) fn delivered_in_order(run: &GraduationRun) -> Vec<&SteeringEntry> {
     delivered
 }
 
+/// RST-FR-ADRQ, RST-FR-GQSE: the delivered entries that a turn of this kind
+/// reads.
+pub(crate) fn delivered_for<'a>(run: &'a GraduationRun, turn_kind: &str) -> Vec<&'a SteeringEntry> {
+    let mut entries = delivered_in_order(run);
+    if !takes_maintainer_text(turn_kind) {
+        entries.retain(|e| e.by == SteeringSender::Author);
+    }
+    entries
+}
+
 #[cfg(test)]
 mod staged_tests;
 
@@ -519,6 +606,7 @@ mod tests {
             id: id.into(),
             text: format!("text {id}"),
             mode: mode.into(),
+            by: SteeringSender::Author,
             state: state.into(),
             turn_kind: "work".into(),
             pass: 1,

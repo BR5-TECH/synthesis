@@ -497,7 +497,7 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
 
     fn read_decisions(&self) -> Option<DecisionsView> {
         let run = runs::load_run(&self.app, &self.run_id).ok()?;
-        let view = decisions_view(&run);
+        let view = decisions_view(&run, self.turn_kind);
         // RDC-FR-PJGB: counts alone.
         logging::log_debug(
             &self.app,
@@ -599,6 +599,7 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
                     SteeringMode::Interrupt => "interrupt",
                     SteeringMode::AfterStep => "after_step",
                 },
+                from: message.by.as_str(),
             });
         }
         // RAM-FR-HFPG: the count alone, never a text.
@@ -648,7 +649,7 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
 
 /// RDC-FR-EMIU, RDC-FR-GDBT: the ledger in ledger order, and the delivered
 /// steering entries in delivery order.
-pub fn decisions_view(run: &GraduationRun) -> DecisionsView {
+pub fn decisions_view(run: &GraduationRun, turn_kind: &str) -> DecisionsView {
     let decisions = run
         .checkpoint
         .decisions
@@ -662,12 +663,14 @@ pub fn decisions_view(run: &GraduationRun) -> DecisionsView {
             pass: d.pass,
         })
         .collect();
-    let mut delivered: Vec<&SteeringEntry> =
-        run.steering.iter().filter(|e| e.state == steering::STATE_DELIVERED).collect();
-    delivered.sort_by_key(|e| (e.delivery_seq.unwrap_or(u64::MAX), e.delivered_at.clone()));
-    let author_steering = delivered
+    let author_steering = steering::delivered_for(run, turn_kind)
         .into_iter()
-        .map(|e| SteeringView { text: e.text.clone(), turn: e.turn_kind.clone(), pass: e.pass })
+        .map(|e| SteeringView {
+            text: e.text.clone(),
+            from: e.by.as_str(),
+            turn: e.turn_kind.clone(),
+            pass: e.pass,
+        })
         .collect();
     DecisionsView { decisions, author_steering }
 }

@@ -166,17 +166,25 @@ fn review_history_for(run: &GraduationRun, part: &str) -> Vec<ReviewHistoryTaskE
 #[serde(rename_all = "snake_case")]
 pub struct AuthorSteeringEntry {
     pub text: String,
+    /// RST-FR-GQSE.
+    #[serde(default)]
+    pub from: crate::implementation_agents::SteeringSender,
     pub turn_kind: String,
     pub pass: u32,
 }
 
 /// RST-FR-ADRQ: the delivered entries of the run's steering log, in delivery
-/// order. Entries in any other state are not carried.
-pub(crate) fn author_steering_for(run: &GraduationRun) -> Vec<AuthorSteeringEntry> {
-    crate::graduation::steering::delivered_in_order(run)
+/// order. Entries in any other state are not carried, and a review gets none of
+/// the Maintainer.
+pub(crate) fn author_steering_for(
+    run: &GraduationRun,
+    turn_kind: &str,
+) -> Vec<AuthorSteeringEntry> {
+    crate::graduation::steering::delivered_for(run, turn_kind)
         .into_iter()
         .map(|entry| AuthorSteeringEntry {
             text: entry.text.clone(),
+            from: entry.by,
             turn_kind: entry.turn_kind.clone(),
             pass: entry.pass,
         })
@@ -576,7 +584,7 @@ pub fn compose_input(run: &GraduationRun, part: &str, purpose: &str) -> Graduati
         hidden_paths_omitted: run.checkpoint.hidden_paths_omitted,
         escalation_context: run.escalation.as_ref().map(|e| e.reason.clone()),
         escalation_answers: run.checkpoint.pending_escalation_answers.clone(),
-        author_steering: author_steering_for(run),
+        author_steering: author_steering_for(run, turn_kind_for_run(run, part).as_str()),
         // POD-FR-AGCE: set by the proof step alone.
         proof: None,
     }
@@ -615,7 +623,7 @@ pub fn compose_pr_summary_input(run: &GraduationRun) -> Option<GraduationTaskInp
             merge_base: data.merge_base.clone().unwrap_or_default(),
             inputs,
         }),
-        author_steering: author_steering_for(run),
+        author_steering: author_steering_for(run, phases::PART_PR_SUMMARY),
         ..GraduationTaskInput::default()
     })
 }

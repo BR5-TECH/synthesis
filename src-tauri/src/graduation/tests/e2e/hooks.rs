@@ -82,6 +82,30 @@ impl TurnContext {
         }
     }
 
+    /// GRD-FR-JSKF: the Maintainer restarts the turn that this hook stands in.
+    /// The scripted dispatch shows no live turn, so the hook begins one.
+    pub(crate) fn restart_turn(&self, turn_kind: &str, text: &str) {
+        use crate::graduation::live_turn;
+        let generation = live_turn::next_generation();
+        live_turn::begin(
+            &self.run_id,
+            generation,
+            crate::graduation::LiveTurn {
+                turn_kind: turn_kind.into(),
+                backend: crate::implementation_agents::AgentIdentity::Cli {
+                    vendor: "claude_code".into(),
+                },
+                steerable: true,
+                delivery: live_turn::SteeringDelivery::OnRead,
+            },
+        );
+        without_loop(&self.app, || {
+            crate::graduation::restart_live_turn(&self.app, &self.run_id, text)
+        })
+        .unwrap_or_else(|reason| panic!("the restart was refused: {reason}"));
+        live_turn::end(&self.run_id, generation);
+    }
+
     /// GRD-FR-MDQZ: the author's own pause.
     pub(crate) fn pause(&self) {
         crate::graduation::pause_graduation_run(

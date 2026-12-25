@@ -39,6 +39,7 @@ impl OneInterrupt {
 
     fn push(&self, id: &str, text: &str) {
         *self.queued.lock().unwrap() = Some(SteeringMessage {
+            by: Default::default(),
             id: id.into(),
             text: text.into(),
             mode: SteeringMode::Interrupt,

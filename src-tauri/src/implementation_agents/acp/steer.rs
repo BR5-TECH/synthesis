@@ -22,7 +22,7 @@ const END_TURN: &str = "end_turn";
 /// EAP-FR-VAPX: the blocks of a steering prompt: the text as one `text`
 /// block.
 pub(super) fn steering_blocks(message: &SteeringMessage) -> Value {
-    json!([{ "type": "text", "text": message.text }])
+    json!([{ "type": "text", "text": message.prompt() }])
 }
 
 /// RST-FR-SXBO: one `steering` activity, and one log record that holds no
@@ -85,16 +85,24 @@ mod tests {
     use super::*;
     use crate::implementation_agents::SteeringMode;
 
-    // EAP-FR-VAPX: a steering prompt holds the text as one `text` block.
+    // EAP-FR-VAPX, RST-FR-GQSE: a steering prompt holds the text as one `text` block.
     #[test]
     fn a_steering_prompt_is_one_text_block() {
         let message = SteeringMessage {
+            by: Default::default(),
             id: "s1".into(),
             text: "Use the other API.".into(),
             mode: SteeringMode::Interrupt,
         };
         let blocks = steering_blocks(&message);
         assert_eq!(blocks, json!([{ "type": "text", "text": "Use the other API." }]));
+        // RST-FR-GQSE: a text of the Maintainer says that it is no decision of
+        // the author.
+        let by = crate::implementation_agents::SteeringSender::Maintainer;
+        let blocks = steering_blocks(&SteeringMessage { by, ..message });
+        let text = blocks[0]["text"].as_str().unwrap();
+        assert!(text.contains("no decision of the author"), "{text}");
+        assert!(text.ends_with("\n\nUse the other API."), "{text}");
     }
 
     // RST-FR-SXBO: the summary names the mode and holds the first 200
@@ -102,6 +110,7 @@ mod tests {
     #[test]
     fn the_steering_summary_names_the_mode_and_cuts_the_text() {
         let message = SteeringMessage {
+            by: Default::default(),
             id: "s1".into(),
             text: "ä".repeat(250),
             mode: SteeringMode::AfterStep,

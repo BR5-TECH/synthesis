@@ -8,6 +8,7 @@ fn entry(id: &str, mode: &str, state: &str) -> SteeringEntry {
         id: id.into(),
         text: format!("text {id}"),
         mode: mode.into(),
+        by: SteeringSender::Author,
         state: state.into(),
         turn_kind: "work".into(),
         pass: 1,

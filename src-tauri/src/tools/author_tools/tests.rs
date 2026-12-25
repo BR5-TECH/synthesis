@@ -284,7 +284,12 @@ fn read_decisions_answers_the_view_or_refuses() {
             turn: "work".into(),
             pass: 1,
         }],
-        author_steering: vec![SteeringView { text: "T".into(), turn: "work".into(), pass: 1 }],
+        author_steering: vec![SteeringView {
+            from: "author",
+            text: "T".into(),
+            turn: "work".into(),
+            pass: 1,
+        }],
     });
     let desk = Arc::new(desk);
     let tools = tools(Some(desk.clone()));
@@ -296,7 +301,7 @@ fn read_decisions_answers_the_view_or_refuses() {
         data,
         json!({
             "decisions": [{ "question": "Q?", "answer": "A", "summary": "S", "note": "N", "turn": "work", "pass": 1 }],
-            "author_steering": [{ "text": "T", "turn": "work", "pass": 1 }],
+            "author_steering": [{ "text": "T", "from": "author", "turn": "work", "pass": 1 }],
             "author_messages_waiting": 0
         })
     );
@@ -523,6 +528,7 @@ fn a_tab_and_a_crlf_line_break_are_kept_as_text() {
 fn read_author_messages_answers_the_waiting_messages_once() {
     let desk = Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded));
     let message = |id: &str, mode: &'static str| AuthorMessage {
+        from: "author",
         id: id.into(),
         text: format!("Do {id}."),
         mode,
@@ -538,7 +544,10 @@ fn read_author_messages_answers_the_waiting_messages_once() {
     let call = tools.call(READ_MESSAGES_TOOL, json!({})).unwrap();
     assert!(matches!(call, ToolCall::Ready(_)));
     let ToolAnswer::Data(first) = block_on(call) else { panic!("data") };
-    assert_eq!(first["messages"][0], json!({ "id": "s1", "text": "Do s1.", "mode": "interrupt" }));
+    assert_eq!(
+        first["messages"][0],
+        json!({ "id": "s1", "text": "Do s1.", "mode": "interrupt", "from": "author" })
+    );
     assert_eq!(first["messages"][1]["id"], "s2");
     assert_eq!(first[MESSAGES_WAITING_FIELD], 0, "the count after the delivery");
     let ToolAnswer::Data(second) = block_on(tools.call(READ_MESSAGES_TOOL, Value::Null).unwrap())
@@ -571,6 +580,7 @@ fn a_waiting_answer_counts_the_messages_at_its_end() {
     let call = tools.call(ESCALATE_TOOL, question_args()).unwrap();
     assert!(matches!(call, ToolCall::Waiting(_)));
     desk.messages.lock().unwrap().push(AuthorMessage {
+        from: "author",
         id: "s1".into(),
         text: "Stop.".into(),
         mode: "interrupt",

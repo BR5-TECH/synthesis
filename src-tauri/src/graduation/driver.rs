@@ -85,4 +85,5 @@ pub use prompts::*;
 pub(crate) use rework_finish::hunks_of;
 pub use seams::{GraduationDispatch, ProjectAgents};
 pub use settings::LoopSettings;
+pub(in crate::graduation) use stops::detail_of;
 pub use task_input::*;

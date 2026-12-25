@@ -76,6 +76,7 @@ impl FakeInbox {
     /// Queue one message, as the author's command does.
     pub(super) fn push(&self, id: &str, mode: SteeringMode, text: &str) {
         self.queued.lock().unwrap().push(SteeringMessage {
+            by: Default::default(),
             id: id.into(),
             text: text.into(),
             mode,

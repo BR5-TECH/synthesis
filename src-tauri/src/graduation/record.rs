@@ -189,6 +189,8 @@ pub enum GraduationInterruptionReason {
     ExchangeFailed,
     /// REX-FR-REST: the remote machine of the turn failed.
     RemoteFailed,
+    /// GRD-FR-JSKF: the Maintainer restarts the turn.
+    MaintainerRestart,
 }
 
 impl GraduationInterruptionReason {
@@ -207,13 +209,20 @@ impl GraduationInterruptionReason {
             Self::LaunchFailed => "launch_failed",
             Self::ExchangeFailed => "exchange_failed",
             Self::RemoteFailed => "remote_failed",
+            Self::MaintainerRestart => "maintainer_restart",
         }
     }
 
     /// GRU-FR-BLSS / GLG-FR-RLQZ: whether the stop is a failure, as opposed to
     /// a stop the author or the application made on purpose.
     pub fn is_failure(self) -> bool {
-        !matches!(self, Self::AuthorPause | Self::ApplicationShutdown | Self::ProjectChanged)
+        !matches!(
+            self,
+            Self::AuthorPause
+                | Self::ApplicationShutdown
+                | Self::ProjectChanged
+                | Self::MaintainerRestart
+        )
     }
 }
 

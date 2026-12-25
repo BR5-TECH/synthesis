@@ -284,6 +284,18 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
     let _write = state.as_ref().map(|state| state.write_guard());
 
     let mut run = runs::load_run(&app, &run_id)?;
+    stop_turn(&app, &mut run, GraduationInterruptionReason::AuthorPause)?;
+    Ok(run)
+}
+
+/// GRD-FR-MDQZ, GRD-FR-JSKF: stop the turn of a run that does agent work. The
+/// caller holds the write guard of the project.
+fn stop_turn<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &mut GraduationRun,
+    reason: GraduationInterruptionReason,
+) -> Result<(), String> {
+    let run_id = run.id.clone();
     // GRD-FR-MDQZ: `working`, `reviewing`, or `proving`.
     if !run.state.is_agent_work() {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()));
@@ -291,16 +303,16 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
     // GRL-FR-ZDKP: the turn is stopped through the one cancellation path, and
     // nothing it already wrote is undone.
     if let Some(state) = app.try_project_store::<GraduationState>() {
-        state.cancel_run(&run_id, GraduationInterruptionReason::AuthorPause);
+        state.cancel_run(&run_id, reason);
     }
     // RST-FR-KCPL: a message that waits is not delivered to a paused run.
-    steering::undeliver_queued(&app, &run_id);
+    steering::undeliver_queued(app, &run_id);
     // GXD-FR-HWRK: no permission waits on a paused run. Each wait ends with
     // no answer, so the executor answers the agent `cancelled`.
     let cancelled = live_turn::cancel_pending(&run_id);
     if cancelled > 0 {
         logging::log_info(
-            &app,
+            app,
             &BUFFER,
             &[Domain::Ai, Domain::Backend],
             "graduation cancelled the pending permissions of a paused run",
@@ -312,13 +324,53 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
     if let Some(part) = driver::phases::resume_part_of(run.state) {
         run.checkpoint.resume_part = Some(part.to_string());
     }
-    transitions::interrupt(
-        &app,
-        &mut run,
-        GraduationInterruptionReason::AuthorPause,
-        "You paused this run.",
-    )?;
-    Ok(run)
+    transitions::interrupt(app, run, reason, driver::detail_of(reason))
+}
+
+/// GRD-FR-JSKF, GRD-FR-IYYT: in-process `restart_live_turn(run_id, text)`: stop
+/// the live turn and start the same phase again. The text goes to the next work
+/// turn as a delivered message of the Maintainer (RST-FR-SDEN). Where the run
+/// cannot go on, it stays `interrupted`, and the author can continue it.
+pub fn restart_live_turn<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    text: &str,
+) -> Result<GraduationRun, String> {
+    let text = steering::checked_text(text)?;
+    {
+        let state = app.try_project_store::<GraduationState>();
+        let _write = state.as_ref().map(|state| state.write_guard());
+        let mut run = runs::load_run(app, run_id)?;
+        let live = run
+            .live_turn
+            .clone()
+            .filter(|_| waits_for_nobody(&run))
+            .ok_or_else(|| format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()))?;
+        if !run.state.is_agent_work() {
+            return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()));
+        }
+        let entry_id = steering::add_restart_note(&run, &text, &live.turn_kind);
+        let stopped = stop_turn(app, &mut run, GraduationInterruptionReason::MaintainerRestart);
+        if stopped.is_err() {
+            steering::drop_entry(run_id, &entry_id);
+        }
+        stopped?;
+        steering::announce_entry(app, run_id, &entry_id);
+    }
+    logging::log_info(
+        app,
+        &BUFFER,
+        &[Domain::Ai, Domain::Backend],
+        "graduation restarted a live turn",
+        log_fields! { "run_id" => run_id },
+    );
+    continue_graduation_run(app.clone(), run_id.to_string(), Default::default())
+        .map_err(|refusal| refusal.to_string())
+}
+
+/// MNT-FR-ZDRT: whether no answer and no permission of the author is open.
+pub(crate) fn waits_for_nobody(run: &GraduationRun) -> bool {
+    run.escalation.is_none() && run.pending_permissions.is_empty()
 }
 
 /// GRD-FR-TKUR: whether a stream's queue may start this run.

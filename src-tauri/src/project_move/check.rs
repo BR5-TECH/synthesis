@@ -92,7 +92,7 @@ fn factory_starts(ground: &Ground) -> bool {
     let settings = load_factory_settings_from(&RootFs::new(root, ground.fs.clone()));
     let alone = settings.is_ok_and(|settings| {
         settings.autonomy == AutonomyLevel::NextGate
-            || settings.milestone_autonomy.iter().any(|m| m.level == AutonomyLevel::NextGate)
+            || settings.item_autonomy.iter().any(|m| m.level == AutonomyLevel::NextGate)
     });
     alone
         && !crate::factory::orchestrator::store::is_paused(&ground.fs, &ground.short, &ground.key())

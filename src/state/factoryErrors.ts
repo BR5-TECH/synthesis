@@ -20,6 +20,8 @@ const CODE_TEXT: Record<string, string> = {
   cost_gate: "A cost limit is reached.",
   scope_changed: "The work changed since you read it.",
   go_in_progress: "Another Go runs. Wait for it.",
+  head_moved: "New commits arrived. Look at the pull request again.",
+  not_green: "The pull request changed. Look at its state again.",
   flow_invalid: "The change makes the plan not valid.",
   factory_settings_invalid: "The Factory setting is not valid.",
   limit_invalid: "The limit is not valid.",

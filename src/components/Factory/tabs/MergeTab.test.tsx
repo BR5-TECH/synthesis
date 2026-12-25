@@ -32,7 +32,7 @@ import { currentMainBranchWrite, settleMainBranchWrite } from "../../../state/ma
 import { resetToasts, visibleToasts } from "../../../state/toasts";
 import { factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
 import { mainGuard, scriptedReads } from "../../../test/mainBranchWriteFixtures";
-import type { FactoryState, FactoryTabTarget, RunPullRequest, RunPullRequestStatus } from "../../../types";
+import type { FactoryState, MergeState, FactoryTabTarget, RunPullRequest, RunPullRequestStatus } from "../../../types";
 import { FactoryTabView } from "./FactoryTabView";
 import { behaviorWords } from "./mgdModel";
 
@@ -53,6 +53,8 @@ const status = (state: RunPullRequest["state"] | null, prNote: RunPullRequestSta
   prNote,
 });
 
+const GREEN: MergeState = { state: "green", head: "h1", reasons: [], rule: "ask" };
+let mergeAnswer: () => Promise<unknown>;
 let state: FactoryState;
 let run: Record<string, unknown>;
 let current: RunPullRequestStatus;
@@ -79,7 +81,7 @@ beforeEach(() => {
   state = factoryState({
     items: [
       item("f1", "feature", { hld: ["FA-1"], changeRequest: null, status: "waiting" }),
-      item("t1", "task", { hld: ["FA-1"], status: "awaiting_merge", runs: ["r-t1"], taskBranch: "factory/t1" }),
+      item("t1", "task", { hld: ["FA-1"], status: "awaiting_merge", runs: ["r-t1"], taskBranch: "factory/t1", merge: GREEN }),
       item("t2", "task", { hld: ["FA-1"], status: "waiting", waitsOn: ["t1"] }),
     ],
     order: ["t1", "t2"],
@@ -102,6 +104,7 @@ beforeEach(() => {
     });
   createAnswer = () => Promise.resolve(status("open"));
   sendBackAnswer = () => Promise.resolve({ runId: "r-2" });
+  mergeAnswer = () => Promise.resolve(item("t1", "task", { status: "merged" }));
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
     switch (cmd) {
@@ -125,6 +128,8 @@ beforeEach(() => {
         return proofAnswer();
       case "send_back_factory_item":
         return sendBackAnswer();
+      case "merge_factory_item":
+        return mergeAnswer();
       case "publish_proof":
         return Promise.resolve({ url: "https://org.github.io/proofs/r-t1.html" });
       case "restart_proof_step":
@@ -230,16 +235,15 @@ describe("the proof", () => {
 });
 
 describe("the pull request bar", () => {
-  it("MGD-FR-EYSK, MGD-FR-IACG, MGD-FR-DQNE: an open pull request reads in words, with one fact line and the four actions", async () => {
+  it("MGD-FR-EYSK, MGD-FR-IACG, MGD-FR-DQNE: an open pull request reads in words, with one fact line and the five actions", async () => {
     renderTab();
     const b = await bar();
     await waitFor(() => expect(b).toHaveTextContent("Pull request #7 is open"));
     await waitFor(() => expect(screen.getByTestId("mgd-facts")).toHaveTextContent("factory/t1 → main · 2 commits · review 1 of 1 ready · checks pass"));
     expect(calls("get_run_pull_request")).toEqual([{ runId: "r-t1" }]);
-    for (const name of ["Publish proof to Pages", "Send back", "Read state now", "Open pull request"]) {
+    for (const name of ["Publish proof to Pages", "Send back", "Read state now", "Open pull request", "Merge"]) {
       expect(within(b).getByRole("button", { name })).toBeEnabled();
     }
-    expect(within(b).queryByRole("button", { name: /^Merge/ })).toBeNull();
     // MGD-FR-LMLD: this run holds no behaviors.
     expect(screen.queryByTestId("mgd-behaviors")).toBeNull();
   });
@@ -321,7 +325,7 @@ describe("the pull request bar", () => {
     renderTab();
     const b = await bar();
     expect(await within(b).findByTestId("mgd-closed")).toHaveTextContent("It closed with no merge. The task branch stays.");
-    expect(within(b).queryByRole("button", { name: "Open pull request" })).toBeNull();
+    expect(within(b).queryByRole("button", { name: /^Merge/ })).toBeNull();
     expect(within(b).getByRole("button", { name: "Create pull request" })).toHaveClass("btn--primary");
     await userEvent.click(within(b).getByRole("button", { name: "Create pull request" }));
     await waitFor(() => expect(calls("create_run_pull_request")).toHaveLength(1));
@@ -332,10 +336,68 @@ describe("the pull request bar", () => {
     state = { ...state, items: state.items.map((i) => (i.itemId === "t1" ? { ...i, status: "merged" as const, taskBranch: null } : i)) };
     renderTab();
     const b = await bar();
-    expect(await within(b).findByTestId("mgd-merged")).toHaveTextContent("It merged into main. It unblocks T2.");
+    expect(await within(b).findByTestId("mgd-merged")).toHaveTextContent("Merged on GitHub. It merged into main. It unblocks T2.");
     expect(within(b).getAllByRole("button").map((x) => x.textContent)).toEqual(["#7", "Publish proof to Pages", "Open pull request"]);
     expect(screen.queryByTestId("mgd-elsewhere")).toBeNull();
     expect(await screen.findByTestId("proof-viewer")).toBeInTheDocument();
+  });
+
+  const withMerge = (merge: MergeState) => {
+    state = { ...state, items: state.items.map((i) => (i.itemId === "t1" ? { ...i, merge } : i)) };
+  };
+
+  it("MGD-FR-JGMO, MGD-FR-INYI: a green pull request merges on one click, for the head of the shown state", async () => {
+    withMerge({ ...GREEN, rule: "when_green" });
+    renderTab();
+    expect(await screen.findByTestId("mgd-merge-state")).toHaveTextContent("Ready to merge · Merges when green");
+    await userEvent.click(screen.getByRole("button", { name: "Merge" }));
+    await waitFor(() => expect(calls("merge_factory_item")).toEqual([{ itemId: "t1", expectedHead: "h1", acceptReasons: [] }]));
+    await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "Merged" }));
+  });
+
+  it("MGD-FR-HZNK: a pull request that is not green asks first, and sends the reasons that the author accepted", async () => {
+    withMerge({
+      state: "not_green",
+      head: "h1",
+      rule: "ask",
+      reasons: [{ code: "no_checks", detail: null }, { code: "behavior_unclear", detail: "2" }],
+    });
+    renderTab();
+    const lines = await screen.findByTestId("mgd-merge-state");
+    expect(lines).toHaveTextContent("Needs you: the pull request has no check · Asks you");
+    expect(within(lines).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["2 behaviors are not clear"]);
+    await userEvent.click(screen.getByRole("button", { name: "Merge anyway…" }));
+    const ask = screen.getByTestId("mgd-confirm");
+    expect(ask).toHaveTextContent("Merge it although the pull request has no check, and 2 behaviors are not clear?");
+    expect(calls("merge_factory_item")).toHaveLength(0);
+    await userEvent.click(within(ask).getByRole("button", { name: "Merge anyway" }));
+    await waitFor(() =>
+      expect(calls("merge_factory_item")).toEqual([{ itemId: "t1", expectedHead: "h1", acceptReasons: ["no_checks", "behavior_unclear"] }]),
+    );
+  });
+
+  it.each([
+    ["checks_pending", "pending", "Waits for the checks to end", "Checks run"],
+    ["blocked_by_github", "not_green", "Needs you: GitHub blocks the merge", "GitHub blocks the merge"],
+  ] as const)("MGD-FR-HZNK: with %s the merge is off with its reason", async (code, color, line, why) => {
+    withMerge({ state: color, head: "h1", rule: "ask", reasons: [{ code, detail: null }] });
+    renderTab();
+    expect(await screen.findByTestId("mgd-merge-state")).toHaveTextContent(line);
+    expect(screen.getByTestId("mgd-merge")).toBeDisabled();
+    expect(screen.getByTestId("mgd-merge")).toHaveAttribute("title", why);
+  });
+
+  it.each([
+    [{ code: "head_moved", message: "head_moved" }, "Not merged. New commits arrived. Look at the pull request again."],
+    [{ code: "merge_refused", message: "merge_refused: A review is required" }, "GitHub refused the merge: A review is required"],
+  ])("MGD-FR-AZOQ: a refused merge says why and reads the state again", async (error, words) => {
+    mergeAnswer = () => Promise.reject(error);
+    renderTab();
+    await screen.findByTestId("mgd-merge-state");
+    const before = calls("get_factory_state").length;
+    await userEvent.click(screen.getByRole("button", { name: "Merge" }));
+    expect(await screen.findByTestId("mgd-merge-refusal")).toHaveTextContent(words);
+    await waitFor(() => expect(calls("get_factory_state").length).toBeGreaterThan(before));
   });
 
   it("MGD-FR-ANGW, MGD-FR-LFAV: Read state now invokes refresh_run_pull_request and shows the state that it returns", async () => {
@@ -432,12 +494,6 @@ describe("the pull request bar", () => {
     expect(await screen.findByPlaceholderText("Ask about this pull request")).toBeInTheDocument();
   });
 
-  it("MGD-FR-DQNE: no control of the tab merges a branch", async () => {
-    renderTab();
-    await bar();
-    expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
-    expect(invokeMock.mock.calls.map((c) => c[0])).not.toContain("merge_factory_task");
-  });
 });
 
 describe("the focus of a tab that opens", () => {

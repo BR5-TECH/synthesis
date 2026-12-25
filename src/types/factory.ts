@@ -96,6 +96,39 @@ export interface FactoryItem {
   profiles: { implementation: string | null; review: string | null };
   /** FOR-FR-YIZH: the latest run of a task or a defect. Null where it has no run. */
   latestRun: FactoryLatestRun | null;
+  /** FMR-FR-FWGM: the merge state of an item that awaits its merge, else null. Absent from an older backend's answer. */
+  merge?: MergeState | null;
+  /** FMR-FR-HXTN: who merged it through the application, else null. */
+  mergedBy?: "rule" | "author" | null;
+}
+
+/** FMR-FR-RXVB, FMR-FR-FKHC: why a pull request is not green. */
+export type MergeReason =
+  | "checks_pending"
+  | "mergeability_unknown"
+  | "assistance_works"
+  | "review_not_ready"
+  | "no_checks"
+  | "check_failed"
+  | "checks_unreadable"
+  | "behavior_unclear"
+  | "changes_requested"
+  | "conflict"
+  | "branch_behind"
+  | "head_moved"
+  | "blocked_by_github"
+  | "merge_refused"
+  | "no_pull_request"
+  | "pull_request_closed";
+
+/** FMR contract surface: `MergeState`. */
+export interface MergeState {
+  state: "green" | "pending" | "not_green";
+  /** The commit that the state was computed for. */
+  head: string | null;
+  reasons: { code: MergeReason; detail: string | null }[];
+  /** The rule that applies to the item now. */
+  rule: MergeRule;
 }
 
 /** FOR-FR-AXWL: the item after an approval or a revoke, and why GitHub did not take its status. */

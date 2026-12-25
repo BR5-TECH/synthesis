@@ -29,6 +29,7 @@ import type {
   FeatureStories,
   FeatureTasksAnswer,
   HldGaps,
+  MergeReason,
   MergeRule,
   ShelfTarget,
   HldIndex,
@@ -109,6 +110,10 @@ export const setFactoryShelf = (target: ShelfTarget, entry: { note: string | nul
 /** FMR-FR-FJRP: `"set factory merge rule (scope, rule)"`. A null rule removes the rule of a feature. */
 export const setFactoryMergeRule = (scope: FactoryAutonomyScope, rule: MergeRule | null) =>
   invoke<FactoryState>("set_factory_merge_rule", { scope, rule });
+
+/** FMR-FR-QHIS: `"merge factory item (item_id, expected_head, accept_reasons)"`. */
+export const mergeFactoryItem = (itemId: string, expectedHead: string, acceptReasons: MergeReason[]) =>
+  invoke<FactoryItem>("merge_factory_item", { itemId, expectedHead, acceptReasons });
 
 /** FOR-FR-MSQP: `"set factory autonomy (scope, level)"`. A null level removes a milestone's own level. */
 export const setFactoryAutonomy = (scope: FactoryAutonomyScope, level: FactoryLevel | null) =>

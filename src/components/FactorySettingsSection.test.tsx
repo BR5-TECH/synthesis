@@ -58,12 +58,13 @@ afterEach(cleanup);
 const renderSection = () => render(<FactorySettingsSection contentRoot="/proj" />);
 
 describe("FactorySettingsSection", () => {
-  it("SET-FR-XYRT: reads the settings on mount and shows the five groups in order", async () => {
+  it("SET-FR-XYRT: reads the settings on mount and shows the six groups in order", async () => {
     renderSection();
     const root = await screen.findByTestId("factory-settings");
     expect(invokeMock.mock.calls.filter((c) => c[0] === "get_factory_settings")).toHaveLength(1);
     expect([...root.querySelectorAll("[data-setting]")].map((c) => c.getAttribute("data-testid"))).toEqual([
       "factory-autonomy-group",
+      "factory-merge-group",
       "factory-hld-group",
       "factory-components-group",
       "factory-roles-group",
@@ -89,6 +90,20 @@ describe("FactorySettingsSection", () => {
       level: "next_gate",
     });
     await waitFor(() => expect(screen.getByRole("radio", { name: "Run to the next gate" })).toBeChecked());
+  });
+
+  it("SET-FR-PIPZ: Merge stores the rule of the project, and a refusal keeps the old one", async () => {
+    handlers.set_factory_merge_rule = () => factoryState({ mergeRule: { project: "when_green", features: [] } });
+    renderSection();
+    const green = await screen.findByRole("radio", { name: "Merge when green" });
+    expect(screen.getByRole("radio", { name: "Ask me" })).toBeChecked();
+    await userEvent.click(green);
+    await waitFor(() => expect(green).toBeChecked());
+    expect(invokeMock.mock.calls.find((c) => c[0] === "set_factory_merge_rule")?.[1]).toEqual({ scope: { kind: "project" }, rule: "when_green" });
+    handlers.set_factory_merge_rule = () => Promise.reject({ code: "no_project_open", message: "No project is open." });
+    await userEvent.click(screen.getByRole("radio", { name: "Ask me" }));
+    expect(await screen.findByTestId("factory-error-mergeRule")).toHaveTextContent("merge: No project is open.");
+    expect(green).toBeChecked();
   });
 
   it("SET-FR-IGPE: a refused level keeps the level and shows the error with the key", async () => {

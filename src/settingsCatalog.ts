@@ -544,6 +544,12 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "autonomy",
         [
           { item: "autonomy", label: "Autonomy", note: "How approved work starts.", words: "automatic level start" },
+          {
+            item: "merge",
+            label: "Merge",
+            note: "Merge when green merges a pull request after its review is ready, each check passes, each behavior is clear, and nobody asks for changes. A feature can have its own rule.",
+            words: "pull request automatic auto-merge rule green checks",
+          },
           { item: "hld-files", label: "HLD files", words: "high level design document architecture" },
           {
             item: "components",

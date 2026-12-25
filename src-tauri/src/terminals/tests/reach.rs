@@ -41,6 +41,8 @@ fn only_the_lifetime_hooks_reach_the_module() {
         "environment/service/work.rs",
         // RNV-FR-STOP: the stop of the work of a project ends its terminals.
         "environment/service/hub.rs",
+        // PMV-FR-AXCP: the check of a move counts the terminals that stay.
+        "project_move/check.rs",
         // EAP-FR-OMXF: these name the ACP turn's own terminal module
         // (`implementation_agents/acp/terminals.rs`), not this one.
         "implementation_agents/acp/client.rs",

@@ -378,7 +378,7 @@ pub fn open(
         let name = entry.path().map_err(|_| MoveError::damaged())?;
         let name = name.to_string_lossy().replace('\\', "/");
         // The other side is another computer, so its names are checked here.
-        if !entry.header().entry_type().is_file() || shelves.path(&name).is_none() {
+        if entry.header().entry_type() != tar::EntryType::Regular || shelves.path(&name).is_none() {
             return Err(MoveError::damaged());
         }
         let name = document_here(ground, contents, name);

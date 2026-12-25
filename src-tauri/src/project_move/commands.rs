@@ -13,7 +13,7 @@ pub async fn check_project_move(project: String, app: AppHandle) -> Result<Check
 }
 
 /// `to` is `laptop` or the id of an environment.
-#[tauri::command]
+#[project_scope_macros::blocking_command]
 pub fn start_project_move(
     project: String,
     to: String,
@@ -25,12 +25,12 @@ pub fn start_project_move(
     runner::start(&app, Wish { project, to, folder, new_folder: new_folder.unwrap_or(false) })
 }
 
-#[tauri::command]
+#[project_scope_macros::blocking_command]
 pub fn get_project_move(project: String, moves: State<'_, Moves>) -> Option<Move> {
     moves.get(&project)
 }
 
-#[tauri::command]
+#[project_scope_macros::blocking_command]
 pub fn cancel_project_move(project: String, moves: State<'_, Moves>) {
     moves.cancel(&project);
 }

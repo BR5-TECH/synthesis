@@ -5,6 +5,7 @@ use std::path::Path;
 
 use git2::{Repository, StatusOptions};
 
+use crate::changes::canonicalize_lenient;
 use crate::environment::laptop::cloud::ProjectWork;
 use crate::project_move::{records, Ground};
 
@@ -13,8 +14,8 @@ use crate::project_move::{records, Ground};
 /// PMV-FR-HYBO). With no move, each record is only here.
 fn records_after_last_move(repository: &Repository, project: &Path) -> usize {
     let count = || {
-        let anchor = repository.commondir().parent()?.canonicalize().ok()?;
-        let project = project.canonicalize().ok()?;
+        let anchor = canonicalize_lenient(repository.commondir().parent()?);
+        let project = canonicalize_lenient(project);
         let offset = project.strip_prefix(&anchor).unwrap_or(Path::new(""));
         let ground = Ground::new(&anchor, offset).ok()?;
         records::changed_after_last_move(&ground).ok()

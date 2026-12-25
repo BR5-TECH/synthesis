@@ -186,7 +186,7 @@ export function MoveSteps({
             ) : (
               <span className="move-dot" aria-hidden="true" />
             )}
-            <span className="move-steps__text">{step.text}</span>
+            <span>{step.text}</span>
             <span className="sr-only">{STATE_WORD[step.state]}</span>
             {step.detail && <span className="move-steps__detail">{step.detail}</span>}
           </li>

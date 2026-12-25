@@ -60,7 +60,7 @@ export function ProviderRows({ kinds, providers, onAdded }: ProviderRowsProps) {
           const [text, button] = LOGIN_TEXT[facts.login];
           const isOpen = open === facts.kind;
           return (
-            <div key={facts.kind} className="provider-row">
+            <div key={facts.kind}>
               <div className="offer offer--none">
                 <span className="offer__name">{name}</span>
                 <span className="offer__what offer__more">{text}</span>

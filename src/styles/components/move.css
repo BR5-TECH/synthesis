@@ -85,7 +85,7 @@
 .move-lost .btn { margin-left: auto; }
 
 /* ---------- Two copies that both changed ---------- */
-.move-differs { width: 100%; border: 1px solid var(--border-1); border-collapse: collapse; font-size: var(--fs-ui-sm); }
+.move-differs { box-sizing: border-box; width: 100%; border: 1px solid var(--border-1); border-collapse: collapse; font-size: var(--fs-ui-sm); }
 .move-differs th, .move-differs td { padding: var(--sp-2) var(--sp-3); text-align: left; vertical-align: top; }
 .move-differs thead th { background: var(--bg-panel); color: var(--fg-2); font-weight: var(--fw-medium); }
 .move-differs tbody tr { border-top: 1px solid var(--border-1); }

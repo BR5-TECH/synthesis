@@ -104,10 +104,12 @@ mod tests {
     /// The events that the laptop makes itself.
     const LAPTOP_EVENTS: &[&str] = &[
         "app-preferences:changed",
+        "cloud-hosts-changed",
         "environment-changed",
         "menu:zoom-set",
         "notification-activated",
         "project-continued",
+        "project-move-changed",
         "project-resynced",
         "project-taken",
         "project-window-close-requested",

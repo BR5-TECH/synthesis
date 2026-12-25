@@ -19,6 +19,13 @@ let focusProposal: Item | null = flag("focusProposal")
   : null;
 let lastVisit = daysAgo(3);
 
+/** MNT contract surface: what the Maintainer did, newest first. */
+export const MAINTAINER_ACTIONS: Item[] = [
+  { id: "ma-3", at: daysAgo(0), kind: "hold", runId: null, itemId: "t8", cause: "event", signals: [], until: ["t7"], outcome: "done", reason: "Both tasks change the payout form. The second one starts from the merged form." },
+  { id: "ma-2", at: daysAgo(0), kind: "restart", runId: "run-t7", itemId: "t7", cause: "event", signals: [], until: [], outcome: "done", reason: "The command `pnpm dev` does not end, so the turn made no step for 47 minutes. Do not start the dev server. Run the tests of the changed files." },
+  { id: "ma-1", at: daysAgo(1), kind: "message", runId: "run-t7", itemId: "t7", cause: "author", signals: [], until: [], outcome: "done", reason: "Stay inside the velocity limits. The change request does not ask for a new settings page." },
+];
+
 function brief(since: string | null, inbox: Item[]): Item {
   const base = {
     since: since ?? lastVisit,
@@ -30,6 +37,7 @@ function brief(since: string | null, inbox: Item[]): Item {
     stuck: [] as Item[],
     next: [] as Item[],
     outside: [] as Item[],
+    maintainer: [] as Item[],
     reminders: { unplanned: 0, changedSincePlanned: 0, offHldSpecifications: 0, changeSets: [], notes: [], shelfDue: [] } as Item | null,
     setup: [] as Item[],
   };
@@ -61,6 +69,7 @@ function brief(since: string | null, inbox: Item[]): Item {
       { itemId: "t8", reason: "start", inFocus: false },
       { itemId: "f5", reason: "plan", inFocus: false },
     ],
+    maintainer: MAINTAINER_ACTIONS,
     outside: [
       { commit: "9d97783", title: "Group settings by topic and add a search (#244)", at: daysAgo(1), pullRequest: 244, featureIds: [] },
       { commit: "795dac6", title: "Tokenize saved cards (#243)", at: daysAgo(1), pullRequest: 243, featureIds: ["PAY-1", "PAY-3"] },
@@ -85,6 +94,8 @@ export function briefInvoke(cmd: string, a: Item, inbox: () => Item[]): unknown 
     case "get_factory_brief":
       if (flag("briefFails")) return Promise.reject({ code: "flow_invalid", message: "The plan is not valid." });
       return structuredClone(brief(a.since ?? null, inbox()));
+    case "list_maintainer_actions":
+      return structuredClone(MAINTAINER_ACTIONS.filter((m) => !a.runId || m.runId === a.runId));
     case "mark_factory_brief_seen":
       lastVisit = a.at;
       return null;

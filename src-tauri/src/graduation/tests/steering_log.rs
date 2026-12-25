@@ -226,7 +226,7 @@ fn a_live_protocol_turn_keeps_a_steering_log() {
     let review_input = inner.seen.lock().unwrap()[1].input.clone();
     assert_eq!(
         review_input["author_steering"],
-        serde_json::json!([{ "text": "Use the cache.", "turn_kind": "work", "pass": 1 }])
+        serde_json::json!([{ "text": "Use the cache.", "from": "author", "turn_kind": "work", "pass": 1 }])
     );
     let work_input = inner.seen.lock().unwrap()[0].input.clone();
     assert!(work_input.get("author_steering").is_none(), "nothing delivered before the work");
@@ -337,6 +337,7 @@ fn delivered(id: &str, text: &str, at: &str) -> SteeringEntry {
         id: id.into(),
         text: text.into(),
         mode: "after_step".into(),
+        by: Default::default(),
         state: "delivered".into(),
         turn_kind: "work".into(),
         pass: 1,

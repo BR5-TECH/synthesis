@@ -86,6 +86,12 @@ export interface FactoryItem {
   /** FOR-FR-PQUQ: the tracker gives the item, or a container of it, the Blocked status. */
   blockedOnTracker: boolean;
   heldFor: string[];
+  /** FOR-FR-SDCO: who holds a held item, else null. Absent from an older backend's answer. */
+  heldBy?: "author" | "maintainer" | null;
+  /** FOR-FR-HLXI: only a free run slot is missing for the start. Absent from an older backend's answer. */
+  waitsForSlot?: boolean;
+  /** FOR-FR-FJZW: the author started the item already. Absent from an older backend's answer. */
+  startAccepted?: boolean;
   /** HLD feature ids the item cites, its own or its feature's. */
   hld: string[];
   offHld: boolean;
@@ -258,6 +264,8 @@ export interface FactoryHold {
 
 export interface StartResult {
   started: string[];
+  /** FOR-FR-FJZW: accepted starts that wait for a free slot. Absent from an older backend's answer. */
+  queued?: string[];
   held: string[];
   refused: { itemId: string; reason: string }[];
 }
@@ -292,6 +300,8 @@ export interface FactorySettings {
   components: FactoryComponent[];
   roles: FactoryRoles;
   proofOfDelivery: boolean;
+  /** MNT-FR-RWWD: the Maintainer acts on events. Absent from an older backend's answer. */
+  maintainerActs?: boolean;
   autonomy: FactoryLevel;
   mergeRule: MergeRule;
   itemAutonomy: { itemId: string; level: FactoryLevel }[];

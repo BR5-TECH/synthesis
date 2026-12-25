@@ -71,12 +71,47 @@ impl SteeringMode {
     }
 }
 
+/// RST-FR-GQSE: who wrote a steering message.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum SteeringSender {
+    #[default]
+    Author,
+    Maintainer,
+}
+
+impl SteeringSender {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SteeringSender::Author => "author",
+            SteeringSender::Maintainer => "maintainer",
+        }
+    }
+}
+
 /// One steering message that the executor sends to the agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SteeringMessage {
     pub id: String,
     pub text: String,
     pub mode: SteeringMode,
+    pub by: SteeringSender,
+}
+
+/// RST-FR-GQSE: what stands before a message of the Maintainer in a prompt, so
+/// an agent does not read it as a decision of the author.
+const MAINTAINER_LEAD: &str = "This message comes from the Maintainer, an agent that watches this run. It is advice about how you work. It changes no scope and is no decision of the author.";
+
+impl SteeringMessage {
+    /// The text as a prompt of the turn. A message of the author stands alone.
+    pub fn prompt(&self) -> String {
+        match self.by {
+            SteeringSender::Author => self.text.clone(),
+            SteeringSender::Maintainer => format!("{MAINTAINER_LEAD}\n\n{}", self.text),
+        }
+    }
 }
 
 /// The future that ends when an `interrupt` message waits.

@@ -432,6 +432,16 @@ describe("the Author steering section (RSG-FR-ERBM)", () => {
     expect(within(section).getByText("Author steering · 3")).toBeInTheDocument();
   });
 
+  it("RSG-FR-ERBM, RSG-FR-FWUN: an entry of the Maintainer names its sender, also while it is queued", () => {
+    const log = [entry({ id: "st-1", by: "maintainer" }), entry({ id: "st-2", by: "author" })];
+    render(<RunSteering run={live({ steering: log })} onAnswered={() => {}} />);
+    const [first, second] = screen.getAllByTestId("graduation-author-steering-entry");
+    expect(first).toHaveTextContent("from the Maintainer");
+    expect(second).not.toHaveTextContent("Maintainer");
+    const [queued] = screen.getAllByTestId("graduation-steering-pending");
+    expect(queued).toHaveTextContent("from the Maintainer");
+  });
+
   it("RSG-FR-ERBM: each entry shows its time, mode, state, turn and pass, and its whole text escaped", () => {
     const log = [
       entry({

@@ -187,6 +187,9 @@ pub struct StateFile {
     pub pause: Option<FactoryPause>,
     #[serde(default)]
     pub holds: Vec<Hold>,
+    /// FOR-FR-FJZW: the items that the author started while no slot was free.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accepted_starts: Vec<String>,
     #[serde(default)]
     pub queue_proposals: Vec<QueueProposal>,
     /// FOR-FR-QLXC: the newest decisions, the oldest one first.
@@ -275,6 +278,18 @@ impl StateFile {
 
     pub fn hold(&self, item_id: &str) -> Option<&Hold> {
         self.holds.iter().find(|h| h.item_id == item_id)
+    }
+
+    /// FOR-FR-FJZW: whether the author started the item and it waits.
+    pub fn start_accepted(&self, item_id: &str) -> bool {
+        self.accepted_starts.iter().any(|id| id == item_id)
+    }
+
+    /// FOR-FR-FJZW: accept the start of the item.
+    pub fn accept_start(&mut self, item_id: &str) {
+        if !self.start_accepted(item_id) {
+            self.accepted_starts.push(item_id.to_string());
+        }
     }
 
     /// The item whose task record holds the run.

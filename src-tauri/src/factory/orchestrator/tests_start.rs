@@ -233,7 +233,7 @@ fn a_held_item_starts_when_its_hold_ends() {
     let fx = FakeEffects::default();
     ready(&h, &fx);
     let app = h.handle();
-    let hold = vec![Hold { item_id: "d1".into(), until: vec!["t1".into()] }];
+    let hold = vec![Hold { item_id: "d1".into(), until: vec!["t1".into()], ..Hold::default() }];
     let result =
         start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into(), "d1".into()], hold).unwrap();
     assert_eq!(result.started, ["t1"]);
@@ -259,7 +259,7 @@ fn a_hold_of_finished_items_starts_at_once() {
     let fx = FakeEffects::default();
     ready(&h, &fx);
     let app = h.handle();
-    let hold = vec![Hold { item_id: "d1".into(), until: vec!["gone".into()] }];
+    let hold = vec![Hold { item_id: "d1".into(), until: vec!["gone".into()], ..Hold::default() }];
     let result = start_factory_runs_impl(&app, &BUFFER, &fx, vec!["d1".into()], hold).unwrap();
     assert_eq!(result.started, ["d1"]);
     assert!(result.held.is_empty());

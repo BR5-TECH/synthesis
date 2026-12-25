@@ -18,8 +18,9 @@ The backend of the brief: the answer to the question "where are we?" for one pro
 9. **FBR-FR-YVOR** `running` holds each item in `running` with its latest run (per `FOR-factory-orchestrator.md` FOR-FR-YIZH).
 10. **FBR-FR-KPHD** `waits` holds the count of decision inbox items of each group and the first three items of the inbox (per `DIB-decision-inbox.md`).
 11. **FBR-FR-UPPV** `stuck` holds each approved task, defect, and ad-hoc item in `waiting` whose **root blocker** does not move on its own. The root blocker is found along `waits_on`: an open external blocker, a Blocked status on the tracker, or an item that is `failed`, `awaiting_author`, `awaiting_merge`, `not_approved`, `no_change_request`, or `shelved`.
-12. **FBR-FR-PBHB** `next` holds at most three items with a reason: `start` for a `ready` item that no level starts, `go` for a feature whose change requests wait for approval, and `plan` for a feature with no task and no change request. Items of the focus come first, then the queue order.
+12. **FBR-FR-PBHB** `next` holds at most three items with a reason: `start` for a `ready` item that no level starts and that is no accepted start, `go` for a feature whose change requests wait for approval, and `plan` for a feature with no task and no change request. Items of the focus come first, then the queue order.
 13. **FBR-FR-YKKP** `next` holds no item that is on the shelf, delivered outside the Factory, or already an item of the decision inbox in `waits`.
+13. **FBR-FR-VNVS** `maintainer` holds the actions of the Maintainer after `since`, newest first (per `MNT-maintainer.md` MNT-FR-HXMV).
 14. **FBR-FR-RGAH** `outside` holds the commits that reached the default branch after `since` through no task of the Factory. It reads the first-parent history of the newest local copy of that branch, at most 200 commits, and leaves out the merge commit of each pull request of a task record.
 15. **FBR-FR-GZBG** Each entry of `outside` holds the short commit id, the title, the instant, the pull request number where the title ends with one, and the HLD features that the HLD lines of its changed specifications name (per `HLI-hld-index.md` HLI-FR-WWII).
     - *Why:* the author also works outside the Factory, and a plan that does not see that work states a wrong state of the project.
@@ -59,6 +60,7 @@ FactoryBrief {
                          //   | { kind: "external", title, url } | { kind: "tracker_status", item_id } }[]
   next,                  // { item_id, reason: "start" | "go" | "plan", in_focus }[]
   outside,               // { commit, title, at, pull_request, feature_ids }[]
+  maintainer,            // MaintainerAction[] (MNT-maintainer.md)
   reminders,             // { unplanned, changed_since_planned, off_hld_specifications,
                          //   change_sets: { item_id, count }[], notes: { run_id, note_id, item_id }[],
                          //   shelf_due: ShelfEntry[] }

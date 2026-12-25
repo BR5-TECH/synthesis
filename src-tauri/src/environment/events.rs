@@ -54,6 +54,7 @@ pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "graduation-steering-changed",
     "hld-index-changed",
     "log-records-appended",
+    "maintainer-actions-changed",
     "map-plan-proposals-changed",
     "mcp-server-status-changed",
     "model-downgrade-detected",

@@ -195,6 +195,8 @@ pub fn recompute_impl<R: Runtime>(
             crate::factory::brief::journal::note(app, buffer, &snapshot);
             emit_if_changed(app, &snapshot, false);
             crate::factory::inbox::ops::emit_if_changed(app, &snapshot);
+            // MNT-FR-CDWI.
+            crate::factory::maintainer::wake::look_for_signals(app, &snapshot);
         }
         Err(e) => warn("read", &e.code),
     }

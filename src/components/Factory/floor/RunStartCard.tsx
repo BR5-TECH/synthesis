@@ -10,7 +10,7 @@ import { logInfo } from "../../../logging";
 import { openBatchDecision } from "../../../state/batchDecision";
 import type { FactoryState, FactorySurface } from "../../../types";
 import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
-import { statusWord } from "../queueModel";
+import { needsStart, statusWord } from "../queueModel";
 import { citation } from "../tabs/tabModel";
 
 /** FFL-FR-LGYS: the line of a card with nothing to start. */
@@ -34,7 +34,7 @@ export function RunStartCard({ itemIds, factory, label, surface, onDiscuss }: Ru
   };
   const title = itemIds.length === 1 ? `Start ${cited(itemIds[0])}` : `Start ${itemIds.length} change requests`;
   const items = itemIds.map((id) => ({ id, item: factory?.items.find((i) => i.itemId === id) ?? null }));
-  const ready = items.filter(({ item }) => item?.status === "ready").map(({ id }) => id);
+  const ready = items.filter(({ item }) => item !== null && needsStart(item)).map(({ id }) => id);
 
   const review = () => {
     logInfo(["frontend"], "start proposal reviewed", { surface, count: ready.length });

@@ -3,6 +3,7 @@
  * them. A part whose source could not be read is null (FBR-FR-UENR).
  */
 import type { ExternalWait, FactoryItemStatus, FactoryLatestRun, FactoryRoleSlot, InboxItem, ShelfEntry } from "./factory";
+import type { MaintainerAction } from "./maintainer";
 
 /** FBR-FR-UPPV: what an item waits for in the end. */
 export type RootBlocker =
@@ -68,6 +69,8 @@ export interface FactoryBrief {
   stuck: { itemId: string; root: RootBlocker }[];
   next: BriefNext[];
   outside: OutsideMerge[] | null;
+  /** FBR-FR-VNVS: newest first. Absent from an older backend's answer. */
+  maintainer?: MaintainerAction[] | null;
   reminders: BriefReminders | null;
   /** FBR-FR-KWYU: the unset role slots, each with the agent that answers now. */
   setup: { slot: FactoryRoleSlot; agentId: string | null }[];

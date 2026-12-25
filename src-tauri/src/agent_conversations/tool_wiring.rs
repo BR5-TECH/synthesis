@@ -204,6 +204,30 @@ pub(super) struct ContributionFlags<'a> {
     pub(super) proposed: &'a Arc<AtomicBool>,
     /// PPT-FR-ZMBA: the plan card of the turn, for `propose_plan_changes`.
     pub(super) plan_card: &'a Arc<crate::tools::propose_plan_changes::PlanTurnCard>,
+    /// MNT-FR-CKVS: what started the turn, for the actions of the Maintainer.
+    /// `None` for a turn that can cause none.
+    pub(super) cause: Option<crate::factory::maintainer::model::ActionCause>,
+}
+
+/// MNT-FR-CKVS, MNT-FR-YJOJ: what started a turn on a surface of the `floor`
+/// slot. A turn with no comment is a speech of the author (AGC-FR-ANBX).
+pub(super) fn maintainer_cause<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    trigger_comment_id: Option<&str>,
+) -> Option<crate::factory::maintainer::model::ActionCause> {
+    let (surface, _) = origin.factory_target()?;
+    if surface.slot() != comments::FactorySlot::Floor {
+        return None;
+    }
+    let Some(comment_id) = trigger_comment_id else {
+        return Some(crate::factory::maintainer::model::ActionCause::Author);
+    };
+    let thread =
+        comments::locate_discussion_of(roots.store, &origin.target, origin.discussion_id())?;
+    let comment = thread.comments.iter().find(|c| c.id == comment_id)?;
+    crate::factory::maintainer::ops::cause_of(app, comment_id, &comment.author)
 }
 
 /// CVL-FR-ETSC, CVL-FR-VLIN, CVL-FR-PWEK, CVL-FR-HDQY, FDS-FR-BCFZ: the tools of
@@ -229,7 +253,7 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
     skills: &crate::skills::SkillFilter,
 ) -> Vec<rig::tool::DynamicTool> {
     use crate::tools::factory_tools as ftl;
-    let ContributionFlags { asked, asked_questions, proposed, plan_card } = flags;
+    let ContributionFlags { asked, asked_questions, proposed, plan_card, cause } = flags;
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
         erase_tool(crate::tools::draft_search::DraftSearchTool::new(app.clone(), session)),
@@ -278,7 +302,7 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
         erase_tool(ftl::ReportTaskCoverageTool::new(app.clone(), author.clone())),
     ];
     // FTL-FR-GDOQ: only a surface of the `floor` slot gets the start proposal,
-    // the focus proposal, and the pause tool.
+    // the focus proposal, the pause tool, and the tools of the Maintainer.
     let surface = origin.factory_target().map(|(s, _)| s);
     if surface.is_some_and(|s| s.slot() == comments::FactorySlot::Floor) {
         tools.push(erase_tool(ftl::ProposeRunStartTool::new(
@@ -295,12 +319,18 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(proposed),
         )));
-        tools.push(erase_tool(ftl::PauseFactoryRunsTool::new(
+        let pause = ftl::PauseFactoryRunsTool::new(
             app.clone(),
             roots.owned(),
             origin.clone(),
             author.clone(),
-        )));
+        );
+        tools.push(erase_tool(pause.with_cause(cause)));
+        // FTL-FR-HPOX, FTL-FR-LGPZ: the tools of the Maintainer.
+        tools.push(erase_tool(ftl::ReadRunActivityTool::new(app.clone())));
+        tools.push(erase_tool(ftl::MessageRunTool::new(app.clone(), cause)));
+        tools.push(erase_tool(ftl::RestartRunTurnTool::new(app.clone(), cause)));
+        tools.push(erase_tool(ftl::HoldItemTool::new(app.clone(), cause)));
     }
     // CVL-FR-PWEK: a turn of each surface proposes HLD hunks.
     tools.push(erase_tool(crate::tools::propose_prompt_changes::ProposePromptChangesTool::new(

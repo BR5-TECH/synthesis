@@ -4,7 +4,7 @@
 **HLD:** KN-6, FA-14
 
 ## Intent
-The backend of the connections that let an agent outside the application, such as Claude Code in a terminal of the author, use the tools and the skills of one open project through the MCP server of the application (per `AME-agent-mcp-endpoint.md`). The author creates a connection, gives its token to the harness, and removes the connection when it is not needed. An external agent has the same limits as each agent of the application: it reads, it proposes, and it can pause new runs. The author makes each decision in the application. Out of scope: an approval, a start, a resume, a limit, an autonomy level, or a merge by an external agent, access from another machine, and OAuth.
+The backend of the connections that let an agent outside the application, such as Claude Code in a terminal of the author, use the tools and the skills of one open project through the MCP server of the application (per `AME-agent-mcp-endpoint.md`). The author creates a connection, gives its token to the harness, and removes the connection when it is not needed. An external agent has the tools and the limits of an agent of the application: it reads, it asks, it proposes, it pauses new runs, and it takes the small actions of the Maintainer (per `MNT-maintainer.md`). The author makes each decision in the application. Out of scope: an approval, a start, a resume, a limit, an autonomy level, or a merge by an external agent, access from another machine, and OAuth.
 
 ## Functional requirements
 
@@ -30,11 +30,15 @@ The backend of the connections that let an agent outside the application, such a
 
 ### What an external agent can do
 13. **EXA-FR-TXIH** A connection grant serves exactly the tools of the contract surface. The set does not change with the state of the project.
-14. **EXA-FR-MDRH** No tool of the set approves an item, gives a Go, starts or resumes a run, sets a limit, an autonomy level, or a merge rule, uses the shelf, decides a proposal, answers a question of a run, merges, or writes to a main branch.
+13. **EXA-FR-CWNA** The set holds each tool of the application that a conversation turn on any target is attached (per `../ai/CVL-conversation-loop.md`), and a tool that a turn gets later comes into the set with it. Four kinds of tools are not in it: a tool that starts a part of its own turn (`delegate_tasks`, `ask_advisors`), a tool of one implementation run (per `../tools/EAC-execute-agent-cli.md`), a tool of another MCP server of the project, and a web tool of an AI provider.
+    - *Why:* An external agent has no turn and no run, and the harness has its own web tools and connects to other MCP servers itself.
+13. **EXA-FR-RQHZ** A decision tool of the set decides on the terms of `../tools/DDC-decide-draft-changes-tool.md` DDC-FR-ELAE to DDC-FR-VONX: only on words that the author wrote in the application. The authorizing comment is the newest comment of the discussion that `discussion_id` names.
+13. **EXA-FR-NDKO** The actions of the Maintainer take no `discussion_id`. They have the cause `external`, and they count in the budget of the run (per `MNT-maintainer.md` MNT-FR-NAIU).
+14. **EXA-FR-MDRH** No tool of the set approves an item, gives a Go, starts or resumes a run of the Factory, sets a limit, an autonomy level, or a merge rule, uses the shelf, answers a question of a run, merges, or writes to a main branch. A proposal is decided, and a request for an OpenSpec change is confirmed, only on the terms of EXA-FR-RQHZ.
 15. **EXA-FR-FQKG** Each comment and each proposal of a connection has the external agent of that connection as its author (per `CMS-comments-storage.md` CMS-FR-TGAL).
 16. **EXA-FR-KDUH** While the project of the connection is not open, `tools/list` answers as usual, and each `tools/call` is refused with `Open the project <project name> in Synthesis, then call this tool again.` The refusal is retryable.
-17. **EXA-FR-IFAM** Each propose tool of the set, `pause_factory_runs`, and `report_task_coverage` takes the argument `discussion_id` beside the arguments of its own specification. The discussion gives the target that the tool works on, as the origin of a turn does. An unknown or resolved discussion is the **unknown discussion** refusal.
-18. **EXA-FR-HCVY** A propose tool whose discussion is not of a target that `../ai/CVL-conversation-loop.md` CVL-FR-08, CVL-FR-ETSC, or CVL-FR-HDQY attaches it to is the **wrong discussion** refusal. The refusal names the targets that the tool takes.
+17. **EXA-FR-IFAM** Each tool of the groups **Ask**, **Propose**, **Decide**, **Pause**, and **Report** takes the argument `discussion_id` beside the arguments of its own specification. The discussion gives the target that the tool works on, as the origin of a turn does. An unknown or resolved discussion is the **unknown discussion** refusal.
+18. **EXA-FR-HCVY** Such a tool whose discussion is not of a target that `../ai/CVL-conversation-loop.md` CVL-FR-08, CVL-FR-ETSC, or CVL-FR-HDQY attaches it to is the **wrong discussion** refusal. The refusal names the targets that the tool takes.
 19. **EXA-FR-UBSE** A plan tool or an OpenSpec tool that the project does not allow now (per `../ai/CVL-conversation-loop.md` CVL-FR-RWQB, CVL-FR-DPWP) is the **not available** refusal, which says why. It is not retryable.
 19. **EXA-FR-VEGB** The read tools read under the file access rules of an agent session of the project (per `FSA-filesystem-access.md` FSA-FR-29).
 20. **EXA-FR-SFWE** `list_skills`, `search_skills`, and `load_skill` give an external agent the skills of `AME-agent-mcp-endpoint.md` AME-FR-VFTI, and no other skill.
@@ -67,9 +71,12 @@ CreatedConnection { connection: ExternalConnection, token: string, url: string }
 ```
 
 ### The tools of a connection grant
-- **Read:** `search_specifications`, `read_file`, `search_changes`, `read_change`, `search_notes`, `search_documents`, `get_document`, `list_skills`, `search_skills`, `load_skill`, `read_hld_feature`, `list_hld_features`, `list_specifications`, `read_factory_brief`, `read_factory_state`, `read_factory_inbox`, `read_factory_spend`, `read_run_facts`, `read_task_coverage`, `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, `list_openspec_specs`, `read_openspec_spec`, `list_openspec_changes`.
+- **Read:** `search_specifications`, `read_file`, `search_changes`, `read_change`, `search_notes`, `search_documents`, `get_document`, `measure_document`, `list_skills`, `search_skills`, `load_skill`, `read_hld_feature`, `list_hld_features`, `list_specifications`, `read_factory_brief`, `read_factory_state`, `read_factory_inbox`, `read_factory_spend`, `read_run_facts`, `read_run_activity`, `read_task_coverage`, `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, `list_openspec_specs`, `read_openspec_spec`, `list_openspec_changes`.
 - **Discussions** (per `../tools/XDT-external-discussion-tools.md`): `list_discussions`, `read_discussion`, `open_discussion`, `post_comment`.
+- **Act** (per `MNT-maintainer.md`): `message_run`, `restart_run_turn`, `hold_item`.
+- **Ask:** `ask_user_comment`, `ask_discussion_questions`, `show_surface`, `request_document_export`.
 - **Propose:** `propose_change_edits`, `propose_prompt_changes`, `propose_diagram_changes`, `propose_new_change`, `propose_plan_changes`, `propose_openspec_change_edits`, `propose_new_openspec_change`, `request_openspec_change_action`, `propose_queue_change`, `propose_run_start`, `propose_focus`.
+- **Decide:** `decide_change_edits`, `decide_prompt_changes`, `decide_openspec_change_edits`.
 - **Pause:** `pause_factory_runs`.
 - **Report** (per `../tools/RTC-task-coverage-tools.md`): `report_task_coverage`.
 

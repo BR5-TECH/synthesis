@@ -64,6 +64,9 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
     /// FOR-FR-EHHU, WKS-FR-ZKRD: read the base branch from the remote.
     fn refresh_base(&self, app: &AppHandle<R>);
 
+    /// FOR-FR-HZAK: whether a new run would work at once.
+    fn has_free_slot(&self, app: &AppHandle<R>) -> bool;
+
     /// FOR-FR-EMCT: discard a run that a restart replaces.
     fn discard_run(&self, app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError>;
 
@@ -252,6 +255,10 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
 
     fn refresh_base(&self, app: &AppHandle<R>) {
         crate::streams::refresh_task_base(app);
+    }
+
+    fn has_free_slot(&self, app: &AppHandle<R>) -> bool {
+        crate::graduation::has_free_slot(app)
     }
 
     fn discard_run(&self, app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError> {

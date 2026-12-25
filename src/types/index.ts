@@ -10,6 +10,7 @@ export * from "./flowPlan";
 export * from "./delivery";
 export * from "./factory";
 export * from "./factoryGo";
+export * from "./maintainer";
 export * from "./reconcile";
 export * from "./changes";
 export * from "./diff";

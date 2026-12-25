@@ -42,6 +42,7 @@ pub const COMPONENTS_KEY: &str = "components";
 pub const ROLES_KEY: &str = "roles";
 pub const LIMITS_KEY: &str = "limits";
 pub const PROOF_OF_DELIVERY_KEY: &str = "proofOfDelivery";
+pub const MAINTAINER_ACTS_KEY: &str = "maintainerActs";
 const ITEM_ID_KEY: &str = "itemId";
 const LEVEL_KEY: &str = "level";
 const NAME_KEY: &str = "name";
@@ -180,6 +181,8 @@ pub struct FactorySettingsRecord {
     pub roles: RoleSlots,
     pub limits: Vec<FactoryLimit>,
     pub proof_of_delivery: bool,
+    /// MNT-FR-RWWD: the Maintainer wakes on events.
+    pub maintainer_acts: bool,
 }
 
 /// PSS-FR-GIIE: the defaults.
@@ -197,6 +200,7 @@ impl Default for FactorySettingsRecord {
             roles: RoleSlots::default(),
             limits: Vec::new(),
             proof_of_delivery: true,
+            maintainer_acts: false,
         }
     }
 }
@@ -385,6 +389,10 @@ pub fn load_factory_settings_from(
             .get(PROOF_OF_DELIVERY_KEY)
             .and_then(toml::Value::as_bool)
             .unwrap_or(true),
+        maintainer_acts: section
+            .get(MAINTAINER_ACTS_KEY)
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
     })
 }
 
@@ -480,6 +488,7 @@ pub fn save_factory_settings_to(
         toml::Value::Array(record.limits.iter().map(limit_table).collect()),
     );
     section.insert(PROOF_OF_DELIVERY_KEY.into(), toml::Value::Boolean(record.proof_of_delivery));
+    section.insert(MAINTAINER_ACTS_KEY.into(), toml::Value::Boolean(record.maintainer_acts));
     table.insert(FACTORY_KEY.to_string(), toml::Value::Table(section));
     save_public(root, &table).map_err(FactorySaveError::Store)
 }

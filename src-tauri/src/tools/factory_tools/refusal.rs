@@ -104,6 +104,54 @@ impl FactoryToolRefusal {
         )
     }
 
+    /// FTL-FR-RLUN: a refused action of the Maintainer, with the cause in words.
+    /// Only a wrong argument can be corrected in a further call.
+    pub fn of_action(error: &crate::factory::FactoryError) -> Self {
+        let fixed = |code, message: &str| FactoryToolRefusal {
+            code,
+            message: message.to_string(),
+            kind: ToolErrorKind::PermissionDenied,
+            retryable: false,
+        };
+        match error.code.as_str() {
+            "no_project_open" => Self::no_project(),
+            "unknown_run" => Self::unknown_run(),
+            "blank_reason" => Self::blank_reason(),
+            "text_too_long" => {
+                Self::invalid("text_too_long", "The text is too long. Use at most 2000 characters.")
+            }
+            "action_not_allowed" => fixed(
+                "not_allowed",
+                "This turn cannot take an action: neither the author nor an event of the Factory started it.",
+            ),
+            "budget_spent" => fixed(
+                "budget_spent",
+                "The actions for this run are spent. Tell the author what you see and what you recommend.",
+            ),
+            "not_a_work_turn" => fixed(
+                "not_a_work_turn",
+                "The live turn does no work of the task, so it takes no message. A review stays independent.",
+            ),
+            "run_state_not_permitted" | "no_live_turn" | "steering_unsupported" => fixed(
+                "run_state",
+                "The run does not take this action now: no turn of it is live, the author paused it, or it waits for the author.",
+            ),
+            "unknown_item" => Self::invalid(
+                "hold_refused",
+                "Name one task, defect, or ad-hoc item, and 1 to 10 tasks or defects to wait for. Read the Factory state for the ids.",
+            ),
+            "hold_cycle" => Self::invalid(
+                "hold_refused",
+                "The hold would never end: an item to wait for is finished, or it waits for this item itself.",
+            ),
+            status if crate::factory::orchestrator::model::ItemStatus::is_word(status) => fixed(
+                "hold_refused",
+                &format!("The item cannot be held: its status is {status}. Only an item that did not start can be held."),
+            ),
+            _ => Self::failed(error),
+        }
+    }
+
     /// RTC contract surface: an operation of the coverage check on one feature:
     /// **no open project**, **unknown feature**, or a read that failed.
     pub fn of_feature(error: &crate::factory::FactoryError) -> Self {

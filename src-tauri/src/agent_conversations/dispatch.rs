@@ -571,6 +571,12 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             "disabledSkills" => skill_filter.disabled_path_count(),
         },
     );
+    // MNT-FR-YJOJ: several agents answer one comment in a group. Only the turn
+    // that answers for it acts.
+    let answers =
+        setup.as_ref().is_none_or(|s| matches!(s.role, GroupRole::Meta | GroupRole::Synthesis));
+    let cause = maintainer_cause(app, roots, &origin, turn.trigger_comment_id.as_deref())
+        .filter(|_| answers);
     let mut tools = conversation_tools(
         app,
         &turn.id,
@@ -582,6 +588,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             asked_questions: &asked_questions,
             proposed: &proposed,
             plan_card: &plan_card,
+            cause,
         },
         document_budget,
         // CVL-FR-VZZR / AGR-FR-LAQP: the selection as it stands at dispatch.

@@ -55,6 +55,10 @@ pub(super) fn concurrency_limit<R: tauri::Runtime>(
 /// limit lowered below the slots held starts nothing (GRD-FR-IJKV).
 pub(crate) fn dispatch_pending<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     dispatch_with(app, |run_id, key| driver::spawn(app, run_id, key));
+    // GRD-FR-FSQF: what is left goes to the next item of the Factory.
+    if has_free_slot(app) {
+        crate::factory::orchestrator::recompute::schedule(app);
+    }
 }
 
 /// [`dispatch_pending`], with the act of starting one run supplied.
@@ -183,6 +187,15 @@ pub fn graduation_capacity_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> G
         waiting_for_executor,
         executors_full,
     }
+}
+
+/// GRD-FR-KPNP: whether a new run of a free queue would work at once.
+pub fn has_free_slot<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    if super::remote_run::waits_for_credentials(app) {
+        return false;
+    }
+    let capacity = graduation_capacity_of(app);
+    !capacity.limit.is_full(capacity.in_use as usize) && !capacity.executors_full
 }
 
 /// RNV-FR-REST: whether a run of the project works now or waits to be started.

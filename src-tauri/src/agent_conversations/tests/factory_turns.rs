@@ -53,7 +53,7 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
     assert_eq!(kind, OriginKind::FactoryDiscussion(FactorySlot::Floor));
     assert_eq!(kind.as_str(), "factory_discussion");
     let request = first_request(&h, &thread);
-    assert!(request.instructions.contains("You are the agent of the **Factory Floor**"));
+    assert!(request.instructions.contains("You are the **Maintainer** of this project"));
     let tools = names(&request);
     for name in crate::tools::factory_tools::NAMES.into_iter().chain([
         crate::tools::ask_discussion_questions::NAME,

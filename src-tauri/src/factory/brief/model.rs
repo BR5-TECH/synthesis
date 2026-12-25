@@ -167,6 +167,8 @@ pub struct FactoryBrief {
     pub stuck: Vec<Stuck>,
     pub next: Vec<Next>,
     pub outside: Option<Vec<OutsideMerge>>,
+    /// FBR-FR-VNVS: the actions of the Maintainer, newest first.
+    pub maintainer: Option<Vec<crate::factory::maintainer::model::MaintainerAction>>,
     pub reminders: Option<Reminders>,
     pub setup: Vec<UnsetSlot>,
 }

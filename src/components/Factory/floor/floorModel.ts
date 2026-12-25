@@ -32,7 +32,7 @@ export function slotOf(surface: FactorySurface): FactorySlot {
 
 /** FFL-FR-KFHW: the words of the role of a slot. */
 export const ROLE_WORDS: Readonly<Record<FactorySlot, string>> = {
-  floor: "Factory",
+  floor: "Maintainer",
   planning: "Planning",
   reconcile: "Reconcile",
 };
@@ -81,7 +81,7 @@ export function reportsPause(comment: Comment): boolean {
 
 /** FFL-FR-OWSW: who paused, in words. */
 export function pausedBy(comment: Comment): string {
-  return comment.author.kind === "agent" ? `@${comment.author.handle}` : "the Factory Floor";
+  return comment.author.kind === "agent" ? `@${comment.author.handle}` : "the Maintainer";
 }
 
 type Label = (itemId: string) => string;

@@ -187,7 +187,10 @@ pub fn next(
                 continue;
             };
             (reason, tasks.iter().filter_map(|t| place(&t.item_id)).min())
-        } else if item.status == ItemStatus::Ready && item.level != AutonomyLevel::NextGate {
+        } else if item.status == ItemStatus::Ready
+            && item.level != AutonomyLevel::NextGate
+            && !item.start_accepted
+        {
             (NextReason::Start, place(id))
         } else {
             continue;

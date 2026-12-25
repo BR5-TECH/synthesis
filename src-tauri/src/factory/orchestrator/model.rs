@@ -57,6 +57,11 @@ impl ItemStatus {
         }
     }
 
+    /// Whether `word` is the word of a status.
+    pub fn is_word(word: &str) -> bool {
+        serde_json::from_value::<ItemStatus>(word.into()).is_ok()
+    }
+
     /// FOR-FR-WXPU, FOR-FR-RGWB: a status that ends a wait or a hold.
     pub fn is_finished(self) -> bool {
         matches!(self, Self::Merged | Self::Dropped)
@@ -153,6 +158,12 @@ pub struct FactoryItem {
     /// status.
     pub blocked_on_tracker: bool,
     pub held_for: Vec<String>,
+    /// FOR-FR-SDCO: who holds a `held` item.
+    pub held_by: Option<HeldBy>,
+    /// FOR-FR-HLXI: only a free slot is missing for the start of the item.
+    pub waits_for_slot: bool,
+    /// FOR-FR-HLXI, FOR-FR-FJZW: the author started the item already.
+    pub start_accepted: bool,
     pub hld: Vec<String>,
     pub off_hld: bool,
     /// FOR-FR-DQWM: the item is delivered outside the Factory.
@@ -396,12 +407,24 @@ pub enum AutonomyScope {
     Item { item_id: String },
 }
 
-/// FOR-FR-RGWB: one hold of a batch decision.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// FOR-FR-QZJR, FOR-FR-SDCO: who holds an item.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeldBy {
+    #[default]
+    Author,
+    Maintainer,
+}
+
+/// FOR-FR-RGWB, FOR-FR-QZJR: one hold of an item.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Hold {
     pub item_id: String,
     pub until: Vec<String>,
+    /// A command of the author cannot name another holder: the start sets it.
+    #[serde(default)]
+    pub by: HeldBy,
 }
 
 /// One refused item of a start, with its reason.
@@ -417,6 +440,8 @@ pub struct Refused {
 #[serde(rename_all = "camelCase")]
 pub struct StartResult {
     pub started: Vec<String>,
+    /// FOR-FR-FJZW: the items whose start is accepted and waits for a slot.
+    pub queued: Vec<String>,
     pub held: Vec<String>,
     pub refused: Vec<Refused>,
 }

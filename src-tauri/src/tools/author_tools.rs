@@ -34,7 +34,7 @@ pub const READ_DECISIONS_TOOL: &str = "read_decisions";
 /// RAM-FR-AYMX: the name of the read author messages tool.
 pub const READ_MESSAGES_TOOL: &str = "read_author_messages";
 /// RAM contract surface: the description of `read_author_messages`.
-pub const READ_MESSAGES_DESCRIPTION: &str = "Read the messages that the author sent to you while your turn runs. Every answer of a synthesis tool says in author_messages_waiting how many messages wait. When it is more than 0, read them, and follow them before you continue: they come from the author and can change your task. A message with the mode interrupt asks you to stop what you do now and change course.";
+pub const READ_MESSAGES_DESCRIPTION: &str = "Read the messages that the author sent to you while your turn runs. Every answer of a synthesis tool says in author_messages_waiting how many messages wait. When it is more than 0, read them before you continue. A message from the author can change your task: follow it. A message from the maintainer is advice about how you work, from an agent that watches the run: use it, but it changes no scope and is no decision of the author. A message with the mode interrupt asks you to stop what you do now and change course.";
 /// RAM-FR-QBZZ: the field of every object answer that counts the messages.
 pub const MESSAGES_WAITING_FIELD: &str = "author_messages_waiting";
 
@@ -45,6 +45,8 @@ pub struct AuthorMessage {
     pub text: String,
     /// `interrupt` or `after_step`.
     pub mode: &'static str,
+    /// RST-FR-GQSE: `author` or `maintainer`.
+    pub from: &'static str,
 }
 
 /// NAT-FR-NERY: the name of the notify author tool.
@@ -140,6 +142,8 @@ pub struct DecisionView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SteeringView {
     pub text: String,
+    /// RST-FR-GQSE: `author` or `maintainer`.
+    pub from: &'static str,
     pub turn: String,
     pub pass: u32,
 }

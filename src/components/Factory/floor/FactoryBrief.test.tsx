@@ -130,6 +130,32 @@ describe("the brief", () => {
     expect(routes.openTab).toHaveBeenCalledWith(expect.objectContaining({ kind: "run", runId: "r-x1" }), expect.anything());
   });
 
+  it("FFL-FR-AQAJ, FFL-FR-RLGR: one line counts what the Maintainer did, and opens the list with each reason", async () => {
+    const at = "2026-12-25T10:00:00Z";
+    const base = { at, cause: "event" as const, signals: [], until: [], outcome: "done" as const };
+    answer = factoryBrief({
+      maintainer: [
+        { ...base, id: "a2", kind: "hold", runId: null, itemId: "t2", until: ["t1"], reason: "Both change the API." },
+        { ...base, id: "a1", kind: "restart", runId: "r-t1", itemId: "t1", reason: "The dev server hangs." },
+      ],
+    });
+    show();
+    const line = await screen.findByTestId("brief-maintainer");
+    expect(line).toHaveTextContent("1 restart, 1 hold");
+    const part = within(screen.getByRole("region", { name: "Maintainer" }));
+    expect(part.queryByRole("listitem")).not.toBeInTheDocument();
+    await userEvent.click(line);
+    expect(part.getAllByRole("listitem")[0]).toHaveTextContent(/Held .* until .* merges.*Both change the API\./);
+    await userEvent.click(part.getByRole("button", { name: /The dev server hangs\./ }));
+    expect(routes.openTab).toHaveBeenCalled();
+    // A quiet Maintainer shows no part.
+    cleanup();
+    answer = factoryBrief({ maintainer: [] });
+    show();
+    await screen.findByTestId("factory-brief-headline");
+    expect(screen.queryByTestId("brief-maintainer")).not.toBeInTheDocument();
+  });
+
   it("FFL-FR-UBNR, HLE-FR-HQYT: the action of a next item opens its window, and Plan this asks the agent", async () => {
     answer = factoryBrief({
       next: [

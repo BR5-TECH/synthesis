@@ -133,6 +133,22 @@ pub(crate) fn agent_turn_runs<R: tauri::Runtime>(
     })
 }
 
+/// MNT-FR-DSGE: whether a turn of the agent `nickname` runs in a discussion
+/// about `target`.
+pub(crate) fn agent_turn_runs_on<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    target: &DiscussionTarget,
+    nickname: &str,
+) -> bool {
+    let Some(turns) = app.try_project_store::<TurnRegistry>() else { return false };
+    let running = turns.in_flight(None);
+    running.iter().any(|turn| {
+        turn.state == AgentTurnState::Running
+            && turn.nickname == nickname
+            && turn.origin.target == *target
+    })
+}
+
 /// CVL-FR-SUIZ: a turn that failed or was cancelled after a later call changed
 /// its card leaves the changes on the card. The record carries the counts and
 /// no row text.

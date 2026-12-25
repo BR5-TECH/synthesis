@@ -615,6 +615,11 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::factory_tools::PROPOSE_RUN_START,
             crate::tools::factory_tools::PROPOSE_FOCUS,
             pause,
+            // FTL-FR-GDOQ: the tools of the Maintainer.
+            crate::tools::factory_tools::READ_RUN_ACTIVITY,
+            crate::tools::factory_tools::MESSAGE_RUN,
+            crate::tools::factory_tools::RESTART_RUN_TURN,
+            crate::tools::factory_tools::HOLD_ITEM,
         ]);
         for mut set in [factory, floor] {
             set.push(crate::tools::propose_prompt_changes::NAME);

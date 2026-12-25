@@ -80,6 +80,7 @@ mod queue;
 mod read_failure;
 mod record;
 pub(crate) mod remote_run;
+mod run_activity;
 mod run_notes;
 mod run_notes_commands;
 mod run_progress;
@@ -92,6 +93,7 @@ mod state;
 mod steering;
 mod store;
 mod transitions;
+mod turn_restart;
 mod write_check;
 
 pub use archive_candidates::{stream_archive_candidates, ArchiveCandidate};
@@ -132,6 +134,9 @@ pub use queue::{
     require_unlocked_draft, slot_holders, streams_with_runs,
 };
 pub use record::*;
+pub use run_activity::{run_activity, RunActivity};
+#[cfg(test)]
+pub(crate) use run_activity::{ActivityRow, LastStep};
 pub use run_notes::{record_agent_note, record_follow_up, FollowUpInput};
 #[cfg(test)]
 pub(crate) use run_notes_commands::record_change_request;
@@ -153,6 +158,8 @@ pub use store::{
     StoreBase,
 };
 pub(crate) use store::{PR_SUMMARY_DIR, REVIEW_DIR};
+pub use turn_restart::restart_live_turn;
+pub(crate) use turn_restart::waits_for_nobody;
 /// The sync of a run's progress operation, for a test that holds a stale copy.
 #[cfg(test)]
 pub(crate) fn run_progress_sync_for_test<R: tauri::Runtime>(

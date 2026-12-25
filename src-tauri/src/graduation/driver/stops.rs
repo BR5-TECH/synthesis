@@ -138,9 +138,10 @@ pub(super) fn stop_of_failure(failure: &TurnFailure, limit_ms: u64) -> Stop {
 }
 
 /// What the author is told about a stop that carries no executor facts.
-pub(super) fn detail_of(reason: GraduationInterruptionReason) -> &'static str {
+pub(in crate::graduation) fn detail_of(reason: GraduationInterruptionReason) -> &'static str {
     match reason {
         GraduationInterruptionReason::AuthorPause => "You paused this run.",
+        GraduationInterruptionReason::MaintainerRestart => "The Maintainer restarted this turn.",
         GraduationInterruptionReason::ExecutionAbandoned => {
             "The application stopped while this run was working."
         }
@@ -384,6 +385,7 @@ mod tests {
             LaunchFailed,
             RemoteFailed,
             ExchangeFailed,
+            MaintainerRestart,
         ] {
             let value = serde_json::to_value(reason).expect("a reason serialises");
             assert_eq!(value, serde_json::json!(reason.as_str()));
@@ -398,7 +400,7 @@ mod tests {
     #[test]
     fn only_deliberate_stops_are_not_failures() {
         use GraduationInterruptionReason::*;
-        for reason in [AuthorPause, ApplicationShutdown, ProjectChanged] {
+        for reason in [AuthorPause, ApplicationShutdown, ProjectChanged, MaintainerRestart] {
             assert!(!reason.is_failure(), "{reason:?}");
         }
         for reason in [

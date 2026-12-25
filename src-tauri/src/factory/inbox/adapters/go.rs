@@ -27,7 +27,9 @@ fn to_approve(item: &FactoryItem) -> bool {
 
 /// An item that only the author starts.
 fn to_start(item: &FactoryItem) -> bool {
-    item.status == ItemStatus::Ready && item.level != AutonomyLevel::NextGate
+    item.status == ItemStatus::Ready
+        && item.level != AutonomyLevel::NextGate
+        && !item.start_accepted
 }
 
 /// DIB-FR-FSBB: the newest instant of the approvals and of the change requests,

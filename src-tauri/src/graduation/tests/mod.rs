@@ -67,6 +67,7 @@ mod logs;
 mod loop_account;
 mod loop_claims;
 mod loop_driven;
+mod maintainer_text;
 mod merge_input;
 mod merge_prompts;
 mod merge_records;

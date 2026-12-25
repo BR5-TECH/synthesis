@@ -24,6 +24,8 @@ pub struct FakeEffects {
     pub refuse_merge: Mutex<Option<String>>,
     /// FOR-FR-EHHU: how many times the base was read from the remote.
     pub refreshes: Mutex<usize>,
+    /// FOR-FR-HZAK: the slots of the project; `None` is no limit.
+    pub slots: Mutex<Option<usize>>,
 }
 
 impl FakeEffects {
@@ -118,6 +120,16 @@ impl<R: Runtime> FactoryEffects<R> for FakeEffects {
 
     fn refresh_base(&self, _app: &AppHandle<R>) {
         *self.refreshes.lock().unwrap() += 1;
+    }
+
+    fn has_free_slot(&self, _app: &AppHandle<R>) -> bool {
+        use GraduationRunState as S;
+        let runs = self.runs.lock().unwrap();
+        let held = runs
+            .values()
+            .filter(|r| !matches!(r.state, S::Completed | S::Waiting | S::Failed | S::Discarded))
+            .count();
+        self.slots.lock().unwrap().is_none_or(|slots| held < slots)
     }
 
     fn discard_run(&self, _app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError> {

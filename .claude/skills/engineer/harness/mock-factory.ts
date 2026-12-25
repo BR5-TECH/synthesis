@@ -134,7 +134,15 @@ let state: Item = {
       latestRun: run("run-t7", T7_RESTS ? "awaiting_author" : "working", 2, "work"),
     }),
     item("f4", "feature", "waiting", { hld: ["PAY-4"], level: "batch" }),
-    item("t8", "task", "ready", { hld: ["PAY-4"], changeRequest: draft("d-payout"), level: "batch" }),
+    // `?maintainer`: t8 is held by the Maintainer. `?factorySlots`: it waits for a slot.
+    item("t8", "task", flag("maintainer") ? "held" : "ready", {
+      hld: ["PAY-4"],
+      changeRequest: draft("d-payout"),
+      level: "batch",
+      heldFor: flag("maintainer") ? ["t7"] : [],
+      heldBy: flag("maintainer") ? "maintainer" : null,
+      waitsForSlot: flag("factorySlots"),
+    }),
     item("f5", "feature", "not_approved", { hld: ["PAY-5"], approval: "scope_changed" }),
     ...MANY_TASKS.map((t) => item(t.id, "task", "not_approved", { hld: ["PAY-1"] })),
   ],
@@ -163,6 +171,7 @@ let settings: Item = {
     : [],
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
   proofOfDelivery: true,
+  maintainerActs: false,
   autonomy: "step",
   mergeRule: "ask",
   itemAutonomy: [{ itemId: "m2", level: "batch" }],
@@ -546,6 +555,13 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
         // FOR-FR-EXVF: a Flow description is a `file` source with no path.
         path: flag("factoryStoriesFlow") ? null : "flows/payments-hld.md",
       };
+    case "release_factory_hold": {
+      const held = state.items.find((i: Item) => i.itemId === a.itemId);
+      if (!held || held.status !== "held") return Promise.reject({ code: "not_held", message: "The item has no hold to release." });
+      Object.assign(held, { status: "ready", heldFor: [], heldBy: null });
+      fire("factory-changed", { revision: state.planRevision });
+      return structuredClone(state);
+    }
     case "start_factory_runs": {
       // FOR-FR-OEMA: a ready item starts, a held one waits, and each other is refused with its status.
       const held = new Set((a.hold ?? []).map((h: Item) => h.itemId));

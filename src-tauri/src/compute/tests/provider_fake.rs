@@ -40,6 +40,8 @@ pub(crate) struct FakeProvider {
     pub(crate) fails: Mutex<Vec<(&'static str, &'static str)>>,
     /// Only the first change of a size succeeds.
     pub(crate) refuses_second_resize: std::sync::atomic::AtomicBool,
+    /// The reads by name that do not see a VM yet.
+    pub(crate) not_listed: std::sync::atomic::AtomicU32,
     /// A graceful stop has no effect.
     pub(crate) hears_no_stop: std::sync::atomic::AtomicBool,
 }
@@ -154,6 +156,12 @@ impl ComputeProvider for FakeProvider {
     }
 
     fn find(&self, name: &str) -> Result<Option<VendorMachine>, ComputeError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let is_there = self.machines.lock().unwrap().iter().any(|m| m.name == name);
+        if is_there && self.not_listed.load(SeqCst) > 0 {
+            self.not_listed.fetch_sub(1, SeqCst);
+            return Ok(None);
+        }
         Ok(self.machines.lock().unwrap().iter().find(|m| m.name == name).cloned())
     }
 

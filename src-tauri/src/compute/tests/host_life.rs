@@ -17,6 +17,8 @@ use crate::compute::{
     host_keys, ERR_CANCELLED, ERR_CAPACITY, ERR_LOGIN, ERR_MACHINE_DESTROYED, ERR_PROVIDER_INVALID,
     ERR_PROVIDER_IN_USE, ERR_SETUP, ERR_SPEND, ERR_STORE,
 };
+use crate::environment::laptop::cloud::make_with;
+use crate::environment::laptop::reach::Failure;
 use crate::global_settings::GlobalSettingsStore;
 
 struct Place {
@@ -159,7 +161,7 @@ async fn a_host_of_each_kind_outlives_each_rule_for_runs() {
 }
 
 // CLH-FR-BUPP, CLH-FR-ICXF, CLH-FR-AHML: a creation that fails, or that the author
-// cancels, leaves no VM, no key, and no SSH host. With no durable store there is
+// cancels, deletes its VM, its key, and its SSH host. With no durable store there is
 // no VM at all.
 #[tokio::test]
 async fn a_creation_that_fails_leaves_nothing() {
@@ -169,6 +171,8 @@ async fn a_creation_that_fails_leaves_nothing() {
         ("refused", ERR_LOGIN),
         // The vendor made the VM, and its answer was lost.
         ("no answer", ERR_LOGIN),
+        ("install", ERR_SETUP),
+        ("cancel of the install", ERR_CANCELLED),
     ] {
         let place = place(ProviderKind::Hetzner);
         let manager = &place.world.manager;
@@ -177,17 +181,37 @@ async fn a_creation_that_fails_leaves_nothing() {
             "setup" => place.world.shell.answers.lock().unwrap().push(("useradd", "no useradd", 1)),
             "cancel" => manager.hosts.cancel_signal(&host.id).cancel(),
             "refused" => place.fail("provision", ERR_LOGIN),
-            _ => place.fail("answer", ERR_LOGIN),
+            "no answer" => place.fail("answer", ERR_LOGIN),
+            _ => {}
         }
-        let failed = manager.build_host(&place.settings, &host.id).await.unwrap_err();
-        assert_eq!(failed.code, code, "{name}");
-        let made = place.world.provider.machines.lock().unwrap().len();
-        assert_eq!(made, usize::from(name != "refused"), "{name}");
-        manager.delete_host(&place.settings, &host.id).await.unwrap();
+        let install = |_| async {
+            if name == "install" {
+                return Err(Failure::new(ERR_SETUP, "No service.", true));
+            }
+            manager.hosts.cancel_signal(&host.id).cancel();
+            std::future::pending().await
+        };
+        let delete = || async {
+            let made = place.world.provider.machines.lock().unwrap().len();
+            assert_eq!(made, usize::from(name != "refused"), "{name}");
+            Ok(manager.delete_host(&place.settings, &host.id).await?)
+        };
+        let made = make_with(manager, &place.settings, &host.id, install, delete).await;
+        assert_eq!(made.err().map(|failure| failure.code).as_deref(), Some(code), "{name}");
         assert!(place.world.provider.machines.lock().unwrap().is_empty(), "{name}");
         assert!(manager.hosts.views().is_empty() && place.ssh_host(&host).is_none(), "{name}");
         assert!(manager.registry.secret(&host.ssh_host()).is_err(), "{name}");
     }
+
+    // A delete that the vendor refuses keeps the record, and the author reads it.
+    let refused = place(ProviderKind::Hetzner);
+    let manager = &refused.world.manager;
+    let host = refused.begin().await;
+    let install = |_| async { Err(Failure::new(ERR_SETUP, "No service.", true)) };
+    let delete = || async { Err(Failure::new(ERR_LOGIN, "x", true)) };
+    let made = make_with(manager, &refused.settings, &host.id, install, delete).await;
+    assert!(made.unwrap_err().message.contains("The VM is not deleted yet"));
+    assert!(manager.hosts.find(&host.id).is_some());
 
     let mut place = place(ProviderKind::Hetzner);
     let offer = place.offers(1).await.remove(0);
@@ -234,7 +258,16 @@ async fn a_broken_creation_goes_on_with_its_vm() {
 
     std::fs::write(dir.join("compute-hosts.json"), "{").unwrap();
     assert!(other.read().hosts.is_empty());
-    assert!(dir.join("compute-hosts.damaged.json").exists(), "the damaged store is kept");
+    std::fs::write(dir.join("compute-hosts.json"), "[").unwrap();
+    assert!(other.read().hosts.is_empty());
+    let kept = std::fs::read_dir(&dir).unwrap().flatten().filter(|entry| {
+        entry.file_name().to_string_lossy().ends_with("compute-hosts.damaged.json")
+    });
+    assert_eq!(kept.count(), 2, "each damaged store is kept");
+    // A store that cannot be read is no reason to say that a VM is deleted.
+    std::fs::remove_file(dir.join("compute-hosts.json")).unwrap();
+    std::fs::create_dir(dir.join("compute-hosts.json")).unwrap();
+    assert!(place.world.manager.delete_host(&place.settings, "x").await.is_err());
 }
 
 // CLH-FR-RSKV, CLH-FR-ZPXJ, CLH-FR-PFCG: a stopped VM starts, and the SSH host has
@@ -474,6 +507,33 @@ async fn a_vm_with_no_record_is_shown_and_not_deleted() {
     manager.delete_host(&place.settings, "lost").await.unwrap();
     assert_eq!(*place.world.provider.destroyed.lock().unwrap(), ["id-lost"]);
     assert_eq!(manager.hosts.views().len(), 1);
+}
+
+// CLH-FR-RXVQ, CLH-FR-BUPP: the answer to the create call is lost, and the vendor does
+// not list the VM yet. The timer looks again, so the VM does not cost with nobody
+// knowing.
+#[tokio::test]
+async fn a_vm_that_the_vendor_lists_late_is_shown() {
+    let place = place(ProviderKind::Hetzner);
+    let manager = &place.world.manager;
+    let now = || (manager.now_ms)();
+    assert!(manager.hosts.take_scan(now()) && !manager.hosts.take_scan(now()));
+    let host = place.begin().await;
+    place.fail("answer", ERR_LOGIN);
+    manager.build_host(&place.settings, &host.id).await.unwrap_err();
+    place.world.provider.not_listed.store(1, Ordering::SeqCst);
+    manager.delete_host(&place.settings, &host.id).await.unwrap();
+    assert!(
+        manager.hosts.views().is_empty()
+            && place.world.provider.destroyed.lock().unwrap().is_empty()
+    );
+
+    assert!(manager.hosts.take_scan(now()) && manager.hosts.take_scan(now()), "for some time");
+    manager.scan_hosts(&place.settings.load_compute_providers().unwrap()).await;
+    let shown: Vec<_> = manager.hosts.views().into_iter().map(|h| (h.id, h.unrecorded)).collect();
+    assert_eq!(shown, [(host.id, true)]);
+    CLOCK.fetch_add(16 * MINUTE, Ordering::SeqCst);
+    assert!(!manager.hosts.take_scan(now()));
 }
 
 // CLH-FR-EHCZ: the SSH host of a cloud host is not in the list of the providers.

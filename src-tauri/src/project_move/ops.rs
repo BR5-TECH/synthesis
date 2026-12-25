@@ -127,10 +127,10 @@ pub async fn run(
         false => Some(alone(&args.id).await),
     };
     if cmd == "prepare_move" {
+        args.manifest.check()?;
         let shelf = Shelf::open(&crate::fs::short_data_dir()?, &args.id)?;
-        let folder = args.folder.as_deref();
-        let place = target::prepare(app, &args.manifest, &shelf, folder, args.new_folder).await?;
-        return answer(&place);
+        let place = target::prepare(app, args.manifest, shelf, args.folder, args.new_folder);
+        return answer(&place.await?);
     }
     let lfs = cmd == "place_move" && args.manifest.code.iter().any(|code| code.lfs);
     let (own, step) = (app.clone(), cmd.to_string());
@@ -160,6 +160,7 @@ fn blocking(app: &AppHandle, cmd: &str, args: Args, body: &[u8]) -> Result<Answe
     let shelf = || Shelf::open(&crate::fs::short_data_dir()?, &args.id);
     match cmd {
         "check_move" => answer(&check(app)?),
+        // The laptop asks again during a long move, so that the hold does not end.
         "hold_move" => {
             let hold = app.project_store::<MoveHold>();
             if !args.on {
@@ -193,6 +194,7 @@ fn blocking(app: &AppHandle, cmd: &str, args: Args, body: &[u8]) -> Result<Answe
         }
         "read_parcel" => Ok(Answer::Bytes(shelf()?.read(&args.parcel.name, args.from)?)),
         "place_move" => {
+            args.manifest.check()?;
             let shelf = shelf()?;
             let mut packs = BTreeMap::new();
             let mut records = PathBuf::new();

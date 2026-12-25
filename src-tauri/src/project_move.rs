@@ -21,6 +21,8 @@ mod places;
 pub(crate) mod records;
 mod runner;
 mod target;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use hold::moves_now;
 pub use runner::Moves;
@@ -59,6 +61,9 @@ pub struct MoveError {
     /// MPU-FR-KVHF: the copy on the destination that stops the move.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<String>,
+    /// The kind of the fault for the log, such as `locked`. It holds no path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
 }
 
 impl MoveError {
@@ -69,6 +74,18 @@ impl MoveError {
             diverged: Vec::new(),
             blockers: Vec::new(),
             copy: None,
+            cause: None,
+        }
+    }
+
+    /// A code and its cause, as a log record names a failure (PMV-FR-UYNM).
+    pub fn logged(&self) -> String {
+        match &self.cause {
+            // The other side can write any text here.
+            Some(cause) if cause.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => {
+                format!("{} ({cause})", self.code)
+            }
+            _ => self.code.clone(),
         }
     }
 
@@ -88,14 +105,16 @@ impl From<git2::Error> for MoveError {
     fn from(error: git2::Error) -> Self {
         // The text of libgit2 can hold a path or a URL, so only its code goes on.
         let code = format!("{:?}", error.code()).to_lowercase();
-        Self::new(ERR_FAILED, format!("Git did not do a step of the move ({code})."))
+        let message = format!("Git did not do a step of the move ({code}).");
+        Self { cause: Some(code), ..Self::new(ERR_FAILED, message) }
     }
 }
 
 impl From<FsError> for MoveError {
     fn from(error: FsError) -> Self {
         let kind = error.kind_name();
-        Self::new(ERR_FAILED, format!("A file of the move was not read or written ({kind})."))
+        let message = format!("A file of the move was not read or written ({kind}).");
+        Self { cause: Some(kind.to_string()), ..Self::new(ERR_FAILED, message) }
     }
 }
 

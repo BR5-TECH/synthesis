@@ -38,6 +38,22 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    /// PMV-FR-CWJQ: the other side is another computer, so each name of it that
+    /// becomes a path or a ref is checked before the first use.
+    pub fn check(&self) -> Result<(), MoveError> {
+        let is_id = |id: &str| {
+            !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
+        };
+        let contents = &self.contents;
+        let ids = contents.streams.iter().map(|stream| stream.id.as_str());
+        let runs = contents.queue.runs.iter();
+        let mut ids = ids.chain(runs.flat_map(|run| [run.run_id.as_str(), run.stream_id.as_str()]));
+        match code::are_safe(&self.code, &self.offset) && ids.all(is_id) {
+            true => Ok(()),
+            false => Err(MoveError::damaged()),
+        }
+    }
+
     fn project(&self) -> Result<&Code, MoveError> {
         self.code.first().ok_or_else(MoveError::damaged)
     }
@@ -57,6 +73,8 @@ pub struct Place {
     /// For each repository of the project, what it already has.
     pub haves: BTreeMap<String, Vec<String>>,
     pub free: Option<u64>,
+    /// The project is in its place, and the author can work in it.
+    pub done: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -134,6 +152,48 @@ fn active_of(app: &AppHandle, anchor: &Path) -> PathBuf {
 /// where this computer can reach it.
 pub async fn prepare(
     app: &AppHandle,
+    manifest: Manifest,
+    shelf: Shelf,
+    folder: Option<String>,
+    new_folder: bool,
+) -> Result<Place, MoveError> {
+    let blocking = |work: Box<dyn FnOnce() -> Result<Place, MoveError> + Send>| async {
+        let done = tauri::async_runtime::spawn_blocking(work).await;
+        done.map_err(|_| MoveError::new(ERR_FAILED, "A step of the move ended early."))?
+    };
+    // The search reads each project of this computer.
+    let (own, wanted) = (app.clone(), manifest.clone());
+    let place =
+        blocking(Box::new(move || choose(&own, &wanted, &shelf, folder.as_deref(), new_folder)))
+            .await?;
+    let path = PathBuf::from(&place.path);
+    let is_there = !place.made || crate::fs::probe_exists(&path.join(".git"));
+    if !is_there && !clone(app, &manifest, &path).await {
+        Repository::init(&path)?;
+    }
+    blocking(Box::new(move || look(path, place.made))).await
+}
+
+/// The folder that an earlier try of this move made and did not fill. One that the
+/// move completed is a project of the author now, also where the answer was lost.
+fn begun(shelf: &Shelf) -> Option<Place> {
+    let path = shelf.file(PLACE_FILE).ok()?;
+    let place: Place = serde_json::from_slice(&shelf.fs().read_bytes(&path).ok()?).ok()?;
+    if place.done {
+        let _ = shelf.fs().delete_path(&path, false);
+        return None;
+    }
+    Some(place).filter(|place| place.made)
+}
+
+/// Note the folder that the move made. A move that fails removes it.
+fn note(shelf: &Shelf, place: &Place) -> Result<(), MoveError> {
+    let text = serde_json::to_vec(place).map_err(|_| MoveError::damaged())?;
+    Ok(shelf.fs().write_bytes_atomic(shelf.file(PLACE_FILE)?, &text)?)
+}
+
+fn choose(
+    app: &AppHandle,
     manifest: &Manifest,
     shelf: &Shelf,
     folder: Option<&str>,
@@ -141,14 +201,9 @@ pub async fn prepare(
 ) -> Result<Place, MoveError> {
     shelf.sweep();
     // A move that starts again goes on in the folder that it made.
-    let earlier: Option<Place> = shelf
-        .file(PLACE_FILE)
-        .and_then(|path| Ok(shelf.fs().read_bytes(path)?))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    if let Some(place) = earlier.filter(|place| place.made) {
+    if let Some(place) = begun(shelf) {
         if Repository::open(&place.path).is_ok() {
-            return look(place.path.into(), true);
+            return Ok(place);
         }
         discard(&place);
     }
@@ -168,17 +223,13 @@ pub async fn prepare(
                 MoveError { blockers: found.blockers, ..MoveError::new(ERR_BLOCKED, message) };
             return Err(error.with_copy(&path));
         }
-        return look(path, false);
+        return Ok(Place { path: path.to_string_lossy().into_owned(), ..Default::default() });
     }
     let path = free_folder(manifest, folder)?;
     let place =
         Place { path: path.to_string_lossy().into_owned(), made: true, ..Default::default() };
-    let note = serde_json::to_vec(&place).map_err(|_| MoveError::damaged())?;
-    shelf.fs().write_bytes_atomic(shelf.file(PLACE_FILE)?, &note)?;
-    if !clone(app, manifest, &path).await {
-        Repository::init(&path)?;
-    }
-    look(path, true)
+    note(shelf, &place)?;
+    Ok(place)
 }
 
 /// Whether a clone of `origin` stands at `path`.
@@ -236,7 +287,7 @@ fn look(path: PathBuf, made: bool) -> Result<Place, MoveError> {
         haves.insert(path, code::haves(&own)?);
     }
     let free = crate::fs::probe_free_space(&path);
-    Ok(Place { path: path.to_string_lossy().into_owned(), made, haves, free })
+    Ok(Place { path: path.to_string_lossy().into_owned(), made, haves, free, done: false })
 }
 
 /// PMV-FR-GSXS: remove what the move made. A clone that was there stays.
@@ -318,7 +369,9 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
                 let (forward, differs) = code::compare(&repo, project)?;
                 diverged.extend(differs);
                 for part in &manifest.code[1..] {
-                    let Ok(own) = Repository::open(path.join(&part.path)) else { continue };
+                    let Ok(own) = Repository::open(code::folder_of(&repo, &part.path)?) else {
+                        continue;
+                    };
                     if let Some(pack) = arrived.packs.get(&part.path) {
                         code::receive(&own, fs, pack)?;
                     }
@@ -348,7 +401,7 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
     }
     for part in &manifest.code[1..] {
         if let Some((_, forward)) = submodules.iter().find(|(path, _)| *path == part.path) {
-            forward.apply(&Repository::open(path.join(&part.path))?)?;
+            forward.apply(&Repository::open(code::folder_of(&repo, &part.path)?)?)?;
             continue;
         }
         let (own, _) = code::open_submodule(&repo, &part.path)?;
@@ -372,7 +425,13 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
     }
     plan.apply(&ground, &unpacked, &manifest.contents)?;
     records::note_move(&ground, &arrived.peer, plan.agreed.clone())?;
-    let left = settle_settings(app, &ground, manifest)?;
+    let left = settle_settings(&app.state::<GlobalSettingsStore>(), &ground, manifest)?;
+    if made {
+        note(
+            &arrived.shelf,
+            &Place { done: true, haves: BTreeMap::new(), ..arrived.place.clone() },
+        )?;
+    }
     Ok(Placed { path: arrived.place.path.clone(), left, agreed: plan.agreed })
 }
 
@@ -531,11 +590,10 @@ fn join_drafts(
 /// PMV-FR-TRHG: the settings of the source, without what this computer does not
 /// have.
 fn settle_settings(
-    app: &AppHandle,
+    store: &GlobalSettingsStore,
     ground: &Ground,
     manifest: &Manifest,
 ) -> Result<Vec<Left>, MoveError> {
-    let store = app.state::<GlobalSettingsStore>();
     let failed = |_| MoveError::new(ERR_FAILED, "The settings of the project were not written.");
     let mut left = Vec::new();
     let mut note = |name: &str, reason: &str| {
@@ -571,3 +629,6 @@ fn settle_settings(
     }
     Ok(left)
 }
+
+#[cfg(test)]
+mod tests;

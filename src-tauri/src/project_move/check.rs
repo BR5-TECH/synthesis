@@ -226,3 +226,6 @@ fn ignored(worktree: &Path) -> Vec<String> {
     names.sort_by_key(|name| (name.ends_with('/'), name.clone()));
     names
 }
+
+#[cfg(test)]
+mod tests;

@@ -61,9 +61,17 @@ pub async fn left_here(hub: &Hub) -> HostWork {
     });
     let working = working.map(|path| name_of(&path)).collect();
     let read = tauri::async_runtime::spawn_blocking(move || {
-        projects.iter().filter_map(|path| left_work::of(&name_of(path), Path::new(path))).collect()
+        let read = |path: &String| left_work::of(&name_of(path), Path::new(path));
+        projects.iter().map(read).collect::<Vec<_>>()
     });
-    HostWork { known: true, projects: read.await.unwrap_or_default(), working }
+    let read = read.await.ok();
+    // What one project does not say, the author must know before a delete.
+    let known = read.as_ref().is_some_and(|read| read.iter().all(Result::is_ok));
+    if !known {
+        hub.log("the work of a project was not read", "", "not_read");
+    }
+    let projects = read.into_iter().flatten().filter_map(|work| work.ok().flatten()).collect();
+    HostWork { known, projects, working }
 }
 
 fn name_of(project: &str) -> String {

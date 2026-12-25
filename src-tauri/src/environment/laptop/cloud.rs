@@ -126,7 +126,7 @@ pub fn start(app: &AppHandle) {
             timer.tick().await;
             // A service of an environment makes no cloud host.
             let again = !complete && tick % TICKS_OF_A_SCAN == 0;
-            if cfg!(feature = "desktop") && (manager.hosts.take_scan() || again) {
+            if cfg!(feature = "desktop") && (manager.hosts.take_scan((manager.now_ms)()) || again) {
                 if let Ok(providers) = manager.registry.list(&settings) {
                     complete = manager.scan_hosts(&providers).await;
                 }
@@ -178,36 +178,51 @@ fn cancelled() -> Failure {
     Failure::new(ERR_CANCELLED, "The creation of the VM was cancelled.", true)
 }
 
-/// Make the VM, install the service, and connect one time. A creation that fails
-/// leaves no VM (CLH-FR-BUPP).
+/// Make the VM, install the service, and connect one time.
 async fn make(all: &Arc<Environments>, id: &str) -> Result<Created, Failure> {
     let app = all.app();
     let manager = compute(&app)?;
     let settings = app.state::<GlobalSettingsStore>();
+    let install = |ssh_host: String| async move { first_connection(all, &ssh_host, false).await };
+    let made = make_with(&manager, &settings, id, install, || delete(all, id)).await;
+    made.inspect_err(|failure| all.log("a cloud host was not made", "", None, &failure.code))
+}
+
+/// CLH-FR-BUPP: a creation that fails leaves no VM. `install` gives the environment
+/// on the SSH host, and `delete` ends the host.
+pub(crate) async fn make_with<I, D>(
+    manager: &ComputeManager,
+    settings: &GlobalSettingsStore,
+    id: &str,
+    install: impl FnOnce(String) -> I,
+    delete: impl FnOnce() -> D,
+) -> Result<Created, Failure>
+where
+    I: std::future::Future<Output = Result<String, Failure>>,
+    D: std::future::Future<Output = Result<(), Failure>>,
+{
     let signal = manager.hosts.cancel_signal(id);
     let work = manager.creates_host(id);
     let made = async {
-        let host = manager.build_host(&settings, id).await?;
+        let host = manager.build_host(settings, id).await?;
         manager.hosts.show(id, Phase::InstallService, None);
-        let ssh_host = host.ssh_host();
         let environment = tokio::select! {
-            found = first_connection(all, &ssh_host, false) => found?,
+            found = install(host.ssh_host()) => found?,
             () = signal.cancelled() => return Err(cancelled()),
         };
-        let host = manager.finish_host(id, &environment)?;
-        Ok(Created { host: manager.hosts.view(host), environment })
+        manager.finish_host(id, &environment)?;
+        Ok(environment)
     };
-    let made = made.await;
+    let made: Result<String, Failure> = made.await;
     drop(work);
     match made {
-        Ok(Created { environment, .. }) => {
+        Ok(environment) => {
             let host = manager.hosts.get(id)?;
             Ok(Created { host: manager.hosts.view(host), environment })
         }
         Err(failure) => {
             let failure = if failure.code == ERR_CANCELLED { cancelled() } else { failure };
-            all.log("a cloud host was not made", "", None, &failure.code);
-            match delete(all, id).await {
+            match delete().await {
                 Ok(()) => Err(failure),
                 Err(_) => Err(Failure {
                     message: format!(
@@ -421,7 +436,7 @@ pub async fn check_cloud_host_work(host: String, all: All<'_>) -> Result<HostWor
     let environment = manager.hosts.find(&host).filter(is_on).and_then(|host| host.environment);
     let Some(environment) = environment else { return Ok(HostWork::default()) };
     Ok(match work_of(&all, &environment).await {
-        Some(work) => HostWork { known: true, ..work },
+        Some(work) => work,
         None => HostWork::default(),
     })
 }

@@ -442,7 +442,7 @@ impl ComputeManager {
     /// CLH-FR-AHML: from here nothing starts or uses the host, and a creation that
     /// is in progress ends.
     pub fn end_host(&self, id: &str) -> Result<(), ComputeError> {
-        if self.hosts.find(id).is_none() {
+        if self.hosts.look(id)?.is_none() {
             return Ok(());
         }
         self.hosts.cancel_signal(id).cancel();
@@ -471,7 +471,7 @@ impl ComputeManager {
     ) -> Result<(), ComputeError> {
         let turn = self.hosts.turn(id);
         let _one = turn.lock().await;
-        let Some(host) = self.hosts.find(id) else { return Ok(()) };
+        let Some(host) = self.hosts.look(id)? else { return Ok(()) };
         if self.hosts.is_worked_on_elsewhere(id) {
             return Err(ComputeError::new(
                 ERR_NOT_READY,
@@ -490,9 +490,16 @@ impl ComputeManager {
                         // The create call had no answer.
                         None => adapter.find(&name)?.map(|found| found.vendor_id),
                     };
-                    found.map_or(Ok(()), |id| adapter.destroy(&id))
+                    match found {
+                        Some(id) => adapter.destroy(&id).map(|()| true),
+                        None => Ok(false),
+                    }
                 });
-                (provider.kind, deleted.await)
+                let deleted = deleted.await;
+                if matches!(deleted, Ok(false)) {
+                    self.hosts.scan_for_late((self.now_ms)());
+                }
+                (provider.kind, deleted.map(|_| ()))
             }
             Err(error) => (ProviderKind::default(), Err(error)),
         };

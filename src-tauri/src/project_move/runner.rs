@@ -28,6 +28,8 @@ use crate::log_fields;
 use crate::logging::{self, Domain, BUFFER};
 use crate::runtime::AppHandle;
 
+/// PMV-FR-VPTL: a hold ends by itself after a longer time.
+const HOLD_AGAIN: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 /// PMV-FR-GYAG.
 const MORE_SPACE: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -295,14 +297,15 @@ pub fn start(app: &AppHandle, wish: Wish) -> Result<(), MoveError> {
     tauri::async_runtime::spawn(async move {
         let started = std::time::Instant::now();
         let ended = go(&app, &run, &wish).await;
-        let code = ended.as_ref().err().map_or("ok", |error| error.code.as_str()).to_string();
+        let code = ended.as_ref().err().map_or_else(|| "ok".to_string(), MoveError::logged);
+        let step = serde_json::to_value(lock(&run.now).step).unwrap_or_default();
         logging::log_info(
             &app,
             &BUFFER,
             &[Domain::Backend, Domain::Remote],
             "a project move ended",
             log_fields! {
-                "code" => code, "seconds" => started.elapsed().as_secs(),
+                "code" => code, "step" => step, "seconds" => started.elapsed().as_secs(),
                 "to" => if wish.to.is_some() { "environment" } else { "laptop" }
             },
         );
@@ -340,10 +343,14 @@ async fn go(app: &AppHandle, run: &Run, wish: &Wish) -> Result<Opened, MoveError
         Ok((placed, peer)) => (Some(placed.agreed.clone()), peer.clone()),
         Err(_) => (None, String::new()),
     };
-    let ends = async {
+    let there = async {
         if !id.is_empty() {
             let end = json!({ "id": id, "failed": failed });
             let _ = target.ask(run, app, "finish_move", end).await;
+        }
+    };
+    let here = async {
+        if !id.is_empty() {
             let end = json!({
                 "project": path, "id": id, "failed": failed, "agreed": agreed, "peer": peer
             });
@@ -351,7 +358,9 @@ async fn go(app: &AppHandle, run: &Run, wish: &Wish) -> Result<Opened, MoveError
         }
         let _ = source.ask(run, app, "hold_move", hold(false)).await;
     };
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(60), ends).await;
+    // A side that is away takes no time from the other one, which has a hold.
+    let limit = std::time::Duration::from_secs(60);
+    let _ = tokio::join!(tokio::time::timeout(limit, there), tokio::time::timeout(limit, here));
     let (placed, _) = moved?;
     let project = match &wish.to {
         Some(environment) => address::address_of(environment, &placed.path),
@@ -411,13 +420,27 @@ async fn carry(
             let told = |done: u64| {
                 run.change(app, |now| (now.done, now.total) = (Some(before + done), Some(total)));
             };
-            run.unless(transfer(app, run, (source, target), id, parcel, &told)).await?;
+            run.unless(transfer(app, run, (source, target), id, (path, parcel), &told)).await?;
             before += parcel.bytes;
         }
         log_step(app, step, total);
     }
     let parcels: Vec<&Parcel> = code.iter().chain([&packed.records]).collect();
     let peer = name(from, path);
+    // PMV-FR-VPTL: a laptop that slept can lose the hold, and the work of that time
+    // is not in the archive.
+    ask(source, "hold_move", json!({ "project": path, "on": true })).await?;
+    let now: Manifest = read(ask(source, "describe_move", json!({ "project": path })).await?)?;
+    let work = |manifest: &Manifest| {
+        let refs = |code: &super::code::Code| (code.refs.clone(), code.head.clone());
+        (manifest.code.iter().map(refs).collect::<Vec<_>>(), manifest.contents.clone())
+    };
+    if work(&now) != work(&manifest) {
+        return Err(MoveError::new(
+            ERR_FAILED,
+            "The project changed during the move. Start the move again to take the new work along.",
+        ));
+    }
     // From here on, the destination changes. The author can cancel until the
     // project is in its place.
     let wants = json!({
@@ -446,13 +469,18 @@ async fn transfer(
     run: &Run,
     (source, target): (&Side, &Side),
     id: &str,
-    parcel: &Parcel,
+    (project, parcel): (&str, &Parcel),
     told: &(dyn Fn(u64) + Send + Sync),
 ) -> Result<(), MoveError> {
+    let mut held_at = std::time::Instant::now();
     let begun = target.ask(run, app, "begin_parcel", json!({ "id": id, "parcel": parcel })).await?;
     let mut held = begun["held"].as_u64().unwrap_or(0);
     told(held);
     while held < parcel.bytes {
+        if held_at.elapsed() > HOLD_AGAIN {
+            source.ask(run, app, "hold_move", json!({ "project": project, "on": true })).await?;
+            held_at = std::time::Instant::now();
+        }
         let args = json!({ "id": id, "parcel": parcel, "from": held });
         let part = match source.send(run, app, "read_parcel", args.clone(), Vec::new()).await? {
             Answer::Bytes(part) if !part.is_empty() && part.len() <= PART => part,

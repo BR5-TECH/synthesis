@@ -1,56 +1,8 @@
 use super::*;
+use crate::project_move::tests::{computer, copy_on, Computer};
 use crate::streams::StreamStore;
 
-/// One computer with the project.
-struct Computer {
-    folder: tempfile::TempDir,
-    ground: Ground,
-}
-
-fn computer(name: &str) -> Computer {
-    copy_on(tempfile::tempdir().unwrap(), name)
-}
-
-fn copy_on(folder: tempfile::TempDir, name: &str) -> Computer {
-    let root = folder.path().canonicalize().unwrap();
-    let anchor = root.join(name);
-    for made in [anchor.clone(), root.join("short"), root.join("data")] {
-        std::fs::create_dir_all(made).unwrap();
-    }
-    let repo = git2::Repository::init(&anchor).unwrap();
-    let mut config = repo.config().unwrap();
-    config.set_str("user.name", "A").unwrap();
-    config.set_str("user.email", "a@example.com").unwrap();
-    std::fs::write(anchor.join("spec.md"), "# Spec").unwrap();
-    let mut index = repo.index().unwrap();
-    index.add_path(Path::new("spec.md")).unwrap();
-    index.write().unwrap();
-    let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
-    let by = repo.signature().unwrap();
-    repo.commit(Some("HEAD"), &by, &by, "x", &tree, &[]).unwrap();
-    crate::synthesis_store::repo::create_orphan_branch(&repo).unwrap();
-    let ground =
-        Ground::at(&anchor, Path::new(""), &root.join("short"), &root.join("data")).unwrap();
-    let store = Shelves::new(&ground).store();
-    crate::synthesis_store::repo::ensure_worktree(&ground.fs, &repo, &store).unwrap();
-    Computer { folder, ground }
-}
-
 impl Computer {
-    fn put(&self, name: &str, text: &str) {
-        let path = Shelves::new(&self.ground).path(name).unwrap();
-        self.ground.fs.write_text_atomic(path, text).unwrap();
-    }
-
-    fn get(&self, name: &str) -> Option<String> {
-        let path = Shelves::new(&self.ground).path(name).unwrap();
-        self.ground.fs.read_text(path).ok()
-    }
-
-    fn remove(&self, name: &str) {
-        std::fs::remove_file(Shelves::new(&self.ground).path(name).unwrap()).unwrap();
-    }
-
     /// Bring the records of `from` here. Gives what differs.
     fn take(&self, from: &Computer) -> Vec<Diverged> {
         let contents = contents(&from.ground).unwrap();

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,8 @@ use crate::fs::{Lock, RootFs};
 pub const HOSTS_FILE: &str = "compute-hosts.json";
 /// The copy of a store that could not be understood.
 const DAMAGED_FILE: &str = "compute-hosts.damaged.json";
+/// How long a VM can take to come to the list of its vendor.
+const LATE_MS: u64 = 15 * 60_000;
 const LOCK_FILE: &str = "compute-hosts.lock";
 /// One file for each host that a process works on. The system frees it when the
 /// process ends.
@@ -105,6 +107,8 @@ pub struct Hosts {
     pub(super) prices: PriceLists,
     pub(super) strays: Mutex<Vec<Stray>>,
     scan_due: AtomicBool,
+    /// A VM can come to the list of the vendor until this time.
+    scan_until_ms: AtomicU64,
     listener: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
@@ -119,6 +123,7 @@ impl Default for Hosts {
             prices: Default::default(),
             strays: Default::default(),
             scan_due: AtomicBool::new(true),
+            scan_until_ms: AtomicU64::new(0),
             listener: OnceLock::new(),
         }
     }
@@ -191,7 +196,10 @@ impl Hosts {
             Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_else(|error| {
                 damaged(&error);
                 // The scan of CLH-FR-RXVQ shows what the vendor holds.
-                let _ = fs.write_text_atomic(dir.join(DAMAGED_FILE), &text);
+                // An earlier copy stays, because it can hold the only names of VMs.
+                let copy =
+                    format!("{}-{DAMAGED_FILE}", &crate::fs::sha256_bytes(text.as_bytes())[..8]);
+                let _ = fs.write_text_atomic(dir.join(copy), &text);
                 HostsData::default()
             })),
             Err(error) if fs.exists(&path) => Err(store_error(error)),
@@ -246,6 +254,11 @@ impl Hosts {
             *memory = next;
         }
         Ok(answer)
+    }
+
+    /// As [`Self::find`], but a store that cannot be read is no answer.
+    pub fn look(&self, id: &str) -> Result<Option<HostRecord>, ComputeError> {
+        Ok(self.load()?.hosts.into_iter().find(|host| host.id == id))
     }
 
     pub fn find(&self, id: &str) -> Option<HostRecord> {
@@ -394,8 +407,15 @@ impl Hosts {
         self.scan_due.store(true, Ordering::SeqCst);
     }
 
-    pub fn take_scan(&self) -> bool {
+    /// The answer to a create call was lost, and the vendor does not list the VM.
+    /// It can come to the list later, and then it must not cost with nobody knowing.
+    pub fn scan_for_late(&self, now_ms: u64) {
+        self.scan_until_ms.store(now_ms + LATE_MS, Ordering::SeqCst);
+    }
+
+    pub fn take_scan(&self, now_ms: u64) -> bool {
         self.scan_due.swap(false, Ordering::SeqCst)
+            || now_ms < self.scan_until_ms.load(Ordering::SeqCst)
     }
 
     pub fn state(&self, host: &HostRecord) -> HostState {

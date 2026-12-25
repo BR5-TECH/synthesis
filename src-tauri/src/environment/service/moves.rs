@@ -40,7 +40,7 @@ pub async fn run(
         Ok(Answer::Json(value)) => super::hub::answer(&value),
         Ok(Answer::Bytes(bytes)) => Ok((true, bytes)),
         Err(error) => {
-            hub.log("a step of a project move failed", cmd, &error.code);
+            hub.log("a step of a project move failed", cmd, &error.logged());
             Err(error.serialize(serde_json::value::Serializer).unwrap_or(Value::Null))
         }
     }

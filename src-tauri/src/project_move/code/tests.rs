@@ -167,3 +167,56 @@ fn a_submodule_takes_its_own_commits_along() {
     assert_eq!(there.repo.head().unwrap().target(), Some(own));
     assert!(target.repo.statuses(None).unwrap().is_empty());
 }
+
+// PMV-FR-CWJQ: a link in the files of the other side does not lead a submodule out of
+// the project.
+#[cfg(unix)]
+#[test]
+fn a_submodule_stays_in_the_project() {
+    let (project, other) = (copy(), copy());
+    other.commit("a.txt", "mine");
+    let root = project.folder.path();
+    std::os::unix::fs::symlink(other.folder.path(), root.join("link")).unwrap();
+    for path in ["link", "../other", "."] {
+        assert_eq!(folder_of(&project.repo, path).unwrap_err().code, super::super::ERR_DAMAGED);
+        assert!(open_submodule(&project.repo, path).is_err(), "{path}");
+    }
+    assert!(folder_of(&project.repo, "libs/one").is_ok());
+}
+
+// PMV-FR-DGKE, PMV-FR-ALGR: no remote carries a credential to the other side.
+#[test]
+fn a_remote_loses_its_credential() {
+    for (url, clean) in [
+        ("https://me:secret@h/x.git", "https://h/x.git"),
+        ("HTTPS://secret@h/x.git", "HTTPS://h/x.git"),
+        ("ssh://git:secret@h:22/x", "ssh://git@h:22/x"),
+        ("ssh://git@h/x", "ssh://git@h/x"),
+        ("git@h:x.git", "git@h:x.git"),
+        ("https://h/a@b", "https://h/a@b"),
+        ("file:///work/x", "file:///work/x"),
+    ] {
+        assert_eq!(without_credential(url), clean);
+    }
+    let source = copy();
+    source.commit("a.txt", "one");
+    let mut config = source.repo.config().unwrap();
+    config.set_str("branch.main.remote", "https://secret@h/x").unwrap();
+    config.set_str("branch.main.merge", "refs/heads/main").unwrap();
+    let sent = serde_json::to_string(&source.describe()).unwrap();
+    assert!(sent.contains("refs/heads/main") && !sent.contains("secret"), "{sent}");
+}
+
+// PMV-FR-HZLH: a pack that an end of the program broke off is not the pack.
+#[test]
+fn a_pack_has_its_name_only_when_it_is_whole() {
+    let source = copy();
+    source.commit("a.txt", "one");
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path().canonicalize().unwrap();
+    let fs = FsAccess::builder().allow_root(&folder).build().unwrap();
+    std::fs::write(folder.join("pack.new"), "a part").unwrap();
+    assert!(pack(&source.repo, &source.describe(), &[], &fs, &folder.join("pack")).unwrap());
+    assert!(std::fs::read(folder.join("pack")).unwrap().starts_with(b"PACK"));
+    assert!(!folder.join("pack.new").exists());
+}

@@ -151,8 +151,11 @@ impl Shelf {
     pub fn sweep(&self) {
         for entry in self.fs.list_dir(&self.root).unwrap_or_default() {
             let path = self.root.join(&entry.name);
-            let info = self.fs.file_info(&path).ok();
-            let age = info.and_then(|info| info.modified).and_then(|at| at.elapsed().ok());
+            // A part that arrives changes its file, and not the folder.
+            let files = self.fs.list_dir(&path).unwrap_or_default();
+            let all = files.iter().map(|file| path.join(&file.name)).chain([path.clone()]);
+            let changed = all.filter_map(|path| self.fs.file_info(path).ok()?.modified).max();
+            let age = changed.and_then(|at| at.elapsed().ok());
             if path != self.folder && age.is_some_and(|age| age > OLD) {
                 let _ = self.fs.delete_owned_tree(&path);
             }

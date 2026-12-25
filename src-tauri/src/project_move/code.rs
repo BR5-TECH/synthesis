@@ -81,7 +81,8 @@ pub fn describe(repo: &Repository, active: &Repository, path: &str) -> Result<Co
         let Ok(Some(name)) = branch.name() else { continue };
         let of = |field: &str| config.get_string(&format!("branch.{name}.{field}")).ok();
         if let (Some(remote), Some(merge)) = (of("remote"), of("merge")) {
-            upstreams.insert(name.to_string(), (remote, merge));
+            // A remote can be a URL with no name.
+            upstreams.insert(name.to_string(), (without_credential(&remote), merge));
         }
     }
     Ok(Code {
@@ -108,10 +109,59 @@ pub fn uses_lfs(repo: &Repository) -> bool {
 }
 
 fn without_credential(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else { return url.to_string() };
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let Some((user, address)) = host.rsplit_once('@') else { return url.to_string() };
     // The user of an SSH address is no credential.
-    match url.starts_with("http") {
-        true => crate::github_publication::remotes::strip_credentials(url),
-        false => url.to_string(),
+    let user = match scheme.to_ascii_lowercase().starts_with("http") {
+        true => None,
+        false => user.split(':').next(),
+    };
+    let user = user.map(|user| format!("{user}@")).unwrap_or_default();
+    let path = if rest.contains('/') { format!("/{path}") } else { String::new() };
+    format!("{scheme}://{user}{address}{path}")
+}
+
+/// Whether a text of the other side is a plain path below the project.
+fn is_below(path: &str) -> bool {
+    let is_plain = |part: &str| {
+        !matches!(part, "" | "." | "..")
+            && !part.eq_ignore_ascii_case(".git")
+            && !part.contains(['\\', '\0'])
+    };
+    path.split('/').all(is_plain)
+}
+
+impl Code {
+    /// The other side is another computer, so no name of it leaves the project
+    /// (PMV-FR-CWJQ).
+    fn is_safe(&self) -> bool {
+        let is_ref = |name: &str| {
+            TAKEN.iter().any(|prefix| name.starts_with(prefix))
+                && git2::Reference::is_valid_name(name)
+        };
+        self.refs.keys().all(|name| is_ref(name))
+            && (is_ref(&self.head) || Oid::from_str(&self.head).is_ok())
+    }
+}
+
+/// The same for the project and its submodules, and the content root.
+pub fn are_safe(all: &[Code], offset: &str) -> bool {
+    let [project, submodules @ ..] = all else { return false };
+    project.path.is_empty()
+        && submodules.iter().all(|code| is_below(&code.path))
+        && all.iter().all(Code::is_safe)
+        && (offset.is_empty() || is_below(offset))
+}
+
+/// The folder of a submodule. A link on the way does not lead out of the project.
+pub fn folder_of(project: &Repository, path: &str) -> Result<PathBuf, MoveError> {
+    let root = project.workdir().ok_or_else(MoveError::damaged)?;
+    let root = crate::changes::canonicalize_lenient(root);
+    let folder = crate::changes::canonicalize_lenient(&root.join(path));
+    match is_below(path) && folder.starts_with(&root) && folder != root {
+        true => Ok(folder),
+        false => Err(MoveError::damaged()),
     }
 }
 
@@ -186,7 +236,10 @@ pub fn pack(
     if builder.object_count() == 0 {
         return Ok(false);
     }
-    let mut file = fs.open_file(into, OpenMode::Truncate)?;
+    // A pack that an end of the program broke off has another name.
+    let name = into.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let begun = into.with_file_name(format!("{name}.new"));
+    let mut file = fs.open_file(&begun, OpenMode::Truncate)?;
     let mut written = Ok(());
     let done = builder.foreach(|part| {
         written = file.write_all(part);
@@ -195,6 +248,8 @@ pub fn pack(
     written?;
     done?;
     file.sync()?;
+    drop(file);
+    fs.rename_path(&begun, &name)?;
     Ok(true)
 }
 
@@ -380,8 +435,9 @@ pub fn submodules(repo: &Repository) -> Vec<(String, Repository)> {
 /// The repository of a submodule on the destination, which is made where it is
 /// not there.
 pub fn open_submodule(project: &Repository, path: &str) -> Result<(Repository, bool), MoveError> {
+    let folder = folder_of(project, path)?;
     let root = project.workdir().map(PathBuf::from).unwrap_or_default();
-    if let Ok(own) = Repository::open(root.join(path)) {
+    if let Ok(own) = Repository::open(folder) {
         return Ok((own, false));
     }
     let missing = || MoveError::new(ERR_FAILED, "A submodule of the project cannot be made.");

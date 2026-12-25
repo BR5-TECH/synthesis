@@ -512,10 +512,13 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
             }
             // PMV-FR-VPTL.
             Ok(Msg::Flush(done)) => {
-                if open_store(&store_dir).and_then(|repo| commit_shared(&repo, &shares)).is_ok() {
+                // The next pass sees the commit and owes its push, as for each other one.
+                let pass = open_store(&store_dir).and_then(|repo| commit_shared(&repo, &shares));
+                if let Ok(pass) = pass {
                     shares = Shares::default();
-                    commit_at = None;
-                    push_at = push_at.or(Some(Instant::now() + timing.push_debounce));
+                    if pass.outcome == CommitOutcome::Committed {
+                        commit_at = commit_at.or(Some(Instant::now() + timing.commit_debounce));
+                    }
                 }
                 let _ = done.send(());
             }

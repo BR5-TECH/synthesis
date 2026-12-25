@@ -5,7 +5,8 @@
     "location": "fsn1",
     "image": "docker-ce",
     "disk": null,
-    "diskRules": null
+    "diskRules": null,
+    "permissions": []
   },
   {
     "kind": "aws",
@@ -19,6 +20,23 @@
       "throughputMib": { "min": 125, "max": 2000 },
       "iopsPerGb": 500.0,
       "throughputPerIops": 0.25
-    }
+    },
+    "permissions": [
+      "ec2:RunInstances",
+      "ec2:CreateTags",
+      "ec2:DescribeInstances",
+      "ec2:StartInstances",
+      "ec2:TerminateInstances",
+      "ec2:DescribeInstanceTypes",
+      "ec2:DescribeImages",
+      "ec2:DescribeVpcs",
+      "ec2:DescribeSubnets",
+      "ec2:DescribeSecurityGroups",
+      "ec2:CreateSecurityGroup",
+      "ec2:AuthorizeSecurityGroupIngress",
+      "ec2:RevokeSecurityGroupIngress",
+      "ssm:GetParameter",
+      "pricing:GetProducts"
+    ]
   }
 ]

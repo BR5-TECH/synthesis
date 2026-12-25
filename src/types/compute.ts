@@ -7,7 +7,8 @@
 export type ProviderKind = "ssh" | "hetzner" | "aws";
 
 /** RNC-FR-SSHA: how an SSH host knows the author. */
-export type SshAuth = "stored_key" | "key_file" | "agent" | "tailscale";
+/** CPV-FR-WQZD. */
+export type SshAuth = "automatic" | "stored_key" | "key_file" | "agent" | "tailscale";
 
 export interface PriceQuote {
   hourly: number;
@@ -64,6 +65,8 @@ export interface KindFacts extends MachineSize {
   location: string;
   image: string;
   diskRules: DiskRules | null;
+  /** AWP-FR-TUVC: what the login needs, by name. Empty where the vendor has no names. */
+  permissions: string[];
 }
 
 /** MSZ-FR-JMUR: the price of a size. */
@@ -176,6 +179,34 @@ export interface ComputeProviderTest {
   architecture: string | null;
   /** The vendor can bill more than the price. */
   extraCost?: boolean;
+  /** CPV-FR-NYBS: the host that the key question is of, which can be a jump host. */
+  keyHost?: KeyHost | null;
+  /** CPV-FR-DKZE: the known hosts file has another key for that host. */
+  keyDiffers?: boolean;
+  /** REX-FR-QMXA. Absent where no tool is missing. */
+  install?: HostInstall | null;
+}
+
+export interface KeyHost {
+  id: string;
+  label: string;
+}
+
+export interface HostInstall {
+  /** The application can install the missing tools with one act of the author. */
+  possible: boolean;
+  /** What the author can run on the host instead. */
+  command: string;
+}
+
+/** AWP-FR-MSRG. A field that the file does not have is empty. */
+export interface AwsSignInEntry {
+  name: string;
+  startUrl: string;
+  ssoRegion: string;
+  accountId: string;
+  roleName: string;
+  region: string;
 }
 
 /** MSZ-FR-YDYV: how a VM gets its processors. */
@@ -249,6 +280,8 @@ export interface ComputeNotice {
   id: string;
   kind: "orphans_found" | "orphans_destroyed" | "destroy_failed" | "edits_waiting" | "login_required";
   names: string[];
+  /** CPV-FR-RMJP. Absent where the notice is not of one provider. */
+  providerId?: string | null;
   projectName: string;
   hourly: number | null;
   currency: string;
@@ -293,6 +326,10 @@ export interface ExecutorView {
   inUse: number;
   state: ExecutorState;
   message: string | null;
+  /** The code of the cause, where there is a message. */
+  code?: string | null;
+  /** The hourly price of one VM for this project. */
+  price?: PriceQuote | null;
 }
 
 export interface ExecutorPoolState {

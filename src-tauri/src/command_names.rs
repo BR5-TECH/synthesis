@@ -387,6 +387,10 @@ pub const COMMANDS: &[(&str, Class)] = &[
     // The orchestrator (FOR-factory-orchestrator.md), the decision inbox
     // (DIB-decision-inbox.md), and spend and limits (SPL-spend-and-limits.md).
     ("get_factory_state", ENVIRONMENT),
+    ("get_factory_brief", ENVIRONMENT),
+    ("mark_factory_brief_seen", ENVIRONMENT),
+    ("set_factory_focus", ENVIRONMENT),
+    ("decide_focus_proposal", ENVIRONMENT),
     ("approve_factory_item", ENVIRONMENT),
     ("revoke_factory_approval", ENVIRONMENT),
     ("get_ready_effect", ENVIRONMENT),

@@ -79,6 +79,25 @@ fn entry_item(
     out
 }
 
+/// FBR-FR-HWAJ: each note of the level `warning` that the author has not read,
+/// as the item id, the run id, and the note id.
+pub fn unread_warnings(
+    snapshot: &crate::factory::orchestrator::snapshot::Snapshot,
+    entries: &std::collections::HashMap<String, RunEntries>,
+) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for item in &snapshot.view.items {
+        for run_id in run_ids_of(&snapshot.store, &item.item_id) {
+            let notes = entries.get(&run_id).map(|e| e.notes.as_slice()).unwrap_or_default();
+            let unread = notes
+                .iter()
+                .filter(|n| n.level == AgentNoteLevel::Warning && n.state == AgentNoteState::New);
+            out.extend(unread.map(|n| (item.item_id.clone(), run_id.clone(), n.id.clone())));
+        }
+    }
+    out
+}
+
 /// DIB-FR-PGHP: a follow-up item for each follow-up in `proposed`.
 pub fn follow_ups(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
     let mut out = Vec::new();

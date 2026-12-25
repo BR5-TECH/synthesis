@@ -16,7 +16,7 @@ mod queue_proposals;
 mod run_entries;
 mod runs;
 
-pub use run_entries::{note_title, run_ids_of, RunEntries, NOTE_TITLE_CHARS};
+pub use run_entries::{note_title, run_ids_of, unread_warnings, RunEntries, NOTE_TITLE_CHARS};
 pub use runs::live_question_of;
 
 /// DIB-FR-YAIQ: the names of the adapters.

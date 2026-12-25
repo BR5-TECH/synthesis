@@ -192,6 +192,7 @@ pub fn recompute_impl<R: Runtime>(
     }
     match Snapshot::take(app, effects) {
         Ok(snapshot) => {
+            crate::factory::brief::journal::note(app, buffer, &snapshot);
             emit_if_changed(app, &snapshot, false);
             crate::factory::inbox::ops::emit_if_changed(app, &snapshot);
         }
@@ -201,6 +202,16 @@ pub fn recompute_impl<R: Runtime>(
 
 /// FOR-FR-MDXF, FOR-FR-VCOV: a pass on project open.
 pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
+    // FBR-FR-DFFE.
+    if let Err(e) = home(app).and_then(|home| crate::factory::brief::journal::trim(&home)) {
+        log_warn(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "factory journal not trimmed",
+            crate::log_fields! { "code" => &e.code },
+        );
+    }
     schedule(app);
 }
 

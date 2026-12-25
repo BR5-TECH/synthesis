@@ -39,7 +39,7 @@ pub(super) fn plan() -> FlowDocument {
     .unwrap()
 }
 
-pub(super) fn item(
+pub(crate) fn item(
     id: &str,
     kind: FactoryItemKind,
     status: ItemStatus,

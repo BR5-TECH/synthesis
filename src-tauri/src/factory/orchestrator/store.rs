@@ -26,6 +26,8 @@ const FACTORY_DIR: &str = "fy";
 const STATE_FILE: &str = "state.json";
 /// SPL-FR-NCAH: the spend records, beside the Factory state.
 pub const SPEND_FILE: &str = "spend.jsonl";
+/// FBR-FR-CJCH: the changes of status, beside the spend records.
+const JOURNAL_FILE: &str = "journal.jsonl";
 const STATE_VERSION: u32 = 1;
 
 /// FOR-FR-NYEM: an approval.
@@ -187,6 +189,16 @@ pub struct StateFile {
     /// FOR-FR-JZSS: the ad-hoc items, in creation order.
     #[serde(default)]
     pub adhoc: Vec<AdhocRecord>,
+    /// FBR-FR-CJCH: the statuses of the last computation. `None` before the
+    /// first one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_statuses: Option<crate::factory::brief::journal::Statuses>,
+    /// FBR-FR-ESSI: the last visit of the author.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_visit: Option<String>,
+    /// FBR-FR-LIII: the focus proposal that waits for a decision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_proposal: Option<crate::factory::brief::model::FocusProposal>,
 }
 
 /// FOR-FR-QLXC: how many decisions the state keeps.
@@ -290,6 +302,10 @@ pub struct FactoryHome {
 impl FactoryHome {
     pub fn state_path(&self) -> PathBuf {
         self.dir.path().join(STATE_FILE)
+    }
+
+    pub fn journal_path(&self) -> PathBuf {
+        self.dir.path().join(JOURNAL_FILE)
     }
 
     pub fn spend_path(&self) -> PathBuf {

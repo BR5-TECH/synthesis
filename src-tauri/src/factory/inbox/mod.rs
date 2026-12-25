@@ -7,10 +7,10 @@ pub mod adapters;
 pub mod assemble;
 pub mod model;
 pub mod ops;
-mod reads;
+pub mod reads;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod tests_adapters;
 #[cfg(test)]

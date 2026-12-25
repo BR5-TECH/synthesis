@@ -41,6 +41,8 @@ pub const ERR_FLOW_INVALID: &str = "flow_invalid";
 pub const ERR_MAIN_BRANCH_WRITE_UNCONFIRMED: &str = "main_branch_write_unconfirmed";
 /// FOR-FR-JNZO.
 pub const ERR_UNKNOWN_PROPOSAL: &str = "unknown_proposal";
+/// FBR-FR-BJEJ.
+pub const ERR_FOCUS_TOO_LONG: &str = "focus_too_long";
 /// FOR-FR-EXVF.
 pub const ERR_NOT_A_FEATURE: &str = "not_a_feature";
 /// FOR-FR-HUXS: the OpenSpec change of a link is not in the project.

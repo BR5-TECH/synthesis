@@ -7,8 +7,10 @@
 use crate::runtime::AppHandle;
 
 use crate::logging::BUFFER;
-use crate::project_settings::factory_settings::AutonomyLevel;
+use crate::project_settings::factory_settings::{AutonomyLevel, Focus};
 
+use super::brief::model::FactoryBrief;
+use super::brief::ops as brief;
 use super::coverage::model::TaskCoverage;
 use super::hld::ChangeRequestRef;
 use super::inbox::model::InboxItem;
@@ -264,4 +266,42 @@ pub fn set_factory_limit(
 #[project_scope_macros::blocking_command]
 pub fn load_task_coverage(app: AppHandle) -> Result<Vec<TaskCoverage>, FactoryError> {
     super::coverage::load_impl(&app, &BUFFER, &LiveEffects)
+}
+
+/// FBR-FR-JZNK: `"get factory brief (since)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn get_factory_brief(
+    app: AppHandle,
+    since: Option<String>,
+) -> Result<FactoryBrief, FactoryError> {
+    brief::get_brief_impl(&app, &BUFFER, &LiveEffects, since.as_deref())
+}
+
+/// FBR-FR-ESSI: `"mark factory brief seen (at)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn mark_factory_brief_seen(app: AppHandle, at: String) -> Result<(), FactoryError> {
+    brief::mark_seen_impl(&app, &BUFFER, &at)
+}
+
+/// FBR-FR-BJEJ: `"set factory focus (focus)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn set_factory_focus(
+    app: AppHandle,
+    focus: Option<Focus>,
+) -> Result<FactoryBrief, FactoryError> {
+    brief::set_focus_impl(&app, &BUFFER, &LiveEffects, focus)
+}
+
+/// FBR-FR-LIII: `"decide focus proposal (proposal_id, decision)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn decide_focus_proposal(
+    app: AppHandle,
+    proposal_id: String,
+    decision: ProposalDecision,
+) -> Result<FactoryBrief, FactoryError> {
+    brief::decide_focus_impl(&app, &BUFFER, &LiveEffects, &proposal_id, decision)
 }

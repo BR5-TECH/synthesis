@@ -100,7 +100,20 @@ export function GoWindow({ go }: { go: GoRequest }) {
   /** BTD-FR-LIFP: the Go that did not end. **Continue** makes the same call. */
   const [pending, setPending] = useState<{ args: Parameters<typeof api.goFactory>[0]; answer: GoAnswer } | null>(null);
 
-  const load = useCallback(() => api.previewFactoryGo(scope, order).then((preview) => ({ preview, order })), [scope, order]);
+  /** The last preview that the core answered, with the order that it has. */
+  const good = useRef<{ preview: GoPreview; order: ChangeRequestOrder[] } | null>(null);
+  const load = useCallback(
+    () =>
+      api.previewFactoryGo(scope, order).then(
+        (next) => ({ order, preview: next as GoPreview | null, error: null as string | null }),
+        (e: unknown) => {
+          // BTD-FR-GKVX: a refusal belongs to the order that was read, for example a circle.
+          if (good.current === null || good.current.order === order) throw e;
+          return { order, preview: null, error: factoryErrorMessage(e) };
+        },
+      ),
+    [scope, order],
+  );
   const read = useFactoryLoad("go_preview", load, { enabled: pending === null, events: ["factory"] });
   // A change of the order reads the preview again, and the old rows stay until it comes.
   const refresh = read.refresh;
@@ -108,17 +121,16 @@ export function GoWindow({ go }: { go: GoRequest }) {
   useEffect(() => {
     if (order !== firstOrder.current) refresh();
   }, [order, refresh]);
-  const preview = read.data?.preview ?? null;
-  /** BTD-FR-GKVX: the order that the shown rows have. */
-  const shownOrder = read.data?.order ?? order;
-  const reading = order !== shownOrder;
-  const readError = read.error;
+  const answer = read.data;
+  if (answer?.preview) good.current = { preview: answer.preview, order: answer.order };
+  const preview = good.current?.preview ?? null;
+  const reading = good.current !== null && order !== good.current.order;
   useEffect(() => {
-    if (readError === null || !reading) return;
-    // The core refused the order, for example a circle. The last one stays.
-    setRefusal(readError);
-    setOrder(shownOrder);
-  }, [readError, reading, shownOrder]);
+    if (!answer || answer.preview !== null || good.current === null) return;
+    // The core refused the order, so the last one stays.
+    setRefusal(answer.error);
+    setOrder(good.current.order);
+  }, [answer]);
   // The rows of a Go that did not end stay as the author gave it.
   const shown = useRef<GoPreview | null>(null);
   if (preview && pending === null) shown.current = preview;

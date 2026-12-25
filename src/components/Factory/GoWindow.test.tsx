@@ -143,7 +143,7 @@ describe("the Go window", () => {
     await open();
     const plain = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation((cmd: string, args: { order?: unknown[] }) =>
-      cmd === "preview_factory_go" && (args.order ?? []).length > 0
+      cmd === "preview_factory_go" && JSON.stringify(args.order).includes('"d1","after":["d2"]')
         ? Promise.reject({ code: "order_cycle", message: "The change requests wait for each other." })
         : plain(cmd, args),
     );
@@ -154,6 +154,29 @@ describe("the Go window", () => {
     await waitFor(() => expect(screen.getByTestId("go-give")).toBeEnabled());
     await give();
     await waitFor(() => expect(calls("go_factory")[0].order).toEqual([]));
+  });
+
+  it("BTD-FR-GKVX: after a refused order, the next valid one is taken", async () => {
+    await open();
+    const plain = invokeMock.getMockImplementation()!;
+    let refuse = true;
+    invokeMock.mockImplementation((cmd: string, args: unknown) => {
+      if (cmd !== "preview_factory_go" || !refuse) return plain(cmd, args);
+      refuse = false;
+      return Promise.reject({ code: "order_cycle", message: "The change requests wait for each other." });
+    });
+    const waitsFor = async (id: string, name: string) => {
+      const row = screen.getByTestId(`go-row-${id}`);
+      await userEvent.click(within(row).getByText("Waits for"));
+      await userEvent.click(within(row).getByRole("checkbox", { name }));
+    };
+    await waitsFor("d1", "Show the card");
+    await screen.findByTestId("go-refusal");
+    await waitsFor("d2", "Store the card");
+    await waitFor(() => expect(screen.getByTestId("go-give")).toBeEnabled());
+    expect(screen.queryByTestId("go-refusal")).toBeNull();
+    await give();
+    await waitFor(() => expect(calls("go_factory")[0].order).toEqual([{ draftId: "d2", after: [] }]));
   });
 
   it.each([true, false])("BTD-FR-PFYA: Project rule removes the rule of the feature after the Go alone (complete: %s)", async (complete) => {

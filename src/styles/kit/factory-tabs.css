@@ -190,6 +190,9 @@
 .fac-go__left ul { margin: var(--sp-1) 0; padding-left: 1.6em; }
 .fac-go__rule { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
 .fac-go__rule legend { float: left; padding: 0; margin-right: var(--sp-2); font-weight: 600; color: var(--fg-1); }
+.fac-go__status { flex: none; display: grid; gap: var(--sp-1); padding: var(--sp-2) 18px; border-top: 1px solid var(--border-1); }
+.fac-go__approved { color: var(--ok); font-size: var(--fs-ui-sm); text-align: center; }
+.fac-go__cites { margin-right: var(--sp-2); font-family: var(--font-mono); }
 .fac-go__refusal { margin: 0; color: var(--danger); font-size: var(--fs-ui-sm); }
 
 /* The two dialogs of a plan item: the shelf, and the wait for another project. */
@@ -204,6 +207,7 @@
 .fac-shelf__row { display: flex; align-items: center; gap: var(--sp-2); padding: 2px 0; }
 .fac-shelf__name { color: var(--fg-1); flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fac-shelf__note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fac-shelf__until { flex: none; white-space: nowrap; }
 .fac-shelf__age { flex: none; font-size: var(--fs-ui-xs); }
 .fac-lane__acts { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 .fac-lane .fac-lane__menu { opacity: 0; }

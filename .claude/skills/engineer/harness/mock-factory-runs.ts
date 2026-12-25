@@ -206,7 +206,7 @@ export function runNoteInboxRows(): Run[] {
       askedBy: "implementation agent",
       waitingCount: 0,
       since: f.at,
-      recommendation: { answer: "accept", reason: f.reason },
+      recommendation: { answer: "accept", reason: f.reason, basis: f.id },
     }));
 }
 

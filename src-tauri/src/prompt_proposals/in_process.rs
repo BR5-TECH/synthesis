@@ -43,6 +43,13 @@ where
     decide_in_process(app, "accept_hunk", root, repo_store, request, tracker)
 }
 
+/// DIB-FR-EEKX: the hunks of a proposal that wait, with their revisions. An
+/// agent that adds or changes a hunk gives another text.
+pub(crate) fn pending_basis(proposal: &PromptChangeProposal) -> String {
+    let waiting = proposal.ledger.iter().filter(|row| row.state == HunkState::Pending);
+    waiting.map(|row| format!("{}:{}", row.id, row.revision)).collect::<Vec<_>>().join(",")
+}
+
 /// PCP-FR-ZIHB / DIB-FR-EEKX: accept each hunk of a proposal that waits, as the
 /// author, in one batch. A hunk that the author holds for a discussion stays.
 pub(crate) fn accept_pending_in_process<R: tauri::Runtime>(

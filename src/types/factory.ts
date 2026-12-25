@@ -316,6 +316,8 @@ export type InboxGroup = "blocks_work" | "approvals" | "merges";
 export interface InboxRecommendation {
   answer: "accept" | "dismiss";
   reason: string;
+  /** DIB-FR-EEKX: what the author saw, as a hash. It goes back with the answer. */
+  basis: string;
 }
 
 /** DIB-FR-WLAM: what a go item waits for. */

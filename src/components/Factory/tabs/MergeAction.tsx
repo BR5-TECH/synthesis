@@ -42,16 +42,38 @@ export function MergeAction({
   const key = JSON.stringify(merge);
   useEffect(() => setAsked(null), [key]);
   const confirm = useRef<HTMLButtonElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
+  const cancelled = useRef(false);
+  const cancel = () => {
+    cancelled.current = true;
+    setAsked(null);
+  };
   useEffect(() => {
     if (asked) confirm.current?.focus();
+    else if (cancelled.current) action.current?.focus();
+    cancelled.current = false;
   }, [asked]);
 
   if (asked && asked.head) {
     const { head, reasons } = asked;
     return (
-      <div className="fac-mgd__confirm" role="group" aria-label="Merge anyway" data-testid="mgd-confirm">
+      <div
+        className="fac-mgd__confirm"
+        role="group"
+        aria-label="Merge anyway"
+        data-testid="mgd-confirm"
+        onKeyDown={(e) => {
+          // A key that is still held from the button before must not answer the
+          // question: the author has not read it.
+          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+          if (e.key === "Escape") {
+            e.preventDefault();
+            cancel();
+          }
+        }}
+      >
         <p className="fac-mgd__state">Merge it although {reasons.map(mergeReasonWords).join(", and ")}?</p>
-        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setAsked(null)}>
+        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={cancel}>
           Cancel
         </button>
         <button
@@ -70,6 +92,7 @@ export function MergeAction({
   const stop = merge ? (green ? null : mergeStop(merge)) : "The task does not wait for a merge";
   return (
     <button
+      ref={action}
       type="button"
       className="btn btn--primary btn--sm"
       data-action="primary"

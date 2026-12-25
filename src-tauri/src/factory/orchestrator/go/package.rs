@@ -33,6 +33,21 @@ impl Package {
         self.row(&self.feature_row).expect("a package has its feature row")
     }
 
+    /// FOR-FR-LPUN: the fingerprint of the feature row. A new milestone that the
+    /// Go also creates is part of it.
+    pub fn feature_fingerprint(&self) -> String {
+        let own = row_fingerprint(self.feature());
+        let milestone = self.rows.iter().filter_map(|key| self.row(key));
+        let mut milestone = milestone.filter(|r| matches!(r.fields, RowFields::CreateMilestone(_)));
+        match milestone.next() {
+            None => own,
+            Some(row) => {
+                let both = format!("{own}:{}", row_fingerprint(row));
+                crate::fs::sha256_bytes(both.as_bytes())
+            }
+        }
+    }
+
     /// The change rows of the package, in proposal order.
     pub fn changes(&self) -> impl Iterator<Item = &MapPlanRow> {
         self.rows

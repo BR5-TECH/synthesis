@@ -314,12 +314,13 @@ fn propose_focus_records_a_proposal_and_sets_nothing() {
 
 // FOR-FR-PSZE, FMR-FR-KDIX, FBR-FR-IFPO, HLI-FR-XYYC, DIB-FR-GBVX: the code of
 // the agent tools names none of the operations that only the author's surface
-// calls: a Go, the shelf, the merge rule, a merge, the focus, the ID of an HLD
+// calls: a Go, a level, the shelf, the merge rule, a merge, the focus, the ID of an HLD
 // feature, and the acceptance of recommendations.
 #[test]
 fn no_agent_tool_names_an_operation_of_the_author() {
-    const AUTHOR_ONLY: [&str; 11] = [
+    const AUTHOR_ONLY: [&str; 12] = [
         "go_impl",
+        "set_autonomy_impl",
         "set_shelf_impl",
         "set_rule_impl",
         "merge_item_impl",

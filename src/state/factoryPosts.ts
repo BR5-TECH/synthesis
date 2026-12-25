@@ -9,10 +9,12 @@
  */
 import { useSyncExternalStore } from "react";
 
+import { getWindowProjectId } from "../api/invoke";
 import type { FactoryDiscussionTarget } from "../types";
 import { factoryKindColumn, setColumnHidden } from "./discussionColumn";
 
-const keyOf = (target: FactoryDiscussionTarget) => `${target.surface}:${target.subject ?? ""}`;
+const keyOf = (target: FactoryDiscussionTarget) =>
+  `${getWindowProjectId() ?? ""}|${target.surface}:${target.subject ?? ""}`;
 
 let posts: ReadonlyMap<string, string> = new Map();
 let version = 0;
@@ -38,6 +40,21 @@ export function takeFactoryPost(target: FactoryDiscussionTarget): string | null 
   next.delete(keyOf(target));
   posts = next;
   return text;
+}
+
+/**
+ * Leave a request, and open the surface that answers it. Where the surface does
+ * not open, the request goes too: a later visit must not post an old request.
+ */
+export async function postAndOpen(
+  target: FactoryDiscussionTarget,
+  text: string,
+  open: () => Promise<boolean>,
+): Promise<boolean> {
+  requestFactoryPost(target, text);
+  const opened = await open();
+  if (!opened) takeFactoryPost(target);
+  return opened;
 }
 
 /** Changes each time a request arrives. */

@@ -413,7 +413,9 @@ describe("WorkQueue: start", () => {
     const group = screen.getByTestId("queue-shelf");
     expect(group).not.toHaveAttribute("open");
     expect(group).toHaveTextContent("On the shelf · 1");
-    expect(group).toHaveTextContent("After the audit · look again on 2027-02-01");
+    expect(within(group).getByText("After the audit")).toBeInTheDocument();
+    // The date has a place of its own, so a long note never hides it.
+    expect(within(group).getByText("look again on 2027-02-01")).toBeInTheDocument();
     await userEvent.click(within(group).getByRole("button", { name: "Take off the shelf" }));
     expect(calls("set_factory_shelf")).toEqual([{ target: entry.target, entry: null }]);
     expect(await screen.findByTestId("queue-lane-f1")).toBeInTheDocument();

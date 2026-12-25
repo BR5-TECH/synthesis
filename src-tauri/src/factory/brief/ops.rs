@@ -14,13 +14,11 @@ use crate::factory::orchestrator::model::ProposalDecision;
 use crate::factory::orchestrator::oplog::Op;
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::orchestrator::store::{home, update};
-use crate::factory::settings::{project_root, read_record};
+use crate::factory::settings::{change_record, project_root};
 use crate::factory::FactoryError;
 use crate::logging::LogBuffer;
 use crate::project_scope::events::EmitToProject as _;
-use crate::project_settings::factory_settings::{
-    focus_ok, save_factory_settings_to, FactorySaveError, Focus,
-};
+use crate::project_settings::factory_settings::{focus_ok, Focus};
 
 use super::model::{ChangeSet, FactoryBrief, FocusProposal, NoteRef, Reminders, UnsetSlot};
 use super::{derive, journal, outside};
@@ -226,12 +224,9 @@ fn store_focus<R: Runtime>(app: &AppHandle<R>, focus: Option<Focus>) -> Result<(
     if focus.as_ref().is_some_and(|f| !focus_ok(f)) {
         return Err(focus_too_long());
     }
-    let root = project_root(app)?;
-    let mut record = read_record(&root)?;
-    record.focus = focus;
-    save_factory_settings_to(&root, &record).map_err(|e| match e {
-        FactorySaveError::Invalid(r) => FactoryError::settings_invalid(r.key, r.message),
-        FactorySaveError::Store(cause) => FactoryError::store(&cause),
+    change_record(&project_root(app)?, |record| {
+        record.focus = focus;
+        Ok(())
     })
 }
 

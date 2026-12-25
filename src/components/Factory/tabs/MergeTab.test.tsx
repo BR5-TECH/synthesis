@@ -370,7 +370,15 @@ describe("the pull request bar", () => {
     const ask = screen.getByTestId("mgd-confirm");
     expect(ask).toHaveTextContent("Merge it although the pull request has no check, and 2 behaviors are not clear?");
     expect(calls("merge_factory_item")).toHaveLength(0);
-    await userEvent.click(within(ask).getByRole("button", { name: "Merge anyway" }));
+    // A held Enter answers nothing, and Escape goes back to the action.
+    const yes = within(ask).getByRole("button", { name: "Merge anyway" });
+    expect(yes).toHaveFocus();
+    expect(fireEvent.keyDown(yes, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(yes, { key: "Enter" })).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Merge anyway…" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Merge anyway…" }));
+    await userEvent.click(within(screen.getByTestId("mgd-confirm")).getByRole("button", { name: "Merge anyway" }));
     await waitFor(() =>
       expect(calls("merge_factory_item")).toEqual([{ itemId: "t1", expectedHead: "h1", acceptReasons: ["no_checks", "behavior_unclear"] }]),
     );

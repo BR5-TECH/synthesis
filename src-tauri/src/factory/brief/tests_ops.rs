@@ -239,3 +239,17 @@ fn a_brief_logs_counts_and_no_text() {
     assert!(text.contains("get_factory_brief") && text.contains("\"stuck\":0"), "{text}");
     assert!(!text.contains("A private goal") && !text.contains("Secret feature"), "{text}");
 }
+
+/// FBR-FR-DFFE: a journal over its limit keeps the newest records.
+#[test]
+fn the_journal_keeps_the_newest_records() {
+    let h = flow_harness();
+    let home = home(&h.handle()).unwrap();
+    let line = |i: usize| format!(r#"{{"at":"{i:06}","itemId":"t1","after":"ready"}}"#);
+    let lines: Vec<String> = (0..journal::MAX_RECORDS + 2).map(line).collect();
+    home.dir.write_text_atomic(home.journal_path(), &format!("{}\n", lines.join("\n"))).unwrap();
+    journal::trim(&home).unwrap();
+    let kept = journal::read(&home).unwrap();
+    assert_eq!((kept.len(), kept[0].at.as_str()), (journal::MAX_RECORDS, "000002"));
+    assert_eq!(kept.last().unwrap().at, format!("{:06}", journal::MAX_RECORDS + 1));
+}

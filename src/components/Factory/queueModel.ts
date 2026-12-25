@@ -268,10 +268,13 @@ export function shelfOf(state: FactoryState, plan: FactoryPlan, milestoneId: str
   });
 }
 
-/** WQU-FR-QVED: whether a Go on the lane has something to do. */
-export function laneCanGo(lane: QueueLane): boolean {
+/** WQU-FR-QVED: whether a Go on the lane has something to do. `drafts`: a change request of it has no task yet. */
+export function laneCanGo(lane: QueueLane, drafts: boolean): boolean {
   if (lane.deliveredOutside) return false;
-  return lane.toApprove || lane.tasksToApprove > 0 || lane.chips.some((c) => c.item.status === "ready" || c.word === "to approve");
+  if (drafts) return true;
+  // A feature with no change request is work to plan.
+  if (lane.toApprove) return lane.chips.some((c) => c.item.changeRequest !== null);
+  return lane.tasksToApprove > 0 || lane.chips.some((c) => c.item.status === "ready" || c.word === "to approve");
 }
 
 /** WQU-FR-TSFA: one ad-hoc row. It has no plan item, so it carries the name of the Factory item. */

@@ -29,7 +29,7 @@ The decision inbox is the one list on the Dashboard of everything that waits for
 13. **INB-FR-YOZS** A row with a recommendation shows one more muted line: `Recommended: accept` or `Recommended: dismiss`, and the reason.
 13. **INB-FR-FGTX** While at least two rows carry a recommendation, the header shows **Accept N recommendations…**. It opens the **recommendation list**: one row for each of them with its title, its recommended answer, its reason, and a checkbox, which is selected at first. **Open** on a row opens its surface.
 13. **INB-FR-CCXN** The list holds **Cancel** and the primary action **Accept N**, which invokes `"accept inbox recommendations (items)"` once with the selected rows and the answer that each one shows. A row that is refused stays in the list with its reason in words. Where nothing is refused, the list closes.
-13. **INB-FR-EHLV** The recommendation list is a floating overlay on the terms of `SNV-shell-navigation.md` SNV-FR-56. It is operable by keyboard alone: `Space` changes a checkbox, `Escape` cancels, and the focus returns to the header action.
+13. **INB-FR-EHLV** The recommendation list is a floating overlay on the terms of `SNV-shell-navigation.md` SNV-FR-56. It is operable by keyboard alone: `Space` changes a checkbox, `Escape` cancels, and the focus returns to the header action, or to the list of the inbox where that action is gone.
 
 ## Wireframes
 ```

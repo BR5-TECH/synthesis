@@ -139,6 +139,7 @@ pub fn hld(snapshot: &Snapshot) -> Result<Vec<HunkFact>, &'static str> {
             crate::prompt_proposals::pending_for(&snapshot.root, &f.path).map(|p| HunkFact {
                 waiting: p.counts.pending + p.counts.discussing,
                 discussing: p.counts.discussing,
+                basis: crate::prompt_proposals::pending_basis(&p),
                 proposal_id: p.id,
                 path: f.path.clone(),
                 created_at: p.created_at,

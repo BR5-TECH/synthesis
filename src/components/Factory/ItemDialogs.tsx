@@ -48,11 +48,14 @@ export function ShelfDialog({
   name,
   onClose,
   onState,
+  returnFocus,
 }: {
   target: ShelfTarget;
   name: string;
   onClose: () => void;
   onState?: (state: FactoryState) => void;
+  /** What takes the focus back, where the opener is a menu that closed. */
+  returnFocus?: HTMLElement | null;
 }) {
   const [note, setNote] = useState("");
   const [until, setUntil] = useState("");
@@ -76,7 +79,7 @@ export function ShelfDialog({
   };
   const title = `Put ${name} on the shelf`;
   return (
-    <Modal label={title} onClose={onClose}>
+    <Modal label={title} onClose={onClose} returnFocus={returnFocus} closeOnScrim={false}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -138,11 +141,14 @@ export function ExternalBlockerDialog({
   name,
   onClose,
   onState,
+  returnFocus,
 }: {
   itemId: string;
   name: string;
   onClose: () => void;
   onState?: (state: FactoryState) => void;
+  /** What takes the focus back, where the opener is a menu that closed. */
+  returnFocus?: HTMLElement | null;
 }) {
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -163,7 +169,7 @@ export function ExternalBlockerDialog({
   };
   const title = `${name} waits for another project`;
   return (
-    <Modal label={title} onClose={onClose}>
+    <Modal label={title} onClose={onClose} returnFocus={returnFocus} closeOnScrim={false}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

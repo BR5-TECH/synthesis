@@ -11,11 +11,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../../../api";
 import { onFactoryBriefChanged, onFactoryChanged, onFactoryInboxChanged, onHldIndexChanged } from "../../../factoryEvents";
 import { logDebug, logInfo, logWarn } from "../../../logging";
-import { onProjectWindowCloseRequested } from "../../../projectWindowEvents";
 import { openBatchDecision, openGo } from "../../../state/batchDecision";
+import { startVisit, visitStart } from "../../../state/briefVisit";
 import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErrors";
 import type { FactoryPlan } from "../../../state/factoryPlan";
-import { requestFactoryPost } from "../../../state/factoryPosts";
+import { postAndOpen } from "../../../state/factoryPosts";
 import { openRoadmapProposal, roadmapTarget, routeFactoryFromTab } from "../../../state/factoryTabs";
 import { planFeature } from "../../../state/planThis";
 import type { FactoryState } from "../../../types";
@@ -81,17 +81,32 @@ export function FactoryBrief({
   const readAt = useRef<string | null>(null);
   const seq = useRef(0);
 
+  const markSeen = useCallback(async () => {
+    if (readAt.current === null) return;
+    try {
+      await api.markFactoryBriefSeen(readAt.current);
+      logDebug(["frontend"], "factory brief marked as read", {});
+    } catch (e) {
+      logWarn(["frontend"], "factory brief not marked", { code: factoryErrorCode(e) });
+    }
+  }, []);
+
   const load = useCallback(() => {
     const mine = ++seq.current;
     const at = new Date();
     Promise.resolve()
-      .then(() => api.getFactoryBrief(sinceOf(pick, at)))
+      .then(() => api.getFactoryBrief(sinceOf(pick, at) ?? visitStart()))
       .then(
         (next) => {
           if (mine !== seq.current) return;
           readAt.current = instantOf(at);
           setBrief(next);
           setError(null);
+          if (pick === "visit") {
+            startVisit(next.since);
+            // The author sees this answer now, so the next visit counts from it.
+            if (document.visibilityState === "visible") void markSeen();
+          }
         },
         (e: unknown) => {
           if (mine !== seq.current) return;
@@ -99,7 +114,7 @@ export function FactoryBrief({
           setError(factoryErrorMessage(e));
         },
       );
-  }, [pick]);
+  }, [pick, markSeen]);
 
   useEffect(() => {
     load();
@@ -112,20 +127,13 @@ export function FactoryBrief({
     return () => pending.forEach((p) => void p.then((un) => un()).catch(() => {}));
   }, [load]);
 
-  // FFL-FR-RNUD: the close of the window ends the visit, and so does the button.
-  const markSeen = useCallback(async () => {
-    if (readAt.current === null) return;
-    try {
-      await api.markFactoryBriefSeen(readAt.current);
-      logInfo(["frontend"], "factory brief marked as read", {});
-    } catch (e) {
-      logWarn(["frontend"], "factory brief not marked", { code: factoryErrorCode(e) });
-    }
-  }, []);
-  useEffect(() => {
-    const pending = onProjectWindowCloseRequested(() => void markSeen());
-    return () => void pending.then((un) => un()).catch(() => {});
-  }, [markSeen]);
+  // FFL-FR-RNUD: the button ends the visit, so the brief counts from now.
+  const endVisit = async () => {
+    logInfo(["frontend"], "factory brief visit ended", {});
+    await markSeen();
+    startVisit(null);
+    load();
+  };
 
   const proposal = brief?.focusProposal ?? null;
   useEffect(() => onFocusProposal(proposal), [proposal, onFocusProposal]);
@@ -156,8 +164,7 @@ export function FactoryBrief({
   };
   const updatePlan = (merges: NonNullable<Brief["outside"]>) => {
     logInfo(["frontend"], "plan update requested", { merges: merges.length });
-    requestFactoryPost(roadmapTarget(null), outsideRequest(merges));
-    void openRoadmapProposal(null);
+    void postAndOpen(roadmapTarget(null), outsideRequest(merges), () => openRoadmapProposal(null));
   };
 
   const parts = brief ? headline(brief) : [];
@@ -306,7 +313,7 @@ export function FactoryBrief({
                     <option value="week">last 7 days</option>
                   </select>
                 </label>
-                <button type="button" className="btn btn--ghost btn--sm" onClick={() => void markSeen().then(load)}>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => void endVisit()}>
                   Mark as read
                 </button>
               </div>

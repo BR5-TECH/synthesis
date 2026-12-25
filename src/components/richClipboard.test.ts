@@ -174,6 +174,14 @@ describe("the plain-text flavour", () => {
     expect(copy(ed)["text/plain"]).toBe("entered wor");
   });
 
+  it("EDT-FR-VPQG, HLI-FR-PRNP: words inside a feature title copy with no ID, and the whole block keeps it", () => {
+    const ed = mountRichEditor("### Retry policy <!-- id: FA-12 -->\n\nAfter");
+    selectText(ed, "etry", "pol");
+    expect(copy(ed)["text/plain"]).toBe("### etry pol");
+    ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, 0)));
+    expect(copy(ed)["text/plain"]).toBe("### Retry policy <!-- id: FA-12 -->");
+  });
+
   it("EDT-FR-VPQG: a whole aligned block selected as a node keeps its marker", () => {
     const ed = mountRichEditor("<!-- center -->\n# Title\n\nAfter");
     ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, 0)));

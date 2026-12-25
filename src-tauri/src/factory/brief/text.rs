@@ -3,6 +3,9 @@
 
 use super::model::{FactoryBrief, FocusView, NextReason, RootBlocker};
 
+/// FBR-FR-UENR: what stands for a part that could not be read.
+const UNREAD: &str = "Not available now. Do not guess.";
+
 /// FBR-FR-BJEJ: the focus as one line, or `None` where the project has none.
 pub fn focus_line(focus: Option<&FocusView>) -> Option<String> {
     let focus = focus?;
@@ -45,7 +48,7 @@ pub fn brief_text(brief: &FactoryBrief, name_of: &dyn Fn(&str) -> String) -> Str
     };
     part("Focus of the author:".into(), focus_line(brief.focus.as_ref()).into_iter().collect());
     match &brief.changed {
-        None => part("Changed: not available now.".into(), vec!["Do not guess.".into()]),
+        None => part("Changed:".into(), vec![UNREAD.into()]),
         Some(changed) => part(
             format!("Changed since {}:", brief.since),
             changed
@@ -113,6 +116,8 @@ pub fn brief_text(brief: &FactoryBrief, name_of: &dyn Fn(&str) -> String) -> Str
                 })
                 .collect(),
         );
+    } else {
+        part("Merged outside the Factory:".into(), vec![UNREAD.into()]);
     }
     if let Some(r) = &brief.reminders {
         let mut rows = Vec::new();
@@ -137,6 +142,8 @@ pub fn brief_text(brief: &FactoryBrief, name_of: &dyn Fn(&str) -> String) -> Str
             )
         }));
         part("Reminders:".into(), rows);
+    } else {
+        part("Reminders:".into(), vec![UNREAD.into()]);
     }
     if out.is_empty() {
         out.push("Nothing changed, nothing runs, and nothing waits.".to_string());

@@ -145,11 +145,18 @@ fn one_line(text: &str) -> String {
     format!("{}…", line.chars().take(REASON_CHARS - 1).collect::<String>())
 }
 
-/// DIB-FR-ZAAZ: `accept`, because an agent proposes the item.
-fn accept(reason: &str) -> Option<Recommendation> {
+/// DIB-FR-ZAAZ: `answer`, with its reason in one line. `about` is what the
+/// decision changes, where the reason does not say it.
+fn recommend(answer: RecommendedAnswer, reason: &str, about: &str) -> Option<Recommendation> {
     let reason = one_line(reason);
     let reason = if reason.is_empty() { "An agent proposes it.".to_string() } else { reason };
-    Some(Recommendation { answer: RecommendedAnswer::Accept, reason })
+    let basis = crate::fs::sha256_bytes(format!("{reason}\n{about}").as_bytes());
+    Some(Recommendation { answer, reason, basis })
+}
+
+/// DIB-FR-ZAAZ: `accept`, because an agent proposes the item.
+fn accept(reason: &str, about: &str) -> Option<Recommendation> {
+    recommend(RecommendedAnswer::Accept, reason, about)
 }
 
 /// The name of a plan item, or an empty text.

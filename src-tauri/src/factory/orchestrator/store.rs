@@ -139,9 +139,6 @@ pub struct TaskRecord {
     /// FMR-FR-FQVU: the refusal of GitHub for one head.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_refusal: Option<crate::factory::merge_rule::model::MergeRefusal>,
-    /// FMR-FR-FQVU: the head of the last automatic merge that was sent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub merge_sent: Option<String>,
 }
 
 /// FOR-FR-JZSS: one ad-hoc item. It has no plan item. Its change request is

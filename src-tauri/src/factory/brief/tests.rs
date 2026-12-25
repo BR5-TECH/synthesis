@@ -173,6 +173,12 @@ fn the_next_items_start_with_the_focus() {
         [row("t1", N::Start, true), row("f3", N::Plan, true), row("d1", N::Start, false)],
         "t1 is under m1"
     );
+    let mut listed = crate::factory::inbox::tests::a_question();
+    (listed.item_id, listed.item_ids) = (None, vec!["d1".into()]);
+    assert_eq!(run(&items, &[], &[], &[listed])[0], row("t1", N::Start, false), "d1 waits above");
+    let mut outside = items.clone();
+    outside[6].delivered_outside = true;
+    assert_eq!(run(&outside, &[], &[], &[])[0], row("t1", N::Start, false), "d1 is done");
     let draft = UnpublishedChangeRequest::new("f3", "draft");
     assert_eq!(run(&items, &[draft], &["f3"], &[])[0], row("f3", N::Go, true), "it has a draft");
 

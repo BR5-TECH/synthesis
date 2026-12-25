@@ -287,6 +287,45 @@ fn a_queue_change_makes_an_item_wait_for_another_project() {
     let waits = apply(QueueStep::AddExternalBlocker { item_id: item_id.clone(), url: url.clone() });
     assert_eq!(waits.len(), 1);
     assert_eq!((waits[0].title.as_str(), waits[0].url.as_str()), ("Token endpoint", url.as_str()));
+    // FOR-FR-XMOT, FOR-FR-URID: the Go says what the task waits for, and the wait
+    // ends when the other project closes its issue.
+    let app = h.handle();
+    let cr = crate::factory::hld::ChangeRequestRef::Draft {
+        draft_id: super::tests_create_tasks::draft(&h, "Work", "Do it."),
+    };
+    super::ops_items::link_change_request_impl(&app, &BUFFER, &fx, "issue-3", cr).unwrap();
+    let on = || {
+        use super::go::model::{GoScope, WaitKind};
+        let scope = GoScope::Items { item_ids: vec!["issue-3".into()] };
+        let shown = super::go::preview::preview_impl(&app, &BUFFER, &fx, &scope, &[]).unwrap();
+        let waits = shown.waits.into_iter().flat_map(|w| w.on);
+        waits.map(|w| (w.kind == WaitKind::External, w.label)).collect::<Vec<_>>()
+    };
+    let read = || crate::delivery::github::load_plan_impl(&app, true).map(|_| ()).unwrap();
+    let status = |name: &str| {
+        let mut fake = h.fake.lock();
+        let choice = crate::delivery::github::adapter::StatusChoice {
+            id: format!("OPT_{name}"),
+            name: name.into(),
+        };
+        fake.status_field.as_mut().unwrap().options.push(choice);
+        fake.board.iter_mut().find(|b| b.0 == "ITEM_3").unwrap().1 = Some(name.into());
+    };
+    assert_eq!(on(), [(true, "Token endpoint".to_string())]);
+    let states = |state: &str| {
+        let mut fake = h.fake.lock();
+        let task = fake.issues.iter_mut().find(|i| i.number == 3).unwrap();
+        task.blocked_by.iter_mut().for_each(|link| link.state = state.into());
+    };
+    states("closed");
+    read();
+    assert!(on().is_empty(), "the other project closed it");
+    status("Blocked");
+    read();
+    assert_eq!(on(), [(true, "the Blocked status on GitHub".to_string())]);
+    status("Ready");
+    states("open");
+    read();
     assert!(apply(QueueStep::RemoveExternalBlocker { item_id, url: url.clone() }).is_empty());
 
     let flow = super::tests_fake::flow_harness();

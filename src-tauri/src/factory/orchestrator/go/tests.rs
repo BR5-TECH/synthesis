@@ -217,6 +217,9 @@ fn a_go_creates_the_tasks_in_their_order() {
     orphan.seen.retain(|s| s.id != a);
     let refused = go(&h, &fx, orphan).unwrap_err();
     assert_eq!((refused.code.as_str(), refused.key), ("waits_for_left_out", Some(b.clone())));
+    let mut headless = go_of(&scope, &shown);
+    headless.seen.retain(|s| s.id != "issue-2");
+    assert_eq!(go(&h, &fx, headless).unwrap_err().code, "waits_for_left_out");
     assert!(h.fake.writes().is_empty());
 
     let mut request = go_of(&scope, &shown);
@@ -382,4 +385,56 @@ fn a_go_on_an_adhoc_item_starts_it() {
     super::super::ops_control::resume_impl(&app, &BUFFER, &fx).unwrap();
     let again = go(&h, &fx, go_of(&scope, &seen_now(&h, &fx, &scope))).unwrap();
     assert_eq!(statuses(&again.state, &[&item]), [ItemStatus::Running]);
+}
+
+// FOR-FR-FVUV: the level goes to the milestone, to each milestone and each own
+// defect of a release, and to each item of a list. Then the ready work starts.
+#[test]
+fn each_scope_sets_the_level_that_lets_it_run() {
+    let release = GoScope::Release { name: "1.0".into() };
+    let items = GoScope::Items { item_ids: vec!["t1".into(), "d1".into()] };
+    for (scope, levels, starts) in [
+        (GoScope::Milestone { item_id: "m1".into() }, vec!["m1"], vec!["t1"]),
+        (release, vec!["d1", "m1"], vec!["d1", "t1"]),
+        (items, vec!["d1", "t1"], vec!["d1", "t1"]),
+    ] {
+        let h = flow_harness();
+        let fx = FakeEffects::default();
+        let mut body = super::super::tests_fake::plan_body();
+        body["items"][4]["release"] = "1.0".into();
+        h.write(super::super::tests_fake::FLOW, &body.to_string());
+        link(&h, &fx, &["t1", "t2", "d1"]);
+        let answer = go(&h, &fx, go_of(&scope, &seen_now(&h, &fx, &scope))).unwrap();
+        assert!(answer.complete, "{scope:?}: {:?}", answer.error);
+        let mut set = ids(&answer.state.autonomy.items, |i| &i.item_id);
+        set.sort();
+        assert_eq!(set, levels, "{scope:?}");
+        let mut started = start_due(&h.handle(), &BUFFER, &fx).unwrap();
+        started.sort();
+        assert_eq!(started, starts, "{scope:?}");
+    }
+}
+
+// FOR-FR-TNRU: while a Go runs, another one is refused and writes nothing. A Go
+// that panicked holds nothing.
+#[test]
+fn one_go_runs_at_a_time() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    link(&h, &fx, &["t1"]);
+    let request = go_of(&feature("f1"), &seen_now(&h, &fx, &feature("f1")));
+    let before = state(&h, &fx);
+    let lock = super::super::store::go_lock_for(&home(&h.handle()).unwrap().project_key);
+    {
+        let _running = lock.lock().unwrap();
+        assert_eq!(go(&h, &fx, request.clone()).unwrap_err().code, "go_in_progress");
+        assert_eq!(state(&h, &fx), before);
+    }
+    let held = lock.clone();
+    let panicked = std::thread::spawn(move || {
+        let _held = held.lock().unwrap();
+        panic!("a Go that panics");
+    });
+    assert!(panicked.join().is_err());
+    assert!(go(&h, &fx, request).unwrap().complete);
 }

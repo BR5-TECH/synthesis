@@ -17,6 +17,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { resetLogBufferForTest } from "../../../logging";
 import { batchDecisionRequest, resetBatchDecisionForTest } from "../../../state/batchDecision";
+import { resetBriefVisitForTest } from "../../../state/briefVisit";
 import { resetDiscussionColumns } from "../../../state/discussionColumn";
 import { resetFactoryPostsForTest, takeFactoryPost } from "../../../state/factoryPosts";
 import { configureFactoryShell, resetFactoryTabsForTest, roadmapTarget, type FactoryShellRoutes } from "../../../state/factoryTabs";
@@ -34,6 +35,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   resetFactoryTabsForTest();
   resetFactoryPostsForTest();
+  resetBriefVisitForTest();
   resetBatchDecisionForTest();
   resetDiscussionColumns();
   answer = factoryBrief();
@@ -173,17 +175,23 @@ describe("the brief", () => {
     expect(await screen.findByRole("button", { name: NO_FOCUS })).toHaveFocus();
   });
 
-  it("FFL-FR-RNUD: Mark as read and the close of the window end the visit, and the period can change", async () => {
-    show();
+  it("FFL-FR-RNUD: a visit counts from one instant, each shown answer is kept as seen, and Mark as read ends the visit", async () => {
+    const first = show();
     await screen.findByText("Nothing changed.");
-    expect(calls("get_factory_brief")[0]).toEqual({ since: null });
-    await userEvent.selectOptions(screen.getByRole("combobox"), "week");
-    await waitFor(() => expect(calls("get_factory_brief").slice(-1)[0].since).toMatch(/^\d{4}-.*\dZ$/));
-    await userEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    expect(calls("get_factory_brief")).toEqual([{ since: null }]);
     await waitFor(() => expect(calls("mark_factory_brief_seen")).toHaveLength(1));
     expect(calls("mark_factory_brief_seen")[0].at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
-    act(() => listeners["project-window-close-requested"].forEach((h) => h({ payload: { projectId: "p" } })));
+    // The surface mounts again in the same visit.
+    first.unmount();
+    show();
+    await screen.findByText("Nothing changed.");
+    expect(calls("get_factory_brief")[1]).toEqual({ since: factoryBrief().since });
     await waitFor(() => expect(calls("mark_factory_brief_seen")).toHaveLength(2));
+    await userEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    await waitFor(() => expect(calls("get_factory_brief")).toHaveLength(3));
+    expect(calls("get_factory_brief")[2]).toEqual({ since: null });
+    await userEvent.selectOptions(screen.getByRole("combobox"), "week");
+    await waitFor(() => expect(calls("get_factory_brief").slice(-1)[0].since).toMatch(/^\d{4}-.*\dZ$/));
   });
 
   it("FFL-FR-AGJN: it names the agent that answers where none is chosen", async () => {

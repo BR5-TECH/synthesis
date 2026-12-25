@@ -10,6 +10,8 @@ import type { FactoryPlan } from "../../../state/factoryPlan";
 import { showFactoryRefusal } from "../../../state/factoryToasts";
 import { planFeature, planThis } from "../../../state/planThis";
 import type { FactoryState } from "../../../types";
+import { runMainBranchWrite, WRITE_CANCELLED } from "../../../state/mainBranchWrite";
+import { asWriteRefusal, originalRefusal } from "../../Factory/tabs/mergeFlow";
 import { titledLineAt } from "./hldModel";
 
 /** The text that the author wants to plan. */
@@ -53,9 +55,14 @@ export async function planHld(input: {
     const titled = offset === null ? null : titledLineAt(source, offset, ids);
     if (titled) {
       try {
-        featureId = (await api.assignHldFeatureId(path, titled.line, titled.title)).id;
+        const { line, title } = titled;
+        const assign = () => api.assignHldFeatureId(path, line, title).catch((e: unknown) => Promise.reject(asWriteRefusal(e)));
+        // MBW-FR-RMCO: the ID is a write to the HLD file on the active branch.
+        const assigned = await runMainBranchWrite("edit_file", assign);
+        if (assigned === WRITE_CANCELLED) return false;
+        featureId = assigned.id;
       } catch (error) {
-        showFactoryRefusal("The feature got no ID", error);
+        showFactoryRefusal("The feature got no ID", originalRefusal(error));
         return false;
       }
       // The core wrote the ID to the file. The open tab takes it. Where the

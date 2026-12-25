@@ -1,11 +1,19 @@
 /** The Go window (`BTD-batch-decision.md`). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const listeners: Record<string, ((event: { payload: unknown }) => void)[]> = {};
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    (listeners[name] ??= []).push(handler);
+    return () => {
+      listeners[name] = listeners[name].filter((h) => h !== handler);
+    };
+  }),
+}));
 
 import { resetLogBufferForTest } from "../../logging";
 import { batchDecisionRequest, openGo, resetBatchDecisionForTest, type GoRequest } from "../../state/batchDecision";
@@ -67,6 +75,8 @@ beforeEach(() => {
         return Promise.resolve({ id: "d1", name: "Store the card", promptPath: "p.md" });
       case "load_draft_file_contents":
         return Promise.resolve({ body: "The card is stored.", checksum: "c" });
+      case "set_factory_merge_rule":
+        return Promise.resolve(structuredClone(state));
       case "start_factory_runs":
         return Promise.resolve({ started: ["t1"], held: [], refused: [] });
       default:
@@ -102,8 +112,14 @@ describe("the Go window", () => {
     await open();
     await userEvent.click(screen.getByRole("checkbox", { name: "In this Go: Store the card" }));
     expect(screen.getByRole("checkbox", { name: "In this Go: Show the card" })).not.toBeChecked();
+    // t1 is approved, so it starts with the scope and has nothing to clear.
+    expect(screen.queryByRole("checkbox", { name: "In this Go: Tokenize" })).toBeNull();
     expect(screen.getByTestId("go-row-d1")).toHaveTextContent("not in this Go");
     await userEvent.click(screen.getByRole("radio", { name: "Merge when green" }));
+    // BTD-FR-ICUG: a read of the plan again keeps what the author chose.
+    const reads = calls("preview_factory_go").length;
+    act(() => listeners["factory-changed"].forEach((h) => h({ payload: {} })));
+    await waitFor(() => expect(calls("preview_factory_go").length).toBe(reads + 1));
     await give();
     await waitFor(() => expect(calls("go_factory")).toHaveLength(1));
     const [call] = calls("go_factory");
@@ -118,8 +134,52 @@ describe("the Go window", () => {
     await userEvent.click(within(row).getByRole("checkbox", { name: "Store the card" }));
     const order = [{ draftId: "d2", after: [] }];
     await waitFor(() => expect(calls("preview_factory_go").some((c) => JSON.stringify(c.order) === JSON.stringify(order))).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("go-give")).toBeEnabled());
     await give();
     await waitFor(() => expect(calls("go_factory")[0].order).toEqual(order));
+  });
+
+  it("BTD-FR-GKVX: an order that the core refuses says why, and the last order stays", async () => {
+    await open();
+    const plain = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: { order?: unknown[] }) =>
+      cmd === "preview_factory_go" && (args.order ?? []).length > 0
+        ? Promise.reject({ code: "order_cycle", message: "The change requests wait for each other." })
+        : plain(cmd, args),
+    );
+    const row = screen.getByTestId("go-row-d1");
+    await userEvent.click(within(row).getByText("Waits for"));
+    await userEvent.click(within(row).getByRole("checkbox", { name: "Show the card" }));
+    expect(await screen.findByTestId("go-refusal")).toHaveTextContent("wait for each other");
+    await waitFor(() => expect(screen.getByTestId("go-give")).toBeEnabled());
+    await give();
+    await waitFor(() => expect(calls("go_factory")[0].order).toEqual([]));
+  });
+
+  it.each([true, false])("BTD-FR-PFYA: Project rule removes the rule of the feature after the Go alone (complete: %s)", async (complete) => {
+    state.mergeRule.features = [{ itemId: "f1", rule: "when_green" }];
+    await open();
+    await userEvent.click(await screen.findByRole("radio", { name: "Project rule: Ask me" }));
+    if (!complete) answer = () => Promise.reject({ code: "go_in_progress", message: "Another Go runs. Wait for it." });
+    await give();
+    await waitFor(() => expect(calls("go_factory")).toHaveLength(1));
+    if (complete) {
+      await waitFor(() => expect(calls("set_factory_merge_rule")).toEqual([{ scope: { kind: "item", itemId: "f1" }, rule: null }]));
+    } else {
+      await screen.findByTestId("go-refusal");
+      expect(calls("set_factory_merge_rule")).toEqual([]);
+    }
+  });
+
+  it("BTD-FR-FWGD, BTD-FR-LIFP: a Go that stops because the work changed asks for a new look, and not for Continue", async () => {
+    await open();
+    const error = { code: "scope_changed", message: "The work changed since you read it.", id: "d1" };
+    answer = () => Promise.resolve({ complete: false, step: "approvals", error, statusError: null, state });
+    preview.seen = preview.seen.map((x) => (x.id === "d1" ? { ...x, fingerprint: "d1-2" } : x));
+    await give();
+    expect(await screen.findByTestId("go-refusal")).toHaveTextContent("What is done stays done. Look at it again.");
+    expect(within(screen.getByTestId("go-row-d1")).getByText("changed")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   });
 
   it("BTD-FR-KNVT: a row opens the text of its change request in place", async () => {

@@ -269,7 +269,7 @@ impl<'a> Work<'a> {
             at: feature_at.clone(),
             fingerprint: match &made {
                 Some(id) => self.fingerprint(id),
-                None => package::row_fingerprint(feature_row),
+                None => package.feature_fingerprint(),
             },
             feature: None,
             creates: None,

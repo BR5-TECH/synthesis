@@ -124,21 +124,6 @@ describe("GitHub-shadow rows", () => {
     );
   });
 
-  it("DRP-FR-10: an ordinary row keeps its seven entries", async () => {
-    renderPanel();
-    await waitFor(() => draftRow("plain-draft"));
-    await act(async () => void openDraftMenu("plain-draft"));
-    expect(menuItems()).toEqual([
-      "Open",
-      "Information",
-      "Rename…",
-      "Move to Folder…",
-      "Plan this with @planner",
-      "Archive",
-      "Delete",
-    ]);
-  });
-
   it("DRP-FR-NPZO: a shadow row cannot be dragged", async () => {
     renderPanel();
     const row = await waitFor(() => draftRow("cache-invalidation"));

@@ -20,18 +20,20 @@ import type { HldEditor } from "./useHldEditor";
  * selection, the menu of the system shows.
  */
 function useSelectionMenu(hld: HldEditor) {
-  const [at, setAt] = useState<{ x: number; y: number; text: string; plan: () => void } | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number; text: string; plan: () => void; opener: HTMLElement | null } | null>(null);
   const open = (e: MouseEvent) => {
-    if (!(e.target as Element).closest("textarea, .ProseMirror")) return;
+    const opener = (e.target as Element).closest<HTMLElement>("textarea, .ProseMirror");
+    if (!opener) return;
     const selected = hld.selectionPlan();
     if (!selected) return;
     e.preventDefault();
-    setAt({ x: e.clientX, y: e.clientY, ...selected });
+    setAt({ x: e.clientX, y: e.clientY, opener, ...selected });
   };
   const shown = at && (
     <PointMenu
       label="Actions of the selected text"
       at={at}
+      opener={at.opener}
       onClose={() => setAt(null)}
       entries={[
         { label: `Plan this with @${hld.planner ?? "planner"}`, onSelect: at.plan },

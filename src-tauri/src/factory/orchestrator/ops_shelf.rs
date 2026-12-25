@@ -6,6 +6,7 @@ use tauri::{AppHandle, Runtime};
 
 use crate::factory::error::{ERR_DATE_INVALID, ERR_NOTE_TOO_LONG};
 use crate::factory::hld::index::read_index;
+use crate::factory::settings::change_record;
 use crate::factory::FactoryError;
 use crate::logging::LogBuffer;
 use crate::project_settings::factory_settings::{
@@ -13,7 +14,6 @@ use crate::project_settings::factory_settings::{
 };
 
 use super::effects::FactoryEffects;
-use super::go::run::save_settings;
 use super::model::FactoryState;
 use super::oplog::Op;
 use super::ops_control::state_after;
@@ -70,14 +70,19 @@ pub fn set_shelf_impl<R: Runtime>(
     let on = entry.is_some();
     let run = || {
         let snapshot = Snapshot::take(app, effects)?;
-        let mut record = snapshot.settings.clone();
         // An entry of an item that is gone can still be taken off.
-        record.shelf.retain(|e| e.target != target);
-        if let Some(given) = entry {
-            require_target(&snapshot, &target)?;
-            record.shelf.push(entry_of(&target, given)?);
-        }
-        save_settings(&snapshot, &record)?;
+        let added = match entry {
+            Some(given) => {
+                require_target(&snapshot, &target)?;
+                Some(entry_of(&target, given)?)
+            }
+            None => None,
+        };
+        change_record(&snapshot.root, |record| {
+            record.shelf.retain(|e| e.target != target);
+            record.shelf.extend(added);
+            Ok(())
+        })?;
         super::recompute::schedule(app);
         state_after(app, effects, true)
     };

@@ -53,7 +53,10 @@ export function openPackageGo(
     const own = acceptEdits(agentRow, store.draftOf(proposalId, row.key), store.baseOf(proposalId, row.key));
     if (own && row.state === "waiting") edits.push({ rowKey: row.key, edits: own });
   }
+  const milestoneKey = feature.kind === "create_issue" ? feature.fields.milestoneRow : null;
+  const milestone = view.rows.find((r) => r.key === milestoneKey && r.state === "waiting");
   openGo({
+    ...(milestone ? { milestone: rowTitle(milestone) } : {}),
     scope: { kind: "package", discussionId, proposalId, rowKey: featureKey, edits },
     name: rowTitle(feature),
     texts,

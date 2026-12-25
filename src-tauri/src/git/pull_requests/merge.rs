@@ -15,26 +15,52 @@ pub const ERR_HEAD_MOVED: &str = "head_moved";
 /// GitHub refused the merge. Its reason follows the code after a colon.
 pub const ERR_MERGE_REFUSED: &str = "merge_refused";
 
-/// FMR-FR-BFAO: the first method that the repository allows: squash, merge
-/// commit, rebase. GitHub leaves the settings out for a token that cannot read
-/// them, and then a refusal of the squash names the reason.
-fn method_of(repository: &Value) -> &'static str {
-    let allowed = |key: &str| repository.get(key).and_then(Value::as_bool).unwrap_or(false);
-    [("allow_squash_merge", "squash"), ("allow_merge_commit", "merge")]
-        .into_iter()
-        .chain([("allow_rebase_merge", "rebase")])
-        .find_map(|(key, method)| allowed(key).then_some(method))
-        .unwrap_or("squash")
+/// The longest reason of GitHub that is kept, in characters.
+const REASON_CHARS: usize = 200;
+
+/// FMR-FR-BFAO: the methods to try, in this order: squash, merge commit,
+/// rebase. It is the first one that the repository allows. GitHub leaves the
+/// settings out for a token that cannot read them, and then each one is tried
+/// until GitHub allows one.
+fn methods_of(repository: &Value) -> Vec<&'static str> {
+    let all = [
+        ("allow_squash_merge", "squash"),
+        ("allow_merge_commit", "merge"),
+        ("allow_rebase_merge", "rebase"),
+    ];
+    let flag = |key: &str| repository.get(key).and_then(Value::as_bool);
+    match all.iter().find(|(key, _)| flag(key) == Some(true)) {
+        Some((_, method)) => vec![method],
+        None => all.iter().filter(|(key, _)| flag(key).is_none()).map(|(_, m)| *m).collect(),
+    }
+}
+
+/// Whether GitHub refused the method alone, for example with
+/// `Squash merges are not allowed on this repository.`
+fn refuses_method(failure: &GithubWriteFailure) -> bool {
+    matches!(failure, GithubWriteFailure::Invalid(reason) if reason.contains("not allowed on this repository"))
+}
+
+fn refused(reason: &str) -> String {
+    let line = reason.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line: String = line.chars().take(REASON_CHARS).collect();
+    if line.is_empty() {
+        ERR_MERGE_REFUSED.to_string()
+    } else {
+        format!("{ERR_MERGE_REFUSED}: {line}")
+    }
 }
 
 fn merge_error(failure: GithubWriteFailure) -> String {
     match failure {
         // GitHub answers 409 where the named head is not the head any more.
         GithubWriteFailure::Conflict => ERR_HEAD_MOVED.to_string(),
-        GithubWriteFailure::Invalid(reason) if !reason.trim().is_empty() => {
-            format!("{ERR_MERGE_REFUSED}: {}", reason.trim())
+        GithubWriteFailure::Invalid(reason) => refused(&reason),
+        // FMR-FR-FQVU: a token with no right gets the same answer each time, so
+        // it is a refusal that the author sees, and not a request to repeat.
+        GithubWriteFailure::Rejected | GithubWriteFailure::NotFound => {
+            refused("The GitHub token has no right to merge this pull request.")
         }
-        GithubWriteFailure::Invalid(_) => ERR_MERGE_REFUSED.to_string(),
         other => super::create::write_error(other),
     }
 }
@@ -59,13 +85,25 @@ where
         |target, client| {
             let repository = format!("/repos/{}/{}", target.owner, target.repo);
             let settings = client.get_json(&target.secret, &repository).unwrap_or(Value::Null);
-            let request = json!({ "sha": head, "merge_method": method_of(&settings) });
             let path = format!("{repository}/pulls/{number}/merge");
-            let answer = client.put_json(&target.secret, &path, &request).map_err(merge_error)?;
-            match answer.get("merged").and_then(Value::as_bool) {
-                Some(true) => Ok(()),
-                _ => Err(ERR_MERGE_REFUSED.to_string()),
+            let mut last = Err(refused("The repository allows no merge method."));
+            for method in methods_of(&settings) {
+                let request = json!({ "sha": head, "merge_method": method });
+                match client.put_json(&target.secret, &path, &request) {
+                    Ok(answer) if answer.get("merged").and_then(Value::as_bool) == Some(true) => {
+                        return Ok(())
+                    }
+                    Ok(_) => return Err(refused("")),
+                    Err(failure) => {
+                        let next = refuses_method(&failure);
+                        last = Err(merge_error(failure));
+                        if !next {
+                            break;
+                        }
+                    }
+                }
             }
+            last
         },
         |_| log_fields! {},
     )
@@ -82,9 +120,9 @@ mod tests {
             (json!({ "allow_squash_merge": true, "allow_merge_commit": true }), "squash"),
             (json!({ "allow_squash_merge": false, "allow_merge_commit": true }), "merge"),
             (json!({ "allow_rebase_merge": true }), "rebase"),
-            (Value::Null, "squash"),
+            (Value::Null, "squash,merge,rebase"),
         ] {
-            assert_eq!(method_of(&settings), method, "{settings}");
+            assert_eq!(methods_of(&settings).join(","), method, "{settings}");
         }
     }
 
@@ -100,6 +138,10 @@ mod tests {
             ),
             (GithubWriteFailure::Invalid(String::new()), "merge_refused"),
             (GithubWriteFailure::Unreachable, "github_unreachable"),
+            (
+                GithubWriteFailure::Rejected,
+                "merge_refused: The GitHub token has no right to merge this pull request.",
+            ),
         ] {
             assert_eq!(merge_error(failure), wire);
         }

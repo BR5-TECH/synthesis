@@ -291,6 +291,16 @@ fn the_rule_merges_a_green_pull_request_after_a_read() {
     rule(&h, &fx, of_feature(), None);
     let none = merge_when_green_impl(&h.handle(), &BUFFER, &fx, &["run-9".to_string()]);
     assert!(none.is_empty(), "no read of this run since the start");
+    let because = |reasons: Vec<R>| {
+        let lines = reasons.into_iter().map(|code| ReasonLine { code, detail: None }).collect();
+        fx.runs.lock().unwrap().get_mut("run-1").unwrap().merge.reasons = lines;
+    };
+    for reason in [R::CheckFailed, R::ChecksPending] {
+        because(vec![reason]);
+        assert!(by_rule(&h, &fx).is_empty(), "{reason:?} is not green");
+    }
+    because(vec![]);
+    assert!(merges(&fx).is_empty());
     assert_eq!(by_rule(&h, &fx), ["t1"]);
     assert_eq!(merges(&fx), ["merge run-1 at h1"]);
     assert_eq!(status(&h, &fx), ItemStatus::Merged);
@@ -316,8 +326,9 @@ fn a_pause_stops_the_rule_and_the_cost_gate_does_not() {
     assert_eq!(by_rule(&h, &fx), ["t1"]);
 }
 
-// FMR-FR-FQVU, FMR-FR-VQLT: one automatic merge for one head. A new head, and a
-// request with no answer about the merge, can go again.
+// FMR-FR-FQVU, FMR-FR-VQLT: one automatic merge for one head that GitHub
+// answered. A new head, and a request with no answer about the merge, also
+// because the application ended, can go again.
 #[test]
 fn a_refused_head_is_not_sent_again() {
     let h = flow_harness();

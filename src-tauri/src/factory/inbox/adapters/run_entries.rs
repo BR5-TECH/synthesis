@@ -10,7 +10,7 @@ use crate::graduation::{
 };
 
 use super::runs::run_item;
-use super::{accept, AdapterInputs, InboundItem, Recommendation, RecommendedAnswer};
+use super::{accept, recommend, AdapterInputs, InboundItem, Recommendation, RecommendedAnswer};
 
 /// The notes and the follow-ups of one run record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -112,10 +112,11 @@ pub fn follow_ups(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
 fn recommended(inputs: &AdapterInputs<'_>, follow_up: &FollowUp) -> Option<Recommendation> {
     let title = follow_up.title.trim();
     if inputs.base.open_titles.iter().any(|t| t.trim().eq_ignore_ascii_case(title)) {
-        return Some(Recommendation {
-            answer: RecommendedAnswer::Dismiss,
-            reason: "The plan or a change has this title already.".into(),
-        });
+        return recommend(
+            RecommendedAnswer::Dismiss,
+            "The plan or a change has this title already.",
+            &follow_up.title,
+        );
     }
-    accept(&follow_up.reason)
+    accept(&follow_up.reason, &format!("{}\n{}", follow_up.title, follow_up.description))
 }

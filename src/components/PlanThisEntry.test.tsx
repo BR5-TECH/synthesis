@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
+const onDone = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
@@ -19,6 +20,7 @@ let unpublished: { draftId: string }[];
 
 beforeEach(() => {
   resetLogBufferForTest();
+  onDone.mockClear();
   resetFactoryPostsForTest();
   resetFactoryTabsForTest();
   source = { kind: "file", flowId: "p", path: "p" };
@@ -35,7 +37,6 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const DRAFT: PlanSource = { kind: "draft", draftId: "d-1", name: "Alerts" };
-const onDone = vi.fn();
 const show = (about: PlanSource, refusal: string | null = null) =>
   render(
     <PlanThisEntry source={about} refusal={refusal} onDone={onDone}>

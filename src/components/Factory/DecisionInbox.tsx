@@ -94,6 +94,14 @@ export function DecisionInbox({
   /** INB-FR-FGTX: the rows of the open recommendation list. */
   const [offered, setOffered] = useState<RecommendedItem[] | null>(null);
   const acceptRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** INB-FR-EHLV: the header action can go with the last recommendation. The list then takes the focus. */
+  const closeOffers = () => {
+    setOffered(null);
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) (acceptRef.current ?? listRef.current)?.focus();
+    });
+  };
   const baseId = useId();
   const optionId = (itemId: string) => `${baseId}-row-${itemId}`;
 
@@ -209,6 +217,7 @@ export function DecisionInbox({
           // its active descendant.
           <div
             className="fac-inbox__list"
+            ref={listRef}
             role="listbox"
             aria-label="Decision inbox items"
             tabIndex={0}
@@ -247,7 +256,7 @@ export function DecisionInbox({
                         <span className="fac-inbox__text">
                           <span className="dash-row__name">{item.title}</span>
                           {(meta || waits) && (
-                            <span className="fac-inbox__meta" data-wraps={item.kind === "go" || item.kind === "merge" ? "" : undefined}>
+                            <span className="fac-inbox__meta">
                               {meta && <span className="fac-inbox__meta-text">{meta}</span>}
                               {/* INB-FR-FBQS: the wait stays whole when the line is cut. */}
                               {waits && (
@@ -282,7 +291,10 @@ export function DecisionInbox({
                     <button
                       type="button"
                       className="fac-inbox__more"
-                      onClick={() => setExpanded((s) => new Set(s).add(g.group))}
+                      onClick={() => {
+                        setExpanded((s) => new Set(s).add(g.group));
+                        listRef.current?.focus();
+                      }}
                     >
                       {g.items.length - GROUP_CUT} more
                     </button>
@@ -299,7 +311,7 @@ export function DecisionInbox({
       <RecommendationList
         items={offered}
         returnFocus={acceptRef.current}
-        onClose={() => setOffered(null)}
+        onClose={closeOffers}
         onOpen={(item) => {
           setOffered(null);
           open(item);

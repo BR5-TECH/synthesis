@@ -9,6 +9,7 @@ import { useState } from "react";
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import { factoryErrorCode, factoryErrorMessage } from "../../state/factoryErrors";
+import { ensureMainBranchWrite } from "../../state/mainBranchWrite";
 import { showFactoryDone } from "../../state/factoryToasts";
 import { Modal } from "../DraftsPanelParts";
 import { KIND_LOOK, type RecommendedItem } from "./inboxModel";
@@ -46,8 +47,11 @@ export function RecommendationList({
     setBusy(true);
     setError(null);
     try {
+      // MBW-FR-RMCO: an accepted HLD hunk writes the HLD file on the active branch.
+      const writes = chosen.some((row) => row.kind === "hld_hunk");
+      if (writes && !(await ensureMainBranchWrite("accept_change"))) return setBusy(false);
       const answers = await api.acceptInboxRecommendations(
-        chosen.map((row) => ({ id: row.id, answer: row.recommendation.answer })),
+        chosen.map(({ id, recommendation: { answer, basis } }) => ({ id, answer, basis })),
       );
       const refused = new Map(
         answers.filter((a) => a.result === "refused").map((a) => [a.id, a.error ? factoryErrorMessage(a.error) : "Not applied."]),

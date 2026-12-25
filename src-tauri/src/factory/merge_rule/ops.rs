@@ -8,7 +8,7 @@ use tauri::{AppHandle, Runtime};
 
 use crate::factory::error::{ERR_NOT_A_FEATURE, ERR_NOT_GREEN};
 use crate::factory::orchestrator::effects::{FactoryEffects, LiveEffects};
-use crate::factory::orchestrator::go::run::{put_feature_rule, save_settings};
+use crate::factory::orchestrator::go::run::put_feature_rule;
 use crate::factory::orchestrator::model::{
     AutonomyScope, FactoryItem, FactoryState, ItemStatus, PauseReason,
 };
@@ -17,6 +17,7 @@ use crate::factory::orchestrator::ops_control::state_after;
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::orchestrator::status::latest_run;
 use crate::factory::orchestrator::store::{home, lock_for, update};
+use crate::factory::settings::change_record;
 use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
 use crate::git::pull_requests::merge::{ERR_HEAD_MOVED, ERR_MERGE_REFUSED};
@@ -36,28 +37,27 @@ pub fn set_rule_impl<R: Runtime>(
     let op = Op::start(app, buffer, "set_factory_merge_rule");
     let run = || {
         let snapshot = Snapshot::take(app, effects)?;
-        let mut record = snapshot.settings.clone();
-        match &scope {
-            AutonomyScope::Project => record.merge_rule = rule.unwrap_or_default(),
-            AutonomyScope::Item { item_id } => {
-                let kind = snapshot.plan.item(item_id).map(|i| i.kind);
+        if let AutonomyScope::Item { item_id } = &scope {
+            match snapshot.plan.item(item_id).map(|i| i.kind) {
+                Some(Kind::Feature) => {}
                 // The rule of an item that is gone can still be removed.
-                if rule.is_some() || kind.is_some() {
-                    match kind {
-                        None => return Err(FactoryError::unknown_item()),
-                        Some(Kind::Feature) => {}
-                        Some(_) => {
-                            return Err(FactoryError::new(
-                                ERR_NOT_A_FEATURE,
-                                "Only a feature has a merge rule of its own.",
-                            ))
-                        }
-                    }
+                None if rule.is_none() => {}
+                None => return Err(FactoryError::unknown_item()),
+                Some(_) => {
+                    return Err(FactoryError::new(
+                        ERR_NOT_A_FEATURE,
+                        "Only a feature has a merge rule of its own.",
+                    ))
                 }
-                put_feature_rule(&mut record, item_id, rule);
             }
         }
-        save_settings(&snapshot, &record)?;
+        change_record(&snapshot.root, |record| {
+            match &scope {
+                AutonomyScope::Project => record.merge_rule = rule.unwrap_or_default(),
+                AutonomyScope::Item { item_id } => put_feature_rule(record, item_id, rule),
+            }
+            Ok(())
+        })?;
         crate::factory::orchestrator::recompute::schedule(app);
         state_after(app, effects, true)
     };
@@ -120,13 +120,6 @@ fn send<R: Runtime>(
 ) -> Result<(), FactoryError> {
     let (run_id, _) = latest_run(&snapshot.store, item_id, &snapshot.runs)
         .ok_or_else(FactoryError::unknown_item)?;
-    if by == MergedBy::Rule {
-        // Kept before the request, so a crash never sends a second one.
-        update(&snapshot.home, |state| {
-            state.task_mut(item_id).merge_sent = Some(head.to_string());
-            Ok(())
-        })?;
-    }
     let sent = effects.merge_pull_request(app, &run_id, head);
     update(&snapshot.home, |state| {
         let record = state.task_mut(item_id);
@@ -145,7 +138,6 @@ fn send<R: Runtime>(
                 record.merge_refusal = Some(MergeRefusal { head: head.to_string(), message });
             }
             // No answer of GitHub about the merge: the next read decides again.
-            Err(_) if by == MergedBy::Rule => record.merge_sent = None,
             Err(_) => {}
         }
         Ok(())
@@ -275,11 +267,14 @@ pub fn merge_when_green_impl<R: Runtime>(
             let state = item.merge.as_ref()?;
             let head = state.head.clone()?;
             let run = item.latest_run.as_ref()?;
-            let sent = snapshot.store.task(id).and_then(|r| r.merge_sent.as_deref());
+            // FMR-FR-FQVU: GitHub took the merge of this head. A refused head is
+            // not green. A request that got no answer, also because the
+            // application ended, goes again: it names the same head.
+            let taken = snapshot.store.task(id).and_then(|r| r.merged_by.as_ref());
             let due = state.rule == MergeRule::WhenGreen
                 && state.state == MergeColor::Green
                 && read.contains(&run.run_id)
-                && sent != Some(head.as_str());
+                && taken.is_none_or(|m| m.head != head);
             due.then(|| (id.clone(), head))
         });
         let Some((item_id, head)) = next else { return merged };

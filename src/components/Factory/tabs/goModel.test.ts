@@ -45,12 +45,14 @@ describe("a Go", () => {
   });
 
   it.each([
-    [none, none, "Approves 1 feature and 3 change requests, creates 3 tasks, starts 2 now."],
-    [new Set(["b", "c"]), none, "Approves 1 feature and 1 change request, creates 1 task, starts 2 now."],
-    [new Set(["a", "b", "c"]), new Set(["t1"]), "Approves 1 feature."],
-    [new Set(["t1", "a", "b", "c"]), none, "Nothing starts now."],
-  ])("BTD-FR-UXFX, FOR-FR-LPUN: the summary counts what is not cleared", (cleared, held, line) => {
-    expect(summaryLine(PREVIEW, seenOf(PREVIEW, rows, cleared, features), features, held)).toBe(line);
+    [none, none, null, "Approves 1 feature and 3 change requests, creates 3 tasks, starts 2 now."],
+    [none, none, 1, "Approves 1 feature and 3 change requests, creates 3 tasks, starts 1 now, starts 1 when a slot is free."],
+    [new Set(["b", "c"]), none, null, "Approves 1 feature and 1 change request, creates 1 task, starts 2 now."],
+    [new Set(["a", "b", "c"]), new Set(["t1"]), null, "Approves 1 feature."],
+    [new Set(["t1", "a", "b", "c"]), none, null, "Nothing starts now."],
+  ])("BTD-FR-UXFX, BTD-FR-MICJ, FOR-FR-LPUN: the summary counts what is not cleared, and says the same as the rows", (cleared, held, free, line) => {
+    const starts = goStarts(PREVIEW, rows.filter((r) => !cleared.has(r.id)), held, free);
+    expect(summaryLine(PREVIEW, seenOf(PREVIEW, rows, cleared, features), features, starts)).toBe(line);
   });
 
   it("BTD-FR-MICJ: when each row starts", () => {

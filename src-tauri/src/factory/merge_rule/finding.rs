@@ -64,7 +64,16 @@ fn reasons_of_read(
     let mut explained = false;
     if !read.failed_checks.is_empty() {
         let names: Vec<&str> = read.failed_checks.iter().map(|c| c.name.as_str()).collect();
-        add(repairable(repairs.check, R::CheckFailed), Some(names.join(", ")));
+        // A check name is the text of another application: one short line.
+        let names: String = names
+            .join(", ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(200)
+            .collect();
+        add(repairable(repairs.check, R::CheckFailed), Some(names));
         explained = true;
     }
     // AWK-FR-EABR: a check that no change of the branch repairs.

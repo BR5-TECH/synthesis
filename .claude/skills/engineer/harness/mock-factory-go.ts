@@ -119,7 +119,7 @@ const base = (id: string, kind: string, title: string): Item => ({
 
 /** DIB-FR-ZAAZ: the rows with a recommended answer. */
 export function recommendedRows(): Item[] {
-  const accept = (reason: string) => ({ answer: "accept", reason });
+  const accept = (reason: string) => ({ answer: "accept", reason, basis: reason });
   return [
     {
       ...base("hld_hunk:pp-hld-1", "hld_hunk", "flows/payments-hld.md"),

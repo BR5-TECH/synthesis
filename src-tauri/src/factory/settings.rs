@@ -23,6 +23,7 @@ use crate::project_settings::factory_settings::{
     FactorySaveError, FactorySettingsRecord, ItemAutonomy, MergeRule, RoleSlots,
 };
 
+use super::orchestrator::store::lock_for;
 use super::FactoryError;
 
 /// FOR contract surface `FactorySettings`.
@@ -79,6 +80,24 @@ pub fn read_record(root: &RootFs) -> Result<FactorySettingsRecord, FactoryError>
     load_factory_settings_from(root).map_err(|e| FactoryError::store(&e))
 }
 
+/// PSS-FR-YIKN: read the record of `root`, change it, and store it, under one
+/// lock. Two changes at the same time each keep what the other one stored. A
+/// change that returns an error writes nothing.
+pub fn change_record<T>(
+    root: &RootFs,
+    change: impl FnOnce(&mut FactorySettingsRecord) -> Result<T, FactoryError>,
+) -> Result<T, FactoryError> {
+    let lock = lock_for(&format!("settings:{}", root.path().display()));
+    let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let mut record = read_record(root)?;
+    let out = change(&mut record)?;
+    save_factory_settings_to(root, &record).map_err(|e| match e {
+        FactorySaveError::Invalid(r) => FactoryError::settings_invalid(r.key, r.message),
+        FactorySaveError::Store(cause) => FactoryError::store(&cause),
+    })?;
+    Ok(out)
+}
+
 /// FOR-FR-KQRA: store the editable part of `settings` in the record of
 /// `root`, and return the stored settings and whether the HLD files or the
 /// components changed (HLI-FR-LDDU). The autonomy levels and the limits are
@@ -88,19 +107,13 @@ pub fn write_settings(
     root: &RootFs,
     settings: &FactorySettings,
 ) -> Result<(FactorySettings, bool), FactoryError> {
-    let stored = read_record(root)?;
-    let record = FactorySettingsRecord {
-        hld_paths: settings.hld_paths.clone(),
-        components: settings.components.clone(),
-        roles: settings.roles.clone(),
-        proof_of_delivery: settings.proof_of_delivery,
-        ..stored.clone()
-    };
-    save_factory_settings_to(root, &record).map_err(|e| match e {
-        FactorySaveError::Invalid(refusal) => {
-            FactoryError::settings_invalid(refusal.key, refusal.message)
-        }
-        FactorySaveError::Store(cause) => FactoryError::store(&cause),
+    let stored = change_record(root, |record| {
+        let stored = record.clone();
+        record.hld_paths = settings.hld_paths.clone();
+        record.components = settings.components.clone();
+        record.roles = settings.roles.clone();
+        record.proof_of_delivery = settings.proof_of_delivery;
+        Ok(stored)
     })?;
     let written = read_record(root)?;
     let hld_changed =

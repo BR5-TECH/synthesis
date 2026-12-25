@@ -88,7 +88,10 @@ beforeEach(() => {
   };
   configureFactoryShell(routes as unknown as FactoryShellRoutes);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const outline = () => screen.getByTestId("hld-outline");
 

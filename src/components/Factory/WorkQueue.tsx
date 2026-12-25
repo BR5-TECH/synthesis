@@ -138,6 +138,7 @@ export function WorkQueue({
   return (
     <section
       className="dash-widget fac-queue"
+      tabIndex={-1}
       data-testid="work-queue"
       data-stale={state.stale ? "true" : undefined}
       aria-label="Work queue"

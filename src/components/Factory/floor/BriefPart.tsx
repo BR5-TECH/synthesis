@@ -1,5 +1,5 @@
 /** One part of the brief: a heading, and at most five rows with `N more` (FFL-FR-RLGR). */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { PART_CUT } from "./briefModel";
 
@@ -23,6 +23,12 @@ export function BriefPart({ title, rows, trailing, children }: {
   children?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  // The button goes, so the first new row takes the focus.
+  const showAll = () => {
+    setAll(true);
+    requestAnimationFrame(() => list.current?.children[PART_CUT]?.querySelector("button")?.focus());
+  };
   const shown = all ? rows : rows.slice(0, PART_CUT);
   return (
     <section className="fac-brief__part" aria-label={title}>
@@ -32,7 +38,7 @@ export function BriefPart({ title, rows, trailing, children }: {
       </div>
       {children}
       {rows.length > 0 && (
-        <ul className="fac-brief__rows">
+        <ul className="fac-brief__rows" ref={list}>
           {shown.map((row) => (
             <li key={row.key} className="fac-brief__row">
               {row.onOpen ? (
@@ -50,7 +56,7 @@ export function BriefPart({ title, rows, trailing, children }: {
         </ul>
       )}
       {shown.length < rows.length && (
-        <button type="button" className="fac-brief__more" onClick={() => setAll(true)}>
+        <button type="button" className="fac-brief__more" onClick={showAll}>
           {rows.length - shown.length} more
         </button>
       )}

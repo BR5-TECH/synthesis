@@ -15,14 +15,15 @@ use crate::factory::FactoryError;
 use crate::graduation::FollowUpDecision;
 use crate::logging::{LogBuffer, LogSink};
 
-use super::model::{InboxItem, InboxKind, RecommendedAnswer};
+use super::model::{InboxItem, InboxKind, Recommendation, RecommendedAnswer};
 use super::ops::list_impl;
 
-/// One recommendation, with the answer that the author saw.
+/// One recommendation, with the answer and the basis that the author saw.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Chosen {
     pub id: String,
     pub answer: RecommendedAnswer,
+    pub basis: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -99,15 +100,16 @@ where
     let op = Op::start(app, buffer, "accept_inbox_recommendations");
     let mut out = Vec::with_capacity(chosen.len());
     for one in chosen {
-        // Each decision can change the list, so it is read again.
-        let items = list_impl(app, buffer, effects).map_err(|e| op.refuse(e))?;
-        let same = |i: &&InboxItem| {
-            i.id == one.id && i.recommendation.as_ref().is_some_and(|r| r.answer == one.answer)
+        let same = |i: &InboxItem| {
+            let seen = |r: &Recommendation| r.answer == one.answer && r.basis == one.basis;
+            i.id == one.id && i.recommendation.as_ref().is_some_and(seen)
         };
-        let done = match items.iter().find(same) {
-            Some(item) => apply(app, buffer, effects, item, one.answer),
-            None => Err(not_recommended()),
-        };
+        // Each decision can change the list, so it is read again. A list that
+        // does not read now refuses this item, and not what is applied already.
+        let done = list_impl(app, buffer, effects).and_then(|items| {
+            let item = items.iter().find(|i| same(i)).ok_or_else(not_recommended)?;
+            apply(app, buffer, effects, item, one.answer)
+        });
         out.push(AcceptedItem {
             id: one.id.clone(),
             result: if done.is_ok() { AcceptResult::Applied } else { AcceptResult::Refused },

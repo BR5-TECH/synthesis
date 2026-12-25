@@ -111,6 +111,9 @@ pub enum RecommendedAnswer {
 pub struct Recommendation {
     pub answer: RecommendedAnswer,
     pub reason: String,
+    /// DIB-FR-MBPG: what the author saw, as a hash. A change of the item gives
+    /// another one.
+    pub basis: String,
 }
 
 /// DIB contract surface: the source of a proposal item.
@@ -198,6 +201,8 @@ pub struct HunkFact {
     pub created_at: String,
     /// DIB-FR-ZAAZ: why the agent proposes it.
     pub reason: String,
+    /// The hunks that wait, with their revisions.
+    pub basis: String,
 }
 
 /// Everything the list is derived from.

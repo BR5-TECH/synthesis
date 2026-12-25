@@ -6,6 +6,7 @@
 use tauri::{AppHandle, Runtime};
 
 use crate::factory::error::{ERR_NOT_APPROVABLE, ERR_UNKNOWN_PROPOSAL};
+use crate::factory::settings::change_record;
 use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
 use crate::logging::LogBuffer;
@@ -13,7 +14,6 @@ use crate::project_settings::factory_settings::{AutonomyLevel, ItemAutonomy};
 
 use super::effects::FactoryEffects;
 use super::events::emit_if_changed;
-use super::go::run::save_settings;
 use super::model::{
     AutonomyScope, FactoryPause, FactoryState, PauseReason, ProposalDecision, QueueChange,
     QueuePreview, QueueProposal,
@@ -62,28 +62,30 @@ pub fn set_autonomy_impl<R: Runtime>(
     let op = Op::start(app, buffer, "set_factory_autonomy");
     let run = || {
         let snapshot = Snapshot::take(app, effects)?;
-        let mut record = snapshot.settings.clone();
-        match &scope {
-            // A project level of null is the default level.
-            AutonomyScope::Project => record.autonomy = level.unwrap_or_default(),
-            AutonomyScope::Item { item_id } => {
-                match snapshot.plan.item(item_id).map(|i| i.kind) {
-                    None => return Err(FactoryError::unknown_item()),
-                    Some(Kind::Epic) => {
-                        return Err(FactoryError::new(
-                            ERR_NOT_APPROVABLE,
-                            "An epic has no autonomy level.",
-                        ))
-                    }
-                    Some(_) => {}
+        if let AutonomyScope::Item { item_id } = &scope {
+            match snapshot.plan.item(item_id).map(|i| i.kind) {
+                None => return Err(FactoryError::unknown_item()),
+                Some(Kind::Epic) => {
+                    return Err(FactoryError::new(
+                        ERR_NOT_APPROVABLE,
+                        "An epic has no autonomy level.",
+                    ))
                 }
-                record.item_autonomy.retain(|m| m.item_id != *item_id);
-                if let Some(level) = level {
-                    record.item_autonomy.push(ItemAutonomy { item_id: item_id.clone(), level });
-                }
+                Some(_) => {}
             }
         }
-        save_settings(&snapshot, &record)?;
+        change_record(&snapshot.root, |record| {
+            match &scope {
+                // A project level of null is the default level.
+                AutonomyScope::Project => record.autonomy = level.unwrap_or_default(),
+                AutonomyScope::Item { item_id } => {
+                    record.item_autonomy.retain(|m| m.item_id != *item_id);
+                    let own = level.map(|level| ItemAutonomy { item_id: item_id.clone(), level });
+                    record.item_autonomy.extend(own);
+                }
+            }
+            Ok(())
+        })?;
         super::recompute::schedule(app);
         state_after(app, effects, true)
     };

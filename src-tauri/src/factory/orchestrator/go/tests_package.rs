@@ -176,3 +176,38 @@ fn a_package_continues_after_a_failure() {
         assert_eq!(made, 1, "{title}");
     }
 }
+
+// FOR-FR-TNRU, FOR-FR-LPUN: a package that stopped, and whose new feature then
+// changed, goes on after the author reads it again. FOR-FR-IKPU: a change row
+// that the author cleared stays as it was.
+#[test]
+fn a_stopped_package_takes_a_new_look_of_the_author() {
+    let h = github();
+    let fx = FakeEffects::default();
+    let scope = propose(&h);
+    let mut request = go_of(&scope, &seen_now(&h, &fx, &scope));
+    request.seen.retain(|s| s.id != "b");
+    {
+        let mut fake = h.fake.lock();
+        fake.writes_before_failure = Some(fake.writes + 3);
+        fake.failure_code = Some("github_unreachable".into());
+    }
+    let stopped = go(&h, &fx, request).unwrap();
+    assert_eq!((stopped.complete, stopped.step), (false, Some(GoStep::Tasks)));
+    {
+        let mut fake = h.fake.lock();
+        fake.writes_before_failure = None;
+        fake.issues.iter_mut().find(|i| i.title == "Alerts").unwrap().body = "Other text.".into();
+    }
+    crate::delivery::github::load_plan_impl(&h.handle(), true).unwrap();
+    let mut again = go_of(&scope, &seen_now(&h, &fx, &scope));
+    again.seen.retain(|s| s.id != "b");
+    let done = go(&h, &fx, again).unwrap();
+    assert!(done.complete, "{:?} at {:?}", done.error, done.step);
+    let made = |title: &str| h.fake.lock().issues.iter().filter(|i| i.title == title).count();
+    assert_eq!((made("Alerts"), made("First"), made("Second")), (1, 1, 0));
+    let GoScope::Package { discussion_id, proposal_id, .. } = &scope else { unreachable!() };
+    let proposal = super::package::proposal_of(&h.handle(), discussion_id, proposal_id).unwrap();
+    let cleared = proposal.rows.iter().find(|r| r.key == "b").unwrap();
+    assert_eq!(cleared.state, RowState::Waiting);
+}

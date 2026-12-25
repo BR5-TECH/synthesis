@@ -116,8 +116,8 @@ describe("Factory command wrappers", () => {
     ["list_factory_inbox", () => factory.listFactoryInbox(), undefined],
     [
       "accept_inbox_recommendations",
-      () => factory.acceptInboxRecommendations([{ id: "hld_hunk:p1", answer: "accept" }]),
-      { items: [{ id: "hld_hunk:p1", answer: "accept" }] },
+      () => factory.acceptInboxRecommendations([{ id: "hld_hunk:p1", answer: "accept", basis: "b" }]),
+      { items: [{ id: "hld_hunk:p1", answer: "accept", basis: "b" }] },
     ],
     [
       "load_factory_spend",

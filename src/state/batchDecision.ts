@@ -29,6 +29,8 @@ export interface GoRequest {
    * holds them, with the draft edits of the author.
    */
   texts?: ReadonlyMap<string, { name: string; text: string }>;
+  /** The milestone that a package also creates, by its title. */
+  milestone?: string;
 }
 
 let current: BatchDecisionRequest | null = null;

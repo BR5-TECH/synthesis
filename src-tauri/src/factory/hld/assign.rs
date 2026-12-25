@@ -11,6 +11,7 @@ use tauri::{AppHandle, Runtime};
 use crate::factory::error::{
     ERR_HLD_CHANGED, ERR_HLD_NOT_WRITTEN, ERR_NOT_A_FEATURE_LINE, ERR_UNKNOWN_HLD_FILE,
 };
+use crate::factory::orchestrator::store::lock_for;
 use crate::factory::settings::{project_root, read_record};
 use crate::factory::FactoryError;
 use crate::logging::{log_info, log_warn, Domain, LogBuffer};
@@ -117,7 +118,18 @@ pub fn assign_impl<R: Runtime>(
 ) -> Result<AssignedId, FactoryError> {
     let started = Instant::now();
     let run = || {
+        // HLI-FR-FSMX: the main branch write check, before the file is written.
+        crate::git::write_guard::commands::require_project_branch_write(
+            app,
+            "assign_hld_feature_id",
+        )
+        .map_err(|reason| FactoryError::passed_on(&reason))?;
         let root = project_root(app)?;
+        // Two calls at the same time never give one ID twice, and an accepted
+        // hunk of the same file is not lost.
+        let ids = lock_for(&format!("hld_ids:{}", root.path().display()));
+        let _ids = ids.lock().unwrap_or_else(|p| p.into_inner());
+        let _file = crate::prompt_proposals::artifact_lock(path);
         let record = read_record(&root)?;
         if !hld_paths(&root, &record).iter().any(|p| p == path) || !root.is_file(path) {
             return Err(FactoryError::new(ERR_UNKNOWN_HLD_FILE, "This file is no HLD file."));

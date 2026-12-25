@@ -353,17 +353,18 @@ describe("DecisionInbox — follow-ups", () => {
 });
 
 describe("DecisionInbox — recommendations", () => {
-  const accept = { answer: "accept", reason: "The merge made it true." } as const;
+  const accept = { answer: "accept", reason: "The merge made it true.", basis: "b1" } as const;
   const OFFERS = [
     ...ROWS,
     inboxItem("hh", "hld_hunk", { title: "docs/HLD.md", recommendation: accept }),
-    inboxItem("qp", "queue_proposal", { title: "T8", recommendation: { answer: "accept", reason: "It moves one task." } }),
-    inboxItem("fu", "follow_up", { title: "Cache", runId: "r7", recommendation: { answer: "dismiss", reason: "It exists already." } }),
+    inboxItem("qp", "queue_proposal", { title: "T8", recommendation: { answer: "accept", reason: "It moves one task.", basis: "b2" } }),
+    inboxItem("fu", "follow_up", { title: "Cache", runId: "r7", recommendation: { answer: "dismiss", reason: "It exists already.", basis: "b3" } }),
   ];
   const header = () => screen.queryByRole("button", { name: /^Accept \d+ recommendations…$/ });
   const answers = (refused: string[]) =>
     invokeMock.mockImplementation((cmd: string, args: { items: { id: string }[] }) => {
       if (cmd === "append_log_records") return Promise.resolve();
+      if (cmd === "get_branch_write_guard") return Promise.resolve({ branch: "work", isMain: false, isDefault: false, confirmed: false });
       if (cmd !== "accept_inbox_recommendations") return Promise.reject(new Error(`unexpected command ${cmd}`));
       return Promise.resolve(
         args.items.map(({ id }) =>
@@ -387,7 +388,7 @@ describe("DecisionInbox — recommendations", () => {
 
   it("INB-FR-FGTX, INB-FR-CCXN, INB-FR-EHLV: all rows are selected; Space clears one; Accept sends the rest with the answer shown, and the focus returns", async () => {
     answers([]);
-    renderInbox(OFFERS);
+    const { rerender } = renderInbox(OFFERS);
     await userEvent.click(header()!);
     const dialog = screen.getByRole("dialog", { name: "Recommendations" });
     const boxes = within(dialog).getAllByRole("checkbox");
@@ -398,8 +399,13 @@ describe("DecisionInbox — recommendations", () => {
     expect(boxes[1]).not.toBeChecked();
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept 2" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(accepted()).toEqual([{ items: [{ id: "hh", answer: "accept" }, { id: "fu", answer: "dismiss" }] }]);
+    expect(accepted()).toEqual([{ items: [{ id: "hh", answer: "accept", basis: "b1" }, { id: "fu", answer: "dismiss", basis: "b3" }] }]);
     expect(header()).toHaveFocus();
+    // The header action goes with the last recommendation, so the list takes the focus.
+    await userEvent.click(header()!);
+    rerender(ROWS);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("listbox")).toHaveFocus());
   });
 
   it("INB-FR-CCXN: a refused row stays with its reason, and the applied rows go", async () => {

@@ -4,18 +4,20 @@
 //! `next_gate` starts at once (FOR-FR-FVUV).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::TryLockError;
 
 use tauri::{AppHandle, Runtime};
 
 use crate::factory::error::{
-    ERR_GO_IN_PROGRESS, ERR_NOT_A_FEATURE, ERR_PAUSED, ERR_SCOPE_CHANGED, ERR_WAITS_FOR_LEFT_OUT,
+    ERR_COST_GATE, ERR_GO_IN_PROGRESS, ERR_NOT_A_FEATURE, ERR_PAUSED, ERR_SCOPE_CHANGED,
+    ERR_WAITS_FOR_LEFT_OUT,
 };
+use crate::factory::settings::change_record;
 use crate::factory::FactoryError;
 use crate::logging::LogBuffer;
 use crate::map_plan::{MapPlanRow, RowFields, RowState};
 use crate::project_settings::factory_settings::{
-    save_factory_settings_to, AutonomyLevel, FactorySaveError, FactorySettingsRecord,
-    FeatureMergeRule, ItemAutonomy, MergeRule,
+    AutonomyLevel, FactorySettingsRecord, FeatureMergeRule, ItemAutonomy, MergeRule,
 };
 
 use super::super::effects::FactoryEffects;
@@ -49,17 +51,6 @@ fn scope_changed(id: &str) -> FactoryError {
         key: Some(id.to_string()),
         ..FactoryError::new(ERR_SCOPE_CHANGED, "The work changed since you read it.")
     }
-}
-
-/// PSS-FR-YIKN: store the Factory settings.
-pub fn save_settings(
-    snapshot: &Snapshot,
-    record: &FactorySettingsRecord,
-) -> Result<(), FactoryError> {
-    save_factory_settings_to(&snapshot.root, record).map(|_| ()).map_err(|e| match e {
-        FactorySaveError::Invalid(r) => FactoryError::settings_invalid(r.key, r.message),
-        FactorySaveError::Store(cause) => FactoryError::store(&cause),
-    })
 }
 
 /// One run of a Go.
@@ -294,9 +285,11 @@ impl<R: Runtime> Action<'_, R> {
         };
         let Some(feature) = feature else { return Ok(()) };
         let snapshot = self.snapshot().map_err(plain)?;
-        let mut record = snapshot.settings.clone();
-        put_feature_rule(&mut record, &feature, Some(rule));
-        save_settings(&snapshot, &record).map_err(plain)
+        change_record(&snapshot.root, |record| {
+            put_feature_rule(record, &feature, Some(rule));
+            Ok(())
+        })
+        .map_err(plain)
     }
 
     /// FOR-FR-IKPU: approve each item that the author saw, the features first.
@@ -337,17 +330,19 @@ impl<R: Runtime> Action<'_, R> {
     /// FOR-FR-FVUV: the level of the scope, last.
     fn set_level(&mut self) -> Result<(), StepError> {
         let snapshot = self.snapshot().map_err(plain)?;
-        let mut record = snapshot.settings.clone();
-        for id in level_targets(&snapshot, &self.go.scope, self.made_feature().as_deref()) {
-            record.item_autonomy.retain(|m| m.item_id != id);
-            record.item_autonomy.push(ItemAutonomy { item_id: id, level: AutonomyLevel::NextGate });
-        }
-        save_settings(&snapshot, &record).map_err(plain)?;
+        let targets = level_targets(&snapshot, &self.go.scope, self.made_feature().as_deref());
+        change_record(&snapshot.root, |record| {
+            record.item_autonomy.retain(|m| !targets.contains(&m.item_id));
+            let next = |id: String| ItemAutonomy { item_id: id, level: AutonomyLevel::NextGate };
+            record.item_autonomy.extend(targets.into_iter().map(next));
+            Ok(())
+        })
+        .map_err(plain)?;
         self.start_adhoc(&snapshot)
     }
 
-    /// No level holds for an ad-hoc item, so the Go starts it. A refusal, for
-    /// example of a pause, leaves the item `ready`.
+    /// No level holds for an ad-hoc item, so the Go starts it. A pause and a
+    /// limit leave the item `ready`, as for each other start (FOR-FR-RJSG).
     fn start_adhoc(&self, snapshot: &Snapshot) -> Result<(), StepError> {
         let ready: Vec<String> = self
             .go
@@ -363,7 +358,7 @@ impl<R: Runtime> Action<'_, R> {
         let started =
             start_factory_runs_impl(self.app, self.buffer, self.effects, ready, Vec::new())
                 .map_err(plain)?;
-        match started.refused.iter().find(|r| r.reason != ERR_PAUSED) {
+        match started.refused.iter().find(|r| r.reason != ERR_PAUSED && r.reason != ERR_COST_GATE) {
             None => Ok(()),
             Some(refused) => Err(about(&refused.item_id)(FactoryError::new(
                 &refused.reason,
@@ -393,6 +388,18 @@ impl<R: Runtime> Action<'_, R> {
         }
         Ok(())
     }
+}
+
+/// FOR-FR-TNRU: what the rows of a package made, for a new look of the author at
+/// it. The new fingerprint is the one that the author sees now.
+fn made_as_seen(made: &[Made], seen: &[Seen]) -> Vec<Made> {
+    let mut made = made.to_vec();
+    for entry in &mut made {
+        if let Some(now) = seen.iter().find(|s| s.id == entry.row_key) {
+            entry.fingerprint = now.fingerprint.clone();
+        }
+    }
+    made
 }
 
 /// FMR-FR-FJRP: the own merge rule of a feature, or none.
@@ -432,7 +439,7 @@ fn check_seen<R: Runtime>(
     // nothing of a feature that is not approved starts.
     let headless = now.creates.iter().find(|c| {
         seen.contains(c.id.as_str())
-            && current.contains_key(c.feature_id.as_str())
+            && now.approves.contains(&c.feature_id)
             && !seen.contains(c.feature_id.as_str())
     });
     match orphan.or(headless) {
@@ -460,8 +467,13 @@ pub fn go_impl<R: Runtime>(
     let run = || {
         let home = home(app)?;
         let lock = go_lock_for(&home.project_key);
-        let Ok(_held) = lock.try_lock() else {
-            return Err(FactoryError::new(ERR_GO_IN_PROGRESS, "Another Go runs. Wait for it."));
+        let _held = match lock.try_lock() {
+            Ok(held) => held,
+            // A Go that panicked holds nothing any more.
+            Err(TryLockError::Poisoned(held)) => held.into_inner(),
+            Err(TryLockError::WouldBlock) => {
+                return Err(FactoryError::new(ERR_GO_IN_PROGRESS, "Another Go runs. Wait for it."))
+            }
         };
         let snapshot = Snapshot::take(app, effects)?;
         let stored = go.scope.stored();
@@ -487,8 +499,7 @@ pub fn go_impl<R: Runtime>(
                 GoRecord {
                     scope: stored,
                     seen: go.seen.clone(),
-                    // What the rows of the package made stays true.
-                    made: before.map(|g| g.made.clone()).unwrap_or_default(),
+                    made: before.map(|g| made_as_seen(&g.made, &go.seen)).unwrap_or_default(),
                     step: GoStep::Package,
                     error: None,
                 }

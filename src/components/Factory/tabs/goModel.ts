@@ -65,12 +65,15 @@ export function seenOf(preview: GoPreview, rows: readonly GoRow[], cleared: Read
   return preview.seen.filter((s) => (features.has(s.id) ? held.has(s.id) : ids.has(s.id)));
 }
 
+/** BTD-FR-MICJ: the Starts cell of a row that waits for a parallel slot. */
+const FREE_SLOT = "when a slot is free";
+
 /** BTD-FR-UXFX: what the Go does, in words. */
 export function summaryLine(
   preview: GoPreview,
   seen: readonly GoSeen[],
   features: ReadonlySet<string>,
-  held: ReadonlySet<string>,
+  starts: ReadonlyMap<string, string>,
 ): string {
   const ids = new Set(seen.map((s) => s.id));
   const approves = preview.approves.filter((id) => ids.has(id));
@@ -81,11 +84,14 @@ export function summaryLine(
     ofRows > 0 ? count(ofRows, "change request") : null,
   ].filter((p) => p !== null);
   const creates = preview.creates.filter((c) => ids.has(c.id)).length;
-  const starts = preview.startsNow.filter((id) => ids.has(id) && !held.has(id)).length;
+  const cells = [...starts].filter(([id]) => ids.has(id)).map(([, cell]) => cell);
+  const now = cells.filter((cell) => cell === "now").length;
+  const later = cells.filter((cell) => cell === FREE_SLOT).length;
   const parts = [
     approved.length > 0 ? `approves ${approved.join(" and ")}` : null,
     creates > 0 ? `creates ${count(creates, "task")}` : null,
-    starts > 0 ? `starts ${starts} now` : null,
+    now > 0 ? `starts ${now} now` : null,
+    later > 0 ? `starts ${later} ${FREE_SLOT}` : null,
   ].filter((p) => p !== null);
   if (parts.length === 0) return "Nothing starts now.";
   const text = parts.join(", ");
@@ -107,7 +113,7 @@ export function goStarts(
     else if (held.has(id)) cells.set(id, "held");
     else {
       starting += 1;
-      cells.set(id, free !== null && starting > free ? "when a slot is free" : "now");
+      cells.set(id, free !== null && starting > free ? FREE_SLOT : "now");
     }
   }
   return cells;

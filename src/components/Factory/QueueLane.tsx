@@ -4,7 +4,7 @@
  * WQU-FR-MMNV, WQU-FR-LVUN), and the group of the items on the shelf
  * (WQU-FR-PZSF).
  */
-import { Fragment, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { Fragment, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 
 import { openUrl } from "@tauri-apps/plugin-opener";
 
@@ -16,7 +16,7 @@ import { OverflowMenu, type OverflowMenuEntry } from "../OverflowMenu";
 import { formatRelative } from "../ProjectPicker";
 import { PointMenu } from "../PointMenu";
 import { LEVELS, levelLabel } from "./factoryModel";
-import { ExternalBlockerDialog, removeExternalBlocker, ShelfDialog, shelfWords, takeOffShelf } from "./ItemDialogs";
+import { ExternalBlockerDialog, removeExternalBlocker, ShelfDialog, takeOffShelf } from "./ItemDialogs";
 import { chipRoute, laneCanGo, type QueueChip, type QueueLane } from "./queueModel";
 
 interface LaneProps {
@@ -44,7 +44,7 @@ const FLOW_REASON = "The plan must be a GitHub Project";
 
 export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved, dragProps, onMoveKey, onLevel, onState, onRoute }: LaneProps) {
   const [dialog, setDialog] = useState<{ kind: "shelf" | "blocker"; itemId: string; name: string } | null>(null);
-  const [chipMenu, setChipMenu] = useState<{ chip: QueueChip; x: number; y: number } | null>(null);
+  const [chipMenu, setChipMenu] = useState<{ chip: QueueChip; x: number; y: number; opener: HTMLElement } | null>(null);
   const isFeature = lane.kind === "feature";
   const ownLevel = state.autonomy.items.find((m) => m.itemId === lane.itemId)?.level ?? null;
 
@@ -84,7 +84,7 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
           e.preventDefault();
           e.stopPropagation();
           const at = e.currentTarget.getBoundingClientRect();
-          setChipMenu({ chip, x: e.clientX || at.left, y: e.clientY || at.bottom });
+          setChipMenu({ chip, x: e.clientX || at.left, y: e.clientY || at.bottom, opener: e.currentTarget as HTMLElement });
         }}
         {...dragProps(chip.itemId)}
       >
@@ -105,8 +105,21 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
     </Fragment>
   );
 
+  // The lane can go with the dialog, for example on the shelf. The queue then
+  // takes the focus, so the keyboard stays in it.
+  const laneRef = useRef<HTMLDivElement>(null);
+  const closeDialog = () => {
+    const queue = laneRef.current?.closest<HTMLElement>('[data-testid="work-queue"]');
+    setDialog(null);
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) (laneRef.current ?? queue)?.focus();
+    });
+  };
+
   return (
+    <>
     <div
+      ref={laneRef}
       role="group"
       className="fac-lane"
       data-testid={`queue-lane-${lane.itemId}`}
@@ -150,7 +163,7 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
         {lane.tasksToApprove > 0 && <span className="badge badge--accent">{lane.tasksToApprove} to approve</span>}
       </span>
       <span className="fac-lane__acts">
-        {laneCanGo(lane) && (
+        {laneCanGo(lane, state.unpublished.some((u) => u.featureId === lane.itemId)) && (
           <button type="button" className="btn btn--sm" data-testid={`queue-go-${lane.itemId}`} aria-label={`Go: ${lane.name}`} onClick={go}>
             Go…
           </button>
@@ -175,21 +188,24 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
           ]}
         />
       </span>
-      {chipMenu && (
-        <PointMenu
-          label={`Actions of ${chipMenu.chip.name}`}
-          at={chipMenu}
-          onClose={() => setChipMenu(null)}
-          entries={shared(chipMenu.chip.itemId, chipMenu.chip.name)}
-        />
-      )}
-      {dialog?.kind === "shelf" && (
-        <ShelfDialog target={{ kind: "item", itemId: dialog.itemId }} name={dialog.name} onClose={() => setDialog(null)} onState={onState} />
-      )}
-      {dialog?.kind === "blocker" && (
-        <ExternalBlockerDialog itemId={dialog.itemId} name={dialog.name} onClose={() => setDialog(null)} onState={onState} />
-      )}
     </div>
+    {/* Outside the lane: a key and a drag of a dialog are none of the lane. */}
+    {chipMenu && (
+      <PointMenu
+        label={`Actions of ${chipMenu.chip.name}`}
+        at={chipMenu}
+        opener={chipMenu.opener}
+        onClose={() => setChipMenu(null)}
+        entries={shared(chipMenu.chip.itemId, chipMenu.chip.name)}
+      />
+    )}
+    {dialog?.kind === "shelf" && (
+      <ShelfDialog target={{ kind: "item", itemId: dialog.itemId }} name={dialog.name} onClose={closeDialog} returnFocus={laneRef.current} onState={onState} />
+    )}
+    {dialog?.kind === "blocker" && (
+      <ExternalBlockerDialog itemId={dialog.itemId} name={dialog.name} onClose={closeDialog} returnFocus={laneRef.current} onState={onState} />
+    )}
+    </>
   );
 }
 
@@ -209,7 +225,10 @@ export function ShelfGroup({
         {rows.map((row) => (
           <li key={row.itemId} className="fac-shelf__row">
             <span className="fac-shelf__name">{row.name}</span>
-            <span className="fac-shelf__note">{shelfWords(row.entry)}</span>
+            <span className="fac-shelf__note" title={row.entry.note ?? undefined}>
+              {row.entry.note}
+            </span>
+            {row.entry.until && <span className="fac-shelf__until">look again on {row.entry.until}</span>}
             <span className="fac-shelf__age">{formatRelative(row.entry.at)}</span>
             <button type="button" className="btn btn--ghost btn--sm" onClick={() => void takeOffShelf(row.entry.target, onState)}>
               Take off the shelf

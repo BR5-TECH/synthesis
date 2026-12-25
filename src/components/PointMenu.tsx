@@ -12,11 +12,14 @@ export function PointMenu({
   label,
   at,
   entries,
+  opener,
   onClose,
 }: {
   label: string;
   at: { x: number; y: number };
   entries: readonly OverflowMenuEntry[];
+  /** The element that takes the focus back. WebKit gives a pressed button no focus, so its owner names it. */
+  opener?: HTMLElement | null;
   onClose: () => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -36,7 +39,7 @@ export function PointMenu({
   }, [at.x, at.y]);
 
   useEffect(() => {
-    back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    back.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     list.current?.querySelector<HTMLElement>("button")?.focus();
     const onDown = (e: PointerEvent) => {
       if (!list.current?.contains(e.target as Node)) close.current();
@@ -48,6 +51,8 @@ export function PointMenu({
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("blur", blur);
     };
+    // The menu opens one time for each opener.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const onKeyDown = (e: KeyboardEvent) => {

@@ -280,7 +280,7 @@ fn normalise_for_write(root: &fs::RootFs, body: &str) -> String {
 /// a session touches a handful of artifacts, where reference-counting the
 /// entries would cost more than it saves and reintroduce the very race this
 /// exists to close.
-fn artifact_lock(artifact_id: &str) -> std::sync::MutexGuard<'static, ()> {
+pub(crate) fn artifact_lock(artifact_id: &str) -> std::sync::MutexGuard<'static, ()> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
     static LOCKS: OnceLock<Mutex<HashMap<String, &'static Mutex<()>>>> = OnceLock::new();

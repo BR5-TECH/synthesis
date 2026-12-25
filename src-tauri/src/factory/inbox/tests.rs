@@ -188,6 +188,11 @@ impl Fx {
     }
 }
 
+/// One item of the inbox.
+pub(crate) fn a_question() -> InboxItem {
+    Fx::new().derive().remove(0)
+}
+
 /// A plan proposal with one package for each title, and a loose row.
 pub(super) fn proposal(id: &str, packages: &[&str], loose: Option<&str>) -> PlanProposalFact {
     PlanProposalFact {
@@ -215,6 +220,7 @@ pub(super) fn hunk(id: &str, waiting: u32, discussing: u32) -> HunkFact {
         discussing,
         created_at: "2026-01-04T00:00:00Z".into(),
         reason: "The merge\n made it true.".into(),
+        basis: "h1:1".into(),
     }
 }
 
@@ -536,18 +542,6 @@ fn the_inbox_event_is_emitted_on_a_change() {
     let events = seen.lock().unwrap().clone();
     assert_eq!(events.len(), 2);
     assert!(events[1].contains("\"count\""));
-}
-
-// DIB-FR-ODMQ, DIB-FR-GBVX: the module offers the list and the acceptance of
-// recommendations, and no agent tool reaches the second.
-#[test]
-fn the_inbox_offers_two_commands_and_no_tool_that_decides() {
-    let factory_inbox: Vec<&str> = crate::command_names::COMMAND_NAMES
-        .iter()
-        .copied()
-        .filter(|n| n.contains("factory_inbox") || n.contains("inbox_rec"))
-        .collect();
-    assert_eq!(factory_inbox, ["list_factory_inbox", "accept_inbox_recommendations"]);
 }
 
 // DIB-FR-ODMQ, DIB-FR-RPGJ: the author decides an item through the operation

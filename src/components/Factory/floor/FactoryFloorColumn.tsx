@@ -23,7 +23,7 @@ import { useDiscussions } from "../../../hooks/useDiscussions";
 import { logInfo, logWarn } from "../../../logging";
 import { useProjectAgents } from "../../../state/agentRegistry";
 import { focusDiscussion, requestPendingFocus } from "../../../state/discussionFocus";
-import { setComposerBody } from "../../../state/discussionSession";
+import { getDiscussionSession, setComposerBody } from "../../../state/discussionSession";
 import { useRailSelection, type ColumnKey } from "../../../state/discussionColumn";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { loadFactoryPlan } from "../../../state/factoryPlan";
@@ -197,8 +197,10 @@ export function FactoryFloorColumn({
       : discussions.open(text, [], null).then((d) => setSelected(d.id));
     return Promise.resolve(done).catch((e: unknown) => {
       logWarn(["frontend"], "factory discussion post failed", { surface: target.surface, outcome: factoryErrorCode(e) });
-      // The text of the author is not lost: it waits in the composer.
-      setComposerBody(shownThread ?? opening, text);
+      // The text is not lost: it waits in the composer, after what the author typed there.
+      const place = shownThread ?? opening;
+      const typed = getDiscussionSession(place).body.trim();
+      setComposerBody(place, typed ? `${typed}\n\n${text}` : text);
     });
   };
   const postNonce = post?.nonce ?? 0;

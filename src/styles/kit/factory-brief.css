@@ -4,7 +4,8 @@
 
 .fac-brief {
   flex: none; display: flex; flex-direction: column; min-width: 0;
-  max-height: 55%; border-bottom: 1px solid var(--border-1); background: var(--bg-panel);
+  /* The thread below keeps room for a card with its actions. */
+  max-height: max(140px, min(55%, calc(100% - 340px))); border-bottom: 1px solid var(--border-1); background: var(--bg-panel);
 }
 .fac-brief__head {
   flex: none; display: flex; align-items: center; gap: var(--sp-2); width: 100%;

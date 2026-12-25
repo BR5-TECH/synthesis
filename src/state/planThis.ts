@@ -5,7 +5,7 @@
  */
 import { logInfo } from "../logging";
 import type { FactoryDiscussionTarget } from "../types";
-import { requestFactoryPost } from "./factoryPosts";
+import { postAndOpen, requestFactoryPost } from "./factoryPosts";
 import { openFactoryTab, openRoadmapProposal, roadmapTarget } from "./factoryTabs";
 
 /** HLE-FR-VAGT: what each request asks for. */
@@ -55,6 +55,5 @@ export function planRequest(source: PlanSource): string {
 /** HLE-FR-TVLF: post the request to the roadmap discussion, and show it. */
 export async function planThis(source: PlanSource): Promise<boolean> {
   logInfo(["frontend"], "plan this requested", { from: source.kind });
-  requestFactoryPost(roadmapTarget(null), planRequest(source));
-  return openRoadmapProposal(null);
+  return postAndOpen(roadmapTarget(null), planRequest(source), () => openRoadmapProposal(null));
 }

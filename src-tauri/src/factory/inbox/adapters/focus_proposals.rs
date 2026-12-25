@@ -16,6 +16,9 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
     entry.asked_by = Some(proposal.agent_id.clone());
     entry.item_ids = proposal.item_ids.clone();
     entry.proposal_ref = Some(ProposalRef { kind: "focus", id: proposal.id.clone() });
-    entry.recommendation = accept("The focus changes what the brief shows first, and no order.");
+    entry.recommendation = accept(
+        "The focus changes what the brief shows first, and no order.",
+        &format!("{}{:?}", proposal.text, proposal.item_ids),
+    );
     vec![entry]
 }

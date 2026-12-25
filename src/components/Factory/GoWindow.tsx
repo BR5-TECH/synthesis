@@ -100,7 +100,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   /** BTD-FR-LIFP: the Go that did not end. **Continue** makes the same call. */
   const [pending, setPending] = useState<{ args: Parameters<typeof api.goFactory>[0]; answer: GoAnswer } | null>(null);
 
-  const load = useCallback(() => api.previewFactoryGo(scope, order), [scope, order]);
+  const load = useCallback(() => api.previewFactoryGo(scope, order).then((preview) => ({ preview, order })), [scope, order]);
   const read = useFactoryLoad("go_preview", load, { enabled: pending === null, events: ["factory"] });
   // A change of the order reads the preview again, and the old rows stay until it comes.
   const refresh = read.refresh;
@@ -108,7 +108,17 @@ export function GoWindow({ go }: { go: GoRequest }) {
   useEffect(() => {
     if (order !== firstOrder.current) refresh();
   }, [order, refresh]);
-  const preview = read.data;
+  const preview = read.data?.preview ?? null;
+  /** BTD-FR-GKVX: the order that the shown rows have. */
+  const shownOrder = read.data?.order ?? order;
+  const reading = order !== shownOrder;
+  const readError = read.error;
+  useEffect(() => {
+    if (readError === null || !reading) return;
+    // The core refused the order, for example a circle. The last one stays.
+    setRefusal(readError);
+    setOrder(shownOrder);
+  }, [readError, reading, shownOrder]);
   // The rows of a Go that did not end stay as the author gave it.
   const shown = useRef<GoPreview | null>(null);
   if (preview && pending === null) shown.current = preview;
@@ -168,12 +178,11 @@ export function GoWindow({ go }: { go: GoRequest }) {
     };
     const fields = { scope: scope.kind, seen: args.seen.length, held: args.hold.length };
     try {
-      // BTD-FR-PFYA: the rule of the project holds again for a feature that had its own.
-      if (!pending && scope.kind === "feature" && rule === "project" && ownRule) {
-        await api.setFactoryMergeRule({ kind: "item", itemId: scope.itemId }, null);
-      }
       const answer = await api.goFactory(args);
       if (answer.complete) {
+        // BTD-FR-PFYA: the rule of the project holds again for a feature that had
+        // its own. A Go that is refused changes no rule.
+        if (scope.kind === "feature" && rule === "project" && ownRule) await dropOwnRule(scope.itemId);
         logInfo(["frontend"], "go given", { ...fields, outcome: "complete", starts: args.seen.length });
         if (answer.statusError) {
           showFactoryRefusal("The work goes on, but GitHub did not take a status", answer.statusError);
@@ -183,7 +192,13 @@ export function GoWindow({ go }: { go: GoRequest }) {
         closeBatchDecision();
         return;
       }
-      logWarn(["frontend"], "go not complete", { ...fields, step: answer.step ?? "", code: answer.error?.code ?? "" });
+      const code = answer.error?.code ?? "";
+      logWarn(["frontend"], "go not complete", { ...fields, step: answer.step ?? "", code });
+      if (code === "scope_changed" || code === "stale_plan") {
+        // BTD-FR-FWGD: the same call cannot go on, so the author looks again.
+        await readAgain(args.seen, "The work changed while the Go ran, so it stopped. What is done stays done. Look at it again.");
+        return;
+      }
       setPending({ args, answer });
       const what = answer.error?.id ? `${nameOf(answer.error.id)}: ` : "";
       setRefusal(`${what}${factoryErrorMessage(answer.error)} What is done stays done.`);
@@ -198,12 +213,15 @@ export function GoWindow({ go }: { go: GoRequest }) {
   };
 
   /** BTD-FR-FWGD: show what is there now, with a mark on what changed. */
-  const readAgain = async (before: GoSeen[]) => {
+  const readAgain = async (
+    before: GoSeen[],
+    words = "Nothing was approved. The work changed while you read it. Look at it again.",
+  ) => {
     setPending(null);
     try {
       const next = await api.previewFactoryGo(scope, order);
       setChanged(changedIds(before, next.seen));
-      setRefusal("Nothing was approved. The work changed while you read it. Look at it again.");
+      setRefusal(words);
       refresh();
     } catch (e) {
       setRefusal(factoryErrorMessage(e));
@@ -231,10 +249,24 @@ export function GoWindow({ go }: { go: GoRequest }) {
     }
   };
 
+  /** The Go is given already, so a rule that does not go is said on its own. */
+  const dropOwnRule = async (itemId: string) => {
+    try {
+      await api.setFactoryMergeRule({ kind: "item", itemId }, null);
+    } catch (e) {
+      logWarn(["frontend"], "own merge rule not removed", { code: factoryErrorCode(e) });
+      showFactoryRefusal("The feature keeps its own merge rule", e);
+    }
+  };
+
   const setAfter = (id: string, after: string[]) => {
     setPending(null);
+    setRefusal(null);
     setOrder((o) => [...o.filter((x) => x.draftId !== id), { draftId: id, after }]);
   };
+
+  /** A changed text is read again, so the open text is the one that the Go approves. */
+  const fingerprintOf = (id: string) => now?.seen.find((x) => x.id === id)?.fingerprint ?? "";
 
   const renderRow = (row: GoRow) => {
     const item = state.data?.items.find((i) => i.itemId === row.id) ?? null;
@@ -247,13 +279,20 @@ export function GoWindow({ go }: { go: GoRequest }) {
     const when = off ? "not in this Go" : starts.get(row.id) ?? "";
     return (
       <li key={row.id} className="fac-go__row" data-off={off ? "true" : undefined} data-testid={`go-row-${row.id}`}>
-        <input
-          type="checkbox"
-          aria-label={`In this Go: ${nameOf(row.id)}`}
-          checked={!off}
-          disabled={busy || pending !== null}
-          onChange={() => setCleared((c) => toggleRow(c, row.id, now?.creates ?? []))}
-        />
+        {/* BTD-FR-SKQS: approved work starts with the scope, so there is nothing to clear. */}
+        {now?.approves.includes(row.id) ? (
+          <input
+            type="checkbox"
+            aria-label={`In this Go: ${nameOf(row.id)}`}
+            checked={!off}
+            disabled={busy || pending !== null}
+            onChange={() => setCleared((c) => toggleRow(c, row.id, now?.creates ?? []))}
+          />
+        ) : (
+          <span className="fac-go__approved" title="You approved it already" aria-hidden="true">
+            ✓
+          </span>
+        )}
         <Opens
           summary={
             <>
@@ -263,10 +302,12 @@ export function GoWindow({ go }: { go: GoRequest }) {
             </>
           }
         >
-          {() => (own ? <DocumentMarkdown text={own.text} /> : changeRequest && <RowText changeRequest={changeRequest} />)}
+          {() => (own ? <DocumentMarkdown text={own.text} /> : changeRequest && <RowText key={fingerprintOf(row.id)} changeRequest={changeRequest} />)}
         </Opens>
         <span className={when === "now" ? "fac-go__when fac-go__when--now" : "fac-go__when"}>{when}</span>
         <span className="fac-go__facts">
+          {/* BTD-FR-LYVK. */}
+          {item && item.hld.length > 0 && <span className="fac-go__cites">{item.hld.join(", ")}</span>}
           {item && (
             <>
               {profileOf(item, "implementation", integrations.data).words}, review {profileOf(item, "review", integrations.data).words}
@@ -303,7 +344,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const groups = [...features].map((id) => ({ id, rows: rows.filter((r) => r.featureId === id) }));
   const loose = rows.filter((r) => r.featureId === null);
   const title = `Go: ${name}`;
-  const blocked = busy || !now || (!pending && seen.length === 0);
+  const blocked = busy || reading || !now || (!pending && seen.length === 0);
   return (
     <Modal label={title} onClose={closeBatchDecision} className={`modal--wide fac-btd${discussion ? " fac-btd--discussion" : ""}`}>
       <div className="fac-btd__frame" data-testid="go-window">
@@ -312,7 +353,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
             <h2 className="modal__title">
               {title}
               {isPackage && " "}
-              {isPackage && <span className="fac-go__new">· new feature</span>}
+              {isPackage && <span className="fac-go__new">· new feature{go.milestone ? `, new milestone ${go.milestone}` : ""}</span>}
             </h2>
             <button
               type="button"
@@ -330,7 +371,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
               <>
                 <div className="fac-go__lead">
                   <p className="fac-go__summary" data-testid="go-summary">
-                    {rows.length === 0 ? "This Go covers no work yet." : summaryLine(now, seen, features, held)}
+                    {rows.length === 0 ? "This Go covers no work yet." : summaryLine(now, seen, features, starts)}
                   </p>
                   {rows.length > 0 && (
                     <p className="fac-go__note">Work that is ready later in this scope starts on its own. New items still need your approval.</p>
@@ -387,22 +428,27 @@ export function GoWindow({ go }: { go: GoRequest }) {
                 <GoFactCells facts={facts} />
               </>
             )}
-            {paused && (
-              <p className="fac-btd__stop" role="status" data-testid="btd-paused">
-                {pausedLine(paused)} Nothing starts until you resume.
-              </p>
-            )}
-            {reached && facts.spend && (
-              <p className="fac-btd__stop" role="status" data-testid="btd-limit-reached">
-                {limitLine(facts.spend, facts.scopeName)}
-              </p>
-            )}
-            {refusal && (
-              <p className="fac-go__refusal" role="alert" data-testid="go-refusal">
-                {refusal}
-              </p>
-            )}
           </div>
+          {/* Under the rows and above the actions, so it is on screen also where the rows scroll. */}
+          {(paused || reached || refusal) && (
+            <div className="fac-go__status">
+              {paused && (
+                <p className="fac-btd__stop" role="status" data-testid="btd-paused">
+                  {pausedLine(paused)} Nothing starts until you resume.
+                </p>
+              )}
+              {reached && facts.spend && (
+                <p className="fac-btd__stop" role="status" data-testid="btd-limit-reached">
+                  {limitLine(facts.spend, facts.scopeName)}
+                </p>
+              )}
+              {refusal && (
+                <p className="fac-go__refusal" role="alert" data-testid="go-refusal">
+                  {refusal}
+                </p>
+              )}
+            </div>
+          )}
           <div className="modal__actions fac-btd__actions">
             <p className="fac-btd__foot">Spend is reported after each turn.</p>
             <button type="button" className="btn" onClick={closeBatchDecision}>

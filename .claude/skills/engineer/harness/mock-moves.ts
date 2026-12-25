@@ -13,7 +13,7 @@
 //   ?vmfails       the vendor has no capacity
 //   ?cloudhost=<state>  "acme-vm" exists, in this state (default: stopped)
 //   ?halfvm        a VM whose creation did not end, and one with no record
-import { addEnvironment, change, environmentOf } from "./mock-environments";
+import { addEnvironment, change } from "./mock-environments";
 import { providers } from "./mock-compute";
 import kinds from "../../../../src/test/contracts/machineKinds.json";
 
@@ -202,7 +202,7 @@ async function build(id: string) {
   const host = hosts.find((one) => one.id === id);
   addEnvironment("c10e", host.name, "connected", false);
   changeHost(id, { state: "running", phase: undefined, detail: undefined, environment: "c10e" });
-  return { host: hosts.find((one) => one.id === id), environment: environmentOf("c10e") };
+  return { host: hosts.find((one) => one.id === id), environment: "c10e" };
 }
 
 async function create(a: any) {

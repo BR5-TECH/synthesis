@@ -31,6 +31,8 @@ const DOWNLOAD_LIMIT: Duration = Duration::from_secs(15 * 60);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Step {
+    /// CLH-FR-RSKV: the VM of a cloud host starts.
+    StartMachine,
     Connect,
     /// CPV-FR-CLDC: the author approves the connection in the browser.
     Approve,

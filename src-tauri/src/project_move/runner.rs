@@ -308,7 +308,12 @@ pub fn start(app: &AppHandle, wish: Wish) -> Result<(), MoveError> {
             now.waits = false;
             match ended {
                 Ok(opened) => now.opened = Some(opened),
-                Err(error) => now.failure = Some(error),
+                Err(mut error) => {
+                    if let (Some(path), Some(environment)) = (&error.copy, &wish.to) {
+                        error.copy = Some(address::address_of(environment, path));
+                    }
+                    now.failure = Some(error);
+                }
             }
         });
     });
@@ -474,20 +479,32 @@ async fn secrets(
     if manifest.secrets.is_empty() {
         return Ok(None);
     }
+    let mut servers: Vec<&str> =
+        manifest.secrets.iter().filter_map(|path| path.split('/').nth(1)).collect();
+    servers.sort_unstable();
+    servers.dedup();
+    let again = Left { name: servers.len().to_string(), reason: "mcp_needs_secret".to_string() };
     let (from, _) = place_of(&wish.project);
     if from.is_some() {
-        let mut servers: Vec<&str> =
-            manifest.secrets.iter().filter_map(|path| path.split('/').nth(1)).collect();
-        servers.sort_unstable();
-        servers.dedup();
-        let reason = "mcp_needs_secret".to_string();
-        return Ok(Some(Left { name: servers.len().to_string(), reason }));
+        return Ok(Some(again));
     }
     let own = path.to_string();
     let secrets = tauri::async_runtime::spawn_blocking(move || ops::secrets_of(&own)).await;
     let args = json!({ "project": placed, "secrets": secrets.unwrap_or_default() });
-    target.ask(run, app, ops::TAKE_SECRETS, args).await?;
-    Ok(None)
+    match target.ask(run, app, ops::TAKE_SECRETS, args).await {
+        Ok(_) => Ok(None),
+        // The project is in its place, so the author enters them there again.
+        Err(error) => {
+            logging::log_warn(
+                app,
+                &BUFFER,
+                &[Domain::Backend, Domain::Remote],
+                "the secrets of a moved project were not stored",
+                log_fields! { "code" => error.code.as_str(), "count" => servers.len() },
+            );
+            Ok(Some(again))
+        }
+    }
 }
 
 fn log_step(app: &AppHandle, step: Step, bytes: u64) {

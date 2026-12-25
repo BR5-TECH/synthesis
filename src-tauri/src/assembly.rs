@@ -184,4 +184,6 @@ pub(crate) fn start_services(handle: &AppHandle) {
     factory::orchestrator::recompute::listen(handle);
     // CPV-FR-ORPH, CPV-FR-HBEA: the orphan scan and the VM timer.
     compute::commands::start(handle);
+    // CLH-FR-AHML, CLH-FR-RXVQ: the deletes that wait, and the VMs with no record.
+    environment::laptop::cloud::start(handle);
 }

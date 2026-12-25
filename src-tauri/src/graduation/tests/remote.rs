@@ -9,7 +9,9 @@ use crate::compute::folders::HostFolder;
 use crate::compute::ledger::{EndReason, Ledger, MachineRecord, Placement, SessionRecord};
 use crate::compute::manager::{ComputeManager, SshConnector};
 use crate::compute::provider::{PriceQuote, Quote};
-use crate::compute::registry::{DestroyWhen, ProviderKind, ProviderRecord, Registry};
+use crate::compute::registry::{
+    cloud_host_ssh_id, DestroyWhen, ProviderKind, ProviderRecord, Registry,
+};
 use crate::compute::size::{MachineSize, SizeQuote};
 use crate::compute::tests::MemorySecrets;
 use crate::compute::{ComputeError, ERR_PROVIDER_MISSING, ERR_TOKEN_REJECTED};
@@ -52,6 +54,8 @@ impl Fixture {
             .save_compute_providers(vec![
                 provider("box", ProviderKind::Ssh),
                 provider("cloud", ProviderKind::Hetzner),
+                // CLH-FR-EHCZ: no pool offers a cloud host.
+                provider(&cloud_host_ssh_id("one"), ProviderKind::Ssh),
             ])
             .expect("providers");
     }

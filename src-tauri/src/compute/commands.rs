@@ -12,11 +12,13 @@ use super::aws::login::{self, Account, Endpoints};
 use super::aws::AwsSettings;
 use super::host_keys::{look, KeyHost, Refused};
 use super::host_tools::{self, HostInstall};
+use super::hosts::Hosts;
 use super::ledger::{EndReason, Ledger};
 use super::login::Asks;
 use super::manager::{ComputeManager, SshConnector};
 use super::notices::{notices, ComputeNotice};
 use super::provider::{ComputeProvider, PriceQuote, ServerType};
+use super::registry::{is_cloud_host, not_a_cloud_host};
 use super::registry::{
     ProviderInput, ProviderKind, ProviderRecord, ProviderView, Registry, MACHINE_SECRETS,
     PROVIDER_SECRETS,
@@ -64,13 +66,27 @@ fn production() -> ComputeManager {
             );
             Ledger::not_durable()
         });
+    let hosts = crate::fs::app_data_dir()
+        .map_err(|error| ComputeError::new(ERR_STORE, error.to_string()))
+        .and_then(|dir| Hosts::open(&dir))
+        .unwrap_or_else(|error| {
+            logging::log_error(
+                &logging::Unpublished,
+                &BUFFER,
+                &[Domain::Backend],
+                "the store of the cloud hosts is not durable",
+                crate::log_fields! { "error" => error.code },
+            );
+            Hosts::not_durable()
+        });
     let vault = secret_vault::global();
-    let manager = ComputeManager::new(
+    let mut manager = ComputeManager::new(
         Arc::new(ledger),
         Registry::new(Arc::new(VaultSecrets::new(vault.clone(), PROVIDER_SECRETS))),
         Arc::new(VaultSecrets::new(vault, MACHINE_SECRETS)),
         Arc::new(SshConnector),
     );
+    manager.hosts = hosts;
     // Before a turn or the timer reads the ledger.
     manager.settle_after_start();
     manager
@@ -222,15 +238,19 @@ pub async fn save_provider(
             ));
         }
     }
+    if let Some(id) = &input.id {
+        not_a_cloud_host(id)?;
+    }
     if let (true, Some(id)) = (input.kind.provisions(), &input.id) {
         let machines = manager.ledger.read().machines;
-        let held = machines.into_iter().filter(|m| &m.provider_id == id);
-        let held: Vec<_> = held.filter_map(|m| Some((m.id, m.vendor_id?))).collect();
-        let adapter =
-            if held.is_empty() { None } else { changed_reach(manager, settings, &input, id)? };
-        if let Some(adapter) = adapter {
-            for (name, vendor_id) in held {
-                let adapter = adapter.clone();
+        let of_runs = machines.into_iter().filter(|m| &m.provider_id == id);
+        let of_runs = of_runs.filter_map(|m| Some((m.id, m.vendor_id?, None)));
+        // CLH-FR-MCDX: a cloud host can be in another location than the provider.
+        let hosts = manager.hosts.of_provider(id).into_iter();
+        let hosts = hosts.filter_map(|h| Some((h.name, h.vendor_id?, Some(h.offer.location))));
+        for (name, vendor_id, location) in of_runs.chain(hosts).collect::<Vec<_>>() {
+            let at = location.as_deref();
+            if let Some(adapter) = changed_reach(manager, settings, &input, id, at)? {
                 if vendor_call(move || adapter.status(&vendor_id)).await?.is_none() {
                     return Err(ComputeError::new(
                         ERR_PROVIDER_IN_USE,
@@ -255,8 +275,13 @@ fn changed_reach(
     settings: &GlobalSettingsStore,
     input: &ProviderInput,
     id: &str,
+    location: Option<&str>,
 ) -> Result<Option<Arc<dyn ComputeProvider>>, ComputeError> {
     let registry = &manager.registry;
+    let placed = |record: ProviderRecord| match location {
+        Some(location) => record.at(location),
+        None => record,
+    };
     let token = input.secret.as_deref().map(str::trim).filter(|secret| !secret.is_empty());
     match input.kind {
         ProviderKind::Ssh => Ok(None),
@@ -265,8 +290,8 @@ fn changed_reach(
             token.map(|token| registry.adapter_with_token(&record, token)).transpose()
         }
         ProviderKind::Aws => {
-            let next = registry.candidate(settings, input)?;
-            let before = registry.get(settings, id)?;
+            let next = placed(registry.candidate(settings, input)?);
+            let before = placed(registry.get(settings, id)?);
             let place = |record: &ProviderRecord| {
                 let aws = record.aws.clone().unwrap_or_default();
                 (record.location.clone(), aws.account_id, aws.role_name)
@@ -280,12 +305,19 @@ fn changed_reach(
     }
 }
 
-/// CPV-FR-DELP.
+/// CPV-FR-DELP, CPV-FR-GLVI.
 pub fn remove_provider(
     manager: &ComputeManager,
     settings: &GlobalSettingsStore,
     id: &str,
 ) -> Result<(), ComputeError> {
+    not_a_cloud_host(id)?;
+    if !manager.hosts.of_provider(id).is_empty() {
+        return Err(ComputeError::new(
+            ERR_PROVIDER_IN_USE,
+            "A cloud host uses this provider. Delete the cloud host first.",
+        ));
+    }
     let ledger = manager.ledger.read();
     if ledger.machines.iter().any(|m| m.provider_id == id) {
         return Err(ComputeError::new(
@@ -344,7 +376,9 @@ pub async fn list_compute_providers<R: Runtime>(
 ) -> Result<Vec<ProviderView>, String> {
     let manager = state.manager();
     let listed = providers(&app, &manager).map_err(|error| error.wire())?;
-    Ok(listed.into_iter().map(|record| manager.registry.view(record)).collect())
+    // CLH-FR-EHCZ.
+    let listed = listed.into_iter().filter(|record| !is_cloud_host(&record.id));
+    Ok(listed.map(|record| manager.registry.view(record)).collect())
 }
 
 #[tauri::command]
@@ -359,6 +393,8 @@ pub async fn save_compute_provider<R: Runtime>(
     let saved = save_provider(&manager, &settings, provider, confirmed).await;
     if let Ok(record) = &saved {
         back_in_use(&app, &manager, &record.id);
+        // CLH-FR-ZPXJ: a new sign-in is a correction for its cloud hosts too.
+        crate::environment::laptop::cloud::provider_corrected(&app, &manager, &record.id);
         announce(&app);
         // A new sign-in ends the notice that asks for it.
         announce_notices(&app);

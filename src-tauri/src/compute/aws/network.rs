@@ -5,6 +5,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use super::api::{filters, pair, Client, Element, Failure, NO_DEFAULT_NETWORK};
+use crate::compute::provider::Purpose;
 use crate::compute::{ComputeError, ERR_PROVIDER_INVALID, ERR_SSH_UNREACHABLE};
 use crate::http::Request;
 
@@ -100,8 +101,12 @@ impl Rule {
     }
 }
 
-fn group_name(owner: &str) -> String {
-    format!("synthesis-{owner}")
+/// AWP-FR-OBZW, AWP-FR-ZUMF.
+fn group_name(purpose: Purpose, owner: &str) -> String {
+    match purpose {
+        Purpose::Run => format!("synthesis-{owner}"),
+        Purpose::Host => format!("synthesis-hosts-{owner}"),
+    }
 }
 
 /// AWP-FR-SKVD: the group lets in this computer alone. Gives whether that is
@@ -150,9 +155,14 @@ fn groups(client: &Client, params: &[(&str, &[&str])]) -> Result<Vec<Element>, C
 }
 
 /// The group of this installation in one network, which lets in this computer.
-pub fn group_in(client: &Client, owner: &str, network: &str) -> Result<String, ComputeError> {
+pub fn group_in(
+    client: &Client,
+    purpose: Purpose,
+    owner: &str,
+    network: &str,
+) -> Result<String, ComputeError> {
     let address = own_address(client)?;
-    let name = group_name(owner);
+    let name = group_name(purpose, owner);
     let wanted: [(&str, &[&str]); 2] = [("group-name", &[&name]), ("vpc-id", &[network])];
     for last in [false, true] {
         if let Some(group) = groups(client, &wanted)?.first() {
@@ -183,8 +193,8 @@ pub fn group_in(client: &Client, owner: &str, network: &str) -> Result<String, C
 }
 
 /// Let this computer in to each group of this installation in the region.
-pub fn allow(client: &Client, owner: &str) -> Result<bool, ComputeError> {
-    let groups = groups(client, &[("group-name", &[&group_name(owner)])])?;
+pub fn allow(client: &Client, purpose: Purpose, owner: &str) -> Result<bool, ComputeError> {
+    let groups = groups(client, &[("group-name", &[&group_name(purpose, owner)])])?;
     if groups.is_empty() {
         return Ok(false);
     }

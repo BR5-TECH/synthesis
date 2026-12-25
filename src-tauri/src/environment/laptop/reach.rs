@@ -74,6 +74,11 @@ impl From<ComputeError> for Failure {
             crate::compute::ERR_PROVIDER_INVALID,
             crate::compute::ERR_PROVIDER_MISSING,
             crate::compute::ERR_VAULT,
+            // CLH-FR-ZPXJ, CLH-FR-PFCG: what the vendor of a cloud host says.
+            crate::compute::ERR_LOGIN,
+            crate::compute::ERR_PERMISSION,
+            crate::compute::ERR_TOKEN_REJECTED,
+            crate::compute::ERR_MACHINE_DESTROYED,
         ];
         Self::new(error.code, error.message.clone(), by_author.contains(&error.code))
     }
@@ -273,7 +278,7 @@ mod tests {
         assert_eq!(serde_json::to_value(Failure::new("code", "Why.", true)).unwrap(), plain);
     }
 
-    // RNC-FR-FAIL: only a failure that the author must correct ends the tries. A
+    // RNC-FR-FAIL, CLH-FR-ZPXJ, CLH-FR-PFCG: only a failure that the author must correct ends the tries. A
     // host that sleeps, or a network that is gone, does not.
     #[test]
     fn the_tries_end_only_where_the_author_must_act() {
@@ -285,6 +290,10 @@ mod tests {
             (ERR_SSH_APPROVAL, true),
             (ERR_HOST_KEY_MISMATCH, true),
             (ERR_HOST_KEY_UNCONFIRMED, true),
+            (crate::compute::ERR_LOGIN, true),
+            (crate::compute::ERR_PERMISSION, true),
+            (crate::compute::ERR_MACHINE_DESTROYED, true),
+            (crate::compute::ERR_CAPACITY, false),
         ] {
             assert_eq!(compute(code).fatal, fatal, "{code}");
         }

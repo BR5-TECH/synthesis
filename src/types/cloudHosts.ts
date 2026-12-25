@@ -3,7 +3,6 @@
  * (`../../specifications/core/CLH-cloud-hosts.md`, "Contract surface").
  */
 import type { CpuKind } from "./compute";
-import type { Environment } from "./environments";
 
 /** CLH-FR-CRYV: the least that the author needs. */
 export interface HostNeed {
@@ -96,7 +95,8 @@ export interface CloudHost {
 
 export interface CreatedCloudHost {
   host: CloudHost;
-  environment: Environment;
+  /** The id of its environment. */
+  environment: string;
 }
 
 /** CLH-FR-CDLH: what a delete of the host loses. */

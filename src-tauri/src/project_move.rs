@@ -18,7 +18,7 @@ mod merge;
 pub mod ops;
 mod parcel;
 mod places;
-mod records;
+pub(crate) mod records;
 mod runner;
 mod target;
 
@@ -56,6 +56,9 @@ pub struct MoveError {
     /// PMV-FR-MUGP: what stops the move on the destination.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blockers: Vec<Blocker>,
+    /// MPU-FR-KVHF: the copy on the destination that stops the move.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
 }
 
 impl MoveError {
@@ -65,7 +68,12 @@ impl MoveError {
             message: message.into(),
             diverged: Vec::new(),
             blockers: Vec::new(),
+            copy: None,
         }
+    }
+
+    fn with_copy(self, path: &Path) -> Self {
+        Self { copy: Some(path.to_string_lossy().into_owned()), ..self }
     }
 
     fn damaged() -> Self {

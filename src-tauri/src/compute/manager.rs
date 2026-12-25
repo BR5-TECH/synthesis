@@ -4,6 +4,7 @@
 
 mod lifetime;
 mod orphans;
+mod reach;
 mod survey;
 
 use std::collections::{BTreeMap, HashMap};
@@ -17,15 +18,16 @@ use self::orphans::Scan;
 pub use self::orphans::{Orphan, Owner};
 pub use self::survey::MachineState;
 use self::survey::Observed;
-use super::cloud_init::{self, ROTATE_HOST_KEY};
+use super::cloud_init;
+use super::hosts::Hosts;
 use super::ledger::{EndReason, Ledger, MachineRecord};
 use super::provider::{
-    ComputeProvider, MachineRequest, PriceQuote, LABEL_ENDS, LABEL_MANAGED, LABEL_OWNER,
+    ComputeProvider, MachineRequest, PriceQuote, Purpose, LABEL_ENDS, LABEL_MANAGED, LABEL_OWNER,
     LABEL_PROJECT, LABEL_STREAM,
 };
 use super::registry::{ProviderRecord, Registry, SshAuth};
 use super::setup;
-use super::shell::{self, Input, Shell, ShellFuture};
+use super::shell::{Shell, ShellFuture};
 use super::ssh::{self, Automatic, SignIn, SshTarget};
 use super::{
     keys, ComputeError, ERR_CANCELLED, ERR_HOST_KEY_UNCONFIRMED, ERR_MACHINE_DESTROYED,
@@ -63,6 +65,8 @@ impl Connector for SshConnector {
 pub struct Timing {
     pub ready_limit: Duration,
     pub ssh_limit: Duration,
+    /// A graceful stop of a cloud host. After it, the power is cut.
+    pub stop_limit: Duration,
     /// The pause before a new try of a transient provisioning failure.
     pub retry_delay: Duration,
     /// One connection try to a VM that starts, and the pause after it. A VM
@@ -76,6 +80,7 @@ impl Default for Timing {
         Self {
             ready_limit: Duration::from_secs(300),
             ssh_limit: Duration::from_secs(300),
+            stop_limit: Duration::from_secs(120),
             retry_delay: Duration::from_secs(5),
             connect_try: Duration::from_secs(5),
             connect_pause: Duration::from_secs(1),
@@ -128,6 +133,8 @@ pub struct ComputeManager {
     scan: Mutex<Scan>,
     /// EXP-FR-ASID.
     pub aside: super::set_aside::SetAsides,
+    /// The cloud hosts, which no rule for the end of a VM reads (CLH-FR-ICXF).
+    pub hosts: Hosts,
 }
 
 pub fn system_now_ms() -> u64 {
@@ -140,7 +147,7 @@ pub fn system_now_ms() -> u64 {
 /// The time limit of one short script on a VM.
 const STEP_LIMIT: Duration = Duration::from_secs(60);
 
-fn cancelled() -> ComputeError {
+pub(super) fn cancelled() -> ComputeError {
     ComputeError::new(ERR_CANCELLED, "The turn was cancelled.")
 }
 
@@ -177,7 +184,7 @@ pub(super) fn log_info(message: &str, machine: &str, outcome: &str) {
     );
 }
 
-fn log_failed(message: &str, machine: &str, error: &ComputeError) {
+pub(super) fn log_failed(message: &str, machine: &str, error: &ComputeError) {
     record_log(
         crate::logging::LogLevel::Warn,
         message,
@@ -213,6 +220,7 @@ impl ComputeManager {
             observed: Mutex::default(),
             scan: Mutex::default(),
             aside: Default::default(),
+            hosts: Hosts::default(),
         }
     }
 
@@ -528,14 +536,14 @@ impl ComputeManager {
         }
         // The watchdog can have powered off a VM whose turn result is not
         // here yet. It starts again, so the result is not lost.
-        if !vendor.running && !self.holds_results(&machine.id) {
+        if !vendor.is_running() && !self.holds_results(&machine.id) {
             return Ok(None);
         }
         let mut target = self.vm_target(machine)?;
         // AWP-FR-SKVD. The connection can still work where this fails, and
         // where it does not, this failure is the reason.
-        let allowed = self.allow_access(adapter.clone()).await;
-        let shell = if vendor.running {
+        let allowed = self.allow_access(Purpose::Run, adapter.clone()).await;
+        let shell = if vendor.is_running() {
             (request.phase)("connecting", &format!("Connecting to the VM {}", machine.id));
             let connected = self.connector.connect(&target).await;
             match (connected, allowed) {
@@ -548,20 +556,14 @@ impl ComputeManager {
             let started = id.clone();
             blocking(move || starting.start(&started)).await?;
             // CPV-FR-MNHZ: the vendor can give another address.
-            let address = self.wait_ready(request, adapter.clone(), id).await?;
+            let address = self.wait_ready(request.cancelled, adapter.clone(), id).await?;
             self.ledger.update_machine(&machine.id, |held| held.address = Some(address.clone()))?;
             target.host = address;
-            self.first_connection(request, &machine.id, &target).await?
+            self.first_connection(request.cancelled, &machine.id, &target).await?
         };
         // The watchdog must see the application before its next look.
         self.beat(machine, shell.as_ref()).await?;
         Ok(Some(self.lease_of(request.provider, machine, target, shell)))
-    }
-
-    /// CPV-FR-PORT: let this computer through the firewall of the vendor.
-    async fn allow_access(&self, adapter: Arc<dyn ComputeProvider>) -> Result<bool, ComputeError> {
-        let owner = self.ledger.owner.clone();
-        blocking(move || adapter.allow_access(&owner)).await
     }
 
     /// What refuses a new VM before any call to the vendor, or its price.
@@ -676,6 +678,7 @@ impl ComputeManager {
             (LABEL_ENDS.to_string(), (machine.planned_end_ms() / 1000).to_string()),
         ]);
         let create = MachineRequest {
+            purpose: Purpose::Run,
             name: machine.id.clone(),
             labels,
             user_data: cloud_init::user_data(host, machine.idle_minutes, machine.lifetime_minutes),
@@ -694,18 +697,15 @@ impl ComputeManager {
             return Err(error);
         }
         (request.phase)("provisioning", "Waiting for the VM to start");
-        let address = self.wait_ready(request, adapter.clone(), vendor.vendor_id.clone()).await?;
+        let address =
+            self.wait_ready(request.cancelled, adapter.clone(), vendor.vendor_id.clone()).await?;
         machine.address = Some(address);
         self.put_held(machine)?;
         (request.phase)("connecting", "Waiting for SSH");
         let mut target = self.vm_target(machine)?;
-        let shell = self.first_connection(request, &machine.id, &target).await?;
+        let shell = self.first_connection(request.cancelled, &machine.id, &target).await?;
         // CPV-FR-ROTA: the injected key is replaced over this connection.
-        let rotate = shell::check(shell.as_ref(), ROTATE_HOST_KEY, Input::None, "host key");
-        let rotated = tokio::time::timeout(STEP_LIMIT, rotate)
-            .await
-            .map_err(|_| ComputeError::new(ERR_NOT_READY, "The VM did not answer in time."))??;
-        let fingerprint = keys::fingerprint_of_line(&rotated.text())?;
+        let fingerprint = Self::rotate_host_key(&shell).await?;
         machine.host_fingerprint = Some(fingerprint.clone());
         self.put_held(machine)?;
         target.fingerprint = Some(fingerprint);
@@ -717,66 +717,6 @@ impl ComputeManager {
         machine.ready = true;
         self.put_held(machine)?;
         Ok((target, shell))
-    }
-
-    /// Wait until the vendor says that the VM runs, or until a cancel.
-    async fn wait_ready(
-        &self,
-        request: &Request<'_>,
-        adapter: Arc<dyn ComputeProvider>,
-        vendor_id: String,
-    ) -> Result<String, ComputeError> {
-        let limit = self.timing.ready_limit;
-        // The blocking wait sees a cancel through this flag.
-        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let seen = stop.clone();
-        let wait = blocking(move || {
-            let cancelled = || seen.load(std::sync::atomic::Ordering::SeqCst);
-            adapter.wait_ready(&vendor_id, &cancelled, limit)
-        });
-        tokio::pin!(wait);
-        loop {
-            tokio::select! {
-                answer = &mut wait => return answer,
-                _ = tokio::time::sleep(Duration::from_millis(100)) => {
-                    if (request.cancelled)() {
-                        stop.store(true, std::sync::atomic::Ordering::SeqCst);
-                    }
-                }
-            }
-        }
-    }
-
-    /// The SSH server of a new VM answers some time after the VM runs.
-    async fn first_connection(
-        &self,
-        request: &Request<'_>,
-        machine_id: &str,
-        target: &SshTarget,
-    ) -> Result<Shell, ComputeError> {
-        let started = tokio::time::Instant::now();
-        loop {
-            if (request.cancelled)() {
-                return Err(cancelled());
-            }
-            let tried =
-                tokio::time::timeout(self.timing.connect_try, self.connector.connect(target))
-                    .await
-                    .unwrap_or_else(|_| {
-                        Err(ComputeError::new(ERR_NOT_READY, "The VM did not answer SSH yet."))
-                    });
-            match tried {
-                Ok(shell) => return Ok(shell),
-                Err(error) if started.elapsed() >= self.timing.ssh_limit => {
-                    log_failed("compute first connection failed", machine_id, &error);
-                    return Err(ComputeError::new(
-                        ERR_NOT_READY,
-                        "The VM did not answer SSH in time. Use Continue to try again.",
-                    ));
-                }
-                Err(_) => tokio::time::sleep(self.timing.connect_pause).await,
-            }
-        }
     }
 
     /// Write the record of a VM that is being made. The author can destroy it

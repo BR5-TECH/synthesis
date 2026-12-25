@@ -144,6 +144,8 @@ pub struct Lock(#[allow(dead_code)] fs::File); // Held for its life alone.
 
 /// A look at a lock takes it for a moment, so a first refusal can be that.
 const LOCK_TRIES: u32 = 20;
+/// The holder writes one small file, so ten seconds is a program that hangs.
+const EXCLUSIVE_TRIES: u32 = 1_000;
 const LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(10);
 
 impl Lock {
@@ -164,6 +166,19 @@ impl Lock {
             }
         }
         Ok(None)
+    }
+
+    /// Wait for the lock alone, for a change of a file that takes a moment.
+    pub fn exclusive(path: &Path) -> io::Result<Self> {
+        let file = Self::open(path)?;
+        for _ in 0..EXCLUSIVE_TRIES {
+            match file.try_lock() {
+                Ok(()) => return Ok(Self(file)),
+                Err(fs::TryLockError::WouldBlock) => std::thread::sleep(LOCK_WAIT),
+                Err(fs::TryLockError::Error(error)) => return Err(error),
+            }
+        }
+        Err(io::Error::new(io::ErrorKind::WouldBlock, "another program holds the file"))
     }
 
     /// Whether somebody holds the lock.

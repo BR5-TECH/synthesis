@@ -193,9 +193,9 @@ function MoveDialog({
       id: made.host.id,
       step: { provider: label, size: sizeText(offer), step: "settings" },
       price: hourText(offer),
-      name: made.environment.name,
+      name: made.host.name,
     });
-    void connection.copyTo(made.environment.id, made.environment.name);
+    void connection.copyTo(made.environment, made.host.name);
   };
 
   const submit = () => {

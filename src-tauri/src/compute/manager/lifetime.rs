@@ -170,7 +170,7 @@ impl ComputeManager {
         let Some(id) = machine.vendor_id.clone() else { return false };
         match blocking(move || adapter.status(&id)).await {
             Ok(None) => self.forget(&machine.id).is_ok(),
-            Ok(Some(vendor)) if !vendor.running => self.note_powered_off(&machine.id),
+            Ok(Some(vendor)) if !vendor.is_running() => self.note_powered_off(&machine.id),
             _ => false,
         }
     }

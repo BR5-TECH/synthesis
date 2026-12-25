@@ -71,7 +71,6 @@ export const change = (id: string, next: object) => {
   environments = environments.map((one) => (one.id === id ? { ...one, ...next } : one));
   fire("environment-changed", environments.find((one) => one.id === id));
 };
-export const environmentOf = (id: string) => environments.find((one) => one.id === id);
 /** The environment of a cloud host. */
 export function addEnvironment(id: string, name: string, state: string, hasSettings = true) {
   const link = state === "connected" ? { transport: "ssh", delayMs: 38, host: host(name, { environment: id, user: "synthesis", hasSettings }) } : {};

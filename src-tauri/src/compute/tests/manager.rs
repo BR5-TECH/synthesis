@@ -7,7 +7,7 @@ use futures_util::FutureExt as _;
 
 use super::world::{acquire, record, world, world_over, CLOCK, MINUTE};
 use crate::compute::ledger::{Ledger, SessionRecord};
-use crate::compute::provider::{LABEL_ENDS, LABEL_MANAGED, LABEL_OWNER, LABEL_STREAM};
+use crate::compute::provider::{Power, LABEL_ENDS, LABEL_MANAGED, LABEL_OWNER, LABEL_STREAM};
 use crate::compute::registry::ProviderRecord;
 use crate::compute::{
     ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_PERMISSION, ERR_SETUP, ERR_SPEND, ERR_STORE,
@@ -132,8 +132,9 @@ async fn a_powered_off_vm_with_an_unread_result_starts_again() {
     let provider = record();
     let first = acquire(&world, &provider, "s1").await.unwrap();
     world.manager.release(&first.machine_id);
-    let power_off =
-        || world.provider.machines.lock().unwrap().iter_mut().for_each(|m| m.running = false);
+    let power_off = || {
+        world.provider.machines.lock().unwrap().iter_mut().for_each(|m| m.power = Power::Stopped)
+    };
     world
         .manager
         .ledger
@@ -155,7 +156,7 @@ async fn a_powered_off_vm_with_an_unread_result_starts_again() {
     assert_eq!(machine.address.as_deref(), Some("192.0.2.99"));
     assert_eq!(world.connector.targets.lock().unwrap().last().unwrap().0, "192.0.2.99");
     assert_eq!(world.provider.let_in.lock().unwrap().join(" "), world.manager.ledger.owner);
-    assert!(world.provider.machines.lock().unwrap()[0].running);
+    assert!(world.provider.machines.lock().unwrap()[0].is_running());
     world.manager.release(&again.machine_id);
     world.manager.ledger.remove_session("synth-1").unwrap();
     power_off();

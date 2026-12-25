@@ -441,6 +441,8 @@ pub fn note_move(ground: &Ground, peer: &str, digests: Digests) -> Result<(), Mo
 
 /// Whether a project changed its records after its last move (CLH-FR-CDLH). With
 /// no last move, each record is a change.
+// Only the service asks this.
+#[cfg_attr(not(feature = "windowless"), allow(dead_code))]
 pub fn changed_after_last_move(ground: &Ground) -> Result<usize, MoveError> {
     let shelves = Shelves::new(ground);
     let now: Digests = names(ground, &contents(ground)?)

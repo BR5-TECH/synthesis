@@ -64,6 +64,8 @@ struct Inner {
     busy_run_id: Option<String>,
     environment_name: Option<String>,
     history: History,
+    /// CLH-FR-NVHE: the last input or output.
+    used_at: Instant,
     attached: Option<Attached>,
     control: Option<Arc<dyn ProcessControl>>,
     /// TRS-FR-GSYR: the input queue of `control`, started at the first write.
@@ -103,6 +105,7 @@ impl Session {
         Self {
             spec,
             inner: Mutex::new(Inner {
+                used_at: Instant::now(),
                 state,
                 end_reason: None,
                 end_detail: None,
@@ -228,12 +231,18 @@ impl Session {
         true
     }
 
+    /// CLH-FR-NVHE: how long ago the last input or output was.
+    pub fn quiet_for(&self) -> std::time::Duration {
+        self.lock().used_at.elapsed()
+    }
+
     /// Adds output to the history and to the attached channel, in one step, so
     /// that an attach sees each byte once (TRS-FR-HIIK).
     pub fn push_output(&self, data: &[u8]) {
         let mut inner = self.lock();
         inner.history.push(data);
         let now = Instant::now();
+        inner.used_at = now;
         let mut lost = false;
         if let Some(attached) = inner.attached.as_mut() {
             for frame in attached.batcher.push(data, now) {
@@ -400,6 +409,7 @@ impl Session {
         if inner.input.is_none() {
             inner.input = Some(start(control).map_err(|_| InputRefusal::NotRunning)?);
         }
+        inner.used_at = Instant::now();
         let queue = inner.input.as_ref().expect("the queue was just set");
         queue.push(data).map_err(|refusal| match refusal {
             QueueRefusal::BacklogFull { first } => InputRefusal::BacklogFull { first },

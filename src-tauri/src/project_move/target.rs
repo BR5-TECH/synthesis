@@ -157,16 +157,16 @@ pub async fn prepare(
             return Err(MoveError::new(
                 ERR_OPEN_THERE,
                 "The copy on this computer is open in another window. Close it there and try again.",
-            ));
+            )
+            .with_copy(&path));
         }
         let ground = Ground::new(&path, Path::new(&manifest.offset))?;
         let found = super::check::check(&ground, &active_of(app, &path), None);
         if !found.blockers.is_empty() {
             let message = "The copy on the destination has work that is not done or not committed.";
-            return Err(MoveError {
-                blockers: found.blockers,
-                ..MoveError::new(ERR_BLOCKED, message)
-            });
+            let error =
+                MoveError { blockers: found.blockers, ..MoveError::new(ERR_BLOCKED, message) };
+            return Err(error.with_copy(&path));
         }
         return look(path, false);
     }
@@ -336,7 +336,7 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
             }
         };
     if !diverged.is_empty() {
-        return Err(code::diverged(diverged));
+        return Err(code::diverged(diverged).with_copy(&path));
     }
 
     // The code.
@@ -368,7 +368,7 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
     // The branch of the drafts changed, so the records are compared again.
     let (plan, differs) = records::plan(&ground, &unpacked, &names, &arrived.peer)?;
     if !differs.is_empty() {
-        return Err(code::diverged(differs));
+        return Err(code::diverged(differs).with_copy(&path));
     }
     plan.apply(&ground, &unpacked, &manifest.contents)?;
     records::note_move(&ground, &arrived.peer, plan.agreed.clone())?;

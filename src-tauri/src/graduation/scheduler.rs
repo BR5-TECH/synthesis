@@ -192,6 +192,22 @@ pub fn any_run_works<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
             .is_some_and(|queue| !queue::dispatch_candidates(&queue).is_empty())
 }
 
+/// CLH-FR-TWUH: whether a run works, or goes on by itself when a remote answers.
+/// A run that waits for the author does not count.
+pub fn any_run_goes_on<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    any_run_works(app)
+        || queue::project_queue(app).is_some_and(|queue| {
+            queue.runs.iter().any(|run| {
+                goes_on(run.state, run.assist.as_ref().and_then(|assist| assist.wait_reason))
+            })
+        })
+}
+
+fn goes_on(state: GraduationRunState, reason: Option<super::AssistWaitReason>) -> bool {
+    state == GraduationRunState::Waiting
+        && reason.is_some_and(super::AssistWaitReason::ends_by_itself)
+}
+
 /// GRD-FR-GRHC: what the project's slots hold now, and which queued runs wait
 /// for a slot alone.
 #[project_scope_macros::project_scoped]
@@ -200,4 +216,31 @@ pub fn get_graduation_capacity<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<GraduationCapacity, String> {
     Ok(graduation_capacity_of(&app))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // CLH-FR-TWUH: a run that waits for a remote keeps its host on. One that waits
+    // for a person does not.
+    #[test]
+    fn only_a_run_that_waits_for_no_person_goes_on() {
+        use crate::graduation::AssistWaitReason::*;
+        use GraduationRunState::{AwaitingAuthor, Blocked, Waiting};
+        for (state, reason, expected) in [
+            (Waiting, Some(WaitsForChecks), true),
+            (Waiting, Some(CreatingPullRequest), true),
+            (Waiting, Some(WaitsForAgent), true),
+            (Waiting, Some(CheckNeedsAuthor), false),
+            (Waiting, Some(ChecksUnreadable), false),
+            (Waiting, Some(WaitsForReview), false),
+            (Waiting, Some(WaitsForMerge), false),
+            (Waiting, None, false),
+            (AwaitingAuthor, Some(WaitsForChecks), false),
+            (Blocked, None, false),
+        ] {
+            assert_eq!(goes_on(state, reason), expected, "{state:?} {reason:?}");
+        }
+    }
 }

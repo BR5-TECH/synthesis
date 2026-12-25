@@ -243,6 +243,8 @@ async fn a_broken_creation_goes_on_with_its_vm() {
     place.world.shell.answers.lock().unwrap().push(("useradd", "", 1));
     place.world.manager.build_host(&place.settings, &host.id).await.unwrap_err();
     assert_eq!(other.state(&other.get(&host.id).unwrap()), HostState::Incomplete);
+    // CLH-FR-QMTU: nobody waits for it any more, and it can cost.
+    assert_eq!(other.unused(0).len(), 1);
     other
         .change(|data| data.hosts.push(HostRecord { id: "x".into(), ..Default::default() }))
         .unwrap();
@@ -549,6 +551,25 @@ async fn a_cloud_host_is_in_no_list_of_hosts() {
     let listed = list_compute_providers(app.handle().clone(), app.state()).await.unwrap();
     let ids: Vec<&str> = listed.iter().map(|provider| provider.record.id.as_str()).collect();
     assert_eq!(ids, ["cp-1"]);
+}
+
+// CLH-FR-QMTU: a VM with no project is announced, but not while the author can still
+// be at the first move.
+#[tokio::test]
+async fn a_vm_with_no_project_is_announced() {
+    let place = place(ProviderKind::Hetzner);
+    let manager = &place.world.manager;
+    let host = place.made().await;
+    let environment = host.environment.clone().unwrap();
+    let shown = |minutes: u64| manager.hosts.unused(host.created_at_ms + minutes * MINUTE).len();
+    assert_eq!((shown(29), shown(30)), (0, 1));
+    manager.hosts.note_power(&host.id, Some(Power::Stopped), 0);
+    assert_eq!(shown(30), 0, "the author stopped it");
+    manager.hosts.note_power(&host.id, Some(Power::Running), 0);
+    manager.hosts.note_use("another");
+    assert_eq!(shown(30), 1);
+    manager.hosts.note_use(&environment);
+    assert_eq!(shown(30), 0);
 }
 
 // CLH-FR-ZLJS: the application ended during a change of the size, and the VM says

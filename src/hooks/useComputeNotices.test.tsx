@@ -83,6 +83,16 @@ describe("the notices of the VMs", () => {
     expect(raise.address).toContain("settings/global/compute");
     stop();
 
+    // CLH-FR-QMTU: a VM of the author opens the section where it is.
+    const unused = notice({ id: "HostUnused:e", kind: "host_unused", names: ["acme-vm"], hourly: 0.48 });
+    notices = [unused];
+    changed();
+    const vm = () => visibleToasts().find((shown) => shown.key === noticeKey(unused));
+    await waitFor(() => expect(vm()?.title).toBe("acme-vm has no project"));
+    expect(vm()?.body).toContain("costs EUR 0.48/h");
+    vm()?.link?.onActivate();
+    expect(invokeMock).toHaveBeenCalledWith("open_settings_window", { section: "global/environments" });
+
     // A notice that ended shows again when its cause comes back.
     const login = notice({ id: "LoginRequired:d", kind: "login_required", names: ["d"] });
     const toast = () => visibleToasts().find((shown) => shown.key === noticeKey(login));

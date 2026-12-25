@@ -22,8 +22,8 @@ import { noticeKey, noticeText, reportFailedDestroy } from "../state/computeNoti
 import { dismissToast, showToast, type ToastLink } from "../state/toasts";
 import type { ComputeNotice } from "../types/compute";
 
-function openComputeSettings(): void {
-  void openSettingsWindow(formatSectionAddress("global", "compute")).catch((reason) => {
+function openSection(section: "compute" | "environments"): void {
+  void openSettingsWindow(formatSectionAddress("global", section)).catch((reason) => {
     logWarn(["frontend"], "compute settings could not be opened", { error: String(reason) });
   });
 }
@@ -85,9 +85,12 @@ async function signInFrom(notice: ComputeNotice, providerId: string): Promise<vo
 
 function linkOf(notice: ComputeNotice): ToastLink {
   const { kind, providerId } = notice;
-  return kind === "login_required" && providerId
-    ? { label: "Sign in again", onActivate: () => void signInFrom(notice, providerId) }
-    : { label: "Open Compute settings", onActivate: openComputeSettings };
+  if (kind === "login_required" && providerId)
+    return { label: "Sign in again", onActivate: () => void signInFrom(notice, providerId) };
+  // CLH-FR-QMTU: the VMs of the author are with the environments.
+  return kind === "host_unused"
+    ? { label: "Open Environments settings", onActivate: () => openSection("environments") }
+    : { label: "Open Compute settings", onActivate: () => openSection("compute") };
 }
 
 function show(notice: ComputeNotice): void {

@@ -78,7 +78,8 @@ async fn close_rested(hub: &Arc<Hub>, app: &crate::runtime::AppHandle, args: &Va
     if args["newFolder"] == Value::Bool(true) {
         return;
     }
-    let Some(path) = crate::project_move::copy_here(app, &manifest) else { return };
+    let peer = args["peer"].as_str().unwrap_or_default();
+    let Some(path) = crate::project_move::copy_here(app, &manifest, peer) else { return };
     let project = path.to_string_lossy().into_owned();
     let works = super::work::in_progress(hub).contains(&project);
     if !works && !hub.shows(&project) {

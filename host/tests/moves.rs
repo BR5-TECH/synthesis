@@ -245,6 +245,16 @@ async fn a_project_moves_to_a_host_and_back() {
     laptop.ask("main", "open_project_at_path", json!({ "path": own, "projectId": own })).await;
     until_drafts(&laptop, &own, &["Retries", "Second"]).await;
 
+    // CLH-FR-CDLH: each commit, draft, and stream there is here too now, although no
+    // remote has them.
+    let environment = synthesis_lib::environment::laptop::of(&laptop.app).environment(&id);
+    let work = environment.ask("check_environment_work", json!({})).await.unwrap();
+    assert_eq!((&work["known"], &work["projects"]), (&json!(true), &json!([])), "{work}");
+    std::fs::write(Path::new(&path).join("side.txt"), "x").unwrap();
+    let work = environment.ask("check_environment_work", json!({})).await.unwrap();
+    assert_eq!(work["projects"][0]["uncommitted"], json!(1), "{work}");
+    std::fs::remove_file(Path::new(&path).join("side.txt")).unwrap();
+
     // PMV-FR-MUGP: the copy there has work that is not committed.
     std::fs::write(Path::new(&path).join("wip.txt"), "mine").unwrap();
     let ended = moved(&laptop, &own, &id, None).await;

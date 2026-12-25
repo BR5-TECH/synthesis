@@ -122,6 +122,7 @@ pub fn start(app: &AppHandle) {
         let mut timer = tokio::time::interval(TICK);
         timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut complete = true;
+        let mut told = Vec::new();
         for tick in 0u64.. {
             timer.tick().await;
             // A service of an environment makes no cloud host.
@@ -132,6 +133,16 @@ pub fn start(app: &AppHandle) {
                 }
             }
             manager.tick_hosts(&settings).await;
+            if let Some(all) = super::known_to(&app) {
+                let hosts = manager.hosts.read().hosts.into_iter().filter_map(|h| h.environment);
+                hosts.filter(|id| all.has_window(id)).for_each(|id| manager.hosts.note_use(&id));
+            }
+            let unused = manager.hosts.unused((manager.now_ms)()).into_iter().map(|host| host.id);
+            let unused: Vec<String> = unused.collect();
+            if unused != told {
+                let _ = app.emit(crate::compute::commands::NOTICES_EVENT, ());
+                told = unused;
+            }
         }
     });
 }
@@ -412,6 +423,14 @@ pub struct ProjectWork {
     pub uncommitted: usize,
     /// The drafts, discussions, and runs that changed after the last move.
     pub records: usize,
+    pub stashes: usize,
+}
+
+/// CLH-FR-QMTU: a move brought a project to an environment.
+pub fn note_use(app: &AppHandle, environment: &str) {
+    if let Ok(manager) = compute(app) {
+        manager.hosts.note_use(environment);
+    }
 }
 
 /// Ask the service. A connection that is there only for this ends again.

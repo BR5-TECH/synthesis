@@ -14,11 +14,15 @@ impl Computer {
         std::fs::copy(&archive, &carried).unwrap();
         Ids::settle(&self.ground, &contents).unwrap();
         let names = open(&self.ground, &contents, &carried, &unpacked).unwrap();
-        let (plan, diverged) = plan(&self.ground, &unpacked, &names, "other").unwrap();
+        let sent = sent(&from.ground, &[]).unwrap();
+        let store = git2::Repository::open(Shelves::new(&from.ground).store()).unwrap();
+        let tip = store.head().unwrap().target();
+        let (plan, diverged) = plan(&self.ground, &unpacked, &names, "other", tip).unwrap();
         if diverged.is_empty() {
             plan.apply(&self.ground, &unpacked, &contents).unwrap();
-            note_move(&self.ground, "other", plan.agreed.clone()).unwrap();
-            note_move(&from.ground, "other", plan.agreed).unwrap();
+            let received = received(&self.ground, &unpacked, &names, &[]).unwrap();
+            note_move(&self.ground, "other", plan.agreed.clone(), received).unwrap();
+            note_move(&from.ground, "other", plan.agreed, sent).unwrap();
         }
         diverged
     }

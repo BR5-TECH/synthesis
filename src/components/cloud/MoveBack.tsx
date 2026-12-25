@@ -149,6 +149,7 @@ interface DeleteVmProps {
 }
 
 const NO_PROJECTS: CloudHostWork["projects"] = [];
+const NOT_KNOWN: CloudHostWork = { known: false, projects: [], working: [] };
 
 export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
   const { environment } = host;
@@ -156,34 +157,34 @@ export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
   const back = useMoveBack(environment ?? "", work?.projects ?? NO_PROJECTS);
   const [moves, setMoves] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [isDeleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
+
+  const readWork = () =>
+    api.checkCloudHostWork(host.id).catch((reason) => {
+      logWarn(["frontend", "remote"], "the work on a cloud host was not read", {
+        code: computeErrorCode(reason),
+      });
+      return NOT_KNOWN;
+    });
 
   useEffect(() => {
     let live = true;
     // A VM with no record can be of another computer, and nobody here knows its work.
     const isEmpty = !environment && !host.unrecorded;
-    const nothing: CloudHostWork = { known: isEmpty, projects: [], working: [] };
     if (!environment) {
-      setWork(nothing);
+      setWork({ ...NOT_KNOWN, known: isEmpty });
       return;
     }
-    void api
-      .checkCloudHostWork(host.id)
-      .catch((reason) => {
-        logWarn(["frontend", "remote"], "the work on a cloud host was not read", {
-          code: computeErrorCode(reason),
-        });
-        return nothing;
-      })
-      .then((found) => live && setWork(found));
+    void readWork().then((found) => live && setWork(found));
     return () => {
       live = false;
     };
-  }, [environment, host.id, host.unrecorded]);
+  }, [environment, host.id, host.unrecorded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const remove = async () => {
-    if (busy) return;
     setBusy(true);
+    setDeleting(true);
     setError("");
     try {
       await api.deleteCloudHost(host.id);
@@ -196,6 +197,7 @@ export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
       });
       setError(computeErrorMessage(reason));
       setBusy(false);
+      setDeleting(false);
     }
   };
   const moveThenDelete = async () => {
@@ -204,11 +206,18 @@ export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
     // One project that did not move keeps the VM, and so does one that possibly is
     // not in the list.
     if (!(await back.start())) return;
-    if (work?.known) await remove();
-    else
+    // A move leaves some things there, and the author can work there during it.
+    setBusy(true);
+    const now = await readWork();
+    setWork(now);
+    setBusy(false);
+    if (!now.known)
       setError(
         `Each project that this computer knows is here now. ${host.name} can have more, so it is not deleted.`,
       );
+    else if (now.projects.length > 0 || now.working.length > 0)
+      setError(`${host.name} still has work that did not move, so it is not deleted.`);
+    else await remove();
   };
 
   const lost = work?.projects ?? [];
@@ -236,7 +245,7 @@ export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
             aria-disabled={isRunning}
             onClick={() => !isRunning && void remove()}
           >
-            {busy ? "Deleting…" : hasWork ? "Delete VM and work" : "Delete VM"}
+            {isDeleting ? "Deleting…" : hasWork ? "Delete VM and work" : "Delete VM"}
           </button>
           {canMove && (
             <button

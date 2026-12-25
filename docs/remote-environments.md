@@ -72,7 +72,7 @@ The first time, a provider needs an API token (Hetzner) or a sign-in (AWS). It s
 
 - **Only you delete the VM.** It is not one of the machines that Synthesis makes for runs and removes by itself.
 - **When it is idle:** a VM at AWS stops after 30 minutes with no run, no terminal activity, and no connected computer. Then you pay only for its disk. It starts again when you connect. A VM at Hetzner stays on, because Hetzner bills a stopped VM in full.
-- **Look after it** in Settings, **Environments**: **Start**, **Stop**, **Change size…**, **Move projects back…**, and **Delete VM…**. Before a delete, Synthesis names the projects with work that is only on the VM.
+- **Look after it** in Settings, **Environments**: **Start**, **Stop**, **Change size…**, **Move projects back…**, and **Delete VM…**. Before a delete, Synthesis names the projects with work that is only on the VM. **Move back, then delete** deletes the VM only when nothing is left there.
 - Only the computer that made the VM can start it. For another computer, install Tailscale on the VM.
 - An AWS role needs more permissions for this than for runs. Synthesis shows the policy when one is missing.
 

@@ -3,11 +3,14 @@
 
 use std::path::Path;
 
-use git2::{Repository, StatusOptions};
+use git2::{ErrorCode, Oid, Repository, StatusOptions};
 
 use crate::changes::canonicalize_lenient;
 use crate::environment::laptop::cloud::ProjectWork;
-use crate::project_move::{records, Ground};
+use crate::project_move::{records, submodules, uses_lfs, Ground};
+use crate::synthesis_store::is_store_worktree_path;
+
+const DRAFTS: &str = ".synthesis/drafts/";
 
 /// What was not read. The author must not read it as "nothing".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,24 +22,37 @@ impl From<git2::Error> for NotRead {
     }
 }
 
-/// The drafts, the discussions, and the runs of a project that changed after its
-/// last move. A move keeps the digests that this compares (`PMV-project-move.md`
-/// PMV-FR-HYBO). With no move, each record is only here.
-fn records_after_last_move(repository: &Repository, project: &Path) -> Result<usize, NotRead> {
+fn ground_of(repository: &Repository, project: &Path) -> Result<Ground, NotRead> {
     let anchor = canonicalize_lenient(repository.commondir().parent().ok_or(NotRead)?);
     let project = canonicalize_lenient(project);
     let offset = project.strip_prefix(&anchor).unwrap_or(Path::new(""));
-    let ground = Ground::new(&anchor, offset).map_err(|_| NotRead)?;
-    records::changed_after_last_move(&ground).map_err(|_| NotRead)
+    Ground::new(&anchor, offset).map_err(|_| NotRead)
 }
 
-/// The commits of the local branches that no remote has.
-fn unpushed(repository: &Repository) -> Result<usize, NotRead> {
+/// The commits of the local branches that no remote has, and that went to no other
+/// computer with a move (`moved`).
+fn unpushed(repository: &Repository, moved: &[String]) -> Result<usize, NotRead> {
     let mut walk = repository.revwalk()?;
     walk.push_glob("refs/heads/*")?;
+    // A submodule has its new commits often on no branch.
+    match repository.head() {
+        Ok(head) => walk.push(head.peel_to_commit()?.id())?,
+        // No commit is there yet.
+        Err(error) if error.code() == ErrorCode::UnbornBranch => {}
+        Err(error) => return Err(error.into()),
+    }
     // An empty glob is no error: a repository with no remote has each commit
     // here alone.
     walk.hide_glob("refs/remotes/*")?;
+    // A move takes no file of Git LFS along, so these commits are not whole there.
+    if !uses_lfs(repository) {
+        let known = moved.iter().filter_map(|id| Oid::from_str(id).ok());
+        for commit in known.filter_map(|id| repository.find_object(id, None).ok()) {
+            if let Ok(commit) = commit.peel_to_commit() {
+                walk.hide(commit.id())?;
+            }
+        }
+    }
     let mut count = 0;
     for commit in walk {
         commit?;
@@ -45,10 +61,29 @@ fn unpushed(repository: &Repository) -> Result<usize, NotRead> {
     Ok(count)
 }
 
-fn uncommitted(repository: &Repository) -> Result<usize, NotRead> {
+fn uncommitted_paths(repository: &Repository) -> Result<Vec<String>, NotRead> {
     let mut options = StatusOptions::new();
     options.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
-    Ok(repository.statuses(Some(&mut options))?.len())
+    let statuses = repository.statuses(Some(&mut options))?;
+    Ok(statuses
+        .iter()
+        .map(|entry| String::from_utf8_lossy(entry.path_bytes()).into_owned())
+        .collect())
+}
+
+fn uncommitted(repository: &Repository) -> Result<usize, NotRead> {
+    Ok(uncommitted_paths(repository)?.len())
+}
+
+/// No move takes these along.
+fn stashes(repository: &Repository) -> Result<usize, NotRead> {
+    let mut own = Repository::open(repository.commondir())?;
+    let mut count = 0;
+    own.stash_foreach(|_, _, _| {
+        count += 1;
+        true
+    })?;
+    Ok(count)
 }
 
 /// The folder of the project and each other working copy of its repository.
@@ -58,9 +93,15 @@ fn uncommitted_everywhere(repository: &Repository) -> Result<usize, NotRead> {
     for name in repository.worktrees()?.iter().filter_map(|name| name.ok().flatten()) {
         // The folder of a working copy can be gone, and then it holds nothing.
         let tree = repository.find_worktree(name)?;
-        if tree.validate().is_ok() {
-            count += uncommitted(&Repository::open(tree.path())?)?;
+        if tree.validate().is_err() {
+            continue;
         }
+        let own = Repository::open(tree.path())?;
+        count += match is_store_worktree_path(tree.path()) {
+            // The records count the drafts that are not committed.
+            true => uncommitted_paths(&own)?.iter().filter(|path| !path.contains(DRAFTS)).count(),
+            false => uncommitted(&own)?,
+        };
     }
     Ok(count)
 }
@@ -69,14 +110,25 @@ fn uncommitted_everywhere(repository: &Repository) -> Result<usize, NotRead> {
 /// repository is an error, because all of it is only here.
 pub fn of(name: &str, path: &Path) -> Result<Option<ProjectWork>, NotRead> {
     let repository = Repository::discover(path)?;
+    // The drafts, the discussions, and the runs too: a move keeps the digests that this
+    // compares (PMV-FR-HYBO). With no move, all of it is only here.
+    let ground = ground_of(&repository, path)?;
+    let moved = records::commits_elsewhere(&ground);
+    let mut commits = unpushed(&repository, &moved)?;
+    let main = Repository::open(repository.commondir())?;
+    for (_, own) in submodules(&main) {
+        commits += unpushed(&own, &moved)?;
+    }
     let work = ProjectWork {
         name: name.to_string(),
         path: path.to_string_lossy().into_owned(),
-        commits: unpushed(&repository)?,
+        commits,
         uncommitted: uncommitted_everywhere(&repository)?,
-        records: records_after_last_move(&repository, path)?,
+        records: records::changed_after_last_move(&ground).map_err(|_| NotRead)?,
+        stashes: stashes(&repository)?,
     };
-    Ok((work.commits + work.uncommitted + work.records > 0).then_some(work))
+    let all = work.commits + work.uncommitted + work.records + work.stashes;
+    Ok((all > 0).then_some(work))
 }
 
 #[cfg(test)]
@@ -101,7 +153,13 @@ mod tests {
         };
         let work = |commits, uncommitted| {
             let path = path.to_string_lossy().into_owned();
-            Ok(Some(ProjectWork { name: "widgets".into(), path, commits, uncommitted, records: 0 }))
+            Ok(Some(ProjectWork {
+                name: "widgets".into(),
+                path,
+                commits,
+                uncommitted,
+                ..Default::default()
+            }))
         };
         let first = commit("HEAD", &[]);
         assert_eq!(read(), work(1, 0), "no remote");
@@ -113,6 +171,13 @@ mod tests {
         std::fs::write(path.join("a"), "x").unwrap();
         std::fs::write(side.join("b"), "x").unwrap();
         assert_eq!(read(), work(1, 2));
+        // No move takes a stash along.
+        std::fs::write(path.join("tracked"), "one").unwrap();
+        let mut own = Repository::open(&path).unwrap();
+        own.stash_save(&author, "s", Some(git2::StashFlags::INCLUDE_UNTRACKED)).unwrap();
+        assert_eq!(read().unwrap().unwrap().stashes, 1);
+        own.stash_pop(0, None).unwrap();
+        std::fs::remove_file(path.join("tracked")).unwrap();
         // A working copy whose folder is gone holds nothing.
         std::fs::remove_dir_all(&side).unwrap();
         assert_eq!(read(), work(1, 1));

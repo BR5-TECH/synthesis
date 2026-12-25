@@ -22,7 +22,7 @@ A cloud host is a virtual machine (VM) that the application makes at a compute p
    - *Why:* Each rule that ends a VM reads the machine ledger, also in an earlier build that uses the same data folder.
 9. **CLH-FR-ESOH** The VM has the label `synthesis-host` with the id of the record, and none of the labels of CPV-FR-LABL. So no scan for orphans finds it.
 10. **CLH-FR-BLBQ** The client key, the injected host key, and its replacement follow CPV-FR-EKEY, CPV-FR-BOOT, and CPV-FR-ROTA. The VM has no watchdog of CPV-FR-WDOG.
-11. **CLH-FR-KUXD** The service of the environment runs as the user `synthesis`, which has Docker, `sudo` with no password, and services with no login. After the setup, SSH refuses `root`, and the VM installs security updates by itself.
+11. **CLH-FR-KUXD** The service of the environment runs as the user `synthesis`, which has Docker, `sudo` with no password, and services with no login. The VM has Git LFS. After the setup, SSH refuses `root`, and the VM installs security updates by itself.
     - *Why:* An agent CLI refuses to work as `root`.
 12. **CLH-FR-EHCZ** The VM is an SSH host of the application, with a stored key and a confirmed host key. That SSH host is no executor, is not in the lists of hosts, and cannot be changed or removed alone. The environment of a cloud host is removed only with it.
 13. **CLH-FR-BUPP** A creation that fails, or that the author cancels, deletes the VM. After an end of the application during a creation, the record has the state `incomplete`, and the author continues it (`continue_cloud_host_creation`) or deletes it.
@@ -38,7 +38,8 @@ A cloud host is a virtual machine (VM) that the application makes at a compute p
 21. **CLH-FR-ZLJS** `resize_cloud_host` changes the server type and can make the disk larger. It stops the VM, changes it, and starts it again, and needs the price that the author confirmed. A failure starts the VM with its earlier size. The offers for a change are for the location and the architecture of the VM, with a disk that is not smaller than its disk.
 22. **CLH-FR-XIFK** Where a run or a turn works on the host, a stop and a change of the size are refused with `host_busy`, unless the author confirms. The runs continue after the start (RNV-FR-STRT).
 23. **CLH-FR-AHML** `delete_cloud_host` deletes the VM, its disk, its keys, its SSH host, and the environment of the laptop. The application tries the delete again each minute until the vendor confirms it, and says so.
-24. **CLH-FR-CDLH** `check_cloud_host_work` names each project of the host with commits that are on no remote, uncommitted files, or drafts, discussions, and runs that changed after its last move. Where the host does not answer, its VM is stopped, or a project cannot be read, it says that the work is not known. It starts no VM.
+24. **CLH-FR-CDLH** `check_cloud_host_work` names each project of the host with work that is only there: commits that are on no remote and went to no other computer with a move, uncommitted files, stashes, or drafts, discussions, and runs that changed after its last move. It counts the submodules too. In a repository with Git LFS, only a remote makes a commit safe, because a move takes no file of Git LFS along. Where the host does not answer, its VM is stopped, or a project cannot be read, it says that the work is not known. It starts no VM.
+24. **CLH-FR-QMTU** The application holds a notice (CPV-FR-AGSD) for a cloud host whose creation broke off, and for one that is on and that had no project of this laptop in the 30 minutes after its creation started. The notice names the VM and its hourly price. It ends when the VM has a project, stops, or is deleted.
 25. **CLH-FR-RXVQ** At startup, and for 15 minutes after a create call whose VM the vendor does not list, the application lists the VMs with the label of CLH-FR-ESOH of this installation. One with no record is shown with its price, and the author can delete it.
 26. **CLH-FR-MCDX** A provider with a cloud host cannot be removed, and CPV-FR-EDIT applies to its new token.
 
@@ -60,7 +61,7 @@ list_cloud_hosts()                       -> CloudHost[]
 start_cloud_host(host) / stop_cloud_host(host, evenBusy?)
 resize_cloud_host(host, offer, evenBusy?)
 set_cloud_host_idle_stop(host, on)
-check_cloud_host_work(host)              -> { known, projects: [{ name, path, commits, uncommitted, records }], working: [name] }
+check_cloud_host_work(host)              -> { known, projects: [{ name, path, commits, uncommitted, records, stashes }], working: [name] }
 delete_cloud_host(host)
 forget_cloud_host(host)                  // state gone
 

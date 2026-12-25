@@ -166,6 +166,27 @@ fn a_submodule_takes_its_own_commits_along() {
     settle_new(&there.repo, &code).unwrap();
     assert_eq!(there.repo.head().unwrap().target(), Some(own));
     assert!(target.repo.statuses(None).unwrap().is_empty());
+
+    // PMV-FR-MUGP: a later move brings a commit of the submodule that is on no branch.
+    inner.repo.set_head_detached(own).unwrap();
+    let parent = inner.repo.find_commit(own).unwrap();
+    let blob = inner.repo.blob(b"next").unwrap();
+    let mut tree = inner.repo.treebuilder(Some(&parent.tree().unwrap())).unwrap();
+    tree.insert("p.txt", blob, 0o100644).unwrap();
+    let tree = inner.repo.find_tree(tree.write().unwrap()).unwrap();
+    let next = inner.repo.commit(Some("HEAD"), &by, &by, "next", &tree, &[&parent]).unwrap();
+    let mut index = source.repo.index().unwrap();
+    index.add_path(Path::new("libs/part")).unwrap();
+    index.write().unwrap();
+    source.commit("a.txt", "three");
+    let (forward, _) = compare(&target.repo, &target.take(&source)).unwrap();
+    forward.apply(&target.repo).unwrap();
+    there.take(&inner);
+    follow_parents(&target.repo).unwrap();
+    assert_eq!(there.repo.head().unwrap().target(), Some(next));
+    let file = target.folder.path().join("libs/part/p.txt");
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "next");
+    assert!(target.repo.statuses(None).unwrap().is_empty());
 }
 
 // PMV-FR-CWJQ: a link in the files of the other side does not lead a submodule out of

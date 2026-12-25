@@ -223,7 +223,14 @@ impl Side {
     ) -> Result<Answer, MoveError> {
         let Self::Host { environment, .. } = self else {
             let Self::Laptop { app } = self else { unreachable!() };
-            return ops::run(app, cmd, args, body).await;
+            // A cancel drops this wait and not the step, as on a host. The end of the
+            // move then waits for the step, and cleans up after it.
+            let (own, cmd) = (app.clone(), cmd.to_string());
+            let step =
+                tauri::async_runtime::spawn(async move { ops::run(&own, &cmd, args, body).await });
+            return step
+                .await
+                .map_err(|_| MoveError::new(ERR_FAILED, "A step of the move ended early."))?;
         };
         loop {
             self.ready(&|waits| run.change(app, |now| now.waits = waits)).await?;
@@ -297,6 +304,9 @@ pub fn start(app: &AppHandle, wish: Wish) -> Result<(), MoveError> {
     tauri::async_runtime::spawn(async move {
         let started = std::time::Instant::now();
         let ended = go(&app, &run, &wish).await;
+        if let (Ok(_), Some(environment)) = (&ended, &wish.to) {
+            laptop::cloud::note_use(&app, environment);
+        }
         let code = ended.as_ref().err().map_or_else(|| "ok".to_string(), MoveError::logged);
         let step = serde_json::to_value(lock(&run.now).step).unwrap_or_default();
         logging::log_info(
@@ -396,8 +406,10 @@ async fn carry(
     *id = crate::fs::sha256_bytes(key.to_string().as_bytes())[..32].to_string();
 
     run.step(app, Step::Code);
+    let peer = name(from, path);
     let wants = json!({
-        "id": *id, "manifest": described, "folder": wish.folder, "newFolder": wish.new_folder
+        "id": *id, "manifest": described, "folder": wish.folder, "newFolder": wish.new_folder,
+        "peer": peer
     });
     let place: Place = read(ask(target, "prepare_move", wants).await?)?;
     let wants = json!({ "project": path, "id": *id, "manifest": described, "haves": place.haves });
@@ -426,7 +438,6 @@ async fn carry(
         log_step(app, step, total);
     }
     let parcels: Vec<&Parcel> = code.iter().chain([&packed.records]).collect();
-    let peer = name(from, path);
     // PMV-FR-VPTL: a laptop that slept can lose the hold, and the work of that time
     // is not in the archive.
     ask(source, "hold_move", json!({ "project": path, "on": true })).await?;
@@ -605,8 +616,9 @@ pub async fn check(app: &AppHandle, project: &str) -> Result<Checked, MoveError>
     }
     let manifest: Manifest = read(ask(environment.clone(), "describe_move", args).await?)?;
     let own = app.clone();
+    let peer = format!("{id}|{path}");
     let found = tauri::async_runtime::spawn_blocking(move || {
-        let path = super::target::find(&own, &manifest)?;
+        let path = super::target::find(&own, &manifest, &peer)?;
         let haves = super::code::haves(&git2::Repository::open(&path).ok()?).ok()?;
         Some((path.to_string_lossy().into_owned(), haves))
     });

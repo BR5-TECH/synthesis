@@ -39,6 +39,8 @@ pub const COMMANDS: [&str; 12] = [
     TAKE_SECRETS,
 ];
 
+/// What the source sent, until the end of the move.
+const SENT: &str = "sent.json";
 pub const TAKE_SECRETS: &str = "take_move_secrets";
 /// The arguments of a part whose body is the bytes themselves.
 pub const ARGS_HEADER: &str = "x-synthesis-move";
@@ -129,10 +131,14 @@ pub async fn run(
     if cmd == "prepare_move" {
         args.manifest.check()?;
         let shelf = Shelf::open(&crate::fs::short_data_dir()?, &args.id)?;
-        let place = target::prepare(app, args.manifest, shelf, args.folder, args.new_folder);
+        let folder = (args.folder, args.new_folder);
+        let place = target::prepare(app, args.manifest, shelf, folder, args.peer);
         return answer(&place.await?);
     }
-    let lfs = cmd == "place_move" && args.manifest.code.iter().any(|code| code.lfs);
+    let lfs: Vec<_> = match cmd {
+        "place_move" => args.manifest.code.iter().filter(|code| code.lfs).cloned().collect(),
+        _ => Vec::new(),
+    };
     let (own, step) = (app.clone(), cmd.to_string());
     let done = tauri::async_runtime::spawn_blocking(move || {
         let project = args.project.clone();
@@ -140,16 +146,15 @@ pub async fn run(
     })
     .await
     .map_err(|_| MoveError::new(ERR_FAILED, "A step of the move ended early."))??;
-    if let (true, Answer::Json(placed)) = (lfs, &done) {
-        // A file of Git LFS that does not come stays a pointer, and the author
-        // reads that in the notes.
-        let _ = crate::git::clone::pull_lfs(
-            Path::new(placed["path"].as_str().unwrap_or_default()),
-            None,
-        )
-        .await;
+    match done {
+        Answer::Json(placed) if !lfs.is_empty() => {
+            let mut placed: target::Placed =
+                serde_json::from_value(placed).map_err(|_| unknown())?;
+            placed.left.extend(target::pull_lfs(app, &placed.path, &lfs).await);
+            answer(&placed)
+        }
+        done => Ok(done),
     }
-    Ok(done)
 }
 
 fn answer(value: &impl Serialize) -> Result<Answer, MoveError> {
@@ -217,7 +222,10 @@ fn blocking(app: &AppHandle, cmd: &str, args: Args, body: &[u8]) -> Result<Answe
         "finish_move" => {
             // The source notes what both sides have, and each side cleans up.
             if let (Some(agreed), Ok((ground, _))) = (args.agreed, ground_of(app)) {
-                records::note_move(&ground, &args.peer, agreed)?;
+                let sent =
+                    shelf().and_then(|shelf| Ok(shelf.fs().read_bytes(shelf.file(SENT)?)?));
+                let sent = sent.ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+                records::note_move(&ground, &args.peer, agreed, sent.unwrap_or_default())?;
             }
             if let Ok(shelf) = Shelf::open(&crate::fs::short_data_dir()?, &args.id) {
                 match args.failed {
@@ -313,6 +321,9 @@ fn pack(app: &AppHandle, args: &Args, shelf: &Shelf) -> Result<Packed, MoveError
     let records = shelf.file("records-out")?;
     records::pack(&ground, &args.manifest.contents, &records)?;
     packed.records = shelf.describe("records-out")?;
+    let sent = serde_json::to_vec(&records::sent(&ground, &args.manifest.code)?);
+    let sent = sent.map_err(|_| MoveError::damaged())?;
+    shelf.fs().write_bytes_atomic(shelf.file(SENT)?, &sent)?;
     Ok(packed)
 }
 

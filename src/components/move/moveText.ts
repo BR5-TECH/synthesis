@@ -202,6 +202,12 @@ export function leftRow({ name, reason }: SettingsLeft): {
         button: "Choose…",
         to: { scope: "global", section: "github" },
       };
+    case "lfs_not_there":
+      return {
+        text: "The Git LFS files did not come. Check the GitHub token, and run git lfs pull there",
+        button: "Open settings…",
+        to: { scope: "global", section: "github" },
+      };
     case "executor_not_there":
       return {
         text: `${count(n, "machine")} for runs ${n === 1 ? "is" : "are"} not known there`,

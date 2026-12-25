@@ -164,9 +164,13 @@ impl<R: Runtime> Waker<R> for LiveWaker {
     }
 
     fn is_busy(&self, app: &AppHandle<R>, target: &DiscussionTarget) -> bool {
-        crate::factory::discussions::slot_agent(app, FactorySlot::Floor).is_some_and(|agent| {
-            crate::agent_conversations::agent_turn_runs_on(app, target, &agent.nickname)
-        })
+        // PMV-FR-VPTL: no turn starts while the project moves, so the signal waits.
+        crate::project_move::moves_now(app)
+            || crate::factory::discussions::slot_agent(app, FactorySlot::Floor).is_some_and(
+                |agent| {
+                    crate::agent_conversations::agent_turn_runs_on(app, target, &agent.nickname)
+                },
+            )
     }
 
     fn wake(

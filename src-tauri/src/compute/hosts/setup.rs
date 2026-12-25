@@ -36,7 +36,7 @@ chown "$user:$user" "$home/.ssh/authorized_keys"
 chmod 600 "$home/.ssh/authorized_keys"
 loginctl enable-linger "$user"
 systemctl enable docker >/dev/null 2>&1 || true
-apt-get -o DPkg::Lock::Timeout=600 install -y -q unattended-upgrades sudo
+apt-get -o DPkg::Lock::Timeout=600 install -y -q unattended-upgrades sudo git-lfs
 printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
 printf '%s' {idle} >/usr/local/sbin/synthesis-idle
 chmod 755 /usr/local/sbin/synthesis-idle

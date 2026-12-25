@@ -103,7 +103,14 @@ export interface CreatedCloudHost {
 export interface CloudHostWork {
   /** The host answered. */
   known: boolean;
-  projects: { name: string; path: string; commits: number; uncommitted: number; records: number }[];
+  projects: {
+    name: string;
+    path: string;
+    commits: number;
+    uncommitted: number;
+    records: number;
+    stashes: number;
+  }[];
   /** The projects with a run or a turn that works. */
   working: string[];
 }

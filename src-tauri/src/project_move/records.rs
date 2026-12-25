@@ -37,6 +37,9 @@ pub struct Contents {
     pub queue: QueueIndex,
     /// The id of each document that has a discussion, and its path in the project.
     pub documents: BTreeMap<String, String>,
+    /// PMV-FR-VPTL: a digest of the comments and the drafts that the archive takes.
+    /// The author can write these also while no run and no turn starts.
+    pub written: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,17 +179,18 @@ fn files(fs: &FsAccess, folder: &Path, name: &str, into: &mut Vec<String>) {
     }
 }
 
+/// The folder of the drafts in the tree of the `synthesis` branch.
+fn prefix_of(hidden: &git2::Repository, drafts: &Path) -> Option<String> {
+    let real = |path: &Path| crate::repository_store::normalize_identity(path);
+    let root = real(hidden.workdir()?);
+    Some(real(drafts).strip_prefix(&root)?.trim_matches('/').to_string())
+}
+
 /// The drafts files that the `synthesis` branch does not carry: held drafts, and
 /// the private files of each draft.
 fn drafts_beside_git(store: &Path, drafts: &Path) -> Vec<String> {
     let Ok(repo) = git2::Repository::open(store) else { return Vec::new() };
-    let Some(root) = repo.workdir().map(Path::to_path_buf) else { return Vec::new() };
-    let real = |path: &Path| crate::repository_store::normalize_identity(path);
-    let Some(prefix) =
-        real(drafts).strip_prefix(&real(&root)).map(|p| p.trim_matches('/').to_string())
-    else {
-        return Vec::new();
-    };
+    let Some(prefix) = prefix_of(&repo, drafts) else { return Vec::new() };
     let mut options = git2::StatusOptions::new();
     options
         .include_untracked(true)
@@ -304,7 +308,24 @@ pub fn contents(ground: &Ground) -> Result<Contents, MoveError> {
     for stream in &mut streams {
         stream.id = ids.first(&stream.id);
     }
-    Ok(Contents { streams, queue, documents: documents_of(ground) })
+    let mut contents =
+        Contents { streams, queue, documents: documents_of(ground), written: String::new() };
+    contents.written = written(ground, &contents)?;
+    Ok(contents)
+}
+
+fn written(ground: &Ground, contents: &Contents) -> Result<String, MoveError> {
+    let shelves = Shelves::new(ground);
+    let mut all = String::new();
+    for name in names(ground, contents) {
+        if !name.starts_with("drafts/") && !name.starts_with("repository/comments/") {
+            continue;
+        }
+        let Some(path) = shelves.path(&name) else { continue };
+        let digest = ground.fs.sha256_file(path)?;
+        all.push_str(&format!("{name}\0{digest}\n"));
+    }
+    Ok(crate::fs::sha256_bytes(all.as_bytes()))
 }
 
 /// A file of the application as a stream.
@@ -423,9 +444,58 @@ pub type Digests = BTreeMap<String, String>;
 struct LastMove {
     /// The records that both sides had.
     records: Digests,
-    /// The logs that this side had. Their lines decide a merge, so only a question
+    /// The logs that both sides had. Their lines decide a merge, so only a question
     /// about new work reads these.
     logs: Digests,
+    /// The commits that both sides had, for the same question.
+    commits: Vec<String>,
+}
+
+/// What the other side has beside the records on which both agree.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shared {
+    logs: Digests,
+    commits: Vec<String>,
+}
+
+fn commits_of(code: &[super::code::Code]) -> Vec<String> {
+    code.iter().flat_map(|code| code.refs.values().chain([&code.head])).cloned().collect()
+}
+
+/// What the source sends. It reads this together with the archive, because work
+/// after that is not on the other side.
+pub fn sent(ground: &Ground, code: &[super::code::Code]) -> Result<Shared, MoveError> {
+    Ok(Shared { logs: digests_of(ground, Kind::Log)?, commits: commits_of(code) })
+}
+
+/// What the source has of the destination: its own commits, and each log here that
+/// has no line more than the one of the source.
+pub fn received(
+    ground: &Ground,
+    folder: &Path,
+    names: &[String],
+    code: &[super::code::Code],
+) -> Result<Shared, MoveError> {
+    let shelves = Shelves::new(ground);
+    let mut logs = digests_of(ground, Kind::Log)?;
+    let there: BTreeSet<&String> = names.iter().collect();
+    logs.retain(|name, _| {
+        let read = |path: PathBuf| ground.fs.read_text(path).ok();
+        let here = shelves.path(name).and_then(read);
+        let there = there.contains(name).then(|| read(folder.join(name))).flatten();
+        let (Some(here), Some(there)) = (here, there) else { return false };
+        let there = if is_run_log(name) { there } else { shelves.ids.here(&there) };
+        missing_lines(&there, &here).is_empty()
+    });
+    Ok(Shared { logs, commits: commits_of(code) })
+}
+
+/// The commits that another computer had after a move.
+// Only the service asks this.
+#[cfg_attr(not(feature = "windowless"), allow(dead_code))]
+pub fn commits_elsewhere(ground: &Ground) -> Vec<String> {
+    last_moves(ground).into_values().flat_map(|last| last.commits).collect()
 }
 
 fn last_moves(ground: &Ground) -> BTreeMap<String, LastMove> {
@@ -452,7 +522,12 @@ fn digests_of(ground: &Ground, kind: Kind) -> Result<Digests, MoveError> {
 }
 
 /// PMV-FR-HYBO: note what both sides have now.
-pub fn note_move(ground: &Ground, peer: &str, records: Digests) -> Result<(), MoveError> {
+pub fn note_move(
+    ground: &Ground,
+    peer: &str,
+    records: Digests,
+    shared: Shared,
+) -> Result<(), MoveError> {
     let repository = Shelves::new(ground).repository();
     crate::repository_store::ensure_store_in(
         &ground.data,
@@ -461,8 +536,8 @@ pub fn note_move(ground: &Ground, peer: &str, records: Digests) -> Result<(), Mo
     )
     .map_err(|_| MoveError::new(super::ERR_FAILED, "The records of the project have no folder."))?;
     let mut moves = last_moves(ground);
-    let logs = digests_of(ground, Kind::Log)?;
-    moves.insert(peer.to_string(), LastMove { records, logs });
+    let Shared { logs, commits } = shared;
+    moves.insert(peer.to_string(), LastMove { records, logs, commits });
     let text = serde_json::to_vec(&moves).map_err(broken)?;
     ground.fs.write_bytes_atomic(repository.join(LAST_MOVES), &text)?;
     Ok(())
@@ -490,18 +565,52 @@ pub struct Plan {
     pub agreed: Digests,
 }
 
-/// Compare the unpacked records with those of this computer. It changes nothing.
+/// The drafts of the branch here, compared with the branch of the source.
+struct Branch {
+    prefix: String,
+    /// The drafts here, those of the source, and those from which both sides came.
+    trees: [Option<git2::Oid>; 3],
+    repo: git2::Repository,
+}
+
+impl Branch {
+    fn of(shelves: &Shelves, source: Option<git2::Oid>) -> Option<Self> {
+        let repo = git2::Repository::open(shelves.store()).ok()?;
+        let prefix = prefix_of(&repo, &shelves.drafts())?;
+        let own = repo.head().ok()?.target()?;
+        let base = source.and_then(|source| repo.merge_base(own, source).ok());
+        let tree = |commit: git2::Oid| Some(repo.find_commit(commit).ok()?.tree_id());
+        let trees = [tree(own), source.and_then(tree), base.and_then(tree)];
+        Some(Self { prefix, trees, repo })
+    }
+
+    /// Whether the source wrote its version of a shared draft on the one that is
+    /// here, or on the one that its branch brings here.
+    fn is_base_of(&self, file: &str) -> bool {
+        let path = format!("{}/{file}", self.prefix);
+        let blob = |tree: &Option<git2::Oid>| {
+            Some(self.repo.find_tree((*tree)?).ok()?.get_path(Path::new(&path)).ok()?.id())
+        };
+        let [own, source, base] = self.trees.each_ref().map(blob);
+        own.is_some() && (own == source || own == base)
+    }
+}
+
+/// Compare the unpacked records with those of this computer. `drafts` is the
+/// commit of the branch of the drafts on the source. It changes nothing.
 pub fn plan(
     ground: &Ground,
     folder: &Path,
     names: &[String],
     peer: &str,
+    drafts: Option<git2::Oid>,
 ) -> Result<(Plan, Vec<Diverged>), MoveError> {
     let shelves = Shelves::new(ground);
     let moves = last_moves(ground);
     let last = moves.get(peer).map(|last| &last.records);
     let held: BTreeSet<String> =
         drafts_beside_git(&shelves.store(), &shelves.drafts()).into_iter().collect();
+    let branch = Branch::of(&shelves, drafts);
     let mut all: BTreeSet<&String> = names.iter().collect();
     all.extend(last.into_iter().flat_map(Digests::keys));
     let there: BTreeSet<&String> = names.iter().collect();
@@ -520,13 +629,16 @@ pub fn plan(
             (true, _) => Some(digest(ground.fs.read_bytes(folder.join(name))?)),
         };
         let mut before = last.and_then(|last| last.get(name)).cloned();
-        // PMV-FR-HYBO: a shared draft of the destination is on the branch, which
-        // brought its own changes.
-        let is_shared = name.strip_prefix("drafts/").is_some_and(|file| !held.contains(file));
-        if before.is_none() && is_shared {
+        let shared = name.strip_prefix("drafts/").filter(|file| !held.contains(*file));
+        if shared.is_some_and(|file| branch.as_ref().is_some_and(|b| b.is_base_of(file))) {
             before = mine.clone();
         }
-        let act = act(kind, before.as_deref(), mine.as_deref(), theirs.as_deref());
+        let act = match (shared, &theirs) {
+            // PMV-FR-MUGP: the branch carries a shared draft, and its removal too. The
+            // archive names only what the source did not share.
+            (Some(_), None) => Act::Keep,
+            _ => act(kind, before.as_deref(), mine.as_deref(), theirs.as_deref()),
+        };
         if act == Act::Conflict {
             diverged.push(name_of(&shelves, folder, name));
         }

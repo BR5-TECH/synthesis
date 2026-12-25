@@ -165,12 +165,14 @@ describe("another size", () => {
 });
 
 describe("the end of a cloud host", () => {
-  const project = (name: string) => ({ name, path: `/home/s/${name}`, commits: 2, uncommitted: 0, records: 0 });
+  const project = (name: string) => ({ name, path: `/home/s/${name}`, commits: 2, uncommitted: 0, records: 0, stashes: 0 });
   const WORK = { known: true, working: [], projects: [project("acme")] };
 
   it("RNU-FR-EVGR: names the work that is only there, brings each project back, and then deletes", async () => {
     // This laptop does not know the last one.
-    api.checkCloudHostWork.mockResolvedValue({ ...WORK, projects: [project("acme"), project("hidden")] });
+    api.checkCloudHostWork
+      .mockResolvedValueOnce({ ...WORK, projects: [project("acme"), project("hidden")] })
+      .mockResolvedValue({ ...WORK, projects: [] });
     movesEnd((project) => ({ opened: { project: project.replace("remote://c10d/home/s", "/Users/me"), left: [] } }));
     render(<CloudHostCard host={cloudHost()} />);
     await press("Delete VM…");
@@ -183,6 +185,26 @@ describe("the end of a cloud host", () => {
       ["remote://c10d/home/s/hidden", "laptop"],
     ]);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("RNU-FR-EVGR, CLH-FR-CDLH: work that a move leaves there keeps the VM", async () => {
+    const left = { ...project("acme"), commits: 0, uncommitted: 3 };
+    api.checkCloudHostWork
+      .mockResolvedValueOnce(WORK)
+      .mockResolvedValueOnce({ ...WORK, projects: [left] })
+      .mockResolvedValue({ ...WORK, projects: [] });
+    movesEnd(() => ({ opened: { project: "/Users/me/acme", left: [] } }));
+    render(<CloudHostCard host={cloudHost()} />);
+    await press("Delete VM…");
+    await press("Move back, then delete");
+    expect(await screen.findByText(/still has work that did not move/)).toBeVisible();
+    expect(screen.getByText("3 files not committed")).toBeVisible();
+    expect(api.deleteCloudHost).not.toHaveBeenCalled();
+    // The author committed the files there, so only that project moves again.
+    api.startProjectMove.mockClear();
+    await press("Move back, then delete");
+    await waitFor(() => expect(api.deleteCloudHost).toHaveBeenCalledWith("clh-1"));
+    expect(api.startProjectMove.mock.calls).toEqual([["remote://c10d/home/s/acme", "laptop"]]);
   });
 
   it("RNU-FR-EVGR: a project that does not move keeps the VM", async () => {

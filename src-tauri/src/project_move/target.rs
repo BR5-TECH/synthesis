@@ -90,14 +90,21 @@ pub struct Placed {
 const PLACE_FILE: &str = "place.json";
 
 /// PMV-FR-MUGP: a clone of the same repository on this computer.
-pub fn find(app: &AppHandle, manifest: &Manifest) -> Option<PathBuf> {
+/// The one that already moved with `peer` comes first.
+pub fn find(app: &AppHandle, manifest: &Manifest, peer: &str) -> Option<PathBuf> {
     let recents = app.state::<GlobalSettingsStore>().list_recent_projects().unwrap_or_default();
     let recents = recents.into_iter().filter(|r| !r.path.contains("://")).map(|r| r.path.into());
     let home = dirs::home_dir()?;
     let named = std::iter::once(manifest.name.clone())
         .chain((2..10).map(|number| format!("{}-{number}", manifest.name)))
         .map(|name| home.join(name));
-    recents.chain(named).find(|path: &PathBuf| is_clone_of(path, manifest))
+    let mut clones: Vec<PathBuf> =
+        recents.chain(named).filter(|path| is_clone_of(path, manifest)).collect();
+    clones.sort_by_key(|path| {
+        let ground = Ground::new(path, Path::new(&manifest.offset));
+        !ground.is_ok_and(|ground| records::moved_with(&ground, peer))
+    });
+    clones.into_iter().next()
 }
 
 fn is_clone_of(path: &Path, manifest: &Manifest) -> bool {
@@ -128,7 +135,18 @@ fn free_folder(manifest: &Manifest, folder: Option<&str>) -> Result<PathBuf, Mov
     // The name comes from the other computer.
     let name = name_of(&manifest.name).unwrap_or_else(|| "project".to_string());
     let names = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}-{n}")));
-    let mut free = names.map(|name| above.join(name)).filter(|path| !crate::fs::probe_exists(path));
+    // A project that is gone can have its discussions still, and a move that fails
+    // removes each record of the folder that it made.
+    let has_records = |path: &Path| {
+        let folders = Ground::new(path, Path::new("")).map(|ground| {
+            let shelves = Shelves::new(&ground);
+            [shelves.store(), shelves.repository()]
+        });
+        folders.is_ok_and(|folders| folders.iter().any(|path| crate::fs::probe_exists(path)))
+    };
+    let mut free = names
+        .map(|name| above.join(name))
+        .filter(|path| !crate::fs::probe_exists(path) && !has_records(path));
     free.next().ok_or_else(missing)
 }
 
@@ -154,8 +172,8 @@ pub async fn prepare(
     app: &AppHandle,
     manifest: Manifest,
     shelf: Shelf,
-    folder: Option<String>,
-    new_folder: bool,
+    (folder, new_folder): (Option<String>, bool),
+    peer: String,
 ) -> Result<Place, MoveError> {
     let blocking = |work: Box<dyn FnOnce() -> Result<Place, MoveError> + Send>| async {
         let done = tauri::async_runtime::spawn_blocking(work).await;
@@ -163,9 +181,10 @@ pub async fn prepare(
     };
     // The search reads each project of this computer.
     let (own, wanted) = (app.clone(), manifest.clone());
-    let place =
-        blocking(Box::new(move || choose(&own, &wanted, &shelf, folder.as_deref(), new_folder)))
-            .await?;
+    let place = blocking(Box::new(move || {
+        choose(&own, &wanted, &shelf, (folder.as_deref(), new_folder), &peer)
+    }))
+    .await?;
     let path = PathBuf::from(&place.path);
     let is_there = !place.made || crate::fs::probe_exists(&path.join(".git"));
     if !is_there && !clone(app, &manifest, &path).await {
@@ -196,8 +215,8 @@ fn choose(
     app: &AppHandle,
     manifest: &Manifest,
     shelf: &Shelf,
-    folder: Option<&str>,
-    new_folder: bool,
+    (folder, new_folder): (Option<&str>, bool),
+    peer: &str,
 ) -> Result<Place, MoveError> {
     shelf.sweep();
     // A move that starts again goes on in the folder that it made.
@@ -207,7 +226,7 @@ fn choose(
         }
         discard(&place);
     }
-    if let Some(path) = find(app, manifest).filter(|_| !new_folder) {
+    if let Some(path) = find(app, manifest, peer).filter(|_| !new_folder) {
         if is_open(app, &path) {
             return Err(MoveError::new(
                 ERR_OPEN_THERE,
@@ -383,7 +402,8 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
                     submodules.push((part.path.clone(), forward));
                 }
                 diverged.extend(drafts_differ(&repo, &ground, project, &arrived.peer)?);
-                let (_, differs) = records::plan(&ground, &unpacked, &names, &arrived.peer)?;
+                let tip = tip_of(project);
+                let (_, differs) = records::plan(&ground, &unpacked, &names, &arrived.peer, tip)?;
                 diverged.extend(differs);
                 Some(forward)
             }
@@ -412,6 +432,7 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
         code::configure(&own, part)?;
         code::settle_new(&own, part)?;
     }
+    code::follow_parents(&repo)?;
     // PMV-FR-NEWP.
     for stream in &manifest.contents.streams {
         let own = records::Stream { id: ids.here(&stream.id), ..stream.clone() };
@@ -419,12 +440,14 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
     }
     join_drafts(&repo, &ground, project, &arrived.peer, &names)?;
     // The branch of the drafts changed, so the records are compared again.
-    let (plan, differs) = records::plan(&ground, &unpacked, &names, &arrived.peer)?;
+    let (plan, differs) =
+        records::plan(&ground, &unpacked, &names, &arrived.peer, tip_of(project))?;
     if !differs.is_empty() {
         return Err(code::diverged(differs).with_copy(&path));
     }
     plan.apply(&ground, &unpacked, &manifest.contents)?;
-    records::note_move(&ground, &arrived.peer, plan.agreed.clone())?;
+    let shared = records::received(&ground, &unpacked, &names, &manifest.code)?;
+    records::note_move(&ground, &arrived.peer, plan.agreed.clone(), shared)?;
     let left = settle_settings(&app.state::<GlobalSettingsStore>(), &ground, manifest)?;
     if made {
         note(
@@ -433,6 +456,21 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
         )?;
     }
     Ok(Placed { path: arrived.place.path.clone(), left, agreed: plan.agreed })
+}
+
+/// PMV-FR-AXCP: get the files of Git LFS from the remote. Where they do not come,
+/// the files stay pointers, and the author reads that.
+pub async fn pull_lfs(app: &AppHandle, path: &str, code: &[Code]) -> Option<Left> {
+    let mut missing = 0;
+    for part in code {
+        let token = part.remotes.get("origin").and_then(|url| with_token(app, url));
+        let token = token.map(|(_, token)| token);
+        let folder = Path::new(path).join(&part.path);
+        if !crate::git::clone::pull_lfs(&folder, token.as_deref()).await {
+            missing += 1;
+        }
+    }
+    (missing > 0).then(|| Left { name: String::new(), reason: "lfs_not_there".to_string() })
 }
 
 /// PMV-FR-DGKE: a host with a GitHub token has no SSH key for GitHub.

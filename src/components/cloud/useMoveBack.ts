@@ -108,7 +108,8 @@ export function useMoveBack(environment: string, more: readonly HostProject[] = 
     stopped.current = false;
     let isWhole = true;
     for (const row of rows) {
-      if (row.state === "done") continue;
+      // One that moved and has new work there goes again.
+      if (row.state === "done" && !more.some(({ path }) => path === row.path)) continue;
       if (stopped.current) {
         isWhole = false;
         break;

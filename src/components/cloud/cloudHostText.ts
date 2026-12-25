@@ -52,10 +52,16 @@ export const idleText = ({ idleStop, offer }: CloudHost): string =>
 const count = (number: number, one: string) => `${number} ${one}${number === 1 ? "" : "s"}`;
 
 /** CLH-FR-CDLH: what is only on the VM. */
-export function lostText({ commits, uncommitted, records }: CloudHostWork["projects"][number]): string {
+export function lostText({
+  commits,
+  uncommitted,
+  records,
+  stashes,
+}: CloudHostWork["projects"][number]): string {
   return [
     commits > 0 && `${count(commits, "commit")} that ${commits === 1 ? "is" : "are"} not pushed`,
     uncommitted > 0 && `${count(uncommitted, "file")} not committed`,
+    stashes > 0 && `${stashes} ${stashes === 1 ? "stash" : "stashes"}`,
     records > 0 && `${count(records, "new or changed record")} of drafts, discussions, and runs`,
   ]
     .filter(Boolean)

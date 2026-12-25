@@ -432,6 +432,40 @@ pub fn submodules(repo: &Repository) -> Vec<(String, Repository)> {
     found
 }
 
+/// The parent of the submodule at `path`, and the path in it. The parent is the
+/// project or another submodule.
+fn parent_of(root: &Path, path: &str) -> Option<(Repository, String)> {
+    let parts: Vec<&str> = path.split('/').collect();
+    (0..parts.len()).rev().find_map(|cut| {
+        let (above, below) = (parts[..cut].join("/"), parts[cut..].join("/"));
+        let parent = Repository::open(root.join(&above)).ok()?;
+        let is_parent = parent.find_submodule(&below).is_ok();
+        is_parent.then_some((parent, below))
+    })
+}
+
+/// PMV-FR-MUGP: give each submodule the commit that its parent names now. No branch
+/// of a submodule changes here.
+pub fn follow_parents(project: &Repository) -> Result<(), MoveError> {
+    let root = project.workdir().map(PathBuf::from).unwrap_or_default();
+    // A parent stands before what is in it.
+    for (path, own) in submodules(project) {
+        let Some((parent, below)) = parent_of(&root, &path) else { continue };
+        let tree = parent.head()?.peel_to_tree()?;
+        let Ok(named) = tree.get_path(Path::new(&below)).map(|entry| entry.id()) else { continue };
+        let Ok(commit) = own.find_commit(named) else { continue };
+        let head = own.head()?;
+        if head.target() == Some(named) {
+            continue;
+        }
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.safe();
+        own.checkout_tree(commit.as_object(), Some(&mut checkout))?;
+        own.set_head_detached(named)?;
+    }
+    Ok(())
+}
+
 /// The repository of a submodule on the destination, which is made where it is
 /// not there.
 pub fn open_submodule(project: &Repository, path: &str) -> Result<(Repository, bool), MoveError> {
@@ -441,16 +475,10 @@ pub fn open_submodule(project: &Repository, path: &str) -> Result<(Repository, b
         return Ok((own, false));
     }
     let missing = || MoveError::new(ERR_FAILED, "A submodule of the project cannot be made.");
-    // The parent is the project or another submodule.
-    let parts: Vec<&str> = path.split('/').collect();
-    for cut in (0..parts.len()).rev() {
-        let (above, below) = (parts[..cut].join("/"), parts[cut..].join("/"));
-        let Ok(parent) = Repository::open(root.join(&above)) else { continue };
-        let Ok(mut submodule) = parent.find_submodule(&below) else { continue };
-        submodule.init(false)?;
-        return Ok((submodule.repo_init(true)?, true));
-    }
-    Err(missing())
+    let (parent, below) = parent_of(&root, path).ok_or_else(missing)?;
+    let mut submodule = parent.find_submodule(&below)?;
+    submodule.init(false)?;
+    Ok((submodule.repo_init(true)?, true))
 }
 
 #[cfg(test)]

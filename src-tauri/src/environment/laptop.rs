@@ -262,8 +262,12 @@ impl Environments {
 
     /// Whether a window shows the environment, or a move needs it.
     pub fn shows(&self, id: &str) -> bool {
+        self.has_window(id) || lock(&self.held).contains_key(id)
+    }
+
+    /// Whether a window shows the environment.
+    pub fn has_window(&self, id: &str) -> bool {
         lock(&self.shown).values().any(|shown| shown.environment == id)
-            || lock(&self.held).contains_key(id)
     }
 
     /// RNC-FR-SKSW.

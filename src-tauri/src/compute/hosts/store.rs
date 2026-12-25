@@ -17,6 +17,8 @@ use crate::compute::registry::cloud_host_ssh_id;
 use crate::compute::{ComputeError, ERR_PROVIDER_MISSING, ERR_STORE};
 use crate::fs::{Lock, RootFs};
 
+/// CLH-FR-QMTU: the time for the first project of a new VM.
+const UNUSED_MS: u64 = 30 * 60_000;
 pub const HOSTS_FILE: &str = "compute-hosts.json";
 /// The copy of a store that could not be understood.
 const DAMAGED_FILE: &str = "compute-hosts.damaged.json";
@@ -67,6 +69,8 @@ pub struct HostRecord {
     /// The vendor accepted that change, so the disk is larger.
     pub resized: bool,
     pub end: Option<HostEnd>,
+    /// CLH-FR-QMTU: a project of this laptop was there.
+    pub used: bool,
 }
 
 impl HostRecord {
@@ -432,6 +436,28 @@ impl Hosts {
             (None, Some(power)) => power.into(),
             (None, None) => HostState::Unknown,
         }
+    }
+
+    /// CLH-FR-QMTU: a window or a move has a project in `environment`.
+    pub fn note_use(&self, environment: &str) {
+        let is_new = |host: &HostRecord| {
+            !host.used && host.ready && host.environment.as_deref() == Some(environment)
+        };
+        if let Some(host) = self.read().hosts.into_iter().find(is_new) {
+            let _ = self.update(&host.id, |host| host.used = true);
+        }
+    }
+
+    /// CLH-FR-QMTU: the VMs that can cost and that the author possibly forgot.
+    pub fn unused(&self, now_ms: u64) -> Vec<HostRecord> {
+        let is_unused = |host: &HostRecord| match self.state(host) {
+            HostState::Incomplete => true,
+            HostState::Running | HostState::Unknown => {
+                !host.used && now_ms >= host.created_at_ms + UNUSED_MS
+            }
+            _ => false,
+        };
+        self.read().hosts.into_iter().filter(is_unused).collect()
     }
 
     pub fn view(&self, host: HostRecord) -> CloudHost {

@@ -124,6 +124,7 @@ describe("after the move", () => {
     ["mcp_needs_trust", "2", "2 MCP servers need your trust", "project/mcp"],
     ["mcp_needs_secret", "1", "1 MCP server needs a secret again", "project/mcp"],
     ["token_not_there", "", "The GitHub token of the project is not there", "global/github"],
+    ["lfs_not_there", "", "The Git LFS files did not come. Check the GitHub token, and run git lfs pull there", "global/github"],
     ["executor_not_there", "1", "1 machine for runs is not known there", "project/execution"],
   ])("MPU-FR-NLYY: %s", (reason, name, text, to) => {
     const row = leftRow({ name, reason });

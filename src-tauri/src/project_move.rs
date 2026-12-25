@@ -24,6 +24,9 @@ mod target;
 #[cfg(test)]
 mod tests;
 
+// Only the service asks for what is only on a host.
+#[cfg_attr(not(feature = "windowless"), allow(unused_imports))]
+pub(crate) use code::{submodules, uses_lfs};
 pub(crate) use hold::moves_now;
 pub use runner::Moves;
 pub use target::{find as copy_here, Manifest};

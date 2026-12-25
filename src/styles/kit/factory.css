@@ -93,8 +93,8 @@
   display: block; min-width: 0; overflow-wrap: anywhere;
   font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3);
 }
-/* INB-FR-FBQS: the wait of the agent stays on one line. */
-.fac-inbox__meta-wait { white-space: nowrap; }
+
+
 /* INB-FR-YOZS / INB-FR-FGTX: the recommended answer, and the list of them. */
 .fac-inbox__recommended { font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
 .fac-inbox__accept { white-space: nowrap; }

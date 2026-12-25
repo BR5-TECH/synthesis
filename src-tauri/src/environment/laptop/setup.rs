@@ -17,7 +17,7 @@ use super::reach::{Failure, Machine};
 use super::record::Way;
 use super::Environments;
 use crate::agentic::SecretString;
-use crate::compute::host_tools::{self, Rights};
+use crate::compute::host_tools::{self, act_with, Act};
 use crate::compute::setup::missing_tools;
 use crate::compute::setup_commands::entered;
 use crate::environment::copy::Left;
@@ -102,11 +102,10 @@ async fn install(
     let machine = all.machines().open(&app, host, &asks).await?;
     match what {
         What::Linger => {
-            let password = match (host_tools::rights(&*machine).await?, password) {
-                (Rights::Has, _) => None,
-                (Rights::Asks, Some(password)) => Some(password),
-                (Rights::Asks, None) => return Ok(Installed::needs_password(LINGER.to_string())),
-                (Rights::Never, _) => return Ok(Installed::by_hand(LINGER.to_string())),
+            let password = match act_with(host_tools::rights(&*machine).await?, password) {
+                Act::Go(password) => password,
+                Act::NeedsPassword => return Ok(Installed::needs_password(LINGER.to_string())),
+                Act::ByHand => return Ok(Installed::by_hand(LINGER.to_string())),
             };
             host_tools::allow_linger(&*machine, password).await?;
             return Ok(Installed::done(InstallState::Installed, Vec::new()));
@@ -118,13 +117,10 @@ async fn install(
             // has its earlier groups.
             if !missing.is_empty() {
                 let plan = host_tools::plan(&*machine, &missing).await?;
-                let password = match password {
-                    _ if plan.possible => None,
-                    Some(password) if plan.needs_password => Some(password),
-                    None if plan.needs_password => {
-                        return Ok(Installed::needs_password(plan.command))
-                    }
-                    _ => return Ok(Installed::by_hand(plan.command)),
+                let password = match act_with(plan.rights(), password) {
+                    Act::Go(password) => password,
+                    Act::NeedsPassword => return Ok(Installed::needs_password(plan.command)),
+                    Act::ByHand => return Ok(Installed::by_hand(plan.command)),
                 };
                 host_tools::install(&*machine, password).await?;
                 super::commands::corrected(all, host);

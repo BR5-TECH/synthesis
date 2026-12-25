@@ -48,7 +48,9 @@ fn line_of(password: &SecretString) -> Input {
     Input::Bytes(format!("{}\n", password.expose()).into_bytes())
 }
 
-/// REX-FR-YCNV: one try with the password, before anything changes.
+/// REX-FR-YCNV: one try with the password, before anything changes. `sudo` asks for
+/// a refused one again and finds the end of its input, so most hosts count two
+/// failed logins.
 async fn check_password(
     shell: &dyn RemoteShell,
     password: &SecretString,
@@ -68,7 +70,9 @@ async fn check_password(
         return Ok(());
     }
     let said = String::from_utf8_lossy(&tried.stderr).to_lowercase();
-    Err(match ["password", "authentication", "try again"].iter().any(|w| said.contains(w)) {
+    // The words of `sudo` and of `sudo-rs`, which newer hosts have.
+    let words = ["password", "authentication", "try again", "pam error"];
+    Err(match words.iter().any(|word| said.contains(word)) {
         true => refused(),
         false => ComputeError::new(
             ERR_SUDO_PERMISSION,
@@ -160,6 +164,35 @@ pub async fn allow_linger(
 ) -> Result<(), ComputeError> {
     let script = as_root(r#"loginctl enable-linger "$1""#, password.is_some());
     run(shell, &script, password, "The change").await
+}
+
+/// What the application can do with the rights that it finds.
+#[derive(Debug)]
+pub enum Act<'a> {
+    Go(Option<&'a SecretString>),
+    /// RNV-FR-JTQK: the author must enter the password first.
+    NeedsPassword,
+    ByHand,
+}
+
+/// REX-FR-HWBP: a password goes only to a host that asks for it.
+pub fn act_with(rights: Rights, password: Option<&SecretString>) -> Act<'_> {
+    match (rights, password) {
+        (Rights::Has, _) => Act::Go(None),
+        (Rights::Asks, Some(password)) => Act::Go(Some(password)),
+        (Rights::Asks, None) => Act::NeedsPassword,
+        (Rights::Never, _) => Act::ByHand,
+    }
+}
+
+impl HostInstall {
+    pub fn rights(&self) -> Rights {
+        match (self.possible, self.needs_password) {
+            (true, _) => Rights::Has,
+            (false, true) => Rights::Asks,
+            (false, false) => Rights::Never,
+        }
+    }
 }
 
 /// How the application gets the rights of an administrator on a host.

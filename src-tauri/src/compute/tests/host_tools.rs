@@ -2,7 +2,7 @@
 
 use super::world::Scripted;
 use crate::agentic::SecretString;
-use crate::compute::host_tools::{install, plan};
+use crate::compute::host_tools::{act_with, install, plan, Act, Rights};
 use crate::compute::{ERR_SUDO_PASSWORD, ERR_SUDO_PERMISSION, ERR_TOOL_MISSING};
 
 fn host(marker: &'static str, says: &'static str, status: u32) -> Scripted {
@@ -50,7 +50,9 @@ async fn a_password_goes_to_sudo_alone() {
     for (entered, says, code, tries) in [
         ("wrong", "Sorry, try again.\nsudo: 1 incorrect password attempt", ERR_SUDO_PASSWORD, 1),
         ("wrong", "sudo: Authentication failed, try again.", ERR_SUDO_PASSWORD, 1),
+        ("wrong", "sudo-rs: PAM error: Permission denied", ERR_SUDO_PASSWORD, 1),
         ("right", "me is not in the sudoers file.", ERR_SUDO_PERMISSION, 1),
+        ("right", "sudo-rs: I'm sorry me. I'm afraid I can't do that", ERR_SUDO_PERMISSION, 1),
         ("two\nlines", "", ERR_SUDO_PASSWORD, 0),
     ] {
         let host = host("sudo -k", says, 1);
@@ -58,5 +60,28 @@ async fn a_password_goes_to_sudo_alone() {
         assert_eq!(refused.code, code, "{says}");
         assert!(!refused.message.contains(entered), "{refused}");
         assert_eq!(host.scripts.lock().unwrap().len(), tries, "{says}");
+    }
+}
+
+// REX-FR-HWBP, RNV-FR-JTQK: a password goes only to a host that asks for it, and a
+// host that asks gets nothing before the author enters one.
+#[test]
+fn the_rights_on_a_host_decide_who_gets_a_password() {
+    let password = SecretString::new("open sesame".to_string());
+    for (rights, entered, expected) in [
+        (Rights::Has, None, "go"),
+        (Rights::Has, Some(&password), "go"),
+        (Rights::Asks, None, "needs a password"),
+        (Rights::Asks, Some(&password), "go with open sesame"),
+        (Rights::Never, None, "by hand"),
+        (Rights::Never, Some(&password), "by hand"),
+    ] {
+        let act = match act_with(rights, entered) {
+            Act::Go(None) => "go".to_string(),
+            Act::Go(Some(password)) => format!("go with {}", password.expose()),
+            Act::NeedsPassword => "needs a password".to_string(),
+            Act::ByHand => "by hand".to_string(),
+        };
+        assert_eq!(act, expected, "{rights:?} {}", entered.is_some());
     }
 }

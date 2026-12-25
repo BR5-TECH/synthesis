@@ -46,7 +46,13 @@ beforeEach(() => {
   dispatchMock.mockReset();
   invokeMock.mockReset();
   // EXD-FR-UKLK: the file holds no CALM fence unless a test says so.
-  handlers = { list_export_calm_sources: () => [] };
+  handlers = {
+    list_export_calm_sources: () => [],
+    // EXD-FR-CHVX: the project has no export preference.
+    load_export_preference: () => null,
+    save_export_preference: () => undefined,
+    check_export_destination: () => false,
+  };
   invokeMock.mockImplementation(async (cmd: string, args: Record<string, unknown>) => {
     if (cmd === "append_log_records") return undefined;
     const handler = handlers[cmd];

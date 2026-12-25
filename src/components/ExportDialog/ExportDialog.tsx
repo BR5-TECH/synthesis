@@ -9,7 +9,13 @@
 import { isImeComposing } from "../../imeComposition";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { browseForSavePath, exportDocument, resolveExportRequest } from "../../api";
+import {
+  browseForSavePath,
+  checkExportDestination,
+  exportDocument,
+  resolveExportRequest,
+  saveExportPreference,
+} from "../../api";
 import { onDocumentExportProgress } from "../../events";
 import { logInfo, logWarn } from "../../logging";
 import { showToast } from "../../state/toasts";
@@ -224,7 +230,12 @@ export function ExportDialog({ opening }: { opening: ExportDialogRequest }) {
   const name = baseName(opening.path);
   const [format, setFormat] = useState<ExportFormat>(opening.format);
   const [includeFrontmatter, setIncludeFrontmatter] = useState(false);
-  const [destination, setDestination] = useState<string | null>(null);
+  // EXD-FR-CHVX: the remembered folder, with the extension of this opening's format.
+  const [destination, setDestination] = useState<string | null>(() =>
+    opening.destination === null ? null : withExtension(opening.destination, opening.format),
+  );
+  /** EXD-FR-ITFS: a file is at `destination`. */
+  const [occupied, setOccupied] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [drawing, setDrawing] = useState<DrawingProgress | null>(null);
@@ -260,6 +271,23 @@ export function ExportDialog({ opening }: { opening: ExportDialogRequest }) {
       unlisten?.();
     };
   }, []);
+
+  // EXD-FR-ITFS: ask for each new destination. Only the answer for the latest
+  // one counts.
+  useEffect(() => {
+    setOccupied(false);
+    if (destination === null) return;
+    let stale = false;
+    checkExportDestination(opening.projectId, destination).then(
+      (found) => {
+        if (!stale) setOccupied(found);
+      },
+      () => logWarn(["frontend"], "export destination could not be checked"),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [destination, opening.projectId]);
 
   /** EXD-FR-DHAN: end a request with its outcome, once. */
   const settle = useCallback(
@@ -388,6 +416,10 @@ export function ExportDialog({ opening }: { opening: ExportDialogRequest }) {
         warnings: result.warnings.length,
         durationMs: Date.now() - started,
       });
+      // EXD-FR-WSDJ: the next export of the project starts with these.
+      saveExportPreference(opening.projectId, format, result.destination).catch(() =>
+        logWarn(["frontend"], "export preference was not saved"),
+      );
       if (detached.current) {
         // EXD-FR-OOTQ / EXD-FR-DHAN: the dialog closed while the export ran.
         showExportedToast(id, result.destination, result.warnings.length);
@@ -521,6 +553,11 @@ export function ExportDialog({ opening }: { opening: ExportDialogRequest }) {
                     Choose…
                   </button>
                 </div>
+                {occupied && (
+                  <span className="export-dialog__occupied" id="export-destination-occupied">
+                    A file is already there. Export replaces it.
+                  </span>
+                )}
               </div>
 
               {running && (
@@ -551,6 +588,7 @@ export function ExportDialog({ opening }: { opening: ExportDialogRequest }) {
                 className="btn btn--primary"
                 disabled={destination === null || running}
                 title={blockedReason}
+                aria-describedby={occupied ? "export-destination-occupied" : undefined}
                 onClick={() => void run()}
               >
                 Export

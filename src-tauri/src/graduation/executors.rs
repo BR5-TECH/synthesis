@@ -243,6 +243,11 @@ pub(super) fn next_of<R: Runtime>(app: &AppHandle<R>, run_id: &str) -> Next {
     if waits && fleet.manager.aside.of(&own, &fleet.project_key).is_none() {
         return Next::Continue;
     }
+    // EXP-FR-OVDN: also where edits of the run are still there.
+    let corrected = fleet.manager.aside.is_corrected(&own, &fleet.project_key);
+    if aside_kind(&stopped.code) == Some(AsideKind::Refused) && corrected {
+        return Next::Continue;
+    }
     // Edits or a result that did not come back keep the run on its executor.
     let sessions = fleet.manager.ledger.sessions_of_run(&fleet.project_key, &run.id);
     if sessions.iter().any(|session| session.holds_machine()) {

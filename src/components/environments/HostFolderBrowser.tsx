@@ -1,6 +1,6 @@
 /**
  * The folder browser of a host
- * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-BRWS,
+ * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-YSNW,
  * RNU-FR-PICK).
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";

@@ -141,6 +141,21 @@ fn an_ssh_host_goes_through_a_jump_host_or_a_proxy_command() {
     let saved = registry.save(&settings, ProviderInput { id, ..input(None, None) }).unwrap();
     assert_eq!(saved.masked_hint, "Tailscale SSH");
     assert!(secrets.0.lock().unwrap().is_empty());
+
+    // CPV-FR-WQZD, CPV-FR-UJNO: the keys stay where they are, a passphrase for them
+    // is stored, and no user is the one of this computer.
+    let automatic = ProviderInput {
+        id: Some(saved.id.clone()),
+        auth: SshAuth::Automatic,
+        user: String::new(),
+        secret: Some("no key goes along".to_string()),
+        passphrase: Some("words".to_string()),
+        ..input(None, None)
+    };
+    let saved = registry.save(&settings, automatic).unwrap();
+    assert!(!saved.user.is_empty());
+    assert_eq!(registry.passphrase(&saved.id).unwrap().unwrap().expose(), "words");
+    assert!(registry.secret(&saved.id).is_err());
 }
 
 // CPV-FR-SSHA, CPV-FR-VALT: an SSH provider needs a key that reads, and its

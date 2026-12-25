@@ -8,7 +8,8 @@ use super::*;
 use crate::compute::ledger::{Ledger, MachineRecord, Placement, SessionRecord};
 use crate::compute::manager::ComputeManager;
 use crate::compute::{
-    ComputeError, ERR_EDITS_LEFT, ERR_IMAGE_MISSING, ERR_SSH_APPROVAL, ERR_SSH_UNREACHABLE,
+    ComputeError, ERR_EDITS_LEFT, ERR_IMAGE_MISSING, ERR_PROVIDER_MISSING, ERR_SPEND,
+    ERR_SSH_APPROVAL, ERR_SSH_UNREACHABLE,
 };
 use crate::graduation::executors::{
     next_of, note_outcome, place, ExecutorKind, ExecutorState, Next, ERR_EXECUTOR_FULL,
@@ -148,19 +149,24 @@ fn a_run_goes_on_by_itself_only_where_nothing_is_lost() {
             assert_eq!(next_of(&fx.app, &stopped.id), Next::Continue, "{case}: room again");
         }
 
-        // EXP-FR-DOWN: the machine answers again.
-        manager(&fx).aside.forget_provider("box");
+        // EXP-FR-HFLB: a save of the pool corrects nothing.
+        if code == ERR_SSH_APPROVAL {
+            manager(&fx).aside.forget_refusals(&fx.project_key());
+            assert_eq!(next_of(&fx.app, &stopped.id), Next::Rest, "{case}: the pool is saved");
+        }
+
+        // EXP-FR-DOWN: the machine answers again, or the author corrected it.
+        manager(&fx).aside.correct("box", None);
         let answered = next == Next::Rest && code == ERR_SSH_UNREACHABLE;
         if answered {
             assert_eq!(next_of(&fx.app, &stopped.id), Next::Continue, "{case}: it answers");
             let paused = rest(&fx, &run, GraduationInterruptionReason::AuthorPause);
             assert_eq!(next_of(&fx.app, &paused.id), Next::Rest, "{case}: the author paused it");
-        } else if code == ERR_SSH_APPROVAL {
-            assert_eq!(
-                next_of(&fx.app, &stopped.id),
-                Next::Rest,
-                "{case}: the author continues it"
-            );
+        } else if next == Next::Rest {
+            // EXP-FR-OVDN: also where the edits of the run are still there.
+            // The run with a missing image has another executor by now.
+            let expected = if code == ERR_SSH_APPROVAL { Next::Continue } else { Next::Rest };
+            assert_eq!(next_of(&fx.app, &stopped.id), expected, "{case}: corrected");
         }
     }
 }
@@ -176,7 +182,7 @@ fn a_run_that_stops_five_times_rests_for_the_author() {
 
     for stops in 1..=5 {
         let stopped = stop(&fx, &run, ERR_SSH_UNREACHABLE);
-        manager(&fx).aside.forget_provider("box");
+        manager(&fx).aside.correct("box", None);
         let next = if stops < 5 { Next::Continue } else { Next::Rest };
         assert_eq!(next_of(&fx.app, &stopped.id), next, "stop {stops}");
     }
@@ -287,7 +293,7 @@ fn a_waiting_run_continues_after_a_start() {
     pool(&fx, vec![PoolMember::provider("box")]);
     stop(&fx, &run, ERR_SSH_UNREACHABLE);
     // A start keeps the ledger and forgets what is set aside.
-    manager(&fx).aside.forget_provider("box");
+    manager(&fx).aside.correct("box", None);
     fx.app.state::<GraduationState>().relaunch_for_test();
     crate::graduation::executors::forget_shown_for_test();
     assert_eq!(executor_of(&fx, &run).as_deref(), Some("box"), "the record holds it");
@@ -337,17 +343,20 @@ fn the_author_moves_a_run_that_rests() {
         fx.app.state::<crate::project::ProjectState>().into(),
     )
     .expect("the pool");
-    let seen: Vec<_> = view
-        .executors
-        .iter()
-        .map(|e| (e.kind, e.in_use, e.max_runs, e.state, e.message.is_some()))
-        .collect();
+    let seen: Vec<_> =
+        view.executors.iter().map(|e| (e.kind, e.in_use, e.max_runs, e.state, e.code)).collect();
     assert_eq!(
         seen,
         [
-            (ExecutorKind::SshHost, 1, Some(1), ExecutorState::NoAnswer, true),
-            (ExecutorKind::ThisMachine, 1, Some(1), ExecutorState::Full, false),
-            (ExecutorKind::SshHost, 0, None, ExecutorState::NotEligible, true),
+            (ExecutorKind::SshHost, 1, Some(1), ExecutorState::NoAnswer, Some(ERR_SSH_UNREACHABLE)),
+            (ExecutorKind::ThisMachine, 1, Some(1), ExecutorState::Full, None),
+            (
+                ExecutorKind::SshHost,
+                0,
+                None,
+                ExecutorState::NotEligible,
+                Some(ERR_PROVIDER_MISSING)
+            ),
         ]
     );
     assert_eq!(view.available.iter().map(|p| &p.record.id).collect::<Vec<_>>(), ["cloud"]);
@@ -360,4 +369,26 @@ fn the_author_moves_a_run_that_rests() {
     assert_eq!(code(shift(None)), Ok(GraduationRunState::Queued), "it continues at once");
     let placed = ledger.placement(&fx.project_key(), &run.queue_key()).expect("a placement");
     assert_eq!((placed.provider_id, placed.stopped), (None, None));
+}
+
+// EXP-FR-OVDN, CPV-FR-SPND: the act of the author that ends a refusal is a
+// correction, and not only a change of the record.
+#[tokio::test]
+async fn a_confirmed_price_corrects_the_executor() {
+    let (fx, _) = fleet();
+    let manager = manager(&fx);
+    let settings = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
+    let provider = manager.registry.get(&settings, "cloud").expect("a provider");
+    let refusal = ComputeError::new(ERR_SPEND, "Not confirmed.");
+    manager.aside.note(&provider, &fx.project_key(), &refusal, 1, 0);
+    let price = crate::compute::provider::PriceQuote { hourly: 0.01, currency: "EUR".into() };
+    crate::compute::commands::confirm_compute_spend(
+        "cloud".to_string(),
+        price,
+        fx.app.clone(),
+        fx.app.state(),
+    )
+    .await
+    .expect("confirmed");
+    assert!(manager.aside.is_corrected("cloud", &fx.project_key()));
 }

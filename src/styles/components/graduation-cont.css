@@ -279,6 +279,7 @@
 }
 /* A refusal the backend returned, in the tone every refusal of this section
    takes. */
+.graduation-start__act { margin-top: var(--sp-2); }
 .graduation-start__notice--refused { border-color: var(--danger); }
 /* What the chosen stream means for when the run starts, under the control it
    is about. */

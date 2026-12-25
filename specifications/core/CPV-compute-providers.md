@@ -11,7 +11,11 @@ A compute provider gives an implementation run a reachable machine and takes it 
 ### Port and adapters
 1. **CPV-FR-PORT** The compute provider port gives six operations: provision a machine, wait until SSH is ready, read its status, power it on again, destroy it, and list the machines that carry the application's label. The port also lets this computer through the firewall of the vendor, where the vendor has one.
 2. **CPV-FR-ONEP** After provisioning, one SSH path serves every provider. No run logic names a vendor, and a new vendor adds only an adapter. Each provider kind says if it provisions machines. The kind of an executor, the orphan scan, and the token rule of CPV-FR-EDIT use that fact.
-3. **CPV-FR-SSHA** The `ssh` adapter uses an existing host, port, and user, with a private key or with Tailscale SSH. It provisions nothing, destroys nothing, and lists nothing.
+3. **CPV-FR-SSHA** The `ssh` adapter uses an existing host, port, and user, with one of the sign-ins of CPV-FR-WQZD. It provisions nothing, destroys nothing, and lists nothing.
+3. **CPV-FR-WQZD** The sign-in of an `ssh` provider is `automatic`, `stored_key`, `key_file`, `agent`, or `tailscale`. `automatic` is the default. It offers the key file of the record where it has one, then each key of the SSH agent, then `~/.ssh/id_ed25519`, `id_ecdsa`, and `id_rsa`. An agent or a file that is not there is skipped.
+3. **CPV-FR-HVXK** Where the host ends the connection during an `automatic` sign-in, the application connects again and offers the keys that it did not offer yet, at most 5 times. Where each key is refused and one key file needs a passphrase, the failure is `ssh_key_locked` and names the file.
+3. **CPV-FR-PZKW** The application remembers, until it ends, which key each host accepted, and offers that key first at the next connection. This applies to `automatic` and to `agent`. Some SSH servers block an address for a time after a few refused sign-ins.
+3. **CPV-FR-UJNO** A save of an `ssh` provider with no user uses the name of the user account of the computer that connects.
 3. **CPV-FR-MVJK** With Tailscale SSH the application offers no key, because the host knows the author from the tailnet (per `TSC-tailscale.md`). The check of the host key comes first, as for each host. Where such a host waits for an approval of a connection with a key, the failure is `ssh_needs_approval`, and its sentence says to select Tailscale SSH.
 3. **CPV-FR-CLDC** A host with Tailscale SSH can ask the author to approve the connection in the browser. A connection that the author looks at, which is a connection test or a connection to an environment, then gives the `https` address and waits for the approval for at most 5 minutes. The application opens the address only on an act of the author.
 3. **CPV-FR-SBLD** Each other connection does not wait for an approval and fails with `ssh_needs_approval`. Its sentence says that the author approves in a connection test, or changes the rule of the tailnet. A wait of CPV-FR-CLDC that ends with no approval fails with the same code.
@@ -33,14 +37,18 @@ A compute provider gives an implementation run a reachable machine and takes it 
 11. **CPV-FR-KCEX** A failure with `login_required` is not transient, and it does not end the billing of a machine. The application tries an end that failed so again each minute, and the end succeeds after the next sign-in.
 
 ### Connection test and host key
-12. **CPV-FR-TSSH** The connection test of an `ssh` provider connects, authenticates, and reports the host key fingerprint, the operating system, and each missing tool of `REX-remote-execution.md` REX-FR-TOOL.
-13. **CPV-FR-HKEY** The author confirms the host key fingerprint of an `ssh` provider one time. The application stores it. A connection to a host with no confirmed fingerprint runs no command and reports `host_key_unconfirmed`.
+12. **CPV-FR-TSSH** The connection test of an `ssh` provider connects, authenticates, and reports the host key fingerprint, the operating system, and each missing tool of `REX-remote-execution.md` REX-FR-TOOL. Where a tool is missing, it also reports if the application can install it (REX-FR-QMXA), and the command that the author can run.
+13. **CPV-FR-HKEY** The application stores one confirmed host key fingerprint for each `ssh` provider. The author confirms it, or CPV-FR-GLRT does. A connection to a host with no confirmed fingerprint runs no command and reports `host_key_unconfirmed`.
+13. **CPV-FR-GLRT** A connection that the author looks at (CPV-FR-CLDC) reads `~/.ssh/known_hosts` for a host with no confirmed fingerprint. A key that agrees with an entry of this host and port is confirmed with no question, also where the entry has a hashed name. The author accepted that key before.
+13. **CPV-FR-DKZE** Where that file has another key of the same type for the host, the question says so as a warning. A key with the mark `@revoked` is refused with `host_key_mismatch` and cannot be confirmed. An entry with the mark `@cert-authority` counts as no entry.
+13. **CPV-FR-NYBS** The key of each jump host is checked in the same way, from the first one of the way. A question about a key, and a refused sign-in, name the host that they are of. An answer is stored on that host.
 14. **CPV-FR-MISM** A host key that differs from the stored fingerprint stops the connection with `host_key_mismatch` before authentication. The application never accepts a key on first use without the author.
 15. **CPV-FR-THTZ** The connection test of a `hetzner` provider checks the token, the server type and location, and the image. It reports the hourly price with the price of the IPv4 address, its currency, and the processor architecture. It refuses an image that is not Ubuntu or Debian.
 16. **CPV-FR-SYAH** The application lists the server types of a provider that provisions machines, with the hourly price in each location. Each entry also holds the architecture, processors, memory, and facts of `MSZ-machine-size.md` MSZ-FR-YDYV. It marks a type that is deprecated or not available in a location. It lists them for a stored credential, and for one that is not saved yet.
 
 ### Provisioning
 17. **CPV-FR-SPND** Before the first provisioning of a provider, the author confirms the spend one time, on a surface that shows the hourly price, the idle timeout, the maximum lifetime, and the maximum number of machines. A provisioning with no confirmation fails with `spend_not_confirmed`. A size of a project has a confirmation of its own (per `MSZ-machine-size.md` MSZ-FR-HGMG).
+17. **CPV-FR-BWTE** `quote_compute_provider` gives the price of a provider that is not saved, after the checks of the connection test. It creates and stores nothing. `save_compute_provider` accepts that quote as the confirmation of CPV-FR-SPND. A quote that is not for the saved size, location, payer, and limits is refused with `spend_not_confirmed`, and nothing is saved.
 18. **CPV-FR-RECD** The application writes the ledger record of a machine before the vendor create call. The record holds the unique machine name that the create call uses, and the server type.
 19. **CPV-FR-DSNX** Where the machine ledger is not durable, a provisioning fails with `compute_store_failed` and creates no VM.
 20. **CPV-FR-IDEM** A provisioning with a name that the vendor already holds returns that machine and creates no second one.
@@ -52,7 +60,7 @@ A compute provider gives an implementation run a reachable machine and takes it 
 25. **CPV-FR-JHUQ** A new VM serves no turn before its setup is complete. The setup waits for the end of cloud-init, verifies that the watchdog runs, installs the missing tools of `REX-remote-execution.md` REX-FR-TOOL, and verifies each tool and at least 10 GB of free disk. A failure is `machine_setup_failed` and names the step and the last lines of its output.
 26. **CPV-FR-FAIL** Where provisioning, the first connection, or the setup of CPV-FR-JHUQ fails, the application destroys the VM that it created, and removes its record after the vendor confirms.
 27. **CPV-FR-LIMT** A provisioning above the maximum number of machines of the provider fails with `machine_limit`.
-28. **CPV-FR-ERRS** Each failure has a typed code and a sentence that says what to do: `provisioning_failed`, `capacity_unavailable`, `token_rejected`, `ssh_unreachable`, `ssh_auth_failed`, `ssh_needs_approval`, `host_key_mismatch`, `host_key_unconfirmed`, `login_required`, `permission_missing`, `machine_not_ready`, `machine_setup_failed`, `machine_destroyed`, `image_missing`, and `remote_timeout`. A resource limit of the vendor is `capacity_unavailable`.
+28. **CPV-FR-ERRS** Each failure has a typed code and a sentence that says what to do: `provisioning_failed`, `capacity_unavailable`, `token_rejected`, `ssh_unreachable`, `ssh_auth_failed`, `ssh_key_locked`, `sudo_password_refused`, `sudo_not_permitted`, `ssh_needs_approval`, `host_key_mismatch`, `host_key_unconfirmed`, `login_required`, `permission_missing`, `machine_not_ready`, `machine_setup_failed`, `machine_destroyed`, `image_missing`, and `remote_timeout`. A resource limit of the vendor is `capacity_unavailable`.
 
 ### Lifetime and cost
 29. **CPV-FR-STRM** A provisioned VM serves one stream. Each turn of that stream, in the same run or a later run, reuses it until it is destroyed.
@@ -76,18 +84,28 @@ A compute provider gives an implementation run a reachable machine and takes it 
 45. **CPV-FR-VSVE** At startup, before any other work on the VMs, the application checks each VM of the ledger at the same time, with 20 seconds for each. It reads the vendor status, the `tmux` sessions, and the end of each recorded session. The author can start the same check.
 46. **CPV-FR-VEWK** The check gives each VM one state: `running_turn`, `holds_edits`, `idle`, `powered_off`, or `unreachable`. A VM with a turn session that the ledger does not know is `running_turn`, and it is not idle. A VM that the vendor no longer holds is removed (CPV-FR-GONE).
 47. **CPV-FR-AGSD** The application holds a notice for the author for: orphans that it found or destroyed, a VM whose delete failed 3 times, a provider with a VM and no valid sign-in, and a VM with edits of a project that is not open. A notice names the hourly price where it knows it, and ends when its cause ends.
+47. **CPV-FR-RMJP** A notice of one provider, such as a missing sign-in, names the provider with its id, so that a surface can offer the act that ends the cause.
 48. **CPV-FR-SDMQ** Where the delete of a VM fails with `token_rejected` or `login_required`, the author can remove the ledger record of that VM, after a warning that the VM can still cost money. For any other VM the application refuses this.
 49. **CPV-FR-GONE** A ledger record whose VM the vendor no longer holds is removed, with its vault key.
 
 ## Contract surface
 
-Commands: `list_compute_providers`, `save_compute_provider`, `remove_compute_provider`, `test_compute_provider`, `confirm_compute_host_key`, `confirm_compute_spend`, `list_compute_server_types`, `start_compute_sign_in`, `cancel_compute_sign_in`, `list_compute_roles`, `list_compute_machines`, `check_compute_machines`, `destroy_compute_machine`, `forget_compute_machine`, `list_orphan_machines`, `destroy_orphan_machine`, `list_compute_notices`.
+Commands: `list_compute_providers`, `save_compute_provider`, `quote_compute_provider`, `save_ssh_config_host`, `list_host_sources`, `install_host_tools`, `remove_compute_provider`, `test_compute_provider`, `confirm_compute_host_key`, `confirm_compute_spend`, `list_compute_server_types`, `start_compute_sign_in`, `cancel_compute_sign_in`, `list_compute_roles`, `list_compute_machines`, `check_compute_machines`, `destroy_compute_machine`, `forget_compute_machine`, `list_orphan_machines`, `destroy_orphan_machine`, `list_compute_notices`.
 
 ```
 start_compute_sign_in(startUrl, region) -> { signInId, accounts: [{ id, name }] }
 cancel_compute_sign_in()                -> ()
+quote_compute_provider(input)           -> SizeQuote       // of MSZ
+save_compute_provider(input, confirmed?: SizeQuote) -> Provider
+save_ssh_config_host(alias)             -> Provider        // RNC-FR-ZQTB
+list_host_sources()                     -> { config: ConfigHost[], tailscale }
+install_host_tools(id, password?)       -> ProviderTest
 list_compute_roles(signInId, accountId) -> string[]
 ```
+
+The result of `test_compute_provider` of an `ssh` provider has `keyHost` with the id and the label of the host that a key question is of, `keyDiffers` where the author knows another key of that host (CPV-FR-DKZE, CPV-FR-MISM), `jumpRefused` with the host, the code, and the sentence of a jump host that refused the sign-in, and `install` with `possible`, `needsPassword`, and `command`.
+
+`list_host_sources` reads the SSH configuration file and the tailnet of the computer that holds the provider.
 
 `save_compute_provider` and `list_compute_server_types` accept a `signInId`. `list_compute_server_types` accepts the location that the form holds.
 

@@ -38,7 +38,9 @@ A project has a fleet of executors and uses it as a pool, so that more runs work
 19. **EXP-FR-REFS** Each other typed failure of the preparation of a machine sets the provider aside for that project as `refused`. A save of the pool, a save or a successful connection test of the provider, or an application start ends the state. A step that failed with `remote_command_failed` sets no executor aside.
 20. **EXP-FR-NEXT** Where a turn stops on EXP-FR-DOWN or EXP-FR-REFS, and no session of the run on that executor has a result or edits that did not come back, the run gets another executor by EXP-FR-PLAC and continues by itself.
 21. **EXP-FR-BACK** A run that stopped on EXP-FR-DOWN and that got no other executor waits. When its executor answers again, or another one can take it by EXP-FR-NEXT, the run continues by itself, also after an application restart.
-22. **EXP-FR-STAY** A run that stopped on EXP-FR-REFS and that got no other executor rests until another one can take it, or the author continues it. A run rests for the author alone where it stopped with `edits_not_returned`, because its next turn can go on without edits (per `REX-remote-execution.md` REX-FR-PVYF and REX-FR-CJSE).
+22. **EXP-FR-STAY** A run that stopped on EXP-FR-REFS and that got no other executor rests until another one can take it, its own one is corrected (EXP-FR-OVDN), or the author continues it. A run rests for the author alone where it stopped with `edits_not_returned`, because its next turn can go on without edits (per `REX-remote-execution.md` REX-FR-PVYF and REX-FR-CJSE).
+22. **EXP-FR-OVDN** An executor is **corrected** where an act of the author removes the cause of EXP-FR-REFS: a save, a sign-in, a confirmed price or key, an installation, or a connection test that succeeds. Each run that stopped there then continues by itself on that executor, also where the executor holds edits of the run. EXP-FR-MANY and EXP-FR-AUTH apply.
+22. **EXP-FR-HFLB** An application start and a save of the pool correct no executor, so they continue no such run. A new run can still try the executor, as EXP-FR-REFS says.
 23. **EXP-FR-MANY** After 5 stops in a row on EXP-FR-DOWN or EXP-FR-REFS, on one or more executors, the run rests until the author continues it. A turn that completes ends the count.
 23. **EXP-FR-AUTH** An act of the author on a waiting run, such as Continue, a move, or a discard, ends the wait of EXP-FR-BACK. A run that the author paused never continues by itself.
 
@@ -47,7 +49,7 @@ A project has a fleet of executors and uses it as a pool, so that more runs work
 25. **EXP-FR-LEFT** After a move, the edits on the earlier executor follow `REX-remote-execution.md` REX-FR-CJSE.
 
 ### State
-26. **EXP-FR-LOAD** `load_executor_pool` returns the pool in order, the image way, and the providers that the pool does not hold. Each executor carries its label, kind, capacity, use, and one state: `ready`, `full`, `no_answer`, `refused`, or `not_eligible`, with a sentence for the last three.
+26. **EXP-FR-LOAD** `load_executor_pool` returns the pool in order, the image way, and the providers that the pool does not hold. Each executor carries its label, kind, capacity, use, and one state: `ready`, `full`, `no_answer`, `refused`, or `not_eligible`, with the sentence and the code of the cause for the last three. A VM provider also carries its hourly price for this project.
 27. **EXP-FR-RUNV** A run read carries `executor`, with the id, the label, and the kind of its executor, from its first dispatch. A run with no executor carries none.
 28. **EXP-FR-EVNT** Each change of a use, of a state, or of the pool emits `compute-changed`.
 29. **EXP-FR-LOGS** Each placement, move, set-aside, and return writes a log record with the run id, the provider id, and the code. No record holds a secret or user content.

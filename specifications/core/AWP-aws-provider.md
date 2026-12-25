@@ -4,12 +4,14 @@
 **HLD:** GR-3
 
 ## Intent
-The `aws` adapter gives an implementation run a disposable virtual machine (VM) on Amazon EC2. The author signs in through the browser with AWS IAM Identity Center, so the application stores no long-lived access key. The rules that each vendor obeys are in `CPV-compute-providers.md`; this specification holds only what is special to AWS: a login that expires, a firewall, and an address that changes. Out of scope: access keys, profiles of the AWS CLI, spot prices, and the AWS partitions of China and the US government.
+The `aws` adapter gives an implementation run a disposable virtual machine (VM) on Amazon EC2. The author signs in through the browser with AWS IAM Identity Center, so the application stores no long-lived access key. The rules that each vendor obeys are in `CPV-compute-providers.md`; this specification holds only what is special to AWS: a login that expires, a firewall, and an address that changes. Out of scope: access keys, a login through a profile of the AWS CLI, spot prices, and the AWS partitions of China and the US government.
 
 ## Functional requirements
 
 ### Sign-in
 1. **AWP-FR-BUQT** A sign-in needs the start URL and the region of IAM Identity Center. It registers a public client, opens the authorization page in the system browser, and uses the authorization code flow with PKCE `S256` and a random `state`.
+1. **AWP-FR-MSRG** `list_aws_sign_ins` reads the AWS configuration file of the laptop (`AWS_CONFIG_FILE`, else `~/.aws/config`) and gives the start URL, the Identity Center region, the account, the role, and the region of each profile that has them, also through an `sso-session`. It reads no key, no credentials file, and no token of the AWS CLI, and equal entries are one.
+1. **AWP-FR-ZFIO** These values only fill the form. The sign-in of AWP-FR-BUQT is the only login, and no operation uses a profile.
 2. **AWP-FR-AQWX** The sign-in listens for the redirect on `127.0.0.1` alone, at a free port, on the path `/oauth/callback`. A request with another `state` does not end the wait.
 3. **AWP-FR-GDXT** A sign-in with no valid redirect ends after 5 minutes. The author can cancel it. A new sign-in ends the one that waits.
 4. **AWP-FR-RIIF** A completed sign-in gives the AWS accounts of the user, and the roles of an account on request.
@@ -49,13 +51,18 @@ The `aws` adapter gives an implementation run a disposable virtual machine (VM) 
 27. **AWP-FR-KWXS** Where AWS does not offer the type in the zone of the subnet, the failure is `provider_invalid`, and its sentence names the instance type and the subnet.
 27. **AWP-FR-OKJR** A request of prices that AWS throttles is sent again, at most 4 times. At most 6 requests of prices run at the same time.
 27. **AWP-FR-RKQY** An operation that the role does not permit fails with `permission_missing`, and its sentence names the IAM action.
+27. **AWP-FR-TUVC** The facts of the kind (per `MSZ-machine-size.md` MSZ-FR-PPCK) hold each IAM action of the section *Contract surface*, so that a surface can show the full policy that the role needs.
 28. **AWP-FR-BVFF** A lack of capacity and a processor limit of the account are `capacity_unavailable`. The sentence of an AWS failure holds no text of the AWS answer other than its error code.
 
 ## Contract surface
 
 The role needs these IAM actions: `ec2:RunInstances`, `ec2:CreateTags`, `ec2:DescribeInstances`, `ec2:StartInstances`, `ec2:TerminateInstances`, `ec2:DescribeInstanceTypes`, `ec2:DescribeImages`, `ec2:DescribeVpcs`, `ec2:DescribeSubnets`, `ec2:DescribeSecurityGroups`, `ec2:CreateSecurityGroup`, `ec2:AuthorizeSecurityGroupIngress`, `ec2:RevokeSecurityGroupIngress`, `ssm:GetParameter`, and `pricing:GetProducts`.
 
-The commands are in `CPV-compute-providers.md`. The adapter registers none.
+The command `list_aws_sign_ins` runs on the laptop, also for a window of a remote environment. The other commands are in `CPV-compute-providers.md`.
+
+```
+list_aws_sign_ins() -> [{ name, startUrl, ssoRegion, accountId, roleName, region }]
+```
 
 ## Non-functional requirements
 - Each request goes through the one HTTP path of the application (per `AAP-ai-api-integrations.md` AAP-FR-DTJA). No AWS SDK and no AWS CLI is necessary.

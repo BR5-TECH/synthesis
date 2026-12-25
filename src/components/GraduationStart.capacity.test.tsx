@@ -5,12 +5,13 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { invoke } from "@tauri-apps/api/core";
 
-import type { GraduationCapacity, WorkStreamSummary } from "../types";
+import type { ExecutorPoolState, GraduationCapacity, WorkStreamSummary } from "../types";
+import { computeKinds, executorPoolState, executorView } from "../test/computeFixtures";
 import { GraduationStart } from "./GraduationStart";
 import { otherCommand } from "../test/invokeMocks";
 import { resetLogBufferForTest } from "../logging";
@@ -68,11 +69,13 @@ const capacityOf = (
 
 let streams: WorkStreamSummary[];
 let capacity: GraduationCapacity | string | undefined;
+let pool: ExecutorPoolState;
 
 beforeEach(() => {
   resetLogBufferForTest();
   streams = [stream("editor-work")];
   capacity = capacityOf(2, 0);
+  pool = executorPoolState([executorView()]);
   handlers = [];
   invoked.mockReset();
   invoked.mockImplementation(async (command: string) => {
@@ -84,6 +87,10 @@ beforeEach(() => {
     if (command === "list_worktrees_and_branches") {
       return { worktrees: [{ path: "/r", name: "r", branch: "main", isDetached: false, isActive: true }], branches: [{ name: "main" }] };
     }
+    if (command === "load_executor_pool") return pool;
+    if (command === "save_executor_pool") return (pool = executorPoolState([executorView()]));
+    if (command === "list_compute_providers") return [];
+    if (command === "list_compute_kinds") return computeKinds();
     if (command === "create_work_stream") return { id: "made" };
     if (command === "start_graduation") return { id: "g-1" };
     return otherCommand(command);
@@ -143,6 +150,58 @@ describe("a project slot that is free", () => {
       standingWorkMessage: null,
       openspecChange: null,
     });
+  });
+});
+
+describe("the executor of a run", () => {
+  const price = { hourly: 0.012, currency: "EUR" };
+  const cloud = executorView({ providerId: "cp-hz", label: "Cloud", kind: "vm_provider", price });
+
+  it("GSD-FR-KWLM: names the first one with room and its price, where the pool holds a provider", async () => {
+    pool = executorPoolState([executorView({ state: "full" }), cloud]);
+    draw();
+    const note = await screen.findByTestId("graduation-start-executor");
+    expect(note).toHaveTextContent("The run goes to Cloud now, at EUR 0.0120/h for its VM.");
+    // A running stream can have an executor of its own.
+    await settled();
+    expect(screen.queryByTestId("graduation-start-executor")).toBeNull();
+  });
+
+  it.each<[string, () => ExecutorPoolState, GraduationCapacity]>([
+    ["the pool holds this machine alone", () => executorPoolState([executorView()]), capacityOf(2, 0)],
+    ["the run waits for a project slot", () => executorPoolState([cloud]), capacityOf(2, 2)],
+  ])("GSD-FR-KWLM: names no executor where %s", async (_, held, now) => {
+    pool = held();
+    capacity = now;
+    draw();
+    await screen.findByRole("textbox", { name: "Name" });
+    await waitFor(() => {
+      const read = invoked.mock.calls.map(([command]) => command);
+      expect(read).toEqual(expect.arrayContaining(["load_executor_pool", "get_graduation_capacity"]));
+    });
+    await act(async () => {});
+    expect(screen.queryByTestId("graduation-start-executor")).toBeNull();
+  });
+
+  it("GSD-FR-EXFL, RXU-FR-ACQN: where none is free, the dialog adds a machine and keeps its answers", async () => {
+    capacity = { ...capacityOf(4, 1), executorsFull: true };
+    pool = executorPoolState([executorView({ state: "full" })]);
+    draw();
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    await userEvent.type(name, "Mine");
+    await userEvent.click(screen.getByRole("button", { name: "Add a machine…" }));
+    const flow = within(screen.getByRole("dialog", { name: "Add a machine" }));
+    expect(await flow.findByRole("button", { name: "Choose Hetzner" })).toBeVisible();
+    // Escape closes the flow alone.
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Add a machine…" })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Add a machine…" }));
+    capacity = capacityOf(4, 1);
+    await userEvent.click(await screen.findByRole("button", { name: "Add Cloud" }));
+    await waitFor(() => expect(screen.queryByTestId("graduation-start-executor-wait")).toBeNull());
+    expect(screen.queryByRole("dialog", { name: "Add a machine" })).toBeNull();
+    expect(name).toHaveValue("Mine");
   });
 });
 

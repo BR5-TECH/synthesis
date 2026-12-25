@@ -576,7 +576,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
             item: "executors",
             label: "Executors",
             note: "A run goes to the first executor in this list that has room. The runs of one stream stay on one executor.",
-            words: "remote machine ssh pool",
+            words: "add a machine remote ssh host hetzner aws amazon vm cloud server pool tailscale",
           },
           {
             item: "image-delivery",
@@ -663,6 +663,14 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "Environments",
         "The remote environments this computer connects to.",
         "remote host server ssh laptop",
+        [
+          {
+            item: "connect",
+            label: "New environment",
+            note: "A computer that you reach over SSH or Tailscale, or with a pairing code.",
+            words: "connect to a remote environment add host server ssh tailscale pair vm machine",
+          },
+        ],
       ),
       g(
         "remote",
@@ -682,6 +690,14 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "Compute",
         "The machines that implementation runs can use besides the computer that holds the project.",
         "ssh host hetzner aws vm virtual machine cloud provider",
+        [
+          {
+            item: "add-machine",
+            label: "Add a machine",
+            note: "A computer that you have, or virtual machines at Hetzner or AWS.",
+            words: "new ssh host hetzner aws amazon vm cloud server provider executor tailscale",
+          },
+        ],
       ),
     ],
   },

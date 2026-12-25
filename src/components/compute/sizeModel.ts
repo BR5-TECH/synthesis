@@ -50,6 +50,25 @@ export function rowsAt(types: ServerType[], location: string): SizeRow[] {
   );
 }
 
+/**
+ * RXU-FR-SGQE: the type to use in a location: the wanted one, or the cheapest
+ * offered one of its architecture with at least its processors and memory. The
+ * wanted name stays where the vendor has no such type, and its price says why.
+ */
+export function typeAt(types: ServerType[], wanted: string, location: string): string {
+  const base = types.find(({ name }) => name === wanted);
+  if (!base) return wanted;
+  const offered = rowsAt(types, location).filter((row) => row.offered);
+  if (offered.some(({ type }) => type === base)) return wanted;
+  const fit = offered.find(
+    ({ type }) =>
+      type.architecture === base.architecture &&
+      type.cores >= base.cores &&
+      type.memoryGb >= base.memoryGb,
+  );
+  return fit?.type.name ?? wanted;
+}
+
 /** The rows to show, and how many others match. The chosen type is always there. */
 export function shownRows(
   rows: SizeRow[],

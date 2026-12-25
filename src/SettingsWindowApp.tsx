@@ -177,6 +177,14 @@ export function SettingsWindowApp({
     agentEditor?.scope === "global" ? agentEditor.request : null;
   const projectAgentEditorRequest =
     agentEditor?.scope === "project" ? agentEditor.request : null;
+  /** RXU-FR-XJOD: `global/compute:<provider id>` opens the form of the provider. */
+  const providerEditRequest = useMemo(() => {
+    if (!sectionRequest || honouredEditor === sectionRequest.nonce) return null;
+    const parsed = parseSectionAddress(sectionRequest.section);
+    return parsed?.scope === "global" && parsed.section === "compute" && parsed.item
+      ? { providerId: parsed.item, nonce: sectionRequest.nonce }
+      : null;
+  }, [sectionRequest, honouredEditor]);
   const handleAgentEditorRequest = useCallback(
     () => setHonouredEditor(sectionRequest?.nonce ?? null),
     [sectionRequest],
@@ -309,6 +317,8 @@ export function SettingsWindowApp({
         global={{
           agentEditorRequest,
           onAgentEditorRequestHandled: handleAgentEditorRequest,
+          providerEditRequest,
+          onProviderEditRequestHandled: handleAgentEditorRequest,
           controlledTheme: themePref,
           onThemeChange: setThemePref,
           controlledFonts: fonts,

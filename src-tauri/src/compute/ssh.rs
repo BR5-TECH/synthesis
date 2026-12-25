@@ -10,7 +10,7 @@ use russh::keys::PublicKeyOrCertificate;
 use russh::{Channel, ChannelMsg};
 use tokio::io::AsyncReadExt;
 
-use super::keys;
+use super::keys::{self, HostKey};
 use super::login::{self, Asks};
 use super::proxy::Proxy;
 use super::shell::{Input, OutputSink, RemoteShell, ShellFuture, Tunnel};
@@ -31,10 +31,23 @@ pub enum SignIn {
         private: Arc<SecretString>,
         passphrase: Option<Arc<SecretString>>,
     },
+    /// CPV-FR-WQZD: each key that this computer has.
+    Automatic(Arc<Automatic>),
     /// The SSH agent of this computer signs.
     Agent,
     /// CPV-FR-MVJK: the host knows the author from the tailnet.
     Tailscale,
+}
+
+/// Where the keys of an automatic sign-in are. They are read at each use.
+#[derive(Default)]
+pub struct Automatic {
+    /// The key file of the record, which comes before the agent.
+    pub own_file: Option<String>,
+    pub uses_agent: bool,
+    /// The usual key files, which come after it.
+    pub files: Vec<String>,
+    pub passphrase: Option<SecretString>,
 }
 
 /// Where and as whom to connect.
@@ -54,7 +67,7 @@ pub struct SshTarget {
 
 /// What the key exchange saw.
 #[derive(Clone, Default)]
-struct Seen(Arc<Mutex<Option<String>>>);
+struct Seen(Arc<Mutex<Option<HostKey>>>);
 
 pub struct ClientHandler {
     expected: Option<String>,
@@ -76,11 +89,12 @@ impl client::Handler for ClientHandler {
         let PublicKeyOrCertificate::PublicKey { key, .. } = server_key else {
             return Ok(false);
         };
-        let fingerprint = keys::fingerprint(key);
+        let key = keys::host_key(key);
+        let agrees = self.expected.as_deref() == Some(key.fingerprint.as_str());
         if let Ok(mut seen) = self.seen.0.lock() {
-            *seen = Some(fingerprint.clone());
+            *seen = Some(key);
         }
-        Ok(self.expected.as_deref() == Some(fingerprint.as_str()))
+        Ok(agrees)
     }
 
     /// The key of the host agrees here already, because the sign-in comes after
@@ -145,7 +159,12 @@ enum Sent {
     InPart,
 }
 
-type ConnectError = (ComputeError, Option<String>);
+/// Why no connection stands, and the key that the host showed. The key of a jump
+/// host is not there, because it is not the one of the target.
+type ConnectError = (ComputeError, Option<HostKey>);
+
+/// CPV-FR-HVXK: the connections of one sign-in that offers each key.
+const MOST_SIGN_INS: usize = 5;
 
 /// The result of a connection attempt that reached the key exchange. Nobody
 /// looks at this connection, so it waits for no approval (CPV-FR-SBLD).
@@ -159,12 +178,30 @@ pub async fn connect_for(
     target: &SshTarget,
     asks: Option<Asks<'_>>,
 ) -> Result<SshShell, ConnectError> {
+    let mut offered = login::Offered::default();
+    let mut tries = 1;
+    loop {
+        let connected = connect_once(target, asks, &mut offered).await;
+        match &connected {
+            // The host took some keys and ended the connection. The next one gets
+            // the keys that are left.
+            Err(_) if offered.take_cut() && tries < MOST_SIGN_INS => tries += 1,
+            _ => return connected,
+        }
+    }
+}
+
+async fn connect_once(
+    target: &SshTarget,
+    asks: Option<Asks<'_>>,
+    offered: &mut login::Offered,
+) -> Result<SshShell, ConnectError> {
     let key = match &target.sign_in {
         SignIn::Key { private, passphrase } => {
             let passphrase = passphrase.as_deref().map(SecretString::expose);
             Some(keys::decode(private.expose(), passphrase).map_err(|error| (error, None))?)
         }
-        SignIn::Agent | SignIn::Tailscale => None,
+        SignIn::Automatic(_) | SignIn::Agent | SignIn::Tailscale => None,
     };
     let mut carrier = match (&target.jump, &target.proxy_command) {
         // The fingerprint of the jump host is not the one that the caller asks for.
@@ -225,7 +262,7 @@ pub async fn connect_for(
                     ERR_HOST_KEY_UNCONFIRMED,
                     "Confirm the host key fingerprint in Global settings, in the Compute section.",
                 ),
-                (Some(found), Some(expected)) if found != expected => ComputeError::new(
+                (Some(found), Some(expected)) if &found.fingerprint != expected => ComputeError::new(
                     ERR_HOST_KEY_MISMATCH,
                     "The host key differs from the confirmed one. Check the host before you confirm the new key.",
                 ),
@@ -234,7 +271,7 @@ pub async fn connect_for(
             return Err((error, found));
         }
     };
-    let signed_in = login::sign_in(&mut handle, target, key, &banner, asks).await;
+    let signed_in = login::sign_in(&mut handle, target, key, &banner, asks, offered).await;
     match signed_in {
         Ok(true) => Ok(SshShell {
             handle: Arc::new(handle),
@@ -242,7 +279,7 @@ pub async fn connect_for(
             _carrier: carrier,
             host: target.host.clone(),
         }),
-        Ok(false) => Err((login::refused(target, &banner), found)),
+        Ok(false) => Err((login::refused(target, &banner, offered), found)),
         Err(error) => Err((error, found)),
     }
 }

@@ -1,13 +1,13 @@
 /**
- * The first connection to an environment with no settings
+ * What goes from this computer to a new environment
  * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-FRST,
- * RNU-FR-KEEP), and the choice of the key that the settings show later.
+ * RNU-FR-MGNX, RNU-FR-KEEP), and the parts of it that the settings show later.
  */
 import { useId, useState } from "react";
 
 import * as api from "../../api";
 import type { Environment, SecretMode, SettingsGroup, SettingsLeft } from "../../types";
-import { leftText, sentenceOf, SETTINGS_GROUPS } from "./environmentText";
+import { groupNames, SETTINGS_GROUPS } from "./environmentText";
 
 interface SecretModeChoiceProps {
   value: SecretMode;
@@ -85,88 +85,97 @@ export function useSettingsGroups() {
   return { chosen, toggle };
 }
 
-interface FirstSetupProps {
-  environment: Environment;
-  onDone: () => void;
+export interface CopyChoice {
+  groups: ReadonlySet<SettingsGroup>;
+  toggle: (group: SettingsGroup) => void;
+  mode: SecretMode;
+  setMode: (mode: SecretMode) => void;
 }
 
-export function FirstSetup({ environment, onDone }: FirstSetupProps) {
+export function useCopyChoice(): CopyChoice {
   const { chosen, toggle } = useSettingsGroups();
   const [mode, setMode] = useState<SecretMode>("locked");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  /** What did not go along; the author reads it before the next step. */
-  const [left, setLeft] = useState<readonly SettingsLeft[] | null>(null);
+  return { groups: chosen, toggle, mode, setMode };
+}
 
-  const apply = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      // The mode comes first, so the secrets are never stored in the other one.
-      if (mode === "kept") await api.setEnvironmentSecretMode(environment.id, mode);
-      const rest =
-        chosen.size > 0 ? await api.copySettingsToEnvironment(environment.id, [...chosen]) : [];
-      if (rest.length > 0) setLeft(rest);
-      else onDone();
-    } catch (reason) {
-      setError(sentenceOf(reason));
-    } finally {
-      setBusy(false);
-    }
-  };
+/** Do both parts of the choice. The answer is what did not go along. */
+export async function applyCopy(
+  environment: string,
+  { groups, mode }: CopyChoice,
+): Promise<SettingsLeft[]> {
+  // The mode comes first, so the secrets are never stored in the other one.
+  if (mode === "kept") await api.setEnvironmentSecretMode(environment, mode);
+  return groups.size > 0
+    ? ((await api.copySettingsToEnvironment(environment, [...groups])) ?? [])
+    : [];
+}
 
-  if (left) {
-    return (
-      <>
-        <div className="modal__body env-dialog__scroll">
-          <p className="env-lead">Your settings are on {environment.name} now. Some things need you:</p>
-          <ul className="env-left">
-            {left.map((one) => (
-              <li key={`${one.name}:${one.reason}`}>{leftText(one)}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="modal__actions">
-          <button type="button" className="btn btn--primary btn--sm" onClick={onDone}>
-            Continue
-          </button>
-        </div>
-      </>
-    );
-  }
+/** The choice in words, after "Synthesis". `when` says when the copy happens. */
+export function copyText({ groups, mode }: CopyChoice, when = ""): string {
+  const text =
+    groups.size === SETTINGS_GROUPS.length
+      ? "copies the settings and the keys of this computer"
+      : groups.size === 0
+        ? "copies no settings of this computer"
+        : `copies these settings and keys of this computer${when}: ${groupNames([...groups])}`;
+  const what = groups.size === SETTINGS_GROUPS.length ? `${text}${when}` : text;
+  return mode === "kept" ? `${what}, and keeps the key of the secrets on the host too` : what;
+}
 
+export function CopyOptions({ choice }: { choice: CopyChoice }) {
+  return (
+    <>
+      <section>
+        <h3 className="env-heading">Copy from this computer</h3>
+        <SettingsGroups chosen={choice.groups} onToggle={choice.toggle} />
+      </section>
+      <section>
+        <h3 className="env-heading">Where the key of the secrets is kept</h3>
+        <SecretModeChoice value={choice.mode} onChange={choice.setMode} />
+      </section>
+    </>
+  );
+}
+
+interface FirstSetupProps {
+  environment: Environment;
+  choice: CopyChoice;
+  /** Why the copy that the author chose did not work. */
+  error: string;
+  onCopy: () => void;
+  onSkip: () => void;
+}
+
+/** RNU-FR-MGNX: the environment has no settings, and the author did not choose yet. */
+export function FirstSetup({ environment, choice, error, onCopy, onSkip }: FirstSetupProps) {
+  const [open, setOpen] = useState(false);
   return (
     <>
       <div className="modal__body env-dialog__scroll">
-        <p className="env-lead">
-          {environment.name} has no settings yet. An environment has its own, so that work goes on
-          there without this computer.
-        </p>
-        <section>
-          <h3 className="env-heading">Copy from this computer</h3>
-          <SettingsGroups chosen={chosen} onToggle={toggle} />
-        </section>
-        <section>
-          <h3 className="env-heading">Where the key of the secrets is kept</h3>
-          <SecretModeChoice value={mode} disabled={busy} onChange={setMode} />
-        </section>
         {error && (
           <p className="env-note env-note--error" role="alert">
             {error}
           </p>
         )}
+        <p className="env-lead">
+          {environment.name} has no settings yet. Synthesis {copyText(choice)}.{" "}
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            aria-expanded={open}
+            onClick={() => setOpen((prev) => !prev)}
+          >
+            Change…
+          </button>
+        </p>
+        {open && <CopyOptions choice={choice} />}
       </div>
       <div className="modal__actions">
-        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onDone}>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={onSkip}>
           Skip
         </button>
-        <button
-          type="button"
-          className="btn btn--primary btn--sm"
-          disabled={busy}
-          onClick={() => void apply()}
-        >
-          {busy ? "Copying…" : "Copy and continue"}
+        <button type="button" className="btn btn--primary btn--sm" onClick={onCopy}>
+          Copy and continue
         </button>
       </div>
     </>

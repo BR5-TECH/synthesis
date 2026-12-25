@@ -1,9 +1,9 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EnvironmentChange } from "../../environmentEvents";
-import type { ConnectAnswer, Environment, HostFolder } from "../../types";
+import type { ConnectAnswer, Environment, HostFolder, SettingsLeft } from "../../types";
 
 const api = vi.hoisted(() => ({
   listEnvironments: vi.fn(),
@@ -18,6 +18,10 @@ const api = vi.hoisted(() => ({
   resolveProjectAtPath: vi.fn(),
   createEnvironmentFolder: vi.fn(),
   copySettingsToEnvironment: vi.fn(),
+  listRecentProjects: vi.fn(),
+  listProjectsToClone: vi.fn(),
+  environmentStatus: vi.fn(),
+  installEnvironmentTools: vi.fn(),
   setEnvironmentSecretMode: vi.fn(),
   resetEnvironmentSecrets: vi.fn(),
   appendLogRecords: vi.fn(),
@@ -34,6 +38,7 @@ vi.mock("../../environmentEvents", () => ({
   },
 }));
 
+import { setWindowProjectId } from "../../api/invoke";
 import { resetLogBufferForTest } from "../../logging";
 import { resetEnvironmentsForTest } from "../../state/environments";
 import { EnvironmentDialog } from "./EnvironmentDialog";
@@ -58,6 +63,16 @@ const answer = (over: Partial<ConnectAnswer>): ConnectAnswer => ({
   failure: null,
   ...over,
 });
+const entry = (alias: string) => ({
+  alias,
+  host: `${alias}.example.com`,
+  user: "",
+  port: 22,
+  keyPath: "",
+  jump: "",
+  proxyCommand: "",
+});
+const row = (name: RegExp) => screen.getByRole("radio", { name });
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const press = (name: string | RegExp) => userEvent.click(button(name));
 
@@ -67,7 +82,8 @@ async function show(saved: Environment[]) {
   const onOpen = vi.fn();
   const onClose = vi.fn();
   render(<EnvironmentDialog onOpen={onOpen} onClose={onClose} />);
-  await screen.findByText(saved.length > 0 ? saved[0].name : "Over SSH");
+  if (saved.length > 0) await screen.findByText(saved[0].name);
+  else await screen.findByRole("radiogroup", { name: "Host" });
   return { onOpen, onClose };
 }
 
@@ -80,69 +96,86 @@ beforeEach(() => {
   api.listLaptopSshHosts.mockResolvedValue([
     { id: "h1", label: "Build server", user: "me", host: "build.example.com" },
   ]);
-  api.listSshConfigHosts.mockResolvedValue([
-    { alias: "gpu", host: "gpu.example.com", user: "me", port: 2222, keyPath: "~/.ssh/gpu", jump: "", proxyCommand: "" },
-    { alias: "inner", host: "10.0.0.5", user: "me", port: 22, keyPath: "", jump: "edge", proxyCommand: "" },
-    {
-      alias: "ssm",
-      host: "i-0abc",
-      user: "me",
-      port: 22,
-      keyPath: "",
-      jump: "",
-      proxyCommand: "aws ssm start-session --target %h",
-    },
-  ]);
+  api.listSshConfigHosts.mockResolvedValue([entry("gpu"), entry("vault")]);
   api.connectEnvironment.mockResolvedValue(
     answer({ failure: { code: "ssh_unreachable", message: "No answer.", fatal: false } }),
   );
   api.listEnvironmentFolder.mockImplementation(async (_id: string, path: string) =>
     path === "/home/me/acme" ? ACME : HOME,
   );
+  // With nothing to list, the project step starts with the folders.
+  api.listRecentProjects.mockResolvedValue([]);
+  api.listProjectsToClone.mockResolvedValue([]);
+  api.environmentStatus.mockResolvedValue({ openProjects: [] });
   api.resolveProjectAtPath.mockImplementation(async (path: string) => ({ name: "acme", path }));
 });
 afterEach(() => {
   cleanup();
+  setWindowProjectId(null);
   resetEnvironmentsForTest();
   resetLogBufferForTest();
 });
 
 describe("connect to a remote environment", () => {
-  it("RNU-FR-ADDS, RNU-FR-STEP, RNU-FR-FRST, RNU-FR-KEEP, RNU-FR-BRWS: a new host, from its address to a project", async () => {
+  it("RNU-FR-ADDS, RNU-FR-WBQJ, RNU-FR-STEP, RNU-FR-TEKF, RNU-FR-FRST, RNU-FR-KEEP, RNU-FR-CKAT, RNU-FR-BRWS, RNU-FR-DVLH: a new host, from its row to the project of this window", async () => {
     const fresh = environment({ id: "e5", name: "gpu", host: { ...HOST, hasSettings: false } });
     let finish: (value: ConnectAnswer) => void = () => {};
+    const key = (over: object) => ({
+      code: "host_key_unconfirmed",
+      message: "x",
+      fatal: true,
+      fingerprint: "SHA256:k",
+      ...over,
+    });
     api.connectEnvironment
+      .mockResolvedValueOnce(
+        answer({ sshHost: "h9", failure: key({ keyHost: { id: "h8", label: "edge" } }) }),
+      )
       .mockResolvedValueOnce(
         answer({
           sshHost: "h9",
-          failure: { code: "host_key_unconfirmed", message: "x", fatal: true, fingerprint: "SHA256:k" },
+          failure: key({ keyHost: { id: "h9", label: "gpu" }, keyDiffers: true, fingerprint: "SHA256:g" }),
         }),
       )
       .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
-    api.copySettingsToEnvironment.mockResolvedValue([{ name: "codex", reason: "not_found" }]);
+    let copied: (left: SettingsLeft[]) => void = () => {};
+    api.copySettingsToEnvironment.mockImplementation(
+      () => new Promise((resolve) => (copied = resolve)),
+    );
+    setWindowProjectId("/dev/acme");
+    api.listProjectsToClone.mockResolvedValue([
+      { name: "widgets", path: "/dev/widgets", url: "https://example.com/w.git", unpushed: 0, uncommitted: false },
+      { name: "acme", path: "/dev/acme", url: "https://example.com/a.git", unpushed: 2, uncommitted: true },
+    ]);
+    api.cloneEnvironmentRepository.mockResolvedValue({ path: "/home/me/acme" });
     const { onOpen } = await show([]);
 
-    await screen.findByRole("option", { name: "gpu" });
-    await userEvent.selectOptions(screen.getByLabelText("SSH host"), "config:gpu");
+    await userEvent.click(row(/^gpu/));
+    expect(screen.getByText(/Synthesis installs its service/)).toHaveTextContent(
+      "in ~/.synthesis-host on the host, and copies the settings and the keys of this computer where the host has none.",
+    );
+    await press("Change…");
+    await userEvent.click(screen.getByRole("checkbox", { name: /^Voice/ }));
+    expect(row(/runs wait until one of your computers connects/)).toBeChecked();
+    await userEvent.click(row(/^Also on the host.*can read the secrets/));
+    expect(screen.getByText(/Synthesis installs its service/)).toHaveTextContent(
+      /copies these settings and keys.*GitHub.*keeps the key of the secrets on the host too/,
+    );
     await press("Connect");
-    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
-      newHost: expect.objectContaining({
-        label: "gpu",
-        host: "gpu.example.com",
-        port: 2222,
-        user: "me",
-        auth: "key_file",
-        keyPath: "~/.ssh/gpu",
-      }),
-    });
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({ configHost: "gpu" });
 
-    // The host is saved by the first try, so the second one names it.
-    await screen.findByText("SHA256:k");
+    // The question names the host that the key is of, and the host is saved now.
+    expect(await screen.findByText(/first connection to edge/)).toBeVisible();
     await press("Confirm and connect");
     expect(api.connectEnvironment).toHaveBeenLastCalledWith({
       sshHost: "h9",
       confirmedKey: "SHA256:k",
+      confirmedHost: "h8",
     });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your known hosts file has another key for gpu.",
+    );
+    await press("Trust the new key");
     expect(screen.getByRole("status")).toHaveTextContent("Connecting to the host");
     // RNU-FR-YGYV: the address of the host opens only on an act of the author.
     const approval = "https://login.example.com/a/1f2";
@@ -160,33 +193,182 @@ describe("connect to a remote environment", () => {
     tell(fresh);
     await act(async () => finish(answer({ environment: fresh })));
 
-    await userEvent.click(await screen.findByRole("checkbox", { name: /^Voice/ }));
-    expect(screen.getByRole("radio", { name: /runs wait until one of your computers connects/ })).toBeChecked();
-    await userEvent.click(
-      screen.getByRole("radio", { name: /^Also on the host.*can read the secrets/ }),
-    );
-    await press("Copy and continue");
-    expect(await screen.findByText(/Codex was copied, and its program is not on the host/)).toBeVisible();
+    // The author chose before, so the copy is one more step and no question.
+    expect(screen.getByRole("status")).toHaveTextContent("Copying your settings and keys");
     // The key goes to its place before a secret arrives.
     expect(api.setEnvironmentSecretMode).toHaveBeenCalledWith("e5", "kept");
     expect(api.setEnvironmentSecretMode.mock.invocationCallOrder[0]).toBeLessThan(
       api.copySettingsToEnvironment.mock.invocationCallOrder[0],
     );
     expect(api.copySettingsToEnvironment.mock.calls[0][1]).not.toContain("voice");
-    await press("Continue");
+    await act(async () =>
+      copied([
+        { name: "codex", reason: "not_found" },
+        { name: "docker", reason: "docker_not_found" },
+      ]),
+    );
+    expect(screen.getByText(/Codex was copied, and its program is not on the host/)).toBeVisible();
+    expect(button("Install on gpu")).toBeVisible();
 
-    await userEvent.click(await screen.findByRole("button", { name: /acme.*Git repository/ }));
-    await waitFor(() => expect(screen.getByLabelText("Folder on the host")).toHaveValue("/home/me/acme"));
-    await press("Open this folder");
+    const own = within(await screen.findByRole("list", { name: "Projects on this computer" }));
+    const [first, second] = own.getAllByRole("listitem");
+    expect(first).toHaveTextContent(
+      "acme2 commits are not pushed, and some changes are not committed. This does not go along.",
+    );
+    expect(second).toHaveTextContent("widgetshttps://example.com/w.git");
+    await userEvent.click(within(first).getByRole("button"));
+    expect(api.cloneEnvironmentRepository).toHaveBeenCalledWith("e5", "https://example.com/a.git");
     await waitFor(() =>
       expect(onOpen).toHaveBeenCalledWith({ name: "acme", path: "remote://e5/home/me/acme" }),
     );
   });
 
+  it("RNU-FR-FRST: a host that has settings gets no copy, and one that has an environment shows no text about the installation", async () => {
+    const known = environment({ ...OFFLINE, sshHost: "h1" });
+    api.connectEnvironment.mockResolvedValueOnce(answer({ environment: environment({ id: "e5" }) }));
+    await show([known]);
+    await press("Add an environment…");
+    expect(await screen.findByRole("radio", { name: /^Build server/ })).toBeChecked();
+    expect(screen.queryByText(/Synthesis installs its service/)).toBeNull();
+    await userEvent.click(row(/^gpu/));
+    expect(screen.getByText(/Synthesis installs its service/)).toBeVisible();
+    tell(environment({ id: "e5" }));
+    await press("Connect");
+    await waitFor(() => expect(api.environmentStatus).toHaveBeenCalledWith("e5"));
+    expect(api.setEnvironmentSecretMode).not.toHaveBeenCalled();
+    expect(api.copySettingsToEnvironment).not.toHaveBeenCalled();
+  });
+
+  it("RNU-FR-WBQJ, RNU-FR-ADDS: another host is one field, and its other values are options", async () => {
+    await show([]);
+    await press("Another host…");
+    expect(button("Connect")).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Address of the host"), "me@tower:2222");
+    await userEvent.type(screen.getByLabelText(/^Proxy command/), "nc %h %p");
+    await press("Connect");
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      newHost: {
+        label: "tower",
+        host: "tower",
+        port: 2222,
+        user: "me",
+        auth: "automatic",
+        keyPath: "",
+        jumpHostId: null,
+        proxyCommand: "nc %h %p",
+        secret: undefined,
+        passphrase: undefined,
+      },
+    });
+  });
+
+  it("RNU-FR-OZVA: a refused user is corrected in place, and then a key asks for its passphrase", async () => {
+    const vault = { id: "h9", label: "vault", host: "vault.example.com", port: 22, user: "me", auth: "automatic" };
+    api.listLaptopSshHosts.mockResolvedValue([vault]);
+    const refuse = (code: string, message: string) =>
+      answer({ sshHost: "h9", failure: { code, message, fatal: true } });
+    api.connectEnvironment
+      .mockResolvedValueOnce(refuse("ssh_auth_failed", "vault refuses the user me."))
+      .mockResolvedValueOnce(refuse("ssh_key_locked", "The key id_rsa needs its passphrase."));
+    await show([]);
+    await press("Connect");
+    expect(await screen.findByRole("alert")).toHaveTextContent("vault refuses the user me.");
+    const user = screen.getByLabelText("User on vault");
+    expect(user).toHaveValue("me");
+    await userEvent.clear(user);
+    await userEvent.type(user, "root{Enter}");
+    // The other values of the record stay.
+    const changed = { id: "h9", label: "vault", host: "vault.example.com", auth: "automatic" };
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      sshHost: "h9",
+      newHost: expect.objectContaining({ ...changed, user: "root" }),
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("id_rsa needs its passphrase");
+    expect(screen.queryByLabelText("Sign in with")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Passphrase of the key for vault"), "words");
+    await press("Try again");
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      sshHost: "h9",
+      newHost: expect.objectContaining({ ...changed, passphrase: "words" }),
+    });
+  });
+
+  it("RNU-FR-OZVA, RNC-FR-VOKH: a jump host that refused is corrected on its own record, and then the first host goes on", async () => {
+    const edge = { id: "h8", label: "edge", host: "edge.example.com", port: 22, user: "me", auth: "automatic", maxRuns: 3 };
+    api.listLaptopSshHosts.mockResolvedValue([edge]);
+    const failure = {
+      code: "ssh_auth_failed",
+      message: "The host refuses the user.",
+      fatal: true,
+      signInHost: { id: "h8", label: "edge" },
+    };
+    api.connectEnvironment
+      .mockResolvedValueOnce(answer({ sshHost: "h9", failure }))
+      .mockRejectedValueOnce("keychain_unavailable: The keychain is locked.");
+    await show([]);
+    await userEvent.click(row(/^gpu/));
+    await press("Connect");
+    const user = await screen.findByLabelText("User on edge");
+    await userEvent.clear(user);
+    await userEvent.type(user, "root{Enter}");
+    // A sign-in that was not saved leaves the fields.
+    expect(await screen.findByText("The keychain is locked.")).toBeVisible();
+    await userEvent.clear(screen.getByLabelText("User on edge"));
+    await userEvent.type(screen.getByLabelText("User on edge"), "admin{Enter}");
+    await waitFor(() => expect(api.connectEnvironment).toHaveBeenCalledTimes(3));
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      sshHost: "h9",
+      newHost: expect.objectContaining({ id: "h8", label: "edge", user: "admin", maxRuns: 3 }),
+    });
+  });
+
+  it("RNU-FR-MGNX: an environment with no settings asks before the copy, also after a refusal, and a skip copies nothing", async () => {
+    api.copySettingsToEnvironment.mockRejectedValue("disk_full: The disk is full.");
+    await show([environment({ host: { ...HOST, hasSettings: false } })]);
+    await press("Open…");
+    expect(await screen.findByText(/has no settings yet/)).toBeVisible();
+    expect(api.copySettingsToEnvironment).not.toHaveBeenCalled();
+    await press("Copy and continue");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The disk is full.");
+    await press("Skip");
+    expect(await screen.findByRole("button", { name: "Open this folder" })).toBeVisible();
+    expect(api.copySettingsToEnvironment).toHaveBeenCalledTimes(1);
+  });
+
+  it("RNU-FR-CKAT: Docker is installed with one press, and by hand where that is not possible", async () => {
+    const left = [
+      { name: "docker", reason: "docker_not_found" },
+      { name: "local", reason: "this_computer" },
+    ];
+    api.copySettingsToEnvironment.mockResolvedValue(left);
+    api.installEnvironmentTools
+      .mockResolvedValueOnce({ state: "by_hand", command: "sudo apt-get install docker.io", left: [] })
+      .mockResolvedValueOnce({ state: "installed", left: [] });
+    await show([environment({ host: { ...HOST, hasSettings: false } })]);
+    await press("Open…");
+    await press("Copy and continue");
+    // The step shows its last form when the projects are read, and there are none.
+    await screen.findByRole("button", { name: "Open this folder" });
+    expect(screen.getByText(/the rights of an administrator/)).toBeVisible();
+    await press("Install on Build box");
+    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "docker", undefined);
+    // CPV-FR-CLDC: the installation connects again, and the host can ask.
+    tell(environment({ approval: "https://login.example.com/a/1f2" }));
+    expect(button("Open in browser")).toBeVisible();
+    tell(environment());
+    expect(await screen.findByText("sudo apt-get install docker.io")).toBeVisible();
+    await press("Check again");
+    expect(await screen.findByText("Docker is on Build box now.")).toBeVisible();
+    expect(screen.queryByText(/Docker was not found/)).toBeNull();
+    // It does not hide what the installation cannot correct.
+    expect(screen.getByText(/local was not copied/)).toBeVisible();
+  });
+
   it("RNU-FR-YGYV: a saved host asks under its own name", async () => {
     api.connectEnvironment.mockImplementationOnce(() => new Promise(() => {}));
     await show([]);
-    await waitFor(() => expect(screen.getByLabelText("SSH host")).toHaveValue("saved:h1"));
+    // The first row is selected, so that one press connects.
+    expect(row(/^Build server/)).toBeChecked();
     await press("Connect");
     const approval = "https://login.example.com/a/1f2";
     tell({ id: null, sshHost: "h1", step: "approve", approval });
@@ -210,7 +392,30 @@ describe("connect to a remote environment", () => {
     expect(screen.getByRole("status")).toHaveTextContent("on login.example.com");
   });
 
-  it("RNU-FR-ENTR: a connected environment opens its folders at once, and clones or creates there", async () => {
+  it("RNU-FR-BRWS: the project step lists the recent and the open projects of this host alone", async () => {
+    api.listRecentProjects.mockResolvedValue([
+      { name: "acme", path: "remote://b01d/home/me/acme", lastOpenedAt: "" },
+      { name: "other", path: "remote://e2/home/me/other", lastOpenedAt: "" },
+      { name: "local", path: "/dev/local", lastOpenedAt: "" },
+    ]);
+    api.environmentStatus.mockResolvedValue({ openProjects: ["/home/me/acme", "/srv/tools"] });
+    const { onOpen } = await show([environment()]);
+    await press("Open…");
+    const list = within(await screen.findByRole("list", { name: "Projects on Build box" }));
+    expect(list.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "acme/home/me/acmeOpen",
+      "tools/srv/toolsOpen",
+    ]);
+    await press("Open acme");
+    await waitFor(() =>
+      expect(onOpen).toHaveBeenCalledWith({ name: "acme", path: "remote://b01d/home/me/acme" }),
+    );
+    expect(api.cloneEnvironmentRepository).not.toHaveBeenCalled();
+    await press("Another folder…");
+    expect(await screen.findByRole("button", { name: "Open this folder" })).toBeVisible();
+  });
+
+  it("RNU-FR-ENTR, RNU-FR-YSNW: with no project to list, a connected environment opens its folders at once, and clones or creates there", async () => {
     api.cloneEnvironmentRepository.mockResolvedValue({ path: "/home/me/repo" });
     api.createEnvironmentFolder.mockResolvedValue({ path: "/home/me/new" });
     const { onOpen } = await show([environment(), environment({ id: "e2", name: "Office Mac", ...OFFLINE })]);
@@ -283,6 +488,28 @@ describe("connect to a remote environment", () => {
     expect(await screen.findByRole("button", { name: "Open this folder" })).toBeVisible();
   });
 
+  it.each([
+    ["Back", () => press("Back")],
+    ["Escape", () => userEvent.keyboard("{Escape}")],
+    ["the close button", () => press("Close")],
+  ])("RNU-FR-STEP: %s ends a try that waits for an update, and its answer opens nothing", async (_, leave) => {
+    const known = environment(OFFLINE);
+    let late: (value: ConnectAnswer) => void = () => {};
+    api.connectEnvironment.mockImplementationOnce(() => new Promise((resolve) => (late = resolve)));
+    await show([known]);
+    await press("Connect");
+    tell({
+      ...known,
+      state: "connecting",
+      step: "update",
+      failure: { code: "service_update_waits", message: "A run works there.", fatal: false },
+    });
+    await leave();
+    expect(api.disconnectEnvironment).toHaveBeenCalledWith("b01d");
+    await act(async () => late(answer({ environment: environment() })));
+    expect(screen.getByRole("dialog", { name: "Remote environments" })).toBeVisible();
+  });
+
   it("RNC-FR-PAIR: a pairing code connects with no SSH host", async () => {
     api.pairEnvironment.mockResolvedValue(
       answer({
@@ -290,20 +517,20 @@ describe("connect to a remote environment", () => {
       }),
     );
     await show([]);
-    await userEvent.click(screen.getByRole("radio", { name: /^With a pairing code/ }));
+    await press("Pairing code…");
     await userEvent.type(screen.getByLabelText("Pairing code"), "synthesis-pair-x");
     await press("Pair");
     expect(api.pairEnvironment).toHaveBeenLastCalledWith("synthesis-pair-x", null);
     expect(await screen.findByRole("alert")).toHaveTextContent("This pairing code is not valid.");
     await press("Back");
-    await userEvent.click(screen.getByRole("radio", { name: /^With a pairing code/ }));
+    await press("Pairing code…");
     await userEvent.type(screen.getByLabelText("Pairing code"), "synthesis-pair-y");
     await userEvent.type(screen.getByLabelText(/^Address of the host/), " vpn.example.com:80 ");
     await press("Pair");
     expect(api.pairEnvironment).toHaveBeenLastCalledWith("synthesis-pair-y", "vpn.example.com:80");
   });
 
-  it("RNU-FR-WAPS: a computer of the tailnet fills the form", async () => {
+  it("RNU-FR-PUXI, RNU-FR-WAPS: a long list has a filter, and a computer of the tailnet signs in with Tailscale SSH", async () => {
     const computer = (name: string, change = {}) => ({
       name,
       address: `${name}.tail1.ts.net`,
@@ -312,22 +539,24 @@ describe("connect to a remote environment", () => {
       tailscaleSsh: false,
       ...change,
     });
+    api.listSshConfigHosts.mockResolvedValue(["a", "b", "c", "d", "e", "f"].map(entry));
     api.listTailscaleComputers.mockResolvedValue({
       state: "running",
       computers: [computer("tower", { tailscaleSsh: true }), computer("nas", { online: false })],
     });
     await show([]);
-    expect(await screen.findByRole("option", { name: "nas (offline)" })).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText("SSH host"), "tower");
-    expect(screen.getByLabelText("Sign in with")).toHaveValue("tailscale");
-    expect(screen.queryByLabelText(/^Passphrase/)).toBeNull();
-    await userEvent.type(screen.getByLabelText("User"), "me");
-    await press("Connect");
+    expect(await screen.findByRole("radio", { name: /^nas.*Offline$/ })).toBeInTheDocument();
+    const filter = screen.getByRole("searchbox", { name: "Filter the hosts" });
+    await userEvent.type(filter, "zebra");
+    expect(button("Connect")).toBeDisabled();
+    await userEvent.clear(filter);
+    // The selection is always a row on screen, so Enter connects to it.
+    await userEvent.type(filter, "tow{Enter}");
     expect(api.connectEnvironment).toHaveBeenLastCalledWith({
       newHost: expect.objectContaining({
         label: "tower",
         host: "tower.tail1.ts.net",
-        user: "me",
+        user: "",
         auth: "tailscale",
         proxyCommand: null,
       }),
@@ -341,30 +570,10 @@ describe("connect to a remote environment", () => {
   ])("RNU-FR-WAPS: with Tailscale %s the form says what is missing", async (state, text) => {
     api.listTailscaleComputers.mockResolvedValue({ state, computers: [] });
     await show([]);
+    await waitFor(() => expect(api.listTailscaleComputers).toHaveBeenCalled());
     await act(async () => {});
     if (text) expect(await screen.findByText(text)).toBeVisible();
     else expect(screen.queryByText(/Tailscale (is|needs)/)).toBeNull();
-  });
-
-  it("RNU-FR-ADDS: a host behind an unknown jump host names what is missing", async () => {
-    await show([]);
-    await screen.findByRole("option", { name: "inner" });
-    await userEvent.selectOptions(screen.getByLabelText("SSH host"), "config:inner");
-    expect(screen.getByRole("alert")).toHaveTextContent("This host is behind edge.");
-    expect(button("Connect")).toBeDisabled();
-  });
-
-  it("RNC-FR-SSHA, CPV-FR-XSIM: a proxy command of the configuration shows before it runs", async () => {
-    await show([]);
-    await screen.findByRole("option", { name: "ssm" });
-    await userEvent.selectOptions(screen.getByLabelText("SSH host"), "config:ssm");
-    expect(screen.getByLabelText(/^Proxy command/)).toHaveValue("aws ssm start-session --target %h");
-    expect(screen.getByLabelText(/^Jump host/)).toBeDisabled();
-    expect(api.connectEnvironment).not.toHaveBeenCalled();
-    await press("Connect");
-    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
-      newHost: expect.objectContaining({ proxyCommand: "aws ssm start-session --target %h" }),
-    });
   });
 
   it("RNU-FR-LOCK: locked secrets that this computer cannot open are reset only after a question", async () => {

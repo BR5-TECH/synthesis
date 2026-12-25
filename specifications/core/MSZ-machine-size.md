@@ -10,7 +10,7 @@ The size of a virtual machine (VM) is its server type and its disk. An author ch
 
 ### Model
 1. **MSZ-FR-XJMK** A size holds the name of a server type and an optional disk. A disk holds its size in GB, an optional number of IOPS, and an optional throughput in MiB/s. An absent IOPS or throughput means the base speed of the vendor. A size with no disk means that the server type fixes the disk.
-2. **MSZ-FR-PPCK** Each provider kind that provisions machines gives its facts: the default server type, location, image, and disk, and the disk rules. A kind whose server types fix the disk has no disk rules. `list_compute_kinds` returns the facts, and no other code holds them.
+2. **MSZ-FR-PPCK** Each provider kind that provisions machines gives its facts: the default server type, location, image, and disk, the disk rules, and the permissions that its login needs, where the vendor has them by name. A kind whose server types fix the disk has no disk rules. `list_compute_kinds` returns the facts, and no other code holds them.
 3. **MSZ-FR-NRJR** The disk rules hold the limits of the disk size, of the IOPS, and of the throughput. They also hold the most IOPS for each GB, and the most throughput for each IOPS. A limit of IOPS or throughput is absent where the vendor has no such setting.
 4. **MSZ-FR-EWCB** One check applies the disk rules to a size of each kind. It fails with `provider_invalid`, and its sentence names the limit. An absent IOPS or throughput counts as the lowest value of its limit in the check of the ratios. A disk on a kind with no disk rules is not valid.
 5. **MSZ-FR-YDYV** An entry of the type list gives the disk that the type includes, where the vendor states it. It says if the processors are `shared`, `dedicated`, or `burstable`, only where the vendor states it.
@@ -38,6 +38,7 @@ MachineSize { serverType, disk?: { gb, iops?, throughputMib? } }
 KindFacts {
   kind, serverType, location, image,
   disk?,                                  // the default disk
+  permissions,                            // names; empty where the vendor has none
   diskRules?: {
     gb: { min, max }, iops?: { min, max }, throughputMib?: { min, max },
     iopsPerGb?, throughputPerIops?

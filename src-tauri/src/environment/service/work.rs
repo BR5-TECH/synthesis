@@ -65,6 +65,11 @@ pub async fn watch(hub: Arc<Hub>) {
     loop {
         tokio::time::sleep(PERIOD).await;
         hub.sweep();
+        if hub.ends_when_idle() && in_a_turn(&hub).is_empty() {
+            hub.log("the service starts again after an installation", "", "ok");
+            super::end_soon(&hub);
+            return;
+        }
         let now = (hub.now_ms)();
         if check(&hub, &mut rested).await {
             idle_since = None;

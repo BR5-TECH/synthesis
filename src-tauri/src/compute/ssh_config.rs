@@ -6,6 +6,8 @@
 
 use serde::Serialize;
 
+const MOST_BYTES: u64 = 1024 * 1024;
+
 /// One `Host` that names a computer.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,13 +17,13 @@ pub struct ConfigHost {
     pub user: String,
     pub port: u16,
     pub key_path: String,
-    /// The alias or the address of the jump host.
+    /// The aliases or the addresses of the jump hosts, with a comma between them.
     pub jump: String,
     pub proxy_command: String,
 }
 
 /// Whether a name fits a pattern with `*` and `?`.
-fn fits(pattern: &str, name: &str) -> bool {
+pub(super) fn fits(pattern: &str, name: &str) -> bool {
     let (mut pattern, mut name) = (pattern.chars(), name.chars());
     match (pattern.next(), name.clone().next()) {
         (None, None) => true,
@@ -114,12 +116,17 @@ pub fn hosts(text: &str) -> Vec<ConfigHost> {
             user: value("user").unwrap_or_default(),
             port: value("port").and_then(|port| port.parse().ok()).unwrap_or(22),
             key_path: value("identityfile").unwrap_or_default(),
-            // Of a chain, the last one is next to the host.
-            jump: jump.rsplit(',').next().unwrap_or_default().trim().to_string(),
+            jump,
             proxy_command,
         });
     }
     found
+}
+
+/// The hosts of the configuration file of this computer.
+pub fn read() -> Vec<ConfigHost> {
+    let text = crate::fs::read_user_text("~/.ssh/config", MOST_BYTES);
+    text.map(|text| hosts(&text)).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -166,7 +173,7 @@ Host *
             hosts(text),
             [
                 host("box", "box.example.com", 2222, "~/.ssh/work key", ""),
-                host("lab", "lab", 2200, "", "box"),
+                host("lab", "lab", 2200, "", "first,box"),
                 host("old.example.org", "old.example.org", 2200, "", ""),
                 ConfigHost { proxy_command: command, ..host("ssm", "ssm", 2200, "", "") },
             ]

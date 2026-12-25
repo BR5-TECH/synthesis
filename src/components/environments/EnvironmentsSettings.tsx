@@ -1,6 +1,7 @@
 /**
  * Global settings → **Environments**
- * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-ENVS).
+ * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-ENVS,
+ * RNU-FR-JQTP).
  *
  * The connections are records of this laptop. What stands under a connected
  * environment is asked from its service. Every change applies at once, so the
@@ -11,8 +12,10 @@ import { useCallback, useEffect, useId, useState } from "react";
 import * as api from "../../api";
 import { logWarn } from "../../logging";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
-import type { ComputeProvider, Environment, EnvironmentWay } from "../../types";
+import type { ComputeProvider, Environment, EnvironmentWay, ProjectHandle } from "../../types";
+import { SettingsCard, SettingsError, SettingsRow } from "../settings/SettingsRow";
 import { ApprovalNotice } from "./ApprovalNotice";
+import { EnvironmentDialog } from "./EnvironmentDialog";
 import { codeOf, sentenceOf, STATE_TEXT, TRANSPORT_TEXT, WAY_TEXT } from "./environmentText";
 import { ServiceSettings } from "./ServiceSettings";
 
@@ -20,8 +23,25 @@ export function EnvironmentsSettings() {
   const environments = useEnvironments();
   const loaded = useEnvironmentsLoaded();
   const [hosts, setHosts] = useState<readonly ComputeProvider[]>([]);
+  /** What the dialog starts with, or `null` where it is closed. */
+  const [dialog, setDialog] = useState<"hosts" | Environment | null>(null);
+  const [error, setError] = useState("");
+  const isOpen = dialog !== null;
 
+  const openProject = async (handle: ProjectHandle) => {
+    setDialog(null);
+    setError("");
+    try {
+      await api.openProjectWindow(handle.path);
+    } catch (reason) {
+      logWarn(["frontend"], "a project of a host was not opened", { code: codeOf(reason) });
+      setError(sentenceOf(reason));
+    }
+  };
+
+  // A host that the dialog saved is a choice of the cards too.
   useEffect(() => {
+    if (isOpen) return;
     let live = true;
     void api
       .listLaptopSshHosts()
@@ -30,7 +50,7 @@ export function EnvironmentsSettings() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [isOpen]);
 
   return (
     <div className="env-settings">
@@ -38,15 +58,45 @@ export function EnvironmentsSettings() {
         A remote environment is a computer where Synthesis works for you. Its projects, runs, and
         settings are there, so they go on while this computer is closed.
       </p>
-      {loaded && environments.length === 0 && (
-        <p className="env-note">
-          There is none yet. Choose <strong>Connect to a remote environment</strong> in the project
-          picker to add one.
-        </p>
-      )}
+      <SettingsCard>
+        <SettingsRow
+          setting="global/environments:connect"
+          note={
+            loaded && environments.length === 0
+              ? "There is none yet. Choose a computer that you reach over SSH or Tailscale, or use a pairing code."
+              : undefined
+          }
+          below={error && <SettingsError>{error}</SettingsError>}
+        >
+          <button
+            type="button"
+            className="btn btn--default btn--sm"
+            onClick={(event) => {
+              // WebKit does not focus a clicked button, and the dialog gives the
+              // focus back to the element that had it.
+              event.currentTarget.focus();
+              setDialog("hosts");
+            }}
+          >
+            Connect to a remote environment…
+          </button>
+        </SettingsRow>
+      </SettingsCard>
       {environments.map((environment) => (
-        <EnvironmentCard key={environment.id} environment={environment} hosts={hosts} />
+        <EnvironmentCard
+          key={environment.id}
+          environment={environment}
+          hosts={hosts}
+          onConnect={() => setDialog(environment)}
+        />
       ))}
+      {dialog !== null && (
+        <EnvironmentDialog
+          start={dialog}
+          onClose={() => setDialog(null)}
+          onOpen={(handle) => void openProject(handle)}
+        />
+      )}
     </div>
   );
 }
@@ -54,9 +104,11 @@ export function EnvironmentsSettings() {
 interface EnvironmentCardProps {
   environment: Environment;
   hosts: readonly ComputeProvider[];
+  /** In the dialog, where a key, an approval, and an update can be answered. */
+  onConnect: () => void;
 }
 
-function EnvironmentCard({ environment, hosts }: EnvironmentCardProps) {
+function EnvironmentCard({ environment, hosts, onConnect }: EnvironmentCardProps) {
   const [name, setName] = useState(environment.name);
   const [addresses, setAddresses] = useState(environment.ownAddresses?.join(", ") ?? "");
   const [error, setError] = useState("");
@@ -109,13 +161,11 @@ function EnvironmentCard({ environment, hosts }: EnvironmentCardProps) {
         <button
           type="button"
           className="btn btn--default btn--sm"
-          onClick={() =>
-            void act("connect", async () => {
-              if (connected) return api.disconnectEnvironment(environment.id);
-              const answer = await api.connectEnvironment({ environment: environment.id });
-              if (answer.failure) setError(answer.failure.message);
-            })
-          }
+          onClick={(event) => {
+            event.currentTarget.focus();
+            if (connected) void act("disconnect", () => api.disconnectEnvironment(environment.id));
+            else onConnect();
+          }}
         >
           {connected ? "Disconnect" : "Connect"}
         </button>

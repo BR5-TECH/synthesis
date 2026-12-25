@@ -1,28 +1,31 @@
 /**
- * One compute provider: its settings, the connection test, the host key
- * confirmation and the spend confirmation (RXU-FR-TEST, RXU-FR-SPND,
- * RXU-FR-WARN), and a new sign-in to AWS (RXU-FR-GEYG).
+ * One compute provider: its settings, the connection test with the acts that it
+ * asks for (RXU-FR-TEST, RXU-FR-SPND, RXU-FR-XJOD), what a machine that is
+ * powered off costs (RXU-FR-WARN), and a new sign-in to AWS (RXU-FR-GEYG).
  */
 import { useEffect, useRef, useState, type Ref } from "react";
 
 import * as api from "../../api";
-import { onComputeApprovalChanged } from "../../computeEvents";
-import { logInfo, logWarn } from "../../logging";
-import type { ComputeProvider, ComputeProviderTest } from "../../types/compute";
+import { logWarn } from "../../logging";
+import type { ComputeProvider } from "../../types/compute";
 import {
   BILLING_WARNING,
   computeErrorCode,
   computeErrorMessage,
-  EXTRA_COST,
   formatHourly,
   KIND_LABELS,
   limitsText,
+  RUNS_CONTINUE,
   testedSettings,
 } from "./computeText";
-import { ApprovalNotice } from "../environments/ApprovalNotice";
-import { initialInput } from "./formFields";
+import { ProviderCheck } from "./ProviderCheck";
+import { fixFor } from "./providerFix";
+import { signInAgain } from "./signInAgain";
 import { sizeText } from "./sizeModel";
 import { useAwsSignIn } from "./useAwsSignIn";
+import { useProviderCheck } from "./useProviderCheck";
+
+const CONFIRM_KEY = fixFor("host_key_unconfirmed")?.label;
 
 interface ProviderRowProps {
   provider: ComputeProvider;
@@ -33,40 +36,17 @@ interface ProviderRowProps {
 }
 
 export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRowProps) {
-  const [tested, setTested] = useState<{ settings: string; result: ComputeProviderTest } | null>(
-    null,
-  );
-  // RXU-FR-SPND: a test of earlier settings gives no price to confirm.
-  const test = tested?.settings === testedSettings(provider) ? tested.result : null;
-  const [testing, setTesting] = useState(false);
-  const [approval, setApproval] = useState<string | null>(null);
+  const check = useProviderCheck(provider, { onChanged });
   const [error, setError] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
   const [removing, setRemoving] = useState(false);
+  /** The question of the key takes the place of the button that asked for it. */
+  const [asksKey, setAsksKey] = useState(false);
   const ssh = provider.kind === "ssh";
   const aws = provider.aws;
   const signIn = useAwsSignIn();
   const testButton = useRef<HTMLButtonElement>(null);
   const signInButton = useRef<HTMLButtonElement>(null);
-
-  // CPV-FR-CLDC: the host of this test can ask the author.
-  useEffect(() => {
-    if (!testing) return;
-    let stop: (() => void) | undefined;
-    let gone = false;
-    void onComputeApprovalChanged((change) => {
-      if (change.providerId === provider.id) setApproval(change.address);
-    })
-      .then((fn) => {
-        if (gone) fn();
-        else stop = fn;
-      })
-      .catch(() => {});
-    return () => {
-      gone = true;
-      stop?.();
-      setApproval(null);
-    };
-  }, [testing, provider.id]);
 
   const refused = (action: string, reason: unknown) => {
     logWarn(["frontend", "remote"], "compute provider action refused", {
@@ -74,44 +54,6 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
       code: computeErrorCode(reason),
     });
     setError(computeErrorMessage(reason));
-  };
-
-  const runTest = async () => {
-    if (testing) return;
-    setTesting(true);
-    setError(null);
-    setTested(null);
-    const settings = testedSettings(provider);
-    try {
-      setTested({ settings, result: await api.testComputeProvider(provider.id) });
-      logInfo(["frontend", "remote"], "compute provider tested", { kind: provider.kind });
-    } catch (reason) {
-      refused("test", reason);
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const confirmKey = async (fingerprint: string) => {
-    setError(null);
-    try {
-      await api.confirmComputeHostKey(provider.id, fingerprint);
-      onChanged();
-      await runTest();
-    } catch (reason) {
-      refused("confirm_host_key", reason);
-    }
-  };
-
-  const confirmSpend = async () => {
-    if (!test?.price) return;
-    setError(null);
-    try {
-      await api.confirmComputeSpend(provider.id, test.price);
-      onChanged();
-    } catch (reason) {
-      refused("confirm_spend", reason);
-    }
   };
 
   const remove = async () => {
@@ -129,17 +71,13 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
     }
   };
 
-  /** RXU-FR-GEYG: a new sign-in with the settings that the provider has. */
-  const signInAgain = async () => {
-    if (!aws) return;
+  /** RXU-FR-GEYG. */
+  const renewSignIn = async () => {
     setError(null);
-    const done = await signIn.signIn(aws.startUrl, aws.ssoRegion);
-    if (!done) return;
+    setSignedIn(false);
     try {
-      await api.saveComputeProvider({
-        ...initialInput(provider.kind, provider),
-        signInId: done.signInId,
-      });
+      if (!(await signInAgain(provider, signIn.signIn))) return;
+      setSignedIn(true);
       // The sign-in button goes away with its cause.
       if (document.activeElement === signInButton.current) testButton.current?.focus();
       onChanged();
@@ -148,6 +86,17 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
     }
   };
 
+  // RXU-FR-XJOD: to read a price is no decision, so it is there to confirm. Other
+  // settings have another price.
+  const lacksPrice = !ssh && !provider.confirmedPrice && !provider.loginRequired;
+  const settings = testedSettings(provider);
+  useEffect(() => {
+    if (lacksPrice) void check.run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lacksPrice, settings]);
+
+  const testing = check.doing === "test";
+  const { result } = check;
   const limits = limitsText(provider);
 
   return (
@@ -162,7 +111,7 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
           className="btn btn--default btn--sm compute-card__test"
           // Not `disabled`, so the button keeps the focus during the test.
           aria-disabled={testing}
-          onClick={() => void runTest()}
+          onClick={() => void check.run()}
         >
           {testing ? "Testing…" : "Test connection"}
         </button>
@@ -187,7 +136,7 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
         {" · "}
         {aws
           ? `account ${aws.accountName} (${aws.accountId}) · role ${aws.roleName}`
-          : provider.auth === "tailscale"
+          : provider.auth === "tailscale" || provider.auth === "automatic"
             ? provider.maskedHint
             : `${ssh ? "key" : "token"} ${provider.maskedHint}`}
       </p>
@@ -207,7 +156,7 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
             className="btn btn--primary btn--sm"
             aria-disabled={signIn.waiting}
             onClick={() => {
-              if (!signIn.waiting) void signInAgain();
+              if (!signIn.waiting) void renewSignIn();
             }}
           >
             Sign in again
@@ -234,57 +183,39 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
           Spend confirmed at {formatHourly(provider.confirmedPrice.hourly, provider.confirmedPrice.currency)}. {limits}
         </p>
       )}
-      {!ssh && !provider.confirmedPrice && !test?.price && (
+      {!ssh && !provider.confirmedPrice && !result?.price && (
         <p className="t-ui-xs">
-          The spend is not confirmed, so no VM starts. Test the connection to read the price.
+          The spend is not confirmed, so no VM starts.
+          {testing && " Reading the price…"}
         </p>
       )}
-      {ssh && !provider.hostFingerprint && !test && (
-        <p className="t-ui-xs">
-          The host key is not confirmed, so no turn runs on this host. Test the connection to read it.
-        </p>
-      )}
-      <div role="status">
-        {approval && <ApprovalNotice name={provider.label} address={approval} />}
-        {test && ssh && !test.confirmed && test.fingerprint && (
-          <div className="compute-confirm">
-            <p className="t-ui-xs">Compare this host key fingerprint with the one of your host.</p>
-            <code className="compute-confirm__key">{test.fingerprint}</code>
+      {ssh && !provider.hostFingerprint && !result && (
+        <div className="compute-confirm">
+          <p className="t-ui-xs">The host key is not confirmed, so no turn runs on this host.</p>
+          {!check.refusal && (
             <button
               type="button"
-              className="btn btn--primary btn--sm"
-              onClick={() => void confirmKey(test.fingerprint as string)}
+              className="btn btn--default btn--sm"
+              aria-label={`${CONFIRM_KEY}: ${provider.label}`}
+              aria-disabled={testing}
+              onClick={(event) => {
+                // WebKit does not focus a clicked button.
+                event.currentTarget.focus();
+                setAsksKey(true);
+                void check.run();
+              }}
             >
-              Confirm this host key
+              {CONFIRM_KEY}
             </button>
-          </div>
-        )}
-        {test && ssh && test.confirmed && (
-          <p className="t-ui-xs">
-            Connected to {test.system}.{" "}
-            {test.missing.length === 0
-              ? "tmux, git and Docker are present."
-              : `Missing: ${test.missing.join(", ")}. Install it on the host before a run.`}
-          </p>
-        )}
-        {test?.price && (
-          <div className="compute-confirm">
-            <p className="t-ui-xs">
-              {aws ? "The sign-in works." : "The token works."} One VM costs{" "}
-              {formatHourly(test.price.hourly, test.price.currency)}, with its{" "}
-              {provider.disk ? "disk and IPv4 address" : "IPv4 address"}
-              {test.architecture ? `, and has the architecture ${test.architecture}` : ""}.
-              {test.extraCost && ` ${EXTRA_COST}`}
-              {!provider.confirmedPrice && ` ${limits}`}
-            </p>
-            {!provider.confirmedPrice && (
-              <button type="button" className="btn btn--primary btn--sm" onClick={() => void confirmSpend()}>
-                Confirm the spend
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
+      {signedIn && !provider.loginRequired && (
+        <p className="t-ui-xs" role="status">
+          You are signed in again. {RUNS_CONTINUE}
+        </p>
+      )}
+      <ProviderCheck provider={provider} check={check} holdsFocus={asksKey} />
       {(error ?? signIn.error) && (
         <p className="docker-alert" role="alert">
           {error ?? signIn.error}

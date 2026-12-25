@@ -147,7 +147,7 @@ describe("TSK-FR-HSTL, TSK-FR-HSTB, TSK-FR-UENV the tasks of the environment ser
     const task = taskfile.tasks["uat:environment"];
     expect(task.cmds?.[0]).toEqual({ task: "build:host:linux" });
     expect(linesOf(task)).toContain(
-      "cargo test --locked --test real_host -- --ignored --nocapture",
+      "cargo test --locked --test real_host --test real_setup -- --ignored --nocapture",
     );
   });
 });

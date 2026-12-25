@@ -21,6 +21,13 @@ const api = vi.hoisted(() => ({
   createPairingCode: vi.fn(),
   copySettingsToEnvironment: vi.fn(),
   resetEnvironmentSecrets: vi.fn(),
+  listSshConfigHosts: vi.fn(),
+  listTailscaleComputers: vi.fn(),
+  listRecentProjects: vi.fn(),
+  listProjectsToClone: vi.fn(),
+  resolveProjectAtPath: vi.fn(),
+  openProjectWindow: vi.fn(),
+  installEnvironmentTools: vi.fn(),
   appendLogRecords: vi.fn(),
 }));
 vi.mock("../../api", () => api);
@@ -46,6 +53,7 @@ const status = (over: Partial<EnvironmentStatus> = {}): EnvironmentStatus => ({
   turns: [],
   autostart: "on",
   endsWithLogin: false,
+  dockerWorks: true,
   ...over,
 });
 
@@ -179,5 +187,108 @@ describe("Global settings, Environments", () => {
     expect(await screen.findByText(/start it there after a restart/)).toBeVisible();
     // RNV-FR-LCKD.
     expect(screen.getByRole("alert")).toHaveTextContent(/keychain of this computer did not store/);
+  });
+
+  it("RNU-FR-JQTP: the section connects in the dialog, where a key can be answered, and opens a project of the host", async () => {
+    const record = environment(OFFLINE);
+    api.listEnvironments.mockResolvedValue([record]);
+    api.connectEnvironment
+      .mockResolvedValueOnce({
+        environment: record,
+        sshHost: null,
+        failure: { code: "host_key_unconfirmed", message: "x", fatal: true, fingerprint: "SHA256:k" },
+      })
+      .mockResolvedValueOnce({ environment: environment(), sshHost: null, failure: null });
+    api.listRecentProjects.mockResolvedValue([
+      { name: "acme", path: "remote://b01d/home/me/acme", lastOpenedAt: "" },
+    ]);
+    api.resolveProjectAtPath.mockImplementation(async (path: string) => ({ name: "acme", path }));
+    render(<EnvironmentsSettings />);
+
+    // The section lists the environments, so the button starts with the hosts.
+    const add = await screen.findByRole("button", { name: "Connect to a remote environment…" });
+    await userEvent.click(add);
+    expect(screen.getByRole("dialog", { name: "Connect to a host" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    expect(add).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({ environment: "b01d" });
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm and connect" }));
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      environment: "b01d",
+      confirmedKey: "SHA256:k",
+      confirmedHost: undefined,
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Open acme" }));
+    await waitFor(() =>
+      expect(api.openProjectWindow).toHaveBeenCalledWith("remote://b01d/home/me/acme"),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.disconnectEnvironment).not.toHaveBeenCalled();
+  });
+
+  it("RNU-FR-RHBU: services that end with the login are corrected with a button, and a command only where that fails", async () => {
+    api.listEnvironments.mockResolvedValue([environment()]);
+    api.environmentStatus.mockResolvedValue(status({ endsWithLogin: true }));
+    api.installEnvironmentTools
+      .mockResolvedValueOnce({ state: "by_hand", command: "sudo loginctl enable-linger me", left: [] })
+      .mockResolvedValueOnce({ state: "installed", left: [] });
+    render(<EnvironmentsSettings />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Keep my programs running on Build box" }),
+    );
+    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "linger", undefined);
+    expect(await screen.findByText("sudo loginctl enable-linger me")).toBeVisible();
+    api.environmentStatus.mockResolvedValue(status());
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(screen.queryByText(/when you log out/)).toBeNull());
+  });
+
+  it.each([
+    ["docker", { dockerWorks: false }, "Install on Build box"],
+    ["linger", { endsWithLogin: true }, "Keep my programs running on Build box"],
+  ])("RNU-FR-MWSE, RNV-FR-JTQK: %s asks for the password of sudo after the press", async (what, lacks, label) => {
+    api.listEnvironments.mockResolvedValue([environment()]);
+    api.environmentStatus.mockResolvedValue(status(lacks));
+    api.installEnvironmentTools
+      .mockResolvedValueOnce({ state: "needs_password", command: "sudo x", left: [] })
+      .mockRejectedValueOnce("The host did not accept the password.")
+      .mockResolvedValueOnce({ state: "installed", left: [] });
+    render(<EnvironmentsSettings />);
+    await userEvent.click(await screen.findByRole("button", { name: label }));
+    const password = await screen.findByLabelText("Your password on Build box");
+    expect(password).toHaveFocus();
+    await userEvent.keyboard("wrong{Enter}");
+    expect(await screen.findByText("The host did not accept the password.")).toBeVisible();
+    expect(password).toHaveValue("");
+    api.environmentStatus.mockResolvedValue(status());
+    await userEvent.type(password, "right{Enter}");
+    await waitFor(() => expect(screen.queryByLabelText("Your password on Build box")).toBeNull());
+    expect(api.installEnvironmentTools.mock.calls).toEqual([
+      ["b01d", what, undefined],
+      ["b01d", what, "wrong"],
+      ["b01d", what, "right"],
+    ]);
+  });
+
+  it("RNU-FR-JQTP, RNU-FR-CKAT: a host with no Docker offers its installation at each visit, and not while its secrets are locked", async () => {
+    api.listEnvironments.mockResolvedValue([environment()]);
+    api.environmentStatus.mockResolvedValue(status({ dockerWorks: false, locked: true }));
+    const shown = render(<EnvironmentsSettings />);
+    await screen.findByText(/^me@build-box/);
+    const install = { name: "Install on Build box" };
+    expect(screen.queryByRole("button", install)).toBeNull();
+    shown.unmount();
+
+    api.environmentStatus.mockResolvedValue(status({ dockerWorks: false }));
+    api.installEnvironmentTools.mockResolvedValue({ state: "installed", left: [] });
+    render(<EnvironmentsSettings />);
+    expect(await screen.findByText(/Docker does not work on the host yet/)).toBeVisible();
+    api.environmentStatus.mockResolvedValue(status());
+    await userEvent.click(screen.getByRole("button", install));
+    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "docker", undefined);
+    expect(await screen.findByText("Docker is on Build box now.")).toBeVisible();
+    expect(screen.queryByRole("button", install)).toBeNull();
   });
 });

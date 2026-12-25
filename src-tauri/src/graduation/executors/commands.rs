@@ -148,7 +148,10 @@ fn move_run<R: Runtime>(
         (ExecutorState::Full, _) => {
             return Err(format!("{ERR_EXECUTOR_FULL}: This executor has no room for one more run."))
         }
-        (_, message) => return Err(format!("{ERR_EXECUTOR_NOT_ELIGIBLE}: {}", sentence(message))),
+        (_, cause) => {
+            let message = cause.map(|(_, message)| message);
+            return Err(format!("{ERR_EXECUTOR_NOT_ELIGIBLE}: {}", sentence(message)));
+        }
     }
     let placement = Placement {
         project_key: fleet.project_key.clone(),

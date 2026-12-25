@@ -39,6 +39,14 @@
 .env-dialog .env-dialog__scroll,
 .env-away .env-dialog__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .env-dialog .docker-field { margin-bottom: 0; }
+/* What the connection does, beside its button (RNU-FR-FRST). */
+.env-consent {
+  display: flex; align-items: flex-start; gap: var(--sp-3);
+  padding: var(--sp-3) 18px;
+  border-top: 1px solid var(--border-1);
+}
+.env-consent .env-note { flex: 1; min-width: 0; max-width: none; }
+.env-consent .btn { flex: none; }
 .env-dialog__gap { flex: 1; }
 .env-dialog__actions { flex-wrap: wrap; }
 
@@ -100,6 +108,75 @@
   color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .env-away__run:hover { background: var(--bg-hover); }
+
+/* ---------- The host list (RNU-FR-PUXI) ---------- */
+.host-pick { display: flex; flex-direction: column; gap: var(--sp-3); }
+/* `relative`, so that a radio button scrolls with its row. */
+.host-pick__list {
+  position: relative; max-height: clamp(200px, calc(100vh - 330px), 560px); overflow-y: auto;
+  /* A row that gets the focus is not under the line of the rows below. */
+  scroll-padding: var(--sp-2) 0 calc(var(--ctl-h-sm) + var(--sp-1));
+  border: 1px solid var(--border-1); border-radius: var(--r-sm);
+}
+.host-pick__frame { position: relative; }
+.host-pick__more {
+  position: absolute; right: 1px; bottom: 1px; left: 1px;
+  margin: 0; padding: var(--sp-1) var(--sp-3);
+  border-top: 1px solid var(--border-1); border-radius: 0 0 var(--r-sm) var(--r-sm);
+  background: var(--bg-elevated); color: var(--fg-2); font-size: var(--fs-ui-xs);
+  pointer-events: none;
+}
+/* The fields of another host get the room. */
+.host-pick[data-other="true"] .host-pick__list { max-height: 132px; }
+.host-pick__list > .env-note { padding: var(--sp-3); }
+.host-pick__group {
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  font-size: var(--fs-ui-xs); font-weight: var(--fw-medium); color: var(--fg-2);
+}
+[role="group"] + [role="group"] > .host-pick__group { border-top: 1px solid var(--border-1); }
+.host-pick__row {
+  display: grid; grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center; gap: var(--sp-2);
+  min-height: var(--ctl-h-md); padding: var(--sp-1) var(--sp-3);
+  color: var(--fg-1); cursor: pointer;
+}
+.host-pick__row input { margin: 0; }
+.host-pick__row:hover { background: var(--bg-hover); }
+.host-pick__row:has(input:checked) { background: var(--accent-soft); }
+.host-pick__row[data-taken="true"] { color: var(--fg-3); cursor: default; }
+.host-pick__row[data-taken="true"]:hover { background: transparent; }
+.host-pick__name { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.host-pick__where { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.host-pick__address {
+  flex: 1; min-width: 0;
+  font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.host-pick__state { font-size: var(--fs-ui-xs); color: var(--fg-2); white-space: nowrap; }
+.host-pick__other { display: flex; flex-direction: column; gap: var(--sp-2); }
+.host-pick__other .docker-field { margin-bottom: 0; }
+.host-pick__options > summary { padding-left: 0; }
+.host-pick__options > .set-more__text { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-2) 0 0; }
+.host-sign-in, .host-sign-in__fields { display: flex; flex-direction: column; gap: var(--sp-3); }
+.host-sign-in p, .host-sign-in .docker-field { margin: 0; }
+
+.sudo-password { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); align-self: stretch; }
+.sudo-password > .docker-field, .sudo-password > .set-more { align-self: stretch; margin: 0; }
+.sudo-password > .set-more > summary { padding-inline: 0; }
+.sudo-password > .set-more > .set-more__text { padding: var(--sp-2) 0 0; }
+
+/* A text that the author runs or pastes in another place. */
+.copy-text { display: flex; flex-direction: column; gap: var(--sp-2); align-self: stretch; min-width: 0; }
+.copy-text__text {
+  margin: 0; max-height: 200px; padding: var(--sp-2) var(--sp-3); overflow: auto;
+  border: 1px solid var(--border-1); border-radius: var(--r-sm);
+  background: var(--bg-sunken); color: var(--fg-1);
+  font-family: var(--font-mono); font-size: var(--fs-ui-xs); line-height: var(--lh-normal);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  -webkit-user-select: text; user-select: text;
+}
+.executors__add .env-heading { margin: 0; }
+.env-left-box { display: flex; flex-direction: column; gap: var(--sp-2); }
 
 /* ---------- The folder browser of the host ---------- */
 .host-browser { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; }

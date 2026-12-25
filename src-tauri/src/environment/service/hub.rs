@@ -73,6 +73,8 @@ pub struct Hub {
     started: std::sync::atomic::AtomicBool,
     /// Tells the listener that its setup changed.
     pub direct_changed: Notify,
+    /// RNV-FR-SLJD: the service ends when no run and no terminal needs it.
+    ends_when_idle: std::sync::atomic::AtomicBool,
     /// Whether the service listens on the network now.
     pub listens: tokio::sync::watch::Sender<bool>,
     pub now_ms: fn() -> u64,
@@ -131,11 +133,20 @@ impl Hub {
             mounting: Default::default(),
             started: Default::default(),
             direct_changed: Notify::new(),
+            ends_when_idle: Default::default(),
             listens: tokio::sync::watch::Sender::new(false),
             now_ms: crate::compute::manager::system_now_ms,
             autostart: Mutex::new(super::autostart::Autostart::Off),
             home,
         }))
+    }
+
+    pub fn end_when_idle(&self) {
+        self.ends_when_idle.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn ends_when_idle(&self) -> bool {
+        self.ends_when_idle.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Connect the hub to the backend: every event of it goes to the laptops.

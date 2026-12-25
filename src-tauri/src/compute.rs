@@ -5,9 +5,13 @@
 pub mod aws;
 pub mod cloud_init;
 pub mod commands;
+pub mod config_hosts;
 pub mod folders;
 pub mod hetzner;
+pub mod host_keys;
+pub mod host_tools;
 pub mod keys;
+pub mod known_hosts;
 pub mod ledger;
 pub mod login;
 pub mod manager;
@@ -18,6 +22,7 @@ pub mod quit;
 pub mod registry;
 pub mod set_aside;
 pub mod setup;
+pub mod setup_commands;
 pub mod shell;
 pub mod sign_ins;
 pub mod size;
@@ -46,6 +51,11 @@ pub const ERR_LOGIN: &str = "login_required";
 pub const ERR_PERMISSION: &str = "permission_missing";
 pub const ERR_SSH_UNREACHABLE: &str = "ssh_unreachable";
 pub const ERR_SSH_AUTH: &str = "ssh_auth_failed";
+/// CPV-FR-HVXK: each key was refused, and a key file needs a passphrase.
+pub const ERR_SSH_KEY_LOCKED: &str = "ssh_key_locked";
+/// REX-FR-YCNV: what `sudo` on a host of the author answers.
+pub const ERR_SUDO_PASSWORD: &str = "sudo_password_refused";
+pub const ERR_SUDO_PERMISSION: &str = "sudo_not_permitted";
 /// CPV-FR-SBLD: the author must approve the connection in the browser.
 pub const ERR_SSH_APPROVAL: &str = "ssh_needs_approval";
 /// The agent can answer at the next try, for example after the laptop wakes up.

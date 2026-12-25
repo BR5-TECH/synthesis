@@ -18,6 +18,8 @@ use crate::compute::{keys, ComputeError};
 #[derive(Default)]
 pub(super) struct Scripted {
     pub(super) scripts: Mutex<Vec<String>>,
+    /// The bytes that went to the standard input of each script.
+    pub(super) inputs: Mutex<Vec<String>>,
     /// A script with the marker gives this output and this exit status.
     pub(super) answers: Mutex<Vec<(&'static str, &'static str, u32)>>,
 }
@@ -26,10 +28,15 @@ impl RemoteShell for Scripted {
     fn run<'a>(
         &'a self,
         script: &'a str,
-        _input: Input,
+        input: Input,
         sink: &'a mut dyn OutputSink,
     ) -> ShellFuture<'a, Result<u32, ComputeError>> {
         Box::pin(async move {
+            let input = match input {
+                Input::Bytes(bytes) => String::from_utf8(bytes).unwrap(),
+                _ => String::new(),
+            };
+            self.inputs.lock().unwrap().push(input);
             self.scripts.lock().unwrap().push(script.to_string());
             if script.contains("ssh-keygen") {
                 sink.stdout(keys::generate("rotated").unwrap().public.as_bytes());
@@ -39,6 +46,10 @@ impl RemoteShell for Scripted {
                 return Ok(0);
             };
             sink.stdout(text.as_bytes());
+            // A script that fails says why on its error stream.
+            if *status != 0 {
+                sink.stderr(text.as_bytes());
+            }
             Ok(*status)
         })
     }

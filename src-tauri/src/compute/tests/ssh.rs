@@ -6,10 +6,10 @@ use super::ssh_server;
 use crate::agentic::SecretString;
 use crate::compute::keys;
 use crate::compute::shell::{capture, Input, RemoteShell};
-use crate::compute::ssh::{connect, SignIn, SshTarget};
+use crate::compute::ssh::{connect, Automatic, SignIn, SshTarget};
 use crate::compute::{
     ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_PROVIDER_INVALID, ERR_SSH_AUTH,
-    ERR_SSH_UNREACHABLE,
+    ERR_SSH_KEY_LOCKED, ERR_SSH_UNREACHABLE,
 };
 
 fn target(port: u16, key: &str, fingerprint: Option<String>) -> SshTarget {
@@ -38,7 +38,7 @@ async fn no_login_happens_before_the_host_key_matches() {
 
     let (error, seen) = connect(&target(server.port, key, None)).await.err().unwrap();
     assert_eq!(error.code, ERR_HOST_KEY_UNCONFIRMED);
-    assert_eq!(seen.as_deref(), Some(server.fingerprint.as_str()));
+    assert_eq!(seen.map(|key| key.fingerprint), Some(server.fingerprint.clone()));
     let other = Some("SHA256:other".to_string());
     let (error, _) = connect(&target(server.port, key, other)).await.err().unwrap();
     assert_eq!(error.code, ERR_HOST_KEY_MISMATCH);
@@ -191,4 +191,71 @@ async fn a_proxy_command_carries_the_connection() {
 
     wanted.host = "box;id".to_string();
     assert_eq!(connect(&wanted).await.err().unwrap().0.code, ERR_PROVIDER_INVALID);
+}
+
+/// The text of a new key that needs `passphrase`.
+fn locked_key(passphrase: &str) -> String {
+    use russh::keys::ssh_key::{Cipher, Kdf, LineEnding};
+    let key = keys::decode(keys::generate("locked").unwrap().private.expose(), None).unwrap();
+    let kdf = Kdf::Bcrypt { salt: vec![7; 16], rounds: 1 };
+    let locked = key.encrypt_with(Cipher::Aes256Ctr, kdf, 7, passphrase).unwrap();
+    locked.to_openssh(LineEnding::LF).unwrap().to_string()
+}
+
+// CPV-FR-WQZD, CPV-FR-HVXK, CPV-FR-PZKW: each key that the computer has gets its turn, also
+// where the host takes few keys for one connection, and a locked key file is
+// named only where no other key opens the host.
+#[tokio::test]
+async fn an_automatic_sign_in_offers_each_key_one_time() {
+    let folder = tempfile::tempdir().unwrap();
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    *server.most_keys.lock().unwrap() = Some(2);
+    let write = |name: &str, text: &str| {
+        let path = folder.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_string_lossy().into_owned()
+    };
+    let strangers: Vec<String> = (0..5)
+        .map(|n| write(&format!("stranger{n}"), keys::generate("x").unwrap().private.expose()))
+        .collect();
+    let own = write("own", client.private.expose());
+    let locked = write("locked", &locked_key("passphrase"));
+    let absent = folder.path().join("absent").to_string_lossy().into_owned();
+    let mut wanted = target(server.port, "", Some(server.fingerprint.clone()));
+    let mut with = |own_file: &str, files: &[&String]| {
+        wanted.sign_in = SignIn::Automatic(Arc::new(Automatic {
+            own_file: Some(own_file.to_string()),
+            uses_agent: false,
+            files: files.iter().map(|file| file.to_string()).collect(),
+            passphrase: None,
+        }));
+        server.logins.lock().unwrap().clear();
+        wanted.clone()
+    };
+    let offered = || server.logins.lock().unwrap().len();
+
+    let [a, b, c, d, e] = &strangers[..] else { panic!("five keys") };
+    // One key for each connection, and at most five connections.
+    *server.most_keys.lock().unwrap() = Some(1);
+    let refused = connect(&with(a, &[b, c, d, e, &own])).await.err().unwrap();
+    assert_eq!((refused.0.code, offered()), (ERR_SSH_UNREACHABLE, 5));
+    *server.most_keys.lock().unwrap() = Some(2);
+
+    // `a` is there two times, and the host gets it one time.
+    let many = with(a, &[a, b, &locked, c, d, e, &own]);
+    assert!(connect(&many).await.is_ok());
+    assert_eq!(offered(), 6);
+    // CPV-FR-PZKW: the next connection offers only the key that the host accepted.
+    assert!(connect(&with(a, &[a, b, &locked, c, d, e, &own])).await.is_ok());
+    assert_eq!(offered(), 1);
+
+    assert!(connect(&with(&absent, &[&own])).await.is_ok(), "a file that is not there");
+    let (error, _) = connect(&with(&locked, &[a])).await.err().unwrap();
+    assert_eq!(error.code, ERR_SSH_KEY_LOCKED);
+    assert!(error.message.contains(&locked), "{error}");
+    let (error, _) = connect(&with(a, &[])).await.err().unwrap();
+    assert_eq!(error.code, ERR_SSH_AUTH);
+    let (error, _) = connect(&with(&absent, &[])).await.err().unwrap();
+    assert!(error.code == ERR_SSH_AUTH && error.message.contains("no SSH key"), "{error}");
 }

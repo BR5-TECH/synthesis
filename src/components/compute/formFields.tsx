@@ -46,7 +46,8 @@ export function initialInput(
     maxLifetimeMinutes: provider?.maxLifetimeMinutes ?? 480,
     maxMachines: provider?.maxMachines ?? 2,
     maxRuns: provider?.maxRuns ?? null,
-    auth: provider?.auth ?? "stored_key",
+    // A record of an earlier version has no sign-in, and it has a stored key.
+    auth: provider ? (provider.auth ?? "stored_key") : "automatic",
     keyPath: provider?.keyPath ?? "",
     jumpHostId: provider?.jumpHostId ?? null,
     proxyCommand: provider?.proxyCommand ?? null,
@@ -79,12 +80,15 @@ export function TextField({
   optional,
   secret,
   note,
+  suggestions,
 }: FieldProps<string> & {
   placeholder?: string;
   first?: boolean;
   optional?: boolean;
   secret?: boolean;
   note?: ReactNode;
+  /** Known values, for a field that accepts another one too. */
+  suggestions?: ReadonlyArray<readonly [value: string, text: string]>;
 }) {
   const id = useId();
   return (
@@ -103,8 +107,16 @@ export function TextField({
         value={value}
         placeholder={placeholder}
         aria-describedby={note ? `${id}-note` : undefined}
+        list={suggestions && `${id}-list`}
         onChange={(e) => onChange(e.target.value)}
       />
+      {suggestions && (
+        <datalist id={`${id}-list`}>
+          {suggestions.map(([key, text]) => (
+            <option key={key} value={key} label={text} />
+          ))}
+        </datalist>
+      )}
       {note && (
         <p className="t-ui-xs" id={`${id}-note`}>
           {note}

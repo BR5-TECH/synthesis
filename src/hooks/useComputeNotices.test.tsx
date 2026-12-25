@@ -5,6 +5,7 @@ import { useComputeNotices } from "./useComputeNotices";
 import { failedDestroyRaise, noticeKey, onFailedDestroy } from "../state/computeNotices";
 import { resetLogBufferForTest } from "../logging";
 import { resetToasts, visibleToasts } from "../state/toasts";
+import { awsProvider } from "../test/computeFixtures";
 import type { ComputeNotice } from "../types/compute";
 
 const invokeMock = vi.fn();
@@ -30,6 +31,7 @@ const notice = (over: Partial<ComputeNotice>): ComputeNotice => ({
 });
 
 let notices: ComputeNotice[];
+let signIn: () => Promise<unknown>;
 
 afterEach(cleanup);
 
@@ -43,6 +45,9 @@ beforeEach(() => {
       return Promise.resolve();
     }
     if (command === "list_compute_notices") return Promise.resolve(notices);
+    if (command === "list_compute_providers") return Promise.resolve([awsProvider()]);
+    if (command === "start_compute_sign_in") return signIn();
+    if (command === "save_compute_provider") return Promise.resolve(awsProvider());
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
 });
@@ -93,5 +98,29 @@ describe("the notices of the VMs", () => {
     notices = [login];
     changed();
     await waitFor(() => expect(toast()?.revision).toBe(1));
+  });
+
+  it("RXU-FR-ORPT, RXU-FR-XJOD, RXU-FR-FYIR, CPV-FR-RMJP: the link of a missing sign-in signs in, and says what goes on", async () => {
+    const login = notice({ id: "LoginRequired:d", kind: "login_required", names: ["d"], providerId: "cp-aws" });
+    notices = [login];
+    signIn = () => Promise.reject("sign_in_failed: The sign-in was refused.");
+    renderHook(() => useComputeNotices("/dev/acme"));
+    const toast = (title: string) => visibleToasts().find((shown) => shown.title === title);
+    await waitFor(() => expect(toast("Sign in to AWS again")).toBeDefined());
+
+    toast("Sign in to AWS again")?.link?.onActivate();
+    await waitFor(() => expect(toast("The sign-in did not complete")).toBeDefined());
+    // The notice stays while its cause does.
+    expect(toast("Sign in to AWS again")).toBeDefined();
+
+    signIn = () => Promise.resolve({ signInId: "s1", accounts: [] });
+    toast("The sign-in did not complete")?.link?.onActivate();
+    await waitFor(() => expect(toast("You are signed in to Amazon again")).toBeDefined());
+    expect(toast("You are signed in to Amazon again")?.body).toBe(
+      "The runs that stopped there continue by themselves.",
+    );
+    expect(toast("Sign in to AWS again")).toBeUndefined();
+    const saved = invokeMock.mock.calls.find(([name]) => name === "save_compute_provider");
+    expect(saved?.[1].provider).toMatchObject({ id: "cp-aws", signInId: "s1" });
   });
 });

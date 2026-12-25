@@ -55,6 +55,8 @@ export function EnvironmentDialog({ onOpen, onClose }: EnvironmentDialogProps) {
   const [approval, setApproval] = useState<string | null>(null);
   const [failure, setFailure] = useState<EnvironmentFailure | null>(null);
   const [connecting, setConnecting] = useState<string | null>(null);
+  const connectingRef = useRef(connecting);
+  connectingRef.current = connecting;
   /** The answer of a try that the author left counts no more. */
   const attempt = useRef(0);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -78,7 +80,12 @@ export function EnvironmentDialog({ onOpen, onClose }: EnvironmentDialogProps) {
       if (change.id === null) {
         setStep(change.step);
         setApproval(change.approval);
-      } else if (!("removed" in change) && change.state === "connecting") {
+      } else if (!("removed" in change)) {
+        // An environment that was connected before is `reconnecting`. A new host has
+        // no id here, and it is `connecting`.
+        const known = connectingRef.current;
+        if (known ? change.id !== known : change.state !== "connecting") return;
+        if (change.state !== "connecting" && change.state !== "reconnecting") return;
         setStep(change.step);
         setApproval(change.approval);
         // This try goes on while the older service works, so the author can wait.

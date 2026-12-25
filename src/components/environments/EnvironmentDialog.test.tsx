@@ -197,6 +197,19 @@ describe("connect to a remote environment", () => {
     expect(button("Cancel")).toHaveFocus();
   });
 
+  it("RNU-FR-YGYV: an environment that was connected before asks too, and no other one", async () => {
+    api.connectEnvironment.mockImplementationOnce(() => new Promise(() => {}));
+    const known = environment(OFFLINE);
+    const other = environment({ id: "e2", name: "Office Mac" });
+    await show([known, other]);
+    await press("Connect");
+    const asks = { state: "reconnecting", step: "approve", transport: null } as const;
+    tell({ ...other, ...asks, approval: "https://other.example.com/a" });
+    expect(screen.queryByRole("button", { name: "Open in browser" })).toBeNull();
+    tell({ ...known, ...asks, approval: "https://login.example.com/a/1f2" });
+    expect(screen.getByRole("status")).toHaveTextContent("on login.example.com");
+  });
+
   it("RNU-FR-ENTR: a connected environment opens its folders at once, and clones or creates there", async () => {
     api.cloneEnvironmentRepository.mockResolvedValue({ path: "/home/me/repo" });
     api.createEnvironmentFolder.mockResolvedValue({ path: "/home/me/new" });

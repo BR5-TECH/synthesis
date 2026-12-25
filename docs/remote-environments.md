@@ -30,7 +30,7 @@ task build:host                     # for a host like this computer
 ## Connect
 
 1. In the project picker, select **Connect to a remote environment…**, and then **Add an environment…**.
-2. Select an SSH host: a saved one, one from your `~/.ssh/config`, or a new one. Synthesis signs in with your SSH agent, a key file, or a key that it stores.
+2. Select an SSH host: a saved one, one from your `~/.ssh/config`, or a new one. Synthesis signs in with your SSH agent, a key file, a key that it stores, or Tailscale SSH.
 3. Compare the key of the host at the first connection, and confirm it.
 4. Synthesis installs its service. The first time takes some minutes.
 5. Select the settings to copy from your computer, and where the key of the secrets is kept. Synthesis looks for Docker on the host and says what does not work there yet.
@@ -90,9 +90,9 @@ Synthesis uses the network that you have. It changes nothing in it and stores no
 | AWS Session Manager | `aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p` |
 | A SOCKS proxy | `nc -X 5 -x 127.0.0.1:1080 %h %p` |
 
-The command runs on the computer that connects, with your rights. Do not put a password in it, because the settings of Synthesis are not encrypted.
+The command runs on the computer that connects, with your rights. Do not put a password in it, because the settings of Synthesis are not encrypted. Where the program needs a sign-in, do that in a terminal first, for example with `cloudflared access login`. A connection waits only 20 seconds for it.
 
-**Another VPN or a forwarded port.** The host does not know each address that leads to it. Open Global settings, **Environments**, and enter it in **Your addresses for the direct connection**, for example `box.example.com:17421`. For a new pairing, enter it below the code.
+**Another VPN or a forwarded port.** The host does not know each address that leads to it. Turn on direct connections for this laptop first (see above). Then open Global settings, **Environments**, and enter it in **Your addresses for the direct connection**, for example `box.example.com:17421`. For a new pairing, enter it below the code.
 
 ## On a slow or unstable network
 

@@ -191,7 +191,7 @@ function EnvironmentCard({ environment, hosts }: EnvironmentCardProps) {
             onBlur={() => addresses !== saved && void save({ addresses })}
           />
           <p className="env-note" id={`${id}-addresses-note`}>
-            The host says that it answers on {environment.direct.addresses.join(", ")}, port{" "}
+            Known addresses of the host: {environment.direct.addresses.join(", ")}, port{" "}
             {environment.direct.port}. Add others for a VPN or a forwarded port, with a comma between
             them.
           </p>

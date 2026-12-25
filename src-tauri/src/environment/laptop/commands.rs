@@ -250,6 +250,11 @@ pub async fn pair_environment(
 ) -> Result<ConnectAnswer, String> {
     let all = all.inner().clone();
     let own = record::own_addresses(address.into_iter().collect())?;
+    if let Some(known) = Code::from_text(&code).and_then(|code| all.record(&code.environment).ok())
+    {
+        // The pairing adds the address to these.
+        record::own_addresses([own.clone(), known.own_addresses].concat())?;
+    }
     let answer = |failure| ConnectAnswer { failure: Some(failure), ..Default::default() };
     let Some(code) = Code::from_text(&code) else {
         return Ok(answer(Failure::new(

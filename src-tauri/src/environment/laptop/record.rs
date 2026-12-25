@@ -66,6 +66,17 @@ impl DirectAddress {
         all
     }
 
+    /// What the record holds after the service told its state. A service that has no
+    /// address now, such as one that waits for its tailnet, keeps the earlier ones
+    /// (RNC-FR-HCXM).
+    pub fn learned(is_open: bool, told: Option<Self>, before: Option<Self>) -> Option<Self> {
+        match (is_open, told) {
+            (false, _) => None,
+            (true, Some(told)) => Some(told.with_those_of(before)),
+            (true, None) => before,
+        }
+    }
+
     /// The addresses that the service names, and then those that worked before.
     pub fn with_those_of(mut self, before: Option<DirectAddress>) -> Self {
         for address in before.into_iter().flat_map(|before| before.addresses) {
@@ -195,6 +206,22 @@ mod tests {
         assert_eq!(told(1, serde_json::json!("192.0.2.7")), None);
         let many = serde_json::json!(vec!["192.0.2.7"; 1000]);
         assert_eq!(told(1, many).map(|kept| kept.len()), Some(MOST_ADDRESSES));
+    }
+
+    // RNC-FR-WAYS, RNC-FR-HCXM.
+    #[test]
+    fn a_service_that_waits_for_its_network_keeps_its_addresses() {
+        let at = |list: &[&str]| {
+            let addresses = list.iter().map(|address| address.to_string()).collect();
+            Some(DirectAddress { port: 7421, addresses })
+        };
+        for (name, is_open, told, before, after) in [
+            ("a new address", true, at(&["b"]), at(&["a"]), at(&["b", "a"])),
+            ("no address now", true, None, at(&["a"]), at(&["a"])),
+            ("turned off", false, at(&["b"]), at(&["a"]), None),
+        ] {
+            assert_eq!(DirectAddress::learned(is_open, told, before), after, "{name}");
+        }
     }
 
     // RNC-FR-RECO, RNC-FR-WAYS: a second way to an environment that is known adds

@@ -75,7 +75,7 @@ describe("Global settings, Environments", () => {
 
     await userEvent.selectOptions(await screen.findByLabelText("Connection"), "direct_only");
     expect(api.saveEnvironment).toHaveBeenLastCalledWith({ ...record, way: "direct_only" });
-    expect(screen.getByText(/^The host says that it answers on 192\.0\.2\.7, port 7421\./)).toBeVisible();
+    expect(screen.getByText(/^Known addresses of the host: 192\.0\.2\.7, port 7421\./)).toBeVisible();
     const addresses = screen.getByLabelText(/^Your addresses for the direct connection/);
     await userEvent.type(addresses, ", box.local:80");
     await userEvent.tab();

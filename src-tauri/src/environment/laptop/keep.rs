@@ -26,6 +26,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// the next one more time, so many signs do not stop a slow connection.
 const OLD_TRY: Duration = Duration::from_secs(5);
 const LONGEST_TRY: Duration = Duration::from_secs(80);
+/// A try that waits for the author (CPV-FR-CLDC) is over at this age.
+const OLD_APPROVAL: Duration = Duration::from_secs(6 * 60);
 /// RNC-FR-WAYS: how long SSH waits for the direct connection. It waits longer where
 /// the last connection was direct, because the laptop probably did not move.
 const DIRECT_AHEAD: Duration = Duration::from_millis(300);
@@ -328,9 +330,13 @@ impl Environment {
     async fn given_up(&self, patience: Duration, began_ms: u64, now_ms: impl Fn() -> u64) {
         while self.wanted.load(Ordering::SeqCst) {
             self.wake.notified().await;
-            let old = now_ms().saturating_sub(began_ms) >= patience.as_millis() as u64;
-            let takes_its_time = [Some(Step::Install), Some(Step::Approve)];
-            if old && !takes_its_time.contains(&self.status.borrow().step) {
+            // The wait for an approval counts no sleep, and the address is dead then.
+            let limit = match self.status.borrow().step {
+                Some(Step::Install) => continue,
+                Some(Step::Approve) => patience.max(OLD_APPROVAL),
+                _ => patience,
+            };
+            if now_ms().saturating_sub(began_ms) >= limit.as_millis() as u64 {
                 return;
             }
         }
@@ -511,7 +517,7 @@ impl Environment {
             .flatten();
         all.change_record(&self.id, |record| {
             record.os = host.os.clone();
-            record.direct = now.map(|now| now.with_those_of(record.direct.take()));
+            record.direct = DirectAddress::learned(is_open, now, record.direct.take());
         });
         Some(status["locked"] == json!(true))
     }
@@ -638,7 +644,8 @@ mod tests {
             (OLD_TRY * 2, 9_000, Step::Start, false),
             (OLD_TRY * 2, 10_000, Step::Start, true),
             (OLD_TRY, 60_000, Step::Install, false),
-            (OLD_TRY, 60_000, Step::Approve, false),
+            (OLD_TRY, 300_000, Step::Approve, false),
+            (OLD_TRY, 360_000, Step::Approve, true),
         ] {
             let environment = Environment::new("one");
             environment.wanted.store(true, Ordering::SeqCst);

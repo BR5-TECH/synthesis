@@ -20,7 +20,7 @@ Many authors reach their computers and VMs through a Tailscale network, the tail
 7. **TSC-FR-FTCF** Where a host does not answer, its address is one of the tailnet, and Tailscale on this computer is `stopped` or `needs_sign_in`, the failure says so and says what to do. An address is one of the tailnet where it is in `100.64.0.0/10` or `fd7a:115c:a1e0::/48`, or where its name ends with `.ts.net` or with the last name of the tailnet that the application knows.
 8. **TSC-FR-UURQ** The application changes nothing in Tailscale. It does not start it, stop it, sign it in, or change its settings.
 9. **TSC-FR-OKNR** A place in the tailnet gives no trust. The host key check of `CPV-compute-providers.md` CPV-FR-HKEY and the pairing of `RNC-remote-connection.md` RNC-FR-TLSM apply there as in each other network.
-10. **TSC-FR-HQUF** A change of the state writes a log record with the state and the number of computers. No record holds a name, an address, or an account.
+10. **TSC-FR-HQUF** Where a surface reads another state than before, a log record holds the state and the number of computers. No record holds a name, an address, or an account.
 
 ## Contract surface
 

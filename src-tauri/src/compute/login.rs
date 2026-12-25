@@ -80,9 +80,9 @@ pub async fn sign_in(
         // The address of another host is a notice, and no approval. A host that
         // waits after it asks for one, whatever key it gets.
         let answer = tokio::time::timeout(CONNECT_TIMEOUT, answer).await;
-        return answer.map_err(|_| match approval_address(&banner.text()) {
-            None => too_slow(&target.host),
-            Some(_) => ComputeError::new(
+        return answer.map_err(|_| match banner.text().contains(ASKS) {
+            false => too_slow(&target.host),
+            true => ComputeError::new(
                 ERR_SSH_APPROVAL,
                 format!(
                     "{} uses Tailscale SSH and asks you to approve the connection. Edit this SSH host and select Tailscale SSH as the sign-in.",
@@ -136,6 +136,9 @@ async fn with_approval(
     }
 }
 
+/// What the banner of Tailscale SSH says with the address of an approval, after
+/// the name of the control server.
+const ASKS: &str = "SSH requires an additional check";
 /// What Tailscale writes before its reason.
 const REFUSES: &str = "tailscale:";
 
@@ -254,7 +257,7 @@ mod tests {
     // connection, and that is no fault of the network. Times are in seconds.
     #[tokio::test(start_paused = true)]
     async fn an_approval_waits_for_an_author_who_looks() {
-        const ASKS: &str = "To authenticate, visit: https://login.example.com/a/1f2";
+        const ASKS: &str = "# Tailscale SSH requires an additional check.\n# To authenticate, visit: https://login.example.com/a/1f2";
         const REFUSES: &str = "tailscale: tailnet policy does not permit you";
         const NOTICE: &str = "Authorized users only";
         let unreachable = Some(ERR_SSH_UNREACHABLE);

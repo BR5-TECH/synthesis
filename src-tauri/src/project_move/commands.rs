@@ -34,3 +34,13 @@ pub fn get_project_move(project: String, moves: State<'_, Moves>) -> Option<Move
 pub fn cancel_project_move(project: String, moves: State<'_, Moves>) {
     moves.cancel(&project);
 }
+
+/// The recent project of this laptop that moved to or from a project of an
+/// environment. It needs no connection.
+#[tauri::command]
+pub async fn find_laptop_copy(project: String, app: AppHandle) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || runner::laptop_copy(&app, &project))
+        .await
+        .ok()
+        .flatten()
+}

@@ -85,14 +85,14 @@ export const kindText = (offer: HostOffer): string =>
 export const hourText = ({ hourly, currency }: Pick<HostOffer, "hourly" | "currency">): string =>
   formatHourly(hourly, currency);
 
-const monthly = (price: number, currency: string) =>
+export const monthPrice = (price: number, currency: string): string =>
   `about ${currency} ${price < 10 ? price.toFixed(1) : Math.round(price)}/month`;
 
 /** The price that stays when nobody works: the one that the author forgets. */
 export const monthText = (offer: HostOffer): string =>
   offer.stopsWhenIdle && offer.stoppedMonthly !== undefined
-    ? `${monthly(offer.stoppedMonthly, offer.currency)} while stopped`
-    : monthly(offer.monthly, offer.currency);
+    ? `${monthPrice(offer.stoppedMonthly, offer.currency)} while stopped`
+    : monthPrice(offer.monthly, offer.currency);
 
 const MISS_TEXT: Record<NeedMiss, string> = {
   cpus: "enough CPUs",

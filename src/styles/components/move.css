@@ -144,3 +144,15 @@
 .provider-row__login > * { align-self: stretch; }
 .provider-row__login > .btn { align-self: flex-start; }
 .provider-row__login .docker-field { margin-bottom: 0; }
+.move-block[data-tone="danger"] .move-block__head { background: var(--danger-soft); }
+
+/* ---------- The VM of an environment, in the settings ---------- */
+.cloud-host { display: flex; flex-direction: column; gap: var(--sp-3); }
+.cloud-host__facts { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-8); margin: 0; }
+.cloud-host__facts dt { font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.cloud-host__facts dd { margin: 0; font-weight: var(--fw-medium); color: var(--fg-1); font-variant-numeric: tabular-nums; }
+.cloud-host__idle { display: flex; align-items: center; gap: var(--sp-5); }
+.cloud-host__idle > div { flex: 1; min-width: 0; }
+.cloud-host__idle label { font-size: var(--fs-ui-md); font-weight: var(--fw-medium); }
+.cloud-host__failure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+.env-line[data-state="starts"] { background: var(--accent-soft); }

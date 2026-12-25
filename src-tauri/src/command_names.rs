@@ -75,6 +75,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("start_project_move", LAPTOP),
     ("get_project_move", LAPTOP),
     ("cancel_project_move", LAPTOP),
+    ("find_laptop_copy", LAPTOP),
     // CLH-cloud-hosts.md.
     ("suggest_host_need", LAPTOP),
     ("find_host_offers", LAPTOP),

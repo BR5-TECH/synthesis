@@ -22,3 +22,7 @@ export const cancelProjectMove = (project: string) =>
 
 export const onProjectMoveChanged = (handler: (move: ProjectMove) => void): Promise<UnlistenFn> =>
   listen<ProjectMove>("project-move-changed", (event) => handler(event.payload));
+
+/** PMV-FR-EMHX: the copy on this laptop of a project of an environment. */
+export const findLaptopCopy = (project: string) =>
+  invoke<string | null>("find_laptop_copy", { project });

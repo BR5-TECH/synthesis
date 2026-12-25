@@ -42,6 +42,7 @@ A move takes a project from one computer to another one: from the laptop to a re
 21. **PMV-FR-VPTL** During the move, no run and no turn starts on the source, and the store of the drafts makes its pending commit first. This hold ends with the move, also where it fails.
 22. **PMV-FR-HILL** The project opens on the destination before it closes on the source. Then the window that started the move shows it there.
 23. **PMV-FR-IJQH** The project on the source stays as it is and is a usual project. A host closes it. No mark connects the two copies.
+23. **PMV-FR-EMHX** `find_laptop_copy` gives the recent project of the laptop that has digests of a move with a project of an environment. It needs no connection to the environment.
 24. **PMV-FR-GSXS** A move that fails or that the author cancels leaves the source as it was. The destination removes each file of it, but not a clone that was there before. After the project opened on the destination, a cancel has no effect.
 25. **PMV-FR-LOAV** During a move the laptop keeps the connection of each environment that takes part, and tries again after a lost link as RNC-FR-RETR says, also where no window shows the environment.
 26. **PMV-FR-TIBX** A move between two environments goes through the laptop. Neither host gets an access to the other one.
@@ -57,13 +58,15 @@ check_project_move(project) -> MoveCheck
 start_project_move(project, to: "laptop" | <environment id>, folder?, newFolder?) -> ()
 get_project_move(project)   -> Move | null
 cancel_project_move(project) -> ()
+find_laptop_copy(project)    -> <path> | null
 
 MoveCheck { blockers: [{ kind, count?, runId?, title? }], goes: { branches, drafts, streams, runs, bytes? },
-            stays: [{ kind, count?, names? }] }
-Move      { project, to, step, done?, total?, waits?, failure?: { code, message, diverged? }, opened? }
+            stays: [{ kind, count?, names? }], laptopCopy?: { path, behind } }
+Move      { project, to, step, done?, total?, records?, waits,
+            failure?: { code, message, diverged?, blockers?, copy? }, opened? }
 ```
 
-`project` is the project id of the window, which is `remote://…` for a project of an environment (`RNC-remote-connection.md` RNC-FR-ADDR). `opened` holds the project id on the destination and what the author must do there.
+`project` is the project id of the window, which is `remote://…` for a project of an environment (`RNC-remote-connection.md` RNC-FR-ADDR). `opened` holds the project id on the destination and what the author must do there. `copy` is the project id of the copy on the destination that stops the move.
 
 Commands of the service: `check_move`, `pack_move`, `place_move`, `finish_move`, `drop_move`, `begin_parcel`, `append_parcel`, `read_parcel`, and `drop_parcel`.
 

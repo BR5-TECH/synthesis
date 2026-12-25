@@ -18,8 +18,8 @@ interface MoveRunsProps {
   vm: NewVmStep | null;
   /** The price of that VM. */
   price?: string;
-  /** What the author calls the destination. */
-  place: string;
+  /** What the author calls the destination, or `null` for a VM with no project. */
+  place: string | null;
   /** The environment that has the project now. */
   from: string | null;
   cancelling: boolean;
@@ -32,8 +32,8 @@ export function MoveRuns({ move, vm, price, place, from, cancelling, onCancel }:
     <>
       <div className="modal__body env-dialog__scroll move-body">
         <MoveSteps
-          steps={vm ? vmSteps(vm, move, place) : stepsOf(now, place)}
-          share={vm ? vmShare(vm, move) : shareOf(now)}
+          steps={vm ? vmSteps(vm, move, place) : stepsOf(now, place ?? "the host")}
+          share={vm ? vmShare(vm, move, place === null) : shareOf(now)}
         >
           {move?.waits ? (
             <LostLink move={move} from={from} />

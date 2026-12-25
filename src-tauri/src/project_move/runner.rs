@@ -3,6 +3,7 @@
 //! PMV-FR-UYNM).
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -15,13 +16,14 @@ use super::ops::{self, Answer, Packed};
 use super::parcel::{Parcel, PART};
 use super::target::{Manifest, Place, Placed};
 use super::{
-    MoveCheck, MoveError, ERR_CANCELLED, ERR_FAILED, ERR_NO_SPACE, ERR_RUNNING,
+    Ground, MoveCheck, MoveError, ERR_CANCELLED, ERR_FAILED, ERR_NO_SPACE, ERR_RUNNING,
     PROJECT_MOVE_CHANGED,
 };
 use crate::environment::address;
 use crate::environment::copy::Left;
 use crate::environment::laptop::keep::{this_laptop, Environment, State as LinkState};
 use crate::environment::laptop::{self, Environments, Held};
+use crate::global_settings::GlobalSettingsStore;
 use crate::log_fields;
 use crate::logging::{self, Domain, BUFFER};
 use crate::runtime::AppHandle;
@@ -534,6 +536,19 @@ pub struct Checked {
     pub check: MoveCheck,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub laptop_copy: Option<LaptopCopy>,
+}
+
+/// PMV-FR-EMHX: the copy on this laptop, from the notes of the moves.
+pub fn laptop_copy(app: &AppHandle, project: &str) -> Option<String> {
+    let (environment, path) = address::parse(project)?;
+    let peer = format!("{environment}|{path}");
+    let recents = app.state::<GlobalSettingsStore>().list_recent_projects().ok()?;
+    let local = recents.into_iter().filter(|recent| !recent.missing && address::parse(&recent.path).is_none());
+    let is_copy = |path: &String| {
+        Ground::new(Path::new(path), Path::new(""))
+            .is_ok_and(|ground| super::records::moved_with(&ground, &peer))
+    };
+    local.map(|recent| recent.path).find(is_copy)
 }
 
 /// PMV-FR-JCIW, MPU-FR-CQCS.

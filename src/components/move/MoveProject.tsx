@@ -11,6 +11,7 @@ import { loadAppPreferences, patchAppPreferences } from "../../state/appPreferen
 import { parseAddress } from "../../state/environmentAddress";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
 import type { MoveBlocker, MoveFailure, SettingsLeft } from "../../types";
+import { PartChoice, type Part } from "../cloud/PartChoice";
 import { chosenOf, NewVm, useNewVm } from "../cloud/NewVm";
 import { hourText, machineText, sizeText, vmNameOf } from "../cloud/needModel";
 import { AllMatches, matchesTitle } from "../cloud/Offers";
@@ -24,11 +25,9 @@ import { useConnection } from "../environments/useConnection";
 import { MoveFailed } from "./MoveFailed";
 import { MoveBlockers, MoveSummary, type NewVmStep } from "./MoveParts";
 import { MoveRuns } from "./MoveRuns";
-import type { BlockerAction } from "./moveText";
+import { capital, type BlockerAction } from "./moveText";
 import { failureOf, useMove, useMoveCheck } from "./useMove";
 import { CopyConsent, useDestinations, YourComputers } from "./YourComputers";
-
-type Part = "computers" | "vm";
 
 /** Another step in place of the choice. A move that runs stands before each one. */
 type View =
@@ -454,6 +453,11 @@ function MoveDialog({
               {hasList && (
                 <>
                   <PartChoice part={part} onChange={setPart} />
+                  {creation.failure && part === "vm" && (
+                    <p className="env-note env-note--error" role="alert">
+                      {creation.failure.message}
+                    </p>
+                  )}
                   {part === "computers" ? (
                     <YourComputers
                       destinations={destinations}
@@ -477,11 +481,6 @@ function MoveDialog({
                   <button type="button" className="btn btn--default btn--sm" onClick={() => void read()}>
                     Try again
                   </button>
-                </p>
-              )}
-              {creation.failure && part === "vm" && (
-                <p className="env-note env-note--error" role="alert">
-                  {creation.failure.message}
                 </p>
               )}
               {!isBlocked && (part === "vm" || destinations.isNew) && (
@@ -524,33 +523,6 @@ function MoveDialog({
           </>
         )}
       </div>
-    </div>
-  );
-}
-
-const capital = (text: string) => `${text[0]?.toUpperCase() ?? ""}${text.slice(1)}`;
-
-const PARTS: readonly [Part, string][] = [
-  ["computers", "Your computers"],
-  ["vm", "New VM"],
-];
-
-/** MPU-FR-GMOC. */
-function PartChoice({ part, onChange }: { part: Part; onChange: (part: Part) => void }) {
-  const id = useId();
-  return (
-    <div className="set-segments move-parts" role="radiogroup" aria-label="Kind of destination">
-      {PARTS.map(([key, text]) => (
-        <label key={key} className="set-segments__choice">
-          <input
-            type="radio"
-            name={`${id}-part`}
-            checked={part === key}
-            onChange={() => onChange(key)}
-          />
-          <span>{text}</span>
-        </label>
-      ))}
     </div>
   );
 }

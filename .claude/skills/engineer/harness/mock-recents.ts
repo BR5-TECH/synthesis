@@ -27,6 +27,9 @@ type MockRecent = {
  */
 let mockRecents: MockRecent[] = [
   // RNU-FR-RCNT
+  ...(harnessFlag("cloudhost")
+    ? [{ name: "acme", path: "remote://c10d/home/synthesis/dev/acme", lastOpenedAt: "2026-12-24T10:00:00Z", pinned: false, missing: false }]
+    : []),
   ...(harnessFlag("remote")
     ? [{ name: "acme", path: "remote://b01d/home/demo/dev/acme", lastOpenedAt: "2026-07-29T09:00:00Z" }]
     : []),

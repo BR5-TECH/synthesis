@@ -240,6 +240,8 @@ export function movesCommand(cmd: string, a: any): { value: unknown } | null {
       cancelled = true;
       hurry?.();
       return answer(undefined);
+    case "find_laptop_copy":
+      return answer("/Users/demo/dev/acme");
     case "retry_environment":
       hurry?.();
       return null;

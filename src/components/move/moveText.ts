@@ -17,6 +17,8 @@ const count = (number: number, one: string, more = `${one}s`) =>
 const joined = (parts: readonly string[]): string =>
   parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
 
+export const capital = (text: string): string => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
+
 /** MPU-FR-HLRZ. */
 export function goesText({ goes }: MoveCheck): string {
   return joined([
@@ -41,7 +43,7 @@ const STAYS: Record<MoveStays["kind"], (one: MoveStays) => string> = {
 
 export function staysText({ stays }: MoveCheck): string {
   const text = joined(stays.map((one) => STAYS[one.kind]?.(one) ?? one.kind));
-  return text ? `${text[0].toUpperCase()}${text.slice(1)}` : "Nothing";
+  return text ? capital(text) : "Nothing";
 }
 
 export type BlockerAction = "run" | "answer" | "commit" | "pause" | "factory" | null;
@@ -162,7 +164,7 @@ export function differsText(one: MoveDiverged): { name: string; source: string; 
     return { name: `Branch ${one.name}`, source: news(one.source), target: news(one.destination) };
   }
   const name = one.kind === "draft" ? `Draft ${one.name}` : one.name;
-  return { name: `${name[0]?.toUpperCase() ?? ""}${name.slice(1)}`, source: "Changed", target: "Changed" };
+  return { name: capital(name), source: "Changed", target: "Changed" };
 }
 
 /** The settings that a thing to do again opens. */

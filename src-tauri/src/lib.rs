@@ -165,6 +165,7 @@ pub(crate) fn commands(
         project_move::commands::start_project_move,
         project_move::commands::get_project_move,
         project_move::commands::cancel_project_move,
+        project_move::commands::find_laptop_copy,
         environment::laptop::setup::install_environment_tools,
         environment::laptop::commands::list_laptop_ssh_hosts,
         tailscale::list_tailscale_computers,

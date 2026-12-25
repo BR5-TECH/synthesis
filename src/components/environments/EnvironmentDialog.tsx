@@ -6,12 +6,21 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useModalFocus } from "../../hooks/useModalFocus";
+import * as api from "../../api";
+import { logWarn } from "../../logging";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
-import type { Environment, ProjectHandle, SettingsLeft } from "../../types";
+import type { Environment, HostNeed, ProjectHandle, SettingsLeft } from "../../types";
+import { hourText, sizeText } from "../cloud/needModel";
+import { PartChoice, type Part } from "../cloud/PartChoice";
+import type { ChosenOffer } from "../cloud/useNeed";
+import { useVmCreation } from "../cloud/useVmCreation";
+import type { NewVmStep } from "../move/MoveParts";
+import { MoveRuns } from "../move/MoveRuns";
 import { ChooseProject } from "./ChooseProject";
 import { ConnectHost } from "./ConnectHost";
 import { ConnectSteps } from "./ConnectSteps";
-import { STATE_TEXT, TRANSPORT_TEXT } from "./environmentText";
+import { CreateVm } from "./CreateVm";
+import { codeOf, STATE_TEXT, TRANSPORT_TEXT } from "./environmentText";
 import { FirstSetup, useCopyChoice } from "./FirstSetup";
 import { LockedSecrets } from "./LockedSecrets";
 import { PairHost } from "./PairHost";
@@ -57,13 +66,43 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
     onCopyFailed: (id, error) => setView({ kind: "setup", id, error }),
   });
   const { making, failure, isTrying } = connection;
+  const [part, setPart] = useState<Part>("computers");
+  const creation = useVmCreation();
+  /** The VM that this dialog made, until its settings are copied. */
+  const [ownVm, setOwnVm] = useState<{ id: string; step: NewVmStep; price: string } | null>(null);
+  const copiesToVm = ownVm !== null && making !== null && !failure;
+  const makesVm = creation.making !== null || copiesToVm;
+  const createVm = async (chosen: ChosenOffer, name: string, need: HostNeed | null) => {
+    const made = await creation.create(chosen, name, need, null);
+    if (!made) return;
+    setOwnVm({
+      id: made.host.id,
+      step: { provider: chosen.label, size: sizeText(chosen.offer), step: "settings" },
+      price: hourText(chosen.offer),
+    });
+    void connection.copyTo(made.environment, made.host.name);
+  };
+  const cancelVm = () => {
+    if (creation.making) return creation.cancel();
+    connection.cancel();
+    if (!ownVm) return;
+    void api.deleteCloudHost(ownVm.id).catch((reason) => {
+      logWarn(["frontend", "remote"], "a VM was not deleted", { code: codeOf(reason) });
+    });
+    setOwnVm(null);
+  };
   const toStart = () => setView({ kind: "list" });
   const cancelRef = useRef<() => void>(() => {});
   cancelRef.current = () => {
     connection.cancel();
     toStart();
   };
-  useModalFocus(dialogRef, () => (isTrying ? cancelRef.current() : onClose()), { capture: true });
+  // Only the button of the steps ends a VM that is made.
+  useModalFocus(
+    dialogRef,
+    makesVm ? null : () => (isTrying ? cancelRef.current() : onClose()),
+    { capture: true },
+  );
 
   // A step takes its controls with it, so the focus goes to the dialog, and a
   // step that has a first choice takes it from there.
@@ -88,14 +127,15 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
       : null;
   // With nothing to choose from, the first thing to do is to add one.
   const first = view.kind === "list" && loaded && environments.length === 0 ? "hosts" : view.kind;
-  const shown = making ? "connect" : first;
+  const shown = makesVm ? "vm" : making ? "connect" : first;
   const toList = environments.length > 0 ? () => setView({ kind: "list" }) : null;
   const steps = connection.steps(toStart);
 
   const title = {
     list: "Remote environments",
-    hosts: "Connect to a host",
+    hosts: part === "vm" ? "New VM" : "Connect to a host",
     pair: "Connect with a pairing code",
+    vm: `Creating ${creation.making?.name ?? making?.name ?? "the VM"}`,
     connect: making?.name ?? "",
     setup: current?.name ?? "",
     project: current ? `Open a project on ${current.name}` : "",
@@ -113,17 +153,19 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
       >
         <div className="modal__head">
           <div className="modal__title">{title}</div>
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            aria-label="Close"
-            onClick={() => {
-              if (isTrying) connection.cancel();
-              onClose();
-            }}
-          >
-            ✕
-          </button>
+          {!makesVm && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              aria-label="Close"
+              onClick={() => {
+                if (isTrying) connection.cancel();
+                onClose();
+              }}
+            >
+              ✕
+            </button>
+          )}
         </div>
         {shown === "list" && (
           <>
@@ -158,14 +200,46 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
             </div>
           </>
         )}
-        {shown === "hosts" && (
+        {shown === "vm" && (
+          <MoveRuns
+            move={null}
+            vm={
+              creation.making
+                ? {
+                    provider: creation.making.chosen.label,
+                    size: sizeText(creation.making.chosen.offer),
+                    step: creation.phase === "create_vm" ? "create" : "set_up",
+                    detail: creation.detail,
+                  }
+                : (ownVm?.step ?? null)
+            }
+            price={creation.making ? hourText(creation.making.chosen.offer) : ownVm?.price}
+            place={null}
+            from={null}
+            cancelling={creation.cancelling}
+            onCancel={cancelVm}
+          />
+        )}
+        {shown === "hosts" && part === "vm" && (
+          <CreateVm
+            copy={copy}
+            failure={creation.failure}
+            onCreate={(chosen, name, need) => void createVm(chosen, name, need)}
+            onBack={toList}
+          >
+            <PartChoice part={part} onChange={setPart} />
+          </CreateVm>
+        )}
+        {shown === "hosts" && part === "computers" && (
           <ConnectHost
             environments={environments}
             copy={copy}
             onConnect={(input, name, sawCopy) => connection.toHost(name, input, sawCopy)}
             onPair={() => setView({ kind: "pair" })}
             onBack={toList}
-          />
+          >
+            <PartChoice part={part} onChange={setPart} />
+          </ConnectHost>
         )}
         {shown === "pair" && (
           <PairHost

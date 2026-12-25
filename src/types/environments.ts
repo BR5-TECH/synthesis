@@ -13,7 +13,7 @@ export type EnvironmentLinkState =
   | "connected"
   | "reconnecting"
   | "failed";
-export type EnvironmentStep = "connect" | "approve" | "install" | "update" | "start";
+export type EnvironmentStep = "connect" | "approve" | "install" | "update" | "start" | "start_machine";
 
 export interface DirectAddress {
   addresses: string[];

@@ -8,6 +8,7 @@ import type { MoveBlocker, MoveCheck, MoveDiverged, ProjectMove } from "../../ty
 import { Icon } from "../icons";
 import {
   blockerText,
+  capital,
   differsText,
   goesText,
   sizeText,
@@ -125,18 +126,25 @@ export interface NewVmStep {
 }
 
 /** The creation of a VM, and then the move to it. */
-export function vmSteps(vm: NewVmStep, move: ProjectMove | null, place: string): ShownMoveStep[] {
+export function vmSteps(
+  vm: NewVmStep,
+  move: ProjectMove | null,
+  place: string | null,
+): ShownMoveStep[] {
   const now = vm.step ? VM_STEPS.indexOf(vm.step) : VM_STEPS.length;
   const rest: ProjectMove = move ?? { project: "", to: "", step: "connect", waits: false };
-  const later = stepsOf(rest, place)
+  // A VM with no project ends with its settings.
+  const later = (place === null ? [] : stepsOf(rest, place))
     // The check came first, and the VM is connected.
     .filter((step) => step.key !== "connect" && step.key !== "check")
     .map((step) => (vm.step ? { ...step, state: "wait" as const } : step));
   // The transfer has no bytes yet, and the author sees where it goes on.
   const starts = !vm.step && (rest.step === "connect" || rest.step === "check");
-  if (starts) later[0] = { ...later[0], state: rest.waits ? "away" : "now" };
+  if (starts && later.length > 0) later[0] = { ...later[0], state: rest.waits ? "away" : "now" };
   return [
-    { key: "check", text: stepText("check", place), state: "done" },
+    ...(place === null
+      ? []
+      : [{ key: "check", text: stepText("check", place), state: "done" as const }]),
     ...VM_STEPS.map((step, at) => ({
       key: step,
       text: vmStepText(step, vm.provider),
@@ -148,8 +156,10 @@ export function vmSteps(vm: NewVmStep, move: ProjectMove | null, place: string):
 }
 
 /** A new VM takes the first part of the bar. */
-export const vmShare = (vm: NewVmStep, move: ProjectMove | null): number =>
-  vm.step ? { create: 0.05, set_up: 0.15, settings: 0.35 }[vm.step] : 0.4 + 0.6 * (move ? shareOf(move) : 0);
+export function vmShare(vm: NewVmStep, move: ProjectMove | null, isAlone = false): number {
+  const made = vm.step ? { create: 0.12, set_up: 0.4, settings: 0.88 }[vm.step] : 1;
+  return isAlone ? made : 0.4 * made + 0.6 * (move ? shareOf(move) : 0);
+}
 
 /** MPU-FR-QAXE. No state shows by colour alone: each one has its own word. */
 const STATE_WORD = { done: "Done", now: "In progress", wait: "Waits", away: "No connection" };
@@ -216,8 +226,8 @@ export function MoveDifferences({
       <thead>
         <tr>
           <th scope="col">What differs</th>
-          <th scope="col">{from}</th>
-          <th scope="col">{to}</th>
+          <th scope="col">{capital(from)}</th>
+          <th scope="col">{capital(to)}</th>
         </tr>
       </thead>
       <tbody>

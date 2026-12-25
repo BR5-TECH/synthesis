@@ -12,7 +12,9 @@ import { useCallback, useEffect, useId, useState } from "react";
 import * as api from "../../api";
 import { logWarn } from "../../logging";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
+import { useCloudHostOf } from "../../state/cloudHosts";
 import type { ComputeProvider, Environment, EnvironmentWay, ProjectHandle } from "../../types";
+import { CloudHostCard, OtherVms } from "../cloud/CloudHostCard";
 import { SettingsCard, SettingsError, SettingsRow } from "../settings/SettingsRow";
 import { ApprovalNotice } from "./ApprovalNotice";
 import { EnvironmentDialog } from "./EnvironmentDialog";
@@ -90,6 +92,7 @@ export function EnvironmentsSettings() {
           onConnect={() => setDialog(environment)}
         />
       ))}
+      <OtherVms />
       {dialog !== null && (
         <EnvironmentDialog
           start={dialog}
@@ -115,6 +118,8 @@ function EnvironmentCard({ environment, hosts, onConnect }: EnvironmentCardProps
   const [asks, setAsks] = useState(false);
   const id = useId();
   const connected = environment.state === "connected";
+  /** CLH-FR-EHCZ: the VM owns the SSH host and the record of its environment. */
+  const vm = useCloudHostOf(environment.id);
   const saved = environment.ownAddresses?.join(", ") ?? "";
   useEffect(() => setAddresses(saved), [saved]);
 
@@ -170,6 +175,7 @@ function EnvironmentCard({ environment, hosts, onConnect }: EnvironmentCardProps
           {connected ? "Disconnect" : "Connect"}
         </button>
       </div>
+      {vm && <CloudHostCard host={vm} />}
       <div className="compute-form__row">
         <div className="docker-field">
           <label className="t-label" htmlFor={`${id}-name`}>
@@ -204,26 +210,28 @@ function EnvironmentCard({ environment, hosts, onConnect }: EnvironmentCardProps
           </select>
         </div>
       </div>
-      <div className="compute-form__row">
-        <div className="docker-field">
-          <label className="t-label" htmlFor={`${id}-ssh`}>
-            SSH host
-          </label>
-          <select
-            id={`${id}-ssh`}
-            className="select"
-            value={environment.sshHost ?? ""}
-            onChange={(event) => void save({ sshHost: event.target.value || null })}
-          >
-            <option value="">None</option>
-            {hosts.map((host) => (
-              <option key={host.id} value={host.id}>
-                {host.label} ({host.user}@{host.host})
-              </option>
-            ))}
-          </select>
+      {!vm && (
+        <div className="compute-form__row">
+          <div className="docker-field">
+            <label className="t-label" htmlFor={`${id}-ssh`}>
+              SSH host
+            </label>
+            <select
+              id={`${id}-ssh`}
+              className="select"
+              value={environment.sshHost ?? ""}
+              onChange={(event) => void save({ sshHost: event.target.value || null })}
+            >
+              <option value="">None</option>
+              {hosts.map((host) => (
+                <option key={host.id} value={host.id}>
+                  {host.label} ({host.user}@{host.host})
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-      </div>
+      )}
       {environment.direct && (
         <div className="docker-field">
           <label className="t-label" htmlFor={`${id}-addresses`}>
@@ -262,30 +270,32 @@ function EnvironmentCard({ environment, hosts, onConnect }: EnvironmentCardProps
       ) : (
         <p className="env-note">Connect to see and change the settings of the service.</p>
       )}
-      <div className="env-actions">
-        {asks ? (
-          <>
-            <span className="env-note">
-              This removes the environment from this computer. Its projects and runs stay on the
-              host.
-            </span>
-            <button
-              type="button"
-              className="btn btn--danger btn--sm"
-              onClick={() => void act("remove", () => api.removeEnvironment(environment.id))}
-            >
-              Remove
+      {!vm && (
+        <div className="env-actions">
+          {asks ? (
+            <>
+              <span className="env-note">
+                This removes the environment from this computer. Its projects and runs stay on the
+                host.
+              </span>
+              <button
+                type="button"
+                className="btn btn--danger btn--sm"
+                onClick={() => void act("remove", () => api.removeEnvironment(environment.id))}
+              >
+                Remove
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAsks(false)}>
+                Keep
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAsks(true)}>
+              Remove from this computer…
             </button>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAsks(false)}>
-              Keep
-            </button>
-          </>
-        ) : (
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAsks(true)}>
-            Remove from this computer…
-          </button>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

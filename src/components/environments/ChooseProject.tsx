@@ -10,41 +10,13 @@ import * as api from "../../api";
 import { getWindowProjectId } from "../../api/invoke";
 import { isFocusLost } from "../../hooks/lostFocus";
 import { logWarn } from "../../logging";
-import { addressOf, parseAddress } from "../../state/environmentAddress";
+import { addressOf } from "../../state/environmentAddress";
 import type { CloneableProject, Environment, ProjectHandle, SettingsLeft } from "../../types";
 import { ApprovalNotice } from "./ApprovalNotice";
 import { ChooseFolder } from "./ChooseFolder";
 import { CopyLeft, useEnvironmentInstall } from "./CopyLeft";
 import { codeOf, sentenceOf, staysText } from "./environmentText";
-
-interface HostProject {
-  name: string;
-  /** The path on the host. */
-  path: string;
-}
-
-const nameOf = (path: string) => path.replace(/\/+$/, "").split("/").pop() || path;
-
-/** The recent projects of the host, and then the ones that are open there. */
-async function hostProjects(environment: string): Promise<HostProject[]> {
-  const [recents, open] = await Promise.all([
-    api.listRecentProjects().catch(() => []),
-    api
-      .environmentStatus(environment)
-      .then((status) => status.openProjects)
-      .catch(() => []),
-  ]);
-  const found = new Map<string, HostProject>();
-  for (const recent of recents ?? []) {
-    const address = parseAddress(recent.path);
-    if (address?.environment === environment)
-      found.set(address.path, { name: recent.name, path: address.path });
-  }
-  for (const path of open ?? []) {
-    if (!found.has(path)) found.set(path, { name: nameOf(path), path });
-  }
-  return [...found.values()];
-}
+import { hostProjects, type HostProject } from "./hostProjects";
 
 /** The project of the window stands first. */
 async function ownProjects(): Promise<CloneableProject[]> {

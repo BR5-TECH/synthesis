@@ -4,9 +4,9 @@
  * MPU-FR-VIIO, `../../../specifications/ui/RNU-remote-environments-ui.md`
  * RNU-FR-QILF).
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { runProvidersOnLaptop } from "../../api/invoke";
+import { useProvidersOnLaptop } from "../../hooks/useProvidersOnLaptop";
 import { NeedPicker } from "./NeedPicker";
 import { OfferList } from "./Offers";
 import { ProviderRows, useProviderKinds } from "./ProviderRows";
@@ -15,8 +15,7 @@ import { useNeed, type ChosenOffer } from "./useNeed";
 
 export function useNewVm(project: string | null) {
   // The VM belongs to this laptop, also in a window of an environment.
-  // This effect stands before those that read the providers.
-  useEffect(() => runProvidersOnLaptop(), []);
+  useProvidersOnLaptop();
   const need = useNeed({ project });
   const kinds = useProviderKinds();
   const [adds, setAdds] = useState(false);

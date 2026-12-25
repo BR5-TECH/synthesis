@@ -3,7 +3,7 @@
  * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-PUXI,
  * RNU-FR-ADDS, RNU-FR-FRST).
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
@@ -67,6 +67,8 @@ export function inputOf(choice: HostChoice): ConnectInput {
 }
 
 interface ConnectHostProps {
+  /** What stands above the hosts. */
+  children?: ReactNode;
   environments: readonly Environment[];
   copy: CopyChoice;
   /** `sawCopy`: the author read what the connection copies. */
@@ -75,7 +77,7 @@ interface ConnectHostProps {
   onBack: (() => void) | null;
 }
 
-export function ConnectHost({ environments, copy, onConnect, onPair, onBack }: ConnectHostProps) {
+export function ConnectHost({ children, environments, copy, onConnect, onPair, onBack }: ConnectHostProps) {
   const [sources, read] = useLaptopHosts();
   const pick = useHostPick(sources);
   const [changing, setChanging] = useState(false);
@@ -98,7 +100,8 @@ export function ConnectHost({ environments, copy, onConnect, onPair, onBack }: C
   };
   return (
     <form ref={form} className="env-dialog__form" onSubmit={submit}>
-      <div className="modal__body env-dialog__scroll">
+      <div className="modal__body env-dialog__scroll move-body">
+        {children}
         {changing && isNew ? (
           <CopyOptions choice={copy} />
         ) : (

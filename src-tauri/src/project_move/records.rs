@@ -423,6 +423,11 @@ fn last_moves(ground: &Ground) -> BTreeMap<String, Digests> {
     serde_json::from_slice(&bytes).unwrap_or_default()
 }
 
+/// Whether the last move of this project with that peer ended.
+pub fn moved_with(ground: &Ground, peer: &str) -> bool {
+    last_moves(ground).contains_key(peer)
+}
+
 /// PMV-FR-HYBO: note what both sides have now. A log needs no digest.
 pub fn note_move(ground: &Ground, peer: &str, digests: Digests) -> Result<(), MoveError> {
     let repository = Shelves::new(ground).repository();

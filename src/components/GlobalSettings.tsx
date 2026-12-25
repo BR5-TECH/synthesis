@@ -23,7 +23,7 @@ import { DockerSettings } from "./DockerSettings";
 import { IsolationSettings } from "./IsolationSettings";
 import { IndexingSettings } from "./IndexingSettings";
 import { EnvironmentsSettings } from "./environments/EnvironmentsSettings";
-import { ComputeSettings } from "./compute/ComputeSettings";
+import { ComputeSettings, type ProviderEditRequest } from "./compute/ComputeSettings";
 import { RemoteConnectivitySettings } from "./RemoteConnectivitySettings";
 import { FontRoleControls } from "./FontRoleControls";
 import { GithubApps } from "./GithubApps";
@@ -132,6 +132,9 @@ export interface GlobalSettingsProps {
   /// Called once the request has been honoured, so revisiting the section does
   /// not reopen the editor.
   onAgentEditorRequestHandled?: () => void;
+  /** RXU-FR-XJOD: the provider whose form a request asks for. */
+  providerEditRequest?: ProviderEditRequest | null;
+  onProviderEditRequestHandled?: () => void;
 }
 
 export function GlobalSettings({
@@ -142,6 +145,8 @@ export function GlobalSettings({
   onFontsChange,
   agentEditorRequest,
   onAgentEditorRequestHandled,
+  providerEditRequest,
+  onProviderEditRequestHandled,
   rehearsalTarget,
 }: GlobalSettingsProps) {
   // Appearance (GLS-FR-04 / GLS-FR-05). `saved` is the last successfully
@@ -696,7 +701,12 @@ export function GlobalSettings({
           save-before-close sweep (GLS-FR-13, SWN-FR-08). */}
       {section === "remote" && <RemoteConnectivitySettings />}
       {section === "environments" && <EnvironmentsSettings />}
-      {section === "compute" && <ComputeSettings />}
+      {section === "compute" && (
+        <ComputeSettings
+          editRequest={providerEditRequest}
+          onEditRequestHandled={onProviderEditRequestHandled}
+        />
+      )}
       {section === "agents" && (
         <PersonalAgents
           editorRequest={agentEditorRequest}

@@ -1,6 +1,7 @@
 /**
- * The fields of an AWS provider (RXU-FR-BNKL, RXU-FR-EWSH). The author signs in
- * first, because the accounts, the roles, and the instance types come from it.
+ * The login of an AWS provider: the sign-in, the account, and the role
+ * (RXU-FR-BNKL, RXU-FR-EWSH, RXU-FR-YEKR). The author signs in first, because
+ * the accounts, the roles, and the instance types come from it.
  */
 import { useRef, useState } from "react";
 
@@ -11,7 +12,12 @@ import { computeErrorCode, computeErrorMessage } from "./computeText";
 import { SelectField, TextField, type KindFieldsProps } from "./formFields";
 import { useAwsSignIn } from "./useAwsSignIn";
 
-export function AwsFields({ input, patch, provider }: KindFieldsProps) {
+interface AwsLoginProps extends Pick<KindFieldsProps, "input" | "patch" | "provider"> {
+  /** The sign-in is the next step of the surface. */
+  primary?: boolean;
+}
+
+export function AwsLogin({ input, patch, provider, primary = false }: AwsLoginProps) {
   const aws = input.aws as AwsSettings;
   const { waiting, error, signIn, cancel } = useAwsSignIn();
   const [accounts, setAccounts] = useState<AwsAccount[]>([]);
@@ -78,7 +84,7 @@ export function AwsFields({ input, patch, provider }: KindFieldsProps) {
         <button
           ref={signInButton}
           type="button"
-          className="btn btn--default"
+          className={primary && !signedIn ? "btn btn--primary" : "btn btn--default"}
           // Not `disabled`, so the button keeps the focus during the sign-in.
           aria-disabled={waiting || !aws.startUrl.trim()}
           onClick={() => {
@@ -147,31 +153,6 @@ export function AwsFields({ input, patch, provider }: KindFieldsProps) {
           Account {aws.accountName} ({aws.accountId}), role {aws.roleName}. Sign in again to change
           them.
         </p>
-      )}
-      {(signedIn || provider) && (
-        <>
-          <div className="compute-form__row">
-            <TextField
-              label="AWS region"
-              value={input.location}
-              onChange={(location) => patch({ location })}
-            />
-            <TextField
-              label="Image"
-              value={input.image}
-              note="ubuntu-24.04, or the id of an AMI."
-              onChange={(image) => patch({ image })}
-            />
-          </div>
-            <TextField
-              label="Subnet"
-              optional
-              value={aws.subnetId}
-              placeholder="subnet-0123456789abcdef0"
-              note="Leave empty to use the default network of the region."
-              onChange={(subnetId) => change({ subnetId })}
-            />
-        </>
       )}
     </>
   );

@@ -49,7 +49,7 @@ export function noticeText(notice: ComputeNotice): NoticeText {
       return {
         level: "Warn",
         title: "Sign in to AWS again",
-        body: `The AWS sign-in ended, so the application cannot reach ${count(n)} at AWS or destroy them. Sign in again in the Compute settings.`,
+        body: `The AWS sign-in ended, so the application cannot reach ${count(n)} at AWS or destroy them.`,
       };
     case "edits_waiting":
       return {

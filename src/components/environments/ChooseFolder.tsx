@@ -1,9 +1,9 @@
 /**
- * Choose a project of a connected environment
- * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-BRWS): a
+ * Another folder of a connected environment
+ * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-YSNW): a
  * folder, a clone, or a new project.
  */
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import * as api from "../../api";
 import { addressOf } from "../../state/environmentAddress";
@@ -11,15 +11,17 @@ import type { Environment, HostFolder, ProjectHandle } from "../../types";
 import { sentenceOf } from "./environmentText";
 import { HostFolderBrowser } from "./HostFolderBrowser";
 
-interface ChooseProjectProps {
+interface ChooseFolderProps {
   environment: Environment;
   onOpen: (handle: ProjectHandle) => void;
   onBack: () => void;
+  /** What stands above the folders. */
+  children?: ReactNode;
 }
 
 type Making = "none" | "clone" | "new";
 
-export function ChooseProject({ environment, onOpen, onBack }: ChooseProjectProps) {
+export function ChooseFolder({ environment, onOpen, onBack, children }: ChooseFolderProps) {
   const [folder, setFolder] = useState<HostFolder | null>(null);
   const [making, setMaking] = useState<Making>("none");
   const [text, setText] = useState("");
@@ -68,6 +70,7 @@ export function ChooseProject({ environment, onOpen, onBack }: ChooseProjectProp
   return (
     <>
       <div className="modal__body env-dialog__scroll">
+        {children}
         <HostFolderBrowser environment={environment.id} onChange={setFolder} />
         {making !== "none" && (
           <form

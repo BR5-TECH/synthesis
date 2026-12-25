@@ -92,11 +92,6 @@
   resize: vertical;
 }
 
-.compute-form__list {
-  align-self: flex-start;
-  margin-bottom: var(--sp-2);
-}
-
 .size-picker {
   container-type: inline-size;
   margin-bottom: var(--sp-3);
@@ -206,7 +201,11 @@
   outline: none;
 }
 .compute-size-actions .btn[aria-disabled="true"],
-.compute-form__list[aria-disabled="true"] {
+.add-machine .btn[aria-disabled="true"],
+.compute-confirm .btn[aria-disabled="true"],
+.compute-fix .btn[aria-disabled="true"],
+.env-list .btn[aria-disabled="true"],
+.env-service .btn[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
 }
@@ -426,9 +425,13 @@
   cursor: default;
 }
 .executor__message,
+.executor__fix,
 .executor__limit {
   grid-column: 2 / -1;
   margin: 0;
+}
+.executors [role="status"]:focus {
+  outline: none;
 }
 .executor__message {
   font-size: var(--fs-ui-xs);
@@ -449,13 +452,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-2);
-}
-.executors__add p {
-  margin: 0;
-}
-.executors__add .input {
-  width: auto;
-  min-width: 12rem;
 }
 @container (max-width: 520px) {
   .executor {
@@ -499,4 +495,93 @@
 }
 .run-executor__choices .run-executor__note {
   flex-basis: 100%;
+}
+
+/* The act beside a failure (RXU-FR-XJOD), and a test that starts by itself. */
+.compute-fix,
+.compute-check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.compute-fix p,
+.compute-check p {
+  margin: 0;
+}
+.run-executor .compute-fix {
+  margin: var(--sp-2) 0;
+}
+
+/* The flow of a new machine (RXU-FR-ACQN). */
+.add-machine,
+.add-machine__step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.add-machine {
+  color: var(--fg-1);
+}
+.add-machine__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.add-machine__head .env-heading {
+  margin: 0;
+}
+.add-machine .docker-actions {
+  justify-content: flex-end;
+  margin-top: 0;
+}
+.add-machine .docker-field,
+.add-machine .docker-alert,
+.add-machine .size-picker {
+  margin-bottom: 0;
+}
+.add-machine .docker-field p,
+.add-machine .compute-confirm {
+  margin: 0;
+}
+.add-machine__token {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+.add-machine__token .docker-field {
+  flex: 1 1 220px;
+}
+.add-machine__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-md);
+  background: var(--bg-canvas);
+}
+.add-machine__card p {
+  margin: 0;
+}
+.add-machine__facts {
+  font-size: var(--fs-ui-md);
+  color: var(--fg-1);
+}
+.add-machine__price {
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-1);
+}
+.add-machine__card .set-more > summary {
+  padding: var(--sp-1) 0 0;
+}
+.compute-form__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.set-more__text.compute-form__fields {
+  padding: var(--sp-2) 0 0;
 }

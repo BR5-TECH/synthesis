@@ -76,6 +76,7 @@ export function ConnectionLine({ environment: id }: { environment: string }) {
               .connectEnvironment({
                 environment: id,
                 confirmedKey: environment.failure?.fingerprint,
+                confirmedHost: environment.failure?.keyHost?.id,
               })
               .catch(() => {})
           }

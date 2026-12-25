@@ -27,7 +27,7 @@ export type CapacityRead =
  * GSD-FR-LHQY: read the capacity now and on every queue change while mounted.
  * A late answer of an older read never replaces a newer one.
  */
-export function useGraduationCapacity(draftId: string): CapacityRead {
+export function useGraduationCapacity(draftId: string): [CapacityRead, () => void] {
   const [read, setRead] = useState<CapacityRead>({ status: "pending" });
   const sequence = useRef(0);
   const live = useRef(true);
@@ -79,7 +79,7 @@ export function useGraduationCapacity(draftId: string): CapacityRead {
     };
   }, [readCapacity, draftId]);
 
-  return read;
+  return [read, () => void readCapacity()];
 }
 
 /** The limit as words, for example "2 graduation runs". */
@@ -97,15 +97,6 @@ export function CapacityUnread({ reason }: { reason: string | null }) {
       The project's limit of implementation runs could not be read, so this window
       does not know if a project slot is free.
       {reason ? ` ${reason}` : ""}
-    </p>
-  );
-}
-
-/** GSD-FR-EXFL: no executor can take the run now. */
-export function ExecutorWait() {
-  return (
-    <p className="graduation-start__notice" data-testid="graduation-start-executor-wait">
-      Every executor of the project is in use or does not answer. The run waits for a free executor.
     </p>
   );
 }

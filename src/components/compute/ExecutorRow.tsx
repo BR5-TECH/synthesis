@@ -1,9 +1,10 @@
 /**
- * One executor of the pool (RXU-FR-PLST, RXU-FR-LAST).
+ * One executor of the pool (RXU-FR-PLST, RXU-FR-LAST, RXU-FR-XJOD).
  */
 import { useEffect, useState, type Ref } from "react";
 
 import type { ExecutorView } from "../../types/compute";
+import { ComputeFix } from "./ComputeFix";
 import { EXECUTOR_KINDS, EXECUTOR_STATES, usageText } from "./computeText";
 
 /** The pips stay readable up to this capacity. The text says it in each case. */
@@ -20,6 +21,8 @@ interface ExecutorRowProps {
   onRemove: () => void;
   /** EXP-FR-CAPA: for this machine alone. */
   onLimit: (runs: number | null) => void;
+  /** RXU-FR-XJOD: the author ended the cause of the failure. */
+  onFixed: () => void;
   moveRef: (direction: Direction) => Ref<HTMLButtonElement>;
 }
 
@@ -62,9 +65,10 @@ export function ExecutorRow({
   onMove,
   onRemove,
   onLimit,
+  onFixed,
   moveRef,
 }: ExecutorRowProps) {
-  const { label, kind, maxRuns, inUse, state, message } = executor;
+  const { providerId, label, kind, maxRuns, inUse, state, message, code } = executor;
   const last = count === 1;
   const move = (direction: Direction, edge: boolean) => (
     <button
@@ -114,6 +118,11 @@ export function ExecutorRow({
         </button>
       </div>
       {message && <p className="executor__message">{message}</p>}
+      {message && providerId && (
+        <div className="executor__fix">
+          <ComputeFix providerId={providerId} label={label} code={code} onFixed={onFixed} />
+        </div>
+      )}
       {last && (
         <p className="executor__message" id="executor-last">
           A project needs one executor, so this one cannot be removed.

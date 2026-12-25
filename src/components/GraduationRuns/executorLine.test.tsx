@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 
 import { ExecutorLine } from "./executorLine";
 import { resetLogBufferForTest } from "../../logging";
-import { executorPoolState, executorView, sshExecutor } from "../../test/computeFixtures";
+import { awsProvider, executorPoolState, executorView, sshExecutor } from "../../test/computeFixtures";
 import { makeRun } from "../../test/graduationFixtures";
 import type { GraduationRun } from "../../types";
-import type { ExecutorPoolState } from "../../types/compute";
+import type { ExecutorPoolState, ExecutorView } from "../../types/compute";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -25,6 +25,9 @@ const stopped = (reason: string): Partial<GraduationRun> => ({
   interruption: { reason, at: "2026-12-24T10:00:00Z", detail: "" } as GraduationRun["interruption"],
 });
 
+const onAws = (over: Partial<ExecutorView> = {}) =>
+  executorView({ providerId: "cp-aws", label: "Amazon", kind: "vm_provider", ...over });
+
 afterEach(cleanup);
 
 beforeEach(() => {
@@ -39,6 +42,15 @@ beforeEach(() => {
   invokeMock.mockImplementation((command: string) => {
     if (command === "append_log_records") return Promise.resolve();
     if (command === "load_executor_pool") return Promise.resolve(state);
+    if (command === "list_compute_providers") return Promise.resolve([awsProvider()]);
+    if (command === "start_compute_sign_in") {
+      return Promise.resolve({ signInId: "s1", accounts: [] });
+    }
+    if (command === "save_compute_provider") {
+      state = executorPoolState([onAws()]);
+      return Promise.resolve(awsProvider());
+    }
+    if (command === "open_settings_window") return Promise.resolve();
     if (command === "move_graduation_run") {
       return refusal ? Promise.reject(new Error(refusal)) : Promise.resolve(makeRun("r1", "queued"));
     }
@@ -113,5 +125,30 @@ describe("the executor of a run", () => {
     await user.click(screen.getByRole("button", { name: "Move to This machine" }));
     await waitFor(() => expect(onMoved).toHaveBeenCalledTimes(1));
     expect(invokeMock).toHaveBeenCalledWith("move_graduation_run", { runId: "r1", executor: null });
+  });
+
+  it("RXU-FR-XJOD, RXU-FR-FYIR: a run that stopped at its executor offers the act that corrects it", async () => {
+    const user = userEvent.setup();
+    const aws = { id: "cp-aws", label: "Amazon", kind: "vm_provider" } as const;
+    state = executorPoolState([onAws({ state: "refused", message: "x", code: "login_required" })]);
+    const run = makeRun("r1", "interrupted", { ...stopped("remote_failed"), executor: aws });
+    const shown = render(<ExecutorLine run={run} onMoved={() => {}} />);
+    await user.click(await screen.findByRole("button", { name: "Sign in again: Amazon" }));
+    expect(invokeMock).toHaveBeenCalledWith("save_compute_provider", {
+      provider: expect.objectContaining({ id: "cp-aws", signInId: "s1" }),
+      confirmed: null,
+    });
+
+    expect(
+      await screen.findByText("Amazon is corrected. The runs that stopped there continue by themselves."),
+    ).toBeVisible();
+
+    shown.unmount();
+    state = executorPoolState([onAws({ state: "refused", message: "x", code: "image_missing" })]);
+    render(<ExecutorLine run={run} onMoved={() => {}} />);
+    await user.click(await screen.findByRole("button", { name: "Edit: Amazon" }));
+    expect(invokeMock).toHaveBeenCalledWith("open_settings_window", {
+      section: "global/compute:cp-aws",
+    });
   });
 });

@@ -1,6 +1,7 @@
 /**
- * The executor of a run: its name, what a run waits for, and the move to
- * another one (GRU-FR-EXNM, GRU-FR-WAIX, GRU-FR-MVEX).
+ * The executor of a run: its name, what a run waits for, the act that corrects
+ * it, and the move to another one (GRU-FR-EXNM, GRU-FR-WAIX, RXU-FR-XJOD,
+ * GRU-FR-MVEX).
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -8,13 +9,14 @@ import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import type { GraduationRun } from "../../types";
 import type { ExecutorPoolState, ExecutorView } from "../../types/compute";
-import { computeErrorCode, computeErrorMessage } from "../compute/computeText";
+import { ComputeFix } from "../compute/ComputeFix";
+import { computeErrorCode, computeErrorMessage, RUNS_CONTINUE } from "../compute/computeText";
 import { useComputeChanged } from "../compute/useComputeData";
 
 /** The states in which a run holds its queue and does no agent work. */
 const RESTS: ReadonlyArray<GraduationRun["state"]> = ["interrupted", "blocked", "awaiting_author"];
 
-function usePool(enabled: boolean): ExecutorPoolState | null {
+function usePool(enabled: boolean): [ExecutorPoolState | null, () => void] {
   const [pool, setPool] = useState<ExecutorPoolState | null>(null);
   const load = useCallback(() => {
     if (!enabled) return;
@@ -29,14 +31,16 @@ function usePool(enabled: boolean): ExecutorPoolState | null {
   }, [enabled]);
   useEffect(() => load(), [load]);
   useComputeChanged(load);
-  return pool;
+  return [pool, load];
 }
 
 export function ExecutorLine({ run, onMoved }: { run: GraduationRun; onMoved: () => void }) {
   const executor = run.executor;
-  const pool = usePool(Boolean(executor));
+  const [pool, readPool] = usePool(Boolean(executor));
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** RXU-FR-FYIR: the author corrected the executor here. */
+  const [fixed, setFixed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const rests = RESTS.includes(run.state);
   useEffect(() => {
@@ -49,10 +53,11 @@ export function ExecutorLine({ run, onMoved }: { run: GraduationRun; onMoved: ()
   if (own === null && !members.some((member) => member.providerId !== null)) return null;
 
   const same = (member: ExecutorView) => member.providerId === own;
-  const waits =
-    run.state === "interrupted" &&
-    run.interruption?.reason === "remote_failed" &&
-    members.find(same)?.state === "no_answer";
+  const isStopped =
+    run.state === "interrupted" && run.interruption?.reason === "remote_failed";
+  const held = members.find(same);
+  const waits = isStopped && held?.state === "no_answer";
+  const code = isStopped ? held?.code : null;
   const others = members.filter((member) => !same(member) && member.state === "ready");
 
   const move = async (member: ExecutorView) => {
@@ -93,6 +98,23 @@ export function ExecutorLine({ run, onMoved }: { run: GraduationRun; onMoved: ()
       {waits && (
         <p className="run-executor__note" role="status">
           {executor.label} does not answer. The run continues by itself when it answers.
+        </p>
+      )}
+      {own !== null && code && (
+        <ComputeFix
+          providerId={own}
+          label={executor.label}
+          code={code}
+          onFixed={() => {
+            setFixed(true);
+            readPool();
+            onMoved();
+          }}
+        />
+      )}
+      {fixed && isStopped && !code && (
+        <p className="run-executor__note" role="status">
+          {executor.label} is corrected. {RUNS_CONTINUE}
         </p>
       )}
       {choosing && rests && (

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { ProjectExecution } from "./ProjectExecution";
 import {
+  awsProvider,
   computeKinds,
   executorPoolState,
   executorView,
@@ -13,7 +14,7 @@ import {
 import { setWindowProjectId } from "../../api/invoke";
 import { resetLogBufferForTest } from "../../logging";
 import { resetEnvironmentsForTest } from "../../state/environments";
-import type { ExecutorPool, ExecutorPoolState } from "../../types/compute";
+import type { ExecutorPool, ExecutorPoolState, ExecutorView, ProjectSize } from "../../types/compute";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -23,14 +24,18 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}
 
 let state: ExecutorPoolState;
 let refusal: string | null;
+let ownSize: ProjectSize | null;
 const saved = () =>
   invokeMock.mock.calls
     .filter(([name]) => name === "save_executor_pool")
     .map(([, args]) => (args as { pool: ExecutorPool }).pool);
 
+const cloud = (over: Partial<ExecutorView> = {}) =>
+  executorView({ providerId: "cp-hz", label: "Cloud", kind: "vm_provider", ...over });
+
 /** What the backend answers after a save: the executors in the new order. */
 function stored(pool: ExecutorPool): ExecutorPoolState {
-  const known = [...state.executors, sshExecutor()];
+  const known = [...state.executors, sshExecutor(), cloud()];
   const executors = pool.executors.map(
     (member) => known.find((e) => e.providerId === (member.providerId ?? null)) ?? executorView(),
   );
@@ -47,6 +52,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   state = executorPoolState();
   refusal = null;
+  ownSize = null;
   invokeMock.mockReset();
   invokeMock.mockImplementation((command: string, args?: { pool: ExecutorPool }) => {
     switch (command) {
@@ -56,9 +62,21 @@ beforeEach(() => {
       case "open_settings_window":
         return Promise.resolve();
       case "load_machine_size":
-        return Promise.resolve(null);
+        return Promise.resolve(ownSize);
       case "list_compute_kinds":
         return Promise.resolve(computeKinds());
+      case "list_compute_providers":
+        return Promise.resolve([hetznerProvider(), awsProvider({ loginRequired: true })]);
+      case "start_compute_sign_in":
+        return Promise.resolve({ signInId: "s1", accounts: [] });
+      case "test_compute_provider":
+        return Promise.resolve({ missing: [], price: { hourly: 0.012, currency: "EUR" } });
+      case "quote_machine_size":
+        return Promise.resolve({ price: { hourly: 0.5, currency: "EUR" }, extraCost: false, terms: "t" });
+      case "save_compute_provider":
+      case "save_machine_size":
+      case "confirm_compute_spend":
+        return Promise.resolve(hetznerProvider());
       case "load_executor_pool":
         return Promise.resolve(state);
       case "save_executor_pool":
@@ -69,6 +87,10 @@ beforeEach(() => {
   });
 });
 
+const addCloud = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole("button", { name: "Add a machine…" }));
+  await user.click(await screen.findByRole("button", { name: "Add Cloud" }));
+};
 const row = (name: string) => screen.findByRole("listitem", { name });
 
 describe("Project settings, Execution", () => {
@@ -79,8 +101,7 @@ describe("Project settings, Execution", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("Add an executor"), "cp-ssh");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await addCloud(user);
 
     const note = await screen.findByRole("note");
     for (const part of [/source code/, /prompts/, /credential of the agent/]) {
@@ -89,20 +110,17 @@ describe("Project settings, Execution", () => {
     expect(screen.getByText(/Microsandbox and the local isolation settings/)).toBeVisible();
     expect(screen.getByText(/finishes there\. The next step of the run waits/)).toBeVisible();
     await user.click(screen.getByRole("radio", { name: /^Build/ }));
-    const executors = [{ providerId: null }, { providerId: "cp-ssh" }];
+    const executors = [{ providerId: null }, { providerId: "cp-hz" }];
     await waitFor(() =>
       expect(saved()).toEqual([
         { executors, imageDelivery: "auto" },
         { executors, imageDelivery: "build" },
       ]),
     );
-    // A host that the author has fixes its size.
-    expect(screen.queryByRole("radiogroup", { name: /^VM size/ })).not.toBeInTheDocument();
   });
 
   it("RXU-FR-BACP: each executor that makes virtual machines has its own size", async () => {
-    const cloud = { providerId: "cp-hz", label: "Cloud", kind: "vm_provider" as const };
-    state = executorPoolState([executorView(), executorView(cloud)], {
+    state = executorPoolState([executorView(), cloud()], {
       vmProviders: [hetznerProvider(), hetznerProvider({ id: "cp-2", label: "Second cloud" })],
     });
     render(<ProjectExecution />);
@@ -196,23 +214,61 @@ describe("Project settings, Execution", () => {
     refusal = "codex_login_folder: Codex in login folder mode cannot run on another machine.";
     render(<ProjectExecution />);
 
-    await user.click(await screen.findByRole("button", { name: "Add" }));
+    await addCloud(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Codex in login folder mode cannot run on another machine.",
     );
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByRole("listitem", { name: "Cloud" })).toBeNull();
   });
 
-  it("RXU-FR-RYVS: with no other provider, the section opens the Compute settings", async () => {
+  it("RXU-FR-RYVS, RXU-FR-ACQN: the flow starts in this window also where each provider is in the pool, and gives the focus back", async () => {
     const user = userEvent.setup();
     state = executorPoolState([executorView()], { available: [] });
     render(<ProjectExecution />);
+    await user.click(await screen.findByRole("button", { name: "Add a machine…" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Add a machine…" })).toHaveFocus();
 
-    await user.click(await screen.findByRole("button", { name: "Open Compute settings" }));
+    cleanup();
+    state = executorPoolState();
+    render(<ProjectExecution />);
+    await addCloud(user);
+    expect(await row("Cloud")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Cloud is added.");
+    expect(screen.getByRole("button", { name: "Add a machine…" })).toHaveFocus();
+    expect(invokeMock).not.toHaveBeenCalledWith("open_settings_window", expect.anything());
+  });
 
-    expect(invokeMock).toHaveBeenCalledWith("open_settings_window", { section: "global/compute" });
-    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+  it("RXU-FR-XJOD, RXU-FR-FYIR: the price that an executor waits for is confirmed with one press, for its provider or for the size of this project", async () => {
+    const user = userEvent.setup();
+    const refused = cloud({ state: "not_eligible", message: "No price.", code: "spend_not_confirmed" });
+    state = executorPoolState([executorView(), refused]);
+    render(<ProjectExecution />);
+    const use = await screen.findByRole("button", { name: "Use Cloud at EUR 0.0120/h" });
+    state = executorPoolState([executorView(), cloud()]);
+    await user.click(use);
+    await waitFor(() =>
+      expect(screen.getByText(/^Cloud is corrected\. The runs that stopped there continue/)).toBeVisible(),
+    );
+    expect(invokeMock).toHaveBeenCalledWith("confirm_compute_spend", {
+      id: "cp-hz",
+      price: { hourly: 0.012, currency: "EUR" },
+    });
+
+    cleanup();
+    const size = { serverType: "cx43" };
+    ownSize = { size, price: null, architecture: null, extraCost: false, confirmed: false };
+    state = executorPoolState([executorView(), refused], { vmProviders: [] });
+    render(<ProjectExecution />);
+    await user.click(await screen.findByRole("button", { name: "Use Cloud at EUR 0.50/h" }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("save_machine_size", {
+        providerId: "cp-hz",
+        size,
+        quote: expect.objectContaining({ terms: "t" }),
+      }),
+    );
   });
 
   it("RXU-FR-DEVC: a dev container project adds no provider, and the section says why", async () => {
@@ -220,6 +276,6 @@ describe("Project settings, Execution", () => {
     render(<ProjectExecution />);
 
     expect(await screen.findByText(/dev container, which cannot run on another/)).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add a machine…" })).not.toBeInTheDocument();
   });
 });

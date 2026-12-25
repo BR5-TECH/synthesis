@@ -6,18 +6,88 @@
  */
 import { useEffect } from "react";
 
-import { listComputeNotices, openSettingsWindow } from "../api";
+import {
+  cancelComputeSignIn,
+  listComputeNotices,
+  listComputeProviders,
+  openSettingsWindow,
+  startComputeSignIn,
+} from "../api";
+import { computeErrorCode, computeErrorMessage, RUNS_CONTINUE } from "../components/compute/computeText";
+import { signInAgain } from "../components/compute/signInAgain";
 import { onComputeNoticesChanged } from "../computeEvents";
 import { logDebug, logWarn } from "../logging";
 import { formatSectionAddress } from "../settingsWindow";
 import { noticeKey, noticeText, reportFailedDestroy } from "../state/computeNotices";
-import { showToast } from "../state/toasts";
+import { dismissToast, showToast, type ToastLink } from "../state/toasts";
 import type { ComputeNotice } from "../types/compute";
 
 function openComputeSettings(): void {
   void openSettingsWindow(formatSectionAddress("global", "compute")).catch((reason) => {
     logWarn(["frontend"], "compute settings could not be opened", { error: String(reason) });
   });
+}
+
+/** RXU-FR-XJOD: the link of a missing sign-in is the sign-in itself. */
+async function signInFrom(notice: ComputeNotice, providerId: string): Promise<void> {
+  const key = `compute-sign-in:${providerId}`;
+  const link = {
+    label: "Sign in again",
+    onActivate: () => void signInFrom(notice, providerId),
+  };
+  try {
+    const provider = (await listComputeProviders()).find((one) => one.id === providerId);
+    if (!provider) throw new Error("provider_missing: This provider does not exist any more.");
+    showToast(
+      {
+        key,
+        level: "Info",
+        title: "Approve the sign-in in your browser",
+        body: provider.label,
+        address: null,
+        link: {
+          label: "Cancel the sign-in",
+          onActivate: () => void cancelComputeSignIn().catch(() => {}),
+        },
+      },
+      { priority: true },
+    );
+    await signInAgain(provider, startComputeSignIn);
+    dismissToast(noticeKey(notice));
+    showToast(
+      {
+        key,
+        level: "Info",
+        title: `You are signed in to ${provider.label} again`,
+        body: RUNS_CONTINUE,
+        address: null,
+      },
+      { priority: true },
+    );
+  } catch (reason) {
+    const code = computeErrorCode(reason);
+    logWarn(["frontend", "remote"], "a sign-in from a notice did not complete", { code });
+    if (code === "cancelled") dismissToast(key);
+    else
+      showToast(
+        {
+          key,
+          level: "Error",
+          title: "The sign-in did not complete",
+          body: computeErrorMessage(reason),
+          address: null,
+          link,
+        },
+        { priority: true },
+      );
+  }
+}
+
+function linkOf(notice: ComputeNotice): ToastLink {
+  const { kind, providerId } = notice;
+  return kind === "login_required" && providerId
+    ? { label: "Sign in again", onActivate: () => void signInFrom(notice, providerId) }
+    : { label: "Open Compute settings", onActivate: openComputeSettings };
 }
 
 function show(notice: ComputeNotice): void {
@@ -29,7 +99,7 @@ function show(notice: ComputeNotice): void {
     key: noticeKey(notice),
     ...noticeText(notice),
     address: null,
-    link: { label: "Open Compute settings", onActivate: openComputeSettings },
+    link: linkOf(notice),
   });
   if (notice.kind === "destroy_failed") reportFailedDestroy(notice);
 }

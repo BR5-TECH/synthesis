@@ -1,9 +1,9 @@
 /**
  * The settings of the service of a connected environment
  * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-ENVS,
- * RNU-FR-DIRW, RNU-FR-CODE, RNU-FR-KEEP, RNU-FR-LOCK).
+ * RNU-FR-DIRW, RNU-FR-CODE, RNU-FR-KEEP, RNU-FR-LOCK, RNU-FR-RHBU).
  */
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
@@ -15,7 +15,9 @@ import type {
   SettingsGroup,
   SettingsLeft,
 } from "../../types";
-import { codeOf, groupNames, leftText, secondsUntil, sentenceOf } from "./environmentText";
+import { CopyableText } from "../hosts/CopyableText";
+import { CopyLeft, useEnvironmentInstall } from "./CopyLeft";
+import { codeOf, groupNames, secondsUntil, sentenceOf } from "./environmentText";
 import { SecretModeChoice, SettingsGroups, useSettingsGroups } from "./FirstSetup";
 import { LockedSecrets } from "./LockedSecrets";
 import { useChangedSettings } from "./useChangedSettings";
@@ -72,11 +74,19 @@ export function ServiceSettings({ environment }: { environment: Environment }) {
           {error}
         </p>
       )}
-      {status.endsWithLogin && (
-        <p className="env-note env-note--error">
-          This host ends your programs when you log out, so runs stop with the connection. Run{" "}
-          <code>sudo loginctl enable-linger {host.user}</code> on the host.
-        </p>
+      {(status.endsWithLogin || status.autostart === "needs_linger") && (
+        <KeepsRunning
+          environment={environment}
+          warns={status.endsWithLogin}
+          text={
+            status.endsWithLogin ? (
+              "This host ends your programs when you log out, so runs stop with the connection."
+            ) : (
+              <>The service does not start with the host yet. {comesBack}</>
+            )
+          }
+          onDone={() => void act("read", read)}
+        />
       )}
       {environment.keyNotKept && (
         <p className="docker-alert" role="alert">
@@ -97,12 +107,6 @@ export function ServiceSettings({ environment }: { environment: Environment }) {
               void act("mode", async () => setStatus(await api.setEnvironmentSecretMode(id, mode)))
             }
           />
-          {status.autostart === "needs_linger" && (
-            <p className="env-note">
-              The service starts with the host after you run{" "}
-              <code>sudo loginctl enable-linger {host.user}</code> there. {comesBack}
-            </p>
-          )}
           {(status.secretMode === "kept" || !environment.sshHost) &&
             status.autostart === "not_available" && (
               <p className="env-note">This host cannot start the service by itself. {comesBack}</p>
@@ -138,6 +142,53 @@ export function ServiceSettings({ environment }: { environment: Environment }) {
   );
 }
 
+interface KeepsRunningProps {
+  environment: Environment;
+  /** What does not work without it. */
+  text: ReactNode;
+  /** The runs stop without it. */
+  warns: boolean;
+  onDone: () => void;
+}
+
+/** RNU-FR-RHBU: let the services of the user run with no login. */
+function KeepsRunning({ environment, text, warns, onDone }: KeepsRunningProps) {
+  const { answer, busy, error, install } = useEnvironmentInstall(environment.id, "linger");
+  const allow = async () => {
+    const made = await install();
+    if (made && made.state !== "by_hand") onDone();
+  };
+  const command = answer?.state === "by_hand" ? answer.command : null;
+  return (
+    <section>
+      <p className={warns ? "env-note env-note--error" : "env-note"}>{text}</p>
+      {command && (
+        <>
+          <p className="env-note">
+            Synthesis cannot change this by itself. Run this on the host, then check again:
+          </p>
+          <CopyableText text={command} />
+        </>
+      )}
+      <button
+        type="button"
+        className="btn btn--default btn--sm"
+        aria-disabled={busy}
+        onClick={() => {
+          if (!busy) void allow();
+        }}
+      >
+        {command ? "Check again" : `Keep my programs running on ${environment.name}`}
+      </button>
+      {error && (
+        <p className="docker-alert" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** RNV-FR-COPY. */
 function CopyAgain({ environment }: { environment: Environment }) {
   const [open, setOpen] = useState(false);
@@ -146,6 +197,7 @@ function CopyAgain({ environment }: { environment: Environment }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [left, setLeft] = useState<readonly SettingsLeft[] | null>(null);
+  const docker = useEnvironmentInstall(environment.id, "docker");
 
   const copy = async (groups: SettingsGroup[], secretsOnly = false) => {
     setBusy(true);
@@ -167,13 +219,7 @@ function CopyAgain({ environment }: { environment: Environment }) {
       {left !== null && (
         <div role="status">
           <p className="env-note">The settings were copied to {environment.name}.</p>
-          {left.length > 0 && (
-            <ul className="env-left">
-              {left.map((one) => (
-                <li key={`${one.name}:${one.reason}`}>{leftText(one)}</li>
-              ))}
-            </ul>
-          )}
+          <CopyLeft name={environment.name} docker={docker} left={left} />
         </div>
       )}
       {/* RNU-FR-CHNG. */}

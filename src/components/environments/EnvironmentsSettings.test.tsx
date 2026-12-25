@@ -21,6 +21,13 @@ const api = vi.hoisted(() => ({
   createPairingCode: vi.fn(),
   copySettingsToEnvironment: vi.fn(),
   resetEnvironmentSecrets: vi.fn(),
+  listSshConfigHosts: vi.fn(),
+  listTailscaleComputers: vi.fn(),
+  listRecentProjects: vi.fn(),
+  listProjectsToClone: vi.fn(),
+  resolveProjectAtPath: vi.fn(),
+  openProjectWindow: vi.fn(),
+  installEnvironmentTools: vi.fn(),
   appendLogRecords: vi.fn(),
 }));
 vi.mock("../../api", () => api);
@@ -179,5 +186,61 @@ describe("Global settings, Environments", () => {
     expect(await screen.findByText(/start it there after a restart/)).toBeVisible();
     // RNV-FR-LCKD.
     expect(screen.getByRole("alert")).toHaveTextContent(/keychain of this computer did not store/);
+  });
+
+  it("RNU-FR-JQTP: the section connects in the dialog, where a key can be answered, and opens a project of the host", async () => {
+    const record = environment(OFFLINE);
+    api.listEnvironments.mockResolvedValue([record]);
+    api.connectEnvironment
+      .mockResolvedValueOnce({
+        environment: record,
+        sshHost: null,
+        failure: { code: "host_key_unconfirmed", message: "x", fatal: true, fingerprint: "SHA256:k" },
+      })
+      .mockResolvedValueOnce({ environment: environment(), sshHost: null, failure: null });
+    api.listRecentProjects.mockResolvedValue([
+      { name: "acme", path: "remote://b01d/home/me/acme", lastOpenedAt: "" },
+    ]);
+    api.resolveProjectAtPath.mockImplementation(async (path: string) => ({ name: "acme", path }));
+    render(<EnvironmentsSettings />);
+
+    // The section lists the environments, so the button starts with the hosts.
+    const add = await screen.findByRole("button", { name: "Connect to a remote environment…" });
+    await userEvent.click(add);
+    expect(screen.getByRole("dialog", { name: "Connect to a host" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    expect(add).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({ environment: "b01d" });
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm and connect" }));
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      environment: "b01d",
+      confirmedKey: "SHA256:k",
+      confirmedHost: undefined,
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Open acme" }));
+    await waitFor(() =>
+      expect(api.openProjectWindow).toHaveBeenCalledWith("remote://b01d/home/me/acme"),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.disconnectEnvironment).not.toHaveBeenCalled();
+  });
+
+  it("RNU-FR-RHBU: services that end with the login are corrected with a button, and a command only where that fails", async () => {
+    api.listEnvironments.mockResolvedValue([environment()]);
+    api.environmentStatus.mockResolvedValue(status({ endsWithLogin: true }));
+    api.installEnvironmentTools
+      .mockResolvedValueOnce({ state: "by_hand", command: "sudo loginctl enable-linger me", left: [] })
+      .mockResolvedValueOnce({ state: "installed", left: [] });
+    render(<EnvironmentsSettings />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Keep my programs running on Build box" }),
+    );
+    expect(api.installEnvironmentTools).toHaveBeenCalledWith("b01d", "linger");
+    expect(await screen.findByText("sudo loginctl enable-linger me")).toBeVisible();
+    api.environmentStatus.mockResolvedValue(status());
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(screen.queryByText(/when you log out/)).toBeNull());
   });
 });

@@ -35,6 +35,15 @@ describe("searchSettings", () => {
     expect(found(query)).toEqual(expected);
   });
 
+  it.each(["add a machine", "hetzner", "aws", "ssh"])(
+    "SES-FR-ZNYB, RXU-FR-ACQN: %s finds both places that add a machine",
+    (query) => {
+      expect(found(query)).toEqual(
+        expect.arrayContaining(["global/compute:add-machine", "project/execution:executors"]),
+      );
+    },
+  );
+
   it("SES-FR-QCWQ: the start of a label or name, then a label, then the rest, in nav order", () => {
     const order = (query: string) =>
       searchSettings(query, ["project"]).map(({ section }) => section.section);

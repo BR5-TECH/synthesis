@@ -1,48 +1,56 @@
 /**
  * The fields of an SSH host, for an environment and for an executor
- * (`../../../specifications/core/RNC-remote-connection.md` RNC-FR-SSHA).
+ * (`../../../specifications/core/CPV-compute-providers.md` CPV-FR-WQZD).
  */
 import { useId } from "react";
 
-import { useWindowHost } from "../../state/windowHost";
 import type { ComputeProvider, SshAuth } from "../../types";
+import type { SshFields } from "./hostModel";
 
-export interface SshFields {
-  host: string;
-  port: number;
-  user: string;
-  auth: SshAuth;
-  keyPath: string;
-  jumpHostId: string | null;
-  proxyCommand: string | null;
-  secret: string;
-  passphrase: string;
-}
-
-interface SshHostFieldsProps {
+interface FieldsProps {
   value: SshFields;
   onChange: (change: Partial<SshFields>) => void;
-  /** The hosts that a connection can go through. */
-  jumpHosts: readonly ComputeProvider[];
+  /** The computer that connects, or `null` for this one. */
+  from: string | null;
+}
+
+interface SignInProps extends FieldsProps {
   /** The hint of the stored key, which an empty field keeps. */
   storedHint?: string;
 }
 
+interface WayProps extends FieldsProps {
+  /** The hosts that a connection can go through. */
+  jumpHosts: readonly ComputeProvider[];
+}
+
 const auths = (host: string | null): readonly [SshAuth, string][] => [
+  ["automatic", "Automatic, as ssh does"],
   ["agent", `SSH agent of ${host ?? "this computer"}`],
   ["key_file", `Key file on ${host ?? "this computer"}`],
   ["stored_key", "Private key that Synthesis stores"],
   ["tailscale", "Tailscale SSH, with no key"],
 ];
 
-export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHostFieldsProps) {
+const AUTH_NOTES: Partial<Record<SshAuth, string>> = {
+  automatic: "Synthesis offers the keys of the SSH agent, and then the usual key files in ~/.ssh.",
+  tailscale:
+    "The host knows you from your tailnet. Tailscale SSH must be on there, and the rules of the tailnet must allow this user.",
+};
+
+/** Each field, for an edit. */
+export function SshHostFields({ jumpHosts, storedHint, ...rest }: SignInProps & WayProps) {
+  return (
+    <>
+      <AddressFields {...rest} />
+      <SshSignInFields {...rest} storedHint={storedHint} />
+      <SshWayFields {...rest} jumpHosts={jumpHosts} />
+    </>
+  );
+}
+
+function AddressFields({ value, onChange }: FieldsProps) {
   const id = useId();
-  const host = useWindowHost();
-  // The author can have removed the jump host. It stays to see, so that the
-  // author can leave it.
-  const isGone = !!value.jumpHostId && !jumpHosts.some((one) => one.id === value.jumpHostId);
-  const usesProxy = !!value.proxyCommand && !value.jumpHostId;
-  const usesJump = !!value.jumpHostId && !value.proxyCommand;
   return (
     <>
       <div className="docker-field">
@@ -80,11 +88,19 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
             id={`${id}-user`}
             className="input"
             value={value.user}
-            placeholder="agent"
+            placeholder="Your user name here"
             onChange={(e) => onChange({ user: e.target.value })}
           />
         </div>
       </div>
+    </>
+  );
+}
+
+export function SshSignInFields({ value, onChange, from: host, storedHint }: SignInProps) {
+  const id = useId();
+  return (
+    <>
       <div className="docker-field">
         <label className="t-label" htmlFor={`${id}-auth`}>
           Sign in with
@@ -93,7 +109,7 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
           id={`${id}-auth`}
           className="select"
           value={value.auth}
-          aria-describedby={value.auth === "tailscale" ? `${id}-auth-note` : undefined}
+          aria-describedby={AUTH_NOTES[value.auth] ? `${id}-auth-note` : undefined}
           onChange={(e) => onChange({ auth: e.target.value as SshAuth })}
         >
           {auths(host).map(([auth, label]) => (
@@ -102,10 +118,9 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
             </option>
           ))}
         </select>
-        {value.auth === "tailscale" && (
+        {AUTH_NOTES[value.auth] && (
           <p className="env-note" id={`${id}-auth-note`}>
-            The host knows you from your tailnet. Tailscale SSH must be on there, and the rules of
-            the tailnet must allow this user.
+            {AUTH_NOTES[value.auth]}
           </p>
         )}
       </div>
@@ -154,6 +169,19 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
           />
         </div>
       )}
+    </>
+  );
+}
+
+export function SshWayFields({ value, onChange, from: host, jumpHosts }: WayProps) {
+  const id = useId();
+  // The author can have removed the jump host. It stays to see, so that the
+  // author can leave it.
+  const isGone = !!value.jumpHostId && !jumpHosts.some((one) => one.id === value.jumpHostId);
+  const usesProxy = !!value.proxyCommand && !value.jumpHostId;
+  const usesJump = !!value.jumpHostId && !value.proxyCommand;
+  return (
+    <>
       {(jumpHosts.length > 0 || value.jumpHostId) && (
         <div className="docker-field">
           <label className="t-label" htmlFor={`${id}-jump`}>

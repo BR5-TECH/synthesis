@@ -121,6 +121,8 @@ const windowCommands = () =>
       c !== "get_project_agentic_stage_integrations" &&
       // GSD-FR-JCLL: the active branch is read when the dialog opens.
       c !== "list_worktrees_and_branches" &&
+      // GSD-FR-KWLM: the executor is read when the dialog opens.
+      c !== "load_executor_pool" &&
       c !== "append_log_records",
   );
 

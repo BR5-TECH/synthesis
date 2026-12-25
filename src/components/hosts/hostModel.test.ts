@@ -87,3 +87,27 @@ describe("the rows of the host list", () => {
     expect(matchingRows(rows, "")).toHaveLength(rows.length);
   });
 });
+
+describe("the rows of a move", () => {
+  it("MPU-FR-CQCS: this computer and the environments come first, and an environment stands for its host in each group", () => {
+    const rows = hostRows({
+      saved: [
+        computeProvider({ id: "h1", label: "Build", host: "build.example.com" }),
+        computeProvider({ id: "h2", label: "Lab", host: "lab.example.com" }),
+      ],
+      config: [entry("build"), entry("gpu")],
+      tailnet: null,
+      known: [
+        { kind: "laptop", id: "laptop", name: "This computer", text: "~/acme, 2 commits behind" },
+        { kind: "environment", id: "b01d", name: "Build box", text: "Connected over SSH", sshHost: "h1" },
+      ],
+    });
+    expect(rows.map(({ key }) => key)).toEqual([
+      "laptop:laptop",
+      "environment:b01d",
+      "saved:h2",
+      "config:gpu",
+    ]);
+    expect(rows[1].choice).toEqual({ kind: "environment", id: "b01d", name: "Build box" });
+  });
+});

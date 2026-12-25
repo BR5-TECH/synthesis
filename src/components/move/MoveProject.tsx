@@ -10,7 +10,7 @@ import { logWarn } from "../../logging";
 import { loadAppPreferences, patchAppPreferences } from "../../state/appPreferences";
 import { parseAddress } from "../../state/environmentAddress";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
-import type { MoveBlocker, MoveFailure, SettingsLeft } from "../../types";
+import type { Environment, MoveBlocker, MoveFailure, SettingsLeft } from "../../types";
 import { PartChoice, type Part } from "../cloud/PartChoice";
 import { chosenOf, NewVm, useNewVm } from "../cloud/NewVm";
 import { hourText, machineText, sizeText, vmNameOf } from "../cloud/needModel";
@@ -160,14 +160,14 @@ function MoveDialog({
     setStarting(false);
   };
 
+  const arrive = ({ host, id }: Environment) => {
+    if (host?.locked) setView({ kind: "locked", id });
+    else if (host && !host.hasSettings) setView({ kind: "setup", id, error: "" });
+    else void go(id);
+  };
   const connection = useConnection({
     copy,
-    onArrive: (environment) => {
-      const { host, id } = environment;
-      if (host?.locked) setView({ kind: "locked", id });
-      else if (host && !host.hasSettings) setView({ kind: "setup", id, error: "" });
-      else void go(id);
-    },
+    onArrive: arrive,
     onCopied: (id, notCopied) => {
       left.current = notCopied;
       setOwnVm((now) => now && { ...now, step: { ...now.step, step: null } });
@@ -204,7 +204,8 @@ function MoveDialog({
     if (choice.kind === "laptop") return void go("laptop");
     if (choice.kind === "environment") {
       const environment = environments.find((one) => one.id === choice.id);
-      if (environment) connection.toEnvironment(environment);
+      if (environment?.state === "connected") arrive(environment);
+      else if (environment) connection.toEnvironment(environment);
       return;
     }
     connection.toHost(choice.name, inputOf(choice), true);

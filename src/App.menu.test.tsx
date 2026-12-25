@@ -318,6 +318,7 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
       "menu:new-artifact",
       "menu:save",
       "menu:save-all",
+      "menu:move-project",
       "menu:close-project",
       "menu:exit-requested",
       // SNV-FR-43: the Edit menu's two Editor-scoped find channels.

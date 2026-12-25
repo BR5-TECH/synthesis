@@ -24,6 +24,14 @@ const api = vi.hoisted(() => ({
   installEnvironmentTools: vi.fn(),
   setEnvironmentSecretMode: vi.fn(),
   resetEnvironmentSecrets: vi.fn(),
+  listCloudHosts: vi.fn(),
+  suggestHostNeed: vi.fn(),
+  findHostOffers: vi.fn(),
+  createCloudHost: vi.fn(),
+  deleteCloudHost: vi.fn(),
+  listComputeKinds: vi.fn(),
+  listComputeProviders: vi.fn(),
+  onCloudHostsChanged: vi.fn(),
   appendLogRecords: vi.fn(),
 }));
 vi.mock("../../api", () => api);
@@ -40,8 +48,11 @@ vi.mock("../../environmentEvents", () => ({
 
 import { setWindowProjectId } from "../../api/invoke";
 import { resetLogBufferForTest } from "../../logging";
+import { resetCloudHostsForTest } from "../../state/cloudHosts";
 import { resetEnvironmentsForTest } from "../../state/environments";
 import { EnvironmentDialog } from "./EnvironmentDialog";
+import { cloudHost, hostOffer, NEED } from "../../test/cloudHostFixtures";
+import { computeKinds, hetznerProvider } from "../../test/computeFixtures";
 import { environment, HOST, OFFLINE } from "./testEnvironment";
 
 const tell = (change: EnvironmentChange) =>
@@ -89,6 +100,7 @@ async function show(saved: Environment[]) {
 
 beforeEach(() => {
   resetEnvironmentsForTest();
+  resetCloudHostsForTest();
   resetLogBufferForTest();
   bus.handlers.clear();
   openUrl.mockReset().mockResolvedValue(undefined);
@@ -583,5 +595,29 @@ describe("connect to a remote environment", () => {
     expect(api.resetEnvironmentSecrets).not.toHaveBeenCalled();
     await press("Delete the secrets");
     expect(api.resetEnvironmentSecrets).toHaveBeenCalledWith("b01d");
+  });
+
+  it("RNU-FR-QILF: a new VM gets the settings, and then the author chooses a project on it", async () => {
+    api.suggestHostNeed.mockResolvedValue({ need: NEED, source: "laptop" });
+    api.listComputeKinds.mockResolvedValue(computeKinds());
+    api.listComputeProviders.mockResolvedValue([hetznerProvider()]);
+    api.findHostOffers.mockResolvedValue([
+      { providerId: "cp-hz", label: "Cloud", offers: [hostOffer()] },
+    ]);
+    api.createCloudHost.mockImplementation(async () => {
+      tell(environment({ id: "c10d", name: "box" }));
+      return { host: cloudHost(), environment: "c10d" };
+    });
+    api.copySettingsToEnvironment.mockResolvedValue([]);
+    await show([]);
+    await userEvent.click(row(/^New VM/));
+    const name = screen.getByLabelText("Name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "box");
+    await userEvent.click(await screen.findByRole("button", { name: "Create VM, EUR 0.0360/h" }));
+    expect(api.createCloudHost).toHaveBeenCalledWith("cp-hz", hostOffer(), "box", NEED, null);
+    expect(await screen.findByRole("dialog", { name: "Open a project on box" })).toBeVisible();
+    expect(api.copySettingsToEnvironment).toHaveBeenCalledWith("c10d", expect.any(Array));
+    expect(api.connectEnvironment).not.toHaveBeenCalled();
   });
 });

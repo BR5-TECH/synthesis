@@ -167,7 +167,7 @@ describe("factoryModel", () => {
 
   it("FRG-FR-SYJN: who paused new runs, in words", () => {
     expect(pausedBy("author")).toBe("you");
-    expect(pausedBy("agent")).toBe("the Factory Floor");
+    expect(pausedBy("agent")).toBe("the Maintainer");
     expect(pausedBy("cost_gate")).toBe("the cost limit");
   });
 

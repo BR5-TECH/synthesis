@@ -5,13 +5,24 @@ description: Work with a Synthesis project from outside the application through 
 
 # Work with Synthesis as an external agent
 
-Synthesis is an application in which an author writes specifications and plans work. Its Factory gives the approved work to implementation agents. You are an agent outside the application. You read the project and you propose. The author decides each proposal in the application.
+Synthesis is an application in which an author writes specifications and plans work. Its Factory gives the approved work to implementation agents. You are an agent outside the application. You read the project, you propose, and you can take a few small actions. The author decides each proposal in the application.
 
 ## What only the author does
 
-You cannot approve an item, give a Go, start or resume a run, answer a question of a run, set a limit, an autonomy level, or a merge rule, use the shelf, accept a proposal, or merge. No tool does these things, so do not look for one. Tell the author which action you wait for and where it is in Synthesis.
+You cannot approve an item, give a Go, start or resume a run, answer a question of a run, set a limit, an autonomy level, or a merge rule, use the shelf, or merge. No tool does these things, so do not look for one. Tell the author which action you wait for and where it is in Synthesis.
 
 You can pause new runs with `pause_factory_runs`. Runs that work now continue, and only the author can resume. Use it only when new runs would add risk.
+
+A decision tool, such as `decide_change_edits`, works only on words of the author: the newest comment of the discussion must be of the author, and your `instruction` must stand in it. Never use it on what you think that the author wants.
+
+## Help a run
+
+You have the actions of the Maintainer of the Factory. Load the skill `run-diagnosis` with `load_skill` before you use one.
+
+- `read_run_activity` shows what the agent of a run does now.
+- `message_run` sends a message to that agent, `restart_run_turn` restarts a turn that hangs, and `hold_item` holds an item that did not start until other items merge.
+- A run takes two messages and restarts in total from the Maintainer and from external agents. After that, tell the author what you recommend.
+- The author sees each action with your reason.
 
 ## The words
 

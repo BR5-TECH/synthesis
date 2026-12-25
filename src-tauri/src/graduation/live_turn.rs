@@ -18,7 +18,7 @@ use tokio::sync::oneshot;
 use super::*;
 use crate::implementation_agents::{
     AgentIdentity, ImplementationAgent, PermissionAnswer, PermissionAsk, PermissionDesk,
-    SteeringWay, TurnKind,
+    SteeringSender, SteeringWay, TurnKind,
 };
 
 /// GXD-FR-DMEX: the request is not pending on the run.
@@ -103,6 +103,10 @@ pub struct SteeringEntry {
     pub id: String,
     pub text: String,
     pub mode: String,
+    /// RST-FR-GQSE: a record of an earlier version holds none, and the author
+    /// wrote its entries.
+    #[serde(default)]
+    pub by: SteeringSender,
     pub state: String,
     pub turn_kind: String,
     pub pass: u32,
@@ -127,6 +131,35 @@ struct LiveEntry {
     generation: u64,
     turn: LiveTurn,
     pending: Vec<Waiting>,
+    clock: TurnClock,
+}
+
+/// MNT-FR-CEDX: when the live turn started, and when it last went on after a
+/// wait for the author.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnClock {
+    pub started_at: String,
+    pub resumed_at: String,
+}
+
+/// MNT-FR-CEDX: the clock of the live turn of `run_id`.
+pub fn clock_of(run_id: &str) -> Option<TurnClock> {
+    live().get(run_id).map(|entry| entry.clock.clone())
+}
+
+/// Set the clock of the live turn back, so a test sees which event sets it.
+#[cfg(test)]
+pub fn age_for_test(run_id: &str) {
+    let old = "2020-01-01T00:00:00.000Z".to_string();
+    live().get_mut(run_id).expect("a live turn").clock =
+        TurnClock { started_at: old.clone(), resumed_at: old };
+}
+
+/// MNT-FR-CEDX: a wait of the live turn of `run_id` for the author ended.
+pub fn note_wait_end(run_id: &str) {
+    if let Some(entry) = live().get_mut(run_id) {
+        entry.clock.resumed_at = crate::notes::now_rfc3339_millis();
+    }
 }
 
 /// The last generation given to a dispatch.
@@ -150,7 +183,9 @@ pub fn next_generation() -> u64 {
 /// GXD-FR-LTVQ: the turn of `run_id` is dispatched by the dispatch with
 /// `generation`. It replaces the live turn of an earlier dispatch.
 pub fn begin(run_id: &str, generation: u64, turn: LiveTurn) {
-    live().insert(run_id.to_string(), LiveEntry { generation, turn, pending: Vec::new() });
+    let now = crate::notes::now_rfc3339_millis();
+    let clock = TurnClock { started_at: now.clone(), resumed_at: now };
+    live().insert(run_id.to_string(), LiveEntry { generation, turn, pending: Vec::new(), clock });
 }
 
 /// GXD-FR-LTVQ, GXD-FR-HWRK: the turn of the dispatch with `generation`
@@ -245,6 +280,8 @@ pub fn answer(run_id: &str, request_id: &str, option_id: &str) -> Result<(), Str
     if let Some(answer) = waiting.answer.take() {
         let _ = answer.send(option_id.to_string());
     }
+    drop(held);
+    note_wait_end(run_id);
     Ok(())
 }
 
@@ -331,6 +368,7 @@ impl<R: tauri::Runtime> PermissionDesk for GraduationPermissionDesk<R> {
             })
         };
         if removed {
+            note_wait_end(&self.run_id);
             self.persist("withdraw_permission");
         }
     }

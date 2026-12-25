@@ -119,6 +119,11 @@ pub struct RowCall {
 }
 
 impl RowCall {
+    /// The whole command of a shell call.
+    pub fn command(&self) -> Option<&str> {
+        self.target.as_deref().filter(|_| self.shell)
+    }
+
     /// `kept`, `not_kept`, or `none`.
     pub fn detail_state(&self) -> &'static str {
         let held = [&self.started, &self.ended];

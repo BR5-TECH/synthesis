@@ -15,6 +15,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
+import contract from "../../../test/contracts/factoryEvent.json";
 import { StreamMessages } from "./StreamMessages";
 import type { PairedHalf } from "../../discussion/questionPairs";
 import type { Attachment, Comment, Participant } from "../../../types";
@@ -37,6 +38,12 @@ function comment(id: string, body: string, attachments: Attachment[] = []): Comm
     attachments,
     createdAt: "2026-01-01T00:00:00Z",
   };
+}
+
+/** The comment that starts an event turn of the Maintainer. */
+function event(id: string): Comment {
+  const author: Participant = { kind: "agent", agentId: "synthesis", handle: "synthesis" };
+  return { ...comment(id, `${contract.lead}\n\n- The run g1 made no step for 16 minutes.`), author };
 }
 
 function renderStream(comments: Comment[], marked: string[]) {
@@ -80,5 +87,28 @@ describe("a mark belongs to a comment, not to an item (DDS-FR-GKMT)", () => {
   it("DDS-FR-GKMT: a comment the column marks nothing above draws no divider", () => {
     renderStream([comment("c1", "nothing to mark")], []);
     expect(screen.queryByTestId("mark")).toBeNull();
+  });
+});
+
+describe("an event of the Factory", () => {
+  it("FFL-FR-LJHT: it renders as one quiet row with its facts, and the reply stays a message", () => {
+    renderStream([event("c1"), comment("c2", "It works again.")], []);
+    const row = screen.getByTestId("dds-event");
+    expect(row).toHaveTextContent("Event");
+    expect(row).toHaveTextContent("The run g1 made no step for 16 minutes.");
+    expect(row).not.toHaveTextContent("The author did not write");
+    expect(screen.getAllByTestId("dds-message")).toHaveLength(1);
+  });
+
+  it("FFL-FR-LJHT: an event after the opening line of the application is still a row", () => {
+    const opening = { ...comment("c0", "The run g1 of t1."), author: event("c1").author };
+    renderStream([opening, event("c1"), comment("c2", "It works again.")], []);
+    expect(screen.getAllByTestId("dds-event")).toHaveLength(1);
+    expect(screen.getAllByTestId("dds-message")).toHaveLength(2);
+  });
+
+  it("FFL-FR-LJHT: the same words of another agent are no event", () => {
+    renderStream([{ ...event("c1"), author: HELGA }], []);
+    expect(screen.queryByTestId("dds-event")).not.toBeInTheDocument();
   });
 });

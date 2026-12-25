@@ -173,23 +173,38 @@ impl<R: tauri::Runtime> Drop for AuthorityGrant<R> {
     }
 }
 
+/// Who calls a decision tool.
+#[derive(Clone, Copy)]
+pub struct Decider<'a> {
+    /// The turn that calls the tool. An external agent has none.
+    pub turn_id: &'a str,
+    pub agent: &'a Participant,
+}
+
 /// DDC-FR-ZYOL, DDC-FR-ELAE, DDC-FR-NKAB, DDC-FR-VONX: check the author's
 /// authority for one call of a decision tool, in the order of DDC-FR-VYLJ,
 /// and reserve the authorizing comment.
 ///
-/// `turn_id` is the turn that calls the tool. The body of the authorizing
+/// The authorizing comment is the newest one that the turn received. An agent
+/// outside the application has no turn: for it, the comment is the newest one
+/// of the discussion (EXA-FR-RQHZ), and each other check is the same. The body of the authorizing
 /// comment is read from the turn's own discussion: steering comes from the
 /// same origin (AGC-FR-ISKZ), so every received comment is in it.
 pub fn authorize_decision<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
     origin: &ConversationOrigin,
-    turn_id: &str,
+    by: Decider<'_>,
     instruction: &str,
 ) -> Result<AuthorityGrant<R>, AuthorityRefusal> {
     let turns = app.try_project_store::<TurnRegistry>().ok_or(AuthorityRefusal::NotAuthorized)?;
-    let (newest, speech_open) =
-        turns.received_by(turn_id).ok_or(AuthorityRefusal::NotAuthorized)?;
+    let (newest, speech_open) = match crate::external_agents::is_external(by.agent) {
+        true => {
+            let last = resolve_origin(roots, origin).and_then(|d| d.comments.last().cloned());
+            (last.map(|comment| comment.id), false)
+        }
+        false => turns.received_by(by.turn_id).ok_or(AuthorityRefusal::NotAuthorized)?,
+    };
     if speech_open {
         return Err(AuthorityRefusal::SpeechNotPosted);
     }

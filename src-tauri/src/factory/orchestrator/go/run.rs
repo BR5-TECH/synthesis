@@ -22,7 +22,7 @@ use crate::project_settings::factory_settings::{
 
 use super::super::effects::FactoryEffects;
 use super::super::events::emit_if_changed;
-use super::super::model::{ApprovalState, ChangeRequestOrder, Hold, ItemStatus};
+use super::super::model::{ApprovalState, ChangeRequestOrder, HeldBy, Hold, ItemStatus};
 use super::super::oplog::Op;
 use super::super::ops_create_tasks::{create_feature_tasks_impl, waits_for_left_out, CreateTasks};
 use super::super::ready::approve_at_and_mark;
@@ -287,7 +287,7 @@ impl<R: Runtime> Action<'_, R> {
             let until: Vec<String> =
                 hold.until.iter().filter_map(|id| self.item_of(&snapshot, id)).collect();
             if open && !until.is_empty() {
-                holds.push(Hold { item_id, until });
+                holds.push(Hold { item_id, until, by: HeldBy::Author });
             }
         }
         update(&self.home, |state| {

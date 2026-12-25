@@ -49,6 +49,10 @@ pub const ERR_UNKNOWN_ITEM: &str = "unknown_item";
 pub const ERR_PAUSED: &str = "paused";
 /// FOR-FR-OEMA, SPL-FR-VSIM.
 pub const ERR_COST_GATE: &str = "cost_gate";
+/// FOR-FR-SDCO: the item has no hold.
+pub const ERR_NOT_HELD: &str = "not_held";
+/// FOR-FR-QZJR: the hold would never end.
+pub const ERR_HOLD_CYCLE: &str = "hold_cycle";
 /// FOR-FR-BBHQ.
 pub const ERR_FLOW_INVALID: &str = "flow_invalid";
 /// FOR-FR-OANR.

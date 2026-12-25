@@ -15,7 +15,7 @@ use crate::tools as t;
 use crate::tools::external_discussions as xdt;
 
 /// EXA contract surface: the read tools.
-pub const READ: [&str; 26] = [
+pub const READ: [&str; 28] = [
     t::spec_search::NAME,
     t::file_read::NAME,
     t::draft_search::NAME,
@@ -23,6 +23,7 @@ pub const READ: [&str; 26] = [
     t::note_search::NAME,
     t::document_search::NAME,
     t::document_get::NAME,
+    t::measure_document::NAME,
     t::skill_list::NAME,
     t::skill_search::NAME,
     t::skill_load::NAME,
@@ -34,6 +35,7 @@ pub const READ: [&str; 26] = [
     t::factory_tools::READ_FACTORY_INBOX,
     t::factory_tools::READ_FACTORY_SPEND,
     t::factory_tools::READ_RUN_FACTS,
+    t::factory_tools::READ_RUN_ACTIVITY,
     t::factory_tools::READ_TASK_COVERAGE,
     t::plan_issue_read::LIST_NAME,
     t::plan_issue_read::SEARCH_NAME,
@@ -44,9 +46,21 @@ pub const READ: [&str; 26] = [
     t::openspec_list_changes::NAME,
 ];
 
-/// EXA contract surface: the propose tools, the pause, and the coverage report. Each one takes a
-/// `discussion_id` (EXA-FR-IFAM).
-pub const IN_DISCUSSION: [&str; 13] = [
+/// EXA contract surface: the actions of the Maintainer. They work on no
+/// discussion, on the terms of `MNT-maintainer.md`.
+pub const ACT: [&str; 3] = [
+    t::factory_tools::MESSAGE_RUN,
+    t::factory_tools::RESTART_RUN_TURN,
+    t::factory_tools::HOLD_ITEM,
+];
+
+/// EXA contract surface: the tools that ask, propose, decide, pause, and
+/// report. Each one takes a `discussion_id` (EXA-FR-IFAM).
+pub const IN_DISCUSSION: [&str; 20] = [
+    t::ask_user_comment::NAME,
+    t::ask_discussion_questions::NAME,
+    t::show_surface::NAME,
+    t::request_document_export::NAME,
     t::propose_draft_changes::NAME,
     t::propose_prompt_changes::NAME,
     t::propose_diagram_changes::NAME,
@@ -55,6 +69,9 @@ pub const IN_DISCUSSION: [&str; 13] = [
     t::propose_change_edits::NAME,
     t::propose_new_change::NAME,
     t::request_change_action::NAME,
+    t::decide_draft_changes::NAME,
+    t::decide_prompt_changes::NAME,
+    t::decide_change_edits::NAME,
     t::factory_tools::PROPOSE_QUEUE_CHANGE,
     t::factory_tools::PROPOSE_RUN_START,
     t::factory_tools::PROPOSE_FOCUS,
@@ -119,10 +136,17 @@ fn not_available(name: &str) -> ToolExecutionError {
 /// EXA-FR-HCVY: the targets that a propose tool takes, for the refusal.
 fn targets_of(name: &str) -> &'static str {
     match name {
-        t::propose_draft_changes::NAME | t::propose_new_draft::NAME => "a change",
+        t::propose_draft_changes::NAME
+        | t::propose_new_draft::NAME
+        | t::decide_draft_changes::NAME => "a change",
+        t::decide_prompt_changes::NAME => "a file",
+        t::show_surface::NAME | t::request_document_export::NAME => {
+            "a change, a file, an OpenSpec change, or the map"
+        }
         t::propose_prompt_changes::NAME => "a file, or a Factory surface",
         t::propose_diagram_changes::NAME => "a change or a file",
         t::propose_change_edits::NAME
+        | t::decide_change_edits::NAME
         | t::propose_new_change::NAME
         | t::request_change_action::NAME => "an OpenSpec change",
         t::factory_tools::PROPOSE_QUEUE_CHANGE | t::factory_tools::REPORT_TASK_COVERAGE => {
@@ -155,8 +179,8 @@ where
         if let Some(tool) = named(xdt::tools(self.app, &self.roots, &self.author), name) {
             return Some(Ok((tool, arguments)));
         }
-        if READ.contains(&name) {
-            // A read tool uses nothing of its origin. The Factory reads are in
+        if READ.contains(&name) || ACT.contains(&name) {
+            // Such a tool uses nothing of its origin. The Factory reads are in
             // the set of a Factory surface alone, and the OpenSpec reads in the
             // set of each other target.
             let found = [DiscussionTarget::Map, floor()]
@@ -228,6 +252,7 @@ where
     let find = |name: &str| known.iter().find(|d| d.name.as_str() == name).cloned();
     wanted.extend(READ.iter().filter_map(|name| find(name)));
     wanted.extend(own.iter().map(DynamicTool::definition));
+    wanted.extend(ACT.iter().filter_map(|name| find(name)));
     wanted.extend(IN_DISCUSSION.iter().filter_map(|name| find(name)).map(with_discussion));
     wanted
 }
@@ -260,5 +285,8 @@ fn with_discussion(mut definition: ToolDefinition) -> ToolDefinition {
 
 /// Whether a name is in the external set.
 pub fn serves(name: &str) -> bool {
-    READ.contains(&name) || IN_DISCUSSION.contains(&name) || xdt::NAMES.contains(&name)
+    READ.contains(&name)
+        || ACT.contains(&name)
+        || IN_DISCUSSION.contains(&name)
+        || xdt::NAMES.contains(&name)
 }

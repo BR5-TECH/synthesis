@@ -22,6 +22,7 @@ import {
   type NewDraftProposalReference,
 } from "../../../types";
 import type { PairedHalf } from "../../discussion/questionPairs";
+import { factoryEventLines } from "../../../text/factoryEvent";
 import { visibleBody } from "../../../text/spokenPart";
 
 /** A change reference a comment carries, with the comment it came from. */
@@ -231,7 +232,9 @@ export function streamItems(input: StreamInput): StreamItem[] {
       if (
         open !== null &&
         !breaks.has(comment.id) &&
-        sameAuthor(open.comments[0], comment)
+        sameAuthor(open.comments[0], comment) &&
+        // FFL-FR-LJHT: an event is a row of its own kind beside a message.
+        (factoryEventLines(open.comments[0]) === null) === (factoryEventLines(comment) === null)
       ) {
         open.comments.push(comment);
       } else {

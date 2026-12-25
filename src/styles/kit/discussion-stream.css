@@ -55,6 +55,14 @@
 }
 .dds-stream__spacer { flex: 1; min-width: 0; }
 
+/* FFL-FR-LJHT: an event of the Factory. No person wrote it, so it is quiet. */
+.dds-event {
+  display: flex; align-items: baseline; gap: var(--sp-2);
+  font-size: var(--fs-ui-sm); color: var(--fg-3);
+}
+.dds-event__word { font-weight: 600; }
+.dds-event__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
 /* ---------- date divider (DDS-FR-NDSA) ---------- */
 
 .dds-day {

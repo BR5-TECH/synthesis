@@ -40,6 +40,7 @@ import {
   unpublishedRowId,
   waitsForApproval,
 } from "./craModel";
+import { needsStart } from "../queueModel";
 import { CrDocument, ProfileBlock } from "./CrDocument";
 import { CreateTasksDialog } from "./CreateTasksDialog";
 import { CrList } from "./CrList";
@@ -370,7 +371,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
           onGo={
             subjectItem?.kind === "feature" &&
             subjectItem.status !== "shelved" &&
-            (unpublished.length > 0 || tasks.some((t) => waitsForApproval(t) || t.status === "ready"))
+            (unpublished.length > 0 || tasks.some((t) => waitsForApproval(t) || needsStart(t)))
               ? () => openGo({ scope: { kind: "feature", itemId: subject }, name: head.name })
               : null
           }

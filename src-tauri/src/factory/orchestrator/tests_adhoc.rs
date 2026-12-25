@@ -271,7 +271,7 @@ fn holds_apply_to_adhoc_items() {
     let fx = FakeEffects::default();
     let app = h.handle();
     add(&h, &fx, &new_draft(&h, "Work"), "Fix").unwrap();
-    let hold = Hold { item_id: "AH-1".into(), until: vec!["t1".into()] };
+    let hold = Hold { item_id: "AH-1".into(), until: vec!["t1".into()], ..Hold::default() };
     let result =
         start_factory_runs_impl(&app, &BUFFER, &fx, vec!["AH-1".into()], vec![hold]).unwrap();
     assert_eq!(result.held, ["AH-1"]);
@@ -292,7 +292,7 @@ fn holds_apply_to_adhoc_items() {
     assert_eq!(item(&h, &fx, "t1").status, ItemStatus::Merged);
     assert_eq!(item(&h, &fx, "AH-1").status, ItemStatus::Ready);
     // A plan item that is held for the ad-hoc item is held until it is merged.
-    let hold = Hold { item_id: "d1".into(), until: vec!["AH-1".into()] };
+    let hold = Hold { item_id: "d1".into(), until: vec!["AH-1".into()], ..Hold::default() };
     let cr = ChangeRequestRef::Openspec { change: "c-d1".into() };
     link_change_request_impl(&app, &BUFFER, &fx, "d1", cr).unwrap();
     approve_impl(&app, &BUFFER, &fx, "d1", &state_of(&h, &fx).plan_revision).unwrap();

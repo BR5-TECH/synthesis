@@ -19,7 +19,8 @@ import { DocumentMarkdown } from "../DocumentViewer/DocumentMarkdown";
 import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
 import { GoFactCells, useGoFacts } from "./GoFacts";
 import { GoOverlaps } from "./GoOverlaps";
-import { freeSlots, holdList, limitLine, pausedLine, refusalWords, type HoldChoice } from "./tabs/btdModel";
+import { freeSlots, holdList, limitLine, pausedLine, refusalWords, startedWords, type HoldChoice } from "./tabs/btdModel";
+import { needsStart } from "./queueModel";
 import { editChangeRequest, useCrText } from "./tabs/CrDocument";
 import { changedIds, goFeatures, goRows, goStarts, leftOutLines, seenOf, summaryLine, toggleRow, type GoRow } from "./tabs/goModel";
 import { itemName, overlapsAmong, profileOf } from "./tabs/tabModel";
@@ -159,7 +160,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const facts = useGoFacts(milestone, milestone ? itemName(plan.data, state.data, milestone) : "project");
   const starts = now ? goStarts(now, kept, held, freeSlots(facts.capacity)) : new Map<string, string>();
   const seen = now ? seenOf(now, rows, cleared, features) : [];
-  const ready = kept.filter((r) => state.data?.items.some((i) => i.itemId === r.id && i.status === "ready")).map((r) => r.id);
+  const ready = kept.filter((r) => state.data?.items.some((i) => i.itemId === r.id && needsStart(i))).map((r) => r.id);
   const paused = state.data?.paused ?? null;
   const reached = facts.spend?.reached === true;
 
@@ -250,7 +251,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
       const result = await api.startFactoryRuns(ready, hold.filter((h) => ready.includes(h.itemId)));
       logInfo(["frontend"], "go window started ready items", { started: result.started.length, refused: result.refused.length });
       if (result.refused.length === 0) {
-        showFactoryDone(`${result.started.length} ${result.started.length === 1 ? "run" : "runs"} started`);
+        showFactoryDone(startedWords(result));
         closeBatchDecision();
         return;
       }

@@ -2,16 +2,18 @@
 //! discussion. They are the Factory operations that the desktop uses, seen
 //! from an agent, and they hold no Factory logic of their own.
 //!
-//! The eight read tools change nothing (FTL-FR-NCWT). `propose_queue_change`
+//! The nine read tools change nothing (FTL-FR-NCWT). `propose_queue_change`
 //! records one queue proposal and appends one comment, and ends the turn
 //! (FTL-FR-MLYJ, FTL-FR-JQRI). `propose_run_start` appends one comment that names
 //! ready items for the author to start, and ends the turn (FTL-FR-ESQL). `pause_factory_runs` pauses new runs and
-//! appends one comment (FTL-FR-YNUZ). No tool of the set approves, starts,
+//! appends one comment (FTL-FR-YNUZ). `message_run`, `restart_run_turn`, and
+//! `hold_item` are the actions of the Maintainer (FTL-FR-LGPZ). No tool of the set approves, starts,
 //! resumes, sets a level or a limit, answers a run question, merges,
 //! publishes a proof, or writes to a main branch (FTL-FR-JCGI).
 
 mod coverage;
 mod focus;
+mod maintainer;
 mod queue;
 mod reads;
 mod refusal;
@@ -25,10 +27,13 @@ mod tests_coverage;
 #[cfg(test)]
 mod tests_facts;
 #[cfg(test)]
+mod tests_maintainer;
+#[cfg(test)]
 mod tests_state;
 
 pub use coverage::{ReadTaskCoverageTool, ReportTaskCoverageTool};
 pub use focus::{ProposeFocusTool, ReadFactoryBriefTool};
+pub use maintainer::{HoldItemTool, MessageRunTool, ReadRunActivityTool, RestartRunTurnTool};
 pub use queue::{PauseFactoryRunsTool, ProposeQueueChangeTool, StepArg};
 pub use reads::{
     ListHldFeaturesTool, ListSpecificationsTool, ReadFactoryInboxTool, ReadFactorySpendTool,
@@ -50,6 +55,10 @@ pub const PROPOSE_QUEUE_CHANGE: &str = "propose_queue_change";
 pub const PROPOSE_RUN_START: &str = "propose_run_start";
 pub const PROPOSE_FOCUS: &str = "propose_focus";
 pub const PAUSE_FACTORY_RUNS: &str = "pause_factory_runs";
+pub const READ_RUN_ACTIVITY: &str = "read_run_activity";
+pub const MESSAGE_RUN: &str = "message_run";
+pub const RESTART_RUN_TURN: &str = "restart_run_turn";
+pub const HOLD_ITEM: &str = "hold_item";
 
 /// RTC-FR-QOPS: the names of the two tools of the task coverage check. They are
 /// a set of their own (`RTC-task-coverage-tools.md`).
@@ -57,7 +66,7 @@ pub const READ_TASK_COVERAGE: &str = "read_task_coverage";
 pub const REPORT_TASK_COVERAGE: &str = "report_task_coverage";
 
 /// FTL-FR-VMCA: each name of the set, in contract order.
-pub const NAMES: [&str; 12] = [
+pub const NAMES: [&str; 16] = [
     READ_FACTORY_BRIEF,
     READ_FACTORY_STATE,
     READ_FACTORY_INBOX,
@@ -70,9 +79,17 @@ pub const NAMES: [&str; 12] = [
     PROPOSE_RUN_START,
     PROPOSE_FOCUS,
     PAUSE_FACTORY_RUNS,
+    READ_RUN_ACTIVITY,
+    MESSAGE_RUN,
+    RESTART_RUN_TURN,
+    HOLD_ITEM,
 ];
 
 /// FTL contract surface: the fixed descriptions (TLC-FR-05).
+pub const READ_RUN_ACTIVITY_DESCRIPTION: &str = "Read what the agent of one run does now: its newest calls with their outcomes and durations, its messages, its plan steps, and its tokens. It gives no output of a call and no source code.";
+pub const MESSAGE_RUN_DESCRIPTION: &str = "Send a message to the agent of a run while its work turn is live. Use it when the work drifts, goes in circles, or misses a fact. The agent sees that you sent it. It gives no new scope and no decision of the author. A coding CLI reads it only between its calls, so it does not free a command that hangs.";
+pub const RESTART_RUN_TURN_DESCRIPTION: &str = "Stop the live turn of a run and start the same phase again. Use it when a command hangs or the turn cannot recover. The work in the files stays. Say in the text what went wrong and what to do in another way. Where `done` is false, the turn stopped and could not start again: tell the author to continue the run.";
+pub const HOLD_ITEM_DESCRIPTION: &str = "Hold an item that did not start until other items merge. Use it when two items change the same area, or when one needs the result of the other. The author can release it. It changes no dependency edge: propose one with `propose_queue_change` where the order must stay.";
 pub const READ_FACTORY_BRIEF_DESCRIPTION: &str = "Read where the project stands: what changed since the last visit of the author, what runs, what waits for the author, what is stuck and why, what comes next, the work that merged outside the Factory, and the focus. Start here when the author asks where the project is or what to do next.";
 pub const READ_FACTORY_STATE_DESCRIPTION: &str = "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, its change request, its runs, and what it waits for. You can limit the answer to one milestone.";
 pub const READ_FACTORY_INBOX_DESCRIPTION: &str =

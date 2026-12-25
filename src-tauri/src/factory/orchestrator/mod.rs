@@ -14,6 +14,7 @@ pub mod oplog;
 pub mod ops_adhoc;
 pub mod ops_control;
 pub mod ops_create_tasks;
+pub mod ops_holds;
 pub mod ops_items;
 pub mod ops_publish;
 pub mod ops_shelf;
@@ -42,12 +43,16 @@ mod tests_fingerprint_ops;
 #[cfg(test)]
 mod tests_github;
 #[cfg(test)]
+mod tests_holds;
+#[cfg(test)]
 mod tests_ops;
 #[cfg(test)]
 mod tests_ready;
 #[cfg(test)]
+mod tests_slots;
+#[cfg(test)]
 mod tests_start;
 #[cfg(test)]
-mod tests_start_due;
+pub(crate) mod tests_start_due;
 #[cfg(test)]
 mod tests_status;

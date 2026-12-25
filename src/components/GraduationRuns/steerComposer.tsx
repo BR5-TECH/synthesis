@@ -303,7 +303,10 @@ function PendingRow({ runId, entry, onWithdrawn, onLeave }: PendingRowProps) {
       onFocus={() => (holdsFocus.current = true)}
       onBlur={() => (holdsFocus.current = false)}
     >
-      <span className="graduation__pending-mode t-meta">{pendingModeWords(entry.mode)}</span>
+      <span className="graduation__pending-mode t-meta">
+        {pendingModeWords(entry.mode)}
+        {entry.by === "maintainer" && " from the Maintainer"}
+      </span>
       <span className="graduation__pending-text" title={entry.text}>
         “{line}”
       </span>
@@ -372,6 +375,7 @@ export function AuthorSteering({ entries }: { entries: SteeringEntry[] }) {
           >
             <p className="graduation__author-steering-meta t-meta">
               <time dateTime={entry.submittedAt}>{clockOf(entry.submittedAt)}</time>
+              {entry.by === "maintainer" && <span>from the Maintainer</span>}
               <span>{steeringModeWords(entry.mode)}</span>
               <span className="graduation__author-steering-state">
                 {steeringStateWords(entry.state)}

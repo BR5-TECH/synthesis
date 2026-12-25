@@ -284,6 +284,18 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
     let _write = state.as_ref().map(|state| state.write_guard());
 
     let mut run = runs::load_run(&app, &run_id)?;
+    stop_turn(&app, &mut run, GraduationInterruptionReason::AuthorPause)?;
+    Ok(run)
+}
+
+/// GRD-FR-MDQZ, GRD-FR-JSKF: stop the turn of a run that does agent work. The
+/// caller holds the write guard of the project.
+pub(super) fn stop_turn<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &mut GraduationRun,
+    reason: GraduationInterruptionReason,
+) -> Result<(), String> {
+    let run_id = run.id.clone();
     // GRD-FR-MDQZ: `working`, `reviewing`, or `proving`.
     if !run.state.is_agent_work() {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()));
@@ -291,16 +303,16 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
     // GRL-FR-ZDKP: the turn is stopped through the one cancellation path, and
     // nothing it already wrote is undone.
     if let Some(state) = app.try_project_store::<GraduationState>() {
-        state.cancel_run(&run_id, GraduationInterruptionReason::AuthorPause);
+        state.cancel_run(&run_id, reason);
     }
     // RST-FR-KCPL: a message that waits is not delivered to a paused run.
-    steering::undeliver_queued(&app, &run_id);
+    steering::undeliver_queued(app, &run_id);
     // GXD-FR-HWRK: no permission waits on a paused run. Each wait ends with
     // no answer, so the executor answers the agent `cancelled`.
     let cancelled = live_turn::cancel_pending(&run_id);
     if cancelled > 0 {
         logging::log_info(
-            &app,
+            app,
             &BUFFER,
             &[Domain::Ai, Domain::Backend],
             "graduation cancelled the pending permissions of a paused run",
@@ -312,13 +324,7 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
     if let Some(part) = driver::phases::resume_part_of(run.state) {
         run.checkpoint.resume_part = Some(part.to_string());
     }
-    transitions::interrupt(
-        &app,
-        &mut run,
-        GraduationInterruptionReason::AuthorPause,
-        "You paused this run.",
-    )?;
-    Ok(run)
+    transitions::interrupt(app, run, reason, driver::detail_of(reason))
 }
 
 /// GRD-FR-TKUR: whether a stream's queue may start this run.

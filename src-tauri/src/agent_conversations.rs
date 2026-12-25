@@ -163,8 +163,8 @@ pub use image_probe::*;
 use key_input::*;
 use native_calls::*;
 use openrouter_carrier::*;
-pub(crate) use plan_card::agent_turn_runs;
 use plan_card::*;
+pub(crate) use plan_card::{agent_turn_runs, agent_turn_runs_on};
 pub use progress_update::*;
 use prose_tool_calls::*;
 use slots::*;
@@ -555,7 +555,7 @@ fn conversation_tools<R: tauri::Runtime>(
     if origin.is_factory() {
         return factory_turn_tools(app, session, roots, origin, author, flags, budget, skills);
     }
-    let ContributionFlags { asked, asked_questions, proposed, plan_card } = flags;
+    let ContributionFlags { asked, asked_questions, proposed, plan_card, .. } = flags;
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
         erase_tool(crate::tools::file_read::FileReadTool::new(app.clone(), session)),

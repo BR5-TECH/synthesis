@@ -67,6 +67,7 @@ fn custom() -> FactorySettingsRecord {
             },
         ],
         proof_of_delivery: false,
+        maintainer_acts: true,
     }
 }
 
@@ -83,6 +84,7 @@ fn an_unset_factory_store_reads_as_the_defaults() {
     assert!(record.limits.is_empty() && record.hld_paths.is_none());
     assert_eq!(record.roles, RoleSlots::default());
     assert!(record.proof_of_delivery);
+    assert!(!record.maintainer_acts, "the Maintainer acts only where the author says so");
 }
 
 /// PSS-FR-MOQI: the settings round-trip in the `factory` table of the
@@ -285,6 +287,7 @@ fn an_invalid_factory_value_reads_as_its_default() {
         &dir,
         "[factory]\nautonomy = \"turbo\"\nhldPaths = [\"docs/HLD.md\", \"/abs.md\"]\n\
          proofOfDelivery = \"yes\"\n\
+         maintainerActs = \"yes\"\n\
          milestoneAutonomy = [{ itemId = \"m1\", level = \"batch\" }, { itemId = \"m2\", level = \"fast\" }, \
          { level = \"step\" }, { itemId = \"m1\", level = \"step\" }]\n\
          components = [{ name = \"app\", path = \"app\" }, { name = \"\", path = \"x\" }, \
@@ -303,6 +306,7 @@ fn an_invalid_factory_value_reads_as_its_default() {
     assert_eq!(record.autonomy, AutonomyLevel::Step);
     assert_eq!(record.hld_paths, None, "one bad path makes the value its default");
     assert!(record.proof_of_delivery);
+    assert!(!record.maintainer_acts, "the Maintainer acts only where the author says so");
     assert_eq!(
         record.item_autonomy,
         [ItemAutonomy { item_id: "m1".into(), level: AutonomyLevel::Batch }]

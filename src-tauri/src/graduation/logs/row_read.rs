@@ -103,7 +103,7 @@ impl ScopeRead<'_> {
     ///
     /// A window reads the rows and the outline of one scope after each append.
     /// The second read finds the file unchanged and takes the fold of the first.
-    pub(super) fn folded(&self) -> Result<Arc<Folded>, Unread> {
+    pub(in crate::graduation) fn folded(&self) -> Result<Arc<Folded>, Unread> {
         let key = self.key();
         let held = || LAST_FOLD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if let (Some(key), Some((known, folded))) = (key.as_ref(), held().as_ref()) {

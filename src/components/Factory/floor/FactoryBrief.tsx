@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../../../api";
-import { onFactoryBriefChanged, onFactoryChanged, onFactoryInboxChanged, onHldIndexChanged } from "../../../factoryEvents";
+import { onFactoryBriefChanged, onFactoryChanged, onFactoryInboxChanged, onHldIndexChanged, onMaintainerActionsChanged } from "../../../factoryEvents";
 import { logDebug, logInfo, logWarn } from "../../../logging";
 import { openBatchDecision, openGo } from "../../../state/batchDecision";
 import { startVisit, visitStart } from "../../../state/briefVisit";
@@ -21,10 +21,12 @@ import { showFactoryRefusal } from "../../../state/factoryToasts";
 import { planFeature } from "../../../state/planThis";
 import type { FactoryState } from "../../../types";
 import type { BriefNext, FactoryBrief as Brief, FocusProposal } from "../../../types/factoryBrief";
+import type { MaintainerAction } from "../../../types/maintainer";
 import { chipRoute, statusWord } from "../queueModel";
 import { KIND_LOOK, inboxRoute } from "../inboxModel";
 import { BriefPart, type BriefRow } from "./BriefPart";
 import { FocusPart } from "./FocusPart";
+import { MaintainerPart } from "./MaintainerPart";
 import {
   goScopeOf,
   changeText,
@@ -135,7 +137,7 @@ export function FactoryBrief({
 
   // FFL-FR-ACQY: the shown answer stays until the new one arrives.
   useEffect(() => {
-    const pending = [onFactoryChanged, onFactoryInboxChanged, onFactoryBriefChanged, onHldIndexChanged].map((on) => on(load));
+    const pending = [onFactoryChanged, onFactoryInboxChanged, onFactoryBriefChanged, onHldIndexChanged, onMaintainerActionsChanged].map((on) => on(load));
     return () => pending.forEach((p) => void p.then((un) => un()).catch(() => {}));
   }, [load]);
 
@@ -177,6 +179,12 @@ export function FactoryBrief({
     else if (row.key === "changes") routeFactoryFromTab({ kind: "change_request", itemId: row.itemId });
     else if (row.itemId) openItem(row.itemId);
     else if (row.hldFeatureId) void openHldFeature(row.hldFeatureId);
+  };
+  /** FFL-FR-AQAJ: the run of the action, else its item. */
+  const openAction = (action: MaintainerAction) => {
+    const { runId, itemId } = action;
+    if (runId) return () => routeFactoryFromTab({ kind: "run", runId, view: "run" });
+    return itemId ? () => openItem(itemId) : undefined;
   };
   const updatePlan = (merges: NonNullable<Brief["outside"]>) => {
     logInfo(["frontend"], "plan update requested", { merges: merges.length });
@@ -265,6 +273,12 @@ export function FactoryBrief({
                     onOpen: () => openItem(itemId),
                   }))}
                 />
+              )}
+              {brief.maintainer === null ? (
+                <Unavailable title="Maintainer" />
+              ) : (
+                brief.maintainer &&
+                brief.maintainer.length > 0 && <MaintainerPart actions={brief.maintainer} label={named} onOpen={openAction} />
               )}
               {brief.changed === null ? (
                 <Unavailable title="Changed" />

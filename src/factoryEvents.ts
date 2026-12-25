@@ -23,6 +23,8 @@ export const HLD_INDEX_CHANGED = "hld-index-changed";
 export const FACTORY_INBOX_CHANGED = "factory-inbox-changed";
 /** FBR-FR-MUUW: the focus or a focus proposal changed. */
 export const FACTORY_BRIEF_CHANGED = "factory-brief-changed";
+/** MNT contract surface: the Maintainer acted. */
+export const MAINTAINER_ACTIONS_CHANGED = "maintainer-actions-changed";
 /** SPL-FR-FAEL: a spend record or a limit was stored. */
 export const FACTORY_SPEND_CHANGED = "factory-spend-changed";
 /** RCN-FR-YMXX: a Reconcile finding changed. */
@@ -43,6 +45,9 @@ export const onFactoryInboxChanged = (
 
 export const onFactoryBriefChanged = (handler: () => void): Promise<UnlistenFn> =>
   listenProject(FACTORY_BRIEF_CHANGED, () => handler());
+
+export const onMaintainerActionsChanged = (handler: () => void): Promise<UnlistenFn> =>
+  alsoAfterResync(listenProject(MAINTAINER_ACTIONS_CHANGED, () => handler()), handler);
 
 export const onFactorySpendChanged = (
   handler: (payload: FactorySpendChangedPayload) => void,

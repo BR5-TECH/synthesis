@@ -35,13 +35,13 @@ const LEVELS: { level: FactoryLevel; label: string }[] = [
 /** SET-FR-YPVJ: the four role slots, in order. */
 const ROLES: { slot: FactoryRoleSlot; label: string }[] = [
   { slot: "planning", label: "Planning" },
-  { slot: "floor", label: "Factory Floor" },
+  { slot: "floor", label: "Maintainer" },
   { slot: "reconcile", label: "Reconcile" },
   { slot: "architecture", label: "Architecture" },
 ];
 
 /** The setting a write changed, so its error shows beside it (SET-FR-IGPE). */
-type Key = "autonomy" | "mergeRule" | "hldPaths" | "components" | "roles" | "proofOfDelivery";
+type Key = "autonomy" | "mergeRule" | "hldPaths" | "components" | "roles" | "maintainerActs" | "proofOfDelivery";
 
 /** SET-FR-CJXN: a picked file outside the project is refused inline. */
 export const HLD_OUTSIDE_PROJECT = "The file is outside the project. Pick a file in the project.";
@@ -390,6 +390,22 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
               </div>
             ))}
           </div>
+        </SettingsRow>
+        {/* SET-FR-EUSY */}
+        <SettingsRow
+          setting="project/factory:maintainer"
+          testId="factory-maintainer-group"
+          htmlFor="factory-maintainer"
+          below={errorFor("maintainerActs")}
+        >
+          <input
+            id="factory-maintainer"
+            className="set-switch"
+            type="checkbox"
+            checked={settings.maintainerActs ?? false}
+            disabled={saving}
+            onChange={(e) => void write("maintainerActs", { ...settings, maintainerActs: e.target.checked })}
+          />
         </SettingsRow>
         <SettingsRow
           setting="project/factory:proof"

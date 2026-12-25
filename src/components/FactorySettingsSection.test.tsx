@@ -58,7 +58,7 @@ afterEach(cleanup);
 const renderSection = () => render(<FactorySettingsSection contentRoot="/proj" />);
 
 describe("FactorySettingsSection", () => {
-  it("SET-FR-XYRT: reads the settings on mount and shows the six groups in order", async () => {
+  it("SET-FR-XYRT: reads the settings on mount and shows the seven groups in order", async () => {
     renderSection();
     const root = await screen.findByTestId("factory-settings");
     expect(invokeMock.mock.calls.filter((c) => c[0] === "get_factory_settings")).toHaveLength(1);
@@ -68,6 +68,7 @@ describe("FactorySettingsSection", () => {
       "factory-hld-group",
       "factory-components-group",
       "factory-roles-group",
+      "factory-maintainer-group",
       "factory-proof-group",
     ]);
   });
@@ -182,14 +183,14 @@ describe("FactorySettingsSection", () => {
     stored = settings({ roles: { planning: "a1", floor: null, reconcile: null, architecture: null } });
     renderSection();
     const planning = await screen.findByRole("combobox", { name: "Planning" });
-    for (const name of ["Factory Floor", "Reconcile", "Architecture"]) {
+    for (const name of ["Maintainer", "Reconcile", "Architecture"]) {
       expect(screen.getByRole("combobox", { name })).toBeInTheDocument();
     }
     await waitFor(() =>
       expect(within(planning).getAllByRole("option").map((o) => o.textContent)).toEqual(["Default agent", "planner", "foreman"]),
     );
     expect(planning).toHaveValue("a1");
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Factory Floor" }), "a2");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Maintainer" }), "a2");
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0].roles.floor).toBe("a2");
     await userEvent.selectOptions(planning, "");
@@ -208,17 +209,29 @@ describe("FactorySettingsSection", () => {
 
   it("SET-FR-KEHU, SET-FR-IGPE: the proof checkbox persists at once; a refusal keeps the value and names the key", async () => {
     renderSection();
-    const box = await screen.findByRole("checkbox");
+    const proof = () => screen.getByRole("checkbox", { name: /Proof of delivery/ });
+    const box = await screen.findByRole("checkbox", { name: /Proof of delivery/ });
     expect(box).toBeChecked();
     expect(screen.getByText("Each run then makes one HTML brief of its change.")).toBeInTheDocument();
     await userEvent.click(box);
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0].proofOfDelivery).toBe(false);
-    await waitFor(() => expect(screen.getByRole("checkbox")).not.toBeChecked());
+    await waitFor(() => expect(proof()).not.toBeChecked());
     handlers.set_factory_settings = () =>
       Promise.reject({ code: "factory_settings_invalid", message: "Not valid.", key: "proofOfDelivery" });
-    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(proof());
     expect(await screen.findByTestId("factory-error-proofOfDelivery")).toHaveTextContent("proofOfDelivery: Not valid.");
-    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(proof()).not.toBeChecked();
+  });
+
+  it("SET-FR-EUSY, SET-FR-IGPE: the Maintainer acts on events only where the author switches it on", async () => {
+    renderSection();
+    const box = await screen.findByRole("checkbox", { name: /Maintainer acts on events/ });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/restart a turn that is stuck.*Its turns cost tokens\./)).toBeInTheDocument();
+    await userEvent.click(box);
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].maintainerActs).toBe(true);
+    await waitFor(() => expect(box).toBeChecked());
   });
 });

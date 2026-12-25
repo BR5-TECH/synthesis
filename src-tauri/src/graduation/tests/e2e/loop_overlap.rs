@@ -355,3 +355,39 @@ fn a_log_failure_with_its_container_left_running_blocks_the_run() {
         .expect_logs_failed(GraduationLogStream::Activity)
         .expect_commits(0);
 }
+
+// GRD-FR-JSKF, GRD-FR-IYYT, RST-FR-SDEN, RST-FR-ADRQ: the Maintainer restarts a
+// work turn that hangs. The old loop returns, the run goes on in the same pass
+// with the files of the stopped turn, and the next work turn reads why. The
+// review does not read it.
+#[test]
+fn a_restart_by_the_maintainer_runs_the_same_phase_again_with_its_text() {
+    Scenario::named("the maintainer restarts a work turn")
+        .work_turn(
+            Script::reports_success()
+                .writes("src/panel.ts", "1\n")
+                .then(|ctx| ctx.restart_turn("work", "The dev server hangs. Do not start it.")),
+        )
+        .run()
+        .expect_state(GraduationRunState::Queued)
+        .expect_interruption("maintainer_restart")
+        .expect_interruption_detail_is("The Maintainer restarted this turn.")
+        .expect_queue_offered_the_run_with_no_loop_standing()
+        .driven_again(vec![
+            Script::reports_success().writes("src/panel.ts", "2\n"),
+            Script::answers_ready("The work answers the prompt."),
+        ])
+        .expect_state(GraduationRunState::Completed)
+        .expect_dispatch_order(&["work", "review"])
+        .expect_dispatch(0, |turn| {
+            assert_eq!(turn.seen.pass, 1, "the same pass");
+            let texts = turn.seen.input["author_steering"].as_array().unwrap();
+            assert_eq!(texts.len(), 1);
+            assert_eq!(texts[0]["from"], "maintainer");
+            assert_eq!(texts[0]["text"], "The dev server hangs. Do not start it.");
+        })
+        .expect_dispatch(1, |turn| {
+            assert!(!turn.seen.input.contains_key("author_steering"), "no such text");
+        })
+        .worktree_holds("src/panel.ts", "2\n");
+}

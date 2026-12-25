@@ -171,7 +171,7 @@ describe("the batch decision", () => {
     await userEvent.click(start);
     expect(calls("start_factory_runs")).toEqual([{ itemIds: ["t1", "t2", "t5"], hold: [{ itemId: "t2", until: ["t1"] }] }]);
     await waitFor(() => expect(batchDecisionRequest()).toBeNull());
-    expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory batch started", { started: 1, held: 1, refused: 0 });
+    expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory batch started", { started: 1, queued: 0, held: 1, refused: 0 });
   });
 
   it("BTD-FR-XZFB: each refused item says why under its row, and the modal stays open", async () => {

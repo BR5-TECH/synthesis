@@ -17,6 +17,7 @@ import {
   pausedLine,
   primaryLabel,
   refusalWords,
+  startedWords,
   startsCells,
 } from "./btdModel";
 import {
@@ -278,6 +279,30 @@ describe("the run tab model", () => {
       "waits for T1",
       "paused by the cost limit",
     ]);
+  });
+
+  it("FRT-FR-TTJR: the group names a hold by the Maintainer and a wait for a slot", () => {
+    const state = factoryState({
+      items: [
+        item("t1", "task", { status: "held", heldFor: ["t3"], heldBy: "maintainer" }),
+        item("t2", "task", { status: "ready", waitsForSlot: true }),
+        item("t3", "task", { status: "ready" }),
+      ],
+      order: ["t1", "t2", "t3"],
+    });
+    expect(waitingRows(state, plan(), "m1", (id) => id.toUpperCase()).map((w) => [w.badge, w.reason])).toEqual([
+      ["held by the Maintainer", "starts after T3 merges"],
+      ["ready", "waits for a slot"],
+    ]);
+  });
+
+  it.each([
+    [1, 0, "1 run started"],
+    [2, 1, "2 runs started, 1 starts when a slot is free"],
+    [0, 2, "2 start when a slot is free"],
+  ])("BTD-FR-VGSF: %i started and %i queued read %s", (started, queued, words) => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
+    expect(startedWords({ started: ids(started), queued: ids(queued), held: [], refused: [] })).toBe(words);
   });
 
   it("FRT-FR-AHWO: the rail lists the run of an ad-hoc item in the rail of each milestone", () => {

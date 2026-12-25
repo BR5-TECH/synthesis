@@ -93,8 +93,8 @@ fn a_codex_turn_reads_the_authors_messages_through_the_served_tool() {
     assert_eq!(
         read["messages"],
         serde_json::json!([
-            { "id": ids[1], "text": "Now.", "mode": "interrupt" },
-            { "id": ids[0], "text": "Later.", "mode": "after_step" }
+            { "id": ids[1], "text": "Now.", "mode": "interrupt", "from": "author" },
+            { "id": ids[0], "text": "Later.", "mode": "after_step", "from": "author" }
         ])
     );
 

@@ -1,7 +1,7 @@
 # Factory orchestrator
 
 **Spec code:** `FOR`
-**HLD:** FA-3, FA-4, FA-5, FA-6, FA-8, FA-13, FA-15, FA-16, FA-17, FA-18
+**HLD:** FA-3, FA-4, FA-5, FA-6, FA-8, FA-13, FA-15, FA-16, FA-17, FA-18, FA-20
 
 ## Intent
 The Factory orchestrator is the deterministic code in the core that decides when approved work may start. It keeps the approval of each feature and each change request, the link from each plan item to its change request, runs, and task branch, the ad-hoc items that the author adds with no plan item, the autonomy levels, the shelf, and the pause. From these and the delivery plan it computes the status of each item, and it gives the eligible change requests to the run queue of `GRD-graduation.md`. It is not an AI agent, and it never runs an agent. The desktop, the Factory tools of agents (`../tools/FTL-factory-tools.md`), and a remote client call the same operations, so each one obeys the same rules. One **Go** of the author covers a whole scope, and the orchestrator then carries the work to the next gate, for days or for months. Out of scope: how a run executes (`GRD-graduation.md`), the HLD index (`HLI-hld-index.md`), the decision inbox (`DIB-decision-inbox.md`), spend and limits (`SPL-spend-and-limits.md`), the brief (`FBR-factory-brief.md`), and the merge of a pull request (`FMR-factory-merge-rule.md`).
@@ -10,14 +10,14 @@ The Factory orchestrator is the deterministic code in the core that decides when
 1. **FOR-FR-SREF** The orchestrator reads the project's delivery plan through `DSR-delivery-source.md`: a Flow file, or a GitHub Project through `GDP-github-delivery-plan.md`. It keeps no copy of the plan. Items, edges, priorities, releases, and HLD citations come from the plan alone.
 2. **FOR-FR-UTFO** The **plan revision** is the sha256 of the plan's Flow document as the orchestrator read it. `get_factory_state` returns it. Each operation that names a `plan_revision` compares it with the current revision first, and refuses with `stale_plan` where they differ. A refused operation writes nothing.
 3. **FOR-FR-NBWQ** The **Factory state** of a project is one file in the folder of the project in `~/.synthesis`, beside the run store of `GRS-graduation-run-log-storage.md`. Each write replaces the whole file atomically through `FSA-filesystem-access.md`. The state survives a restart of the application.
-4. **FOR-FR-KXZU** The Factory state holds the approvals, the recorded HLD hashes, the change request links of OpenSpec changes, the unpublished change requests, the agent profile overrides, the task records, the ad-hoc items, the pause, the holds, and the queue proposals. It holds no plan item, no edge, no priority, and no setting.
+4. **FOR-FR-KXZU** The Factory state holds the approvals, the HLD hashes, the change request links of OpenSpec changes, the unpublished change requests, the agent profile overrides, the task records, the ad-hoc items, the pause, the holds, the accepted starts, the queue proposals, and the state of the Maintainer (per `MNT-maintainer.md`). It holds no plan item, no edge, no priority, and no setting.
 5. **FOR-FR-NYEM** An **approval** records the item id, the **scope fingerprint** of the item at the time of approval, the text hash of each HLD feature the item cites (per `HLI-hld-index.md`), and the instant. `approve_factory_item`, `go_factory` (FOR-FR-MPXG), `create_feature_tasks` (FOR-FR-FDHE), a Ready status that the author sets (FOR-FR-JNUT), and the creation of an ad-hoc item (FOR-FR-DQKL) write an approval. Nothing else does.
 6. **FOR-FR-MKHV** The scope fingerprint of a feature is the sha256 of its name, its description, its stories, and its HLD citation. The stories of a Flow feature are the text of its first Markdown artifact, or its description where it has none. The stories of a GitHub feature are its issue body, which is its description.
 7. **FOR-FR-PGML** The scope fingerprint of a task, a defect, or an ad-hoc item is the sha256 of its name and the text of its change request: the prompt checksum of its draft, or the sha256 of the files of its OpenSpec change.
 8. **FOR-FR-NUES** The order of items, the edges, the external blockers, the priority, the milestone or release of an item, the shelf, the merge rule, and the agent profiles of an item are not part of its scope fingerprint. A change to them keeps the approval.
 9. **FOR-FR-LPTX** An item's **approval state** is `approved` where an approval exists and its fingerprint equals the current fingerprint, `scope_changed` where an approval exists and the fingerprints differ, and `proposed` where no approval exists.
 10. **FOR-FR-QIHM** `approve_factory_item(item_id, plan_revision)` approves a feature, a task, a defect, or an ad-hoc item. It refuses a milestone or an epic with `not_approvable`, and a task or a defect with no change request with `no_change_request`. An approval of an item in the state `scope_changed` replaces the old approval.
-11. **FOR-FR-WGVT** `revoke_factory_approval(item_id)` removes the approval of the item. A run of the item that already started continues. A task or a defect of a feature whose approval is revoked cannot start a new run.
+11. **FOR-FR-WGVT** `revoke_factory_approval(item_id)` removes the approval of the item. A run of the item that already started continues. A task or a defect of a feature whose approval is revoked cannot start a new run. The accepted start of the item ends.
 11. **FOR-FR-JNUT** On a GitHub plan, **Ready means approved**: where the author sets the `Status` of a feature, a task, or a defect to the resolved Ready status (per `GPP-github-polling.md` GPP-FR-VXSB) in Synthesis, the orchestrator approves the item on the terms of FOR-FR-QIHM, after the status is written. The author sets it with the `set_status` edit of `GDP-github-delivery-plan.md` or with the accept of a proposal row that sets it (per `MPR-map-plan-proposals.md` MPR-FR-KYHC). A status that a person sets on GitHub approves nothing. A milestone and an epic take no approval, so their status changes nothing here.
     - *Why:* the author reads Ready as approved and ready to implement, so one decision must not need two actions.
 11. **FOR-FR-SGCY** Where the author moves such an item in Synthesis from the Ready status to an option that is before it in the order of the Status field, the orchestrator removes the approval of the item. A move to an option after it keeps the approval.
@@ -62,7 +62,9 @@ The Factory orchestrator is the deterministic code in the core that decides when
 21. **FOR-FR-SPOQ** The **autonomy level** is `step`, `batch`, or `next_gate`. The project level is in the Factory settings and is `step` where unset. A milestone, a feature, a task, and a defect can have a level of their own. An item takes its own level, else the level of its nearest container that has one, else the project level.
 22. **FOR-FR-MSQP** `set_factory_autonomy(scope, level)` stores the level of the project or of one plan item in the Factory settings, and returns the state. An item scope with a level of `null` removes the item's own level. An epic is refused with `not_approvable`. Only the author's surface calls it: no agent tool reaches it.
 23. **FOR-FR-OCNE** At the levels `step` and `batch`, no run starts unless the author starts it through `start_factory_runs` or `go_factory`. The two levels differ only in what the surfaces offer: one item per start, or a group in one batch decision.
-24. **FOR-FR-KOML** At the level `next_gate`, the orchestrator starts each `ready` item of that level as soon as it is `ready`, in queue order, while the Factory is not paused. It starts nothing that is not `ready`, so it stops at each gate: an approval, a run question, a failure, a pull request to merge, the cost gate, and the pause.
+24. **FOR-FR-HZAK** A **free slot** exists where a new run would work at once: the project slot limit is not full, an executor can take a run, and the credentials of the runs can be read (per `GRD-graduation.md` GRD-FR-KPNP). The orchestrator reads it again before each start. Where no slot is free, it makes no branch and enqueues no run.
+    - *Why:* a run in the queue has a fixed place and a fixed base, so an item that enters it early keeps an old order and an old base.
+24. **FOR-FR-KOML** At the level `next_gate`, the orchestrator starts each `ready` item of that level when a slot is free, in queue order, while the Factory is not paused. It starts nothing that is not `ready`, so it stops at each gate: an approval, a run question, a failure, a pull request to merge, the cost gate, and the pause.
 24. **FOR-FR-UBZD** `preview_factory_go(scope, order)` returns what a **Go** on the scope covers now, with the order that the author set for the change requests with no task. The scope is a **package** (per `MPR-map-plan-proposals.md`), one feature, one milestone, one release, or a list of tasks, defects, and ad-hoc items. The answer names each item with its scope fingerprint, and writes nothing.
 24. **FOR-FR-URID** The preview divides the items: `starts_now`, `waits` with what each one waits on, and `left_out` with a reason: `shelved`, `no_change_request`, `delivered_outside`, or `finished`. An item whose nearest level after the Go is not `next_gate` waits for the author. The preview also names each unpublished change request that becomes a task, the order, each feature that the Go approves, the overlaps, and the merge rule.
 24. **FOR-FR-MPXG** `go_factory(scope, plan_revision, seen, order, hold, merge_rule?)` carries out one Go: it accepts the waiting rows of a package, creates the tasks of the unpublished change requests on the terms of FOR-FR-NVRM, approves each item of `seen` that is not `approved`, and sets the level `next_gate` for the scope.
@@ -77,11 +79,17 @@ The Factory orchestrator is the deterministic code in the core that decides when
 24. **FOR-FR-YVJQ** `set_factory_shelf(target, entry)` puts a plan item or an HLD feature on the **shelf**, and `null` takes it off. The entry holds an optional note of at most 200 characters and an optional date. The Factory settings store it (per `PSS-project-settings-storage.md`). It refuses an ad-hoc item and an id that names nothing with `unknown_item`.
 24. **FOR-FR-RUMU** An item is on the shelf where it, or a container of it, has an entry. The orchestrator starts no run of it, and `start_factory_runs` refuses it with its status. A run in flight continues, and its item keeps the status of the run. The shelf changes no approval. An item that waits on a shelved item keeps waiting.
 24. **FOR-FR-RFUY** The date of an entry is a reminder of the brief (per `FBR-factory-brief.md`). It takes nothing off the shelf and starts nothing.
-25. **FOR-FR-OEMA** `start_factory_runs(item_ids, hold)` starts each named item that is `ready`, in queue order. It refuses each other item with its status as the reason, and refuses each item with `paused` while the Factory is paused, and with `cost_gate` while a limit of its milestone or release is reached (per `SPL-spend-and-limits.md`).
-26. **FOR-FR-RGWB** Each entry of `hold` names an item and the items it is held for. A held item is `held` until each of those items is `merged` or `dropped`. Then the hold ends and the item starts as `start_factory_runs` would start it.
+25. **FOR-FR-FJZW** An **accepted start** is an item that the author started while no slot was free. The Factory state keeps it, and the answer names it in `queued`. The item stays `ready`, and starts on the terms of FOR-FR-KOML at each level. The entry goes when a run of the item starts, or when the item is not approved.
+25. **FOR-FR-HLXI** `waits_for_slot` of an item is true where it is `ready`, only the free slot is missing for a start by FOR-FR-KOML, FOR-FR-FJZW, or FOR-FR-RGWB, the Factory is not paused, and no cost gate holds it. `start_accepted` is true for an accepted start.
+25. **FOR-FR-OEMA** `start_factory_runs(item_ids, hold)` starts each named item that is `ready`, in queue order, or accepts its start (FOR-FR-FJZW). It refuses each other item with its status as the reason, and each item with `paused` while the Factory is paused, and with `cost_gate` while a limit of its milestone or release is reached (per `SPL-spend-and-limits.md`).
+26. **FOR-FR-RGWB** Each entry of `hold` names an item and the items it is held for. A held item is `held` until each of those items is `merged` or `dropped`. Then the hold ends and the item starts as `start_factory_runs` would start it. A hold of the Maintainer ends on the terms of FOR-FR-VTAO.
     - *Why:* the Go window lets the author hold one overlapping item until the other merges, and that one decision covers the later start.
+26. **FOR-FR-QZJR** In-process `hold_item_for(item_id, until)` stores a hold **by the Maintainer** for an item that is `ready` or `waiting`. `until` names 1 to 10 tasks or defects. It refuses each other status of the item with that status, and an unknown id with `unknown_item`. It refuses with `hold_cycle` an item of `until` that is finished, or that waits or is held for the item, also through other items.
+26. **FOR-FR-VTAO** Where a hold by the Maintainer ends, the item is `ready` again. It starts only where FOR-FR-KOML or FOR-FR-FJZW starts it. A hold of the author on the same item replaces it.
+    - *Why:* the author did not start the item, and an agent starts no work.
+26. **FOR-FR-SDCO** `release_factory_hold(item_id)` ends the hold of an item at once, on the terms on which the hold ends by itself. It refuses an item with no hold with `not_held`. Only the author's surface calls it. `held_by` of a held item is `author` or `maintainer`.
 27. **FOR-FR-EHHU** A start creates the item's **task branch**: a work stream of `WKS-work-streams.md`, made from the newest head of the base branch (per WKS-FR-QJUL). The run takes that base branch as its `target_branch` (per `RPR-run-pull-request.md` RPR-FR-DKQQ). The task branch is not listed as a work stream of the author, and the Factory uses no stream of the author.
-27. **FOR-FR-GKWB** A start operation that makes a task branch refreshes the base one time, before the first branch (per WKS-FR-ZKRD).
+27. **FOR-FR-GKWB** A start operation that makes a task branch refreshes the base one time, before the first branch (per WKS-FR-ZKRD). An operation that starts no item refreshes nothing.
 28. **FOR-FR-XJBO** A start enqueues one graduation run of the item's change request on its task branch, dispatched at once: `start_graduation` for a draft, and the apply run of `OCR-openspec-change-runs.md` for an OpenSpec change. The run queue and the project slot limit of `GRD-graduation.md` decide when it works.
 28. **FOR-FR-EMCT** `restart_factory_item(item_id)` starts a new run of an item that is `ready`, `running`, `awaiting_author`, or `failed`, on its task branch. It first discards the latest run of the item where that run is not `completed` and not `discarded`. It refuses each other item with its status, and refuses with `paused` and `cost_gate` as `start_factory_runs` does. A refusal discards nothing.
 28. **FOR-FR-AQZL** Where the new run cannot start after the discard, `restart_factory_item` refuses with the error of the start. The old run stays `discarded` and the item becomes `ready`.
@@ -110,12 +118,12 @@ The Factory orchestrator is the deterministic code in the core that decides when
 38. **FOR-FR-JNZO** `decide_queue_proposal(proposal_id, decision, plan_revision)` accepts or rejects one proposal. An accept applies the change as `apply_queue_change` does, and a reject writes nothing to the plan. Each decision removes the proposal. Only the author's surface calls it.
 38. **FOR-FR-QLXC** The Factory state keeps, for the last 100 decided queue proposals, the id, the comment, and whether the author accepted it. `get_factory_state` does not return them. An agent reads the decision in the discussion (per `../tools/XDT-external-discussion-tools.md` XDT-FR-YMRU).
 38. **FOR-FR-NZVU** `get_factory_state` returns the **role slots** `planning`, `floor`, `reconcile`, and `architecture`, each resolved to an agent id: the agent that the Factory settings name, or the default agent of `FDS-factory-discussions.md` FDS-FR-DIKX where the slot is unset. A slot with no available agent is `null`.
-39. **FOR-FR-MDXF** On project open and on each `"graduation run changed"`, `"delivery source changed"`, `"github delivery plan changed"`, `"drafts changed"`, and change of the plan's Flow file, the orchestrator computes the statuses again, starts what FOR-FR-KOML and FOR-FR-RGWB start, and emits `"factory changed"` where a status, the revision, the `delivered_outside` mark of an item, or the `unpublished` list (FOR-FR-OBVS) changed.
+39. **FOR-FR-MDXF** On project open, on `slot_freed` (per `GRD-graduation.md` GRD-FR-FSQF), and on each `"graduation run changed"`, `"delivery source changed"`, `"github delivery plan changed"`, `"drafts changed"`, and change of the plan's Flow file, the orchestrator computes the statuses again, starts what FOR-FR-KOML and FOR-FR-RGWB start, and emits `"factory changed"` where a status, the revision, the `delivered_outside` mark of an item, or the `unpublished` list (FOR-FR-OBVS) changed.
 39. **FOR-FR-NUTN** The orchestrator does the same on `"draft prompt changed"`, and it also emits `"factory changed"` where the set of old coverage results changed (per `TCV-task-coverage.md` TCV-FR-YRVD).
 39. **FOR-FR-FHCP** Each computation gives the changes of status to the journal of `FBR-factory-brief.md`. A journal that cannot be written logs one `WARN` record and changes no status and no start.
 40. **FOR-FR-VCOV** After a restart, the orchestrator reads the Factory state and the run records, and continues: a run that was in flight belongs to its task record again, and the orchestrator starts no run of an item twice.
-41. **FOR-FR-PSZE** No operation of this module approves, gives a Go, starts, or resumes on behalf of an agent, and no agent sets a level or the shelf. A status that an agent proposes approves nothing before the author accepts it. `pause_factory` with the reason `agent` is the one operation an agent tool calls that changes the Factory state.
-42. **FOR-FR-KQRA** `get_factory_settings()` returns the Factory settings of `PSS-project-settings-storage.md` PSS-FR-MOQI with defaults applied. `set_factory_settings(settings)` stores the HLD files, the components, the role slots, and the proof setting, and refuses with the error of PSS-FR-YIKN where a value is not valid.
+41. **FOR-FR-PSZE** No operation of this module approves, gives a Go, starts, or resumes on behalf of an agent, and no agent sets a level or the shelf. A status that an agent proposes approves nothing before the author accepts it. Only `pause_factory` with the reason `agent` and the hold of FOR-FR-QZJR change what the orchestrator starts on behalf of an agent.
+42. **FOR-FR-KQRA** `get_factory_settings()` returns the Factory settings of `PSS-project-settings-storage.md` PSS-FR-MOQI with defaults applied. `set_factory_settings(settings)` stores the HLD files, the components, the role slots, the proof setting, and the wake-up of the Maintainer, and refuses with the error of PSS-FR-YIKN where a value is not valid.
 43. **FOR-FR-HWEL** Each operation logs its start, its outcome, its counts, and every error, handled ones included, through `LGC-logging.md`. No record carries an item name, a description, a prompt, or an agent message.
 44. **FOR-FR-AXZY** Each operation refuses with `no_project_open` when no project is open, and logs the refusal.
 
@@ -132,6 +140,7 @@ The Factory orchestrator is the deterministic code in the core that decides when
 - `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"` → `go_factory(scope, plan_revision, seen, order, hold, merge_rule?)` → `GoAnswer`. Invoked by `../ui/BTD-batch-decision.md`.
 - `"set factory shelf (target, entry)"` → `set_factory_shelf(target, entry)` → `FactoryState`. Invoked by `../ui/WQU-work-queue.md`, `../ui/RMP-roadmap-proposal.md`, and `../ui/HLE-hld-editor.md`.
 - `"start factory runs (item_ids, hold)"` → `start_factory_runs(item_ids, hold)` → `StartResult`. Invoked by `../ui/WQU-work-queue.md` and `../ui/BTD-batch-decision.md`.
+- `"release factory hold (item_id)"` → `release_factory_hold(item_id)` → `FactoryState`. Invoked by `../ui/WQU-work-queue.md`.
 - `"restart factory item (item_id)"` → `restart_factory_item(item_id)` → `{ run_id }`. Invoked by `../ui/FRT-factory-run-tab.md`.
 - `"send back factory item (item_id, instruction)"` → `send_back_factory_item(item_id, instruction)` → `{ run_id }`. Invoked by `../ui/MGD-merge-decision.md`.
 - `"pause factory (reason)"` → `pause_factory(reason)` → `FactoryState`. Invoked by `../ui/FRG-factory-region.md`, in-process by `SPL-spend-and-limits.md`, and by `../tools/FTL-factory-tools.md` with the reason `agent`.
@@ -147,6 +156,8 @@ The Factory orchestrator is the deterministic code in the core that decides when
 
 ### In-process
 - `record_queue_proposal(proposal)` → `proposal_id`: FOR-FR-STSU. Called by `../tools/FTL-factory-tools.md` only.
+- `hold_item_for(item_id, until)` → `()`: FOR-FR-QZJR. Called by `MNT-maintainer.md` only.
+- `slot_freed()` → `()`: FOR-FR-MDXF. Called by `GRD-graduation.md` only.
 - `record_hld_review(item_ids)` → `()`: FOR-FR-ZNDW. Called by `RCN-reconcile.md`.
 - `record_unpublished_change_request(feature_id, draft_id)` → `()`: FOR-FR-KZHC. Called by `RNF-run-notes-and-follow-ups.md` and by `attach_change_request`.
 - `follow_status(item_id, before, after)` → the refusal of the approval, or none: FOR-FR-JNUT, FOR-FR-SGCY. Called by `GDP-github-delivery-plan.md` and `MPR-map-plan-proposals.md`.
@@ -189,6 +200,9 @@ FactoryItem {
   merge,                         // MergeState of FMR-factory-merge-rule.md in awaiting_merge, else null
   merged_by,                     // "rule" | "author" where the application merged it (FMR-FR-HXTN), else null
   held_for,                      // item ids, or empty
+  held_by,                       // "author" | "maintainer" for a held item, else null (FOR-FR-SDCO)
+  waits_for_slot,                // true where only a free slot is missing (FOR-FR-HLXI)
+  start_accepted,                // true for an accepted start (FOR-FR-FJZW)
   hld,                           // HLD feature ids the item cites, its own or its feature's
   off_hld,                       // true where it cites none
   delivered_outside,             // true for an item delivered outside the Factory (FOR-FR-DQWM)
@@ -237,7 +251,7 @@ GoAnswer {
 }
 GoStep = "package" | "tasks" | "holds" | "merge_rule" | "approvals" | "level"
 
-StartResult { started: item_id[], held: item_id[], refused: { item_id, reason }[] }
+StartResult { started: item_id[], queued: item_id[], held: item_id[], refused: { item_id, reason }[] }
 Hold = { item_id, until: item_id[] }
 
 QueueChange = QueueStep[]     // applied in list order (FOR-FR-BBHQ)
@@ -259,13 +273,14 @@ FactorySettings {
   components,         // { name, path }[]
   roles,              // { planning, floor, reconcile, architecture }: agent id | null
   proof_of_delivery,  // boolean
+  maintainer_acts,    // boolean (MNT-FR-RWWD)
   autonomy,           // Level
   item_autonomy,      // { item_id, level }[]
   merge_rule          // MergeRule of the project
 }
 ```
 
-Errors are typed: `no_project_open`, `stale_plan`, `scope_changed`, `go_in_progress`, `waits_for_left_out`, `note_too_long`, `date_invalid`, `not_approvable`, `no_change_request`, `unknown_item`, `unknown_change`, `unknown_draft`, `draft_already_adhoc`, `draft_locked_by_graduation`, `blank_name`, `invalid_change_name`, `paused`, `cost_gate`, `flow_invalid` with the report of `FGV-flow-graph-validation.md`, `unknown_proposal`, `not_a_feature`, `delivered_outside`, `nothing_to_create`, `order_cycle`, `factory_settings_invalid`, and every error of `GDP-github-delivery-plan.md`, `WKS-work-streams.md`, and `RPR-run-pull-request.md` that an operation passes on.
+Errors are typed: `no_project_open`, `stale_plan`, `scope_changed`, `go_in_progress`, `waits_for_left_out`, `note_too_long`, `date_invalid`, `not_approvable`, `no_change_request`, `unknown_item`, `unknown_change`, `unknown_draft`, `draft_already_adhoc`, `draft_locked_by_graduation`, `blank_name`, `invalid_change_name`, `paused`, `cost_gate`, `not_held`, `hold_cycle`, `flow_invalid` with the report of `FGV-flow-graph-validation.md`, `unknown_proposal`, `not_a_feature`, `delivered_outside`, `nothing_to_create`, `order_cycle`, `factory_settings_invalid`, and every error of `GDP-github-delivery-plan.md`, `WKS-work-streams.md`, and `RPR-run-pull-request.md` that an operation passes on.
 
 This module reads the plan through `DSR-delivery-source.md`, `GDP-github-delivery-plan.md`, and `FDL-flow-delivery.md`; starts runs through `GRD-graduation.md` and `OCR-openspec-change-runs.md`; makes task branches through `WKS-work-streams.md`; reads the pull request state of each run through `RPR-run-pull-request.md`; reads and writes its settings through `PSS-project-settings-storage.md`; and writes its state through `FSA-filesystem-access.md`.
 

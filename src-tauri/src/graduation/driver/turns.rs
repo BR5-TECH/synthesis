@@ -563,6 +563,7 @@ fn stops_in_place(reason: GraduationInterruptionReason) -> bool {
         GraduationInterruptionReason::AuthorPause
             | GraduationInterruptionReason::ApplicationShutdown
             | GraduationInterruptionReason::ProjectChanged
+            | GraduationInterruptionReason::MaintainerRestart
     )
 }
 
@@ -884,7 +885,9 @@ mod tests {
         // An exhaustive match, so a new reason cannot be added without a
         // decision here.
         let expected = |reason: R| match reason {
-            R::AuthorPause | R::ApplicationShutdown | R::ProjectChanged => (true, true),
+            R::AuthorPause | R::ApplicationShutdown | R::ProjectChanged | R::MaintainerRestart => {
+                (true, true)
+            }
             R::LaunchFailed | R::RemoteFailed | R::ExecutionAbandoned => (false, true),
             R::RetryableFailure
             | R::LogPersistenceFailed
@@ -908,6 +911,7 @@ mod tests {
             R::UnreadableAnswer,
             R::ExchangeFailed,
             R::RemoteFailed,
+            R::MaintainerRestart,
         ] {
             let (in_place, review) = expected(reason);
             assert_eq!(stops_in_place(reason), in_place, "{reason:?} stops in place");

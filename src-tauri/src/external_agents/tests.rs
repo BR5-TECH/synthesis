@@ -7,7 +7,7 @@ use tauri::Manager;
 use tempfile::TempDir;
 
 use super::connections::{self, PortState};
-use super::tool_set::{IN_DISCUSSION, READ};
+use super::tool_set::{ACT, IN_DISCUSSION, READ};
 use crate::agent_mcp::{self, agent_mcp_endpoint};
 use crate::comments::Participant;
 use crate::delivery::github::tests::fake::Harness;
@@ -125,15 +125,19 @@ fn the_external_set_is_the_stated_one_and_decides_nothing() {
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     let stated = [
         "search_specifications read_file search_changes read_change search_notes",
-        "search_documents get_document list_skills search_skills load_skill read_hld_feature",
+        "search_documents get_document measure_document list_skills search_skills load_skill read_hld_feature",
         "list_hld_features list_specifications read_factory_brief read_factory_state read_factory_inbox",
-        "read_factory_spend read_run_facts read_task_coverage",
+        "read_factory_spend read_run_facts read_run_activity read_task_coverage",
         "list_plan_issues search_plan_issues read_plan_issue",
         "list_plan_milestones list_openspec_specs read_openspec_spec list_openspec_changes",
         "list_discussions read_discussion open_discussion post_comment",
+        "message_run restart_run_turn hold_item",
+        "ask_user_comment ask_discussion_questions show_surface request_document_export",
         "propose_change_edits propose_prompt_changes propose_diagram_changes propose_new_change",
         "propose_plan_changes propose_openspec_change_edits propose_new_openspec_change",
-        "request_openspec_change_action propose_queue_change propose_run_start propose_focus",
+        "request_openspec_change_action",
+        "decide_change_edits decide_prompt_changes decide_openspec_change_edits",
+        "propose_queue_change propose_run_start propose_focus",
         "pause_factory_runs report_task_coverage",
     ]
     .join(" ");
@@ -150,10 +154,95 @@ fn the_external_set_is_the_stated_one_and_decides_nothing() {
             assert!(tool["inputSchema"]["properties"]["discussion_id"].is_object(), "{name}");
         }
     }
-    // A tool of a conversation turn that is not in the set is not reachable.
-    for name in ["decide_change_edits", "measure_document", "ask_user_comment", "show_surface"] {
+    // EXA-FR-CWNA: a tool that is a part of a turn or of a run is not reachable.
+    for name in ["delegate_tasks", "ask_advisors", "escalate_to_user"] {
         assert!(w.call(name, json!({})).unwrap_err().contains("-32602"), "{name}");
     }
+}
+
+// EXA-FR-RQHZ: a decision tool reaches the proposals on the words of the author
+// in the application, and stops at the authority on other words.
+#[test]
+fn a_decision_tool_works_on_the_words_of_the_author() {
+    let w = World::new();
+    let id =
+        w.open(json!({ "kind": "artifact", "path": "stories/f1.md" }), Some("\nThe story of f1"));
+    let decide = json!({ "discussion_id": id, "instruction": "accept it",
+        "decisions": [{ "id": "p1", "action": "accept" }] });
+    let (before, _) = w.refused("decide_prompt_changes", decide.clone());
+    let comment = crate::notes::new_note_id();
+    crate::comments::append_agent_comment_with(
+        &w.h.machine_store(),
+        crate::comments::ThreadRef::artifact_discussion("stories/f1.md"),
+        &id,
+        comment.clone(),
+        "Accept it.".into(),
+        Vec::new(),
+        crate::comments::Stamp {
+            by: &Participant::Human { login: "octo".into(), display_name: None, email: None },
+            at: &crate::notes::now_rfc3339(),
+        },
+    )
+    .unwrap();
+    w.h.app.manage(crate::agent_conversations::TurnRegistry::default());
+    crate::agent_conversations::note_author_comment(&w.h.handle(), &comment);
+    let (after, _) = w.refused("decide_prompt_changes", decide);
+    assert!(after.contains("No proposal is open on this file"), "{after}");
+    assert_ne!(before, after, "the comment of the external agent authorizes nothing");
+}
+
+// EXA-FR-CWNA: each tool that `conversation_tools` gives a turn on any target is
+// in the external set. The dispatch adds the tools that start a part of a turn.
+#[test]
+fn an_external_agent_gets_each_tool_of_an_internal_one() {
+    use crate::comments::{DiscussionTarget as T, FactorySurface};
+    let w = World::new();
+    let root = w.h.root();
+    let roots = crate::agent_conversations::OwnedRoots::new(root.clone(), root);
+    let surface = |surface| T::Factory { surface, subject: None };
+    for target in [
+        T::Draft { draft_id: "d".into() },
+        T::Artifact { artifact_id: "a.md".into() },
+        T::Change { stream_id: "s".into(), change: "c".into() },
+        T::Map,
+        surface(FactorySurface::Floor),
+        surface(FactorySurface::Roadmap),
+    ] {
+        let origin = crate::agent_conversations::ConversationOrigin {
+            discussion_id: String::new(),
+            target,
+            fragment_target: None,
+        };
+        let author = Participant::synthesis();
+        let (app, roots) = (w.h.handle(), roots.borrowed());
+        let mut of_turn =
+            crate::agent_conversations::external_tools(&app, "", roots, &origin, &author);
+        of_turn.extend(crate::agent_conversations::external_tools_ungated(
+            &app, roots, &origin, &author,
+        ));
+        for tool in of_turn {
+            let name = tool.name();
+            assert!(super::tool_set::serves(name.as_str()), "{name:?} on {:?}", origin.target);
+        }
+    }
+}
+
+// EXA-FR-CWNA, MNT-FR-CKVS, MNT-FR-YJOJ: an external agent holds an item with no
+// discussion, and the record names it as the cause.
+#[test]
+fn an_external_agent_takes_the_actions_of_the_maintainer() {
+    use crate::factory::maintainer::{model::ActionCause, ops::list_actions};
+    use crate::factory::orchestrator::{tests_fake::FakeEffects, tests_start_due::ready};
+    let w = World::new();
+    ready(&w.h, &FakeEffects::default());
+    let hold = json!({ "item_id": "d1", "until": ["t1"], "reason": "Both change the API." });
+    assert_eq!(w.call("hold_item", hold).expect("held")["done"], true);
+    let (text, _) =
+        w.refused("message_run", json!({ "run_id": "g9", "text": "Stop.", "mode": "interrupt" }));
+    assert!(text.contains("No run has this id"), "{text}");
+    let actions = list_actions(&w.h.handle(), None, None).unwrap();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0].cause, ActionCause::External);
 }
 
 // EXA-FR-FQKG, EXA-FR-IFAM, CMS-FR-TGAL, XDT-FR-SUFD, XDT-FR-IECV, XDT-FR-PYXP,
@@ -246,6 +335,9 @@ fn an_external_agent_can_pause_new_runs() {
     let id = w.open(json!({ "kind": "factory", "surface": "floor" }), None);
     let paused = w.call("pause_factory_runs", json!({ "discussion_id": id, "reason": "Wait." }));
     assert_eq!(paused.unwrap()["paused"], true);
+    use crate::factory::maintainer::{model::ActionCause, ops::list_actions};
+    let kept = list_actions(&w.h.handle(), None, None).unwrap();
+    assert_eq!(kept.iter().map(|a| a.cause).collect::<Vec<_>>(), [ActionCause::External]);
     assert!(!w.call("read_factory_state", json!({})).unwrap()["paused"].is_null());
 }
 
@@ -290,6 +382,11 @@ fn a_wrong_call_says_what_to_do() {
         ("propose_queue_change", with(&edits, &file), "about a Factory surface", true),
         ("report_task_coverage", with(&edits, &file), "about a Factory surface", true),
         ("propose_run_start", with(&start, &roadmap), "the Factory surface `floor`", true),
+        ("decide_change_edits", with(&edits, &file), "in a discussion about a change", true),
+        ("decide_prompt_changes", with(&edits, &floor), "in a discussion about a file", true),
+        ("decide_openspec_change_edits", with(&edits, &file), "about an OpenSpec change", true),
+        ("show_surface", with(&edits, &floor), "or the map", true),
+        ("request_document_export", with(&edits, &floor), "or the map", true),
         ("list_openspec_specs", json!({}), "does not use OpenSpec now", false),
         (
             "read_discussion",
@@ -401,7 +498,7 @@ fn a_closed_project_keeps_its_tools_and_refuses_their_calls() {
     // The first list of this process is made while the project is closed.
     w.h.app.state::<crate::project::ProjectState>().clear_root();
     let listed = w.rpc("tools/list", json!({})).1;
-    let count = READ.len() + xdt::NAMES.len() + IN_DISCUSSION.len();
+    let count = READ.len() + xdt::NAMES.len() + ACT.len() + IN_DISCUSSION.len();
     assert_eq!(listed["result"]["tools"].as_array().unwrap().len(), count);
     let (refused, further) = w.refused("read_factory_state", json!({}));
     assert_eq!(further, true);

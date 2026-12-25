@@ -191,6 +191,7 @@ fn a_dropped_change_leaves_no_entry_on_the_record() {
             id: "staged-1".into(),
             text: "Use the cache.".into(),
             mode: "interrupt".into(),
+            by: Default::default(),
             state: "queued".into(),
             turn_kind: "work".into(),
             pass: 1,

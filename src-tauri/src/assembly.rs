@@ -181,6 +181,8 @@ pub(crate) fn start_services(handle: &AppHandle) {
     github_publication::metadata_refresh::listen_for_token_changes(handle);
     // FOR-FR-MDXF: the Factory computes its statuses again on each change of a source.
     factory::orchestrator::recompute::listen(handle);
+    // MNT-FR-CDWI: a turn that hangs makes no event, so a timer looks at it.
+    factory::maintainer::wake::start_timer(handle);
     // CPV-FR-ORPH, CPV-FR-HBEA: the orphan scan and the VM timer.
     compute::commands::start(handle);
 }

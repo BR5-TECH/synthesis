@@ -41,6 +41,9 @@ pub struct AgentProposedResponse {
     pub summary: String,
     /// Display-only.
     pub description: String,
+    /// ESU-FR-ZHYT: display-only; the answer that the agent would choose.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recommended: bool,
 }
 
 /// EAC-FR-18 / EAC-FR-36: one question an agent stopped to ask.

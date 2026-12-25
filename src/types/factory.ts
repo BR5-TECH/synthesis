@@ -8,6 +8,7 @@
  */
 import type { FlowValidationReport } from "./core";
 import type { BranchWriteGuard } from "./mainBranchWrite";
+import type { GoScope, GoStep } from "./factoryGo";
 import type { FlowOverlap } from "./flowPlan";
 import type { DeliveryMilestone, DeliveryMilestones } from "./delivery";
 
@@ -21,6 +22,8 @@ export type FactoryApproval = "proposed" | "approved" | "scope_changed";
 export type FactoryItemStatus =
   | "not_approved"
   | "no_change_request"
+  /** FOR-FR-RUMU: the item, or a container of it, is on the shelf. */
+  | "shelved"
   | "waiting"
   | "ready"
   | "held"
@@ -42,6 +45,27 @@ export type ChangeRequestRef =
 /** FOR-FR-KNKB: the roles whose agent profile an item can override. */
 export type FactoryProfileRole = "implementation" | "review";
 
+/** FOR-FR-PQUQ: an open issue outside the plan. */
+export interface ExternalWait {
+  title: string;
+  url: string;
+}
+
+/** FMR-FR-LXII: how a finished task merges. */
+export type MergeRule = "ask" | "when_green";
+
+/** FOR-FR-YVJQ: what a shelf entry is about. */
+export type ShelfTarget = { kind: "item"; itemId: string } | { kind: "hld_feature"; featureId: string };
+
+/** FOR-FR-YVJQ. */
+export interface ShelfEntry {
+  target: ShelfTarget;
+  note: string | null;
+  /** `YYYY-MM-DD`: the day to look at the entry again. */
+  until: string | null;
+  at: string;
+}
+
 /** FOR contract surface: `FactoryItem`. */
 export interface FactoryItem {
   itemId: string;
@@ -57,6 +81,10 @@ export interface FactoryItem {
   status: FactoryItemStatus;
   /** FOR-FR-LNWX: item ids, in edge document order. */
   waitsOn: string[];
+  /** FOR-FR-PQUQ: the open issues outside the plan that the item waits for. */
+  externalWaits: ExternalWait[];
+  /** FOR-FR-PQUQ: the tracker gives the item, or a container of it, the Blocked status. */
+  blockedOnTracker: boolean;
   heldFor: string[];
   /** HLD feature ids the item cites, its own or its feature's. */
   hld: string[];
@@ -68,6 +96,39 @@ export interface FactoryItem {
   profiles: { implementation: string | null; review: string | null };
   /** FOR-FR-YIZH: the latest run of a task or a defect. Null where it has no run. */
   latestRun: FactoryLatestRun | null;
+  /** FMR-FR-FWGM: the merge state of an item that awaits its merge, else null. Absent from an older backend's answer. */
+  merge?: MergeState | null;
+  /** FMR-FR-HXTN: who merged it through the application, else null. */
+  mergedBy?: "rule" | "author" | null;
+}
+
+/** FMR-FR-RXVB, FMR-FR-FKHC: why a pull request is not green. */
+export type MergeReason =
+  | "checks_pending"
+  | "mergeability_unknown"
+  | "assistance_works"
+  | "review_not_ready"
+  | "no_checks"
+  | "check_failed"
+  | "checks_unreadable"
+  | "behavior_unclear"
+  | "changes_requested"
+  | "conflict"
+  | "branch_behind"
+  | "head_moved"
+  | "blocked_by_github"
+  | "merge_refused"
+  | "no_pull_request"
+  | "pull_request_closed";
+
+/** FMR contract surface: `MergeState`. */
+export interface MergeState {
+  state: "green" | "pending" | "not_green";
+  /** The commit that the state was computed for. */
+  head: string | null;
+  reasons: { code: MergeReason; detail: string | null }[];
+  /** The rule that applies to the item now. */
+  rule: MergeRule;
 }
 
 /** FOR-FR-AXWL: the item after an approval or a revoke, and why GitHub did not take its status. */
@@ -119,6 +180,9 @@ export type FactoryRoleSlot = keyof FactoryRoles;
 export type QueueStep =
   | { kind: "add_edge"; from: string; to: string }
   | { kind: "remove_edge"; from: string; to: string }
+  /** FOR-FR-PQUQ: an issue outside the plan, by its address. */
+  | { kind: "add_external_blocker"; itemId: string; url: string }
+  | { kind: "remove_external_blocker"; itemId: string; url: string }
   | { kind: "set_priority"; itemId: string; priority: FactoryPriority }
   | { kind: "set_release"; itemId: string; release: string | null }
   | { kind: "move"; itemId: string; containerId: string };
@@ -141,7 +205,12 @@ export interface QueueProposal {
 /** FOR contract surface: `FactoryState`. */
 export interface FactoryState {
   planRevision: string;
-  autonomy: { project: FactoryLevel; milestones: { itemId: string; level: FactoryLevel }[] };
+  autonomy: { project: FactoryLevel; items: { itemId: string; level: FactoryLevel }[] };
+  mergeRule: { project: MergeRule; features: { itemId: string; rule: MergeRule }[] };
+  /** FOR-FR-YVJQ. */
+  shelf: ShelfEntry[];
+  /** FOR-FR-TNRU: each Go that is not complete. */
+  gos: { scope: GoScope; step: GoStep; error: string | null }[];
   paused: FactoryPause | null;
   items: FactoryItem[];
   /** FOR-FR-TXHL: task and defect ids in queue order. */
@@ -179,7 +248,7 @@ export interface FeatureTasksAnswer {
 }
 
 /** FOR-FR-MSQP: the scope of an autonomy level. */
-export type FactoryAutonomyScope = { kind: "project" } | { kind: "milestone"; itemId: string };
+export type FactoryAutonomyScope = { kind: "project" } | { kind: "item"; itemId: string };
 
 /** FOR-FR-RGWB. */
 export interface FactoryHold {
@@ -224,7 +293,8 @@ export interface FactorySettings {
   roles: FactoryRoles;
   proofOfDelivery: boolean;
   autonomy: FactoryLevel;
-  milestoneAutonomy: { itemId: string; level: FactoryLevel }[];
+  mergeRule: MergeRule;
+  itemAutonomy: { itemId: string; level: FactoryLevel }[];
 }
 
 /** DIB contract surface: the kind of an inbox item. */
@@ -232,19 +302,41 @@ export type InboxKind =
   | "run_question"
   | "failed_run"
   | "cost_gate"
-  | "feature"
-  | "change_request"
-  | "batch_start"
+  | "go"
   | "hld_hunk"
   | "queue_proposal"
-  | "merge"
-  | "hld_gaps"
-  | "change_set"
+  | "focus_proposal"
   | "follow_up"
-  | "agent_note";
+  | "merge";
 
 /** DIB-FR-JBAS. */
-export type InboxGroup = "blocks_work" | "approvals" | "merges" | "reminders";
+export type InboxGroup = "blocks_work" | "approvals" | "merges";
+
+/** DIB-FR-ZAAZ: the recommended answer, with its reason in one line. */
+export interface InboxRecommendation {
+  answer: "accept" | "dismiss";
+  reason: string;
+  /** DIB-FR-EEKX: what the author saw, as a hash. It goes back with the answer. */
+  basis: string;
+}
+
+/** DIB-FR-WLAM: what a go item waits for. */
+export interface InboxGo {
+  scope: GoScope;
+  /** The items to approve. */
+  approves: string[];
+  /** The items that can start. */
+  starts: string[];
+  /** The count of the change requests with no task. */
+  withoutTask: number;
+}
+
+/** DIB-FR-EEKX: the result of one accepted recommendation. */
+export interface AcceptedRecommendation {
+  id: string;
+  result: "applied" | "refused";
+  error: { code: string; message: string } | null;
+}
 
 /** DIB contract surface: `InboxItem`. */
 export interface InboxItem {
@@ -256,8 +348,8 @@ export interface InboxItem {
   itemIds: string[];
   featureIds: string[];
   runId: string | null;
-  /** DIB-FR-PGHP / DIB-FR-OTGI: a follow-up and an agent note name their id here. */
-  proposalRef: { kind: "plan" | "prompt" | "queue" | "follow_up" | "note"; id: string } | null;
+  /** DIB-FR-PGHP: a follow-up names its id here. */
+  proposalRef: { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up"; id: string } | null;
   askedBy: string | null;
   waitingCount: number;
   since: string;
@@ -269,6 +361,12 @@ export interface InboxItem {
   proofAttached?: boolean | null;
   /** DIB-FR-OVFP: on a merge item alone, the state of the pull request of the latest run. Null where it has none. */
   pullRequestState?: "open" | "closed" | null;
+  /** DIB-FR-WLAM: on a go item alone. Absent for the rows of a plan proposal that are in no package. */
+  go?: InboxGo;
+  /** DIB-FR-OVFP: on a merge item alone. */
+  merge?: MergeState;
+  /** DIB-FR-ZAAZ. */
+  recommendation?: InboxRecommendation;
   /**
    * DIB-FR-VRDP: RFC 3339 UTC. On a run question alone, the instant at which
    * the wait of the agent that asked ends, while it waits. Otherwise `null`.

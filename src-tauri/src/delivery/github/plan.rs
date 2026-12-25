@@ -86,6 +86,10 @@ pub struct PlanTrackerFacts {
     pub updated_at: String,
     pub status: Option<String>,
     pub claim_eligible: bool,
+    /// FDL-FR-SBLQ: the `Status` is the resolved Blocked status. The core alone
+    /// reads it.
+    #[serde(skip)]
+    pub status_is_blocked: bool,
     pub external_blockers: Vec<ExternalBlocker>,
     /// GDP-FR-QGFO: the assignee logins of an issue; empty for a milestone.
     pub assignees: Vec<String>,
@@ -435,6 +439,7 @@ pub fn build_plan(
             updated_at: m.updated_at.clone(),
             status: None,
             claim_eligible: false,
+            status_is_blocked: false,
             external_blockers: Vec::new(),
             assignees: Vec::new(),
             labels: Vec::new(),
@@ -464,6 +469,7 @@ pub fn build_plan(
         });
         let in_progress =
             resolved.as_ref().is_some_and(|(_, progress)| *status == Some(progress.as_str()));
+        let status_is_blocked = blocked_option.is_some() && *status == blocked_option.as_deref();
         facts.insert(
             id.clone(),
             ItemTrackerFacts {
@@ -471,7 +477,7 @@ pub fn build_plan(
                 close_reason: reason,
                 status: status.map(str::to_string),
                 status_is_in_progress: in_progress,
-                status_is_blocked: blocked_option.is_some() && *status == blocked_option.as_deref(),
+                status_is_blocked,
                 open_external_blockers: blockers.len(),
                 issue: Some(IssueReference {
                     host: read.repository.host.clone(),
@@ -492,6 +498,7 @@ pub fn build_plan(
             updated_at: issue.updated_at.clone(),
             status: status.map(str::to_string),
             claim_eligible: eligible,
+            status_is_blocked,
             external_blockers: blockers,
             assignees: issue.assignees.clone(),
             labels: issue.labels.clone(),

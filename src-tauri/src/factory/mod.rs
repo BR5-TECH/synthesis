@@ -8,8 +8,10 @@
 //! The orchestrator gives the HLD index its facts through
 //! [`hld::FactoryFacts`]. The Factory discussions (`FDS-factory-discussions.md`)
 //! are in [`discussions`], Reconcile (`RCN-reconcile.md`) in [`reconcile`], and
-//! the task coverage check (`TCV-task-coverage.md`) in [`coverage`].
+//! the task coverage check (`TCV-task-coverage.md`) in [`coverage`]. The brief
+//! (`FBR-factory-brief.md`) is in [`brief`].
 
+pub mod brief;
 pub mod commands;
 pub mod commands_discussions;
 pub mod commands_orchestrator;
@@ -19,6 +21,7 @@ pub mod error;
 pub mod hld;
 pub mod hld_text;
 pub mod inbox;
+pub mod merge_rule;
 pub mod orchestrator;
 pub mod reconcile;
 pub mod run_facts;

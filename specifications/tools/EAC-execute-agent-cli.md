@@ -216,7 +216,8 @@ AgentResponseEnvelope {
           {
             answer: string,            // non-empty; the value submitted when chosen
             summary: string,           // non-empty, at most 128 characters; guidance: one sentence, 5 words
-            description: string        // display-only, non-empty, at most 256 characters; guidance: 2 sentences, 12 words
+            description: string,       // display-only, non-empty, at most 256 characters; guidance: 2 sentences, 12 words
+            recommended: boolean | absent   // display-only; the answer that the agent would choose (`ESU-escalate-to-user-tool.md` ESU-FR-ZHYT)
           }
         ]
       }

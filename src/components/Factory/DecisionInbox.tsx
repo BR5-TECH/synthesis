@@ -1,8 +1,8 @@
 /**
  * The decision inbox (`INB-decision-inbox.md`): one list of what waits for the
- * author in the Factory, in the order of `list_factory_inbox`, under four group
- * headings. Each row opens the surface where the author decides; the inbox
- * itself invokes no decision operation (INB-FR-REIS).
+ * author in the Factory, in the order of `list_factory_inbox`, under three group
+ * headings. Each row opens the surface where the author decides. The one
+ * decision that the inbox takes is the set of recommendations (INB-FR-REIS).
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
@@ -17,14 +17,19 @@ import { ageOf } from "./factoryModel";
 import {
   GROUP_CUT,
   KIND_LOOK,
+  actionOf,
   agentWaitsFact,
   groupToOpen,
   inboxRoute,
   keepSelection,
+  goFacts,
   mergeFacts,
-  rowTitle,
+  recommended,
+  recommendedWords,
   sections,
+  type RecommendedItem,
 } from "./inboxModel";
+import { RecommendationList } from "./RecommendationList";
 
 interface Props {
   inbox: WidgetState<InboxItem[]>;
@@ -47,16 +52,20 @@ function inTextField(target: EventTarget | null): boolean {
 
 /** INB-FR-SIYJ: the muted line of a row. */
 function metaLine(item: InboxItem, plan: FactoryPlan | null, now: Date): string {
-  const planItem = item.itemId && item.kind !== "change_set" ? (plan?.byId.get(item.itemId)?.name ?? item.itemId) : null;
+  const named = item.itemId ? (plan?.byId.get(item.itemId)?.name ?? item.itemId) : null;
+  // A row whose title is its plan item does not name it again.
+  const planItem = item.kind === "go" || named === item.title ? null : named;
+  const age = ageOf(item.since, now) || null;
   return [
     item.featureIds.length > 0 ? item.featureIds.join(", ") : null,
     planItem,
     item.askedBy,
-    item.waitingCount > 0 && item.kind !== "change_set" ? `${item.waitingCount} ${item.waitingCount === 1 ? "task waits" : "tasks wait"}` : null,
-    // DIB-FR-OVFP: a merge row names the review verdict and the proof.
+    // INB-FR-PJWW / INB-FR-OYWQ: what the row waits for.
+    ...goFacts(item),
     ...mergeFacts(item),
-    // DIB-FR-VBRZ: a change set has the instant of the call, so it has no age.
-    item.kind === "change_set" ? null : ageOf(item.since, now) || null,
+    item.waitingCount > 0 ? `${item.waitingCount} ${item.waitingCount === 1 ? "task waits" : "tasks wait"}` : null,
+    // DIB-FR-FSBB: a go with no instant of its own waits since the call.
+    item.kind === "go" && age === "0 min" ? null : age,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -82,6 +91,17 @@ export function DecisionInbox({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const previous = useRef<InboxItem[]>([]);
+  /** INB-FR-FGTX: the rows of the open recommendation list. */
+  const [offered, setOffered] = useState<RecommendedItem[] | null>(null);
+  const acceptRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** INB-FR-EHLV: the header action can go with the last recommendation. The list then takes the focus. */
+  const closeOffers = () => {
+    setOffered(null);
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) (acceptRef.current ?? listRef.current)?.focus();
+    });
+  };
   const baseId = useId();
   const optionId = (itemId: string) => `${baseId}-row-${itemId}`;
 
@@ -123,6 +143,7 @@ export function DecisionInbox({
   // INB-FR-NGPZ: J, K, A, and Enter while the inbox has focus. The keys do
   // nothing while a text field has focus.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target instanceof HTMLButtonElement && e.target === acceptRef.current) return;
     if (inTextField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
     if (key !== "j" && key !== "k" && key !== "a" && e.key !== "Enter") return;
@@ -142,7 +163,9 @@ export function DecisionInbox({
   };
 
   const count = items.length;
+  const offers = recommended(items);
   return (
+    <>
     <section
       className="dash-widget fac-inbox"
       data-testid="decision-inbox"
@@ -150,7 +173,7 @@ export function DecisionInbox({
       aria-label="Decision inbox"
       onKeyDown={onKeyDown}
     >
-      <div className="dash-widget__head">
+      <div className="dash-widget__head fac-inbox__head">
         <span className="dash-widget__title fac-inbox__title">
           Decision inbox <span className="dash-widget__count">{inbox.data ? count : ""}</span>
         </span>
@@ -168,6 +191,16 @@ export function DecisionInbox({
           <kbd className="kbd">J</kbd>
           <kbd className="kbd">K</kbd> move · <kbd className="kbd">A</kbd> open
         </span>
+        {offers.length > 1 && (
+          <button
+            ref={acceptRef}
+            type="button"
+            className="btn btn--default btn--sm fac-inbox__accept"
+            onClick={() => setOffered(offers)}
+          >
+            Accept {offers.length} recommendations…
+          </button>
+        )}
       </div>
       <div className="dash-widget__body">
         {inbox.error !== null ? (
@@ -184,6 +217,7 @@ export function DecisionInbox({
           // its active descendant.
           <div
             className="fac-inbox__list"
+            ref={listRef}
             role="listbox"
             aria-label="Decision inbox items"
             tabIndex={0}
@@ -220,17 +254,21 @@ export function DecisionInbox({
                       >
                         <span className={look.tone ? `badge badge--${look.tone}` : "badge"}>{look.badge}</span>
                         <span className="fac-inbox__text">
-                          <span className="dash-row__name">{rowTitle(item)}</span>
+                          <span className="dash-row__name">{item.title}</span>
                           {(meta || waits) && (
                             <span className="fac-inbox__meta">
-                              {meta && <span className="fac-inbox__meta-text">{meta}</span>}
-                              {/* INB-FR-FBQS: the wait stays whole when the line is cut. */}
+                              {meta}
+                              {/* INB-FR-FBQS. */}
                               {waits && (
                                 <span className="fac-inbox__meta-wait">
                                   {meta ? ` · ${waits}` : waits}
                                 </span>
                               )}
                             </span>
+                          )}
+                          {/* INB-FR-YOZS. */}
+                          {item.recommendation && (
+                            <span className="fac-inbox__recommended">{recommendedWords(item.recommendation)}</span>
                           )}
                         </span>
                         {/* The row itself is the option that the keys activate, so its button takes no tab stop. */}
@@ -244,7 +282,7 @@ export function DecisionInbox({
                             open(item);
                           }}
                         >
-                          {look.action}
+                          {actionOf(item)}
                         </button>
                       </div>
                     );
@@ -253,7 +291,10 @@ export function DecisionInbox({
                     <button
                       type="button"
                       className="fac-inbox__more"
-                      onClick={() => setExpanded((s) => new Set(s).add(g.group))}
+                      onClick={() => {
+                        setExpanded((s) => new Set(s).add(g.group));
+                        listRef.current?.focus();
+                      }}
                     >
                       {g.items.length - GROUP_CUT} more
                     </button>
@@ -265,5 +306,18 @@ export function DecisionInbox({
         )}
       </div>
     </section>
+    {/* Outside the section, so that a key of the list is no key of the inbox. */}
+    {offered && (
+      <RecommendationList
+        items={offered}
+        returnFocus={acceptRef.current}
+        onClose={closeOffers}
+        onOpen={(item) => {
+          setOffered(null);
+          open(item);
+        }}
+      />
+    )}
+    </>
   );
 }

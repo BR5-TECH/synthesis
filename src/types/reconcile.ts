@@ -5,7 +5,7 @@
  */
 
 /** RCN contract surface: the kind of a finding. */
-export type ReconcileFindingKind = "in_sync" | "hld_hunk" | "off_hld" | "changed_since_planned";
+export type ReconcileFindingKind = "hld_hunk" | "off_hld" | "changed_since_planned";
 
 /** RCN contract surface: one answer of the decision ledger. */
 export interface ReconcileAnswer {
@@ -32,6 +32,13 @@ export interface ReconcileFinding {
   proposalRef: { proposalId: string; path: string } | null;
   /** RFC 3339 UTC: the latest merge that the finding rests on. */
   mergedAt: string;
+}
+
+/** RCN contract surface: the answer of `"list reconcile findings"`. */
+export interface ReconcileFindings {
+  findings: ReconcileFinding[];
+  /** RCN-FR-OKWL: the count of the items in sync of the last pass. */
+  inSync: number;
 }
 
 /** RCN-FR-YMXX: the payload of `"reconcile findings changed"`. */

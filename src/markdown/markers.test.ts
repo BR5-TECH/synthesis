@@ -9,6 +9,7 @@ import {
   findCommentClose,
   scanBlockComment,
   splitInlineComments,
+  withoutComments,
 } from "./markers";
 
 describe("vertical break grammar (EDT-FR-QALB)", () => {
@@ -138,5 +139,17 @@ describe("the close of a comment (EDT-FR-UYPS, EDT-FR-KMAR)", () => {
     expect(scanBlockComment(["<!-- x --!>"], 0)).toEqual({ end: 1, raw: "<!-- x --!>" });
     expect(scanBlockComment(["<!-- x --!> shown -->"], 0)).toBeNull();
     expect(commentText("<!-- x --!>")).toBe("x");
+  });
+});
+
+describe("a line without its comments (HLI-FR-PRNP)", () => {
+  it.each([
+    ["Alerts <!-- id: FA-3 -->", "Alerts "],
+    ["<!-- a -->One<!-- b --> two", "One two"],
+    ["No comment", "No comment"],
+    ["An open <!-- one", "An open <!-- one"],
+    ["A short <!--> one", "A short <!--> one"],
+  ])("%s", (line, text) => {
+    expect(withoutComments(line)).toBe(text);
   });
 });

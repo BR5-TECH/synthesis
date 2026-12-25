@@ -7,20 +7,26 @@
 use crate::runtime::AppHandle;
 
 use crate::logging::BUFFER;
-use crate::project_settings::factory_settings::AutonomyLevel;
+use crate::project_settings::factory_settings::{AutonomyLevel, Focus, MergeRule, ShelfTarget};
 
+use super::brief::model::FactoryBrief;
+use super::brief::ops as brief;
 use super::coverage::model::TaskCoverage;
 use super::hld::ChangeRequestRef;
+use super::inbox::accept::{AcceptedItem, Chosen};
 use super::inbox::model::InboxItem;
+use super::merge_rule::model::MergeReason;
 use super::orchestrator::effects::LiveEffects;
+use super::orchestrator::go::model::{Go, GoAnswer, GoPreview, GoScope, Seen};
 use super::orchestrator::model::{
     AutonomyScope, ChangeRequestOrder, FactoryItem, FactoryState, FeatureStories,
     FeatureTasksAnswer, Hold, PauseReason, ProfileRole, ProposalDecision, QueueChange,
     QueuePreview, StartResult,
 };
 use super::orchestrator::ops_create_tasks::CreateTasks;
+use super::orchestrator::ops_shelf::ShelfNote;
 use super::orchestrator::ready::{self, ApprovalAnswer, ReadyEffect};
-use super::orchestrator::{ops_adhoc, ops_control, ops_items, start};
+use super::orchestrator::{ops_adhoc, ops_control, ops_items, ops_shelf, start};
 use super::spend::model::{Spend, SpendLimit, SpendScope};
 use super::FactoryError;
 
@@ -90,9 +96,83 @@ pub fn create_feature_tasks(
             feature_id: &feature_id,
             plan_revision: &plan_revision,
             order: &order,
+            only: None,
             approve,
         },
     )
+}
+
+/// FOR-FR-UBZD: `"preview factory go (scope, order)"`. It writes nothing.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn preview_factory_go(
+    app: AppHandle,
+    scope: GoScope,
+    order: Vec<ChangeRequestOrder>,
+) -> Result<GoPreview, FactoryError> {
+    super::orchestrator::go::preview::preview_impl(&app, &BUFFER, &LiveEffects, &scope, &order)
+}
+
+/// FOR-FR-MPXG: `"go factory (scope, plan_revision, seen, order, hold,
+/// merge_rule)"`. Only the author's surface calls it (FOR-FR-PSZE): no agent
+/// tool reaches it.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn go_factory(
+    app: AppHandle,
+    scope: GoScope,
+    plan_revision: String,
+    seen: Vec<Seen>,
+    order: Vec<ChangeRequestOrder>,
+    hold: Vec<Hold>,
+    merge_rule: Option<MergeRule>,
+) -> Result<GoAnswer, FactoryError> {
+    let go = Go { scope, plan_revision, seen, order, hold, merge_rule };
+    super::orchestrator::go::run::go_impl(&app, &BUFFER, &LiveEffects, go)
+}
+
+/// FMR-FR-FJRP: `"set factory merge rule (scope, rule)"`. No agent tool reaches
+/// it (FMR-FR-KDIX).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn set_factory_merge_rule(
+    app: AppHandle,
+    scope: AutonomyScope,
+    rule: Option<MergeRule>,
+) -> Result<FactoryState, FactoryError> {
+    super::merge_rule::ops::set_rule_impl(&app, &BUFFER, &LiveEffects, scope, rule)
+}
+
+/// FMR-FR-QHIS: `"merge factory item (item_id, expected_head,
+/// accept_reasons)"`. No agent tool reaches it (FMR-FR-KDIX).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn merge_factory_item(
+    app: AppHandle,
+    item_id: String,
+    expected_head: String,
+    accept_reasons: Vec<MergeReason>,
+) -> Result<FactoryItem, FactoryError> {
+    super::merge_rule::ops::merge_item_impl(
+        &app,
+        &BUFFER,
+        &LiveEffects,
+        &item_id,
+        &expected_head,
+        accept_reasons,
+    )
+}
+
+/// FOR-FR-YVJQ: `"set factory shelf (target, entry)"`. No agent tool reaches
+/// it.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn set_factory_shelf(
+    app: AppHandle,
+    target: ShelfTarget,
+    entry: Option<ShelfNote>,
+) -> Result<FactoryState, FactoryError> {
+    ops_shelf::set_shelf_impl(&app, &BUFFER, &LiveEffects, target, entry)
 }
 
 /// FOR-FR-DQKL: `"add factory adhoc item (draft id, name, openspec change)"`.
@@ -234,6 +314,17 @@ pub fn decide_queue_proposal(
     ops_control::decide_impl(&app, &BUFFER, &LiveEffects, &proposal_id, decision, &plan_revision)
 }
 
+/// DIB-FR-EEKX: `"accept inbox recommendations (items)"`. No agent tool reaches it
+/// (DIB-FR-GBVX).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn accept_inbox_recommendations(
+    app: AppHandle,
+    items: Vec<Chosen>,
+) -> Result<Vec<AcceptedItem>, FactoryError> {
+    super::inbox::accept::accept_impl(&app, &BUFFER, &LiveEffects, &items)
+}
+
 /// DIB-FR-RPGJ: `"list factory inbox"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
@@ -264,4 +355,42 @@ pub fn set_factory_limit(
 #[project_scope_macros::blocking_command]
 pub fn load_task_coverage(app: AppHandle) -> Result<Vec<TaskCoverage>, FactoryError> {
     super::coverage::load_impl(&app, &BUFFER, &LiveEffects)
+}
+
+/// FBR-FR-JZNK: `"get factory brief (since)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn get_factory_brief(
+    app: AppHandle,
+    since: Option<String>,
+) -> Result<FactoryBrief, FactoryError> {
+    brief::get_brief_impl(&app, &BUFFER, &LiveEffects, since.as_deref())
+}
+
+/// FBR-FR-ESSI: `"mark factory brief seen (at)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn mark_factory_brief_seen(app: AppHandle, at: String) -> Result<(), FactoryError> {
+    brief::mark_seen_impl(&app, &BUFFER, &at)
+}
+
+/// FBR-FR-BJEJ: `"set factory focus (focus)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn set_factory_focus(
+    app: AppHandle,
+    focus: Option<Focus>,
+) -> Result<FactoryBrief, FactoryError> {
+    brief::set_focus_impl(&app, &BUFFER, &LiveEffects, focus)
+}
+
+/// FBR-FR-LIII: `"decide focus proposal (proposal_id, decision)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn decide_focus_proposal(
+    app: AppHandle,
+    proposal_id: String,
+    decision: ProposalDecision,
+) -> Result<FactoryBrief, FactoryError> {
+    brief::decide_focus_impl(&app, &BUFFER, &LiveEffects, &proposal_id, decision)
 }

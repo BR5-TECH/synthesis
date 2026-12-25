@@ -1,8 +1,11 @@
 //! The tests of the features of one HLD file and of the index of several
 //! (`HLI-hld-index.md` HLI-FR-MJIS to HLI-FR-WQSZ). Everything here is pure.
 
+use super::assign::next_id;
 use super::index::{component_of, index_of};
-use super::parse::{is_feature_id, parse_features, text_hash};
+use super::parse::{
+    feature_text, is_feature_id, parse_features, text_hash, titled_line, with_marker,
+};
 use crate::project_settings::factory_settings::Component;
 
 const HLD: &str = "\
@@ -181,4 +184,86 @@ fn the_index_keeps_the_first_occurrence_of_each_id() {
         index.duplicates.iter().map(|d| (d.id.as_str(), d.path.as_str(), d.line)).collect();
     assert_eq!(dups, [("A-1", "docs/HLD.md", 3), ("A-2", "core/HLD.md", 1)]);
     assert_eq!(index.feature_count(), 3);
+}
+
+/// HLI-FR-MJIS, HLI-FR-OVEU, HLI-FR-PRNP, HLI-FR-TWFI: a feature carries its ID
+/// in the title or in an ID marker. The marker is in no title, and a visible
+/// ID counts before it.
+#[test]
+fn a_feature_can_hide_its_id_in_a_comment() {
+    for (name, text, expected) in [
+        ("list item", "- **Brief.** <!-- id: FA-20 --> It says.", Some(("FA-20", "Brief"))),
+        ("no spaces", "- **Brief.**<!--id:FA-20-->", Some(("FA-20", "Brief"))),
+        ("heading", "#### Brief <!-- id: FA-20 -->", Some(("FA-20", "Brief"))),
+        ("level 3 heading", "### Brief <!-- id: FA-20 -->", Some(("FA-20", "Brief"))),
+        ("visible wins", "- **FA-1 Brief.** <!-- id: FA-20 -->", Some(("FA-1", "Brief"))),
+        ("first marker", "- **B.** <!-- id: A-1 --> <!-- id: A-2 -->", Some(("A-1", "B"))),
+        ("after a comment", "- **B.** <!-- note --> <!-- id: A-2 -->", Some(("A-2", "B"))),
+        ("no ID in it", "- **Brief.** <!-- id: soon -->", None),
+        ("other comment", "- **Brief.** <!-- FA-20 -->", None),
+        ("not closed", "- **Brief.** <!-- id: FA-20", None),
+        ("empty comment", "- **Brief.** <!--> id: FA-20 -->", None),
+        ("no bold text", "- Brief <!-- id: FA-20 -->", None),
+        ("level 2 heading", "## Brief <!-- id: FA-20 -->", None),
+        ("in a fence", "```\n- **Brief.** <!-- id: FA-20 -->\n```", None),
+    ] {
+        let got = parse_features(text);
+        let got = got.first().map(|f| (f.id.as_str(), f.title.as_str()));
+        assert_eq!(got, expected, "{name}");
+    }
+}
+
+/// HLI-FR-GGAY, HLI-FR-PRNP: a marker that is added changes no hash, also on a
+/// nested feature, and no agent reads it in the text of a feature.
+#[test]
+fn an_id_marker_changes_no_hash_and_no_text() {
+    let plain = "- **A-1 Outer.** x\n  - **Inner.** y\n  - z";
+    let marked = "- **A-1 Outer.** x\n  - **Inner.** <!-- id: A-2 --> y\n  - z";
+    assert_eq!(parse_features(marked)[0].text_hash, parse_features(plain)[0].text_hash);
+    assert_eq!(feature_text(marked, "A-1").as_deref(), Some(plain));
+    assert_eq!(feature_text(marked, "A-2").as_deref(), Some("  - **Inner.** y"));
+}
+
+/// HLI-FR-EFVS: where the marker goes on each form of a line, and that the
+/// line then has the ID and the title.
+#[test]
+fn a_marker_goes_after_the_title() {
+    for (line, expected) in [
+        ("- **Brief.** It says.", Some("- **Brief.** <!-- id: A-9 --> It says.")),
+        ("  2) **Brief** x\r", Some("  2) **Brief** <!-- id: A-9 --> x\r")),
+        ("#### Brief", Some("#### Brief <!-- id: A-9 -->")),
+        ("### Brief ##  ", Some("### Brief <!-- id: A-9 --> ##  ")),
+        ("## Brief", None),
+        ("Plain text.", None),
+        ("- **.**", None),
+    ] {
+        let titled = titled_line(line);
+        let got = titled.as_ref().map(|t| with_marker(line, t.marker_at, "A-9"));
+        assert_eq!(got.as_deref(), expected, "{line:?}");
+        if let Some(new) = got {
+            let again = titled_line(&new).unwrap();
+            assert_eq!((again.id.as_deref(), again.title.as_str()), (Some("A-9"), "Brief"));
+        }
+    }
+}
+
+/// HLI-FR-RIKY, HLI-FR-OGPB: the prefix comes from the capability, and the
+/// number is after the highest one that any file, plan item, or specification
+/// names.
+#[test]
+fn the_next_id_follows_the_capability_and_is_never_used_again() {
+    let index = |text: &str| index_of(vec![("docs/HLD.md".into(), Some(text.into()))], &[]);
+    let hld = "### Factory\n- **FA-1 A.** x\n- **FA-7 B.** x\n- **ZZ-9 Odd.** x\n\
+               ### DR: Drafts\n### Family\n### WS: Space\n- **WS-2 C.** x";
+    for (name, capability, cited, expected) in [
+        ("after the highest", Some("Factory"), vec![], "FA-8"),
+        ("a removed feature that the plan cites", Some("Factory"), vec!["FA-30"], "FA-31"),
+        ("another prefix does not count", Some("WS: Space"), vec!["FA-30"], "WS-3"),
+        ("the code of an empty capability", Some("DR: Drafts"), vec![], "DR-1"),
+        ("a prefix in use grows", Some("Family"), vec![], "FAM-1"),
+        ("no capability", None, vec![], "FT-1"),
+    ] {
+        let cited: Vec<String> = cited.into_iter().map(str::to_string).collect();
+        assert_eq!(next_id(&index(hld), &cited, capability), expected, "{name}");
+    }
 }

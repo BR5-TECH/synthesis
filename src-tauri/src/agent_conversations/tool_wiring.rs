@@ -259,8 +259,9 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(asked_questions),
         )),
-        // FTL-FR-OOUJ: the five Factory tools that each surface gets. The HLD
+        // FTL-FR-OOUJ: the six Factory tools that each surface gets. The HLD
         // read tools go to every turn and follow the plan tools.
+        erase_tool(ftl::ReadFactoryBriefTool::new(app.clone())),
         erase_tool(ftl::ReadFactoryStateTool::new(app.clone())),
         erase_tool(ftl::ReadFactoryInboxTool::new(app.clone())),
         erase_tool(ftl::ReadFactorySpendTool::new(app.clone())),
@@ -276,11 +277,18 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
         erase_tool(ftl::ReadTaskCoverageTool::new(app.clone())),
         erase_tool(ftl::ReportTaskCoverageTool::new(app.clone(), author.clone())),
     ];
-    // FTL-FR-GDOQ: only a surface of the `floor` slot gets the start proposal
-    // and the pause tool.
+    // FTL-FR-GDOQ: only a surface of the `floor` slot gets the start proposal,
+    // the focus proposal, and the pause tool.
     let surface = origin.factory_target().map(|(s, _)| s);
     if surface.is_some_and(|s| s.slot() == comments::FactorySlot::Floor) {
         tools.push(erase_tool(ftl::ProposeRunStartTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(proposed),
+        )));
+        tools.push(erase_tool(ftl::ProposeFocusTool::new(
             app.clone(),
             roots.owned(),
             origin.clone(),

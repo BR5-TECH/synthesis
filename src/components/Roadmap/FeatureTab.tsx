@@ -17,14 +17,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
+import { openGo } from "../../state/batchDecision";
 import { factoryColumn, factoryKindColumn } from "../../state/discussionColumn";
 import { setFeatureOutlineWidth, useFeatureOutlineWidth } from "../../state/featureOutline";
 import { loadFactoryPlan } from "../../state/factoryPlan";
 import { showFactoryDone, showFactoryRefusal, showStatusNotSet } from "../../state/factoryToasts";
 import { openFeatureChangeRequests, openFeaturePlanning, openProjectFile, relabelFactoryTab, roadmapTarget } from "../../state/factoryTabs";
 import { useProjectAgents } from "../../state/agentRegistry";
-import type { FactoryDiscussionTarget, FactoryTabTarget } from "../../types";
+import type { FactoryDiscussionTarget, FactoryTabTarget, ShelfTarget } from "../../types";
 import { nicknameOf } from "../Editor/hld/useHldEditor";
+import { ShelfDialog, shelfEntryOf, shelfWords, takeOffShelf } from "../Factory/ItemDialogs";
 import { CoverageCard, useFeatureCoverage } from "../Factory/taskCoverage/CoverageCard";
 import { coverageRequest } from "../Factory/taskCoverage/coverageModel";
 import { useFactoryLoad } from "../Factory/useFactoryLoad";
@@ -153,6 +155,9 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   );
   const draftNames = useDraftNames(draftIds);
   const coverage = useFeatureCoverage(itemId);
+  const [shelving, setShelving] = useState(false);
+  const shelfTarget: ShelfTarget = { kind: "item", itemId };
+  const shelved = shelfEntryOf(state.data?.shelf ?? [], shelfTarget);
   const changeRequests: ChangeRequestEntry[] = [
     ...tasks.map((t) => ({ key: t.itemId, title: titles.get(t.itemId) ?? plan.data?.byId.get(t.itemId)?.name ?? t.itemId, mark: null })),
     ...draftIds.map((id) => ({ key: unpublishedRowId(id), title: draftNames.get(id) ?? id, mark: NO_TASK_MARK })),
@@ -219,13 +224,14 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   return (
     <div className="rmp-feature-tab" data-testid="rmp-feature-tab">
       {toolbar}
+      {shelving && <ShelfDialog target={shelfTarget} name={name} onClose={() => setShelving(false)} />}
       <FeatureView
         subject={subject}
         position={null}
         overlay={false}
         selectedScenario={scenario?.index ?? null}
         onSelectScenario={setScenario}
-        barLine={null}
+        barLine={shelved ? ["On the shelf", shelfWords(shelved)].filter(Boolean).join(" · ") : null}
         layout={layout}
         changeRequests={{ entries: changeRequests, onOpen: (key) => openFeatureChangeRequests(itemId, key) }}
         coverage={
@@ -260,13 +266,37 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
             )}
             <button
               type="button"
-              className={approved ? "btn btn--sm" : "btn btn--primary btn--sm"}
+              className="btn btn--sm"
               disabled={deciding || (deliveredOutside && !approved)}
               title={deliveredOutside && !approved ? "GitHub reports this feature as done, so it takes no approval." : undefined}
               onClick={() => void decide(!approved)}
             >
               {approved ? "Revoke approval" : "Approve"}
             </button>
+            {/* RMP-FR-DTPP, RMP-FR-XJCP: a feature on the shelf offers its way back in place of the Go. */}
+            {shelved ? (
+              <button type="button" className="btn btn--primary btn--sm" onClick={() => void takeOffShelf(shelfTarget)}>
+                Take off the shelf
+              </button>
+            ) : (
+              !deliveredOutside && (
+                <>
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShelving(true)}>
+                    Put on the shelf…
+                  </button>
+                  {changeRequests.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--sm"
+                      data-testid="plan-feature-go"
+                      onClick={() => openGo({ scope: { kind: "feature", itemId }, name })}
+                    >
+                      Go…
+                    </button>
+                  )}
+                </>
+              )
+            )}
           </>
         }
         discussion={

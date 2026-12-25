@@ -36,6 +36,9 @@ pub(super) struct FakeGithub {
     post_queue: Mutex<std::collections::VecDeque<Result<Value, GithubWriteFailure>>>,
     patches: Mutex<Vec<(String, String, Value)>>,
     patch_answer: Mutex<Option<Result<Value, GithubWriteFailure>>>,
+    /// Every `(path, body)` of a PUT, and the answers that wait.
+    puts: Mutex<Vec<(String, Value)>>,
+    put_queue: Mutex<std::collections::VecDeque<Result<Value, GithubWriteFailure>>>,
 }
 
 impl FakeGithub {
@@ -76,6 +79,11 @@ impl FakeGithub {
         self.posts.lock().unwrap().clone()
     }
 
+    /// Answer the next PUT with `answer`.
+    fn queue_put(&self, answer: Result<Value, GithubWriteFailure>) {
+        self.put_queue.lock().unwrap().push_back(answer);
+    }
+
     /// Answer the next updates with `answer`.
     pub(super) fn answer_patch(&self, answer: Result<Value, GithubWriteFailure>) {
         *self.patch_answer.lock().unwrap() = Some(answer);
@@ -113,6 +121,16 @@ impl GithubPullRequests for FakeGithub {
     ) -> Result<Value, GithubWriteFailure> {
         self.patches.lock().unwrap().push((secret.to_string(), path.to_string(), body.clone()));
         self.patch_answer.lock().unwrap().clone().unwrap_or(Err(GithubWriteFailure::Unreachable))
+    }
+
+    fn put_json(
+        &self,
+        _secret: &str,
+        path: &str,
+        body: &Value,
+    ) -> Result<Value, GithubWriteFailure> {
+        self.puts.lock().unwrap().push((path.to_string(), body.clone()));
+        self.put_queue.lock().unwrap().pop_front().unwrap_or(Err(GithubWriteFailure::Unreachable))
     }
 
     fn get_json(&self, secret: &str, path: &str) -> Result<Value, GithubFailure> {
@@ -703,4 +721,52 @@ fn a_graphql_call_reaches_the_address_of_the_host() {
     let refused = graphql_data(json!({ "data": null, "errors": [{ "message": "No access" }] }));
     assert_eq!(refused, Err(GithubWriteFailure::Invalid("No access".into())));
     assert_eq!(graphql_data(json!({})), Err(GithubWriteFailure::Unreachable));
+}
+
+// FMR-FR-VQLT, FMR-FR-BFAO, FMR-FR-FQVU: a merge names the head that the caller
+// decided on. An answer that does not say `merged` is no success. Where the
+// token cannot read which methods the repository allows, the next one is tried,
+// and any other refusal is sent one time.
+#[test]
+fn a_merge_names_its_head_and_the_allowed_method() {
+    let refused = |text: &str| Err(GithubWriteFailure::Invalid(text.into()));
+    let no_squash = "Squash merges are not allowed on this repository.";
+    let merged = || Ok(json!({ "merged": true }));
+    for (settings, answers, methods, expected) in [
+        (json!({ "allow_merge_commit": true }), vec![merged()], vec!["merge"], Ok(())),
+        (json!({}), vec![refused(no_squash), merged()], vec!["squash", "merge"], Ok(())),
+        (json!({}), vec![Ok(json!({ "merged": false }))], vec!["squash"], Err("merge_refused")),
+        (json!({}), vec![refused("No.")], vec!["squash"], Err("merge_refused: No.")),
+        (json!({}), vec![Err(GithubWriteFailure::Conflict)], vec!["squash"], Err("head_moved")),
+    ] {
+        let f = repo_with_origin("https://github.com/acme/widgets.git");
+        let (store, tokens) = token_ready();
+        let github = FakeGithub::new();
+        github.answer("/repos/acme/widgets", Ok(settings));
+        answers.into_iter().for_each(|answer| github.queue_put(answer));
+        let access = PullRequestAccess {
+            project: GithubAccess {
+                root: &f.root(),
+                store: &store,
+                tokens: &tokens,
+                project_key: "/dev/acme",
+            },
+            client: &github,
+        };
+        let done = crate::git::pull_requests::merge::merge_pull_request_reported(
+            &NullSink,
+            &crate::logging::BUFFER,
+            &access,
+            7,
+            "abc",
+        );
+        assert_eq!(done, expected.map_err(str::to_string));
+        let puts = github.puts.lock().unwrap().clone();
+        let sent: Vec<&str> =
+            puts.iter().map(|(_, body)| body["merge_method"].as_str().unwrap()).collect();
+        assert_eq!(sent, methods);
+        assert!(puts.iter().all(|(path, body)| {
+            path == "/repos/acme/widgets/pulls/7/merge" && body["sha"] == "abc"
+        }));
+    }
 }

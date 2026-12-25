@@ -18,6 +18,7 @@ import {
   hunksByFeature,
   lineOf,
   outlineOf,
+  titledLineAt,
   unplannedCount,
   type HunkPlace,
 } from "./hldModel";
@@ -102,6 +103,46 @@ describe("hunks", () => {
   it("HLE-FR-NYCS: a hunk whose text is gone falls back to its hint", () => {
     expect(hunkOffset("abc", hunk("x", { before: "zzz", hint: 2 }))).toBe(2);
     expect(hunkOffset("abc", hunk("x", { hint: 99 }))).toBe(3);
+  });
+});
+
+describe("hidden IDs and titled lines", () => {
+  const DOC = [
+    "### FA: Factory",
+    "",
+    "- **Capture.** <!-- id: FA-1 --> The card is captured.",
+    "  - **Rule.** A nested point.",
+    "- **Refunds.** The money goes back.",
+    "",
+    "  A second paragraph.",
+    "",
+    "Loose text.",
+    "",
+    "#### Alerts <!-- id: FA-3 -->",
+    "",
+    "An alert is sent.",
+    "",
+    "#### Reports",
+    "",
+    "A report is made.",
+  ].join("\n");
+  const ids = new Set(["FA-1", "FA-3"]);
+  const at = (text: string) => DOC.indexOf(text);
+
+  it("HLE-FR-TQZX, HLI-FR-PRNP: a feature with a hidden ID has a range", () => {
+    expect(featureRanges(DOC, ids).map((r) => r.id)).toEqual(["FA-1", "FA-3"]);
+    expect(featureAt(featureRanges(DOC, ids), at("nested point"))).toBe("FA-1");
+    expect(featureAt(featureRanges(DOC, ids), at("money"))).toBeNull();
+  });
+
+  it.each([
+    ["a list item", "money", 5, "Refunds"],
+    ["a later paragraph of the item", "second", 5, "Refunds"],
+    ["a heading with no feature in it", "report is", 15, "Reports"],
+    ["text under a capability", "Loose", null, null],
+  ])("HLE-FR-KWVJ: %s", (_name, text, line, title) => {
+    const found = titledLineAt(DOC, at(text), ids);
+    expect(found && [found.line, found.title]).toEqual(line === null ? null : [line, title]);
   });
 });
 

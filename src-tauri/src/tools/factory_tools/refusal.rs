@@ -85,6 +85,16 @@ impl FactoryToolRefusal {
         Self::invalid("bad_items", "Give 1 to 20 item ids.")
     }
 
+    /// FTL-FR-HDGD: **bad items** of a focus.
+    pub fn bad_focus_items() -> Self {
+        Self::invalid("bad_items", "Give at most 10 item ids, and only ids that the plan holds.")
+    }
+
+    /// FTL-FR-HDGD: **focus too long**.
+    pub fn focus_too_long() -> Self {
+        Self::invalid("focus_too_long", "Give a text of 1 to 500 characters.")
+    }
+
     /// FTL-FR-PPBB: **not ready**, with the item and its status.
     pub fn not_ready(item_id: &str, status: &str) -> Self {
         let item = crate::tools::bounded_argument(item_id, 80);

@@ -32,9 +32,10 @@ mod tests;
 
 pub use commands::*;
 pub use deciding::{
-    accept_row, accept_row_with_edits, reject_row, reopen_row, request_reprepare, retry_row,
+    accept_row, accept_row_with_edits, made_item, reject_row, reopen_row, request_reprepare,
+    retry_row,
 };
-pub use edits::RowEdits;
+pub use edits::{edited_fields, RowEdits};
 pub use errors::MAP_PLAN_PROPOSALS_CHANGED;
 pub use fingerprints::{
     fingerprint_of, read_fingerprints, write_fingerprints, FingerprintRecord, ReferenceFingerprint,
@@ -45,4 +46,5 @@ pub use owner::{ProposalDiscussion, ProposalOwner};
 pub use recording::*;
 #[cfg(test)]
 pub use reprepare::{DispatchSeam, TurnRequest};
+pub use rules::retryable_failure;
 pub use updating::{apply_updates, read_open_proposal, update_map_plan_proposal, MapPlanUpdate};

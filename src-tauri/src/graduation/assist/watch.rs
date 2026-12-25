@@ -16,18 +16,20 @@ use crate::project_settings::assisted_work::AssistSettings;
 /// One watch at a time, so two reads never start two attempts.
 static WATCH: Mutex<()> = Mutex::new(());
 
-/// Read the pull request of each watched run, and act on what it shows.
-pub(crate) fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+/// Read the pull request of each watched run, and act on what it shows. Answers
+/// the runs whose pull request was read now and is open (FMR-FR-PLFL).
+pub(crate) fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<String> {
+    let mut read = Vec::new();
     let _one = WATCH.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(queue) = queue::project_queue(app) else {
-        return;
+        return read;
     };
     for run in &queue.runs {
         settle_left_over(app, run);
     }
     // Read again: the runs above moved.
     let Some(queue) = queue::project_queue(app) else {
-        return;
+        return read;
     };
     // AWK-FR-TVWE: the watched runs of each stream, in the run order.
     let mut streams: BTreeMap<&str, Vec<&GraduationRun>> = BTreeMap::new();
@@ -35,13 +37,15 @@ pub(crate) fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         streams.entry(run.stream_id.as_str()).or_default().push(run);
     }
     for (stream_id, runs) in streams {
-        if let Err(reason) = watch_stream(app, stream_id, &runs) {
+        match watch_stream(app, stream_id, &runs) {
+            Ok(true) => read.extend(runs.iter().map(|run| run.id.clone())),
+            Ok(false) => {}
             // RPR-FR-LAWK: GitHub limits the token or refuses it.
-            if refusals::stops_the_rest(&reason) {
-                return;
-            }
+            Err(reason) if refusals::stops_the_rest(&reason) => return read,
+            Err(_) => {}
         }
     }
+    read
 }
 
 /// AWK-FR-TVWE: a run whose pull request reads `open`, and that waits or works
@@ -93,24 +97,24 @@ fn settle_left_over<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &Graduati
 }
 
 /// One read for the runs of one stream, which hold one pull request. The error
-/// is the typed error of the read.
+/// is the typed error of the read. Answers whether an open pull request was read.
 fn watch_stream<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream_id: &str,
     runs: &[&GraduationRun],
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let active = runs.iter().find(|run| run.attempt().is_some());
     // AWK-FR-TVWE: only the newest waiting run can start an attempt.
     let lead = runs.iter().rev().find(|run| run.state == GraduationRunState::Waiting);
     let Some(held) = active.or(lead).and_then(|run| run.pull_request.clone()) else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(root) = app.open_project_state().and_then(|state| state.root()) else {
-        return Ok(());
+        return Ok(false);
     };
     let project_key = queue::project_key(app);
     if refusals::waits(&project_key, Read::Watch, held.number) {
-        return Ok(());
+        return Ok(false);
     }
     let site = Site { root, project_key };
     let gateway = gateway::resolve(app);
@@ -135,11 +139,11 @@ fn watch_stream<R: tauri::Runtime>(
     };
     refusals::clear(&site.project_key, Read::Watch, held.number);
     let Some(state) = pull_request_end::state_of(&answer.state) else {
-        return Ok(());
+        return Ok(false);
     };
     if state != PullRequestState::Open {
         pull_request_end::apply_state(app, stream_id, &held, state);
-        return Ok(());
+        return Ok(false);
     }
     let settings = super::settings_of(app);
     let unavailable = gateway.assist_unavailable(app, &site).is_some();
@@ -174,7 +178,7 @@ fn watch_stream<R: tauri::Runtime>(
     if let Some(lead) = lead.filter(|_| active.is_none() && settings.enabled && !unavailable) {
         attempt::start_if_due(app, &lead.id, settings.attempts);
     }
-    Ok(())
+    Ok(true)
 }
 
 /// AWK-FR-BVSO: write what the read shows to one run, where it changed.

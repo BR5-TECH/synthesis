@@ -3,7 +3,7 @@
 
 This document is the north star of Synthesis. It states what the product is for, why each capability has value for the customer, and which parts of the architecture supply it. It describes the target state only. It holds design decisions, not detailed requirements. The specifications define the detailed behavior. It does not track what is built. The delivery state of each feature comes from the plan, the runs, and the issues of the project.
 
-Synthesis is an IDE for HLD-driven development. The author and agents write the HLD first. The Factory then turns it into released work, and the author decides at each step.
+Synthesis is an IDE for HLD-driven development. The author and agents write the HLD first. The Factory then turns it into released work, and the author stays at the helm.
 
 <!-- %%% -->
 ## Vision
@@ -14,7 +14,8 @@ The main way to work is HLD-driven development. The author and agents write the 
 
 The product follows these principles:
 
-- **The author makes each decision.** An agent only asks and proposes. The author accepts or rejects each edit, each feature, each change request, and each write to a main branch.
+- **The author makes each decision.** An agent only asks and proposes. The author accepts or rejects each edit, each feature, and each change request. For a write to a main branch, the author decides each one or sets the rule for it (FA-18).
+- **The author gets few decisions, and each one is prepared.** One action can cover all the work that the author sees on one page. The Factory carries the work between two decisions. It keeps the state and the goals of the project, so the author does not have to remember them.
 - **The Factory works from a defined job.** No agent starts work that the author has not defined and approved. The author approves each feature and each change request before a run can start.
 - **The author sets the autonomy.** The author selects how runs start: step by step, in batches, or up to the next gate. The default is step by step.
 - **The author selects the AI.** The author selects the AI providers, the models, and the coding agent. Synthesis contains no model and sells no tokens.
@@ -79,7 +80,7 @@ These are the extension points:
 
 These rules are fixed. No adapter can change them:
 
-- The author approves each feature, each change request, and each write to a main branch.
+- The author approves each feature and each change request. The author decides each write to a main branch, or sets the rule for it. Only code of the core applies that rule.
 - A backend writes only in the working copy of its run. The host makes all commits.
 - Planning and discussion agents have no access to the source code and no shell.
 - A secret reaches only the executor, at launch.
@@ -860,7 +861,7 @@ Each capability starts with its value for the customer. Then it lists its featur
 
 ### Factory
 
-**Value:** the author drives a whole product from one design. The author and agents write the HLD, which states the target state. The Factory turns the HLD into a roadmap, the roadmap into tasks, and the tasks into reviewed commits. The author approves the work before agents start, and decides at each gate. The author gets the speed of unattended agents and keeps control.
+**Value:** the author drives a whole product from one design. The author and agents write the HLD, which states the target state. The Factory turns the HLD into a roadmap, the roadmap into tasks, and the tasks into reviewed commits. The author approves the work before agents start, and decides at each gate. The Factory works as a conveyor that can run for months: work can enter from anywhere, wait on the shelf, or go at once. The author gets the speed of unattended agents and keeps control.
 
 The Factory is the lead capability. It is built on the other capabilities. It adds no second source of truth and no separate way to work. It uses the same drafts, discussions, plans, runs, and work streams, with the same rules.
 
@@ -878,41 +879,50 @@ The Factory is the lead capability. It is built on the other capabilities. It ad
 2. **Decompose.** A planning agent proposes releases, milestones, and features. The author approves each feature.
 3. **Plan.** An agent and the author shape the change requests of each feature. When the author agrees with the scope, each change request becomes a task.
 4. **Build.** Coding agents implement the approved change requests in runs, in parallel where the plan allows.
-5. **Integrate.** The task branches merge into the base branch. The author decides each write to a main branch.
+5. **Integrate.** The task branches merge into the base branch. The author decides each merge, or lets the Factory merge what is green (FA-18).
 6. **Release.** A release is complete when all its milestones and defects are done.
 7. **Reconcile.** After a merge, an agent compares the delivered work with the HLD and proposes updates to the HLD or to the plan. The author decides.
 
-- **FA-1 HLD.** The HLD is a document in the repository. The author and agents edit it in a discussion. An agent proposes hunks, and the author decides each one, as in any discussion. Each feature of the HLD has a stable ID that the author chooses.
+- **FA-1 HLD.** The HLD is a document in the repository. The author and agents edit it in a discussion. An agent proposes hunks, and the author decides each one, as in any discussion. Each feature of the HLD has a stable ID. The author chooses it, or Synthesis gives the next free one when the author asks to plan the text.
+  - **Hidden IDs.** The ID can stand in the title, or in a Markdown comment that the IDE does not show. The text then reads as plain prose, and the outline of the HLD shows the ID.
   - **HLD tree.** The author names the HLD files of a project in the project settings. A small project has one file. A larger project can have one program HLD and one HLD for each component. The author decides how to frame the work. A feature ID is unique in all the HLD files of the project.
 - **FA-2 Roadmap from the HLD.** A planning agent proposes releases, milestones, and features from the HLD. Each item cites the HLD feature that it delivers. The author decides each item. A planning agent reads the HLD, the specifications, and the plan. It has no access to the source code, and it only proposes.
   - **Release.** A release is a group of milestones in the plan. The UI shows it as a label above its milestones. It adds no new kind of plan item.
   - **Stories.** A feature ticket can hold stories, scenarios, and acceptance criteria. The planning agent writes them when it proposes a feature. The author can use any other form that is understandable. The text stays where the tracker keeps the text of the feature: in a file in Git for a Flow plan, and in the issue body for a GitHub Project.
-- **FA-3 Feature approval.** The author approves each feature, before its tasks exist or in the action that creates them (FA-4). On a GitHub plan, the Ready status that the author sets in Synthesis is that approval, and an approval sets the Ready status. A feature that is not approved gets no runs.
+- **FA-3 Feature approval.** The author approves each feature, before its tasks exist or in the action that creates them (FA-4). On a GitHub plan, the Ready status that the author sets in Synthesis is that approval, and an approval sets the Ready status. A feature that is not approved gets no runs. One **Go** can approve a feature together with its change requests (FA-5).
 - **FA-4 Change requests.** For each feature, an agent and the author plan the change requests, usually one to three. The agent proposes as few as the work allows. The author and the agent shape them, one by one and as a set, before a task exists. When the author agrees with the scope, one action creates the tasks, sets their order, and approves them. It also approves a feature that is not approved yet, and it says so first. Each task is a change request: an OpenSpec change when OpenSpec mode is on, and a draft otherwise. In the tracker it is a task, for example a GitHub issue. A task states what the system must do and which qualities it must have, not how to build it. The implementation agent plans the low-level work in its work turn. The author approves each change request, also by the Ready status as in FA-3. No run starts without an approved change request. An agent can check that the tasks of a feature cover its whole ticket (FA-19).
-- **FA-5 Autonomy levels.** The author sets the autonomy level for a project, and can set it for a milestone. At each level, the author approves each feature and each change request, answers the questions of agents, and decides each write to a main branch. The level controls only how approved work starts:
+  - **Package.** An agent can propose a new feature and its change requests, with their order, as one package. The author reads it on one page, changes any part, and decides it as a whole or part by part.
+- **FA-5 Autonomy levels.** The author sets the autonomy level for a project, and can set it for a milestone, a feature, or a task. The nearest level applies. At each level, the author approves each feature and each change request, and answers the questions of agents. The level controls only how approved work starts:
   - **Step by step.** The author starts each run. This is the default.
   - **Batch.** The author starts a group of approved change requests with one decision. The decision shows the spend so far, the limit, the concurrency, the pass budget, and the overlaps.
   - **Run to the next gate.** An approved change request starts when the work that blocks it is done. The Factory stops at the next gate.
+  - **Go.** One decision of the author on a package, a feature, a milestone, a release, or a selection. It approves exactly the items that the author sees, creates their tasks, and runs them to the next gate. An item that enters the scope later is not approved. The separate approvals stay available.
 - **FA-6 Parallel implementation.** The Factory runs approved change requests as implementation runs. Tasks that no edge orders and that change different areas run in parallel, each on its own branch. A task waits for the tasks that block it. The overlap analysis shows file conflicts before the author starts a batch. Each run keeps its work and review passes.
-- **FA-7 Decision inbox.** One list shows everything that waits for the author: HLD hunks, features, change requests, queue proposals of the Factory Floor, batch starts, run questions, failed runs, the cost gate, merges, and the HLD gaps. The list puts first what blocks work. Each item opens the place where the work is. The author decides from the desktop or from the phone.
+- **FA-7 Decision inbox.** One list shows everything that waits for the author: HLD hunks, features with their change requests, queue proposals of the Factory Floor, follow-ups, run questions, failed runs, the cost gate, and merges. The list puts first what blocks work. One feature is one item, from its approval to its start. Each item opens the place where the work is. A reminder is not a decision, so it shows in the brief (FA-11) and not in the list.
+  - **Recommendations.** A small decision that the author can undo shows a recommended answer and its reason. The author can accept all recommendations at once and take out the exceptions. The approval of work, a merge, a run question, a failure, and the cost gate are never in this set.
+  - **Where.** The author decides from the desktop or from the phone.
 - **FA-8 Failures.** When a run fails, or its review does not end inside the pass budget, the run stops and asks the author. The failed task goes to the decision inbox. Tasks that depend on it wait. Other runs continue. The author can answer, restart the run, re-plan the task, or amend the HLD.
-- **FA-9 Traceability and reconciliation.** Each HLD feature links to its roadmap items, change requests, runs, and commits. The HLD changes often, so the Factory keeps a gap analysis up to date: the HLD features that have no plan item and no specification, the features whose text changed after their plan items were made, and the specifications that name no HLD feature. A specification names the HLD features that it states. The gap analysis is a reminder on the Dashboard and one item in the decision inbox. An HLD change does not pause the work and does not block an item. The author decides what to re-plan. The Reconcile stage keeps the HLD true to the delivered work.
+- **FA-9 Traceability and reconciliation.** Each HLD feature links to its roadmap items, change requests, runs, and commits. The HLD changes often, so the Factory keeps a gap analysis up to date: the HLD features that have no plan item and no specification, the features whose text changed after their plan items were made, and the specifications that name no HLD feature. A specification names the HLD features that it states. The gap analysis is a reminder on the Dashboard. An HLD change does not pause the work and does not block an item. The author decides what to re-plan. The Reconcile stage keeps the HLD true to the delivered work.
 - **FA-10 Cost and limits.** The Factory shows no forecast. It reports the spend that is known: tokens always, and money where the vendor reports it. A live view shows the spend against the limit. The run limits of the project apply. The author can set a cost limit for a milestone or a release, in money, in tokens, or in both. The Factory checks the limit after each turn. At the first limit that is reached, it pauses new runs and asks the author. Runs in flight continue. The author can also pause all new runs at any time.
-- **FA-11 Factory on the Dashboard.** The Factory has no tab of its own. The Dashboard is the first tab of a project, and the Factory is its main content. It shows the line from the HLD to merged work, the delivery widget with its releases, the decision inbox, the work queue, the Factory Floor, the spend, and the pause control. The Map tab, the Runs panel, and the Changes panel show the same work in more detail. A Factory in a background project keeps working, like each background project.
+- **FA-11 Factory on the Dashboard.** The Factory has no tab of its own. The Dashboard is the first tab of a project, and the Factory is its main content. It shows the brief, the line from the HLD to merged work, the delivery widget with its releases, the decision inbox, the work queue, the Factory Floor, the spend, and the pause control. The Map tab, the Runs panel, and the Changes panel show the same work in more detail. A Factory in a background project keeps working, like each background project.
+  - **Brief.** The brief answers the question "where are we?". It shows what changed since the last visit of the author, what runs, what waits for the author, what is stuck and why, and what comes next. The core makes it from data, with no AI. It also shows the work that merged outside the Factory, so the plan can follow it. An external agent reads the same brief (KN-6).
+  - **Focus.** The author keeps the short-term goals of the project in one short text. An agent can propose a new text. Each Factory agent reads it. The focus changes no order and blocks nothing.
 - **FA-12 Roadmap in the tracker of the project.** The roadmap is the delivery plan. The author chooses its home for each project: a GitHub Project or a Flow file in Git. A tracker such as Jira or Linear needs only one adapter. The Factory works in the same way with each tracker.
 - **FA-13 Work queue.** The Dashboard shows the work queue: the planned releases, milestones, features, tasks, and defects, with their state. The queue is a view of the delivery plan. It is not a second list. An agent proposes the order from the requirements of the features, and the author decides each dependency edge.
   - **Order.** Dependency edges set the order. A priority breaks ties. Edges and priorities are in the shared plan, so each member of the team sees the same queue. A Flow file stores the priority as a field of the item. A GitHub Project stores it in its `Priority` field where the Project has one, and in a `priority:` label otherwise; the edges are blocked-by relations.
   - **Rearrange.** The author moves items, edges, and priorities. The queue shows the effect of a move before the author confirms it, including new overlaps. A change of order keeps the approval of an item. A change of scope resets it.
   - **Views.** Compact lanes are the default view. The full Flow graph is optional. The lanes are also the phone view.
+  - **Shelf.** The author can put a plan item or an HLD feature on the shelf, with a note and a date to look at it again. An item on the shelf starts nothing, asks for nothing, and is not a gap. It keeps its approval. The team shares the shelf.
+  - **Other projects.** An item can wait for an issue of another repository. The queue shows that issue, and the item starts only when the issue is closed.
   - **Consistency.** An edit names the revision of the plan that the author saw. A stale edit is refused.
 - **FA-14 Factory Floor.** The Dashboard has a docked thread with an agent: the Factory Floor. The author drives the Factory by talking to this agent, in text or by voice. Each other Factory surface has the same docked discussion, with an agent that knows the context of that surface.
   - **Role slots.** Planning, the Factory Floor, reconcile, and architecture are role slots. A new project fills each slot with the one default agent of the author. The author can assign another agent persona to a slot later. One agent is enough. The IDE gives each slot a prompt of its own. Each thread is a project-level discussion (DR-3). It supports agent groups and skills (KN-2), like each other agent.
   - **Sees.** Each docked discussion shows what the agent sees. The line follows the selection of the author.
   - **Limits.** The agent follows the tools-only rules. It has no access to the source code and no shell. It reads the HLD, the specifications, the plan, the state of the runs, and the spend.
-  - **Tools.** The tools of the agent are the Factory operations that the desktop and the phone use. A write tool only makes a proposal. The one exception is pause: pause only lowers risk, so the agent can pause new runs with no confirmation. An external harness gets the same operations with the same limits (KN-6). Only the author can resume. The agent has no tool to approve, to start a run, to set the autonomy level, to raise a limit, to merge, or to write to a main branch.
+  - **Tools.** The tools of the agent are the Factory operations that the desktop and the phone use. A write tool only makes a proposal. The one exception is pause: pause only lowers risk, so the agent can pause new runs with no confirmation. An external harness gets the same operations with the same limits (KN-6). Only the author can resume. The agent has no tool to approve, to give a Go, to start a run, to set the autonomy level or the merge rule, to raise a limit, to merge, or to write to a main branch.
   - **Decisions.** The author accepts, rejects, or discusses each proposal, as for a hunk (DR-4). A command such as "start the batch" needs the confirmation of the author, by click or by voice (VO-2). The agent never decides.
   - **Data.** The conversation stays on the machine. The team sees only the results in the plan. The tokens of the agent count in the spend view (FA-10). Text from a tracker is not trusted.
-- **FA-15 Ad-hoc work.** The author can add a feature, a task, or a defect at any time, from the queue or through the Factory Floor. A new item enters as proposed. It passes the same gates as other work (FA-3, FA-4). A defect names a release or a milestone. An item that cites no HLD feature is marked **off-HLD**, and the Reconcile stage checks it (FA-9).
+- **FA-15 Ad-hoc work.** The author can add a feature, a task, or a defect at any time and from any place: the queue, the Factory Floor, a note, a change request, an external agent, or the HLD. For example, the author adds a sentence to the HLD and asks an agent to plan it. The agent answers with one package (FA-4). A new item enters as proposed. It passes the same gates as other work (FA-3, FA-4). A defect names a release or a milestone. An item that cites no HLD feature is marked **off-HLD**, and the Reconcile stage checks it (FA-9).
 - **FA-16 Who orchestrates.** One Factory orchestrator drives delivery. It is deterministic code in the core. It is not an AI agent.
   - **Eligibility.** The orchestrator owns eligibility. Approval, dependency edges, the autonomy level, and the cost gate decide which approved change request may start, and when. It never runs an agent.
   - **Execution.** The implementation engine owns how a run executes: the run queue, the state machine, the passes, and the checkpoints. The executor is the only part that starts an agent and the only owner of isolation. The orchestrator makes a run eligible, and the queue starts it.
@@ -922,8 +932,10 @@ The Factory is the lead capability. It is built on the other capabilities. It ad
   - **Choice.** The author sets the default profiles for a project. The author can override them for a milestone and for one change request. A new project gets a default pairing, so the author makes no choice to start. A change of profile after approval keeps the approval and adds no gate.
   - **Backends.** A profile can name a CLI backend or a protocol agent (GR-6). Credentials stay in the global settings. The project stores only the choice.
   - **Warnings.** The review role can use the same vendor and model as the implementation role. The UI then shows a visible warning. A backend that cannot fill a role is shown as unavailable, with a fix action.
-  - **Visibility.** Each queue item and each run shows its implementation agent and its review agents. The decision inbox shows which agent asked. A batch decision shows the mix of profiles and the spend so far (FA-10).
-- **FA-18 Branch for each task.** In the Factory, each task runs on its own branch and its own worktree. A task starts from the base branch after the tasks that block it are merged. When the task is done, the Factory merges its branch into the base branch, and then it moves on. This keeps the number of open branches small. A conflict starts a merge run (ST-3). The author decides each write to a main branch. Work streams (ST-1) serve single-task work outside the Factory, and the Factory does not use them.
+  - **Visibility.** Each queue item and each run shows its implementation agent and its review agents. The decision inbox shows which agent asked. The Go window shows the mix of profiles and the spend so far (FA-10).
+- **FA-18 Branch for each task.** In the Factory, each task runs on its own branch and its own worktree. A task starts from the base branch after the tasks that block it are merged. When the task is done, the Factory merges its branch into the base branch, and then it moves on. This keeps the number of open branches small. A conflict starts a merge run (ST-3). Work streams (ST-1) serve single-task work outside the Factory, and the Factory does not use them.
+  - **Merge rule.** The author sets the rule for a project, and can set another one for a feature. **Ask me** is the default: the author decides each merge. With **Merge when green**, code of the core merges a pull request that is green. An agent never merges.
+  - **Green.** The review is ready, the checks exist and pass, no behavior is unclear, no reviewer asks for changes, and the head is the commit that Synthesis pushed. A pull request that is not green goes to the author with the reason.
 - **FA-19 Task coverage check.** A planning agent compares the tasks of a feature with the whole feature ticket, and tells the author if the tasks are enough.
   - **Input.** The agent reads the whole feature ticket where the tracker keeps it (FA-2), and uses all of its text. It also reads the change requests of its tasks, and the change requests that have no task yet. It has no access to the source code.
   - **Result.** The Factory makes a list of requirements from the ticket, for example its scenarios and its acceptance criteria, and the agent adds the ones that it finds in free text. The agent answers each one: a change request covers it, a specification states it already, or nothing covers it. The Factory computes the result, so a requirement with no answer is never reported as covered. The result lists each requirement that is not covered, and each task that serves none of them. For each gap, it proposes a new task or a change to a task. The author decides each proposal, as for any other proposal (DR-4).
@@ -942,7 +954,7 @@ flowchart LR
     plan["3. Plan<br/>tasks as change requests"]
     gateC{"Author approves<br/>each change request"}
     build["4. Build<br/>runs, in parallel where possible"]
-    integrate{"5. Integrate<br/>author decides each merge"}
+    integrate{"5. Integrate<br/>author decides, or the merge rule"}
     release["6. Release<br/>all milestones and defects done"]
     reconcile["7. Reconcile<br/>compare the work with the HLD"]
     inbox["Decision inbox<br/>answer, restart, re-plan, or amend the HLD"]
@@ -1440,6 +1452,7 @@ These questions must have an answer before the related features can start:
 - **Change request:** the definition of a task. It is an OpenSpec change when OpenSpec mode is on, and a draft otherwise. In the tracker it is a task, for example a GitHub issue.
 - **Gate:** a point where the Factory waits for the author.
 - **Autonomy level:** the setting that controls how approved work starts: step by step, batch, or run to the next gate.
+- **Brief:** the summary of the state of the Factory, made from data: what changed, what runs, what waits, and what comes next.
 - **Decision inbox:** the one list of everything that waits for the author.
 - **Work queue:** the view of the delivery plan on the Dashboard. Dependency edges and priorities set its order.
 - **Factory Floor:** the docked agent thread of the Factory on the Dashboard. Its agent proposes changes to the queue and never decides.
@@ -1454,6 +1467,7 @@ These questions must have an answer before the related features can start:
 - **Draft:** one Markdown prompt that the author develops before the work exists.
 - **Discussion:** one conversation about a passage, a file, a draft, a note, or the Factory of a project.
 - **Agent persona:** an AI agent with a nickname, a title, a model, and optional instructions.
+- **Package:** one proposal that holds a feature, its change requests, and their order.
 - **Proposal:** edits that an agent proposes. The author decides each hunk.
 - **Implementation run:** the queued job that turns a draft into committed work.
 - **Pass:** one work turn and one review turn of a run.

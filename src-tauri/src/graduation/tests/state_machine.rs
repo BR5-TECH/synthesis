@@ -58,6 +58,7 @@ fn run_at(state: GraduationRunState) -> GraduationRun {
         openspec: None,
         run_summary: None,
         behaviors: Vec::new(),
+        pushed_head: None,
         landings: Vec::new(),
         reverts: Vec::new(),
         proof: ProofRecord::default(),
@@ -396,9 +397,38 @@ fn an_escalation_request_is_validated_on_the_tool_form() {
             answer: "a".into(),
             summary: "s".into(),
             description: "d".into(),
+            recommended: false,
         })
         .collect();
     assert!(validate_escalation_request("why", &[too_many_options]).is_err());
+}
+
+// ESU-FR-ZHYT: one recommended response of a question reaches the record. Two
+// recommend nothing. A record with none writes no field.
+#[test]
+fn a_question_has_one_recommended_response_at_most() {
+    let ask = |recommended: &[bool]| {
+        let option = |r: &bool| {
+            serde_json::json!({
+                "answer": "a", "summary": "s", "description": "d", "recommended": r
+            })
+        };
+        let options: Vec<_> = recommended.iter().map(option).collect();
+        let asked = serde_json::json!([{ "question": "Which?", "options": options }]);
+        let asked: Vec<crate::implementation_agents::protocol::AgentEscalationQuestion> =
+            serde_json::from_value(asked).unwrap();
+        let found = questions_from_agent(&asked).remove(0);
+        found.options.iter().map(|o| o.recommended).collect::<Vec<_>>()
+    };
+    assert_eq!(ask(&[false, true]), [false, true]);
+    assert_eq!(ask(&[true, true, false]), [false, false, false]);
+    let plain = GraduationProposedResponse {
+        answer: "a".into(),
+        summary: "s".into(),
+        description: "d".into(),
+        recommended: false,
+    };
+    assert!(serde_json::to_value(plain).unwrap().get("recommended").is_none());
 }
 
 // GRL-FR-GADT: the loop's instructions are the compiled-in files, and each part

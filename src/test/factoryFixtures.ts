@@ -58,6 +58,8 @@ export function item(itemId: string, kind: FactoryItem["kind"], extra: Partial<F
     runs: [],
     status: "ready",
     waitsOn: [],
+    externalWaits: [],
+    blockedOnTracker: false,
     heldFor: [],
     hld: [],
     offHld: false,
@@ -72,7 +74,10 @@ export function item(itemId: string, kind: FactoryItem["kind"], extra: Partial<F
 export function factoryState(extra: Partial<FactoryState> = {}): FactoryState {
   return {
     planRevision: "rev-1",
-    autonomy: { project: "step", milestones: [] },
+    autonomy: { project: "step", items: [] },
+    mergeRule: { project: "ask", features: [] },
+    shelf: [],
+    gos: [],
     paused: null,
     items: [
       item("f1", "feature", { hld: ["FA-1"], changeRequest: null, status: "waiting" }),
@@ -157,9 +162,7 @@ export function inboxItem(id: string, kind: InboxItem["kind"], extra: Partial<In
       ? "blocks_work"
       : kind === "merge"
         ? "merges"
-        : kind === "hld_gaps" || kind === "change_set" || kind === "agent_note"
-          ? "reminders"
-          : "approvals";
+        : "approvals";
   return {
     id,
     kind,
@@ -199,6 +202,7 @@ export const settings = (extra: Partial<FactorySettings> = {}): FactorySettings 
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
   proofOfDelivery: true,
   autonomy: "step",
-  milestoneAutonomy: [],
+  mergeRule: "ask",
+  itemAutonomy: [],
   ...extra,
 });

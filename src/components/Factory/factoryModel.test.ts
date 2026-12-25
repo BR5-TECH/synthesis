@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { FactoryItem, InboxItem } from "../../types";
+import type { FactoryItem, InboxGo, InboxItem, MergeState } from "../../types";
 import type { ReconcileFinding, ReconcileFindingKind } from "../../types/reconcile";
 import { factoryState, gaps, hldIndex, inboxItem, item, plan, spend } from "../../test/factoryFixtures";
 import {
@@ -19,7 +19,7 @@ import {
   spendAmount,
   spendTooltip,
 } from "./factoryModel";
-import { inboxRoute, keepSelection, mergeFacts, rowTitle, sections, KIND_LOOK } from "./inboxModel";
+import { inboxRoute, keepSelection, goFacts, mergeFacts, sections, KIND_LOOK } from "./inboxModel";
 import { tabLabel } from "./tabs/frtModel";
 import { citation, isAdhoc, itemName, taskLabels } from "./tabs/tabModel";
 import { adhocRoute, adhocRows, chipRoute, lanesOf, movedPriority, queueMilestone, statusWord, toneOf } from "./queueModel";
@@ -121,7 +121,7 @@ describe("factoryModel", () => {
     expect(steps[0]).toMatchObject({ waiting: "1 changed", warn: true });
   });
 
-  it("FRG-FR-SHHG: N with proof counts awaiting_merge items whose latest run has the proof attached; N to reconcile counts findings that are not in_sync", () => {
+  it("FRG-FR-SHHG: N with proof counts awaiting_merge items whose latest run has the proof attached; N to reconcile counts the findings", () => {
     const run = (proof: "attached" | "missing" | null) => ({ runId: "r", state: "completed", pass: 1, phase: "proof" as const, proof });
     const state = factoryState({
       items: [
@@ -146,7 +146,6 @@ describe("factoryModel", () => {
       finding("a", "hld_hunk", "FA-1"),
       finding("b", "off_hld", null),
       finding("c", "changed_since_planned", "SV-1"),
-      finding("d", "in_sync", "FA-1"),
     ];
     const byKey = Object.fromEntries(hldSteps(state, hldIndex(), NO_GAPS, null, findings).map((s) => [s.key, s]));
     expect(byKey.to_merge).toMatchObject({ count: 4, waiting: "2 with proof" });
@@ -211,13 +210,12 @@ describe("inboxModel", () => {
   it("INB-FR-OGRH: groups in order, an empty group left out, the order inside a group kept", () => {
     const items = [
       inboxItem("b", "merge"),
-      inboxItem("a2", "change_request"),
-      inboxItem("g", "hld_gaps"),
-      inboxItem("a1", "feature"),
+      inboxItem("a2", "hld_hunk"),
+      inboxItem("a1", "go"),
       inboxItem("q", "run_question"),
     ];
     const s = sections(items);
-    expect(s.map((g) => g.label)).toEqual(["Blocks work", "Approvals", "Merges", "Reminders"]);
+    expect(s.map((g) => g.label)).toEqual(["Blocks work", "Approvals", "Merges"]);
     expect(s[1].items.map((i) => i.id)).toEqual(["a2", "a1"]);
     expect(sections([inboxItem("b", "merge")]).map((g) => g.label)).toEqual(["Merges"]);
   });
@@ -227,25 +225,26 @@ describe("inboxModel", () => {
     expect(KIND_LOOK.failed_run).toEqual({ badge: "failed", tone: "danger", action: "Open" });
     expect(KIND_LOOK.cost_gate).toEqual({ badge: "cost limit", tone: "warn", action: "Open" });
     expect(KIND_LOOK.merge).toEqual({ badge: "merge", tone: "accent", action: "Review" });
-    expect(KIND_LOOK.batch_start).toEqual({ badge: "batch", tone: null, action: "Decide" });
-    expect(KIND_LOOK.feature.badge).toBe("features");
-    expect(KIND_LOOK.change_request.badge).toBe("change requests");
-    expect(KIND_LOOK.hld_hunk.badge).toBe("HLD hunks");
-    expect(KIND_LOOK.queue_proposal.badge).toBe("queue");
-    expect(KIND_LOOK.hld_gaps.badge).toBe("HLD gaps");
-    expect(KIND_LOOK.change_set.badge).toBe("no task yet");
-    for (const kind of ["feature", "change_request", "hld_hunk", "queue_proposal", "hld_gaps", "change_set"] as const) {
-      expect(KIND_LOOK[kind].action).toBe("Review");
-      expect(KIND_LOOK[kind].tone).toBeNull();
+    expect(KIND_LOOK.go).toEqual({ badge: "go", tone: "accent", action: "Review and go" });
+    const neutral = { hld_hunk: "HLD hunks", queue_proposal: "queue", focus_proposal: "focus", follow_up: "follow-up" } as const;
+    for (const [kind, badge] of Object.entries(neutral)) {
+      expect(KIND_LOOK[kind as keyof typeof neutral]).toEqual({ badge, tone: null, action: "Review" });
     }
   });
 
-  it("INB-FR-PJWW: a waiting change set names its feature and its count, and opens the change request tab of the feature", () => {
-    const set = inboxItem("s", "change_set", { title: "Card capture", itemId: "f1", waitingCount: 2 });
-    expect(rowTitle(set)).toBe("Card capture: 2 change requests have no task yet");
-    expect(rowTitle({ ...set, waitingCount: 1 })).toBe("Card capture: 1 change request has no task yet");
-    expect(rowTitle(inboxItem("m", "merge", { title: "T1" }))).toBe("T1");
-    expect(inboxRoute(set, null)).toEqual({ kind: "change_request", itemId: "f1" });
+  it("INB-FR-PJWW: a go row counts what it waits for, less the zeros and the feature itself; a package is a new feature", () => {
+    const facts = (go: Partial<InboxGo>) =>
+      goFacts(inboxItem("g", "go", { go: { scope: { kind: "feature", itemId: "f1" }, approves: [], starts: [], withoutTask: 0, ...go } }));
+    expect(facts({ approves: ["f1", "t1", "t2"], starts: ["t3"], withoutTask: 2 })).toEqual([
+      "2 change requests to approve",
+      "2 with no task yet",
+      "1 can start",
+    ]);
+    expect(facts({ approves: ["f1", "t1"] })).toEqual(["1 change request to approve"]);
+    expect(facts({ scope: { kind: "items", itemIds: ["x1"] }, approves: ["x1"] })).toEqual(["1 change request to approve"]);
+    const scope = { kind: "package", discussionId: "d", proposalId: "p", rowKey: "a" } as const;
+    expect(facts({ scope, withoutTask: 1 })).toEqual(["new feature", "1 with no task yet"]);
+    expect(goFacts(inboxItem("p", "go"))).toEqual([]);
   });
 
   it("INB-FR-MMGR, INB-FR-LFYP: each kind routes to its surface", () => {
@@ -257,16 +256,13 @@ describe("inboxModel", () => {
     });
     expect(inboxRoute(inboxItem("2", "failed_run", { runId: "r2" }), index)).toMatchObject({ view: "failure" });
     expect(inboxRoute(inboxItem("3", "cost_gate"), index)).toMatchObject({ view: "cost_gate" });
-    expect(inboxRoute(inboxItem("4", "feature", { itemId: "m1" }), index)).toEqual({
+    const scope = { kind: "feature", itemId: "f1" } as const;
+    const go = { scope, approves: ["t1"], starts: [], withoutTask: 0 };
+    expect(inboxRoute(inboxItem("4", "go", { title: "Card capture", go }), index)).toEqual({ kind: "go", scope, name: "Card capture" });
+    // The rows of a plan proposal that are in no package.
+    expect(inboxRoute(inboxItem("5", "go", { proposalRef: { kind: "plan", id: "p1" } }), index)).toEqual({
       kind: "roadmap_proposal",
-      itemId: "m1",
-    });
-    expect(inboxRoute(inboxItem("5", "change_request", { itemIds: ["t3"] }), index)).toEqual({
-      kind: "change_request",
-      itemId: "t3",
-    });
-    expect(inboxRoute(inboxItem("6", "batch_start", { itemId: "m2", itemIds: ["t8"] }), index)).toMatchObject({
-      kind: "batch_decision",
+      itemId: null,
     });
     expect(inboxRoute(inboxItem("7", "merge", { itemId: "t1", runId: "r7" }), index)).toEqual({
       kind: "merge",
@@ -277,22 +273,20 @@ describe("inboxModel", () => {
       kind: "hld_file",
       path: "server/HLD.md",
     });
-    expect(inboxRoute(inboxItem("9", "hld_gaps"), index)).toEqual({
-      kind: "hld_file",
-      path: "docs/HLD.md",
-      gapFilter: true,
-    });
     expect(
       inboxRoute(inboxItem("10", "queue_proposal", { proposalRef: { kind: "queue", id: "p1" } }), index),
     ).toEqual({ kind: "queue_proposal", proposalId: "p1" });
-    expect(inboxRoute(inboxItem("11", "hld_gaps"), { files: [], duplicates: [] })).toBeNull();
-    expect(inboxRoute(inboxItem("12", "hld_hunk"), null)).toBeNull();
+    expect(
+      inboxRoute(inboxItem("11", "focus_proposal", { proposalRef: { kind: "focus", id: "fp1" } }), index),
+    ).toEqual({ kind: "queue_proposal", proposalId: "fp1" });
+    expect(inboxRoute(inboxItem("12", "hld_hunk"), { files: [], duplicates: [] })).toBeNull();
+    // DIB-FR-FSBB: with no index at hand, the title is the path.
+    expect(inboxRoute(inboxItem("13", "hld_hunk", { title: "docs/HLD.md" }), null)).toEqual({ kind: "hld_file", path: "docs/HLD.md" });
   });
 
   it("INB-FR-LFYP: an HLD route never opens a missing file", () => {
     const index = hldIndex();
     index.files[0] = { ...index.files[0], missing: true, features: [] };
-    expect(inboxRoute(inboxItem("1", "hld_gaps"), index)).toMatchObject({ path: "server/HLD.md" });
     expect(inboxRoute(inboxItem("2", "hld_hunk", { title: "other.md" }), index)).toMatchObject({
       path: "server/HLD.md",
     });
@@ -318,6 +312,12 @@ describe("ad-hoc items and pull requests", () => {
     expect(words({ pullRequestState: "closed" })).toContain("PR closed");
     expect(words({ pullRequestState: null })).toContain("no PR");
     expect(words({})).toEqual([]);
+    const merge = (extra: Partial<MergeState>) => words({ merge: { state: "not_green", head: "abc", reasons: [], rule: "ask", ...extra } });
+    expect(merge({ state: "green" })).toEqual(["green, ready to merge"]);
+    const conflict = { code: "conflict", detail: null } as const;
+    const failed = { code: "check_failed", detail: "build" } as const;
+    expect(merge({ reasons: [failed] })).toEqual(["a check failed: build"]);
+    expect(merge({ reasons: [conflict, failed] })).toEqual(["it has a conflict with its target +1"]);
     expect(mergeFacts(inboxItem("q", "failed_run", { pullRequestState: "open" }))).toEqual([]);
   });
 
@@ -362,6 +362,10 @@ describe("queueModel", () => {
     expect(word({ status: "no_change_request" })).toBe("no change request");
     expect(word({ status: "waiting", waitsOn: ["t1"] })).toBe("waits L-t1");
     expect(word({ status: "waiting", waitsOn: [] })).toBe("waits");
+    const blocker = { title: "API v2", url: "https://github.com/acme/api/issues/7" };
+    expect(word({ status: "waiting", waitsOn: ["t1"], externalWaits: [blocker] })).toBe("waits API v2");
+    expect(word({ status: "waiting", waitsOn: ["t1"], blockedOnTracker: true })).toBe("blocked");
+    expect(word({ status: "shelved" })).toBe("on the shelf");
     expect(word({ status: "ready" })).toBe("ready");
     expect(word({ status: "held" })).toBe("held");
     expect(word({ status: "awaiting_author" })).toBe("asks");

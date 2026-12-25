@@ -154,3 +154,54 @@ fn a_draft_row_becomes_a_change_request_of_the_item_that_it_names() {
         assert_eq!(refused.unwrap_err().code, code, "{id}");
     }
 }
+
+/// MPR-FR-SDHR, MPR-FR-OUMM, MPR-FR-YQBK: the changes of a package wait for
+/// their feature row. When it is accepted, each one becomes a change request of
+/// the new feature, with its order. The subject of the discussion does not take
+/// them.
+#[test]
+fn the_changes_of_a_package_belong_to_the_new_feature() {
+    use crate::comments::FactorySurface;
+    let plan = setup();
+    let origin = factory_discussion(&plan, FactorySurface::Feature);
+    let change = |key: &str, after: &[&str]| {
+        let mut row = draft_row(key, key, "What the system must do.\n");
+        let RowFields::NewDraft(fields) = &mut row.fields else { unreachable!() };
+        fields.parent_row = Some("f".into());
+        fields.after = after.iter().map(|k| OrderRef::Row { row: k.to_string() }).collect();
+        row
+    };
+    let feature = create_row(
+        "f",
+        CreateIssueFields {
+            title: "New feature".into(),
+            body: None,
+            issue_type: Some("Feature".into()),
+            milestone: None,
+            milestone_row: None,
+            parent: None,
+            labels: Vec::new(),
+            release: None,
+            priority: None,
+            hld: None,
+        },
+    );
+    let rows = vec![feature, change("a", &[]), change("b", &["a"])];
+    let proposal = record_map_plan_proposal(&plan.app(), &origin, rows, comment()).unwrap();
+    let accept = |key: &str| accept_row(&plan.app(), origin.discussion_id(), &proposal.id, key);
+    assert_eq!(accept("a").unwrap_err().code, "parent_not_accepted");
+
+    let made = accept("f").unwrap();
+    let number = row_of(&made, "f").result.clone().unwrap().issue_number.unwrap();
+    let id = format!("issue-{}", number.as_u64().unwrap());
+    let draft = |key: &str| {
+        let decided = accept(key).unwrap();
+        row_of(&decided, key).result.clone().unwrap().draft_id.unwrap()
+    };
+    let (a, b) = (draft("a"), draft("b"));
+    assert_eq!(recorded(&plan), [(id.clone(), a.clone()), (id, b.clone())]);
+    use crate::factory::orchestrator::store::{home, load};
+    let state = load(&home(&plan.app()).unwrap()).unwrap();
+    let order = state.unpublished.into_iter().find(|u| u.draft_id == b).unwrap().after;
+    assert_eq!(order, [a]);
+}

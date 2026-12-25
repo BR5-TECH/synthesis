@@ -17,8 +17,8 @@ use crate::logging::{LogBuffer, BUFFER};
 use crate::project::OpenProject as _;
 
 use super::model::{
-    deterministic_findings, in_sync_finding, in_sync_items, new_finding_id, same_finding,
-    FindingKind, MergedItem, ProposalRef, RunningPass, StoredFinding,
+    deterministic_findings, in_sync_count, new_finding_id, same_finding, FindingKind, MergedItem,
+    ProposalRef, RunningPass, StoredFinding,
 };
 use super::{emit_changed, load, update};
 
@@ -244,9 +244,8 @@ pub(super) fn schedule<R: Runtime>(app: &AppHandle<R>) {
 
 /// RCN-FR-OKWL, RCN-FR-SSRC: the end of the reconcile turn `turn_id` ends its
 /// pass. A delivered turn, or one that ended on a proposal or a question,
-/// clears the merges of the pass. A delivered turn also gives an `in_sync`
-/// finding to each merged item with no `off_hld` and no `hld_hunk` finding. A
-/// turn that failed or was cancelled keeps the merges pending.
+/// clears the merges of the pass. A delivered turn also counts the merged items
+/// with no `off_hld` and no `hld_hunk` finding. A turn that failed or was cancelled keeps the merges pending.
 /// `reconcile` says whether the turn is on the `reconcile` surface: such a
 /// turn ends a pass whose turn id is not stored yet.
 pub fn on_turn_ended<R: Runtime>(
@@ -282,9 +281,7 @@ pub fn on_turn_ended<R: Runtime>(
     };
     let result = update(&home, |state| {
         if ended == AgentTurnState::Delivered {
-            let synced: Vec<StoredFinding> =
-                in_sync_items(&items, &state.findings).into_iter().map(in_sync_finding).collect();
-            state.findings.extend(synced);
+            state.in_sync = in_sync_count(&items, &state.findings);
         }
         if succeeded {
             // A merge of the same item after the pass started waits for the

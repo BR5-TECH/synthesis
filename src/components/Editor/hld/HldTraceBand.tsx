@@ -45,6 +45,9 @@ export function HldTraceBand({ hld }: { hld: HldEditor }) {
               {countWords(kind, rows[kind].length)}
             </button>
           ))}
+        <button type="button" className="btn btn--sm hld-band__plan" onClick={() => hld.planFeature(hld.file, feature.id)}>
+          Plan this with @{hld.planner ?? "planner"}
+        </button>
       </div>
       {rows && open && (
         <ul className="hld-band__list" aria-label={countWords(open, rows[open].length)}>

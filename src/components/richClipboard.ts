@@ -57,11 +57,16 @@ export function sliceToMarkdown(slice: Slice, storage: unknown): string {
   let content = slice.content;
   if (single) {
     const { block } = single;
-    // Words inside an aligned block are not the block, so no marker is written.
+    // Words inside a block are not the block, so no marker of its alignment and
+    // no ID of an HLD feature is written (HLI-FR-PRNP).
+    const marked = block.attrs.align || block.attrs.idMarker;
+    const plain = {
+      ...block.attrs,
+      ...("align" in block.attrs ? { align: null, alignRaw: null } : {}),
+      ...("idMarker" in block.attrs ? { idMarker: null } : {}),
+    };
     content = Fragment.from(
-      single.open && block.attrs.align
-        ? block.type.create({ ...block.attrs, align: null, alignRaw: null }, block.content, block.marks)
-        : block,
+      single.open && marked ? block.type.create(plain, block.content, block.marks) : block,
     );
   }
   return serializer.serialize(content).replace(/\n+$/, "");

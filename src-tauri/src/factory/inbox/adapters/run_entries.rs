@@ -1,5 +1,4 @@
-//! DIB-FR-PGHP, DIB-FR-OTGI: the adapters `follow_ups` and `agent_notes`.
-//! Their source is the run record of each run of each Factory item (per
+//! DIB-FR-PGHP: the adapter `follow_ups`. Its source is the run record of each run of each Factory item (per
 //! `RNF-run-notes-and-follow-ups.md`). A note and a follow-up outlive the run
 //! that made them (RNF-FR-BTXR), so every run of the item counts, and not
 //! only its latest run: each run in start order, a discarded run included.
@@ -11,10 +10,7 @@ use crate::graduation::{
 };
 
 use super::runs::run_item;
-use super::{AdapterInputs, InboundItem};
-
-/// DIB-FR-OTGI: the count of characters of the note text in the title.
-pub const NOTE_TITLE_CHARS: usize = 120;
+use super::{accept, recommend, AdapterInputs, InboundItem, Recommendation, RecommendedAnswer};
 
 /// The notes and the follow-ups of one run record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -79,36 +75,48 @@ fn entry_item(
     out
 }
 
+/// FBR-FR-HWAJ: each note of the level `warning` that the author has not read,
+/// as the item id, the run id, and the note id.
+pub fn unread_warnings(
+    snapshot: &crate::factory::orchestrator::snapshot::Snapshot,
+    entries: &std::collections::HashMap<String, RunEntries>,
+) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for item in &snapshot.view.items {
+        for run_id in run_ids_of(&snapshot.store, &item.item_id) {
+            let notes = entries.get(&run_id).map(|e| e.notes.as_slice()).unwrap_or_default();
+            let unread = notes
+                .iter()
+                .filter(|n| n.level == AgentNoteLevel::Warning && n.state == AgentNoteState::New);
+            out.extend(unread.map(|n| (item.item_id.clone(), run_id.clone(), n.id.clone())));
+        }
+    }
+    out
+}
+
 /// DIB-FR-PGHP: a follow-up item for each follow-up in `proposed`.
 pub fn follow_ups(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
     let mut out = Vec::new();
     for (item, run_id, entries) in runs_with_entries(inputs) {
         for f in entries.follow_ups.iter().filter(|f| f.state == FollowUpState::Proposed) {
             let entry = (f.id.as_str(), "follow_up", f.title.clone(), f.at.as_str());
-            out.push(entry_item(inputs, InboxKind::FollowUp, item, &run_id, entry));
+            let mut found = entry_item(inputs, InboxKind::FollowUp, item, &run_id, entry);
+            found.recommendation = recommended(inputs, f);
+            out.push(found);
         }
     }
     out
 }
 
-/// DIB-FR-OTGI: the title of a note, the first characters of its text.
-pub fn note_title(text: &str) -> String {
-    text.chars().take(NOTE_TITLE_CHARS).collect()
-}
-
-/// DIB-FR-OTGI: an agent note item for each note of the level `warning` in
-/// the state `new`. A note of the level `info` makes no item.
-pub fn agent_notes(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
-    let mut out = Vec::new();
-    for (item, run_id, entries) in runs_with_entries(inputs) {
-        let waiting = entries
-            .notes
-            .iter()
-            .filter(|n| n.level == AgentNoteLevel::Warning && n.state == AgentNoteState::New);
-        for n in waiting {
-            let entry = (n.id.as_str(), "note", note_title(&n.text), n.at.as_str());
-            out.push(entry_item(inputs, InboxKind::AgentNote, item, &run_id, entry));
-        }
+/// DIB-FR-ZAAZ: a follow-up that the plan or a draft has already is dismissed.
+fn recommended(inputs: &AdapterInputs<'_>, follow_up: &FollowUp) -> Option<Recommendation> {
+    let title = follow_up.title.trim();
+    if inputs.base.open_titles.iter().any(|t| t.trim().eq_ignore_ascii_case(title)) {
+        return recommend(
+            RecommendedAnswer::Dismiss,
+            "The plan or a change has this title already.",
+            &follow_up.title,
+        );
     }
-    out
+    accept(&follow_up.reason, &format!("{}\n{}", follow_up.title, follow_up.description))
 }

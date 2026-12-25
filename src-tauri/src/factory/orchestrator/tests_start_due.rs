@@ -185,7 +185,7 @@ fn next_gate_stops_at_the_pull_request_and_goes_on_after_its_merge() {
     let fx = FakeEffects::default();
     ready(&h, &fx);
     let app = h.handle();
-    let scope = AutonomyScope::Milestone { item_id: "m1".into() };
+    let scope = AutonomyScope::Item { item_id: "m1".into() };
     set_autonomy_impl(&app, &BUFFER, &fx, scope, Some(AutonomyLevel::NextGate)).unwrap();
     recompute_impl(&app, &BUFFER, &fx);
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::Running);

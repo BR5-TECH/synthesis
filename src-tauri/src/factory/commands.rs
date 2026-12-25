@@ -3,14 +3,15 @@
 //!
 //! - `"get factory settings"` and `"set factory settings (settings)"`
 //!   (`FOR-factory-orchestrator.md` FOR-FR-KQRA).
-//! - `"load hld index"`, `"load hld trace (feature_id)"`, and
-//!   `"load hld gaps"` (`HLI-hld-index.md`).
+//! - `"load hld index"`, `"load hld trace (feature_id)"`, `"load hld gaps"`,
+//!   and `"assign hld feature id (path, line, title)"` (`HLI-hld-index.md`).
 
 use crate::runtime::AppHandle;
 
 use crate::logging::BUFFER;
 
 use super::hld::analysis::{HldGaps, HldTrace};
+use super::hld::assign::{assign_impl, AssignedId};
 use super::hld::{ops, FactoryFacts, HldIndex, PlanFacts};
 use super::orchestrator::effects::LiveEffects;
 use super::orchestrator::facts::OrchestratorFacts;
@@ -59,6 +60,18 @@ fn with_facts<T>(app: &AppHandle, work: impl FnOnce(&dyn FactoryFacts) -> T) -> 
             work(&PlanFacts)
         }
     }
+}
+
+/// HLI-FR-EFVS: `"assign hld feature id (path, line, title)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn assign_hld_feature_id(
+    app: AppHandle,
+    path: String,
+    line: usize,
+    title: String,
+) -> Result<AssignedId, FactoryError> {
+    assign_impl(&app, &BUFFER, &path, line, &title)
 }
 
 /// HLI-FR-YBBI: `"load hld trace (feature_id)"`, with the statuses, the

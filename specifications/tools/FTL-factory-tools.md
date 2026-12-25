@@ -7,10 +7,11 @@
 The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-factory-discussions.md`). The three HLD read tools belong to the agent of every discussion, so that each agent can compare the HLD with the plan. They are the Factory operations that the desktop uses, seen from an agent: the agent reads the state of the Factory, the decision inbox, the HLD, the spend, and the facts of a run, and it proposes changes to the work queue and the start of ready items. The author decides each proposal. The one write that needs no decision is a pause of new runs, because a pause only lowers risk. Out of scope: an approval, the creation of an ad-hoc item, a start, a resume, an autonomy level, a limit, the merge of a pull request, and a write to a main branch. No tool of this set can do them, and no other tool of the conversation loop can do them either.
 
 ## Functional requirements
-1. **FTL-FR-VMCA** The set is ten `rig` portable tools that conform to `TLC-tool-conventions.md` in full: `read_factory_state`, `read_factory_inbox`, `read_factory_spend`, `read_run_facts`, `propose_queue_change`, `propose_run_start`, `pause_factory_runs`, and the HLD read tools `read_hld_feature`, `list_hld_features`, and `list_specifications`.
-2. **FTL-FR-OOUJ** The HLD read tools are attached to every turn on every target (per `../ai/CVL-conversation-loop.md` CVL-FR-HDQY). The other seven tools are attached to each turn on a `factory` target and to no other turn (per CVL-FR-ETSC), except `pause_factory_runs` and `propose_run_start` (FTL-FR-GDOQ). Each description and each parameter schema is the fixed text of the contract surface (per TLC-FR-05, TLC-FR-06).
-3. **FTL-FR-NCWT** The seven read tools are declared read-only (per TLC-FR-17). A call changes no file, no plan, no run, and no store.
+1. **FTL-FR-VMCA** The set is twelve `rig` portable tools that conform to `TLC-tool-conventions.md` in full: `read_factory_brief`, `read_factory_state`, `read_factory_inbox`, `read_factory_spend`, `read_run_facts`, `propose_queue_change`, `propose_run_start`, `propose_focus`, `pause_factory_runs`, and the HLD read tools `read_hld_feature`, `list_hld_features`, and `list_specifications`.
+2. **FTL-FR-OOUJ** The HLD read tools are attached to every turn on every target (per `../ai/CVL-conversation-loop.md` CVL-FR-HDQY). The other nine tools are attached to each turn on a `factory` target and to no other turn (per CVL-FR-ETSC), except `pause_factory_runs`, `propose_run_start`, and `propose_focus` (FTL-FR-GDOQ). Each description and each parameter schema is the fixed text of the contract surface (per TLC-FR-05, TLC-FR-06).
+3. **FTL-FR-NCWT** The eight read tools are declared read-only (per TLC-FR-17). A call changes no file, no plan, no run, and no store.
 4. **FTL-FR-ZVSR** `read_factory_state` returns the answer of `get_factory_state` (per `../core/FOR-factory-orchestrator.md`): the autonomy levels, the pause, and each Factory item with its approval, its status, its change request, its runs, and what it waits on. An optional `milestone` argument limits the plan items to one milestone and leaves the ad-hoc items in the answer.
+4. **FTL-FR-ALIA** `read_factory_brief` returns the answer of `get_factory_brief` (per `../core/FBR-factory-brief.md`). An optional `since` date replaces the last visit of the author. A call never marks the brief as seen.
 5. **FTL-FR-XKDU** `read_factory_inbox` returns the items of `list_factory_inbox` in their order (per `../core/DIB-decision-inbox.md`), each with its kind, its group, its title, and its references.
 6. **FTL-FR-PXOO** `read_hld_feature` takes a feature id. It returns the feature's title, capability, HLD file, and text, its trace (per `../core/HLI-hld-index.md`), the paths of the specifications that cite it, and whether it is unplanned, specified, or changed since planned. An unknown id is the **unknown feature** refusal.
 7. **FTL-FR-NGMM** `read_factory_spend` takes a scope of `project`, a milestone id, or a release name, and returns the answer of `load_factory_spend` (per `../core/SPL-spend-and-limits.md`): the tokens, the money where it is known, the count of runs with no money, and the limit.
@@ -28,11 +29,12 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 15. **FTL-FR-ESQL** `propose_run_start` takes a `reason` and 1 to 20 `item_ids`. It proposes that the author starts these items. It starts no run, and it holds, approves, and resumes nothing.
 15. **FTL-FR-PPBB** Each named item is `ready` in the Factory state at the call (per `../core/FOR-factory-orchestrator.md` FOR-FR-WXPU). Any other id is the **not ready** refusal, which names the item and its status. An empty list or more than 20 items is the **bad items** refusal. A repeated id counts once.
 15. **FTL-FR-OPKS** A valid call appends one comment of the agent that holds the reason, with one `run_start_proposal` attachment that names the items in queue order (per `../core/CMS-comments-storage.md` CMS-FR-WRGQ). It writes nothing to the Factory state and nothing to the plan.
-15. **FTL-FR-YRLM** `propose_run_start` ends the turn on the call that posted the comment (per CVL-FR-15). The author starts the items in the batch decision that the card opens (per `../ui/FFL-factory-floor.md` FFL-FR-WXOM).
+15. **FTL-FR-YRLM** `propose_run_start` ends the turn on the call that posted the comment (per CVL-FR-15). The author starts the items in the Go window that the card opens (per `../ui/FFL-factory-floor.md` FFL-FR-WXOM).
+15. **FTL-FR-HDGD** `propose_focus` takes a `reason`, a `text` of at most 500 characters, and at most 10 `item_ids`. A longer text is the **focus too long** refusal, and an id that the plan does not hold is the **bad items** refusal. A valid call records one focus proposal, appends one comment with the reason, and ends the turn.
 16. **FTL-FR-YNUZ** `pause_factory_runs` takes a `reason` and calls `pause_factory` with the reason `agent` (per `../core/FOR-factory-orchestrator.md`). New runs then do not start. Runs in flight continue. The call appends one comment of the agent that says that it paused new runs and why.
 17. **FTL-FR-VSGI** `pause_factory_runs` does not end the turn. A call while new runs are already paused changes nothing and returns `already_paused`.
-17. **FTL-FR-GDOQ** `pause_factory_runs` and `propose_run_start` are attached only to a turn whose surface takes the `floor` slot: `floor`, `batch`, `run`, `failure`, and `merge` (per `../core/FDS-factory-discussions.md` FDS-FR-LRPH). A turn on the `roadmap`, `feature`, `change_request`, or `reconcile` surface gets the other seven tools of the set.
-18. **FTL-FR-JCGI** No tool of this set approves an item, revokes an approval, creates an ad-hoc item, starts a run, resumes new runs, sets an autonomy level, sets a limit, answers a run question, merges a pull request, publishes a proof, or writes to a main branch. No argument of any tool reaches one of these operations.
+17. **FTL-FR-GDOQ** `pause_factory_runs`, `propose_run_start`, and `propose_focus` are attached only to a turn whose surface takes the `floor` slot: `floor`, `batch`, `run`, `failure`, and `merge` (per `../core/FDS-factory-discussions.md` FDS-FR-LRPH). A turn on the `roadmap`, `feature`, `change_request`, or `reconcile` surface gets the other nine tools of the set.
+18. **FTL-FR-JCGI** No tool of this set approves an item, gives a Go, revokes an approval, creates an ad-hoc item, starts a run, resumes new runs, sets an autonomy level or a merge rule, uses the shelf, sets the focus or a limit, accepts a recommendation, answers a run question, merges a pull request, publishes a proof, or writes to a main branch. No argument of any tool reaches one of these operations.
 19. **FTL-FR-JOWD** `read_factory_state` returns an ad-hoc item as a read-only item of the kind `adhoc`. No tool of this set creates or changes one (per `../core/FOR-factory-orchestrator.md` FOR-FR-XWNB).
 19. **FTL-FR-CWOF** With no project open, each tool returns the shared **no open project** refusal (per TLC-FR-09). Each call logs its tool name, its outcome, and its duration. No record holds a reason, an item name, or a description.
 
@@ -41,6 +43,10 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 `read_factory_state`, `read_factory_inbox`, `read_hld_feature`, `list_hld_features`, `list_specifications`, `read_factory_spend`, `read_run_facts`: read-only, one instance each for as long as the application runs. `propose_queue_change`, `propose_run_start`, and `pause_factory_runs`: constructed per turn (per TLC-FR-15), with the origin of the conversation and the agent participant, so the conversation that they post into is fixed before the model composes an argument.
 
 ### The descriptions
+> `read_factory_brief`: Read where the project stands: what changed since the last visit of the author, what runs, what waits for the author, what is stuck and why, what comes next, the work that merged outside the Factory, and the focus. Start here when the author asks where the project is or what to do next.
+
+> `propose_focus`: Propose the short-term goals of the project as one short text with the plan items that they name. The author accepts or rejects it. Your turn ends after this call.
+
 > `read_factory_state`: Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, its change request, its runs, and what it waits for. You can limit the answer to one milestone.
 
 > `list_hld_features`: List every feature of the HLD with its id, title, capability, and file, the specifications that cite it, and whether it has a plan item or changed since it was planned. It also lists the plan items that cite no HLD feature. Use it to compare the HLD with the plan and with the specifications.
@@ -62,6 +68,8 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 > `pause_factory_runs`: Pause new runs of the Factory. Runs in flight continue. Only the author can resume. Use it when new runs would add risk.
 
 ### Arguments
+- `read_factory_brief`: `{ since?: string }`, a date as `YYYY-MM-DD`.
+- `propose_focus`: `{ reason: string, text: string, item_ids?: string[] }`.
 - `read_factory_state`: `{ milestone?: string }`.
 - `read_factory_inbox`: `{}`.
 - `read_hld_feature`: `{ feature_id: string }`.
@@ -77,10 +85,10 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 Data per TLC-FR-08. `list_hld_features` returns `{ features: { id, title, capability, path, line, specifications: path[], unplanned, specified, changedSincePlanned }[], offHld: item_id[], unknownCitations: { featureId, items }[] }`. `list_specifications` returns `{ specifications: { path, title, hld: string[], hasHldLine }[] }`. `propose_queue_change` returns `{ proposed: true, proposal_id }`. `propose_run_start` returns `{ proposed: true, item_ids }`. `pause_factory_runs` returns `{ paused: true }` or `{ paused: true, already_paused: true }`.
 
 ### Refusals
-**no open project**, **unknown feature**, **unknown run**, **unknown milestone**, **invalid change** (with the step index and the cause), **not ready** (with the item and its status), **bad items**, **blank reason**.
+**no open project**, **unknown feature**, **unknown run**, **unknown milestone**, **invalid change** (with the step index and the cause), **not ready** (with the item and its status), **bad items**, **focus too long**, **blank reason**.
 
 ### Side effects
-`propose_queue_change` records one queue proposal and appends one comment. `propose_run_start` appends one comment. `pause_factory_runs` pauses new runs and appends one comment. The read tools have none.
+`propose_queue_change` records one queue proposal and appends one comment. `propose_run_start` appends one comment. `propose_focus` records one focus proposal and appends one comment. `pause_factory_runs` pauses new runs and appends one comment. The read tools have none.
 
 ## Non-functional requirements
 - The tools hold no Factory logic of their own. Each one calls the operation that the desktop calls, so an agent and the author see the same answer.

@@ -38,6 +38,7 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
         title: None,
     };
     let definitions = [
+        rig::tool::tool_definition(&ReadFactoryBriefTool::new(app.clone())),
         rig::tool::tool_definition(&ReadFactoryStateTool::new(app.clone())),
         rig::tool::tool_definition(&ReadFactoryInboxTool::new(app.clone())),
         rig::tool::tool_definition(&ReadHldFeatureTool::new(app.clone())),
@@ -59,10 +60,18 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
             agent.clone(),
             Default::default(),
         )),
+        rig::tool::tool_definition(&ProposeFocusTool::new(
+            app.clone(),
+            roots.clone(),
+            origin.clone(),
+            agent.clone(),
+            Default::default(),
+        )),
         rig::tool::tool_definition(&PauseFactoryRunsTool::new(app.clone(), roots, origin, agent)),
     ];
     // The texts of the section "The descriptions" of the spec.
-    let spec: [(&str, &str, &[&str], &[&str]); 10] = [
+    let spec: [(&str, &str, &[&str], &[&str]); 12] = [
+        ("read_factory_brief", "Read where the project stands: what changed since the last visit of the author, what runs, what waits for the author, what is stuck and why, what comes next, the work that merged outside the Factory, and the focus. Start here when the author asks where the project is or what to do next.", &["since"], &[]),
         ("read_factory_state", "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, its change request, its runs, and what it waits for. You can limit the answer to one milestone.", &["milestone"], &[]),
         ("read_factory_inbox", "Read the decision inbox: what waits for the author, in the order that the author sees it.", &[], &[]),
         ("read_hld_feature", "Read one feature of the HLD by its id: its text, the plan items that deliver it, the specifications that cite it, and whether it has a plan item.", &["feature_id"], &["feature_id"]),
@@ -72,6 +81,7 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
         ("read_run_facts", "Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, and the changed paths with their line counts. It gives no source code and no diff.", &["run_id"], &["run_id"]),
         ("propose_queue_change", "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.", &["reason", "steps"], &["reason", "steps"]),
         ("propose_run_start", "Propose that the author starts items that are ready. It starts nothing: the author reviews the start and confirms it. Read the Factory state first, because each item must have the status `ready`. Your turn ends after this call.", &["reason", "item_ids"], &["reason", "item_ids"]),
+        ("propose_focus", "Propose the short-term goals of the project as one short text with the plan items that they name. The author accepts or rejects it. Your turn ends after this call.", &["reason", "text", "item_ids"], &["reason", "text"]),
         ("pause_factory_runs", "Pause new runs of the Factory. Runs in flight continue. Only the author can resume. Use it when new runs would add risk.", &["reason"], &["reason"]),
     ];
     for (definition, (name, description, properties, required)) in definitions.iter().zip(spec) {
@@ -92,9 +102,9 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
             .unwrap_or_default();
         assert_eq!(listed, required, "{name}");
     }
-    let spend = &definitions[5].parameters["properties"]["scope"]["properties"]["kind"]["enum"];
+    let spend = &definitions[6].parameters["properties"]["scope"]["properties"]["kind"]["enum"];
     assert_eq!(*spend, serde_json::json!(["project", "milestone", "release"]));
-    let step = &definitions[7].parameters["properties"]["steps"]["items"]["properties"]["kind"];
+    let step = &definitions[8].parameters["properties"]["steps"]["items"]["properties"]["kind"];
     assert_eq!(
         step["enum"],
         serde_json::json!(["move", "add_edge", "remove_edge", "set_priority", "set_release"])
@@ -118,11 +128,16 @@ fn fields(item: &InboxItem) -> serde_json::Value {
 #[test]
 fn read_factory_inbox_returns_kind_group_title_and_references_in_order() {
     let h = flow_harness();
-    h.write(
-        "docs/HLD.md",
-        "# HLD\n\n### Sign in\n\n#### A-1 Login.\n\nThe user signs in.\n\n#### A-9 Export.\n\nThe user exports.\n",
-    );
     let app = h.handle();
+    let request = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-t1".into() };
+    crate::factory::orchestrator::ops_items::link_change_request_impl(
+        &app,
+        &BUFFER,
+        &FakeEffects::default(),
+        "t1",
+        request,
+    )
+    .unwrap();
     let revision = get_state_impl(&app, &BUFFER, &FakeEffects::default()).unwrap().plan_revision;
     let change = vec![QueueStep::AddEdge { from: "d1".into(), to: "t1".into() }];
     let proposal =
@@ -145,16 +160,15 @@ fn read_factory_inbox_returns_kind_group_title_and_references_in_order() {
     assert_eq!(
         shape,
         vec![
-            (InboxKind::Feature, InboxGroup::Approvals, "M1", Some("m1"), vec!["f1"], vec!["A-1"]),
-            (InboxKind::QueueProposal, InboxGroup::Approvals, "D1", None, vec!["d1", "t1"], vec![]),
             (
-                InboxKind::HldGaps,
-                InboxGroup::Reminders,
-                "1 unplanned, 0 changed since planned",
-                None,
-                vec![],
-                vec!["A-9"]
+                InboxKind::Go,
+                InboxGroup::Approvals,
+                "Secret feature",
+                Some("f1"),
+                vec!["f1", "t1"],
+                vec!["A-1"]
             ),
+            (InboxKind::QueueProposal, InboxGroup::Approvals, "D1", None, vec!["d1", "t1"], vec![]),
         ]
     );
     let queue = &out.items[1];

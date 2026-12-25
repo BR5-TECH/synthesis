@@ -509,7 +509,7 @@ export function Dashboard({
   // Dashboard while the region shows. The region and the widgets scroll
   // together; the Floor scrolls on its own.
   return (
-    <FloorDock split={floorSplit} shown={regionVisible}>
+    <FloorDock split={floorSplit} shown={regionVisible} brief={view}>
       {content}
     </FloorDock>
   );

@@ -21,7 +21,7 @@ import { nicknameOf } from "../../Editor/hld/useHldEditor";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useFactoryLoad } from "../useFactoryLoad";
 import { ReconcileDetail } from "./ReconcileDetail";
-import { addToHldRequest, agentLine, AGREE_LINE, BADGES, findingRef, findingSummary, inTextField, railHeader } from "./rctModel";
+import { addToHldRequest, agentLine, AGREE_LINE, BADGES, findingRef, findingSummary, inSyncLine, inTextField, railHeader } from "./rctModel";
 import { taskLabels } from "./tabModel";
 import { useHldHunk } from "./useHldHunk";
 import { useReconcile } from "./useReconcile";
@@ -132,6 +132,11 @@ export function ReconcileTab() {
           </span>
         )}
       </p>
+      {inSyncLine(reconcile.inSync) && (
+        <p className="fac-rct__note" data-testid="rct-in-sync">
+          {inSyncLine(reconcile.inSync)}
+        </p>
+      )}
       {reconcile.error && !reconcile.findings && (
         <p className="fac-rct__note" role="alert">
           {reconcile.error}

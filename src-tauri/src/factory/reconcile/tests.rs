@@ -76,7 +76,7 @@ fn a_pass_makes_deterministic_findings_and_keeps_merges_on_refusal() {
     add_pending_merge(&h.handle(), &BUFFER, "t1");
     add_pending_merge(&h.handle(), &BUFFER, "d1");
     assert!(start_impl(&h.handle(), &BUFFER, &fx).unwrap().started);
-    let found = list_impl(&h.handle(), &BUFFER).unwrap();
+    let found = list_impl(&h.handle(), &BUFFER).unwrap().findings;
     assert_eq!(kinds(&found), [FindingKind::OffHld, FindingKind::ChangedSincePlanned]);
     assert_eq!(found[0].item_ids, ["d1"]);
     assert_eq!(found[1].feature_id.as_deref(), Some("A-1"));
@@ -95,7 +95,7 @@ fn a_pass_makes_deterministic_findings_and_keeps_merges_on_refusal() {
         .iter()
         .any(|c| c.body.contains("t1 (T1)") && c.body.contains("d1 (D1)")));
     assert!(start_impl(&h.handle(), &BUFFER, &fx).unwrap().started);
-    assert_eq!(list_impl(&h.handle(), &BUFFER).unwrap().len(), 2);
+    assert_eq!(list_impl(&h.handle(), &BUFFER).unwrap().findings.len(), 2);
 }
 
 /// Put a running pass over the pending merges, with the turn `turn`.
@@ -111,11 +111,12 @@ fn running(h: &Harness, turn: &str) {
     .unwrap();
 }
 
-// RCN-FR-OKWL, RCN-FR-SSRC, RCN-FR-EEIF: a delivered turn gives an `in_sync`
-// finding to each item with no `off_hld` finding and clears its merges; a
-// merge added during the pass stays for the next pass.
+// RCN-FR-OKWL, RCN-FR-SSRC, RCN-FR-EEIF: a delivered turn counts each item with
+// no `off_hld` finding as in sync, makes no finding of it, and clears its
+// merges; a merge added during the pass stays for the next pass. A finding of
+// an older state file that says `in_sync` is not listed.
 #[test]
-fn a_delivered_turn_ends_the_pass_with_in_sync_findings() {
+fn a_delivered_turn_ends_the_pass_and_counts_what_is_in_sync() {
     let h = harness();
     add_pending_merge(&h.handle(), &BUFFER, "t1");
     add_pending_merge(&h.handle(), &BUFFER, "t2");
@@ -145,12 +146,17 @@ fn a_delivered_turn_ends_the_pass_with_in_sync_findings() {
     assert!(s.pass.is_none());
     assert_eq!(s.pending.iter().map(|p| p.item_id.as_str()).collect::<Vec<_>>(), ["d1"]);
     let found = list_impl(&h.handle(), &BUFFER).unwrap();
-    assert_eq!(kinds(&found), [FindingKind::OffHld, FindingKind::InSync]);
-    assert_eq!(found[1].item_ids, ["t1"]);
+    assert_eq!((kinds(&found.findings), found.in_sync), (vec![FindingKind::OffHld], 1));
+    update(&home(&h.handle()).unwrap(), |s| {
+        let old = model::StoredFinding { kind: FindingKind::InSync, ..s.findings[0].clone() };
+        s.findings.push(old);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(list_impl(&h.handle(), &BUFFER).unwrap(), found);
 }
 
-// RCN-FR-SSRC: a failed or cancelled turn keeps the merges and adds no
-// `in_sync` finding.
+// RCN-FR-SSRC: a failed or cancelled turn keeps the merges and counts nothing.
 #[test]
 fn a_failed_turn_keeps_the_merges() {
     let h = harness();
@@ -160,7 +166,8 @@ fn a_failed_turn_keeps_the_merges() {
     let s = state(&h);
     assert!(s.pass.is_none());
     assert_eq!(s.pending.len(), 1);
-    assert!(list_impl(&h.handle(), &BUFFER).unwrap().is_empty());
+    let found = list_impl(&h.handle(), &BUFFER).unwrap();
+    assert!(found.findings.is_empty() && found.in_sync == 0);
 }
 
 // RCN-FR-OMRR, RCN-FR-BAEO, RCN-FR-YMXX: a dismiss closes the finding and
@@ -175,7 +182,7 @@ fn dismiss_closes_findings_and_records_the_review() {
     add_pending_merge(&h.handle(), &BUFFER, "d1");
     start_impl(&h.handle(), &BUFFER, &fx).unwrap();
     let seen = listen(&h.handle(), RECONCILE_FINDINGS_CHANGED);
-    let found = list_impl(&h.handle(), &BUFFER).unwrap();
+    let found = list_impl(&h.handle(), &BUFFER).unwrap().findings;
     let left = dismiss_impl(&h.handle(), &BUFFER, &fx, &found[1].id).unwrap();
     assert_eq!(kinds(&left), [FindingKind::OffHld]);
     let store = fstore::load(&fstore::home(&h.handle()).unwrap()).unwrap();
@@ -234,7 +241,7 @@ fn an_hld_proposal_is_an_open_hld_hunk_finding() {
     .unwrap_or_else(|e| panic!("not recorded: {e:?}"));
     note_hld_proposal(&app, &recorded.id, "docs/HLD.md");
     note_hld_proposal(&app, &recorded.id, "docs/HLD.md");
-    let found = list_impl(&app, &BUFFER).unwrap();
+    let found = list_impl(&app, &BUFFER).unwrap().findings;
     assert_eq!(kinds(&found), [FindingKind::HldHunk]);
     assert_eq!(found[0].feature_id.as_deref(), Some("A-1"));
     assert_eq!(found[0].item_ids, ["t1"]);
@@ -266,14 +273,13 @@ fn findings_are_ordered_by_kind_then_newest_merge() {
         merged_at: at.into(),
     };
     let mut list = vec![
-        finding("a", FindingKind::InSync, "2026-01-03T00:00:00Z"),
         finding("b", FindingKind::OffHld, "2026-01-01T00:00:00Z"),
         finding("c", FindingKind::OffHld, "2026-01-02T00:00:00Z"),
         finding("d", FindingKind::ChangedSincePlanned, "2026-01-01T00:00:00Z"),
         finding("e", FindingKind::HldHunk, "2026-01-01T00:00:00Z"),
     ];
     sort_findings(&mut list);
-    assert_eq!(list.iter().map(|f| f.id.as_str()).collect::<String>(), "ecbda");
+    assert_eq!(list.iter().map(|f| f.id.as_str()).collect::<String>(), "ecbd");
 }
 
 // RCN-FR-TQFI, FDS-FR-SOHD: the reconcile surface sees the merged items of

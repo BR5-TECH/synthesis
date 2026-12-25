@@ -76,6 +76,15 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
         instruction: &str,
     ) -> Result<String, FactoryError>;
 
+    /// FMR-FR-VQLT, FMR-FR-LFBJ: merge the pull request of the run where its
+    /// head is `head`, and read its state.
+    fn merge_pull_request(
+        &self,
+        app: &AppHandle<R>,
+        run_id: &str,
+        head: &str,
+    ) -> Result<(), FactoryError>;
+
     /// FOR-FR-NZEI: a discarded send-back run again, with the same text.
     /// Answers the run id.
     fn restart_sent_back_run(
@@ -117,6 +126,7 @@ pub fn fact_of(run: &GraduationRun) -> RunFact {
         ),
         review_count: run.observability.passes.iter().filter(|p| p.verdict.is_some()).count()
             as u32,
+        merge: crate::factory::merge_rule::finding::finding_of(run),
         proof_saved: run.proof.is_stored(),
         pass: run.pass(),
         phase: phase_of(run),
@@ -258,6 +268,16 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
     ) -> Result<String, FactoryError> {
         crate::graduation::start_send_back_run(app, run_id, instruction)
             .map(|run| run.id)
+            .map_err(|e| FactoryError::passed_on(&e))
+    }
+
+    fn merge_pull_request(
+        &self,
+        app: &AppHandle<R>,
+        run_id: &str,
+        head: &str,
+    ) -> Result<(), FactoryError> {
+        crate::graduation::merge_run_pull_request(app, run_id, head)
             .map_err(|e| FactoryError::passed_on(&e))
     }
 

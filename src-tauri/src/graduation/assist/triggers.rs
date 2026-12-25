@@ -27,6 +27,41 @@ pub(super) fn new_triggers(read: &PullRequestRead, handled: &[String]) -> Vec<As
     triggers_of(read).into_iter().filter(|t| !handled.contains(&t.key)).collect()
 }
 
+/// FMR-FR-RXVB: what assisted work repairs now, or can still repair with no act
+/// of the author.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Repairs {
+    /// An attempt works.
+    pub(crate) works: bool,
+    pub(crate) check: bool,
+    pub(crate) conflict: bool,
+    pub(crate) behind: bool,
+}
+
+/// FMR-FR-RXVB: a cause counts where an attempt repairs it, or where a new
+/// attempt can start for it: assistance is on, attempts are left, and its
+/// trigger started none yet. A check that still runs delays the start for a
+/// failed check (AWK-FR-AGWF).
+pub(crate) fn repairs_of(run: &GraduationRun) -> Repairs {
+    let Some(assist) = run.assist.as_ref() else { return Repairs::default() };
+    let attempt = assist.attempt.as_ref().filter(|a| a.ending.is_none());
+    let mut kinds: Vec<AssistTriggerKind> =
+        attempt.map(|a| a.triggers.iter().map(|t| t.kind).collect()).unwrap_or_default();
+    let can_start = assist.mode == AssistMode::On && assist.attempts_used < assist.attempt_limit;
+    if let Some(read) = assist.read.as_ref().filter(|_| can_start) {
+        // The same read with no running check names each check that will start one.
+        let settled = PullRequestRead { running_checks: false, ..read.clone() };
+        kinds.extend(new_triggers(&settled, &assist.handled_keys).into_iter().map(|t| t.kind));
+    }
+    let has = |kind| kinds.contains(&kind);
+    Repairs {
+        works: attempt.is_some(),
+        check: has(AssistTriggerKind::FailedCheck),
+        conflict: has(AssistTriggerKind::Conflict),
+        behind: has(AssistTriggerKind::BaseMoved),
+    }
+}
+
 /// AWK-FR-DZHY: why a run with no attempt waits, from the last read.
 pub(super) fn wait_reason_of(read: &PullRequestRead) -> AssistWaitReason {
     if !read.failed_checks.is_empty() {

@@ -16,6 +16,45 @@ pub struct GraduationProposedResponse {
     pub summary: String,
     /// Display-only; at most 2 sentences and 12 words in total.
     pub description: String,
+    /// ESU-FR-ZHYT: display-only; the answer that the agent would choose.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recommended: bool,
+}
+
+/// ESU-FR-ZHYT: where more than one response of a question is recommended, none
+/// of them counts.
+pub fn one_recommendation(
+    mut options: Vec<GraduationProposedResponse>,
+) -> Vec<GraduationProposedResponse> {
+    if options.iter().filter(|o| o.recommended).count() > 1 {
+        options.iter_mut().for_each(|o| o.recommended = false);
+    }
+    options
+}
+
+/// ESU-FR-16, EAC-FR-36: the questions as the agent gave them, numbered.
+pub fn questions_from_agent(
+    asked: &[crate::implementation_agents::protocol::AgentEscalationQuestion],
+) -> Vec<GraduationEscalationQuestion> {
+    let numbered = asked.iter().enumerate();
+    numbered
+        .map(|(index, question)| GraduationEscalationQuestion {
+            position: index as u32 + 1,
+            question: question.question.clone(),
+            options: one_recommendation(
+                question
+                    .options
+                    .iter()
+                    .map(|option| GraduationProposedResponse {
+                        answer: option.answer.clone(),
+                        summary: option.summary.clone(),
+                        description: option.description.clone(),
+                        recommended: option.recommended,
+                    })
+                    .collect(),
+            ),
+        })
+        .collect()
 }
 
 /// GXD-FR-HGSU: one recorded question, at the **stable position** the

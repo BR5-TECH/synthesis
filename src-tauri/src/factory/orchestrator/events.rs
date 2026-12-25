@@ -35,6 +35,8 @@ pub struct Emitted {
     /// TCV-FR-XPHA: the features whose coverage result is old.
     pub old_coverage: Vec<String>,
     pub paused: bool,
+    /// FMR-FR-FWGM: the merge state of each item that awaits its merge.
+    pub merges: Vec<(String, crate::factory::merge_rule::model::MergeState)>,
 }
 
 impl Emitted {
@@ -52,6 +54,12 @@ impl Emitted {
             unpublished: snapshot.unpublished(),
             old_coverage: crate::factory::coverage::old_results(snapshot),
             paused: snapshot.store.pause.is_some(),
+            merges: snapshot
+                .view
+                .items
+                .iter()
+                .filter_map(|i| Some((i.item_id.clone(), i.merge.clone()?)))
+                .collect(),
         }
     }
 }

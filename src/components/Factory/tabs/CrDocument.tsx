@@ -54,7 +54,7 @@ export function editChangeRequest(ref: ChangeRequestRef): void {
   else openOpenSpecChange({ kind: "active_worktree" }, ref.change);
 }
 
-function useCrText(ref: ChangeRequestRef | null): { text: CrText | null; error: string | null } {
+export function useCrText(ref: ChangeRequestRef | null): { text: CrText | null; error: string | null } {
   const [text, setText] = useState<CrText | null>(null);
   const [error, setError] = useState<string | null>(null);
   const key = ref ? (ref.kind === "draft" ? `d:${ref.draftId}` : `o:${ref.change}`) : "";

@@ -20,6 +20,7 @@ pub(crate) use attempt::{continue_rest, end_with_pull_request, ended_meanwhile, 
 pub use commands::*;
 pub(crate) use finish::{finish_attempt, finish_clean_update, Finished};
 pub(crate) use prepare::prepare_attempt;
+pub(crate) use triggers::{repairs_of, Repairs};
 pub(crate) use watch::watch;
 
 /// AWK-FR-KRNE: the two reasons assisted work is not available.

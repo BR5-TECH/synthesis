@@ -1,18 +1,21 @@
 /**
  * The pure parts of the merge decision tab (`MGD-merge-decision.md`): the tab
  * label, the words of the pull request bar, the fact line, the words of a
- * `pr_note`, and what a pull request that merged unblocks. The tab merges
- * nothing: the pull request merges on GitHub.
+ * `pr_note`, the merge state (`FMR-factory-merge-rule.md`), and what a pull
+ * request that merged unblocks.
  */
 import type {
   BehaviorCheck,
   FactoryItem,
   GraduationRun,
+  MergeReason,
+  MergeState,
   PullRequestNote,
   RunPullRequest,
   RunPullRequestStatus,
 } from "../../../types";
 import { attemptsWords, waitReasonWords } from "../../../state/graduation/assist";
+import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErrors";
 import { isWorkDone } from "../../../types/graduation";
 
 /** MGD-FR-CPMO: the label of the tab. */
@@ -155,3 +158,72 @@ export const SEND_BACK_LINE = "The task branch stays. A new run corrects the wor
 
 /** The pull request that the bar shows, from the answer of the read. */
 export const pullRequestOf = (status: RunPullRequestStatus | null): RunPullRequest | null => status?.pullRequest ?? null;
+
+/** MGD-FR-JGMO: one reason of a merge state, in words. */
+export function mergeReasonWords({ code, detail }: MergeState["reasons"][number]): string {
+  const words: Readonly<Record<MergeReason, string>> = {
+    checks_pending: "the checks to end",
+    mergeability_unknown: "GitHub to say if it can merge",
+    assistance_works: "assisted work to repair it",
+    review_not_ready: "the last review did not end with ready",
+    no_checks: "the pull request has no check",
+    check_failed: "a check failed",
+    checks_unreadable: "GitHub does not show all checks",
+    behavior_unclear: "a behavior is not clear",
+    changes_requested: "a reviewer asks for changes",
+    conflict: "it has a conflict with its target",
+    branch_behind: "the branch is behind its target",
+    head_moved: "commits arrived that this application did not push",
+    blocked_by_github: "GitHub blocks the merge",
+    merge_refused: "GitHub refused the merge",
+    no_pull_request: "there is no pull request",
+    pull_request_closed: "the pull request is closed",
+  };
+  if (code === "behavior_unclear" && detail !== null && detail !== "1") return `${detail} behaviors are not clear`;
+  if (detail !== null && ["check_failed", "assistance_works", "merge_refused"].includes(code)) return `${words[code]}: ${detail}`;
+  return words[code];
+}
+
+/** MGD-FR-JGMO: the state in one line. */
+export function mergeStateWords(merge: MergeState): string {
+  if (merge.state === "green") return "Ready to merge";
+  const first = merge.reasons[0];
+  if (!first) return "Waits for the first read of GitHub";
+  // The reason that needs the author comes first.
+  const lead = merge.state === "pending" ? first : merge.reasons.find((r) => !WAITS.has(r.code)) ?? first;
+  return merge.state === "pending" ? `Waits for ${mergeReasonWords(lead)}` : `Needs you: ${mergeReasonWords(lead)}`;
+}
+
+/** FMR-FR-RXVB: the reasons that end with no act of the author. */
+const WAITS: ReadonlySet<MergeReason> = new Set(["checks_pending", "mergeability_unknown", "assistance_works"]);
+
+/** MGD-FR-JGMO: the reasons after the one of the state line. */
+export function furtherReasons(merge: MergeState): string[] {
+  const line = mergeStateWords(merge);
+  return merge.reasons.map(mergeReasonWords).filter((words) => !line.endsWith(words));
+}
+
+/** MGD-FR-HZNK: why the merge is not possible now, or null. */
+export function mergeStop(merge: MergeState): string | null {
+  const has = (code: MergeReason) => merge.reasons.some((r) => r.code === code);
+  if (merge.head === null) return "GitHub was not read yet";
+  if (has("checks_pending")) return "Checks run";
+  if (has("assistance_works")) return "Assisted work repairs it";
+  if (has("conflict")) return "It has a conflict";
+  if (has("blocked_by_github")) return "GitHub blocks the merge";
+  return null;
+}
+
+/** MGD-FR-AZOQ: why a merge was refused. The reason of GitHub follows the code of the refusal. */
+export function mergeRefusalWords(reason: unknown): string {
+  const message = factoryErrorMessage(reason).replace(/^merge_refused(: )?/, "");
+  return factoryErrorCode(reason) === "merge_refused"
+    ? `GitHub refused the merge${message ? `: ${message}` : "."}`
+    : `Not merged. ${message}`;
+}
+
+/** MGD-FR-WMKV: who merged it. */
+export function mergedByWords(item: FactoryItem | null): string {
+  if (item?.mergedBy === "rule") return "Merged by the rule.";
+  return item?.mergedBy === "author" ? "Merged by you." : "Merged on GitHub.";
+}

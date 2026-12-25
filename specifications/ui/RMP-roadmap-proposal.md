@@ -42,6 +42,9 @@ The roadmap proposal is the Decompose stage of the Factory (FA-2, FA-3). A plann
 22. **RMP-FR-JKKN** Under that group, the outline of a feature in the plan shows the coverage card of `TCC-task-coverage-card.md`.
 22. **RMP-FR-YVXU** The decision bar of a feature in the plan also shows **Change requests**, which opens the change request tab of the feature (per `CRA-change-request-approval.md`).
 22. **RMP-FR-ECNC** Where a feature in the plan has no task and no unpublished change request, the decision bar shows **Plan with @<agent>…** in place of **Change requests**. It opens the change request tab of the feature and does there what **Plan with @agent…** does (per `CRA-change-request-approval.md` CRA-FR-JPVI).
+22. **RMP-FR-DTPP** The decision bar of a feature in the plan shows the primary action **Go…** where the feature has a change request. It opens the Go window with the feature as its scope (per `BTD-batch-decision.md`). A feature card that forms a package (per `../core/MPR-map-plan-proposals.md`) shows **Go…** beside **Accept feature**, with the package as the scope.
+22. **RMP-FR-KLYF** The card and the full feature view of a package list its change requests with their names and their order. Each one opens its text in place.
+22. **RMP-FR-XJCP** The view of a feature in the plan offers **Put on the shelf…**, which asks for an optional note and an optional date and invokes `"set factory shelf (target, entry)"`. A shelved feature shows `On the shelf`, with the note and the date, and **Take off the shelf** in place of **Go…**.
 23. **RMP-FR-RBLK** The tab re-invokes `list_map_plan_proposals` on `"map plan proposals changed"` for its discussion, and `load_hld_gaps` on `"hld index changed"` and `"factory changed"`. An open full feature view whose row was withdrawn shows `This feature was withdrawn.` and only **Close**.
 
 ## User stories
@@ -84,7 +87,7 @@ The roadmap proposal is the Decompose stage of the Factory (FA-2, FA-3). A plann
 - **Owned by the UI**: the tab and its identity, the grouping by release and milestone, the feature cards and their keys, the row edits of Move to and Edit stories until the decision, the Coverage view, the full feature view with its outline, Gherkin rendering, decision bar, and keys, and the feature tab with its label, column widths, and discussion toggle.
 - **Delegated to backend (abstract)**:
   - `"list map plan proposals (discussion id)"`, `"accept map plan row (discussion id, proposal id, row key)"`, `"reject map plan row (discussion id, proposal id, row key)"`, `"reopen map plan row (discussion id, proposal id, row key)"`, and the event `"map plan proposals changed"` — owned by `../core/MPR-map-plan-proposals.md`.
-  - `"get factory state"`, `"approve factory item (item_id, plan_revision)"`, `"revoke factory approval (item_id)"`, and `"load feature stories (item_id)"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"get factory state"`, `"approve factory item (item_id, plan_revision)"`, `"revoke factory approval (item_id)"`, `"set factory shelf (target, entry)"`, and `"load feature stories (item_id)"` — owned by `../core/FOR-factory-orchestrator.md`.
   - `"open factory discussion (target)"` — owned by `../core/FDS-factory-discussions.md`.
   - `"load hld gaps"` and the event `"hld index changed"` — owned by `../core/HLI-hld-index.md`.
 

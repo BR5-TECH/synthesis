@@ -494,6 +494,20 @@ fn edit_create(
     Ok(RowFields::CreateIssue(next))
 }
 
+/// MPR-FR-GOKE: the fields of the new issue or the new change at `at` with
+/// `edits` over them. It reads no plan, so it checks the shape of the edits
+/// alone.
+pub fn edited_fields(
+    rows: &[MapPlanRow],
+    at: usize,
+    edits: &RowEdits,
+) -> Result<RowFields, MapPlanError> {
+    if edits.is_empty() {
+        return Ok(rows[at].fields.clone());
+    }
+    edited_row(rows, at, edits, None).map(|e| e.fields)
+}
+
 /// MPR-FR-EDTS, MPR-FR-EDVL: the row at `at` with `edits` over its fields. It
 /// checks what needs no read of the plan. A refusal is `field_invalid`.
 pub fn edited_row(

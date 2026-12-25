@@ -1,6 +1,8 @@
 //! The features of one HLD file (`HLI-hld-index.md` HLI-FR-MJIS to
 //! HLI-FR-GGAY). Pure: the same text always gives the same features.
 
+use std::borrow::Cow;
+
 use sha2::{Digest, Sha256};
 
 /// One feature of an HLD file, before the IDs of all files are compared.
@@ -28,13 +30,92 @@ pub fn is_feature_id(token: &str) -> bool {
         && token.chars().any(|c| c.is_ascii_digit())
 }
 
-/// HLI-FR-MJIS: the ID and the title of `text` (`<ID> <title>`), or `None`.
-/// The title is the rest of the text less a final `.`.
+/// HLI-FR-OVEU: a title less a final `.`.
+fn clean_title(text: &str) -> &str {
+    let text = text.trim();
+    text.strip_suffix('.').unwrap_or(text).trim_end()
+}
+
+/// HLI-FR-MJIS: the visible ID and the title of `text` (`<ID> <title>`), or
+/// `None`.
 fn id_and_title(text: &str) -> Option<(String, String)> {
     let (id, rest) = text.trim().split_once(char::is_whitespace)?;
-    let rest = rest.trim();
-    let title = rest.strip_suffix('.').unwrap_or(rest).trim_end();
+    let title = clean_title(rest);
     (is_feature_id(id) && !title.is_empty()).then(|| (id.to_string(), title.to_string()))
+}
+
+/// HLI-FR-PRNP, HLI-FR-TWFI: the first ID marker `<!-- id: <ID> -->` of
+/// `line`: the ID, and the byte range of the comment.
+fn id_marker(line: &str) -> Option<(&str, std::ops::Range<usize>)> {
+    let mut from = 0;
+    while let Some(open) = line[from..].find("<!--").map(|at| at + from) {
+        let close = line[open..].find("-->").map(|at| at + open)?;
+        // `<!-->` closes inside its own opening, so it holds no text.
+        let inside = line.get(open + 4..close).unwrap_or_default();
+        let id = inside.trim().strip_prefix("id:").map(str::trim);
+        if let Some(id) = id.filter(|id| is_feature_id(id)) {
+            return Some((id, open..close + 3));
+        }
+        from = close + 3;
+    }
+    None
+}
+
+/// HLI-FR-PRNP: `line` with no ID marker and no space before it.
+fn without_marker(line: &str) -> Cow<'_, str> {
+    match id_marker(line) {
+        None => line.into(),
+        Some((_, at)) => format!("{}{}", line[..at.start].trim_end(), &line[at.end..]).into(),
+    }
+}
+
+/// HLI-FR-MJIS, HLI-FR-TWFI: the ID and the title of a feature line, whose
+/// titled part is `text`. A visible ID counts before a hidden one.
+fn feature_of(line: &str, text: &str) -> Option<(String, String)> {
+    id_and_title(text).or_else(|| {
+        let (id, _) = id_marker(line)?;
+        let title = clean_title(text);
+        (!title.is_empty()).then(|| (id.to_string(), title.to_string()))
+    })
+}
+
+/// HLI-FR-EFVS: a line that can carry an ID: a titled list item, or a heading
+/// of level 3 to 6 with text.
+pub struct TitledLine {
+    /// HLI-FR-OVEU: the title, less a visible ID.
+    pub title: String,
+    /// The ID that the line has already.
+    pub id: Option<String>,
+    /// The byte offset in the line where a new ID marker goes.
+    pub marker_at: usize,
+}
+
+/// HLI-FR-EFVS: `line` as a line that can carry an ID, or `None`.
+pub fn titled_line(line: &str) -> Option<TitledLine> {
+    let (text, end) = match heading(line) {
+        Some((level, _)) if !(3..=6).contains(&level) => return None,
+        Some((_, text)) => (without_marker(text), text),
+        None => {
+            let bold = list_item_bold(line)?;
+            (bold.into(), bold)
+        }
+    };
+    let found = feature_of(line, &text);
+    let title = match &found {
+        Some((_, title)) => title.clone(),
+        None => clean_title(&text).to_string(),
+    };
+    // `end` is a part of `line`, so its end is an offset in the line. The bold
+    // text of a list item has its closing `**` after it.
+    let after = end.as_ptr() as usize - line.as_ptr() as usize + end.len();
+    let marker_at = if heading(line).is_some() { after } else { after + 2 };
+    (!title.is_empty()).then(|| TitledLine { title, id: found.map(|(id, _)| id), marker_at })
+}
+
+/// HLI-FR-EFVS: `line` with the ID marker of `id` at `at`, and no other
+/// change.
+pub fn with_marker(line: &str, at: usize, id: &str) -> String {
+    format!("{} <!-- id: {id} -->{}", &line[..at], &line[at..])
 }
 
 /// The count of the leading space of a line. A tab counts as four.
@@ -110,10 +191,12 @@ fn fenced_lines(lines: &[&str]) -> Vec<bool> {
     out
 }
 
-/// HLI-FR-GGAY: the sha256 of the lines with the trailing space of each line
-/// removed.
+/// HLI-FR-GGAY: the sha256 of the lines with each ID marker and the trailing
+/// space of each line removed. The text of a feature holds its nested
+/// features, so a marker can stand on each line.
 pub fn text_hash(lines: &[&str]) -> String {
-    let text: Vec<&str> = lines.iter().map(|l| l.trim_end()).collect();
+    let text: Vec<String> =
+        lines.iter().map(|l| without_marker(l).trim_end().to_string()).collect();
     format!("{:x}", Sha256::digest(text.join("\n").as_bytes()))
 }
 
@@ -130,13 +213,16 @@ pub fn parse_features(text: &str) -> Vec<ParsedFeature> {
         }
         let found = match heading_at(i) {
             Some((level, text)) => {
-                let feature = (3..=6).contains(&level).then(|| id_and_title(text)).flatten();
+                let titled = without_marker(text);
+                let feature = (3..=6).contains(&level).then(|| feature_of(text, &titled)).flatten();
                 if feature.is_none() && level == 3 {
                     capability = Some(text.to_string());
                 }
                 feature.map(|f| (f, Some(level)))
             }
-            None => list_item_bold(lines[i]).and_then(id_and_title).map(|f| (f, None)),
+            None => {
+                list_item_bold(lines[i]).and_then(|t| feature_of(lines[i], t)).map(|f| (f, None))
+            }
         };
         let Some(((id, title), level)) = found else { continue };
         // HLI-FR-JZTS: a heading runs to the next heading of the same or a
@@ -172,12 +258,33 @@ pub fn parse_features(text: &str) -> Vec<ParsedFeature> {
     out
 }
 
+/// HLI-FR-EFVS, HLI-FR-DHRD: the capability of the 1-based `line`: the nearest
+/// level 3 heading above it that is no feature. `None` where the line is in a
+/// fenced code block or the text has no such line.
+pub fn capability_at(text: &str, line: usize) -> Option<Option<String>> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let at = line.checked_sub(1).filter(|at| *at < lines.len())?;
+    let fenced = fenced_lines(&lines);
+    if fenced[at] {
+        return None;
+    }
+    let capability = (0..at).rev().filter(|i| !fenced[*i]).find_map(|i| match heading(lines[i]) {
+        Some((3, text)) if feature_of(text, &without_marker(text)).is_none() => {
+            Some(text.to_string())
+        }
+        _ => None,
+    });
+    Some(capability)
+}
+
 /// FTL-FR-PXOO, FDS-FR-ORXA: the text of the feature `id` in the HLD file
-/// text, or `None` where the file holds no such feature.
+/// text with no ID marker, or `None` where the file holds no such feature.
 pub fn feature_text(text: &str, id: &str) -> Option<String> {
     let found = parse_features(text).into_iter().find(|f| f.id == id)?;
     let lines: Vec<&str> = text.split('\n').collect();
     let start = found.line.saturating_sub(1);
     let end = found.end_line.saturating_sub(1).min(lines.len());
-    Some(lines.get(start..end)?.join("\n"))
+    let text: Vec<Cow<'_, str>> =
+        lines.get(start..end)?.iter().map(|l| without_marker(l)).collect();
+    Some(text.join("\n"))
 }

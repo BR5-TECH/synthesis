@@ -9,14 +9,12 @@ use crate::factory::error::ERR_LIMIT_SCOPE_UNSUPPORTED;
 use crate::factory::orchestrator::model::PauseReason;
 use crate::factory::orchestrator::oplog::Op;
 use crate::factory::orchestrator::store::{home, update, FactoryHome};
-use crate::factory::settings::{project_root, read_record};
+use crate::factory::settings::{change_record, project_root, read_record};
 use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
 use crate::logging::LogBuffer;
 use crate::project_scope::events::EmitToProject as _;
-use crate::project_settings::factory_settings::{
-    limit_error, save_factory_settings_to, FactoryLimit, FactorySaveError,
-};
+use crate::project_settings::factory_settings::{limit_error, FactoryLimit};
 
 use super::ledger::{append, read_ledger, Ledger};
 use super::model::{Spend, SpendLimit, SpendRecord, SpendScope};
@@ -96,26 +94,22 @@ pub fn set_limit_impl<R: Runtime>(
                 return Err(FactoryError::unknown_item());
             }
         }
-        let mut record = read_record(&root)?;
-        record.limits.retain(|l| l.scope != limit_scope);
-        if let Some(limit) = &limit {
-            let stored = FactoryLimit {
-                scope: limit_scope.clone(),
-                money: limit.money,
-                tokens: limit.tokens,
-            };
-            if let Some(code) = limit_error(&stored) {
-                return Err(FactoryError::new(code, "The limit is not valid."));
-            }
-            record.limits.push(stored);
+        let stored = limit.as_ref().map(|limit| FactoryLimit {
+            scope: limit_scope.clone(),
+            money: limit.money,
+            tokens: limit.tokens,
+        });
+        if let Some(code) = stored.as_ref().and_then(limit_error) {
+            return Err(FactoryError::new(code, "The limit is not valid."));
         }
-        save_factory_settings_to(&root, &record).map_err(|e| match e {
-            FactorySaveError::Invalid(r) => FactoryError::settings_invalid(r.key, r.message),
-            FactorySaveError::Store(cause) => FactoryError::store(&cause),
+        let limits = change_record(&root, |record| {
+            record.limits.retain(|l| l.scope != limit_scope);
+            record.limits.extend(stored);
+            Ok(record.limits.clone())
         })?;
         let ledger = read_ledger(app, &home);
-        let resumed = clear_cost_gate(&home, &ledger, &record.limits)?;
-        Ok((ledger.spend_of(&scope, &record.limits), resumed))
+        let resumed = clear_cost_gate(&home, &ledger, &limits)?;
+        Ok((ledger.spend_of(&scope, &limits), resumed))
     };
     let (spend, resumed) = run().map_err(|e| op.refuse(e))?;
     emit_spend_changed(app, vec![scope.clone()]);

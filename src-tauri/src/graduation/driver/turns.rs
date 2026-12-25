@@ -140,24 +140,7 @@ pub(super) fn settle_execution_with<R: tauri::Runtime>(
                 let escalation = response.and_then(|r| r.escalation.as_ref());
                 if let Some(escalation) = escalation.filter(|e| escalations && !e.is_plan_update())
                 {
-                    let questions = escalation
-                        .questions
-                        .iter()
-                        .enumerate()
-                        .map(|(index, question)| GraduationEscalationQuestion {
-                            position: index as u32 + 1,
-                            question: question.question.clone(),
-                            options: question
-                                .options
-                                .iter()
-                                .map(|option| GraduationProposedResponse {
-                                    answer: option.answer.clone(),
-                                    summary: option.summary.clone(),
-                                    description: option.description.clone(),
-                                })
-                                .collect(),
-                        })
-                        .collect::<Vec<_>>();
+                    let questions = crate::graduation::questions_from_agent(&escalation.questions);
                     if crate::graduation::validate_escalation_request(
                         &escalation.reason,
                         &questions,

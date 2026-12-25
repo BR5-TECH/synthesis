@@ -261,3 +261,89 @@ fn a_feature_with_a_closed_issue_is_delivered_outside_the_factory() {
     refresh(&h);
     assert_delivered_outside(&h, &fx);
 }
+
+// FOR-FR-PQUQ, FOR-FR-XMOT, FOR-FR-TCQT: a queue change adds an issue of another
+// project as a blocker and removes it, and the item waits in between. A plan in
+// a Flow file cannot hold it.
+#[test]
+fn a_queue_change_makes_an_item_wait_for_another_project() {
+    use super::model::QueueStep;
+    use super::ops_control::apply_impl;
+    let h = github();
+    let fx = FakeEffects::default();
+    let url = "https://github.com/acme/api/issues/9".to_string();
+    h.fake.lock().outside.push(crate::delivery::github::adapter::IssueLink {
+        repo: "api".into(),
+        url: url.clone(),
+        title: "Token endpoint".into(),
+        ..crate::delivery::github::tests::fake::link(9, "open")
+    });
+    let item_id = "issue-3".to_string();
+    let apply = |step: QueueStep| {
+        let revision = revision(&h, &fx);
+        apply_impl(&h.handle(), &BUFFER, &fx, vec![step], &revision).unwrap();
+        item_of_state(&h, &fx, "issue-3").external_waits
+    };
+    let waits = apply(QueueStep::AddExternalBlocker { item_id: item_id.clone(), url: url.clone() });
+    assert_eq!(waits.len(), 1);
+    assert_eq!((waits[0].title.as_str(), waits[0].url.as_str()), ("Token endpoint", url.as_str()));
+    // FOR-FR-XMOT, FOR-FR-URID: the Go says what the task waits for, and the wait
+    // ends when the other project closes its issue.
+    let app = h.handle();
+    let cr = crate::factory::hld::ChangeRequestRef::Draft {
+        draft_id: super::tests_create_tasks::draft(&h, "Work", "Do it."),
+    };
+    super::ops_items::link_change_request_impl(&app, &BUFFER, &fx, "issue-3", cr).unwrap();
+    let on = || {
+        use super::go::model::{GoScope, WaitKind};
+        let scope = GoScope::Items { item_ids: vec!["issue-3".into()] };
+        let shown = super::go::preview::preview_impl(&app, &BUFFER, &fx, &scope, &[]).unwrap();
+        let waits = shown.waits.into_iter().flat_map(|w| w.on);
+        waits.map(|w| (w.kind == WaitKind::External, w.label)).collect::<Vec<_>>()
+    };
+    let read = || crate::delivery::github::load_plan_impl(&app, true).map(|_| ()).unwrap();
+    let status = |name: &str| {
+        let mut fake = h.fake.lock();
+        let choice = crate::delivery::github::adapter::StatusChoice {
+            id: format!("OPT_{name}"),
+            name: name.into(),
+        };
+        fake.status_field.as_mut().unwrap().options.push(choice);
+        fake.board.iter_mut().find(|b| b.0 == "ITEM_3").unwrap().1 = Some(name.into());
+    };
+    assert_eq!(on(), [(true, "Token endpoint".to_string())]);
+    let states = |state: &str| {
+        let mut fake = h.fake.lock();
+        let task = fake.issues.iter_mut().find(|i| i.number == 3).unwrap();
+        task.blocked_by.iter_mut().for_each(|link| link.state = state.into());
+    };
+    states("closed");
+    read();
+    assert!(on().is_empty(), "the other project closed it");
+    // FOR-FR-CVHC: the schedule reads GitHub again only while approved work has not started.
+    let refresh = || super::outside::refresh_impl(&app, &BUFFER, &fx);
+    assert!(!refresh(), "nothing is approved");
+    for id in ["issue-2", "issue-3"] {
+        let revision = revision(&h, &fx);
+        super::ops_items::approve_impl(&app, &BUFFER, &fx, id, &revision).unwrap();
+    }
+    states("open");
+    assert_eq!(on(), [], "the last read stays");
+    assert!(refresh());
+    assert_eq!(on(), [(true, "Token endpoint".to_string())]);
+    states("closed");
+    read();
+    status("Blocked");
+    read();
+    assert_eq!(on(), [(true, "the Blocked status on GitHub".to_string())]);
+    status("Ready");
+    states("open");
+    read();
+    assert!(apply(QueueStep::RemoveExternalBlocker { item_id, url: url.clone() }).is_empty());
+
+    let flow = super::tests_fake::flow_harness();
+    let step = QueueStep::AddExternalBlocker { item_id: "t1".into(), url };
+    let revision = revision(&flow, &fx);
+    let refused = apply_impl(&flow.handle(), &BUFFER, &fx, vec![step], &revision).unwrap_err();
+    assert_eq!(refused.code, "not_github_source");
+}

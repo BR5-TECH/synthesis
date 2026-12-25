@@ -14,6 +14,7 @@
  * panel for a run, and the Map tab on its Delivery lens for a plan item.
  */
 import { logDebug } from "../logging";
+import type { GoScope } from "../types";
 
 /** The place a Factory surface sends the author to. */
 export type FactoryRoute =
@@ -32,11 +33,13 @@ export type FactoryRoute =
   | { kind: "change_request"; itemId: string | null }
   /** BTD-batch-decision.md: the batch start of a milestone. */
   | { kind: "batch_decision"; itemId: string | null; itemIds: string[] }
+  /** INB-FR-MMGR: the Go window with a scope. */
+  | { kind: "go"; scope: GoScope; name: string }
   /** MGD-merge-decision.md: the merge of one task. */
   | { kind: "merge"; itemId: string | null; runId: string | null }
   /** RCT-reconcile-tab.md. */
   | { kind: "reconcile" }
-  /** FFL-factory-floor.md: one queue proposal card. */
+  /** FFL-factory-floor.md: the card of one queue proposal or focus proposal. */
   | { kind: "queue_proposal"; proposalId: string | null }
   /** MDL-map-delivery-lens.md: one plan item, or the lens alone. */
   | { kind: "plan_item"; itemId: string | null }
@@ -78,11 +81,13 @@ export interface FactoryRouteTargets {
   openRunTab?: (runId: string, view: RunTabView, entry?: string) => void;
   /** BTD-FR-ZBAB: open the batch decision of some change requests. */
   openBatch?: (itemIds: string[]) => void;
+  /** INB-FR-MMGR: open the Go window with a scope. */
+  openGo?: (scope: GoScope, name: string) => void;
   /** MGD-FR-WNWC: open the merge decision tab of one task. */
   openMerge?: (itemId: string) => void;
   /** RCT-FR-TOFZ: open the Reconcile tab. */
   openReconcile?: () => void;
-  /** INB-FR-LFYP: focus the card of one queue proposal in the Factory Floor. */
+  /** INB-FR-LFYP: focus the card of one queue or focus proposal in the Factory Floor. */
   focusQueueProposal?: (proposalId: string) => void;
 }
 
@@ -126,6 +131,10 @@ export function routeFactory(route: FactoryRoute, targets: FactoryRouteTargets):
       // BTD-FR-ZBAB: the batch decision of the change requests of the route.
       if (route.itemIds.length > 0 && targets.openBatch) targets.openBatch(route.itemIds);
       else targets.showPlanItem(route.itemId ?? route.itemIds[0] ?? null);
+      return;
+    case "go":
+      if (targets.openGo) targets.openGo(route.scope, route.name);
+      else targets.showPlanItem("itemId" in route.scope ? route.scope.itemId : null);
       return;
     case "reconcile":
       // FRG-FR-SMQR / RCT-FR-TOFZ: the Reconcile tab.

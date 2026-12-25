@@ -12,6 +12,7 @@
 import { isImeComposing } from "../imeComposition";
 import type React from "react";
 
+import { PlanThisEntry } from "./PlanThisEntry";
 import { Icon } from "./icons";
 import { formatRelative } from "./ProjectPicker";
 import { stateLabel } from "../state/graduation";
@@ -498,8 +499,8 @@ export function makeRowRenderers(ctx: DraftRowContext) {
           </p>
         )}
 
-        {/* DRP-FR-10: exactly six entries, and no folder action among them —
-            with a seventh, Go to run, below a divider on a row a graduation
+        {/* DRP-FR-10: exactly seven entries, and no folder action among them —
+            with an eighth, Go to run, below a divider on a row a graduation
             run holds (DRP-FR-35). */}
         {overlay?.kind === "draft-menu" && overlay.id === draft.id && (
           <AnchoredMenu anchor={anchor} label={`Change actions for ${draft.name}`}>
@@ -556,6 +557,22 @@ export function makeRowRenderers(ctx: DraftRowContext) {
               draft.inconsistent === true || shadow,
               shadow ? SHADOW_REASON : undefined,
             )}
+            {/* DRP-FR-DFGI: a change with an issue is work of the plan already. */}
+            <PlanThisEntry
+              source={{ kind: "draft", draftId: draft.id, name: draft.name }}
+              refusal={
+                shadow
+                  ? "This change mirrors a GitHub issue, so the plan holds it already"
+                  : draft.graduation
+                    ? "This change has a run already"
+                    : null
+              }
+              onDone={() => setOverlay(null)}
+            >
+              {(label, reason, run) =>
+                menuEntry(label, <Icon.Boxes size={12} />, run, false, reason !== undefined, reason)
+              }
+            </PlanThisEntry>
             {menuEntry(
               draft.status === "archived" ? "Restore" : "Archive",
               <Icon.Archive size={12} />,

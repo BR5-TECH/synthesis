@@ -119,6 +119,17 @@ pub(crate) trait PullRequestGateway<R: tauri::Runtime>: Send + Sync {
         Err(ERR_UNSUPPORTED.to_string())
     }
 
+    /// FMR-FR-VQLT: merge one pull request where its head is `head`.
+    fn merge(
+        &self,
+        _app: &tauri::AppHandle<R>,
+        _site: &Site,
+        _number: u64,
+        _head: &str,
+    ) -> Result<(), String> {
+        Err(ERR_UNSUPPORTED.to_string())
+    }
+
     /// GTC-FR-MMFM: open one pull request.
     fn create(
         &self,
@@ -247,6 +258,20 @@ impl<R: tauri::Runtime> PullRequestGateway<R> for LiveGateway {
         checks: &[FailedCheck],
     ) -> Result<Vec<String>, String> {
         crate::graduation::assist::remote::check_logs(app, site, number, checks)
+    }
+
+    fn merge(
+        &self,
+        app: &tauri::AppHandle<R>,
+        site: &Site,
+        number: u64,
+        head: &str,
+    ) -> Result<(), String> {
+        with_access(app, site, |access| {
+            crate::git::pull_requests::merge::merge_pull_request_reported(
+                app, &BUFFER, access, number, head,
+            )
+        })?
     }
 
     fn create(

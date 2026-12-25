@@ -286,9 +286,18 @@ pub(super) fn refresh_streams_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) 
     };
     if !read.stopped {
         let handle = app.clone();
-        super::background(app, move || crate::graduation::assist::watch(&handle));
+        super::background(app, move || watch_and_merge(&handle));
     }
     read.unread
+}
+
+/// AWK-FR-QZLN, FMR-FR-NSTX: the watch of the waiting runs, then the merges that
+/// the rule makes for the pull requests that the watch read.
+fn watch_and_merge<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let read = crate::graduation::assist::watch(app);
+    crate::factory::merge_rule::merge_when_green(app, &read);
+    // FOR-FR-XMOT: the waits for other projects end on the same schedule.
+    crate::factory::orchestrator::outside::refresh(app);
 }
 
 /// Clears the flag of a read that is running, also when the read panics.
@@ -317,7 +326,7 @@ pub fn refresh_open_pull_requests_in_background<R: tauri::Runtime>(app: &tauri::
         // AWK-FR-QZLN: the watch of the waiting runs reads on the same schedule.
         // RPR-FR-LAWK: it sends nothing where GitHub stopped this read.
         if !read.stopped {
-            crate::graduation::assist::watch(&handle);
+            watch_and_merge(&handle);
         }
     });
     if !started {

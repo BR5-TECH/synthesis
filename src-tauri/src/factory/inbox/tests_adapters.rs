@@ -26,20 +26,7 @@ const LIVE_UNTIL: &str = "2026-12-20T00:30:00Z";
 
 impl Fx {
     fn assemble(&self, live: &HashMap<String, LiveQuestion>, reads: &Reads) -> Assembled {
-        let inputs = InboxInputs {
-            document: &self.doc,
-            items: &self.items,
-            store: &self.store,
-            runs: &self.runs,
-            pause: self.pause.as_ref(),
-            reached: &self.reached,
-            plan_proposals: &self.proposals,
-            hunks: &self.hunks,
-            gaps: &self.gaps,
-            queue_proposals: &self.queue,
-            unpublished: &[],
-            now: "2026-12-20T00:00:00Z",
-        };
+        let inputs = self.inputs();
         let entries = HashMap::new();
         assemble(
             &AdapterInputs { base: &inputs, live_questions: live, run_entries: &entries },
@@ -87,10 +74,9 @@ fn each_kind_has_exactly_one_adapter() {
             "approvals",
             "hld",
             "queue_proposals",
-            "change_sets",
+            "focus_proposals",
             "merges",
-            "follow_ups",
-            "agent_notes"
+            "follow_ups"
         ]
     );
     for kind in InboxKind::ALL {
@@ -102,17 +88,14 @@ fn each_kind_has_exactly_one_adapter() {
     assert_eq!(owned, InboxKind::ALL.len());
     use InboxKind::*;
     let of = |name: &str| ADAPTERS.iter().find(|a| a.name == name).unwrap().kinds.to_vec();
-    assert_eq!(of("approvals"), [Feature, ChangeRequest, BatchStart]);
-    assert_eq!(of("hld"), [HldHunk, HldGaps]);
-    assert_eq!(of("follow_ups"), [FollowUp]);
-    assert_eq!(of("agent_notes"), [AgentNote]);
+    assert_eq!(of("approvals"), [Go]);
 }
 
 fn rogue(_: &AdapterInputs<'_>) -> Vec<InboundItem> {
     vec![
         InboundItem::new(InboxKind::Merge, Some("x".into()), "M".into(), "a".into()),
         InboundItem::new(InboxKind::CostGate, None, "G".into(), "b".into()),
-        InboundItem::new(InboxKind::HldGaps, Some("y".into()), "H".into(), "c".into()),
+        InboundItem::new(InboxKind::FollowUp, Some("y".into()), "H".into(), "c".into()),
     ]
 }
 
@@ -123,23 +106,10 @@ fn rogue(_: &AdapterInputs<'_>) -> Vec<InboundItem> {
 #[test]
 fn the_core_gives_ids_groups_and_order() {
     let fx = Fx::new();
-    let inputs = InboxInputs {
-        document: &fx.doc,
-        items: &[],
-        store: &fx.store,
-        runs: &fx.runs,
-        pause: None,
-        reached: &[],
-        plan_proposals: &[],
-        hunks: &[],
-        gaps: &fx.gaps,
-        queue_proposals: &[],
-        unpublished: &[],
-        now: "n",
-    };
+    let inputs = InboxInputs { items: &[], ..fx.inputs() };
     let registry = [Adapter {
         name: "rogue",
-        kinds: &[InboxKind::HldGaps, InboxKind::CostGate],
+        kinds: &[InboxKind::FollowUp, InboxKind::CostGate],
         items: rogue,
     }];
     let none = HashMap::new();
@@ -152,7 +122,7 @@ fn the_core_gives_ids_groups_and_order() {
         shape,
         [
             ("cost_gate", InboxKind::CostGate, InboxGroup::BlocksWork),
-            ("hld_gaps:y", InboxKind::HldGaps, InboxGroup::Reminders)
+            ("follow_up:y", InboxKind::FollowUp, InboxGroup::Approvals)
         ],
         "the merge is not of a kind the adapter owns"
     );
@@ -171,14 +141,12 @@ fn a_fault_removes_the_items_of_its_adapter_alone() {
         Some(FactoryPause { reason: PauseReason::CostGate, at: "2026-03-01T00:00:00Z".into() });
     let whole = fx.assemble(&HashMap::new(), &Reads::default());
     let kinds = |a: &Assembled| a.items.iter().map(|i| i.kind).collect::<HashSet<_>>();
-    assert!(kinds(&whole).contains(&InboxKind::Feature));
+    assert!(kinds(&whole).contains(&InboxKind::Go));
     let mut reads = Reads::default();
     assert!(reads.timed(adapters::APPROVALS, || Err::<(), _>("io")).is_none());
     let out = fx.assemble(&HashMap::new(), &reads);
     let got = kinds(&out);
-    for kind in [InboxKind::Feature, InboxKind::ChangeRequest, InboxKind::BatchStart] {
-        assert!(!got.contains(&kind), "{kind:?} is of the failed adapter");
-    }
+    assert!(!got.contains(&InboxKind::Go), "it is of the failed adapter");
     for kind in
         [InboxKind::RunQuestion, InboxKind::FailedRun, InboxKind::CostGate, InboxKind::Merge]
     {
@@ -379,19 +347,23 @@ fn an_unreadable_source_logs_one_warning_and_the_list_still_answers() {
         source: crate::delivery::settings::DeliverySourceChoice::File { flow_id: flow.into() },
         ..Default::default()
     });
-    h.write("docs/HLD.md", "- **A-1 Cited.** x\n- **A-9 Free.** y\n");
+    h.write("docs/HLD.md", "- **A-1 Cited.** x\n");
     let fx = FakeEffects::default();
-    let read = list_impl(&h.handle(), &LOG, &fx).unwrap();
-    assert!(read.iter().any(|i| i.kind == InboxKind::HldGaps), "A-9 is unplanned");
-    // HLI-FR-KMWT: a specification that cites A-9 closes the gap.
-    h.write("specifications/a.md", "# Alpha\n**HLD:** A-9\n");
-    let read = list_impl(&h.handle(), &LOG, &fx).unwrap();
-    assert!(!read.iter().any(|i| i.kind == InboxKind::HldGaps), "A-9 is specified");
+    h.write("openspec/changes/c-t1/proposal.md", "## Why\nA reason.\n");
+    let cr = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-t1".into() };
+    crate::factory::orchestrator::ops_items::link_change_request_impl(
+        &h.handle(),
+        &LOG,
+        &fx,
+        "t1",
+        cr,
+    )
+    .unwrap();
+    list_impl(&h.handle(), &LOG, &fx).unwrap();
     assert!(!records(&LOG).iter().any(|r| r.message == ADAPTER_FAILED));
     h.root().write_bytes_atomic("docs/HLD.md", &[0xff, 0xfe, 0x41]).unwrap();
     let items = list_impl(&h.handle(), &LOG, &fx).unwrap();
-    assert!(!items.iter().any(|i| matches!(i.kind, InboxKind::HldGaps | InboxKind::HldHunk)));
-    assert!(items.iter().any(|i| i.kind == InboxKind::Feature), "approvals still answers");
+    assert!(items.iter().any(|i| i.kind == InboxKind::Go), "approvals still answers");
     let all = records(&LOG);
     let warnings: Vec<&LogRecord> = all.iter().filter(|r| r.message == ADAPTER_FAILED).collect();
     assert_eq!(warnings.len(), 1);
@@ -409,7 +381,7 @@ fn an_unreadable_source_logs_one_warning_and_the_list_still_answers() {
         assert!(done.fields[&key].is_u64(), "{key}");
     }
     assert!(done.fields.values().all(|v| !v.is_object() && !v.is_array()), "flat fields");
-    assert!(done.fields.contains_key("feature") && done.fields.contains_key("ms"));
+    assert!(done.fields.contains_key("go") && done.fields.contains_key("ms"));
 }
 
 // DIB-FR-VUWC: no folder of plan proposals is no proposals. A folder that

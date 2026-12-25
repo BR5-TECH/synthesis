@@ -27,7 +27,7 @@ use crate::logging::LogBuffer;
 use crate::project_scope::events::EmitToProject as _;
 
 use model::{Evidence, FindingsChanged, ReconcileFile, StoredFinding};
-pub use model::{Finding, FindingKind, ReconcileStart};
+pub use model::{Finding, FindingKind, Findings, ReconcileStart};
 pub use pass::{note_hld_proposal, on_turn_ended, sees_entries, start_pass};
 
 /// RCN-FR-YMXX: `"reconcile findings changed"`.
@@ -83,7 +83,7 @@ pub fn update<T>(
 /// RCN-FR-MYZI: whether a finding is open. An `hld_hunk` finding is open
 /// while its proposal waits for a decision on a hunk.
 fn is_open<R: Runtime>(app: &AppHandle<R>, finding: &StoredFinding) -> bool {
-    if finding.closed {
+    if finding.closed || finding.kind == FindingKind::InSync {
         return false;
     }
     if finding.kind != FindingKind::HldHunk {
@@ -147,7 +147,6 @@ fn counts(findings: &[Finding]) -> crate::logging::Fields {
         "hld_hunk" => count(FindingKind::HldHunk),
         "off_hld" => count(FindingKind::OffHld),
         "changed_since_planned" => count(FindingKind::ChangedSincePlanned),
-        "in_sync" => count(FindingKind::InSync),
     }
 }
 
@@ -155,11 +154,16 @@ fn counts(findings: &[Finding]) -> crate::logging::Fields {
 pub fn list_impl<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
-) -> Result<Vec<Finding>, FactoryError> {
+) -> Result<Findings, FactoryError> {
     let op = Op::start(app, buffer, "list_reconcile_findings");
-    let run = || Ok(open_findings(app, &load(&home(app)?)?));
+    let run = || {
+        let state = load(&home(app)?)?;
+        Ok(Findings { findings: open_findings(app, &state), in_sync: state.in_sync })
+    };
     let found = run().map_err(|e| op.refuse(e))?;
-    op.done(counts(&found));
+    let mut fields = counts(&found.findings);
+    fields.insert("in_sync".to_string(), found.in_sync.into());
+    op.done(fields);
     Ok(found)
 }
 

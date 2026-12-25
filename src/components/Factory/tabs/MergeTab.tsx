@@ -19,7 +19,7 @@ import { openBranchChanges, relabelFactoryTab } from "../../../state/factoryTabs
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import { WRITE_CANCELLED } from "../../../state/mainBranchWrite";
 import { proofCode, proofRefusal } from "../../../state/proofText";
-import type { FactoryDiscussionTarget, FactoryTabTarget, ProofRecord, RunPullRequestStatus } from "../../../types";
+import type { FactoryDiscussionTarget, FactoryTabTarget, MergeReason, ProofRecord, RunPullRequestStatus } from "../../../types";
 import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
 import { SplitControls } from "../../DraftDiscussion/SplitControls";
 import { gridTemplate } from "../../DraftDiscussion/ratio";
@@ -33,7 +33,9 @@ import {
   assistWords,
   closedElsewhere,
   factLine,
+  mergedByWords,
   mergedLine,
+  mergeRefusalWords,
   mergeTabLabel,
   noteWords,
   pullRequestOf,
@@ -100,6 +102,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
   const split = useDiscussionSplit(factoryKindColumn("merge"));
   const [busy, setBusy] = useState(false);
   const [readFailed, setReadFailed] = useState<string | null>(null);
+  const [mergeRefusal, setMergeRefusal] = useState<string | null>(null);
   const [published, setPublished] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   // MBW: the write dialog gives the focus back to the tab when it closes.
@@ -140,6 +143,25 @@ export function MergeTab({ target }: { target: MergeTarget }) {
       setReadFailed(READ_FAILED_LINE);
     } finally {
       setBusy(false);
+    }
+  };
+
+  // MGD-FR-INYI / MGD-FR-HZNK / MGD-FR-AZOQ: the click is the decision of the author.
+  const merge = async (expectedHead: string, accept: MergeReason[]) => {
+    if (busy) return;
+    setBusy(true);
+    setMergeRefusal(null);
+    try {
+      await api.mergeFactoryItem(itemId, expectedHead, accept);
+      logInfo(["frontend"], "factory item merged", { ...fields, outcome: "merged", accepted: accept.join(",") });
+      showFactoryDone("Merged");
+    } catch (e) {
+      logWarn(["frontend"], "factory merge refused", { ...fields, outcome: factoryErrorCode(e) });
+      setMergeRefusal(mergeRefusalWords(e));
+    } finally {
+      setBusy(false);
+      state.refresh();
+      read.refresh();
     }
   };
 
@@ -342,7 +364,10 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               facts={factLine({ taskBranch: head, base, commits: run.data ? run.data.commits.length : null, run: run.data })}
               behaviors={run.data?.behaviors}
               assistLine={assistWords(run.data)}
-              mergedLine={mergedLine(base, unblocks)}
+              merge={item?.merge ?? null}
+              mergeRefusal={mergeRefusal}
+              onMerge={merge}
+              mergedLine={`${mergedByWords(item)} ${mergedLine(base, unblocks)}`}
               readFailed={readFailed ?? (read.error && status ? READ_FAILED_LINE : null)}
               busy={busy}
               canPublish={page !== null}

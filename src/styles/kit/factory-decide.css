@@ -96,6 +96,11 @@
 .fac-mgd__bar:has(.fac-mgd__send-back) .fac-mgd__behavior-rows { max-height: 96px; }
 .fac-mgd__behavior { display: flex; flex-direction: column; gap: 1px; font-size: var(--fs-ui-sm); color: var(--fg-1); overflow-wrap: anywhere; }
 .fac-mgd__behavior-state { font-size: var(--fs-ui-xs); color: var(--fg-2); }
+/* The merge state: one line that says who is next, and quiet further reasons. */
+.fac-mgd__merge[data-state="green"] strong { color: var(--ok); }
+.fac-mgd__merge[data-state="not_green"] strong { color: var(--warn); }
+.fac-mgd__reasons { margin: 2px 0 0; padding-left: 1.4em; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.fac-mgd__refusal { margin: 0; font-size: var(--fs-ui-sm); color: var(--danger); }
 .fac-mgd__actions, .fac-mgd__confirm { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
 .fac-mgd__send-back { display: flex; flex-direction: column; gap: var(--sp-2); }
 /* A long text scrolls in the field. A field that grows pushes the buttons out of the column. */

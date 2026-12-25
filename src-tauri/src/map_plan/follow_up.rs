@@ -64,23 +64,10 @@ pub fn wants_follow_up(proposal: &MapPlanProposal) -> bool {
         && !rows.iter().any(super::rules::retryable_failure)
 }
 
-/// The title of the issue of a row, or the name of its draft.
-fn title_of(row: &MapPlanRow) -> String {
-    match &row.fields {
-        RowFields::CreateIssue(fields) => fields.title.clone(),
-        RowFields::ModifyIssue(fields) => fields.title.clone(),
-        RowFields::CreateMilestone(fields) => fields.title.clone(),
-        RowFields::ModifyMilestone(fields) => fields.title.clone(),
-        RowFields::NewDraft(fields) => fields.name.clone(),
-        RowFields::ModifyDraft(fields) => fields.name.clone(),
-        RowFields::DropDraft(fields) => fields.name.clone(),
-    }
-}
-
 /// MPR-FR-LAAK: the name of one decided row in the comment. An accepted issue
 /// row names its number and its URL, so the agent can name it as a parent.
 fn subject(row: &MapPlanRow) -> String {
-    let title = title_of(row);
+    let title = row.title().to_string();
     let result = row.result.as_ref();
     match (&row.fields, row.state) {
         (RowFields::NewDraft(_), _) => format!("the new change \"{title}\""),

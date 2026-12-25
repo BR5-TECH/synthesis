@@ -84,6 +84,7 @@ pub(super) fn bare_merge_run() -> GraduationRun {
         openspec: None,
         run_summary: None,
         behaviors: Vec::new(),
+        pushed_head: None,
         landings: Vec::new(),
         reverts: Vec::new(),
         proof: ProofRecord::default(),

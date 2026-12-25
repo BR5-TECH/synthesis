@@ -65,7 +65,7 @@ pub(crate) enum GithubWriteFailure {
     /// GitHub limits the credential until this Unix second (GTC-FR-HZXW). A
     /// held request was not sent.
     RateLimited(u64),
-    /// HTTP 422: GitHub refused the content. Carries the reasons GitHub gave.
+    /// HTTP 422, or 405 of a merge: GitHub refused the content. Carries the reasons GitHub gave.
     Invalid(String),
     /// HTTP 409: another request changes the same resource (GTC-FR-KQVA).
     Conflict,
@@ -104,6 +104,18 @@ pub(crate) trait GithubPullRequests: Send + Sync {
     /// body of a successful answer (GTC-FR-ZHVO). An implementation that cannot
     /// write answers `Unreachable`.
     fn patch_json(
+        &self,
+        _secret: &str,
+        _path: &str,
+        _body: &Value,
+    ) -> Result<Value, GithubWriteFailure> {
+        Err(GithubWriteFailure::Unreachable)
+    }
+
+    /// PUT `body` as JSON to `path` (starting with `/`) and return the JSON body
+    /// of a successful answer (FMR-FR-VQLT). An implementation that cannot write
+    /// answers `Unreachable`.
+    fn put_json(
         &self,
         _secret: &str,
         _path: &str,
@@ -191,6 +203,15 @@ impl GithubPullRequests for HttpGithubPullRequests {
         write_at(API, WriteMethod::Patch, secret, path, body)
     }
 
+    fn put_json(
+        &self,
+        secret: &str,
+        path: &str,
+        body: &Value,
+    ) -> Result<Value, GithubWriteFailure> {
+        write_at(API, WriteMethod::Put, secret, path, body)
+    }
+
     fn get_json(&self, secret: &str, path: &str) -> Result<Value, GithubFailure> {
         get_at(API, secret, path)
     }
@@ -224,6 +245,15 @@ impl GithubPullRequests for HostedGithubPullRequests {
         body: &Value,
     ) -> Result<Value, GithubWriteFailure> {
         write_at(&self.api, WriteMethod::Patch, secret, path, body)
+    }
+
+    fn put_json(
+        &self,
+        secret: &str,
+        path: &str,
+        body: &Value,
+    ) -> Result<Value, GithubWriteFailure> {
+        write_at(&self.api, WriteMethod::Put, secret, path, body)
     }
 
     fn get_json(&self, secret: &str, path: &str) -> Result<Value, GithubFailure> {
@@ -266,6 +296,7 @@ pub(crate) fn graphql_data(answer: Value) -> Result<Value, GithubWriteFailure> {
 pub(crate) enum WriteMethod {
     Post,
     Patch,
+    Put,
 }
 
 pub(crate) fn write_at(
@@ -282,6 +313,7 @@ pub(crate) fn write_at(
     let call = match method {
         WriteMethod::Post => crate::http::Request::post(&url, REQUEST_TIMEOUT),
         WriteMethod::Patch => crate::http::Request::patch(&url, REQUEST_TIMEOUT),
+        WriteMethod::Put => crate::http::Request::put(&url, REQUEST_TIMEOUT),
     };
     let call = request(call, secret, path)
         .header("Content-Type", "application/json")
@@ -308,7 +340,8 @@ pub(crate) fn write_at(
         // stacks API version of the host.
         400 if crate::github_tokens::is_stacks_path(path) => Err(GithubWriteFailure::NotFound),
         409 => Err(GithubWriteFailure::Conflict),
-        422 => Err(GithubWriteFailure::Invalid(invalid_reason(text))),
+        // A merge that the state of the pull request does not allow answers 405.
+        405 | 422 => Err(GithubWriteFailure::Invalid(invalid_reason(text))),
         _ => Err(GithubWriteFailure::Unreachable),
     }
 }

@@ -346,24 +346,7 @@ fn note_plan_update<R: tauri::Runtime>(
 
 /// OPU-FR-RMZN: the questions as the agent gave them, numbered.
 fn questions_of(update: &AgentEscalation) -> Vec<GraduationEscalationQuestion> {
-    update
-        .questions
-        .iter()
-        .enumerate()
-        .map(|(index, question)| GraduationEscalationQuestion {
-            position: index as u32 + 1,
-            question: question.question.clone(),
-            options: question
-                .options
-                .iter()
-                .map(|option| GraduationProposedResponse {
-                    answer: option.answer.clone(),
-                    summary: option.summary.clone(),
-                    description: option.description.clone(),
-                })
-                .collect(),
-        })
-        .collect()
+    crate::graduation::questions_from_agent(&update.questions)
 }
 
 /// OPU-FR-CLYW: rest the run on `plan_update_invalid` with the cause. Nothing

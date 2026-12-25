@@ -40,6 +40,7 @@ use super::adapter::*;
 use detail::{PLAN_LABELS, PRIORITY_FIELD, PRIORITY_VALUE};
 
 mod detail;
+mod external;
 mod found;
 pub mod retry;
 
@@ -794,6 +795,18 @@ impl TrackerAdapter for GithubTracker {
             None,
             404,
         )
+    }
+
+    fn read_address(&self, address: &IssueAddress) -> Result<Option<IssueLink>, String> {
+        self.issue_at(address)
+    }
+
+    fn add_external_blocker(&self, number: u64, blocker: &IssueAddress) -> Result<(), String> {
+        self.relate_external(number, blocker, true)
+    }
+
+    fn remove_external_blocker(&self, number: u64, blocker: &IssueAddress) -> Result<(), String> {
+        self.relate_external(number, blocker, false)
     }
 
     fn add_project_item(&self, project_id: &str, issue_node_id: &str) -> Result<String, String> {

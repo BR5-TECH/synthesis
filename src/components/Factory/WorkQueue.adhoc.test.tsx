@@ -135,13 +135,10 @@ describe("WorkQueue: ad-hoc rows", () => {
     await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ level: "Error", title: "Not approved" }));
   });
 
-  it("WQU-FR-QVED: Start… offers each ready ad-hoc item, and a ready row has its own Start", async () => {
+  it("WQU-FR-QVED: a ready ad-hoc row has its own Start", async () => {
     const { onRoute } = renderQueue([adhoc("AH-1", { status: "ready" })], "m1", ["AH-1"]);
     await userEvent.click(screen.getByRole("button", { name: "Start Name of AH-1" }));
     expect(onRoute).toHaveBeenLastCalledWith({ kind: "batch_decision", itemId: "m1", itemIds: ["AH-1"] });
-    await userEvent.click(screen.getByTestId("queue-start"));
-    const last = onRoute.mock.calls[onRoute.mock.calls.length - 1][0] as { itemIds: string[] };
-    expect(last.itemIds).toContain("AH-1");
   });
 
   it("WQU-FR-FTNV: Add… offers no ad-hoc item", () => {

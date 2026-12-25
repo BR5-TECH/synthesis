@@ -44,6 +44,22 @@ impl PlanNumber {
         }
     }
 
+    /// The id of the plan item of an issue, on both sources.
+    pub fn item_id(&self) -> String {
+        match self {
+            Self::Number(n) => crate::delivery::github::plan::issue_id(*n),
+            Self::Id(id) => id.clone(),
+        }
+    }
+
+    /// The id of the plan item of a milestone, on both sources.
+    pub fn milestone_item_id(&self) -> String {
+        match self {
+            Self::Number(n) => crate::delivery::github::plan::milestone_id(*n),
+            Self::Id(id) => id.clone(),
+        }
+    }
+
     /// The Flow item id, or `None` for a GitHub number.
     pub fn as_id(&self) -> Option<&str> {
         match self {

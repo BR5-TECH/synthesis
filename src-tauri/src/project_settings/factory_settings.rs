@@ -17,12 +17,26 @@ use serde::{Deserialize, Serialize};
 
 use crate::flow_validation::field_rules::footprint_entry_ok;
 
+pub use super::factory_rules::{
+    date_ok, focus_ok, FeatureMergeRule, Focus, MergeRule, ShelfEntry, ShelfTarget,
+    MAX_FOCUS_ITEMS, MAX_SHELF_NOTE_CHARS,
+};
+use super::factory_rules::{
+    feature_rules_value, focus_value, read_feature_rules, read_focus, read_rule, read_shelf,
+    shelf_value,
+};
 use super::{load_public, save_public};
 
 /// PSS-FR-MOQI: the project-public table of the Factory settings.
 const FACTORY_KEY: &str = "factory";
 pub const AUTONOMY_KEY: &str = "autonomy";
-pub const MILESTONE_AUTONOMY_KEY: &str = "milestoneAutonomy";
+pub const ITEM_AUTONOMY_KEY: &str = "itemAutonomy";
+/// PSS-FR-FEPC: the key of the milestone levels that an older version wrote.
+const OLD_MILESTONE_AUTONOMY_KEY: &str = "milestoneAutonomy";
+pub const MERGE_RULE_KEY: &str = "mergeRule";
+pub const FEATURE_MERGE_RULES_KEY: &str = "featureMergeRules";
+pub const SHELF_KEY: &str = "shelf";
+pub const FOCUS_KEY: &str = "focus";
 pub const HLD_PATHS_KEY: &str = "hldPaths";
 pub const COMPONENTS_KEY: &str = "components";
 pub const ROLES_KEY: &str = "roles";
@@ -73,10 +87,10 @@ impl AutonomyLevel {
     }
 }
 
-/// FOR-FR-SPOQ: the own level of one milestone.
+/// FOR-FR-SPOQ: the own level of one plan item.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct MilestoneAutonomy {
+pub struct ItemAutonomy {
     pub item_id: String,
     pub level: AutonomyLevel,
 }
@@ -152,7 +166,14 @@ pub fn limit_error(limit: &FactoryLimit) -> Option<&'static str> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FactorySettingsRecord {
     pub autonomy: AutonomyLevel,
-    pub milestone_autonomy: Vec<MilestoneAutonomy>,
+    pub item_autonomy: Vec<ItemAutonomy>,
+    /// FMR-FR-LXII: the merge rule of the project, and of each feature with its own.
+    pub merge_rule: MergeRule,
+    pub feature_merge_rules: Vec<FeatureMergeRule>,
+    /// FOR-FR-YVJQ.
+    pub shelf: Vec<ShelfEntry>,
+    /// FBR-FR-BJEJ: `None` is unset.
+    pub focus: Option<Focus>,
     /// HLI-FR-MNWL: `None` is unset.
     pub hld_paths: Option<Vec<String>>,
     pub components: Vec<Component>,
@@ -166,7 +187,11 @@ impl Default for FactorySettingsRecord {
     fn default() -> Self {
         Self {
             autonomy: AutonomyLevel::Step,
-            milestone_autonomy: Vec::new(),
+            item_autonomy: Vec::new(),
+            merge_rule: MergeRule::Ask,
+            feature_merge_rules: Vec::new(),
+            shelf: Vec::new(),
+            focus: None,
             hld_paths: None,
             components: Vec::new(),
             roles: RoleSlots::default(),
@@ -196,9 +221,22 @@ pub fn validate_factory_record(
     let refuse = |key: &'static str, what: &str| {
         Err(FactorySettingsRefusal { key, message: format!("The Factory setting {key} {what}.") })
     };
-    // PSS-FR-BDKK: a milestone level must name a milestone.
-    if record.milestone_autonomy.iter().any(|m| m.item_id.trim().is_empty()) {
-        return refuse(MILESTONE_AUTONOMY_KEY, "names no milestone");
+    // PSS-FR-BDKK: each entry must name something.
+    let blank = |id: &str| id.trim().is_empty();
+    if record.item_autonomy.iter().any(|m| blank(&m.item_id)) {
+        return refuse(ITEM_AUTONOMY_KEY, "names no item");
+    }
+    if record.feature_merge_rules.iter().any(|r| blank(&r.item_id)) {
+        return refuse(FEATURE_MERGE_RULES_KEY, "names no feature");
+    }
+    if record.shelf.iter().any(|e| blank(e.target.id())) {
+        return refuse(SHELF_KEY, "names no item");
+    }
+    if record.shelf.iter().any(|e| e.until.as_deref().is_some_and(|d| !date_ok(d))) {
+        return refuse(SHELF_KEY, "holds a date that is no date");
+    }
+    if record.focus.as_ref().is_some_and(|f| !focus_ok(f)) {
+        return refuse(FOCUS_KEY, "is empty or too long");
     }
     if let Some(paths) = &record.hld_paths {
         if paths.iter().any(|p| !relative_path_ok(p)) {
@@ -247,19 +285,21 @@ fn tables(value: Option<&toml::Value>) -> impl Iterator<Item = &toml::Table> {
     value.and_then(toml::Value::as_array).into_iter().flatten().filter_map(toml::Value::as_table)
 }
 
-/// PSS-FR-IAOY: the milestone levels. An entry with no item id or with a
-/// level outside the enumeration is dropped, and so is a later entry of the
-/// same milestone.
-fn read_milestone_autonomy(value: Option<&toml::Value>) -> Vec<MilestoneAutonomy> {
-    let mut out: Vec<MilestoneAutonomy> = Vec::new();
-    for entry in tables(value) {
+/// PSS-FR-IAOY: the item levels. An entry with no item id or with a level
+/// outside the enumeration is dropped, and so is a later entry of the same
+/// item. PSS-FR-FEPC: the milestone levels of an older version come after, so
+/// an item level wins.
+fn read_item_autonomy(section: &toml::Table) -> Vec<ItemAutonomy> {
+    let mut out: Vec<ItemAutonomy> = Vec::new();
+    let stored = tables(section.get(ITEM_AUTONOMY_KEY));
+    for entry in stored.chain(tables(section.get(OLD_MILESTONE_AUTONOMY_KEY))) {
         let (Some(item_id), Some(level)) =
             (text(entry.get(ITEM_ID_KEY)), read_level(entry.get(LEVEL_KEY)))
         else {
             continue;
         };
         if !out.iter().any(|m| m.item_id == item_id) {
-            out.push(MilestoneAutonomy { item_id: item_id.to_string(), level });
+            out.push(ItemAutonomy { item_id: item_id.to_string(), level });
         }
     }
     out
@@ -332,7 +372,11 @@ pub fn load_factory_settings_from(
     };
     Ok(FactorySettingsRecord {
         autonomy: read_level(section.get(AUTONOMY_KEY)).unwrap_or_default(),
-        milestone_autonomy: read_milestone_autonomy(section.get(MILESTONE_AUTONOMY_KEY)),
+        item_autonomy: read_item_autonomy(section),
+        merge_rule: read_rule(section.get(MERGE_RULE_KEY)),
+        feature_merge_rules: read_feature_rules(section.get(FEATURE_MERGE_RULES_KEY)),
+        shelf: read_shelf(section.get(SHELF_KEY)),
+        focus: read_focus(section.get(FOCUS_KEY)),
         hld_paths: read_hld_paths(section.get(HLD_PATHS_KEY)),
         components: read_components(section.get(COMPONENTS_KEY)),
         roles: read_roles(section.get(ROLES_KEY)),
@@ -389,7 +433,7 @@ pub fn save_factory_settings_to(
     let mut section = toml::Table::new();
     section.insert(AUTONOMY_KEY.into(), string(record.autonomy.as_str()));
     let levels = record
-        .milestone_autonomy
+        .item_autonomy
         .iter()
         .map(|m| {
             let mut row = toml::Table::new();
@@ -398,7 +442,14 @@ pub fn save_factory_settings_to(
             toml::Value::Table(row)
         })
         .collect();
-    section.insert(MILESTONE_AUTONOMY_KEY.into(), toml::Value::Array(levels));
+    section.insert(ITEM_AUTONOMY_KEY.into(), toml::Value::Array(levels));
+    section.insert(MERGE_RULE_KEY.into(), string(record.merge_rule.as_str()));
+    section
+        .insert(FEATURE_MERGE_RULES_KEY.into(), feature_rules_value(&record.feature_merge_rules));
+    section.insert(SHELF_KEY.into(), shelf_value(&record.shelf));
+    if let Some(focus) = &record.focus {
+        section.insert(FOCUS_KEY.into(), focus_value(focus));
+    }
     // An unset list is an absent key: TOML has no null (HLI-FR-MNWL).
     if let Some(paths) = &record.hld_paths {
         section.insert(

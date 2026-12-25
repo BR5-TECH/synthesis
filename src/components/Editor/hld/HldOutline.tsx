@@ -9,15 +9,31 @@
  */
 import { useState, type ReactNode } from "react";
 
-import type { HldFeature, HldFile } from "../../../types";
+import type { HldFeature, HldFile, ShelfTarget } from "../../../types";
+import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import { Icon } from "../../icons";
+import { ShelfDialog, shelfEntryOf, shelfWords, takeOffShelf } from "../../Factory/ItemDialogs";
+import { OverflowMenu } from "../../OverflowMenu";
 import { duplicatesOf, featureDot, fileName, gapBadges, isSpecified, outlineOf, unplannedCount } from "./hldModel";
 import type { HldEditor } from "./useHldEditor";
+
+/** HLE-FR-TQZX: a hidden ID shows in the outline alone, so the menu copies it. */
+async function copyId(id: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(id);
+    showFactoryDone(`Copied ${id}`);
+  } catch (error) {
+    showFactoryRefusal("The ID was not copied", error);
+  }
+}
 
 function FeatureRow({ hld, file, feature }: { hld: HldEditor; file: HldFile; feature: HldFeature }) {
   const here = file.path === hld.path;
   const dot = featureDot(hld.state.data, feature.id);
-  const badges = gapBadges(hld.gaps.data, feature.id);
+  const [shelving, setShelving] = useState(false);
+  const target: ShelfTarget = { kind: "hld_feature", featureId: feature.id };
+  const shelved = shelfEntryOf(hld.state.data?.shelf ?? [], target);
+  const badges = shelved ? [] : gapBadges(hld.gaps.data, feature.id);
   const hunks = here ? (hld.hunks.get(feature.id) ?? []) : [];
   const others = duplicatesOf(hld.index, feature.id, file.path, feature.line);
   const selected = here && hld.selected === feature.id;
@@ -39,6 +55,12 @@ function FeatureRow({ hld, file, feature }: { hld: HldEditor; file: HldFile; fea
             aria-label={dot === "live" ? "in runs" : "planned"}
             data-dot={dot}
           />
+        )}
+        {/* HLE-FR-VWFZ: the shelf is a choice of the author, so it is no gap. */}
+        {shelved && (
+          <span className="badge" title={shelfWords(shelved) || undefined}>
+            on the shelf
+          </span>
         )}
         {badges.map((b) => (
           <span key={b} className="badge badge--warn">
@@ -66,6 +88,19 @@ function FeatureRow({ hld, file, feature }: { hld: HldEditor; file: HldFile; fea
           {hunks.length} {hunks.length === 1 ? "hunk" : "hunks"}
         </button>
       )}
+      <OverflowMenu
+        floating
+        label={`Actions of ${feature.id}`}
+        toggleClassName="hld-feature__menu"
+        entries={[
+          { label: `Plan this with @${hld.planner ?? "planner"}`, onSelect: () => hld.planFeature(file, feature.id) },
+          { label: "Copy ID", onSelect: () => void copyId(feature.id) },
+          shelved
+            ? { label: "Take off the shelf", onSelect: () => void takeOffShelf(target) }
+            : { label: "Put on the shelf…", onSelect: () => setShelving(true) },
+        ]}
+      />
+      {shelving && <ShelfDialog target={target} name={`${feature.id} ${feature.title}`} onClose={() => setShelving(false)} />}
     </li>
   );
 }

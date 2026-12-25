@@ -142,6 +142,18 @@ fn the_gap_analysis_lists_unplanned_changed_off_hld_and_unknown() {
             FeatureItems { feature_id: "A-2".into(), item_ids: vec!["t2".into(), "t3".into()] },
         ]
     );
+    // HLI-FR-AZCB: a feature on the shelf is no gap.
+    let shelf = crate::project_settings::factory_settings::ShelfEntry {
+        target: crate::project_settings::factory_settings::ShelfTarget::HldFeature {
+            feature_id: "A-1".into(),
+        },
+        note: None,
+        until: None,
+        at: String::new(),
+    };
+    let shelved = found.clone().without_shelf(&[shelf]);
+    assert_eq!(shelved.changed_since_planned.len(), 1);
+    assert_eq!(shelved.changed_since_planned[0].feature_id, "A-2");
     let wire = serde_json::to_value(&found).unwrap();
     assert_eq!(wire["changedSincePlanned"][0]["itemIds"], json!(["f1"]));
     assert!(wire.get("offHld").is_some() && wire.get("unknownCitations").is_some());

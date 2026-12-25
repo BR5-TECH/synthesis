@@ -15,7 +15,7 @@ use crate::tools as t;
 use crate::tools::external_discussions as xdt;
 
 /// EXA contract surface: the read tools.
-pub const READ: [&str; 25] = [
+pub const READ: [&str; 26] = [
     t::spec_search::NAME,
     t::file_read::NAME,
     t::draft_search::NAME,
@@ -29,6 +29,7 @@ pub const READ: [&str; 25] = [
     t::factory_tools::READ_HLD_FEATURE,
     t::factory_tools::LIST_HLD_FEATURES,
     t::factory_tools::LIST_SPECIFICATIONS,
+    t::factory_tools::READ_FACTORY_BRIEF,
     t::factory_tools::READ_FACTORY_STATE,
     t::factory_tools::READ_FACTORY_INBOX,
     t::factory_tools::READ_FACTORY_SPEND,
@@ -45,7 +46,7 @@ pub const READ: [&str; 25] = [
 
 /// EXA contract surface: the propose tools, the pause, and the coverage report. Each one takes a
 /// `discussion_id` (EXA-FR-IFAM).
-pub const IN_DISCUSSION: [&str; 12] = [
+pub const IN_DISCUSSION: [&str; 13] = [
     t::propose_draft_changes::NAME,
     t::propose_prompt_changes::NAME,
     t::propose_diagram_changes::NAME,
@@ -56,6 +57,7 @@ pub const IN_DISCUSSION: [&str; 12] = [
     t::request_change_action::NAME,
     t::factory_tools::PROPOSE_QUEUE_CHANGE,
     t::factory_tools::PROPOSE_RUN_START,
+    t::factory_tools::PROPOSE_FOCUS,
     t::factory_tools::PAUSE_FACTORY_RUNS,
     t::factory_tools::REPORT_TASK_COVERAGE,
 ];
@@ -126,7 +128,9 @@ fn targets_of(name: &str) -> &'static str {
         t::factory_tools::PROPOSE_QUEUE_CHANGE | t::factory_tools::REPORT_TASK_COVERAGE => {
             "a Factory surface"
         }
-        t::factory_tools::PROPOSE_RUN_START | t::factory_tools::PAUSE_FACTORY_RUNS => {
+        t::factory_tools::PROPOSE_RUN_START
+        | t::factory_tools::PROPOSE_FOCUS
+        | t::factory_tools::PAUSE_FACTORY_RUNS => {
             "the Factory surface `floor`, `batch`, `run`, `failure`, or `merge`"
         }
         _ => "any target",

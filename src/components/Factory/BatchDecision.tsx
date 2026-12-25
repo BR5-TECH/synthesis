@@ -14,17 +14,18 @@ import { factoryColumn } from "../../state/discussionColumn";
 import { factoryErrorCode } from "../../state/factoryErrors";
 import { loadFactoryPlan, milestoneOf } from "../../state/factoryPlan";
 import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
-import type { FactoryDiscussionTarget, FactoryItem, Spend, SpendScope } from "../../types";
+import type { FactoryDiscussionTarget, FactoryItem } from "../../types";
 import { Modal } from "../DraftsPanelParts";
 import { isMacPlatform } from "../../platform";
-import { formatMoney, formatTokens } from "./factoryModel";
+import { GoFactCells, useGoFacts } from "./GoFacts";
+import { GoOverlaps } from "./GoOverlaps";
+import { GoWindow } from "./GoWindow";
 import {
   autonomyLine,
   batchTitle,
   freeSlots,
   holdList,
   limitLine,
-  overlapKey,
   pausedLine,
   primaryLabel,
   refusalWords,
@@ -36,42 +37,18 @@ import { citation, itemName, overlapsAmong, profileOf, taskLabels, edgesAmong } 
 import { useCrTitles } from "./tabs/useCrTitles";
 import { useFactoryLoad } from "./useFactoryLoad";
 
-/** BTD-FR-YTRB / BTD-FR-ONVV: the spend cell. */
-function spendCell(spend: Spend | null): { value: string; sub: string } {
-  if (!spend) return { value: "not read", sub: "" };
-  const tokens = spend.tokens.input + spend.tokens.output;
-  const runs = `${spend.runs} ${spend.runs === 1 ? "run" : "runs"}`;
-  const tokensOnly =
-    spend.runsWithoutMoney > 0
-      ? ` · ${spend.runsWithoutMoney} ${spend.runsWithoutMoney === 1 ? "run counts" : "runs count"} in tokens alone`
-      : "";
-  if (spend.money !== null) return { value: formatMoney(spend.money), sub: `${formatTokens(tokens)} · ${runs}${tokensOnly}` };
-  return { value: formatTokens(tokens), sub: `${runs}${tokensOnly}` };
-}
-
-function limitCell(spend: Spend | null): string {
-  const limit = spend?.limit ?? null;
-  if (!limit) return "no limit";
-  return [limit.money !== null ? formatMoney(limit.money) : null, limit.tokens !== null ? formatTokens(limit.tokens) : null]
-    .filter((p): p is string => p !== null)
-    .join(" · ");
-}
-
 function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
   const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled: true, events: ["factory"] });
   const plan = useFactoryLoad("factory_plan", loadFactoryPlan, { enabled: true, events: ["factory"] });
-  // BTD-FR-PLJR / BTD-FR-ICUG: the facts are read again on each change of the Factory.
-  const capacity = useFactoryLoad("graduation_capacity", api.getGraduationCapacity, { enabled: true, events: ["factory"] });
-  const config = useFactoryLoad("project_config", api.loadProjectConfig, { enabled: true, events: ["factory"] });
   const integrations = useFactoryLoad("stage_integrations", api.getProjectAgenticStageIntegrations, { enabled: true });
   const revision = state.data?.planRevision ?? "";
   const loadOverlaps = useCallback(() => api.previewQueueChange([]), []);
   const preview = useFactoryLoad("batch_overlaps", loadOverlaps, { enabled: revision !== "", key: revision });
 
   const milestone = plan.data && request.itemIds[0] ? milestoneOf(plan.data, request.itemIds[0]) : null;
-  const scope: SpendScope | null = milestone ? { kind: "milestone", itemId: milestone } : null;
-  const loadSpend = useCallback(() => (scope ? api.loadFactorySpend(scope) : Promise.reject("no_scope")), [milestone]); // eslint-disable-line react-hooks/exhaustive-deps
-  const spend = useFactoryLoad("batch_spend", loadSpend, { enabled: scope !== null, key: milestone ?? "", events: ["factory"] });
+  const milestoneName = milestone ? plan.data?.byId.get(milestone)?.name ?? milestone : "project";
+  const facts = useGoFacts(milestone, milestoneName);
+  const spend = facts.spend;
 
   const [choices, setChoices] = useState(new Map<string, HoldChoice>());
   const [refused, setRefused] = useState(new Map<string, string>());
@@ -109,15 +86,11 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
   );
   const hold = holdList(overlaps, choices);
   const held = new Set(hold.map((h) => h.itemId));
-  const starts = startsCells(rows, held, freeSlots(capacity.data), label);
-  const milestoneName = milestone ? plan.data?.byId.get(milestone)?.name ?? milestone : "project";
+  const starts = startsCells(rows, held, freeSlots(facts.capacity), label);
   const level =
-    state.data?.autonomy.milestones.find((m) => m.itemId === milestone)?.level ?? state.data?.autonomy.project ?? "step";
+    state.data?.autonomy.items.find((m) => m.itemId === milestone)?.level ?? state.data?.autonomy.project ?? "step";
   const paused = state.data?.paused ?? null;
-  const reached = spend.data?.reached === true;
-  const passBudget = config.data?.graduationPassBudget ?? 2;
-  const limit = capacity.data?.limit ?? null;
-  const spent = spendCell(spend.data);
+  const reached = spend?.reached === true;
 
   const start = async () => {
     if (busy || paused || reached || rows.length === 0) return;
@@ -165,28 +138,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
           </div>
           <div className="modal__body fac-btd__body">
             <p className="fac-btd__autonomy" data-testid="btd-autonomy">{autonomyLine(level, rows.length)}</p>
-            <div className="fac-btd__facts">
-              <div className="dash-widget fac-btd__fact" data-testid="btd-spend">
-                <span className="t-eyebrow">Spent · {milestoneName}</span>
-                <span className="fac-btd__value">{spent.value}</span>
-                <span className="fac-btd__sub">{spent.sub}</span>
-              </div>
-              <div className="dash-widget fac-btd__fact" data-testid="btd-limit">
-                <span className="t-eyebrow">Limit · {milestoneName}</span>
-                <span className="fac-btd__value">{limitCell(spend.data)}</span>
-                <span className="fac-btd__sub">new runs pause at it</span>
-              </div>
-              <div className="dash-widget fac-btd__fact" data-testid="btd-concurrency">
-                <span className="t-eyebrow">Concurrency</span>
-                <span className="fac-btd__value">{limit === null ? "not read" : limit === "unlimited" ? "unlimited" : `${limit} parallel`}</span>
-                <span className="fac-btd__sub">{capacity.data ? `${capacity.data.inUse} slots in use` : ""}</span>
-              </div>
-              <div className="dash-widget fac-btd__fact" data-testid="btd-pass-budget">
-                <span className="t-eyebrow">Pass budget</span>
-                <span className="fac-btd__value">{passBudget} each</span>
-                <span className="fac-btd__sub">then it asks you</span>
-              </div>
-            </div>
+            <GoFactCells facts={facts} />
             <table className="fac-btd__table" data-testid="btd-table">
               <thead>
                 <tr>
@@ -219,41 +171,20 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
                 ))}
               </tbody>
             </table>
-            {overlaps.length > 0 && (
-              <div className="fac-btd__overlaps" role="group" aria-label="Overlaps">
-                <p className="fac-btd__overlap-head">
-                  {overlaps.length} {overlaps.length === 1 ? "overlap" : "overlaps"}.
-                </p>
-                {overlaps.map((o) => {
-                  const key = overlapKey(o);
-                  const choice = choices.get(key) ?? "hold";
-                  const pick = (next: HoldChoice) => setChoices((m) => new Map(m).set(key, next));
-                  return (
-                    <div key={key} className="fac-btd__overlap" data-testid={`btd-overlap-${key}`}>
-                      <p className="fac-btd__overlap-line">
-                        {label(o.a)} and {label(o.b)} have no edge, but both change {o.paths.join(", ")}.
-                      </p>
-                      <label className="fac-btd__choice">
-                        <input type="radio" name={key} checked={choice === "hold"} onChange={() => pick("hold")} />
-                        Hold {label(o.b)} until {label(o.a)} merges
-                      </label>
-                      <label className="fac-btd__choice">
-                        <input type="radio" name={key} checked={choice === "run"} onChange={() => pick("run")} />
-                        Run both, resolve in the pull requests
-                      </label>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <GoOverlaps
+              overlaps={overlaps}
+              choices={choices}
+              nameOf={label}
+              onPick={(key, choice) => setChoices((m) => new Map(m).set(key, choice))}
+            />
             {paused && (
               <p className="fac-btd__stop" role="status" data-testid="btd-paused">
                 {pausedLine(paused)}
               </p>
             )}
-            {reached && spend.data && (
+            {reached && spend && (
               <p className="fac-btd__stop" role="status" data-testid="btd-limit-reached">
-                {limitLine(spend.data, milestoneName)}
+                {limitLine(spend, milestoneName)}
               </p>
             )}
           </div>
@@ -302,5 +233,6 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
 export function BatchDecisionHost() {
   const request = useBatchDecision();
   if (!request) return null;
+  if (request.go) return <GoWindow key={request.id} go={request.go} />;
   return <BatchDecisionModal key={request.id} request={request} />;
 }

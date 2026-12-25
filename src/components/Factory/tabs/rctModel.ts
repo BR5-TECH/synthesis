@@ -7,8 +7,7 @@
 import type { FactoryItem, ProposalHunk, ReconcileFinding, ReconcileFindingKind } from "../../../types";
 
 /** RCT-FR-UKBL: the badge words and tones of a finding kind. */
-export const BADGES: Readonly<Record<ReconcileFindingKind, { words: string; tone: "ok" | "accent" | "warn" }>> = {
-  in_sync: { words: "in sync", tone: "ok" },
+export const BADGES: Readonly<Record<ReconcileFindingKind, { words: string; tone: "accent" | "warn" }>> = {
   hld_hunk: { words: "HLD hunk", tone: "accent" },
   off_hld: { words: "off-HLD", tone: "warn" },
   changed_since_planned: { words: "stale", tone: "warn" },
@@ -23,8 +22,6 @@ export function findingRef(finding: ReconcileFinding): string {
 export function findingSummary(finding: ReconcileFinding, label: (id: string) => string): string {
   const items = finding.itemIds.map(label).join(", ");
   switch (finding.kind) {
-    case "in_sync":
-      return `${items || "The work"} matches the HLD.`;
     case "hld_hunk":
       return `The agent proposes an HLD change from ${items || "the merged work"}.`;
     case "off_hld":
@@ -60,10 +57,8 @@ export function addToHldRequest(items: readonly string[]): string {
   return `${named} was built with no HLD feature. Propose an HLD feature that covers it, as a change to the HLD file. Do not write the HLD.`;
 }
 
-/** RCT-FR-IMHM: the line of an in sync finding. */
-export function inSyncLine(finding: ReconcileFinding): string {
-  return finding.featureId ? `${finding.featureId} matches the HLD.` : "The merged work matches the HLD.";
-}
+/** RCT-FR-IMHM: the items in sync of the last pass, or null where none is. */
+export const inSyncLine = (count: number): string | null => (count > 0 ? `${count} in sync` : null);
 
 /** RCT-FR-SCBB: the line of an empty rail. */
 export const AGREE_LINE = "The HLD and the delivered work agree.";

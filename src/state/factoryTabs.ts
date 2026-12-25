@@ -13,12 +13,13 @@ import { useSyncExternalStore } from "react";
 import * as api from "../api";
 import { logDebug, logInfo } from "../logging";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../types";
-import { openBatchDecision } from "./batchDecision";
+import { openBatchDecision, openGo } from "./batchDecision";
 import { getDiscussionSession, setComposerBody } from "./discussionSession";
 import { focusDiscussion, requestPendingFocus } from "./discussionFocus";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets, type RunTabView } from "./factoryRoutes";
 import { featureOf, loadFactoryPlan } from "./factoryPlan";
 import { requestTabView } from "./factoryTabRequests";
+import { openProposedGo } from "./mapPlan/packages";
 import { requestQueueProposalFocus } from "./queueProposalFocus";
 import { showFactoryRefusal } from "./factoryToasts";
 
@@ -137,6 +138,7 @@ export function factoryTabRoutes(
   | "openChangeRequest"
   | "openRunTab"
   | "openBatch"
+  | "openGo"
   | "openMerge"
   | "openReconcile"
   | "focusQueueProposal"
@@ -156,6 +158,10 @@ export function factoryTabRoutes(
     openChangeRequest: (itemId) => void openChangeRequestTab(itemId),
     openRunTab: (runId, view, entry) => openRunTab(runId, view, entry),
     openBatch: (itemIds) => openBatchDecision(itemIds),
+    openGo: (scope, name) => {
+      if (scope.kind === "package") void openProposedGo(scope);
+      else openGo({ scope, name });
+    },
     openMerge: (itemId) => openFactoryTab({ kind: "merge", itemId }),
     openReconcile: () => openFactoryTab({ kind: "reconcile" }),
     focusQueueProposal: (proposalId) => requestQueueProposalFocus(proposalId),

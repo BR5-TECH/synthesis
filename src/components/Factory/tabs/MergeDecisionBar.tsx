@@ -2,12 +2,14 @@
  * The pull request bar of the merge decision tab (`MGD-merge-decision.md`
  * MGD-FR-EYSK, MGD-FR-IACG, MGD-FR-DQNE, MGD-FR-ANGW, MGD-FR-MJJU,
  * MGD-FR-EKHS, MGD-FR-EAYS, MGD-FR-MWJB): the state of the pull request in
- * words, the fact line, and the actions. No control of the bar merges a branch.
+ * words, the fact line, the merge state, and the actions. **Merge** merges the
+ * pull request on GitHub, and no branch on this machine.
  */
 import { useEffect, useRef, useState } from "react";
 
-import type { BehaviorCheck, PullRequestNote, RunPullRequest } from "../../../types";
+import type { BehaviorCheck, MergeReason, MergeState, PullRequestNote, RunPullRequest } from "../../../types";
 import { BehaviorList } from "./BehaviorList";
+import { MergeAction, MergeStateLines } from "./MergeAction";
 import { barStatement, CLOSED_LINE, noteWords, NO_PULL_REQUEST_REASON } from "./mgdModel";
 import { SendBackForm } from "./SendBackForm";
 
@@ -19,6 +21,12 @@ export interface MergeDecisionBarProps {
   behaviors?: readonly BehaviorCheck[];
   /** MGD-FR-XKAW: what assisted work does with the run, or null. */
   assistLine?: string | null;
+  /** MGD-FR-JGMO: the merge state of the task, or null where it awaits no merge. */
+  merge?: MergeState | null;
+  /** MGD-FR-AZOQ: why the last merge was refused. */
+  mergeRefusal?: string | null;
+  /** MGD-FR-INYI, MGD-FR-HZNK. */
+  onMerge: (head: string, accept: MergeReason[]) => Promise<void>;
   /** MGD-FR-EAYS: the words of a pull request that merged, or null. */
   mergedLine: string | null;
   /** MGD-FR-ANGW: the read of the state failed, so the last state stays. */
@@ -42,6 +50,9 @@ export function MergeDecisionBar({
   facts,
   behaviors = [],
   assistLine = null,
+  merge = null,
+  mergeRefusal = null,
+  onMerge,
   mergedLine,
   readFailed,
   busy,
@@ -63,7 +74,6 @@ export function MergeDecisionBar({
   const state = pullRequest?.state ?? null;
   // MGD-FR-EKHS: a pull request that closed offers Create pull request as its primary action.
   const createPrimary = state === "closed";
-  // MGD-FR-DQNE: Open pull request is disabled with its reason while the task has no pull request.
   const noPullRequest = pullRequest === null;
   return (
     <footer className="fac-mgd__bar" aria-label="Pull request" data-testid="mgd-decision-bar">
@@ -90,6 +100,12 @@ export function MergeDecisionBar({
         {facts}
       </p>
       <BehaviorList behaviors={behaviors} />
+      {state === "open" && merge && <MergeStateLines merge={merge} />}
+      {mergeRefusal && (
+        <p className="fac-mgd__refusal" role="alert" data-testid="mgd-merge-refusal">
+          {mergeRefusal}
+        </p>
+      )}
       {assistLine && (
         <p className="fac-mgd__state" role="status" data-testid="mgd-assist">
           {assistLine}
@@ -155,29 +171,23 @@ export function MergeDecisionBar({
               Read state now
             </button>
           )}
-          {createPrimary ? (
-            <button
-              type="button"
-              className="btn btn--primary btn--sm"
-              data-action="primary"
-              disabled={busy}
-              onClick={onCreate}
-            >
+          {/* MGD-FR-DQNE: disabled with its reason while the task has no pull request. */}
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={busy || noPullRequest}
+            aria-describedby={noPullRequest && !note ? "mgd-no-pr-reason" : undefined}
+            title={noPullRequest ? NO_PULL_REQUEST_REASON : undefined}
+            onClick={() => pullRequest && onOpenPullRequest(pullRequest.url)}
+          >
+            Open pull request
+          </button>
+          {createPrimary && (
+            <button type="button" className="btn btn--primary btn--sm" data-action="primary" disabled={busy} onClick={onCreate}>
               Create pull request
             </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn--primary btn--sm"
-              data-action="primary"
-              disabled={busy || noPullRequest}
-              aria-describedby={noPullRequest && !note ? "mgd-no-pr-reason" : undefined}
-              title={noPullRequest ? NO_PULL_REQUEST_REASON : undefined}
-              onClick={() => pullRequest && onOpenPullRequest(pullRequest.url)}
-            >
-              Open pull request
-            </button>
           )}
+          {(state === "open" || noPullRequest) && <MergeAction merge={noPullRequest ? null : merge} busy={busy} onMerge={onMerge} />}
         </div>
       )}
     </footer>

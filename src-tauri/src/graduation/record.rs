@@ -622,6 +622,10 @@ pub struct GraduationRun {
     /// GRD-FR-NUSG: the latest list that a review of the run gave.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub behaviors: Vec<BehaviorCheck>,
+    /// FMR-FR-XANN: the head of the pull request that the application itself
+    /// pushed last. A head of another person never becomes this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pushed_head: Option<String>,
     /// GRD-FR-PXQN: where the work of this completed run stands on a branch.
     /// Empty until the run's work is on one.
     #[serde(default)]
@@ -799,6 +803,7 @@ impl GraduationRun {
             openspec: None,
             run_summary: None,
             behaviors: Vec::new(),
+            pushed_head: None,
             landings: Vec::new(),
             reverts: Vec::new(),
             proof: ProofRecord::default(),

@@ -70,7 +70,7 @@ Each entry of `questions` carries:
   them. Leave it out where no fixed response suits; an empty list means the same
   thing.
 
-Each entry of `options` carries all three of these:
+Each entry of `options` carries the first three of these, and can carry the fourth:
 
 - `answer` — the value submitted when that response is chosen. Never empty, at
   most 512 characters.
@@ -78,6 +78,8 @@ Each entry of `options` carries all three of these:
   to keep it to one sentence and five words.
 - `description` — what choosing it means. Never empty, at most 256 characters.
   Try to keep it to two sentences and twelve words altogether.
+- `recommended` — `true` on the one response that you would choose. Leave it out
+  where you have no preference.
 
 One malformed question or one malformed response refuses the whole document
 rather than yielding the questions that happened to parse.

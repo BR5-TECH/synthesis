@@ -7,14 +7,17 @@ use std::collections::{HashMap, HashSet};
 use serde_json::json;
 
 use super::fingerprint::{feature_fingerprint, task_fingerprint};
-use super::model::{ApprovalState, ItemStatus};
+use super::model::{ApprovalState, ExternalWait, ItemStatus};
+use super::plan::OutsideWaits;
 use super::status::{compute, RunFact, StatusInputs, StatusView};
 use super::store::{Approval, ChangeLink, StateFile, TaskRecord};
 use super::waits::{queue_order, waits_on};
 use crate::flow_delivery::{delivery_state, ItemDeliveryState, ItemState};
 use crate::flow_validation::model::{parse_valid, FlowDocument, Hierarchy};
 use crate::graduation::GraduationRunState as S;
-use crate::project_settings::factory_settings::{AutonomyLevel, MilestoneAutonomy};
+use crate::project_settings::factory_settings::{
+    AutonomyLevel, ItemAutonomy, ShelfEntry, ShelfTarget,
+};
 
 fn doc(value: serde_json::Value) -> FlowDocument {
     parse_valid(&value.to_string()).expect("a valid plan")
@@ -39,7 +42,9 @@ struct Fx {
     runs: HashMap<String, RunFact>,
     fps: HashMap<String, String>,
     level: AutonomyLevel,
-    milestones: Vec<MilestoneAutonomy>,
+    levels: Vec<ItemAutonomy>,
+    outside_waits: OutsideWaits,
+    shelf: Vec<ShelfEntry>,
     paused: bool,
     gated: HashSet<String>,
     done_on_tracker: HashSet<String>,
@@ -56,7 +61,9 @@ impl Fx {
             runs: HashMap::new(),
             fps,
             level: AutonomyLevel::Step,
-            milestones: Vec::new(),
+            levels: Vec::new(),
+            outside_waits: OutsideWaits::default(),
+            shelf: Vec::new(),
             paused: false,
             gated: HashSet::new(),
             done_on_tracker: HashSet::new(),
@@ -110,10 +117,14 @@ impl Fx {
             runs: &self.runs,
             fingerprints: &self.fps,
             project_level: self.level,
-            milestone_levels: &self.milestones,
+            item_levels: &self.levels,
             paused: self.paused,
             gated: &self.gated,
             done_on_tracker: &self.done_on_tracker,
+            outside_waits: &self.outside_waits,
+            project_merge_rule: Default::default(),
+            merge_rules: &[],
+            shelf: &self.shelf,
         })
     }
 
@@ -500,18 +511,95 @@ fn queue_order_puts_a_waited_container_first() {
     assert_eq!(queue_order(&d), ["t1", "t2", "t3"]);
 }
 
-// FOR-FR-SPOQ: an item takes the level of its nearest milestone that has
-// one, and the project level otherwise.
+// FOR-FR-PQUQ, FOR-FR-XMOT: an open issue of another project, or the Blocked
+// status, on the item or on a container of it, holds an item that is ready in
+// each other way. The orchestrator does not start it, and starts it when the
+// wait ends.
 #[test]
-fn the_level_comes_from_the_milestone_or_the_project() {
+fn a_blocker_outside_the_plan_holds_the_start() {
+    let blocker = ExternalWait { title: "API v2".into(), url: "https://x/api/issues/7".into() };
+    for (name, on, status_alone) in [
+        ("blocker on the task", "t1", false),
+        ("blocker on its feature", "f1", false),
+        ("Blocked status on the task", "t1", true),
+        ("Blocked status on its feature", "f1", true),
+    ] {
+        let mut fx = Fx::ready();
+        fx.level = AutonomyLevel::NextGate;
+        if status_alone {
+            fx.outside_waits.blocked_status.insert(on.into());
+        } else {
+            fx.outside_waits.blockers.insert(on.into(), vec![blocker.clone()]);
+        }
+        let view = fx.view();
+        let item = view.item("t1").unwrap();
+        assert_eq!(item.status, ItemStatus::Waiting, "{name}");
+        assert_eq!(item.external_waits.is_empty(), status_alone, "{name}");
+        assert_eq!(item.blocked_on_tracker, status_alone, "{name}");
+        assert!(!view.auto_start.contains(&"t1".to_string()), "{name}");
+        fx.outside_waits = OutsideWaits::default();
+        assert!(fx.view().auto_start.contains(&"t1".to_string()), "{name}: the wait ended");
+    }
+}
+
+// FOR-FR-RUMU, FOR-FR-LAQQ, FOR-FR-PASU: the shelf takes an item and all under
+// it out of the work. It keeps the approval, a run in flight, and finished
+// work, and an item that waits on a shelved one keeps waiting.
+#[test]
+fn the_shelf_stops_what_did_not_start() {
+    let shelve = |id: &str| ShelfEntry {
+        target: ShelfTarget::Item { item_id: id.into() },
+        note: None,
+        until: None,
+        at: "2026-01-01T00:00:00Z".into(),
+    };
+    let mut fx = Fx::ready();
+    fx.level = AutonomyLevel::NextGate;
+    fx.shelf.push(shelve("m1"));
+    let view = fx.view();
+    for id in ["f1", "t1", "t2"] {
+        assert_eq!(view.status(id), Some(ItemStatus::Shelved), "{id} is under m1");
+        assert_eq!(view.item(id).unwrap().approval, ApprovalState::Approved, "{id}");
+    }
+    assert_eq!(view.auto_start, ["d1"], "d1 is not under m1");
+    for (state, expected) in [
+        (S::Working, ItemStatus::Running),
+        (S::AwaitingAuthor, ItemStatus::AwaitingAuthor),
+        (S::Completed, ItemStatus::AwaitingMerge),
+        (S::Failed, ItemStatus::Shelved),
+    ] {
+        let mut fx = Fx::ready();
+        fx.shelf.push(shelve("t1"));
+        fx.run("t1", "r1", state);
+        assert_eq!(fx.status("t1"), expected, "{state:?}");
+        assert_eq!(fx.status("t2"), ItemStatus::Ready, "{state:?}: a sibling is not shelved");
+    }
+    let mut fx = Fx::new(doc(json!({ "version": 3, "items": [
+        { "id": "a", "kind": "task", "name": "A" }, { "id": "b", "kind": "task", "name": "B" }
+    ], "edges": [{ "id": "e", "from": "a", "to": "b", "type": "blocks" }] })));
+    fx.approve(&["a", "b"]);
+    fx.link(&["a", "b"]);
+    fx.shelf.push(shelve("a"));
+    assert_eq!(fx.status("b"), ItemStatus::Waiting);
+}
+
+// FOR-FR-SPOQ: an item takes its own level, else the one of its nearest
+// container that has one, else the project level.
+#[test]
+fn the_level_comes_from_the_nearest_item_or_the_project() {
     let mut fx = Fx::ready();
     fx.level = AutonomyLevel::Batch;
     assert_eq!(fx.view().item("t1").unwrap().level, AutonomyLevel::Batch);
-    fx.milestones.push(MilestoneAutonomy { item_id: "m1".into(), level: AutonomyLevel::NextGate });
+    fx.levels.push(ItemAutonomy { item_id: "m1".into(), level: AutonomyLevel::NextGate });
     let view = fx.view();
     assert_eq!(view.item("t1").unwrap().level, AutonomyLevel::NextGate);
     assert_eq!(view.item("f1").unwrap().level, AutonomyLevel::NextGate);
     assert_eq!(view.item("d1").unwrap().level, AutonomyLevel::Batch, "d1 is in no milestone");
+    fx.levels.push(ItemAutonomy { item_id: "f1".into(), level: AutonomyLevel::Batch });
+    fx.levels.push(ItemAutonomy { item_id: "t2".into(), level: AutonomyLevel::Step });
+    let view = fx.view();
+    assert_eq!(view.item("t1").unwrap().level, AutonomyLevel::Batch, "the feature is nearer");
+    assert_eq!(view.item("t2").unwrap().level, AutonomyLevel::Step, "its own level");
 }
 
 // FOR-FR-KOML, FOR-FR-OCNE: the orchestrator starts the `ready` items of the
@@ -525,7 +613,7 @@ fn auto_start_takes_ready_items_at_next_gate_alone() {
     assert!(fx.view().auto_start.is_empty(), "step starts nothing");
     fx.level = AutonomyLevel::Batch;
     assert!(fx.view().auto_start.is_empty(), "batch starts nothing");
-    fx.milestones.push(MilestoneAutonomy { item_id: "m1".into(), level: AutonomyLevel::NextGate });
+    fx.levels.push(ItemAutonomy { item_id: "m1".into(), level: AutonomyLevel::NextGate });
     assert_eq!(fx.view().auto_start, ["t2", "t1"], "queue order: t2 has priority high");
     fx.run("t2", "r1", S::Working);
     assert_eq!(fx.view().auto_start, ["t1"], "a running item is not ready");

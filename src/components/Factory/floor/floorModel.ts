@@ -92,6 +92,10 @@ function stepTitle(step: QueueStep, label: Label): string {
       return `Add edge ${label(step.from)} → ${label(step.to)}`;
     case "remove_edge":
       return `Remove edge ${label(step.from)} → ${label(step.to)}`;
+    case "add_external_blocker":
+      return `Make ${label(step.itemId)} wait for another project`;
+    case "remove_external_blocker":
+      return `End the wait of ${label(step.itemId)} for another project`;
     case "set_priority":
       return `Set ${label(step.itemId)} to priority ${step.priority}`;
     case "set_release":

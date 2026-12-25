@@ -227,6 +227,19 @@ impl PullRequestGateway<Runtime> for Remote {
         }
     }
 
+    /// The merge names a head. GitHub takes it, and the state then reads `merged`.
+    fn merge(
+        &self,
+        _app: &tauri::AppHandle<Runtime>,
+        _site: &Site,
+        number: u64,
+        head: &str,
+    ) -> Result<(), String> {
+        self.note(&format!("merge {number} at {head}"));
+        self.set_state(number, "merged");
+        Ok(())
+    }
+
     fn assist_unavailable(&self, _app: &tauri::AppHandle<Runtime>, _site: &Site) -> Option<String> {
         self.unavailable.lock().unwrap().clone()
     }

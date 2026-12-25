@@ -56,11 +56,19 @@ fn bad_order(at: usize) -> PlanRefusal {
     )
 }
 
+/// PPT-FR-WFCQ: the row that a new change names makes no feature.
+fn not_a_feature_row(at: usize) -> PlanRefusal {
+    invalid(
+        "bad_parent_row",
+        format!("`parent_row` of row {at} must name an earlier `create_issue` row whose Type is a feature."),
+    )
+}
+
 /// PPT-FR-IOEE: the refusal of a bare ticket for a task of a feature.
 fn needs_change_request(at: usize) -> PlanRefusal {
     invalid(
         "task_needs_change_request",
-        format!("Row {at}: a task of a feature starts as a change request. Send a `new_change` row that names the feature in `parent_issue`. Use `ticket_only` only when the author asked for a ticket with no change request."),
+        format!("Row {at}: a task of a feature starts as a change request. Send a `new_change` row that names the feature in `parent_issue`, or in `parent_row` where the same call makes the feature. Use `ticket_only` only when the author asked for a ticket with no change request."),
     )
 }
 
@@ -115,11 +123,20 @@ pub fn build(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<RowFields, Pl
     }
 }
 
-/// PPT-FR-QCTM, PPT-FR-JCPZ: a new change, with the plan item that it is a
+/// PPT-FR-QCTM, PPT-FR-JCPZ, PPT-FR-WFCQ: a new change, with the plan item, or
+/// the row of a new feature, that it is a
 /// change request of. A row that names none takes the feature of the
 /// discussion (PPT-FR-NSTR, MPR-FR-HNNV).
 fn new_change(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<NewDraftFields, PlanRefusal> {
+    let parent_row = given(&row.parent_row).map(str::to_string);
+    if let Some(key) = &parent_row {
+        let made = basis.create_types.get(key).map(|name| kind_of(basis, name.as_deref()));
+        if made != Some(Some(IssueKind::Feature)) {
+            return Err(not_a_feature_row(at));
+        }
+    }
     let item = match &row.parent_issue {
+        _ if parent_row.is_some() => None,
         Some(Some(named)) => Some(change_item(named, at, basis)?),
         _ => basis
             .subject
@@ -132,6 +149,7 @@ fn new_change(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<NewDraftFiel
         name: given(&row.name).unwrap_or_default().to_string(),
         body: row.body.clone().unwrap_or_default(),
         item,
+        parent_row,
         after: order_of(row, at, basis)?.unwrap_or_default(),
     })
 }

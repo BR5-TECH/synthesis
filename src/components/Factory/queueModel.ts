@@ -5,7 +5,7 @@
  */
 import { featureOf, milestoneOf, type FactoryPlan } from "../../state/factoryPlan";
 import type { FactoryRoute } from "../../state/factoryRoutes";
-import type { FactoryItem, FactoryPriority, FactoryState } from "../../types";
+import type { FactoryItem, FactoryPriority, FactoryState, ShelfEntry } from "../../types";
 
 export type ChipTone = "danger" | "accent" | "ok" | null;
 
@@ -59,7 +59,12 @@ export function statusWord(item: FactoryItem, labelOf: (itemId: string) => strin
       return "to approve";
     case "no_change_request":
       return "no change request";
+    case "shelved":
+      return "on the shelf";
     case "waiting":
+      // FOR-FR-PQUQ: a wait outside the plan never ends by work of the Factory, so it reads first.
+      if (item.externalWaits.length > 0) return `waits ${item.externalWaits[0].title}`;
+      if (item.blockedOnTracker) return "blocked";
       return item.waitsOn.length > 0 ? `waits ${labelOf(item.waitsOn[0])}` : "waits";
     case "ready":
       return "ready";
@@ -180,7 +185,8 @@ export function lanesOf(
 
   const chip = (id: string): QueueChip | null => {
     const item = factory.get(id);
-    if (!item || !keep(item) || item.deliveredOutside) return null;
+    // WQU-FR-PZSF: work on the shelf leaves the lanes.
+    if (!item || !keep(item) || item.deliveredOutside || item.status === "shelved") return null;
     const word = statusWord(item, labelOf);
     return { itemId: id, label: labelOf(id), name: plan.byId.get(id)?.name ?? id, word, tone: toneOf(word), item };
   };
@@ -213,6 +219,7 @@ export function lanesOf(
       }
       continue;
     }
+    if (item.status === "shelved") continue;
     const chips = (leavesOf.get(p.id) ?? []).map(chip).filter((c): c is QueueChip => c !== null);
     const approved = item.approval === "approved";
     lanes.push({
@@ -249,6 +256,25 @@ export function lanesOf(
     });
   }
   return lanes;
+}
+
+/** WQU-FR-PZSF: the entries of the shelf on `milestoneId` or on an item in it, the oldest first. */
+export function shelfOf(state: FactoryState, plan: FactoryPlan, milestoneId: string): { itemId: string; name: string; entry: ShelfEntry }[] {
+  return state.shelf.flatMap((entry) => {
+    if (entry.target.kind !== "item") return [];
+    const { itemId } = entry.target;
+    if (itemId !== milestoneId && milestoneOf(plan, itemId) !== milestoneId) return [];
+    return [{ itemId, name: plan.byId.get(itemId)?.name ?? itemId, entry }];
+  });
+}
+
+/** WQU-FR-QVED: whether a Go on the lane has something to do. `drafts`: a change request of it has no task yet. */
+export function laneCanGo(lane: QueueLane, drafts: boolean): boolean {
+  if (lane.deliveredOutside) return false;
+  if (drafts) return true;
+  // A feature with no change request is work to plan.
+  if (lane.toApprove) return lane.chips.some((c) => c.item.changeRequest !== null);
+  return lane.tasksToApprove > 0 || lane.chips.some((c) => c.item.status === "ready" || c.word === "to approve");
 }
 
 /** WQU-FR-TSFA: one ad-hoc row. It has no plan item, so it carries the name of the Factory item. */

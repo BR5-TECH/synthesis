@@ -14,6 +14,10 @@ export interface OverflowMenuEntry {
   onSelect: () => void;
   /** The entry takes the danger tone, below a separator. */
   danger?: boolean;
+  /** Why the entry is disabled. It shows as its tooltip. */
+  disabled?: string;
+  /** The entry is the current choice of its group. */
+  checked?: boolean;
 }
 
 const MENU_WIDTH = 180;
@@ -111,15 +115,19 @@ export function OverflowMenu({
               <button
                 type="button"
                 role="menuitem"
-                className={entry.danger ? "menu-item menu-item--danger" : "menu-item"}
+                className={["menu-item", entry.danger && "menu-item--danger", entry.disabled && "menu-item--disabled"].filter(Boolean).join(" ")}
+                aria-disabled={entry.disabled ? "true" : undefined}
+                aria-current={entry.checked ? "true" : undefined}
+                title={entry.disabled}
                 onClick={() => {
+                  if (entry.disabled) return;
                   setOpen(false);
                   // The entry goes away: a dialog it opens gives the focus back here.
                   toggle.current?.focus();
                   entry.onSelect();
                 }}
               >
-                {entry.label}
+                {entry.checked ? `✓ ${entry.label}` : entry.label}
               </button>
             </div>
           ))}

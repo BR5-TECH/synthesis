@@ -172,6 +172,7 @@ fn watch_read_of(target: &Target, number: u64) -> Result<WatchAnswer, String> {
         // starts nothing.
         behind: merge_state == "behind",
         blocked: merge_state == "blocked",
+        merge_state,
         ..Default::default()
     };
     if state != "open" {
@@ -194,6 +195,8 @@ fn watch_read_of(target: &Target, number: u64) -> Result<WatchAnswer, String> {
         check_rows(target.client.as_ref(), &target.secret, &target.repository, &read.head_sha)
             .map_err(code)?;
     read.unreadable_checks = checks.refused > 0;
+    read.check_count = checks.rows.len() as u32;
+    read.checks_cut = checks.cut;
     read.pending_checks = checks.rows.iter().any(|row| row.state == Check::Pending);
     read.running_checks = checks.rows.iter().any(|row| row.running);
     let failed = checks.rows.into_iter().filter(|row| row.state == Check::Failed);
@@ -397,6 +400,9 @@ mod tests {
             assert_eq!(read.target_tip, tip, "{merge}");
             assert_eq!(reads.len(), if tip.is_empty() { 4 } else { 5 }, "{merge}: {reads:?}");
             assert_eq!((read.approvals, read.changes_requested), (1, true));
+            // FMR-FR-XANN, FMR-FR-SBHQ: the word of GitHub, and no check yet.
+            assert_eq!(read.merge_state, merge["mergeable_state"].as_str().unwrap());
+            assert_eq!((read.check_count, read.checks_cut), (0, false));
         }
     }
 

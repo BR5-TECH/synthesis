@@ -89,8 +89,8 @@ beforeEach(() => {
   state = factoryState();
   inbox = [
     inboxItem("q1", "run_question", { title: "Which window?", runId: "r-t4", featureIds: ["FA-2"], askedBy: "implementation agent" }),
-    inboxItem("a1", "feature", { title: "Features of Beta", itemId: "m1", featureIds: ["SV-1"] }),
-    inboxItem("c1", "change_request", { title: "Requests of Card capture", itemId: "f1", featureIds: ["FA-1"] }),
+    inboxItem("a1", "go", { title: "Refunds", itemId: "f2", featureIds: ["SV-1"] }),
+    inboxItem("c1", "follow_up", { title: "Follow Card capture", itemId: "f1", featureIds: ["FA-1"] }),
     inboxItem("mg", "merge", { title: "Tokenize", itemId: "t1", runId: "r-t1", featureIds: ["FA-1"] }),
   ];
   layout = {};
@@ -130,7 +130,7 @@ beforeEach(() => {
       case "load_factory_spend":
         return Promise.resolve(spend({ scope: args.scope as never }));
       case "list_reconcile_findings":
-        return Promise.resolve(findings);
+        return Promise.resolve({ findings, inSync: 0 });
       case "load_task_coverage":
         return Promise.resolve([]);
       default:
@@ -155,13 +155,13 @@ function renderDashboard() {
 const region = () => screen.findByTestId("factory-region");
 
 describe("Factory region: place and visibility", () => {
-  it("FRG-FR-PMVX, FRG-FR-FEJR, DSH-FR-03: the region is first, with header, HLD line, Delivery, inbox, and queue in order", async () => {
+  it("FRG-FR-PMVX, FRG-FR-FEJR, DSH-FR-03: the region is first, with header, HLD line, inbox, Delivery, and queue in order", async () => {
     renderDashboard();
     const el = await region();
     expect(el.parentElement?.firstElementChild).toBe(el);
     await within(el).findByTestId("dashboard-delivery");
     const order = [...el.children].map((c) => c.getAttribute("data-testid"));
-    expect(order).toEqual(["factory-header", "factory-hld-line", "dashboard-delivery", "decision-inbox", "work-queue"]);
+    expect(order).toEqual(["factory-header", "factory-hld-line", "decision-inbox", "dashboard-delivery", "work-queue"]);
   });
 
   it("FRG-FR-PMVX: absent with no HLD file and a none source", async () => {
@@ -192,7 +192,7 @@ describe("Factory region: header", () => {
   });
 
   it("FRG-FR-UJCR, FRG-FR-QOFK: a level is set with no confirmation, and the control shows the level the core returns", async () => {
-    handlers.set_factory_autonomy = () => ({ ...state, autonomy: { project: "next_gate", milestones: [] } });
+    handlers.set_factory_autonomy = () => ({ ...state, autonomy: { project: "next_gate", items: [] } });
     renderDashboard();
     const control = await screen.findByRole("radiogroup", { name: "Autonomy" });
     expect(within(control).getByRole("radio", { name: "Step by step" })).toHaveAttribute("aria-checked", "true");
@@ -266,7 +266,7 @@ describe("Factory region: header", () => {
     await waitFor(() => expect(within(control).getByRole("radio", { name: "Batch" })).toBeDisabled());
     expect(within(control).getByRole("radio", { name: "Step by step" })).toBeDisabled();
     expect(calls("set_factory_autonomy")).toHaveLength(1);
-    await act(async () => answer({ ...state, autonomy: { project: "batch", milestones: [] } }));
+    await act(async () => answer({ ...state, autonomy: { project: "batch", items: [] } }));
     await waitFor(() => expect(within(control).getByRole("radio", { name: "Batch" })).toBeEnabled());
     expect(within(control).getByRole("radio", { name: "Batch" })).toHaveAttribute("aria-checked", "true");
   });
@@ -432,7 +432,7 @@ describe("Factory region: HLD line and filters", () => {
           : i,
       ),
     });
-    findings = [finding("a", "hld_hunk"), finding("b", "in_sync")];
+    findings = [finding("a", "hld_hunk")];
     renderDashboard();
     await waitFor(() => expect(screen.getByTestId("factory-step-to_merge")).toHaveTextContent("1 with proof"));
     await waitFor(() => expect(screen.getByTestId("factory-step-merged")).toHaveTextContent("1 to reconcile"));
@@ -464,8 +464,8 @@ describe("Factory region: HLD line and filters", () => {
     await within(box).findByText("Which window?");
     await userEvent.click(screen.getByTestId("factory-step-approved"));
     expect(within(box).queryByText("Which window?")).toBeNull();
-    expect(within(box).getByText("Features of Beta")).toBeInTheDocument();
-    await userEvent.click(within(box).getByRole("button", { name: "Clear the filter features" }));
+    expect(within(box).getByText("Refunds")).toBeInTheDocument();
+    await userEvent.click(within(box).getByRole("button", { name: "Clear the filter go" }));
     expect(within(box).getByText("Which window?")).toBeInTheDocument();
   });
 
@@ -478,7 +478,7 @@ describe("Factory region: HLD line and filters", () => {
     expect(await screen.findByText("2 HLD files · 4 features")).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("radio", { name: "server" }));
     expect(within(box).queryByText("Which window?")).toBeNull();
-    expect(within(box).getByText("Features of Beta")).toBeInTheDocument();
+    expect(within(box).getByText("Refunds")).toBeInTheDocument();
     expect(screen.queryByTestId("queue-lane-f1")).toBeNull();
     expect(screen.getByTestId("queue-lane-f2")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("factory-source")).toHaveTextContent("from HLD.md · 1 feature"));

@@ -155,24 +155,7 @@ pub(super) fn escalation_of(
     response: &crate::implementation_agents::protocol::AgentResponseEnvelope,
 ) -> Option<(String, Vec<crate::graduation::GraduationEscalationQuestion>)> {
     let escalation = response.escalation.as_ref()?;
-    let questions = escalation
-        .questions
-        .iter()
-        .enumerate()
-        .map(|(index, question)| crate::graduation::GraduationEscalationQuestion {
-            position: index as u32 + 1,
-            question: question.question.clone(),
-            options: question
-                .options
-                .iter()
-                .map(|option| crate::graduation::GraduationProposedResponse {
-                    answer: option.answer.clone(),
-                    summary: option.summary.clone(),
-                    description: option.description.clone(),
-                })
-                .collect(),
-        })
-        .collect::<Vec<_>>();
+    let questions = crate::graduation::questions_from_agent(&escalation.questions);
     crate::graduation::validate_escalation_request(&escalation.reason, &questions).ok()?;
     Some((escalation.reason.clone(), questions))
 }

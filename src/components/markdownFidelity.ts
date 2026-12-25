@@ -42,6 +42,7 @@ import { LinkNavigation } from "./linkNavigation";
 import type { LinkHost } from "./linkFollow";
 import { MermaidDiagrams } from "./markdownMermaid";
 import { GherkinHighlight } from "./markdownGherkin";
+import { IdMarkers } from "./markdownIdMarkers";
 import { markupExtensions } from "./markdownMarkup";
 import { RichClipboard } from "./richClipboard";
 
@@ -236,6 +237,8 @@ export function markdownExtensions(
     // EDT-FR-QALB, EDT-FR-XPMC, EDT-FR-UYPS: HTML comments as vertical breaks,
     // alignment markers, and chips.
     ...markupExtensions,
+    // EDT-FR-CJCF: the hidden ID of an HLD feature.
+    IdMarkers,
     Markdown.configure({ html: false }),
     // EDT-FR-PAZL: a copy writes Markdown and semantic HTML.
     RichClipboard,

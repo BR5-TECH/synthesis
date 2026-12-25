@@ -61,6 +61,7 @@ Notes panel — all-notes position
 │ Edit               │           ├──────────────────────────┤
 │ Move…              │           │ Project level            │
 │ Set Reminder…      │           ├──────────────────────────┤
+│ Plan this with @…  │
 │ Publish to GitHub  │           │ NTS-notes.md             │
 │ Delete             │           │ PPK-project-picker.md    │
 └────────────────────┘           │                          │
@@ -92,7 +93,8 @@ Notes panel — all-notes position
 16. **NTS-FR-16** Choosing **Edit** turns the note's row into an editable multi-line text field in place, seeded with the note's current body, with **Save** and **Cancel** buttons in the row's bottom-right corner. **Save** invokes `"update note"` with the edited body and returns the row to its rendered form. **Cancel**, and the Escape key, close the editor leaving the stored note untouched.
 17. **NTS-FR-17** Clicking outside an open editor neither saves nor discards it; the editor stays open until Save or Cancel resolves it. At most one row is in inline edit at a time, so requesting Edit on a second row while an editor is open does nothing until the open one is resolved. An editor whose note leaves the rendered list — because the selector moved, the filter excluded it, or its scope changed — closes and discards its unsaved content.
 18. **NTS-FR-18** Every note row carries a `[⋯]` overflow button that opens a dropdown menu anchored to it. The button is always rendered on every row, including rows in the Unresolved group.
-19. **NTS-FR-19** The overflow menu offers exactly six entries, in this order: **Discuss** (NTS-FR-26), **Edit** (NTS-FR-16), **Move…** (NTS-FR-22), the reminder entry (NTS-FR-20), **Publish to GitHub** (NTS-FR-FYUJ), and **Delete** (NTS-FR-21).
+19. **NTS-FR-19** The overflow menu offers exactly seven entries, in this order: **Discuss** (NTS-FR-26), **Edit** (NTS-FR-16), **Move…** (NTS-FR-22), the reminder entry (NTS-FR-20), **Plan this with @<agent>** (NTS-FR-CERX), **Publish to GitHub** (NTS-FR-FYUJ), and **Delete** (NTS-FR-21).
+19. **NTS-FR-CERX** **Plan this with @<agent>** names the agent of the `planning` role slot. It posts the request of `HLE-hld-editor.md` HLE-FR-VAGT to the roadmap discussion, with the text of the note as the quote, and shows that discussion. The note stays. The entry is disabled with its reason where the project has no delivery source.
 20. **NTS-FR-FYUJ** Each time the overflow menu opens, it invokes `"get note publication availability"`. **Publish to GitHub** is enabled only where the answer is `available`. Otherwise it is disabled, and its tooltip and accessible description state why: no GitHub Project is selected, or the remote or token refusal text. While the read is outstanding, the entry is disabled.
 20. **NTS-FR-EZEA** Choosing an enabled **Publish to GitHub** closes the menu and opens the note publish modal of `NIP-note-issue-publication.md` (NIP-FR-TVNN) for that note, with the remote and the repository of the availability answer.
 20. **NTS-FR-20** The reminder entry reads **Set Reminder…** on a note carrying no reminder and opens the reminder picker; it reads **Clear Reminder** on a note carrying one and invokes `"update note"` to remove it without opening the picker. Committing the picker invokes `"update note"` with the chosen instant.

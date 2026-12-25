@@ -60,7 +60,7 @@ The author who starts an implementation run needs to know that its pull request 
 27. **AWK-FR-TJOQ** A pull request that reads `merged` or `closed` ends the current attempt on the terms of AWK-FR-SAKY, and the run ends as `RPR-run-pull-request.md` RPR-FR-KWCA states.
 
 ### Agent limits
-28. **AWK-FR-UBXH** No operation of assistance merges the pull request, enables auto-merge, force-pushes, or writes the target branch. The application commits and pushes the stream branch alone.
+28. **AWK-FR-UBXH** No operation of assistance merges the pull request, enables auto-merge, force-pushes, or writes the target branch. The application commits and pushes the stream branch alone. The merge of a Factory task belongs to `FMR-factory-merge-rule.md`.
 29. **AWK-FR-VFLD** A turn of an attempt is lent the read of the state of the pull request alone (per `../tools/PRT-pull-request-tools.md` PRT-FR-JWFL). It is lent no tool that creates, changes or comments on a pull request.
 30. **AWK-FR-WMEK** The maintainer instruction forbids to skip, disable or weaken a test, a check or the CI configuration to make a check pass, and any change outside the triggers. The review reports such a change as a `major` finding.
 

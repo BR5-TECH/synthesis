@@ -4,7 +4,7 @@
 **HLD:** FA-14
 
 ## Intent
-The docked agent discussion of the Factory (per `docs/HLD.md` FA-14). On the Dashboard it is the **Factory Floor**: one thread where the author drives the Factory by talking to an agent, in text or by voice. Each other Factory surface — the roadmap proposal, the feature view, the change request tab, the batch decision, the run and failure tab, the merge decision, and the Reconcile tab — docks the same column, with an agent that knows the context of that surface. The column is the discussion column of `DDS-draft-discussion.md`, so the author learns one discussion surface. It adds a **"Sees" line** that shows what the agent reads, and it follows the selection of the author. The agent only proposes: it reads the HLD, the specifications, the plan, the state of the runs, and the spend, and it has no source code and no shell. The one write it makes with no confirmation is a pause of new runs, because a pause only lowers risk. Out of scope: a second discussion engine, a persona picker in the column, and the phone surfaces.
+The docked agent discussion of the Factory (per `docs/HLD.md` FA-14). On the Dashboard it is the **Factory Floor**: one thread where the author drives the Factory by talking to an agent, in text or by voice. Each other Factory surface — the roadmap proposal, the feature view, the change request tab, the Go window, the run and failure tab, the merge decision, and the Reconcile tab — docks the same column, with an agent that knows the context of that surface. The column is the discussion column of `DDS-draft-discussion.md`, so the author learns one discussion surface. On the Dashboard the **brief** stands at the top of the column and answers "where are we?" before the author asks. The column adds a **"Sees" line** that shows what the agent reads, and it follows the selection of the author. The agent only proposes: it reads the HLD, the specifications, the plan, the state of the runs, and the spend, and it has no source code and no shell. The one write it makes with no confirmation is a pause of new runs, because a pause only lowers risk. Out of scope: a second discussion engine, a persona picker in the column, and the phone surfaces.
 
 ## Functional requirements
 1. **FFL-FR-JDKN** The Dashboard's Factory region (per `FRG-factory-region.md`) docks the Factory Floor column at its trailing edge. Each Factory surface of this group docks the same column beside its content: `RMP-roadmap-proposal.md`, `CRA-change-request-approval.md`, `BTD-batch-decision.md`, `FRT-factory-run-tab.md`, `MGD-merge-decision.md`, and `RCT-reconcile-tab.md`.
@@ -16,6 +16,18 @@ The docked agent discussion of the Factory (per `docs/HLD.md` FA-14). On the Das
 7. **FFL-FR-ECZA** The header carries a tab pair where the surface has a second view of the same discussion, such as **Discussion** and **Coverage** in the roadmap proposal. The second view belongs to the host surface's spec.
 8. **FFL-FR-MSIG** Under the header, a **"Sees" line** shows the label `Sees` and one chip for each entry of `"get factory discussion context (target, selection)"`, in the order of the answer. The line always ends with the chip `no source code`.
 9. **FFL-FR-FKUE** The column re-reads the "Sees" line each time the author's selection in the host surface changes, and on `"factory changed"`. A chip whose entry names an item, a run, or an HLD feature opens it on activation.
+9. **FFL-FR-VFDN** On the Dashboard, the **brief** stands between the "Sees" line and the thread. It renders `"get factory brief (since)"` and is no comment of the thread. One control folds it to its headline, and the folded state is restored per project.
+9. **FFL-FR-KXTI** The headline states the counts that are not zero, in this order: `N changed`, `N running`, `N wait for you`, `N stuck`. With all of them zero it reads `Nothing changed.` While the first read is outstanding, it reads `Loading…`.
+9. **FFL-FR-RLGR** Under the headline, the brief shows these parts, each one only where it has an entry: **Focus**, **Changed**, **Running**, **Waits for you**, **Stuck**, **Next**, **Merged outside the Factory**, and **Reminders**. A part shows at most five rows and then `N more`, which shows the rest in place.
+9. **FFL-FR-LFSD** A row names its item by label and name and states its fact in words, for example `ready → merged`, `waits for <item>: failed`, or `waits for <issue title>`. Activating it opens the surface of the status of the item, on the terms of `WQU-work-queue.md` WQU-FR-KKBS. A row of an external blocker opens the issue in the browser.
+9. **FFL-FR-UBNR** A row of **Next** has one action: **Start…** and **Go…** open the Go window with the item (per `BTD-batch-decision.md`), and **Plan this** does what `HLE-hld-editor.md` states for a feature.
+9. **FFL-FR-RNUD** The brief states since when it counts, with a menu of **Last visit**, **Today**, and **Last 7 days**. **Mark as read** invokes `"mark factory brief seen (at)"` with the instant of the shown answer, and so does the close of the project window.
+9. **FFL-FR-CAZG** **Focus** shows the text and its items. **Edit** makes the text editable in place, and **Save** invokes `"set factory focus (focus)"`. With no focus, the part shows `Set the goal for the next days…`, which opens the same field. An empty text removes the focus.
+9. **FFL-FR-NFED** The comment that a focus proposal names shows one card with the proposed text, **Accept**, and **Reject**, which invoke `"decide focus proposal (proposal_id, decision)"`.
+9. **FFL-FR-VDUV** **Merged outside the Factory** shows the count, the newest commits, and the HLD features that they concern. **Update the plan…** opens the roadmap discussion and posts a request of the author that names these commits and features and asks for the corrections of the plan.
+9. **FFL-FR-OLMZ** **Reminders** shows one row for each kind with its count: the HLD gaps, the change requests with no task, the notes of run agents, and the shelf entries whose date came. Each row opens its place. No row asks for a decision.
+9. **FFL-FR-AGJN** Where a role slot is unset, the brief shows one muted line that names the agent that answers now, with **Choose agent…**, which opens the Factory section of the project settings. **Dismiss** hides the line for the project on this machine.
+9. **FFL-FR-ACQY** The brief reads again on `"factory changed"`, `"factory inbox changed"`, `"factory brief changed"`, and `"hld index changed"`. The shown answer stays until the new one arrives. A part that is `null` shows `Not available now.`
 10. **FFL-FR-GOPF** A message that the author posts goes to the agent of the role slot through the comment and turn operations that the discussion column uses, with the selection of the host surface as the context of the turn.
 11. **FFL-FR-KHTZ** An agent comment that carries a **queue proposal** renders one proposal card below its body: the `proposal` chip, a title that names the change, one line of the edges, the priority, and the areas, and **Accept**, **Reject**, and **Discuss**.
 12. **FFL-FR-AQVJ** **Accept** on a queue proposal card invokes `"preview queue change (change)"` and shows the effect on the order and the new overlaps in the card. **Confirm** then accepts the proposal through `"decide queue proposal (proposal_id, decision, plan_revision)"`, which applies all its steps.
@@ -24,9 +36,9 @@ The docked agent discussion of the Factory (per `docs/HLD.md` FA-14). On the Das
 15. **FFL-FR-PAJG** An agent comment that carries a plan proposal of `../tools/PPT-propose-plan-changes-tool.md` renders its summary row and review on the terms of `MPV-map-proposal-review.md`.
 16. **FFL-FR-OWSW** An agent comment that reports a pause of new runs renders one state row: a dot in the `--warn` tone, the word `paused`, and who paused. It offers **Resume new runs**, which invokes `"resume factory"`.
 16. **FFL-FR-MFIK** An agent comment that carries a `run_start_proposal` renders one card below its body: the `proposal` chip, the title `Start <item>` or `Start N change requests`, one line for each item with its label and its status word from `"get factory state"`, **Review start…**, and **Discuss**.
-16. **FFL-FR-WXOM** **Review start…** opens the batch decision (per `BTD-batch-decision.md`) with the items of the card that are `ready` now. The card itself starts no run. **Discuss** focuses the reply composer with a quote of the card's title.
+16. **FFL-FR-WXOM** **Review start…** opens the Go window (per `BTD-batch-decision.md`) with the items of the card that are `ready` now. The card itself starts no run. **Discuss** focuses the reply composer with a quote of the card's title.
 16. **FFL-FR-LGYS** Where no item of the card is `ready`, **Review start…** is disabled and the card shows the line `No item of this proposal is ready.` The card keeps no decision: its status words follow `"factory changed"`.
-17. **FFL-FR-SBBE** An agent reply that refuses an action the agent has no tool for, such as an approval or a merge, renders as an ordinary message. The column offers no control that approves, merges, or starts a run on the agent's behalf. Only the primary action of the batch decision starts the items of a card.
+17. **FFL-FR-SBBE** An agent reply that refuses an action the agent has no tool for, such as an approval or a merge, renders as an ordinary message. The column offers no control that approves, merges, or starts a run on the agent's behalf. Only the primary action of the Go window starts the items of a card.
 19. **FFL-FR-AUNT** The composer's placeholder reads `Ask about` and the subject of the surface, such as `Ask about the plan` on the Dashboard, `Ask about CR-2` in the change request tab, or `Ask about this pull request` in the merge decision.
 20. **FFL-FR-FYTI** The voice area of `VOM-voice-mode.md` works in this column as in the draft's discussion column.
 21. **FFL-FR-SQHX** On the Dashboard, the column shows the Factory Floor thread of the project. Each other surface shows the thread of its own target, and a new target starts with no messages and the composer focused when the author opens it with **Discuss**.
@@ -39,6 +51,13 @@ The docked agent discussion of the Factory (per `docs/HLD.md` FA-14). On the Das
 ┌ Factory Floor ─────────────── @agent · Factory ┐
 │ Sees [plan R1] [inbox 8] [3 runs] [spend M2]   │
 │      [no source code]                          │
+│ ┌ BRIEF  4 changed · 2 running · 1 waits ── ▾ ┐ │
+│ │ Focus  <goal of the author>          [Edit] │ │
+│ │ Changed  FA-7 T1  ready → merged            │ │
+│ │ Stuck    FA-7 T2  waits for <issue title>   │ │
+│ │ Next     FA-9 <name>                  [Go…] │ │
+│ │ since last visit ▾           [Mark as read] │ │
+│ └─────────────────────────────────────────────┘ │
 │ ──────────────────────────────────────────────  │
 │ Author 13:02                                   │
 │ │ Add a defect: …                              │
@@ -64,6 +83,7 @@ The docked agent discussion of the Factory (per `docs/HLD.md` FA-14). On the Das
 - **Delegated to backend (abstract)**:
   - `"open factory discussion (target)"` and `"get factory discussion context (target, selection)"` — owned by `../core/FDS-factory-discussions.md`.
   - `"get factory state"`, `"preview queue change (change)"`, `"decide queue proposal (proposal_id, decision, plan_revision)"`, `"resume factory"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"get factory brief (since)"`, `"mark factory brief seen (at)"`, `"set factory focus (focus)"`, `"decide focus proposal (proposal_id, decision)"`, and the event `"factory brief changed"` — owned by `../core/FBR-factory-brief.md`.
   - `"read discussion"`, `"add comment to discussion (discussion, body, quotes, attachments)"`, and the event `"discussion changed"` — owned by `../core/CMS-comments-storage.md`.
   - `"dispatch agent turn"` and `"dispatch agent group"` — owned by `../core/AGC-agent-conversations.md`.
   - The plan proposal review is `MPV-map-proposal-review.md`'s, with its own operations.

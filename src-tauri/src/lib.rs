@@ -456,6 +456,7 @@ pub(crate) fn commands(
         factory::commands_orchestrator::add_factory_adhoc_item,
         factory::commands_orchestrator::set_factory_autonomy,
         factory::commands_orchestrator::start_factory_runs,
+        factory::commands_orchestrator::release_factory_hold,
         factory::commands_orchestrator::restart_factory_item,
         factory::commands_orchestrator::send_back_factory_item,
         factory::commands_orchestrator::pause_factory,

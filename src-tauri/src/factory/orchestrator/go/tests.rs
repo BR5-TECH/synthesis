@@ -181,7 +181,7 @@ fn a_go_keeps_the_holds_and_the_pause() {
     pause_impl(&h.handle(), &BUFFER, &fx, PauseReason::Author).unwrap();
     let scope = GoScope::Items { item_ids: vec!["t1".into(), "d1".into()] };
     let mut request = go_of(&scope, &seen_now(&h, &fx, &scope));
-    request.hold = vec![Hold { item_id: "d1".into(), until: vec!["t1".into()] }];
+    request.hold = vec![Hold { item_id: "d1".into(), until: vec!["t1".into()], ..Hold::default() }];
     let answer = go(&h, &fx, request).unwrap();
     assert!(answer.complete);
     assert_eq!(statuses(&answer.state, &["t1", "d1"]), [ItemStatus::Ready, ItemStatus::Held]);

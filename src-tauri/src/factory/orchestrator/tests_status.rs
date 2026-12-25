@@ -459,7 +459,11 @@ fn an_item_waits_until_what_it_waits_on_is_merged_or_dropped() {
 #[test]
 fn a_hold_lasts_until_its_items_are_merged_or_dropped() {
     let mut fx = Fx::ready();
-    fx.store.holds.push(super::model::Hold { item_id: "t2".into(), until: vec!["t1".into()] });
+    fx.store.holds.push(super::model::Hold {
+        item_id: "t2".into(),
+        until: vec!["t1".into()],
+        ..Default::default()
+    });
     let view = fx.view();
     assert_eq!(view.status("t2"), Some(ItemStatus::Held));
     assert_eq!(view.item("t2").unwrap().held_for, ["t1"]);
@@ -481,7 +485,11 @@ fn a_waiting_item_is_waiting_also_while_held() {
         to: "t2".into(),
         edge_type: crate::flow_validation::model::EdgeType::Blocks,
     });
-    fx.store.holds.push(super::model::Hold { item_id: "t2".into(), until: vec!["t1".into()] });
+    fx.store.holds.push(super::model::Hold {
+        item_id: "t2".into(),
+        until: vec!["t1".into()],
+        ..Default::default()
+    });
     assert_eq!(fx.status("t2"), ItemStatus::Waiting);
 }
 

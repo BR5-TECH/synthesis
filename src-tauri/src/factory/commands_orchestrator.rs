@@ -26,7 +26,7 @@ use super::orchestrator::model::{
 use super::orchestrator::ops_create_tasks::CreateTasks;
 use super::orchestrator::ops_shelf::ShelfNote;
 use super::orchestrator::ready::{self, ApprovalAnswer, ReadyEffect};
-use super::orchestrator::{ops_adhoc, ops_control, ops_items, ops_shelf, start};
+use super::orchestrator::{ops_adhoc, ops_control, ops_holds, ops_items, ops_shelf, start};
 use super::spend::model::{Spend, SpendLimit, SpendScope};
 use super::FactoryError;
 
@@ -210,6 +210,13 @@ pub fn start_factory_runs(
     let result = start::start_factory_runs_impl(&app, &BUFFER, &LiveEffects, item_ids, hold)?;
     super::orchestrator::recompute::schedule(&app);
     Ok(result)
+}
+
+/// FOR-FR-SDCO: `"release factory hold (item_id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn release_factory_hold(app: AppHandle, item_id: String) -> Result<FactoryState, FactoryError> {
+    ops_holds::release_hold_impl(&app, &BUFFER, &LiveEffects, &item_id)
 }
 
 /// FOR-FR-EMCT, FOR-FR-KDSM: what a restart and a send back answer.

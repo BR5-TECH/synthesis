@@ -13,7 +13,7 @@ use crate::graduation::GraduationRunState;
 use crate::logging::LogBuffer;
 
 use super::effects::FactoryEffects;
-use super::model::{Hold, ItemStatus, Refused, StartResult};
+use super::model::{HeldBy, Hold, ItemStatus, Refused, StartResult};
 use super::oplog::Op;
 use super::snapshot::Snapshot;
 use super::status::{change_request_of, latest_run};
@@ -135,7 +135,9 @@ fn holdable(status: Option<ItemStatus>) -> bool {
 }
 
 /// Start each item of `ids` that may start, in queue order, and refuse the
-/// others with their reason.
+/// others with their reason. FOR-FR-HZAK: an item that may start while no slot
+/// is free is `queued`, with no branch and no run. A start claims its slot at
+/// once, so the slot is read again before each one.
 fn start_in_order<R: Runtime>(
     op: &Op<'_, R>,
     effects: &dyn FactoryEffects<R>,
@@ -148,17 +150,19 @@ fn start_in_order<R: Runtime>(
     ordered.sort_by_key(|id| rank(id));
     ordered.dedup();
     // FOR-FR-GKWB: one refresh of the base for all the branches of this start.
-    let makes_branch = |id: &str| {
-        refusal_of(snapshot, id).is_none()
-            && kept_branch(op.app, effects, &snapshot.store, id).is_none()
-    };
-    if ordered.iter().any(|id| makes_branch(id)) {
-        effects.refresh_base(op.app);
-    }
+    let mut refreshed = false;
     for id in ordered {
         if let Some(reason) = refusal_of(snapshot, id) {
             result.refused.push(Refused { item_id: id.clone(), reason });
             continue;
+        }
+        if !effects.has_free_slot(op.app) {
+            result.queued.push(id.clone());
+            continue;
+        }
+        if !refreshed && kept_branch(op.app, effects, &snapshot.store, id).is_none() {
+            effects.refresh_base(op.app);
+            refreshed = true;
         }
         match start_one(op.app, effects, snapshot, id) {
             Ok(_) => result.started.push(id.clone()),
@@ -208,7 +212,8 @@ pub fn start_factory_runs_impl<R: Runtime>(
             continue;
         }
         result.held.push(h.item_id.clone());
-        holds.push(h);
+        // FOR-FR-VTAO: a hold of the author replaces one by the Maintainer.
+        holds.push(Hold { by: HeldBy::Author, ..h });
     }
     if !holds.is_empty() {
         update(&snapshot.home, |state| {
@@ -225,8 +230,17 @@ pub fn start_factory_runs_impl<R: Runtime>(
         .filter(|id| !result.held.contains(id) && !result.refused.iter().any(|r| r.item_id == *id))
         .collect();
     start_in_order(&op, effects, &snapshot, &to_start, &mut result);
+    // FOR-FR-FJZW: the author decided these starts, so a slot starts them later.
+    if !result.queued.is_empty() {
+        update(&snapshot.home, |state| {
+            result.queued.iter().for_each(|id| state.accept_start(id));
+            Ok(())
+        })
+        .map_err(|e| op.refuse(e))?;
+    }
     op.done(crate::log_fields! {
         "started" => result.started.len(),
+        "queued" => result.queued.len(),
         "held" => result.held.len(),
         "refused" => result.refused.len(),
     });
@@ -309,9 +323,33 @@ pub fn send_back_item_impl<R: Runtime>(
     Ok(run_id)
 }
 
-/// FOR-FR-KOML, FOR-FR-RGWB: start what the orchestrator starts by itself:
-/// each held item whose hold ended, and each `ready` item at the level
-/// `next_gate`, in queue order. Nothing starts while paused; a hold stays
+/// FOR-FR-FJZW: whether an accepted start of an item of this status still
+/// waits. A run of the item, or an approval that is gone, ends it.
+fn start_stands(status: Option<ItemStatus>) -> bool {
+    use ItemStatus as S;
+    matches!(status, Some(S::Ready | S::Held | S::Waiting | S::Shelved))
+}
+
+/// FOR-FR-FJZW, FOR-FR-VTAO: drop the accepted starts that ended, and the holds
+/// by the Maintainer whose items are finished.
+fn drop_ended(snapshot: &Snapshot) -> Result<(), FactoryError> {
+    let view = &snapshot.view;
+    let ended = |h: &Hold| h.by == HeldBy::Maintainer && !view.holds_standing.contains(&h.item_id);
+    let stale = |id: &String| !start_stands(view.status(id));
+    if !snapshot.store.accepted_starts.iter().any(stale) && !snapshot.store.holds.iter().any(ended)
+    {
+        return Ok(());
+    }
+    update(&snapshot.home, |state| {
+        state.accepted_starts.retain(|id| !stale(id));
+        state.holds.retain(|h| !ended(h));
+        Ok(())
+    })
+}
+
+/// FOR-FR-KOML, FOR-FR-RGWB, FOR-FR-FJZW: start what the orchestrator starts by
+/// itself: each held item whose hold ended, each accepted start, and each
+/// `ready` item at the level `next_gate`, in queue order, while a slot is free. Nothing starts while paused; a hold stays
 /// until its item can start. Answers the started items.
 pub fn start_due<R: Runtime>(
     app: &AppHandle<R>,
@@ -323,6 +361,7 @@ pub fn start_due<R: Runtime>(
     let lock = start_lock_for(&home.project_key);
     let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
     let snapshot = Snapshot::take(app, effects)?;
+    drop_ended(&snapshot)?;
     if snapshot.store.pause.is_some() {
         return Ok(Vec::new());
     }
@@ -339,7 +378,8 @@ pub fn start_due<R: Runtime>(
             due.push(id.clone());
         }
     }
-    if due.is_empty() {
+    // FOR-FR-HZAK: with no free slot, nothing is read from the remote.
+    if due.is_empty() || !effects.has_free_slot(app) {
         return Ok(Vec::new());
     }
     let mut result = StartResult::default();
@@ -347,9 +387,10 @@ pub fn start_due<R: Runtime>(
     // FOR-FR-RGWB: a hold goes only when its item started. An item whose start
     // was refused keeps its hold, so the next pass tries it again.
     let started: Vec<&String> = ended.iter().filter(|id| result.started.contains(id)).collect();
-    if !started.is_empty() {
+    if !result.started.is_empty() {
         let removed = update(&snapshot.home, |state| {
             state.holds.retain(|h| !started.contains(&&h.item_id));
+            state.accepted_starts.retain(|id| !result.started.contains(id));
             Ok(())
         });
         // The items started, so the answer names them. A hold that stays

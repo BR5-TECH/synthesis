@@ -28,6 +28,7 @@ import { formatRelative } from "../../ProjectPicker";
 import { Icon } from "../../icons";
 import type { AgentRoster } from "../../agentTags";
 import { stripCitationMarkers } from "../../../text/citationMarkers";
+import { factoryEventLines } from "../../../text/factoryEvent";
 import { visibleBody } from "../../../text/spokenPart";
 import { participantTitle, type Comment, type DiscussionTarget } from "../../../types";
 import { useParticipantLabel } from "../../../state/projectIdentity";
@@ -100,6 +101,23 @@ export function MessageBlock({
   const participantLabel = useParticipantLabel();
   const head = comments[0];
   const title = participantTitle(head.author);
+  // FFL-FR-LJHT: an event of the Factory is no message of a person.
+  const events = comments.map(factoryEventLines);
+  if (events.every((lines) => lines !== null)) {
+    return (
+      <>
+        {comments.map((comment, at) => (
+          <div key={comment.id} className="dds-event" data-comment-id={comment.id} data-testid="dds-event">
+            <span className="dds-event__word">Event</span>
+            <span className="dds-event__text">{events[at]?.join(" ")}</span>
+            <span className="dds-stream__time" title={comment.createdAt}>
+              {formatRelative(comment.createdAt)}
+            </span>
+          </div>
+        ))}
+      </>
+    );
+  }
 
   return (
     <div

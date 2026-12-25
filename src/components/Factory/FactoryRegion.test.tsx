@@ -232,10 +232,10 @@ describe("Factory region: header", () => {
     expect(await screen.findByTestId("factory-paused")).toHaveTextContent("New runs paused by the cost limit");
   });
 
-  it("FRG-FR-SYJN: a pause by an agent names the Factory Floor", async () => {
+  it("FRG-FR-SYJN: a pause by an agent names the Maintainer", async () => {
     state = factoryState({ paused: { reason: "agent", at: "x" } });
     renderDashboard();
-    expect(await screen.findByTestId("factory-paused")).toHaveTextContent("New runs paused by the Factory Floor");
+    expect(await screen.findByTestId("factory-paused")).toHaveTextContent("New runs paused by the Maintainer");
     expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
   });
 

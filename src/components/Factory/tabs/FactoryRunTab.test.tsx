@@ -37,7 +37,7 @@ import {
 import { resetToasts, visibleToasts } from "../../../state/toasts";
 import { factoryState, hldIndex, item, PLAN_DOC, spend } from "../../../test/factoryFixtures";
 import { makeCallRow, makeLogRow, makeLogs, makeObservability, makeRowPage, makeRun } from "../../../test/graduationFixtures";
-import type { Discussion, FactoryState, FactoryTabTarget, GraduationRun, Spend } from "../../../types";
+import type { Discussion, FactoryState, FactoryTabTarget, GraduationRun, MaintainerAction, Spend } from "../../../types";
 import { FactoryTabView } from "./FactoryTabView";
 
 const DOC = {
@@ -79,6 +79,7 @@ const PASSES = [
 let state: FactoryState;
 let runs: GraduationRun[];
 let restartError: string | null;
+let maintainerActions: MaintainerAction[];
 let milestoneSpend: Spend;
 let discussions: Discussion[];
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
@@ -94,6 +95,7 @@ beforeEach(() => {
   resetAgentRegistry();
   resetToasts();
   restartError = null;
+  maintainerActions = [];
   forgetEveryDraft();
   logInfo.mockClear();
   for (const k in listeners) delete listeners[k];
@@ -152,6 +154,8 @@ beforeEach(() => {
         return restartError ? Promise.reject({ code: restartError, message: restartError }) : Promise.resolve({ runId: "r9" });
       case "start_factory_runs":
         return Promise.resolve({ started: args.itemIds, held: [], refused: [] });
+      case "list_maintainer_actions":
+        return Promise.resolve(maintainerActions.filter((a) => a.runId === args.runId));
       case "pause_graduation_run":
       case "discard_graduation_run":
         return Promise.resolve(runs[1]);
@@ -357,6 +361,22 @@ describe("the main column", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Put option 2 in my answer" }));
     expect(recallAnswer("r1", 1)).toMatchObject({ selected: 2, note: "Option 2 fits FA-16." });
     expect(calls("answer_graduation_escalation")).toHaveLength(0);
+  });
+
+  it("FRT-FR-IONJ: the tab lists what the Maintainer did on the run, escaped, and reads it again on its event", async () => {
+    renderTab("r2");
+    await screen.findByTestId("frt-head");
+    expect(screen.queryByTestId("frt-maintainer")).not.toBeInTheDocument();
+    const action = { id: "a1", at: "2026-12-25T10:00:00Z", kind: "restart" as const, itemId: "t2", cause: "event" as const, signals: [], until: [] };
+    maintainerActions = [
+      { ...action, runId: "r2", reason: "It hangs. <b>Do not</b> start it." },
+      { ...action, id: "a2", runId: "r1", reason: "Another run." },
+    ];
+    act(() => emit("maintainer-actions-changed"));
+    const list = await screen.findByTestId("frt-maintainer");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(list).toHaveTextContent("restart");
+    expect(list).toHaveTextContent("It hangs. <b>Do not</b> start it.");
   });
 
   it("FRT-FR-QSTC: the live output names the sandbox and the branch it writes", async () => {

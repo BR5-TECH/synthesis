@@ -296,13 +296,21 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         factory_tools::REPORT_TASK_COVERAGE,
         crate::tools::file_read::NAME,
         crate::tools::draft_read::NAME,
+        // DSL-FR-SXYM.
+        factory_tools::READ_RUN_ACTIVITY,
+        factory_tools::READ_RUN_FACTS,
+        factory_tools::MESSAGE_RUN,
+        factory_tools::RESTART_RUN_TURN,
+        factory_tools::HOLD_ITEM,
+        factory_tools::PAUSE_FACTORY_RUNS,
     ];
     // The gap kinds of the HLD index (per `HLI-hld-index.md` HLI-FR-KMWT,
     // HLI-FR-XBRW).
     let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations"];
     // PPT-FR-JCPZ: the field of a `new_change` row that names its item.
     // TCV-FR-GRJP: the state of an answer that is not one word.
-    let row_fields = ["parent_issue", "ticket_only", "not_covered", "asks_nothing"];
+    // RST-FR-MWAE: a mode of a message.
+    let row_fields = ["parent_issue", "ticket_only", "not_covered", "asks_nothing", "after_step"];
     let all: String =
         SKILLS.iter().flat_map(|(name, _)| skill_texts(name)).map(|(_, t)| t).collect();
     for tool in tools {

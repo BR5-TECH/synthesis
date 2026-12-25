@@ -39,6 +39,13 @@ function comment(id: string, body: string, attachments: Attachment[] = []): Comm
   };
 }
 
+/** The comment that starts an event turn of the Maintainer. */
+function event(id: string): Comment {
+  const lead = "An event of the Factory started this turn. The author did not write, and does not wait for an answer.";
+  const author: Participant = { kind: "agent", agentId: "synthesis", handle: "synthesis" };
+  return { ...comment(id, `${lead}\n\n- The run g1 made no step for 16 minutes.`), author };
+}
+
 function renderStream(comments: Comment[], marked: string[]) {
   return render(
     <StreamMessages
@@ -80,5 +87,21 @@ describe("a mark belongs to a comment, not to an item (DDS-FR-GKMT)", () => {
   it("DDS-FR-GKMT: a comment the column marks nothing above draws no divider", () => {
     renderStream([comment("c1", "nothing to mark")], []);
     expect(screen.queryByTestId("mark")).toBeNull();
+  });
+});
+
+describe("an event of the Factory", () => {
+  it("FFL-FR-LJHT: it renders as one quiet row with its facts, and the reply stays a message", () => {
+    renderStream([event("c1"), comment("c2", "It works again.")], []);
+    const row = screen.getByTestId("dds-event");
+    expect(row).toHaveTextContent("Event");
+    expect(row).toHaveTextContent("The run g1 made no step for 16 minutes.");
+    expect(row).not.toHaveTextContent("The author did not write");
+    expect(screen.getAllByTestId("dds-message")).toHaveLength(1);
+  });
+
+  it("FFL-FR-LJHT: the same words of another agent are no event", () => {
+    renderStream([{ ...event("c1"), author: HELGA }], []);
+    expect(screen.queryByTestId("dds-event")).not.toBeInTheDocument();
   });
 });

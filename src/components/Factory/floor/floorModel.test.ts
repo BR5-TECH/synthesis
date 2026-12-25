@@ -24,11 +24,11 @@ const comment = (over: Partial<Comment>): Comment =>
   ({ id: "c", author: { kind: "agent", agentId: "a1", handle: "foreman" }, body: "", quotes: [], attachments: [], createdAt: "", ...over }) as Comment;
 
 describe("floorModel", () => {
-  it("FFL-FR-KFHW: each surface is answered by the slot of FDS-FR-LRPH, named Factory, Planning, or Reconcile", () => {
+  it("FFL-FR-KFHW: each surface is answered by the slot of FDS-FR-LRPH, named Maintainer, Planning, or Reconcile", () => {
     expect(["floor", "batch", "run", "failure", "merge"].map((s) => slotOf(s as never))).toEqual(["floor", "floor", "floor", "floor", "floor"]);
     expect(["roadmap", "feature", "change_request"].map((s) => slotOf(s as never))).toEqual(["planning", "planning", "planning"]);
     expect(slotOf("reconcile")).toBe("reconcile");
-    expect(ROLE_WORDS).toEqual({ floor: "Factory", planning: "Planning", reconcile: "Reconcile" });
+    expect(ROLE_WORDS).toEqual({ floor: "Maintainer", planning: "Planning", reconcile: "Reconcile" });
   });
 
   it("FFL-FR-AUNT: the placeholder asks about the subject of the surface", () => {

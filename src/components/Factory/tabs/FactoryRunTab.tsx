@@ -51,6 +51,7 @@ import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { budgetSpent, failureHeadline, railRows, showsFailure, tabLabel, waitersOf, waitingRows } from "./frtModel";
 import { namedOptions, newestAgentMessage, openQuestion, putOption } from "./optionTransfer";
 import { RunRail } from "./RunRail";
+import { MaintainerActions } from "./MaintainerActions";
 import { FailureView, LiveOutput } from "./RunParts";
 import { citation, isAdhoc, itemName, profileOf, taskLabels } from "./tabModel";
 import { useRunTabData } from "./useRunTabData";
@@ -372,6 +373,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                   </div>
                 </div>
               )}
+              <MaintainerActions runId={selectedRunId} />
               {failure && (
                 <FailureView
                   headline={failureHeadline(run, waitersOf(state, item?.itemId ?? "").map((id) => citation(state.items.find((i) => i.itemId === id)!, label(id))))}

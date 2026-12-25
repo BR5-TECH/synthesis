@@ -29,6 +29,7 @@ import {
   pausedLine,
   primaryLabel,
   refusalWords,
+  startedWords,
   startsCells,
   type HoldChoice,
 } from "./tabs/btdModel";
@@ -99,16 +100,17 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
       const result = await api.startFactoryRuns(ids, hold);
       logInfo(["frontend"], "factory batch started", {
         started: result.started.length,
+        queued: result.queued?.length ?? 0,
         held: result.held.length,
         refused: result.refused.length,
       });
       if (result.refused.length === 0) {
-        showFactoryDone(`${result.started.length} ${result.started.length === 1 ? "run" : "runs"} started`);
+        showFactoryDone(startedWords(result));
         closeBatchDecision();
         return;
       }
       setRefused(new Map(result.refused.map((r) => [r.itemId, refusalWords(r.reason)])));
-      if (result.started.length > 0) showFactoryDone(`${result.started.length} started, ${result.refused.length} refused`);
+      if (result.started.length + (result.queued?.length ?? 0) > 0) showFactoryDone(`${startedWords(result)}, ${result.refused.length} refused`);
     } catch (e) {
       logWarn(["frontend"], "factory batch start refused", { code: factoryErrorCode(e), count: ids.length });
       showFactoryRefusal("Runs not started", e);

@@ -201,7 +201,8 @@ export type GraduationInterruptionReason =
   | "unreadable_answer"
   | "launch_failed"
   | "exchange_failed"
-  | "remote_failed";
+  | "remote_failed"
+  | "maintainer_restart";
 
 /** GRD-FR-XVUD: why an interrupted run stopped and what it waits for. */
 export interface GraduationInterruption {
@@ -690,6 +691,8 @@ export interface SteeringEntry {
   id: string;
   text: string;
   mode: SteeringMode;
+  /** RST-FR-GQSE: who wrote it. Absent from an older record, whose entries are of the author. */
+  by?: "author" | "maintainer";
   state: SteeringState;
   turnKind: string;
   pass: number;

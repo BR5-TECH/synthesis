@@ -388,6 +388,32 @@ describe("WorkQueue: start", () => {
     expect(screen.queryByTestId("queue-chip-start-t1")).toBeNull();
   });
 
+  it("WQU-FR-AOPS, WQU-FR-QVED: an item that waits for a slot says so and offers no Start", () => {
+    const state = factoryState();
+    Object.assign(state.items.find((i) => i.itemId === "t2")!, { status: "ready", waitsOn: [], waitsForSlot: true });
+    renderQueue(state);
+    expect(screen.getByTestId("queue-chip-t2")).toHaveTextContent("waits for a slot");
+    expect(screen.queryByTestId("queue-chip-start-t2")).not.toBeInTheDocument();
+  });
+
+  it("WQU-FR-UOQY, WQU-FR-AOPS: a hold by the Maintainer names what it waits for, and Release ends it", async () => {
+    const state = factoryState();
+    const t2 = state.items.find((i) => i.itemId === "t2")!;
+    Object.assign(t2, { status: "held", heldBy: "maintainer", heldFor: ["t1"] });
+    handlers.release_factory_hold = () => {
+      const next = factoryState();
+      Object.assign(next.items.find((i) => i.itemId === "t2")!, { status: "ready", waitsOn: [] });
+      return next;
+    };
+    renderQueue(state);
+    const chip = screen.getByTestId("queue-chip-t2");
+    expect(chip).toHaveTextContent("held by Maintainer");
+    expect(chip.title).toMatch(/held until .+ merges/);
+    await userEvent.click(screen.getByTestId("queue-release-t2"));
+    await waitFor(() => expect(screen.getByTestId("queue-chip-t2")).toHaveTextContent("ready"));
+    expect(calls("release_factory_hold")).toEqual([{ itemId: "t2" }]);
+  });
+
   it("WQU-FR-SHRU: the menu of a lane sets the level of its feature, and shows it", async () => {
     handlers.set_factory_autonomy = () =>
       factoryState({ autonomy: { project: "step", items: [{ itemId: "f1", level: "next_gate" }] } });

@@ -12,7 +12,8 @@ import { logInfo, logWarn } from "../../logging";
 import { factoryErrorCode } from "../../state/factoryErrors";
 import type { FactoryRoute } from "../../state/factoryRoutes";
 import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
-import { adhocRoute, type AdhocRow as AdhocRowModel } from "./queueModel";
+import { adhocRoute, needsStart, type AdhocRow as AdhocRowModel } from "./queueModel";
+import { ReleaseHold } from "./ReleaseHold";
 
 interface Props {
   row: AdhocRowModel;
@@ -82,7 +83,8 @@ export function AdhocRow({ row, planRevision, onRoute, onStart, onReload }: Prop
             Approve again
           </button>
         )}
-        {chip.item.status === "ready" && (
+        {chip.item.heldBy === "maintainer" && <ReleaseHold itemId={row.itemId} name={row.name} onState={onReload} />}
+        {needsStart(chip.item) && (
           <button
             type="button"
             className="btn btn--ghost btn--sm"

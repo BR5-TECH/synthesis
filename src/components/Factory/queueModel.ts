@@ -67,9 +67,9 @@ export function statusWord(item: FactoryItem, labelOf: (itemId: string) => strin
       if (item.blockedOnTracker) return "blocked";
       return item.waitsOn.length > 0 ? `waits ${labelOf(item.waitsOn[0])}` : "waits";
     case "ready":
-      return "ready";
+      return item.waitsForSlot ? "waits for a slot" : "ready";
     case "held":
-      return "held";
+      return item.heldBy === "maintainer" ? "held by Maintainer" : "held";
     case "running":
       return runningWord(item);
     case "awaiting_author":
@@ -268,13 +268,17 @@ export function shelfOf(state: FactoryState, plan: FactoryPlan, milestoneId: str
   });
 }
 
+/** WQU-FR-QVED: whether the item is ready and still needs a start of the author. */
+export const needsStart = (item: FactoryItem): boolean =>
+  item.status === "ready" && !item.waitsForSlot && !item.startAccepted;
+
 /** WQU-FR-QVED: whether a Go on the lane has something to do. `drafts`: a change request of it has no task yet. */
 export function laneCanGo(lane: QueueLane, drafts: boolean): boolean {
   if (lane.deliveredOutside) return false;
   if (drafts) return true;
   // A feature with no change request is work to plan.
   if (lane.toApprove) return lane.chips.some((c) => c.item.changeRequest !== null);
-  return lane.tasksToApprove > 0 || lane.chips.some((c) => c.item.status === "ready" || c.word === "to approve");
+  return lane.tasksToApprove > 0 || lane.chips.some((c) => needsStart(c.item) || c.word === "to approve");
 }
 
 /** WQU-FR-TSFA: one ad-hoc row. It has no plan item, so it carries the name of the Factory item. */

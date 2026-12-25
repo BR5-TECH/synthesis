@@ -20,7 +20,8 @@ import { formatRelative } from "../ProjectPicker";
 import { PointMenu } from "../PointMenu";
 import { LEVELS, levelLabel } from "./factoryModel";
 import { ExternalBlockerDialog, removeExternalBlocker, ShelfDialog, takeOffShelf } from "./ItemDialogs";
-import { chipRoute, laneCanGo, type QueueChip, type QueueLane } from "./queueModel";
+import { chipRoute, laneCanGo, needsStart, type QueueChip, type QueueLane } from "./queueModel";
+import { ReleaseHold, releaseHold } from "./ReleaseHold";
 
 interface LaneProps {
   lane: QueueLane;
@@ -38,6 +39,8 @@ interface LaneProps {
     onDrop: (e: DragEvent) => void;
   };
   onMoveKey: (e: KeyboardEvent, itemId: string) => void;
+  /** The name of an item of the plan. */
+  nameOf: (itemId: string) => string;
   onLevel: (itemId: string, level: FactoryLevel | null) => Promise<void>;
   onState: (state: FactoryState) => void;
   onRoute: (route: FactoryRoute) => void;
@@ -56,7 +59,7 @@ async function setMergeRule(itemId: string, rule: MergeRule | null, onState: (st
   }
 }
 
-export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved, dragProps, onMoveKey, onLevel, onState, onRoute }: LaneProps) {
+export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved, dragProps, onMoveKey, nameOf, onLevel, onState, onRoute }: LaneProps) {
   const [dialog, setDialog] = useState<{ kind: "shelf" | "blocker"; itemId: string; name: string } | null>(null);
   const [chipMenu, setChipMenu] = useState<{ chip: QueueChip; x: number; y: number; opener: HTMLElement } | null>(null);
   const isFeature = lane.kind === "feature";
@@ -66,6 +69,7 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
   const shared = (itemId: string, name: string): OverflowMenuEntry[] => {
     const item = state.items.find((i) => i.itemId === itemId);
     return [
+      ...(item?.status === "held" ? [{ label: "Release", onSelect: () => void releaseHold(itemId, onState) }] : []),
       { label: "Put on the shelf…", onSelect: () => setDialog({ kind: "shelf", itemId, name }) },
       {
         label: "Waits for another project…",
@@ -102,6 +106,10 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
   const goScope = isFeature ? { kind: "feature" as const, itemId: lane.itemId } : { kind: "items" as const, itemIds: [lane.itemId] };
   const go = () => openGo({ scope: goScope, name: lane.name });
 
+  /** WQU-FR-UOQY: the items that a held chip waits for. */
+  const heldTitle = (chip: QueueChip) =>
+    chip.item.status === "held" ? `${chip.name}: held until ${chip.item.heldFor.map(nameOf).join(", ")} merges` : undefined;
+
   const chipEl = (chip: QueueChip) => (
     <Fragment key={chip.itemId}>
       <button
@@ -109,7 +117,7 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
         className="fac-chip"
         data-tone={chip.tone ?? undefined}
         data-testid={`queue-chip-${chip.itemId}`}
-        title={isFeature ? chip.name : undefined}
+        title={heldTitle(chip) ?? (isFeature ? chip.name : undefined)}
         onClick={() => onRoute(chipRoute(chip))}
         onKeyDown={(e) => onMoveKey(e, chip.itemId)}
         onContextMenu={(e: MouseEvent) => {
@@ -122,8 +130,10 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
       >
         {isFeature ? `${chip.label} ${chip.word}` : chip.word}
       </button>
+      {/* WQU-FR-UOQY: a hold that the author did not make is one click away. */}
+      {chip.item.heldBy === "maintainer" && <ReleaseHold itemId={chip.itemId} name={chip.name} onState={onState} />}
       {/* WQU-FR-QVED: a ready chip starts its one item. */}
-      {chip.item.status === "ready" && (
+      {needsStart(chip.item) && (
         <button
           type="button"
           className="btn btn--ghost btn--sm"

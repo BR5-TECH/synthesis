@@ -207,6 +207,27 @@ describe("the end of a cloud host", () => {
     expect(api.startProjectMove.mock.calls).toEqual([["remote://c10d/home/s/acme", "laptop"]]);
   });
 
+  it("RNU-FR-EVGR: a cancel that comes after the last move keeps the VM", async () => {
+    api.checkCloudHostWork.mockResolvedValueOnce(WORK).mockResolvedValue({ ...WORK, projects: [] });
+    api.environmentStatus.mockResolvedValue({ openProjects: ["/home/s/acme"] });
+    let tell: (move: ProjectMove) => void = () => {};
+    api.onProjectMoveChanged.mockImplementation(async (handler: (move: ProjectMove) => void) => {
+      tell = handler;
+      return () => {};
+    });
+    render(<CloudHostCard host={cloudHost()} />);
+    await press("Delete VM…");
+    await press("Move back, then delete");
+    await waitFor(() => expect(api.startProjectMove).toHaveBeenCalled());
+    await press("Cancel");
+    const acme = "remote://c10d/home/s/acme";
+    act(() => tell(moved(acme, { opened: { project: "/Users/me/acme", left: [] } })));
+    await waitFor(() => expect(api.checkCloudHostWork).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Is on this computer")).toBeVisible();
+    await waitFor(() => expect(button("Delete VM")).not.toHaveAttribute("aria-disabled", "true"));
+    expect(api.deleteCloudHost).not.toHaveBeenCalled();
+  });
+
   it("RNU-FR-EVGR: a project that does not move keeps the VM", async () => {
     api.checkCloudHostWork.mockResolvedValue(WORK);
     movesEnd((project) =>

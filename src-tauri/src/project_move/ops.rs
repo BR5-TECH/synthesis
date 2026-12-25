@@ -13,10 +13,10 @@ use serde_json::{json, Value};
 use tauri::Manager as _;
 
 use super::code;
+use super::destination::{self, Arrived, Manifest, Place};
 use super::hold::MoveHold;
 use super::parcel::{Parcel, Shelf};
 use super::records::{self, Digests};
-use super::target::{self, Arrived, Manifest, Place};
 use super::{Ground, MoveCheck, MoveError, ERR_BLOCKED, ERR_FAILED};
 use crate::project::OpenProject as _;
 use crate::project_scope::{context, ProjectStores as _};
@@ -132,7 +132,7 @@ pub async fn run(
         args.manifest.check()?;
         let shelf = Shelf::open(&crate::fs::short_data_dir()?, &args.id)?;
         let folder = (args.folder, args.new_folder);
-        let place = target::prepare(app, args.manifest, shelf, folder, args.peer);
+        let place = destination::prepare(app, args.manifest, shelf, folder, args.peer);
         return answer(&place.await?);
     }
     let lfs: Vec<_> = match cmd {
@@ -148,9 +148,9 @@ pub async fn run(
     .map_err(|_| MoveError::new(ERR_FAILED, "A step of the move ended early."))??;
     match done {
         Answer::Json(placed) if !lfs.is_empty() => {
-            let mut placed: target::Placed =
+            let mut placed: destination::Placed =
                 serde_json::from_value(placed).map_err(|_| unknown())?;
-            placed.left.extend(target::pull_lfs(app, &placed.path, &lfs).await);
+            placed.left.extend(destination::pull_lfs(app, &placed.path, &lfs).await);
             answer(&placed)
         }
         done => Ok(done),
@@ -217,7 +217,7 @@ fn blocking(app: &AppHandle, cmd: &str, args: Args, body: &[u8]) -> Result<Answe
             }
             let arrived =
                 Arrived { shelf, place: args.place, packs, records, peer: args.peer.clone() };
-            answer(&target::place(app, &args.manifest, &arrived)?)
+            answer(&destination::place(app, &args.manifest, &arrived)?)
         }
         "finish_move" => {
             // The source notes what both sides have, and each side cleans up.
@@ -229,7 +229,7 @@ fn blocking(app: &AppHandle, cmd: &str, args: Args, body: &[u8]) -> Result<Answe
             }
             if let Ok(shelf) = Shelf::open(&crate::fs::short_data_dir()?, &args.id) {
                 match args.failed {
-                    true => target::drop_place(&shelf),
+                    true => destination::drop_place(&shelf),
                     false => shelf.remove(),
                 }
             }

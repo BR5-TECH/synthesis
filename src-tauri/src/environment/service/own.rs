@@ -90,7 +90,11 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
         }
         // RNV-FR-KTYA: after an installation on the host.
         "check_environment" => answer(&check(hub, None).await),
-        "check_environment_work" => answer(&super::work::left_here(hub).await),
+        "check_environment_work" => {
+            let copies = args.get("copies").cloned().unwrap_or_default();
+            let copies = serde_json::from_value(copies).unwrap_or_default();
+            answer(&super::work::left_here(hub, copies).await)
+        }
         "list_ended_while_away" => {
             let project = text(&args, "project");
             let rows = hub.change_projects(|p| p.take_unseen(&project, laptop));

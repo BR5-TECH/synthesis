@@ -98,14 +98,17 @@ pub fn describe(repo: &Repository, active: &Repository, path: &str) -> Result<Co
     })
 }
 
+/// Whether a file of the project is in Git LFS. Git LFS makes its folder with the first
+/// file, also of another branch.
 pub fn uses_lfs(repo: &Repository) -> bool {
-    let read = || {
-        let tree = repo.head().ok()?.peel_to_tree().ok()?;
-        let entry = tree.get_name(".gitattributes")?;
-        let blob = repo.find_blob(entry.id()).ok()?;
-        Some(String::from_utf8_lossy(blob.content()).contains("filter=lfs"))
+    let has_filter = |entry: &git2::IndexEntry| {
+        (entry.path == b".gitattributes" || entry.path.ends_with(b"/.gitattributes"))
+            && repo
+                .find_blob(entry.id)
+                .is_ok_and(|blob| String::from_utf8_lossy(blob.content()).contains("filter=lfs"))
     };
-    read().unwrap_or(false)
+    crate::fs::probe_exists(&repo.commondir().join("lfs"))
+        || repo.index().is_ok_and(|index| index.iter().any(|entry| has_filter(&entry)))
 }
 
 fn without_credential(url: &str) -> String {
@@ -355,7 +358,7 @@ pub fn compare(repo: &Repository, code: &Code) -> Result<(Forward, Vec<Diverged>
     let mut diverged = Vec::new();
     for (name, tip) in &code.refs {
         let tip = Oid::from_str(tip)?;
-        // The branch of the drafts joins as after a fetch (`target.rs`).
+        // The branch of the drafts joins as after a fetch (`destination.rs`).
         if *name == format!("refs/heads/{STORE_BRANCH}") {
             continue;
         }

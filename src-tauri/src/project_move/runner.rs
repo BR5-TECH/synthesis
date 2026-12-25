@@ -12,9 +12,9 @@ use serde_json::{json, Value};
 use tauri::{Emitter as _, Manager as _};
 use tokio::sync::Notify;
 
+use super::destination::{Manifest, Place, Placed};
 use super::ops::{self, Answer, Packed};
 use super::parcel::{Parcel, PART};
-use super::target::{Manifest, Place, Placed};
 use super::{
     Ground, MoveCheck, MoveError, ERR_CANCELLED, ERR_FAILED, ERR_NO_SPACE, ERR_RUNNING,
     PROJECT_MOVE_CHANGED,
@@ -360,13 +360,14 @@ async fn go(app: &AppHandle, run: &Run, wish: &Wish) -> Result<Opened, MoveError
         }
     };
     let here = async {
+        // First, because the end of the move can wait for a step that still runs.
+        let _ = source.ask(run, app, "hold_move", hold(false)).await;
         if !id.is_empty() {
             let end = json!({
                 "project": path, "id": id, "failed": failed, "agreed": agreed, "peer": peer
             });
             let _ = source.ask(run, app, "finish_move", end).await;
         }
-        let _ = source.ask(run, app, "hold_move", hold(false)).await;
     };
     // A side that is away takes no time from the other one, which has a hold.
     let limit = std::time::Duration::from_secs(60);
@@ -592,6 +593,21 @@ pub fn laptop_copy(app: &AppHandle, project: &str) -> Option<String> {
     local.map(|recent| recent.path).find(is_copy)
 }
 
+/// CLH-FR-CDLH: the projects of this laptop that moved from or to the environment and
+/// that are there now, as the environment names them.
+pub fn copies_here(app: &AppHandle, environment: &str) -> Vec<String> {
+    let Ok((_, laptop)) = this_laptop() else { return Vec::new() };
+    let recents = app.state::<GlobalSettingsStore>().list_recent_projects().unwrap_or_default();
+    let is_copy = |path: &String| {
+        address::parse(path).is_none()
+            && git2::Repository::open(path).is_ok()
+            && Ground::new(Path::new(path), Path::new(""))
+                .is_ok_and(|ground| super::records::moved_with_environment(&ground, environment))
+    };
+    let copies = recents.into_iter().map(|recent| recent.path).filter(is_copy);
+    copies.map(|path| format!("{}|{path}", laptop.id)).collect()
+}
+
 /// PMV-FR-JCIW, MPU-FR-CQCS.
 pub async fn check(app: &AppHandle, project: &str) -> Result<Checked, MoveError> {
     let (from, path) = place_of(project);
@@ -618,7 +634,7 @@ pub async fn check(app: &AppHandle, project: &str) -> Result<Checked, MoveError>
     let own = app.clone();
     let peer = format!("{id}|{path}");
     let found = tauri::async_runtime::spawn_blocking(move || {
-        let path = super::target::find(&own, &manifest, &peer)?;
+        let path = super::destination::find(&own, &manifest, &peer)?;
         let haves = super::code::haves(&git2::Repository::open(&path).ok()?).ok()?;
         Some((path.to_string_lossy().into_owned(), haves))
     });

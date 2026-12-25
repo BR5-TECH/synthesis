@@ -133,7 +133,8 @@ export function useMoveBack(environment: string, more: readonly HostProject[] = 
     }
     current.current = null;
     setBusy(false);
-    return isWhole;
+    // A move can end before the cancel comes to it.
+    return isWhole && !stopped.current;
   };
 
   const cancel = () => {

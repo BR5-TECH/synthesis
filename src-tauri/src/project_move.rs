@@ -12,6 +12,7 @@
 mod check;
 mod code;
 pub mod commands;
+mod destination;
 mod hold;
 mod ids;
 mod merge;
@@ -20,16 +21,15 @@ mod parcel;
 mod places;
 pub(crate) mod records;
 mod runner;
-mod target;
 #[cfg(test)]
 mod tests;
 
 // Only the service asks for what is only on a host.
 #[cfg_attr(not(feature = "windowless"), allow(unused_imports))]
 pub(crate) use code::{submodules, uses_lfs};
+pub use destination::{find as copy_here, Manifest};
 pub(crate) use hold::moves_now;
-pub use runner::Moves;
-pub use target::{find as copy_here, Manifest};
+pub use runner::{copies_here, Moves};
 
 use std::path::{Path, PathBuf};
 

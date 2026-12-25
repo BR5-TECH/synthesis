@@ -248,11 +248,23 @@ async fn a_project_moves_to_a_host_and_back() {
     // CLH-FR-CDLH: each commit, draft, and stream there is here too now, although no
     // remote has them.
     let environment = synthesis_lib::environment::laptop::of(&laptop.app).environment(&id);
-    let work = environment.ask("check_environment_work", json!({})).await.unwrap();
-    assert_eq!((&work["known"], &work["projects"]), (&json!(true), &json!([])), "{work}");
+    let copies = json!({ "copies": synthesis_lib::project_move::copies_here(&laptop.app, &id) });
+    let ends = tokio::time::Instant::now() + LIMIT;
+    loop {
+        // The host can still write its drafts to their branch.
+        let work = environment.ask("check_environment_work", copies.clone()).await.unwrap();
+        if (&work["known"], &work["projects"]) == (&json!(true), &json!([])) {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < ends, "{work}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     std::fs::write(Path::new(&path).join("side.txt"), "x").unwrap();
-    let work = environment.ask("check_environment_work", json!({})).await.unwrap();
+    let work = environment.ask("check_environment_work", copies).await.unwrap();
     assert_eq!(work["projects"][0]["uncommitted"], json!(1), "{work}");
+    // With no copy on the laptop, the host has the only one.
+    let work = environment.ask("check_environment_work", json!({})).await.unwrap();
+    assert!(work["projects"][0]["commits"].as_u64() > Some(0), "{work}");
     std::fs::remove_file(Path::new(&path).join("side.txt")).unwrap();
 
     // PMV-FR-MUGP: the copy there has work that is not committed.
@@ -280,14 +292,20 @@ async fn a_project_moves_to_a_host_and_back() {
     assert_eq!(ended["opened"]["project"], json!(format!("remote://{id}{path}-2")), "{ended}");
 
     // PMV-FR-GSXS: a move that the author cancels leaves nothing there.
-    std::fs::remove_dir_all(format!("{path}-2")).unwrap();
+    let folders = |path: &str| {
+        let home = Path::new(path).parent().unwrap().read_dir().unwrap().flatten();
+        let mut names: Vec<_> = home.map(|entry| entry.file_name()).collect();
+        names.sort();
+        names
+    };
+    let before_cancel = folders(&path);
     let (app, project) = (laptop.app.clone(), own.clone());
     laptop.on_first(MOVED, has_part, move || {
         drop(start(&app, "main", "cancel_project_move", json!({ "project": project })));
     });
     let ended = moved(&laptop, &own, &id, again).await;
     assert_eq!(ended["failure"]["code"], json!("move_cancelled"), "{ended}");
-    assert!(!Path::new(&format!("{path}-2")).exists());
+    assert_eq!(folders(&path), before_cancel);
 
     // PMV-FR-TIBX: from one host to another one, through the laptop. No window shows
     // the project, and its host closed it.

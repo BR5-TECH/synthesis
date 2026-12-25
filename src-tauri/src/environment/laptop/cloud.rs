@@ -141,6 +141,8 @@ pub fn start(app: &AppHandle) {
             let unused: Vec<String> = unused.collect();
             if unused != told {
                 let _ = app.emit(crate::compute::commands::NOTICES_EVENT, ());
+                // A window of an environment hears only this one.
+                let _ = app.emit(CLOUD_HOSTS_CHANGED, ());
                 told = unused;
             }
         }
@@ -437,7 +439,11 @@ pub fn note_use(app: &AppHandle, environment: &str) {
 async fn work_of(all: &Arc<Environments>, environment: &str) -> Option<HostWork> {
     let was_there = all.environment(environment).status().state == LinkState::Connected;
     let connected = all.connect(environment).await.ok()?;
-    let answer = connected.ask("check_environment_work", json!({})).await;
+    let (app, id) = (all.app(), environment.to_string());
+    let copies =
+        tauri::async_runtime::spawn_blocking(move || crate::project_move::copies_here(&app, &id));
+    let copies = json!({ "copies": copies.await.unwrap_or_default() });
+    let answer = connected.ask("check_environment_work", copies).await;
     if !was_there && !all.shows(environment) {
         all.disconnect(environment);
     }

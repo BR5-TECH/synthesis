@@ -10,6 +10,8 @@ import {
   cancelComputeSignIn,
   listComputeNotices,
   listComputeProviders,
+  listNoticesOfLaptop,
+  onCloudHostsChanged,
   openSettingsWindow,
   startComputeSignIn,
 } from "../api";
@@ -18,6 +20,7 @@ import { signInAgain } from "../components/compute/signInAgain";
 import { onComputeNoticesChanged } from "../computeEvents";
 import { logDebug, logWarn } from "../logging";
 import { formatSectionAddress } from "../settingsWindow";
+import { windowEnvironment } from "../state/environmentAddress";
 import { noticeKey, noticeText, reportFailedDestroy } from "../state/computeNotices";
 import { dismissToast, showToast, type ToastLink } from "../state/toasts";
 import type { ComputeNotice } from "../types/compute";
@@ -107,6 +110,14 @@ function show(notice: ComputeNotice): void {
   if (notice.kind === "destroy_failed") reportFailedDestroy(notice);
 }
 
+/** CLH-FR-QMTU: the VMs of the author belong to this computer, and the others to the environment. */
+async function readNotices(): Promise<ComputeNotice[]> {
+  const notices = await listComputeNotices();
+  if (windowEnvironment() === null) return notices;
+  const own = await listNoticesOfLaptop();
+  return [...notices, ...own.filter(({ kind }) => kind === "host_unused")];
+}
+
 export function useComputeNotices(projectKey: string | null): void {
   useEffect(() => {
     // The opening of a project clears every toast, so the hook waits for one.
@@ -118,7 +129,7 @@ export function useComputeNotices(projectKey: string | null): void {
     let latest = 0;
     const read = () => {
       const turn = ++latest;
-      return listComputeNotices()
+      return readNotices()
         .then((notices) => {
           if (cancelled || turn !== latest) return;
           // A notice that ended shows again when its cause comes back.
@@ -145,8 +156,22 @@ export function useComputeNotices(projectKey: string | null): void {
         }),
       );
     void read();
+    // A window of an environment does not hear the notices of this computer.
+    let stopHosts: (() => void) | undefined;
+    if (windowEnvironment() !== null)
+      onCloudHostsChanged(() => void read())
+        .then((stop) => {
+          if (cancelled) stop();
+          else stopHosts = stop;
+        })
+        .catch((reason) =>
+          logDebug(["frontend", "remote"], "cloud host events not available", {
+            error: String(reason),
+          }),
+        );
     return () => {
       cancelled = true;
+      stopHosts?.();
       unlisten?.();
     };
   }, [projectKey]);

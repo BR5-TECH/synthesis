@@ -451,7 +451,8 @@ impl Hosts {
     /// CLH-FR-QMTU: the VMs that can cost and that the author possibly forgot.
     pub fn unused(&self, now_ms: u64) -> Vec<HostRecord> {
         let is_unused = |host: &HostRecord| match self.state(host) {
-            HostState::Incomplete => true,
+            // Before the create call, there is no VM.
+            HostState::Incomplete => host.asked,
             HostState::Running | HostState::Unknown => {
                 !host.used && now_ms >= host.created_at_ms + UNUSED_MS
             }

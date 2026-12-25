@@ -205,12 +205,14 @@ export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
     setError("");
     // One project that did not move keeps the VM, and so does one that possibly is
     // not in the list.
-    if (!(await back.start())) return;
-    // A move leaves some things there, and the author can work there during it.
+    const isWhole = await back.start();
+    // A move leaves some things there, and the author can work there during it. The
+    // next try takes only what is left.
     setBusy(true);
     const now = await readWork();
     setWork(now);
     setBusy(false);
+    if (!isWhole) return;
     if (!now.known)
       setError(
         `Each project that this computer knows is here now. ${host.name} can have more, so it is not deleted.`,
@@ -285,7 +287,7 @@ export function DeleteVm({ host, provider, onClose }: DeleteVmProps) {
           </p>
           <ul>
             {lost.map((one) => (
-              <li key={one.name}>
+              <li key={one.path}>
                 <span className="move-block__what">
                   <span className="move-block__title">{one.name}</span>
                   <span className="env-note">{lostText(one)}</span>

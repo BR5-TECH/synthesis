@@ -138,7 +138,11 @@ fn a_second_move_knows_which_side_changed() {
     laptop.put(stacks, "a = 1\n");
     laptop.put("repository/comments/c.jsonl", "{\"eventId\":\"1\"}\n");
     assert_eq!(host.take(&laptop), []);
-    assert_eq!(changed_after_last_move(&host.ground).unwrap(), 0);
+    let copies = ["other".to_string()];
+    let changed = |ground: &Ground| changed_after_last_move(ground, &copies).unwrap();
+    assert_eq!(changed(&host.ground), 0);
+    // The other copy is gone, so all of it is only here.
+    assert_eq!(changed_after_last_move(&host.ground, &[]).unwrap(), 3);
     assert!(moved_with(&host.ground, "other") && !moved_with(&host.ground, "another"));
 
     host.put(&draft, "name = \"Two\"\n");
@@ -147,16 +151,20 @@ fn a_second_move_knows_which_side_changed() {
     laptop.put(stacks, "a = 2\n");
     laptop.put("repository/drafts/x/publication.toml", "issue = 7\n");
     // The draft and the discussion.
-    assert_eq!(changed_after_last_move(&host.ground).unwrap(), 2);
+    assert_eq!(changed(&host.ground), 2);
     assert_eq!(laptop.take(&host), []);
     assert_eq!(laptop.get(&draft).as_deref(), Some("name = \"Two\"\n"));
     assert_eq!(laptop.get(stacks).as_deref(), Some("a = 2\n"), "it changed here alone");
     assert!(laptop.get("repository/drafts/x/publication.toml").is_some(), "it is only here");
     assert_eq!(laptop.get("repository/comments/c.jsonl").unwrap().lines().count(), 3);
+    assert_eq!(changed(&host.ground), 0, "the laptop has all of it, or a newer version");
+    assert_eq!(host.take(&laptop), [], "the change of the laptop goes on");
+    assert_eq!(host.get(stacks).as_deref(), Some("a = 2\n"));
 
     host.put(&draft, "name = \"Three\"\n");
     laptop.put(&draft, "name = \"Four\"\n");
     host.put(stacks, "a = 3\n");
+    laptop.put(stacks, "a = 4\n");
     let diverged = laptop.take(&host);
     let names: Vec<_> = diverged.iter().map(|one| (one.kind.as_str(), one.name.as_str())).collect();
     assert_eq!(names, [("draft", "Three"), ("record", "record of the project")]);

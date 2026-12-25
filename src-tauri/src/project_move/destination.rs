@@ -122,6 +122,17 @@ fn is_clone_of(path: &Path, manifest: &Manifest) -> bool {
     }
 }
 
+/// PMV-FR-INMO: whether this computer has records of a project that was at `path`. A
+/// move that fails removes each record of the folder that it made.
+fn has_records(path: &Path, short: &Path, data: &Path) -> bool {
+    // The folder is gone, so nothing can be opened there.
+    let anchor = crate::changes::canonicalize_lenient(path);
+    let identity = crate::repository_store::normalize_identity(&anchor);
+    [drafts::store_dir_in(short, &anchor), crate::repository_store::store_dir_in(data, &identity)]
+        .iter()
+        .any(|folder| crate::fs::probe_exists(folder))
+}
+
 /// PMV-FR-INMO: a folder that is not there yet.
 fn free_folder(manifest: &Manifest, folder: Option<&str>) -> Result<PathBuf, MoveError> {
     let missing = || MoveError::new(ERR_FAILED, "Choose a folder for the project.");
@@ -135,18 +146,10 @@ fn free_folder(manifest: &Manifest, folder: Option<&str>) -> Result<PathBuf, Mov
     // The name comes from the other computer.
     let name = name_of(&manifest.name).unwrap_or_else(|| "project".to_string());
     let names = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}-{n}")));
-    // A project that is gone can have its discussions still, and a move that fails
-    // removes each record of the folder that it made.
-    let has_records = |path: &Path| {
-        let folders = Ground::new(path, Path::new("")).map(|ground| {
-            let shelves = Shelves::new(&ground);
-            [shelves.store(), shelves.repository()]
-        });
-        folders.is_ok_and(|folders| folders.iter().any(|path| crate::fs::probe_exists(path)))
-    };
+    let (short, data) = (crate::fs::short_data_dir()?, crate::fs::app_data_dir()?);
     let mut free = names
         .map(|name| above.join(name))
-        .filter(|path| !crate::fs::probe_exists(path) && !has_records(path));
+        .filter(|path| !crate::fs::probe_exists(path) && !has_records(path, &short, &data));
     free.next().ok_or_else(missing)
 }
 
@@ -462,6 +465,14 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
 /// the files stay pointers, and the author reads that.
 pub async fn pull_lfs(app: &AppHandle, path: &str, code: &[Code]) -> Option<Left> {
     let mut missing = 0;
+    // Each work stream has files of its own.
+    let ground = Ground::new(Path::new(path), Path::new(""));
+    let copies = ground.iter().filter(|_| code.iter().any(|part| part.path.is_empty()));
+    for folder in copies.flat_map(working_copies) {
+        if !crate::git::clone::pull_lfs(&folder, None).await {
+            missing += 1;
+        }
+    }
     for part in code {
         let token = part.remotes.get("origin").and_then(|url| with_token(app, url));
         let token = token.map(|(_, token)| token);
@@ -471,6 +482,11 @@ pub async fn pull_lfs(app: &AppHandle, path: &str, code: &[Code]) -> Option<Left
         }
     }
     (missing > 0).then(|| Left { name: String::new(), reason: "lfs_not_there".to_string() })
+}
+
+fn working_copies(ground: &Ground) -> Vec<PathBuf> {
+    let store = crate::streams::StreamStore::new(ground.short.clone());
+    records::streams_of(ground).iter().map(|stream| store.worktree(&stream.id)).collect()
 }
 
 /// PMV-FR-DGKE: a host with a GitHub token has no SSH key for GitHub.

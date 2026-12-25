@@ -44,8 +44,9 @@ pub fn terminal_in_use(app: &AppHandle, period: Duration) -> bool {
 }
 
 /// CLH-FR-XIFK, CLH-FR-CDLH: the projects in which a run or a turn works now, and
-/// what each project has that is only on this host.
-pub async fn left_here(hub: &Hub) -> HostWork {
+/// what each project has that is only on this host. `copies` are those that the laptop
+/// has now.
+pub async fn left_here(hub: &Hub, copies: Vec<String>) -> HostWork {
     let Some(app) = hub.app().cloned() else { return HostWork::default() };
     let recents = app.state::<GlobalSettingsStore>().list_recent_projects().unwrap_or_default();
     let mut projects = hub.projects().open;
@@ -61,7 +62,7 @@ pub async fn left_here(hub: &Hub) -> HostWork {
     });
     let working = working.map(|path| name_of(&path)).collect();
     let read = tauri::async_runtime::spawn_blocking(move || {
-        let read = |path: &String| left_work::of(&name_of(path), Path::new(path));
+        let read = |path: &String| left_work::of(&name_of(path), Path::new(path), &copies);
         projects.iter().map(read).collect::<Vec<_>>()
     });
     let read = read.await.ok();

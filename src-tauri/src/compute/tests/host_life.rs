@@ -10,6 +10,7 @@ use crate::compute::commands::{
 };
 use crate::compute::hosts::life::Woken;
 use crate::compute::hosts::{HostRecord, HostState, Hosts, Need, Offer};
+use crate::compute::notices::{notices, NoticeKind};
 use crate::compute::provider::{Power, VendorMachine, LABEL_HOST, LABEL_HOST_OWNER, LABEL_OWNER};
 use crate::compute::quit::busy_machines;
 use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord, SshAuth};
@@ -243,7 +244,7 @@ async fn a_broken_creation_goes_on_with_its_vm() {
     place.world.shell.answers.lock().unwrap().push(("useradd", "", 1));
     place.world.manager.build_host(&place.settings, &host.id).await.unwrap_err();
     assert_eq!(other.state(&other.get(&host.id).unwrap()), HostState::Incomplete);
-    // CLH-FR-QMTU: nobody waits for it any more, and it can cost.
+    // CLH-FR-QMTU: nobody waits for it any more, and it costs.
     assert_eq!(other.unused(0).len(), 1);
     other
         .change(|data| data.hosts.push(HostRecord { id: "x".into(), ..Default::default() }))
@@ -568,8 +569,11 @@ async fn a_vm_with_no_project_is_announced() {
     manager.hosts.note_power(&host.id, Some(Power::Running), 0);
     manager.hosts.note_use("another");
     assert_eq!(shown(30), 1);
+    CLOCK.fetch_add(48 * 60 * MINUTE, Ordering::SeqCst);
+    let told = notices(manager, &[]);
+    assert_eq!((told[0].kind, told[0].hourly), (NoticeKind::HostUnused, Some(host.offer.hourly)));
     manager.hosts.note_use(&environment);
-    assert_eq!(shown(30), 0);
+    assert_eq!(notices(manager, &[]), []);
 }
 
 // CLH-FR-ZLJS: the application ended during a change of the size, and the VM says

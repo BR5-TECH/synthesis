@@ -109,6 +109,10 @@ export const checkComputeMachines = () => invoke<ComputeMachine[]>("check_comput
 
 export const listComputeNotices = () => invoke<ComputeNotice[]>("list_compute_notices");
 
+/** CLH-FR-QMTU: those of this computer, also in a window of an environment. */
+export const listNoticesOfLaptop = () =>
+  invoke<ComputeNotice[]>("list_compute_notices", { onLaptop: true });
+
 /** CPV-FR-SDMQ. */
 export const forgetComputeMachine = (id: string) =>
   invoke<void>("forget_compute_machine", { id });

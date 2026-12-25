@@ -29,8 +29,8 @@ fn ground_of(repository: &Repository, project: &Path) -> Result<Ground, NotRead>
     Ground::new(&anchor, offset).map_err(|_| NotRead)
 }
 
-/// The commits of the local branches that no remote has, and that went to no other
-/// computer with a move (`moved`).
+/// The commits of the branches and the working copies that no remote has, and that no
+/// other copy has after a move (`moved`).
 fn unpushed(repository: &Repository, moved: &[String]) -> Result<usize, NotRead> {
     let mut walk = repository.revwalk()?;
     walk.push_glob("refs/heads/*")?;
@@ -40,6 +40,12 @@ fn unpushed(repository: &Repository, moved: &[String]) -> Result<usize, NotRead>
         // No commit is there yet.
         Err(error) if error.code() == ErrorCode::UnbornBranch => {}
         Err(error) => return Err(error.into()),
+    }
+    for name in repository.worktrees()?.iter().filter_map(|name| name.ok().flatten()) {
+        let own = repository.find_worktree(name)?;
+        if own.validate().is_ok() {
+            walk.push(Repository::open(own.path())?.head()?.peel_to_commit()?.id())?;
+        }
     }
     // An empty glob is no error: a repository with no remote has each commit
     // here alone.
@@ -108,39 +114,107 @@ fn uncommitted_everywhere(repository: &Repository) -> Result<usize, NotRead> {
 
 /// `None` where the project has nothing that is only here. A folder with no
 /// repository is an error, because all of it is only here.
-pub fn of(name: &str, path: &Path) -> Result<Option<ProjectWork>, NotRead> {
+pub fn of(name: &str, path: &Path, copies: &[String]) -> Result<Option<ProjectWork>, NotRead> {
     let repository = Repository::discover(path)?;
+    let ground = ground_of(&repository, path)?;
+    let work = ProjectWork { name: name.to_string(), ..read(&ground, &repository, copies)? };
+    let all = work.commits + work.uncommitted + work.records + work.stashes;
+    let path = path.to_string_lossy().into_owned();
+    Ok((all > 0).then_some(ProjectWork { path, ..work }))
+}
+
+fn read(
+    ground: &Ground,
+    repository: &Repository,
+    copies: &[String],
+) -> Result<ProjectWork, NotRead> {
     // The drafts, the discussions, and the runs too: a move keeps the digests that this
     // compares (PMV-FR-HYBO). With no move, all of it is only here.
-    let ground = ground_of(&repository, path)?;
-    let moved = records::commits_elsewhere(&ground);
-    let mut commits = unpushed(&repository, &moved)?;
+    let moved = records::commits_in(ground, copies);
+    let mut commits = unpushed(repository, &moved)?;
+    let mut stashed = stashes(repository)?;
     let main = Repository::open(repository.commondir())?;
     for (_, own) in submodules(&main) {
         commits += unpushed(&own, &moved)?;
+        stashed += stashes(&own)?;
     }
-    let work = ProjectWork {
-        name: name.to_string(),
-        path: path.to_string_lossy().into_owned(),
+    Ok(ProjectWork {
         commits,
-        uncommitted: uncommitted_everywhere(&repository)?,
-        records: records::changed_after_last_move(&ground).map_err(|_| NotRead)?,
-        stashes: stashes(&repository)?,
-    };
-    let all = work.commits + work.uncommitted + work.records + work.stashes;
-    Ok((all > 0).then_some(work))
+        uncommitted: uncommitted_everywhere(repository)?,
+        records: records::changed_after_last_move(ground, copies).map_err(|_| NotRead)?,
+        stashes: stashed,
+        ..Default::default()
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    // CLH-FR-CDLH: a commit that a move brought to a copy on the laptop is not only here.
+    // Without that copy it is, and so is one of Git LFS, whose files no move takes. The
+    // work in a submodule counts too.
+    #[test]
+    fn only_a_copy_that_is_there_makes_a_commit_safe() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        for name in ["widgets", "part", "short", "data"] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+        }
+        let author = git2::Signature::now("A", "a@example.com").unwrap();
+        let commit = |repository: &Repository| {
+            let tree = repository.index().unwrap().write_tree().unwrap();
+            let tree = repository.find_tree(tree).unwrap();
+            let parent = repository.head().ok().and_then(|head| head.peel_to_commit().ok());
+            let parents: Vec<_> = parent.iter().collect();
+            repository.commit(Some("HEAD"), &author, &author, "x", &tree, &parents).unwrap()
+        };
+        let path = root.join("widgets");
+        let repository = Repository::init(&path).unwrap();
+        let moved = commit(&repository);
+        let ground =
+            Ground::at(&path, Path::new(""), &root.join("short"), &root.join("data")).unwrap();
+        let note = records::Shelves::folder_of(&ground).join("moves.json");
+        std::fs::create_dir_all(note.parent().unwrap()).unwrap();
+        std::fs::write(&note, format!(r#"{{"l1|/w":{{"commits":["{moved}"]}}}}"#)).unwrap();
+        let there = ["l1|/w".to_string()];
+        let work = |copies: &[String]| {
+            let work = read(&ground, &repository, copies).unwrap();
+            (work.commits, work.stashes)
+        };
+        assert_eq!((work(&there), work(&[])), ((0, 0), (1, 0)));
+        commit(&repository);
+        assert_eq!((work(&there), work(&[])), ((1, 0), (2, 0)));
+
+        // On the remote, a commit is safe with no copy.
+        let head = repository.head().unwrap().target().unwrap();
+        repository.reference("refs/remotes/origin/main", head, true, "").unwrap();
+        assert_eq!(work(&[]), (0, 0));
+        let part = Repository::init(root.join("part")).unwrap();
+        commit(&part);
+        let url = root.join("part").to_string_lossy().into_owned();
+        let mut added = repository.submodule(&url, Path::new("libs"), true).unwrap();
+        let mut own = added.clone(None).unwrap();
+        added.add_finalize().unwrap();
+        own.set_head_detached(own.head().unwrap().target().unwrap()).unwrap();
+        assert_eq!(work(&there), (0, 0));
+        commit(&own);
+        std::fs::write(root.join("widgets/libs/a"), "x").unwrap();
+        own.stash_save(&author, "s", Some(git2::StashFlags::INCLUDE_UNTRACKED)).unwrap();
+        assert_eq!(work(&there), (1, 1));
+
+        repository.find_reference("refs/remotes/origin/main").unwrap().delete().unwrap();
+        assert_eq!(work(&there), (2, 1));
+        std::fs::create_dir_all(repository.path().join("lfs")).unwrap();
+        assert_eq!(work(&there), (3, 1));
+    }
+
     // CLH-FR-CDLH: the commits of each branch and the files of each working copy.
     #[test]
     fn a_project_names_what_is_only_here() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().canonicalize().unwrap().join("widgets");
-        let read = || of("widgets", &path);
+        let read = || of("widgets", &path, &[]);
         assert_eq!(read(), Err(NotRead), "no folder");
         std::fs::create_dir_all(&path).unwrap();
         assert_eq!(read(), Err(NotRead), "no repository");

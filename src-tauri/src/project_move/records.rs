@@ -459,8 +459,11 @@ pub struct Shared {
     commits: Vec<String>,
 }
 
+/// A copy that is there gives a commit of the project a name only with a ref. The
+/// checked out commit of a submodule has the name of its parent.
 fn commits_of(code: &[super::code::Code]) -> Vec<String> {
-    code.iter().flat_map(|code| code.refs.values().chain([&code.head])).cloned().collect()
+    let head = |code: &super::code::Code| (!code.path.is_empty()).then(|| code.head.clone());
+    code.iter().flat_map(|code| code.refs.values().cloned().chain(head(code))).collect()
 }
 
 /// What the source sends. It reads this together with the archive, because work
@@ -491,11 +494,17 @@ pub fn received(
     Ok(Shared { logs, commits: commits_of(code) })
 }
 
-/// The commits that another computer had after a move.
+/// The commits that `copies` had after a move.
 // Only the service asks this.
 #[cfg_attr(not(feature = "windowless"), allow(dead_code))]
-pub fn commits_elsewhere(ground: &Ground) -> Vec<String> {
-    last_moves(ground).into_values().flat_map(|last| last.commits).collect()
+pub fn commits_in(ground: &Ground, copies: &[String]) -> Vec<String> {
+    let moves = last_moves(ground).into_iter().filter(|(peer, _)| copies.contains(peer));
+    moves.flat_map(|(_, last)| last.commits).collect()
+}
+
+/// Whether a move brought the project at `ground` here from the environment, or there.
+pub fn moved_with_environment(ground: &Ground, environment: &str) -> bool {
+    last_moves(ground).keys().any(|peer| peer.split('|').next() == Some(environment))
 }
 
 fn last_moves(ground: &Ground) -> BTreeMap<String, LastMove> {
@@ -543,18 +552,20 @@ pub fn note_move(
     Ok(())
 }
 
-/// Whether a project changed its records after its last move (CLH-FR-CDLH). With
-/// no last move, each record is a change.
+/// How many records none of the other `copies` has (CLH-FR-CDLH). With no last move,
+/// each record is a change.
 // Only the service asks this.
 #[cfg_attr(not(feature = "windowless"), allow(dead_code))]
-pub fn changed_after_last_move(ground: &Ground) -> Result<usize, MoveError> {
+pub fn changed_after_last_move(ground: &Ground, copies: &[String]) -> Result<usize, MoveError> {
     let records = digests_of(ground, Kind::Record)?;
     let logs = digests_of(ground, Kind::Log)?;
     let new = |now: &Digests, last: &Digests| {
         now.iter().filter(|(name, digest)| last.get(*name) != Some(digest)).count()
     };
     let changed = |last: &LastMove| new(&records, &last.records) + new(&logs, &last.logs);
-    Ok(last_moves(ground).values().map(changed).min().unwrap_or(records.len() + logs.len()))
+    let moves = last_moves(ground);
+    let known = moves.iter().filter(|(peer, _)| copies.contains(peer));
+    Ok(known.map(|(_, last)| changed(last)).min().unwrap_or(records.len() + logs.len()))
 }
 
 /// What the archive does to the records of this computer.
@@ -643,7 +654,9 @@ pub fn plan(
             diverged.push(name_of(&shelves, folder, name));
         }
         if let (Kind::Record, Some(theirs)) = (kind, &theirs) {
-            if act == Act::Take || mine.as_ref() == Some(theirs) {
+            // Where only this side changed it, both still know the version before that.
+            let is_older = act == Act::Keep && before.as_ref() == Some(theirs);
+            if act == Act::Take || mine.as_ref() == Some(theirs) || is_older {
                 agreed.insert(name.clone(), theirs.clone());
             }
         }

@@ -25,7 +25,7 @@ const NAMES: Record<string, string> = { "d-1": "NAW-new-artifact", "d-2": "Comme
 let stops = flag("goStops");
 let refuses = flag("recommendRefused");
 /** The recommendations that the author accepted. */
-const gone = new Set<string>();
+export const acceptedRows = new Set<string>();
 
 /** FMR-FR-FWGM: the merge state of `t1`. */
 export const mergeOf = (state: Item): Item => {
@@ -130,9 +130,9 @@ export function recommendedRows(): Item[] {
       ...base("queue_proposal:qp-1", "queue_proposal", "3-D Secure challenge"),
       askedBy: "@planner",
       proposalRef: { kind: "queue", id: "qp-1" },
-      recommendation: accept("The agent gives its reason in its comment."),
+      recommendation: accept("3-D Secure challenge waits for Card form."),
     },
-  ].filter((row) => !gone.has(row.id));
+  ];
 }
 
 /** The commands of this file; `undefined` for every other one. */
@@ -189,7 +189,7 @@ export function goInvoke(cmd: string, a: Item, hooks: GoHooks): unknown {
           refuses = false;
           return { id, result: "refused", error: { code: "stale_plan", message: "The plan changed." } };
         }
-        gone.add(id);
+        acceptedRows.add(id);
         hooks.changed();
         return { id, result: "applied", error: null };
       });

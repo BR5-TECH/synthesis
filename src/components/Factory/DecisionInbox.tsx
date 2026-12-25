@@ -52,17 +52,18 @@ function inTextField(target: EventTarget | null): boolean {
 
 /** INB-FR-SIYJ: the muted line of a row. */
 function metaLine(item: InboxItem, plan: FactoryPlan | null, now: Date): string {
-  // INB-FR-PJWW: the title of a go row is its item already.
-  const planItem = item.itemId && item.kind !== "go" ? (plan?.byId.get(item.itemId)?.name ?? item.itemId) : null;
+  const named = item.itemId ? (plan?.byId.get(item.itemId)?.name ?? item.itemId) : null;
+  // A row whose title is its plan item does not name it again.
+  const planItem = item.kind === "go" || named === item.title ? null : named;
   const age = ageOf(item.since, now) || null;
   return [
     item.featureIds.length > 0 ? item.featureIds.join(", ") : null,
     planItem,
     item.askedBy,
+    // INB-FR-PJWW / INB-FR-OYWQ: what the row waits for.
     ...goFacts(item),
-    item.waitingCount > 0 ? `${item.waitingCount} ${item.waitingCount === 1 ? "task waits" : "tasks wait"}` : null,
-    // DIB-FR-OVFP: a merge row names the review verdict and the proof.
     ...mergeFacts(item),
+    item.waitingCount > 0 ? `${item.waitingCount} ${item.waitingCount === 1 ? "task waits" : "tasks wait"}` : null,
     // DIB-FR-FSBB: a go with no instant of its own waits since the call.
     item.kind === "go" && age === "0 min" ? null : age,
   ]
@@ -164,7 +165,7 @@ export function DecisionInbox({
       aria-label="Decision inbox"
       onKeyDown={onKeyDown}
     >
-      <div className="dash-widget__head">
+      <div className="dash-widget__head fac-inbox__head">
         <span className="dash-widget__title fac-inbox__title">
           Decision inbox <span className="dash-widget__count">{inbox.data ? count : ""}</span>
         </span>
@@ -178,20 +179,20 @@ export function DecisionInbox({
             {KIND_LOOK[kindFilter].badge} ×
           </button>
         )}
+        <span className="fac-keys" aria-hidden="true">
+          <kbd className="kbd">J</kbd>
+          <kbd className="kbd">K</kbd> move · <kbd className="kbd">A</kbd> open
+        </span>
         {offers.length > 1 && (
           <button
             ref={acceptRef}
             type="button"
-            className="btn btn--sm fac-inbox__accept"
+            className="btn btn--default btn--sm fac-inbox__accept"
             onClick={() => setOffered(offers)}
           >
             Accept {offers.length} recommendations…
           </button>
         )}
-        <span className="fac-keys" aria-hidden="true">
-          <kbd className="kbd">J</kbd>
-          <kbd className="kbd">K</kbd> move · <kbd className="kbd">A</kbd> open
-        </span>
       </div>
       <div className="dash-widget__body">
         {inbox.error !== null ? (
@@ -246,7 +247,7 @@ export function DecisionInbox({
                         <span className="fac-inbox__text">
                           <span className="dash-row__name">{item.title}</span>
                           {(meta || waits) && (
-                            <span className="fac-inbox__meta">
+                            <span className="fac-inbox__meta" data-wraps={item.kind === "go" || item.kind === "merge" ? "" : undefined}>
                               {meta && <span className="fac-inbox__meta-text">{meta}</span>}
                               {/* INB-FR-FBQS: the wait stays whole when the line is cut. */}
                               {waits && (

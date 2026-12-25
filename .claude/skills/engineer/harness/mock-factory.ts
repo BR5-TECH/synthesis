@@ -26,7 +26,7 @@
  */
 
 import { briefInvoke } from "./mock-factory-brief";
-import { goInvoke, goRows, mergeOf, recommendedRows } from "./mock-factory-go";
+import { acceptedRows, goInvoke, goRows, mergeOf, recommendedRows } from "./mock-factory-go";
 import { deliveryIsGithub } from "./mock-delivery";
 import { MANY_TASKS } from "./mock-flow-plan";
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -300,7 +300,7 @@ function inbox() {
       merge: mergeOf(state),
     },
   );
-  return rows;
+  return rows.filter((row) => !acceptedRows.has(row.id));
 }
 
 // SPL-FR-ZZMH: the limits of the milestones and the releases, by scope key.

@@ -5,6 +5,9 @@
   grid-template-columns: 1fr 1fr;
   gap: 16px;
   align-content: start;
+  /* A row keeps the height of its content. Without this, a Factory region that
+     is taller than the window squeezes the rows below it into each other. */
+  grid-auto-rows: max-content;
   height: 100%;
   overflow: auto;
 }

@@ -448,6 +448,8 @@ fn proposals_of_agents_carry_a_recommendation() {
     let queue = go_of(&items, "queue_proposal:q1");
     assert_eq!(queue.asked_by.as_deref(), Some("agent-7"));
     assert_eq!(queue.item_ids, ["t1", "t4"]);
+    // The author must know what an accept changes.
+    assert_eq!(queue.recommendation.as_ref().unwrap().reason, "T4 waits for T1.");
     let focus = go_of(&items, "focus_proposal:fp1");
     assert_eq!(
         (focus.title.as_str(), &focus.item_ids[..]),

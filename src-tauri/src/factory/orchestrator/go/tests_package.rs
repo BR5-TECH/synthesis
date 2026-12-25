@@ -6,15 +6,15 @@ use std::sync::Arc;
 use tauri::Manager as _;
 
 use super::super::model::{ApprovalState, ItemStatus};
-use super::super::tests_create_tasks::github;
+use super::super::tests_create_tasks::{github, waits};
 use super::super::tests_fake::FakeEffects;
 use super::model::{GoScope, GoStep, PackageEdits};
 use super::tests::{go, go_of, seen_now, state};
 use crate::comments::{DiscussionTarget, FactorySurface, Participant};
 use crate::delivery::github::tests::fake::Harness;
 use crate::map_plan::{
-    CreateIssueFields, MapPlanRow, NewDraftFields, OrderRef, ProposalComment, RowEdits, RowFields,
-    RowState,
+    ChangeItem, CreateIssueFields, MapPlanRow, ModifyDraftFields, NewDraftFields, OrderRef,
+    ProposalComment, RowEdits, RowFields, RowState,
 };
 use crate::project_settings::factory_settings::{AutonomyLevel, MergeRule};
 
@@ -31,24 +31,25 @@ fn row(key: &str, fields: RowFields) -> MapPlanRow {
 }
 
 fn change(key: &str, name: &str, after: &[&str]) -> MapPlanRow {
+    change_of("f", key, name, after)
+}
+
+fn change_of(feature: &str, key: &str, name: &str, after: &[&str]) -> MapPlanRow {
     row(
         key,
         RowFields::NewDraft(NewDraftFields {
             name: name.into(),
             body: format!("What {name} does.\n"),
-            parent_row: Some("f".into()),
+            parent_row: Some(feature.into()),
             after: after.iter().map(|k| OrderRef::Row { row: k.to_string() }).collect(),
             ..Default::default()
         }),
     )
 }
 
-/// A proposal with the package `f`, `a`, `b`, and the scope of it.
-fn propose(h: &Harness) -> GoScope {
-    let app = h.handle();
-    h.app.manage(crate::map_plan::DispatchSeam(Arc::new(|_| Ok(()))));
-    let feature = RowFields::CreateIssue(CreateIssueFields {
-        title: "Alerts".into(),
+fn feature(title: &str) -> RowFields {
+    RowFields::CreateIssue(CreateIssueFields {
+        title: title.into(),
         body: Some("Given an alert.".into()),
         issue_type: Some("Feature".into()),
         milestone: None,
@@ -58,7 +59,21 @@ fn propose(h: &Harness) -> GoScope {
         release: None,
         priority: None,
         hld: None,
-    });
+    })
+}
+
+/// A proposal with the package `f`, `a`, `b`, and the scope of it.
+fn propose(h: &Harness) -> GoScope {
+    propose_rows(
+        h,
+        vec![row("f", feature("Alerts")), change("b", "Second", &["a"]), change("a", "First", &[])],
+    )
+}
+
+/// A proposal with these rows, and the scope of its package `f`.
+fn propose_rows(h: &Harness, rows: Vec<MapPlanRow>) -> GoScope {
+    let app = h.handle();
+    h.app.manage(crate::map_plan::DispatchSeam(Arc::new(|_| Ok(()))));
     let store = app.state::<crate::project::ProjectState>().require_store().unwrap();
     let thread = crate::comments::open_discussion_unchecked(
         &store,
@@ -73,7 +88,7 @@ fn propose(h: &Harness) -> GoScope {
     let proposal = crate::map_plan::record_map_plan_proposal(
         &app,
         &crate::agent_conversations::ConversationOrigin::of(&thread),
-        vec![row("f", feature), change("b", "Second", &["a"]), change("a", "First", &[])],
+        rows,
         ProposalComment {
             body: "One package.".into(),
             author: Participant::Agent {
@@ -210,4 +225,83 @@ fn a_stopped_package_takes_a_new_look_of_the_author() {
     let proposal = super::package::proposal_of(&h.handle(), discussion_id, proposal_id).unwrap();
     let cleared = proposal.rows.iter().find(|r| r.key == "b").unwrap();
     assert_eq!(cleared.state, RowState::Waiting);
+}
+
+/// The packages `f` with `a`, and `g` with `c` after `a`, and their scopes.
+fn two_packages(h: &Harness, named: MapPlanRow) -> (GoScope, GoScope) {
+    let rows = vec![
+        row("f", feature("Alerts")),
+        named,
+        row("g", feature("Reports")),
+        change_of("g", "c", "Later", &["a"]),
+    ];
+    let first = propose_rows(h, rows);
+    let GoScope::Package { discussion_id, proposal_id, .. } = first.clone() else { unreachable!() };
+    (first, GoScope::Package { discussion_id, proposal_id, row_key: "g".into(), edits: vec![] })
+}
+
+// FOR-FR-VGKX, FOR-FR-WKUE, FOR-FR-URID, MPR-FR-YQBK: the change of one package
+// waits for the change of another package of the same proposal. Before the Go of
+// the first one, the Go of the second one is refused and writes nothing. After
+// it, the new task waits for the task of the first one, with the stored order and
+// with the order that the author sends.
+#[test]
+fn an_order_between_two_packages_holds() {
+    for own_order in [false, true] {
+        let h = github();
+        let fx = FakeEffects::default();
+        let (first, second) = two_packages(&h, change("a", "First", &[]));
+        let shown = seen_now(&h, &fx, &second);
+        assert!(shown.starts_now.is_empty(), "{:?}", shown.starts_now);
+        let wait = &shown.waits[0].on[0];
+        assert_eq!((wait.id.as_deref(), wait.label.as_str()), (Some("a"), "First"));
+        let refused = go(&h, &fx, go_of(&second, &shown)).unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.key), ("waits_for_left_out", Some("c".into())));
+        assert!(h.fake.writes().is_empty());
+
+        assert!(go(&h, &fx, go_of(&first, &seen_now(&h, &fx, &first))).unwrap().complete);
+        let mut request = go_of(&second, &seen_now(&h, &fx, &second));
+        if own_order {
+            request.order = vec![waits("c", &["a"])];
+        }
+        let answer = go(&h, &fx, request).unwrap();
+        assert!(answer.complete, "{:?} at {:?}", answer.error, answer.step);
+        let number = |title: &str| {
+            let s = h.fake.lock();
+            s.issues.iter().find(|i| i.title == title).unwrap().number
+        };
+        let id = format!("issue-{}", number("Later"));
+        let later = answer.state.items.iter().find(|i| i.item_id == id).unwrap();
+        assert_eq!(later.waits_on, [format!("issue-{}", number("First"))], "{own_order}");
+        assert_eq!(later.status, ItemStatus::Waiting);
+    }
+}
+
+// FOR-FR-WKUE, MPR-FR-YQBK: a named row that the author rejected gives no order.
+// A rework that the author did not decide still waits.
+#[test]
+fn a_named_row_counts_by_its_state() {
+    for rejected in [true, false] {
+        let h = github();
+        let fx = FakeEffects::default();
+        let named = if rejected {
+            change("a", "First", &[])
+        } else {
+            let draft_id =
+                super::super::tests_create_tasks::change(&h, &fx, "issue-2", "Old", "Text.");
+            let kind = Some("feature".into());
+            let item = ChangeItem { id: "issue-2".into(), name: "Checks".into(), kind };
+            let changes = Vec::new();
+            let fields = ModifyDraftFields { draft_id, name: "Old".into(), item, changes };
+            row("a", RowFields::ModifyDraft(fields))
+        };
+        let (_, second) = two_packages(&h, named);
+        if rejected {
+            let (discussion, proposal, _, _) = super::package::parts(&second).unwrap();
+            crate::map_plan::reject_row(&h.handle(), discussion, proposal, "a").unwrap();
+        }
+        let shown = seen_now(&h, &fx, &second);
+        assert_eq!(shown.starts_now.is_empty(), !rejected, "{rejected}");
+        assert_eq!(go(&h, &fx, go_of(&second, &shown)).is_ok(), rejected, "{rejected}");
+    }
 }

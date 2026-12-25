@@ -6,10 +6,11 @@ use std::collections::BTreeSet;
 use super::super::model::{ApprovalState, FactoryState, Hold, ItemStatus};
 use super::super::ops_control::{get_state_impl, pause_impl};
 use super::super::ops_items::{approve_impl, link_change_request_impl};
+use super::super::ops_publish::set_change_request_order;
 use super::super::ops_shelf::{set_shelf_impl, ShelfNote};
 use super::super::start::start_due;
 use super::super::store::{home, load};
-use super::super::tests_create_tasks::{change, github, waits};
+use super::super::tests_create_tasks::{blockers, change, github, two_features, waits};
 use super::super::tests_fake::{flow_harness, FakeEffects};
 use super::model::{Go, GoAnswer, GoPreview, GoScope, GoStep, LeftOutReason, WaitKind};
 use super::preview::preview_impl;
@@ -461,4 +462,51 @@ fn a_nearer_level_is_not_said_to_start() {
     assert_eq!(seen_now(&h, &fx, &feature("f1")).starts_now, ["t1"]);
     assert!(go(&h, &fx, go_of(&milestone, &shown)).unwrap().complete);
     assert!(start_due(&h.handle(), &BUFFER, &fx).unwrap().is_empty());
+}
+
+// FOR-FR-RQTB, FOR-FR-WKUE, FOR-FR-URID: two features of a milestone wait for
+// each other's work. Each task waits for its own blocker, whatever feature comes
+// first. A Go on one of them alone is refused, and its preview says why. A cycle
+// is refused before the first write.
+#[test]
+fn a_go_keeps_the_order_between_two_features() {
+    let h = two_features();
+    let fx = FakeEffects::default();
+    let a1 = change(&h, &fx, "f1", "A1", "Text.");
+    let a2 = change(&h, &fx, "f1", "A2", "Text.");
+    let b1 = change(&h, &fx, "f2", "B1", "Text.");
+    let b2 = change(&h, &fx, "f2", "B2", "Text.");
+    let order = |id: &str, after: &str| {
+        set_change_request_order(&h.handle(), &BUFFER, &fx, id, vec![after.to_string()]).unwrap();
+    };
+    order(&a1, &b1);
+    order(&b2, &a1);
+    order(&a2, &b2);
+    let file = || h.root().read_text(h.root().path().join(super::super::tests_fake::FLOW)).unwrap();
+    let before = file();
+
+    let alone = seen_now(&h, &fx, &feature("f2"));
+    assert_eq!(alone.starts_now, std::slice::from_ref(&b1));
+    let wait = &alone.waits.iter().find(|w| w.id == b2).unwrap().on[0];
+    assert_eq!((wait.id.as_deref(), wait.label.as_str()), (Some(a1.as_str()), "A1"));
+    let refused = go(&h, &fx, go_of(&feature("f2"), &alone)).unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.key), ("waits_for_left_out", Some(b2.clone())));
+
+    let both = GoScope::Milestone { item_id: "m1".into() };
+    order(&b1, &a2);
+    let cycle = go(&h, &fx, go_of(&both, &seen_now(&h, &fx, &both))).unwrap_err();
+    assert_eq!(cycle.code, "order_cycle");
+    assert_eq!(file(), before);
+    set_change_request_order(&h.handle(), &BUFFER, &fx, &b1, Vec::new()).unwrap();
+
+    let answer = go(&h, &fx, go_of(&both, &seen_now(&h, &fx, &both))).unwrap();
+    assert!(answer.complete, "{:?}", answer.error);
+    let task = |draft: &str| {
+        let wanted = Some(ChangeRequestRef::Draft { draft_id: draft.to_string() });
+        answer.state.items.iter().find(|i| i.change_request == wanted).unwrap().item_id.clone()
+    };
+    for (id, blocker) in [(&a1, &b1), (&b2, &a1), (&a2, &b2)] {
+        assert_eq!(blockers(&h, &task(id)), [task(blocker)]);
+    }
+    assert!(blockers(&h, &task(&b1)).is_empty());
 }

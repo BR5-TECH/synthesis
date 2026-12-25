@@ -380,7 +380,7 @@ fn hex_lower(bytes: &[u8]) -> String {
 /// `drafts/` is deliberately **absent**: draft storage is committed so a draft
 /// and the whole collaboration around it reach every checkout through Git
 /// (DRS-FR-04).
-const REQUIRED_GITIGNORE_ENTRIES: &[&str] = &["/cache/", "/local.toml", "/proposals/"];
+pub(crate) const REQUIRED_GITIGNORE_ENTRIES: &[&str] = &["/cache/", "/local.toml", "/proposals/"];
 
 /// FSA-FR-08: the unanchored spellings of the required entries, which an
 /// existing project's ignore file carries and which each entry above replaces.

@@ -9,8 +9,8 @@ use std::sync::TryLockError;
 use tauri::{AppHandle, Runtime};
 
 use crate::factory::error::{
-    ERR_COST_GATE, ERR_GO_IN_PROGRESS, ERR_NOT_A_FEATURE, ERR_PAUSED, ERR_SCOPE_CHANGED,
-    ERR_WAITS_FOR_LEFT_OUT,
+    ERR_COST_GATE, ERR_GO_IN_PROGRESS, ERR_NOT_A_FEATURE, ERR_ORDER_CYCLE, ERR_PAUSED,
+    ERR_SCOPE_CHANGED,
 };
 use crate::factory::settings::change_record;
 use crate::factory::FactoryError;
@@ -24,13 +24,14 @@ use super::super::effects::FactoryEffects;
 use super::super::events::emit_if_changed;
 use super::super::model::{ApprovalState, ChangeRequestOrder, Hold, ItemStatus};
 use super::super::oplog::Op;
-use super::super::ops_create_tasks::{create_feature_tasks_impl, CreateTasks};
+use super::super::ops_create_tasks::{create_feature_tasks_impl, waits_for_left_out, CreateTasks};
 use super::super::ready::approve_at_and_mark;
 use super::super::snapshot::Snapshot;
 use super::super::start::start_factory_runs_impl;
+use super::super::store::UnpublishedChangeRequest;
 use super::super::store::{go_lock_for, home, update, FactoryHome};
-use super::cover::{cover, draft_fingerprint, item_of_draft};
-use super::model::{Go, GoAnswer, GoError, GoRecord, GoStep, Made, Seen};
+use super::cover::{cover, draft_fingerprint};
+use super::model::{Creates, Go, GoAnswer, GoError, GoRecord, GoStep, Made, Seen};
 use super::package::{self, from_map};
 use super::preview::level_targets;
 
@@ -180,10 +181,26 @@ impl<R: Runtime> Action<'_, R> {
         }
     }
 
+    /// The rows of the proposal of a package scope, as they are now.
+    fn rows_of_proposal(&self) -> Result<Vec<MapPlanRow>, StepError> {
+        match package::parts(&self.go.scope) {
+            None => Ok(Vec::new()),
+            Some((discussion, proposal, _, _)) => {
+                let found = package::proposal_of(self.app, discussion, proposal).map_err(plain)?;
+                Ok(found.rows)
+            }
+        }
+    }
+
     /// FOR-FR-NVRM: the tasks of the change requests that the author saw.
     fn create_tasks(&mut self) -> Result<(), StepError> {
         let covered: HashSet<String> = self.go.seen.iter().map(|s| self.resolve(&s.id).0).collect();
-        let draft_of = |id: &String| self.resolve(id).0;
+        let rows = self.rows_of_proposal()?;
+        // FOR-FR-VGKX: a row that an earlier Go accepted stands for its draft.
+        let draft_of = |id: &String| {
+            let earlier = || rows.iter().find(|r| r.key == *id).and_then(package::made_draft);
+            self.made(id).map(|m| m.id.clone()).or_else(earlier).unwrap_or_else(|| id.clone())
+        };
         let order: Vec<ChangeRequestOrder> = self
             .go
             .order
@@ -200,8 +217,12 @@ impl<R: Runtime> Action<'_, R> {
                 .into_iter()
                 .filter(|u| covered.contains(&u.draft_id))
                 .collect();
-            let Some(first) = left.first() else { return Ok(()) };
-            let of_feature: HashSet<String> = left
+            if left.is_empty() {
+                return Ok(());
+            }
+            let free = free_of_others(&left, &order);
+            let Some(first) = free.first() else { return Err(plain(order_cycle())) };
+            let of_feature: HashSet<String> = free
                 .iter()
                 .filter(|u| u.feature_id == first.feature_id)
                 .map(|u| u.draft_id.clone())
@@ -220,7 +241,10 @@ impl<R: Runtime> Action<'_, R> {
                     approve: false,
                 },
             )
-            .map_err(plain)?;
+            .map_err(|error| {
+                let id = error.key.as_deref().map(|d| self.surface_id(d));
+                Box::new((error, id))
+            })?;
             if let Some(error) = answer.error {
                 let id = error.draft_id.map(|d| self.surface_id(&d));
                 return Err(Box::new((FactoryError::new(&error.code, error.message), id)));
@@ -240,7 +264,7 @@ impl<R: Runtime> Action<'_, R> {
         if snapshot.view.item(&id).is_some() {
             return Some(id);
         }
-        item_of_draft(snapshot, &id)
+        snapshot.task_of(&id)
     }
 
     /// FOR-FR-RGWB: the holds of the author, before the approval of the items.
@@ -414,6 +438,50 @@ pub fn put_feature_rule(
     }
 }
 
+fn order_cycle() -> FactoryError {
+    FactoryError::new(ERR_ORDER_CYCLE, "The change requests wait for each other.")
+}
+
+/// FOR-FR-RQTB: the change requests of `left` that wait for no one of another
+/// feature in it, also not through one of their own feature.
+fn free_of_others<'a>(
+    left: &'a [UnpublishedChangeRequest],
+    order: &'a [ChangeRequestOrder],
+) -> Vec<&'a UnpublishedChangeRequest> {
+    let after = |u: &'a UnpublishedChangeRequest| {
+        order.iter().find(|o| o.draft_id == u.draft_id).map_or(&u.after, |o| &o.after)
+    };
+    let mut free: Vec<&UnpublishedChangeRequest> = left.iter().collect();
+    loop {
+        let waits = |u: &&'a UnpublishedChangeRequest| {
+            after(u).iter().filter(|id| **id != u.draft_id).any(|id| {
+                let other = left.iter().find(|o| o.draft_id == *id);
+                other.is_some_and(|o| {
+                    o.feature_id != u.feature_id || !free.iter().any(|f| f.draft_id == *id)
+                })
+            })
+        };
+        let next: Vec<_> = free.iter().copied().filter(|u| !waits(u)).collect();
+        if next.len() == free.len() {
+            return next;
+        }
+        free = next;
+    }
+}
+
+/// Whether the new work of a Go waits for itself, also between two features.
+fn has_cycle(creates: &[Creates]) -> bool {
+    let mut open: Vec<&Creates> = creates.iter().collect();
+    loop {
+        let waits = |c: &&Creates| c.after.iter().any(|a| open.iter().any(|o| o.id == *a));
+        let left: Vec<&Creates> = open.iter().copied().filter(waits).collect();
+        if left.len() == open.len() {
+            return !left.is_empty();
+        }
+        open = left;
+    }
+}
+
 /// FOR-FR-LPUN: refuse where something that the author saw is not the same now,
 /// or where a change request waits for one that the author left out.
 fn check_seen<R: Runtime>(
@@ -433,8 +501,14 @@ fn check_seen<R: Runtime>(
     let created: HashSet<&str> = now.creates.iter().map(|c| c.id.as_str()).collect();
     let orphan = now.creates.iter().find(|c| {
         seen.contains(c.id.as_str())
-            && c.after.iter().any(|a| created.contains(a.as_str()) && !seen.contains(a.as_str()))
+            && (now.waits_outside.contains(&c.id)
+                || c.after
+                    .iter()
+                    .any(|a| created.contains(a.as_str()) && !seen.contains(a.as_str())))
     });
+    if has_cycle(&now.creates) {
+        return Err(order_cycle());
+    }
     // The feature of each item that the author saw is one of them, because
     // nothing of a feature that is not approved starts.
     let headless = now.creates.iter().find(|c| {
@@ -442,16 +516,7 @@ fn check_seen<R: Runtime>(
             && now.approves.contains(&c.feature_id)
             && !seen.contains(c.feature_id.as_str())
     });
-    match orphan.or(headless) {
-        None => Ok(()),
-        Some(found) => Err(FactoryError {
-            key: Some(found.id.clone()),
-            ..FactoryError::new(
-                ERR_WAITS_FOR_LEFT_OUT,
-                "A change request of this Go waits for one that the Go leaves out.",
-            )
-        }),
-    }
+    orphan.or(headless).map_or(Ok(()), |found| Err(waits_for_left_out(&found.id)))
 }
 
 /// FOR-FR-MPXG: `go_factory(scope, plan_revision, seen, order, hold,

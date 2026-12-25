@@ -651,16 +651,17 @@ describe("change requests with no task", () => {
     expect(lines()).toEqual([false, false]);
   });
 
-  it("CRA-FR-UZPE: a merged task is no choice, and an order on a task of another feature stays", async () => {
+  it("CRA-FR-UZPE, FOR-FR-HJIP: a merged task is no choice, and an order on the work of another feature stays", async () => {
     state.items[1] = { ...state.items[1], status: "merged" };
-    state.unpublished[0] = { ...state.unpublished[0], after: ["t3"] };
+    state.unpublished[0] = { ...state.unpublished[0], after: ["t3", "d-x"] };
     const dialog = await openDialog();
     const first = within(within(dialog).getByTestId("cra-create-d-new"));
     expect(first.queryByRole("checkbox", { name: "Draft d-t1" })).toBeNull();
     expect(first.getByRole("checkbox", { name: "Refund API" })).toBeChecked();
+    expect(first.getByRole("checkbox", { name: "Draft d-x" })).toBeChecked();
     await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
     await waitFor(() => expect(calls("create_feature_tasks")).toHaveLength(1));
-    expect((calls("create_feature_tasks")[0].order as { after: string[] }[])[0].after).toEqual(["t3"]);
+    expect((calls("create_feature_tasks")[0].order as { after: string[] }[])[0].after).toEqual(["t3", "d-x"]);
   });
 
   it("CRA-FR-DKZS: the dialog does not close while the call runs, so its answer always shows", async () => {

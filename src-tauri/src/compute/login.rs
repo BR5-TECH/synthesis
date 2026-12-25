@@ -1,9 +1,9 @@
 //! How the application signs in to an SSH host: with a key, with the SSH agent,
 //! or with Tailscale SSH (RNC-FR-SSHA, CPV-FR-MVJK).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
 use russh::client::{self, Handle};
@@ -59,17 +59,35 @@ pub struct Offered {
     locked: Option<String>,
     /// The host ended the connection in the sign-in, after it got a new key.
     cut: bool,
+    /// CPV-FR-PZKW: no other key goes to the host now.
+    only: Option<String>,
+    /// The last key that the host got.
+    last: Option<String>,
 }
 
 impl Offered {
     /// Whether this key is new to the host.
     fn note(&mut self, key: &PublicKey) -> bool {
-        self.keys.insert(keys::fingerprint(key))
+        let fingerprint = keys::fingerprint(key);
+        if self.only.as_ref().is_some_and(|only| *only != fingerprint) {
+            return false;
+        }
+        self.last = Some(fingerprint.clone());
+        self.keys.insert(fingerprint)
     }
 
     pub fn take_cut(&mut self) -> bool {
         std::mem::take(&mut self.cut)
     }
+}
+
+/// CPV-FR-PZKW: the key that each host accepted last, by its fingerprint. A newer
+/// SSH server blocks an address for a time after some refused keys.
+type Accepted = HashMap<(String, String, u16), String>;
+static ACCEPTED: LazyLock<Mutex<Accepted>> = LazyLock::new(Mutex::default);
+
+fn accepted_keys() -> MutexGuard<'static, Accepted> {
+    ACCEPTED.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// The first `https` address of a banner.
@@ -96,8 +114,10 @@ pub async fn sign_in(
                 // The sentence of a lost sign-in with a key says nothing here.
                 accepted(handle, answer.map_err(|_| lost())?).await.map_err(|_| lost())
             }
-            (SignIn::Automatic(all), _) => with_each_key(handle, target, all, offered).await,
-            (_, None) => with_agent(handle, &target.user, offered).await,
+            (SignIn::Automatic(_) | SignIn::Agent, _) => {
+                with_own_keys(handle, target, offered).await
+            }
+            (_, None) => Ok(false),
             (_, Some(key)) => with_key(handle, &target.user, key).await,
         }
     };
@@ -216,6 +236,31 @@ async fn with_key(
     accepted(handle, answer.map_err(|_| lost())?).await
 }
 
+/// CPV-FR-PZKW: the key that the host accepted before, and then each one.
+async fn with_own_keys(
+    handle: &mut Handle<ClientHandler>,
+    target: &SshTarget,
+    offered: &mut Offered,
+) -> Result<bool, ComputeError> {
+    let place = (target.user.clone(), target.host.clone(), target.port);
+    let known = accepted_keys().get(&place).filter(|key| !offered.keys.contains(*key)).cloned();
+    for only in known.map(Some).into_iter().chain([None]) {
+        offered.only = only;
+        let signed_in = match &target.sign_in {
+            SignIn::Automatic(all) => with_each_key(handle, target, all, offered).await,
+            _ => with_agent(handle, &target.user, offered).await,
+        };
+        offered.only = None;
+        if signed_in? {
+            if let Some(key) = &offered.last {
+                accepted_keys().insert(place, key.clone());
+            }
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// CPV-FR-WQZD: the own file, then the agent, then the usual files. A source that
 /// is not there is no failure.
 async fn with_each_key(
@@ -255,7 +300,9 @@ async fn with_file(
     let key = match keys::try_file(file, passphrase) {
         FileKey::Ready(key) => key,
         FileKey::Locked => {
-            offered.locked.get_or_insert_with(|| file.to_string());
+            if offered.only.is_none() {
+                offered.locked.get_or_insert_with(|| file.to_string());
+            }
             return Ok(false);
         }
         FileKey::Absent => return Ok(false),

@@ -1,7 +1,8 @@
 # The host of `real_setup.rs`: a new server with an SSH server and nothing that a
 # run needs. The `sudo` of `author` asks for no password, the one of `guest` asks for
 # it, and `visitor` has none.
-FROM ubuntu:24.04
+ARG BASE=ubuntu:24.04
+FROM ${BASE}
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates dbus-user-session iptables libpam-systemd openssh-server procps sudo \
       systemd systemd-sysv \

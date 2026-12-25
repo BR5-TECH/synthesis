@@ -202,7 +202,7 @@ fn locked_key(passphrase: &str) -> String {
     locked.to_openssh(LineEnding::LF).unwrap().to_string()
 }
 
-// CPV-FR-WQZD, CPV-FR-HVXK: each key that the computer has gets its turn, also
+// CPV-FR-WQZD, CPV-FR-HVXK, CPV-FR-PZKW: each key that the computer has gets its turn, also
 // where the host takes few keys for one connection, and a locked key file is
 // named only where no other key opens the host.
 #[tokio::test]
@@ -236,16 +236,19 @@ async fn an_automatic_sign_in_offers_each_key_one_time() {
     let offered = || server.logins.lock().unwrap().len();
 
     let [a, b, c, d, e] = &strangers[..] else { panic!("five keys") };
-    // `a` is there two times, and the host gets it one time.
-    let many = with(a, &[a, b, &locked, c, d, e, &own]);
-    assert!(connect(&many).await.is_ok());
-    assert_eq!(offered(), 6);
-
     // One key for each connection, and at most five connections.
     *server.most_keys.lock().unwrap() = Some(1);
     let refused = connect(&with(a, &[b, c, d, e, &own])).await.err().unwrap();
     assert_eq!((refused.0.code, offered()), (ERR_SSH_UNREACHABLE, 5));
     *server.most_keys.lock().unwrap() = Some(2);
+
+    // `a` is there two times, and the host gets it one time.
+    let many = with(a, &[a, b, &locked, c, d, e, &own]);
+    assert!(connect(&many).await.is_ok());
+    assert_eq!(offered(), 6);
+    // CPV-FR-PZKW: the next connection offers only the key that the host accepted.
+    assert!(connect(&with(a, &[a, b, &locked, c, d, e, &own])).await.is_ok());
+    assert_eq!(offered(), 1);
 
     assert!(connect(&with(&absent, &[&own])).await.is_ok(), "a file that is not there");
     let (error, _) = connect(&with(&locked, &[a])).await.err().unwrap();

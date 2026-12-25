@@ -37,7 +37,10 @@ impl Host {
         let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/real-host");
         let file = here.join("Bare.Dockerfile");
         let (file, folder) = (file.to_str().unwrap(), here.to_str().unwrap());
-        docker(&["build", "--quiet", "--tag", IMAGE, "--file", file, folder]);
+        // Another system, such as one with `sudo-rs`, is a choice of who runs the test.
+        let base = std::env::var("SYNTHESIS_REAL_SETUP_BASE").unwrap_or("ubuntu:24.04".into());
+        let base = format!("BASE={base}");
+        docker(&["build", "--quiet", "--build-arg", &base, "--tag", IMAGE, "--file", file, folder]);
         let _ = Command::new("docker").args(["rm", "--force", "--volumes", NAME]).output();
         let run = "run --detach --privileged --hostname new-host --cgroupns host --tmpfs /run --tmpfs /tmp \
                    --volume /sys/fs/cgroup:/sys/fs/cgroup:rw --publish 127.0.0.1:0:22 --name";
@@ -72,7 +75,7 @@ impl Drop for Host {
 }
 
 // CPV-FR-WQZD, CPV-FR-HVXK, CPV-FR-GLRT, CPV-FR-NYBS, RNC-FR-ZQTB, RNC-FR-VOKH,
-// CPV-FR-TSSH, REX-FR-QMXA, REX-FR-HWBP, REX-FR-YCNV, REX-FR-TWCI, RNV-FR-KTYA: from an SSH configuration to
+// CPV-FR-TSSH, REX-FR-QMXA, REX-FR-HWBP, REX-FR-YCNV, REX-FR-TWCI, RNV-FR-KTYA, RNV-FR-JTQK: from an SSH configuration to
 // a host with Docker.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a Docker daemon that allows privileged containers; run `task uat:environment`"]
@@ -198,6 +201,34 @@ async fn a_new_server_becomes_a_host() {
     assert_eq!(tested["install"]["possible"], json!(true), "{tested}");
     let ready = laptop.ask("main", "install_host_tools", provider).await;
     assert_eq!((&ready["missing"], &ready["confirmed"]), (&json!([]), &json!(true)), "{ready}");
+
+    // RNV-FR-JTQK: an environment of a user whose `sudo` asks. Each act first says
+    // that it needs the password, and a wrong one changes nothing.
+    host.sh("apt-get remove -y docker.io && apt-get autoremove -y; gpasswd -d guest docker; true");
+    let input = json!({ "input": { "configHost": "locked" } });
+    let connected = laptop.ask("main", "connect_environment", input).await;
+    assert_eq!(connected["failure"], Value::Null, "{connected}");
+    let guest = connected["environment"]["id"].clone();
+    assert_ne!(guest, environment, "each user has an environment");
+    for what in ["docker", "linger"] {
+        let install = |password: Option<&str>| {
+            let args = json!({ "environment": guest, "what": what, "password": password });
+            invoke(&laptop.app, "main", "install_environment_tools", args)
+        };
+        let asked = install(None).await.expect("an answer");
+        assert_eq!(asked["state"], json!("needs_password"), "{what}: {asked}");
+        assert!(asked["command"].as_str().is_some_and(|c| c.starts_with("sudo ")), "{asked}");
+        let refused = install(Some("wrong")).await.expect_err("refused");
+        assert!(refused.to_string().contains("did not accept"), "{what}: {refused}");
+        let done = install(Some("open sesame")).await.expect("an answer");
+        assert_eq!(done["state"], json!("installed"), "{what}: {done}");
+    }
+    let named = json!({ "environment": guest });
+    let status = laptop.ask("main", "environment_status", named).await;
+    assert_eq!(status["dockerWorks"], json!(true), "{status}");
+    assert!(host.sh("ls /var/lib/systemd/linger").contains("guest"));
+    let kept = host.sh("grep -rl 'open sesame' /home /tmp /var/log /etc 2>/dev/null; true");
+    assert_eq!(kept, "", "no file of the host holds the password");
 
     // RNV-FR-HLOG: the services of the user run with no login.
     let linger = json!({ "environment": environment, "what": "linger" });

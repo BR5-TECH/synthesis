@@ -138,11 +138,16 @@ async fn first_connection(
 ) -> Result<String, Failure> {
     let app = all.app();
     let (_, laptop) = this_laptop()?;
-    let step = |step: Step| {
-        let _ = app.emit(ENVIRONMENT_CHANGED, json!({ "id": null, "sshHost": host, "step": step }));
+    let tell = |step: Step, approval: Option<&str>| {
+        let payload = json!({ "id": null, "sshHost": host, "step": step, "approval": approval });
+        let _ = app.emit(ENVIRONMENT_CHANGED, payload);
+    };
+    let step = |step: Step| tell(step, None);
+    let asks = |address: Option<&str>| {
+        tell(if address.is_some() { Step::Approve } else { Step::Connect }, address)
     };
     step(Step::Connect);
-    let machine = all.machines().open(&app, host).await?;
+    let machine = all.machines().open(&app, host, &asks).await?;
     let wish = Wish {
         laptop: &laptop,
         comes_back: ComesBack::default(),
@@ -197,7 +202,8 @@ pub struct SaveInput {
     pub name: String,
     pub way: Way,
     pub ssh_host: Option<String>,
-    pub direct: Option<DirectAddress>,
+    /// RNC-FR-MRVY.
+    pub own_addresses: Vec<String>,
 }
 
 #[tauri::command]
@@ -206,11 +212,12 @@ pub async fn save_environment(environment: SaveInput, all: All<'_>) -> Result<Vi
         return Err("Enter a name.".to_string());
     }
     all.record(&environment.id).map_err(|failure| failure.message)?;
+    let own_addresses = record::own_addresses(environment.own_addresses)?;
     all.change_record(&environment.id, |record| {
         record.name = environment.name.trim().to_string();
         record.way = environment.way;
         record.ssh_host = environment.ssh_host;
-        record.direct = environment.direct.filter(|direct| !direct.addresses.is_empty());
+        record.own_addresses = own_addresses;
     });
     all.publish(&environment.id);
     let record = all.record(&environment.id).map_err(|failure| failure.message)?;
@@ -236,8 +243,18 @@ pub async fn remove_environment(environment: String, all: All<'_>) -> Result<(),
 
 /// RNC-FR-PAIR: become a paired laptop with the code of the host.
 #[tauri::command]
-pub async fn pair_environment(code: String, all: All<'_>) -> Result<ConnectAnswer, String> {
+pub async fn pair_environment(
+    code: String,
+    address: Option<String>,
+    all: All<'_>,
+) -> Result<ConnectAnswer, String> {
     let all = all.inner().clone();
+    let own = record::own_addresses(address.into_iter().collect())?;
+    if let Some(known) = Code::from_text(&code).and_then(|code| all.record(&code.environment).ok())
+    {
+        // The pairing adds the address to these.
+        record::own_addresses([own.clone(), known.own_addresses].concat())?;
+    }
     let answer = |failure| ConnectAnswer { failure: Some(failure), ..Default::default() };
     let Some(code) = Code::from_text(&code) else {
         return Ok(answer(Failure::new(
@@ -247,7 +264,7 @@ pub async fn pair_environment(code: String, all: All<'_>) -> Result<ConnectAnswe
         )));
     };
     let id = code.environment.clone();
-    if let Err(failure) = pair(&all, code).await {
+    if let Err(failure) = pair(&all, code, own).await {
         all.log("a pairing did not succeed", &id, Some(reach::Transport::Direct), &failure.code);
         return Ok(answer(failure));
     }
@@ -256,11 +273,12 @@ pub async fn pair_environment(code: String, all: All<'_>) -> Result<ConnectAnswe
     Ok(ConnectAnswer { environment, ssh_host: None, failure })
 }
 
-async fn pair(all: &Environments, code: Code) -> Result<(), Failure> {
+async fn pair(all: &Environments, code: Code, own: Vec<String>) -> Result<(), Failure> {
     let (identity, laptop) = this_laptop()?;
     let direct = DirectAddress { port: code.port, addresses: code.addresses };
     // The identity is checked before the secret goes out.
-    let (reader, writer) = reach::direct(&direct, &code.environment, &identity, false).await?;
+    let (reader, writer, _) =
+        reach::direct(&direct.with(&own), &code.environment, &identity, false).await?;
     let greeted = greet(reader, writer, &laptop, Some(&code.secret), ComesBack::default()).await?;
     greeted.outbox.close();
     note(
@@ -270,6 +288,7 @@ async fn pair(all: &Environments, code: Code) -> Result<(), Failure> {
             name: greeted.host.name,
             os: greeted.host.os,
             direct: Some(direct),
+            own_addresses: own,
             ..Default::default()
         },
     )

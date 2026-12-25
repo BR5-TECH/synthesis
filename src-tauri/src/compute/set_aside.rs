@@ -13,8 +13,8 @@ use super::{
     ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_IMAGE_ARCH, ERR_IMAGE_MISSING,
     ERR_IMAGE_PREPARE, ERR_LOGIN, ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_PERMISSION,
     ERR_PROVIDER_INVALID, ERR_PROVIDER_MISSING, ERR_PROVISIONING_FAILED, ERR_SETUP, ERR_SPEND,
-    ERR_SSH_AGENT, ERR_SSH_AUTH, ERR_SSH_UNREACHABLE, ERR_TIMEOUT, ERR_TOKEN_REJECTED,
-    ERR_TOOL_MISSING,
+    ERR_SSH_AGENT, ERR_SSH_APPROVAL, ERR_SSH_AUTH, ERR_SSH_UNREACHABLE, ERR_TIMEOUT,
+    ERR_TOKEN_REJECTED, ERR_TOOL_MISSING,
 };
 
 /// EXP-FR-DOWN: how long a provider of VMs rests before the next try.
@@ -44,6 +44,7 @@ pub fn aside_kind(code: &str) -> Option<AsideKind> {
         | ERR_LOGIN
         | ERR_PERMISSION
         | ERR_SSH_AUTH
+        | ERR_SSH_APPROVAL
         | ERR_HOST_KEY_MISMATCH
         | ERR_HOST_KEY_UNCONFIRMED
         | ERR_NOT_READY
@@ -196,7 +197,13 @@ mod tests {
             ),
             (
                 Some(AsideKind::Refused),
-                &[ERR_TOKEN_REJECTED, ERR_SSH_AUTH, ERR_HOST_KEY_MISMATCH, ERR_IMAGE_MISSING],
+                &[
+                    ERR_TOKEN_REJECTED,
+                    ERR_SSH_AUTH,
+                    ERR_SSH_APPROVAL,
+                    ERR_HOST_KEY_MISMATCH,
+                    ERR_IMAGE_MISSING,
+                ],
             ),
             (None, &[ERR_CANCELLED, ERR_MACHINE_DESTROYED, ERR_EDITS_LEFT, ERR_REMOTE_COMMAND, ""]),
         ] {

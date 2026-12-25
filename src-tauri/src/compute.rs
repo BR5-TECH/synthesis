@@ -9,9 +9,11 @@ pub mod folders;
 pub mod hetzner;
 pub mod keys;
 pub mod ledger;
+pub mod login;
 pub mod manager;
 pub mod notices;
 pub mod provider;
+pub mod proxy;
 pub mod quit;
 pub mod registry;
 pub mod set_aside;
@@ -44,6 +46,8 @@ pub const ERR_LOGIN: &str = "login_required";
 pub const ERR_PERMISSION: &str = "permission_missing";
 pub const ERR_SSH_UNREACHABLE: &str = "ssh_unreachable";
 pub const ERR_SSH_AUTH: &str = "ssh_auth_failed";
+/// CPV-FR-SBLD: the author must approve the connection in the browser.
+pub const ERR_SSH_APPROVAL: &str = "ssh_needs_approval";
 /// The agent can answer at the next try, for example after the laptop wakes up.
 pub const ERR_SSH_AGENT: &str = "ssh_agent_unavailable";
 pub const ERR_HOST_KEY_MISMATCH: &str = "host_key_mismatch";

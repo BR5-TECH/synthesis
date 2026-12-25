@@ -41,11 +41,11 @@ async fn a_test_reports_the_host_and_a_provider_with_a_vm_stays() {
         ..Default::default()
     };
 
-    let first = test_provider(&manager, &provider).await.unwrap();
+    let first = test_provider(&manager, &provider, &|_| {}).await.unwrap();
     assert_eq!(first.fingerprint.as_deref(), Some(server.fingerprint.as_str()));
     assert!(!first.confirmed && first.system.is_none());
     provider.host_fingerprint = first.fingerprint;
-    let second = test_provider(&manager, &provider).await.unwrap();
+    let second = test_provider(&manager, &provider, &|_| {}).await.unwrap();
     assert!(second.confirmed);
     assert!(!second.system.unwrap().is_empty());
 

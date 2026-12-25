@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use super::aws::login::{self, Account, Endpoints};
 use super::aws::AwsSettings;
 use super::ledger::{EndReason, Ledger};
+use super::login::Asks;
 use super::manager::{ComputeManager, SshConnector};
 use super::notices::{notices, ComputeNotice};
 use super::provider::{ComputeProvider, PriceQuote, ServerType};
@@ -38,6 +39,8 @@ const SCAN_PERIOD_MS: u64 = 60 * 60_000;
 
 pub const CHANGED_EVENT: &str = "compute-changed";
 pub const NOTICES_EVENT: &str = "compute-notices-changed";
+/// CPV-FR-CLDC: a connection test waits for the author, or its wait ended.
+pub const APPROVAL_EVENT: &str = "compute-approval-changed";
 
 /// The compute state of the application: one manager, made on first use.
 #[derive(Default)]
@@ -119,6 +122,7 @@ pub struct ProviderTest {
 pub async fn test_provider(
     manager: &ComputeManager,
     provider: &ProviderRecord,
+    asks: Asks<'_>,
 ) -> Result<ProviderTest, ComputeError> {
     if provider.kind.provisions() {
         let adapter = manager.registry.adapter(provider)?;
@@ -131,7 +135,7 @@ pub async fn test_provider(
         });
     }
     let target = manager.host_target(provider)?;
-    let shell = match ssh::connect(&target).await {
+    let shell = match ssh::connect_for(&target, Some(asks)).await {
         Ok(shell) => shell,
         // CPV-FR-HKEY: nothing runs before the author confirms the key.
         Err((error, Some(fingerprint))) if error.code == ERR_HOST_KEY_UNCONFIRMED => {
@@ -326,7 +330,14 @@ pub async fn test_compute_provider<R: Runtime>(
     let manager = state.manager();
     let provider = manager.registry.get(&app.state::<GlobalSettingsStore>(), &id);
     let tested = match provider {
-        Ok(provider) => test_provider(&manager, &provider).await,
+        Ok(provider) => {
+            // CPV-FR-CLDC: the author waits for this test.
+            let asks = |address: Option<&str>| {
+                let payload = serde_json::json!({ "providerId": id, "address": address });
+                let _ = app.emit(APPROVAL_EVENT, payload);
+            };
+            test_provider(&manager, &provider, &asks).await
+        }
         Err(error) => Err(error),
     };
     if let Ok(ProviderTest { architecture: Some(architecture), .. }) = &tested {

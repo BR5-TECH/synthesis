@@ -3,12 +3,17 @@
  * RNU-FR-STEP): the step in words, the host key to confirm, or the failure with
  * what to do.
  */
+import { useEffect, useRef } from "react";
+
 import type { EnvironmentFailure, EnvironmentStep } from "../../types";
+import { ApprovalNotice } from "./ApprovalNotice";
 import { STEP_TEXT } from "./environmentText";
 
 interface ConnectStepsProps {
   name: string;
   step: EnvironmentStep | null;
+  /** CPV-FR-CLDC: where the author approves the connection. */
+  approval: string | null;
   failure: EnvironmentFailure | null;
   onCancel: () => void;
   onRetry: () => void;
@@ -20,6 +25,7 @@ interface ConnectStepsProps {
 export function ConnectSteps({
   name,
   step,
+  approval,
   failure,
   onCancel,
   onRetry,
@@ -27,17 +33,29 @@ export function ConnectSteps({
   onUpdateNow,
   onBack,
 }: ConnectStepsProps) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  // The button of an approval goes away with it, and the focus stays here.
+  useEffect(() => {
+    if (!approval && document.activeElement === document.body) cancelRef.current?.focus();
+  }, [approval]);
+
   if (!failure) {
     return (
       <>
-        <div className="modal__body">
-          <p className="env-progress" role="status">
+        <div className="modal__body" role="status">
+          <p className="env-progress">
             <span className="env-progress__dot" aria-hidden="true" />
             {STEP_TEXT[step ?? "connect"]}…
           </p>
+          {approval && <ApprovalNotice name={name} address={approval} />}
         </div>
         <div className="modal__actions">
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onCancel}>
+          <button
+            ref={cancelRef}
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={onCancel}
+          >
             Cancel
           </button>
         </div>

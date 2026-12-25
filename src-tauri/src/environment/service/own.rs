@@ -7,10 +7,12 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use super::hub::{answer, failure, Hub, Outcome};
+use super::place;
 use super::record::{Direct, Ended};
 use super::vault::Mode;
 use crate::environment::copy::{self, Bundle, Left};
 use crate::environment::pairing::{Code, VALID_MS};
+use crate::tailscale;
 
 fn text(args: &Value, name: &str) -> String {
     args.get(name).and_then(Value::as_str).unwrap_or_default().to_string()
@@ -22,7 +24,7 @@ fn refused(message: String) -> Value {
 
 pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcome {
     match cmd {
-        "environment_status" => status(hub, laptop),
+        "environment_status" => status(hub, laptop).await,
         "list_environment_folder" => {
             let path = text(&args, "path");
             let files = args.get("files") == Some(&Value::Bool(true));
@@ -63,7 +65,7 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             follow_autostart(hub).await;
             hub.log("the place of the key of the secrets changed", laptop, "ok");
             hub.share_key();
-            status(hub, laptop)
+            status(hub, laptop).await
         }
         "reset_environment_secrets" => {
             hub.secrets.reset().map_err(refused)?;
@@ -71,7 +73,7 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             hub.log("the secrets of the environment were reset", laptop, "ok");
             hub.share_key();
             hub.start_work().await;
-            status(hub, laptop)
+            status(hub, laptop).await
         }
         "import_environment_settings" => {
             let bundle = args.get("bundle").cloned().unwrap_or_default();
@@ -90,9 +92,13 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
                     "Turn direct connections on before you pair a laptop.",
                 ));
             }
+            // A code with no address pairs nobody.
+            place::to_set_up(&direct.address, tailscale::read_again)
+                .await
+                .map_err(|message| failure("direct_address_not_usable", &message))?;
             let secret = super::lock(&hub.book).open((hub.now_ms)());
             let code = Code {
-                addresses: super::listen::addresses(&direct.address),
+                addresses: place::addresses(&direct.address, &tailscale::now().await),
                 port: direct.port,
                 environment: hub.identity.id(),
                 secret,
@@ -121,7 +127,7 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             let (id, name, now) = (laptop.to_string(), hub.name_of(laptop), (hub.now_ms)());
             hub.change_config(|config| config.note_laptop(&id, &name, now)).map_err(refused)?;
             hub.log("a laptop was paired through its connection", laptop, "ok");
-            status(hub, laptop)
+            status(hub, laptop).await
         }
         // RNC-FR-FILE: a command writes its file here, and the laptop takes it.
         "make_environment_export" => answer(&hub.home.make_export().map_err(refused)?),
@@ -132,15 +138,20 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
     }
 }
 
-fn status(hub: &Hub, laptop: &str) -> Outcome {
+async fn status(hub: &Hub, laptop: &str) -> Outcome {
     let config = hub.config();
+    let tailnet = tailscale::now().await;
+    if let Some(app) = hub.app() {
+        tailscale::note(app, &tailnet);
+    }
     answer(&json!({
         "host": hub.host(),
         "secretMode": hub.secret_mode(),
         "locked": hub.secrets.is_locked(),
         "direct": config.direct,
         "paired": config.is_paired(laptop),
-        "addresses": super::listen::addresses(&config.direct.address),
+        "addresses": place::addresses(&config.direct.address, &tailnet),
+        "tailscale": tailnet.state,
         "openProjects": hub.projects().open,
         "work": super::work::in_progress(hub),
         "turns": super::work::in_a_turn(hub),
@@ -238,7 +249,7 @@ async fn set_direct(hub: &Arc<Hub>, laptop: &str, direct: Direct) -> Outcome {
         hub.log("direct connections changed", "", if direct.enabled { "on" } else { "off" });
         follow_autostart(hub).await;
     }
-    status(hub, laptop)
+    status(hub, laptop).await
 }
 
 fn with_titles(hub: &Hub, mut rows: Vec<Ended>) -> Vec<Ended> {

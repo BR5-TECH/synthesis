@@ -63,7 +63,8 @@ pub struct Bundle {
 #[serde(rename_all = "camelCase")]
 pub struct Left {
     pub name: String,
-    /// `this_computer`, `key_on_this_computer`, or a code of a check.
+    /// `this_computer`, what belongs to it (`key_on_this_computer` and others), or
+    /// a code of a check.
     pub reason: String,
 }
 
@@ -139,15 +140,23 @@ pub fn pack(
     }
     if wants(Group::Compute) {
         let records = store.load_compute_providers()?;
-        // A key file and the SSH agent are of this laptop.
-        let (there, here): (Vec<_>, Vec<_>) =
-            records.into_iter().partition(|r| r.kind.provisions() || r.auth == SshAuth::StoredKey);
-        skipped.extend(here.iter().map(|r| left(&r.label, "key_on_this_computer")));
+        // What belongs to this laptop: a key file, the SSH agent, its place in the
+        // tailnet, and its programs.
+        let of_laptop = |r: &ProviderRecord| match (r.kind.provisions(), r.auth) {
+            (true, _) => None,
+            _ if r.proxy_command.is_some() => Some("proxy_on_this_computer"),
+            (_, SshAuth::StoredKey) => None,
+            (_, SshAuth::Tailscale) => Some("tailscale_on_this_computer"),
+            (_, SshAuth::KeyFile | SshAuth::Agent) => Some("key_on_this_computer"),
+        };
+        let (here, there): (Vec<_>, Vec<_>) =
+            records.into_iter().partition(|r| of_laptop(r).is_some());
+        skipped.extend(here.iter().filter_map(|r| Some(left(&r.label, of_laptop(r)?))));
         let known = ids(&there, |r| &r.id);
         let (there, no_way): (Vec<_>, Vec<_>) = there
             .into_iter()
             .partition(|r| r.jump_host_id.as_ref().is_none_or(|jump| known.contains(jump)));
-        skipped.extend(no_way.iter().map(|r| left(&r.label, "key_on_this_computer")));
+        skipped.extend(no_way.iter().map(|r| left(&r.label, "jump_host_not_copied")));
         // A sign-in renews itself, so two computers cannot share one.
         let (signed_in, own): (Vec<_>, Vec<_>) =
             there.iter().partition(|r| r.kind == ProviderKind::Aws);
@@ -417,12 +426,30 @@ mod tests {
             .save_compute_providers(vec![
                 host("h1", SshAuth::StoredKey),
                 host("h2", SshAuth::Agent),
+                host("h3", SshAuth::Tailscale),
+                ProviderRecord {
+                    proxy_command: Some("nc %h %p".to_string()),
+                    ..host("h4", SshAuth::StoredKey)
+                },
+                ProviderRecord {
+                    jump_host_id: Some("h2".to_string()),
+                    ..host("h5", SshAuth::StoredKey)
+                },
             ])
             .unwrap();
 
         let groups = [Group::Agents, Group::AiProviders, Group::Compute];
         let (bundle, skipped) = pack(&laptop, &vault, &groups).unwrap();
-        assert_eq!(skipped, [left("local", "this_computer"), left("h2", "key_on_this_computer")]);
+        assert_eq!(
+            skipped,
+            [
+                left("local", "this_computer"),
+                left("h2", "key_on_this_computer"),
+                left("h3", "tailscale_on_this_computer"),
+                left("h4", "proxy_on_this_computer"),
+                left("h5", "jump_host_not_copied"),
+            ]
+        );
 
         let environment = GlobalSettingsStore::in_memory();
         let own = api("mistral", "https://m.example");

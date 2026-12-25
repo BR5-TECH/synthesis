@@ -3,9 +3,10 @@
  * confirmation and the spend confirmation (RXU-FR-TEST, RXU-FR-SPND,
  * RXU-FR-WARN), and a new sign-in to AWS (RXU-FR-GEYG).
  */
-import { useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 
 import * as api from "../../api";
+import { onComputeApprovalChanged } from "../../computeEvents";
 import { logInfo, logWarn } from "../../logging";
 import type { ComputeProvider, ComputeProviderTest } from "../../types/compute";
 import {
@@ -18,6 +19,7 @@ import {
   limitsText,
   testedSettings,
 } from "./computeText";
+import { ApprovalNotice } from "../environments/ApprovalNotice";
 import { initialInput } from "./formFields";
 import { sizeText } from "./sizeModel";
 import { useAwsSignIn } from "./useAwsSignIn";
@@ -37,6 +39,7 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
   // RXU-FR-SPND: a test of earlier settings gives no price to confirm.
   const test = tested?.settings === testedSettings(provider) ? tested.result : null;
   const [testing, setTesting] = useState(false);
+  const [approval, setApproval] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const ssh = provider.kind === "ssh";
@@ -44,6 +47,26 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
   const signIn = useAwsSignIn();
   const testButton = useRef<HTMLButtonElement>(null);
   const signInButton = useRef<HTMLButtonElement>(null);
+
+  // CPV-FR-CLDC: the host of this test can ask the author.
+  useEffect(() => {
+    if (!testing) return;
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void onComputeApprovalChanged((change) => {
+      if (change.providerId === provider.id) setApproval(change.address);
+    })
+      .then((fn) => {
+        if (gone) fn();
+        else stop = fn;
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+      stop?.();
+      setApproval(null);
+    };
+  }, [testing, provider.id]);
 
   const refused = (action: string, reason: unknown) => {
     logWarn(["frontend", "remote"], "compute provider action refused", {
@@ -164,7 +187,9 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
         {" · "}
         {aws
           ? `account ${aws.accountName} (${aws.accountId}) · role ${aws.roleName}`
-          : `${ssh ? "key" : "token"} ${provider.maskedHint}`}
+          : provider.auth === "tailscale"
+            ? provider.maskedHint
+            : `${ssh ? "key" : "token"} ${provider.maskedHint}`}
       </p>
       {(provider.loginRequired || signIn.waiting) && (
         <div className="compute-sign-in">
@@ -220,6 +245,7 @@ export function ProviderRow({ provider, onEdit, onChanged, editRef }: ProviderRo
         </p>
       )}
       <div role="status">
+        {approval && <ApprovalNotice name={provider.label} address={approval} />}
         {test && ssh && !test.confirmed && test.fingerprint && (
           <div className="compute-confirm">
             <p className="t-ui-xs">Compare this host key fingerprint with the one of your host.</p>

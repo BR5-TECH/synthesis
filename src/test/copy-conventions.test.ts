@@ -59,6 +59,10 @@ const LITERAL_EXAMPLES = new Set([
   // host itself spells them.
   "build.example.com",
   "agent",
+  // An address with a port, and a command of the author (RNU-FR-ENVS,
+  // CPV-FR-JXME).
+  "box.example.com:7421",
+  "cloudflared access ssh --hostname %h",
   // The start URL of an IAM Identity Center, and a subnet id (RXU-FR-BNKL).
   "https://acme.awsapps.com/start",
   "subnet-0123456789abcdef0",

@@ -40,6 +40,7 @@ const status = (over: Partial<EnvironmentStatus> = {}): EnvironmentStatus => ({
   direct: { enabled: false, address: "0.0.0.0", port: 7421 },
   paired: false,
   addresses: ["192.0.2.7"],
+  tailscale: "not_installed",
   openProjects: [],
   work: [],
   turns: [],
@@ -65,20 +66,22 @@ afterEach(() => {
 });
 
 describe("Global settings, Environments", () => {
-  it("RNU-FR-ENVS: the way and the addresses are saved with the rest of the record, and a remove asks", async () => {
+  it("RNU-FR-ENVS, RNC-FR-MRVY: the way and the own addresses are saved with the rest of the record, and a remove asks", async () => {
     const direct = { addresses: ["192.0.2.7"], port: 7421 };
-    api.listEnvironments.mockResolvedValue([environment({ ...OFFLINE, direct })]);
+    const ownAddresses = ["vpn.example.com"];
+    api.listEnvironments.mockResolvedValue([environment({ ...OFFLINE, direct, ownAddresses })]);
     render(<EnvironmentsSettings />);
-    const record = { id: "b01d", name: "Build box", way: "automatic", sshHost: "h1", direct };
+    const record = { id: "b01d", name: "Build box", way: "automatic", sshHost: "h1", ownAddresses };
 
     await userEvent.selectOptions(await screen.findByLabelText("Connection"), "direct_only");
     expect(api.saveEnvironment).toHaveBeenLastCalledWith({ ...record, way: "direct_only" });
-    const addresses = screen.getByLabelText("Addresses for the direct connection");
-    await userEvent.type(addresses, ", box.local");
+    expect(screen.getByText(/^Known addresses of the host: 192\.0\.2\.7, port 7421\./)).toBeVisible();
+    const addresses = screen.getByLabelText(/^Your addresses for the direct connection/);
+    await userEvent.type(addresses, ", box.local:80");
     await userEvent.tab();
     expect(api.saveEnvironment).toHaveBeenLastCalledWith({
       ...record,
-      direct: { addresses: ["192.0.2.7", "box.local"], port: 7421 },
+      ownAddresses: ["vpn.example.com", "box.local:80"],
     });
     // The settings of the service need a connection.
     expect(api.environmentStatus).not.toHaveBeenCalled();
@@ -106,6 +109,7 @@ describe("Global settings, Environments", () => {
     api.environmentStatus.mockResolvedValue(status({ direct, paired: true }));
     api.listPairedLaptops.mockResolvedValue([{ id: "l1", name: "Office Mac", lastSeenMs: 1 }]);
     api.removePairedLaptop.mockResolvedValue([]);
+    expect(screen.queryByRole("option", { name: "Only Tailscale" })).toBeNull();
     const accept = screen.getByRole("checkbox", { name: /^Accept connections from the network/ });
     expect(accept).toHaveAccessibleName(/all the rights of the account me on this host, terminals included/);
     await user.click(accept);
@@ -123,6 +127,36 @@ describe("Global settings, Environments", () => {
     expect(await screen.findByText("synthesis-pair-x")).toBeVisible();
     act(() => vi.advanceTimersByTime(601_000));
     expect(screen.queryByText("synthesis-pair-x")).toBeNull();
+  });
+
+  it("RNU-FR-BPVJ: the author chooses where the host listens", async () => {
+    api.listEnvironments.mockResolvedValue([environment()]);
+    api.environmentStatus.mockResolvedValue(status({ tailscale: "stopped" }));
+    render(<EnvironmentsSettings />);
+    const place = await screen.findByLabelText("Listen on");
+    const accept = screen.getByRole("checkbox", { name: /^Accept connections from the network/ });
+    expect(place).toHaveDisplayValue("Each network");
+    await userEvent.selectOptions(place, "One address");
+    expect(accept).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Address"), "192.0.2.7");
+    await userEvent.click(accept);
+    const one = { enabled: true, address: "192.0.2.7", port: 7421 };
+    expect(api.setDirectConnections).toHaveBeenLastCalledWith("b01d", one);
+    await userEvent.selectOptions(place, "Only Tailscale");
+    expect(screen.getByText(/Tailscale is not connected on the host now/)).toBeVisible();
+
+    const direct = { enabled: true, address: "tailscale", port: 7421 };
+    api.environmentStatus.mockResolvedValue(status({ tailscale: "running", direct }));
+    await userEvent.click(accept);
+    expect(api.setDirectConnections).toHaveBeenLastCalledWith("b01d", direct);
+    await waitFor(() => expect(screen.queryByText(/not connected on the host/)).toBeNull());
+
+    // An entry that was not applied is no part of the switch.
+    await userEvent.selectOptions(screen.getByLabelText("Listen on"), "One address");
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: /^Accept connections from the network/ }),
+    );
+    expect(api.setDirectConnections).toHaveBeenLastCalledWith("b01d", { ...direct, enabled: false });
   });
 
   it("RNU-FR-CHNG: a token that changed here is copied again with one press", async () => {

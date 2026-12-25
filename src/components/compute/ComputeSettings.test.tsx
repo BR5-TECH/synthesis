@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ComputeSettings } from "./ComputeSettings";
@@ -17,7 +17,17 @@ const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
+type Handler = (event: { payload: unknown }) => void;
+const listeners = vi.hoisted(() => new Map<string, Set<unknown>>());
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: (name: string, handler: unknown) => {
+    const known = listeners.get(name) ?? new Set();
+    listeners.set(name, known.add(handler));
+    return Promise.resolve(() => known.delete(handler));
+  },
+}));
+const openUrl = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 /** What each command answers. A command with no answer is rejected. */
 let answers: Record<string, (args: Record<string, unknown>) => unknown>;
@@ -28,6 +38,8 @@ afterEach(cleanup);
 
 beforeEach(() => {
   resetLogBufferForTest();
+  listeners.clear();
+  openUrl.mockReset().mockResolvedValue(undefined);
   answers = {
     append_log_records: () => undefined,
     list_compute_kinds: () => computeKinds(),
@@ -160,8 +172,35 @@ describe("Global settings, Compute", () => {
     );
   });
 
+  it("RXU-FR-TEST, CPV-FR-CLDC: a test shows where to approve it, and only for its own host", async () => {
+    const user = userEvent.setup();
+    let finish: (value: unknown) => void = () => {};
+    answers.test_compute_provider = () => new Promise((resolve) => (finish = resolve));
+    render(<ComputeSettings />);
+    const ssh = within(await card("Build server"));
+    await user.click(ssh.getByRole("button", { name: "Test connection" }));
+    await waitFor(() => expect(listeners.get("compute-approval-changed")?.size).toBe(1));
+    const tell = (providerId: string, address: string | null) =>
+      act(() =>
+        listeners
+          .get("compute-approval-changed")
+          ?.forEach((handler) => (handler as Handler)({ payload: { providerId, address } })),
+      );
+    const address = "https://login.example.com/a/1f2";
+    tell("cp-other", address);
+    expect(ssh.queryByRole("button", { name: "Open in browser" })).toBeNull();
+    tell("cp-ssh", address);
+    await user.click(ssh.getByRole("button", { name: "Open in browser" }));
+    expect(openUrl).toHaveBeenCalledWith(address);
+    finish({ fingerprint: "SHA256:abc", confirmed: true, system: "Linux 6.8", missing: [], price: null });
+    expect(await ssh.findByText(/Connected to Linux 6\.8/)).toBeVisible();
+    expect(ssh.queryByRole("button", { name: "Open in browser" })).toBeNull();
+  });
+
   it("RXU-FR-FORM, RXU-FR-SECR: an edit with an empty secret keeps the stored one, and a refusal shows", async () => {
     const user = userEvent.setup();
+    // A way that the edit does not touch stays (CPV-FR-JXME).
+    answers.list_compute_providers = () => [computeProvider({ proxyCommand: "nc %h %p" })];
     answers.save_compute_provider = () =>
       Promise.reject(new Error("provider_invalid: Give a host and a user."));
     render(<ComputeSettings />);
@@ -181,7 +220,28 @@ describe("Global settings, Compute", () => {
     expect(await form.findByRole("alert")).toHaveTextContent("Give a host and a user.");
     const [{ provider }] = calls("save_compute_provider") as [{ provider: object }];
     expect(provider).toMatchObject({ id: "cp-ssh", host: "build.example.com", maxRuns: 4 });
+    expect(provider).toMatchObject({ proxyCommand: "nc %h %p", jumpHostId: null });
     expect(provider).toMatchObject({ secret: undefined, passphrase: undefined });
+  });
+
+  it("RXU-FR-FORM, CPV-FR-XSIM: the author can leave a jump host that is gone", async () => {
+    const user = userEvent.setup();
+    answers.list_compute_providers = () => [
+      computeProvider({ jumpHostId: "cp-gone" }),
+      computeProvider({ id: "cp-edge", label: "Edge" }),
+    ];
+    render(<ComputeSettings />);
+    await user.click(within(await card("Build server")).getByRole("button", { name: "Edit" }));
+    const jump = screen.getByLabelText(/^Jump host/);
+    const proxy = screen.getByLabelText(/^Proxy command/);
+    expect(jump).toHaveDisplayValue("Removed host");
+    expect(proxy).toBeDisabled();
+    await user.selectOptions(jump, "None");
+    expect(proxy).toBeEnabled();
+    await user.type(proxy, "nc");
+    expect(jump).toBeDisabled();
+    await user.clear(proxy);
+    expect(jump).toBeEnabled();
   });
 
   it("RXU-FR-FDEF, RXU-FR-VYZV: a VM that the vendor does not delete says why and can be forgotten, and a check shows the new state", async () => {

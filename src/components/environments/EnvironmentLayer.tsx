@@ -13,6 +13,7 @@ import { logInfo, logWarn } from "../../logging";
 import { useEnvironment } from "../../state/environments";
 import { resyncNow, useReturnEpoch } from "../../state/resync";
 import type { EndedRun } from "../../types";
+import { ApprovalNotice } from "./ApprovalNotice";
 import { codeOf, endedText, lostText, sentenceOf } from "./environmentText";
 import { LockedSecrets } from "./LockedSecrets";
 
@@ -54,6 +55,9 @@ export function ConnectionLine({ environment: id }: { environment: string }) {
   return (
     <div className="env-line" role="status" data-state={environment.state}>
       <span className="env-line__text">{lostText(environment, now)}</span>
+      {environment.approval && (
+        <ApprovalNotice name={environment.name} address={environment.approval} />
+      )}
       {waits && (
         <button
           type="button"

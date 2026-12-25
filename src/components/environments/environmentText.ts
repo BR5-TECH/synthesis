@@ -38,6 +38,7 @@ export const WAY_TEXT: Record<EnvironmentWay, string> = {
 /** RNU-FR-STEP. */
 export const STEP_TEXT: Record<EnvironmentStep, string> = {
   connect: "Connecting to the host",
+  approve: "Waiting for your approval in the browser",
   install: "Installing the service on the host. The first time takes some minutes",
   update: "Replacing the older service",
   start: "Starting the service",
@@ -66,6 +67,12 @@ export function leftText({ name, reason }: SettingsLeft): string {
       return `${shown} was not copied, because its address is this computer.`;
     case "key_on_this_computer":
       return `${shown} was not copied, because its SSH key stays on this computer.`;
+    case "tailscale_on_this_computer":
+      return `${shown} was not copied, because its sign-in is the place of this computer in the tailnet. Add it in the settings of the environment.`;
+    case "proxy_on_this_computer":
+      return `${shown} was not copied, because its proxy command is for this computer. Add it in the settings of the environment.`;
+    case "jump_host_not_copied":
+      return `${shown} was not copied, because its jump host was not copied.`;
     case "docker_not_found":
       return "Docker was not found on the host, and the agents need it. Install it there, then open the settings of the environment, Docker section.";
     case "docker_daemon_unreachable":
@@ -108,6 +115,7 @@ export function lostText(environment: Environment, nowMs: number): string {
     return `${name} answers with another key than before. Someone can be between you and the host, or the host was installed again. Trust the new key only if you know why it changed: ${failure.fingerprint}`;
   if (state === "failed") return `No connection to ${name}. ${failure?.message ?? ""}`.trim();
   if (failure?.code === "service_update_waits") return `${name}: ${failure.message}`;
+  if (environment.approval) return `No connection to ${name}. Runs continue there.`;
   const next =
     nextTryMs === null ? "Trying now." : `Next try in ${secondsUntil(nextTryMs, nowMs)} s.`;
   return `No connection to ${name}. Runs continue there. ${next}`;

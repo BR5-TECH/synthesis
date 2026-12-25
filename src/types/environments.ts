@@ -13,7 +13,7 @@ export type EnvironmentLinkState =
   | "connected"
   | "reconnecting"
   | "failed";
-export type EnvironmentStep = "connect" | "install" | "update" | "start";
+export type EnvironmentStep = "connect" | "approve" | "install" | "update" | "start";
 
 export interface DirectAddress {
   addresses: string[];
@@ -50,9 +50,15 @@ export interface Environment {
   way: EnvironmentWay;
   sshHost?: string;
   direct?: DirectAddress;
+  /** RNC-FR-MRVY: a name or an IP address, with an optional port. */
+  ownAddresses?: string[];
   state: EnvironmentLinkState;
   step: EnvironmentStep | null;
   transport: EnvironmentTransport | null;
+  /** The host or the address of the connection that stands. */
+  address: string | null;
+  /** CPV-FR-CLDC: where the author approves the connection that is made. */
+  approval: string | null;
   failure: EnvironmentFailure | null;
   /** The time of the next try, in Unix milliseconds. */
   nextTryMs: number | null;
@@ -85,6 +91,7 @@ export type SshHostInput = Pick<ComputeProviderInput, "label" | "host" | "port" 
   auth: SshAuth;
   keyPath: string;
   jumpHostId: string | null;
+  proxyCommand: string | null;
   secret?: string;
   passphrase?: string;
 };
@@ -97,12 +104,31 @@ export interface SshConfigHost {
   port: number;
   keyPath: string;
   jump: string;
+  proxyCommand: string;
+}
+
+/** TSC-FR-IUPB. */
+export type TailscaleState = "not_installed" | "stopped" | "needs_sign_in" | "running" | "unknown";
+
+/** TSC-FR-TJLA. */
+export interface TailscaleComputer {
+  name: string;
+  address: string;
+  os: string;
+  online: boolean;
+  tailscaleSsh: boolean;
+}
+
+export interface TailscaleComputers {
+  state: TailscaleState;
+  computers: TailscaleComputer[];
 }
 
 export type SecretMode = "locked" | "kept";
 
 export interface DirectSetup {
   enabled: boolean;
+  /** `tailscale` is the tailnet alone (RNC-FR-HCXM). */
   address: string;
   port: number;
 }
@@ -115,6 +141,8 @@ export interface EnvironmentStatus {
   /** This laptop can use direct connections. */
   paired: boolean;
   addresses: string[];
+  /** The Tailscale of the host. */
+  tailscale: TailscaleState;
   openProjects: string[];
   /** The projects with work in progress. */
   work: string[];

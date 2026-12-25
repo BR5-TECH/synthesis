@@ -51,6 +51,22 @@
 @keyframes env-pulse { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .env-progress__dot { animation: none; } }
 
+/* ---------- An approval in the browser ---------- */
+.env-approval { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0; }
+.env-approval__text {
+  flex: 1 1 260px; min-width: 0; max-width: 68ch;
+  font-size: var(--fs-ui-sm); line-height: var(--lh-normal); color: var(--fg-1);
+  overflow-wrap: anywhere;
+  /* The author can copy the address where the browser does not open. */
+  -webkit-user-select: text; user-select: text;
+}
+.env-progress + .env-approval { margin-top: var(--sp-3); }
+.env-line .env-approval { flex: 2 1 0; }
+.env-line .env-approval__text { max-width: none; }
+
+/* A jump host and a proxy command: the one that is in use closes the other. */
+.ssh-through:disabled { background: var(--bg-panel); color: var(--fg-3); cursor: default; opacity: 1; }
+
 /* ---------- Choices ---------- */
 .env-choice { display: flex; flex-direction: column; gap: var(--sp-2); }
 .env-choice--grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--sp-2) var(--sp-4); }

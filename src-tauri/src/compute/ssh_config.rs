@@ -1,7 +1,8 @@
 //! The hosts of the SSH configuration file of the author (RNC-FR-SSHA).
 //!
-//! The file is read for the names, the users, the ports, the key files, and the
-//! jump hosts that it gives. No other option is used, and nothing in it is run.
+//! The file is read for the names, the users, the ports, the key files, the
+//! jump hosts, and the proxy commands that it gives. No other option is used, and
+//! nothing in it is run here: the author sees a proxy command in the form first.
 
 use serde::Serialize;
 
@@ -16,6 +17,7 @@ pub struct ConfigHost {
     pub key_path: String,
     /// The alias or the address of the jump host.
     pub jump: String,
+    pub proxy_command: String,
 }
 
 /// Whether a name fits a pattern with `*` and `?`.
@@ -50,7 +52,10 @@ fn option(line: &str) -> Option<(String, String)> {
     }
     let (word, value) = line.split_once(|c: char| c.is_whitespace() || c == '=')?;
     let value = value.trim_start_matches(|c: char| c.is_whitespace() || c == '=').trim();
-    Some((word.to_lowercase(), value.trim_matches('"').to_string()))
+    let word = word.to_lowercase();
+    // `ssh` gives a proxy command to the shell as it is written, with its quotes.
+    let value = if word == "proxycommand" { value } else { value.trim_matches('"') };
+    Some((word, value.to_string()))
 }
 
 /// The key words and the values of one block.
@@ -85,16 +90,24 @@ pub fn hosts(text: &str) -> Vec<ConfigHost> {
             let refused = names.iter().filter_map(|n| n.strip_prefix('!')).any(|n| fits(n, alias));
             !refused && names.iter().any(|name| fits(name, alias))
         };
-        let value = |wanted: &str| {
+        let first = |wanted: &[&str]| {
             blocks
                 .iter()
                 .filter(|(names, _)| applies(names))
                 .flat_map(|(_, options)| options)
-                .find(|(word, _)| word == wanted)
-                .map(|(_, value)| value.clone())
+                .find(|(word, _)| wanted.contains(&word.as_str()))
+                .cloned()
         };
+        let value = |wanted: &str| first(&[wanted]).map(|(_, value)| value);
         let host = value("hostname").unwrap_or_else(|| alias.clone()).replace("%h", alias);
-        let jump = value("proxyjump").filter(|jump| jump != "none").unwrap_or_default();
+        // The first of the two counts, and `none` ends the search too.
+        let (way, through) = first(&["proxyjump", "proxycommand"])
+            .filter(|(_, through)| through != "none")
+            .unwrap_or_default();
+        let (jump, proxy_command) = match way.as_str() {
+            "proxycommand" => (String::new(), through),
+            _ => (through, String::new()),
+        };
         found.push(ConfigHost {
             alias: alias.clone(),
             host,
@@ -103,6 +116,7 @@ pub fn hosts(text: &str) -> Vec<ConfigHost> {
             key_path: value("identityfile").unwrap_or_default(),
             // Of a chain, the last one is next to the host.
             jump: jump.rsplit(',').next().unwrap_or_default().trim().to_string(),
+            proxy_command,
         });
     }
     found
@@ -130,6 +144,10 @@ Match exec \"rm -rf /\"
   User nobody
 Host old.example.org
   ProxyJump none
+  ProxyCommand never
+Host ssm
+  ProxyCommand sh -c \"aws ssm start-session --target %h --parameters 'portNumber=%p'\"
+  ProxyJump box
 Host *
   Port 2200
 ";
@@ -140,13 +158,17 @@ Host *
             port,
             key_path: key.to_string(),
             jump: jump.to_string(),
+            proxy_command: String::new(),
         };
+        let command =
+            "sh -c \"aws ssm start-session --target %h --parameters 'portNumber=%p'\"".to_string();
         assert_eq!(
             hosts(text),
             [
                 host("box", "box.example.com", 2222, "~/.ssh/work key", ""),
                 host("lab", "lab", 2200, "", "box"),
                 host("old.example.org", "old.example.org", 2200, "", ""),
+                ConfigHost { proxy_command: command, ..host("ssm", "ssm", 2200, "", "") },
             ]
         );
         for (pattern, name, expected) in [

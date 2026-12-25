@@ -49,6 +49,7 @@ export function initialInput(
     auth: provider?.auth ?? "stored_key",
     keyPath: provider?.keyPath ?? "",
     jumpHostId: provider?.jumpHostId ?? null,
+    proxyCommand: provider?.proxyCommand ?? null,
     aws:
       kind === "aws"
         ? (provider?.aws ?? {

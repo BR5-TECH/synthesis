@@ -91,6 +91,10 @@ describe("the line of a lost connection", () => {
 
     tell(lost({ nextTryMs: null }));
     expect(line).toHaveTextContent("Trying now.");
+    // RNU-FR-YGYV.
+    tell(lost({ step: "approve", approval: "https://login.example.com/a/1f2" }));
+    expect(line).toHaveTextContent(/^No connection to Build box\. Runs continue there\.Build box asks you to approve this connection on login/);
+    expect(screen.getByRole("button", { name: "Open in browser" })).toBeInTheDocument();
     tell(
       lost({ state: "failed", failure: { code: "environment_identity_mismatch", message: "Another service answers.", fatal: true } }),
     );
@@ -199,7 +203,7 @@ describe("the badge", () => {
     const { badge } = await show();
     expect(badge).toHaveTextContent("Build boxSSH");
     await userEvent.click(badge);
-    expect(screen.getByRole("menu")).toHaveTextContent("Delay12 ms");
+    expect(screen.getByRole("menu")).toHaveTextContent("Addressbuild.example.comDelay12 ms");
     expect(screen.getByRole("menu")).toHaveTextContent("Service4f2a9c77");
     await userEvent.click(screen.getByRole("menuitem", { name: "Reconnect" }));
     expect(api.retryEnvironment).toHaveBeenCalledWith("b01d");
@@ -208,7 +212,7 @@ describe("the badge", () => {
     tell(environment({ slow: true, delayMs: 640 }));
     expect(badge).toHaveTextContent("Build boxSlow connection");
     await userEvent.click(badge);
-    expect(screen.getByRole("menu")).toHaveTextContent("Slow connection over SSHDelay640 ms");
+    expect(screen.getByRole("menu")).toHaveTextContent("Slow connection over SSHAddressbuild.example.comDelay640 ms");
     expect(screen.getByRole("menuitem", { name: /^Stop work/ })).toBeEnabled();
     await userEvent.click(badge);
 

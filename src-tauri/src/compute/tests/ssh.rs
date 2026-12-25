@@ -6,9 +6,10 @@ use super::ssh_server;
 use crate::agentic::SecretString;
 use crate::compute::keys;
 use crate::compute::shell::{capture, Input, RemoteShell};
-use crate::compute::ssh::{connect, SshTarget};
+use crate::compute::ssh::{connect, SignIn, SshTarget};
 use crate::compute::{
-    ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AUTH, ERR_SSH_UNREACHABLE,
+    ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_PROVIDER_INVALID, ERR_SSH_AUTH,
+    ERR_SSH_UNREACHABLE,
 };
 
 fn target(port: u16, key: &str, fingerprint: Option<String>) -> SshTarget {
@@ -16,9 +17,12 @@ fn target(port: u16, key: &str, fingerprint: Option<String>) -> SshTarget {
         host: "127.0.0.1".to_string(),
         port,
         user: "agent".to_string(),
-        private_key: Some(Arc::new(SecretString::new(key.to_string()))),
-        passphrase: None,
+        sign_in: SignIn::Key {
+            private: Arc::new(SecretString::new(key.to_string())),
+            passphrase: None,
+        },
         jump: None,
+        proxy_command: None,
         fingerprint,
     }
 }
@@ -127,4 +131,64 @@ async fn a_program_is_joined_through_a_jump_host() {
     stream.read_to_string(&mut answer).await.unwrap();
     assert_eq!(answer, "got hello\n");
     assert_eq!(jump.logins.lock().unwrap().len(), 1);
+}
+
+// CPV-FR-MVJK, TSC-FR-OKNR: a host of the tailnet gets no key, and its host key
+// must be confirmed first.
+#[tokio::test]
+async fn a_host_of_the_tailnet_knows_the_author() {
+    use ssh_server::Tailnet;
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    let mut wanted = target(server.port, "", None);
+    wanted.sign_in = SignIn::Tailscale;
+    let is = |tailnet| *server.tailnet.lock().unwrap() = tailnet;
+
+    is(Some(Tailnet::Accepts));
+    assert_eq!(connect(&wanted).await.err().unwrap().0.code, ERR_HOST_KEY_UNCONFIRMED);
+    wanted.fingerprint = Some(server.fingerprint.clone());
+    let shell = connect(&wanted).await.ok().unwrap();
+    assert_eq!(capture(&shell, "echo hi", Input::None).await.unwrap().stdout, b"hi\n");
+
+    is(Some(Tailnet::Refuses("tailnet policy does not permit you")));
+    let (error, _) = connect(&wanted).await.err().unwrap();
+    assert_eq!(error.code, ERR_SSH_AUTH);
+    assert!(error.message.ends_with("The host says: tailnet policy does not permit you"));
+    is(None);
+    assert_eq!(connect(&wanted).await.err().unwrap().0.code, ERR_SSH_AUTH);
+    assert!(server.logins.lock().unwrap().is_empty(), "no key was offered");
+}
+
+// CPV-FR-JXME, CPV-FR-KZJA: the streams of the command carry the connection, its
+// end ends each process of the command, and its error output says why it failed.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_proxy_command_carries_the_connection() {
+    use crate::child_group::tests::lingering::{gone, pid_in, KillOnDrop};
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    let folder = tempfile::tempdir().unwrap();
+    let pid_file = folder.path().join("pid");
+    let _guard = KillOnDrop(pid_file.clone());
+    let mut wanted = target(server.port, client.private.expose(), Some(server.fingerprint.clone()));
+    // Only the command knows the port.
+    let port = std::mem::replace(&mut wanted.port, 1);
+    let relay = format!("exec 3<>/dev/tcp/%h/{port}; cat <&3 & exec cat >&3");
+    wanted.proxy_command = Some(format!(
+        "sleep 600 2>/dev/null >&2 & echo $! > '{}'; exec bash -c '{relay}'",
+        pid_file.display()
+    ));
+    let shell = connect(&wanted).await.ok().unwrap();
+    assert_eq!(capture(&shell, "echo hi", Input::None).await.unwrap().stdout, b"hi\n");
+    let started = pid_in(&pid_file);
+    drop(shell);
+    assert!(gone(started), "the process that the command started is stopped");
+
+    wanted.proxy_command = Some("echo first >&2; echo 'no session for %r' >&2; exit 1".to_string());
+    let (error, _) = connect(&wanted).await.err().unwrap();
+    assert_eq!(error.code, ERR_SSH_UNREACHABLE);
+    assert!(error.message.ends_with("It says: no session for agent"), "{}", error.message);
+
+    wanted.host = "box;id".to_string();
+    assert_eq!(connect(&wanted).await.err().unwrap().0.code, ERR_PROVIDER_INVALID);
 }

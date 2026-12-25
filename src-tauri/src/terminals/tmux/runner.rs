@@ -4,6 +4,7 @@
 use std::io;
 use std::time::Duration;
 
+use crate::host_program::RunError;
 use crate::terminals::process::{terminal_env, HostCommand, ProcessHandle};
 
 /// Why a tmux call failed. It names the cause and never holds output.
@@ -85,51 +86,13 @@ impl TmuxRunner for RealTmux {
     }
 }
 
-/// Runs `command` with no input, and returns its standard output where it ends
-/// with success inside `timeout`.
-///
-/// TRS-FR-OMYR: the command leads a process group of its own. A login shell can
-/// start processes that keep its output pipe open after it exits, so the group
-/// is stopped when the command ends or runs past its time, and the reader of
-/// the output is joined with a limit. A reader that does not end is a timeout.
-pub fn run_bounded(
-    mut command: std::process::Command,
-    timeout: Duration,
-) -> Result<String, TmuxError> {
-    use crate::child_group;
-    use std::io::Read;
-    use std::process::Stdio;
-    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    child_group::lead_group(&mut command);
-    let mut child = command.spawn().map_err(|_| TmuxError::Spawn)?;
-    let mut stdout = child.stdout.take().ok_or(TmuxError::Spawn)?;
-    // The output goes to a thread of its own, so a large capture never fills
-    // the pipe while this thread waits for the exit.
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        let _ = stdout.read_to_end(&mut out);
-        out
-    });
-    let started = std::time::Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if started.elapsed() < timeout => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            _ => {
-                child_group::stop(&mut child);
-                return Err(TmuxError::Timeout);
-            }
-        }
-    };
-    child_group::kill_group(&child);
-    let out = child_group::join_bounded(reader, child_group::READER_JOIN_LIMIT, "tmux call")
-        .ok_or(TmuxError::Timeout)?;
-    if !status.success() {
-        return Err(TmuxError::Status);
-    }
-    Ok(String::from_utf8_lossy(&out).into_owned())
+/// Runs one tmux program to its end (TRS-FR-OMYR).
+pub fn run_bounded(command: std::process::Command, timeout: Duration) -> Result<String, TmuxError> {
+    crate::host_program::run_bounded(command, timeout).map_err(|error| match error {
+        RunError::Spawn => TmuxError::Spawn,
+        RunError::Timeout => TmuxError::Timeout,
+        RunError::Status => TmuxError::Status,
+    })
 }
 
 /// The real tmux client, on a host pseudo-terminal.
@@ -170,51 +133,5 @@ mod tests {
         assert!(client.args.ends_with(&["attach-session".into(), "-t".into(), "=syn-a-t1".into()]));
         assert_eq!(client.env_remove, ["TMUX", "TMUX_PANE"]);
         assert_eq!(client.env, terminal_env());
-    }
-
-    // TRS-FR-TCBS: an output larger than a pipe buffer, as a long capture, is
-    // read whole.
-    #[test]
-    fn a_large_output_is_read_whole() {
-        let mut command = std::process::Command::new("/bin/sh");
-        command.args(["-c", "yes 0123456789 | head -c 300000"]);
-        assert_eq!(run_bounded(command, CALL_TIMEOUT).unwrap().len(), 300_000);
-    }
-
-    // TRS-FR-OMYR: a call that does not end in time is stopped and reported.
-    #[test]
-    fn a_call_past_its_time_is_stopped() {
-        let mut command = std::process::Command::new("/bin/sh");
-        command.args(["-c", "sleep 5"]);
-        assert_eq!(run_bounded(command, Duration::from_millis(50)), Err(TmuxError::Timeout));
-    }
-
-    // TRS-FR-OMYR: a command that exits while a process it started still
-    // holds its output, as a login shell can, answers at once with the output
-    // the command wrote. The process it started is stopped.
-    #[cfg(unix)]
-    #[test]
-    fn a_lingering_process_of_the_command_does_not_hold_the_call() {
-        use crate::child_group::tests::lingering::{gone, pid_in, script, KillOnDrop};
-        let dir = tempfile::tempdir().unwrap();
-        let pid_file = dir.path().join("lingering");
-        let _guard = KillOnDrop(pid_file.clone());
-        let mut command = std::process::Command::new("/bin/sh");
-        command.args(["-c", &script(&pid_file, "printf done")]);
-        assert_eq!(run_bounded(command, Duration::from_secs(20)).unwrap(), "done");
-        assert!(gone(pid_in(&pid_file)), "the process the command started is stopped");
-    }
-
-    // TRS-FR-OMYR: a failure status and a missing program are typed errors.
-    #[test]
-    fn failures_are_typed() {
-        let mut fails = std::process::Command::new("/bin/sh");
-        fails.args(["-c", "exit 1"]);
-        assert_eq!(run_bounded(fails, CALL_TIMEOUT), Err(TmuxError::Status));
-        let missing = std::process::Command::new("/no/such/tmux");
-        assert_eq!(run_bounded(missing, CALL_TIMEOUT), Err(TmuxError::Spawn));
-        let mut ok = std::process::Command::new("/bin/sh");
-        ok.args(["-c", "printf out"]);
-        assert_eq!(run_bounded(ok, CALL_TIMEOUT).unwrap(), "out");
     }
 }

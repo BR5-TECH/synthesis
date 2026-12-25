@@ -22,7 +22,7 @@ use tauri::ipc::InvokeResponseBody;
 pub use self::hub::Hub;
 pub use self::session::{serve, Peer};
 pub use super::host::home::{Home, HOME_VARIABLE};
-use super::host::{autostart, home, record, vault};
+use super::host::{autostart, home, place, record, vault};
 use crate::runtime::{AppHandle, AppRuntime};
 
 /// The exit codes of the program, for the laptop that starts it.
@@ -270,21 +270,15 @@ fn install(home: &Path, now: bool) -> Result<String, String> {
     Ok(format!("The service runs. Its program is {}/bin/current/{PROGRAM}", home.display()))
 }
 
-/// Where to listen, as `address` or `address:port`.
-fn listening(text: &str) -> Option<(String, u16)> {
-    if let Ok(both) = text.parse::<std::net::SocketAddr>() {
-        return Some((both.ip().to_string(), both.port()));
-    }
-    let address = text.parse::<std::net::IpAddr>().ok()?;
-    Some((address.to_string(), record::DIRECT_PORT))
-}
-
 /// RNC-FR-PAIR, RNC-FR-DOFF: a code for a new laptop. An address turns direct
 /// connections on first, for a host that no laptop reaches with SSH.
 fn pair(home: &Path, address: Option<&str>) -> Result<serde_json::Value, String> {
     if let Some(text) = address {
-        let (address, port) = listening(text)
-            .ok_or_else(|| format!("\"{text}\" is no address. Use one such as 0.0.0.0:7421."))?;
+        let (address, port) = place::parse(text).ok_or_else(|| {
+            format!(
+                "\"{text}\" is no address. Use one such as 0.0.0.0:7421, or the word tailscale."
+            )
+        })?;
         if !runs(home) {
             install(home, false)?;
         }
@@ -342,7 +336,8 @@ const HELP: &str = "synthesis-host: the service of a remote environment
            for a run or a terminal.
   connect  Join the standard streams to the service. The laptop uses it.
   pair     Show a code that pairs a new laptop. With an address, such as
-           `pair 0.0.0.0:7421`, turn direct connections on first.
+           `pair 0.0.0.0:7421`, turn direct connections on first. The word
+           `tailscale` in place of the address is the tailnet alone.
   status   Show what the service does.
   stop     End the work of each project and the service.
   version  Show the build.

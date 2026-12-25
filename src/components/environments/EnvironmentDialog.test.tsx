@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   pairEnvironment: vi.fn(),
   listLaptopSshHosts: vi.fn(),
   listSshConfigHosts: vi.fn(),
+  listTailscaleComputers: vi.fn(),
   listEnvironmentFolder: vi.fn(),
   cloneEnvironmentRepository: vi.fn(),
   resolveProjectAtPath: vi.fn(),
@@ -22,6 +23,8 @@ const api = vi.hoisted(() => ({
   appendLogRecords: vi.fn(),
 }));
 vi.mock("../../api", () => api);
+const openUrl = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 const bus = vi.hoisted(() => ({ handlers: new Set<(change: unknown) => void>() }));
 vi.mock("../../environmentEvents", () => ({
@@ -72,14 +75,27 @@ beforeEach(() => {
   resetEnvironmentsForTest();
   resetLogBufferForTest();
   bus.handlers.clear();
+  openUrl.mockReset().mockResolvedValue(undefined);
   for (const mock of Object.values(api)) mock.mockReset().mockResolvedValue(undefined);
   api.listLaptopSshHosts.mockResolvedValue([
     { id: "h1", label: "Build server", user: "me", host: "build.example.com" },
   ]);
   api.listSshConfigHosts.mockResolvedValue([
-    { alias: "gpu", host: "gpu.example.com", user: "me", port: 2222, keyPath: "~/.ssh/gpu", jump: "" },
-    { alias: "inner", host: "10.0.0.5", user: "me", port: 22, keyPath: "", jump: "edge" },
+    { alias: "gpu", host: "gpu.example.com", user: "me", port: 2222, keyPath: "~/.ssh/gpu", jump: "", proxyCommand: "" },
+    { alias: "inner", host: "10.0.0.5", user: "me", port: 22, keyPath: "", jump: "edge", proxyCommand: "" },
+    {
+      alias: "ssm",
+      host: "i-0abc",
+      user: "me",
+      port: 22,
+      keyPath: "",
+      jump: "",
+      proxyCommand: "aws ssm start-session --target %h",
+    },
   ]);
+  api.connectEnvironment.mockResolvedValue(
+    answer({ failure: { code: "ssh_unreachable", message: "No answer.", fatal: false } }),
+  );
   api.listEnvironmentFolder.mockImplementation(async (_id: string, path: string) =>
     path === "/home/me/acme" ? ACME : HOME,
   );
@@ -128,7 +144,18 @@ describe("connect to a remote environment", () => {
       confirmedKey: "SHA256:k",
     });
     expect(screen.getByRole("status")).toHaveTextContent("Connecting to the host");
-    tell({ id: null, sshHost: "h9", step: "install" });
+    // RNU-FR-YGYV: the address of the host opens only on an act of the author.
+    const approval = "https://login.example.com/a/1f2";
+    tell({ id: null, sshHost: "h9", step: "approve", approval });
+    expect(screen.getByText(/asks you to approve this connection on login\.example\.com/)).toBeVisible();
+    expect(openUrl).not.toHaveBeenCalled();
+    openUrl.mockRejectedValueOnce(new Error("no browser"));
+    await press("Open in browser");
+    expect(openUrl).toHaveBeenCalledWith(approval);
+    expect(await screen.findByText(`The browser did not open. Open this address yourself: ${approval}`)).toBeVisible();
+    tell({ id: null, sshHost: "h9", step: "approve", approval: "file:///etc/passwd" });
+    expect(screen.queryByRole("button", { name: "Open in browser" })).toBeNull();
+    tell({ id: null, sshHost: "h9", step: "install", approval: null });
     expect(screen.getByRole("status")).toHaveTextContent("Installing the service");
     tell(fresh);
     await act(async () => finish(answer({ environment: fresh })));
@@ -154,6 +181,33 @@ describe("connect to a remote environment", () => {
     await waitFor(() =>
       expect(onOpen).toHaveBeenCalledWith({ name: "acme", path: "remote://e5/home/me/acme" }),
     );
+  });
+
+  it("RNU-FR-YGYV: a saved host asks under its own name", async () => {
+    api.connectEnvironment.mockImplementationOnce(() => new Promise(() => {}));
+    await show([]);
+    await waitFor(() => expect(screen.getByLabelText("SSH host")).toHaveValue("saved:h1"));
+    await press("Connect");
+    const approval = "https://login.example.com/a/1f2";
+    tell({ id: null, sshHost: "h1", step: "approve", approval });
+    expect(screen.getByRole("status")).toHaveTextContent("Build server asks you to approve");
+    await press("Open in browser");
+    // The button goes away with the approval, and the keyboard stays in the dialog.
+    tell({ id: null, sshHost: "h1", step: "start", approval: null });
+    expect(button("Cancel")).toHaveFocus();
+  });
+
+  it("RNU-FR-YGYV: an environment that was connected before asks too, and no other one", async () => {
+    api.connectEnvironment.mockImplementationOnce(() => new Promise(() => {}));
+    const known = environment(OFFLINE);
+    const other = environment({ id: "e2", name: "Office Mac" });
+    await show([known, other]);
+    await press("Connect");
+    const asks = { state: "reconnecting", step: "approve", transport: null } as const;
+    tell({ ...other, ...asks, approval: "https://other.example.com/a" });
+    expect(screen.queryByRole("button", { name: "Open in browser" })).toBeNull();
+    tell({ ...known, ...asks, approval: "https://login.example.com/a/1f2" });
+    expect(screen.getByRole("status")).toHaveTextContent("on login.example.com");
   });
 
   it("RNU-FR-ENTR: a connected environment opens its folders at once, and clones or creates there", async () => {
@@ -239,8 +293,57 @@ describe("connect to a remote environment", () => {
     await userEvent.click(screen.getByRole("radio", { name: /^With a pairing code/ }));
     await userEvent.type(screen.getByLabelText("Pairing code"), "synthesis-pair-x");
     await press("Pair");
-    expect(api.pairEnvironment).toHaveBeenCalledWith("synthesis-pair-x");
+    expect(api.pairEnvironment).toHaveBeenLastCalledWith("synthesis-pair-x", null);
     expect(await screen.findByRole("alert")).toHaveTextContent("This pairing code is not valid.");
+    await press("Back");
+    await userEvent.click(screen.getByRole("radio", { name: /^With a pairing code/ }));
+    await userEvent.type(screen.getByLabelText("Pairing code"), "synthesis-pair-y");
+    await userEvent.type(screen.getByLabelText(/^Address of the host/), " vpn.example.com:80 ");
+    await press("Pair");
+    expect(api.pairEnvironment).toHaveBeenLastCalledWith("synthesis-pair-y", "vpn.example.com:80");
+  });
+
+  it("RNU-FR-WAPS: a computer of the tailnet fills the form", async () => {
+    const computer = (name: string, change = {}) => ({
+      name,
+      address: `${name}.tail1.ts.net`,
+      os: "linux",
+      online: true,
+      tailscaleSsh: false,
+      ...change,
+    });
+    api.listTailscaleComputers.mockResolvedValue({
+      state: "running",
+      computers: [computer("tower", { tailscaleSsh: true }), computer("nas", { online: false })],
+    });
+    await show([]);
+    expect(await screen.findByRole("option", { name: "nas (offline)" })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("SSH host"), "tower");
+    expect(screen.getByLabelText("Sign in with")).toHaveValue("tailscale");
+    expect(screen.queryByLabelText(/^Passphrase/)).toBeNull();
+    await userEvent.type(screen.getByLabelText("User"), "me");
+    await press("Connect");
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      newHost: expect.objectContaining({
+        label: "tower",
+        host: "tower.tail1.ts.net",
+        user: "me",
+        auth: "tailscale",
+        proxyCommand: null,
+      }),
+    });
+  });
+
+  it.each([
+    ["stopped", /^Tailscale is not connected/],
+    ["needs_sign_in", /^Tailscale needs a sign-in/],
+    ["not_installed", null],
+  ])("RNU-FR-WAPS: with Tailscale %s the form says what is missing", async (state, text) => {
+    api.listTailscaleComputers.mockResolvedValue({ state, computers: [] });
+    await show([]);
+    await act(async () => {});
+    if (text) expect(await screen.findByText(text)).toBeVisible();
+    else expect(screen.queryByText(/Tailscale (is|needs)/)).toBeNull();
   });
 
   it("RNU-FR-ADDS: a host behind an unknown jump host names what is missing", async () => {
@@ -249,6 +352,19 @@ describe("connect to a remote environment", () => {
     await userEvent.selectOptions(screen.getByLabelText("SSH host"), "config:inner");
     expect(screen.getByRole("alert")).toHaveTextContent("This host is behind edge.");
     expect(button("Connect")).toBeDisabled();
+  });
+
+  it("RNC-FR-SSHA, CPV-FR-XSIM: a proxy command of the configuration shows before it runs", async () => {
+    await show([]);
+    await screen.findByRole("option", { name: "ssm" });
+    await userEvent.selectOptions(screen.getByLabelText("SSH host"), "config:ssm");
+    expect(screen.getByLabelText(/^Proxy command/)).toHaveValue("aws ssm start-session --target %h");
+    expect(screen.getByLabelText(/^Jump host/)).toBeDisabled();
+    expect(api.connectEnvironment).not.toHaveBeenCalled();
+    await press("Connect");
+    expect(api.connectEnvironment).toHaveBeenLastCalledWith({
+      newHost: expect.objectContaining({ proxyCommand: "aws ssm start-session --target %h" }),
+    });
   });
 
   it("RNU-FR-LOCK: locked secrets that this computer cannot open are reset only after a question", async () => {

@@ -12,6 +12,7 @@ export function SshFields({ input, patch, provider, jumpHosts }: KindFieldsProps
         auth: input.auth ?? "stored_key",
         keyPath: input.keyPath ?? "",
         jumpHostId: input.jumpHostId ?? null,
+        proxyCommand: input.proxyCommand ?? null,
         secret: input.secret ?? "",
         passphrase: input.passphrase ?? "",
       }}

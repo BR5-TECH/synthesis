@@ -152,6 +152,10 @@ pub struct FactoryViewPreferences {
     /// WQU-FR-ZVNH: the work queue shows the features delivered outside the
     /// Factory.
     pub show_delivered_outside: Option<bool>,
+    /// FFL-FR-VFDN: the brief shows its headline alone.
+    pub brief_folded: Option<bool>,
+    /// FFL-FR-AGJN: the author dismissed the line of the unset role slots.
+    pub brief_setup_dismissed: Option<bool>,
 }
 
 /// SMP-FR-JVCU: the saved view of the Map tab. Every field is optional, and an
@@ -297,6 +301,8 @@ mod tests {
                 component: None,
                 floor_hidden: Some(true),
                 show_delivered_outside: Some(true),
+                brief_folded: Some(true),
+                brief_setup_dismissed: Some(true),
             }),
         }
     }

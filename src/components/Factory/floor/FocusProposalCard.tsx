@@ -1,0 +1,48 @@
+/** The card of a focus proposal below the comment that carries its reason (FFL-FR-NFED). */
+import { useState } from "react";
+
+import * as api from "../../../api";
+import { logInfo, logWarn } from "../../../logging";
+import { factoryErrorCode } from "../../../state/factoryErrors";
+import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
+import type { FocusProposal } from "../../../types/factoryBrief";
+import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
+
+export function FocusProposalCard({ proposal, label, onDecided }: {
+  proposal: FocusProposal;
+  label: (itemId: string) => string;
+  onDecided: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const decide = async (decision: "accept" | "reject") => {
+    setBusy(true);
+    try {
+      await api.decideFocusProposal(proposal.id, decision);
+      logInfo(["frontend"], "focus proposal decided", { decision });
+      showFactoryDone(decision === "accept" ? "Focus changed" : "Focus kept");
+      onDecided();
+    } catch (e) {
+      logWarn(["frontend"], "focus proposal decision refused", { decision, code: factoryErrorCode(e) });
+      showFactoryRefusal("Focus proposal not decided", e);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="dds-question fac-qp" role="group" aria-label="Focus proposal" data-testid="focus-proposal-card">
+      <div className="fac-qp__head">
+        <TypeChip kind="proposal" />
+        <span className="fac-qp__title">New focus</span>
+      </div>
+      <p className="fac-brief__focus-text">{proposal.text}</p>
+      {proposal.itemIds.length > 0 && <p className="fac-qp__facts">{proposal.itemIds.map(label).join(", ")}</p>}
+      <div className="fac-qp__actions">
+        <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => void decide("accept")}>
+          Accept
+        </button>
+        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void decide("reject")}>
+          Reject
+        </button>
+      </div>
+    </div>
+  );
+}

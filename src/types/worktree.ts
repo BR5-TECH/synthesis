@@ -351,6 +351,10 @@ export interface FactoryViewPreferences {
   floorHidden?: boolean | null;
   /** WQU-FR-ZVNH: the work queue shows the features delivered outside the Factory. */
   showDeliveredOutside?: boolean | null;
+  /** FFL-FR-VFDN: the brief shows its headline alone. */
+  briefFolded?: boolean | null;
+  /** FFL-FR-AGJN: the author dismissed the line of the unset role slots. */
+  briefSetupDismissed?: boolean | null;
 }
 
 /** SMP-FR-JVCU: the saved Map view. An absent field means the map default. */

@@ -1,0 +1,67 @@
+/* ---------- The brief of the Factory Floor (FFL-FR-VFDN to FFL-FR-ACQY) ----------
+   One strong line, then quiet rows. A colour shows only where something is
+   stuck, failed, or needs the author. */
+
+.fac-brief {
+  flex: none; display: flex; flex-direction: column; min-width: 0;
+  max-height: 55%; border-bottom: 1px solid var(--border-1); background: var(--bg-panel);
+}
+.fac-brief__head {
+  flex: none; display: flex; align-items: center; gap: var(--sp-2); width: 100%;
+  padding: var(--sp-2) var(--sp-3); border: 0; background: none; font: inherit; text-align: left; cursor: pointer;
+}
+.fac-brief__head:hover { background: var(--bg-hover); }
+.fac-brief__head:focus-visible, .fac-brief__open:focus-visible, .fac-brief__more:focus-visible, .fac-brief__focus-empty:focus-visible, .fac-brief__focus-item:focus-visible {
+  outline: none; box-shadow: inset 0 0 0 1px var(--accent);
+}
+.fac-brief__chevron { flex: none; width: 5px; height: 5px; border: solid var(--fg-3); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.fac-brief__chevron[data-open] { transform: rotate(45deg); }
+.fac-brief__headline { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); min-width: 0; font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
+.fac-brief__count { white-space: nowrap; }
+.fac-brief__count[data-tone="warn"] { color: var(--warn); }
+
+.fac-brief__body { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3) var(--sp-3); }
+.fac-brief__part { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fac-brief__part-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.fac-brief__part-title { margin: 0; font-size: var(--fs-ui-xs); font-weight: 600; color: var(--fg-3); }
+.fac-brief__rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.fac-brief__row { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.fac-brief__open {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3);
+  margin: 0 calc(-1 * var(--sp-1)); padding: 3px var(--sp-1); border: 0; border-radius: var(--r-sm);
+  background: none; font: inherit; font-size: var(--fs-ui-sm); text-align: left; cursor: pointer;
+}
+.fac-brief__open:hover { background: var(--bg-hover); }
+.fac-brief__open[data-stacked] { flex-direction: column; align-items: stretch; gap: 0; }
+.fac-brief__open[data-stacked] > .fac-brief__fact { max-width: none; text-align: left; }
+.fac-brief__open--text { cursor: default; }
+.fac-brief__open--text:hover { background: none; }
+.fac-brief__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-1); }
+/* The fact keeps its words: the name gives way first. */
+.fac-brief__fact { flex: 0 1 auto; max-width: 60%; overflow-wrap: anywhere; text-align: right; font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.fac-brief__fact[data-tone="warn"] { color: var(--warn); }
+.fac-brief__fact[data-tone="ok"] { color: var(--ok); }
+.fac-brief__more {
+  align-self: flex-start; padding: 2px 0; border: 0; background: none; font: inherit;
+  font-size: var(--fs-ui-xs); color: var(--accent); cursor: pointer;
+}
+.fac-brief__note, .fac-brief__error { margin: 0; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-brief__error { color: var(--danger); }
+
+.fac-brief__focus { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.fac-brief__focus-text { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-ui-md); color: var(--fg-1); overflow-wrap: anywhere; white-space: pre-wrap; }
+.fac-brief__focus-items { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); }
+.fac-brief__focus-item { padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-ui-xs); color: var(--accent); cursor: pointer; }
+.fac-brief__focus-item:hover { text-decoration: underline; }
+.fac-brief__focus-field { width: 100%; resize: vertical; }
+.fac-brief__focus-empty {
+  align-self: flex-start; margin: 0 calc(-1 * var(--sp-1)); padding: 3px var(--sp-1); border: 0; border-radius: var(--r-sm);
+  background: none; font: inherit; font-size: var(--fs-ui-sm); color: var(--fg-3); cursor: pointer;
+}
+.fac-brief__focus-empty:hover { color: var(--fg-1); background: var(--bg-hover); }
+.fac-brief__actions { display: flex; gap: var(--sp-1); }
+
+.fac-brief__setup { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
+.fac-brief__setup > .fac-brief__note { flex: 1 1 160px; }
+.fac-brief__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.fac-brief__since { font-size: var(--fs-ui-xs); color: var(--fg-3); }

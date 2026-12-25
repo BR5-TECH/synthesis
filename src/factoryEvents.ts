@@ -21,6 +21,8 @@ export const FACTORY_CHANGED = "factory-changed";
 export const HLD_INDEX_CHANGED = "hld-index-changed";
 /** DIB-FR-YWOK: the derived inbox differs from the last emission. */
 export const FACTORY_INBOX_CHANGED = "factory-inbox-changed";
+/** FBR-FR-MUUW: the focus or a focus proposal changed. */
+export const FACTORY_BRIEF_CHANGED = "factory-brief-changed";
 /** SPL-FR-FAEL: a spend record or a limit was stored. */
 export const FACTORY_SPEND_CHANGED = "factory-spend-changed";
 /** RCN-FR-YMXX: a Reconcile finding changed. */
@@ -38,6 +40,9 @@ export const onFactoryInboxChanged = (
   handler: (payload: FactoryInboxChangedPayload) => void,
 ): Promise<UnlistenFn> =>
   listenProject<FactoryInboxChangedPayload>(FACTORY_INBOX_CHANGED, (e) => handler(e.payload));
+
+export const onFactoryBriefChanged = (handler: () => void): Promise<UnlistenFn> =>
+  listenProject(FACTORY_BRIEF_CHANGED, () => handler());
 
 export const onFactorySpendChanged = (
   handler: (payload: FactorySpendChangedPayload) => void,

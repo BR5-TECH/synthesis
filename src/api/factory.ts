@@ -8,6 +8,7 @@
  */
 import { invoke } from "./invoke";
 import type { Discussion } from "../types/comments";
+import type { FactoryBrief, FactoryFocus } from "../types/factoryBrief";
 import type {
   ApprovalAnswer,
   ReadyEffect,
@@ -41,6 +42,25 @@ import type {
 
 /** FOR: `"get factory state"`. */
 export const getFactoryState = () => invoke<FactoryState>("get_factory_state");
+
+/** FBR-FR-JZNK: `"get factory brief (since)"`. With no `since`, it counts from the last visit. */
+export const getFactoryBrief = (since?: string) =>
+  invoke<FactoryBrief>("get_factory_brief", { since: since ?? null });
+
+/** FBR-FR-ESSI: `"mark factory brief seen (at)"`. */
+export const markFactoryBriefSeen = (at: string) => invoke<void>("mark_factory_brief_seen", { at });
+
+/** FBR-FR-BJEJ: `"set factory focus (focus)"`. Null removes the focus. */
+export const setFactoryFocus = (focus: FactoryFocus | null) =>
+  invoke<FactoryBrief>("set_factory_focus", { focus });
+
+/** FBR-FR-LIII: `"decide focus proposal (proposal_id, decision)"`. */
+export const decideFocusProposal = (proposalId: string, decision: "accept" | "reject") =>
+  invoke<FactoryBrief>("decide_focus_proposal", { proposalId, decision });
+
+/** HLI-FR-EFVS: `"assign hld feature id (path, line, title)"`. */
+export const assignHldFeatureId = (path: string, line: number, title: string) =>
+  invoke<{ id: string }>("assign_hld_feature_id", { path, line, title });
 
 /** FOR-FR-QIHM: `"approve factory item (item_id, plan_revision)"`. */
 export const approveFactoryItem = (itemId: string, planRevision: string) =>

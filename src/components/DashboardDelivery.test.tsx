@@ -151,14 +151,14 @@ describe("Dashboard — Delivery widget: place and visibility", () => {
     expect(deliveryCalls()).toEqual([false]);
   });
 
-  it("DSH-FR-03, DSH-FR-AHRJ: the widget stands in the Factory region under the HLD line, and it spans the full width", async () => {
+  it("DSH-FR-03, DSH-FR-AHRJ: the widget stands in the Factory region under the decision inbox, and it spans the full width", async () => {
     recent = [{ id: "a.md", name: "a.md", kind: "markdown", modifiedAt: "2026-11-14T09:00:00.000Z" }];
     renderDashboard();
     const el = await widget();
     await screen.findByText("a.md");
     const region = await screen.findByTestId("factory-region");
     expect(el.parentElement).toBe(region);
-    expect(el.previousElementSibling).toBe(screen.getByTestId("factory-hld-line"));
+    expect(el.previousElementSibling).toBe(screen.getByTestId("decision-inbox"));
     // DSH-FR-03: the region is the first content, the widget grid follows.
     expect(region.parentElement?.firstElementChild).toBe(region);
     expect(el).toHaveClass("dash-widget", "dash-delivery");

@@ -155,13 +155,13 @@ function renderDashboard() {
 const region = () => screen.findByTestId("factory-region");
 
 describe("Factory region: place and visibility", () => {
-  it("FRG-FR-PMVX, FRG-FR-FEJR, DSH-FR-03: the region is first, with header, HLD line, Delivery, inbox, and queue in order", async () => {
+  it("FRG-FR-PMVX, FRG-FR-FEJR, DSH-FR-03: the region is first, with header, HLD line, inbox, Delivery, and queue in order", async () => {
     renderDashboard();
     const el = await region();
     expect(el.parentElement?.firstElementChild).toBe(el);
     await within(el).findByTestId("dashboard-delivery");
     const order = [...el.children].map((c) => c.getAttribute("data-testid"));
-    expect(order).toEqual(["factory-header", "factory-hld-line", "dashboard-delivery", "decision-inbox", "work-queue"]);
+    expect(order).toEqual(["factory-header", "factory-hld-line", "decision-inbox", "dashboard-delivery", "work-queue"]);
   });
 
   it("FRG-FR-PMVX: absent with no HLD file and a none source", async () => {

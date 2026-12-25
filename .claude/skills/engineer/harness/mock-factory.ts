@@ -25,6 +25,7 @@
  * (`mock-change-set.ts`), and `?factoryNextGate` sets the level `next_gate`.
  */
 
+import { briefInvoke } from "./mock-factory-brief";
 import { deliveryIsGithub } from "./mock-delivery";
 import { MANY_TASKS } from "./mock-flow-plan";
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -470,6 +471,8 @@ export function reworkUnpublished(featureId: string, draftId: string, after: str
 
 /** The Factory commands; NOT_HANDLED for every other one. */
 export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
+  const brief = briefInvoke(cmd, a, inbox);
+  if (brief !== undefined) return brief;
   switch (cmd) {
     case "get_factory_state":
       if (flag("factoryFails")) return Promise.reject({ code: "no_project_open", message: "No project is open." });

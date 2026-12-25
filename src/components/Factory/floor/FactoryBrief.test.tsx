@@ -178,7 +178,7 @@ describe("the brief", () => {
     await screen.findByText("Nothing changed.");
     expect(calls("get_factory_brief")[0]).toEqual({ since: null });
     await userEvent.selectOptions(screen.getByRole("combobox"), "week");
-    await waitFor(() => expect(calls("get_factory_brief").at(-1)?.since).toMatch(/^\d{4}-.*\dZ$/));
+    await waitFor(() => expect(calls("get_factory_brief").slice(-1)[0].since).toMatch(/^\d{4}-.*\dZ$/));
     await userEvent.click(screen.getByRole("button", { name: "Mark as read" }));
     await waitFor(() => expect(calls("mark_factory_brief_seen")).toHaveLength(1));
     expect(calls("mark_factory_brief_seen")[0].at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);

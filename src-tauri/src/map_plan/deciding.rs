@@ -421,8 +421,12 @@ fn apply_at<R: tauri::Runtime>(
             row.result = Some(*result);
             row.error = None;
             row.progress = None;
-            if let (RowFields::NewDraft(fields), Some(draft_id)) = (&row.fields, draft) {
-                let named = fields.item.as_ref().map(|i| i.id.clone());
+            let accepted = &proposal.rows[at];
+            if let (RowFields::NewDraft(fields), Some(draft_id)) = (&accepted.fields, draft) {
+                // MPR-FR-OUMM: a change of a package belongs to the item that its
+                // feature row made.
+                let made = fields.parent_row.as_deref().and_then(|key| made_item(proposal, key));
+                let named = made.or_else(|| fields.item.as_ref().map(|i| i.id.clone()));
                 attach_draft(app, named, proposal.owner.as_ref(), &draft_id);
             }
             super::draft_rows::store_orders(app, proposal, at);
@@ -487,6 +491,16 @@ impl StatusMove {
             message: e.message,
             ..Default::default()
         })
+    }
+}
+
+/// MPR-FR-OUMM: the id of the plan item that the accepted row `key` made.
+fn made_item(proposal: &MapPlanProposal, key: &str) -> Option<String> {
+    let row = proposal.rows.iter().find(|r| r.key == key)?;
+    let number = row.result.as_ref()?.issue_number.as_ref()?;
+    match number.as_u64() {
+        Some(n) => Some(crate::delivery::github::plan::issue_id(n)),
+        None => number.as_id().map(str::to_string),
     }
 }
 

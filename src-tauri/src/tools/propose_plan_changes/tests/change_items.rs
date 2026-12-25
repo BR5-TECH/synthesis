@@ -4,7 +4,7 @@ use super::*;
 
 // PPT-FR-QCTM, PPT-FR-JCPZ: a `new_change` row names the feature or the open
 // task that it is a change request of, by number or by item id. Another item, an
-// item that is not in the plan, and a `parent_row` are refused.
+// item that is not in the plan is refused.
 #[test]
 fn a_new_change_names_the_item_that_it_belongs_to() {
     let f = Fixture::new();
@@ -38,9 +38,42 @@ fn a_new_change_names_the_item_that_it_belongs_to() {
     )
     .unwrap();
     assert_eq!(refused(f.rows(json!([named(json!(3))]))).code, "no_change_request_here");
-    let mut row = draft("b");
-    row["parent_row"] = json!("a");
-    assert_eq!(refused(f.rows(json!([create("a", "New"), row]))).code, "bad_rows");
+}
+
+// PPT-FR-WFCQ, MPR-FR-SDHR: a package is the row of a new feature with the
+// changes that name it. A change that names a later row, a row that makes no
+// feature, or a plan item beside the row is refused.
+#[test]
+fn a_new_change_names_the_row_of_a_new_feature() {
+    let f = Fixture::new();
+    let feature = || {
+        let mut row = create("f", "New feature");
+        row["type"] = json!("Feature");
+        row
+    };
+    let change = |key: &str, more: Value| {
+        let mut row = draft(key);
+        row["parent_row"] = json!("f");
+        row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        row
+    };
+    let mut defect = create("f", "A defect");
+    defect["type"] = json!("Bug");
+    for (name, rows, code) in [
+        ("a later row", json!([change("a", json!({})), feature()]), "bad_parent_row"),
+        ("no feature", json!([defect, change("a", json!({}))]), "bad_parent_row"),
+        ("both", json!([feature(), change("a", json!({ "parent_issue": 2 }))]), "bad_rows"),
+    ] {
+        assert_eq!(refused(f.rows(rows)).code, code, "{name}");
+    }
+    f.rows(json!([feature(), change("a", json!({})), change("b", json!({ "after": ["a"] }))]))
+        .unwrap();
+    let proposal = f.proposals().pop().unwrap();
+    for row in &proposal.rows[1..] {
+        let RowFields::NewDraft(fields) = &row.fields else { panic!("a draft row") };
+        assert_eq!((fields.parent_row.as_deref(), &fields.item), (Some("f"), &None));
+        assert_eq!(row.blocked_by.as_ref().map(|b| b.row_key.as_str()), Some("f"));
+    }
 }
 
 /// An unpublished change request of the feature `issue-2`.

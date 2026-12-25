@@ -134,8 +134,9 @@ pub enum ParentRef {
     Row(String),
 }
 
-/// MPR-FR-YLKL: the key of the row of the same proposal that a row names as
-/// the parent: the parent of a new issue, or the new parent of a changed issue.
+/// MPR-FR-YLKL, MPR-FR-OUMM: the key of the row of the same proposal that a row
+/// names as the parent: the parent of a new issue, the new parent of a changed
+/// issue, or the new feature that a new change is a change request of.
 pub fn parent_row_of(fields: &RowFields) -> Option<&str> {
     match fields {
         RowFields::CreateIssue(fields) => match &fields.parent {
@@ -148,6 +149,7 @@ pub fn parent_row_of(fields: &RowFields) -> Option<&str> {
             .find(|c| c.field == "parent")
             .and_then(|c| c.after.get("row"))
             .and_then(serde_json::Value::as_str),
+        RowFields::NewDraft(fields) => fields.parent_row.as_deref(),
         _ => None,
     }
 }
@@ -263,6 +265,10 @@ pub struct NewDraftFields {
     /// PPT-FR-JCPZ: the plan item that the change is a change request of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<ChangeItem>,
+    /// MPR-FR-OUMM: the key of the row of the proposal that makes the feature.
+    /// Never together with `item`.
+    #[serde(default, rename = "parentRow", skip_serializing_if = "Option::is_none")]
+    pub parent_row: Option<String>,
     /// MPR-FR-YQBK: what must merge before the change.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub after: Vec<OrderRef>,

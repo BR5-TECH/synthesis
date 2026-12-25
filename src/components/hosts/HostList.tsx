@@ -36,8 +36,14 @@ const TAILSCALE_NOTE: Partial<Record<TailscaleComputers["state"], string>> = {
 
 export interface HostPick {
   rows: readonly HostRow[];
-  /** The row that is selected, or `null` for another host. */
+  filter: string;
+  setFilter: (filter: string) => void;
+  /** The rows that match the filter. */
+  shown: readonly HostRow[];
+  /** The row that is selected. The author always sees it. */
   row: HostRow | null;
+  /** The field of another host is open. */
+  isOther: boolean;
   select: (key: string | null) => void;
   text: string;
   setText: (text: string) => void;
@@ -55,13 +61,15 @@ export function useHostPick(
   const rows = useMemo(() => hostRows(sources), [sources]);
   /** `undefined` until the author selects something. */
   const [selected, select] = useState<string | null | undefined>(undefined);
+  const [filter, setFilter] = useState("");
   const [text, setText] = useState("");
   const [fields, setFields] = useState(NEW_HOST);
+  const shown = matchingRows(rows, filter);
+  const isOther = selected === null || !rows.some((one) => !taken(one));
   // The first row that can be chosen is selected, so that one press is enough.
-  const row =
-    selected === null
-      ? null
-      : (rows.find(({ key }) => key === selected) ?? rows.find((one) => !taken(one)) ?? null);
+  const row = isOther
+    ? null
+    : (shown.find(({ key }) => key === selected) ?? shown.find((one) => !taken(one)) ?? null);
   const parsed = parseHostText(text);
   const other: HostChoice | null =
     parsed && isSignInComplete(fields)
@@ -73,7 +81,11 @@ export function useHostPick(
       : null;
   return {
     rows,
+    filter,
+    setFilter,
+    shown,
     row,
+    isOther,
     select,
     text,
     // A list that arrives later does not take the field away.
@@ -83,7 +95,7 @@ export function useHostPick(
     },
     fields,
     change: (change) => setFields((prev) => ({ ...prev, ...change })),
-    choice: row ? (taken(row) ? null : row.choice) : other,
+    choice: isOther ? other : row && !taken(row) ? row.choice : null,
   };
 }
 
@@ -99,11 +111,8 @@ interface HostListProps {
 
 export function HostList({ pick, sources, taken = () => null, from, actions }: HostListProps) {
   const id = useId();
-  const [filter, setFilter] = useState("");
-  const { rows, row: chosen, select } = pick;
-  const shown = matchingRows(rows, filter);
+  const { rows, filter, setFilter, shown, row: chosen, isOther, select } = pick;
   const note = sources.tailnet && TAILSCALE_NOTE[sources.tailnet.state];
-  const isOther = chosen === null;
 
   return (
     <div className="host-pick" data-other={isOther}>

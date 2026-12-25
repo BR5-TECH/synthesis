@@ -96,7 +96,8 @@ export function AddMachine({ project = false, onAdded, onCancel }: AddMachinePro
   const isRead = known !== null;
   useEffect(() => {
     if (!isRead) return;
-    if (document.activeElement === document.body) modalFocusables(flow.current)[0]?.focus();
+    // WebKit gives the focus of a clicked button to the row around it.
+    if (!flow.current?.contains(document.activeElement)) modalFocusables(flow.current)[0]?.focus();
     flow.current?.scrollIntoView?.({ block: "nearest" });
   }, [kind, isRead]);
 
@@ -152,27 +153,35 @@ export function AddMachine({ project = false, onAdded, onCancel }: AddMachinePro
         <AddVms facts={facts} providers={known.providers} onAdded={add} onCancel={onCancel} />
       ) : (
         <>
+          {ready.length > 0 && (
+            <>
+              <h3 className="env-heading">Set up before</h3>
+              <ul className="env-list">
+                {ready.map((provider) => (
+                  <li key={provider.id}>
+                    <span className="env-list__what">
+                      <span className="env-list__name">{provider.label}</span>
+                      <span className="env-list__state">{KIND_LABELS[provider.kind]}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn--default btn--sm"
+                      aria-label={`Add ${provider.label}`}
+                      onClick={() =>
+                        void add(provider).catch((why: unknown) =>
+                          setError(computeErrorMessage(why)),
+                        )
+                      }
+                    >
+                      Add
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <h3 className="env-heading">New</h3>
+            </>
+          )}
           <ul className="env-list">
-            {ready.map((provider) => (
-              <li key={provider.id}>
-                <span className="env-list__what">
-                  <span className="env-list__name">{provider.label}</span>
-                  <span className="env-list__state">
-                    {KIND_LABELS[provider.kind]}, set up before
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--default btn--sm"
-                  aria-label={`Add ${provider.label}`}
-                  onClick={() =>
-                    void add(provider).catch((why: unknown) => setError(computeErrorMessage(why)))
-                  }
-                >
-                  Add
-                </button>
-              </li>
-            ))}
             {KINDS.map(([one, name, note]) => (
               <li key={one}>
                 <span className="env-list__what">

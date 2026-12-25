@@ -471,10 +471,12 @@ describe("connect to a remote environment", () => {
     });
     await show([]);
     expect(await screen.findByRole("radio", { name: /^nas.*Offline$/ })).toBeInTheDocument();
-    await userEvent.type(screen.getByRole("searchbox", { name: "Filter the hosts" }), "tow");
-    expect(screen.getAllByRole("radio")).toHaveLength(1);
-    await userEvent.click(row(/^tower/));
-    await press("Connect");
+    const filter = screen.getByRole("searchbox", { name: "Filter the hosts" });
+    await userEvent.type(filter, "zebra");
+    expect(button("Connect")).toBeDisabled();
+    await userEvent.clear(filter);
+    // The selection is always a row on screen, so Enter connects to it.
+    await userEvent.type(filter, "tow{Enter}");
     expect(api.connectEnvironment).toHaveBeenLastCalledWith({
       newHost: expect.objectContaining({
         label: "tower",

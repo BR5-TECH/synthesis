@@ -40,11 +40,43 @@ Synthesis signs in as `ssh` does: with the key file of your configuration, your 
 - The passphrase of a key file, where no other key opens the host.
 - Another user, where the host refuses the first one. With no user, Synthesis uses the name of your account.
 
-A clone has what is on the Git remote. The list says when your computer has commits that are not pushed, or changes that are not committed.
+A clone has what is on the Git remote. The list says when your computer has commits that are not pushed, or changes that are not committed. To take these along, move the project.
 
 Where the host has no Docker, select **Install on** the host. This needs Ubuntu or Debian. It adds your user to the `docker` group, whose members have the rights of an administrator. Where `sudo` on the host asks for a password, enter it. Synthesis sends it to `sudo` over the SSH connection, uses it one time, and does not store it. Most hosts count one wrong password as two failed logins, which matters only where the host locks an account after some of them. On another host, Synthesis shows the command, and you run it there.
 
 The status bar shows the name of the environment and the state of the connection. Select it for a menu.
+
+## Move a project to a host and back
+
+A move takes an open project to another computer, with its branches, commits that are not pushed, drafts, discussions, work streams, and finished runs.
+
+1. Select **This computer** in the status bar, and then **Move project…**. It is also in the project switcher and in the File menu.
+2. Select a computer, or select **New VM**.
+3. Select the button with the name of the destination.
+
+The same window then shows the project on the destination. The copy on the source stays, and it is a usual project with no connection to the other one. To come back, move the project from the host in the same way. The copy on your computer then gets the new work.
+
+- **Git decides what goes along.** Files that Git ignores, stashes, and terminals stay. The dialog names them.
+- **Work in progress stops the move.** Commit your files, let the runs end, and pause the Factory first. The dialog shows what is open and goes on when it is done.
+- **Nothing goes through your Git remote.** Synthesis sends the commits and the drafts over its own connection. When the connection breaks, the copy continues where it stopped.
+- **Both copies changed.** Synthesis does not join them. It offers a new folder on the destination.
+- **Do again on the host:** trust the MCP servers of the project, and sign in where an agent needs it. A message lists these.
+
+The two copies are independent, and both can publish drafts to the same Git remote, as two computers can today.
+
+## A new VM
+
+Synthesis can make a virtual machine (VM) for your projects at Hetzner or AWS. Say what you need: the processors, the memory, the disk, and the location. Each provider shows its cheapest machine for that. **All matches** has the others. The button shows the price, and you confirm it with that button.
+
+The first time, a provider needs an API token (Hetzner) or a sign-in (AWS). It stays on your computer, and no key of a provider goes to the VM.
+
+- **Only you delete the VM.** It is not one of the machines that Synthesis makes for runs and removes by itself.
+- **When it is idle:** a VM at AWS stops after 30 minutes with no run, no terminal activity, and no connected computer. Then you pay only for its disk. It starts again when you connect. A VM at Hetzner stays on, because Hetzner bills a stopped VM in full.
+- **Look after it** in Settings, **Environments**: **Start**, **Stop**, **Change size…**, **Move projects back…**, and **Delete VM…**. Before a delete, Synthesis names the projects with work that is only on the VM.
+- Only the computer that made the VM can start it. For another computer, install Tailscale on the VM.
+- An AWS role needs more permissions for this than for runs. Synthesis shows the policy when one is missing.
+
+You can also make a VM with no project: in Settings, **Environments**, select **Connect to a remote environment…**, and then **New VM**.
 
 ## Close the laptop
 

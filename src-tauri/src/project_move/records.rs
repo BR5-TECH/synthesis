@@ -417,7 +417,18 @@ impl io::Write for WritingTo<'_, '_> {
 
 pub type Digests = BTreeMap<String, String>;
 
-fn last_moves(ground: &Ground) -> BTreeMap<String, Digests> {
+/// What this side noted at the end of its last move with another one.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct LastMove {
+    /// The records that both sides had.
+    records: Digests,
+    /// The logs that this side had. Their lines decide a merge, so only a question
+    /// about new work reads these.
+    logs: Digests,
+}
+
+fn last_moves(ground: &Ground) -> BTreeMap<String, LastMove> {
     let path = Shelves::new(ground).repository().join(LAST_MOVES);
     let bytes = ground.fs.read_bytes(path).unwrap_or_default();
     serde_json::from_slice(&bytes).unwrap_or_default()
@@ -428,8 +439,20 @@ pub fn moved_with(ground: &Ground, peer: &str) -> bool {
     last_moves(ground).contains_key(peer)
 }
 
-/// PMV-FR-HYBO: note what both sides have now. A log needs no digest.
-pub fn note_move(ground: &Ground, peer: &str, digests: Digests) -> Result<(), MoveError> {
+/// The digest of each record of one kind, as it is now.
+fn digests_of(ground: &Ground, kind: Kind) -> Result<Digests, MoveError> {
+    let shelves = Shelves::new(ground);
+    let all = names(ground, &contents(ground)?).into_iter().filter(|name| kind_of(name) == kind);
+    Ok(all
+        .filter_map(|name| {
+            let digest = crate::fs::sha256_bytes(&shelves.neutral(&name)?);
+            Some((name, digest))
+        })
+        .collect())
+}
+
+/// PMV-FR-HYBO: note what both sides have now.
+pub fn note_move(ground: &Ground, peer: &str, records: Digests) -> Result<(), MoveError> {
     let repository = Shelves::new(ground).repository();
     crate::repository_store::ensure_store_in(
         &ground.data,
@@ -438,7 +461,8 @@ pub fn note_move(ground: &Ground, peer: &str, digests: Digests) -> Result<(), Mo
     )
     .map_err(|_| MoveError::new(super::ERR_FAILED, "The records of the project have no folder."))?;
     let mut moves = last_moves(ground);
-    moves.insert(peer.to_string(), digests);
+    let logs = digests_of(ground, Kind::Log)?;
+    moves.insert(peer.to_string(), LastMove { records, logs });
     let text = serde_json::to_vec(&moves).map_err(broken)?;
     ground.fs.write_bytes_atomic(repository.join(LAST_MOVES), &text)?;
     Ok(())
@@ -449,19 +473,13 @@ pub fn note_move(ground: &Ground, peer: &str, digests: Digests) -> Result<(), Mo
 // Only the service asks this.
 #[cfg_attr(not(feature = "windowless"), allow(dead_code))]
 pub fn changed_after_last_move(ground: &Ground) -> Result<usize, MoveError> {
-    let shelves = Shelves::new(ground);
-    let now: Digests = names(ground, &contents(ground)?)
-        .into_iter()
-        .filter(|name| kind_of(name) == Kind::Record)
-        .filter_map(|name| {
-            let digest = crate::fs::sha256_bytes(&shelves.neutral(&name)?);
-            Some((name, digest))
-        })
-        .collect();
-    let moves = last_moves(ground);
-    let changed =
-        |last: &Digests| now.iter().filter(|(name, d)| last.get(*name) != Some(d)).count();
-    Ok(moves.values().map(changed).min().unwrap_or(now.len()))
+    let records = digests_of(ground, Kind::Record)?;
+    let logs = digests_of(ground, Kind::Log)?;
+    let new = |now: &Digests, last: &Digests| {
+        now.iter().filter(|(name, digest)| last.get(*name) != Some(digest)).count()
+    };
+    let changed = |last: &LastMove| new(&records, &last.records) + new(&logs, &last.logs);
+    Ok(last_moves(ground).values().map(changed).min().unwrap_or(records.len() + logs.len()))
 }
 
 /// What the archive does to the records of this computer.
@@ -481,7 +499,7 @@ pub fn plan(
 ) -> Result<(Plan, Vec<Diverged>), MoveError> {
     let shelves = Shelves::new(ground);
     let moves = last_moves(ground);
-    let last = moves.get(peer);
+    let last = moves.get(peer).map(|last| &last.records);
     let held: BTreeSet<String> =
         drafts_beside_git(&shelves.store(), &shelves.drafts()).into_iter().collect();
     let mut all: BTreeSet<&String> = names.iter().collect();
@@ -637,7 +655,9 @@ impl Plan {
             .filter(|file| {
                 let name = format!("drafts/{file}");
                 let now = shelves.neutral(&name).map(|bytes| crate::fs::sha256_bytes(&bytes));
-                kind_of(&name) == Kind::Record && now.is_some() && now.as_ref() == last.get(&name)
+                kind_of(&name) == Kind::Record
+                    && now.is_some()
+                    && now.as_ref() == last.records.get(&name)
             })
             .collect()
     }

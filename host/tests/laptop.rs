@@ -12,7 +12,7 @@ use synthesis_lib::environment::laptop::rehearsal::{invoke, start};
 use synthesis_lib::environment::pairing::Code;
 
 mod support;
-use support::folder_host::{package, repository, Ends, Host, OneHost, APPROVAL};
+use support::folder_host::{package, repository, Ends, Host, Hosts, APPROVAL};
 use support::Laptop;
 
 // RNC-FR-INST, RNC-FR-SSHX, RNC-FR-ROUT, RNC-FR-ADDR, RNC-FR-EVTS, RNC-FR-FILE,
@@ -34,7 +34,8 @@ async fn the_author_works_on_a_host() {
     let _ends = Ends(host.clone());
     let project = repository(&host.home.join("widgets"));
 
-    let laptop = Laptop::new(&folder.path().join("laptop"), Box::new(OneHost(host.clone())));
+    let laptop =
+        Laptop::new(&folder.path().join("laptop"), Box::new(Hosts(vec![("h1", host.clone())])));
 
     // The host has nothing, so the program is installed first.
     let input = json!({ "input": { "sshHost": "h1" } });
@@ -259,7 +260,8 @@ async fn a_code_pairs_a_laptop_on_the_network() {
         (done.status.success(), text.unwrap().trim().to_string())
     };
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-    let laptop = Laptop::new(&folder.path().join("laptop"), Box::new(OneHost(host.clone())));
+    let laptop =
+        Laptop::new(&folder.path().join("laptop"), Box::new(Hosts(vec![("h1", host.clone())])));
     let pair = |code: String| laptop.ask("main", "pair_environment", json!({ "code": code }));
 
     let (made, code) = program(&["pair", &free.to_string()]);

@@ -172,7 +172,8 @@ fn a_second_copy_has_streams_of_its_own() {
 }
 
 // PMV-FR-MUGP, PMV-FR-CFOI, PMV-FR-HYBO: on the way back, a change of one side
-// counts, and a change of both sides stops the move and changes nothing.
+// counts, and a change of both sides stops the move and changes nothing. CLH-FR-CDLH,
+// PMV-FR-EMHX: a side knows its new work and the other side.
 #[test]
 fn a_second_move_knows_which_side_changed() {
     let (laptop, host) = (computer("shop"), computer("shop"));
@@ -182,13 +183,15 @@ fn a_second_move_knows_which_side_changed() {
     laptop.put("repository/comments/c.jsonl", "{\"eventId\":\"1\"}\n");
     assert_eq!(host.take(&laptop), []);
     assert_eq!(changed_after_last_move(&host.ground).unwrap(), 0);
+    assert!(moved_with(&host.ground, "other") && !moved_with(&host.ground, "another"));
 
     host.put(&draft, "name = \"Two\"\n");
     host.put("repository/comments/c.jsonl", "{\"eventId\":\"1\"}\n{\"eventId\":\"2\"}\n");
     laptop.put("repository/comments/c.jsonl", "{\"eventId\":\"1\"}\n{\"eventId\":\"3\"}\n");
     laptop.put(stacks, "a = 2\n");
     laptop.put("repository/drafts/x/publication.toml", "issue = 7\n");
-    assert_eq!(changed_after_last_move(&host.ground).unwrap(), 1);
+    // The draft and the discussion.
+    assert_eq!(changed_after_last_move(&host.ground).unwrap(), 2);
     assert_eq!(laptop.take(&host), []);
     assert_eq!(laptop.get(&draft).as_deref(), Some("name = \"Two\"\n"));
     assert_eq!(laptop.get(stacks).as_deref(), Some("a = 2\n"), "it changed here alone");

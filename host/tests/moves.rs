@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use synthesis_lib::environment::laptop::rehearsal::start;
 
 mod support;
-use support::folder_host::{package, repository, Ends, Host, OneHost};
+use support::folder_host::{package, repository, Ends, Host, Hosts};
 use support::Laptop;
 
 fn git(at: &str, args: &str) -> String {
@@ -78,8 +78,8 @@ async fn moved(
 }
 
 // PMV-FR-JCIW, PMV-FR-CQNT, PMV-FR-NGVA, PMV-FR-NTAL, PMV-FR-INMO, PMV-FR-MUGP,
-// PMV-FR-NEWP, PMV-FR-HILL, PMV-FR-IJQH, PMV-FR-LOAV, PMV-FR-FQKS, RNV-FR-ZDHX,
-// RNC-FR-SKSW: a project with commits on no remote, an unshared draft, and a work
+// PMV-FR-NEWP, PMV-FR-HILL, PMV-FR-VPTL, PMV-FR-IJQH, PMV-FR-LOAV, PMV-FR-FQKS, RNV-FR-ZDHX,
+// PMV-FR-EMHX, RNC-FR-SKSW: a project with commits on no remote, an unshared draft, and a work
 // stream goes to a host over a link that breaks, and comes back with the work of
 // the host.
 #[tokio::test(flavor = "multi_thread")]
@@ -88,13 +88,17 @@ async fn a_project_moves_to_a_host_and_back() {
     let packages = folder.path().join("packages");
     package(&packages);
     std::env::set_var("SYNTHESIS_HOST_PACKAGES", &packages);
-    let host = Arc::new(Host {
-        home: folder.path().join("h"),
-        reachable: AtomicBool::new(true),
-        tunnels: Mutex::default(),
-    });
-    std::fs::create_dir_all(&host.home).unwrap();
-    let _ends = Ends(host.clone());
+    let host_at = |home: &str| {
+        let host = Host {
+            home: folder.path().join(home),
+            reachable: AtomicBool::new(true),
+            tunnels: Mutex::default(),
+        };
+        std::fs::create_dir_all(&host.home).unwrap();
+        Arc::new(host)
+    };
+    let (host, second) = (host_at("h"), host_at("h2"));
+    let _ends = (Ends(host.clone()), Ends(second.clone()));
     let own = repository(&folder.path().join("dev/widgets"));
     git(&own, "config user.name A");
     git(&own, "config user.email a@example.com");
@@ -112,7 +116,10 @@ async fn a_project_moves_to_a_host_and_back() {
     git(&own, "add .");
     git(&own, "commit -qm Large");
 
-    let laptop = Laptop::new(&folder.path().join("laptop"), Box::new(OneHost(host.clone())));
+    let laptop = Laptop::new(
+        &folder.path().join("laptop"),
+        Box::new(Hosts(vec![("h1", host.clone()), ("h2", second)])),
+    );
     let input = json!({ "input": { "sshHost": "h1" } });
     let added = laptop.ask("other", "connect_environment", input).await;
     let id = added["environment"]["id"].as_str().unwrap_or_else(|| panic!("{added}")).to_string();
@@ -147,6 +154,8 @@ async fn a_project_moves_to_a_host_and_back() {
     assert_eq!((git(&path, "rev-parse HEAD"), git(&path, "status --porcelain")), (head, "".into()));
     assert_eq!(git(&path, "config user.email"), "a@example.com");
     assert_eq!(git(&own, "status --porcelain"), "", "the copy here stays as it is");
+    let found = laptop.ask("main", "find_laptop_copy", json!({ "project": there })).await;
+    assert_eq!(found, json!(own));
 
     // The project goes on there, with the draft and the stream.
     laptop.ask("main", "close_project", here(json!({}))).await;
@@ -182,6 +191,7 @@ async fn a_project_moves_to_a_host_and_back() {
     let ended = moved(&laptop, &own, &id, None, || ()).await;
     let differs = json!([{ "kind": "branch", "name": "main", "source": 1, "destination": 1 }]);
     assert_eq!(ended["failure"]["diverged"], differs, "{ended}");
+    assert_eq!(ended["failure"]["copy"], json!(there), "{ended}");
     assert_eq!(git(&path, "rev-parse HEAD"), before);
     let again = Some(json!({ "newFolder": true }));
     let ended = moved(&laptop, &own, &id, again.clone(), || ()).await;
@@ -198,5 +208,19 @@ async fn a_project_moves_to_a_host_and_back() {
     let ended = moved(&laptop, &own, &id, again, cancel).await;
     assert_eq!(ended["failure"]["code"], json!("move_cancelled"), "{ended}");
     assert!(!Path::new(&format!("{path}-2")).exists());
+
+    // PMV-FR-TIBX: from one host to another one, through the laptop. No window shows
+    // the project, and its host closed it.
+    laptop
+        .ask("main", "stop_environment_project", json!({ "environment": id, "project": path }))
+        .await;
+    let input = json!({ "input": { "sshHost": "h2" } });
+    let added = laptop.ask("other", "connect_environment", input).await;
+    let other = added["environment"]["id"].as_str().unwrap_or_else(|| panic!("{added}"));
+    let ended = moved(&laptop, there, other, None, || ()).await;
+    let next = ended["opened"]["project"].as_str().unwrap_or_else(|| panic!("{ended}"));
+    let at = next.strip_prefix(&format!("remote://{other}")).unwrap_or_else(|| panic!("{next}"));
+    assert!(at.ends_with("/h2/widgets"), "{at}");
+    assert_eq!(git(at, "rev-parse HEAD"), before);
     assert_eq!(git(&own, "status --porcelain"), "");
 }

@@ -39,7 +39,7 @@ A move takes a project from one computer to another one: from the laptop to a re
     - *Why:* The list of the streams removes the record of a stream whose working copy is not there.
 
 ### End, failure, and cancel
-21. **PMV-FR-VPTL** During the move, no run and no turn starts on the source, and the store of the drafts makes its pending commit first. This hold ends with the move, also where it fails.
+21. **PMV-FR-VPTL** During the move, no run and no turn starts on the source, and the store of the drafts makes its pending commit first. This hold ends with the move, also where it fails. A project of a host that is closed there opens for the move.
 22. **PMV-FR-HILL** The project opens on the destination before it closes on the source. Then the window that started the move shows it there.
 23. **PMV-FR-IJQH** The project on the source stays as it is and is a usual project. A host closes it. No mark connects the two copies.
 23. **PMV-FR-EMHX** `find_laptop_copy` gives the recent project of the laptop that has digests of a move with a project of an environment. It needs no connection to the environment.

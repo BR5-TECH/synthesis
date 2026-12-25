@@ -543,7 +543,9 @@ pub fn laptop_copy(app: &AppHandle, project: &str) -> Option<String> {
     let (environment, path) = address::parse(project)?;
     let peer = format!("{environment}|{path}");
     let recents = app.state::<GlobalSettingsStore>().list_recent_projects().ok()?;
-    let local = recents.into_iter().filter(|recent| !recent.missing && address::parse(&recent.path).is_none());
+    let local = recents
+        .into_iter()
+        .filter(|recent| !recent.missing && address::parse(&recent.path).is_none());
     let is_copy = |path: &String| {
         Ground::new(Path::new(path), Path::new(""))
             .is_ok_and(|ground| super::records::moved_with(&ground, &peer))

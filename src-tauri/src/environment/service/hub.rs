@@ -591,6 +591,18 @@ impl Hub {
         Ok(handle)
     }
 
+    /// A move needs the project, and no window has to show it. The answer says if it
+    /// was closed.
+    pub async fn open_for_move(&self, project: &str) -> Result<bool, Value> {
+        let _one = self.mounting.lock().await;
+        if self.is_open(project) {
+            return Ok(false);
+        }
+        self.mount(OWN_WINDOW, project).await?;
+        self.change_projects(|projects| projects.note_open(project));
+        Ok(true)
+    }
+
     /// RNV-FR-STRT: open the projects of the last start and go on with their runs.
     pub async fn start_work(&self) {
         if self.secrets.is_locked() || self.started.swap(true, std::sync::atomic::Ordering::SeqCst)

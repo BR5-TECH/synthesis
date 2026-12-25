@@ -6,5 +6,5 @@ fail-fast = false
 # These tests start the real program, and one makes a package of it. A small
 # runner needs more time for that.
 [[profile.default.overrides]]
-filter = 'binary(laptop) | binary(service)'
+filter = 'binary(laptop) | binary(moves) | binary(service)'
 slow-timeout = { period = "60s", terminate-after = 5 }

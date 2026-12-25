@@ -30,6 +30,9 @@ pub async fn run(
             if cmd == "prepare_move" {
                 close_rested(hub, &app, &args).await;
             }
+            if cmd == "check_move" || (cmd == "hold_move" && args["on"] == Value::Bool(true)) {
+                open_rested(hub, &app, &args).await;
+            }
             ops::run(&app, cmd, args, part).await
         }
     };
@@ -40,6 +43,31 @@ pub async fn run(
             hub.log("a step of a project move failed", cmd, &error.code);
             Err(error.serialize(serde_json::value::Serializer).unwrap_or(Value::Null))
         }
+    }
+}
+
+/// How long a project that opens now can take to mount the branch of its drafts.
+const DRAFTS_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// A project that no laptop shows can be closed, because it rested or the service
+/// started again. The move opens it, and it closes again as each one that rests.
+async fn open_rested(hub: &Arc<Hub>, app: &crate::runtime::AppHandle, args: &Value) {
+    let Some(project) = args["project"].as_str() else { return };
+    // Where it does not open, the step says that it is closed.
+    if !matches!(hub.open_for_move(project).await, Ok(true)) {
+        return;
+    }
+    let ends = tokio::time::Instant::now() + DRAFTS_WAIT;
+    while tokio::time::Instant::now() < ends {
+        let args = serde_json::json!({ "project": project });
+        let Ok(Answer::Json(check)) = ops::run(app, "check_move", args, Vec::new()).await else {
+            return;
+        };
+        let blockers = check["blockers"].as_array().cloned().unwrap_or_default();
+        if !blockers.iter().any(|one| one["kind"] == "drafts_migration") {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
 }
 

@@ -93,23 +93,26 @@ impl Machine for Shell {
     }
 }
 
-pub struct OneHost(pub Arc<Host>);
+/// Each SSH host is the one with its name, or the first one.
+pub struct Hosts(pub Vec<(&'static str, Arc<Host>)>);
 
 /// Where the host asks the author for an approval.
 pub const APPROVAL: &str = "https://login.example.com/a/1f2";
 
-impl Machines for OneHost {
+impl Machines for Hosts {
     fn open<'a>(
         &'a self,
         _app: &'a AppHandle,
-        _host: &'a str,
+        host: &'a str,
         asks: Asks<'a>,
     ) -> ShellFuture<'a, Result<Arc<dyn Machine>, Failure>> {
+        let named = self.0.iter().find(|(name, _)| *name == host).unwrap_or(&self.0[0]);
+        let host = named.1.clone();
         Box::pin(async move {
-            if self.0.reachable.load(Ordering::SeqCst) {
+            if host.reachable.load(Ordering::SeqCst) {
                 asks(Some(APPROVAL));
                 asks(None);
-                Ok(Arc::new(Shell(self.0.clone())) as Arc<dyn Machine>)
+                Ok(Arc::new(Shell(host)) as Arc<dyn Machine>)
             } else {
                 Err(ComputeError { code: ERR_SSH_UNREACHABLE, message: "No way.".into() }.into())
             }

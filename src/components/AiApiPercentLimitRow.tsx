@@ -1,3 +1,4 @@
+import { SettingsRow } from "./settings/SettingsRow";
 import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 
@@ -31,12 +32,10 @@ export function limitToCommit(text: string, min: number, max: number): number | 
 
 /** What one percent limit field reads, writes, and says. */
 export interface PercentLimitConfig {
-  /** The label of the field. */
-  label: string;
+  /** The address of the setting, which gives its label and its note. */
+  setting: string;
   /** The prefix of every element id and test id of the row. */
   idPrefix: string;
-  /** The note below the field. */
-  note: string;
   /** The setting in words, for the log records. */
   logName: string;
   load: () => Promise<number>;
@@ -128,57 +127,45 @@ export function AiApiPercentLimitRow({ config }: { config: PercentLimitConfig })
 
   const fieldId = config.idPrefix;
   return (
-    <div style={{ marginBottom: 16 }} data-testid={`${fieldId}-row`}>
-      <div className="picker-field" style={{ marginBottom: 4 }}>
-        <label className="picker-field__label" htmlFor={fieldId}>
-          {config.label}
-        </label>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <input
-            id={fieldId}
-            className="input"
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            data-testid={fieldId}
-            aria-invalid={invalid || undefined}
-            aria-describedby={`${fieldId}-note`}
-            disabled={stored === null}
-            style={{
-              width: 72,
-              borderColor: invalid ? "var(--danger, #d9534f)" : undefined,
-            }}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onBlur={() => void commit()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !isImeComposing(e) && !invalid) void commit();
-            }}
-          />
-          <span className="t-ui-xs t-muted">{config.suffix ?? "% of the context window"}</span>
-        </div>
-      </div>
-      <div id={`${fieldId}-note`} className="t-ui-xs t-muted" data-testid={`${fieldId}-note`}>
-        {config.note}
-      </div>
-      {invalid && (
-        <span
-          className="picker-error"
-          style={{ display: "block", marginTop: 4 }}
-          data-testid={`${fieldId}-invalid`}
-        >
-          {rangeText}
-        </span>
-      )}
-      {error && (
-        <span
-          className="picker-error"
-          style={{ display: "block", marginTop: 4 }}
-          data-testid={`${fieldId}-error`}
-        >
-          ✗ {error}
-        </span>
-      )}
-    </div>
+    <SettingsRow
+      setting={config.setting}
+      testId={`${fieldId}-row`}
+      htmlFor={fieldId}
+      noteId={`${fieldId}-note`}
+      below={
+        <>
+          {invalid && (
+            <span className="picker-error" data-testid={`${fieldId}-invalid`}>
+              {rangeText}
+            </span>
+          )}
+          {error && (
+            <span className="picker-error" data-testid={`${fieldId}-error`}>
+              ✗ {error}
+            </span>
+          )}
+        </>
+      }
+    >
+      <input
+        id={fieldId}
+        className="input input--number"
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        data-testid={fieldId}
+        aria-invalid={invalid || undefined}
+        aria-describedby={`${fieldId}-note`}
+        disabled={stored === null}
+        style={{ borderColor: invalid ? "var(--danger)" : undefined }}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !isImeComposing(e) && !invalid) void commit();
+        }}
+      />
+      <span className="set-row__unit">{config.suffix ?? "%"}</span>
+    </SettingsRow>
   );
 }

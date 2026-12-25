@@ -115,7 +115,7 @@ describe("Global settings → Docker (GLS-FR-29..GLS-FR-31)", () => {
       screen.getByLabelText("Docker endpoint"),
       "tcp",
     );
-    const endpoint = screen.getByRole("textbox", { name: "Docker endpoint" });
+    const endpoint = screen.getByRole("textbox", { name: "Docker endpoint address" });
     await user.type(endpoint, "tcp://127.0.0.1:2375");
     await user.tab();
 

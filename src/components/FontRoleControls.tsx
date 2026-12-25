@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SettingsCard, SettingsRow } from "./settings/SettingsRow";
 import {
   FONT_ROLE_DEFAULTS,
   FONT_ROLE_LABELS,
@@ -39,14 +40,6 @@ const SPECIMENS: Record<FontRoleKey, string> = {
   source: "const total = items.filter(Boolean).length; // 0O 1lI",
 };
 
-/** What each role governs, in the one line the control group is labelled with. */
-const ROLE_DESCRIPTIONS: Record<FontRoleKey, string> = {
-  ui: "Panels, tabs, chrome, modals, the status bar, and comment and note bodies.",
-  rich: "The prose of a rendered Markdown document — the editor's rich mode and a diff's rich rendering.",
-  source:
-    "Source text and code — the editor's text mode, code blocks and frontmatter, and a diff's source rendering.",
-};
-
 interface FontRoleControlsProps {
   /** The persisted settings, or `undefined` before they have loaded. */
   fonts: FontSettings | undefined;
@@ -71,7 +64,16 @@ export function FontRoleControls({
   onChange,
 }: FontRoleControlsProps) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+    <SettingsCard
+      title="Fonts"
+      // GLS-FR-23: the section's own reset, returning all three roles at once —
+      // and applying on GLS-FR-20's terms like any other change.
+      action={
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => onChange({})}>
+          Reset all fonts
+        </button>
+      }
+    >
       {FONT_ROLE_ORDER.map((role) => (
         <RoleGroup
           key={role}
@@ -81,17 +83,7 @@ export function FontRoleControls({
           onChange={(next) => onChange(withFontRole(fonts, role, next))}
         />
       ))}
-      {/* GLS-FR-23: the section's own reset, returning all three roles at once
-          — and applying on GLS-FR-20's terms like any other change. */}
-      <div>
-        <button
-          className="btn btn--default btn--sm"
-          onClick={() => onChange({})}
-        >
-          Reset all fonts
-        </button>
-      </div>
-    </div>
+    </SettingsCard>
   );
 }
 
@@ -153,44 +145,20 @@ function RoleGroup({ role, setting, families, onChange }: RoleGroupProps) {
     setting.lineHeight === undefined;
 
   return (
-    <div
-      className="card"
-      data-testid={`font-role-${role}`}
-      style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}
+    <SettingsRow
+      setting={`global/appearance:font-${role}`}
+      testId={`font-role-${role}`}
+      wide
+      below={
+        unavailable && (
+          <span className="t-ui-xs" style={{ color: "var(--warn)" }}>
+            {chosenFamily} is not installed on this machine. This role reads in the built-in face
+            until the font is back.
+          </span>
+        )
+      }
     >
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-        <div style={{ fontSize: "var(--fs-ui-md)", fontWeight: 600, color: "var(--fg-1)" }}>
-          {FONT_ROLE_LABELS[role]}
-        </div>
-        {/* GLS-FR-23: the per-role reset. Marked unavailable while the role
-            already carries the built-in defaults, so the control says whether
-            there is anything to undo rather than only what it would do.
-            `aria-disabled` rather than `disabled`: activating it is what makes
-            it inert, and a control that removes itself from the tab order at
-            the moment it is used drops a keyboard user back to the top of the
-            document. This keeps the focus where the user put it. */}
-        <button
-          className="btn btn--ghost btn--sm"
-          style={{
-            marginLeft: "auto",
-            opacity: isDefault ? 0.45 : undefined,
-            cursor: isDefault ? "default" : undefined,
-          }}
-          aria-disabled={isDefault || undefined}
-          aria-label={`Reset ${FONT_ROLE_LABELS[role]} font`}
-          onClick={() => {
-            if (isDefault) return;
-            onChange({});
-          }}
-        >
-          Reset
-        </button>
-      </div>
-      <p className="t-ui-sm t-muted" style={{ margin: 0 }}>
-        {ROLE_DESCRIPTIONS[role]}
-      </p>
-
-      <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+      <div className="set-font">
         <label style={{ flex: "1 1 240px", minWidth: 0, display: "block" }}>
           <span className="t-label" style={{ display: "block", marginBottom: 4 }}>
             Family
@@ -272,14 +240,30 @@ function RoleGroup({ role, setting, families, onChange }: RoleGroupProps) {
           isInRange={isLineHeightInRange}
           onCommit={(v) => onChange({ ...setting, lineHeight: v })}
         />
+        {/* GLS-FR-23: the per-role reset. Marked unavailable while the role
+            already carries the built-in defaults, so the control says whether
+            there is anything to undo rather than only what it would do.
+            `aria-disabled` rather than `disabled`: activating it is what makes
+            it inert, and a control that removes itself from the tab order at
+            the moment it is used drops a keyboard user back to the top of the
+            document. This keeps the focus where the user put it. */}
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          style={{
+            opacity: isDefault ? 0.45 : undefined,
+            cursor: isDefault ? "default" : undefined,
+          }}
+          aria-disabled={isDefault || undefined}
+          aria-label={`Reset ${FONT_ROLE_LABELS[role]} font`}
+          onClick={() => {
+            if (isDefault) return;
+            onChange({});
+          }}
+        >
+          Reset
+        </button>
       </div>
-
-      {unavailable && (
-        <span className="t-ui-xs" style={{ color: "var(--warn, #d9a13b)" }}>
-          {chosenFamily} is not installed on this machine. This role reads in
-          the built-in face until the font is back.
-        </span>
-      )}
 
       {/* GLS-FR-21: a specimen in this role's current family, size, and line
           height, so the effect of a choice is legible without leaving the tab.
@@ -296,12 +280,13 @@ function RoleGroup({ role, setting, families, onChange }: RoleGroupProps) {
           border: "1px solid var(--border-1)",
           borderRadius: "var(--r-sm)",
           padding: "8px 10px",
+          marginTop: 10,
           color: "var(--fg-1)",
         }}
       >
         {SPECIMENS[role]}
       </div>
-    </div>
+    </SettingsRow>
   );
 }
 

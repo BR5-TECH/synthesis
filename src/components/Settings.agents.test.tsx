@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { Settings } from "../test/settingsHarness";
+import { Settings, openSettingsSection } from "../test/settingsHarness";
 import { resetAgentRegistry } from "../state/agentRegistry";
 import type { Agent, ProjectAgent } from "../types";
 
@@ -68,7 +68,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 async function openAgents() {
-  await userEvent.click(screen.getByText("Project Agents"));
+  await openSettingsSection("Project Agents");
 }
 
 describe("Project settings — Project Agents (SET-FR-15)", () => {

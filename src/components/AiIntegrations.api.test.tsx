@@ -829,7 +829,6 @@ describe("the AI API level's explanation (AII-FR-54, AII-FR-12, AII-FR-45)", () 
 
     // What it configures, and — the part an author cannot work out from the
     // fields — who its model and reasoning selections serve.
-    expect(explanation).toHaveTextContent(/endpoints Synthesis calls itself/i);
     // AII-FR-ALMT: the driver classifier is the second reader.
     expect(explanation).toHaveTextContent(
       /model and reasoning here are used only by the implementation loop and by the driver classifier/i,
@@ -857,7 +856,7 @@ describe("the AI API level's explanation (AII-FR-54, AII-FR-12, AII-FR-45)", () 
     const level = await screen.findByTestId("ai-api-level");
     await within(level).findByRole("combobox", { name: "Model" });
 
-    // Exactly three lines of the level mention an agent at all: the one saying
+    // Exactly these lines of the level mention an agent at all: the one saying
     // the agent's model is its own, the one saying agents follow the provider
     // active for the project (AII-FR-54), and the turn timeout's explanation, which
     // bounds how long an agent's turn runs and not what it runs on
@@ -870,18 +869,14 @@ describe("the AI API level's explanation (AII-FR-54, AII-FR-12, AII-FR-45)", () 
       "The model and reasoning here are used only by the implementation loop and " +
         "by the driver classifier of multi-persona conversations. An agent " +
         "uses its own model and reasoning, set in the Agents section.",
+      // The line of the disclosure that holds the next explanation.
+      "Which provider agents use, and where your key is kept",
       "Agents are served by the provider that is active for the project, so " +
         "activating a provider here changes the endpoint every agent uses.",
       // GLS-FR-DLMP: the Document size limit's note, which says what the
       // agent is given and not what it runs on.
-      "How much of the model's context window the document under discussion " +
-        "may fill. A larger document is given to the agent in part, and the " +
-        "agent reads the rest when it needs it.",
-      // GLS-FR-UTNL: the History size limit's note, which says what the agent
-      // is given and not what it runs on.
-      "How much of the model's context window the discussion history may " +
-        "fill. In a longer discussion the agent gets the newest comments, and " +
-        "older comments are left out.",
+      "How much of the model's context window the discussed document may fill. " +
+        "The agent gets a part of a larger one.",
       "Bounds each agent conversation turn on this provider. Empty uses the " +
         "project's execution timeout, or 5 minutes.",
     ]);

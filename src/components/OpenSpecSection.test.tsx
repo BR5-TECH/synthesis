@@ -66,7 +66,7 @@ describe("Project OpenSpec section", () => {
     render(<OpenSpecSection />);
     await screen.findByText("This project uses OpenSpec.");
     expect(screen.getByTestId("openspec-settings")).toHaveTextContent(
-      "agents in discussions can read the capabilities and the OpenSpec changes of the project.",
+      "Agents in discussions can then read the capabilities and the OpenSpec changes of the project.",
     );
   });
 

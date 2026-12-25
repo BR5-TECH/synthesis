@@ -17,6 +17,7 @@
  * application, the relay, and the mobile client as runtime configuration, so a
  * control for it here would create a second, weaker home for a credential.
  */
+import { SettingsCard, SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { useCallback, useEffect, useState } from "react";
 
 import * as api from "../api";
@@ -192,52 +193,46 @@ export function RemoteConnectivitySettings({
   };
 
   if (!endpoint) {
-    return (
-      <div>
-        <p className="t-p" style={{ marginBottom: 20 }}>
-          The relay your phone reaches this machine through.
-        </p>
-        <p className="t-p">{saveError ?? "Reading the relay settings…"}</p>
-      </div>
+    return saveError ? (
+      <SettingsError>{saveError}</SettingsError>
+    ) : (
+      <p className="t-p set-loading">Reading the relay settings…</p>
     );
   }
 
   return (
-    <div>
-      <p className="t-p" style={{ marginBottom: 20 }}>
-        The relay your phone reaches this machine through. It belongs to you and
-        this machine — a project never carries it, and the relay reads nothing
-        it carries between the two.
-      </p>
-
-      <div style={{ marginBottom: 20 }}>
-        <label className="t-label" htmlFor="relay-endpoint-url">
-          Relay address
-        </label>
-        <input
-          id="relay-endpoint-url"
-          type="text"
-          value={urlText}
-          placeholder="https://relay.example.com"
-          onChange={(e) => setUrlText(e.target.value)}
-          onBlur={onUrlBlur}
-          style={{ display: "block", marginTop: 8, width: "100%" }}
-        />
-      </div>
-
-      <button type="button" onClick={() => void verify()} disabled={verifying}>
-        {verifying ? "Verifying…" : "Verify"}
-      </button>
-
-      <p className="t-p" role="status" style={{ marginTop: 12 }}>
-        {relayStatusLine(endpoint, failure)}
-      </p>
-
-      {saveError && (
-        <p className="t-p" role="alert" style={{ marginTop: 8 }}>
-          {saveError}
-        </p>
-      )}
-    </div>
+    <SettingsCard>
+      <SettingsRow
+        setting="global/remote:relay"
+        htmlFor="relay-endpoint-url"
+        wide
+        below={
+          <>
+            <span role="status">{relayStatusLine(endpoint, failure)}</span>
+            {saveError && <SettingsError>{saveError}</SettingsError>}
+          </>
+        }
+      >
+        <div className="set-field">
+          <input
+            id="relay-endpoint-url"
+            className="input input--mono"
+            type="text"
+            value={urlText}
+            placeholder="https://relay.example.com"
+            onChange={(e) => setUrlText(e.target.value)}
+            onBlur={onUrlBlur}
+          />
+          <button
+            type="button"
+            className="btn btn--default"
+            onClick={() => void verify()}
+            disabled={verifying}
+          >
+            {verifying ? "Verifying…" : "Verify"}
+          </button>
+        </div>
+      </SettingsRow>
+    </SettingsCard>
   );
 }

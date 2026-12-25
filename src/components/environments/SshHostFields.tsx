@@ -91,7 +91,7 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
         </label>
         <select
           id={`${id}-auth`}
-          className="input"
+          className="select"
           value={value.auth}
           aria-describedby={value.auth === "tailscale" ? `${id}-auth-note` : undefined}
           onChange={(e) => onChange({ auth: e.target.value as SshAuth })}
@@ -161,7 +161,7 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
           </label>
           <select
             id={`${id}-jump`}
-            className="input ssh-through"
+            className="select ssh-through"
             value={value.jumpHostId ?? ""}
             disabled={usesProxy}
             aria-describedby={usesProxy ? `${id}-jump-note` : undefined}

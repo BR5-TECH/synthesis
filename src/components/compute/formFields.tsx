@@ -188,7 +188,7 @@ export function SelectField({
       </label>
       <select
         id={id}
-        className="input"
+        className="select"
         value={value}
         aria-describedby={note ? `${id}-note` : undefined}
         onChange={(e) => onChange(e.target.value)}

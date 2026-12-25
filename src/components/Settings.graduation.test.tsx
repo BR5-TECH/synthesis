@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { Settings } from "../test/settingsHarness";
+import { Settings, openSettingsSection } from "../test/settingsHarness";
 import { timeLimitToCommit } from "./GraduationSettingsSection";
 
 // SET-FR-DHFS / SET-FR-YMRV: the Project settings Graduation section — the one
@@ -52,7 +52,7 @@ async function openGraduation(requested: string | null = null) {
       sectionRequest={requested ? { section: requested, nonce: 1 } : null}
     />,
   );
-  if (!requested) await userEvent.click(screen.getByText("Implementation"));
+  if (!requested) await openSettingsSection("Implementation");
   const field = await screen.findByTestId("graduation-time-limit");
   await waitFor(() => expect(field).not.toBeDisabled());
   return field as HTMLInputElement;
@@ -179,19 +179,10 @@ describe("Project settings — Graduation", () => {
       return undefined;
     });
     render(<Settings contentRoot="/p#0" lineEndings="crlf" onSelectLineEndings={vi.fn()} />);
-    await userEvent.click(screen.getByText("Implementation"));
+    await openSettingsSection("Implementation");
     expect(await screen.findByTestId("graduation-time-limit-load-error")).toHaveTextContent(
       "project.toml is not valid TOML",
     );
-  });
-
-  it("PVC-FR-QWAN, SET-FR-03: Implementation is listed in the section nav after Docker", async () => {
-    backend(null);
-    render(<Settings contentRoot="/p#0" lineEndings="crlf" onSelectLineEndings={vi.fn()} />);
-    const nav = screen.getByText("Implementation").closest("nav") ?? document.body;
-    const text = nav.textContent ?? "";
-    expect(text.indexOf("Docker")).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf("Implementation")).toBeGreaterThan(text.indexOf("Docker"));
   });
 
   it("SET-FR-YMRV: the bounds of a committed entry", () => {

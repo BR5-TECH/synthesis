@@ -7,6 +7,12 @@
  * go one after another, so quick changes are all kept.
  */
 
+import {
+  SettingsCard,
+  SettingsError,
+  SettingsRange,
+  SettingsRow,
+} from "./settings/SettingsRow";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -109,9 +115,23 @@ export function AssistedWorkSettings() {
   const loading = stored === undefined;
 
   return (
-    <div data-testid="assisted-work-settings" style={{ marginTop: 24, maxWidth: 520 }}>
-      <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <SettingsCard title="Assisted work" testId="assisted-work-settings">
+      <SettingsRow
+        setting="project/graduation:assisted-work"
+        htmlFor="assisted-work-toggle"
+        noteId="assisted-work-note"
+        note="It updates a branch that must be up to date, and starts an agent to fix a failed check or a merge conflict. It never merges the pull request, and it does not react to comments or reviews."
+        below={
+          unavailable && (
+            <span role="status" data-testid="assisted-work-unavailable">
+              {UNAVAILABLE_WORDS[unavailable]}
+            </span>
+          )
+        }
+      >
         <input
+          id="assisted-work-toggle"
+          className="set-switch"
           type="checkbox"
           role="switch"
           data-testid="assisted-work-toggle"
@@ -123,41 +143,13 @@ export function AssistedWorkSettings() {
             persist({ assistedWork: enabled }, (held) => ({ ...held, enabled }));
           }}
         />
-        <span>Assisted work</span>
-      </label>
-      <p id="assisted-work-note" className="t-ui-xs t-muted" style={{ marginTop: 6 }}>
-        The application watches the pull request of each run that waits. It
-        updates a branch that must be up to date, and it starts an agent to fix
-        a failed check or a merge conflict. It never merges the pull request,
-        and it does not react to comments or reviews.
-      </p>
-      {unavailable && (
-        <p className="t-ui-xs" role="status" data-testid="assisted-work-unavailable">
-          {UNAVAILABLE_WORDS[unavailable]}
-        </p>
-      )}
-      <label className="t-label" htmlFor="assist-attempts" style={{ display: "block", marginTop: 16 }}>
-        Attempts per PR — {loading ? "…" : attempts}
-      </label>
-      <input
-        id="assist-attempts"
-        type="range"
-        data-testid="assist-attempts"
-        min={ATTEMPTS_MIN}
-        max={ATTEMPTS_MAX}
-        step={1}
-        value={attempts}
-        disabled={loading}
-        onChange={(e) => setDraft(Number(e.target.value))}
-        onPointerUp={commit}
-        onKeyUp={commit}
-        onBlur={commit}
-        style={{ display: "block", width: "100%", marginTop: 8, accentColor: "var(--accent)" }}
-      />
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span className="t-ui-xs t-muted" style={{ flex: 1 }}>
-          {ATTEMPTS_MIN} – {ATTEMPTS_MAX}. The default is {ATTEMPTS_DEFAULT}.
-        </span>
+      </SettingsRow>
+      <SettingsRow
+        setting="project/graduation:assist-attempts"
+        htmlFor="assist-attempts"
+        note={`From ${ATTEMPTS_MIN} to ${ATTEMPTS_MAX}. The default is ${ATTEMPTS_DEFAULT}.`}
+        below={error && <SettingsError>{error}</SettingsError>}
+      >
         <button
           type="button"
           className="btn btn--ghost btn--sm"
@@ -166,14 +158,19 @@ export function AssistedWorkSettings() {
           disabled={loading || stored?.attempts === null}
           onClick={() => persist({ assistAttempts: null }, (held) => ({ ...held, attempts: null }))}
         >
-          Reset to default
+          Reset
         </button>
-      </div>
-      {error && (
-        <p className="t-ui-xs" role="alert" style={{ marginTop: 6, color: "var(--danger)" }}>
-          {error}
-        </p>
-      )}
-    </div>
+        <SettingsRange
+          id="assist-attempts"
+          min={ATTEMPTS_MIN}
+          max={ATTEMPTS_MAX}
+          value={attempts}
+          disabled={loading}
+          text={loading ? "…" : String(attempts)}
+          onChange={setDraft}
+          onCommit={commit}
+        />
+      </SettingsRow>
+    </SettingsCard>
   );
 }

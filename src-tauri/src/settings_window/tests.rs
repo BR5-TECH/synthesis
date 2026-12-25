@@ -17,8 +17,8 @@ fn the_window_has_one_label_and_the_title_settings() {
 
 // SWN-FR-03: the default and the minimum size, stated once.
 #[test]
-fn the_default_and_minimum_size_are_eight_hundred_by_six_hundred() {
-    assert_eq!(DEFAULT_WINDOW_SIZE, (800, 600));
+fn the_default_and_the_minimum_size_are_the_specified_ones() {
+    assert_eq!(DEFAULT_WINDOW_SIZE, (960, 680));
     assert_eq!(MIN_WINDOW_SIZE, (800, 600));
 }
 
@@ -186,11 +186,13 @@ fn the_inner_size_is_the_outer_target_less_the_decoration() {
     assert_eq!(inner_size_for_outer((800, 600), (900, 700)), (1, 1));
 }
 
-// SWN-FR-03, SWN-FR-CLMP: with nothing stored the window opens at the default.
+// SWN-FR-03, SWN-FR-CLMP: with nothing stored the window opens at the default,
+// clamped to the work area as a stored size is.
 #[test]
 fn an_unresized_window_opens_at_the_default_size() {
-    assert_eq!(opening_size(None, Some((1920, 1080))), (800, 600));
-    assert_eq!(opening_size(None, None), (800, 600));
+    assert_eq!(opening_size(None, Some((1920, 1080))), (960, 680));
+    assert_eq!(opening_size(None, None), (960, 680));
+    assert_eq!(opening_size(None, Some((1024, 640))), (960, 640));
 }
 
 // SWN-FR-MRBK, SWN-FR-CLMP: a stored size that fits the work area is used as
@@ -214,10 +216,10 @@ fn a_stored_size_below_the_minimum_is_raised_to_it() {
     assert_eq!(opening_size(Some((300, 200)), Some((1920, 1080))), (800, 600));
 }
 
-// SWN-FR-CLMP: when the work area cannot hold the minimum, the window falls
-// back to the default size.
+// SWN-FR-CLMP: when the work area cannot hold the minimum, the window opens at
+// the minimum.
 #[test]
-fn a_work_area_smaller_than_the_minimum_falls_back_to_the_default() {
+fn a_work_area_smaller_than_the_minimum_gives_the_minimum() {
     assert_eq!(opening_size(Some((1000, 700)), Some((700, 500))), (800, 600));
     assert_eq!(opening_size(Some((1000, 700)), Some((1920, 500))), (800, 600));
 }
@@ -249,8 +251,8 @@ fn a_stored_size_larger_than_the_default_is_centred_at_its_own_size() {
             position: Some((240, 125)),
         }
     );
-    // The centre of a default-size (1600 x 1200 physical) window.
-    assert_ne!(placed.position, Some((640, 325)));
+    // The centre of a default-size (1920 x 1360 physical) window.
+    assert_ne!(placed.position, Some((480, 245)));
 }
 
 // SWN-FR-03, SWN-FR-04: the default size is centred in the work area, below
@@ -258,12 +260,12 @@ fn a_stored_size_larger_than_the_default_is_centred_at_its_own_size() {
 #[test]
 fn the_default_size_is_centred_in_the_work_area() {
     assert_eq!(
-        placement((800, 600), 1.0, (0, 28), work(0, 25, 1920, 1055)),
+        placement(DEFAULT_WINDOW_SIZE, 1.0, (0, 28), work(0, 25, 1920, 1055)),
         Placement {
-            inner: (800, 572),
+            inner: (960, 652),
             min_inner: (800, 572),
-            outer: (800, 600),
-            position: Some((560, 252)),
+            outer: (960, 680),
+            position: Some((480, 212)),
         }
     );
 }
@@ -312,10 +314,10 @@ fn a_clamped_size_fills_the_work_area_exactly() {
 }
 
 // SWN-FR-CLMP, SWN-FR-04: on a work area that cannot hold the minimum, the
-// default-size window is placed at the work area's top-left corner rather
+// minimum-size window is placed at the work area's top-left corner rather
 // than at a negative offset.
 #[test]
-fn a_default_window_on_a_too_small_work_area_is_placed_at_its_top_left() {
+fn a_minimum_window_on_a_too_small_work_area_is_placed_at_its_top_left() {
     let target = opening_size(Some((1000, 700)), Some((700, 500)));
     let placed = placement(target, 1.0, (0, 28), work(100, 25, 700, 500));
     assert_eq!(placed.outer, (800, 600));

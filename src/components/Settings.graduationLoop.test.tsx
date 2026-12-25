@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 
 import { resetLogBufferForTest } from "../logging";
 import { Settings } from "../test/settingsHarness";
-import { graduationFocusOf, resolveSelection } from "./SettingsBody";
 
 // SET-FR-PSLD through SET-FR-OVTW: the pass and time limit sliders of the
 // Project settings Graduation section, and the routes to them from a run that
@@ -128,6 +127,9 @@ async function openGraduation(section = "project/graduation", nonce = 1) {
 
 const slider = (item: string) => screen.getByTestId(`graduation-${item}`) as HTMLInputElement;
 
+/** The value as text, beside the slider (SET-FR-RTDF). */
+const shownValue = (item: string) => slider(item).parentElement!.querySelector("output");
+
 /** Drag a slider to a value and let it go. */
 function drag(item: string, value: number) {
   const input = slider(item);
@@ -166,17 +168,13 @@ describe("Project settings — Graduation loop sliders", () => {
       String(24 * FIVE_MINUTES),
       String(FIVE_MINUTES),
     ]);
-    // SET-FR-ISAV: a native range control, full width in the accent colour,
-    // with the range beneath it. The arrow keys, Home and End are its own.
-    for (const r of ranges) {
-      expect(r.type).toBe("range");
-      expect(r.style.width).toBe("100%");
-      expect(r.style.accentColor).toBe("var(--accent)");
-    }
-    expect(sliders).toHaveTextContent("1 pass – 10 passes");
-    expect(sliders).toHaveTextContent("30 min – 48 h");
-    expect(sliders).toHaveTextContent("30 min – 96 h");
-    expect(sliders).toHaveTextContent("Do not wait – 2 h");
+    // SET-FR-ISAV: a native range control, so the arrow keys, Home and End are
+    // its own. The note states the range and the default.
+    for (const r of ranges) expect(r.type).toBe("range");
+    expect(sliders).toHaveTextContent("From 1 pass to 10 passes, 2 passes by default.");
+    expect(sliders).toHaveTextContent("From 30 min to 48 h, 3 h by default.");
+    expect(sliders).toHaveTextContent("From 30 min to 96 h, 5 h by default.");
+    expect(sliders).toHaveTextContent("From Do not wait to 2 h, 30 min by default.");
   });
 
   it("SET-FR-RTDF: an unset slider shows its default as value text", async () => {
@@ -186,12 +184,12 @@ describe("Project settings — Graduation loop sliders", () => {
     expect(slider("pass-budget")).toHaveAttribute("aria-valuetext", "2 passes");
     expect(slider("stage-time-limit")).toHaveAttribute("aria-valuetext", "3 h");
     expect(slider("total-time-limit")).toHaveAttribute("aria-valuetext", "5 h");
-    expect(screen.getByText("Passes per run — 2 passes")).toBeInTheDocument();
-    expect(screen.getByText("Time per turn — 3 h")).toBeInTheDocument();
-    expect(screen.getByText("Total time per run — 5 h")).toBeInTheDocument();
+    expect(shownValue("pass-budget")).toHaveTextContent("2 passes");
+    expect(shownValue("stage-time-limit")).toHaveTextContent("3 h");
+    expect(shownValue("total-time-limit")).toHaveTextContent("5 h");
     expect(slider("question-wait").value).toBe(String(6 * FIVE_MINUTES));
     expect(slider("question-wait")).toHaveAttribute("aria-valuetext", "30 min");
-    expect(screen.getByText("Wait for an answer — 30 min")).toBeInTheDocument();
+    expect(shownValue("question-wait")).toHaveTextContent("30 min");
   });
 
   it("SET-FR-RTDF: a stored question wait of 0 shows as 'Do not wait'", async () => {
@@ -199,7 +197,7 @@ describe("Project settings — Graduation loop sliders", () => {
     await openGraduation();
     expect(slider("question-wait").value).toBe("0");
     expect(slider("question-wait")).toHaveAttribute("aria-valuetext", "Do not wait");
-    expect(screen.getByText("Wait for an answer — Do not wait")).toBeInTheDocument();
+    expect(shownValue("question-wait")).toHaveTextContent("Do not wait");
   });
 
   it("SET-FR-RTDF: a stored value shows as text beside the label and as value text", async () => {
@@ -212,20 +210,20 @@ describe("Project settings — Graduation loop sliders", () => {
     expect(slider("pass-budget")).toHaveAttribute("aria-valuetext", "1 pass");
     expect(slider("stage-time-limit")).toHaveAttribute("aria-valuetext", "3 h 30 min");
     expect(slider("total-time-limit")).toHaveAttribute("aria-valuetext", "30 min");
-    expect(screen.getByText("Time per turn — 3 h 30 min")).toBeInTheDocument();
+    expect(shownValue("stage-time-limit")).toHaveTextContent("3 h 30 min");
   });
 
   it("SET-FR-HLPL: each slider says what it bounds", async () => {
     backend();
     await openGraduation();
     expect(screen.getByTestId("graduation-pass-budget-note")).toHaveTextContent(
-      "It does not apply to merge runs.",
+      "but not for merge runs.",
     );
     expect(screen.getByTestId("graduation-stage-time-limit-note")).toHaveTextContent(
-      "How long one implementation turn can run.",
+      "Bounds each work, review, merge and rebase turn.",
     );
     expect(screen.getByTestId("graduation-total-time-limit-note")).toHaveTextContent(
-      "It counts only working and reviewing time.",
+      "Counts only the working and reviewing time of a run",
     );
     expect(slider("total-time-limit")).toHaveAttribute(
       "aria-describedby",
@@ -233,11 +231,10 @@ describe("Project settings — Graduation loop sliders", () => {
     );
     const waitNote = screen.getByTestId("graduation-question-wait-note");
     expect(waitNote).toHaveTextContent(
-      "How long an agent that asks you a question waits for your answer before the run stops for it.",
+      "How long an agent that asks you a question waits before the run stops for it;",
     );
-    expect(waitNote).toHaveTextContent("This time does not count against the time limits.");
-    expect(waitNote).toHaveTextContent("The default is 30 min.");
-  });
+    expect(waitNote).toHaveTextContent("this time does not count against the time limits.");
+      });
 
   it("SET-FR-WTOS: the question wait saves at once on release, also the value 0", async () => {
     const b = backend();
@@ -282,7 +279,7 @@ describe("Project settings — Graduation loop sliders", () => {
     await openGraduation();
     // A drag writes nothing until the slider is let go.
     fireEvent.change(slider("stage-time-limit"), { target: { value: String(8 * HALF_HOUR) } });
-    expect(screen.getByText("Time per turn — 4 h")).toBeInTheDocument();
+    expect(shownValue("stage-time-limit")).toHaveTextContent("4 h");
     expect(b.saves).toHaveLength(0);
     fireEvent.pointerUp(slider("stage-time-limit"));
     await waitFor(() => expect(b.saves).toHaveLength(1));
@@ -389,7 +386,7 @@ describe("Project settings — Graduation loop sliders", () => {
     await openGraduation();
     expect(slider("stage-time-limit")).toHaveAttribute("aria-valuetext", "2 h");
     const reset = screen.getByRole("button", { name: "Reset Time per turn to default" });
-    expect(reset).toHaveTextContent("Reset to default");
+    expect(reset).toHaveTextContent("Reset");
     await userEvent.click(reset);
     await waitFor(() => expect(b.saves).toHaveLength(1));
     expect(b.saves[0]).toEqual({ lineEndings: "crlf", graduationStageTimeLimitMs: null });
@@ -443,21 +440,6 @@ describe("Project settings — Graduation loop sliders", () => {
       />,
     );
     await waitFor(() => expect(slider("total-time-limit")).toHaveFocus());
-  });
-
-  it("SWN-FR-HZWD: an address with a Graduation item presents the Graduation section", () => {
-    expect(resolveSelection("project/graduation:total-time-limit", ["project"])).toEqual({
-      scope: "project",
-      section: "graduation",
-    });
-    expect(
-      graduationFocusOf({ section: "project/graduation:stage-time-limit", nonce: 3 }, ["project"]),
-    ).toEqual({ item: "stage-time-limit", nonce: 3 });
-    expect(graduationFocusOf({ section: "project/graduation", nonce: 3 }, ["project"])).toBeNull();
-    expect(
-      graduationFocusOf({ section: "project/graduation:total-time-limit", nonce: 3 }, ["global"]),
-    ).toBeNull();
-    expect(graduationFocusOf({ section: "project/agents:new", nonce: 3 }, ["project"])).toBeNull();
   });
 
   it("SET-FR-RTDF: settings that cannot be read say so instead of sliders", async () => {

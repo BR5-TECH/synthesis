@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { GithubPollingSection } from "./GithubPollingSection";
-import { Settings } from "../test/settingsHarness";
+import { Settings, openSettingsSection } from "../test/settingsHarness";
 import { pollingView } from "../test/githubPollingFixtures";
 import { resetLogBufferForTest } from "../logging";
 import { resetSettingsSections, settingsSectionsPending } from "../state/settingsSweep";
@@ -136,7 +136,7 @@ describe("the GitHub polling section", () => {
       <Settings contentRoot="/a#0" lineEndings="lf" onSelectLineEndings={vi.fn()} />,
     );
     expect(screen.queryByText("GitHub polling")).toBeNull();
-    await userEvent.click(screen.getByText("GitHub Project settings"));
+    await openSettingsSection("GitHub Project settings");
     expect(await screen.findByTestId("settings-github-polling")).toBeInTheDocument();
     expect(await screen.findByTestId("settings-github-publication")).toBeInTheDocument();
     expect(screen.queryByText(/stubbed in this UI kit/)).toBeNull();
@@ -405,7 +405,7 @@ describe("the GitHub polling section", () => {
     render(
       <Settings contentRoot="/a#0" lineEndings="lf" onSelectLineEndings={vi.fn()} />,
     );
-    await userEvent.click(screen.getByText("GitHub Project settings"));
+    await openSettingsSection("GitHub Project settings");
     await waitFor(() => expect(projectSelect().value).toBe("P1"));
     await choose(projectSelect, "P2");
     await waitFor(() => expect(intervalSelect()).not.toBeDisabled());

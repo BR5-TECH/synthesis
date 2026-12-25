@@ -7,6 +7,7 @@
  * the selector holds no dirty state.
  */
 import { useEffect, useRef, useState } from "react";
+import { SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { logWarn } from "../logging";
 import { loadAppPreferences, patchAppPreferences } from "../state/appPreferences";
 import {
@@ -105,13 +106,11 @@ export function TerminalThemeSetting() {
   const focused = Math.max(0, list.findIndex((c) => c.value === (value ?? "app")));
 
   return (
-    <div className="terminal-theme-setting">
-      <h3 className="t-eyebrow" style={{ margin: "28px 0 10px" }}>
-        Terminal theme
-      </h3>
-      <p className="t-p" style={{ marginBottom: 16 }}>
-        The colours of terminal tabs. A terminal can also have a theme of its own, from its menu.
-      </p>
+    <SettingsRow
+      setting="global/appearance:terminal-theme"
+      wide
+      below={error && <SettingsError>✗ {error}</SettingsError>}
+    >
       <div
         role="radiogroup"
         aria-label="Terminal theme"
@@ -146,11 +145,6 @@ export function TerminalThemeSetting() {
           );
         })}
       </div>
-      {error && (
-        <span className="picker-error" role="alert" style={{ display: "block", marginTop: 8 }}>
-          ✗ {error}
-        </span>
-      )}
-    </div>
+    </SettingsRow>
   );
 }

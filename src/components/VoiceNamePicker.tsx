@@ -124,7 +124,7 @@ export function VoiceNamePicker({
         <label style={{ display: "flex", flexDirection: "column", gap: 4, flex: "1 1 0" }}>
           <span className="t-ui-sm">Voice</span>
           <select
-            className="input"
+            className="select"
             style={{ scrollMarginBottom: 72 }}
             data-testid={`${testId}-sex`}
             disabled={disabled}
@@ -146,7 +146,7 @@ export function VoiceNamePicker({
         <label style={{ display: "flex", flexDirection: "column", gap: 4, flex: "1 1 0" }}>
           <span className="t-ui-sm">Voice language</span>
           <select
-            className="input"
+            className="select"
             style={{ scrollMarginBottom: 72 }}
             data-testid={`${testId}-language`}
             disabled={disabled || !named}

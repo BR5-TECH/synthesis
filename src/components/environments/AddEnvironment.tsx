@@ -226,7 +226,7 @@ export function AddEnvironment({ onConnect, onPair, onBack }: AddEnvironmentProp
               </label>
               <select
                 id={`${id}-source`}
-                className="input"
+                className="select"
                 value={source}
                 onChange={(e) => choose(e.target.value)}
               >

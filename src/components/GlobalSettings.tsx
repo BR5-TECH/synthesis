@@ -35,6 +35,13 @@ import {
   AiApiIntegrations,
 } from "./AiIntegrations";
 import { PersonalAgents, type AgentEditorRequest } from "./Agents";
+import {
+  SettingsCard,
+  SettingsError,
+  SettingsRow,
+  SettingsSegments,
+} from "./settings/SettingsRow";
+import { SettingsSection } from "./settings/SettingsSection";
 import { formatRelative } from "./ProjectPicker";
 import type {
   FontFamily,
@@ -46,94 +53,13 @@ import type {
 } from "../types";
 
 // Implements specifications/ui/GLS-global-settings.md: the sections of the Global
-// group of the Settings window. The window, its side nav, and the choice of the
-// section on screen belong to `SWN-settings-windows.md`; this module renders the
-// content of the section it is told to present. Backend is
+// group of the Settings window. The window, its topics, and the choice of the
+// sections on screen belong to `SWN-settings-windows.md`; this module renders the
+// content of the sections it is told to present. Backend is
 // specifications/core/GSS-global-settings-storage.md; every operation name
 // below matches that spec's contract surface byte-for-byte.
 
 export type { GlobalSectionKey };
-
-/** GLS-FR-03: the Global group's sections, in the order the side nav lists them. */
-export const GLOBAL_SECTIONS: [GlobalSectionKey, string][] = [
-  ["appearance", "Appearance"],
-  // GLS-FR-03 / GLS-FR-28: the Navigation section, directly after Appearance
-  // because the two answer the same kind of question — how the application
-  // behaves for this author on this machine — where every section below is about
-  // what it is configured to reach. Like Appearance, everything in it applies
-  // immediately and it holds no dirty state.
-  ["navigation", "Navigation"],
-  // GLS-FR-03 / GLS-FR-KWVN: the Documents section, the pages of a DOCX
-  // export. Like Navigation, everything in it applies at once.
-  ["documents", "Documents"],
-  // GLS-FR-03 / GLS-FR-25: the Notifications section, placed directly after
-  // Appearance because the two are the same kind of question — how the
-  // application presents itself to this author on this machine — where every
-  // section below is about what the application is configured to reach.
-  ["notifications", "Notifications"],
-  ["recents", "Recent projects"],
-  ["plugins", "Installed plugins"],
-  ["adapters", "Installed adapters"],
-  // GLS-FR-03 / GLS-FR-15: the GitHub section. Its content is owned by
-  // `GHA-github-authentication.md`; this tab places it and states that it sits
-  // outside the per-section save model.
-  ["github", "GitHub"],
-  // GLS-FR-03 / GLS-FR-16: the two AI sections, one per level of
-  // `AII-ai-integrations.md`. They are two sections rather than one because the
-  // levels present the same shape — tabs, a status line, a model selector, an
-  // activation control — and stacked in a single section they read as one
-  // continuous list of fields whose second half happens to be about agents.
-  // Like GitHub, both sit outside the per-section save model. Both are distinct
-  // from Installed adapters above: an adapter transforms Synthesis artifacts
-  // into an external agent's workspace layout, while an AI integration is
-  // something this application calls or drives itself. The AI API section's
-  // endpoints and keys serve every call the application makes for itself, while
-  // the model and the reasoning it holds serve the graduation loop alone — an
-  // agent runs on what its own description in the Agents section carries
-  // (GLS-FR-16, GLS-FR-24, `AII-ai-integrations.md` AII-FR-54).
-  ["ai-api", "AI API"],
-  ["ai-agentic", "Agentic AI"],
-  // GLS-FR-03, GLS-FR-GMTK: the speech providers. A section of its own, and no
-  // level of `AII-ai-integrations.md`.
-  ["voice-ai", "Voice AI"],
-  // GLS-FR-03 / GLS-FR-JDUM: the Indexing section, after the two AI sections
-  // because the model it picks runs on this machine for search — the third
-  // kind of AI the application uses. Every change in it applies immediately
-  // and it holds no dirty state (GLS-FR-UWFA).
-  ["indexing", "Indexing"],
-  // GLS-FR-03 / GLS-FR-24: the Agents section. It sits after the two AI
-  // sections because a persona *names* one of the providers configured there —
-  // describing an agent before verifying a provider is describing one that
-  // could not be spoken to (AGT-FR-14). An agent takes only that provider's
-  // endpoint and key from the AI API section, never that section's own model or
-  // reasoning selection: this is the only place the model and the reasoning an
-  // agent runs on are chosen. Like GitHub and both AI sections above, every
-  // action in it applies immediately and it holds no dirty state.
-  ["agents", "Personal Agents"],
-  // GLS-FR-03 / GLS-FR-29: the Docker section, last because it is about the
-  // machine's own plumbing rather than about anything the author writes with —
-  // and it is what the two sections above it eventually run inside. Like every
-  // section from GitHub down, everything in it applies immediately and it holds
-  // no dirty state.
-  ["docker", "Docker"],
-  // GLS-FR-03 / GLS-FR-YAEA: the Isolation section, directly after Docker
-  // because it decides what the agent containers configured there run inside.
-  // Like every section from GitHub down, everything in it applies immediately
-  // and it holds no dirty state (GLS-FR-GHYV).
-  ["isolation", "Isolation"],
-  // GLS-FR-03 / GLS-FR-KVNP: the Remote connectivity section, last because it
-  // is about how this machine is reached from outside rather than about
-  // anything the author writes with. Like every section from GitHub down,
-  // everything in it applies immediately and it holds no dirty state. It
-  // presents no field for a token or a key (GLS-FR-XDUJ).
-  ["remote", "Remote connectivity"],
-  // RNU-FR-ENVS: the remote environments of this laptop. Each change applies at
-  // once, so the section holds no dirty state.
-  ["environments", "Environments"],
-  // RXU-FR-SECT: the compute providers of remote implementation runs. Each
-  // change applies at once, so the section holds no dirty state.
-  ["compute", "Compute"],
-];
 
 // Shared with the shell top-chrome theme selector (SNV-FR-15) so the two
 // entry points to the theme preference present the same three choices and
@@ -169,20 +95,13 @@ function errorMessage(e: unknown): string {
 
 export interface GlobalSettingsProps {
   /**
-   * The section on screen. The Settings window chooses it (`SWN-settings-
-   * windows.md` SWN-FR-QXTV); every section's state survives a visit to
-   * another because the sections that hold any publish it to the window's
-   * save sweep rather than keeping it in what is on screen.
+   * The sections on screen, in order: one, or each group of a search. The
+   * Settings window chooses them (`SWN-settings-windows.md` SWN-FR-QXTV). The
+   * list is empty while the window shows only the Project group. This component
+   * stays mounted then, because what it holds — the Appearance selection among
+   * it — is a pending change that the save sweep reaches (SWN-FR-08).
    */
-  section: GlobalSectionKey;
-  /**
-   * Whether the Global group is the one on screen. The group stays mounted while
-   * the Project group is on screen, because what it holds — the Appearance
-   * selection among it — is a pending change the window's save sweep reaches
-   * whichever group is presented (`SWN-settings-windows.md` SWN-FR-08), and it
-   * renders nothing then.
-   */
-  active?: boolean;
+  sections: ReadonlyArray<GlobalSectionKey>;
   /// Report the selected theme *preference* so the app applies it to the root
   /// (GLS-FR-05). The app owns app-wide application and OS-scheme tracking
   /// (OVW-FR-09 / OVW-FR-10), so this surface reports the preference rather than
@@ -216,8 +135,7 @@ export interface GlobalSettingsProps {
 }
 
 export function GlobalSettings({
-  section,
-  active = true,
+  sections,
   onThemeChange,
   controlledTheme,
   controlledFonts,
@@ -517,82 +435,36 @@ export function GlobalSettings({
     }
   };
 
-  const current = GLOBAL_SECTIONS.find((s) => s[0] === section)!;
+  if (sections.length === 0) return null;
 
-  if (!active) return null;
-
-  return (
-    <div
-      data-testid="global-settings"
-      style={{ padding: "28px 36px", maxWidth: 760, overflow: "auto" }}
-    >
-      <h2 className="t-h2" style={{ margin: "0 0 4px" }}>
-        {current[1]}
-      </h2>
-
+  const body = (section: GlobalSectionKey) => (
+    <>
       {section === "appearance" && (
-        <div>
-          <p className="t-p" style={{ marginBottom: 20 }}>
-            Choose how Synthesis looks. Applies immediately across the app.
-          </p>
-          <div
-            role="radiogroup"
-            aria-label="Theme"
-            style={{ display: "flex", gap: 8 }}
-          >
-            {THEME_CHOICES.map(([value, label]) => (
-              <button
-                key={value}
-                role="radio"
-                aria-checked={theme === value}
-                className="btn btn--default btn--sm"
-                data-active={theme === value}
-                style={{
-                  background:
-                    theme === value ? "var(--bg-active)" : undefined,
-                  borderColor:
-                    theme === value ? "var(--accent)" : undefined,
-                }}
-                onClick={() => onSelectTheme(value)}
-              >
-                {value === "light" && <Icon.Sun size={13} />}
-                {value === "dark" && <Icon.Moon size={13} />}
-                {value === "system" && <Icon.Settings size={13} />}
-                {label}
-              </button>
-            ))}
-          </div>
-          {appearanceDirty && (
-            <p className="t-ui-xs t-muted" style={{ marginTop: 10 }}>
-              Unsaved theme change.
-            </p>
-          )}
-
-          {/* GLS-FR-SOJD: the Terminal theme, below the theme selector. */}
-          <TerminalThemeSetting />
-
-          {/* GLS-FR-17: the three typographic roles. Placed in Appearance
-              rather than a section of their own — the theme and the fonts are
-              one question about how the app looks, asked in one place. */}
-          <h3 className="t-eyebrow" style={{ margin: "28px 0 10px" }}>
-            Typography
-          </h3>
-          <p className="t-p" style={{ marginBottom: 16 }}>
-            Every piece of text belongs to one of three roles. Changes apply
-            across the app as you make them.
-          </p>
+        <>
+          <SettingsCard title="Theme">
+            <SettingsRow
+              setting="global/appearance:theme"
+              note={appearanceDirty ? "Unsaved theme change." : undefined}
+              below={appearanceError && <SettingsError>✗ {appearanceError}</SettingsError>}
+            >
+              <SettingsSegments
+                name="app-theme"
+                label="Theme"
+                value={theme}
+                choices={THEME_CHOICES.map(([value, label]) => ({ value, label }))}
+                onChange={(value) => void onSelectTheme(value)}
+              />
+            </SettingsRow>
+            {/* GLS-FR-SOJD: the Terminal theme, below the theme selector. */}
+            <TerminalThemeSetting />
+          </SettingsCard>
+          {/* GLS-FR-17: the three typographic roles. */}
           <FontRoleControls
             fonts={fonts}
             families={families}
             onChange={(next) => void onChangeFonts(next)}
           />
-
-          {appearanceError && (
-            <span className="picker-error" style={{ display: "block", marginTop: 8 }}>
-              ✗ {appearanceError}
-            </span>
-          )}
-        </div>
+        </>
       )}
 
       {section === "navigation" && <NavigationSettings />}
@@ -605,10 +477,6 @@ export function GlobalSettings({
 
       {section === "recents" && (
         <div>
-          <p className="t-p" style={{ marginBottom: 20 }}>
-            Manage the projects shown in the picker. Removing or clearing
-            never deletes a project on disk.
-          </p>
           {recents === null && <div className="t-muted">Loading…</div>}
           {recents !== null && recents.length === 0 && (
             <div
@@ -680,10 +548,6 @@ export function GlobalSettings({
 
       {section === "plugins" && (
         <div>
-          <p className="t-p" style={{ marginBottom: 20 }}>
-            Plugins installed for this machine. Enablement per project lives in
-            Project settings.
-          </p>
           {plugins === null && <div className="t-muted">Loading…</div>}
           {plugins !== null && plugins.length === 0 && (
             <div
@@ -745,10 +609,6 @@ export function GlobalSettings({
 
       {section === "adapters" && (
         <div>
-          <p className="t-p" style={{ marginBottom: 20 }}>
-            Agent adapters installed for this machine. Per-project
-            configuration lives in Project settings.
-          </p>
           {adapters === null && <div className="t-muted">Loading…</div>}
           {adapters !== null && adapters.length === 0 && (
             <div
@@ -790,20 +650,6 @@ export function GlobalSettings({
             </span>
           )}
         </div>
-      )}
-
-      {/* GLS-FR-FAEZ: the application's own dialog, not the browser prompt,
-          which the macOS webview does not show. */}
-      {installing && (
-        <TextEntryDialog
-          title={installing === "plugin" ? "Install plugin" : "Install adapter"}
-          label="Source (path or git URL)"
-          confirmLabel="Install"
-          mono
-          testId="install-source-dialog"
-          onCancel={() => setInstalling(null)}
-          onSubmit={(source) => onInstall(installing, source)}
-        />
       )}
 
       {/* GLS-FR-15: every action in this section applies immediately, so it
@@ -855,6 +701,29 @@ export function GlobalSettings({
         <PersonalAgents
           editorRequest={agentEditorRequest}
           onEditorRequestHandled={onAgentEditorRequestHandled}
+        />
+      )}
+    </>
+  );
+
+  return (
+    <div className="set-stack" data-testid="global-settings">
+      {sections.map((section) => (
+        <SettingsSection key={section} scope="global" section={section}>
+          {body(section)}
+        </SettingsSection>
+      ))}
+      {/* GLS-FR-FAEZ: the application's own dialog, not the browser prompt,
+          which the macOS webview does not show. */}
+      {installing && (
+        <TextEntryDialog
+          title={installing === "plugin" ? "Install plugin" : "Install adapter"}
+          label="Source (path or git URL)"
+          confirmLabel="Install"
+          mono
+          testId="install-source-dialog"
+          onCancel={() => setInstalling(null)}
+          onSubmit={(source) => onInstall(installing, source)}
         />
       )}
     </div>

@@ -113,6 +113,7 @@ mod tests {
         "project-window-close-requested",
         "project-windows-changed",
         "settings-window:changed",
+        "settings-window:find",
         "settings-window:focus",
         "settings-window:present-failure",
         "settings-window:rehearsal-requested",

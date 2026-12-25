@@ -114,7 +114,11 @@ describe("the AI integrations section", () => {
     for (const level of [api, agentic]) {
       expect(level.tagName).toBe("SECTION");
     }
-    expect(within(api).queryByRole("heading")).toBeNull();
+    expect(
+      within(api)
+        .queryAllByRole("heading")
+        .map((h) => h.textContent),
+    ).toEqual(["Limits for every provider"]);
     // AII-FR-RVKD / PAS-FR-QHEN: the one heading of the Agentic level is the
     // heading of its Protocol backends part, which names that part only.
     expect(

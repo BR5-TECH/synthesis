@@ -304,7 +304,7 @@ function DirectConnections({
           </label>
           <select
             id={`${id}-place`}
-            className="input"
+            className="select"
             value={place}
             aria-describedby={`${id}-place-note`}
             onChange={(event) => choosePlace(event.target.value as Place)}

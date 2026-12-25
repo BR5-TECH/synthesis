@@ -88,7 +88,7 @@ pub const SETTINGS_WINDOW_TITLE: &str = "Settings";
 
 /// SWN-FR-03: the outer size, in logical pixels, the window opens at when the
 /// author never resized it.
-pub const DEFAULT_WINDOW_SIZE: (u32, u32) = (800, 600);
+pub const DEFAULT_WINDOW_SIZE: (u32, u32) = (960, 680);
 /// SWN-FR-03: the smallest outer size, in logical pixels, the author can give
 /// the window.
 pub const MIN_WINDOW_SIZE: (u32, u32) = (800, 600);
@@ -99,6 +99,8 @@ pub const EVENT_SAVE_AND_CLOSE: &str = "settings-window:save-and-close";
 /// Event routing an already-open window to a named section (SWN-FR-06,
 /// SWN-FR-HZWD).
 pub const EVENT_ROUTE: &str = "settings-window:route";
+/// Event asking the open window to focus its search field (SES-FR-AJEA).
+pub const EVENT_FIND: &str = "settings-window:find";
 /// Event announcing whether the window is open. The main window needs it for
 /// the already-looking-at suppression of `NTF-notifications.md` NTF-FR-08 and
 /// for returning focus to the control that invoked the window (SWN-FR-FCRT).
@@ -728,6 +730,20 @@ fn dispatch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, request: Request) {
 /// Whether the window is on screen (SWN-FR-05).
 pub fn a_settings_window_is_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
     is_open(app)
+}
+
+/// SES-FR-AJEA: hand the Find accelerator of the application menu to the open
+/// window.
+pub fn relay_find<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Err(e) = app.emit_to(SETTINGS_WINDOW_LABEL, EVENT_FIND, ()) {
+        logging::log_warn(
+            app,
+            &BUFFER,
+            &DOMAINS,
+            "the settings window did not get the find request",
+            log_fields! { "reason" => e.to_string() },
+        );
+    }
 }
 
 /// SWN-FR-13: the in-process entry point the application menu opens the window

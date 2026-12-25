@@ -583,14 +583,6 @@
   padding-bottom: var(--sp-3);
   border-bottom: 1px solid var(--border-1);
 }
-.docker-in-docker__check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-2);
-  font-size: var(--fs-ui-sm);
-  color: var(--fg-1);
-}
 .docker-in-docker__note {
   margin-top: 0;
 }

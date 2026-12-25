@@ -489,6 +489,8 @@ export function GithubTokens() {
                 style={{
                   display: "flex",
                   alignItems: "center",
+                  flexWrap: "wrap",
+                  justifyContent: "flex-end",
                   gap: 8,
                   marginLeft: "auto",
                 }}

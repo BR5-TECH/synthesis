@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 
 import { resolveTheme } from "./GlobalSettings";
-import { GlobalSettings } from "../test/settingsHarness";
+import { GlobalSettings, openSettingsSection } from "../test/settingsHarness";
 import { resetAppPreferencesCache } from "../state/appPreferences";
 import {
   resetSettingsSections,
@@ -162,10 +162,7 @@ describe("Appearance section (GLS-FR-04, GLS-FR-05)", () => {
     );
     // Selector reflects persisted value.
     await waitFor(() =>
-      expect(screen.getByRole("radio", { name: "Light" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      ),
+      expect(screen.getByRole("radio", { name: "Light" })).toBeChecked(),
     );
     // Mount reports the persisted preference so the app applies it to the root.
     await waitFor(() => expect(onThemeChange).toHaveBeenCalledWith("light"));
@@ -243,10 +240,7 @@ describe("Appearance section (GLS-FR-04, GLS-FR-05)", () => {
 
     render(<GlobalSettings />);
     await waitFor(() =>
-      expect(screen.getByRole("radio", { name: "Light" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      ),
+      expect(screen.getByRole("radio", { name: "Light" })).toBeChecked(),
     );
 
     await userEvent.click(screen.getByRole("radio", { name: "Dark" }));
@@ -324,7 +318,7 @@ describe("Appearance section (GLS-FR-04, GLS-FR-05)", () => {
       "AI API",
       "Agentic AI",
     ]) {
-      await userEvent.click(screen.getByRole("tab", { name: section }));
+      await openSettingsSection(section);
       expect(screen.queryByText(/full.?screen/i)).toBeNull();
       expect(screen.queryByText(/query mode/i)).toBeNull();
       expect(screen.queryByText(/regular expression/i)).toBeNull();
@@ -385,10 +379,7 @@ describe("Appearance section (GLS-FR-04, GLS-FR-05)", () => {
 
     render(<GlobalSettings />);
     await waitFor(() =>
-      expect(screen.getByRole("radio", { name: "Light" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      ),
+      expect(screen.getByRole("radio", { name: "Light" })).toBeChecked(),
     );
     expect(settingsSectionsPending()).toEqual([]);
 
@@ -407,10 +398,7 @@ describe("Appearance section (GLS-FR-04, GLS-FR-05)", () => {
       ok: false,
       section: "global/appearance",
     });
-    expect(screen.getByRole("radio", { name: "Dark" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
 
     // …and once the write can land, the sweep writes it and the section is
     // clean, so a second close does not write it again.
@@ -428,10 +416,7 @@ describe("Appearance section (GLS-FR-04, GLS-FR-05)", () => {
 
     render(<GlobalSettings />);
     await waitFor(() =>
-      expect(screen.getByRole("radio", { name: "Light" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      ),
+      expect(screen.getByRole("radio", { name: "Light" })).toBeChecked(),
     );
 
     await userEvent.click(screen.getByRole("radio", { name: "Dark" }));
@@ -464,7 +449,7 @@ describe("Recent projects section (GLS-FR-06..06)", () => {
   ];
 
   async function gotoRecents() {
-    await userEvent.click(screen.getByText("Recent projects"));
+    await openSettingsSection("Recent projects");
   }
 
   it("renders entries in the order returned, pinned first (GLS-FR-06)", async () => {
@@ -581,19 +566,11 @@ describe("Recent projects section (GLS-FR-06..06)", () => {
 });
 
 describe("Navigation section (GLS-FR-03 / GLS-FR-28)", () => {
-  it("GLS-FR-03, GLS-FR-28, GLS-FR-10, GLS-FR-13, GLS-FR-14, GSS-FR-33, GSS-FR-20: is one of the tab's sections, directly after Appearance", async () => {
+  it("GLS-FR-03, GLS-FR-28, GLS-FR-10, GLS-FR-13, GLS-FR-14, GSS-FR-33, GSS-FR-20: is one of the window's sections", async () => {
     wireBackend({});
     render(<GlobalSettings />);
 
-    const sections = screen
-      .getAllByRole("tab")
-      .map((el) => el.textContent?.trim());
-    expect(sections).toContain("Navigation");
-    expect(sections.indexOf("Navigation")).toBe(
-      sections.indexOf("Appearance") + 1,
-    );
-
-    await userEvent.click(screen.getByRole("tab", { name: "Navigation" }));
+    await openSettingsSection("Navigation");
 
     expect(
       await screen.findByRole("checkbox", { name: "Selection follows tab" }),
@@ -606,7 +583,7 @@ describe("Navigation section (GLS-FR-03 / GLS-FR-28)", () => {
     wireBackend({});
     render(<GlobalSettings />);
 
-    await userEvent.click(screen.getByRole("tab", { name: "Navigation" }));
+    await openSettingsSection("Navigation");
     await userEvent.click(
       await screen.findByRole("checkbox", { name: "Selection follows tab" }),
     );
@@ -640,7 +617,7 @@ describe("GitHub section (GLS-FR-03 / GLS-FR-15)", () => {
     });
     render(<GlobalSettings />);
 
-    await userEvent.click(screen.getByRole("tab", { name: "GitHub" }));
+    await openSettingsSection("GitHub");
 
     await waitFor(() =>
       expect(screen.getByTestId("github-token-row")).toHaveTextContent(
@@ -671,7 +648,7 @@ describe("GitHub section (GLS-FR-03 / GLS-FR-15)", () => {
     });
     render(<GlobalSettings />);
 
-    await userEvent.click(screen.getByRole("tab", { name: "GitHub" }));
+    await openSettingsSection("GitHub");
     await waitFor(() =>
       expect(screen.getByTestId("github-tokens-empty")).toBeInTheDocument(),
     );
@@ -748,7 +725,7 @@ describe("Personal Agents section (GLS-FR-03 / GLS-FR-24)", () => {
     });
     render(<GlobalSettings />);
 
-    await userEvent.click(screen.getByRole("tab", { name: "Personal Agents" }));
+    await openSettingsSection("Personal Agents");
     await waitFor(() =>
       expect(screen.getByTestId("agent-row")).toHaveTextContent("@arch"),
     );
@@ -786,7 +763,7 @@ describe("Personal Agents section (GLS-FR-03 / GLS-FR-24)", () => {
       },
     });
     render(<GlobalSettings />);
-    await userEvent.click(screen.getByRole("tab", { name: "Personal Agents" }));
+    await openSettingsSection("Personal Agents");
     await waitFor(() => expect(screen.getByTestId("agent-row")).toBeInTheDocument());
     expect(screen.queryByTestId("agent-editor")).not.toBeInTheDocument();
   });
@@ -820,13 +797,13 @@ describe("Personal Agents section (GLS-FR-03 / GLS-FR-24)", () => {
     }
     render(<Host />);
     // The tab is already open, on another section.
-    await screen.findByRole("tab", { name: "Appearance" });
+    await screen.findByRole("tab", { name: "Appearance Global" });
     expect(screen.queryByTestId("agent-editor")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "roster row" }));
     const editor = await screen.findByTestId("agent-editor");
     expect(within(editor).getByTestId("agent-nickname")).toHaveValue("arch");
-    expect(screen.getByRole("tab", { name: "Personal Agents" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Personal Agents Global" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -845,7 +822,7 @@ describe("Personal Agents section (GLS-FR-03 / GLS-FR-24)", () => {
     render(<GlobalSettings agentEditorRequest={{ agentId: "a1", nonce: 1 }} />);
     const editor = await screen.findByTestId("agent-editor");
     expect(within(editor).getByTestId("agent-nickname")).toHaveValue("arch");
-    expect(screen.getByRole("tab", { name: "Personal Agents" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Personal Agents Global" })).toHaveAttribute(
       "aria-selected",
       "true",
     );

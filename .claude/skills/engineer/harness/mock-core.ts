@@ -12830,6 +12830,20 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       mockIsolation = { ...(a.settings as typeof mockIsolation) };
       return mockIsolationState();
     }
+    // The relay endpoint of the Remote connectivity section (GLS-FR-KVNP).
+    case "load_relay_endpoint":
+    case "save_relay_endpoint":
+    case "verify_relay_endpoint": {
+      const url = cmd === "load_relay_endpoint" ? "https://relay.example.com" : (a.url ?? null);
+      const verified = cmd === "verify_relay_endpoint";
+      return {
+        url,
+        state: verified ? "verified" : url ? "unverified" : "unset",
+        version: verified ? "1.4.0" : null,
+        capabilities: [],
+        verifiedAt: verified ? "2026-05-02T10:00:00Z" : null,
+      };
+    }
     case "load_docker_backend":
       return {
         mode: "bollard",

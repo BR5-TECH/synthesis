@@ -89,7 +89,7 @@ export const GRADUATION_LOOP_SETTINGS: readonly GraduationLoopSetting[] = [
     step: 1,
     defaultValue: 2,
     helper:
-      "How many work and review passes a run can do before it stops for you. It does not apply to merge runs.",
+      "Work and review passes before a run stops for you, but not for merge runs.",
     format: formatPasses,
     refusalCode: "graduation_pass_budget_invalid",
     refusal: "The passes per run must be a whole number from 1 to 10. Nothing was saved.",
@@ -103,7 +103,7 @@ export const GRADUATION_LOOP_SETTINGS: readonly GraduationLoopSetting[] = [
     step: HALF_HOUR_MS,
     defaultValue: 6 * HALF_HOUR_MS,
     helper:
-      "How long one implementation turn can run. It bounds each work, review, merge and rebase turn.",
+      "Bounds each work, review, merge and rebase turn.",
     format: formatDurationMs,
     refusalCode: "graduation_stage_time_limit_invalid",
     refusal:
@@ -118,7 +118,7 @@ export const GRADUATION_LOOP_SETTINGS: readonly GraduationLoopSetting[] = [
     step: HALF_HOUR_MS,
     defaultValue: 10 * HALF_HOUR_MS,
     helper:
-      "How much time one run can use, also a merge run. It counts only working and reviewing time. Time that the run waits for you or for its queue is not counted.",
+      "Counts only the working and reviewing time of a run, also of a merge run.",
     format: formatDurationMs,
     refusalCode: "graduation_total_time_limit_invalid",
     refusal:
@@ -133,7 +133,7 @@ export const GRADUATION_LOOP_SETTINGS: readonly GraduationLoopSetting[] = [
     step: FIVE_MINUTES_MS,
     defaultValue: 6 * FIVE_MINUTES_MS,
     helper:
-      "How long an agent that asks you a question waits for your answer before the run stops for it. This time does not count against the time limits.",
+      "How long an agent that asks you a question waits before the run stops for it; this time does not count against the time limits.",
     format: formatQuestionWait,
     refusalCode: "graduation_question_wait_invalid",
     refusal:

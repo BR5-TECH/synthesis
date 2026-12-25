@@ -12,6 +12,14 @@
  * and renders the refusal inline. Mounting reads the stored record and the
  * facts of this machine, and boots no VM.
  */
+import {
+  SettingsCard,
+  SettingsError,
+  SettingsMore,
+  SettingsRange,
+  SettingsRow,
+  SettingsSegments,
+} from "./settings/SettingsRow";
 import { isImeComposing } from "../imeComposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -226,7 +234,7 @@ export function IsolationSettings() {
         <p className="t-p" style={{ marginBottom: 20 }}>
           How the agents of implementation runs are contained on this machine.
         </p>
-        <p className="t-p">Reading the isolation settings…</p>
+        <p className="t-p set-loading">Reading the isolation settings…</p>
       </div>
     );
   }
@@ -283,238 +291,195 @@ export function IsolationSettings() {
 
   return (
     <div>
-      <p className="t-p" style={{ marginBottom: 20 }}>
-        How the agents of implementation runs are contained on this machine. The
-        choice applies to stream, direct, and merge runs, and to no other agent
-        call. It belongs to you and this machine — a project never carries it.
-      </p>
-      {/* GLS-FR-WLJL: a dev container project is outside this choice. */}
-      <p className="t-p" data-testid="isolation-devcontainer-note" style={{ marginBottom: 20 }}>
-        The mode does not apply to a project whose agent environment is a dev
-        container: that project&apos;s agents run in its dev container on the host
-        Docker.
-      </p>
-
-      <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
-        <legend className="t-label">Isolation</legend>
-        {ISOLATION_MODE_CHOICES.map(([value, label]) => {
-          const disabled = value === "microsandbox" && unsupported;
-          return (
-            <label
-              key={value}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                opacity: disabled ? 0.55 : 1,
-              }}
-            >
-              <input
-                type="radio"
-                name="isolation-mode"
-                value={value}
-                checked={settings.mode === value}
-                disabled={disabled}
-                onChange={() => persist({ mode: value })}
-              />
-              <span>{label}</span>
-            </label>
-          );
-        })}
-      </fieldset>
-
-      {unsupported && (
-        <p className="t-ui-xs t-muted" data-testid="isolation-unsupported" style={{ marginBottom: 12, maxWidth: 520 }}>
-          {unsupportedReasonMessage(host.unsupportedReason)}
-        </p>
-      )}
-
-      <p className="t-ui-xs t-muted" style={{ marginBottom: 20, maxWidth: 520 }}>
-        {sandboxed
-          ? "Each work stream runs its agents in one micro VM, booted from the Docker image the agent is configured with."
-          : "Agents run in their Docker containers as they always have."}{" "}
-        {/* GLS-FR-WAGX: how Microsandbox meets a project's Docker-in-Docker. */}
-        Where a project uses Docker-in-Docker, the VM runs a Docker daemon of its
-        own by default, and the project's image must hold dockerd. In Project
-        settings, a project can use the host Docker socket instead, which gives up
-        the isolation for its implementation runs.
-      </p>
+      <SettingsCard>
+        <SettingsRow
+          setting="global/isolation:mode"
+          note={
+            sandboxed
+              ? "Each work stream runs its agents in one micro VM, booted from the Docker image the agent is configured with."
+              : "Agents run in their Docker containers as they always have."
+          }
+          below={
+            unsupported && (
+              <span data-testid="isolation-unsupported">
+                {unsupportedReasonMessage(host.unsupportedReason)}
+              </span>
+            )
+          }
+        >
+          <SettingsSegments
+            name="isolation-mode"
+            label="Isolation"
+            value={settings.mode}
+            choices={ISOLATION_MODE_CHOICES.map(([value, label]) => ({
+              value,
+              label,
+              disabled: value === "microsandbox" && unsupported,
+            }))}
+            onChange={(mode) => persist({ mode })}
+          />
+        </SettingsRow>
+        <SettingsMore summary="Which runs this applies to, and Docker-in-Docker">
+          <p>
+            The choice applies to stream, direct, and merge runs, and to no other agent call. It
+            belongs to you and this machine — a project never carries it.
+          </p>
+          {/* GLS-FR-WLJL: a dev container project is outside this choice. */}
+          <p data-testid="isolation-devcontainer-note">
+            The mode does not apply to a project whose agent environment is a dev container: that
+            project&apos;s agents run in its dev container on the host Docker.
+          </p>
+          {/* GLS-FR-WAGX: how Microsandbox meets a project's Docker-in-Docker. */}
+          <p>
+            Where a project uses Docker-in-Docker, the VM runs a Docker daemon of its own by
+            default, and the project&apos;s image must hold dockerd. In Project settings, a project
+            can use the host Docker socket instead, which gives up the isolation for its
+            implementation runs.
+          </p>
+        </SettingsMore>
+      </SettingsCard>
 
       {sandboxed && (
         <>
-          <div style={{ marginBottom: 20, maxWidth: 520 }}>
-            <label className="t-label" htmlFor="isolation-cpus">
-              CPU cores — {cpus}
-            </label>
-            <input
-              id="isolation-cpus"
-              type="range"
-              min={1}
-              max={host.logicalCpus}
-              step={1}
-              value={cpus}
-              aria-valuetext={`${cpus} of ${host.logicalCpus} cores`}
-              onChange={(e) => setCpusDraft(Number(e.target.value))}
-              onPointerUp={() => commitCpus()}
-              onKeyUp={() => commitCpus()}
-              onBlur={() => commitCpus()}
-              style={{ display: "block", width: "100%", marginTop: 8, accentColor: "var(--accent)" }}
-            />
-            <span className="t-ui-xs t-muted">1 – {host.logicalCpus} cores</span>
-          </div>
-
-          <div style={{ marginBottom: 20, maxWidth: 520 }}>
-            <label className="t-label" htmlFor="isolation-memory">
-              RAM — {memory} GB
-            </label>
-            <input
-              id="isolation-memory"
-              type="range"
-              min={1}
-              max={host.totalMemoryGib}
-              step={1}
-              value={memory}
-              aria-valuetext={`${memory} of ${host.totalMemoryGib} GB`}
-              onChange={(e) => setMemoryDraft(Number(e.target.value))}
-              onPointerUp={() => commitMemory()}
-              onKeyUp={() => commitMemory()}
-              onBlur={() => commitMemory()}
-              style={{ display: "block", width: "100%", marginTop: 8, accentColor: "var(--accent)" }}
-            />
-            <span className="t-ui-xs t-muted">1 – {host.totalMemoryGib} GB</span>
-          </div>
-
-          <div style={{ marginBottom: 20, maxWidth: 520 }}>
-            <label className="t-label" htmlFor="isolation-disk">
-              Disk — {disk} GB
-            </label>
-            <input
-              id="isolation-disk"
-              type="range"
-              min={diskMin}
-              max={host.diskGib}
-              step={1}
-              value={disk}
-              aria-valuetext={`${disk} of ${host.diskGib} GB`}
-              aria-describedby="isolation-disk-note"
-              onChange={(e) => setDiskDraft(Number(e.target.value))}
-              onPointerUp={() => commitDisk()}
-              onKeyUp={() => commitDisk()}
-              onBlur={() => commitDisk()}
-              style={{ display: "block", width: "100%", marginTop: 8, accentColor: "var(--accent)" }}
-            />
-            <span className="t-ui-xs t-muted">
-              {diskMin} – {host.diskGib} GB
-            </span>
-            <p id="isolation-disk-note" className="t-ui-xs t-muted" style={{ marginTop: 6 }}>
-              Sizes the sandbox's own disk, which grows only as it is used, and caps
-              what an agent writes into each writable folder, such as the working
-              copy. Images that tests pull into the Docker daemon of the VM count
-              against this disk.
-            </p>
-          </div>
-
-          <p className="t-ui-xs t-muted" style={{ marginBottom: 12, maxWidth: 520 }}>
-            Outbound internet access is always allowed, because the agent needs
-            it to reach its service.
-          </p>
-
-          <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={settings.blockLocalNetwork}
-              onChange={(e) => persist({ blockLocalNetwork: e.target.checked })}
-            />
-            <span>Block local network access</span>
-          </label>
-          <p className="t-ui-xs t-muted" style={{ marginTop: 6, marginBottom: 16, maxWidth: 520 }}>
-            Blocks loopback, private ranges, link-local addresses, and this
-            machine itself. The hosts listed below stay reachable.
-          </p>
-
-          <fieldset
-            disabled={!settings.blockLocalNetwork}
-            style={{
-              border: 0,
-              padding: 0,
-              margin: 0,
-              maxWidth: 520,
-              opacity: settings.blockLocalNetwork ? 1 : 0.55,
-            }}
-          >
-            <legend className="t-label">Allowed local hosts</legend>
-            {settings.allowedLocalHosts.length === 0 ? (
-              <p className="t-ui-xs t-muted" style={{ margin: "6px 0" }}>
-                No local host is allowed.
-              </p>
-            ) : (
-              <ul aria-label="Allowed local hosts" style={{ listStyle: "none", padding: 0, margin: "6px 0" }}>
-                {settings.allowedLocalHosts.map((host) => (
-                  <li
-                    key={host}
-                    style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 0" }}
-                  >
-                    <span className="t-code" style={{ flex: 1 }}>
-                      {host}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${host}`}
-                      onClick={() =>
-                        persist((base) => ({
-                          allowedLocalHosts: base.allowedLocalHosts.filter((h) => h !== host),
-                        }))
-                      }
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-              <input
-                type="text"
-                aria-label="Allowed local host"
-                spellCheck={false}
-                autoComplete="off"
-                value={entry}
-                placeholder="192.168.1.20, 10.0.0.0/8, or gateway.lan"
-                aria-invalid={entryProblem !== null}
-                onChange={(e) => {
-                  setEntry(e.target.value);
-                  setEntryProblem(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !isImeComposing(e)) addEntry();
-                }}
-                style={{ flex: 1 }}
+          <SettingsCard title="VM size">
+            <SettingsRow setting="global/isolation:cpus" htmlFor="isolation-cpus">
+              <SettingsRange
+                id="isolation-cpus"
+                min={1}
+                max={host.logicalCpus}
+                value={cpus}
+                text={`${cpus} of ${host.logicalCpus}`}
+                valueText={`${cpus} of ${host.logicalCpus} cores`}
+                onChange={setCpusDraft}
+                onCommit={commitCpus}
               />
-              <button type="button" onClick={addEntry}>
-                Add
-              </button>
-            </div>
-            {entryProblem && (
-              <p className="t-ui-xs" role="alert" style={{ marginTop: 6, color: "var(--danger)" }}>
-                {entryProblem}
+            </SettingsRow>
+            <SettingsRow setting="global/isolation:ram" htmlFor="isolation-memory">
+              <SettingsRange
+                id="isolation-memory"
+                min={1}
+                max={host.totalMemoryGib}
+                value={memory}
+                text={`${memory} of ${host.totalMemoryGib} GB`}
+                onChange={setMemoryDraft}
+                onCommit={commitMemory}
+              />
+            </SettingsRow>
+            <SettingsRow
+              setting="global/isolation:disk"
+              htmlFor="isolation-disk"
+              noteId="isolation-disk-note"
+            >
+              <SettingsRange
+                id="isolation-disk"
+                min={diskMin}
+                max={host.diskGib}
+                value={disk}
+                text={`${disk} of ${host.diskGib} GB`}
+                describedBy="isolation-disk-note isolation-disk-more"
+                onChange={setDiskDraft}
+                onCommit={commitDisk}
+              />
+            </SettingsRow>
+            <SettingsMore summary="What counts against the disk" textId="isolation-disk-more">
+              <p>
+                The value sizes the sandbox&apos;s own disk. The writable folders it caps include
+                the working copy. Images that tests pull into the Docker daemon of the VM count
+                against this disk.
               </p>
-            )}
-            <p className="t-ui-xs t-muted" data-testid="isolation-gateway-warning" style={{ marginTop: 8 }}>
-              Your Custom Gateway is always reachable: the application adds its
-              host for you. Add every other local host the agent needs to this
-              list. Inside a sandbox, localhost is the sandbox itself, not this
-              computer.
-            </p>
-          </fieldset>
+            </SettingsMore>
+          </SettingsCard>
+
+          <SettingsCard title="Network">
+            <SettingsRow
+              setting="global/isolation:block-local-network"
+              htmlFor="isolation-block-local"
+            >
+              <input
+                id="isolation-block-local"
+                className="set-switch"
+                type="checkbox"
+                role="switch"
+                checked={settings.blockLocalNetwork}
+                onChange={(e) => persist({ blockLocalNetwork: e.target.checked })}
+              />
+            </SettingsRow>
+            <SettingsRow
+              setting="global/isolation:allowed-hosts"
+              wide
+              note={
+                settings.allowedLocalHosts.length === 0
+                  ? "No local host is allowed."
+                  : "These hosts stay reachable."
+              }
+              below={
+                <>
+                  {entryProblem && <SettingsError>{entryProblem}</SettingsError>}
+                  <span data-testid="isolation-gateway-warning">
+                    Your Custom Gateway is always reachable: the application adds its host for you.
+                    Add every other local host the agent needs to this list. Inside a sandbox,
+                    localhost is the sandbox itself, not this computer.
+                  </span>
+                </>
+              }
+            >
+              <fieldset
+                className="isolation-hosts"
+                aria-label="Allowed local hosts"
+                disabled={!settings.blockLocalNetwork}
+              >
+                {settings.allowedLocalHosts.length > 0 && (
+                  <ul aria-label="Allowed local hosts">
+                    {settings.allowedLocalHosts.map((allowed) => (
+                      <li key={allowed}>
+                        <span className="t-code">{allowed}</span>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          aria-label={`Remove ${allowed}`}
+                          onClick={() =>
+                            persist((base) => ({
+                              allowedLocalHosts: base.allowedLocalHosts.filter(
+                                (h) => h !== allowed,
+                              ),
+                            }))
+                          }
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="set-field">
+                  <input
+                    type="text"
+                    className="input input--mono"
+                    aria-label="Allowed local host"
+                    spellCheck={false}
+                    autoComplete="off"
+                    value={entry}
+                    placeholder="192.168.1.20, 10.0.0.0/8, or gateway.lan"
+                    aria-invalid={entryProblem !== null}
+                    onChange={(e) => {
+                      setEntry(e.target.value);
+                      setEntryProblem(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !isImeComposing(e)) addEntry();
+                    }}
+                  />
+                  <button type="button" className="btn btn--default" onClick={addEntry}>
+                    Add
+                  </button>
+                </div>
+              </fieldset>
+            </SettingsRow>
+          </SettingsCard>
         </>
       )}
 
-      {error && (
-        <p className="t-ui-xs" role="alert" style={{ marginTop: 12, color: "var(--danger)" }}>
-          {error}
-        </p>
-      )}
+      {error && <SettingsError>{error}</SettingsError>}
     </div>
   );
 }

@@ -222,8 +222,8 @@ describe("Global settings → Isolation (GLS-FR-YAEA through GLS-FR-GHYV)", () =
     render(<IsolationSettings />);
     const block = await screen.findByRole("switch", { name: "Block local network access" });
     expect(block).toBeChecked();
-    expect(screen.getByText(/Outbound internet access is always allowed/)).toBeInTheDocument();
-    expect(screen.getByText(/loopback, private ranges, link-local/)).toBeInTheDocument();
+    expect(screen.getByText(/Internet access stays on, because the agent needs it/)).toBeInTheDocument();
+    expect(screen.getByText(/loopback, private and link-local addresses, and this machine/)).toBeInTheDocument();
     await userEvent.click(block);
     await waitFor(() => expect(calls("save_isolation_settings")).toHaveLength(1));
     expect(lastSaved().blockLocalNetwork).toBe(false);
@@ -330,9 +330,8 @@ describe("Global settings → Isolation (GLS-FR-YAEA through GLS-FR-GHYV)", () =
     expect(disk).toHaveAttribute("max", "460");
     expect(disk).toHaveAttribute("step", "1");
     expect(disk).toHaveValue("64");
-    expect(screen.getByLabelText(/Disk — 64 GB/)).toBe(disk);
-    expect(screen.getByText("8 – 460 GB")).toBeInTheDocument();
-    expect(disk).toHaveAccessibleDescription(/sandbox's own disk.*grows only as it is used.*each\s+writable folder/s);
+    expect(screen.getByText("64 of 460 GB")).toBeInTheDocument();
+    expect(disk).toHaveAccessibleDescription(/Grows only as it is used.*each writable folder.*sandbox's own disk/s);
     expect(disk).toHaveAccessibleDescription(/Images that tests pull into the Docker daemon of the VM count\s+against this disk/s);
   });
 
@@ -343,19 +342,19 @@ describe("Global settings → Isolation (GLS-FR-YAEA through GLS-FR-GHYV)", () =
     const disk = await screen.findByLabelText(/Disk/);
     expect(disk).toHaveAttribute("min", "5");
     expect(disk).toHaveAttribute("max", "5");
-    expect(screen.getByText("5 – 5 GB")).toBeInTheDocument();
+    expect(screen.getByText("5 of 5 GB")).toBeInTheDocument();
   });
 
   it("GLS-FR-PVQT: on a disk smaller than 64 GB the default is the disk size, and a larger stored value renders at the maximum", async () => {
     host = { ...supportedHost, diskGib: 40 };
     stored = { ...stored, mode: "microsandbox" };
     render(<IsolationSettings />);
-    expect(await screen.findByLabelText(/Disk — 40 GB/)).toHaveAttribute("max", "40");
+    expect(await screen.findByText("40 of 40 GB")).toBeInTheDocument();
     cleanup();
 
     stored = { ...stored, diskGib: 300 };
     render(<IsolationSettings />);
-    expect(await screen.findByLabelText(/Disk — 40 GB/)).toHaveAttribute("max", "40");
+    expect(await screen.findByText("40 of 40 GB")).toBeInTheDocument();
   });
 
   it("GLS-FR-PVQT, GLS-FR-GHYV: the Disk slider writes once, when it is let go", async () => {
@@ -368,7 +367,7 @@ describe("Global settings → Isolation (GLS-FR-YAEA through GLS-FR-GHYV)", () =
     fireEvent.keyUp(disk);
     await waitFor(() => expect(calls("save_isolation_settings")).toHaveLength(1));
     expect(lastSaved().diskGib).toBe(120);
-    expect(await screen.findByLabelText(/Disk — 120 GB/)).toHaveValue("120");
+    expect(await screen.findByText("120 of 460 GB")).toBeInTheDocument();
   });
 
   it("GLS-FR-PVQT: the Disk slider is shown only while Microsandbox is selected", async () => {
@@ -388,6 +387,6 @@ describe("Global settings → Isolation (GLS-FR-YAEA through GLS-FR-GHYV)", () =
       "The disk must be between 8 GB, or the disk size on a smaller disk, and the size of this disk. Nothing was saved.",
     );
     // The control keeps the value the backend still holds.
-    expect(screen.getByLabelText(/Disk — 64 GB/)).toHaveValue("64");
+    expect(screen.getByLabelText(/Disk/)).toHaveValue("64");
   });
 });

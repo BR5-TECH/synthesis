@@ -10,7 +10,7 @@ import userEvent from "@testing-library/user-event";
 
 import { DraftTemplateSection } from "./DraftTemplateSection";
 import { flushDraftTemplate } from "../state/draftTemplate";
-import { Settings } from "../test/settingsHarness";
+import { Settings, openSettingsSection } from "../test/settingsHarness";
 import { letWriteLand } from "../test/autosave";
 import type { ProjectConfig } from "../types";
 
@@ -114,7 +114,7 @@ describe("Draft template section (SET-FR-16 … SET-FR-20)", () => {
         onSelectLineEndings={vi.fn()}
       />,
     );
-    await userEvent.click(screen.getByText("Change template"));
+    await openSettingsSection("Change template");
     await screen.findByRole("button", { name: "Edit as Markdown source" });
     // SET-FR-16: the section holds exactly one thing. The tab's placeholder for
     // its not-yet-built sections must not be painted under the real editor.
@@ -158,7 +158,7 @@ describe("Draft template section (SET-FR-16 … SET-FR-20)", () => {
         onSelectLineEndings={vi.fn()}
       />,
     );
-    await userEvent.click(screen.getByText("Change template"));
+    await openSettingsSection("Change template");
     const area = await source();
     await typeInto(area, "# Context");
 
@@ -168,7 +168,7 @@ describe("Draft template section (SET-FR-16 … SET-FR-20)", () => {
     expect(screen.queryByRole("button", { name: /discard/i })).toBeNull();
 
     // Leaving the section inside the tab writes at once.
-    await userEvent.click(screen.getByText("Plugins"));
+    await openSettingsSection("Plugins");
     await waitFor(() => expect(saves()).toHaveLength(1));
     expect(state.current.draftTemplate).toBe("# Context");
     // No confirmation was raised on the way out.
@@ -176,7 +176,7 @@ describe("Draft template section (SET-FR-16 … SET-FR-20)", () => {
     expect(screen.queryByText(/unsaved/i)).toBeNull();
 
     // And coming back shows what was persisted, read afresh.
-    await userEvent.click(screen.getByText("Change template"));
+    await openSettingsSection("Change template");
     expect((await source()).value).toBe("# Context");
   });
 

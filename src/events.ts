@@ -829,6 +829,8 @@ export const onGraduationLogRecordsAppended = (
 export const SETTINGS_SAVE_AND_CLOSE = "settings-window:save-and-close";
 /** SWN-FR-06 / SWN-FR-13: present a named section in the window already open. */
 export const SETTINGS_ROUTE = "settings-window:route";
+/** SES-FR-AJEA: the menu relays Find to this window while it is open. */
+export const SETTINGS_FIND = "settings-window:find";
 /** SWN-FR-11: the sweep failed; present the section that could not be written. */
 export const SETTINGS_PRESENT_FAILURE = "settings-window:present-failure";
 /**
@@ -877,6 +879,10 @@ export const onSettingsRoute = (
   listen<{ section: string | null }>(SETTINGS_ROUTE, (event) =>
     handler(event.payload?.section ?? null),
   );
+
+/** SES-FR-AJEA: subscribe to the Find accelerator that the menu relays. */
+export const onSettingsFind = (handler: () => void): Promise<UnlistenFn> =>
+  listen(SETTINGS_FIND, () => handler());
 
 /** SWN-FR-11: subscribe to the failed-section presentation for this window. */
 export const onSettingsPresentFailure = (

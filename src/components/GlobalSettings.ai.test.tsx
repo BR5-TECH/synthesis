@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 
 import { resolveTheme } from "./GlobalSettings";
-import { GlobalSettings } from "../test/settingsHarness";
+import { GlobalSettings, openSettingsSection } from "../test/settingsHarness";
 import { resetAppPreferencesCache } from "../state/appPreferences";
 import {
   resetSettingsSections,
@@ -221,12 +221,8 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
     });
     render(<GlobalSettings />);
 
-    expect(
-      screen.getByRole("tab", { name: "Installed adapters" }),
-    ).toBeInTheDocument();
-
     // AI API holds the API level and nothing of the agentic one.
-    await userEvent.click(screen.getByRole("tab", { name: "AI API" }));
+    await openSettingsSection("AI API");
     const apiLevel = within(await screen.findByTestId("ai-api-level"));
     expect(
       await apiLevel.findByRole("tab", { name: /Anthropic/ }),
@@ -239,7 +235,7 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
     ).toBeInTheDocument();
 
     // Agentic AI holds the other level, and equally nothing of the first.
-    await userEvent.click(screen.getByRole("tab", { name: "Agentic AI" }));
+    await openSettingsSection("Agentic AI");
     const agentic = within(await screen.findByTestId("agentic-level"));
     expect(
       await agentic.findByRole("tab", { name: /Claude Code/ }),
@@ -276,7 +272,7 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
     });
     render(<GlobalSettings />);
 
-    await userEvent.click(screen.getByRole("tab", { name: "AI API" }));
+    await openSettingsSection("AI API");
     const url = await within(
       await screen.findByTestId("ai-api-level"),
     ).findByLabelText("Base URL");
@@ -289,7 +285,7 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
     await userEvent.clear(url);
     await userEvent.type(url, "https://abandoned.example/v1");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Agentic AI" }));
+    await openSettingsSection("Agentic AI");
     await screen.findByTestId("agentic-level");
     expect(screen.queryByTestId("ai-api-level")).not.toBeInTheDocument();
     // The agentic tab shows its own stored value, never the other section's.
@@ -297,7 +293,7 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
       within(screen.getByTestId("agentic-level")).getByLabelText("Binary"),
     ).not.toHaveValue("https://abandoned.example/v1");
 
-    await userEvent.click(screen.getByRole("tab", { name: "AI API" }));
+    await openSettingsSection("AI API");
     const reopened = within(await screen.findByTestId("ai-api-level"));
     // The level asked the backend again rather than restoring what it held, and
     // the candidate that never verified is gone — replaced by the provider
@@ -348,7 +344,7 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
     });
     render(<GlobalSettings />);
 
-    await userEvent.click(screen.getByRole("tab", { name: "Agentic AI" }));
+    await openSettingsSection("Agentic AI");
     const level = within(await screen.findByTestId("agentic-level"));
     // Claude Code has a stored path, so nothing was detected for it yet.
     await waitFor(() =>
@@ -365,9 +361,9 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
     // Suppressed: the field the author just emptied stays empty.
     expect(detect.mock.calls.length).toBe(before);
 
-    await userEvent.click(screen.getByRole("tab", { name: "AI API" }));
+    await openSettingsSection("AI API");
     await screen.findByTestId("ai-api-level");
-    await userEvent.click(screen.getByRole("tab", { name: "Agentic AI" }));
+    await openSettingsSection("Agentic AI");
 
     const revisited = within(await screen.findByTestId("agentic-level"));
     await waitFor(() =>
@@ -422,7 +418,7 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
     });
     render(<GlobalSettings />);
 
-    await userEvent.click(screen.getByRole("tab", { name: "Agentic AI" }));
+    await openSettingsSection("Agentic AI");
     const agenticLevel = within(await screen.findByTestId("agentic-level"));
     await userEvent.click(
       await agenticLevel.findByRole("button", { name: /use this integration/i }),
@@ -434,7 +430,7 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
     // Nothing is left pending: no save control exists to press.
     expect(screen.queryByRole("button", { name: /^save/i })).toBeNull();
 
-    await userEvent.click(screen.getByRole("tab", { name: "AI API" }));
+    await openSettingsSection("AI API");
     const api = within(await screen.findByTestId("ai-api-level"));
     await userEvent.click(
       await api.findByRole("button", { name: /use this integration/i }),
@@ -447,7 +443,7 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
 
     // Leaving the section did not strand the agentic activation either — it was
     // written when it was made, so returning shows it still active.
-    await userEvent.click(screen.getByRole("tab", { name: "Agentic AI" }));
+    await openSettingsSection("Agentic AI");
     await waitFor(() =>
       expect(screen.getByTestId("agentic-active-marker")).toBeInTheDocument(),
     );
@@ -481,24 +477,24 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
     });
     render(<GlobalSettings />);
 
-    await userEvent.click(screen.getByRole("tab", { name: "Recent projects" }));
+    await openSettingsSection("Recent projects");
     expect(await screen.findByText(/No recent projects/i)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("tab", { name: "Installed plugins" }));
+    await openSettingsSection("Installed plugins");
     expect(await screen.findByText(/No plugins installed/i)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("tab", { name: "Installed adapters" }));
+    await openSettingsSection("Installed adapters");
     expect(await screen.findByText(/No adapters installed/i)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("tab", { name: "GitHub" }));
+    await openSettingsSection("GitHub");
     expect(await screen.findByTestId("github-tokens-empty")).toBeInTheDocument();
 
     // GLS-FR-12 names both levels, and each is now its own section — so each
     // has to be navigated to and each has to carry its own empty state.
-    await userEvent.click(screen.getByRole("tab", { name: "AI API" }));
+    await openSettingsSection("AI API");
     expect(await screen.findByTestId("ai-api-empty")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("tab", { name: "Agentic AI" }));
+    await openSettingsSection("Agentic AI");
     expect(await screen.findByTestId("agentic-empty")).toBeInTheDocument();
 
     // None of it reported an error.

@@ -1,3 +1,8 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { SETTINGS_TOPICS } from "../settingsCatalog";
+import type { SettingsScope } from "../settingsWindow";
 import { SettingsBody } from "../components/SettingsBody";
 import type { GlobalSettingsProps } from "../components/GlobalSettings";
 import type { SettingsProps } from "../components/Settings";
@@ -5,7 +10,7 @@ import type { SectionRequest } from "../state/settingsSweep";
 
 /**
  * Mounts the Settings window's body (`specifications/ui/SWN-settings-windows.md`)
- * with one group, so a test of a section drives it through the real side nav
+ * with one group, so a test of a section drives it through the real nav
  * without the native window around it.
  *
  * The window itself — its context read, its events, its save sweep — is the
@@ -14,11 +19,11 @@ import type { SectionRequest } from "../state/settingsSweep";
  * share by name (Plugins, Agents, Docker, and the adapters) do not make a query
  * by name ambiguous.
  */
-type GlobalHarnessProps = Omit<GlobalSettingsProps, "section" | "active"> & {
+type GlobalHarnessProps = Omit<GlobalSettingsProps, "sections"> & {
   sectionRequest?: SectionRequest | null;
 };
 
-type ProjectHarnessProps = Omit<SettingsProps, "section" | "active"> & {
+type ProjectHarnessProps = Omit<SettingsProps, "sections"> & {
   sectionRequest?: SectionRequest | null;
 };
 
@@ -66,4 +71,28 @@ export function Settings({
       />
     </div>
   );
+}
+
+/** The accessible name of a section tab (SWN-FR-XXUG). */
+export const sectionTabName = (label: string, scope: SettingsScope) =>
+  `${label} ${scope === "global" ? "Global" : "Project"}`;
+
+/**
+ * Open a section as an author does: its topic, then its tab. Without a scope it
+ * is the section of the group that the window offers.
+ */
+export async function openSettingsSection(label: string, scope?: SettingsScope) {
+  for (const topic of SETTINGS_TOPICS) {
+    for (const section of topic.sections) {
+      if (section.label !== label || (scope && section.scope !== scope)) continue;
+      const row = screen.queryByRole("button", { name: topic.label });
+      if (!row) continue;
+      await userEvent.click(row);
+      const tab = screen.queryByRole("tab", { name: sectionTabName(label, section.scope) });
+      if (!tab) continue;
+      await userEvent.click(tab);
+      return;
+    }
+  }
+  throw new Error(`the window offers no section named ${label}`);
 }

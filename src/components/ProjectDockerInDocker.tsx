@@ -13,6 +13,7 @@
  * The section checks nothing about the socket and reaches no daemon. The socket
  * is checked when a run starts and when a container launches.
  */
+import { SettingsCard, SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { isImeComposing } from "../imeComposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -236,89 +237,94 @@ export function ProjectDockerInDocker() {
   };
 
   return (
-    <section className="docker-in-docker" aria-label="Docker-in-Docker">
-      <label className="docker-in-docker__check">
+    <SettingsCard>
+      <SettingsRow
+        setting="project/docker:docker-in-docker"
+        htmlFor="docker-in-docker"
+        note="Gives the agent container access to this machine's Docker daemon, so that it can start containers of its own. Kept on this machine, and not committed with the project."
+        below={
+          <>
+            {unsupported && (
+              <p className="docker-state docker-in-docker__note" data-platform="unsupported">
+                Docker-in-Docker is not available on Windows. A named pipe cannot be mounted into
+                the agent container.
+              </p>
+            )}
+            {state.support === "best_effort" && (
+              <p className="docker-state docker-in-docker__note" data-platform="best-effort">
+                On macOS, access is best effort. The agent gets the group that the socket has in a
+                container. The application reads that group with stat in the image, so an image with
+                no stat may give the agent no access to the daemon.
+              </p>
+            )}
+            {sandboxed && active && (
+              <fieldset className="docker-in-docker__choices" data-isolation="microsandbox">
+                <legend className="docker-in-docker__legend">
+                  Isolation is Microsandbox in Global settings. Choose how the agent
+                  gets Docker:
+                </legend>
+                {UNDER_MICROSANDBOX_CHOICES.map(([value, label, tradeOff]) => (
+                  <label key={value} className="docker-in-docker__choice">
+                    <input
+                      type="radio"
+                      name="docker-in-docker-under-microsandbox"
+                      value={value}
+                      checked={state.underMicrosandbox === value}
+                      aria-describedby={`docker-in-docker-${value}-note`}
+                      onChange={() => void persist({ underMicrosandbox: value })}
+                    />
+                    <span>
+                      <span className="docker-in-docker__choice-label">{label}</span>
+                      <span
+                        id={`docker-in-docker-${value}-note`}
+                        className="docker-state docker-in-docker__note"
+                      >
+                        {tradeOff}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {active && (
+              <div
+                className="docker-in-docker__image"
+                data-shape={hostSocket ? "host-socket" : "vm-daemon"}
+              >
+                <p className="docker-state docker-in-docker__note">
+                  {IMAGE_REQUIREMENTS[hostSocket ? "host_socket" : "vm_daemon"][0]}
+                </p>
+                <code className="docker-in-docker__dockerfile">
+                  {IMAGE_REQUIREMENTS[hostSocket ? "host_socket" : "vm_daemon"][1]}
+                </code>
+              </div>
+            )}
+            {error && <SettingsError>{error}</SettingsError>}
+          </>
+        }
+      >
         <input
+          id="docker-in-docker"
+          className="set-switch"
           type="checkbox"
           checked={state.enabled && !unsupported}
           disabled={unsupported}
           onChange={(e) => void persist({ enabled: e.target.checked })}
         />
-        <span>Docker-in-Docker</span>
-      </label>
-      <p className="docker-state docker-in-docker__note">
-        Gives the agent container access to this machine&apos;s Docker daemon
-        through its socket. The container then starts sibling containers on that
-        daemon, for example when tests use Testcontainers. This setting is kept
-        on this machine and is not committed with the project.
-      </p>
-      {unsupported && (
-        <p className="docker-state docker-in-docker__note" data-platform="unsupported">
-          Docker-in-Docker is not available on Windows. A named pipe cannot be
-          mounted into the agent container.
-        </p>
-      )}
-      {state.support === "best_effort" && (
-        <p className="docker-state docker-in-docker__note" data-platform="best-effort">
-          On macOS, access is best effort. The agent gets the group that the
-          socket has in a container. The application reads that group with stat
-          in the image, so an image with no stat may give the agent no access to
-          the daemon.
-        </p>
-      )}
-
-      {sandboxed && active && (
-        <fieldset className="docker-in-docker__choices" data-isolation="microsandbox">
-          <legend className="docker-in-docker__legend">
-            Isolation is Microsandbox in Global settings. Choose how the agent
-            gets Docker:
-          </legend>
-          {UNDER_MICROSANDBOX_CHOICES.map(([value, label, tradeOff]) => (
-            <label key={value} className="docker-in-docker__choice">
-              <input
-                type="radio"
-                name="docker-in-docker-under-microsandbox"
-                value={value}
-                checked={state.underMicrosandbox === value}
-                aria-describedby={`docker-in-docker-${value}-note`}
-                onChange={() => void persist({ underMicrosandbox: value })}
-              />
-              <span>
-                <span className="docker-in-docker__choice-label">{label}</span>
-                <span
-                  id={`docker-in-docker-${value}-note`}
-                  className="docker-state docker-in-docker__note"
-                >
-                  {tradeOff}
-                </span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-      )}
-
-      {active && (
-        <div
-          className="docker-in-docker__image"
-          data-shape={hostSocket ? "host-socket" : "vm-daemon"}
-        >
-          <p className="docker-state docker-in-docker__note">
-            {IMAGE_REQUIREMENTS[hostSocket ? "host_socket" : "vm_daemon"][0]}
-          </p>
-          <code className="docker-in-docker__dockerfile">
-            {IMAGE_REQUIREMENTS[hostSocket ? "host_socket" : "vm_daemon"][1]}
-          </code>
-        </div>
-      )}
-
+      </SettingsRow>
       {active && hostSocket && (
         <>
-          <div className="docker-field">
-            <label className="picker-field__label" htmlFor="docker-in-docker-socket">
-              Docker socket path
-            </label>
+          <SettingsRow
+            setting="project/docker:docker-socket"
+            htmlFor="docker-in-docker-socket"
+            wide
+            note={`An empty field means the default${
+              state.defaultSocketPath ? `, ${state.defaultSocketPath}` : ""
+            }. The container always sees the socket at /var/run/docker.sock.`}
+          >
             <input
               id="docker-in-docker-socket"
+              className="input input--mono"
               type="text"
               spellCheck={false}
               autoComplete="off"
@@ -330,33 +336,19 @@ export function ProjectDockerInDocker() {
                 if (e.key === "Enter" && !isImeComposing(e)) commitPath();
               }}
             />
-            <span className="docker-state docker-in-docker__note">
-              An empty field means the default
-              {state.defaultSocketPath ? `, ${state.defaultSocketPath}` : ""}. The
-              container always sees the socket at /var/run/docker.sock.
-            </span>
-          </div>
-          <label className="docker-in-docker__check">
+          </SettingsRow>
+          <SettingsRow setting="project/docker:host-gateway" htmlFor="docker-host-gateway">
             <input
+              id="docker-host-gateway"
+              className="set-switch"
               type="checkbox"
               role="switch"
               checked={state.hostGateway}
               onChange={(e) => void persist({ hostGateway: e.target.checked })}
             />
-            <span>Host gateway</span>
-          </label>
-          <p className="docker-state docker-in-docker__note">
-            Maps host.docker.internal to the host and sets
-            TESTCONTAINERS_HOST_OVERRIDE for Testcontainers.
-          </p>
+          </SettingsRow>
         </>
       )}
-
-      {error && (
-        <p className="docker-alert" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+    </SettingsCard>
   );
 }

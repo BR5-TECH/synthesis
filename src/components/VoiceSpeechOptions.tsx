@@ -61,7 +61,7 @@ export function VoiceSpeechOptions({
         </label>
         <select
           id="voice-speed"
-          className="input"
+          className="select"
           data-testid="voice-speed"
           value={speed}
           onChange={(e) => {

@@ -1,7 +1,7 @@
 /* MSS-FR-XALV through MSS-FR-MMLA: the MCP servers section of Project settings.
    One card for each server, with the status chip at the end of its head line,
    and the failure line and the test result directly under their row. */
-.mcp-servers { display: flex; flex-direction: column; gap: var(--sp-3); max-width: 680px; }
+.mcp-servers { display: flex; flex-direction: column; gap: var(--sp-3); }
 .mcp-servers__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .mcp-servers__add { display: flex; justify-content: flex-end; }
 /* MSS-FR-POYD: the team group and the personal group, each with a heading
@@ -17,7 +17,7 @@
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--border-1);
   border-radius: var(--r-md);
-  background: var(--bg-panel);
+  background: var(--bg-canvas);
 }
 .mcp-server__head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
 .mcp-server__name { font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }

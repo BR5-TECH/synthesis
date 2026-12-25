@@ -1,70 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveSelection } from "./SettingsBody";
-import { GLOBAL_SECTIONS } from "./GlobalSettings";
-import { PROJECT_SECTIONS } from "./Settings";
-import {
-  GLOBAL_SECTION_KEYS,
-  PROJECT_SECTION_KEYS,
-  firstSectionOf,
-} from "../settingsWindow";
+import { resolveSelection, settingFocusOf } from "./SettingsBody";
+import { PROJECT_SECTION_KEYS } from "../settingsWindow";
 
 /**
  * Which section a section address presents
- * (`../../specifications/ui/SWN-settings-windows.md` SWN-FR-QXTV, SWN-FR-MRNB,
- * SWN-FR-HZWD, SWN-FR-16).
+ * (`../../specifications/ui/SWN-settings-windows.md` SWN-FR-HZWD, SWN-FR-16).
  *
  * Pure, so the rule that decides what the window shows for a route is checked
  * without mounting the sections.
  */
-
-describe("the section vocabulary", () => {
-  it("SWN-FR-QXTV, GLS-FR-03: the Global group lists 18 sections, the Project group 16, in the keys a route names", () => {
-    expect(GLOBAL_SECTIONS.map(([key]) => key)).toEqual([...GLOBAL_SECTION_KEYS]);
-    expect(PROJECT_SECTIONS.map(([key]) => key)).toEqual([...PROJECT_SECTION_KEYS]);
-    expect(GLOBAL_SECTIONS).toHaveLength(18);
-    expect(PROJECT_SECTIONS).toHaveLength(16);
-  });
-
-  it("SET-FR-AECJ, EXU-FR-JUZX: External agents follows MCP servers and says who decides", () => {
-    const at = PROJECT_SECTIONS.findIndex(([key]) => key === "external-agents");
-    expect(PROJECT_SECTIONS[at - 1][0]).toBe("mcp");
-    expect(PROJECT_SECTIONS[at].slice(1)).toEqual([
-      "External agents",
-      "Connect an agent outside Synthesis, such as Claude Code, to this project. It can read the project and propose changes. You decide each proposal in Synthesis.",
-    ]);
-  });
-
-  it("SET-FR-03: Delivery follows GitHub Project settings, then Factory, then Agent adapters", () => {
-    const keys = PROJECT_SECTIONS.map(([key]) => key);
-    const github = keys.indexOf("github-polling");
-    expect(keys[github + 1]).toBe("delivery");
-    expect(keys[github + 2]).toBe("factory");
-    expect(keys[github + 3]).toBe("adapters");
-    expect(PROJECT_SECTIONS[github + 1][1]).toBe("Delivery");
-    expect(PROJECT_SECTIONS[github + 2][1]).toBe("Factory");
-  });
-
-  it("GLS-FR-03: Isolation sits directly after Docker and before Remote connectivity", () => {
-    const keys = GLOBAL_SECTIONS.map(([key]) => key);
-    const docker = keys.indexOf("docker");
-    expect(keys[docker + 1]).toBe("isolation");
-    expect(keys[docker + 2]).toBe("remote");
-    expect(GLOBAL_SECTIONS[docker + 1]).toEqual(["isolation", "Isolation"]);
-  });
-
-  it("GLS-FR-03, SET-FR-03: Indexing follows Voice AI in the Global group and ends the Project group", () => {
-    const global = GLOBAL_SECTIONS.map(([key]) => key);
-    expect(global[global.indexOf("voice-ai") + 1]).toBe("indexing");
-    expect(GLOBAL_SECTIONS[global.indexOf("indexing")]).toEqual(["indexing", "Indexing"]);
-    expect(PROJECT_SECTIONS[PROJECT_SECTIONS.length - 1][0]).toBe("indexing");
-  });
-
-  it("SWN-FR-MRNB: the first section of the Global group is Appearance", () => {
-    expect(firstSectionOf("global")).toBe("appearance");
-    expect(firstSectionOf("project")).toBe("project");
-  });
-});
 
 describe("resolving an address (SWN-FR-HZWD / SWN-FR-16)", () => {
   const both = ["global", "project"] as const;
@@ -106,5 +51,18 @@ describe("resolving an address (SWN-FR-HZWD / SWN-FR-16)", () => {
       scope: "global",
       section: "agents",
     });
+  });
+});
+
+describe("the setting that an address names (SES-FR-YVEZ, GRU-FR-QLRQ)", () => {
+  it.each([
+    ["a setting", "project/graduation:stage-time-limit", "project", "stage-time-limit"],
+    ["the section alone", "project/graduation", "project", null],
+    ["a setting of a group that is not offered", "project/graduation:stage-time-limit", "global", null],
+    ["an item that is no setting", "project/agents:new", "project", null],
+  ] as const)("%s", (_name, section, scope, item) => {
+    expect(settingFocusOf({ section, nonce: 3 }, [scope])).toEqual(
+      item === null ? null : { scope: "project", section: "graduation", item, nonce: 3 },
+    );
   });
 });

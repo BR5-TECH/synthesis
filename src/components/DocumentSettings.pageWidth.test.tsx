@@ -62,7 +62,7 @@ const saves = () =>
     .filter((c) => c[0] === "save_app_preferences")
     .map((c) => (c[1] as { preferences: Record<string, unknown> }).preferences);
 const field = () => screen.getByLabelText("Page width") as HTMLInputElement;
-const reset = () => screen.getByRole("button", { name: "Reset" });
+const reset = () => screen.getByRole("button", { name: "Reset Page width" });
 
 async function mount(record: Record<string, unknown>) {
   stored = record;
@@ -93,9 +93,9 @@ describe("Documents section: Page width", () => {
     const inputs = screen.getAllByRole("textbox");
     expect(inputs[0]).toBe(field());
     expect(
-      screen.getByText(/largest width of the text on the document page at 100% zoom/),
+      screen.getByText(/largest width of the text at 100% zoom/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/drag the ruler below the editor/)).toBeInTheDocument();
+    expect(screen.getByText(/ruler below the editor also sets it/)).toBeInTheDocument();
   });
 
   it.each([

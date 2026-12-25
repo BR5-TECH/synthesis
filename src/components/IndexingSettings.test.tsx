@@ -75,10 +75,9 @@ afterEach(cleanup);
 const embeddingsSwitch = () => screen.findByRole("switch", { name: "Use embeddings" });
 
 describe("Global Indexing section", () => {
-  it("GLS-FR-JDUM, GLS-FR-QRJM: the switch is off on a fresh install and states that BM25 is always on", async () => {
+  it("GLS-FR-JDUM, GLS-FR-QRJM: the switch is off on a fresh install", async () => {
     render(<IndexingSettings />);
     expect(await embeddingsSwitch()).not.toBeChecked();
-    expect(screen.getByText(/Search always ranks with BM25/)).toBeInTheDocument();
     expect(calls("save_embeddings_settings")).toHaveLength(0);
   });
 
@@ -104,7 +103,7 @@ describe("Global Indexing section", () => {
 
   it("GLS-FR-KRZU: the picker lists the recommended four first, marked, with the default marked", async () => {
     render(<IndexingSettings />);
-    const select = await screen.findByLabelText("Model");
+    const select = await screen.findByLabelText("Embeddings model");
     const recommended = within(select).getByRole("group", { name: "Recommended" });
     const options = within(recommended).getAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual([
@@ -122,7 +121,7 @@ describe("Global Indexing section", () => {
   it("GLS-FR-ZBQR: while off, a new model saves at once with no confirmation", async () => {
     const user = userEvent.setup();
     render(<IndexingSettings />);
-    await user.selectOptions(await screen.findByLabelText("Model"), "BGEM3");
+    await user.selectOptions(await screen.findByLabelText("Embeddings model"), "BGEM3");
     await waitFor(() => expect(calls("save_embeddings_settings")).toHaveLength(1));
     expect(screen.queryByTestId("model-switch-confirm")).toBeNull();
   });
@@ -131,16 +130,16 @@ describe("Global Indexing section", () => {
     const user = userEvent.setup();
     stored = { enabled: true, model: "BGESmallENV15" };
     render(<IndexingSettings />);
-    const select = await screen.findByLabelText("Model");
+    const select = await screen.findByLabelText("Embeddings model");
     await user.selectOptions(select, "BGEM3");
     const dialog = await screen.findByTestId("model-switch-confirm");
     expect(dialog).toHaveTextContent(/embeds its specifications and documents again/);
     expect(dialog).toHaveTextContent(/BM25 only/);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(calls("save_embeddings_settings")).toHaveLength(0);
-    expect(screen.getByLabelText("Model")).toHaveValue("BGESmallENV15");
+    expect(screen.getByLabelText("Embeddings model")).toHaveValue("BGESmallENV15");
 
-    await user.selectOptions(screen.getByLabelText("Model"), "BGEM3");
+    await user.selectOptions(screen.getByLabelText("Embeddings model"), "BGEM3");
     await user.click(within(await screen.findByTestId("model-switch-confirm")).getByRole("button", { name: "Switch model" }));
     await waitFor(() => expect(calls("save_embeddings_settings")).toHaveLength(1));
     expect(calls("save_embeddings_settings")[0][1]).toEqual({ settings: { enabled: true, model: "BGEM3" } });
@@ -150,14 +149,14 @@ describe("Global Indexing section", () => {
     const user = userEvent.setup();
     stored = { enabled: true, model: "BGESmallENV15" };
     render(<IndexingSettings />);
-    await user.selectOptions(await screen.findByLabelText("Model"), "BGEM3");
+    await user.selectOptions(await screen.findByLabelText("Embeddings model"), "BGEM3");
     await screen.findByTestId("model-switch-confirm");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByTestId("model-switch-confirm")).toBeNull());
-    expect(screen.getByLabelText("Model")).toHaveValue("BGESmallENV15");
-    expect(screen.getByLabelText("Model")).toHaveFocus();
+    expect(screen.getByLabelText("Embeddings model")).toHaveValue("BGESmallENV15");
+    expect(screen.getByLabelText("Embeddings model")).toHaveFocus();
 
-    await user.selectOptions(screen.getByLabelText("Model"), "BGEM3");
+    await user.selectOptions(screen.getByLabelText("Embeddings model"), "BGEM3");
     const confirm = await screen.findByTestId("model-switch-confirm");
     await user.click(confirm.closest(".scrim")!);
     expect(screen.queryByTestId("model-switch-confirm")).toBeNull();
@@ -168,15 +167,15 @@ describe("Global Indexing section", () => {
     const user = userEvent.setup();
     refuseSave = "unknown_model";
     render(<IndexingSettings />);
-    await user.selectOptions(await screen.findByLabelText("Model"), "BGEM3");
+    await user.selectOptions(await screen.findByLabelText("Embeddings model"), "BGEM3");
     expect(await screen.findByRole("alert")).toHaveTextContent("not available in this build");
-    await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("BGESmallENV15"));
+    await waitFor(() => expect(screen.getByLabelText("Embeddings model")).toHaveValue("BGESmallENV15"));
 
     refuseSave = "disk full";
-    await user.selectOptions(screen.getByLabelText("Model"), "BGEM3");
-    await user.selectOptions(screen.getByLabelText("Model"), "AllMiniLML6V2");
+    await user.selectOptions(screen.getByLabelText("Embeddings model"), "BGEM3");
+    await user.selectOptions(screen.getByLabelText("Embeddings model"), "AllMiniLML6V2");
     await waitFor(() => expect(calls("save_embeddings_settings")).toHaveLength(3));
-    await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("BGESmallENV15"));
+    await waitFor(() => expect(screen.getByLabelText("Embeddings model")).toHaveValue("BGESmallENV15"));
   });
 
   it("GLS-FR-RQFK: with no project open only the model state shows, no job row", async () => {

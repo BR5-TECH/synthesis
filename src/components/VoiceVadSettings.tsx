@@ -3,6 +3,12 @@
  * VAI-FR-ACFG). Each change saves at once. The backend reads both values from
  * the store, so an open session applies them from its next utterance.
  */
+import {
+  SettingsCard,
+  SettingsRange,
+  SettingsRow,
+  SettingsSegments,
+} from "./settings/SettingsRow";
 import { useEffect, useState } from "react";
 
 import { logWarn } from "../logging";
@@ -71,51 +77,37 @@ export function VoiceVadSettings() {
   };
 
   return (
-    <div data-testid="voice-vad-settings" style={{ marginTop: 20 }}>
-      <h3 className="t-h3">VAD</h3>
+    <SettingsCard title="VAD" testId="voice-vad-settings">
       {/* VAI-FR-MZZU. */}
-      <div className="t-ui-sm t-muted" data-testid="voice-vad-scope" style={{ marginBottom: 10 }}>
-        These settings apply to VAD only.
-      </div>
-      <div style={{ marginBottom: 12, maxWidth: 360 }}>
-        <label className="t-label" htmlFor="voice-vad-silence">
-          Silence timeout — {seconds(silence)}
-        </label>
-        <input
+      <SettingsRow
+        setting="global/voice-ai:vad-silence"
+        htmlFor="voice-vad-silence"
+        note={
+          <span data-testid="voice-vad-scope">
+            How long you are quiet before your turn ends. These settings apply to VAD only.
+          </span>
+        }
+      >
+        <SettingsRange
           id="voice-vad-silence"
-          type="range"
-          data-testid="voice-vad-silence"
           min={SILENCE_MIN_MS}
           max={SILENCE_MAX_MS}
           step={SILENCE_STEP_MS}
           value={silence}
-          aria-valuetext={seconds(silence)}
-          onChange={(event) => setSilence(Number(event.target.value))}
-          onPointerUp={commitSilence}
-          onKeyUp={commitSilence}
-          onBlur={commitSilence}
-          style={{ display: "block", width: "100%", marginTop: 8, accentColor: "var(--accent)" }}
+          text={seconds(silence)}
+          onChange={setSilence}
+          onCommit={commitSilence}
         />
-        <span className="t-ui-xs t-muted">
-          {seconds(SILENCE_MIN_MS)} – {seconds(SILENCE_MAX_MS)}
-        </span>
-      </div>
-      <div role="radiogroup" aria-label="Sensitivity">
-        <span className="t-label" style={{ marginRight: 12 }}>
-          Sensitivity
-        </span>
-        {LEVELS.map(({ value, name }) => (
-          <label key={value} style={{ marginRight: 12 }}>
-            <input
-              type="radio"
-              name="voice-vad-sensitivity"
-              checked={sensitivity === value}
-              onChange={() => chooseSensitivity(value)}
-            />{" "}
-            {name}
-          </label>
-        ))}
-      </div>
-    </div>
+      </SettingsRow>
+      <SettingsRow setting="global/voice-ai:vad-sensitivity" note="How easily VAD hears speech.">
+        <SettingsSegments
+          name="voice-vad-sensitivity"
+          label="Sensitivity"
+          value={sensitivity}
+          choices={LEVELS.map(({ value, name }) => ({ value, label: name }))}
+          onChange={chooseSensitivity}
+        />
+      </SettingsRow>
+    </SettingsCard>
   );
 }

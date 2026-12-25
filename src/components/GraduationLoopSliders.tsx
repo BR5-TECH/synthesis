@@ -15,6 +15,7 @@
  * the stored values are read.
  */
 
+import { SettingsError, SettingsRange, SettingsRow } from "./settings/SettingsRow";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -28,13 +29,6 @@ import {
   type GraduationLoopKey,
   type GraduationLoopSetting,
 } from "../state/graduationLoopSettings";
-
-/** SWN-FR-HZWD: a route asked for one slider to receive the focus. */
-export interface GraduationFocusRequest {
-  /** The address item that names the slider, for example `total-time-limit`. */
-  item: string;
-  nonce: number;
-}
 
 type PerKey<T> = Record<GraduationLoopKey, T>;
 
@@ -50,16 +44,7 @@ function perKey<T>(value: T): PerKey<T> {
 const STAGE = GRADUATION_LOOP_SETTINGS[1];
 const TOTAL = GRADUATION_LOOP_SETTINGS[2];
 
-export interface GraduationLoopSlidersProps {
-  focusRequest?: GraduationFocusRequest | null;
-  /** Called once the focus request has been honoured. */
-  onFocusHandled?: () => void;
-}
-
-export function GraduationLoopSliders({
-  focusRequest = null,
-  onFocusHandled,
-}: GraduationLoopSlidersProps) {
+export function GraduationLoopSliders() {
   /** What the store holds: `undefined` while the read is outstanding. */
   const [stored, setStored] = useState<PerKey<number | null> | undefined>(undefined);
   const [loadError, setLoadError] = useState(false);
@@ -79,7 +64,6 @@ export function GraduationLoopSliders({
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   /** The sequence number of the last write of each setting. */
   const latest = useRef<PerKey<number>>(perKey(0));
-  const inputs = useRef(new Map<string, HTMLInputElement>());
 
   useEffect(() => {
     mounted.current = true;
@@ -105,18 +89,6 @@ export function GraduationLoopSliders({
       mounted.current = false;
     };
   }, []);
-
-  // GRU-FR-QLRQ / GRU-FR-TTLR: the slider a route named receives the focus
-  // once the stored values are on screen.
-  useEffect(() => {
-    if (!focusRequest || stored === undefined) return;
-    const input = inputs.current.get(focusRequest.item);
-    if (input) {
-      input.focus();
-      input.scrollIntoView?.({ block: "nearest" });
-    }
-    onFocusHandled?.();
-  }, [focusRequest, stored, onFocusHandled]);
 
   /**
    * SET-FR-WTOS / SET-FR-KAXB: persist one setting. `null` clears it to unset.
@@ -192,96 +164,63 @@ export function GraduationLoopSliders({
   const stageOverTotal = !loading && shown(STAGE) > shown(TOTAL);
 
   return (
-    <div data-testid="graduation-loop-settings">
+    <div className="set-rows" data-testid="graduation-loop-settings">
       {GRADUATION_LOOP_SETTINGS.map((setting) => {
         const value = shown(setting);
-        const text = setting.format(value);
         const id = `graduation-${setting.item}`;
         const unset =
           pending[setting.key] === undefined
             ? stored?.[setting.key] === null
             : pending[setting.key] === null;
         return (
-          <div key={setting.key} style={{ marginBottom: 20, maxWidth: 520 }}>
-            <label className="t-label" htmlFor={id}>
-              {setting.label} — {loading ? "…" : text}
-            </label>
-            <input
+          <SettingsRow
+            key={setting.key}
+            setting={`project/graduation:${setting.item}`}
+            htmlFor={id}
+            noteId={`${id}-note`}
+            note={`${setting.helper} From ${setting.format(setting.min)} to ${setting.format(setting.max)}, ${setting.format(setting.defaultValue)} by default.`}
+            below={
+              errors[setting.key] && (
+                <SettingsError testId={`${id}-error`}>{errors[setting.key]}</SettingsError>
+              )
+            }
+          >
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              data-testid={`${id}-reset`}
+              aria-label={`Reset ${setting.label} to default`}
+              disabled={loading || unset}
+              onClick={() => persist(setting, null)}
+            >
+              Reset
+            </button>
+            <SettingsRange
               id={id}
-              ref={(el) => {
-                if (el) inputs.current.set(setting.item, el);
-                else inputs.current.delete(setting.item);
-              }}
-              type="range"
-              data-testid={id}
               min={setting.min}
               max={setting.max}
               step={setting.step}
               value={value}
               disabled={loading}
-              aria-valuetext={text}
-              aria-describedby={`${id}-note`}
-              onChange={(e) => {
-                const next = Number(e.target.value);
-                setDrafts((prev) => ({ ...prev, [setting.key]: next }));
-              }}
-              onPointerUp={() => commit(setting)}
-              onKeyUp={() => commit(setting)}
-              onBlur={() => commit(setting)}
-              style={{
-                display: "block",
-                width: "100%",
-                marginTop: 8,
-                accentColor: "var(--accent)",
-              }}
+              text={loading ? "…" : setting.format(value)}
+              describedBy={`${id}-note`}
+              onChange={(next) => setDrafts((prev) => ({ ...prev, [setting.key]: next }))}
+              onCommit={() => commit(setting)}
             />
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span className="t-ui-xs t-muted" style={{ flex: 1 }}>
-                {setting.format(setting.min)} – {setting.format(setting.max)}
-              </span>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                data-testid={`${id}-reset`}
-                aria-label={`Reset ${setting.label} to default`}
-                disabled={loading || unset}
-                onClick={() => persist(setting, null)}
-              >
-                Reset to default
-              </button>
-            </div>
-            <p
-              id={`${id}-note`}
-              className="t-ui-xs t-muted"
-              data-testid={`${id}-note`}
-              style={{ marginTop: 6 }}
-            >
-              {setting.helper} The default is {setting.format(setting.defaultValue)}.
-            </p>
-            {errors[setting.key] && (
-              <p
-                className="t-ui-xs"
-                role="alert"
-                data-testid={`${id}-error`}
-                style={{ marginTop: 6, color: "var(--danger)" }}
-              >
-                {errors[setting.key]}
-              </p>
-            )}
-          </div>
+          </SettingsRow>
         );
       })}
       {/* SET-FR-OVTW: both values stay as they are; the section only says
           which limit ends the run first. */}
       {stageOverTotal && (
         <p
-          className="t-ui-xs"
+          className="set-card__block t-ui-xs"
           role="status"
           data-testid="graduation-stage-over-total"
-          style={{ marginBottom: 20, maxWidth: 520, color: "var(--warn)" }}
+          style={{ margin: 0, color: "var(--warn)" }}
         >
-          The time per turn is longer than the total time per run. The total time
-          limit ends the run first.
+          The time per turn is longer than the total time per run. The total time limit ends the run
+          first.
         </p>
       )}
     </div>

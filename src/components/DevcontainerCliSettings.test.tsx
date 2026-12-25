@@ -52,7 +52,7 @@ afterEach(cleanup);
 describe("Global settings → Docker → Dev container CLI (GLS-FR-AGPG, GLS-FR-RQSP)", () => {
   it("GLS-FR-AGPG: an empty path is filled from detection and marked, and the scope is stated", async () => {
     render(<DevcontainerCliSettings />);
-    const field = await screen.findByLabelText("Path");
+    const field = await screen.findByLabelText("Dev container CLI path");
     await waitFor(() => expect(field).toHaveValue("/opt/homebrew/bin/devcontainer"));
     expect(screen.getByText("Found on this machine.")).toBeInTheDocument();
     expect(screen.getByText(/Only a project whose agent environment is a dev container/)).toBeInTheDocument();
@@ -61,7 +61,7 @@ describe("Global settings → Docker → Dev container CLI (GLS-FR-AGPG, GLS-FR-
 
   it("GLS-FR-RQSP: Verify stores a detected path, then shows the version", async () => {
     render(<DevcontainerCliSettings />);
-    const field = await screen.findByLabelText("Path");
+    const field = await screen.findByLabelText("Dev container CLI path");
     await waitFor(() => expect(field).toHaveValue("/opt/homebrew/bin/devcontainer"));
     const verifyButton = screen.getByRole("button", { name: "Verify the dev container CLI" });
     await waitFor(() => expect(verifyButton).toBeEnabled());
@@ -74,7 +74,7 @@ describe("Global settings → Docker → Dev container CLI (GLS-FR-AGPG, GLS-FR-
     stored = { path: "/a/devcontainer", state: "verified", version: "0.90.0", verifiedAt: "t" };
     render(<DevcontainerCliSettings />);
     await waitFor(() => expect(screen.getByTestId("devcontainer-cli-status")).toHaveTextContent("0.90.0"));
-    const field = screen.getByLabelText("Path");
+    const field = screen.getByLabelText("Dev container CLI path");
     await userEvent.clear(field);
     await userEvent.type(field, "/b/devcontainer");
     await userEvent.tab();
@@ -106,7 +106,7 @@ describe("a path that cannot be saved (GLS-FR-AGPG)", () => {
     saveRefusal = "global settings unreadable: synthesis.toml.unreadable-20261128T120000Z missing";
     render(<DevcontainerCliSettings />);
     await waitFor(() => expect(screen.getByTestId("devcontainer-cli-status")).toHaveTextContent("0.90.0"));
-    const field = screen.getByLabelText("Path");
+    const field = screen.getByLabelText("Dev container CLI path");
     await userEvent.clear(field);
     await userEvent.type(field, "/b/devcontainer");
     await userEvent.tab();
@@ -130,7 +130,7 @@ describe("a path that cannot be saved (GLS-FR-AGPG)", () => {
     saveRefusal = { code: "store_unwritable" };
     render(<DevcontainerCliSettings />);
     await waitFor(() => expect(screen.getByTestId("devcontainer-cli-status")).toHaveTextContent("0.90.0"));
-    const field = screen.getByLabelText("Path");
+    const field = screen.getByLabelText("Dev container CLI path");
     await userEvent.clear(field);
     await userEvent.type(field, "/b/devcontainer");
     await userEvent.tab();

@@ -186,13 +186,7 @@
 .dash-delivery__milestone[data-selected="true"] { box-shadow: var(--shadow-focus); }
 
 /* SET-FR-XYRT: the Factory section of Project settings. */
-.fac-set { padding: 14px 16px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.fac-set__title { display: block; font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
-.fac-set__lead { margin: 0; }
-.fac-set__hint { display: block; }
-.fac-set__stack { display: flex; flex-direction: column; gap: 6px; }
-.fac-set__option { display: flex; gap: 8px; align-items: baseline; }
-.fac-set__list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; align-self: stretch; }
+.fac-set__list { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; align-self: stretch; }
 .fac-set__row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .fac-set__name { font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-1); }
 .fac-set__path { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-ui-sm); color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

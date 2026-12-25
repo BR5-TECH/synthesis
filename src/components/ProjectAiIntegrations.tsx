@@ -1,3 +1,4 @@
+import { SettingsCard, SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import {
@@ -27,7 +28,8 @@ import { notifyAgentRegistryChanged } from "../state/agentRegistry";
  */
 function ProjectIntegrationControl<Id extends string>(props: {
   title: string;
-  blurb: string;
+  /** The address of the setting. */
+  setting: string;
   testId: string;
   /**
    * The Global settings section that configures this level, named verbatim so
@@ -51,89 +53,76 @@ function ProjectIntegrationControl<Id extends string>(props: {
   const { resolved, choosable, nameOf } = props;
   const [choosing, setChoosing] = useState(false);
 
+  const words = resolved && (
+    <div data-testid={`${props.testId}-resolution`}>
+      {resolved.resolution === "inherited" && (
+        <span>
+          <span className="set-row__value">{nameOf(resolved.id)}</span> · inherited from your global
+          choice
+        </span>
+      )}
+      {resolved.resolution === "overridden" && (
+        <span>
+          <span className="set-row__value">{nameOf(resolved.id)}</span> · overrides the global choice
+        </span>
+      )}
+      {/* AII-FR-33: a dead override is named as dead, and what is actually in
+          effect is named beside it — presenting it as the project's choice
+          would be a lie the author acts on. */}
+      {resolved.resolution === "override_unavailable" && (
+        <span>
+          {nameOf(resolved.overrideId)} was chosen for this project but is no longer available.{" "}
+          {resolved.id
+            ? `${nameOf(resolved.id)} is in effect instead.`
+            : "Nothing is in effect."}
+        </span>
+      )}
+      {resolved.resolution === "none_selected" && (
+        <span>
+          Nothing is active. Choose one for this project, or activate one in Global settings →{" "}
+          {props.settingsSection}.
+        </span>
+      )}
+      {/* AII-FR-34: nothing configured at all names where one is set up,
+          exactly as the GitHub token control names its own section. */}
+      {resolved.resolution === "none_configured" && (
+        <span data-testid={`${props.testId}-none`}>
+          None is configured. Set one up in Global settings → {props.settingsSection}.
+        </span>
+      )}
+    </div>
+  );
+
   return (
-    <div
-      className="card"
-      style={{ padding: "14px 16px", marginBottom: 16 }}
-      data-testid={props.testId}
+    <SettingsRow
+      setting={props.setting}
+      testId={props.testId}
+      below={
+        <>
+          {resolved === null && !props.error && <span>Loading…</span>}
+          {words}
+          {props.error && <SettingsError>✗ {props.error}</SettingsError>}
+        </>
+      }
     >
-      <div style={{ fontSize: "var(--fs-ui-md)", fontWeight: 600, color: "var(--fg-1)" }}>
-        {props.title}
-      </div>
-      <div className="t-ui-sm t-muted" style={{ marginBottom: 10 }}>
-        {props.blurb}
-      </div>
-
-      {resolved === null && !props.error && (
-        <div className="t-muted t-ui-sm">Loading…</div>
-      )}
-
-      {resolved && (
-        <div data-testid={`${props.testId}-resolution`}>
-          {resolved.resolution === "inherited" && (
-            <div style={{ fontSize: "var(--fs-ui-md)", color: "var(--fg-1)" }}>
-              {nameOf(resolved.id)}
-              <span className="t-ui-sm t-muted">
-                {" "}
-                · inherited from your global choice
-              </span>
-            </div>
-          )}
-          {resolved.resolution === "overridden" && (
-            <div style={{ fontSize: "var(--fs-ui-md)", color: "var(--fg-1)" }}>
-              {nameOf(resolved.id)}
-              <span className="t-ui-sm t-muted"> · overrides the global choice</span>
-            </div>
-          )}
-          {/* AII-FR-33: a dead override is named as dead, and what is actually in
-              effect is named beside it — presenting it as the project's choice
-              would be a lie the author acts on. */}
-          {resolved.resolution === "override_unavailable" && (
-            <div className="t-ui-sm">
-              {nameOf(resolved.overrideId)} was chosen for this project but is no
-              longer available.{" "}
-              {resolved.id
-                ? `${nameOf(resolved.id)} is in effect instead.`
-                : "Nothing is in effect."}
-            </div>
-          )}
-          {resolved.resolution === "none_selected" && (
-            <div className="t-ui-sm">
-              Nothing is active. Choose one for this project, or activate one in
-              Global settings → {props.settingsSection}.
-            </div>
-          )}
-          {/* AII-FR-34: nothing configured at all names where one is set up,
-              exactly as the GitHub token control names its own section. */}
-          {resolved.resolution === "none_configured" && (
-            <div className="t-ui-sm" data-testid={`${props.testId}-none`}>
-              None is configured. Set one up in Global settings →{" "}
-              {props.settingsSection}.
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Nothing to choose between until at least one integration verifies.
           A recorded override keeps the action, so the author can always
           return to the inherit entry (AII-FR-OTQY). */}
-      {resolved &&
-        (choosable.length > 0 || resolved.overrideId !== null) &&
-        !choosing && (
+      {resolved && (choosable.length > 0 || resolved.overrideId !== null) && !choosing && (
         <button
-          className="btn btn--ghost btn--sm btn--inline-start"
-          style={{ marginTop: 10 }}
+          type="button"
+          className="btn btn--default btn--sm"
           onClick={() => setChoosing(true)}
         >
           Change…
         </button>
       )}
-
       {choosing && (
         <select
           className="select"
-          style={{ marginTop: 10 }}
           aria-label={props.title}
+          // The button that had the focus is gone.
+          autoFocus
           defaultValue={resolved?.overrideId ?? ""}
           onChange={(e) => {
             setChoosing(false);
@@ -146,12 +135,11 @@ function ProjectIntegrationControl<Id extends string>(props: {
           {/* AII-FR-OTQY: a recorded override the list does not offer stays
               the shown value, disabled. Without it the inherit entry shows
               first, and choosing it fires no change. */}
-          {resolved?.overrideId &&
-            !choosable.some((i) => i.id === resolved.overrideId) && (
-              <option value={resolved.overrideId} disabled>
-                {nameOf(resolved.overrideId)}
-              </option>
-            )}
+          {resolved?.overrideId && !choosable.some((i) => i.id === resolved.overrideId) && (
+            <option value={resolved.overrideId} disabled>
+              {nameOf(resolved.overrideId)}
+            </option>
+          )}
           {choosable.map((i) => (
             <option key={i.id} value={i.id}>
               {i.displayName}
@@ -159,13 +147,7 @@ function ProjectIntegrationControl<Id extends string>(props: {
           ))}
         </select>
       )}
-
-      {props.error && (
-        <span className="picker-error" style={{ display: "block", marginTop: 8 }}>
-          ✗ {props.error}
-        </span>
-      )}
-    </div>
+    </SettingsRow>
   );
 }
 
@@ -246,10 +228,10 @@ export function ProjectAiIntegrations() {
   };
 
   return (
-    <>
+    <SettingsCard title="AI integrations">
       <ProjectIntegrationControl<AgenticVendorId>
         title="Agentic integration"
-        blurb="The agent backend this project hands work to."
+        setting="project/project:ai-agentic"
         testId="settings-agentic-integration"
         settingsSection="Agentic AI"
         resolved={
@@ -274,7 +256,7 @@ export function ProjectAiIntegrations() {
       />
       <ProjectIntegrationControl<AiApiProviderId>
         title="AI API integration"
-        blurb="The API endpoint this project calls."
+        setting="project/project:ai-api"
         testId="settings-ai-api-integration"
         settingsSection="AI API"
         resolved={
@@ -293,6 +275,6 @@ export function ProjectAiIntegrations() {
         onChoose={(id) => void onChooseApi(id)}
         error={apiError}
       />
-    </>
+    </SettingsCard>
   );
 }

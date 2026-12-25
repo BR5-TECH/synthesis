@@ -238,8 +238,3 @@
   gap: 12px;
   margin-bottom: 12px;
 }
-.voice-settings__hotkey {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}

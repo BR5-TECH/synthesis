@@ -399,13 +399,11 @@ export function AgenticAiIntegrations() {
   return (
     <section data-testid="agentic-level">
       <p className="t-p" style={{ marginBottom: 16 }}>
-        The agent backends Synthesis hands work to — a coding-agent CLI
-        installed here, or a protocol agent backend reached through A2A or ACP.
-        Configure as many as you like; one CLI is active at a time, and a
-        project can override that choice in its own settings.
+        A coding-agent CLI installed here, or a protocol agent backend reached through A2A or ACP.
+        Configure as many as you like. A project can override the active CLI in its own settings.
       </p>
 
-      {integrations === null && <div className="t-muted">Loading…</div>}
+      {integrations === null && <div className="t-muted set-loading">Loading…</div>}
 
       {/* AII-FR-16: one strip of CLI integrations. */}
       <div

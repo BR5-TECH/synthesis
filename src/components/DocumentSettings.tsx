@@ -12,6 +12,7 @@
  * commits on Enter and on blur. It writes through `patchAppPreferences`, which
  * carries every other field of the record through unchanged (GSS-FR-20).
  */
+import { SettingsCard, SettingsError, SettingsRow } from "./settings/SettingsRow";
 import { isImeComposing } from "../imeComposition";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -76,6 +77,8 @@ interface WholeFieldProps {
    * in a place of its own. Without it the field shows its message below it.
    */
   onMessage?: (message: string | null) => void;
+  /** The field stands in a settings row, which carries its label. */
+  inRow?: boolean;
 }
 
 /**
@@ -95,6 +98,7 @@ function WholeField({
   onDraft,
   save,
   onMessage,
+  inRow = false,
 }: WholeFieldProps) {
   /** The typed text, or `null` while the field shows the stored value. */
   const [edit, setEdit] = useState<string | null>(null);
@@ -140,9 +144,12 @@ function WholeField({
 
   return (
     <div className="document-settings__field">
-      <label className="picker-field__label" htmlFor={id}>
-        {label}
-      </label>
+      {/* A row of the section names its field with its own label. */}
+      {!inRow && (
+        <label className="picker-field__label" htmlFor={id}>
+          {label}
+        </label>
+      )}
       <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
         <input
           id={id}
@@ -345,108 +352,92 @@ export function DocumentSettings() {
   ];
 
   return (
-    <div data-testid="document-settings">
-      <h3 className="t-ui-sm" style={{ marginTop: 0, marginBottom: 12, fontWeight: 600 }}>
-        Document page
-      </h3>
-      <div className="document-settings__page-width">
-        <WholeField
-          id="document-page-width"
-          label="Page width"
-          suffix="px"
-          stored={pageWidth}
-          min={PAGE_WIDTH_MIN}
-          max={PAGE_WIDTH_MAX}
-          save={savePageWidth}
-        />
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          data-testid="document-page-width-reset"
-          disabled={pageWidth === null || pageWidth === PAGE_WIDTH_DEFAULT}
-          onClick={() => void resetPageWidth()}
+    <div className="set-section" data-testid="document-settings">
+      <SettingsCard title="Document page">
+        <SettingsRow
+          setting="global/documents:page-width"
+          htmlFor="document-page-width"
+          below={pageWidthError && <SettingsError>✗ {pageWidthError}</SettingsError>}
         >
-          Reset
-        </button>
-      </div>
-      {pageWidthError && (
-        <p className="picker-error" style={{ marginTop: 4 }} role="alert">
-          ✗ {pageWidthError}
-        </p>
-      )}
-      <p className="t-ui-xs t-muted" style={{ marginTop: 12, maxWidth: 520 }}>
-        The largest width of the text on the document page at 100% zoom. You can also drag the
-        ruler below the editor to set it.
-      </p>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            data-testid="document-page-width-reset"
+            aria-label="Reset Page width"
+            disabled={pageWidth === null || pageWidth === PAGE_WIDTH_DEFAULT}
+            onClick={() => void resetPageWidth()}
+          >
+            Reset
+          </button>
+          <WholeField
+            id="document-page-width"
+            label="Page width"
+            suffix="px"
+            stored={pageWidth}
+            min={PAGE_WIDTH_MIN}
+            max={PAGE_WIDTH_MAX}
+            save={savePageWidth}
+            inRow
+          />
+        </SettingsRow>
+      </SettingsCard>
 
-      <h3 className="t-ui-sm" style={{ marginTop: 28, marginBottom: 12, fontWeight: 600 }}>
-        DOCX export
-      </h3>
-      <p className="t-p" style={{ marginBottom: 20 }}>
-        Set the pages of a DOCX export, so that the diagrams in it stay readable.
-      </p>
-
-      <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <input
-          type="checkbox"
-          checked={landscape ?? false}
-          disabled={landscape === null}
-          onChange={(e) => void onToggle(e.target.checked)}
-        />
-        <span>Landscape pages for wide diagrams</span>
-      </label>
-      <p className="t-ui-xs t-muted" style={{ marginTop: 12, maxWidth: 520 }}>
-        A diagram that a portrait page shows at less than the share below of its size goes on a
-        landscape page of its own. A tall diagram stays on a portrait page.
-      </p>
-      {switchError && (
-        <p className="t-ui-xs" style={{ marginTop: 12, color: "var(--danger)" }} role="alert">
-          {switchError}
-        </p>
-      )}
-
-      <div style={{ marginTop: 16 }}>
-        <WholeField
-          id="document-landscape-below"
-          label="Landscape below"
-          suffix="% of the diagram's size"
-          stored={threshold}
-          min={THRESHOLD_MIN}
-          max={THRESHOLD_MAX}
-          disabled={landscape !== true}
-          save={saveThreshold}
-        />
-      </div>
-
-      <h3 className="t-ui-sm" style={{ marginTop: 28, marginBottom: 12, fontWeight: 600 }}>
-        Page margins
-      </h3>
-      <div className="document-settings__margins">
-        <div style={{ gridArea: "top" }}>{marginField("top", "Top")}</div>
-        <div style={{ gridArea: "left" }}>{marginField("left", "Left")}</div>
-        <div style={{ gridArea: "page" }}>
-          <MarginsPreview margins={preview} />
-        </div>
-        <div style={{ gridArea: "right" }}>{marginField("right", "Right")}</div>
-        <div style={{ gridArea: "bottom" }}>{marginField("bottom", "Bottom")}</div>
-      </div>
-      {marginLabels.map(
-        ([side, label]) =>
-          marginMessages[side] && (
-            <span
-              key={side}
-              id={`document-margin-${side}-message`}
-              className="picker-error"
-              style={{ display: "block", marginTop: 8 }}
-            >
-              {label}: {marginMessages[side]}
-            </span>
-          ),
-      )}
-      <p className="t-ui-xs t-muted" style={{ marginTop: 12, maxWidth: 520 }}>
-        The margins of every page of a DOCX export, portrait and landscape. Smaller margins leave
-        more room, so pictures show larger. A PDF export keeps its own margins.
-      </p>
+      <SettingsCard title="DOCX export">
+        <SettingsRow
+          setting="global/documents:landscape"
+          htmlFor="document-landscape"
+          below={switchError && <SettingsError>{switchError}</SettingsError>}
+        >
+          <input
+            id="document-landscape"
+            className="set-switch"
+            type="checkbox"
+            checked={landscape ?? false}
+            disabled={landscape === null}
+            onChange={(e) => void onToggle(e.target.checked)}
+          />
+        </SettingsRow>
+        <SettingsRow setting="global/documents:landscape-below" htmlFor="document-landscape-below">
+          <WholeField
+            id="document-landscape-below"
+            label="Landscape below"
+            suffix="%"
+            stored={threshold}
+            min={THRESHOLD_MIN}
+            max={THRESHOLD_MAX}
+            disabled={landscape !== true}
+            save={saveThreshold}
+            inRow
+          />
+        </SettingsRow>
+        <SettingsRow
+          setting="global/documents:margins"
+          wide
+          below={marginLabels.map(
+            ([side, label]) =>
+              marginMessages[side] && (
+                <span
+                  key={side}
+                  id={`document-margin-${side}-message`}
+                  className="picker-error"
+                  style={{ display: "block" }}
+                >
+                  {label}: {marginMessages[side]}
+                </span>
+              ),
+          )}
+        >
+          <div className="document-settings__margins">
+            <div style={{ gridArea: "top" }}>{marginField("top", "Top")}</div>
+            <div style={{ gridArea: "left" }}>{marginField("left", "Left")}</div>
+            <div style={{ gridArea: "page" }}>
+              <MarginsPreview margins={preview} />
+            </div>
+            <div style={{ gridArea: "right" }}>{marginField("right", "Right")}</div>
+            <div style={{ gridArea: "bottom" }}>{marginField("bottom", "Bottom")}</div>
+          </div>
+        </SettingsRow>
+      </SettingsCard>
     </div>
   );
 }

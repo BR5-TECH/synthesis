@@ -1,6 +1,6 @@
 /* EXU-external-agents-settings.md: the External agents section of Project
    settings. The cards follow the MCP servers section above it. */
-.external-agents { display: flex; flex-direction: column; gap: var(--sp-3); max-width: 680px; }
+.external-agents { display: flex; flex-direction: column; gap: var(--sp-3); }
 .external-agents p { margin: 0; }
 .external-agents__note { color: var(--fg-3); }
 .external-agents__problem { margin: 0; font-size: var(--fs-ui-sm); color: var(--danger); }
@@ -22,7 +22,7 @@
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--border-1);
   border-radius: var(--r-md);
-  background: var(--bg-panel);
+  background: var(--bg-canvas);
 }
 .external-agent__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .external-agent__name { font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); overflow-wrap: anywhere; }

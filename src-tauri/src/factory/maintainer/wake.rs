@@ -82,13 +82,20 @@ pub(super) fn take_in(
 }
 
 /// MNT-FR-UAHW, MNT-FR-DSGE: the signals of the next event turn: those of one
-/// subject, the oldest signal first. Empty while a turn runs and while the rest
-/// after the one before lasts.
-pub(super) fn next_turn(state: &MaintainerFile, now: &str) -> Vec<Signal> {
+/// subject, the oldest signal first. A subject that `skip` names stays pending.
+/// Empty while a turn runs and while the rest after the one before lasts.
+pub(super) fn next_turn(
+    state: &MaintainerFile,
+    now: &str,
+    skip: &dyn Fn(&SignalSubject) -> bool,
+) -> Vec<Signal> {
     let rests = state.turn_ended_at.as_deref().is_some_and(|ended| {
         matches!((parse_instant_ms(now), parse_instant_ms(ended)), (Some(n), Some(e)) if n - e < REST_MS)
     });
-    let Some(first) = state.pending.first().filter(|_| state.turn.is_none() && !rests) else {
+    if state.turn.is_some() || rests {
+        return Vec::new();
+    }
+    let Some(first) = state.pending.iter().find(|s| !skip(&s.subject)) else {
         return Vec::new();
     };
     state.pending.iter().filter(|s| s.subject.same_thread(&first.subject)).cloned().collect()
@@ -102,6 +109,20 @@ pub const EVENT_LEAD: &str = "An event of the Factory started this turn. The aut
 pub(super) fn request_body(signals: &[Signal]) -> String {
     let lines: Vec<String> = signals.iter().map(|s| format!("- {}", s.text)).collect();
     format!("{EVENT_LEAD}\n\n{}", lines.join("\n"))
+}
+
+/// MNT-FR-DSGE: the discussions about one subject.
+fn targets_of(subject: &SignalSubject) -> Vec<DiscussionTarget> {
+    let on = |surface, subject: Option<&String>| DiscussionTarget::Factory {
+        surface,
+        subject: subject.cloned(),
+    };
+    match subject {
+        SignalSubject::Floor => vec![on(FactorySurface::Floor, None)],
+        SignalSubject::Run { run_id, .. } => {
+            vec![on(FactorySurface::Run, Some(run_id)), on(FactorySurface::Failure, Some(run_id))]
+        }
+    }
 }
 
 fn target_of(signals: &[Signal]) -> DiscussionTarget {
@@ -201,15 +222,19 @@ fn start_turn<R: Runtime>(
     waker: &dyn Waker<R>,
     now: &str,
 ) -> Result<Option<usize>, FactoryError> {
-    let due = next_turn(&load(home)?, now);
-    if due.is_empty() || !waker.has_agent(app) || waker.is_busy(app, &target_of(&due)) {
+    let busy = |subject: &SignalSubject| {
+        targets_of(subject).iter().any(|target| waker.is_busy(app, target))
+    };
+    let due = next_turn(&load(home)?, now, &busy);
+    let Some(subject) = due.first().map(|s| s.subject.clone()).filter(|_| waker.has_agent(app))
+    else {
         return Ok(None);
-    }
+    };
     let comment_id = crate::notes::new_note_id();
     // The turn is stored before the dispatch, so a second look starts none, and
     // the first tool call of the turn finds its cause.
     let signals = update(home, |state| {
-        let signals = next_turn(state, now);
+        let signals = next_turn(state, now, &|other| !other.same_thread(&subject));
         if !signals.is_empty() {
             state.pending.retain(|p| !signals.iter().any(|s| s.key == p.key));
             state.turn = Some(EventTurn {
@@ -369,6 +394,8 @@ pub fn start_timer<R: Runtime>(app: &AppHandle<R>) {
                 });
             })
             .await;
+            // A long look is no sleep of the machine.
+            awake::tick();
         }
     });
 }

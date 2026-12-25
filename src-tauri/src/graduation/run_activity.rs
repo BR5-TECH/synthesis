@@ -206,10 +206,68 @@ mod tests {
     }
 
     // FTL-FR-HPOX, FTL-FR-UWSG, MNT-FR-CEDX: a call is one row with its outcome
-    // and its duration, a call that runs has the elapsed time, and a record that
-    // is no step gives no row and is no last step.
+    // and its duration, and a call that runs has the elapsed time. Only a shell
+    // call has a command, whole. The progress of a call is no step.
     #[test]
-    fn the_activity_holds_the_steps_with_their_outcomes() {
+    fn a_call_is_one_row_and_its_progress_is_no_step() {
+        let long = format!("pnpm {}", "x".repeat(300));
+        let call = |sequence: u64, at: &str, kind: &str, call: serde_json::Value| json!({ "sequence": sequence, "at": at, "kind": kind, "summary": "", "call": call });
+        let records = [
+            call(
+                1,
+                "2026-12-25T10:01:00Z",
+                "tool_call",
+                json!({ "id": "a", "event": "started", "tool": "Bash", "shell": true, "target": long }),
+            ),
+            call(
+                2,
+                "2026-12-25T10:03:00Z",
+                "tool_result",
+                json!({ "id": "a", "event": "ended", "outcome": "failed" }),
+            ),
+            call(
+                3,
+                "2026-12-25T10:03:10Z",
+                "tool_call",
+                json!({ "id": "b", "event": "started", "tool": "Edit", "target": "a.ts" }),
+            ),
+            call(
+                4,
+                "2026-12-25T10:03:20Z",
+                "tool_result",
+                json!({ "id": "b", "event": "ended", "outcome": "failed" }),
+            ),
+            call(
+                5,
+                "2026-12-25T10:04:00Z",
+                "tool_call",
+                json!({ "id": "c", "event": "started", "tool": "Bash", "shell": true, "target": "pnpm dev" }),
+            ),
+            json!({ "sequence": 6, "at": "2026-12-25T10:09:00Z", "kind": "diagnostic", "summary": "still running" }),
+        ];
+        let fold = folded(&records, true);
+        let activity = activity_of("g1", 1, &[("working", &fold)], "2026-12-25T10:10:00Z");
+        let found: Vec<_> = activity
+            .rows
+            .iter()
+            .map(|r| (r.outcome, r.duration_ms, r.command.as_deref()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (Some("failed"), Some(120_000), Some(long.as_str())),
+                (Some("failed"), Some(10_000), None),
+                (Some("running"), Some(360_000), Some("pnpm dev")),
+            ]
+        );
+        assert_eq!(activity.rows[0].target.as_ref().unwrap().chars().count(), MAX_TEXT + 1);
+        assert_eq!(activity.last_step.unwrap().at, "2026-12-25T10:04:00Z");
+    }
+
+    // FTL-FR-HPOX, MNT-FR-CEDX: a long message is cut, and a record that is no
+    // step gives no row and is no last step.
+    #[test]
+    fn a_message_is_cut_and_a_diagnostic_is_no_step() {
         let long = "x".repeat(300);
         let records = [
             json!({ "sequence": 1, "at": "2026-12-25T10:00:00Z", "kind": "started" }),

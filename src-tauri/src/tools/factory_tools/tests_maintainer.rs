@@ -28,6 +28,21 @@ fn a_refused_action_says_why_and_whether_a_further_call_can_succeed() {
     }
 }
 
+// FTL contract surface: only a restart that did not start again is not `done`.
+#[test]
+fn a_restart_that_only_stopped_is_not_done() {
+    use crate::factory::maintainer::{model::ActionOutcome, ops::Done};
+    for (outcome, done) in [("done", true), ("stopped_only", false)] {
+        let action = serde_json::json!({ "id": "m", "at": "", "kind": "restart", "cause": "event",
+            "reason": "R", "outcome": outcome });
+        let action: crate::factory::maintainer::model::MaintainerAction =
+            serde_json::from_value(action).unwrap();
+        assert_eq!(action.outcome == ActionOutcome::Done, done);
+        let output = maintainer::ActionOutput::from(Done { action, actions_left: Some(1) });
+        assert_eq!(output.done, done, "{outcome}");
+    }
+}
+
 // FTL-FR-LGPZ, FTL-FR-HPOX: each tool reaches its operation with the cause of
 // its turn.
 #[test]

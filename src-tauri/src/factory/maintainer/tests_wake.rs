@@ -84,18 +84,20 @@ fn one_event_turn_takes_the_signals_of_one_subject() {
         ],
         ..MaintainerFile::default()
     };
-    assert_eq!(keys(&next_turn(&state, NOW)), ["a", "c"]);
+    assert_eq!(keys(&next_turn(&state, NOW, &|_| false)), ["a", "c"]);
+    let run_is_busy = |s: &SignalSubject| matches!(s, SignalSubject::Run { .. });
+    assert_eq!(keys(&next_turn(&state, NOW, &run_is_busy)), ["b"], "the next free subject");
     state.turn_ended_at = Some("2026-12-25T10:08:00.001Z".into());
-    assert!(next_turn(&state, NOW).is_empty(), "the rest");
+    assert!(next_turn(&state, NOW, &|_| false).is_empty(), "the rest");
     state.turn_ended_at = Some("2026-12-25T10:08:00.000Z".into());
-    assert_eq!(next_turn(&state, NOW).len(), 2);
+    assert_eq!(next_turn(&state, NOW, &|_| false).len(), 2);
     state.turn = Some(super::model::EventTurn {
         turn_id: None,
         comment_id: "c1".into(),
         started_at: NOW.into(),
         signals: vec![],
     });
-    assert!(next_turn(&state, NOW).is_empty(), "a turn runs");
+    assert!(next_turn(&state, NOW, &|_| false).is_empty(), "a turn runs");
 }
 
 /// Records each wake, and answers `turn-<n>` or the refusal.

@@ -147,6 +147,14 @@ pub fn clock_of(run_id: &str) -> Option<TurnClock> {
     live().get(run_id).map(|entry| entry.clock.clone())
 }
 
+/// Set the clock of the live turn back, so a test sees which event sets it.
+#[cfg(test)]
+pub fn age_for_test(run_id: &str) {
+    let old = "2020-01-01T00:00:00.000Z".to_string();
+    live().get_mut(run_id).expect("a live turn").clock =
+        TurnClock { started_at: old.clone(), resumed_at: old };
+}
+
 /// MNT-FR-CEDX: a wait of the live turn of `run_id` for the author ended.
 pub fn note_wait_end(run_id: &str) {
     if let Some(entry) = live().get_mut(run_id) {

@@ -44,8 +44,11 @@ pub fn restart_live_turn<R: tauri::Runtime>(
         "graduation restarted a live turn",
         log_fields! { "run_id" => run_id },
     );
-    let goes_on = continue_graduation_run(app.clone(), run_id.to_string(), Default::default());
-    if goes_on.is_err() {
+    let goes_on = continue_graduation_run(app.clone(), run_id.to_string(), Default::default())
+        .is_ok()
+        // The author can continue the run between the two steps.
+        || runs::load_run(app, run_id).is_ok_and(|run| run.state != GraduationRunState::Interrupted);
+    if !goes_on {
         logging::log_warn(
             app,
             &BUFFER,
@@ -54,7 +57,7 @@ pub fn restart_live_turn<R: tauri::Runtime>(
             log_fields! { "run_id" => run_id },
         );
     }
-    Ok(goes_on.is_ok())
+    Ok(goes_on)
 }
 
 /// MNT-FR-ZDRT: whether no answer and no permission of the author is open.

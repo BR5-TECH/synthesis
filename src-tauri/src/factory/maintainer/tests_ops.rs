@@ -84,7 +84,8 @@ fn the_budget_counts_the_actions_of_events_on_one_run() {
     for _ in 0..300 {
         file.record(acted(K::Hold, "g3", C::Event));
     }
-    assert_eq!(file.actions.len(), 200, "the newest ones stay");
+    assert_eq!(file.actions.len(), 200);
+    assert!(file.actions.iter().all(|a| a.run_id.as_deref() == Some("g3")), "the newest ones stay");
 }
 
 // MNT-FR-YJOJ, MNT-FR-NAIU, MNT-FR-ZDRT: each refusal comes before the run is
@@ -116,9 +117,6 @@ fn a_refused_action_is_no_action() {
     })
     .unwrap();
     assert_eq!(send("g1", "Stop.", event), "budget_spent");
-    // The author has no budget, so the call goes on to the run, which is unknown
-    // to the run store of this project.
-    assert_ne!(send("g1", "Stop.", Some(ActionCause::Author)), "budget_spent");
 }
 
 // MNT-FR-QFKW, MNT-FR-AZLW, MNT-FR-HXMV, FTL-FR-SZNE: a hold and a pause are

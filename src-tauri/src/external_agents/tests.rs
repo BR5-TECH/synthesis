@@ -160,8 +160,39 @@ fn the_external_set_is_the_stated_one_and_decides_nothing() {
     }
 }
 
-// EXA-FR-CWNA: each tool that a turn on any target gets is in the external set,
-// so a new tool of an internal agent cannot stay behind.
+// EXA-FR-RQHZ: a decision tool reaches the proposals on the words of the author
+// in the application, and stops at the authority on other words.
+#[test]
+fn a_decision_tool_works_on_the_words_of_the_author() {
+    let w = World::new();
+    let id =
+        w.open(json!({ "kind": "artifact", "path": "stories/f1.md" }), Some("\nThe story of f1"));
+    let decide = json!({ "discussion_id": id, "instruction": "accept it",
+        "decisions": [{ "id": "p1", "action": "accept" }] });
+    let (before, _) = w.refused("decide_prompt_changes", decide.clone());
+    let comment = crate::notes::new_note_id();
+    crate::comments::append_agent_comment_with(
+        &w.h.machine_store(),
+        crate::comments::ThreadRef::artifact_discussion("stories/f1.md"),
+        &id,
+        comment.clone(),
+        "Accept it.".into(),
+        Vec::new(),
+        crate::comments::Stamp {
+            by: &Participant::Human { login: "octo".into(), display_name: None, email: None },
+            at: &crate::notes::now_rfc3339(),
+        },
+    )
+    .unwrap();
+    w.h.app.manage(crate::agent_conversations::TurnRegistry::default());
+    crate::agent_conversations::note_author_comment(&w.h.handle(), &comment);
+    let (after, _) = w.refused("decide_prompt_changes", decide);
+    assert!(after.contains("No proposal is open on this file"), "{after}");
+    assert_ne!(before, after, "the comment of the external agent authorizes nothing");
+}
+
+// EXA-FR-CWNA: each tool that `conversation_tools` gives a turn on any target is
+// in the external set. The dispatch adds the tools that start a part of a turn.
 #[test]
 fn an_external_agent_gets_each_tool_of_an_internal_one() {
     use crate::comments::{DiscussionTarget as T, FactorySurface};
@@ -183,13 +214,12 @@ fn an_external_agent_gets_each_tool_of_an_internal_one() {
             fragment_target: None,
         };
         let author = Participant::synthesis();
-        let of_turn = crate::agent_conversations::external_tools(
-            &w.h.handle(),
-            "",
-            roots.borrowed(),
-            &origin,
-            &author,
-        );
+        let (app, roots) = (w.h.handle(), roots.borrowed());
+        let mut of_turn =
+            crate::agent_conversations::external_tools(&app, "", roots, &origin, &author);
+        of_turn.extend(crate::agent_conversations::external_tools_ungated(
+            &app, roots, &origin, &author,
+        ));
         for tool in of_turn {
             let name = tool.name();
             assert!(super::tool_set::serves(name.as_str()), "{name:?} on {:?}", origin.target);
@@ -209,7 +239,7 @@ fn an_external_agent_takes_the_actions_of_the_maintainer() {
     assert_eq!(w.call("hold_item", hold).expect("held")["done"], true);
     let (text, _) =
         w.refused("message_run", json!({ "run_id": "g9", "text": "Stop.", "mode": "interrupt" }));
-    assert!(!text.is_empty());
+    assert!(text.contains("No run has this id"), "{text}");
     let actions = list_actions(&w.h.handle(), None, None).unwrap();
     assert_eq!(actions.len(), 1);
     assert_eq!(actions[0].cause, ActionCause::External);
@@ -305,6 +335,9 @@ fn an_external_agent_can_pause_new_runs() {
     let id = w.open(json!({ "kind": "factory", "surface": "floor" }), None);
     let paused = w.call("pause_factory_runs", json!({ "discussion_id": id, "reason": "Wait." }));
     assert_eq!(paused.unwrap()["paused"], true);
+    use crate::factory::maintainer::{model::ActionCause, ops::list_actions};
+    let kept = list_actions(&w.h.handle(), None, None).unwrap();
+    assert_eq!(kept.iter().map(|a| a.cause).collect::<Vec<_>>(), [ActionCause::External]);
     assert!(!w.call("read_factory_state", json!({})).unwrap()["paused"].is_null());
 }
 
@@ -349,6 +382,11 @@ fn a_wrong_call_says_what_to_do() {
         ("propose_queue_change", with(&edits, &file), "about a Factory surface", true),
         ("report_task_coverage", with(&edits, &file), "about a Factory surface", true),
         ("propose_run_start", with(&start, &roadmap), "the Factory surface `floor`", true),
+        ("decide_change_edits", with(&edits, &file), "in a discussion about a change", true),
+        ("decide_prompt_changes", with(&edits, &floor), "in a discussion about a file", true),
+        ("decide_openspec_change_edits", with(&edits, &file), "about an OpenSpec change", true),
+        ("show_surface", with(&edits, &floor), "or the map", true),
+        ("request_document_export", with(&edits, &floor), "or the map", true),
         ("list_openspec_specs", json!({}), "does not use OpenSpec now", false),
         (
             "read_discussion",

@@ -51,6 +51,7 @@ struct Observed {
     answered: Option<Result<GraduationRun, String>>,
     end: Option<EscalationEnd>,
     decisions: Option<usize>,
+    clock: Option<crate::graduation::live_turn::TurnClock>,
 }
 
 // GXD-FR-NCCQ: a work turn and a review turn carry an author desk with the
@@ -93,6 +94,7 @@ fn a_live_escalation_is_answered_inside_the_turn() {
             let wait = desk
                 .escalate("Two stores.".into(), vec![question("Which store?")])
                 .expect("recorded");
+            crate::graduation::live_turn::age_for_test(&run_id);
             let mut observed = Observed {
                 during: crate::graduation::load_run(&app, &run_id).ok(),
                 second_call: desk.escalate("Again.".into(), vec![question("Q?")]).err(),
@@ -101,6 +103,7 @@ fn a_live_escalation_is_answered_inside_the_turn() {
             };
             observed.end = Some(wait.await);
             observed.decisions = desk.read_decisions().map(|view| view.decisions.len());
+            observed.clock = crate::graduation::live_turn::clock_of(&run_id);
             *seen.lock().unwrap() = observed;
         })
     });
@@ -108,6 +111,9 @@ fn a_live_escalation_is_answered_inside_the_turn() {
     let ended = fx.drive(&run, dispatch.clone());
 
     let observed = observed.lock().unwrap();
+    // MNT-FR-CEDX: the end of the wait is an instant of the turn.
+    let clock = observed.clock.as_ref().expect("the clock");
+    assert_ne!(clock.resumed_at, clock.started_at);
     let during = observed.during.as_ref().expect("the run read during the turn");
     assert_eq!(during.state, GraduationRunState::Working);
     let escalation = during.escalation.as_ref().expect("the live escalation");

@@ -8,7 +8,8 @@ use crate::graduation::live_turn::{self, SteeringDelivery};
 use crate::graduation::steering::steer_from_maintainer;
 use crate::graduation::{restart_live_turn, LiveTurn};
 use crate::implementation_agents::{
-    PermissionAsk, PermissionDesk as _, PermissionToolCall, SteeringMode, SteeringSender,
+    PermissionAsk, PermissionDesk as _, PermissionOption, PermissionToolCall, SteeringMode,
+    SteeringSender,
 };
 
 fn live_turn_of(kind: &str) -> LiveTurn {
@@ -107,38 +108,112 @@ fn an_action_is_refused_where_no_turn_is_live_or_the_author_must_answer() {
     assert_eq!(restart_live_turn(&fx.app, &asks.id, "  ").unwrap_err(), "text_empty");
 }
 
-// MNT-FR-BBBF, MNT-FR-CBNC, MNT-FR-NAIU, MNT-FR-AZLW: a message and a restart
-// that no author asked for take the two places of the budget and are kept. The
-// author can still act.
-#[test]
-fn two_actions_spend_the_budget_of_a_run() {
-    use crate::factory::maintainer::model::{ActionCause, ActionKind, ActionOutcome};
-    use crate::factory::maintainer::ops::{
-        list_actions, message_factory_run, restart_factory_run_turn,
-    };
+/// The run is the latest run of the item `t1`.
+fn of_factory(fx: &Fixture, run: &GraduationRun) {
     use crate::factory::orchestrator::store::{home, update};
-    let fx = Fixture::new();
-    let run = live_run(&fx, "work");
     update(&home(&fx.app).unwrap(), |s| {
         s.task_mut("t1").runs.push(run.id.clone());
         Ok(())
     })
     .unwrap();
+}
+
+// MNT-FR-BBBF, MNT-FR-CBNC, MNT-FR-NAIU, MNT-FR-AZLW: an event and an external
+// agent share the two places of the budget. After that the author can still act.
+#[test]
+fn two_actions_spend_the_budget_of_a_run() {
+    use crate::factory::maintainer::model::{ActionCause, ActionKind as K, ActionOutcome};
+    use crate::factory::maintainer::ops::{
+        list_actions, message_factory_run, restart_factory_run_turn,
+    };
+    let fx = Fixture::new();
+    let run = live_run(&fx, "work");
+    of_factory(&fx, &run);
     let send =
         |cause| message_factory_run(&fx.app, &run.id, "Stop.", SteeringMode::AfterStep, cause);
-    let event = Some(ActionCause::Event);
+    let (event, external) = (Some(ActionCause::Event), Some(ActionCause::External));
+    let author = Some(ActionCause::Author);
     assert_eq!(send(event).unwrap().actions_left, Some(1));
-    assert_eq!(send(Some(ActionCause::Author)).unwrap().actions_left, None);
-    let restarted = restart_factory_run_turn(&fx.app, &run.id, "It hangs.", event).unwrap();
-    assert_eq!(restarted.actions_left, Some(0));
-    assert_eq!(restarted.action.outcome, ActionOutcome::Done);
-    live_turn::begin(&run.id, live_turn::next_generation(), live_turn_of("work"));
+    assert_eq!(send(external).unwrap().actions_left, Some(0));
     assert_eq!(send(event).unwrap_err().code, "budget_spent");
-    assert_eq!(send(Some(ActionCause::External)).unwrap_err().code, "budget_spent");
+    assert_eq!(send(external).unwrap_err().code, "budget_spent");
+    assert_eq!(send(author).unwrap().actions_left, None);
+    let restarted = restart_factory_run_turn(&fx.app, &run.id, "It hangs.", author).unwrap();
+    assert_eq!(restarted.action.outcome, ActionOutcome::Done);
     let kept = list_actions(&fx.app, Some(&run.id), None).unwrap();
     let kinds: Vec<_> = kept.iter().map(|a| a.kind).collect();
-    assert_eq!(kinds, [ActionKind::Restart, ActionKind::Message, ActionKind::Message]);
+    assert_eq!(kinds, [K::Restart, K::Message, K::Message, K::Message]);
+}
+
+// GRD-FR-IYYT, MNT-FR-QYJC: the log of the run cannot be written, so the turn
+// stops and does not start again. The action is kept with that outcome.
+#[test]
+fn a_restart_that_cannot_go_on_is_kept_as_stopped_only() {
+    use crate::factory::maintainer::model::{ActionCause, ActionOutcome};
+    use crate::factory::maintainer::ops::{list_actions, restart_factory_run_turn};
+    use crate::graduation::logs::{paths_for, GraduationLogFailure, GraduationLogStream};
+    let fx = Fixture::new();
+    let mut run = live_run(&fx, "work");
+    of_factory(&fx, &run);
+    let failure = GraduationLogFailure {
+        kind: "write".into(),
+        code: "log_persistence_failed".into(),
+        stream: GraduationLogStream::Activity,
+        message: String::new(),
+        at: "2026-12-25T10:00:00Z".into(),
+        stopped_sequence: None,
+        byte_offset: None,
+        pending_record_ids: Vec::new(),
+    };
+    run.logs.note_failed(failure, 1);
+    crate::graduation::save_run(&fx.app, &mut run).expect("saved");
+    // A folder in the place of the queue cannot be read as a queue.
+    std::fs::create_dir_all(paths_for(&fx.app, &run.id).unwrap().pending()).unwrap();
+    let event = Some(ActionCause::Event);
+    let done = restart_factory_run_turn(&fx.app, &run.id, "It hangs.", event).expect("stopped");
+    assert_eq!((done.action.outcome, done.actions_left), (ActionOutcome::StoppedOnly, Some(1)));
+    let stored = fx.reload(&run.id);
+    assert_eq!(stored.state, GraduationRunState::Interrupted);
+    let reason = stored.interruption.expect("an interruption").reason;
+    assert_eq!(reason, GraduationInterruptionReason::MaintainerRestart);
+    let kept = list_actions(&fx.app, None, None).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].outcome, ActionOutcome::StoppedOnly);
+}
+
+// MNT-FR-CEDX: an answer and a withdrawn request each end a wait of the turn.
+#[test]
+fn the_end_of_a_permission_wait_is_an_instant_of_the_turn() {
+    let fx = Fixture::new();
+    let run = live_run(&fx, "work");
     let generation = live_turn::next_generation();
     live_turn::begin(&run.id, generation, live_turn_of("work"));
-    live_turn::end(&run.id, generation);
+    let desk = live_turn::GraduationPermissionDesk {
+        app: fx.app.clone(),
+        run_id: run.id.clone(),
+        generation,
+    };
+    for answers in [true, false] {
+        let _wait = desk.ask(PermissionAsk {
+            request_id: "p1".into(),
+            tool_call: PermissionToolCall {
+                title: "Run it".into(),
+                kind: "execute".into(),
+                paths: Vec::new(),
+                command: None,
+            },
+            options: vec![PermissionOption {
+                option_id: "allow".into(),
+                name: "Allow".into(),
+                kind: "allow_once".into(),
+            }],
+        });
+        live_turn::age_for_test(&run.id);
+        match answers {
+            true => live_turn::answer(&run.id, "p1", "allow").expect("answered"),
+            false => desk.withdraw("p1"),
+        }
+        let clock = live_turn::clock_of(&run.id).expect("the clock");
+        assert_ne!(clock.resumed_at, clock.started_at, "{answers}");
+    }
 }

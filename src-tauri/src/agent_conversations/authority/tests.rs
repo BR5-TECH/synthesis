@@ -264,6 +264,18 @@ fn an_external_agent_decides_on_the_newest_comment_of_the_author_alone() {
     assert_eq!(authorize(words).err(), Some(AuthorityRefusal::NotAuthorized), "not in this run");
     f.authored_turn();
     assert_eq!(authorize("reject it").err(), Some(AuthorityRefusal::InstructionNotFound));
+    // Its own comment with the same words authorizes nothing.
+    let own = f.append(&external, words);
+    assert_eq!(authorize(words).err(), Some(AuthorityRefusal::NotAuthorized));
+    note_author_comment(&f.handle(), &own);
+    assert_eq!(authorize(words).err(), Some(AuthorityRefusal::NotAuthorized), "not of a person");
+    let newest = f.append(&human(), "Accept the second change, then stop.");
+    note_author_comment(&f.handle(), &newest);
+    assert_eq!(
+        authorize("accept the second change please").err(),
+        Some(AuthorityRefusal::InstructionNotFound),
+        "words of an older comment"
+    );
     authorize(words).expect("authorized").commit();
     assert_eq!(authorize(words).err(), Some(AuthorityRefusal::InstructionUsed));
 }

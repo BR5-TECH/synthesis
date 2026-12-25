@@ -5,9 +5,9 @@ use super::awake::Awake;
 use super::facts::{of_activity, stopped_cause};
 use crate::graduation::live_turn::TurnClock;
 use crate::graduation::{
-    ActivityRow, GraduationBlocker, GraduationFailure, GraduationInterruption,
-    GraduationInterruptionReason as Reason, GraduationRun, GraduationRunState as S, LastStep,
-    RunActivity,
+    ActivityRow, GraduationBlocker, GraduationEscalation, GraduationFailure,
+    GraduationInterruption, GraduationInterruptionReason as Reason, GraduationRest, GraduationRun,
+    GraduationRunState as S, LastStep, RunActivity,
 };
 use crate::statistics::time::parse_instant_ms;
 
@@ -120,6 +120,13 @@ fn a_run_is_stopped_for_a_cause_that_the_author_did_not_give() {
         detail: None,
         diagnostics: Vec::new(),
     };
+    let rest: GraduationRest =
+        serde_json::from_value(serde_json::json!({ "reason": "total_time_limit", "at": at(2) }))
+            .expect("a rest");
+    let asks: GraduationEscalation = serde_json::from_value(
+        serde_json::json!({ "reason": "R", "questions": [], "origin": "work", "raisedAt": at(3) }),
+    )
+    .expect("an escalation");
     let of = |state| GraduationRun { state, ..run() };
     for (name, run, spent, expected) in [
         ("works", of(S::Working), false, None),
@@ -138,7 +145,24 @@ fn a_run_is_stopped_for_a_cause_that_the_author_did_not_give() {
             Some(("B".into(), "2".into())),
         ),
         ("budget", of(S::AwaitingAuthor), true, Some(("pass_budget_spent".into(), String::new()))),
-        ("awaits an answer", of(S::AwaitingAuthor), false, None),
+        (
+            "failed to start",
+            interrupted(Reason::LaunchFailed),
+            false,
+            Some(("launch_failed".into(), at(1))),
+        ),
+        (
+            "rests",
+            GraduationRun { rest: Some(rest), ..of(S::AwaitingAuthor) },
+            false,
+            Some(("total_time_limit".into(), at(2))),
+        ),
+        (
+            "awaits an answer",
+            GraduationRun { escalation: Some(asks), ..of(S::AwaitingAuthor) },
+            true,
+            None,
+        ),
     ] {
         let found = stopped_cause(&run, spent).map(|s| (s.cause, s.mark));
         assert_eq!(found, expected, "{name}");

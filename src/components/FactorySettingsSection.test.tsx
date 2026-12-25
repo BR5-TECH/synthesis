@@ -78,7 +78,7 @@ describe("FactorySettingsSection", () => {
   });
 
   it("SET-FR-TSGN: three levels, Step by step selected; a change persists at once with the project scope", async () => {
-    handlers.set_factory_autonomy = () => factoryState({ autonomy: { project: "next_gate", milestones: [] } });
+    handlers.set_factory_autonomy = () => factoryState({ autonomy: { project: "next_gate", items: [] } });
     renderSection();
     const step = await screen.findByRole("radio", { name: "Step by step" });
     expect(step).toBeChecked();

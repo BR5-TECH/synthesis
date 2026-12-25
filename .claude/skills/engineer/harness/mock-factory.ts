@@ -67,6 +67,8 @@ const item = (
   runs: [],
   status,
   waitsOn: [],
+  externalWaits: [],
+  blockedOnTracker: false,
   heldFor: [],
   hld: [],
   offHld: false,
@@ -91,7 +93,7 @@ const draft = (draftId: string) => ({ kind: "draft", draftId });
 let revision = 1;
 let state: Item = {
   planRevision: `rev-${revision}`,
-  autonomy: { project: "step", milestones: [{ itemId: "m2", level: "batch" }] },
+  autonomy: { project: "step", items: [{ itemId: "m2", level: "batch" }] },
   paused: null,
   items: [
     item("f1", "feature", "waiting", { hld: ["PAY-1"] }),
@@ -157,7 +159,8 @@ let settings: Item = {
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
   proofOfDelivery: true,
   autonomy: "step",
-  milestoneAutonomy: [{ itemId: "m2", level: "batch" }],
+  mergeRule: "ask",
+  itemAutonomy: [{ itemId: "m2", level: "batch" }],
 };
 
 const FEATURES = [
@@ -473,11 +476,11 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       return structuredClone(state);
     case "set_factory_autonomy": {
       const { scope, level } = a;
-      if (scope?.kind === "milestone") {
-        const rest = state.autonomy.milestones.filter((m: Item) => m.itemId !== scope.itemId);
+      if (scope?.kind === "item") {
+        const rest = state.autonomy.items.filter((m: Item) => m.itemId !== scope.itemId);
         state = {
           ...state,
-          autonomy: { ...state.autonomy, milestones: level ? [...rest, { itemId: scope.itemId, level }] : rest },
+          autonomy: { ...state.autonomy, items: level ? [...rest, { itemId: scope.itemId, level }] : rest },
         };
       } else {
         state = { ...state, autonomy: { ...state.autonomy, project: level } };

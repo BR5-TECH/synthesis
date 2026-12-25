@@ -11,6 +11,14 @@ pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
 pub use crate::project_settings::factory_settings::ERR_FACTORY_SETTINGS_INVALID;
 /// HLI-FR-YBBI.
 pub const ERR_UNKNOWN_FEATURE: &str = "unknown_feature";
+/// HLI-FR-SHXJ.
+pub const ERR_UNKNOWN_HLD_FILE: &str = "unknown_hld_file";
+/// HLI-FR-SHXJ.
+pub const ERR_NOT_A_FEATURE_LINE: &str = "not_a_feature_line";
+/// The HLD file refused the write of an ID marker.
+pub const ERR_HLD_NOT_WRITTEN: &str = "hld_not_written";
+/// HLI-FR-SHXJ.
+pub const ERR_HLD_CHANGED: &str = "hld_changed";
 /// The project settings store could not be read or written (PSS-FR-10).
 pub const ERR_SETTINGS_UNAVAILABLE: &str = "settings_unavailable";
 /// FOR-FR-UTFO.

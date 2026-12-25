@@ -435,6 +435,7 @@ pub(crate) fn commands(
         factory::commands::load_hld_index,
         factory::commands::load_hld_trace,
         factory::commands::load_hld_gaps,
+        factory::commands::assign_hld_feature_id,
         factory::commands_orchestrator::get_factory_state,
         factory::commands_orchestrator::approve_factory_item,
         factory::commands_orchestrator::revoke_factory_approval,

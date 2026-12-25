@@ -248,25 +248,28 @@ fn the_stories_of_a_flow_feature_with_no_markdown_artifact_are_its_description()
     assert_eq!(stories.source, StoriesSource::File);
 }
 
-// FOR-FR-MSQP: the level of the project and of a milestone are stored in the
-// settings; a null removes a milestone's own level.
+// FOR-FR-MSQP: the level of the project and of a plan item are stored in the
+// settings; a null removes the own level of the item.
 #[test]
 fn set_autonomy_stores_the_levels() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
-    let milestone = || AutonomyScope::Milestone { item_id: "m1".into() };
+    let milestone = || AutonomyScope::Item { item_id: "m1".into() };
     let state =
         set_autonomy_impl(&app, &BUFFER, &fx, milestone(), Some(AutonomyLevel::NextGate)).unwrap();
-    assert_eq!(state.autonomy.milestones[0].level, AutonomyLevel::NextGate);
+    assert_eq!(state.autonomy.items[0].level, AutonomyLevel::NextGate);
     assert_eq!(state.items[1].level, AutonomyLevel::NextGate);
     let state = set_autonomy_impl(&app, &BUFFER, &fx, milestone(), None).unwrap();
-    assert!(state.autonomy.milestones.is_empty());
+    assert!(state.autonomy.items.is_empty());
     let state =
         set_autonomy_impl(&app, &BUFFER, &fx, AutonomyScope::Project, Some(AutonomyLevel::Batch))
             .unwrap();
     assert_eq!(state.autonomy.project, AutonomyLevel::Batch);
-    let other = AutonomyScope::Milestone { item_id: "f1".into() };
+    let feature = AutonomyScope::Item { item_id: "f1".into() };
+    let state = set_autonomy_impl(&app, &BUFFER, &fx, feature, Some(AutonomyLevel::Step)).unwrap();
+    assert_eq!(state.autonomy.items[0].item_id, "f1");
+    let other = AutonomyScope::Item { item_id: "gone".into() };
     assert_eq!(
         set_autonomy_impl(&app, &BUFFER, &fx, other, None).unwrap_err().code,
         "unknown_item"

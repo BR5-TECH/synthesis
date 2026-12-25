@@ -74,8 +74,8 @@ describe("Factory command wrappers", () => {
     ],
     [
       "set_factory_autonomy",
-      () => factory.setFactoryAutonomy({ kind: "milestone", itemId: "m1" }, null),
-      { scope: { kind: "milestone", itemId: "m1" }, level: null },
+      () => factory.setFactoryAutonomy({ kind: "item", itemId: "m1" }, null),
+      { scope: { kind: "item", itemId: "m1" }, level: null },
     ],
     [
       "start_factory_runs",
@@ -140,7 +140,8 @@ describe("Factory command wrappers", () => {
       roles: { planning: null, floor: "a1", reconcile: null, architecture: null },
       proofOfDelivery: true,
       autonomy: "step" as const,
-      milestoneAutonomy: [],
+      mergeRule: "ask" as const,
+      itemAutonomy: [],
     };
     await factory.setFactorySettings(settings);
     expect(call()).toEqual(["set_factory_settings", { settings }]);

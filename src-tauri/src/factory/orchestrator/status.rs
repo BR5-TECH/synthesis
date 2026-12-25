@@ -9,11 +9,15 @@ use crate::factory::hld::ChangeRequestRef;
 use crate::flow_delivery::{ItemDeliveryState, ItemState};
 use crate::flow_validation::model::{FlowDocument, Hierarchy, Item, Kind};
 use crate::graduation::GraduationRunState;
-use crate::project_settings::factory_settings::{AutonomyLevel, MilestoneAutonomy};
+use crate::project_settings::factory_settings::{
+    AutonomyLevel, ItemAutonomy, ShelfEntry, ShelfTarget,
+};
 
 use super::model::{
-    ApprovalState, FactoryItem, FactoryItemKind, ItemStatus, LatestRun, ProofMark, RunPhase,
+    ApprovalState, ExternalWait, FactoryItem, FactoryItemKind, ItemStatus, LatestRun, ProofMark,
+    RunPhase,
 };
+use super::plan::OutsideWaits;
 use super::store::{AdhocRecord, StateFile};
 use super::waits::{queue_order_with, waits_on};
 
@@ -64,7 +68,7 @@ pub struct StatusInputs<'a> {
     /// feature, task, and defect.
     pub fingerprints: &'a HashMap<String, String>,
     pub project_level: AutonomyLevel,
-    pub milestone_levels: &'a [MilestoneAutonomy],
+    pub item_levels: &'a [ItemAutonomy],
     /// FOR-FR-QJMR.
     pub paused: bool,
     /// SPL-FR-VSIM: the items whose milestone or release limit is reached.
@@ -72,6 +76,10 @@ pub struct StatusInputs<'a> {
     /// FOR-FR-DQWM: the ids of the items whose issue is closed or whose Project
     /// `Status` is `Done`.
     pub done_on_tracker: &'a HashSet<String>,
+    /// FOR-FR-PQUQ.
+    pub outside_waits: &'a OutsideWaits,
+    /// FOR-FR-YVJQ.
+    pub shelf: &'a [ShelfEntry],
 }
 
 /// The answer of the status function.
@@ -140,19 +148,49 @@ fn factory_kind(kind: Kind) -> Option<FactoryItemKind> {
     }
 }
 
-/// FOR-FR-SPOQ: the level of the nearest milestone ancestor that has one,
-/// and the project level otherwise.
+/// The item and its containers, the nearest one first.
+fn with_ancestors<'a>(hierarchy: &Hierarchy<'a>, item_id: &'a str) -> Vec<&'a str> {
+    let mut line = vec![item_id];
+    line.extend(hierarchy.ancestors(item_id));
+    line
+}
+
+/// FOR-FR-RUMU: whether the item, or a container of it, is on the shelf.
+pub fn is_shelved(hierarchy: &Hierarchy<'_>, item_id: &str, shelf: &[ShelfEntry]) -> bool {
+    let on = |id: &str| {
+        shelf.iter().any(|e| matches!(&e.target, ShelfTarget::Item { item_id } if item_id == id))
+    };
+    on(item_id) || hierarchy.ancestors(item_id).into_iter().any(on)
+}
+
+/// FOR-FR-PQUQ: what holds the item from outside the plan, on the item or on a
+/// container of it. Each blocker is listed one time.
+fn outside_waits_of(
+    hierarchy: &Hierarchy<'_>,
+    item_id: &str,
+    waits: &OutsideWaits,
+) -> (Vec<ExternalWait>, bool) {
+    let mut found: Vec<ExternalWait> = Vec::new();
+    let line = with_ancestors(hierarchy, item_id);
+    for wait in line.iter().filter_map(|id| waits.blockers.get(*id)).flatten() {
+        if !found.contains(wait) {
+            found.push(wait.clone());
+        }
+    }
+    (found, line.iter().any(|id| waits.blocked_status.contains(*id)))
+}
+
+/// FOR-FR-SPOQ: the own level of the item, else the level of its nearest
+/// container that has one, else the project level.
 pub fn level_of(
     hierarchy: &Hierarchy<'_>,
     item_id: &str,
     project: AutonomyLevel,
-    milestones: &[MilestoneAutonomy],
+    levels: &[ItemAutonomy],
 ) -> AutonomyLevel {
-    hierarchy
-        .ancestors(item_id)
-        .into_iter()
-        .filter(|a| hierarchy.kind(a) == Some(Kind::Milestone))
-        .find_map(|m| milestones.iter().find(|x| x.item_id == m).map(|x| x.level))
+    let own = |id: &str| levels.iter().find(|x| x.item_id == id).map(|x| x.level);
+    own(item_id)
+        .or_else(|| hierarchy.ancestors(item_id).into_iter().find_map(own))
         .unwrap_or(project)
 }
 
@@ -218,6 +256,7 @@ fn base_status(
     approvals: &HashMap<&str, ApprovalState>,
     feature: Option<&str>,
     outside: &HashSet<&str>,
+    shelved: bool,
 ) -> Option<ItemStatus> {
     // FOR-FR-LAQQ: these take precedence, in this order.
     if state.is_some_and(|s| s.state == ItemState::Dropped) {
@@ -233,6 +272,15 @@ fn base_status(
     let record = inputs.store.task(&item.id);
     if record.is_none() && state.is_some_and(|s| s.state == ItemState::Done) {
         return Some(ItemStatus::Merged);
+    }
+    // FOR-FR-RUMU: the shelf stops what did not start. A run in flight and
+    // finished work keep their status.
+    if shelved {
+        let run = latest_run(inputs.store, &item.id, inputs.runs)
+            .and_then(|(_, run)| status_of_run(run))
+            .filter(|s| *s != ItemStatus::Failed);
+        let merged = record.is_some_and(|r| r.merged).then_some(ItemStatus::Merged);
+        return merged.or(run).or(Some(ItemStatus::Shelved));
     }
     let approved = |id: &str| approvals.get(id) == Some(&ApprovalState::Approved);
     if !approved(&item.id) || feature.is_some_and(|f| !approved(f)) {
@@ -288,6 +336,8 @@ fn adhoc_item(
         runs: record.map(|r| r.runs.clone()).unwrap_or_default(),
         status,
         waits_on: Vec::new(),
+        external_waits: Vec::new(),
+        blocked_on_tracker: false,
         held_for,
         hld: Vec::new(),
         off_hld: true,
@@ -348,7 +398,9 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
         .iter()
         .map(|i| {
             let state = states.get(i.id.as_str()).copied();
-            (i.id.as_str(), base_status(inputs, i, state, &approvals, feature_of(&i.id), &outside))
+            let shelved = is_shelved(&hierarchy, &i.id, inputs.shelf);
+            let feature = feature_of(&i.id);
+            (i.id.as_str(), base_status(inputs, i, state, &approvals, feature, &outside, shelved))
         })
         .chain(
             inputs
@@ -405,7 +457,9 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
             Some(s) => s,
             None => {
                 let hold = inputs.store.hold(id).filter(|h| !h.until.iter().all(|u| finished(u)));
-                if waited.iter().any(|w| !finished(w)) {
+                let (external, blocked) = outside_waits_of(&hierarchy, id, inputs.outside_waits);
+                let held_outside = !external.is_empty() || blocked;
+                if held_outside || waited.iter().any(|w| !finished(w)) {
                     ItemStatus::Waiting
                 } else if let Some(h) = hold {
                     held_for.insert(id, h.until.clone());
@@ -434,10 +488,12 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
             } else {
                 ItemStatus::Merged
             }
-        } else if approvals.get(id) != Some(&ApprovalState::Approved) {
-            ItemStatus::NotApproved
         } else if dropped {
             ItemStatus::Dropped
+        } else if is_shelved(&hierarchy, id, inputs.shelf) {
+            ItemStatus::Shelved
+        } else if approvals.get(id) != Some(&ApprovalState::Approved) {
+            ItemStatus::NotApproved
         } else if !under.is_empty()
             && under.iter().all(|l| statuses.get(l).is_some_and(|s| s.is_finished()))
         {
@@ -459,6 +515,8 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
             let record = inputs.store.task(id);
             let approval = approvals[id];
             let hld = state.map(|s| s.hld.clone()).unwrap_or_default();
+            let (external_waits, blocked_on_tracker) =
+                outside_waits_of(&hierarchy, id, inputs.outside_waits);
             Some(FactoryItem {
                 item_id: item.id.clone(),
                 kind,
@@ -470,11 +528,13 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                 runs: record.map(|r| r.runs.clone()).unwrap_or_default(),
                 status: statuses[id],
                 waits_on: waits.remove(id).unwrap_or_default(),
+                external_waits,
+                blocked_on_tracker,
                 held_for: held_for.remove(id).unwrap_or_default(),
                 off_hld: hld.is_empty(),
                 delivered_outside: outside.contains(id),
                 hld,
-                level: level_of(&hierarchy, id, inputs.project_level, inputs.milestone_levels),
+                level: level_of(&hierarchy, id, inputs.project_level, inputs.item_levels),
                 profiles: inputs.store.profiles_of(id),
                 latest_run: matches!(item.kind, Kind::Task | Kind::Defect)
                     .then(|| latest_run_of(inputs, id))

@@ -4,6 +4,7 @@
 
 use serde_json::json;
 
+use super::assign::assign_impl;
 use super::ops::{load_gaps_impl, load_index_impl, load_trace_impl};
 use super::watch::touches_index;
 use super::*;
@@ -198,4 +199,43 @@ fn a_change_of_the_hld_files_emits_the_event() {
     assert_eq!(seen.lock().unwrap().len(), 3);
     super::watch::note_changed_paths(&app, &h.root(), &[], true);
     assert_eq!(seen.lock().unwrap().len(), 4, "the types of the files changed");
+}
+
+/// HLI-FR-EFVS, HLI-FR-RIKY, HLI-FR-SHXJ: an assignment writes one marker and
+/// no other byte, and takes a number after each one that the plan or a
+/// specification cites. A second call returns the same ID and writes nothing,
+/// and each refusal leaves the file as it is.
+#[test]
+fn an_assignment_writes_one_marker_and_reuses_no_id() {
+    let h = Harness::new();
+    let app = h.handle();
+    let hld = "### Capability\r\n\r\n- **A-1 One.** x\r\n- **Fresh.** y\r\nPlain.\r\n";
+    h.write("docs/HLD.md", hld);
+    let read = || std::fs::read_to_string(h.root().join("docs/HLD.md")).unwrap();
+    for (name, path, line, title, code) in [
+        ("another file", "docs/other.md", 4, "Fresh", "unknown_hld_file"),
+        ("plain text", "docs/HLD.md", 5, "Plain", "not_a_feature_line"),
+        ("another title", "docs/HLD.md", 4, "Old", "hld_changed"),
+        ("no such line", "docs/HLD.md", 99, "Fresh", "hld_changed"),
+    ] {
+        let err = assign_impl(&app, &BUFFER, path, line, title).unwrap_err();
+        assert_eq!(err.code, code, "{name}");
+        assert_eq!(read(), hld, "{name}: nothing is written");
+    }
+
+    let body = json!({ "version": 3, "name": "Plan", "items": [
+        { "id": "f1", "kind": "feature", "name": "F1", "hld": ["A-6"] }
+    ] });
+    h.write("plans/delivery.flow", &body.to_string());
+    h.save_delivery_settings(&DeliverySettings {
+        source: DeliverySourceChoice::File { flow_id: "plans/delivery.flow".into() },
+        ..DeliverySettings::default()
+    });
+    let id = assign_impl(&app, &BUFFER, "docs/HLD.md", 4, "Fresh").unwrap().id;
+    assert_eq!(id, "A-7", "the plan cites A-6, which the HLD does not hold any more");
+    let written = hld.replace("- **Fresh.** y", "- **Fresh.** <!-- id: A-7 --> y");
+    assert_eq!(read(), written);
+    assert_eq!(assign_impl(&app, &BUFFER, "docs/HLD.md", 4, "Fresh").unwrap().id, "A-7");
+    assert_eq!(read(), written);
+    assert_eq!(load_index_impl(&app, &BUFFER).unwrap().feature_count(), 2);
 }

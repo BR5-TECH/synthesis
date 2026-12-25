@@ -19,6 +19,7 @@ pub mod field_rules;
 pub mod model;
 mod rules;
 mod shape;
+pub use shape::is_calendar_date;
 
 use std::collections::HashMap;
 

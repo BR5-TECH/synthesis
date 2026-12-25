@@ -5,12 +5,12 @@
 
 use tauri::{AppHandle, Runtime};
 
-use crate::factory::error::ERR_UNKNOWN_PROPOSAL;
+use crate::factory::error::{ERR_NOT_APPROVABLE, ERR_UNKNOWN_PROPOSAL};
 use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
 use crate::logging::LogBuffer;
 use crate::project_settings::factory_settings::{
-    save_factory_settings_to, AutonomyLevel, FactorySaveError, MilestoneAutonomy,
+    save_factory_settings_to, AutonomyLevel, FactorySaveError, ItemAutonomy,
 };
 
 use super::effects::FactoryEffects;
@@ -67,17 +67,20 @@ pub fn set_autonomy_impl<R: Runtime>(
         match &scope {
             // A project level of null is the default level.
             AutonomyScope::Project => record.autonomy = level.unwrap_or_default(),
-            AutonomyScope::Milestone { item_id } => {
-                let is_milestone =
-                    snapshot.plan.item(item_id).is_some_and(|i| i.kind == Kind::Milestone);
-                if !is_milestone {
-                    return Err(FactoryError::unknown_item());
+            AutonomyScope::Item { item_id } => {
+                match snapshot.plan.item(item_id).map(|i| i.kind) {
+                    None => return Err(FactoryError::unknown_item()),
+                    Some(Kind::Epic) => {
+                        return Err(FactoryError::new(
+                            ERR_NOT_APPROVABLE,
+                            "An epic has no autonomy level.",
+                        ))
+                    }
+                    Some(_) => {}
                 }
-                record.milestone_autonomy.retain(|m| m.item_id != *item_id);
+                record.item_autonomy.retain(|m| m.item_id != *item_id);
                 if let Some(level) = level {
-                    record
-                        .milestone_autonomy
-                        .push(MilestoneAutonomy { item_id: item_id.clone(), level });
+                    record.item_autonomy.push(ItemAutonomy { item_id: item_id.clone(), level });
                 }
             }
         }
@@ -90,7 +93,7 @@ pub fn set_autonomy_impl<R: Runtime>(
     };
     let state = run().map_err(|e| op.refuse(e))?;
     op.done(crate::log_fields! {
-        "scope" => match scope { AutonomyScope::Project => "project", AutonomyScope::Milestone { .. } => "milestone" },
+        "scope" => match scope { AutonomyScope::Project => "project", AutonomyScope::Item { .. } => "item" },
         "level" => level.map(AutonomyLevel::as_str).unwrap_or("none"),
     });
     Ok(state)

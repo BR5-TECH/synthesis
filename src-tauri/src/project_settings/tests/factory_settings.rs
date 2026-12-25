@@ -21,13 +21,36 @@ fn write_toml(dir: &TempDir, text: &str) {
     std::fs::write(dir.path().join(".synthesis/project.toml"), text).unwrap();
 }
 
+fn shelved(item_id: &str, until: Option<&str>) -> ShelfEntry {
+    ShelfEntry {
+        target: ShelfTarget::Item { item_id: item_id.into() },
+        note: None,
+        until: until.map(str::to_string),
+        at: "2026-12-25T00:00:00Z".into(),
+    }
+}
+
 fn custom() -> FactorySettingsRecord {
     FactorySettingsRecord {
         autonomy: AutonomyLevel::Batch,
-        milestone_autonomy: vec![MilestoneAutonomy {
-            item_id: "m1".into(),
-            level: AutonomyLevel::NextGate,
-        }],
+        item_autonomy: vec![ItemAutonomy { item_id: "m1".into(), level: AutonomyLevel::NextGate }],
+        merge_rule: MergeRule::WhenGreen,
+        feature_merge_rules: vec![FeatureMergeRule { item_id: "f1".into(), rule: MergeRule::Ask }],
+        shelf: vec![
+            ShelfEntry {
+                target: ShelfTarget::Item { item_id: "f2".into() },
+                note: Some("after the API".into()),
+                until: Some("2027-02-01".into()),
+                at: "2026-12-25T00:00:00Z".into(),
+            },
+            ShelfEntry {
+                target: ShelfTarget::HldFeature { feature_id: "A-2".into() },
+                note: None,
+                until: None,
+                at: "2026-12-25T00:00:00Z".into(),
+            },
+        ],
+        focus: Some(Focus { text: "Ship the API".into(), item_ids: vec!["f1".into()] }),
         hld_paths: Some(vec!["docs/HLD.md".into(), "app/HLD.md".into()]),
         components: vec![Component { name: "app".into(), path: "app/".into() }],
         roles: RoleSlots { planning: Some("planner".into()), ..RoleSlots::default() },
@@ -56,7 +79,7 @@ fn an_unset_factory_store_reads_as_the_defaults() {
     let record = load_factory_settings_from(&root).unwrap();
     assert_eq!(record, FactorySettingsRecord::default());
     assert_eq!(record.autonomy, AutonomyLevel::Step);
-    assert!(record.milestone_autonomy.is_empty() && record.components.is_empty());
+    assert!(record.item_autonomy.is_empty() && record.components.is_empty());
     assert!(record.limits.is_empty() && record.hld_paths.is_none());
     assert_eq!(record.roles, RoleSlots::default());
     assert!(record.proof_of_delivery);
@@ -159,23 +182,45 @@ fn a_save_with_a_value_that_is_not_valid_is_refused_whole() {
         ),
         (
             FactorySettingsRecord {
-                milestone_autonomy: vec![MilestoneAutonomy {
+                item_autonomy: vec![ItemAutonomy {
                     item_id: "  ".into(),
                     level: AutonomyLevel::Batch,
                 }],
                 ..custom()
             },
-            "milestoneAutonomy",
+            "itemAutonomy",
         ),
         (
             FactorySettingsRecord {
-                milestone_autonomy: vec![MilestoneAutonomy {
+                item_autonomy: vec![ItemAutonomy {
                     item_id: "".into(),
                     level: AutonomyLevel::Step,
                 }],
                 ..custom()
             },
-            MILESTONE_AUTONOMY_KEY,
+            ITEM_AUTONOMY_KEY,
+        ),
+        (
+            FactorySettingsRecord {
+                feature_merge_rules: vec![FeatureMergeRule {
+                    item_id: " ".into(),
+                    rule: MergeRule::Ask,
+                }],
+                ..custom()
+            },
+            FEATURE_MERGE_RULES_KEY,
+        ),
+        (FactorySettingsRecord { shelf: vec![shelved("", None)], ..custom() }, SHELF_KEY),
+        (
+            FactorySettingsRecord { shelf: vec![shelved("f1", Some("2027-02-30"))], ..custom() },
+            SHELF_KEY,
+        ),
+        (
+            FactorySettingsRecord {
+                focus: Some(Focus { text: "x".repeat(501), item_ids: Vec::new() }),
+                ..custom()
+            },
+            FOCUS_KEY,
         ),
     ];
     for (record, key) in cases {
@@ -185,6 +230,26 @@ fn a_save_with_a_value_that_is_not_valid_is_refused_whole() {
         }
         assert_eq!(project_toml(&dir), "lineEndings = \"crlf\"\n", "nothing is written");
     }
+}
+
+/// PSS-FR-FEPC: the milestone levels of an older version read as item levels.
+/// An item level of the same item wins, and the next write stores the item
+/// levels alone.
+#[test]
+fn old_milestone_levels_read_as_item_levels() {
+    let (dir, root) = fresh();
+    write_toml(
+        &dir,
+        "[factory]\nitemAutonomy = [{ itemId = \"m1\", level = \"next_gate\" }]\n\
+         milestoneAutonomy = [{ itemId = \"m1\", level = \"batch\" }, { itemId = \"m2\", level = \"batch\" }]\n",
+    );
+    let record = load_factory_settings_from(&root).unwrap();
+    let levels: Vec<_> =
+        record.item_autonomy.iter().map(|l| (l.item_id.as_str(), l.level)).collect();
+    assert_eq!(levels, [("m1", AutonomyLevel::NextGate), ("m2", AutonomyLevel::Batch)]);
+    save_factory_settings_to(&root, &record).unwrap();
+    assert!(!project_toml(&dir).contains("milestoneAutonomy"));
+    assert_eq!(load_factory_settings_from(&root).unwrap(), record);
 }
 
 /// SPL-FR-OPOU: the limit rules that a save checks.
@@ -228,6 +293,10 @@ fn an_invalid_factory_value_reads_as_its_default() {
          { scope = { kind = \"project\" }, money = 5.0 }, \
          { scope = { kind = \"milestone\", itemId = \"m1\" }, money = -1.0 }, \
          { scope = { kind = \"milestone\", itemId = \"m2\" }, money = 3 }]\n\
+         mergeRule = \"always\"\n\
+         featureMergeRules = [{ itemId = \"f1\", rule = \"when_green\" }, { itemId = \"f2\", rule = \"x\" }]\n\
+         shelf = [{ itemId = \"t1\", until = \"soon\" }, { note = \"names nothing\" }]\n\
+         focus = { itemIds = [\"t1\"] }\n\
          [factory.roles]\nplanning = \"agent-a\"\nfloor = 7\nreconcile = \"  \"\n",
     );
     let record = load_factory_settings_from(&root).unwrap();
@@ -235,11 +304,19 @@ fn an_invalid_factory_value_reads_as_its_default() {
     assert_eq!(record.hld_paths, None, "one bad path makes the value its default");
     assert!(record.proof_of_delivery);
     assert_eq!(
-        record.milestone_autonomy,
-        [MilestoneAutonomy { item_id: "m1".into(), level: AutonomyLevel::Batch }]
+        record.item_autonomy,
+        [ItemAutonomy { item_id: "m1".into(), level: AutonomyLevel::Batch }]
     );
     assert_eq!(record.components, [Component { name: "app".into(), path: "app".into() }]);
     assert_eq!(record.limits.len(), 2);
+    assert_eq!(record.merge_rule, MergeRule::Ask, "an unknown rule never merges");
+    assert_eq!(
+        record.feature_merge_rules,
+        [FeatureMergeRule { item_id: "f1".into(), rule: MergeRule::WhenGreen }]
+    );
+    assert_eq!(record.shelf.len(), 1, "an entry with a bad date stays on the shelf");
+    assert_eq!((record.shelf[0].target.id(), &record.shelf[0].until), ("t1", &None));
+    assert_eq!(record.focus, None, "a focus with no text is unset");
     assert_eq!(record.limits[0].tokens, Some(10));
     assert_eq!(record.limits[1].money, Some(3.0), "an integer amount reads as money");
     assert_eq!(

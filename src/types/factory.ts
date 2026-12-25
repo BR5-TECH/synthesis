@@ -21,6 +21,8 @@ export type FactoryApproval = "proposed" | "approved" | "scope_changed";
 export type FactoryItemStatus =
   | "not_approved"
   | "no_change_request"
+  /** FOR-FR-RUMU: the item, or a container of it, is on the shelf. */
+  | "shelved"
   | "waiting"
   | "ready"
   | "held"
@@ -42,6 +44,27 @@ export type ChangeRequestRef =
 /** FOR-FR-KNKB: the roles whose agent profile an item can override. */
 export type FactoryProfileRole = "implementation" | "review";
 
+/** FOR-FR-PQUQ: an open issue outside the plan. */
+export interface ExternalWait {
+  title: string;
+  url: string;
+}
+
+/** FMR-FR-LXII: how a finished task merges. */
+export type MergeRule = "ask" | "when_green";
+
+/** FOR-FR-YVJQ: what a shelf entry is about. */
+export type ShelfTarget = { kind: "item"; itemId: string } | { kind: "hld_feature"; featureId: string };
+
+/** FOR-FR-YVJQ. */
+export interface ShelfEntry {
+  target: ShelfTarget;
+  note: string | null;
+  /** `YYYY-MM-DD`: the day to look at the entry again. */
+  until: string | null;
+  at: string;
+}
+
 /** FOR contract surface: `FactoryItem`. */
 export interface FactoryItem {
   itemId: string;
@@ -57,6 +80,10 @@ export interface FactoryItem {
   status: FactoryItemStatus;
   /** FOR-FR-LNWX: item ids, in edge document order. */
   waitsOn: string[];
+  /** FOR-FR-PQUQ: the open issues outside the plan that the item waits for. */
+  externalWaits: ExternalWait[];
+  /** FOR-FR-PQUQ: the tracker gives the item, or a container of it, the Blocked status. */
+  blockedOnTracker: boolean;
   heldFor: string[];
   /** HLD feature ids the item cites, its own or its feature's. */
   hld: string[];
@@ -141,7 +168,10 @@ export interface QueueProposal {
 /** FOR contract surface: `FactoryState`. */
 export interface FactoryState {
   planRevision: string;
-  autonomy: { project: FactoryLevel; milestones: { itemId: string; level: FactoryLevel }[] };
+  autonomy: { project: FactoryLevel; items: { itemId: string; level: FactoryLevel }[] };
+  mergeRule: { project: MergeRule; features: { itemId: string; rule: MergeRule }[] };
+  /** FOR-FR-YVJQ. */
+  shelf: ShelfEntry[];
   paused: FactoryPause | null;
   items: FactoryItem[];
   /** FOR-FR-TXHL: task and defect ids in queue order. */
@@ -179,7 +209,7 @@ export interface FeatureTasksAnswer {
 }
 
 /** FOR-FR-MSQP: the scope of an autonomy level. */
-export type FactoryAutonomyScope = { kind: "project" } | { kind: "milestone"; itemId: string };
+export type FactoryAutonomyScope = { kind: "project" } | { kind: "item"; itemId: string };
 
 /** FOR-FR-RGWB. */
 export interface FactoryHold {
@@ -224,7 +254,8 @@ export interface FactorySettings {
   roles: FactoryRoles;
   proofOfDelivery: boolean;
   autonomy: FactoryLevel;
-  milestoneAutonomy: { itemId: string; level: FactoryLevel }[];
+  mergeRule: MergeRule;
+  itemAutonomy: { itemId: string; level: FactoryLevel }[];
 }
 
 /** DIB contract surface: the kind of an inbox item. */

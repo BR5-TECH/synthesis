@@ -215,7 +215,7 @@ fn next_gate_starts_no_gated_item() {
     let fx = FakeEffects::default();
     ready(&h, &fx);
     let app = h.handle();
-    let scope = AutonomyScope::Milestone { item_id: "m1".into() };
+    let scope = AutonomyScope::Item { item_id: "m1".into() };
     set_autonomy_impl(&app, &BUFFER, &fx, scope, Some(AutonomyLevel::NextGate)).unwrap();
     set_limit_impl(&app, &BUFFER, milestone("m1"), tokens(3)).unwrap();
     append(&home(&app).unwrap(), &record(Some("m1"), None, 3)).unwrap();

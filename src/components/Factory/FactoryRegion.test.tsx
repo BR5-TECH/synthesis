@@ -192,7 +192,7 @@ describe("Factory region: header", () => {
   });
 
   it("FRG-FR-UJCR, FRG-FR-QOFK: a level is set with no confirmation, and the control shows the level the core returns", async () => {
-    handlers.set_factory_autonomy = () => ({ ...state, autonomy: { project: "next_gate", milestones: [] } });
+    handlers.set_factory_autonomy = () => ({ ...state, autonomy: { project: "next_gate", items: [] } });
     renderDashboard();
     const control = await screen.findByRole("radiogroup", { name: "Autonomy" });
     expect(within(control).getByRole("radio", { name: "Step by step" })).toHaveAttribute("aria-checked", "true");
@@ -266,7 +266,7 @@ describe("Factory region: header", () => {
     await waitFor(() => expect(within(control).getByRole("radio", { name: "Batch" })).toBeDisabled());
     expect(within(control).getByRole("radio", { name: "Step by step" })).toBeDisabled();
     expect(calls("set_factory_autonomy")).toHaveLength(1);
-    await act(async () => answer({ ...state, autonomy: { project: "batch", milestones: [] } }));
+    await act(async () => answer({ ...state, autonomy: { project: "batch", items: [] } }));
     await waitFor(() => expect(within(control).getByRole("radio", { name: "Batch" })).toBeEnabled());
     expect(within(control).getByRole("radio", { name: "Batch" })).toHaveAttribute("aria-checked", "true");
   });

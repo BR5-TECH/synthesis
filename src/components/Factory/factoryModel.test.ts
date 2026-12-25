@@ -362,6 +362,10 @@ describe("queueModel", () => {
     expect(word({ status: "no_change_request" })).toBe("no change request");
     expect(word({ status: "waiting", waitsOn: ["t1"] })).toBe("waits L-t1");
     expect(word({ status: "waiting", waitsOn: [] })).toBe("waits");
+    const blocker = { title: "API v2", url: "https://github.com/acme/api/issues/7" };
+    expect(word({ status: "waiting", waitsOn: ["t1"], externalWaits: [blocker] })).toBe("waits API v2");
+    expect(word({ status: "waiting", waitsOn: ["t1"], blockedOnTracker: true })).toBe("blocked");
+    expect(word({ status: "shelved" })).toBe("on the shelf");
     expect(word({ status: "ready" })).toBe("ready");
     expect(word({ status: "held" })).toBe("held");
     expect(word({ status: "awaiting_author" })).toBe("asks");

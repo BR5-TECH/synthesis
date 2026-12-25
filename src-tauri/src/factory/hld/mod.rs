@@ -10,6 +10,7 @@
 //! state exists, [`PlanFacts`] answers from the plan alone.
 
 pub mod analysis;
+pub mod assign;
 pub mod index;
 pub mod ops;
 pub mod parse;

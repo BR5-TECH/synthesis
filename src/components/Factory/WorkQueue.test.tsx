@@ -202,15 +202,15 @@ describe("WorkQueue: lanes", () => {
   it("WQU-FR-SHRU: the milestone autonomy menu sets the milestone scope, and Project level removes it", async () => {
     handlers.set_factory_autonomy = (args) => {
       const level = args.level as "batch" | null;
-      return factoryState({ autonomy: { project: "step", milestones: level ? [{ itemId: "m1", level }] : [] } });
+      return factoryState({ autonomy: { project: "step", items: level ? [{ itemId: "m1", level }] : [] } });
     };
     renderQueue();
     const menu = screen.getByRole("combobox", { name: "Autonomy for this milestone" });
     await userEvent.selectOptions(menu, "batch");
-    expect(calls("set_factory_autonomy")[0]).toEqual({ scope: { kind: "milestone", itemId: "m1" }, level: "batch" });
+    expect(calls("set_factory_autonomy")[0]).toEqual({ scope: { kind: "item", itemId: "m1" }, level: "batch" });
     expect(await within(queue()).findByText("Batch", { selector: ".fac-queue__level" })).toBeInTheDocument();
     await userEvent.selectOptions(menu, "project");
-    expect(calls("set_factory_autonomy")[1]).toEqual({ scope: { kind: "milestone", itemId: "m1" }, level: null });
+    expect(calls("set_factory_autonomy")[1]).toEqual({ scope: { kind: "item", itemId: "m1" }, level: null });
     await waitFor(() => expect(queue().querySelector(".fac-queue__level")).toBeNull());
   });
 

@@ -112,7 +112,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
   const starts = startsCells(rows, held, freeSlots(capacity.data), label);
   const milestoneName = milestone ? plan.data?.byId.get(milestone)?.name ?? milestone : "project";
   const level =
-    state.data?.autonomy.milestones.find((m) => m.itemId === milestone)?.level ?? state.data?.autonomy.project ?? "step";
+    state.data?.autonomy.items.find((m) => m.itemId === milestone)?.level ?? state.data?.autonomy.project ?? "step";
   const paused = state.data?.paused ?? null;
   const reached = spend.data?.reached === true;
   const passBudget = config.data?.graduationPassBudget ?? 2;

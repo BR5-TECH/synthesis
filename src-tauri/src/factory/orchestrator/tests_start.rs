@@ -273,7 +273,7 @@ fn next_gate_starts_ready_items_by_itself() {
     let fx = FakeEffects::default();
     ready(&h, &fx);
     let app = h.handle();
-    let scope = AutonomyScope::Milestone { item_id: "m1".into() };
+    let scope = AutonomyScope::Item { item_id: "m1".into() };
     set_autonomy_impl(&app, &BUFFER, &fx, scope, Some(AutonomyLevel::NextGate)).unwrap();
     pause_impl(&app, &BUFFER, &fx, PauseReason::Author).unwrap();
     assert!(start_due(&app, &BUFFER, &fx).unwrap().is_empty(), "paused");

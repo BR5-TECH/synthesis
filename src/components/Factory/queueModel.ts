@@ -59,7 +59,12 @@ export function statusWord(item: FactoryItem, labelOf: (itemId: string) => strin
       return "to approve";
     case "no_change_request":
       return "no change request";
+    case "shelved":
+      return "on the shelf";
     case "waiting":
+      // FOR-FR-PQUQ: a wait outside the plan never ends by work of the Factory, so it reads first.
+      if (item.externalWaits.length > 0) return `waits ${item.externalWaits[0].title}`;
+      if (item.blockedOnTracker) return "blocked";
       return item.waitsOn.length > 0 ? `waits ${labelOf(item.waitsOn[0])}` : "waits";
     case "ready":
       return "ready";

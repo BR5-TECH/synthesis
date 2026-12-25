@@ -75,14 +75,14 @@ export function WorkQueue({
   ];
   const [dragged, setDragged] = useState<string | null>(null);
 
-  const ownLevel = data?.autonomy.milestones.find((m) => m.itemId === milestoneId)?.level ?? null;
+  const ownLevel = data?.autonomy.items.find((m) => m.itemId === milestoneId)?.level ?? null;
 
   // WQU-FR-SHRU: Project level removes the milestone's own level.
   const setLevel = async (value: string) => {
     if (!milestoneId) return;
     const level = value === PROJECT_LEVEL ? null : (value as FactoryLevel);
     try {
-      const next = await api.setFactoryAutonomy({ kind: "milestone", itemId: milestoneId }, level);
+      const next = await api.setFactoryAutonomy({ kind: "item", itemId: milestoneId }, level);
       logInfo(["frontend"], "factory autonomy set", { scope: "milestone", level: level ?? "project" });
       onState(next);
     } catch (e) {

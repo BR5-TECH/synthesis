@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 use crate::factory::hld::ChangeRequestRef;
 use crate::flow_overlap::Overlap;
 use crate::flow_validation::model::Priority;
-use crate::project_settings::factory_settings::{AutonomyLevel, MilestoneAutonomy};
+use crate::project_settings::factory_settings::{
+    AutonomyLevel, FeatureMergeRule, ItemAutonomy, MergeRule, ShelfEntry,
+};
 
 /// FOR-FR-LPTX: the approval state of an item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +25,8 @@ pub enum ApprovalState {
 pub enum ItemStatus {
     NotApproved,
     NoChangeRequest,
+    /// FOR-FR-RUMU: the item, or a container of it, is on the shelf.
+    Shelved,
     Waiting,
     Ready,
     Held,
@@ -39,6 +43,7 @@ impl ItemStatus {
         match self {
             Self::NotApproved => "not_approved",
             Self::NoChangeRequest => "no_change_request",
+            Self::Shelved => "shelved",
             Self::Waiting => "waiting",
             Self::Ready => "ready",
             Self::Held => "held",
@@ -119,6 +124,13 @@ pub struct LatestRun {
     pub pull_request: Option<crate::graduation::PullRequestState>,
 }
 
+/// FOR-FR-PQUQ: an open issue outside the plan that an item waits for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ExternalWait {
+    pub title: String,
+    pub url: String,
+}
+
 /// FOR contract surface `FactoryItem`.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,6 +146,11 @@ pub struct FactoryItem {
     pub runs: Vec<String>,
     pub status: ItemStatus,
     pub waits_on: Vec<String>,
+    /// FOR-FR-PQUQ: the open external blockers of the item and its containers.
+    pub external_waits: Vec<ExternalWait>,
+    /// FOR-FR-PQUQ: the tracker gives the item or a container of it the Blocked
+    /// status.
+    pub blocked_on_tracker: bool,
     pub held_for: Vec<String>,
     pub hld: Vec<String>,
     pub off_hld: bool,
@@ -246,7 +263,15 @@ pub struct DecidedProposal {
 #[serde(rename_all = "camelCase")]
 pub struct AutonomyView {
     pub project: AutonomyLevel,
-    pub milestones: Vec<MilestoneAutonomy>,
+    pub items: Vec<ItemAutonomy>,
+}
+
+/// FMR-FR-LXII: the merge rules as a surface reads them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeRuleView {
+    pub project: MergeRule,
+    pub features: Vec<FeatureMergeRule>,
 }
 
 /// FOR contract surface `FactoryState`.
@@ -255,6 +280,9 @@ pub struct AutonomyView {
 pub struct FactoryState {
     pub plan_revision: String,
     pub autonomy: AutonomyView,
+    pub merge_rule: MergeRuleView,
+    /// FOR-FR-YVJQ.
+    pub shelf: Vec<ShelfEntry>,
     pub paused: Option<FactoryPause>,
     pub items: Vec<FactoryItem>,
     pub order: Vec<String>,
@@ -329,7 +357,7 @@ pub struct FeatureTasksError {
 #[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum AutonomyScope {
     Project,
-    Milestone { item_id: String },
+    Item { item_id: String },
 }
 
 /// FOR-FR-RGWB: one hold of a batch decision.

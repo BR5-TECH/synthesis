@@ -15,7 +15,7 @@ use crate::project_settings::factory_settings::FactorySettingsRecord;
 
 use super::effects::FactoryEffects;
 use super::fingerprint::fingerprints;
-use super::model::{AutonomyView, FactoryState, ResolvedRoles, UnpublishedView};
+use super::model::{AutonomyView, FactoryState, MergeRuleView, ResolvedRoles, UnpublishedView};
 use super::plan::{read_plan, Plan};
 use super::roles::{resolve_roles, roster};
 use super::status::{compute, RunFact, StatusInputs, StatusView};
@@ -83,10 +83,12 @@ pub fn view_of(
         runs,
         fingerprints,
         project_level: settings.autonomy,
-        milestone_levels: &settings.milestone_autonomy,
+        item_levels: &settings.item_autonomy,
         paused: store.pause.is_some(),
         gated,
         done_on_tracker: &plan.done_on_tracker,
+        outside_waits: &plan.outside_waits,
+        shelf: &settings.shelf,
     })
 }
 
@@ -147,8 +149,13 @@ impl Snapshot {
             plan_revision: self.plan.revision.clone(),
             autonomy: AutonomyView {
                 project: self.settings.autonomy,
-                milestones: self.settings.milestone_autonomy.clone(),
+                items: self.settings.item_autonomy.clone(),
             },
+            merge_rule: MergeRuleView {
+                project: self.settings.merge_rule,
+                features: self.settings.feature_merge_rules.clone(),
+            },
+            shelf: self.settings.shelf.clone(),
             paused: self.store.pause.clone(),
             items: self.view.items.clone(),
             order: self.view.order.clone(),

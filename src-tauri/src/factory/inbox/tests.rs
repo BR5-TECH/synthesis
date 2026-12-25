@@ -57,6 +57,8 @@ pub(super) fn item(
         runs: Vec::new(),
         status,
         waits_on: Vec::new(),
+        external_waits: Vec::new(),
+        blocked_on_tracker: false,
         held_for: Vec::new(),
         hld: vec!["A-1".into()],
         off_hld: false,

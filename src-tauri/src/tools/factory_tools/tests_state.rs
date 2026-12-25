@@ -51,7 +51,7 @@ fn decided_project() -> Harness {
     approve_impl(&app, &BUFFER, &fx, "f1", &revision).unwrap();
     set_autonomy_impl(&app, &BUFFER, &fx, AutonomyScope::Project, Some(AutonomyLevel::Batch))
         .unwrap();
-    let m1 = AutonomyScope::Milestone { item_id: "m1".into() };
+    let m1 = AutonomyScope::Item { item_id: "m1".into() };
     set_autonomy_impl(&app, &BUFFER, &fx, m1, Some(AutonomyLevel::Step)).unwrap();
     let limit = SpendLimit { money: Some(5.0), tokens: Some(1000) };
     set_limit_impl(&app, &BUFFER, SpendScope::Milestone { item_id: "m1".into() }, Some(limit))

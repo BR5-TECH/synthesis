@@ -20,7 +20,7 @@ use crate::project::OpenProject as _;
 use crate::project_scope::events::EmitToProject as _;
 use crate::project_settings::factory_settings::{
     load_factory_settings_from, save_factory_settings_to, AutonomyLevel, Component,
-    FactorySaveError, FactorySettingsRecord, MilestoneAutonomy, RoleSlots,
+    FactorySaveError, FactorySettingsRecord, ItemAutonomy, MergeRule, RoleSlots,
 };
 
 use super::FactoryError;
@@ -43,7 +43,10 @@ pub struct FactorySettings {
     pub autonomy: AutonomyLevel,
     /// Read only here: `set_factory_autonomy` writes it (FOR-FR-MSQP).
     #[serde(default)]
-    pub milestone_autonomy: Vec<MilestoneAutonomy>,
+    pub item_autonomy: Vec<ItemAutonomy>,
+    /// Read only here: `set_factory_merge_rule` writes it (FMR-FR-FJRP).
+    #[serde(default)]
+    pub merge_rule: MergeRule,
 }
 
 fn default_proof() -> bool {
@@ -58,7 +61,8 @@ impl From<&FactorySettingsRecord> for FactorySettings {
             roles: record.roles.clone(),
             proof_of_delivery: record.proof_of_delivery,
             autonomy: record.autonomy,
-            milestone_autonomy: record.milestone_autonomy.clone(),
+            item_autonomy: record.item_autonomy.clone(),
+            merge_rule: record.merge_rule,
         }
     }
 }

@@ -85,7 +85,7 @@ describe("the Document size limit field", () => {
     await field();
     expect(invokeMock).toHaveBeenCalledWith("load_document_limit_percent");
     expect(screen.getByTestId("ai-api-document-limit-note")).toHaveTextContent(
-      "How much of the model's context window the document under discussion may fill.",
+      "How much of the model's context window the discussed document may fill.",
     );
   });
 

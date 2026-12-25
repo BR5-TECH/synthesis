@@ -178,11 +178,7 @@ export function GraduationLoopSliders() {
             setting={`project/graduation:${setting.item}`}
             htmlFor={id}
             noteId={`${id}-note`}
-            note={
-              <span data-testid={`${id}-note`}>
-                {setting.helper} The default is {setting.format(setting.defaultValue)}.
-              </span>
-            }
+            note={`${setting.helper} From ${setting.format(setting.min)} to ${setting.format(setting.max)}, ${setting.format(setting.defaultValue)} by default.`}
             below={
               errors[setting.key] && (
                 <SettingsError testId={`${id}-error`}>{errors[setting.key]}</SettingsError>

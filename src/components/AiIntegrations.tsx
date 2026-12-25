@@ -511,19 +511,19 @@ export function AiApiIntegrations() {
           nothing that implies a selection made here changes what an agent runs
           on. The selectors below behave exactly as they otherwise would. */}
       <div data-testid="ai-api-explanation">
-        <SettingsMore summary="What the endpoint, the model and the key are used for">
-          <p>
-            Configure as many endpoints as you like. Your key is kept {keptWhere(host)} and is
-            never shown back to you.
-          </p>
-          <p>
-            The model and reasoning here are used only by the implementation loop and by the driver
-            classifier of multi-persona conversations. An agent uses its own model and reasoning,
-            set in the Agents section.
-          </p>
+        <p className="set-section__sentence">
+          The model and reasoning here are used only by the implementation loop and by the driver
+          classifier of multi-persona conversations. An agent uses its own model and reasoning, set
+          in the Agents section.
+        </p>
+        <SettingsMore summary="Which provider agents use, and where your key is kept">
           <p>
             Agents are served by the provider that is active for the project, so activating a
             provider here changes the endpoint every agent uses.
+          </p>
+          <p>
+            Configure as many endpoints as you like. Your key is kept {keptWhere(host)} and is
+            never shown back to you.
           </p>
         </SettingsMore>
       </div>

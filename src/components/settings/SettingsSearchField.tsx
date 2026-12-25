@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 
-import { onSettingsFind } from "../../events";
 import { isImeComposing } from "../../imeComposition";
 import { isMacPlatform } from "../../platform";
 import { Icon } from "../icons";
@@ -12,10 +11,13 @@ import { Icon } from "../icons";
  */
 export function SettingsSearchField({
   value,
+  findRequest = 0,
   onChange,
   onSubmit,
 }: {
   value: string;
+  /** SES-FR-AJEA: counts the times the application menu relayed Find. */
+  findRequest?: number;
   onChange: (value: string) => void;
   /** SES-FR-KHMW: Enter in the field. */
   onSubmit: () => void;
@@ -24,33 +26,27 @@ export function SettingsSearchField({
   const field = useRef<HTMLInputElement>(null);
   const mac = isMacPlatform();
 
+  const focusField = useCallback(() => {
+    // SES-FR-AJEA: a dialog keeps the focus while it is open.
+    if (document.querySelector("[aria-modal='true']")) return;
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+
   useEffect(() => {
-    const focus = () => {
-      // SES-FR-AJEA: a dialog keeps the focus while it is open.
-      if (document.querySelector("[aria-modal='true']")) return;
-      field.current?.focus();
-      field.current?.select();
-    };
+    if (findRequest > 0) focusField();
+  }, [findRequest, focusField]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const command = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
       if (!command || event.shiftKey || event.altKey || event.key.toLowerCase() !== "f") return;
       event.preventDefault();
-      focus();
+      focusField();
     };
     window.addEventListener("keydown", onKeyDown);
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-    // The accelerator of the menu can take the key before this window does.
-    void onSettingsFind(focus).then((fn) => {
-      if (cancelled) fn();
-      else unlisten = fn;
-    });
-    return () => {
-      cancelled = true;
-      window.removeEventListener("keydown", onKeyDown);
-      unlisten?.();
-    };
-  }, [mac]);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mac, focusField]);
 
   return (
     <div className="set-search" role="search">

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { Settings } from "../test/settingsHarness";
+import { Settings, openSettingsSection } from "../test/settingsHarness";
 import {
   resetSettingsSections,
   runSettingsSaveSweep,
@@ -64,7 +64,7 @@ afterEach(cleanup);
 
 async function openGraduation() {
   render(<Settings contentRoot="/p#0" lineEndings="lf" onSelectLineEndings={vi.fn()} />);
-  await userEvent.click(screen.getByRole("tab", { name: "Implementation" }));
+  await openSettingsSection("Implementation");
 }
 
 const select = () => screen.findByRole("combobox", { name: "Concurrent implementation runs" });
@@ -76,12 +76,6 @@ function optionLabels(box: HTMLElement): string[] {
 }
 
 describe("Project settings — Graduation section", () => {
-  it("PVC-FR-QWAN, SET-FR-03: the window lists an Implementation section", async () => {
-    backend();
-    render(<Settings contentRoot="/p#0" lineEndings="lf" onSelectLineEndings={vi.fn()} />);
-    expect(screen.getByRole("tab", { name: "Implementation" })).toBeInTheDocument();
-  });
-
   it("SET-FR-QKKQ, SET-FR-ZNXA: the drop-down offers 1, 2, 4, 8 and Unlimited, and rests on 1", async () => {
     backend();
     await openGraduation();
@@ -130,7 +124,7 @@ describe("Project settings — Graduation section", () => {
     await openGraduation();
     await userEvent.selectOptions(await select(), "8");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Plugins" }));
+    await openSettingsSection("Plugins");
     expect(settingsSectionsPending(), "leaving the section keeps the change").toEqual([
       "project/graduation",
     ]);
@@ -139,7 +133,7 @@ describe("Project settings — Graduation section", () => {
     expect(saves()).toEqual([{ graduationConcurrencyLimit: 8 }]);
     expect(settingsSectionsPending()).toEqual([]);
 
-    await userEvent.click(screen.getByRole("tab", { name: "Implementation" }));
+    await openSettingsSection("Implementation");
     expect(await select()).toHaveValue("8");
   });
 
@@ -147,8 +141,8 @@ describe("Project settings — Graduation section", () => {
     backend();
     await openGraduation();
     await userEvent.selectOptions(await select(), "2");
-    await userEvent.click(screen.getByRole("tab", { name: "MCP servers" }));
-    await userEvent.click(screen.getByRole("tab", { name: "Implementation" }));
+    await openSettingsSection("MCP servers");
+    await openSettingsSection("Implementation");
     expect(await select()).toHaveValue("2");
     expect(screen.getByTestId("graduation-pending")).toBeInTheDocument();
   });
@@ -169,7 +163,7 @@ describe("Project settings — Graduation section", () => {
     backend({ hold, stored: 4 });
     await openGraduation();
 
-    expect(screen.getByRole("status")).toHaveTextContent("Loading");
+    expect(screen.getByText(/^Loading/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
 
     release();
@@ -238,7 +232,7 @@ describe("Project settings — Graduation section", () => {
     await userEvent.selectOptions(await select(), "2");
     const sweep = runSettingsSaveSweep();
 
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saving"));
+    expect(await screen.findByText("Saving…")).toHaveAttribute("role", "status");
     expect(await select()).toBeDisabled();
     expect(settingsSectionsPending(), "a write in flight is pending").toEqual(["project/graduation"]);
 

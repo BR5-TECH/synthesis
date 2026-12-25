@@ -116,6 +116,7 @@ export function SectionTabs({
           type="button"
           role="tab"
           className="set-tabs__tab"
+          aria-label={`${section.label} ${GROUP_NAMES[section.scope]}`}
           aria-selected={section === selected}
           aria-controls={settingsPanelId(idBase)}
           tabIndex={section === selected ? 0 : -1}
@@ -130,7 +131,6 @@ export function SectionTabs({
         >
           {section.label}
           <ScopeIcon scope={section.scope} />
-          <span className="sr-only"> {GROUP_NAMES[section.scope]}</span>
         </button>
       ))}
     </div>

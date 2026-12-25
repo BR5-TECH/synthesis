@@ -62,7 +62,7 @@ describe("FactorySettingsSection", () => {
     renderSection();
     const root = await screen.findByTestId("factory-settings");
     expect(invokeMock.mock.calls.filter((c) => c[0] === "get_factory_settings")).toHaveLength(1);
-    expect([...root.children].map((c) => c.getAttribute("data-testid"))).toEqual([
+    expect([...root.querySelectorAll("[data-setting]")].map((c) => c.getAttribute("data-testid"))).toEqual([
       "factory-autonomy-group",
       "factory-hld-group",
       "factory-components-group",

@@ -10,7 +10,6 @@
 import {
   SettingsCard,
   SettingsError,
-  SettingsMore,
   SettingsRange,
   SettingsRow,
 } from "./settings/SettingsRow";
@@ -121,7 +120,7 @@ export function AssistedWorkSettings() {
         setting="project/graduation:assisted-work"
         htmlFor="assisted-work-toggle"
         noteId="assisted-work-note"
-        note="The application watches the pull request of each run that waits. It never merges the pull request, and it does not react to comments or reviews."
+        note="It updates a branch that must be up to date, and starts an agent to fix a failed check or a merge conflict. It never merges the pull request, and it does not react to comments or reviews."
         below={
           unavailable && (
             <span role="status" data-testid="assisted-work-unavailable">
@@ -145,12 +144,6 @@ export function AssistedWorkSettings() {
           }}
         />
       </SettingsRow>
-      <SettingsMore summary="What assisted work does">
-        <p>
-          It updates a branch that must be up to date, and it starts an agent to fix a failed check
-          or a merge conflict.
-        </p>
-      </SettingsMore>
       <SettingsRow
         setting="project/graduation:assist-attempts"
         htmlFor="assist-attempts"

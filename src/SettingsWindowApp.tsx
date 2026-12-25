@@ -12,6 +12,7 @@ import { useThemePreference } from "./hooks/useThemePreference";
 import { useFontRoles } from "./hooks/useFontRoles";
 import { useLineEndings } from "./hooks/useLineEndings";
 import {
+  onSettingsFind,
   onSettingsPresentFailure,
   onSettingsRoute,
   onSettingsSaveAndClose,
@@ -127,6 +128,7 @@ export function SettingsWindowApp({
   const [sectionRequest, setSectionRequest] = useState<SectionRequest | null>(
     initialSection ? { section: initialSection, nonce: 0 } : null,
   );
+  const [findRequest, setFindRequest] = useState(0);
   const presentSection = useCallback((section: string | null) => {
     if (!section) return;
     setSectionRequest((prev) => ({
@@ -194,6 +196,9 @@ export function SettingsWindowApp({
     // SWN-FR-11: the failed section is the section presented, so the error and
     // the retry are visible rather than behind a section the author is not on.
     void onSettingsPresentFailure(presentSection).then(keep);
+    // SES-FR-AJEA: the accelerator of the menu can take the key before this
+    // window does, and the menu then relays it.
+    void onSettingsFind(() => setFindRequest((n) => n + 1)).then(keep);
     return () => {
       cancelled = true;
       unlisten.forEach((fn) => fn());
@@ -299,6 +304,7 @@ export function SettingsWindowApp({
         projectName={context?.projectName ?? ""}
         scopes={scopes}
         sectionRequest={sectionRequest}
+        findRequest={findRequest}
         autoFocus
         global={{
           agentEditorRequest,

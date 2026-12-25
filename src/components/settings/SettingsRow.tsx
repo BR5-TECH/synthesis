@@ -122,7 +122,7 @@ export function SettingsRow({
             <MarkedText text={def.label} words={shown === null ? [] : words} />
           </Label>
           {text && (
-            <span className="set-row__note" id={noteId}>
+            <span className="set-row__note" id={noteId} data-testid={noteId}>
               {text}
             </span>
           )}
@@ -150,7 +150,7 @@ export function SettingsCard({
     <section className="set-card" data-testid={testId}>
       {(title || action) && (
         <div className="set-card__head">
-          <h3 className="set-card__title">{title}</h3>
+          {title && <h3 className="set-card__title">{title}</h3>}
           {action}
         </div>
       )}
@@ -162,17 +162,22 @@ export function SettingsCard({
 /** SWN-FR-WNIG: a longer explanation, closed until the author opens it. */
 export function SettingsMore({
   summary,
+  textId,
   testId,
   children,
 }: {
   summary: string;
+  /** The id of the explanation, for a control that it describes. */
+  textId?: string;
   testId?: string;
   children: ReactNode;
 }) {
   return (
     <details className="set-more" data-testid={testId}>
       <summary>{summary}</summary>
-      <div className="set-more__text">{children}</div>
+      <div className="set-more__text" id={textId}>
+        {children}
+      </div>
     </details>
   );
 }

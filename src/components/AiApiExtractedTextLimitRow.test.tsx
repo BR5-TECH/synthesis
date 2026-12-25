@@ -68,7 +68,7 @@ describe("the Extracted text limit field", () => {
     await waitFor(() => expect(input).toHaveValue("300"));
     expect(invokeMock).toHaveBeenCalledWith("load_extracted_text_limit_kb");
     expect(screen.getByTestId("ai-api-extracted-text-limit-note")).toHaveTextContent(
-      "The most text that one attached PDF or DOCX file may give.",
+      "The most text one attached PDF or DOCX file may give.",
     );
     expect(screen.getByTestId("ai-api-extracted-text-limit-row")).toHaveTextContent("KB");
   });

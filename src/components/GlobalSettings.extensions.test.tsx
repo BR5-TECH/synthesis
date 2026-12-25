@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { GlobalSettings } from "../test/settingsHarness";
+import { GlobalSettings, openSettingsSection } from "../test/settingsHarness";
 import { flushLogs, resetLogBufferForTest } from "../logging";
 import { resetAppPreferencesCache } from "../state/appPreferences";
 import { resetSettingsSections } from "../state/settingsSweep";
@@ -100,7 +100,7 @@ afterEach(() => {
 
 async function openSection(name: "Installed plugins" | "Installed adapters") {
   render(<GlobalSettings />);
-  await userEvent.click(screen.getByText(name));
+  await openSettingsSection(name);
 }
 
 describe("Install dialogs (GLS-FR-FAEZ)", () => {
@@ -154,7 +154,7 @@ describe("Install dialogs (GLS-FR-FAEZ)", () => {
 
     const opener = screen.getByRole("button", { name: /Install plugin/ });
     await userEvent.click(opener);
-    await userEvent.type(screen.getByRole("textbox"), "abc");
+    await userEvent.type(within(screen.getByTestId("install-source-dialog")).getByRole("textbox"), "abc");
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByTestId("install-source-dialog")).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
@@ -304,7 +304,7 @@ describe("Plugin uninstall (GLS-FR-LTWF)", () => {
     wireBackend({});
     await openSection("Installed plugins");
     expect(await screen.findByText(/No plugins installed/)).toBeInTheDocument();
-    await userEvent.click(screen.getByText("Installed adapters"));
+    await openSettingsSection("Installed adapters");
     expect(await screen.findByText(/No adapters installed/)).toBeInTheDocument();
   });
 });

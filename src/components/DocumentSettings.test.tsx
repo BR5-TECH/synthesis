@@ -296,9 +296,9 @@ describe("Documents section", () => {
     render(<DocumentSettings />);
     await waitFor(() => expect(theSwitch()).not.toBeDisabled());
     expect(screen.getByText(/goes on a\s+landscape page of its own/)).toBeInTheDocument();
-    expect(screen.getByText(/% of the diagram's size/)).toBeInTheDocument();
+    expect(screen.getByText(/less than this share of its size/)).toBeInTheDocument();
     const margins = screen.getByText(/A PDF export keeps its own margins/);
-    expect(margins).toHaveTextContent(/portrait and landscape/);
-    expect(margins).toHaveTextContent(/pictures show larger/);
+    expect(margins).toHaveTextContent(/every page of a DOCX export/);
+    expect(margins).toHaveTextContent(/show pictures larger/);
   });
 });

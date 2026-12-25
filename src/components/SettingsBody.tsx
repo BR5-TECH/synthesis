@@ -130,6 +130,8 @@ export interface SettingsBodyProps {
   environmentName?: string | null;
   /** SWN-FR-SGYB: the open project, which the legend names. */
   projectName?: string;
+  /** SES-FR-AJEA: counts the times the application menu relayed Find. */
+  findRequest?: number;
   /** SWN-FR-FCRT: put the keyboard focus inside the window when it mounts. */
   autoFocus?: boolean;
   /** Needed only where `scopes` holds the Project group. */
@@ -143,6 +145,7 @@ export function SettingsBody({
   environmentName = null,
   projectName = "",
   project,
+  findRequest,
   autoFocus = false,
 }: SettingsBodyProps) {
   // SWN-FR-MRNB: a request that names no section opens on Appearance. The first
@@ -238,6 +241,7 @@ export function SettingsBody({
       <div className="set-bar">
         <SettingsSearchField
           value={query}
+          findRequest={findRequest}
           onChange={setQuery}
           onSubmit={() => {
             const first = results?.[0];

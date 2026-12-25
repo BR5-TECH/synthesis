@@ -67,7 +67,8 @@
 }
 .set-topics__row[aria-current="page"] svg { color: var(--accent); }
 
-/* ---------- SECTION TABS ---------- */
+/* ---------- SECTION TABS ----------
+   SWN-FR-SPVQ: the tabs wrap to a second line and none is cut. */
 .set-content { grid-area: content; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .set-tabs {
   display: flex; flex-wrap: wrap; gap: 0 var(--sp-5); flex: none;
@@ -230,12 +231,8 @@
 .set-group__rows { margin-top: -1px; }
 /* A result is the section itself with only its matching rows. What is not a
    row, does not hold one, and is no error or dialog of the section, hides. */
-.set-group__rows :not(
-  .set-row:not([hidden]), .set-row:not([hidden]) *,
-  :has(.set-row:not([hidden])),
-  [role="alert"], [role="alert"] *, .set-keep, .set-keep *,
-  :has([aria-modal="true"]), [aria-modal="true"], [aria-modal="true"] *
-) { display: none; }
+.set-group__rows
+  :not(.set-row:not([hidden])):not(.set-row:not([hidden]) *):not(:has(.set-row:not([hidden]))):not([role="alert"]):not([role="alert"] *):not(.set-keep):not(.set-keep *):not(:has([aria-modal="true"])):not([aria-modal="true"]):not([aria-modal="true"] *) { display: none; }
 .set-group__rows .set-card, .set-group__rows .set-card__body, .set-group__rows .set-rows { display: contents; }
 .set-group__rows .set-row { border-top: 1px solid var(--border-1); }
 

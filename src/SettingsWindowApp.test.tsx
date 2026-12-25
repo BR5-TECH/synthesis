@@ -11,6 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 
 import { SettingsWindowApp } from "./SettingsWindowApp";
+import { openSettingsSection } from "./test/settingsHarness";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetSettingsSections } from "./state/settingsSweep";
 
@@ -186,11 +187,9 @@ const renderGlobal = (section: string | null = null) =>
 const renderProject = (section: string | null = null) =>
   renderWindow(`project/${section ?? "project"}`);
 
-/** The names of the nav rows of one group, in order (SWN-FR-QXTV). */
-const rowsOf = (group: "Global" | "Project") =>
-  within(screen.getByRole("tablist", { name: group }))
-    .getAllByRole("tab")
-    .map((tab) => tab.textContent);
+/** The labels of the section tabs on screen, in order. */
+const tabs = () => screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"));
+const topic = (name: string) => screen.getByRole("button", { name });
 
 describe("the window renders its own settings and nothing of the shell (SWN-FR-01)", () => {
   it("SWN-FR-01, SWN-FR-18: renders the settings with none of the main window's chrome", async () => {
@@ -213,196 +212,118 @@ describe("the window renders its own settings and nothing of the shell (SWN-FR-0
   });
 });
 
-describe("one side nav, two labelled groups (SWN-FR-QXTV / SWN-FR-MRNB / SWN-FR-16)", () => {
+describe("the topics and their sections (SWN-FR-QXTV / SWN-FR-CQRQ / SWN-FR-MRNB / SWN-FR-16)", () => {
   it("RNU-FR-SETT: a remote project names the computer that each section belongs to", async () => {
     context = { projectName: "acme", projectKey: "remote://b01d/home/me/acme", contentRoot: "" };
     renderWindow();
     expect(await screen.findByText("These settings are of this computer.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: /Agentic AI/ }));
+    await openSettingsSection("Agentic AI");
     expect(screen.getByText("These settings are of Build box.")).toBeInTheDocument();
   });
 
-  it("SWN-FR-QXTV: lists the Global group first and the Project group second, divided", async () => {
+  it("SWN-FR-MRNB, SWN-FR-SGYB, SWN-FR-FCRT: opens on Appearance, with its topic current and the focus on it", async () => {
     renderWindow();
-    await screen.findByTestId("global-settings");
-
-    expect(rowsOf("Global")).toEqual([
-      "Appearance",
-      "Navigation",
-      "Documents",
-      "Notifications",
-      "Recent projects",
-      "Installed plugins",
-      "Installed adapters",
-      "GitHub",
-      "AI API",
-      "Agentic AI",
-      "Voice AI",
-      "Indexing",
-      "Personal Agents",
-      "Docker",
-      "Isolation",
-      "Remote connectivity",
-      "Environments",
-      "Compute",
+    expect(await screen.findByRole("heading", { name: "Appearance" })).toBeInTheDocument();
+    expect(tabs()).toEqual([
+      "Appearance Global",
+      "Navigation Global",
+      "Documents Global",
+      "Notifications Global",
     ]);
-    expect(rowsOf("Project")).toEqual([
-      "Project",
-      "Change template",
-      "OpenSpec",
-      "Target repo bindings",
-      "GitHub Project settings",
-      "Delivery",
-      "Factory",
-      "Agent adapters",
-      "MCP servers",
-      "External agents",
-      "Plugins",
-      "Project Agents",
-      "Docker",
-      "Execution",
-      "Implementation",
-      "Indexing",
-    ]);
-    const global = screen.getByTestId("settings-group-global");
-    const project = screen.getByTestId("settings-group-project");
-    // Global first, then Project, with a visible boundary on the second.
-    expect(
-      global.compareDocumentPosition(project) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(project.style.borderTop).not.toBe("");
-    expect(global.style.borderTop).toBe("");
+    expect(topic("Look and behavior")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("settings-legend")).toHaveTextContent("GlobalProject acme");
+    // The nav moves the focus in an effect after its first paint.
+    await waitFor(() => expect(topic("Look and behavior")).toHaveFocus());
   });
 
-  it("SWN-FR-MRNB: opens on Appearance when the request names no section", async () => {
-    renderWindow();
-    expect(
-      await screen.findByRole("heading", { name: "Appearance" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Appearance" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  });
-
-  it("SWN-FR-KBNV: every tab controls one tabpanel that its group and its section name", async () => {
+  it("SWN-FR-XXUG, SWN-FR-QXTV: a section that both groups have is told apart, and names the one region", async () => {
     renderWindow("project/docker");
     await screen.findByTestId("project-settings");
-
     const panel = screen.getByRole("tabpanel");
-    const projectDocker = within(
-      screen.getByRole("tablist", { name: "Project" }),
-    ).getByRole("tab", { name: "Docker" });
-    const globalDocker = within(
-      screen.getByRole("tablist", { name: "Global" }),
-    ).getByRole("tab", { name: "Docker" });
     for (const tab of screen.getAllByRole("tab")) {
       expect(tab.id).not.toBe("");
       expect(tab).toHaveAttribute("aria-controls", panel.id);
     }
     expect(panel).toHaveAccessibleName("Project Docker");
-    expect(panel).toContainElement(screen.getByTestId("project-settings"));
-
-    await userEvent.click(globalDocker);
-    await screen.findByTestId("global-settings");
-    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Global Docker");
-    expect(screen.getByRole("tabpanel")).toContainElement(
-      screen.getByTestId("global-settings"),
+    expect(screen.getByRole("tab", { name: "Docker Project" })).toHaveAttribute(
+      "aria-selected",
+      "true",
     );
-    expect(projectDocker.id).not.toBe(globalDocker.id);
-  });
 
-  it("SWN-FR-QXTV, SWN-FR-KBNV: tells a section that exists in both groups apart by its group", async () => {
-    renderWindow("project/docker");
-    await screen.findByTestId("project-settings");
-
-    const globalDocker = within(
-      screen.getByRole("tablist", { name: "Global" }),
-    ).getByRole("tab", { name: "Docker" });
-    const projectDocker = within(
-      screen.getByRole("tablist", { name: "Project" }),
-    ).getByRole("tab", { name: "Docker" });
-    expect(globalDocker).toHaveAttribute("aria-selected", "false");
-    expect(projectDocker).toHaveAttribute("aria-selected", "true");
-    // The presented section is marked as current (SWN-FR-KBNV).
-    expect(projectDocker).toHaveAttribute("aria-current", "page");
-    expect(globalDocker).not.toHaveAttribute("aria-current");
-
-    await userEvent.click(globalDocker);
-    expect(globalDocker).toHaveAttribute("aria-selected", "true");
-    expect(projectDocker).toHaveAttribute("aria-selected", "false");
+    await userEvent.click(screen.getByRole("tab", { name: "Docker Global" }));
     expect(await screen.findByTestId("global-settings")).toBeInTheDocument();
     expect(screen.queryByTestId("project-settings")).toBeNull();
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Global Docker");
   });
 
-  it("SWN-FR-16: offers the Global group alone while no project is open", async () => {
+  it("SWN-FR-QOMI: a topic presents the section that it presented last", async () => {
+    renderWindow();
+    await screen.findByTestId("global-settings");
+    await userEvent.click(topic("Runs"));
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Global Isolation");
+    await userEvent.click(screen.getByRole("tab", { name: "Factory Project" }));
+    await userEvent.click(topic("Machines"));
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Global Docker");
+    await userEvent.click(topic("Runs"));
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Project Factory");
+  });
+
+  it("SWN-FR-16: offers no Project section while no project is open", async () => {
     context = NO_PROJECT;
     renderWindow();
     await screen.findByTestId("global-settings");
-
-    expect(screen.getByRole("tablist", { name: "Global" })).toBeInTheDocument();
-    // Absent, not disabled: no list, no label, no divider, no row.
-    expect(screen.queryByRole("tablist", { name: "Project" })).toBeNull();
-    expect(screen.queryByTestId("settings-group-project")).toBeNull();
-    expect(screen.queryByText("Change template")).toBeNull();
+    expect(screen.getByTestId("settings-legend")).toHaveTextContent(/^Global$/);
+    await userEvent.click(topic("Project basics"));
+    expect(tabs()).toEqual(["Recent projects Global"]);
+    await userEvent.click(topic("Machines"));
+    expect(tabs()).not.toContain("Docker Project");
   });
 
   it("SWN-FR-16: no route presents a Project section while no project is open", async () => {
     context = NO_PROJECT;
     renderWindow("project/template");
-    expect(
-      await screen.findByRole("heading", { name: "Appearance" }),
-    ).toBeInTheDocument();
-
+    expect(await screen.findByRole("heading", { name: "Appearance" })).toBeInTheDocument();
     act(() => {
       fireBusEvent("settings-window:route", { section: "project/graduation" });
     });
     act(() => {
-      fireBusEvent("settings-window:present-failure", {
-        section: "project/template",
-      });
+      fireBusEvent("settings-window:present-failure", { section: "project/template" });
     });
     expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
     expect(screen.queryByTestId("project-settings")).toBeNull();
   });
 
-  it("SWN-FR-KBNV: the arrow keys move between sections and across the divider", async () => {
+  it("SES-FR-AJEA: Find of the application menu moves the focus to the search field", async () => {
     renderWindow();
     await screen.findByTestId("global-settings");
-
-    const appearance = screen.getByRole("tab", { name: "Appearance" });
-    await userEvent.click(appearance);
-    appearance.focus();
-    await userEvent.keyboard("{ArrowDown}");
-    expect(screen.getByRole("tab", { name: "Navigation" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(screen.getByRole("tab", { name: "Navigation" })).toHaveFocus();
-
-    // From the first row, ArrowUp wraps to the last row of the last group.
-    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
-    const lastProjectRow = within(screen.getByRole("tablist", { name: "Project" })).getByRole("tab", {
-      name: "Indexing",
+    act(() => {
+      fireBusEvent("settings-window:find", undefined);
     });
-    expect(lastProjectRow).toHaveAttribute("aria-selected", "true");
-    expect(lastProjectRow).toHaveFocus();
-    expect(await screen.findByTestId("project-settings")).toBeInTheDocument();
-
-    // …and ArrowDown from there crosses back over the divider to the top.
-    await userEvent.keyboard("{ArrowDown}");
-    expect(screen.getByRole("tab", { name: "Appearance" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(screen.getByRole("textbox", { name: "Search settings" })).toHaveFocus();
   });
 
-  it("SWN-FR-FCRT: moves the keyboard focus into the window when it opens", async () => {
-    renderWindow("global/github");
-    await screen.findByRole("heading", { name: "GitHub" });
-    // The nav moves the focus in an effect after its first paint, so the
-    // heading can be found before the effect runs on a slow runner.
-    await waitFor(() => expect(screen.getByRole("tab", { name: "GitHub" })).toHaveFocus());
+  it("SWN-FR-KBNV: the arrow keys, Home and End move between topics and between tabs", async () => {
+    renderWindow();
+    await screen.findByTestId("global-settings");
+    act(() => topic("Look and behavior").focus());
+    await userEvent.keyboard("{ArrowDown}");
+    expect(topic("Project basics")).toHaveFocus();
+    expect(topic("Project basics")).toHaveAttribute("aria-current", "page");
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+    expect(topic("Plugins and adapters")).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    expect(topic("Look and behavior")).toHaveFocus();
+
+    // One stop for the nav and one for the tabs.
+    await userEvent.tab();
+    expect(screen.getByRole("tab", { name: "Appearance Global" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: "Navigation Global" })).toHaveFocus();
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Global Navigation");
+    await userEvent.keyboard("{End}");
+    expect(screen.getByRole("tab", { name: "Notifications Global" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: "Appearance Global" })).toHaveFocus();
   });
 });
 
@@ -426,10 +347,7 @@ describe("the window follows what the other one wrote (GLS-FR-05 / GLS-FR-20)", 
     renderGlobal();
     const body = await screen.findByTestId("global-settings");
     await waitFor(() =>
-      expect(within(body).getByRole("radio", { name: "Dark" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      ),
+      expect(within(body).getByRole("radio", { name: "Dark" })).toBeChecked(),
     );
 
     stored = { theme: "light" };
@@ -438,10 +356,7 @@ describe("the window follows what the other one wrote (GLS-FR-05 / GLS-FR-20)", 
     });
 
     await waitFor(() =>
-      expect(within(body).getByRole("radio", { name: "Light" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      ),
+      expect(within(body).getByRole("radio", { name: "Light" })).toBeChecked(),
     );
     // The main window persisted it, so this section holds nothing to write.
     expect(within(body).queryByText(/Unsaved theme change/)).toBeNull();
@@ -503,7 +418,7 @@ describe("the save-before-close sweep (SWN-FR-08 / SWN-FR-10)", () => {
 
     // Away to another section, so the one holding the change is no longer the
     // one on screen — which is the whole of what SWN-FR-08 is about.
-    await userEvent.click(screen.getByRole("tab", { name: "Plugins" }));
+    await openSettingsSection("Plugins", "project");
     await screen.findByRole("heading", { name: "Plugins" });
     expect(screen.queryByLabelText("Markdown source")).toBeNull();
 
@@ -570,7 +485,7 @@ describe("a failed save cancels the close (SWN-FR-11)", () => {
 
     // The backend routes the window to the failed section (SWN-FR-11); the
     // author had navigated to Plugins in the meantime.
-    await userEvent.click(screen.getByText("Plugins"));
+    await openSettingsSection("Plugins", "project");
     act(() => {
       fireBusEvent("settings-window:present-failure", { section: "project/template" });
     });
@@ -732,7 +647,7 @@ describe("the GitHub token picker lives in this window (GHA-FR-20 / GHA-FR-21)",
     await waitFor(() =>
       expect(
         within(picker).getByRole("radio", { name: "personal" }),
-      ).toHaveAttribute("aria-checked", "true"),
+      ).toBeChecked(),
     );
     expect(
       within(picker).getByRole("radio", { name: "work laptop" }),
@@ -777,10 +692,7 @@ describe("the project's line-ending convention (SET-FR-10 / SET-FR-11)", () => {
     renderProject("project");
     const section = await screen.findByTestId("settings-line-endings");
     await waitFor(() =>
-      expect(within(section).getByRole("radio", { name: "LF" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      ),
+      expect(within(section).getByRole("radio", { name: "LF" })).toBeChecked(),
     );
 
     await userEvent.click(within(section).getByRole("radio", { name: "CRLF" }));
@@ -803,10 +715,7 @@ describe("the project's line-ending convention (SET-FR-10 / SET-FR-11)", () => {
     renderProject("project");
     const section = await screen.findByTestId("settings-line-endings");
     await waitFor(() =>
-      expect(within(section).getByRole("radio", { name: "LF" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      ),
+      expect(within(section).getByRole("radio", { name: "LF" })).toBeChecked(),
     );
 
     act(() => {
@@ -818,7 +727,7 @@ describe("the project's line-ending convention (SET-FR-10 / SET-FR-11)", () => {
         within(screen.getByTestId("settings-line-endings")).getByRole("radio", {
           name: "CRLF",
         }),
-      ).toHaveAttribute("aria-checked", "true"),
+      ).toBeChecked(),
     );
     // It reflected the write rather than repeating it.
     expect(savedConfigs).toEqual([]);
@@ -837,7 +746,7 @@ describe("both groups in one window (SWN-FR-06 / SWN-FR-08 / SWN-FR-11 / SWN-FR-
     expect(
       await screen.findByRole("heading", { name: "Implementation" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Implementation" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Implementation Project" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -853,7 +762,7 @@ describe("both groups in one window (SWN-FR-06 / SWN-FR-08 / SWN-FR-11 / SWN-FR-
       fireBusEvent("settings-window:route", { section: "global/notifications" });
     });
     await screen.findByRole("heading", { name: "Notifications" });
-    await userEvent.click(screen.getByRole("tab", { name: "Navigation" }));
+    await openSettingsSection("Navigation", "global");
     await screen.findByRole("heading", { name: "Navigation" });
 
     act(() => {
@@ -874,7 +783,7 @@ describe("both groups in one window (SWN-FR-06 / SWN-FR-08 / SWN-FR-11 / SWN-FR-
     });
 
     // Across the divider, so the group that holds the change is not on screen.
-    await userEvent.click(screen.getByRole("tab", { name: "Appearance" }));
+    await openSettingsSection("Appearance", "global");
     await screen.findByTestId("global-settings");
     expect(screen.queryByTestId("project-settings")).toBeNull();
 
@@ -901,7 +810,7 @@ describe("both groups in one window (SWN-FR-06 / SWN-FR-08 / SWN-FR-11 / SWN-FR-
       expect(screen.getByText(/Unsaved theme change/)).toBeInTheDocument(),
     );
 
-    await userEvent.click(screen.getByRole("tab", { name: "Implementation" }));
+    await openSettingsSection("Implementation", "project");
     await screen.findByTestId("project-settings");
 
     await requestSaveAndClose();
@@ -919,7 +828,7 @@ describe("both groups in one window (SWN-FR-06 / SWN-FR-08 / SWN-FR-11 / SWN-FR-
     expect(
       await screen.findByRole("heading", { name: "Appearance" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Appearance" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Appearance Global" })).toHaveAttribute(
       "aria-selected",
       "true",
     );

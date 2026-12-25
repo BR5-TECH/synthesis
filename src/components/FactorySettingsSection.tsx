@@ -213,26 +213,6 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
           />
         </SettingsRow>
         <SettingsRow
-          setting="project/factory:proof"
-          testId="factory-proof-group"
-          htmlFor="factory-proof"
-          below={errorFor("proofOfDelivery")}
-        >
-          <input
-            id="factory-proof"
-            className="set-switch"
-            type="checkbox"
-            checked={settings.proofOfDelivery}
-            disabled={saving}
-            onChange={(e) =>
-              void write("proofOfDelivery", { ...settings, proofOfDelivery: e.target.checked })
-            }
-          />
-        </SettingsRow>
-      </SettingsCard>
-
-      <SettingsCard>
-        <SettingsRow
           setting="project/factory:hld-files"
           testId="factory-hld-group"
           wide
@@ -373,6 +353,23 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
               </div>
             ))}
           </div>
+        </SettingsRow>
+        <SettingsRow
+          setting="project/factory:proof"
+          testId="factory-proof-group"
+          htmlFor="factory-proof"
+          below={errorFor("proofOfDelivery")}
+        >
+          <input
+            id="factory-proof"
+            className="set-switch"
+            type="checkbox"
+            checked={settings.proofOfDelivery}
+            disabled={saving}
+            onChange={(e) =>
+              void write("proofOfDelivery", { ...settings, proofOfDelivery: e.target.checked })
+            }
+          />
         </SettingsRow>
       </SettingsCard>
     </div>

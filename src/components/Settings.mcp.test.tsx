@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { resetLogBufferForTest } from "../logging";
 import { resetSettingsSections } from "../state/settingsSweep";
 import { otherCommand } from "../test/invokeMocks";
-import { Settings } from "../test/settingsHarness";
+import { Settings, openSettingsSection } from "../test/settingsHarness";
 
 // SET-FR-06 / MSS-FR-DZIQ: the MCP servers section of Project settings.
 const invokeMock = vi.fn();
@@ -34,7 +34,7 @@ afterEach(cleanup);
 describe("Project settings — MCP servers section", () => {
   it("SET-FR-06 / MSS-FR-DZIQ: the heading is followed by the sentence of the section, and the section is mounted", async () => {
     render(<Settings contentRoot="/p#0" lineEndings="lf" onSelectLineEndings={vi.fn()} />);
-    await userEvent.click(screen.getByRole("tab", { name: "MCP servers" }));
+    await openSettingsSection("MCP servers");
     const heading = screen.getByRole("heading", { name: "MCP servers" });
     expect(heading.nextElementSibling).toHaveTextContent(
       "The MCP servers whose tools the agents of this project can use.",

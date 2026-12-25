@@ -69,7 +69,7 @@ describe("the History size limit field", () => {
     await waitFor(() => expect(input).toHaveValue("37"));
     expect(invokeMock).toHaveBeenCalledWith("load_history_limit_percent");
     expect(screen.getByTestId("ai-api-history-limit-note")).toHaveTextContent(
-      "How much of the model's context window the discussion history may fill.",
+      "How much of the model's context window the discussion may fill.",
     );
   });
 

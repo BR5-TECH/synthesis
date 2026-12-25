@@ -376,12 +376,12 @@ export function IsolationSettings() {
                 max={host.diskGib}
                 value={disk}
                 text={`${disk} of ${host.diskGib} GB`}
-                describedBy="isolation-disk-note"
+                describedBy="isolation-disk-note isolation-disk-more"
                 onChange={setDiskDraft}
                 onCommit={commitDisk}
               />
             </SettingsRow>
-            <SettingsMore summary="What counts against the disk">
+            <SettingsMore summary="What counts against the disk" textId="isolation-disk-more">
               <p>
                 The value sizes the sandbox&apos;s own disk. The writable folders it caps include
                 the working copy. Images that tests pull into the Docker daemon of the VM count

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { Settings } from "../test/settingsHarness";
+import { Settings, openSettingsSection } from "../test/settingsHarness";
 import type { GithubBindingResolution, GithubTokenRecord } from "../types";
 
 // SET-FR-12: the Project section names the token this project authenticates
@@ -63,7 +63,7 @@ afterEach(cleanup);
  * its text because the section's own heading reads "Project" too.
  */
 async function openProjectSection() {
-  await userEvent.click(screen.getByRole("tab", { name: "Project" }));
+  await openSettingsSection("Project");
 }
 
 describe("Project settings — GitHub token (SET-FR-12)", () => {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { Settings } from "../test/settingsHarness";
+import { Settings, openSettingsSection } from "../test/settingsHarness";
 import type {
   AgenticIntegration,
   AgenticVendorId,
@@ -131,7 +131,7 @@ afterEach(cleanup);
  * its text because the section's own heading reads "Project" too.
  */
 async function openProjectSection() {
-  await userEvent.click(screen.getByRole("tab", { name: "Project" }));
+  await openSettingsSection("Project");
 }
 
 const noop = () => {};

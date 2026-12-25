@@ -303,7 +303,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           {
             item: "echo",
             label: "Echo cancellation",
-            note: "Turn it off when you use headphones and the agent's voice is too quiet. With speakers, the agent can hear itself.",
+            note: "Turn off when you use headphones and the agent's voice is too quiet. With speakers, the agent can hear itself.",
             words: "audio headphones feedback",
           },
         ],
@@ -330,7 +330,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           {
             item: "multi-persona",
             label: "Multi-persona conversations",
-            note: "The other agents advise the one you tag. With several tags or @all, one agent writes a Synthesis. Kept on this machine only.",
+            note: "The other agents advise the one you tag. With several tags or @all, one agent writes a Synthesis. The choice is yours: it is stored on this machine and never committed.",
             words: "advisors group synthesis",
           },
           {
@@ -505,7 +505,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           {
             item: "execution-time-limit",
             label: "Execution time limit",
-            note: "Bounds each conversation turn whose provider sets no turn timeout. Time per turn bounds implementation turns. Empty uses 2 hours.",
+            note: "Bounds each conversation turn whose provider sets no turn timeout. It does not bound implementation turns. Empty uses 2 hours.",
             words: "timeout minutes",
           },
           {

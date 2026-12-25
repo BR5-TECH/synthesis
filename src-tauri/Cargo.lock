@@ -10628,6 +10628,7 @@ dependencies = [
  "yaml_serde",
  "zeroize",
  "zip",
+ "zstd 0.13.3",
 ]
 
 [[package]]

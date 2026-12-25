@@ -20,21 +20,28 @@ const LINE_SEARCH_BYTES: usize = 64 * 1024;
 pub struct History {
     bytes: VecDeque<u8>,
     cap: usize,
+    /// TRS-FR-KXTD: the position after the last byte.
+    end: u64,
     /// TRS-FR-KKZU: the modes of every byte that the history dropped.
     dropped: ModeTracker,
 }
 
 impl History {
     pub fn new() -> Self {
-        Self::with_cap(HISTORY_CAP_BYTES)
+        // A session that is restored has the id of the earlier one. So a position
+        // of that one must not fit here by chance. A number of the page holds it.
+        let mut start = [0u8; 8];
+        let _ = getrandom::fill(&mut start[..6]);
+        Self { end: u64::from_le_bytes(start), ..Self::with_cap(HISTORY_CAP_BYTES) }
     }
 
     pub fn with_cap(cap: usize) -> Self {
-        Self { bytes: VecDeque::new(), cap: cap.max(1), dropped: ModeTracker::new() }
+        Self { bytes: VecDeque::new(), cap: cap.max(1), end: 0, dropped: ModeTracker::new() }
     }
 
     /// Adds output to the end, and drops the oldest bytes when the cap is passed.
     pub fn push(&mut self, data: &[u8]) {
+        self.end += data.len() as u64;
         if data.len() >= self.cap {
             let start = data.len() - self.cap;
             let mut tail = &data[start..];
@@ -62,14 +69,7 @@ impl History {
     /// that the cut falls in, where that line ends in the next
     /// `LINE_SEARCH_BYTES`. The history then starts on a line boundary.
     fn trim_to_line_start(&mut self, at_least: usize) {
-        let mut cut = at_least;
-        let from = at_least.saturating_sub(1);
-        let to = (at_least + LINE_SEARCH_BYTES).min(self.bytes.len());
-        if from < to {
-            if let Some(next) = self.bytes.range(from..to).position(|b| *b == b'\n') {
-                cut = (from + next + 1).max(at_least);
-            }
-        }
+        let cut = self.cut_at_line(at_least);
         if cut > 0 {
             let cut = cut.min(self.bytes.len());
             self.dropped.feed(self.bytes.range(..cut));
@@ -88,13 +88,48 @@ impl History {
     /// A copy of the whole history, for an attach (TRS-FR-HIIK). It starts
     /// with the sequences that set the modes of the dropped bytes (TRS-FR-KKZU).
     pub fn snapshot(&self) -> Vec<u8> {
-        let (a, b) = self.bytes.as_slices();
-        let preamble = self.dropped.preamble();
-        let mut out = Vec::with_capacity(preamble.len() + a.len() + b.len());
-        out.extend_from_slice(&preamble);
-        out.extend_from_slice(a);
-        out.extend_from_slice(b);
+        self.from(0, &self.dropped)
+    }
+
+    /// The bytes from `start` on, after the sequences of `modes`.
+    fn from(&self, start: usize, modes: &ModeTracker) -> Vec<u8> {
+        let mut out = modes.preamble();
+        out.extend(self.bytes.range(start..));
         out
+    }
+
+    /// TRS-FR-VQNB: the position of the output at the end of the history.
+    pub fn position(&self) -> u64 {
+        self.end
+    }
+
+    /// TRS-FR-VQNB: the output after a position. `None` where the history does not
+    /// hold all of it.
+    pub fn after(&self, position: u64) -> Option<Vec<u8>> {
+        let new = usize::try_from(self.end.checked_sub(position)?).ok()?;
+        let start = self.bytes.len().checked_sub(new)?;
+        Some(self.bytes.range(start..).copied().collect())
+    }
+
+    /// TRS-FR-MOLC: at most the last `most` bytes, from the start of a line where one
+    /// is near.
+    pub fn last(&self, most: usize) -> Vec<u8> {
+        let cut = self.cut_at_line(self.bytes.len().saturating_sub(most));
+        let mut modes = self.dropped.clone();
+        modes.feed(self.bytes.range(..cut));
+        self.from(cut, &modes)
+    }
+
+    /// The start of the next line after `at_least` bytes, or `at_least` where no line
+    /// ends in the next `LINE_SEARCH_BYTES`.
+    fn cut_at_line(&self, at_least: usize) -> usize {
+        let from = at_least.saturating_sub(1);
+        let to = (at_least + LINE_SEARCH_BYTES).min(self.bytes.len());
+        if at_least == 0 || from >= to {
+            return at_least;
+        }
+        let next = self.bytes.range(from..to).position(|b| *b == b'\n');
+        next.map_or(at_least, |next| (from + next + 1).max(at_least))
     }
 
     /// TRS-FR-NULR, TRS-FR-CXSV: the history is dropped.
@@ -122,6 +157,22 @@ mod tests {
         history.push(b"world\n");
         assert_eq!(history.snapshot(), b"hello world\n");
         assert_eq!(history.len(), 12);
+    }
+
+    // TRS-FR-VQNB, TRS-FR-MOLC: a tab gets what it does not have, or the last lines
+    // with the modes of what is left out.
+    #[test]
+    fn gives_the_part_that_a_tab_asks_for() {
+        let mut history = History::with_cap(24);
+        history.push(b"\x1b[?2004hline-1\nline-2\nline-3\n");
+        assert_eq!(history.position(), 29);
+        for (after, expected) in
+            [(29, Some(&b""[..])), (22, Some(b"line-3\n")), (8, None), (30, None)]
+        {
+            assert_eq!(history.after(after).as_deref(), expected, "{after}");
+        }
+        assert_eq!(history.last(10), b"\x1b[?2004hline-3\n");
+        assert_eq!(history.last(1000), history.snapshot());
     }
 
     // TRS-FR-IZWM: past the cap, the oldest bytes go first, up to a line start.

@@ -384,9 +384,21 @@ pub fn attach<R: Runtime>(
     app: &AppHandle<R>,
     terminal_id: &str,
     sink: Arc<dyn super::session::OutputSink>,
+    wish: AttachWish,
 ) -> Result<TerminalAttachment, TerminalError> {
     ensure_platform()?;
-    Ok(registry(app).get(terminal_id)?.attach(sink))
+    Ok(registry(app).get(terminal_id)?.attach(sink, wish))
+}
+
+/// RNV-FR-DTCH: the windows with these labels take no output any more, so no
+/// program of a project waits for them.
+#[cfg(feature = "windowless")]
+pub fn end_channels_of(app: &AppHandle<impl Runtime>, windows: &[String]) {
+    crate::project_scope::for_each_project(app, || {
+        for session in registry(app).all() {
+            session.end_channel_of(windows);
+        }
+    });
 }
 
 /// TRS-FR-NULR.

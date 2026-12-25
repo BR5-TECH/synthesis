@@ -9,12 +9,15 @@
 import { useSyncExternalStore } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
-import { onProjectResynced } from "../environmentEvents";
+import { onProjectContinued, onProjectResynced } from "../environmentEvents";
 import { logInfo, logWarn } from "../logging";
 
 let epoch = 0;
+/** The returns that missed no event (RNU-FR-CNTN). */
+let continued = 0;
 let following: Promise<UnlistenFn> | null = null;
 const readers = new Set<() => void>();
+const joiners = new Set<() => void>();
 const listeners = new Set<() => void>();
 
 /** Read everything again now, as after a reconnection. */
@@ -28,9 +31,19 @@ export function resyncNow(): void {
   for (const listener of [...listeners]) listener();
 }
 
+/** RNU-FR-CNTN: only what a connection carried itself joins it again. */
+function continueNow(): void {
+  continued += 1;
+  logInfo(["frontend"], "the window goes on after a reconnection", { joiners: joiners.size });
+  for (const join of [...joiners]) join();
+  for (const listener of [...listeners]) listener();
+}
+
 function follow(): void {
   if (following) return;
-  following = onProjectResynced(resyncNow);
+  following = Promise.all([onProjectResynced(resyncNow), onProjectContinued(continueNow)]).then(
+    (stops) => () => stops.forEach((stop) => stop()),
+  );
   following.catch((error: unknown) => {
     following = null;
     logWarn(["frontend"], "reconnections cannot be followed", { error: String(error) });
@@ -58,6 +71,15 @@ function subscribe(listener: () => void): () => void {
 export function onResync(read: () => void): () => void {
   readers.add(read);
   return () => readers.delete(read);
+}
+
+/**
+ * Join something to the connection again after a return that missed no event. The
+ * answer ends it.
+ */
+export function onContinue(join: () => void): () => void {
+  joiners.add(join);
+  return () => joiners.delete(join);
 }
 
 /**
@@ -96,9 +118,16 @@ export function useResyncEpoch(): number {
   return useSyncExternalStore(subscribe, () => epoch);
 }
 
+/** Counts each return of the connection, also one that missed no event. */
+export function useReturnEpoch(): number {
+  return useSyncExternalStore(subscribe, () => epoch + continued);
+}
+
 export function resetResyncForTest(): void {
   epoch = 0;
+  continued = 0;
   unfollow();
   readers.clear();
+  joiners.clear();
   listeners.clear();
 }

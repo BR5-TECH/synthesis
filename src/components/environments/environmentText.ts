@@ -21,6 +21,9 @@ export const STATE_TEXT: Record<EnvironmentLinkState, string> = {
   failed: "Connection failed",
 };
 
+/** RNU-FR-SLOW. */
+export const SLOW_TEXT = "Slow connection";
+
 export const TRANSPORT_TEXT: Record<EnvironmentTransport, string> = {
   ssh: "SSH",
   direct: "Direct",

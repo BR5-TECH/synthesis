@@ -140,6 +140,17 @@ impl Host {
         self.sh("systemctl start ssh");
     }
 
+    /// A weak cellular network from here on: 100 KB/s in each direction, and a
+    /// delay of 400 ms.
+    fn slow_down(&self) {
+        self.sh("tc qdisc add dev eth0 root netem delay 400ms 50ms rate 800kbit limit 2000");
+        // What comes in cannot wait in a queue here, so the network loses what is too
+        // much. A packet of the network of Docker can have 64 KB.
+        self.sh("tc qdisc add dev eth0 handle ffff: ingress \
+             && tc filter add dev eth0 parent ffff: protocol all matchall \
+                action police rate 800kbit burst 128kb mtu 66kb drop");
+    }
+
     fn restart(&self) {
         docker(&["restart", "--time", "5", NAME]);
         self.until("docker info >/dev/null 2>&1");
@@ -244,7 +255,8 @@ const TURN_RUNS: &str = "docker ps --format '{{.Image}}' | grep -q synthesis-rea
 // RNC-FR-INST, RNC-FR-SSHX, RNV-FR-DTCH, RNV-FR-STRT, RNV-FR-AWAY, RNV-FR-VLTF,
 // RNB-FR-ONNX, RNV-FR-LCKD, RNV-FR-KEPT, RNV-FR-HLOG, RNV-FR-NODK, RNV-FR-SAME: the author starts a run,
 // closes the laptop, and finds the finished run. Then the host starts again in the
-// middle of a run.
+// middle of a run. At last the network is slow (RNC-FR-ERJA, RNC-FR-HMQE,
+// TSK-FR-UENV).
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a Docker daemon that allows privileged containers; run `task uat:environment`"]
 async fn a_run_goes_on_while_the_laptop_is_closed() {
@@ -359,6 +371,41 @@ async fn a_run_goes_on_while_the_laptop_is_closed() {
     host.mend();
     author.reconnect().await;
     author.until_completed(&run).await;
+
+    // The network gets slow and breaks in the middle of a save and of a read. Each
+    // one comes to its end, and the window goes on.
+    host.slow_down();
+    author.laptop.forget_events();
+    // Text that does not get smaller by much.
+    let mut state = 7u64;
+    let mut word = || {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        state >> 8
+    };
+    let text: String = (0..60_000).map(|_| format!("{:x}{:x}\n", word(), word())).collect();
+    let made = author.ask("create_draft", json!({ "name": "large" })).await;
+    let draft = &made["draft"];
+    let file =
+        json!({ "id": draft["id"], "path": draft["promptPath"].as_str().unwrap_or("prompt.md") });
+    let mut save = file.clone();
+    save["body"] = json!(text);
+    let mut answers = Vec::new();
+    for (cmd, args) in [("save_draft_file_contents", save), ("load_draft_file_contents", file)] {
+        let started = Instant::now();
+        let asked = author.ask(cmd, args);
+        tokio::pin!(asked);
+        tokio::select! {
+            _ = &mut asked => panic!("{cmd} ended before the break"),
+            () = tokio::time::sleep(Duration::from_secs(4)) => {}
+        }
+        host.cut();
+        host.mend();
+        answers.push(asked.await);
+        eprintln!("{cmd} with a break took {:?}", started.elapsed());
+    }
+    let read = &answers[1];
+    assert!(read["body"].as_str() == Some(&text), "the text is whole");
+    author.laptop.until_event("project-continued", |_| true).await;
 
     let locked = json!({ "environment": environment, "mode": "locked" });
     author.laptop.ask("main", "set_environment_secret_mode", locked).await;

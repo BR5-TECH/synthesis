@@ -24,6 +24,7 @@ vi.mock("../../api", () => api);
 const bus = vi.hoisted(() => ({
   changed: (_change: unknown) => {},
   resynced: () => {},
+  continued: () => {},
   taken: (_by: string) => {},
 }));
 vi.mock("../../environmentEvents", () => {
@@ -34,6 +35,7 @@ vi.mock("../../environmentEvents", () => {
   return {
     onEnvironmentChanged: follow("changed"),
     onProjectResynced: follow("resynced"),
+    onProjectContinued: follow("continued"),
     onProjectTaken: follow("taken"),
   };
 });
@@ -142,14 +144,14 @@ describe("the layer over the project", () => {
     return { onOpenRun, onClose };
   };
 
-  it("RNU-FR-AWAY, RNV-FR-AWAY: an open and a reconnection show what ended, and a row opens its run", async () => {
+  it("RNU-FR-AWAY, RNU-FR-CNTN, RNV-FR-AWAY: an open and a reconnection show what ended, and a row opens its run", async () => {
     api.listEndedWhileAway
       .mockResolvedValueOnce([ended("g-1", "completed", "Add the export")])
       .mockResolvedValueOnce([ended("g-2", "awaiting_author", "Move the cache")]);
     const { onOpenRun } = await show();
     expect(await screen.findByRole("button", { name: /Add the export.*Completed/ })).toBeVisible();
 
-    act(() => bus.resynced());
+    act(() => bus.continued());
     // The host tells a run one time, so the first one stays in the list.
     const second = await screen.findByRole("button", { name: /Move the cache.*Asks you a question/ });
     expect(screen.getByRole("button", { name: /Add the export/ })).toBeVisible();
@@ -193,7 +195,7 @@ describe("the badge", () => {
     return { badge: await screen.findByRole("button", { name: /Build box/ }), beforeStop, onStopped };
   };
 
-  it("RNU-FR-BADG, RNU-FR-MENU: shows the state in words, and the menu shows the connection", async () => {
+  it("RNU-FR-BADG, RNU-FR-MENU, RNU-FR-SLOW: shows the state in words, and the menu shows the connection", async () => {
     const { badge } = await show();
     expect(badge).toHaveTextContent("Build boxSSH");
     await userEvent.click(badge);
@@ -202,7 +204,15 @@ describe("the badge", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Reconnect" }));
     expect(api.retryEnvironment).toHaveBeenCalledWith("b01d");
 
-    tell(lost());
+    // RNU-FR-SLOW: in words, and the actions stay.
+    tell(environment({ slow: true, delayMs: 640 }));
+    expect(badge).toHaveTextContent("Build boxSlow connection");
+    await userEvent.click(badge);
+    expect(screen.getByRole("menu")).toHaveTextContent("Slow connection over SSHDelay640 ms");
+    expect(screen.getByRole("menuitem", { name: /^Stop work/ })).toBeEnabled();
+    await userEvent.click(badge);
+
+    tell(lost({ slow: true }));
     expect(badge).toHaveTextContent("Reconnecting");
     await userEvent.click(badge);
     expect(screen.getByRole("menuitem", { name: /^Stop work/ })).toBeDisabled();

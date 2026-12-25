@@ -84,6 +84,13 @@ pub const NOTIFICATION: &str = "environment-notification";
 /// RNC-FR-TRST: an address for the browser of the laptop.
 pub const OPEN_URL: &str = "environment-open-url";
 
+/// RNC-FR-GVSU: the event says that something changed and adds nothing to what the
+/// window has, so one of two equal events is enough. A line of output is not such
+/// an event, because two lines can be equal.
+pub fn only_says_changed(name: &str) -> bool {
+    ["-changed", "-updated", "-appended"].iter().any(|end| name.ends_with(end))
+}
+
 pub fn is_known(name: &str) -> bool {
     ENVIRONMENT_EVENTS.contains(&name)
 }
@@ -99,6 +106,7 @@ mod tests {
         "environment-changed",
         "menu:zoom-set",
         "notification-activated",
+        "project-continued",
         "project-resynced",
         "project-taken",
         "project-window-close-requested",

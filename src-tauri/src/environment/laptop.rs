@@ -27,6 +27,8 @@ use self::keep::{Environment, State, Status};
 use self::reach::{Failure, Machines, SshMachines, Transport};
 use self::record::EnvironmentRecord;
 use super::address;
+use super::link::Ended;
+use super::protocol::Traffic;
 use crate::global_settings::GlobalSettingsStore;
 use crate::log_fields;
 use crate::logging::{self, Domain, BUFFER};
@@ -35,6 +37,7 @@ use crate::runtime::AppHandle;
 
 pub const ENVIRONMENT_CHANGED: &str = "environment-changed";
 pub const PROJECT_RESYNCED: &str = "project-resynced";
+pub const PROJECT_CONTINUED: &str = "project-continued";
 pub const PROJECT_TAKEN: &str = "project-taken";
 
 /// How often the laptop looks if it slept.
@@ -60,6 +63,8 @@ pub struct View {
     pub status: Status,
     #[serde(rename = "delayMs")]
     pub delay_ms: u64,
+    /// RNC-FR-DWPX.
+    pub slow: bool,
     /// This laptop cannot unlock the secrets after a restart of the host.
     #[serde(rename = "keyNotKept")]
     pub key_not_kept: bool,
@@ -126,6 +131,37 @@ impl Environments {
         );
     }
 
+    /// RNC-FR-XGUA.
+    pub fn log_end(&self, environment: &str, transport: Transport, ended: &Ended) {
+        let transport = if transport == Transport::Ssh { "ssh" } else { "direct" };
+        let Traffic { sent, sent_packed, received, received_packed } = ended.traffic;
+        logging::log_info(
+            &self.app(),
+            &BUFFER,
+            &[Domain::Backend, Domain::Remote],
+            "the connection of an environment ended",
+            log_fields! {
+                "environment" => environment, "transport" => transport, "code" => ended.why,
+                "seconds" => ended.stood.as_secs(),
+                "sentBytes" => sent, "sentPackedBytes" => sent_packed,
+                "receivedBytes" => received, "receivedPackedBytes" => received_packed
+            },
+        );
+    }
+
+    /// RNC-FR-XGUA.
+    fn log_return(&self, environment: &str, how: &str, away: Duration) {
+        logging::log_info(
+            &self.app(),
+            &BUFFER,
+            &[Domain::Backend, Domain::Remote],
+            "an environment came back",
+            log_fields! {
+                "environment" => environment, "code" => how, "awayMs" => away.as_millis() as u64
+            },
+        );
+    }
+
     // ---- Records -------------------------------------------------------------
 
     pub fn records(&self) -> Vec<EnvironmentRecord> {
@@ -155,8 +191,10 @@ impl Environments {
         let key_not_kept = running
             .as_ref()
             .is_some_and(|one| one.key_not_kept.load(std::sync::atomic::Ordering::SeqCst));
-        let delay_ms = running.map(|environment| environment.link.delay_ms()).unwrap_or_default();
-        View { record, status, delay_ms, key_not_kept }
+        let link = running.as_ref().map(|environment| &environment.link);
+        let delay_ms = link.map(|link| link.delay_ms()).unwrap_or_default();
+        let slow = link.is_some_and(|link| *link.slow().borrow());
+        View { record, status, delay_ms, slow, key_not_kept }
     }
 
     /// RNC-FR-STAT.
@@ -223,8 +261,7 @@ impl Environments {
         let Some(shown) = lock(&self.shown).remove(label) else { return };
         let running = lock(&self.running).get(&shown.environment).cloned();
         if let Some(environment) = running {
-            let detach = super::protocol::Message::Detach { window: label.to_string() };
-            environment.link.send(detach, Vec::new());
+            environment.link.detach(label);
         }
     }
 
@@ -251,14 +288,14 @@ impl Environments {
         }
     }
 
-    /// RNC-FR-SYNC.
-    fn resynced(&self, id: &str) {
+    /// RNC-FR-SYNC, RNC-FR-HMQE: tell the windows how the link came back.
+    fn came_back(&self, id: &str, event: &str) {
         let windows = lock(&self.shown).clone();
         for (label, shown) in windows {
             if let (true, Some(project)) = (shown.environment == id, &shown.project) {
                 if shown.taken_by.is_none() {
                     let payload = json!({ "projectId": address::address_of(id, project) });
-                    let _ = self.app().emit_to(label.as_str(), PROJECT_RESYNCED, payload);
+                    let _ = self.app().emit_to(label.as_str(), event, payload);
                 }
             }
         }

@@ -22,6 +22,10 @@ export const onEnvironmentChanged = (
 export const onProjectResynced = (handler: () => void): Promise<UnlistenFn> =>
   listenProject("project-resynced", () => handler());
 
+/** RNC-FR-HMQE: the connection came back, and no event was missed. */
+export const onProjectContinued = (handler: () => void): Promise<UnlistenFn> =>
+  listenProject("project-continued", () => handler());
+
 /** RNC-FR-TAKE. */
 export const onProjectTaken = (handler: (by: string) => void): Promise<UnlistenFn> =>
   listenProject<{ by: string }>("project-taken", (event) => handler(event.payload.by));

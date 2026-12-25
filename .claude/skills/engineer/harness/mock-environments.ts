@@ -28,7 +28,7 @@ const host = (name: string, change = {}) => ({
   ...change,
 });
 
-const base = { step: null, transport: null, failure: null, nextTryMs: null, host: null, delayMs: 0, keyNotKept: false };
+const base = { step: null, transport: null, failure: null, nextTryMs: null, host: null, delayMs: 0, slow: false, keyNotKept: false };
 let environments: any[] = flag("noenvs")
   ? []
   : [
@@ -43,7 +43,8 @@ let environments: any[] = flag("noenvs")
         state: "connected",
         transport: "ssh",
         host: host("build-box"),
-        delayMs: 24,
+        delayMs: flag("slowhost") ? 640 : 24,
+        slow: flag("slowhost"),
       },
       { ...base, id: "0ff1", name: "Office Mac", os: "macos", way: "ssh_only", sshHost: "cp-ssh", state: "disconnected" },
     ];
@@ -130,7 +131,7 @@ export function environmentsCommand(cmd: string, a: any): { value: unknown } | n
       if (a.environment) change(a.environment, { ...base, state: "disconnected" });
       return answer(undefined);
     case "retry_environment":
-      if (a.environment) void wait(500).then(() => change(a.environment, { ...base, state: "connected", transport: "ssh", host: host("build-box") })).then(() => fire("project-resynced", { projectId: REMOTE_PROJECT }));
+      if (a.environment) void wait(500).then(() => change(a.environment, { ...base, state: "connected", transport: "ssh", host: host("build-box") })).then(() => fire(flag("longbreak") ? "project-resynced" : "project-continued", { projectId: REMOTE_PROJECT }));
       return answer(undefined);
     case "save_environment":
       change(a.environment.id, a.environment);

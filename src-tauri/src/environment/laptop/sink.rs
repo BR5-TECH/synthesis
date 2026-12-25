@@ -105,6 +105,11 @@ impl Sink for Receiver {
         }
     }
 
+    fn resync(&self) {
+        self.all.log("events were dropped on a slow connection", &self.environment.id, None, "ok");
+        self.all.came_back(&self.environment.id, super::PROJECT_RESYNCED);
+    }
+
     fn channel(&self, window: &str, channel: u32, raw: bool, body: Vec<u8>) {
         if !self.all.shows_in(&self.environment.id, window) {
             return;

@@ -18,6 +18,7 @@ use crate::compute::ssh_config::ConfigHost;
 use crate::environment::copy::{self, Group, Left};
 use crate::environment::link::greet;
 use crate::environment::pairing::Code;
+use crate::environment::protocol::ComesBack;
 use crate::global_settings::GlobalSettingsStore;
 use crate::runtime::AppHandle;
 
@@ -142,7 +143,13 @@ async fn first_connection(
     };
     step(Step::Connect);
     let machine = all.machines().open(&app, host).await?;
-    let wish = Wish { laptop: &laptop, update_now, step: &step };
+    let wish = Wish {
+        laptop: &laptop,
+        comes_back: ComesBack::default(),
+        update_now,
+        known: false,
+        step: &step,
+    };
     let opened = install::open(&app, machine, &wish).await?;
     let found = opened.greeted.host.clone();
     opened.greeted.outbox.close();
@@ -254,7 +261,7 @@ async fn pair(all: &Environments, code: Code) -> Result<(), Failure> {
     let direct = DirectAddress { port: code.port, addresses: code.addresses };
     // The identity is checked before the secret goes out.
     let (reader, writer) = reach::direct(&direct, &code.environment, &identity, false).await?;
-    let greeted = greet(reader, writer, &laptop, Some(&code.secret)).await?;
+    let greeted = greet(reader, writer, &laptop, Some(&code.secret), ComesBack::default()).await?;
     greeted.outbox.close();
     note(
         all,

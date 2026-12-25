@@ -119,6 +119,7 @@
 .env-badge__button:hover { background: var(--bg-active); }
 .env-badge__dot { width: 7px; height: 7px; flex: none; border-radius: var(--r-full); background: var(--warn); }
 .env-badge__button[data-state="connected"] .env-badge__dot { background: var(--ok); }
+.env-badge__button[data-slow] .env-badge__dot { background: var(--warn); }
 .env-badge__button[data-state="failed"] .env-badge__dot { background: var(--danger); }
 .env-badge__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .env-badge__state { flex: none; color: var(--fg-2); }

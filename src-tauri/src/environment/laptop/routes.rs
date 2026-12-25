@@ -12,7 +12,8 @@ use tauri::Manager;
 
 use super::keep::Environment;
 use super::{address, export, sink, Environments, Shown};
-use crate::command_names::{class_of, is_service_command, Class};
+use crate::command_names::{class_of, is_service_command, keeps_order, Class};
+use crate::environment::link::Waiting;
 use crate::global_settings::GlobalSettingsStore;
 use crate::project_scope::PROJECT_ID_FIELD;
 use crate::runtime::AppRuntime;
@@ -133,8 +134,14 @@ where
             body: message.payload().clone(),
         };
         let resolver = invoke.resolver;
+        // RNC-FR-OZKD: it is on its way before the window sends the next one.
+        let sent = keeps_order(&call.cmd).then(|| call.begin(&all, &to));
         tauri::async_runtime::spawn(async move {
-            match call.run(&all, &to).await {
+            let answer = match sent {
+                Some(waiting) => reply_to(&all.environment(&to), &to, waiting).await,
+                None => call.run(&all, &to).await,
+            };
+            match answer {
                 Ok(body) => resolver.respond(Ok(body)),
                 Err(error) => resolver.respond::<InvokeResponseBody>(Err(InvokeError(error))),
             }
@@ -200,39 +207,34 @@ impl Call {
 
     /// RNC-FR-ROUT: the service runs the command as it is.
     async fn pass(self, all: &Arc<Environments>, to: &str) -> Answer {
-        let (raw, body) = match self.body {
-            InvokeBody::Json(args) => (false, args.to_string().into_bytes()),
-            InvokeBody::Raw(bytes) => (true, bytes),
-        };
         let environment = all.environment(to);
         if matches!(self.cmd.as_str(), "start_mcp_sign_in" | "start_compute_sign_in") {
             environment.expect_sign_in();
         }
-        let reply = environment
-            .link
-            .request(&self.label, &self.cmd, self.headers, raw, body)
-            .await
-            .map_err(|error| text(error.wire()))?;
-        if reply.ok && CHANGES_THE_ENVIRONMENT.contains(&self.cmd.as_str()) {
+        let changes = CHANGES_THE_ENVIRONMENT.contains(&self.cmd.as_str());
+        let answer = reply_to(&environment, to, self.send(&environment)).await;
+        if answer.is_ok() && changes {
             environment.look_again(all).await;
         }
-        if !reply.ok {
-            return Err(serde_json::from_slice(&reply.body).unwrap_or(Value::Null));
+        answer
+    }
+
+    /// Send a command that keeps its order.
+    fn begin(&self, all: &Arc<Environments>, to: &str) -> Waiting {
+        let mut body = self.body.clone();
+        if let InvokeBody::Json(args) = &mut body {
+            address::to_host(to, args);
         }
-        if reply.raw {
-            return Ok(InvokeResponseBody::Raw(reply.body));
-        }
-        // Most answers name no project, and a large document must not be read
-        // for that.
-        if memchr_project(&reply.body) {
-            if let Ok(mut value) = serde_json::from_slice(&reply.body) {
-                sink::address_projects(to, &mut value);
-                return json_answer(&value);
-            }
-        }
-        String::from_utf8(reply.body)
-            .map(InvokeResponseBody::Json)
-            .map_err(|_| text("environment_failed: The answer cannot be read."))
+        let (label, cmd, headers) = (self.label.clone(), self.cmd.clone(), self.headers.clone());
+        Call { label, cmd, headers, body }.send(&all.environment(to))
+    }
+
+    fn send(self, environment: &Environment) -> Waiting {
+        let (raw, body) = match self.body {
+            InvokeBody::Json(args) => (false, args.to_string().into_bytes()),
+            InvokeBody::Raw(bytes) => (true, bytes),
+        };
+        environment.link.begin(&self.label, &self.cmd, self.headers, raw, body)
     }
 
     /// Open a project of an environment in this window. The window counts as one
@@ -269,6 +271,27 @@ impl Call {
         }
         json_answer(&handle)
     }
+}
+
+/// The answer of the service, as the window reads it.
+async fn reply_to(environment: &Environment, to: &str, waiting: Waiting) -> Answer {
+    let reply = environment.link.wait(waiting).await.map_err(|error| text(error.wire()))?;
+    if !reply.ok {
+        return Err(serde_json::from_slice(&reply.body).unwrap_or(Value::Null));
+    }
+    if reply.raw {
+        return Ok(InvokeResponseBody::Raw(reply.body));
+    }
+    // Most answers name no project, and a large document must not be read for that.
+    if memchr_project(&reply.body) {
+        if let Ok(mut value) = serde_json::from_slice(&reply.body) {
+            sink::address_projects(to, &mut value);
+            return json_answer(&value);
+        }
+    }
+    String::from_utf8(reply.body)
+        .map(InvokeResponseBody::Json)
+        .map_err(|_| text("environment_failed: The answer cannot be read."))
 }
 
 fn memchr_project(body: &[u8]) -> bool {

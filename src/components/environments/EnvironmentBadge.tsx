@@ -10,7 +10,7 @@ import { useEnvironment } from "../../state/environments";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useChangedSettings } from "./useChangedSettings";
 import { useInFlightRuns } from "./useInFlightRuns";
-import { codeOf, sentenceOf, STATE_TEXT, TRANSPORT_TEXT } from "./environmentText";
+import { codeOf, sentenceOf, SLOW_TEXT, STATE_TEXT, TRANSPORT_TEXT } from "./environmentText";
 
 interface EnvironmentBadgeProps {
   environment: string;
@@ -59,6 +59,9 @@ export function EnvironmentBadge({
   const state = environment?.state ?? "connecting";
   const transport = environment?.transport ?? null;
   const connected = state === "connected";
+  // RNU-FR-SLOW.
+  const slow = connected && environment?.slow === true;
+  const stateText = slow ? SLOW_TEXT : STATE_TEXT[state];
   const choose = (act: () => void) => () => {
     setOpen(false);
     act();
@@ -70,6 +73,7 @@ export function EnvironmentBadge({
         type="button"
         className="env-badge__button"
         data-state={state}
+        data-slow={slow || undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         title={`This project is on ${name}`}
@@ -81,7 +85,7 @@ export function EnvironmentBadge({
         <span className="env-badge__dot" aria-hidden="true" />
         <span className="env-badge__name">{name}</span>
         <span className="env-badge__state">
-          {connected && transport ? TRANSPORT_TEXT[transport] : STATE_TEXT[state]}
+          {connected && !slow && transport ? TRANSPORT_TEXT[transport] : stateText}
         </span>
       </button>
       {open && (
@@ -89,7 +93,7 @@ export function EnvironmentBadge({
           <dl className="env-badge__facts">
             <dt>Connection</dt>
             <dd>
-              {STATE_TEXT[state]}
+              {stateText}
               {transport && ` over ${TRANSPORT_TEXT[transport]}`}
             </dd>
             {connected && (

@@ -47,8 +47,13 @@ pub struct Laptop {
     _whole: App,
 }
 
-const EVENTS: [&str; 4] =
-    ["environment-changed", "project-resynced", "project-tree-changed", "graduation-queue-changed"];
+const EVENTS: [&str; 5] = [
+    "environment-changed",
+    "project-continued",
+    "project-resynced",
+    "project-tree-changed",
+    "graduation-queue-changed",
+];
 
 impl Laptop {
     /// A laptop with its files in `home` and two windows, `main` and `other`.

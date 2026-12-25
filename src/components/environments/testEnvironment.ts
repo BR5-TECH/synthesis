@@ -27,6 +27,7 @@ export function environment(over: Partial<Environment> = {}): Environment {
     nextTryMs: null,
     host: HOST,
     delayMs: 12,
+    slow: false,
     keyNotKept: false,
     ...over,
   };

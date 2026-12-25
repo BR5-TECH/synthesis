@@ -12,7 +12,7 @@ use super::reach::{Failure, Machine, Opened, Reader, Transport};
 use crate::compute::shell::{capture, Input};
 use crate::environment::build::{build_time, fit, Fit, BUILD_ID};
 use crate::environment::link::{greet, Greeted};
-use crate::environment::protocol::{Host, Laptop};
+use crate::environment::protocol::{ComesBack, Host, Laptop};
 
 /// A folder with the packages, for a development build and for a test.
 pub const PACKAGES_VARIABLE: &str = "SYNTHESIS_HOST_PACKAGES";
@@ -40,8 +40,11 @@ pub enum Step {
 /// What an attempt needs besides the machine.
 pub struct Wish<'a> {
     pub laptop: &'a Laptop,
+    pub comes_back: ComesBack,
     /// RNC-FR-UPDT: end the turns that run, and do not wait for them.
     pub update_now: bool,
+    /// The last connection found the service of this build there.
+    pub known: bool,
     pub step: &'a (dyn Fn(Step) + Send + Sync),
 }
 
@@ -285,9 +288,13 @@ fn last_line(bytes: &[u8]) -> String {
     line.trim().chars().take(300).collect()
 }
 
-async fn join(machine: &dyn Machine, laptop: &Laptop) -> Result<Greeted<Reader>, Failure> {
+async fn join(
+    machine: &dyn Machine,
+    laptop: &Laptop,
+    comes_back: ComesBack,
+) -> Result<Greeted<Reader>, Failure> {
     let (reader, writer) = machine.join(&join_script()).await?;
-    let error = match greet(reader, writer, laptop, None).await {
+    let error = match greet(reader, writer, laptop, None, comes_back).await {
         Ok(greeted) => return Ok(greeted),
         Err(error) => error,
     };
@@ -334,6 +341,15 @@ pub async fn open(
     machine: Arc<dyn Machine>,
     wish: &Wish<'_>,
 ) -> Result<Opened, Failure> {
+    if wish.known {
+        // It is there still, almost always, and each question costs a round trip.
+        (wish.step)(Step::Start);
+        if let Ok(greeted) = join(machine.as_ref(), wish.laptop, wish.comes_back.clone()).await {
+            if greeted.host.build == BUILD_ID {
+                return Ok(Opened { greeted, transport: Transport::Ssh, machine: Some(machine) });
+            }
+        }
+    }
     let probed = capture(machine.as_ref(), &probe_script(), Input::None).await?;
     let found = read_probe(&probed.text());
     if let Some(current) = &found.current {
@@ -347,7 +363,7 @@ pub async fn open(
         install(app, machine.as_ref(), &found).await?;
     }
     (wish.step)(Step::Start);
-    let mut greeted = join(machine.as_ref(), wish.laptop).await?;
+    let mut greeted = join(machine.as_ref(), wish.laptop, wish.comes_back.clone()).await?;
     let ours = (BUILD_ID, build_time());
     match fit(ours, (&greeted.host.build, greeted.host.build_time)) {
         Fit::Same => {}
@@ -355,7 +371,7 @@ pub async fn open(
         Fit::Replace => {
             (wish.step)(Step::Update);
             end_older(machine.as_ref(), &mut greeted, wish.update_now).await?;
-            greeted = join(machine.as_ref(), wish.laptop).await?;
+            greeted = join(machine.as_ref(), wish.laptop, wish.comes_back.clone()).await?;
             if greeted.host.build != BUILD_ID {
                 return Err(Failure::new(ERR_START, "The older service did not end.", false));
             }

@@ -27,7 +27,8 @@ import { newHyperlinkTracker, registerOsc8Links, type HyperlinkTracker } from ".
 import { newLinkTooltip, type LinkTooltip } from "./terminalLinkTooltip";
 import { newColorQueryReplier, type ColorQueryReplier } from "./terminalColorQueries";
 import { resolveTerminalTheme, subscribeTerminalThemePreference, type ResolvedTerminalTheme } from "./terminalThemes";
-import { onResync } from "./resync";
+import { onContinue, onResync } from "./resync";
+import { windowEnvironment } from "./environmentAddress";
 
 /** TRM-FR-DTCA: the scrollback of each terminal, in lines. */
 export const TERMINAL_SCROLLBACK_LINES = 10_000;
@@ -52,6 +53,12 @@ export const TERMINAL_MEMORY_CAP_BYTES = 256 * 1024 * 1024;
  * that a new terminal replays can never make it again at once.
  */
 export const TERMINAL_REMAKE_MIN_OUTPUT_BYTES = 2 * 4 * 1024 * 1024;
+
+/**
+ * RNU-FR-TLST: the history that the first attach through a connection asks for. The
+ * whole history of 4 MiB takes a minute on a slow network.
+ */
+export const REMOTE_HISTORY_BYTES = 512 * 1024;
 
 interface ViewEntry {
   id: string;
@@ -85,6 +92,10 @@ interface ViewEntry {
   memory: WasmMemory | null;
   /** TRM-FR-VBOY: the bytes of output that the current terminal received. */
   received: number;
+  /** TRS-FR-VQNB: the position of the output after the last frame, once an attach told one. */
+  position: number | null;
+  /** Finds the links in the output of the current terminal, or null. */
+  hyperlinks: HyperlinkTracker | null;
   dispose: (() => void)[];
 }
 
@@ -317,6 +328,8 @@ function teardownTerm(entry: ViewEntry) {
   entry.term = null;
   entry.memory = null;
   entry.received = 0;
+  entry.position = null;
+  entry.hyperlinks = null;
   entry.host.replaceChildren();
 }
 
@@ -329,14 +342,65 @@ type RebuildReason = "theme" | "memory" | "reconnected";
  */
 onResync(() => {
   for (const entry of views.values()) {
-    if (entry.released) continue;
-    if (entry.host.isConnected) rebuild(entry, "reconnected", true);
-    else {
-      entry.stale = true;
-      entry.staleReason = "reconnected";
-    }
+    if (!entry.released) rebuildSoon(entry, "reconnected");
   }
 });
+
+/**
+ * RNU-FR-CNTN: the connection came back and missed no event. A terminal keeps its
+ * content, and a new attach brings the output after it. A hidden one too, because
+ * it stays attached (TRM-FR-ITAK).
+ */
+onContinue(() => {
+  for (const entry of views.values()) {
+    if (entry.released || !entry.term) continue;
+    if (entry.position === null) rebuildSoon(entry, "reconnected");
+    else void attachAgain(entry, entry.position);
+  }
+});
+
+/** Makes a shown terminal again now, and a hidden one when its tab shows. */
+function rebuildSoon(entry: ViewEntry, reason: RebuildReason) {
+  if (entry.host.isConnected) rebuild(entry, reason, true);
+  else {
+    entry.stale = true;
+    entry.staleReason = reason;
+  }
+}
+
+/**
+ * TRS-FR-VQNB: attaches the session after `position`. Where the output after it is
+ * gone or too much, no frame comes, and the terminal is made again.
+ */
+async function attachAgain(entry: ViewEntry, position: number): Promise<void> {
+  const generation = ++entry.generation;
+  const { id, hyperlinks } = entry;
+  const { foreground, background } = themeOf(entry).theme;
+  const colorQueries = colorQueriesFor(id, foreground, background);
+  if (!hyperlinks) return;
+  const write = frameHandler(entry, generation, colorQueries, hyperlinks);
+  // The frames can come before the answer, and only the answer says what they are.
+  let early: Uint8Array[] | null = [];
+  try {
+    const attachment = await api.attachTerminal(id, (frame) => (early ? early.push(frame) : write(frame)), {
+      after: position,
+      most: REMOTE_HISTORY_BYTES,
+    });
+    if (entry.released || generation !== entry.generation) return;
+    if (!attachment.continued) {
+      rebuildSoon(entry, "reconnected");
+      return;
+    }
+    logDebug(["frontend"], "terminal attached again", { terminalId: id, missedBytes: attachment.historyBytes });
+    const frames = early;
+    early = null;
+    entry.position = position;
+    frames.forEach(write);
+    colorQueries.historyKnown(attachment.historyBytes);
+  } catch (err) {
+    logWarn(["frontend"], "terminal attach failed", { terminalId: id, code: errorCode(err) });
+  }
+}
 
 /**
  * Makes the terminal of `entry` again. `keepFocus` keeps the focus where it is
@@ -477,9 +541,21 @@ async function start(
     // The frame handler is made outside this scope, so it holds no reference
     // to the terminal: Tauri keeps the callback of a channel for the life of
     // the page (TRM-FR-HQZN).
-    const attachment = await api.attachTerminal(id, frameHandler(entry, generation, colorQueries, hyperlinks));
+    entry.hyperlinks = hyperlinks;
+    const wish = windowEnvironment() === null ? {} : { most: REMOTE_HISTORY_BYTES };
+    const attachment = await api.attachTerminal(
+      id,
+      frameHandler(entry, generation, colorQueries, hyperlinks),
+      wish,
+    );
     logDebug(["frontend"], "terminal attached", { terminalId: id });
-    if (generation === entry.generation && !entry.released) colorQueries.historyKnown(attachment?.historyBytes);
+    if (generation === entry.generation && !entry.released) {
+      colorQueries.historyKnown(attachment?.historyBytes);
+      // Some frames are here already, and `received` has their bytes.
+      if (typeof attachment?.position === "number") {
+        entry.position = attachment.position - attachment.historyBytes + entry.received;
+      }
+    }
   } catch (err) {
     logWarn(["frontend"], "terminal attach failed", { terminalId: id, code: errorCode(err) });
   }
@@ -548,6 +624,7 @@ function frameHandler(
     }
     api.acknowledgeTerminalOutput(id, bytes).catch(() => {});
     colorQueries.scan(frame);
+    if (entry.position !== null) entry.position += bytes;
     if (term) {
       entry.received += bytes;
       capMemory(entry);
@@ -630,6 +707,8 @@ export function showTerminalView(id: string, container: HTMLElement): void {
       generation: 0,
       memory: null,
       received: 0,
+      position: null,
+      hyperlinks: null,
       dispose: [],
     };
     // TRM-FR-DHEM, TRM-FR-AJNK: one paste listener for the life of the host, in the capture

@@ -8,7 +8,7 @@ use tauri::ipc::{InvokeBody, InvokeResponseBody};
 pub use tauri::Listener;
 
 use super::reach::Machines;
-use crate::runtime::windowless::call::{call, view};
+use crate::runtime::windowless::call::{call, call_now, view};
 use crate::runtime::{AppHandle, AppRuntime};
 use crate::secret_vault::VaultBackend;
 
@@ -46,12 +46,35 @@ pub fn open_window(app: &AppHandle, label: &str) {
     view(app, label).expect("a hidden window");
 }
 
+/// Call a command that keeps its order, on this thread as a page does. The answer
+/// comes later.
+pub fn start(
+    app: &AppHandle,
+    label: &str,
+    cmd: &str,
+    args: Value,
+) -> tokio::sync::oneshot::Receiver<Result<(), Value>> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let respond = move |answer: Result<InvokeResponseBody, Value>| {
+        let _ = sender.send(answer.map(|_| ()));
+    };
+    call_now(app, label, cmd, InvokeBody::Json(args), Vec::new(), Box::new(respond));
+    receiver
+}
+
 /// Call a command as the page of a window does.
 pub async fn invoke(app: &AppHandle, label: &str, cmd: &str, args: Value) -> Result<Value, Value> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
-    call(app, label, cmd, InvokeBody::Json(args), Vec::new(), move |answer| {
-        let _ = sender.send(answer);
-    });
+    call(
+        app,
+        label,
+        cmd,
+        InvokeBody::Json(args),
+        Vec::new(),
+        Box::new(move |answer| {
+            let _ = sender.send(answer);
+        }),
+    );
     match receiver.await.expect("each command answers")? {
         InvokeResponseBody::Json(text) => Ok(serde_json::from_str(&text).unwrap_or(Value::Null)),
         InvokeResponseBody::Raw(bytes) => Ok(Value::from(bytes)),

@@ -333,6 +333,9 @@ rubato = "5"
 # archive comes through `fastembed` (NLL-FR-LTEO).
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-24"] }
 russh = "0.67"
+# RNC-FR-ZCFM, RNC-FR-NDIK: a connection to an environment. The crate is in the
+# tree already, and it compiles its library in.
+zstd = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

@@ -90,11 +90,41 @@ fn attach_sends_history_then_live_output() {
     let session = Session::new(spec("t1"), TerminalState::Running, None);
     session.push_output(b"before ");
     let sink = Arc::new(Recorder::default());
-    let attachment = session.attach(sink.clone());
+    let attachment = session.attach(sink.clone(), AttachWish::default());
     assert_eq!(attachment.history_bytes, 7);
     session.push_output(b"after");
     session.flush_due(Instant::now(), true);
     assert_eq!(sink.bytes(), b"before after");
+}
+
+// TRS-FR-KXTD, TRS-FR-VQNB, TRS-FR-MOLC: a tab that has the first output gets the rest. Where the
+// rest is gone or too much, it gets nothing and no channel, and attaches again.
+#[test]
+fn an_attach_gives_what_the_tab_does_not_have() {
+    for (name, back, most, expected, continued) in [
+        ("the rest", Some(6), None, "line-3+", true),
+        ("nothing new", Some(0), Some(5), "+", true),
+        ("too much", Some(6), Some(5), "", false),
+        ("gone", Some(100), None, "", false),
+        ("the last line", None, Some(8), "line-3+", false),
+    ] {
+        let session = Session::new(spec("t1"), TerminalState::Running, None);
+        session.push_output(b"line-1\nline-2\nline-3");
+        let first = session.attach(Arc::new(Recorder::default()), AttachWish::default());
+        let sink = Arc::new(Recorder::default());
+        let after = back.map(|back| first.position - back);
+        let attachment = session.attach(sink.clone(), AttachWish { after, most });
+        assert_eq!((attachment.position, attachment.continued), (first.position, continued));
+        session.push_output(b"+");
+        session.flush_due(Instant::now(), true);
+        assert_eq!(String::from_utf8(sink.bytes()).unwrap(), expected, "{name}");
+    }
+    // An earlier session with the same id does not fit by chance.
+    let position = |_| {
+        let session = Session::new(spec("t1"), TerminalState::Running, None);
+        session.attach(Arc::new(Recorder::default()), AttachWish::default()).position
+    };
+    assert_ne!(position(1), position(2));
 }
 
 // TRS-FR-HIIK: a new attach ends the earlier channel.
@@ -103,9 +133,9 @@ fn a_new_attach_replaces_the_earlier_channel() {
     let session = Session::new(spec("t1"), TerminalState::Running, None);
     let first = Arc::new(Recorder::default());
     let second = Arc::new(Recorder::default());
-    session.attach(first.clone());
+    session.attach(first.clone(), AttachWish::default());
     session.push_output(b"one");
-    session.attach(second.clone());
+    session.attach(second.clone(), AttachWish::default());
     session.push_output(b"two");
     session.flush_due(Instant::now(), true);
     assert_eq!(first.bytes(), b"");
@@ -117,7 +147,7 @@ fn a_new_attach_replaces_the_earlier_channel() {
 fn pending_output_waits_for_its_deadline() {
     let session = Session::new(spec("t1"), TerminalState::Running, None);
     let sink = Arc::new(Recorder::default());
-    session.attach(sink.clone());
+    session.attach(sink.clone(), AttachWish::default());
     let start = Instant::now();
     session.push_output(b"x");
     let deadline = session.flush_due(start, false).expect("a frame waits");
@@ -131,7 +161,7 @@ fn pending_output_waits_for_its_deadline() {
 fn holds_back_until_acknowledged() {
     let session = Session::new(spec("t1"), TerminalState::Running, None);
     let sink = Arc::new(Recorder::default());
-    session.attach(sink);
+    session.attach(sink, AttachWish::default());
     session.push_output(&vec![b'a'; HIGH_WATER_BYTES + MAX_FRAME_BYTES]);
     assert!(session.is_held_back());
     session.acknowledge(HIGH_WATER_BYTES + MAX_FRAME_BYTES);
@@ -150,7 +180,7 @@ fn never_holds_back_without_a_channel() {
 #[test]
 fn a_closed_channel_is_dropped() {
     let session = Session::new(spec("t1"), TerminalState::Running, None);
-    session.attach(Arc::new(Closed));
+    session.attach(Arc::new(Closed), AttachWish::default());
     session.push_output(&vec![b'a'; MAX_FRAME_BYTES]);
     assert!(!session.is_held_back());
 }
@@ -187,7 +217,7 @@ fn pump_ends(
 async fn the_pump_moves_output_and_gives_the_exit() {
     let session = Arc::new(Session::new(spec("t1"), TerminalState::Running, None));
     let sink = Arc::new(Recorder::default());
-    session.attach(sink.clone());
+    session.attach(sink.clone(), AttachWish::default());
     let (handle, out_tx, exit_tx, _control) = fake_process();
     let (task, ends) = pump_ends(session.clone(), handle);
     out_tx.send(b"hello".to_vec()).await.unwrap();
@@ -220,7 +250,7 @@ async fn a_lost_client_is_no_exit() {
 fn a_finished_session_drops_its_history_once() {
     let session = Session::new(spec("t1"), TerminalState::Running, None);
     assert!(session.started(Arc::new(FakeControl::default()), None));
-    session.attach(Arc::new(Recorder::default()));
+    session.attach(Arc::new(Recorder::default()), AttachWish::default());
     session.push_output(b"bye");
     assert!(session.finished());
     assert!(!session.has_history());
@@ -325,7 +355,7 @@ fn pinned_and_busy_are_held() {
 #[tokio::test]
 async fn a_close_while_held_back_lets_the_pump_end() {
     let session = Arc::new(Session::new(spec("t1"), TerminalState::Running, None));
-    session.attach(Arc::new(Recorder::default()));
+    session.attach(Arc::new(Recorder::default()), AttachWish::default());
     let (handle, out_tx, exit_tx, _control) = fake_process();
     let task = tokio::spawn(pump(session.clone(), handle, |_| {}));
     out_tx.send(vec![b'a'; HIGH_WATER_BYTES + MAX_FRAME_BYTES]).await.unwrap();
@@ -344,7 +374,7 @@ async fn a_close_while_held_back_lets_the_pump_end() {
 #[test]
 fn a_gone_target_holds_nothing_back() {
     let session = Session::new(spec("t1"), TerminalState::Running, None);
-    session.attach(Arc::new(Recorder::default()));
+    session.attach(Arc::new(Recorder::default()), AttachWish::default());
     session.push_output(&vec![b'a'; HIGH_WATER_BYTES + MAX_FRAME_BYTES]);
     assert!(session.is_held_back());
     session.target_gone();

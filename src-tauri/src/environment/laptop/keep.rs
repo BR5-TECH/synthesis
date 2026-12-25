@@ -1,6 +1,7 @@
 //! One environment on a laptop: its connection, which comes back by itself, and
 //! its state (RNC-FR-STAT … RNC-FR-SYNC).
 
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -25,6 +26,10 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// the next one more time, so many signs do not stop a slow connection.
 const OLD_TRY: Duration = Duration::from_secs(5);
 const LONGEST_TRY: Duration = Duration::from_secs(80);
+/// RNC-FR-WAYS: how long SSH waits for the direct connection. It waits longer where
+/// the last connection was direct, because the laptop probably did not move.
+const DIRECT_AHEAD: Duration = Duration::from_millis(300);
+const DIRECT_AGAIN_AHEAD: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -80,6 +85,10 @@ pub struct Environment {
     update_now: AtomicBool,
     /// The windows had a connection, so the next one is a return (RNC-FR-SYNC).
     was_connected: AtomicBool,
+    /// When the last connection ended.
+    lost_at: Mutex<Option<std::time::Instant>>,
+    /// The way of the last connection.
+    last_way: Mutex<Option<Transport>>,
     /// The system keychain refused the key of the secrets (RNV-FR-LCKD).
     pub key_not_kept: AtomicBool,
     /// When the author last started a sign-in in the browser.
@@ -101,6 +110,8 @@ impl Environment {
             wake: Notify::new(),
             update_now: Default::default(),
             was_connected: Default::default(),
+            lost_at: Default::default(),
+            last_way: Default::default(),
             key_not_kept: Default::default(),
             sign_in: Default::default(),
         })
@@ -321,29 +332,39 @@ impl Environment {
         let app = all.app();
         let record = all.record(&self.id)?;
         let (identity, laptop) = this_laptop()?;
+        let last = *lock(&self.last_way);
         let (direct, ssh) = record.ways();
-        if let Some(address) = direct {
-            match self.open_direct(address, &identity, &laptop, ssh.is_some()).await {
-                Ok(opened) => return Ok(opened),
-                Err(failure) if failure.code == reach::ERR_IDENTITY || ssh.is_none() => {
-                    return Err(failure)
-                }
-                Err(_) => {}
-            }
-        }
         let Some(host) = ssh else {
-            return Err(Failure::new(
-                "environment_failed",
-                "This environment has no connection. Add one in its settings.",
-                true,
-            ));
+            let Some(address) = direct else {
+                return Err(Failure::new(
+                    "environment_failed",
+                    "This environment has no connection. Add one in its settings.",
+                    true,
+                ));
+            };
+            return self.open_direct(address, &identity, &laptop, false).await;
         };
-        let machine = all.machines().open(&app, host).await?;
+        let machine = match direct {
+            None => all.machines().open(&app, host).await?,
+            Some(address) => {
+                let direct = self.open_direct(address, &identity, &laptop, true);
+                let ssh = all.machines().open(&app, host);
+                match first_ready(direct, ssh, ahead_of_ssh(last)).await? {
+                    First::Direct(opened) => return Ok(opened),
+                    First::Ssh(machine) => machine,
+                }
+            }
+        };
         let step = |step| self.change(all, |status| status.step = Some(step));
         let update_now = self.update_now.load(Ordering::SeqCst);
-        let opened =
-            install::open(&app, machine, &Wish { laptop: &laptop, update_now, step: &step })
-                .await?;
+        let known = last == Some(Transport::Ssh);
+        if known {
+            // A try that fails asks the host again.
+            *lock(&self.last_way) = None;
+        }
+        let comes_back = self.link.comes_back();
+        let wish = Wish { laptop: &laptop, comes_back, update_now, known, step: &step };
+        let opened = install::open(&app, machine, &wish).await?;
         self.update_now.store(false, Ordering::SeqCst);
         if opened.greeted.host.environment != self.id {
             return Err(Failure::new(
@@ -363,7 +384,7 @@ impl Environment {
         first: bool,
     ) -> Result<Opened, Failure> {
         let (reader, writer) = reach::direct(address, &self.id, identity, first).await?;
-        let greeted = greet(reader, writer, laptop, None).await?;
+        let greeted = greet(reader, writer, laptop, None, self.link.comes_back()).await?;
         let theirs = (greeted.host.build.as_str(), greeted.host.build_time);
         match fit((BUILD_ID, build_time()), theirs) {
             Fit::Same => Ok(Opened { greeted, transport: Transport::Direct, machine: None }),
@@ -379,6 +400,9 @@ impl Environment {
     /// Serve a connection to its end.
     async fn serve(self: &Arc<Self>, all: &Arc<Environments>, opened: Opened, again: bool) {
         let Opened { greeted, transport, machine } = opened;
+        *lock(&self.last_way) = Some(transport);
+        let continues = greeted.continues();
+        let away = lock(&self.lost_at).take().map(|at| at.elapsed());
         let mut host = greeted.host.clone();
         if host.locked {
             // RNV-FR-LCKD. The message goes out before each request.
@@ -393,30 +417,54 @@ impl Environment {
             if !self.wanted.load(Ordering::SeqCst) {
                 self.link.hang_up();
             }
-            if let Some(locked) = self.learn(all, &host).await {
-                host.locked = locked;
+            // RNC-FR-HMQE: the service sends what the windows missed, so nobody
+            // waits for more.
+            if !continues {
+                if let Some(locked) = self.learn(all, &host).await {
+                    host.locked = locked;
+                }
             }
             self.change(all, |status| {
                 *status = Status {
                     state: State::Connected,
                     transport: Some(transport),
-                    host: Some(host),
+                    host: Some(host.clone()),
                     ..Default::default()
                 }
             });
-            all.come_back(self).await;
+            if !continues {
+                all.come_back(self).await;
+            }
             all.log("an environment is connected", &self.id, Some(transport), "ok");
             if again {
-                all.resynced(&self.id);
+                let how = if continues { "continued" } else { "resynced" };
+                all.log_return(&self.id, how, away.unwrap_or_default());
+                all.came_back(
+                    &self.id,
+                    if continues { super::PROJECT_CONTINUED } else { super::PROJECT_RESYNCED },
+                );
             }
-            std::future::pending::<()>().await;
+            if continues {
+                if let Some(locked) = self.learn(all, &host).await {
+                    self.set_locked(locked);
+                    all.publish(&self.id);
+                }
+            }
+            // RNC-FR-DWPX.
+            let mut slow = self.link.slow();
+            while slow.changed().await.is_ok() {
+                all.publish(&self.id);
+            }
         };
-        let why = tokio::select! {
-            why = self.link.serve(greeted, &sink) => why,
-            () = arrive => "ended",
+        let ended = tokio::select! {
+            ended = self.link.serve(greeted, &sink) => Some(ended),
+            () = arrive => None,
         };
         drop(machine);
-        all.log("the connection of an environment ended", &self.id, Some(transport), why);
+        *lock(&self.lost_at) = Some(std::time::Instant::now());
+        if let Some(ended) = ended {
+            all.log_end(&self.id, transport, &ended);
+        }
     }
 
     /// The author changed something of the environment.
@@ -444,9 +492,108 @@ impl Environment {
     }
 }
 
+fn ahead_of_ssh(last: Option<Transport>) -> Duration {
+    match last {
+        Some(Transport::Direct) => DIRECT_AGAIN_AHEAD,
+        _ => DIRECT_AHEAD,
+    }
+}
+
+enum First<D, S> {
+    Direct(D),
+    Ssh(S),
+}
+
+/// RNC-FR-WAYS: the way that is ready first. SSH starts later, or when the direct
+/// connection fails. A service with another identity ends both (RNC-FR-TLSM).
+async fn first_ready<D, S>(
+    direct: impl Future<Output = Result<D, Failure>>,
+    ssh: impl Future<Output = Result<S, Failure>>,
+    ahead: Duration,
+) -> Result<First<D, S>, Failure> {
+    let failed = Notify::new();
+    let ssh = async {
+        tokio::select! {
+            () = tokio::time::sleep(ahead) => {}
+            () = failed.notified() => {}
+        }
+        ssh.await
+    };
+    tokio::pin!(direct, ssh);
+    tokio::select! {
+        biased;
+        opened = &mut direct => match opened {
+            Ok(opened) => Ok(First::Direct(opened)),
+            Err(failure) if failure.code == reach::ERR_IDENTITY => Err(failure),
+            Err(_) => {
+                failed.notify_one();
+                ssh.await.map(First::Ssh)
+            }
+        },
+        machine = &mut ssh => match machine {
+            Ok(machine) => Ok(First::Ssh(machine)),
+            // What SSH says is what the author can correct.
+            Err(failure) => match direct.await {
+                Ok(opened) => Ok(First::Direct(opened)),
+                Err(other) if other.code == reach::ERR_IDENTITY => Err(other),
+                Err(_) => Err(failure),
+            },
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // RNC-FR-WAYS, RNC-FR-TLSM: the way that is ready first, with some time ahead
+    // for the direct one. Times are in milliseconds.
+    #[tokio::test(start_paused = true)]
+    async fn the_way_that_is_ready_first_is_used() {
+        const GONE: &str = "environment_unreachable";
+        let ahead = [None, Some(Transport::Ssh), Some(Transport::Direct)].map(ahead_of_ssh);
+        assert_eq!(ahead.map(|ahead| ahead.as_millis()), [300, 300, 3_000]);
+        let after = |ms, result: Result<&'static str, &'static str>| async move {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            result.map_err(|code| Failure::new(code, "", false))
+        };
+        for (name, direct, ssh, ahead, expected, took) in [
+            ("on the LAN", (5, Ok("d")), (80, Ok("s")), 300, Ok("d"), 5),
+            ("away", (3_000, Err(GONE)), (900, Ok("s")), 300, Ok("s"), 1_200),
+            ("refused at once", (10, Err(GONE)), (900, Ok("s")), 3_000, Ok("s"), 910),
+            ("a slow direct one", (700, Ok("d")), (900, Ok("s")), 300, Ok("d"), 700),
+            ("no SSH", (2_000, Ok("d")), (100, Err("ssh")), 300, Ok("d"), 2_000),
+            (
+                "another one late",
+                (2_000, Err(reach::ERR_IDENTITY)),
+                (100, Err("ssh")),
+                300,
+                Err(reach::ERR_IDENTITY),
+                2_000,
+            ),
+            ("nothing", (3_000, Err(GONE)), (100, Err("ssh")), 300, Err("ssh"), 3_000),
+            (
+                "another one",
+                (50, Err(reach::ERR_IDENTITY)),
+                (900, Ok("s")),
+                300,
+                Err(reach::ERR_IDENTITY),
+                50,
+            ),
+        ] {
+            let began = tokio::time::Instant::now();
+            let direct = after(direct.0, direct.1);
+            let first =
+                first_ready(direct, after(ssh.0, ssh.1), Duration::from_millis(ahead)).await;
+            let first = first.map(|(First::Direct(way) | First::Ssh(way))| way);
+            assert_eq!(
+                first.as_ref().map_err(|f| f.code.as_str()),
+                expected.as_ref().copied().as_ref().map_err(|e| **e),
+                "{name}"
+            );
+            assert_eq!(began.elapsed().as_millis(), took, "{name}");
+        }
+    }
 
     // RNC-FR-RETR: from 1 to 30 seconds, and it stays there.
     #[test]

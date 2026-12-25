@@ -66,7 +66,7 @@ The Terminals panel and the terminal tab let the author open an interactive term
     - *Why:* `ghostty-web` reads the pixel ratio once, and keeps its drawing scale only in the canvas state, which the WebView can reset. The WebView can also discard the drawing surface while the canvas still reports the old drawing scale.
 37. **TRM-FR-LXHQ** When the window becomes visible or takes the focus, each terminal makes its drawing surface again and draws all of its text at the current pixel ratio on its next frame. When a terminal tab shows, its terminal does the same. This applies also to the terminals of hidden tabs, and it needs no change of the window's size.
     - *Why:* while another app is full screen or the window is behind other windows, the WebView can discard the drawing surface of a terminal and give no sign of it, and the terminal library draws only the rows that changed.
-38. **TRM-FR-AULS** When the tab opens, it calls `"attach terminal (id, output)"`, writes the history and then the live output into the terminal, and calls `"acknowledge terminal output (id, bytes)"` for each frame it received. A frame that the terminal fails to write is also acknowledged. The first failed write of each terminal emits one `WARN` record.
+38. **TRM-FR-AULS** When the tab opens, it calls `"attach terminal (id, output, after, most)"`, writes the history and then the live output into the terminal, and calls `"acknowledge terminal output (id, bytes)"` for each frame it received. A frame that the terminal fails to write is also acknowledged. The first failed write of each terminal emits one `WARN` record.
 39. **TRM-FR-ITAK** A tab that is not the active tab stays attached and keeps writing output, so the tab shows the current output when it becomes active again.
 40. **TRM-FR-JXLA** Closing a tab calls `"detach terminal (id)"` and ends no session. The row stays, with its pinned state.
 41. **TRM-FR-RFVP** While the terminal has the focus, every key without the platform's command modifier goes to the session, Ctrl with a letter included. Ctrl+Tab and Ctrl+Shift+Tab stay with the project tabs (per `PJT-project-tabs.md` PJT-FR-EKKA). On Linux, no application menu accelerator acts on a key that goes to the session.
@@ -158,7 +158,7 @@ Layout notes:
   - `"list terminal targets"` — the targets and kinds of the New terminal menu. Owned by `../core/TRS-terminal-sessions.md`.
   - `"list terminals"` — the panel's rows. Owned by `../core/TRS-terminal-sessions.md`.
   - `"create terminal (target, kind, vendor, start folder)"` — the menu's kind entries. Owned by `../core/TRS-terminal-sessions.md`. The **Terminal Tab** entry of the Project panel context menu (per `LCM-library-context-menu.md` LCM-FR-XWFO) and the **Open terminal** menu of a run (per `GRU-graduation-runs.md` GRU-FR-DQCQ) also create a session, and its tab opens here.
-  - `"attach terminal (id, output)"` — a tab's output. Owned by `../core/TRS-terminal-sessions.md`.
+  - `"attach terminal (id, output, after, most)"` — a tab's output. Owned by `../core/TRS-terminal-sessions.md`.
   - `"detach terminal (id)"` — a tab's close. Owned by `../core/TRS-terminal-sessions.md`.
   - `"write terminal input (id, data)"` — keys and pastes. Owned by `../core/TRS-terminal-sessions.md`.
   - `"save terminal paste image (id, image)"` — an image paste. Owned by `../core/TRS-terminal-sessions.md`.

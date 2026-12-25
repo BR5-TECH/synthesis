@@ -78,6 +78,10 @@ export interface TerminalSummary {
 export interface TerminalAttachment {
   state: TerminalState;
   historyBytes: number;
+  /** TRS-FR-VQNB: the position of the output at the end of that history. */
+  position: number;
+  /** The history starts at the position that the tab asked for. */
+  continued: boolean;
 }
 
 /** The typed error a terminal command rejects with. */

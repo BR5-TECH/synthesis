@@ -67,6 +67,10 @@ export interface KindFacts extends MachineSize {
   diskRules: DiskRules | null;
   /** AWP-FR-TUVC: what the login needs, by name. Empty where the vendor has no names. */
   permissions: string[];
+  /** MSZ-FR-ZDER: how the author signs in. */
+  login: "token" | "browser";
+  /** MSZ-FR-ZDER: the locations of each area of the world, in the order of use. */
+  areas: { area: string; locations: string[] }[];
 }
 
 /** MSZ-FR-JMUR: the price of a size. */

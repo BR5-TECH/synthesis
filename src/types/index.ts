@@ -63,3 +63,5 @@ export * from "./terminals";
 export * from "./diagnostics";
 export * from "./synthesisStatus";
 export * from "./environments";
+export * from "./move";
+export * from "./cloudHosts";

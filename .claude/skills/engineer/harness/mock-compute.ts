@@ -20,7 +20,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const changed = () => (globalThis as any).__fireBusEvent?.("compute-changed");
 const HOUR = 3_600_000;
 
-const providers: any[] = [
+export const providers: any[] = [
   {
     id: "cp-ssh",
     label: "Build server",
@@ -88,6 +88,8 @@ const providers: any[] = [
     loginRequired: true,
   },
 ];
+
+if (has("noproviders")) providers.splice(0, providers.length, ...providers.filter((one) => !one.provisions));
 
 /** A sign-in completes after this time, so that the wait shows. */
 const SIGN_IN_MS = 1500;

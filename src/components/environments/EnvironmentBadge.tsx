@@ -19,6 +19,8 @@ interface EnvironmentBadgeProps {
   projectName: string;
   /** Open the settings at the section of the environments. */
   onSettings: () => void;
+  /** RNU-FR-IXJM: open the move dialog. */
+  onMove: () => void;
   /** Write the pending changes. `false` keeps the project as it is. */
   beforeStop: () => Promise<boolean>;
   /** Close the project here after its work was stopped on the host. */
@@ -30,6 +32,7 @@ export function EnvironmentBadge({
   project,
   projectName,
   onSettings,
+  onMove,
   beforeStop,
   onStopped,
 }: EnvironmentBadgeProps) {
@@ -119,6 +122,9 @@ export function EnvironmentBadge({
               </>
             )}
           </dl>
+          <button type="button" role="menuitem" disabled={!connected} onClick={choose(onMove)}>
+            Move project…
+          </button>
           <button
             type="button"
             role="menuitem"

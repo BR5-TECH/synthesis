@@ -93,8 +93,37 @@ export function invoke<T>(
   return inOrder(key, () => send<T>(cmd, rest));
 }
 
+/**
+ * The commands of the providers that a new cloud host needs. A VM that holds
+ * projects belongs to the laptop (`CLH-cloud-hosts.md` CLH-FR-ZFCF), so in a
+ * window of an environment they do not go to the host.
+ */
+const OF_PROVIDERS: ReadonlySet<string> = new Set([
+  "list_compute_kinds",
+  "list_compute_providers",
+  "save_compute_provider",
+  "test_compute_provider",
+  "start_compute_sign_in",
+  "cancel_compute_sign_in",
+  "list_compute_roles",
+]);
+let surfacesOfTheLaptop = 0;
+
+/** Until the answer is called, the commands of the providers run on the laptop. */
+export function runProvidersOnLaptop(): () => void {
+  surfacesOfTheLaptop += 1;
+  let isHeld = true;
+  return () => {
+    if (isHeld) surfacesOfTheLaptop -= 1;
+    isHeld = false;
+  };
+}
+
 function send<T>(cmd: string, rest: [args?: InvokeArgs, options?: InvokeOptions]): Promise<T> {
   const [args, options] = rest;
+  if (surfacesOfTheLaptop > 0 && OF_PROVIDERS.has(cmd) && (args === undefined || isPayloadObject(args))) {
+    return coreInvoke<T>(cmd, { ...(args ?? {}), onLaptop: true }, options);
+  }
   if (!payloadProjectIdEnabled || windowProjectId === null || (args !== undefined && !isPayloadObject(args))) {
     return coreInvoke<T>(cmd, ...rest);
   }

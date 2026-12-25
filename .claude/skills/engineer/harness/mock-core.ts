@@ -2,6 +2,7 @@
 
 import { computeCommand, executorsFull, remoteRunView, stoppedRun } from "./mock-compute";
 import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
+import { movesCommand } from "./mock-moves";
 import { externalAgentsCommand } from "./mock-external-agents";
 import { cardOf, delegationCommand } from "./mock-delegation";
 import { toUnifiedEvent, unifiedInvoke } from "./mock-unified-discussions";
@@ -9517,6 +9518,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   if (delegation) return delegation.value;
   const external = externalAgentsCommand(cmd, a);
   if (external) return external.value;
+  const moves = movesCommand(cmd, a);
+  if (moves) return moves.value;
   const environments = environmentsCommand(cmd, a);
   if (environments) return environments.value;
   const compute = computeCommand(cmd, a);

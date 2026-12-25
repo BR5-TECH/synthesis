@@ -6,7 +6,13 @@
     "image": "docker-ce",
     "disk": null,
     "diskRules": null,
-    "permissions": []
+    "permissions": [],
+    "login": "token",
+    "areas": [
+      { "area": "europe", "locations": ["fsn1", "nbg1", "hel1"] },
+      { "area": "north_america", "locations": ["ash", "hil"] },
+      { "area": "asia", "locations": ["sin"] }
+    ]
   },
   {
     "kind": "aws",
@@ -26,6 +32,10 @@
       "ec2:CreateTags",
       "ec2:DescribeInstances",
       "ec2:StartInstances",
+      "ec2:StopInstances",
+      "ec2:ModifyInstanceAttribute",
+      "ec2:DescribeVolumes",
+      "ec2:ModifyVolume",
       "ec2:TerminateInstances",
       "ec2:DescribeInstanceTypes",
       "ec2:DescribeImages",
@@ -37,6 +47,16 @@
       "ec2:RevokeSecurityGroupIngress",
       "ssm:GetParameter",
       "pricing:GetProducts"
+    ],
+    "login": "browser",
+    "areas": [
+      { "area": "europe", "locations": ["eu-central-1", "eu-west-1", "eu-west-3", "eu-north-1", "eu-west-2", "eu-south-1", "eu-south-2", "eu-central-2"] },
+      { "area": "north_america", "locations": ["us-east-1", "us-east-2", "us-west-2", "ca-central-1", "us-west-1", "ca-west-1", "mx-central-1"] },
+      { "area": "south_america", "locations": ["sa-east-1"] },
+      { "area": "asia", "locations": ["ap-southeast-1", "ap-northeast-1", "ap-south-1", "ap-northeast-2", "ap-northeast-3", "ap-east-1", "ap-south-2", "ap-southeast-3", "ap-southeast-5", "ap-southeast-7", "ap-east-2"] },
+      { "area": "oceania", "locations": ["ap-southeast-2", "ap-southeast-4", "ap-southeast-6"] },
+      { "area": "middle_east", "locations": ["me-central-1", "me-south-1", "il-central-1"] },
+      { "area": "africa", "locations": ["af-south-1"] }
     ]
   }
 ]

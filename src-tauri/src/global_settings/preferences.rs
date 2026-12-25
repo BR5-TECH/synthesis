@@ -555,6 +555,9 @@ pub struct AppPreferences {
     /// Navigation section reads and writes it. This module does not interpret it.
     #[serde(deserialize_with = "open_project_behaviour_lenient")]
     pub open_project_behaviour: OpenProjectBehaviour,
+    /// GSS-FR-EJVZ: the environment or the compute provider of the last project
+    /// move, or an empty text.
+    pub last_move_destination: String,
     /// GSS-FR-JTZE: whether a DOCX export puts a wide diagram on a landscape
     /// page (`../core/DXP-document-export.md` DXP-FR-LQWZ). It is `false`
     /// when unset, also in a record written before the field existed, through
@@ -730,6 +733,7 @@ impl Default for AppPreferences {
             voice_hotkey_behaviour: VoiceHotkeyBehaviour::default(),
             selection_follows_tab: selection_follows_tab_default(),
             open_project_behaviour: OpenProjectBehaviour::default(),
+            last_move_destination: String::new(),
             docx_landscape_diagrams: false,
             docx_landscape_threshold_percent: DOCX_LANDSCAPE_THRESHOLD_DEFAULT,
             docx_margins_mm: DocxMarginsMm::default(),

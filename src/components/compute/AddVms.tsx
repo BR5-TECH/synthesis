@@ -5,13 +5,11 @@
  * card whose button is the save and the confirmation of the price.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
 import * as api from "../../api";
 import { useDebounced } from "../../hooks/useDebounced";
 import { logInfo, logWarn } from "../../logging";
 import type {
-  AwsSignInEntry,
   ComputeProvider,
   ComputeProviderInput,
   KindFacts,
@@ -19,16 +17,17 @@ import type {
 } from "../../types/compute";
 import { AwsLogin } from "./AwsLogin";
 import {
-  computeErrorCode,
   endsWhen,
   EXTRA_COST,
   formatHourly,
   KIND_LABELS,
 } from "./computeText";
-import { initialInput, SelectField, TextField, type Patch } from "./formFields";
+import { freeLabel, initialInput, SelectField, TextField, type Patch } from "./formFields";
 import { MissingPermission } from "./MissingPermission";
 import { placeName } from "./places";
 import { diskText, typeAt } from "./sizeModel";
+import { TokenLogin } from "./TokenLogin";
+import { signInKey, useAwsEntries } from "./useAwsEntries";
 import { useQuote } from "./useQuote";
 import {
   refusalOf,
@@ -39,34 +38,12 @@ import {
 } from "./useServerTypes";
 import { VmOptions } from "./VmOptions";
 
-const HETZNER_CONSOLE = "https://console.hetzner.cloud/projects";
-
 interface AddVmsProps {
   facts: KindFacts;
   providers: readonly ComputeProvider[];
   /** A rejection shows here, and the provider stays saved. */
   onAdded: (provider: ComputeProvider) => Promise<void>;
   onCancel: () => void;
-}
-
-/** The name of the vendor, and a number where another provider has it. */
-function freeLabel(facts: KindFacts, providers: readonly ComputeProvider[]): string {
-  const name = KIND_LABELS[facts.kind];
-  const used = new Set(providers.map((one) => one.label));
-  for (let count = 1; ; count += 1) {
-    const label = count === 1 ? name : `${name} ${count}`;
-    if (!used.has(label)) return label;
-  }
-}
-
-const signInKey = (entry: AwsSignInEntry) => JSON.stringify(entry);
-
-/** RXU-FR-YEKR: the values of the last AWS provider, where the laptop has none. */
-function lastSignIn(providers: readonly ComputeProvider[]): AwsSignInEntry | null {
-  const last = [...providers].reverse().find((one) => one.aws);
-  if (!last?.aws) return null;
-  const { startUrl, ssoRegion, accountId, roleName } = last.aws;
-  return { name: last.label, startUrl, ssoRegion, accountId, roleName, region: last.location };
 }
 
 export function AddVms({ facts, providers, onAdded, onCancel }: AddVmsProps) {
@@ -81,60 +58,10 @@ export function AddVms({ facts, providers, onAdded, onCancel }: AddVmsProps) {
       setInput((prev) => ({ ...prev, ...(typeof change === "function" ? change(prev) : change) })),
     [],
   );
-  const [entries, setEntries] = useState<readonly AwsSignInEntry[]>([]);
-  const [entry, setEntry] = useState("");
-  /** The values of the laptop are read, so that no field changes under the author. */
-  const [isFilled, setFilled] = useState(kind !== "aws");
-  const [chose, setChose] = useState(false);
+  const { entries, entry, isFilled, chose, choose } = useAwsEntries(kind, providers, patch);
   const [saved, setSaved] = useState<ComputeProvider | null>(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-
-  const fill = useCallback(
-    (next: AwsSignInEntry) => {
-      setEntry(signInKey(next));
-      patch((prev) => ({
-        signInId: undefined,
-        location: next.region || prev.location,
-        aws: prev.aws && {
-          ...prev.aws,
-          startUrl: next.startUrl,
-          ssoRegion: next.ssoRegion || prev.aws.ssoRegion,
-          accountId: next.accountId,
-          accountName: "",
-          roleName: next.roleName,
-        },
-      }));
-    },
-    [patch],
-  );
-
-  // AWP-FR-ZFIO: the values only fill the form.
-  useEffect(() => {
-    if (kind !== "aws") return;
-    let live = true;
-    void api
-      .listAwsSignIns()
-      .catch((reason: unknown) => {
-        logWarn(["frontend", "remote"], "aws configuration not read", {
-          code: computeErrorCode(reason),
-        });
-        return [];
-      })
-      .then((found) => {
-        if (!live) return;
-        const known = (found ?? []).filter((one) => one.startUrl);
-        setEntries(known);
-        const first = known[0] ?? lastSignIn(providers);
-        if (first) fill(first);
-        setFilled(true);
-      });
-    return () => {
-      live = false;
-    };
-    // The providers of the start fill the form one time.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, fill]);
 
   const typed = (input.secret ?? "").trim();
   const secret = useDebounced(typed, TOKEN_DELAY_MS);
@@ -234,7 +161,7 @@ export function AddVms({ facts, providers, onAdded, onCancel }: AddVmsProps) {
   return (
     <div ref={step} className="add-machine__step">
       {kind === "hetzner" ? (
-        <HetznerLogin input={input} patch={patch} />
+        <TokenLogin input={input} patch={patch} />
       ) : (
         <>
           {entries.length > 1 && (
@@ -242,11 +169,7 @@ export function AddVms({ facts, providers, onAdded, onCancel }: AddVmsProps) {
               label="From ~/.aws/config"
               value={entry}
               options={entries.map((one) => [signInKey(one), one.name] as const)}
-              onChange={(key) => {
-                const next = entries.find((one) => signInKey(one) === key);
-                setChose(true);
-                if (next) fill(next);
-              }}
+              onChange={choose}
             />
           )}
           {isFilled && (
@@ -349,44 +272,5 @@ function VmFacts({ input, type }: { input: ComputeProviderInput; type?: ServerTy
         .filter(Boolean)
         .join(" · ")}
     </p>
-  );
-}
-
-function HetznerLogin({ input, patch }: { input: ComputeProviderInput; patch: Patch }) {
-  const [failed, setFailed] = useState(false);
-  const open = () => {
-    setFailed(false);
-    void Promise.resolve()
-      .then(() => openUrl(HETZNER_CONSOLE))
-      .catch(() => {
-        logWarn(["frontend", "remote"], "the hetzner console could not be opened", {});
-        setFailed(true);
-      });
-  };
-  return (
-    <>
-      <p className="env-note">
-        In the Hetzner console, open a project, then <strong>Security</strong>,{" "}
-        <strong>API tokens</strong>, and generate a token with <strong>Read &amp; Write</strong>.
-        Paste it here.
-      </p>
-      <div className="add-machine__token">
-        <TextField
-          label="API token"
-          secret
-          first
-          value={input.secret ?? ""}
-          onChange={(secret) => patch({ secret })}
-        />
-        <button type="button" className="btn btn--default" onClick={open}>
-          Open the Hetzner console
-        </button>
-      </div>
-      {failed && (
-        <p className="env-note" role="status">
-          The browser did not open. Open this address yourself: {HETZNER_CONSOLE}
-        </p>
-      )}
-    </>
   );
 }

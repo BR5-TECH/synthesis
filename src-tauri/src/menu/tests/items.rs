@@ -44,6 +44,7 @@ fn file_menu_items_are_the_three_creation_items_then_save_save_all_settings_clos
             (MENU_SAVE_ALL, "Save All", Some("CmdOrCtrl+Shift+S")),
             (MENU_SETTINGS, "Settings", None),
             (MENU_NEW_TAB, "New Tab", Some("CmdOrCtrl+T")),
+            (MENU_MOVE_PROJECT, "Move Project…", None),
             (MENU_CLOSE_PROJECT, "Close Project", Some("CmdOrCtrl+W")),
         ]
     );
@@ -63,6 +64,7 @@ fn on_macos_the_settings_entry_is_in_the_app_name_menu_and_not_the_file_menu() {
             MENU_SAVE,
             MENU_SAVE_ALL,
             MENU_NEW_TAB,
+            MENU_MOVE_PROJECT,
             MENU_CLOSE_PROJECT,
         ]
     );

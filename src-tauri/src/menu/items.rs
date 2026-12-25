@@ -14,6 +14,8 @@ pub(super) const MENU_SAVE_ALL: &str = "menu:save-all";
 pub(super) const MENU_CLOSE_PROJECT: &str = "menu:close-project";
 /// Menu-item id AND outgoing event name for File -> New Tab (PJT-FR-PILG).
 pub(super) const MENU_NEW_TAB: &str = "menu:new-tab";
+/// Menu-item id AND outgoing event name for File -> Move Project… (SNV-FR-PYBG).
+pub(super) const MENU_MOVE_PROJECT: &str = "menu:move-project";
 /// Menu-item id for Window -> Next Tab (PJT-FR-EKKA). The backend handles it.
 pub(super) const MENU_NEXT_TAB: &str = "menu:next-tab";
 /// Menu-item id for Window -> Previous Tab (PJT-FR-EKKA). The backend handles it.
@@ -68,6 +70,7 @@ pub(super) const FILE_MENU_ITEMS_BEFORE_SETTINGS: &[MenuItemSpec] = &[
 /// The File menu's items *after* the settings entry (SNV-FR-23).
 pub(super) const FILE_MENU_ITEMS_AFTER_SETTINGS: &[MenuItemSpec] = &[
     (MENU_NEW_TAB, "New Tab", Some("CmdOrCtrl+T")),
+    (MENU_MOVE_PROJECT, "Move Project…", None),
     (MENU_CLOSE_PROJECT, "Close Project", Some("CmdOrCtrl+W")),
 ];
 

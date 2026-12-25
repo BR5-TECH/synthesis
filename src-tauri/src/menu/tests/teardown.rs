@@ -394,12 +394,12 @@ fn menu_event_names_match_the_frontend_listener_literals_byte_for_byte() {
 }
 
 #[test]
-fn file_menu_full_order_is_the_ten_items_the_spec_names_with_new_tab() {
-    // SNV-FR-23 / SWN-FR-14 / ABT-FR-KMVD: off macOS the File menu shows
-    // EXACTLY ten items in order. `build_app_menu` renders the
+fn file_menu_full_order_is_the_items_the_spec_names() {
+    // SNV-FR-23 / SNV-FR-PYBG / SWN-FR-14 / ABT-FR-KMVD: off macOS the File menu
+    // shows EXACTLY these items in order. `build_app_menu` renders the
     // `file_menu_order` labels then the `file_menu_tail` ones (About, Exit),
     // so composing the labels the same way pins the full visible sequence and
-    // the ten-item count — guarding against an eleventh item leaking in.
+    // their count — guarding against another item leaking in.
     // The native menu cannot be built without a GUI runtime, so this is the
     // structural proxy for TS-17. For TS-20 ("Exit quits")
     // the proxy is `quitting_from_the_menu_asks_the_frontend_to_flush_first`,
@@ -417,6 +417,7 @@ fn file_menu_full_order_is_the_ten_items_the_spec_names_with_new_tab() {
             "Save All",
             "Settings",
             "New Tab",
+            "Move Project…",
             "Close Project",
             "About",
             "Exit"

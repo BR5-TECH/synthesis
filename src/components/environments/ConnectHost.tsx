@@ -16,7 +16,7 @@ import { CopyOptions, copyText, type CopyChoice } from "./FirstSetup";
 const NOTHING: HostSources = { saved: [], config: [], tailnet: null };
 
 /** The hosts that this laptop knows. */
-function useLaptopHosts(): [HostSources, boolean] {
+export function useLaptopHosts(): [HostSources, boolean] {
   const [hosts, setHosts] = useState<HostSources>(NOTHING);
   const [tailnet, setTailnet] = useState<TailscaleComputers | null>(null);
   const [read, setRead] = useState(false);
@@ -50,12 +50,21 @@ function useLaptopHosts(): [HostSources, boolean] {
   return [useMemo(() => ({ ...hosts, tailnet }), [hosts, tailnet]), read];
 }
 
-const inputOf = (choice: HostChoice): ConnectInput =>
-  choice.kind === "saved"
-    ? { sshHost: choice.id }
-    : choice.kind === "config"
-      ? { configHost: choice.alias }
-      : { newHost: choice.input };
+/** How to reach a host of the list. This computer is no host. */
+export function inputOf(choice: HostChoice): ConnectInput {
+  switch (choice.kind) {
+    case "saved":
+      return { sshHost: choice.id };
+    case "config":
+      return { configHost: choice.alias };
+    case "new":
+      return { newHost: choice.input };
+    case "environment":
+      return { environment: choice.id };
+    case "laptop":
+      return {};
+  }
+}
 
 interface ConnectHostProps {
   environments: readonly Environment[];

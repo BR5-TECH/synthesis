@@ -26,6 +26,8 @@ interface ProjectSwitcherProps {
   // SNV-FR-22 / OVW-FR-11: leave the main window for the Project picker so a
   // project that is not in the recent list can be opened.
   onOpenAnother: () => void;
+  /** SNV-FR-GIZW: open the move dialog for the project of the window. */
+  onMove?: () => void;
   // NAW-FR-01 (single-overlay invariant): opening this dropdown closes every
   // other floating overlay of the main window rather than coexisting with it.
   // Optional so the switcher stays usable in isolation.
@@ -55,6 +57,7 @@ export function ProjectSwitcher({
   onSwitch,
   onBeforeSwitch,
   onOpenAnother,
+  onMove,
   onOpen,
   resolveOnly = false,
 }: ProjectSwitcherProps) {
@@ -238,6 +241,19 @@ export function ProjectSwitcher({
           >
             <Icon.FolderOpen size={12} /> Open Another Project…
           </button>
+          {onMove && (
+            <button
+              type="button"
+              role="menuitem"
+              className="proj-switch__footer"
+              onClick={() => {
+                setOpen(false);
+                onMove();
+              }}
+            >
+              <Icon.ArrowRight size={12} /> Move Project…
+            </button>
+          )}
         </div>
       )}
     </div>

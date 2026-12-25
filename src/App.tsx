@@ -16,6 +16,8 @@ import {
   useProjectTabs,
 } from "./hooks/useProjectTabs";
 import { EnvironmentBadge } from "./components/environments/EnvironmentBadge";
+import { MoveLayer } from "./components/move/MoveLayer";
+import { PlaceControl } from "./components/move/PlaceControl";
 import { ConnectionLine, EnvironmentLayer } from "./components/environments/EnvironmentLayer";
 import { HostPickerHost } from "./components/environments/HostPickerHost";
 import { parseAddress } from "./state/environmentAddress";
@@ -595,14 +597,20 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
         resync={resync}
         connectionLine={host && <ConnectionLine environment={host.environment} />}
         environmentBadge={
-          host && (
+          host ? (
             <EnvironmentBadge
               environment={host.environment}
               project={host.path}
               projectName={s.projectName}
               onSettings={() => s.openGlobalSettings("environments")}
+              onMove={overlays.openMove}
               beforeStop={s.flushBeforeTeardown}
               onStopped={() => void s.leaveProject()}
+            />
+          ) : (
+            <PlaceControl
+              onMove={overlays.openMove}
+              onSettings={() => s.openGlobalSettings("environments")}
             />
           )
         }
@@ -640,6 +648,25 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
           projectName={s.projectName}
           onOpenRun={(runId) => overlays.openGraduationRun(runId)}
           onClose={() => void s.leaveProject()}
+        />
+      )}
+      {/* MPU-FR-SJSH: the move of this project to another computer. */}
+      {overlays.moveOpen && s.projectPath && (
+        <MoveLayer
+          projectId={s.projectPath}
+          projectName={s.projectName}
+          flush={s.flushBeforeTeardown}
+          moveHere={tabs.moveHere}
+          onBusy={(busy) => (overlays.moveBusy.current = busy)}
+          onOpenRun={(runId) => overlays.openGraduationRun(runId)}
+          onCommit={() => {
+            if (vpanel.hidden) vpanel.setHidden(false);
+            s.setPanelSurface("changes");
+          }}
+          openSettings={(scope, section) =>
+            scope === "global" ? s.openGlobalSettings(section) : s.openProjectSettings(section)
+          }
+          onClose={overlays.closeMove}
         />
       )}
       {/* PPK-FR-GMYH: the Project picker over this project window. */}

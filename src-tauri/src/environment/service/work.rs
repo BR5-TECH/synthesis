@@ -13,6 +13,7 @@ use crate::environment::host::rest::{Rested, REST_MS};
 use crate::environment::laptop::cloud::HostWork;
 use crate::global_settings::GlobalSettingsStore;
 use crate::project_scope::ProjectStores;
+use crate::runtime::AppHandle;
 
 const PERIOD: Duration = Duration::from_secs(60);
 
@@ -34,6 +35,12 @@ pub fn in_progress(hub: &Hub) -> Vec<String> {
         }
     }
     busy
+}
+
+/// CLH-FR-NVHE: a terminal with input or output. One that is only open does not count.
+pub fn terminal_in_use(app: &AppHandle, period: Duration) -> bool {
+    let sessions = crate::terminals::service::registry(app).all();
+    sessions.iter().any(|session| session.quiet_for() <= period)
 }
 
 /// CLH-FR-XIFK, CLH-FR-CDLH: the projects in which a run or a turn works now, and

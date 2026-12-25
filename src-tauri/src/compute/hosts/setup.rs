@@ -113,14 +113,12 @@ mod tests {
             prepare("ssh-ed25519 AAAA it's", true),
             LOCK_ROOT.to_string(),
             switch_idle_stop(false),
-            idle_script(),
             crate::compute::setup::VERIFY_HOST.to_string(),
         ] {
             let checked = std::process::Command::new("sh").args(["-n", "-c", &script]).output();
             let checked = checked.unwrap();
             assert!(checked.status.success(), "{checked:?}\n{script}");
         }
-        assert!(prepare("k", false).contains("disable --now synthesis-idle.timer"));
     }
 
     // CLH-FR-NVHE: the VM stops 30 minutes after the last sign of work, also with

@@ -5,7 +5,9 @@ use std::sync::atomic::Ordering;
 
 use super::host_offers::{one_provider, sell};
 use super::world::{world, World, CLOCK, MINUTE};
-use crate::compute::commands::{remove_provider, save_provider};
+use crate::compute::commands::{
+    list_compute_providers, remove_provider, save_provider, ComputeState,
+};
 use crate::compute::hosts::life::Woken;
 use crate::compute::hosts::{HostRecord, HostState, Hosts, Need, Offer};
 use crate::compute::provider::{Power, VendorMachine, LABEL_HOST, LABEL_HOST_OWNER, LABEL_OWNER};
@@ -13,7 +15,7 @@ use crate::compute::quit::busy_machines;
 use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord, SshAuth};
 use crate::compute::{
     host_keys, ERR_CANCELLED, ERR_CAPACITY, ERR_LOGIN, ERR_MACHINE_DESTROYED, ERR_PROVIDER_INVALID,
-    ERR_PROVIDER_IN_USE, ERR_SETUP, ERR_STORE,
+    ERR_PROVIDER_IN_USE, ERR_SETUP, ERR_SPEND, ERR_STORE,
 };
 use crate::global_settings::GlobalSettingsStore;
 
@@ -24,7 +26,9 @@ struct Place {
 
 /// A provider of `kind` that sells two types for one price.
 fn place(kind: ProviderKind) -> Place {
-    let world = world();
+    let mut world = world();
+    // No result depends on the time that a try takes.
+    world.manager.timing.ssh_limit = std::time::Duration::from_secs(20);
     sell(&world, &["cx33", "cx43"]);
     let location = if kind == ProviderKind::Aws { "us-east-1" } else { "fsn1" };
     let provider = ProviderRecord { kind, location: location.to_string(), ..one_provider() };
@@ -111,8 +115,12 @@ async fn a_host_of_each_kind_outlives_each_rule_for_runs() {
         assert_eq!((host.idle_stop, host.offer.stops_when_idle), (stops, stops));
 
         let ssh_host = place.ssh_host(&host).unwrap();
+        // CPV-FR-ROTA: the injected key serves the first connection alone.
+        let shown = place.world.connector.targets.lock().unwrap().clone();
+        let (first, last) = (&shown[0].1, &shown[shown.len() - 1].1);
+        assert!(first.is_some() && first != last);
+        assert_eq!(*last, ssh_host.host_fingerprint);
         assert_eq!((ssh_host.auth, ssh_host.user.as_str()), (SshAuth::StoredKey, "synthesis"));
-        assert_eq!(ssh_host.host_fingerprint, host.host_fingerprint);
         for refused in [
             remove_provider(manager, &place.settings, &ssh_host.id),
             host_keys::confirm(manager, &place.settings, &ssh_host.id, "SHA256:x").map(|_| ()),
@@ -155,18 +163,26 @@ async fn a_host_of_each_kind_outlives_each_rule_for_runs() {
 // no VM at all.
 #[tokio::test]
 async fn a_creation_that_fails_leaves_nothing() {
-    for (name, code) in [("setup", ERR_SETUP), ("cancel", ERR_CANCELLED), ("no answer", ERR_LOGIN)]
-    {
+    for (name, code) in [
+        ("setup", ERR_SETUP),
+        ("cancel", ERR_CANCELLED),
+        ("refused", ERR_LOGIN),
+        // The vendor made the VM, and its answer was lost.
+        ("no answer", ERR_LOGIN),
+    ] {
         let place = place(ProviderKind::Hetzner);
         let manager = &place.world.manager;
         let host = place.begin().await;
         match name {
             "setup" => place.world.shell.answers.lock().unwrap().push(("useradd", "no useradd", 1)),
             "cancel" => manager.hosts.cancel_signal(&host.id).cancel(),
-            _ => place.fail("provision", ERR_LOGIN),
+            "refused" => place.fail("provision", ERR_LOGIN),
+            _ => place.fail("answer", ERR_LOGIN),
         }
         let failed = manager.build_host(&place.settings, &host.id).await.unwrap_err();
         assert_eq!(failed.code, code, "{name}");
+        let made = place.world.provider.machines.lock().unwrap().len();
+        assert_eq!(made, usize::from(name != "refused"), "{name}");
         manager.delete_host(&place.settings, &host.id).await.unwrap();
         assert!(place.world.provider.machines.lock().unwrap().is_empty(), "{name}");
         assert!(manager.hosts.views().is_empty() && place.ssh_host(&host).is_none(), "{name}");
@@ -195,7 +211,11 @@ async fn a_broken_creation_goes_on_with_its_vm() {
         let _work = place.world.manager.creates_host(&host.id);
         assert_eq!(other.state(&other.get(&host.id).unwrap()), HostState::Creating);
     }
-    // The application ends in the setup. The user of the service is not there.
+    // The answer of the create call is lost, and then the application ends in the
+    // setup, where the user of the service is not there yet.
+    place.fail("answer", ERR_LOGIN);
+    place.world.manager.build_host(&place.settings, &host.id).await.unwrap_err();
+    assert_eq!(other.get(&host.id).unwrap().vendor_id, None);
     place.world.shell.answers.lock().unwrap().push(("useradd", "", 1));
     place.world.manager.build_host(&place.settings, &host.id).await.unwrap_err();
     assert_eq!(other.state(&other.get(&host.id).unwrap()), HostState::Incomplete);
@@ -262,7 +282,7 @@ async fn a_host_is_awake_before_a_connection() {
     assert!(manager.hosts.views().is_empty() && place.ssh_host(&host).is_none());
 }
 
-// CLH-FR-ZLJS, MSZ-FR-TUEF: the VM stops, changes, and starts. After a failure it
+// CLH-FR-ZLJS, CLH-FR-YNAF: the VM stops, changes, and starts. After a failure it
 // has its earlier size, and keeps only a disk that is larger already.
 #[tokio::test]
 async fn a_change_of_the_size_starts_the_vm_again_in_each_case() {
@@ -285,22 +305,27 @@ async fn a_change_of_the_size_starts_the_vm_again_in_each_case() {
         ),
         (
             "no way back",
-            vec![("start", ERR_CAPACITY), ("", "")],
+            vec![("start", ERR_CAPACITY)],
             Some(ERR_CAPACITY),
             vec![large, small],
             ("cx43", 100),
         ),
-        ("no stop", vec![("stop", ERR_LOGIN)], Some(ERR_LOGIN), vec![small], ("cx33", 80)),
+        (
+            "no stop",
+            vec![("stop", ERR_LOGIN), ("stop", ERR_LOGIN)],
+            Some(ERR_LOGIN),
+            vec![],
+            ("cx33", 80),
+        ),
     ] {
         let place = place(ProviderKind::Aws);
         let manager = &place.world.manager;
         let host = place.made().await;
         let offer = place.offers(100).await.remove(1);
-        let no_way_back = fails.len() == 2;
-        for (operation, code) in fails.into_iter().filter(|(operation, _)| !operation.is_empty()) {
+        for (operation, code) in fails {
             place.fail(operation, code);
         }
-        if no_way_back {
+        if name == "no way back" {
             // The first change succeeds, and the second one fails.
             place.world.provider.refuses_second_resize.store(true, Ordering::SeqCst);
         }
@@ -317,18 +342,20 @@ async fn a_change_of_the_size_starts_the_vm_again_in_each_case() {
     let place = place(ProviderKind::Aws);
     let host = place.made().await;
     let good = place.offers(100).await.remove(1);
-    for offer in [
-        Offer { architecture: "arm64".to_string(), ..good.clone() },
-        Offer { location: "ash".to_string(), ..good.clone() },
-        Offer { disk_gb: 40, ..good },
+    for (offer, code) in [
+        (Offer { architecture: "arm64".to_string(), ..good.clone() }, ERR_PROVIDER_INVALID),
+        (Offer { location: "ash".to_string(), ..good.clone() }, ERR_PROVIDER_INVALID),
+        (Offer { disk_gb: 40, ..good.clone() }, ERR_PROVIDER_INVALID),
+        (Offer { hourly: 0.001, ..good }, ERR_SPEND),
     ] {
         let refused = place.world.manager.resize_host(&place.settings, &host.id, offer).await;
-        assert_eq!(refused.unwrap_err().code, ERR_PROVIDER_INVALID);
+        assert_eq!(refused.unwrap_err().code, code);
     }
+    assert!(place.world.provider.resizes.lock().unwrap().is_empty());
     assert_eq!(place.vm().power, Power::Running);
 }
 
-// CLH-FR-NVHE, CLH-FR-XIFK: a stop cuts the power of a VM that does not hear it,
+// CLH-FR-NVHE: a stop cuts the power of a VM that does not hear it,
 // and the state says since when it is off. The author turns the stop of an idle VM
 // on and off, also while the VM is off, and only where that costs less.
 #[tokio::test]
@@ -345,6 +372,7 @@ async fn the_author_stops_a_host_and_sets_its_idle_stop() {
     set(false).await.unwrap();
     assert_eq!(switched(), ["sudo -n systemctl disable --now synthesis-idle.timer"]);
 
+    place.world.provider.hears_no_stop.store(true, Ordering::SeqCst);
     manager.stop_host(&place.settings, &host.id).await.unwrap();
     let view = manager.hosts.views().remove(0);
     assert_eq!((view.state, view.stopped_at), (HostState::Stopped, Some((manager.now_ms)())));
@@ -436,26 +464,62 @@ async fn a_vm_with_no_record_is_shown_and_not_deleted() {
         .map(|host| (host.id, host.unrecorded, host.offer.hourly))
         .collect();
     assert_eq!(shown, [(known.id.clone(), false, 0.012), ("lost".to_string(), true, 0.012)]);
+    // A provider that does not answer hides nothing.
+    for _ in 0..5 {
+        place.fail("list", ERR_LOGIN);
+    }
+    assert!(!manager.scan_hosts(&providers).await);
+    assert_eq!(manager.hosts.views().len(), 2);
     assert!(place.world.provider.destroyed.lock().unwrap().is_empty());
     manager.delete_host(&place.settings, "lost").await.unwrap();
     assert_eq!(*place.world.provider.destroyed.lock().unwrap(), ["id-lost"]);
     assert_eq!(manager.hosts.views().len(), 1);
 }
 
+// CLH-FR-EHCZ: the SSH host of a cloud host is not in the list of the providers.
+#[tokio::test]
+async fn a_cloud_host_is_in_no_list_of_hosts() {
+    use tauri::Manager as _;
+    let place = place(ProviderKind::Hetzner);
+    place.made().await;
+    assert_eq!(place.settings.load_compute_providers().unwrap().len(), 2);
+    let app = tauri::test::mock_app();
+    app.manage(place.settings);
+    app.manage(ComputeState::with(std::sync::Arc::new(place.world.manager)));
+    let listed = list_compute_providers(app.handle().clone(), app.state()).await.unwrap();
+    let ids: Vec<&str> = listed.iter().map(|provider| provider.record.id.as_str()).collect();
+    assert_eq!(ids, ["cp-1"]);
+}
+
 // CLH-FR-ZLJS: the application ended during a change of the size, and the VM says
 // which size it has.
 #[tokio::test]
 async fn a_size_that_broke_off_is_read_from_the_vm() {
-    for (has, held) in [("cx43", "cx43"), ("cx33", "cx33")] {
-        let place = place(ProviderKind::Hetzner);
+    use ProviderKind::{Aws, Hetzner};
+    for (kind, next, has, resized, held) in [
+        (Hetzner, 1, "cx43", false, ("cx43", 80)),
+        (Hetzner, 1, "cx33", false, ("cx33", 80)),
+        // The type changes before the disk.
+        (Aws, 1, "cx43", false, ("cx43", 80)),
+        (Aws, 1, "cx43", true, ("cx43", 100)),
+        (Aws, 1, "cx33", true, ("cx33", 100)),
+        // Only the disk becomes larger.
+        (Aws, 0, "cx33", false, ("cx33", 80)),
+        (Aws, 0, "cx33", true, ("cx33", 100)),
+    ] {
+        let place = place(kind);
         let manager = &place.world.manager;
         let host = place.made().await;
-        let next = place.offers(1).await.remove(1);
-        manager.hosts.update(&host.id, |host| host.resizing = Some(next)).unwrap();
+        let next = place.offers(if kind == Aws { 100 } else { 1 }).await.remove(next);
+        manager
+            .hosts
+            .update(&host.id, |host| (host.resizing, host.resized) = (Some(next), resized))
+            .unwrap();
         place.world.provider.machines.lock().unwrap()[0].server_type = Some(has.to_string());
         CLOCK.fetch_add(MINUTE, Ordering::SeqCst);
         manager.look_at_hosts(&place.settings).await;
         let now = manager.hosts.get(&host.id).unwrap();
-        assert_eq!((&*now.offer.server_type, now.resizing), (held, None));
+        let size = (&*now.offer.server_type, now.offer.disk_gb);
+        assert_eq!((size, now.resizing), (held, None), "{kind:?} {has} {resized}");
     }
 }

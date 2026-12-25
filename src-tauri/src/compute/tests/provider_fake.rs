@@ -8,7 +8,7 @@ use crate::compute::provider::{
     ComputeProvider, MachineRequest, Power, PriceQuote, Purpose, Quote, Resize, ServerType,
     VendorMachine, LABEL_HOST, LABEL_MANAGED,
 };
-use crate::compute::{ComputeError, ERR_CAPACITY};
+use crate::compute::{ComputeError, ERR_CAPACITY, ERR_PROVIDER_INVALID};
 
 #[derive(Default)]
 pub(crate) struct FakeProvider {
@@ -51,6 +51,10 @@ impl FakeProvider {
             Some(at) => Err(ComputeError::new(fails.remove(at).1, "The vendor refused.")),
             None => Ok(()),
         }
+    }
+
+    fn find_id(&self, vendor_id: &str) -> Option<VendorMachine> {
+        self.machines.lock().unwrap().iter().find(|m| m.vendor_id == vendor_id).cloned()
     }
 
     fn change(&self, vendor_id: &str, change: impl FnOnce(&mut VendorMachine)) {
@@ -107,6 +111,8 @@ impl ComputeProvider for FakeProvider {
             ..Default::default()
         };
         machines.push(machine.clone());
+        drop(machines);
+        self.may("answer")?;
         Ok(machine)
     }
 
@@ -125,6 +131,10 @@ impl ComputeProvider for FakeProvider {
 
     fn resize(&self, vendor_id: &str, size: &Resize) -> Result<(), ComputeError> {
         self.resizes.lock().unwrap().push(size.clone());
+        let machine = self.find_id(vendor_id);
+        if machine.is_some_and(|machine| machine.power != Power::Stopped) {
+            return Err(ComputeError::new(ERR_PROVIDER_INVALID, "The machine runs."));
+        }
         self.may("resize")?;
         let refuses = self.refuses_second_resize.load(std::sync::atomic::Ordering::SeqCst);
         if refuses && self.resizes.lock().unwrap().len() > 1 {
@@ -140,7 +150,7 @@ impl ComputeProvider for FakeProvider {
 
     fn status(&self, vendor_id: &str) -> Result<Option<VendorMachine>, ComputeError> {
         self.may("status")?;
-        Ok(self.machines.lock().unwrap().iter().find(|m| m.vendor_id == vendor_id).cloned())
+        Ok(self.find_id(vendor_id))
     }
 
     fn find(&self, name: &str) -> Result<Option<VendorMachine>, ComputeError> {
@@ -169,6 +179,7 @@ impl ComputeProvider for FakeProvider {
     }
 
     fn list(&self, purpose: Purpose) -> Result<Vec<VendorMachine>, ComputeError> {
+        self.may("list")?;
         let has = |machine: &VendorMachine, label| machine.labels.contains_key(label);
         let mut machines = self.machines.lock().unwrap().clone();
         machines.retain(|machine| match purpose {

@@ -55,19 +55,30 @@ impl ComputeManager {
     }
 
     /// CLH-FR-RXVQ: look at each provider for the VMs of this installation that
-    /// have no record.
-    pub async fn scan_hosts(&self, providers: &[ProviderRecord]) {
+    /// have no record. A place that does not answer keeps those of the scan before.
+    /// Gives whether each place answered.
+    pub async fn scan_hosts(&self, providers: &[ProviderRecord]) -> bool {
         let mut found: Vec<Stray> = Vec::new();
+        let mut complete = true;
+        let before = self.strays().clone();
         for provider in providers.iter().filter(|provider| provider.kind.provisions()) {
             for location in self.host_locations(provider) {
                 let listed = match self.registry.adapter(&provider.clone().at(&location)) {
                     Ok(adapter) => blocking(move || adapter.list(Purpose::Host)).await,
                     Err(error) => Err(error),
                 };
-                let listed = listed.unwrap_or_else(|error| {
-                    log_failed("cloud host scan failed", &provider.id, &error);
-                    Vec::new()
-                });
+                let listed = match listed {
+                    Ok(listed) => listed,
+                    Err(error) => {
+                        log_failed("cloud host scan failed", &provider.id, &error);
+                        complete = false;
+                        let kept = before.iter().filter(|stray| {
+                            stray.provider_id == provider.id && stray.offer.location == location
+                        });
+                        found.extend(kept.cloned());
+                        continue;
+                    }
+                };
                 // The records after the list: a host that is made now has one.
                 let known = self.hosts.read().hosts;
                 for machine in listed {
@@ -84,6 +95,7 @@ impl ComputeManager {
         }
         *self.strays() = found;
         self.hosts.changed();
+        complete
     }
 
     async fn stray_of(

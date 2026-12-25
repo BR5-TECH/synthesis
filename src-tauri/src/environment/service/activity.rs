@@ -30,17 +30,11 @@ fn is_active(hub: &Hub, period: Duration) -> bool {
                 .try_project_store::<crate::progress::ProgressRegistry>()
                 .is_some_and(|registry| !registry.in_flight().is_empty());
             operations
-                || terminal_in_use(app, period)
+                || super::work::terminal_in_use(app, period)
                 || crate::graduation::any_run_goes_on(app)
                 || factory_starts_runs(app)
         })
     })
-}
-
-/// A terminal with input or output. One that is only open does not count.
-fn terminal_in_use(app: &AppHandle, period: Duration) -> bool {
-    let sessions = crate::terminals::service::registry(app).all();
-    sessions.iter().any(|session| session.quiet_for() <= period)
 }
 
 /// A Factory that is not paused and has an item that starts with no act of the

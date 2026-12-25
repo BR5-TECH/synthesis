@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use serde::{Deserialize, Serialize};
@@ -61,6 +62,8 @@ pub struct HostRecord {
     pub gone: bool,
     /// CLH-FR-ZLJS: the size that a change goes to.
     pub resizing: Option<Offer>,
+    /// The vendor accepted that change, so the disk is larger.
+    pub resized: bool,
     pub end: Option<HostEnd>,
 }
 
@@ -101,6 +104,7 @@ pub struct Hosts {
     live: Mutex<HashMap<String, Live>>,
     pub(super) prices: PriceLists,
     pub(super) strays: Mutex<Vec<Stray>>,
+    scan_due: AtomicBool,
     listener: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
@@ -114,6 +118,7 @@ impl Default for Hosts {
             live: Default::default(),
             prices: Default::default(),
             strays: Default::default(),
+            scan_due: AtomicBool::new(true),
             listener: OnceLock::new(),
         }
     }
@@ -195,12 +200,33 @@ impl Hosts {
     }
 
     pub fn read(&self) -> HostsData {
-        self.load().unwrap_or_default()
+        self.load().unwrap_or_else(|error| {
+            crate::logging::log_error(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "the store of the cloud hosts was not read",
+                crate::log_fields! { "outcome" => error.code },
+            );
+            HostsData::default()
+        })
     }
 
     /// Change the store: read it again and write it under one lock, so that two
     /// applications lose no record.
     pub fn change<T>(&self, apply: impl FnOnce(&mut HostsData) -> T) -> Result<T, ComputeError> {
+        self.write(apply).inspect_err(|error| {
+            crate::logging::log_error(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "the store of the cloud hosts was not written",
+                crate::log_fields! { "outcome" => error.code },
+            );
+        })
+    }
+
+    fn write<T>(&self, apply: impl FnOnce(&mut HostsData) -> T) -> Result<T, ComputeError> {
         let mut memory = lock(&self.memory);
         let _file = match &self.store {
             Some((_, dir)) => Some(Lock::exclusive(&dir.join(LOCK_FILE)).map_err(store_error)?),
@@ -355,6 +381,21 @@ impl Hosts {
     pub fn is_worked_on(&self, id: &str) -> bool {
         self.with_live(id, |live| live.doing.is_some())
             || self.work_file(id).is_some_and(|path| Lock::is_held(&path))
+    }
+
+    /// Whether another application with this folder works on the host.
+    pub fn is_worked_on_elsewhere(&self, id: &str) -> bool {
+        self.with_live(id, |live| live.doing.is_none())
+            && self.work_file(id).is_some_and(|path| Lock::is_held(&path))
+    }
+
+    /// CLH-FR-RXVQ: look for the VMs with no record soon.
+    pub fn ask_scan(&self) {
+        self.scan_due.store(true, Ordering::SeqCst);
+    }
+
+    pub fn take_scan(&self) -> bool {
+        self.scan_due.swap(false, Ordering::SeqCst)
     }
 
     pub fn state(&self, host: &HostRecord) -> HostState {

@@ -2,7 +2,6 @@
 //! size, and its end, which only the author asks for (CLH-FR-XNHI ..
 //! CLH-FR-AHML).
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,7 +9,7 @@ use futures_util::future::join_all;
 
 use super::create::NO_NAME;
 use super::{setup as scripts, HostFailure, HostRecord, HostState, Offer};
-use crate::compute::manager::{blocking, ComputeManager};
+use crate::compute::manager::{blocking, log_failed, ComputeManager};
 use crate::compute::provider::{ComputeProvider, Power, Purpose, Resize};
 use crate::compute::registry::{ProviderKind, ProviderRecord};
 use crate::compute::shell::{self, Input};
@@ -20,9 +19,7 @@ use crate::compute::{
 use crate::global_settings::GlobalSettingsStore;
 use crate::logging::{self, Domain, BUFFER};
 
-/// How long a graceful stop can take before its power is cut, and how long each
-/// other change of the power can take.
-const STOP_LIMIT: Duration = Duration::from_secs(120);
+/// How long a change of the power can take.
 const POWER_LIMIT: Duration = Duration::from_secs(300);
 /// A state of the vendor that is older is read again.
 const FRESH_MS: u64 = 10_000;
@@ -249,6 +246,7 @@ impl ComputeManager {
         vendor_id: &str,
     ) -> Result<(), ComputeError> {
         let (adapter, id) = (adapter.clone(), vendor_id.to_string());
+        let limit = self.timing.stop_limit;
         blocking(move || {
             for force in [false, true] {
                 match adapter.status(&id)?.map(|vendor| vendor.power) {
@@ -257,7 +255,7 @@ impl ComputeManager {
                     Some(Power::Stopping) if !force => {}
                     Some(_) => adapter.stop(&id, force)?,
                 }
-                match wait_for(&*adapter, &id, STOP_LIMIT, |power| power == Power::Stopped)? {
+                match wait_for(&*adapter, &id, limit, |power| power == Power::Stopped)? {
                     None => return Err(gone()),
                     Some(Power::Stopped) => return Ok(()),
                     Some(_) => {}
@@ -329,25 +327,30 @@ impl ComputeManager {
         let vendor_id = host.vendor_id.clone().unwrap_or_default();
         let _work = self.hosts.work(id, HostState::Resizing);
         self.hosts.update(id, |host| host.resizing = Some(offer.clone()))?;
-        let has_it = AtomicBool::new(false);
-        let changed = self.change_size(&adapter, &vendor_id, &before, &offer, &has_it).await;
-        let has_it = has_it.load(Ordering::SeqCst);
-        let (held, up) = match &changed {
-            Ok(address) => (offer, Ok(address.clone())),
-            Err(error) if error.code == ERR_MACHINE_DESTROYED => (before, Err(error.clone())),
+        let changed = self.change_size(&adapter, id, &vendor_id, &before, &offer).await;
+        let up = match &changed {
+            Ok(address) => Ok(address.clone()),
+            Err(error) if error.code == ERR_MACHINE_DESTROYED => Err(error.clone()),
             Err(_) => {
-                let went_back = self.back_to(&adapter, &vendor_id, &before, &offer).await;
-                let held = match (has_it, went_back) {
-                    (false, _) => before,
-                    // The vendor keeps a VM with a larger disk on its new type.
-                    (true, false) => offer,
-                    (true, true) => self.with_disk(&provider, before, offer.disk_gb).await,
-                };
+                self.back_to(&adapter, &vendor_id, &before, &offer).await;
                 let up = self.bring_up(&adapter, &vendor_id, &|| false, &|| {}).await;
-                (held, up.map(|(address, _)| address))
+                up.map(|(address, _)| address)
             }
         };
-        self.hosts.update(id, |host| (host.offer, host.resizing) = (held, None))?;
+        match &changed {
+            Ok(_) => {
+                self.hosts.update(id, |host| {
+                    (host.offer, host.resizing, host.resized) = (offer, None, false);
+                })?;
+            }
+            // The VM says what it has.
+            Err(_) => {
+                let (reader, vm) = (adapter.clone(), vendor_id.clone());
+                let has = blocking(move || reader.status(&vm)).await.ok().flatten();
+                let has = has.and_then(|vendor| vendor.server_type);
+                self.settle_size(&provider, &self.hosts.get(id)?, has.as_deref()).await;
+            }
+        }
         if let Ok(address) = &up {
             self.hosts.note_power(id, Some(Power::Running), (self.now_ms)());
             self.moved_to(settings, &host, address)?;
@@ -359,39 +362,44 @@ impl ComputeManager {
     async fn change_size(
         &self,
         adapter: &Arc<dyn ComputeProvider>,
+        id: &str,
         vendor_id: &str,
         before: &Offer,
         offer: &Offer,
-        has_it: &AtomicBool,
     ) -> Result<String, ComputeError> {
         self.power_off(adapter, vendor_id).await?;
         let size = Resize {
             server_type: offer.server_type.clone(),
             disk_gb: (offer.disk_gb > before.disk_gb).then_some(offer.disk_gb),
         };
-        let (changer, id) = (adapter.clone(), vendor_id.to_string());
-        blocking(move || changer.resize(&id, &size)).await?;
-        has_it.store(true, Ordering::SeqCst);
+        let (changer, vm) = (adapter.clone(), vendor_id.to_string());
+        blocking(move || changer.resize(&vm, &size)).await?;
+        self.hosts.update(id, |host| host.resized = true)?;
         Ok(self.bring_up(adapter, vendor_id, &|| false, &|| {}).await?.0)
     }
 
-    /// CLH-FR-ZLJS: give the VM its earlier type. Gives whether it has it.
+    /// CLH-FR-ZLJS: give the VM its earlier type. Where that fails, the VM keeps
+    /// the type that it has.
     async fn back_to(
         &self,
         adapter: &Arc<dyn ComputeProvider>,
         vendor_id: &str,
         before: &Offer,
         offer: &Offer,
-    ) -> bool {
-        if before.server_type == offer.server_type {
-            return true;
+    ) {
+        // The vendor can have started it, and it did not stop at all otherwise.
+        let is_off = self.power_off(adapter, vendor_id).await.is_ok();
+        if !is_off || before.server_type == offer.server_type {
+            return;
         }
         let size = Resize { server_type: before.server_type.clone(), disk_gb: None };
-        let (changer, id) = (adapter.clone(), vendor_id.to_string());
-        blocking(move || changer.resize(&id, &size)).await.is_ok()
+        let (changer, vm) = (adapter.clone(), vendor_id.to_string());
+        if let Err(error) = blocking(move || changer.resize(&vm, &size)).await {
+            log_failed("cloud host kept its new type", NO_NAME, &error);
+        }
     }
 
-    /// The earlier machine with the disk that is larger now.
+    /// The machine with a disk of another size.
     async fn with_disk(&self, provider: &ProviderRecord, before: Offer, disk_gb: u32) -> Offer {
         if before.disk_gb == disk_gb {
             return before;
@@ -464,6 +472,12 @@ impl ComputeManager {
         let turn = self.hosts.turn(id);
         let _one = turn.lock().await;
         let Some(host) = self.hosts.find(id) else { return Ok(()) };
+        if self.hosts.is_worked_on_elsewhere(id) {
+            return Err(ComputeError::new(
+                ERR_NOT_READY,
+                "Another window of the application makes this VM. It is deleted after that.",
+            ));
+        }
         if !host.asked {
             return self.drop_host(settings, &host);
         }
@@ -536,32 +550,54 @@ impl ComputeManager {
     async fn look_at_host(&self, settings: &GlobalSettingsStore, host: &HostRecord) {
         let Some(vendor_id) = host.vendor_id.clone() else { return };
         let read = match self.host_adapter(settings, host) {
-            Ok((_, adapter)) => blocking(move || adapter.status(&vendor_id)).await,
+            Ok((provider, adapter)) => {
+                blocking(move || Ok((provider, adapter.status(&vendor_id)?))).await
+            }
             Err(error) => Err(error),
         };
         let now = (self.now_ms)();
+        let known = self.hosts.power(&host.id).is_some();
         match read {
-            Ok(None) => self.hosts.note_gone(&host.id, now),
-            Ok(Some(vendor)) => {
+            Ok((_, None)) => self.hosts.note_gone(&host.id, now),
+            Ok((provider, Some(vendor))) => {
                 self.hosts.note_power(&host.id, Some(vendor.power), now);
-                self.settle_size(host, vendor.server_type.as_deref());
+                if !self.hosts.is_worked_on(&host.id) {
+                    self.settle_size(&provider, host, vendor.server_type.as_deref()).await;
+                }
             }
-            Err(_) => self.hosts.note_power(&host.id, None, now),
+            Err(error) => {
+                // One record for a cause that stays, and not one each minute.
+                if known {
+                    log_failed("cloud host state is not known", NO_NAME, &error);
+                }
+                self.hosts.note_power(&host.id, None, now);
+            }
         }
     }
 
-    /// The application ended during a change of the size. The VM says which one
-    /// it has.
-    fn settle_size(&self, host: &HostRecord, server_type: Option<&str>) {
-        let Some(next) = &host.resizing else { return };
-        if self.hosts.is_worked_on(&host.id) {
-            return;
-        }
-        let has_it = server_type == Some(next.server_type.as_str());
+    /// A change of the size did not come to its end, because it failed or because
+    /// the application ended. The VM says which type it has. Its disk grew where
+    /// the vendor accepted the change.
+    async fn settle_size(
+        &self,
+        provider: &ProviderRecord,
+        host: &HostRecord,
+        server_type: Option<&str>,
+    ) {
+        let Some(next) = host.resizing.clone() else { return };
+        let before = host.offer.clone();
+        let is_fixed = provider.kind.facts().is_some_and(|facts| facts.disk_rules.is_none());
+        let is_next = server_type == Some(next.server_type.as_str());
+        let held = match (is_next, host.resized) {
+            (true, true) => next,
+            (true, false) if before.server_type == next.server_type => before,
+            (true, false) if is_fixed => next,
+            (true, false) => self.with_disk(provider, next, before.disk_gb).await,
+            (false, true) if !is_fixed => self.with_disk(provider, before, next.disk_gb).await,
+            (false, _) => before,
+        };
         let _ = self.hosts.update(&host.id, |host| {
-            if let Some(next) = host.resizing.take().filter(|_| has_it) {
-                host.offer = next;
-            }
+            (host.offer, host.resizing, host.resized) = (held, None, false);
         });
     }
 

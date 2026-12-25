@@ -65,6 +65,8 @@ impl Connector for SshConnector {
 pub struct Timing {
     pub ready_limit: Duration,
     pub ssh_limit: Duration,
+    /// A graceful stop of a cloud host. After it, the power is cut.
+    pub stop_limit: Duration,
     /// The pause before a new try of a transient provisioning failure.
     pub retry_delay: Duration,
     /// One connection try to a VM that starts, and the pause after it. A VM
@@ -78,6 +80,7 @@ impl Default for Timing {
         Self {
             ready_limit: Duration::from_secs(300),
             ssh_limit: Duration::from_secs(300),
+            stop_limit: Duration::from_secs(120),
             retry_delay: Duration::from_secs(5),
             connect_try: Duration::from_secs(5),
             connect_pause: Duration::from_secs(1),

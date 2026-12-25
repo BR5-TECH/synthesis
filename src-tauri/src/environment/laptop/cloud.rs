@@ -21,7 +21,6 @@ use crate::compute::hosts::{
 };
 use crate::compute::manager::ComputeManager;
 use crate::compute::registry::cloud_host_ssh_id;
-use crate::compute::{ERR_LOGIN, ERR_PERMISSION, ERR_TOKEN_REJECTED};
 use crate::global_settings::GlobalSettingsStore;
 use crate::runtime::AppHandle;
 
@@ -31,8 +30,9 @@ const ERR_CANCELLED: &str = crate::compute::ERR_CANCELLED;
 
 /// CLH-FR-AHML, CLH-FR-ZPXJ: the period of the timer.
 const TICK: Duration = Duration::from_secs(60);
-/// CLH-FR-RXVQ: a sign-in that came after the start gives its VMs at a later scan.
-const TICKS_OF_A_SCAN: u64 = 60;
+/// CLH-FR-RXVQ: how often the scan comes again after a provider that did not
+/// answer.
+const TICKS_OF_A_SCAN: u64 = 10;
 
 type All<'a> = State<'a, Arc<Environments>>;
 
@@ -96,6 +96,8 @@ pub fn provider_corrected<R: tauri::Runtime>(
     manager: &ComputeManager,
     provider: &str,
 ) {
+    // CLH-FR-RXVQ: the scan of the start possibly got no answer.
+    manager.hosts.ask_scan();
     let Some(all) = super::known_to(app) else { return };
     for id in manager.hosts.of_provider(provider).into_iter().filter_map(|h| h.environment) {
         let environment = all.environment(&id);
@@ -119,12 +121,14 @@ pub fn start(app: &AppHandle) {
         let settings = app.state::<GlobalSettingsStore>();
         let mut timer = tokio::time::interval(TICK);
         timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut complete = true;
         for tick in 0u64.. {
             timer.tick().await;
             // A service of an environment makes no cloud host.
-            if cfg!(feature = "desktop") && tick % TICKS_OF_A_SCAN == 0 {
+            let again = !complete && tick % TICKS_OF_A_SCAN == 0;
+            if cfg!(feature = "desktop") && (manager.hosts.take_scan() || again) {
                 if let Ok(providers) = manager.registry.list(&settings) {
-                    manager.scan_hosts(&providers).await;
+                    complete = manager.scan_hosts(&providers).await;
                 }
             }
             manager.tick_hosts(&settings).await;
@@ -203,14 +207,6 @@ async fn make(all: &Arc<Environments>, id: &str) -> Result<Created, Failure> {
         Err(failure) => {
             let failure = if failure.code == ERR_CANCELLED { cancelled() } else { failure };
             all.log("a cloud host was not made", "", None, &failure.code);
-            // The VM of an earlier try can be good, and nothing deletes it without
-            // the vendor.
-            let no_access = [ERR_LOGIN, ERR_PERMISSION, ERR_TOKEN_REJECTED];
-            let is_kept = no_access.contains(&failure.code.as_str())
-                && manager.hosts.find(id).is_some_and(|host| host.vendor_id.is_some());
-            if is_kept {
-                return Err(failure);
-            }
             match delete(all, id).await {
                 Ok(()) => Err(failure),
                 Err(_) => Err(Failure {
@@ -416,7 +412,13 @@ async fn work_of(all: &Arc<Environments>, environment: &str) -> Option<HostWork>
 pub async fn check_cloud_host_work(host: String, all: All<'_>) -> Result<HostWork, String> {
     let all = all.inner().clone();
     let manager = compute(&all.app()).map_err(wire)?;
-    let environment = manager.hosts.find(&host).and_then(|host| host.environment);
+    let settings = all.app();
+    manager.look_at_hosts(&settings.state::<GlobalSettingsStore>()).await;
+    // A question does not start a VM that the author or its idle time stopped.
+    let is_on = |host: &HostRecord| {
+        !matches!(manager.hosts.state(host), HostState::Stopped | HostState::Gone)
+    };
+    let environment = manager.hosts.find(&host).filter(is_on).and_then(|host| host.environment);
     let Some(environment) = environment else { return Ok(HostWork::default()) };
     Ok(match work_of(&all, &environment).await {
         Some(work) => HostWork { known: true, ..work },
@@ -471,6 +473,7 @@ pub async fn forget_cloud_host(host: String, all: All<'_>) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compute::ERR_LOGIN;
 
     // CLH-FR-XIFK: work on the host, and a host that does not say it, need the
     // confirmation of the author.

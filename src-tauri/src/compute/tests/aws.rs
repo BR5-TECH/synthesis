@@ -96,6 +96,7 @@ fn form(call: &Seen) -> Form {
 fn instance(state: &str) -> String {
     format!(
         "<item><instanceId>i-1</instanceId><instanceState><code>0</code><name>{state}</name></instanceState>\
+         <instanceType>m8g.large</instanceType><placement><availabilityZone>us-east-1b</availabilityZone></placement>\
          <ipAddress>192.0.2.7</ipAddress><launchTime>2026-12-24T10:00:00.000Z</launchTime><tagSet>\
          <item><key>Name</key><value>synth-a</value></item>\
          <item><key>synthesis-managed</key><value>true</value></item></tagSet></item>"
@@ -511,7 +512,10 @@ fn a_cloud_host_has_a_firewall_of_its_own() {
     cloud.aws.allow_access(Purpose::Host, "me").unwrap();
     let asked = cloud.calls("DescribeSecurityGroups");
     assert_eq!(asked.last().unwrap()["Filter.1.Value.1"], "synthesis-hosts-me");
-    cloud.aws.list(Purpose::Host).unwrap();
+    // CLH-FR-RXVQ: what the price of a VM with no record needs.
+    let found = cloud.aws.list(Purpose::Host).unwrap().remove(0);
+    let size = (found.server_type.as_deref(), found.location.as_deref());
+    assert_eq!(size, (Some("m8g.large"), Some("us-east-1")));
     let listed = cloud.calls("DescribeInstances").pop().unwrap();
     assert_eq!(
         (&*listed["Filter.1.Name"], &*listed["Filter.1.Value.1"]),
@@ -681,6 +685,9 @@ fn the_types_of_the_region_are_listed_with_their_price() {
     assert_eq!(types.iter().map(|t| t.extra_cost).collect::<Vec<_>>()[..2], [true, false]);
     assert_eq!(types[1].locations[0].name, "us-east-1");
     assert!((types[1].locations[0].hourly - 0.105).abs() < 1e-9);
+    // CLH-FR-FWUP, CLH-FR-YNAF: an offer has the price that the check gives.
+    let offered = types[3].locations[0].hourly + 100.0 * cloud.aws.disk_gb_hourly().unwrap();
+    assert!((offered - cloud.aws.quote().unwrap().price.hourly).abs() < 1e-9);
     let asked = cloud.calls("DescribeInstanceTypes").remove(0);
     let filters: Vec<_> = (1..=4)
         .filter_map(|n| {

@@ -70,7 +70,7 @@ impl ComputeManager {
             id: format!("{NAME_PREFIX}{}", label_value(&crate::notes::new_note_id())),
             name: name.to_string(),
             provider_id: provider.id.clone(),
-            idle_stop: offer.stops_when_idle,
+            idle_stop: super::stops_when_idle(provider.kind),
             offer,
             created_at_ms: (self.now_ms)(),
             ..Default::default()

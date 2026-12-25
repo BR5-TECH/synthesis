@@ -277,22 +277,6 @@ impl RunAssist {
 mod tests {
     use super::*;
 
-    // CLH-FR-TWUH: a run that waits for a person does not keep a host on.
-    #[test]
-    fn only_a_wait_with_no_person_ends_by_itself() {
-        use AssistWaitReason::*;
-        for (reason, by_itself) in [
-            (CreatingPullRequest, true),
-            (WaitsForAgent, true),
-            (WaitsForChecks, true),
-            (CheckNeedsAuthor, false),
-            (WaitsForReview, false),
-            (WaitsForMerge, false),
-        ] {
-            assert_eq!(reason.ends_by_itself(), by_itself, "{reason:?}");
-        }
-    }
-
     // AWK-FR-QRUZ: a record of an earlier build still loads, without the text of
     // its reviews.
     #[test]

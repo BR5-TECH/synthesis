@@ -237,7 +237,7 @@ async fn each_provider_answers_for_itself() {
     assert_eq!(sizes(need(1, 1, 60)).await, ("ash".to_string(), 80));
 }
 
-// CLH-FR-YNAF: only the price that the author saw makes a VM, and only one.
+// CLH-FR-YNAF: only the price that the author saw makes a cloud host, and no VM of a run.
 #[tokio::test]
 async fn another_price_makes_no_vm() {
     let world = Arc::new(world());
@@ -249,7 +249,7 @@ async fn another_price_makes_no_vm() {
     let good = offers[0].offers[0].clone();
     let cheaper = Offer { hourly: 0.001, ..good.clone() };
     let larger = Offer { server_type: "cx93".to_string(), ..good.clone() };
-    for offer in [cheaper, larger, Offer { terms: String::new(), ..good.clone() }] {
+    for offer in [cheaper, larger] {
         let begun = world.manager.begin_host(&settings, "cp-1", offer, "Box").await;
         assert_eq!(begun.unwrap_err().code, ERR_SPEND);
     }

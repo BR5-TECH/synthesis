@@ -55,6 +55,7 @@ fn server(status: &str) -> Value {
         "id": 42, "name": "synth-a", "status": status,
         "public_net": { "ipv4": { "id": 9, "ip": "192.0.2.7" } },
         "labels": { "synthesis-managed": "true" },
+        "server_type": { "name": "cx33" }, "location": { "name": "fsn1" },
     })
 }
 
@@ -64,7 +65,7 @@ fn server_type(name: &str, architecture: &str) -> Value {
         "cpu_type": if architecture == "x86" { "shared" } else { "dedicated" },
         "prices": [
             { "location": "nbg1", "price_hourly": { "gross": "9" } },
-            { "location": "fsn1", "price_hourly": { "gross": "0.25" } },
+            { "location": "fsn1", "price_hourly": { "gross": "0.25" }, "price_monthly": { "gross": "150" } },
         ],
         "locations": [
             { "name": "nbg1", "deprecation": { "announced": "2026-01-01T00:00:00Z" } },
@@ -89,7 +90,7 @@ fn happy(line: &str) -> (u16, Value) {
                     { "location": "fsn1", "price_hourly": { "gross": "5" } },
                 ] },
                 { "type": "ipv4", "prices": [
-                    { "location": "fsn1", "price_hourly": { "gross": "0.5" } },
+                    { "location": "fsn1", "price_hourly": { "gross": "0.5" }, "price_monthly": { "gross": "3" } },
                 ] },
             ] } }),
         ),
@@ -192,6 +193,9 @@ fn the_server_types_say_where_they_are_offered() {
     let (nbg, fsn) = ("nbg1".to_string(), "fsn1".to_string());
     assert_eq!(places(0), [(nbg.clone(), 9.0, false), (fsn.clone(), 0.75, true)]);
     assert_eq!(places(1), [(nbg, 9.0, false), (fsn, 0.75, false)]);
+    // CLH-FR-FWUP.
+    let monthly = types[0].locations.iter().map(|place| place.monthly);
+    assert!(monthly.eq([None, Some(153.0)]));
     let facts = types.iter().map(|t| (&*t.architecture, t.disk_gb, t.cpu));
     let (shared, dedicated) = (Some(CpuKind::Shared), Some(CpuKind::Dedicated));
     assert!(facts.eq([("amd64", Some(80), shared), ("arm64", Some(80), dedicated)]));
@@ -226,7 +230,10 @@ fn a_server_stops_and_changes_its_type() {
     adapter.resize("1", &size(None)).unwrap();
     assert_eq!(adapter.resize("2", &size(Some(160))).unwrap_err().code, ERR_CAPACITY);
     assert_eq!(adapter.resize("3", &size(None)).unwrap_err().code, ERR_PROVIDER_INVALID);
-    assert_eq!(adapter.list(Purpose::Host).unwrap()[0].power, Power::Stopped);
+    // CLH-FR-RXVQ: what the price of a VM with no record needs.
+    let found = adapter.list(Purpose::Host).unwrap().remove(0);
+    let size = (found.server_type.as_deref(), found.location.as_deref());
+    assert_eq!((found.power, size), (Power::Stopped, (Some("cx33"), Some("fsn1"))));
     let calls: Vec<(String, Value)> =
         seen.lock().unwrap().iter().map(|call| (call.line.clone(), call.body.clone())).collect();
     let lines: Vec<&str> = calls.iter().map(|(line, _)| line.as_str()).collect();

@@ -98,6 +98,7 @@ pub(super) fn world_over(ledger: Ledger) -> World {
     manager.timing = Timing {
         ready_limit: Duration::from_secs(5),
         ssh_limit: Duration::from_millis(50),
+        stop_limit: Duration::from_millis(5),
         retry_delay: Duration::from_millis(1),
         connect_try: Duration::from_secs(5),
         connect_pause: Duration::from_millis(1),

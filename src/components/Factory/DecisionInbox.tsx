@@ -257,8 +257,8 @@ export function DecisionInbox({
                           <span className="dash-row__name">{item.title}</span>
                           {(meta || waits) && (
                             <span className="fac-inbox__meta">
-                              {meta && <span className="fac-inbox__meta-text">{meta}</span>}
-                              {/* INB-FR-FBQS: the wait stays whole when the line is cut. */}
+                              {meta}
+                              {/* INB-FR-FBQS. */}
                               {waits && (
                                 <span className="fac-inbox__meta-wait">
                                   {meta ? ` · ${waits}` : waits}

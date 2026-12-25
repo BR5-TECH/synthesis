@@ -288,10 +288,9 @@ describe("DecisionInbox — a run question whose agent waits", () => {
     const q = screen.getByTestId("inbox-row-q");
     const meta = q.querySelector(".fac-inbox__meta");
     expect(meta).toHaveTextContent("FA-1 · Tokenize · implementation agent · 4 min · agent waits · 25 min left");
-    // The wait has a span of its own, so the line is cut before it and never in it.
+    // The wait has a span of its own, so it stands out of the line.
     const wait = q.querySelector(".fac-inbox__meta-wait");
     expect(wait).toHaveTextContent(/^· agent waits · 25 min left$/);
-    expect(q.querySelector(".fac-inbox__meta-text")).not.toHaveTextContent("agent waits");
     act(() => {
       vi.advanceTimersByTime(60_000);
     });

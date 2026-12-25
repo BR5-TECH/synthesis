@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use super::keys::HostKey;
-use super::known_hosts::{verdict, Verdict};
+use super::known_hosts::{is_revoked, verdict, Verdict};
 use super::login::Asks;
 use super::manager::ComputeManager;
 use super::registry::ProviderRecord;
@@ -82,12 +82,21 @@ pub async fn look(
     asks: Asks<'_>,
 ) -> Result<SshShell, Refused> {
     let provider = manager.registry.get(settings, id)?;
-    for host in way(manager, &provider).iter().filter(|host| host.host_fingerprint.is_none()) {
+    for host in way(manager, &provider) {
+        // CPV-FR-DKZE: also a key that was confirmed before the author revoked it.
+        if let Some(pinned) = &host.host_fingerprint {
+            match is_revoked(known, &host.host, host.port, pinned) {
+                true => return Err(revoked(&host).into()),
+                false => continue,
+            }
+        }
+        let host = &host;
         let Err((error, key)) = connect_for(&manager.host_target(host)?, Some(asks)).await else {
             continue;
         };
         let Some(key) = key.filter(|_| error.code == ERR_HOST_KEY_UNCONFIRMED) else {
-            return Err(error.into());
+            // It is of a jump host whose key is confirmed.
+            return Err(refusal(manager, host, error, None, asks).await);
         };
         let says = verdict(known, &host.host, host.port, &key);
         match says {
@@ -99,13 +108,7 @@ pub async fn look(
                 super::manager::log_info("host key was known", &host.id, "ok");
             }
             // CPV-FR-DKZE.
-            Verdict::Revoked => {
-                return Err(ComputeError::new(
-                    ERR_HOST_KEY_MISMATCH,
-                    format!("The key of {} is revoked in your ~/.ssh/known_hosts. Synthesis does not connect to it.", host.label),
-                )
-                .into())
-            }
+            Verdict::Revoked => return Err(revoked(host).into()),
             Verdict::Unknown | Verdict::Differs => {
                 let question = question(host, key, says == Verdict::Differs);
                 return Err(Refused { question, ..error.into() });
@@ -116,18 +119,38 @@ pub async fn look(
     let provider = manager.registry.get(settings, id)?;
     match connect_for(&manager.host_target(&provider)?, Some(asks)).await {
         Ok(shell) => Ok(shell),
-        Err((error, key)) if error.code == ERR_HOST_KEY_MISMATCH => {
-            let question = match key {
-                Some(key) => question(&provider, key, true),
-                None => changed_on_the_way(manager, &provider, asks).await,
-            };
-            Err(Refused { question, ..error.into() })
-        }
-        Err((error, _)) => {
-            let sign_in_host = who_refused(manager, &provider, &error, asks).await;
-            Err(Refused { sign_in_host, ..error.into() })
-        }
+        Err((error, key)) => Err(refusal(manager, &provider, error, key, asks).await),
     }
+}
+
+fn revoked(host: &ProviderRecord) -> ComputeError {
+    ComputeError::new(
+        ERR_HOST_KEY_MISMATCH,
+        format!(
+            "The key of {} is revoked in your ~/.ssh/known_hosts. Synthesis does not connect to it.",
+            host.label
+        ),
+    )
+}
+
+/// Which host of the way to `provider` a failure is of, and what the author can
+/// do. `key` is the one that `provider` itself showed.
+async fn refusal(
+    manager: &ComputeManager,
+    provider: &ProviderRecord,
+    error: ComputeError,
+    key: Option<HostKey>,
+    asks: Asks<'_>,
+) -> Refused {
+    if error.code == ERR_HOST_KEY_MISMATCH {
+        let question = match key {
+            Some(key) => question(provider, key, true),
+            None => changed_on_the_way(manager, provider, asks).await,
+        };
+        return Refused { question, ..error.into() };
+    }
+    let sign_in_host = who_refused(manager, provider, &error, asks).await;
+    Refused { sign_in_host, ..error.into() }
 }
 
 /// The host that refused the sign-in. A jump host comes before the host.

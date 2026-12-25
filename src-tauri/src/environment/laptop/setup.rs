@@ -80,8 +80,10 @@ async fn install(all: &Arc<Environments>, id: &str, what: What) -> Result<Instal
     let command = if what == What::Docker { DOCKER } else { LINGER };
     let Some(host) = &record.ssh_host else { return Ok(Installed::by_hand(command.to_string())) };
     let app = all.app();
-    let machine = all.machines().open(&app, host, &|_| {}).await?;
     let running = all.environment(id);
+    // The author waits for this act, and approves it where the host asks.
+    let asks = |address: Option<&str>| running.show_approval(all, address);
+    let machine = all.machines().open(&app, host, &asks).await?;
     match what {
         What::Linger => {
             if !host_tools::has_rights(&*machine).await? {
@@ -101,6 +103,7 @@ async fn install(all: &Arc<Environments>, id: &str, what: What) -> Result<Instal
                     return Ok(Installed::by_hand(plan.command));
                 }
                 host_tools::install(&*machine).await?;
+                super::commands::corrected(all, host);
             }
         }
     }
@@ -114,24 +117,43 @@ async fn install(all: &Arc<Environments>, id: &str, what: What) -> Result<Instal
     };
     let status = ask("environment_status", json!({})).await?;
     let works = status["turns"].as_array().is_some_and(|turns| !turns.is_empty());
-    if works {
-        // Only SSH starts a service that ended.
-        if record.way == Way::DirectOnly {
+    match restart_of(works, record.way) {
+        Restart::Now => {}
+        Restart::Refused => {
             return Err(Failure::new(
                 "service_update_waits",
                 "Docker is installed. A run or a terminal works on the host, so the service still has its earlier rights. Try again when that ends.",
                 false,
-            ));
+            ))
         }
-        ask("stop_environment", json!({ "keepProjects": true, "whenIdle": true })).await?;
-        return Ok(Installed::done(InstallState::Waits, Vec::new()));
+        Restart::AfterTheWork => {
+            ask("stop_environment", json!({ "keepProjects": true, "whenIdle": true })).await?;
+            return Ok(Installed::done(InstallState::Waits, Vec::new()));
+        }
     }
     // A new connection has the new group, and so does a service that it starts.
-    let machine = all.machines().open(&app, host, &|_| {}).await?;
+    let machine = all.machines().open(&app, host, &asks).await?;
     ask("stop_environment", json!({ "keepProjects": true })).await?;
     start_again(all, id, machine).await?;
     let left = ask("check_environment", json!({})).await?;
     Ok(Installed::done(InstallState::Installed, serde_json::from_value(left).unwrap_or_default()))
+}
+
+#[derive(Debug, PartialEq)]
+enum Restart {
+    Now,
+    AfterTheWork,
+    /// Only SSH starts a service that ended, and nobody would.
+    Refused,
+}
+
+/// RNV-FR-SLJD: when the service can start again.
+fn restart_of(works: bool, way: Way) -> Restart {
+    match (works, way) {
+        (false, _) => Restart::Now,
+        (true, Way::DirectOnly) => Restart::Refused,
+        (true, _) => Restart::AfterTheWork,
+    }
 }
 
 async fn start_again(
@@ -212,6 +234,20 @@ pub async fn list_projects_to_clone(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // RNV-FR-SLJD: an installation ends no work of the host.
+    #[test]
+    fn a_service_with_work_does_not_start_again_at_once() {
+        for (works, way, expected) in [
+            (false, Way::Automatic, Restart::Now),
+            (false, Way::DirectOnly, Restart::Now),
+            (true, Way::Automatic, Restart::AfterTheWork),
+            (true, Way::SshOnly, Restart::AfterTheWork),
+            (true, Way::DirectOnly, Restart::Refused),
+        ] {
+            assert_eq!(restart_of(works, way), expected, "{works} {way:?}");
+        }
+    }
 
     // RNV-FR-CIUW: what a clone on the host would not have.
     #[test]

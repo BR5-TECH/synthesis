@@ -347,6 +347,15 @@ async fn the_author_works_on_a_host() {
     laptop.ask("main", "retry_environment", json!({ "environment": id })).await;
     laptop.until_state("connected", json!("ssh")).await;
 
+    // RNC-FR-VOKH, RNC-FR-ZQTB: a corrected sign-in is saved on its own host, and
+    // the connection is to the other one.
+    let jump = json!({ "label": "Gate", "host": "gate", "user": "a", "auth": "automatic" });
+    let input = json!({ "input": { "sshHost": "h1", "newHost": jump } });
+    let again = laptop.ask("main", "connect_environment", input).await;
+    assert_eq!((&again["sshHost"], &again["failure"]), (&json!("h1"), &Value::Null), "{again}");
+    let hosts = laptop.ask("main", "list_laptop_ssh_hosts", json!({})).await;
+    assert!(hosts.to_string().contains("Gate"), "{hosts}");
+
     // RNC-FR-OZKD: the keys of a window go out in the order of their calls.
     let mut keys = json!({ "projectId": address });
     keys["target"] = json!({ "kind": "worktree", "path": project });
@@ -460,6 +469,12 @@ async fn a_code_pairs_a_laptop_on_the_network() {
     assert_eq!(paired["failure"], Value::Null, "{paired}");
     assert_eq!(paired["environment"]["address"], json!("127.0.0.1"), "{paired}");
     assert_eq!(laptop.state().await["ownAddresses"], json!([own]));
+
+    // RNV-FR-SLJD: with no SSH, the author installs by hand.
+    let install = json!({ "environment": id, "what": "docker" });
+    let by_hand = laptop.ask("main", "install_environment_tools", install).await;
+    assert_eq!(by_hand["state"], json!("by_hand"), "{by_hand}");
+    assert!(by_hand["command"].as_str().unwrap().starts_with("sudo "), "{by_hand}");
 
     // The answer comes before the connection ends. With the switch off, nothing listens on the port.
     let off = json!({ "enabled": false, "address": "127.0.0.1", "port": free.port() });

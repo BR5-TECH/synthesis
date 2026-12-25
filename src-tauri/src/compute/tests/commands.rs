@@ -54,8 +54,6 @@ async fn a_test_reports_the_host_and_a_provider_with_a_vm_stays() {
     let second = test().await.unwrap();
     assert!(second.confirmed);
     assert!(!second.system.unwrap().is_empty());
-    // REX-FR-QMXA: how a missing tool can come to the host.
-    assert_eq!(second.install.is_some(), !second.missing.is_empty());
     // CPV-FR-MISM: the author can confirm a changed key, and it is a warning.
     host_keys::confirm(&manager, &settings, "box", "SHA256:earlier").unwrap();
     let changed = test().await.unwrap();
@@ -244,6 +242,8 @@ async fn the_known_hosts_file_answers_the_question_of_a_key() {
     assert_eq!((revoked.error.code, revoked.question), (ERR_HOST_KEY_MISMATCH, None));
     assert!(server.logins.lock().unwrap().is_empty(), "no sign-in before the key is known");
     assert!(look(entry(&server, "", &server.public)).await.is_none(), "connected");
+    let revoked = look(entry(&server, "@revoked ", &server.public)).await.expect("refused");
+    assert_eq!(revoked.error.code, ERR_HOST_KEY_MISMATCH, "also a key that was confirmed");
 
     // RNC-FR-VOKH: a refused sign-in names the host that refused.
     let as_user = |id: &str, key_path: &str| {
@@ -265,8 +265,11 @@ async fn the_known_hosts_file_answers_the_question_of_a_key() {
         as_user(host, &own);
     }
 
-    // The key of the jump host changed after that.
+    // The key of the jump host changed after that, also where the key of the host
+    // is not confirmed yet.
     host_keys::confirm(&manager, &settings, &all[0].id, "SHA256:earlier").unwrap();
+    assert_eq!(asked(look(gate.clone()).await), ("gate".to_string(), true));
+    manager.registry.update(&settings, &saved.id, |host| host.host_fingerprint = None).unwrap();
     assert_eq!(asked(look(gate).await), ("gate".to_string(), true));
 }
 

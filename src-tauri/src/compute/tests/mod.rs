@@ -20,6 +20,7 @@ mod aws_login;
 mod commands;
 mod fake_api;
 mod hetzner;
+mod host_tools;
 mod lifetime;
 mod manager;
 mod provider_fake;

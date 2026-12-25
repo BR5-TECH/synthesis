@@ -8,7 +8,8 @@ use super::*;
 use crate::compute::ledger::{Ledger, MachineRecord, Placement, SessionRecord};
 use crate::compute::manager::ComputeManager;
 use crate::compute::{
-    ComputeError, ERR_EDITS_LEFT, ERR_IMAGE_MISSING, ERR_SSH_APPROVAL, ERR_SSH_UNREACHABLE,
+    ComputeError, ERR_EDITS_LEFT, ERR_IMAGE_MISSING, ERR_PROVIDER_MISSING, ERR_SPEND,
+    ERR_SSH_APPROVAL, ERR_SSH_UNREACHABLE,
 };
 use crate::graduation::executors::{
     next_of, note_outcome, place, ExecutorKind, ExecutorState, Next, ERR_EXECUTOR_FULL,
@@ -146,6 +147,12 @@ fn a_run_goes_on_by_itself_only_where_nothing_is_lost() {
         if let Some(other) = other.filter(|_| code == ERR_IMAGE_MISSING) {
             super::scheduler::finish(&fx, &other);
             assert_eq!(next_of(&fx.app, &stopped.id), Next::Continue, "{case}: room again");
+        }
+
+        // EXP-FR-HFLB: a save of the pool corrects nothing.
+        if code == ERR_SSH_APPROVAL {
+            manager(&fx).aside.forget_refusals(&fx.project_key());
+            assert_eq!(next_of(&fx.app, &stopped.id), Next::Rest, "{case}: the pool is saved");
         }
 
         // EXP-FR-DOWN: the machine answers again, or the author corrected it.
@@ -336,17 +343,20 @@ fn the_author_moves_a_run_that_rests() {
         fx.app.state::<crate::project::ProjectState>().into(),
     )
     .expect("the pool");
-    let seen: Vec<_> = view
-        .executors
-        .iter()
-        .map(|e| (e.kind, e.in_use, e.max_runs, e.state, e.message.is_some()))
-        .collect();
+    let seen: Vec<_> =
+        view.executors.iter().map(|e| (e.kind, e.in_use, e.max_runs, e.state, e.code)).collect();
     assert_eq!(
         seen,
         [
-            (ExecutorKind::SshHost, 1, Some(1), ExecutorState::NoAnswer, true),
-            (ExecutorKind::ThisMachine, 1, Some(1), ExecutorState::Full, false),
-            (ExecutorKind::SshHost, 0, None, ExecutorState::NotEligible, true),
+            (ExecutorKind::SshHost, 1, Some(1), ExecutorState::NoAnswer, Some(ERR_SSH_UNREACHABLE)),
+            (ExecutorKind::ThisMachine, 1, Some(1), ExecutorState::Full, None),
+            (
+                ExecutorKind::SshHost,
+                0,
+                None,
+                ExecutorState::NotEligible,
+                Some(ERR_PROVIDER_MISSING)
+            ),
         ]
     );
     assert_eq!(view.available.iter().map(|p| &p.record.id).collect::<Vec<_>>(), ["cloud"]);
@@ -359,4 +369,26 @@ fn the_author_moves_a_run_that_rests() {
     assert_eq!(code(shift(None)), Ok(GraduationRunState::Queued), "it continues at once");
     let placed = ledger.placement(&fx.project_key(), &run.queue_key()).expect("a placement");
     assert_eq!((placed.provider_id, placed.stopped), (None, None));
+}
+
+// EXP-FR-OVDN, CPV-FR-SPND: the act of the author that ends a refusal is a
+// correction, and not only a change of the record.
+#[tokio::test]
+async fn a_confirmed_price_corrects_the_executor() {
+    let (fx, _) = fleet();
+    let manager = manager(&fx);
+    let settings = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
+    let provider = manager.registry.get(&settings, "cloud").expect("a provider");
+    let refusal = ComputeError::new(ERR_SPEND, "Not confirmed.");
+    manager.aside.note(&provider, &fx.project_key(), &refusal, 1, 0);
+    let price = crate::compute::provider::PriceQuote { hourly: 0.01, currency: "EUR".into() };
+    crate::compute::commands::confirm_compute_spend(
+        "cloud".to_string(),
+        price,
+        fx.app.clone(),
+        fx.app.state(),
+    )
+    .await
+    .expect("confirmed");
+    assert!(manager.aside.is_corrected("cloud", &fx.project_key()));
 }

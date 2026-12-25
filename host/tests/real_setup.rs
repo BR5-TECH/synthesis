@@ -113,7 +113,17 @@ async fn a_new_server_becomes_a_host() {
     // The author used `gate` with `ssh`, whose file has hashed names.
     let known = ssh.join("known_hosts");
     let scan = ["-p", &port.to_string(), "-t", "ed25519", "-H", "127.0.0.1"].map(str::to_string);
-    std::fs::write(&known, done(Command::new("ssh-keyscan").args(scan))).unwrap();
+    // The port of the container answers before its SSH server does.
+    let ends = Instant::now() + LIMIT;
+    let keys = loop {
+        let found = Command::new("ssh-keyscan").args(&scan).output().unwrap().stdout;
+        if !found.is_empty() {
+            break found;
+        }
+        assert!(Instant::now() < ends, "the SSH server gives no key");
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    std::fs::write(&known, keys).unwrap();
 
     let laptop = Laptop::new(&folder.path().join("laptop"), Box::new(SshMachines));
 

@@ -27,12 +27,20 @@ pub fn text() -> String {
     crate::fs::read_user_text("~/.ssh/known_hosts", MOST_BYTES).unwrap_or_default()
 }
 
-pub fn verdict(text: &str, host: &str, port: u16, key: &HostKey) -> Verdict {
+/// One line of the file that is of a host.
+struct Entry<'a> {
+    /// Such as `revoked`, and empty for most lines.
+    mark: &'a str,
+    algorithm: &'a str,
+    fingerprint: Option<String>,
+}
+
+fn entries<'a>(text: &'a str, host: &str, port: u16) -> Vec<Entry<'a>> {
     let name = match port {
         22 => host.to_lowercase(),
         _ => format!("[{}]:{port}", host.to_lowercase()),
     };
-    let mut found = Verdict::Unknown;
+    let mut found = Vec::new();
     for line in text.lines().map(str::trim).filter(|line| !line.starts_with('#')) {
         let (mark, line) = match line.strip_prefix('@') {
             Some(marked) => marked.split_once(char::is_whitespace).unwrap_or((marked, "")),
@@ -44,14 +52,28 @@ pub fn verdict(text: &str, host: &str, port: u16, key: &HostKey) -> Verdict {
         else {
             continue;
         };
-        if !names_host(names, &name) || algorithm != key.algorithm {
-            continue;
+        if names_host(names, &name) {
+            let key = PublicKey::from_openssh(&format!("{algorithm} {encoded}")).ok();
+            found.push(Entry { mark, algorithm, fingerprint: key.as_ref().map(keys::fingerprint) });
         }
-        let same = PublicKey::from_openssh(&format!("{algorithm} {encoded}"))
-            .is_ok_and(|entry| keys::fingerprint(&entry) == key.fingerprint);
-        match (mark, same) {
-            // One such line counts more than each other one.
-            ("revoked", true) => return Verdict::Revoked,
+    }
+    found
+}
+
+/// Whether the author revoked this key of the host.
+pub fn is_revoked(text: &str, host: &str, port: u16, fingerprint: &str) -> bool {
+    entries(text, host, port)
+        .iter()
+        .any(|entry| entry.mark == "revoked" && entry.fingerprint.as_deref() == Some(fingerprint))
+}
+
+pub fn verdict(text: &str, host: &str, port: u16, key: &HostKey) -> Verdict {
+    if is_revoked(text, host, port, &key.fingerprint) {
+        return Verdict::Revoked;
+    }
+    let mut found = Verdict::Unknown;
+    for entry in entries(text, host, port).iter().filter(|e| e.algorithm == key.algorithm) {
+        match (entry.mark, entry.fingerprint.as_ref() == Some(&key.fingerprint)) {
             ("", true) => found = Verdict::Known,
             ("", false) if found == Verdict::Unknown => found = Verdict::Differs,
             _ => {}

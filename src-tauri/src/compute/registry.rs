@@ -274,6 +274,8 @@ pub struct Registry {
     /// The records of the last read, for the jump host of a connection.
     known: std::sync::Mutex<Vec<ProviderRecord>>,
     pub sign_ins: SignIns,
+    /// Held from the read of the records to their write.
+    writes: std::sync::Mutex<()>,
 }
 
 impl Registry {
@@ -283,6 +285,7 @@ impl Registry {
             adapters: Arc::new(vendor_adapter),
             sign_ins: SignIns::default(),
             known: Default::default(),
+            writes: Default::default(),
         }
     }
 
@@ -293,6 +296,10 @@ impl Registry {
         let records = settings.load_compute_providers().map_err(stored)?;
         self.remember(records.clone());
         Ok(records)
+    }
+
+    fn writes(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.writes.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn remember(&self, records: Vec<ProviderRecord>) {
@@ -358,6 +365,7 @@ impl Registry {
             adapters: self.adapters.clone(),
             sign_ins: SignIns::default(),
             known: Default::default(),
+            writes: Default::default(),
         }
     }
 
@@ -419,6 +427,7 @@ impl Registry {
         settings: &GlobalSettingsStore,
         input: ProviderInput,
     ) -> Result<ProviderRecord, ComputeError> {
+        let _write = self.writes();
         let mut records = self.list(settings)?;
         let is_new = input.id.is_none();
         let mut record = self.candidate(settings, &input)?;
@@ -520,6 +529,7 @@ impl Registry {
         id: &str,
         change: impl FnOnce(&mut ProviderRecord),
     ) -> Result<ProviderRecord, ComputeError> {
+        let _write = self.writes();
         let mut records = self.list(settings)?;
         let record = records
             .iter_mut()
@@ -534,6 +544,7 @@ impl Registry {
     }
 
     pub fn remove(&self, settings: &GlobalSettingsStore, id: &str) -> Result<(), ComputeError> {
+        let _write = self.writes();
         let mut records = self.list(settings)?;
         records.retain(|r| r.id != id);
         if let Some(login) = self.sign_ins.drop_provider(id) {

@@ -241,6 +241,12 @@ async fn an_automatic_sign_in_offers_each_key_one_time() {
     assert!(connect(&many).await.is_ok());
     assert_eq!(offered(), 6);
 
+    // One key for each connection, and at most five connections.
+    *server.most_keys.lock().unwrap() = Some(1);
+    let refused = connect(&with(a, &[b, c, d, e, &own])).await.err().unwrap();
+    assert_eq!((refused.0.code, offered()), (ERR_SSH_UNREACHABLE, 5));
+    *server.most_keys.lock().unwrap() = Some(2);
+
     assert!(connect(&with(&absent, &[&own])).await.is_ok(), "a file that is not there");
     let (error, _) = connect(&with(&locked, &[a])).await.err().unwrap();
     assert_eq!(error.code, ERR_SSH_KEY_LOCKED);

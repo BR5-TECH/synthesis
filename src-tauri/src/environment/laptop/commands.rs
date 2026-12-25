@@ -12,7 +12,7 @@ use super::keep::{this_laptop, State as LinkState};
 use super::reach::{self, Failure};
 use super::record::{self, DirectAddress, EnvironmentRecord, Way};
 use super::{address, keys, Environments, View, ENVIRONMENT_CHANGED};
-use crate::compute::commands::{manager, save_provider};
+use crate::compute::commands::{back_in_use, manager, save_provider};
 use crate::compute::config_hosts::save_config_host;
 use crate::compute::host_keys;
 use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord};
@@ -121,6 +121,7 @@ pub async fn connect_environment(
             });
         }
     };
+    corrected(&all, &host);
     let failure = all.connect(&id).await.err();
     let environment = all.record(&id).ok().map(|record| all.view(record));
     Ok(ConnectAnswer { environment, ssh_host: Some(host), failure })
@@ -133,6 +134,14 @@ async fn save_host(all: &Environments, input: ProviderInput) -> Result<ProviderR
     let record = save_provider(&manager, &app.state::<GlobalSettingsStore>(), input, None).await?;
     let _ = app.emit(crate::compute::commands::CHANGED_EVENT, ());
     Ok(record)
+}
+
+/// EXP-FR-OVDN: the author reached this host, which can be an executor too.
+pub(super) fn corrected(all: &Environments, host: &str) {
+    let app = all.app();
+    if let Some(manager) = manager(&app) {
+        back_in_use(&app, &manager, host);
+    }
 }
 
 /// RNC-FR-ZQTB.

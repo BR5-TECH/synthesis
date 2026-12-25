@@ -295,9 +295,9 @@ fn providers<R: Runtime>(
     manager.registry.list(&app.state::<GlobalSettingsStore>())
 }
 
-/// EXP-FR-REFS: the author changed or tested the provider, so it is no longer
+/// EXP-FR-OVDN: the author corrected the provider, so it is no longer
 /// set aside.
-pub(super) fn back_in_use<R: Runtime>(app: &AppHandle<R>, manager: &ComputeManager, id: &str) {
+pub(crate) fn back_in_use<R: Runtime>(app: &AppHandle<R>, manager: &ComputeManager, id: &str) {
     manager.aside.correct(id, None);
     crate::graduation::executors::offer_all(app);
 }
@@ -407,6 +407,7 @@ pub async fn confirm_compute_host_key<R: Runtime>(
     let confirmed =
         super::host_keys::confirm(&manager, &app.state::<GlobalSettingsStore>(), &id, &fingerprint);
     if confirmed.is_ok() {
+        back_in_use(&app, &manager, &id);
         announce(&app);
     }
     answer(&app, "confirm_host_key", confirmed.map(ProviderView::from))

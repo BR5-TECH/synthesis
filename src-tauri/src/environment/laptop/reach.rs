@@ -252,6 +252,27 @@ pub async fn direct(
 mod tests {
     use super::*;
 
+    // RNC-FR-VOKH, CPV-FR-DKZE: the names that the interface reads.
+    #[test]
+    fn a_failure_names_the_host_that_it_is_of() {
+        let host = |id: &str| KeyHost { id: id.to_string(), label: "Gate".to_string() };
+        let asked =
+            KeyQuestion { host: host("h1"), fingerprint: "SHA256:x".to_string(), differs: true };
+        let failure = Failure {
+            key: Some(Box::new(asked)),
+            sign_in_host: Some(Box::new(host("h2"))),
+            ..Failure::new("code", "Why.", true)
+        };
+        let plain = serde_json::json!({ "code": "code", "message": "Why.", "fatal": true });
+        let mut whole = plain.clone();
+        whole["fingerprint"] = "SHA256:x".into();
+        whole["keyHost"] = serde_json::json!({ "id": "h1", "label": "Gate" });
+        whole["keyDiffers"] = true.into();
+        whole["signInHost"] = serde_json::json!({ "id": "h2", "label": "Gate" });
+        assert_eq!(serde_json::to_value(failure).unwrap(), whole);
+        assert_eq!(serde_json::to_value(Failure::new("code", "Why.", true)).unwrap(), plain);
+    }
+
     // RNC-FR-FAIL: only a failure that the author must correct ends the tries. A
     // host that sleeps, or a network that is gone, does not.
     #[test]

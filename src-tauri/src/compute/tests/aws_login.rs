@@ -539,6 +539,8 @@ fn an_ended_sign_in_is_announced_until_the_next_one() {
     assert_eq!(shown["aws"]["accountId"], "111111111111");
     let told = notices(&manager, &[]);
     assert_eq!((told.len(), told[0].kind), (1, NoticeKind::LoginRequired));
+    // CPV-FR-RMJP.
+    assert_eq!(told[0].provider_id.as_ref(), Some(&saved.id));
     assert_eq!((told[0].names.join(" "), told[0].hourly), ("a b".to_string(), Some(0.5)));
 
     let sign_in = signed_in(&manager.registry, &base);

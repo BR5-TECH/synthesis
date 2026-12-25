@@ -8,9 +8,10 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use super::{ExecutorKind, RunExecutor};
 use crate::compute::manager::ComputeManager;
+use crate::compute::provider::PriceQuote;
 use crate::compute::registry::ProviderRecord;
 use crate::compute::set_aside::AsideKind;
-use crate::compute::ComputeError;
+use crate::compute::{ComputeError, ERR_HOST_KEY_UNCONFIRMED, ERR_PROVIDER_MISSING, ERR_SPEND};
 use crate::global_settings::GlobalSettingsStore;
 use crate::graduation::{pr_summary::is_pr_queue_key, queue, store, GraduationState};
 use crate::project::OpenProject as _;
@@ -46,6 +47,10 @@ pub struct ExecutorView {
     pub in_use: u32,
     pub state: ExecutorState,
     pub message: Option<String>,
+    /// The code of the cause, where there is a sentence.
+    pub code: Option<&'static str>,
+    /// The hourly price of one VM for this project.
+    pub price: Option<PriceQuote>,
 }
 
 /// One run or one VM that uses an executor.
@@ -139,12 +144,15 @@ impl Fleet {
     }
 
     /// EXP-FR-ELIG: why no run of the project goes to the provider.
-    fn not_eligible(&self, id: &str) -> Option<String> {
+    fn not_eligible(&self, id: &str) -> Option<(&'static str, String)> {
         let Some(provider) = self.provider(id) else {
-            return Some("This executor is not in Global settings.".to_string());
+            return Some((
+                ERR_PROVIDER_MISSING,
+                "This executor is not in Global settings.".to_string(),
+            ));
         };
         if let Some(refusal) = &self.refusal {
-            return Some(refusal.message.clone());
+            return Some((refusal.code, refusal.message.clone()));
         }
         let unconfirmed = match provider.kind.provisions() {
             true if provider.sized_by_project => provider.confirmed_price.is_none().then_some(
@@ -157,15 +165,17 @@ impl Fleet {
                 "The host key is not confirmed. Confirm it in Global settings, in the Compute section.",
             ),
         };
-        unconfirmed.map(str::to_string)
+        let code = if provider.kind.provisions() { ERR_SPEND } else { ERR_HOST_KEY_UNCONFIRMED };
+        unconfirmed.map(|sentence| (code, sentence.to_string()))
     }
 
-    /// The state of an executor for a run of `queue_key`, with its sentence.
+    /// The state of an executor for a run of `queue_key`, with the code and the
+    /// sentence of its cause.
     pub fn state(
         &self,
         executor: Option<&str>,
         queue_key: Option<&str>,
-    ) -> (ExecutorState, Option<String>) {
+    ) -> (ExecutorState, Option<(&'static str, String)>) {
         if let Some(id) = executor {
             if let Some(reason) = self.not_eligible(id) {
                 return (ExecutorState::NotEligible, Some(reason));
@@ -175,7 +185,7 @@ impl Fleet {
                     AsideKind::NoAnswer => ExecutorState::NoAnswer,
                     AsideKind::Refused => ExecutorState::Refused,
                 };
-                return (state, Some(aside.message));
+                return (state, Some((aside.code, aside.message)));
             }
         }
         let full =
@@ -222,7 +232,9 @@ impl Fleet {
         let members = self.pool.executors.iter().map(|member| member.provider_id.as_deref());
         members
             .map(|executor| {
-                let (state, message) = self.state(executor, None);
+                let (state, cause) = self.state(executor, None);
+                let (code, message) = cause.unzip();
+                let provider = executor.and_then(|id| self.provider(id));
                 let RunExecutor { id, label, kind } = self.shown(executor);
                 ExecutorView {
                     provider_id: id,
@@ -232,6 +244,8 @@ impl Fleet {
                     in_use: self.in_use(executor, None),
                     state,
                     message,
+                    code,
+                    price: provider.and_then(|provider| provider.confirmed_price.clone()),
                 }
             })
             .collect()
@@ -402,6 +416,8 @@ mod tests {
         fleet.providers[1].sized_by_project = true;
         let (state, reason) = fleet.state(Some("vms"), None);
         assert_eq!(state, ExecutorState::NotEligible);
-        assert!(reason.is_some_and(|reason| reason.contains("Execution section")));
+        assert!(reason.is_some_and(|(code, reason)| {
+            code == ERR_SPEND && reason.contains("Execution section")
+        }));
     }
 }

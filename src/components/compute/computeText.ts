@@ -9,6 +9,7 @@ import type {
   ComputeProvider,
   DestroyWhen,
   ExecutorKind,
+  ExecutorPoolState,
   ExecutorState,
   MachineState,
   ProviderKind,
@@ -111,14 +112,44 @@ export const DESTROY_WHEN: ReadonlyArray<[DestroyWhen, string]> = [
 ];
 
 const ENDS: Record<DestroyWhen, string> = {
-  merged: "when the pull request of its run is merged, ",
-  work_done: "when the work of its run is done, ",
+  merged: "when the pull request is merged, ",
+  work_done: "when the work of the run is done, ",
   limits_only: "",
 };
 
+type EndLimits = Pick<ComputeProvider, "destroyWhen" | "idleTimeoutMinutes" | "maxLifetimeMinutes">;
+
+/** When a VM ends, after "A VM ends" or "Ends". */
+export const endsWhen = (p: EndLimits) =>
+  `${ENDS[p.destroyWhen]}after ${durationText(p.idleTimeoutMinutes)} with no turn, and after ${durationText(p.maxLifetimeMinutes)} at most`;
+
 /** RXU-FR-SPND: the limits that a confirmation of the price is for. */
 export const limitsText = (p: ComputeProvider) =>
-  `A VM ends ${ENDS[p.destroyWhen]}after ${p.idleTimeoutMinutes} minutes with no turn, and after ${p.maxLifetimeMinutes} minutes at most. At most ${p.maxMachines} VMs exist at one time.`;
+  `A VM ends ${endsWhen(p)}. At most ${p.maxMachines === 1 ? "1 VM exists" : `${p.maxMachines} VMs exist`} at one time.`;
+
+/** Minutes as a person says them, such as `8 h` or `1 h 30 min`. */
+export function durationText(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours > 0 && `${hours} h`, (rest > 0 || hours === 0) && `${rest} min`]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** RXU-FR-FYIR. */
+export const RUNS_CONTINUE = "The runs that stopped there continue by themselves.";
+
+/** RXU-FR-LDWS, RXU-FR-DEVC, RXU-FR-REFU: why a project uses its own computer alone. */
+export function ownMachineReason(
+  pool: Pick<ExecutorPoolState, "devcontainer" | "codexLoginFolder">,
+  host: string | null,
+): string | null {
+  if (pool.devcontainer)
+    return `This project runs its agents in a dev container, which cannot run on another machine. So its runs stay ${host ? `on ${host}` : "on this machine"}.`;
+  if (pool.codexLoginFolder)
+    return "Codex in login folder mode cannot run on another machine. Change it to an access token in Global settings, in the Agentic AI section.";
+  return null;
+}
 
 /** RXU-FR-SPND, MSZ-FR-GRME. */
 export const EXTRA_COST =

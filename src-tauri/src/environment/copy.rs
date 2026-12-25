@@ -147,7 +147,9 @@ pub fn pack(
             _ if r.proxy_command.is_some() => Some("proxy_on_this_computer"),
             (_, SshAuth::StoredKey) => None,
             (_, SshAuth::Tailscale) => Some("tailscale_on_this_computer"),
-            (_, SshAuth::KeyFile | SshAuth::Agent) => Some("key_on_this_computer"),
+            (_, SshAuth::KeyFile | SshAuth::Agent | SshAuth::Automatic) => {
+                Some("key_on_this_computer")
+            }
         };
         let (here, there): (Vec<_>, Vec<_>) =
             records.into_iter().partition(|r| of_laptop(r).is_some());
@@ -334,6 +336,12 @@ pub fn unpack(store: &GlobalSettingsStore, vault: &Vault, bundle: Bundle) -> Res
         store.save_extracted_text_limit_kb(i64::from(text))?;
     }
     Ok(())
+}
+
+/// The agents that have a record here and do not work yet.
+pub fn not_verified(store: &GlobalSettingsStore) -> Vec<String> {
+    let (records, _) = store.load_agentic_registry().unwrap_or_default();
+    records.into_iter().filter(|r| r.verified_at.is_none()).map(|r| r.vendor).collect()
 }
 
 /// What the check of each CLI agent on the host needs. The tokens are stored

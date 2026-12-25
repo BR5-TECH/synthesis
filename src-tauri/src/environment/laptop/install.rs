@@ -290,7 +290,7 @@ fn last_line(bytes: &[u8]) -> String {
     line.trim().chars().take(300).collect()
 }
 
-async fn join(
+pub(super) async fn join(
     machine: &dyn Machine,
     laptop: &Laptop,
     comes_back: ComesBack,
@@ -329,11 +329,14 @@ async fn end_older<R: tokio::io::AsyncRead + Unpin>(
     }
     older.ask("stop_environment", json!({ "keepProjects": true })).await.map_err(refused)?;
     older.outbox.close();
-    let gone = capture(machine, GONE_SCRIPT, Input::None).await?;
-    if gone.status == 0 {
-        Ok(())
-    } else {
-        Err(refused(String::new()))
+    gone(machine).await
+}
+
+/// Wait for the end of a service that was asked to end.
+pub(super) async fn gone(machine: &dyn Machine) -> Result<(), Failure> {
+    match capture(machine, GONE_SCRIPT, Input::None).await?.status {
+        0 => Ok(()),
+        _ => Err(Failure::new(ERR_START, "The older service did not end.", false)),
     }
 }
 

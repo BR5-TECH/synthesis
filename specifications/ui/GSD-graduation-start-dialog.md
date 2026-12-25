@@ -56,7 +56,8 @@ The one surface a graduation run is started from. A draft's **Implement** action
 20. **GSD-FR-USOH** The confirm of **Work directly** is enabled only while the preflight reports a branch and no uncommitted path. A detached worktree disables the choice and says why in words. A dirty worktree names every uncommitted path and says to commit or discard them first. A preflight that cannot be read disables the choice with the refusal beside it.
 21. **GSD-FR-YBLC** The preflight is read when **Work directly** is chosen and again when `"worktree context changed"` arrives while the dialog is open. A refusal of the start that names a changed worktree, a changed branch, a detached worktree or uncommitted paths re-reads it, so the dialog states what is true now.
 22. **GSD-FR-LHQY** The dialog reads `get_graduation_capacity` when it opens and again on every `"graduation queue changed"`. Where the limit is full and the destination is **New stream** or a free running stream, the dialog states that the run waits for a project slot. For the running stream it also asks the standing-work choice.
-22. **GSD-FR-EXFL** Where `executors_full` is set and the limit is not full, the dialog states that the run waits for a free executor, on the terms of GSD-FR-LHQY.
+22. **GSD-FR-EXFL** Where `executors_full` is set and the limit is not full, the dialog states that the run waits for a free executor, on the terms of GSD-FR-LHQY. It then has **Add a machine…**, which starts the flow of `RXU-remote-execution-ui.md` RXU-FR-ACQN for the project. The answers in the dialog stay.
+22. **GSD-FR-KWLM** Where the pool of the project holds a provider, the destination is **New stream**, and no text of the dialog says that the run waits, the dialog names the executor that the run gets now, with the hourly price where it makes VMs. It reads this from `load_executor_pool`. A read that fails shows nothing.
 23. **GSD-FR-KDBU** Where the selected stream is occupied and the limit is full too, the dialog states both reasons. A limit of **Unlimited** never makes a run wait for a slot.
 24. **GSD-FR-NOID** A capacity the dialog cannot read is stated as unread, with the refusal beside it. The dialog then treats the project limit as not full, and it asks the standing-work choice for an occupied stream alone.
 25. **GSD-FR-WJHN** The name field of **New stream** and of **Factory work queue** shows the draft's name as a placeholder. A name the author leaves empty takes the draft's name, so the confirm is enabled with an empty name field. A name the author types takes the place of the draft's name.
@@ -215,6 +216,7 @@ Work directly names the worktree and asks nothing else:
 **Delegated to backend (abstract)**:
 - `list_work_streams`
 - `create_work_stream`
+- `load_executor_pool`
 - `"add factory adhoc item (draft id, name, openspec change)"` (`add_factory_adhoc_item(draft_id, name, openspec_change?)`), owned by `../core/FOR-factory-orchestrator.md`
 - `list_worktrees_and_branches`
 - `preflight_direct_graduation`

@@ -2,7 +2,7 @@
  * Remote environments (`../../specifications/core/RNV-remote-environments.md`,
  * `../../specifications/core/RNC-remote-connection.md`).
  */
-import type { ComputeProviderInput, SshAuth } from "./compute";
+import type { ComputeProviderInput, KeyHost, SshAuth } from "./compute";
 
 export type EnvironmentWay = "automatic" | "ssh_only" | "direct_only";
 export type EnvironmentTransport = "ssh" | "direct";
@@ -27,6 +27,12 @@ export interface EnvironmentFailure {
   fatal: boolean;
   /** The host key that the author can confirm. */
   fingerprint?: string;
+  /** RNC-FR-VOKH: the SSH host that the key is of, which can be a jump host. */
+  keyHost?: KeyHost;
+  /** RNC-FR-VOKH: the SSH host that refused the sign-in, which can be a jump host. */
+  signInHost?: KeyHost;
+  /** CPV-FR-DKZE: the known hosts file has another key for that host. */
+  keyDiffers?: boolean;
 }
 
 /** What the service says of itself. */
@@ -73,8 +79,13 @@ export interface Environment {
 export interface ConnectInput {
   environment?: string;
   sshHost?: string;
+  /** It is saved first. With another host or an environment, it is a corrected sign-in. */
   newHost?: SshHostInput;
+  /** RNC-FR-ZQTB: the alias of a host of the SSH configuration file. */
+  configHost?: string;
   confirmedKey?: string;
+  /** The id of `EnvironmentFailure.keyHost`. Absent for the host itself. */
+  confirmedHost?: string;
   /** RNC-FR-UPDT: replace an older service and do not wait for its work. */
   updateNow?: boolean;
 }
@@ -124,6 +135,26 @@ export interface TailscaleComputers {
   computers: TailscaleComputer[];
 }
 
+/** RNV-FR-CIUW: a project of this computer that a host can clone. */
+export interface CloneableProject {
+  name: string;
+  path: string;
+  url: string;
+  /** Commits that are on no remote. */
+  unpushed: number;
+  uncommitted: boolean;
+}
+
+/** RNV-FR-KTYA, RNV-FR-SLJD. */
+export interface EnvironmentInstall {
+  /** `waits`: installed, and the service starts again after the work on the host. */
+  state: "installed" | "waits" | "needs_password" | "by_hand";
+  /** For `needs_password` and `by_hand`. */
+  command?: string;
+  /** What does not work on the host yet. */
+  left: SettingsLeft[];
+}
+
 export type SecretMode = "locked" | "kept";
 
 export interface DirectSetup {
@@ -150,6 +181,8 @@ export interface EnvironmentStatus {
   turns: string[];
   autostart: "on" | "off" | "needs_linger" | "not_available";
   endsWithLogin: boolean;
+  /** RNV-FR-KTYA: the service has a Docker backend that is verified. */
+  dockerWorks: boolean;
 }
 
 export interface HostFolder {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { serverType } from "../../test/computeFixtures";
-import { MOST_ROWS, NO_FILTER, rowsAt, shownRows, type SizeFilter } from "./sizeModel";
+import { MOST_ROWS, NO_FILTER, rowsAt, shownRows, typeAt, type SizeFilter } from "./sizeModel";
 
 const at = (hourly: number, offered = true, name = "fsn1") => ({ name, hourly, offered });
 const types = [
@@ -43,5 +43,16 @@ describe("the list of server types", () => {
     expect(shownRows(rows, NO_FILTER, "t0")).toMatchObject({ others: 10 });
     const { shown, others } = shownRows(rows, NO_FILTER, "t55");
     expect([shown.length, names(shown)[0], others]).toEqual([MOST_ROWS + 1, "t55", 9]);
+  });
+
+  it.each<[string, string, string, string]>([
+    ["is offered", "small", "fsn1", "small"],
+    ["is offered in another place alone", "other-place", "fsn1", "big"],
+    ["is offered again in that place", "other-place", "nbg1", "other-place"],
+    ["has no offered type of its architecture", "arm", "nbg1", "arm"],
+    ["is not in the list", "text", "fsn1", "text"],
+  ])("RXU-FR-SGQE: a type that %s", (_, wanted, location, expected) => {
+    // The smaller type is cheaper, and it has too few processors.
+    expect(typeAt(types, wanted, location)).toBe(expected);
   });
 });

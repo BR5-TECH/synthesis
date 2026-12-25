@@ -52,7 +52,8 @@ import {
 } from "../state/graduation";
 import { Icon } from "./icons";
 import { StandingWorkChoice } from "./StandingWorkChoice";
-import { CapacityUnread, ExecutorWait, SlotWait, useGraduationCapacity } from "./GraduationStart/capacity";
+import { CapacityUnread, SlotWait, useGraduationCapacity } from "./GraduationStart/capacity";
+import { RunExecutorNote } from "./GraduationStart/executor";
 import {
   DestinationChoice,
   type Destination,
@@ -165,7 +166,7 @@ export function GraduationStart({
   /** GSD-FR-WMTD, GSD-FR-DCLQ: the selected Graduate as segment. */
   const graduateAsRef = useRef<HTMLButtonElement | null>(null);
   /** GSD-FR-LHQY: the project-wide limit of graduation runs. */
-  const capacityRead = useGraduationCapacity(draftId);
+  const [capacityRead, readCapacity] = useGraduationCapacity(draftId);
   const errorRef = useRef<HTMLParagraphElement & HTMLDivElement>(null);
   /** GSD-FR-DCLQ: whether OpenSpec mode is active, read when the dialog opens. */
   const openspecMode = useOpenspecMode(draftId);
@@ -824,12 +825,24 @@ export function GraduationStart({
             </>
           )}
 
-          {/* GSD-FR-EXFL. */}
-          {streams !== null &&
-            executorsFull &&
-            (destination === "new" || (destination === "stream" && Boolean(chosen) && !occupied)) && (
-              <ExecutorWait />
-            )}
+          {/* GSD-FR-EXFL, GSD-FR-KWLM. */}
+          {streams !== null && destination !== "direct" && (
+            <RunExecutorNote
+              waits={
+                executorsFull &&
+                (destination === "new" ||
+                  (destination === "stream" && Boolean(chosen) && !occupied))
+              }
+              names={
+                destination === "new" &&
+                capacityRead.status !== "pending" &&
+                !limitFull &&
+                !executorsFull
+              }
+              disabled={busy}
+              onAdded={readCapacity}
+            />
+          )}
 
           {/* GSD-FR-NOID: a capacity that is not read is stated, for the two
               destinations that a project slot can make wait. */}

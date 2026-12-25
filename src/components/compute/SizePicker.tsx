@@ -36,7 +36,7 @@ interface SizePickerProps {
 export function SizePicker({ size, onChange, location, list, rules, noList }: SizePickerProps) {
   const group = useId();
   const [filter, setFilter] = useState<SizeFilter>(NO_FILTER);
-  const { types, reading, failed } = list;
+  const { types, reading, refusal } = list;
   const rows = useMemo(() => rowsAt(types, location.trim()), [types, location]);
   const { shown, others } = shownRows(rows, filter, size.serverType);
   const chosen = rows.find(({ type }) => type.name === size.serverType);
@@ -134,7 +134,7 @@ export function SizePicker({ size, onChange, location, list, rules, noList }: Si
       <p className="t-ui-xs" role="status">
         {reading
           ? "Reading the server types and their prices…"
-          : failed
+          : refusal
             ? "The server types could not be read, so there is no list."
             : rows.length > 0
               ? [

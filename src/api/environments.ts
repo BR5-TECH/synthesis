@@ -7,6 +7,8 @@
  */
 import { invoke } from "./invoke";
 import type {
+  CloneableProject,
+  EnvironmentInstall,
   ComputeProvider,
   ConnectAnswer,
   ConnectInput,
@@ -83,7 +85,18 @@ export const environmentStatus = (environment: string) =>
 export const listEnvironmentFolder = (environment: string, path: string, files = false) =>
   invoke<HostFolder>("list_environment_folder", { environment, path, files });
 
-export const cloneEnvironmentRepository = (environment: string, url: string, folder: string) =>
+/** RNV-FR-CIUW. */
+export const listProjectsToClone = () => invoke<CloneableProject[]>("list_projects_to_clone");
+
+/** RNV-FR-KTYA: only on an act of the author. `password` is for `sudo` on the host. */
+export const installEnvironmentTools = (
+  environment: string,
+  what: "docker" | "linger",
+  password: string | null = null,
+) => invoke<EnvironmentInstall>("install_environment_tools", { environment, what, password });
+
+/** RNV-FR-XGPE: with no folder, the clone in the home folder is made or found. */
+export const cloneEnvironmentRepository = (environment: string, url: string, folder?: string) =>
   invoke<{ path: string }>("clone_environment_repository", { environment, url, folder });
 
 /** RNV-FR-FLDR: make a folder for a new project. */

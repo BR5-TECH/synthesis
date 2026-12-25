@@ -17,6 +17,7 @@ import type {
   ComputeSignIn,
   ExecutorPool,
   ExecutorPoolState,
+  AwsSignInEntry,
   KindFacts,
   MachineSize,
   OrphanMachine,
@@ -26,12 +27,34 @@ import type {
   ServerType,
   SizeQuote,
 } from "../types/compute";
-import type { GraduationRun } from "../types";
+import type { GraduationRun, SshConfigHost, TailscaleComputers } from "../types";
 
 export const listComputeProviders = () => invoke<ComputeProvider[]>("list_compute_providers");
 
-export const saveComputeProvider = (provider: ComputeProviderInput) =>
-  invoke<ComputeProvider>("save_compute_provider", { provider });
+/** CPV-FR-BWTE: `confirmed` is the quote that the author accepted for these settings. */
+export const saveComputeProvider = (
+  provider: ComputeProviderInput,
+  confirmed: SizeQuote | null = null,
+) => invoke<ComputeProvider>("save_compute_provider", { provider, confirmed });
+
+/** CPV-FR-BWTE: the price of settings that are not saved. */
+export const quoteComputeProvider = (provider: ComputeProviderInput) =>
+  invoke<SizeQuote>("quote_compute_provider", { provider });
+
+/** The SSH configuration and the tailnet of the computer that holds the providers. */
+export const listHostSources = () =>
+  invoke<{ config: SshConfigHost[]; tailscale: TailscaleComputers }>("list_host_sources");
+
+/** RNC-FR-ZQTB: save a host of the SSH configuration, with its jump hosts. */
+export const saveSshConfigHost = (alias: string) =>
+  invoke<ComputeProvider>("save_ssh_config_host", { alias });
+
+/** REX-FR-QMXA: only on an act of the author. `password` is for `sudo` there. */
+export const installHostTools = (id: string, password: string | null = null) =>
+  invoke<ComputeProviderTest>("install_host_tools", { id, password });
+
+/** AWP-FR-MSRG: always of this laptop. */
+export const listAwsSignIns = () => invoke<AwsSignInEntry[]>("list_aws_sign_ins");
 
 export const removeComputeProvider = (id: string) =>
   invoke<void>("remove_compute_provider", { id });

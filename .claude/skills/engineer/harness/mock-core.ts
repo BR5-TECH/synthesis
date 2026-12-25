@@ -1,6 +1,6 @@
 /* Browser-side stand-in for the Tauri IPC bridge, for UI/visual auditing only. */
 
-import { computeCommand, remoteRunView } from "./mock-compute";
+import { computeCommand, executorsFull, remoteRunView, stoppedRun } from "./mock-compute";
 import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
 import { externalAgentsCommand } from "./mock-external-agents";
 import { cardOf, delegationCommand } from "./mock-delegation";
@@ -10806,8 +10806,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // `?remoteRun` shows each run as a run on a provisioned VM.
         runs: harnessFlag("noGraduations")
           ? []
-          : graduationRuns.map((r) => ({
+          : graduationRuns.map((r, at) => ({
               ...r,
+              ...(at === 0 ? stoppedRun() : {}),
               ...(harnessFlag("remoteRun") ? { remote: remoteRunView() } : {}),
             })),
       };
@@ -10825,7 +10826,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     // GRD-FR-GRHC: the limit, the slots held, and the queued runs that wait for
     // a slot alone. The limit is the one the Graduation section saved.
     case "get_graduation_capacity": {
-      const limit = projectConfig.graduationConcurrencyLimit;
+      // The dialog says that it waits for an executor only where a slot is free.
+      const limit = executorsFull() ? "unlimited" : projectConfig.graduationConcurrencyLimit;
       const inUse = graduationRuns.filter(
         (r) => r.state === "working" || r.state === "reviewing",
       ).length;
@@ -10840,6 +10842,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return {
         limit,
         inUse,
+        executorsFull: executorsFull(),
         waitingForSlot: full
           ? graduationRuns
               .filter((r) => r.state === "queued" && !behindOwnQueue(r))

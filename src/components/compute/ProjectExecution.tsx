@@ -9,17 +9,26 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
-import { formatSectionAddress } from "../../settingsWindow";
 import { useWindowHost } from "../../state/windowHost";
 import type {
+  ComputeProvider,
   ExecutorPool,
   ExecutorPoolState,
   ExecutorView,
   ImageDelivery,
   PoolMember,
+  ProviderKind,
 } from "../../types/compute";
-import { computeErrorCode, computeErrorMessage, NO_LOCAL_ISOLATION } from "./computeText";
+import { AddMachine } from "./AddMachine";
+import {
+  computeErrorCode,
+  computeErrorMessage,
+  NO_LOCAL_ISOLATION,
+  ownMachineReason,
+  RUNS_CONTINUE,
+} from "./computeText";
 import { ExecutorRow, type Direction } from "./ExecutorRow";
+import { MachineKinds } from "./MachineKinds";
 import { ProjectMachineSize } from "./ProjectMachineSize";
 import { useComputeChanged } from "./useComputeData";
 
@@ -33,19 +42,16 @@ const DELIVERIES: ReadonlyArray<[ImageDelivery, string, string]> = [
   ["build", "Build", "Build the Dockerfile of the project on the machine."],
 ];
 
-function openCompute(): void {
-  void api.openSettingsWindow(formatSectionAddress("global", "compute")).catch((reason) => {
-    logWarn(["frontend"], "compute settings could not be opened", { error: String(reason) });
-  });
-}
-
 export function ProjectExecution() {
   const [state, setState] = useState<ExecutorPoolState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState("");
+  const [adding, setAdding] = useState<ProviderKind | null>(null);
+  /** The kind whose flow just closed. */
+  const [closed, setClosed] = useState<ProviderKind | null>(null);
   const host = useWindowHost();
   const [said, setSaid] = useState("");
-  const addId = useId();
+  const id = useId();
+  const saidText = useRef<HTMLParagraphElement>(null);
   /** The buttons that move an executor, so that the focus follows it. */
   const movers = useRef(new Map<string, HTMLButtonElement>());
   const refocus = useRef<string | null>(null);
@@ -147,10 +153,12 @@ export function ProjectExecution() {
     );
   };
 
-  const add = () => {
-    const provider = available.find((entry) => entry.id === adding) ?? available[0];
-    if (!provider) return;
-    setAdding("");
+  const closeFlow = () => {
+    setClosed(adding);
+    setAdding(null);
+  };
+  /** RXU-FR-RYVS: a provider that is set up already is added with one act. */
+  const addReady = (provider: ComputeProvider) =>
     change(
       (current) =>
         current.some((member) => idOf(member) === provider.id)
@@ -158,13 +166,22 @@ export function ProjectExecution() {
           : [...current, { providerId: provider.id }],
       `${provider.label} is added.`,
     );
+  /** The flow of a new machine stored the pool itself. */
+  const added = (provider: ComputeProvider, next: ExecutorPoolState | null) => {
+    closeFlow();
+    if (next) {
+      saves.current += 1;
+      latest.current = next.pool;
+      setState(next);
+    }
+    setSaid(`${provider.label} is added.`);
   };
 
   return (
     <div className="compute">
       <SettingsCard>
-        <SettingsRow setting="project/execution:executors" labelId={`${addId}-title`} wide>
-          <section className="executors" aria-labelledby={`${addId}-title`}>
+        <SettingsRow setting="project/execution:executors" labelId={`${id}-title`} wide>
+          <section className="executors" aria-labelledby={`${id}-title`}>
             <ol className="executors__list">
               {executors.map((executor, at) => (
                 <ExecutorRow
@@ -186,6 +203,11 @@ export function ProjectExecution() {
                       "The number of runs is saved.",
                     )
                   }
+                  onFixed={() => {
+                    setSaid(`${executor.label} is corrected. ${RUNS_CONTINUE}`);
+                    saidText.current?.focus();
+                    load();
+                  }}
                   moveRef={(direction) => (node) => {
                     const name = key(executor.providerId, direction);
                     if (node) movers.current.set(name, node);
@@ -195,7 +217,7 @@ export function ProjectExecution() {
               ))}
             </ol>
             {/* Always mounted, so that a screen reader hears each change. */}
-            <p className="t-ui-xs" role="status">
+            <p ref={saidText} className="t-ui-xs" role="status" tabIndex={-1}>
               {said}
             </p>
             {error && (
@@ -204,39 +226,24 @@ export function ProjectExecution() {
               </p>
             )}
             {devcontainer && !away ? (
-              <p className="t-ui-xs">
-                This project runs its agents in a dev container, which cannot run on another machine. So
-                its runs stay {host ? `on ${host}` : "on this machine"}.
-              </p>
-            ) : available.length > 0 ? (
-              <div className="executors__add">
-                <label className="t-label" htmlFor={addId}>
-                  Add an executor
-                </label>
-                <select
-                  id={addId}
-                  className="select"
-                  value={adding || available[0].id}
-                  onChange={(e) => setAdding(e.target.value)}
-                >
-                  {available.map((provider) => (
-                    <option key={provider.id} value={provider.id}>
-                      {provider.label} ({provider.provisions ? "virtual machines" : "SSH host"})
-                    </option>
-                  ))}
-                </select>
-                <button type="button" className="btn btn--default" onClick={add}>
-                  Add
-                </button>
-              </div>
+              <p className="t-ui-xs">{ownMachineReason(state, host)}</p>
+            ) : adding ? (
+              <AddMachine project start={adding} onAdded={added} onCancel={closeFlow} />
             ) : (
               <div className="executors__add">
-                <p className="t-ui-xs">
-                  Add an SSH host or a provider of virtual machines in Global settings to use it here.
-                </p>
-                <button type="button" className="btn btn--default btn--sm" onClick={openCompute}>
-                  Open Compute settings
-                </button>
+                <h4 className="env-heading" id={`${id}-add`}>
+                  Add a machine
+                </h4>
+                <MachineKinds
+                  labelId={`${id}-add`}
+                  ready={available}
+                  onReady={addReady}
+                  onKind={(kind) => {
+                    setSaid("");
+                    setAdding(kind);
+                  }}
+                  returnTo={closed}
+                />
               </div>
             )}
             <p className="docker-state agent-env__local">
@@ -248,8 +255,7 @@ export function ProjectExecution() {
       </SettingsCard>
       {codexLoginFolder && (
         <p className={away ? "docker-alert" : "t-ui-xs"} role={away ? "alert" : undefined}>
-          Codex in login folder mode cannot run on another machine. Change it to an access token in
-          Global settings, in the Agentic AI section.
+          {ownMachineReason({ devcontainer: false, codexLoginFolder }, host)}
         </p>
       )}
       {away && (
@@ -278,12 +284,12 @@ export function ProjectExecution() {
           <SettingsCard>
             <SettingsRow
               setting="project/execution:image-delivery"
-              labelId={`${addId}-image`}
+              labelId={`${id}-image`}
               wide
             >
               <SettingsChoices
                 name="image-delivery"
-                labelledBy={`${addId}-image`}
+                labelledBy={`${id}-image`}
                 value={pool.imageDelivery}
                 choices={DELIVERIES.map(([value, label, note]) => ({ value, label, note }))}
                 onChange={(way) =>

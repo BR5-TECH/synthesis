@@ -39,6 +39,11 @@ A remote environment is one Synthesis service on one computer, the host. It hold
 ### Projects of an environment
 22. **RNV-FR-FLDR** `list_environment_folder` lists the folders and the Git repositories in one folder of the host, for the choice of a project. It starts in the home folder of the user.
 23. **RNV-FR-CLON** `clone_environment_repository` clones a Git URL into a folder of the host and gives its path. It uses the GitHub token of the environment where one fits the URL, else the Git and SSH setup of the user of the host.
+23. **RNV-FR-XGPE** With no folder, the clone goes into the home folder of the user. Where a folder there already is a clone of the same repository, the answer is that folder and nothing is cloned. An SSH and an HTTPS URL can name the same one. A name that is in use for another thing gets a number.
+23. **RNV-FR-CIUW** `list_projects_to_clone` gives the recent projects of the laptop that have an `origin` remote. Each one has its name, path, and URL with no credential, the number of commits that are on no remote, and if it has changes that are not committed. A project that cannot be read is not in the list.
+23. **RNV-FR-KTYA** `install_environment_tools` installs Docker on the host, or lets the services of the user run with no login, through the SSH host of the environment and only on an act of the author. REX-FR-QMXA applies. `environment_status` says if Docker works. After an installation of Docker the service starts again and its projects stay open.
+23. **RNV-FR-SLJD** Where an agent or a terminal works on the host, the installation does not end it: the service starts again after the work, as RNC-FR-UPDT says for an update. With no SSH host, the answer is the command that the author can run on the host.
+23. **RNV-FR-JTQK** Where `sudo` asks for a password, `install_environment_tools` with no password changes nothing and answers `needs_password`. A call with the password then follows `REX-remote-execution.md` REX-FR-HWBP and REX-FR-YCNV, for Docker and for the services of the user.
 23. **RNV-FR-NFLD** `create_environment_folder` makes one folder with a plain name in a folder of the host, for a new project. It refuses a name that is there already, and a place in a Git repository.
 23. **RNV-FR-INST** `synthesis-host install` puts the files of its package where a laptop puts them, and starts the service of its build. An older service ends first, and its projects stay open. Where a run or a terminal that is not persistent works, it refuses, and `install now` does not wait. `pair` with an address installs too.
 24. **RNV-FR-SAME** Agents in an environment have the same choices as in a local project: Docker images, Microsandbox, and the dev container. A login folder of Codex is the one of the user of the host, and no laptop copies one there.
@@ -46,9 +51,16 @@ A remote environment is one Synthesis service on one computer, the host. It hold
 
 ## Contract surface
 
-Commands of the service: `environment_status`, `list_environment_folder`, `clone_environment_repository`, `create_environment_folder`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`, `list_ended_while_away`, `import_environment_settings`.
+Commands of the service: `environment_status`, `list_environment_folder`, `clone_environment_repository`, `create_environment_folder`, `stop_environment_project`, `stop_environment`, `set_environment_secret_mode`, `reset_environment_secrets`, `list_ended_while_away`, `import_environment_settings`, and `check_environment`, which looks for Docker and the agents of the host again.
 
-Commands of the laptop: `copy_settings_to_environment`.
+Commands of the laptop: `copy_settings_to_environment`, `list_projects_to_clone`, `install_environment_tools`.
+
+```
+list_projects_to_clone() -> [{ name, path, url, unpushed, uncommitted }]
+install_environment_tools(environment, what: "docker" | "linger", password?)
+  -> { state: "installed" | "waits" | "needs_password" | "by_hand", command?, left }
+clone_environment_repository(url, folder?) -> { path }
+```
 
 Program: `synthesis-host`, with the commands `install`, `serve`, `connect`, `pair`, `status`, `stop`, `version`, and `check`.
 

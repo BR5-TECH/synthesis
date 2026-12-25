@@ -389,8 +389,8 @@ tasks:
       - sh: docker info
         msg: 'task uat:environment: the container runtime is not available. The "docker" executable is on PATH, but no daemon answered it. No test ran.'
     cmds:
-      # TSK-FR-UENV: the ignored acceptance test of host/tests/real_host.rs.
+      # TSK-FR-UENV: the ignored acceptance tests of host/tests/real_host.rs and real_setup.rs.
       - task: build:host:linux
       - cmd: |
           trap 'echo "task uat:environment: the acceptance test of a remote environment failed." >&2' ERR
-          cargo test --locked --test real_host -- --ignored --nocapture
+          cargo test --locked --test real_host --test real_setup -- --ignored --nocapture

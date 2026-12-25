@@ -12,9 +12,11 @@ use super::keep::{this_laptop, State as LinkState};
 use super::reach::{self, Failure};
 use super::record::{self, DirectAddress, EnvironmentRecord, Way};
 use super::{address, keys, Environments, View, ENVIRONMENT_CHANGED};
-use crate::compute::commands::{manager, save_provider};
+use crate::compute::commands::{back_in_use, manager, save_provider};
+use crate::compute::config_hosts::save_config_host;
+use crate::compute::host_keys;
 use crate::compute::registry::{ProviderInput, ProviderKind, ProviderRecord};
-use crate::compute::ssh_config::ConfigHost;
+use crate::compute::ssh_config::{self, ConfigHost};
 use crate::environment::copy::{self, Group, Left};
 use crate::environment::link::greet;
 use crate::environment::pairing::Code;
@@ -41,10 +43,15 @@ pub struct ConnectInput {
     pub environment: Option<String>,
     /// A saved SSH host.
     pub ssh_host: Option<String>,
-    /// A new SSH host. It is saved before the first try.
+    /// An SSH host to save before the first try: a new one, or one whose sign-in
+    /// the author corrected, which can be a jump host.
     pub new_host: Option<ProviderInput>,
+    /// RNC-FR-ZQTB: the alias of a host of the SSH configuration file.
+    pub config_host: Option<String>,
     /// CPV-FR-HKEY: the fingerprint that the author confirmed.
     pub confirmed_key: Option<String>,
+    /// RNC-FR-VOKH: the SSH host of that key. `None` for the host itself.
+    pub confirmed_host: Option<String>,
     /// RNC-FR-UPDT: do not wait for the work of an older service.
     pub update_now: bool,
 }
@@ -68,9 +75,14 @@ pub async fn connect_environment(
     all: All<'_>,
 ) -> Result<ConnectAnswer, String> {
     let all = all.inner().clone();
+    let saved = match input.new_host {
+        Some(host) => Some(save_host(&all, host).await.map_err(|failure| failure.message)?.id),
+        None => None,
+    };
     if let Some(id) = &input.environment {
         if let Some(key) = &input.confirmed_key {
-            let host = all.record(id).ok().and_then(|record| record.ssh_host);
+            let own = || all.record(id).ok().and_then(|record| record.ssh_host);
+            let host = input.confirmed_host.clone().or_else(own);
             if let Some(host) = host {
                 confirm(&all, &host, key).map_err(|failure| failure.message)?;
             }
@@ -83,13 +95,16 @@ pub async fn connect_environment(
         let environment = all.record(id).ok().map(|record| all.view(record));
         return Ok(ConnectAnswer { environment, ssh_host: None, failure });
     }
-    let host = match (input.ssh_host, input.new_host) {
+    let host = match (input.ssh_host.or(saved), input.config_host) {
         (Some(host), _) => host,
-        (None, Some(new)) => save_host(&all, new).await.map_err(|failure| failure.message)?.id,
+        (None, Some(alias)) => {
+            save_named(&all, &alias).await.map_err(|failure| failure.message)?.id
+        }
         (None, None) => return Err("Choose an SSH host.".to_string()),
     };
     if let Some(key) = &input.confirmed_key {
-        confirm(&all, &host, key).map_err(|failure| failure.message)?;
+        let of = input.confirmed_host.as_ref().unwrap_or(&host);
+        confirm(&all, of, key).map_err(|failure| failure.message)?;
     }
     let tried = tokio::select! {
         tried = first_connection(&all, &host, input.update_now) => tried,
@@ -106,6 +121,7 @@ pub async fn connect_environment(
             });
         }
     };
+    corrected(&all, &host);
     let failure = all.connect(&id).await.err();
     let environment = all.record(&id).ok().map(|record| all.view(record));
     Ok(ConnectAnswer { environment, ssh_host: Some(host), failure })
@@ -115,7 +131,25 @@ async fn save_host(all: &Environments, input: ProviderInput) -> Result<ProviderR
     let app = all.app();
     let manager = manager(&app).ok_or_else(|| failed("The SSH hosts cannot be read."))?;
     let input = ProviderInput { kind: ProviderKind::Ssh, ..input };
-    let record = save_provider(&manager, &app.state::<GlobalSettingsStore>(), input).await?;
+    let record = save_provider(&manager, &app.state::<GlobalSettingsStore>(), input, None).await?;
+    let _ = app.emit(crate::compute::commands::CHANGED_EVENT, ());
+    Ok(record)
+}
+
+/// EXP-FR-OVDN: the author reached this host, which can be an executor too.
+pub(super) fn corrected(all: &Environments, host: &str) {
+    let app = all.app();
+    if let Some(manager) = manager(&app) {
+        back_in_use(&app, &manager, host);
+    }
+}
+
+/// RNC-FR-ZQTB.
+async fn save_named(all: &Environments, alias: &str) -> Result<ProviderRecord, Failure> {
+    let app = all.app();
+    let manager = manager(&app).ok_or_else(|| failed("The SSH hosts cannot be read."))?;
+    let (settings, hosts) = (app.state::<GlobalSettingsStore>(), ssh_config::read());
+    let record = save_config_host(&manager, &settings, &hosts, alias).await?;
     let _ = app.emit(crate::compute::commands::CHANGED_EVENT, ());
     Ok(record)
 }
@@ -123,9 +157,7 @@ async fn save_host(all: &Environments, input: ProviderInput) -> Result<ProviderR
 fn confirm(all: &Environments, host: &str, fingerprint: &str) -> Result<(), Failure> {
     let app = all.app();
     let manager = manager(&app).ok_or_else(|| failed("The SSH hosts cannot be read."))?;
-    manager.registry.update(&app.state::<GlobalSettingsStore>(), host, |record| {
-        record.host_fingerprint = Some(fingerprint.to_string());
-    })?;
+    host_keys::confirm(&manager, &app.state::<GlobalSettingsStore>(), host, fingerprint)?;
     Ok(())
 }
 
@@ -297,10 +329,7 @@ async fn pair(all: &Environments, code: Code, own: Vec<String>) -> Result<(), Fa
 /// RNC-FR-SSHA.
 #[tauri::command]
 pub async fn list_ssh_config_hosts() -> Result<Vec<ConfigHost>, String> {
-    let text = dirs::home_dir().and_then(|home| {
-        crate::fs::read_user_text(&home.join(".ssh/config").to_string_lossy(), 1024 * 1024)
-    });
-    Ok(text.map(|text| crate::compute::ssh_config::hosts(&text)).unwrap_or_default())
+    Ok(ssh_config::read())
 }
 
 /// The SSH hosts of this laptop, also for a window whose own providers are those

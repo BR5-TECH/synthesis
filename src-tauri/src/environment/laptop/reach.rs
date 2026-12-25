@@ -9,6 +9,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
 use super::record::Endpoint;
+use crate::compute::host_keys::{look, KeyHost, KeyQuestion, Refused};
 pub use crate::compute::login::Asks;
 use crate::compute::shell::{RemoteShell, ShellFuture};
 use crate::compute::{
@@ -42,14 +43,23 @@ pub struct Failure {
     pub message: String,
     /// RNC-FR-FAIL: only the author can correct it, so no further try is made.
     pub fatal: bool,
-    /// The host key that the author can confirm.
+    /// RNC-FR-VOKH: the host key that the author can confirm.
+    #[serde(flatten)]
+    pub key: Option<Box<KeyQuestion>>,
+    /// The SSH host that refused the sign-in, which can be a jump host.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub fingerprint: Option<String>,
+    pub sign_in_host: Option<Box<KeyHost>>,
 }
 
 impl Failure {
     pub fn new(code: &str, message: impl Into<String>, fatal: bool) -> Self {
-        Self { code: code.to_string(), message: message.into(), fatal, fingerprint: None }
+        Self {
+            code: code.to_string(),
+            message: message.into(),
+            fatal,
+            key: None,
+            sign_in_host: None,
+        }
     }
 }
 
@@ -60,6 +70,7 @@ impl From<ComputeError> for Failure {
             ERR_HOST_KEY_UNCONFIRMED,
             ERR_SSH_AUTH,
             ERR_SSH_APPROVAL,
+            crate::compute::ERR_SSH_KEY_LOCKED,
             crate::compute::ERR_PROVIDER_INVALID,
             crate::compute::ERR_PROVIDER_MISSING,
             crate::compute::ERR_VAULT,
@@ -72,7 +83,7 @@ impl From<LinkError> for Failure {
     fn from(error: LinkError) -> Self {
         // What the service refuses, it refuses again.
         let fatal = error.code != crate::environment::link::ERR_UNREACHABLE;
-        Self { code: error.code, message: error.message, fatal, fingerprint: None }
+        Self::new(&error.code, error.message, fatal)
     }
 }
 
@@ -134,18 +145,14 @@ impl Machines for SshMachines {
                 Failure::new("environment_failed", "The SSH hosts cannot be read.", true)
             })?;
             let settings = app.state::<GlobalSettingsStore>();
-            let target = {
-                // A read of all records also tells the registry the jump hosts.
-                manager.registry.list(&settings)?;
-                manager.host_target(&manager.registry.get(&settings, host)?)?
-            };
-            match crate::compute::ssh::connect_for(&target, Some(asks)).await {
+            let known = crate::compute::known_hosts::text();
+            match look(&manager, &settings, host, &known, asks).await {
                 Ok(shell) => Ok(Arc::new(shell) as Arc<dyn Machine>),
-                Err((error, fingerprint)) => {
-                    let confirms = [ERR_HOST_KEY_UNCONFIRMED, ERR_HOST_KEY_MISMATCH];
-                    let fingerprint = fingerprint.filter(|_| confirms.contains(&error.code));
-                    Err(Failure { fingerprint, ..error.into() })
-                }
+                Err(Refused { error, question, sign_in_host }) => Err(Failure {
+                    key: question.map(Box::new),
+                    sign_in_host: sign_in_host.map(Box::new),
+                    ..error.into()
+                }),
             }
         })
     }
@@ -244,6 +251,27 @@ pub async fn direct(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // RNC-FR-VOKH, CPV-FR-DKZE: the names that the interface reads.
+    #[test]
+    fn a_failure_names_the_host_that_it_is_of() {
+        let host = |id: &str| KeyHost { id: id.to_string(), label: "Gate".to_string() };
+        let asked =
+            KeyQuestion { host: host("h1"), fingerprint: "SHA256:x".to_string(), differs: true };
+        let failure = Failure {
+            key: Some(Box::new(asked)),
+            sign_in_host: Some(Box::new(host("h2"))),
+            ..Failure::new("code", "Why.", true)
+        };
+        let plain = serde_json::json!({ "code": "code", "message": "Why.", "fatal": true });
+        let mut whole = plain.clone();
+        whole["fingerprint"] = "SHA256:x".into();
+        whole["keyHost"] = serde_json::json!({ "id": "h1", "label": "Gate" });
+        whole["keyDiffers"] = true.into();
+        whole["signInHost"] = serde_json::json!({ "id": "h2", "label": "Gate" });
+        assert_eq!(serde_json::to_value(failure).unwrap(), whole);
+        assert_eq!(serde_json::to_value(Failure::new("code", "Why.", true)).unwrap(), plain);
+    }
 
     // RNC-FR-FAIL: only a failure that the author must correct ends the tries. A
     // host that sleeps, or a network that is gone, does not.

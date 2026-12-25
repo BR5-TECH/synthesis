@@ -28,6 +28,9 @@ pub struct ComputeNotice {
     pub kind: NoticeKind,
     /// The VMs, by name.
     pub names: Vec<String>,
+    /// CPV-FR-RMJP: the provider, where the notice is of one provider.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider_id: Option<String>,
     /// The project of the VM, where the notice is of one VM.
     pub project_name: String,
     /// The price of all the VMs together, where each one is known.
@@ -73,6 +76,7 @@ fn of_refused_sign_ins(manager: &ComputeManager, machines: &[MachineRecord]) -> 
         ComputeNotice {
             id: notice_id(NoticeKind::LoginRequired, &names),
             kind: NoticeKind::LoginRequired,
+            provider_id: Some(machines[0].provider_id.clone()),
             names,
             project_name: String::new(),
             hourly: Some(machines.iter().map(|m| m.hourly).sum()),
@@ -92,6 +96,7 @@ fn of_machine(kind: NoticeKind, machine: &MachineRecord) -> ComputeNotice {
         id: notice_id(kind, &names),
         kind,
         names,
+        provider_id: Some(machine.provider_id.clone()),
         project_name: project_name(&machine.project_key),
         hourly: Some(machine.hourly),
         currency: machine.currency.clone(),
@@ -111,6 +116,7 @@ fn of_orphans(kind: NoticeKind, orphans: &[Orphan]) -> Option<ComputeNotice> {
         kind,
         hourly: prices.sum(),
         names,
+        provider_id: None,
         project_name: String::new(),
         currency,
     })

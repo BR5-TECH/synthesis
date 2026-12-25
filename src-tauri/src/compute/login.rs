@@ -1,16 +1,22 @@
 //! How the application signs in to an SSH host: with a key, with the SSH agent,
 //! or with Tailscale SSH (RNC-FR-SSHA, CPV-FR-MVJK).
 
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
 use russh::client::{self, Handle};
-use russh::keys::{PrivateKey, PrivateKeyWithHashAlg};
+use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, PublicKey};
 use tokio::sync::watch;
 
-use super::ssh::{lost, ClientHandler, SignIn, SshTarget, CONNECT_TIMEOUT};
-use super::{ComputeError, ERR_SSH_AGENT, ERR_SSH_APPROVAL, ERR_SSH_AUTH, ERR_SSH_UNREACHABLE};
+use super::keys::{self, FileKey};
+use super::ssh::{lost, Automatic, ClientHandler, SignIn, SshTarget, CONNECT_TIMEOUT};
+use super::{
+    ComputeError, ERR_SSH_AGENT, ERR_SSH_APPROVAL, ERR_SSH_AUTH, ERR_SSH_KEY_LOCKED,
+    ERR_SSH_UNREACHABLE,
+};
+use crate::agentic::SecretString;
 
 /// CPV-FR-CLDC: how long the author has for an approval in the browser.
 const APPROVAL_LIMIT: Duration = Duration::from_secs(5 * 60);
@@ -44,6 +50,46 @@ impl Banner {
     }
 }
 
+/// CPV-FR-HVXK: what a sign-in with more than one key did, over its connections.
+#[derive(Default)]
+pub struct Offered {
+    /// The fingerprints of the keys that the host got.
+    keys: HashSet<String>,
+    /// A key file that needs a passphrase.
+    locked: Option<String>,
+    /// The host ended the connection in the sign-in, after it got a new key.
+    cut: bool,
+    /// CPV-FR-PZKW: no other key goes to the host now.
+    only: Option<String>,
+    /// The last key that the host got.
+    last: Option<String>,
+}
+
+impl Offered {
+    /// Whether this key is new to the host.
+    fn note(&mut self, key: &PublicKey) -> bool {
+        let fingerprint = keys::fingerprint(key);
+        if self.only.as_ref().is_some_and(|only| *only != fingerprint) {
+            return false;
+        }
+        self.last = Some(fingerprint.clone());
+        self.keys.insert(fingerprint)
+    }
+
+    pub fn take_cut(&mut self) -> bool {
+        std::mem::take(&mut self.cut)
+    }
+}
+
+/// CPV-FR-PZKW: the key that each host accepted last, by its fingerprint. A newer
+/// SSH server blocks an address for a time after some refused keys.
+type Accepted = HashMap<(String, String, u16), String>;
+static ACCEPTED: LazyLock<Mutex<Accepted>> = LazyLock::new(Mutex::default);
+
+fn accepted_keys() -> MutexGuard<'static, Accepted> {
+    ACCEPTED.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// The first `https` address of a banner.
 fn approval_address(banner: &str) -> Option<String> {
     let word = banner.split_whitespace().find(|word| word.starts_with("https://"))?;
@@ -59,6 +105,7 @@ pub async fn sign_in(
     key: Option<PrivateKey>,
     banner: &Banner,
     asks: Option<Asks<'_>>,
+    offered: &mut Offered,
 ) -> Result<bool, ComputeError> {
     let answer = async {
         match (&target.sign_in, key) {
@@ -67,13 +114,11 @@ pub async fn sign_in(
                 // The sentence of a lost sign-in with a key says nothing here.
                 accepted(handle, answer.map_err(|_| lost())?).await.map_err(|_| lost())
             }
-            (_, None) => with_agent(handle, &target.user).await,
-            (_, Some(key)) => {
-                let hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
-                let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
-                let answer = handle.authenticate_publickey(&target.user, key).await;
-                accepted(handle, answer.map_err(|_| lost())?).await
+            (SignIn::Automatic(_) | SignIn::Agent, _) => {
+                with_own_keys(handle, target, offered).await
             }
+            (_, None) => Ok(false),
+            (_, Some(key)) => with_key(handle, &target.user, key).await,
         }
     };
     if !matches!(target.sign_in, SignIn::Tailscale) {
@@ -157,7 +202,7 @@ fn refused_in_words(
     }
 }
 
-pub fn refused(target: &SshTarget, banner: &Banner) -> ComputeError {
+pub fn refused(target: &SshTarget, banner: &Banner, offered: &Offered) -> ComputeError {
     let message = match (&target.sign_in, banner.text()) {
         (SignIn::Tailscale, said) => {
             let said = if said.is_empty() { said } else { format!(" The host says: {said}") };
@@ -166,13 +211,122 @@ pub fn refused(target: &SshTarget, banner: &Banner) -> ComputeError {
                 target.user
             )
         }
+        (SignIn::Automatic(_), _) => match &offered.locked {
+            // CPV-FR-HVXK.
+            Some(file) => {
+                let message = format!("The key file {file} needs its passphrase, and the host accepted no other key of the user \"{}\".", target.user);
+                return ComputeError::new(ERR_SSH_KEY_LOCKED, message);
+            }
+            None if offered.keys.is_empty() => format!("This computer has no SSH key for the user \"{}\". Its SSH agent holds none, and there is no usual key file in ~/.ssh.", target.user),
+            None => format!("The host refused each key of the user \"{}\". Check the user, or choose another sign-in.", target.user),
+        },
         _ => format!("The host refused the key of the user \"{}\".", target.user),
     };
     ComputeError::new(ERR_SSH_AUTH, message)
 }
 
+async fn with_key(
+    handle: &mut Handle<ClientHandler>,
+    user: &str,
+    key: PrivateKey,
+) -> Result<bool, ComputeError> {
+    let hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
+    let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
+    let answer = handle.authenticate_publickey(user, key).await;
+    accepted(handle, answer.map_err(|_| lost())?).await
+}
+
+/// CPV-FR-PZKW: the key that the host accepted before, and then each one.
+async fn with_own_keys(
+    handle: &mut Handle<ClientHandler>,
+    target: &SshTarget,
+    offered: &mut Offered,
+) -> Result<bool, ComputeError> {
+    let place = (target.user.clone(), target.host.clone(), target.port);
+    let known = accepted_keys().get(&place).filter(|key| !offered.keys.contains(*key)).cloned();
+    for only in known.map(Some).into_iter().chain([None]) {
+        offered.only = only;
+        let signed_in = match &target.sign_in {
+            SignIn::Automatic(all) => with_each_key(handle, target, all, offered).await,
+            _ => with_agent(handle, &target.user, offered).await,
+        };
+        offered.only = None;
+        if signed_in? {
+            if let Some(key) = &offered.last {
+                accepted_keys().insert(place, key.clone());
+            }
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// CPV-FR-WQZD: the own file, then the agent, then the usual files. A source that
+/// is not there is no failure.
+async fn with_each_key(
+    handle: &mut Handle<ClientHandler>,
+    target: &SshTarget,
+    all: &Automatic,
+    offered: &mut Offered,
+) -> Result<bool, ComputeError> {
+    if let Some(file) = &all.own_file {
+        if with_file(handle, target, file, all, offered).await? {
+            return Ok(true);
+        }
+    }
+    if all.uses_agent {
+        match with_agent(handle, &target.user, offered).await {
+            Err(error) if error.code == ERR_SSH_AGENT => {}
+            Ok(false) => {}
+            done => return done,
+        }
+    }
+    for file in &all.files {
+        if with_file(handle, target, file, all, offered).await? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+async fn with_file(
+    handle: &mut Handle<ClientHandler>,
+    target: &SshTarget,
+    file: &str,
+    all: &Automatic,
+    offered: &mut Offered,
+) -> Result<bool, ComputeError> {
+    let passphrase = all.passphrase.as_ref().map(SecretString::expose);
+    let key = match keys::try_file(file, passphrase) {
+        FileKey::Ready(key) => key,
+        FileKey::Locked => {
+            if offered.only.is_none() {
+                offered.locked.get_or_insert_with(|| file.to_string());
+            }
+            return Ok(false);
+        }
+        FileKey::Absent => return Ok(false),
+    };
+    if !offered.note(key.public_key()) {
+        return Ok(false);
+    }
+    note_cut(with_key(handle, &target.user, *key).await, offered)
+}
+
+fn note_cut(
+    answer: Result<bool, ComputeError>,
+    offered: &mut Offered,
+) -> Result<bool, ComputeError> {
+    offered.cut = answer.as_ref().is_err_and(|error| error.code == ERR_SSH_UNREACHABLE);
+    answer
+}
+
 /// RNC-FR-SSHA: offer each key of the SSH agent.
-async fn with_agent(handle: &mut Handle<ClientHandler>, user: &str) -> Result<bool, ComputeError> {
+async fn with_agent(
+    handle: &mut Handle<ClientHandler>,
+    user: &str,
+    offered: &mut Offered,
+) -> Result<bool, ComputeError> {
     let none = || {
         ComputeError::new(
             ERR_SSH_AGENT,
@@ -189,12 +343,15 @@ async fn with_agent(handle: &mut Handle<ClientHandler>, user: &str) -> Result<bo
     let hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
     for identity in agent.request_identities().await.map_err(|_| none())? {
         let key = identity.public_key().into_owned();
+        if !offered.note(&key) {
+            continue;
+        }
         // A key that the agent does not sign with is one that the host refused.
         let Ok(tried) = handle.authenticate_publickey_with(user, key, hash, &mut agent).await
         else {
             continue;
         };
-        match accepted(handle, tried).await {
+        match note_cut(accepted(handle, tried).await, offered) {
             Ok(false) => {}
             done => return done,
         }

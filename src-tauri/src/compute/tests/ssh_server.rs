@@ -14,6 +14,8 @@ use crate::compute::keys;
 pub(super) struct TestServer {
     pub(super) port: u16,
     pub(super) fingerprint: String,
+    /// The line of the host key.
+    pub(super) public: String,
     /// The users that reached authentication.
     pub(super) logins: Arc<Mutex<Vec<String>>>,
     /// The commands that the login shell got.
@@ -21,6 +23,8 @@ pub(super) struct TestServer {
     /// The connections break at this moment, as those of a lost network do.
     pub(super) breaks: Arc<Mutex<Option<Break>>>,
     pub(super) tailnet: Arc<Mutex<Option<Tailnet>>>,
+    /// The keys that one connection can offer. The server ends it after them.
+    pub(super) most_keys: Arc<Mutex<Option<usize>>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,6 +41,8 @@ pub(super) enum Tailnet {
 }
 
 struct Handler {
+    most_keys: Arc<Mutex<Option<usize>>>,
+    offered: usize,
     tailnet: Arc<Mutex<Option<Tailnet>>>,
     breaks: Arc<Mutex<Option<Break>>>,
     accepted: PublicKey,
@@ -71,10 +77,14 @@ impl server::Handler for Handler {
         if *self.breaks.lock().unwrap() == Some(Break::InTheSignIn) {
             return Err(russh::Error::Disconnect);
         }
-        Ok(match key.public_key.key_data() == self.accepted.key_data() {
-            true => Auth::Accept,
-            false => Auth::reject(),
-        })
+        if key.public_key.key_data() == self.accepted.key_data() {
+            return Ok(Auth::Accept);
+        }
+        self.offered += 1;
+        if self.most_keys.lock().unwrap().is_some_and(|most| self.offered >= most) {
+            return Err(russh::Error::Disconnect);
+        }
+        Ok(Auth::reject())
     }
 
     async fn channel_open_session(
@@ -220,6 +230,8 @@ pub(super) async fn start(accepted: &str) -> TestServer {
     let when = breaks.clone();
     let tailnet = Arc::new(Mutex::new(None));
     let known = tailnet.clone();
+    let most_keys = Arc::new(Mutex::new(None));
+    let most = most_keys.clone();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let handler = Handler {
@@ -228,6 +240,8 @@ pub(super) async fn start(accepted: &str) -> TestServer {
                 commands: heard.clone(),
                 breaks: when.clone(),
                 tailnet: known.clone(),
+                most_keys: most.clone(),
+                offered: 0,
                 channels: Default::default(),
             };
             let config = config.clone();
@@ -238,5 +252,6 @@ pub(super) async fn start(accepted: &str) -> TestServer {
             });
         }
     });
-    TestServer { port, fingerprint, logins, commands, breaks, tailnet }
+    let public = host.public;
+    TestServer { port, fingerprint, public, logins, commands, breaks, tailnet, most_keys }
 }

@@ -1,35 +1,24 @@
 /**
- * The form of one compute provider (RXU-FR-FORM, RXU-FR-BNKL, RXU-FR-SECR,
- * RXU-FR-KOFD).
+ * The edit form of one compute provider (RXU-FR-FORM, RXU-FR-BNKL, RXU-FR-SECR,
+ * RXU-FR-KOFD). `AddMachine` adds a new one.
  */
 import { useCallback, useState, type FormEvent } from "react";
 
+import { useDebounced } from "../../hooks/useDebounced";
 import type {
   ComputeProvider,
   ComputeProviderInput,
-  DestroyWhen,
   KindFacts,
   ProviderKind,
 } from "../../types/compute";
-import { AwsFields } from "./AwsFields";
-import { DESTROY_WHEN } from "./computeText";
-import {
-  initialInput,
-  NumberField,
-  SelectField,
-  TextField,
-  type KindFieldsProps,
-  type Patch,
-} from "./formFields";
-import { HetznerFields } from "./HetznerFields";
-import { SizePicker } from "./SizePicker";
+import { AwsLogin } from "./AwsLogin";
+import { initialInput, NumberField, TextField, type Patch } from "./formFields";
 import { SshFields } from "./SshFields";
-import { useServerTypes } from "./useServerTypes";
+import { TOKEN_DELAY_MS, typesKey, useServerTypes } from "./useServerTypes";
+import { VmOptions } from "./VmOptions";
 
 interface ProviderFormProps {
-  kind: ProviderKind;
-  /** The record that is edited. Absent for a new one. */
-  provider?: ComputeProvider;
+  provider: ComputeProvider;
   /** Absent for a kind that makes no machines. */
   facts?: KindFacts;
   busy: boolean;
@@ -40,35 +29,13 @@ interface ProviderFormProps {
   onCancel: () => void;
 }
 
-const FIELDS: Record<ProviderKind, (props: KindFieldsProps) => React.ReactNode> = {
-  ssh: SshFields,
-  hetzner: HetznerFields,
-  aws: AwsFields,
-};
-const TITLES: Record<ProviderKind, [name: string, label: string]> = {
-  ssh: ["SSH host", "Build server"],
-  hetzner: ["Hetzner provider", "Hetzner"],
-  aws: ["AWS provider", "AWS"],
-};
-
-const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
-
-/**
- * What the list of the server types depends on, for each vendor: empty where
- * the form has nothing yet that can read it.
- */
-const LIST_KEYS: Record<ProviderKind, (input: ComputeProviderInput, saved: boolean) => string> = {
-  ssh: () => "",
-  // One list holds each location. An entered token is read on a button.
-  hetzner: (_, saved) => (saved ? "stored" : ""),
-  aws: ({ location, aws, signInId }, saved) =>
-    (saved || signInId) && AWS_REGION.test(location.trim()) && aws?.accountId && aws.roleName
-      ? [signInId, location.trim(), aws.accountId, aws.roleName].join(" ")
-      : "",
+const TITLES: Record<ProviderKind, string> = {
+  ssh: "SSH host",
+  hetzner: "Hetzner provider",
+  aws: "AWS provider",
 };
 
 export function ProviderForm({
-  kind,
   provider,
   facts,
   busy,
@@ -77,28 +44,24 @@ export function ProviderForm({
   onSubmit,
   onCancel,
 }: ProviderFormProps) {
+  const { kind } = provider;
   const [input, setInput] = useState(() => initialInput(kind, provider, facts));
   const patch: Patch = useCallback(
     (change) =>
       setInput((prev) => ({ ...prev, ...(typeof change === "function" ? change(prev) : change) })),
     [],
   );
-  const Fields = FIELDS[kind];
-  const [name, example] = TITLES[kind];
-  // RXU-FR-EWSH: a new AWS provider needs a sign-in, and each one a role.
-  const ready =
-    kind !== "aws" ||
-    (Boolean(input.signInId || provider) && Boolean(input.aws?.accountId && input.aws.roleName));
-
-  const secret = (input.secret ?? "").trim();
+  const secret = useDebounced((input.secret ?? "").trim(), TOKEN_DELAY_MS);
   const list = useServerTypes({
     kind,
-    providerId: provider?.id ?? null,
+    providerId: provider.id,
+    secret,
     location: input.location,
     aws: input.aws,
     signInId: input.signInId,
-    listKey: LIST_KEYS[kind](input, Boolean(provider)),
+    listKey: typesKey(input, secret, true),
   });
+  const isAwsReady = kind !== "aws" || Boolean(input.aws?.accountId && input.aws.roleName);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -110,43 +73,24 @@ export function ProviderForm({
   };
 
   return (
-    <form
-      className="compute-form"
-      aria-label={`${provider ? "Edit" : "Add"} ${name}`}
-      onSubmit={submit}
-    >
-      <TextField
-        label="Label"
-        first
-        value={input.label}
-        placeholder={example}
-        onChange={(label) => patch({ label })}
-      />
-      <Fields input={input} patch={patch} provider={provider} jumpHosts={jumpHosts} />
-      {facts && (kind !== "aws" || input.signInId || provider) && (
-        <>
-          {secret && (
-            <button
-              type="button"
-              className="btn btn--default btn--sm compute-form__list"
-              aria-disabled={list.reading}
-              onClick={() => {
-                if (!list.reading) list.readWith(secret);
-              }}
-            >
-              List the server types
-            </button>
-          )}
-          <SizePicker
-            size={{ serverType: input.serverType, disk: input.disk }}
-            onChange={({ serverType, disk }) => patch({ serverType, disk })}
-            location={input.location}
-            list={list}
-            rules={facts.diskRules}
-          />
-        </>
+    <form className="compute-form" aria-label={`Edit ${TITLES[kind]}`} onSubmit={submit}>
+      <TextField label="Label" first value={input.label} onChange={(label) => patch({ label })} />
+      {kind === "ssh" && (
+        <SshFields input={input} patch={patch} provider={provider} jumpHosts={jumpHosts} />
       )}
-      {kind === "ssh" ? (
+      {kind === "hetzner" && (
+        <TextField
+          label="API token"
+          secret
+          value={input.secret ?? ""}
+          placeholder={`Stored: ${provider.maskedHint}. Leave empty to keep it.`}
+          onChange={(next) => patch({ secret: next })}
+        />
+      )}
+      {kind === "aws" && <AwsLogin input={input} patch={patch} provider={provider} />}
+      {facts ? (
+        <VmOptions input={input} patch={patch} list={list} rules={facts.diskRules} />
+      ) : (
         // RXU-FR-FORM: a host that the author has costs nothing here and does not end.
         <div className="compute-form__row">
           <NumberField
@@ -157,36 +101,6 @@ export function ProviderForm({
             onChange={(maxRuns) => patch({ maxRuns: maxRuns || null })}
           />
         </div>
-      ) : (
-        <>
-            <SelectField
-              label="Destroy the VM"
-              value={input.destroyWhen}
-              options={DESTROY_WHEN}
-              note="The idle timeout and the maximum lifetime apply with each choice. A VM that has no turn ends after the idle timeout, also while a pull request waits."
-              onChange={(destroyWhen) => patch({ destroyWhen: destroyWhen as DestroyWhen })}
-            />
-          <div className="compute-form__row">
-            <NumberField
-              label="Idle timeout (minutes)"
-              value={input.idleTimeoutMinutes}
-              max={1440}
-              onChange={(idleTimeoutMinutes) => patch({ idleTimeoutMinutes })}
-            />
-            <NumberField
-              label="Maximum lifetime (minutes)"
-              value={input.maxLifetimeMinutes}
-              max={1440}
-              onChange={(maxLifetimeMinutes) => patch({ maxLifetimeMinutes })}
-            />
-            <NumberField
-              label="Maximum VMs"
-              value={input.maxMachines}
-              max={20}
-              onChange={(maxMachines) => patch({ maxMachines })}
-            />
-          </div>
-        </>
       )}
       {error && (
         <p className="docker-alert" role="alert">
@@ -197,7 +111,7 @@ export function ProviderForm({
         <button
           type="submit"
           className="btn btn--primary"
-          disabled={busy || !input.label.trim() || !ready}
+          disabled={busy || !input.label.trim() || !isAwsReady}
         >
           Save
         </button>

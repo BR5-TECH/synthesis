@@ -181,6 +181,12 @@ impl Environment {
         });
     }
 
+    /// CPV-FR-CLDC: the host asks for an approval outside the connection that is
+    /// kept, or the wait for it ended.
+    pub fn show_approval(&self, all: &Environments, address: Option<&str>) {
+        self.change(all, |status| status.approval = address.map(str::to_string));
+    }
+
     /// RNC-FR-UPDT: replace the service and do not wait for its work.
     pub fn update_now(self: &Arc<Self>, all: &Arc<Environments>) {
         self.update_now.store(true, Ordering::SeqCst);

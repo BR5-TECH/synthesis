@@ -34,7 +34,11 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
         }
         "clone_environment_repository" => {
             let (url, folder) = (text(&args, "url"), text(&args, "folder"));
-            answer(&super::clone::clone(hub, &url, &folder).await?)
+            // RNV-FR-XGPE.
+            answer(&match folder.is_empty() {
+                true => super::clone::at_home(hub, &url).await?,
+                false => super::clone::clone(hub, &url, &folder).await?,
+            })
         }
         "create_environment_folder" => {
             let (folder, name) = (text(&args, "folder"), text(&args, "name"));
@@ -54,6 +58,11 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
                         hub.log("a project did not close before the end", laptop, "not_closed");
                     }
                 }
+            }
+            // RNV-FR-SLJD: the work of the host comes first.
+            if args.get("whenIdle") == Some(&Value::Bool(true)) {
+                hub.end_when_idle();
+                return answer(&Value::Null);
             }
             super::end_soon(hub);
             answer(&Value::Null)
@@ -79,6 +88,8 @@ pub async fn run(hub: &Arc<Hub>, laptop: &str, cmd: &str, args: Value) -> Outcom
             let bundle = args.get("bundle").cloned().unwrap_or_default();
             answer(&import(hub, bundle).await?)
         }
+        // RNV-FR-KTYA: after an installation on the host.
+        "check_environment" => answer(&check(hub, None).await),
         "list_ended_while_away" => {
             let project = text(&args, "project");
             let rows = hub.change_projects(|p| p.take_unseen(&project, laptop));
@@ -144,7 +155,9 @@ async fn status(hub: &Hub, laptop: &str) -> Outcome {
     if let Some(app) = hub.app() {
         tailscale::note(app, &tailnet);
     }
+    let docker = hub.call_own("load_docker_backend", json!({})).await.unwrap_or_default();
     answer(&json!({
+        "dockerWorks": docker["state"] == json!("verified"),
         "host": hub.host(),
         "secretMode": hub.secret_mode(),
         "locked": hub.secrets.is_locked(),
@@ -193,6 +206,21 @@ async fn import(hub: &Arc<Hub>, bundle: Value) -> Result<Vec<Left>, Value> {
     let vendors = if bundle.secrets_only { Vec::new() } else { bundle.vendors() };
     copy::unpack(&store, &crate::secret_vault::global(), bundle).map_err(refused)?;
     hub.log("settings of a laptop were copied", "", "ok");
+    let left = check(hub, Some(vendors)).await;
+    for event in ["agents-changed", "compute-changed", "github-tokens-changed", "voice-ai-changed"]
+    {
+        let _ = tauri::Emitter::emit(app, event, ());
+    }
+    Ok(left)
+}
+
+/// Look for Docker, and for each agent of `vendors`. With `None`, look for each
+/// agent that is not verified here. The answer names what does not work.
+async fn check(hub: &Arc<Hub>, vendors: Option<Vec<String>>) -> Vec<Left> {
+    use tauri::Manager;
+    let Some(app) = hub.app() else { return Vec::new() };
+    let store = app.state::<crate::global_settings::GlobalSettingsStore>();
+    let vendors = vendors.unwrap_or_else(|| copy::not_verified(&store));
     let mut left = Vec::new();
     if let Err(code) = find_docker(hub).await {
         left.push(Left { name: "Docker".to_string(), reason: format!("docker_{code}") });
@@ -209,11 +237,7 @@ async fn import(hub: &Arc<Hub>, bundle: Value) -> Result<Vec<Left>, Value> {
             left.push(Left { name: vendor, reason: code.to_string() });
         }
     }
-    for event in ["agents-changed", "compute-changed", "github-tokens-changed", "voice-ai-changed"]
-    {
-        let _ = tauri::Emitter::emit(app, event, ());
-    }
-    Ok(left)
+    left
 }
 
 /// RNV-FR-HLOG: bring the start with the computer in line with the settings.

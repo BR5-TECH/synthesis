@@ -41,6 +41,8 @@ function tsxFiles(dir: string): string[] {
 const LITERAL_EXAMPLES = new Set([
   "my-project",
   "git@github.com:org/repo.git",
+  // The one field of an SSH host, as `ssh` writes it (RNU-FR-WBQJ).
+  "user@host:port",
   "ghp_…",
   // A Docker image reference, a tag, and a Dockerfile path are all values
   // Docker itself spells in lowercase (SET-FR-21): `latest` is the tag Docker

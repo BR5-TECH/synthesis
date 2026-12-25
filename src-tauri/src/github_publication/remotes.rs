@@ -167,7 +167,7 @@ pub fn canonical_url_with(url: &str, is_github: impl Fn(&str) -> bool) -> String
 }
 
 /// Remove any `user:password@` userinfo from a URL's authority.
-fn strip_credentials(url: &str) -> String {
+pub(crate) fn strip_credentials(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
         return url.to_string();
     };

@@ -49,6 +49,9 @@ pub async fn run(
 /// How long a project that opens now can take to mount the branch of its drafts.
 const DRAFTS_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
+/// How long the copy on this host can take to end a short operation.
+const REST_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// A project that no laptop shows can be closed, because it rested or the service
 /// started again. The move opens it, and it closes again as each one that rests.
 async fn open_rested(hub: &Arc<Hub>, app: &crate::runtime::AppHandle, args: &Value) {
@@ -81,8 +84,14 @@ async fn close_rested(hub: &Arc<Hub>, app: &crate::runtime::AppHandle, args: &Va
     let peer = args["peer"].as_str().unwrap_or_default();
     let Some(path) = crate::project_move::copy_here(app, &manifest, peer) else { return };
     let project = path.to_string_lossy().into_owned();
-    let works = super::work::in_progress(hub).contains(&project);
-    if !works && !hub.shows(&project) {
-        let _ = hub.stop_project(&project).await;
+    let ends = tokio::time::Instant::now() + REST_WAIT;
+    while !hub.shows(&project) && !super::work::has_long_work(app, &project) {
+        // An update of an index, for example, ends by itself.
+        let is_busy = super::work::in_progress(hub).contains(&project);
+        if !is_busy || tokio::time::Instant::now() >= ends {
+            let _ = hub.stop_project(&project).await;
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
 }

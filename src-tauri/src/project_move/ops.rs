@@ -321,7 +321,7 @@ fn pack(app: &AppHandle, args: &Args, shelf: &Shelf) -> Result<Packed, MoveError
     let records = shelf.file("records-out")?;
     records::pack(&ground, &args.manifest.contents, &records)?;
     packed.records = shelf.describe("records-out")?;
-    let sent = serde_json::to_vec(&records::sent(&ground, &args.manifest.code)?);
+    let sent = serde_json::to_vec(&records::sent(&ground)?);
     let sent = sent.map_err(|_| MoveError::damaged())?;
     shelf.fs().write_bytes_atomic(shelf.file(SENT)?, &sent)?;
     Ok(packed)

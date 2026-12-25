@@ -144,7 +144,7 @@ fn move_drafts(source: &Computer, target: &Computer) {
     let names = records::open(ground, &contents, &archive, &unpacked).unwrap();
     let from = Repository::open(&source.ground.anchor).unwrap();
     let tip = drafts::repo::local_tip(&from);
-    let sent = records::sent(&source.ground, &[]).unwrap();
+    let sent = records::sent(&source.ground).unwrap();
     for is_joined in [false, true] {
         if is_joined {
             bring_with(source, target, &names).unwrap();
@@ -153,7 +153,7 @@ fn move_drafts(source: &Computer, target: &Computer) {
         assert_eq!(differs, [], "{} after the branch: {is_joined}", target.ground.key());
         if is_joined {
             plan.apply(ground, &unpacked, &contents).unwrap();
-            let received = records::received(ground, &unpacked, &names, &[]).unwrap();
+            let received = records::received(ground, &unpacked, &names).unwrap();
             records::note_move(ground, "other", plan.agreed.clone(), received).unwrap();
             records::note_move(&source.ground, "other", plan.agreed, sent.clone()).unwrap();
         }

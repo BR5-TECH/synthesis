@@ -593,19 +593,24 @@ pub fn laptop_copy(app: &AppHandle, project: &str) -> Option<String> {
     local.map(|recent| recent.path).find(is_copy)
 }
 
-/// CLH-FR-CDLH: the projects of this laptop that moved from or to the environment and
-/// that are there now, as the environment names them.
-pub fn copies_here(app: &AppHandle, environment: &str) -> Vec<String> {
+/// CLH-FR-CDLH: what the projects of this laptop have now that moved from or to the
+/// environment. A copy that cannot be read is no copy.
+pub fn copies_here(app: &AppHandle, environment: &str) -> Vec<super::records::Copy> {
     let Ok((_, laptop)) = this_laptop() else { return Vec::new() };
     let recents = app.state::<GlobalSettingsStore>().list_recent_projects().unwrap_or_default();
-    let is_copy = |path: &String| {
-        address::parse(path).is_none()
-            && git2::Repository::open(path).is_ok()
-            && Ground::new(Path::new(path), Path::new(""))
-                .is_ok_and(|ground| super::records::moved_with_environment(&ground, environment))
+    let copy = |path: String| {
+        let repo = git2::Repository::discover(&path).ok()?;
+        let anchor = crate::changes::canonicalize_lenient(repo.commondir().parent()?);
+        let own = crate::changes::canonicalize_lenient(Path::new(&path));
+        let ground = Ground::new(&anchor, own.strip_prefix(&anchor).ok()?).ok()?;
+        if !super::records::moved_with_environment(&ground, environment) {
+            return None;
+        }
+        let peers = [path, ground.key()].map(|path| format!("{}|{path}", laptop.id));
+        super::records::copy_of(&ground, peers.to_vec()).ok()
     };
-    let copies = recents.into_iter().map(|recent| recent.path).filter(is_copy);
-    copies.map(|path| format!("{}|{path}", laptop.id)).collect()
+    let local = recents.into_iter().map(|recent| recent.path);
+    local.filter(|path| address::parse(path).is_none()).filter_map(copy).collect()
 }
 
 /// PMV-FR-JCIW, MPU-FR-CQCS.

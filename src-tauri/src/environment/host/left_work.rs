@@ -7,6 +7,7 @@ use git2::{ErrorCode, Oid, Repository, StatusOptions};
 
 use crate::changes::canonicalize_lenient;
 use crate::environment::laptop::cloud::ProjectWork;
+use crate::project_move::records::Copy;
 use crate::project_move::{records, submodules, uses_lfs, Ground};
 use crate::synthesis_store::is_store_worktree_path;
 
@@ -30,7 +31,7 @@ fn ground_of(repository: &Repository, project: &Path) -> Result<Ground, NotRead>
 }
 
 /// The commits of the branches and the working copies that no remote has, and that no
-/// other copy has after a move (`moved`).
+/// other copy has now (`moved`).
 fn unpushed(repository: &Repository, moved: &[String]) -> Result<usize, NotRead> {
     let mut walk = repository.revwalk()?;
     walk.push_glob("refs/heads/*")?;
@@ -114,7 +115,7 @@ fn uncommitted_everywhere(repository: &Repository) -> Result<usize, NotRead> {
 
 /// `None` where the project has nothing that is only here. A folder with no
 /// repository is an error, because all of it is only here.
-pub fn of(name: &str, path: &Path, copies: &[String]) -> Result<Option<ProjectWork>, NotRead> {
+pub fn of(name: &str, path: &Path, copies: &[Copy]) -> Result<Option<ProjectWork>, NotRead> {
     let repository = Repository::discover(path)?;
     let ground = ground_of(&repository, path)?;
     let work = ProjectWork { name: name.to_string(), ..read(&ground, &repository, copies)? };
@@ -123,14 +124,10 @@ pub fn of(name: &str, path: &Path, copies: &[String]) -> Result<Option<ProjectWo
     Ok((all > 0).then_some(ProjectWork { path, ..work }))
 }
 
-fn read(
-    ground: &Ground,
-    repository: &Repository,
-    copies: &[String],
-) -> Result<ProjectWork, NotRead> {
+fn read(ground: &Ground, repository: &Repository, copies: &[Copy]) -> Result<ProjectWork, NotRead> {
     // The drafts, the discussions, and the runs too: a move keeps the digests that this
     // compares (PMV-FR-HYBO). With no move, all of it is only here.
-    let moved = records::commits_in(ground, copies);
+    let moved: Vec<String> = copies.iter().flat_map(|copy| copy.commits.clone()).collect();
     let mut commits = unpushed(repository, &moved)?;
     let mut stashed = stashes(repository)?;
     let main = Repository::open(repository.commondir())?;
@@ -141,7 +138,7 @@ fn read(
     Ok(ProjectWork {
         commits,
         uncommitted: uncommitted_everywhere(repository)?,
-        records: records::changed_after_last_move(ground, copies).map_err(|_| NotRead)?,
+        records: records::only_here(ground, copies).map_err(|_| NotRead)?,
         stashes: stashed,
         ..Default::default()
     })
@@ -152,7 +149,7 @@ mod tests {
     use super::*;
 
     // CLH-FR-CDLH: a commit that a move brought to a copy on the laptop is not only here.
-    // Without that copy it is, and so is one of Git LFS, whose files no move takes. The
+    // Without that commit there it is, and so is one of Git LFS, whose files no move takes. The
     // work in a submodule counts too.
     #[test]
     fn only_a_copy_that_is_there_makes_a_commit_safe() {
@@ -174,11 +171,8 @@ mod tests {
         let moved = commit(&repository);
         let ground =
             Ground::at(&path, Path::new(""), &root.join("short"), &root.join("data")).unwrap();
-        let note = records::Shelves::folder_of(&ground).join("moves.json");
-        std::fs::create_dir_all(note.parent().unwrap()).unwrap();
-        std::fs::write(&note, format!(r#"{{"l1|/w":{{"commits":["{moved}"]}}}}"#)).unwrap();
-        let there = ["l1|/w".to_string()];
-        let work = |copies: &[String]| {
+        let there = [Copy { commits: vec![moved.to_string()], ..Default::default() }];
+        let work = |copies: &[Copy]| {
             let work = read(&ground, &repository, copies).unwrap();
             (work.commits, work.stashes)
         };

@@ -14,13 +14,13 @@ impl Computer {
         std::fs::copy(&archive, &carried).unwrap();
         Ids::settle(&self.ground, &contents).unwrap();
         let names = open(&self.ground, &contents, &carried, &unpacked).unwrap();
-        let sent = sent(&from.ground, &[]).unwrap();
+        let sent = sent(&from.ground).unwrap();
         let store = git2::Repository::open(Shelves::new(&from.ground).store()).unwrap();
         let tip = store.head().unwrap().target();
         let (plan, diverged) = plan(&self.ground, &unpacked, &names, "other", tip).unwrap();
         if diverged.is_empty() {
             plan.apply(&self.ground, &unpacked, &contents).unwrap();
-            let received = received(&self.ground, &unpacked, &names, &[]).unwrap();
+            let received = received(&self.ground, &unpacked, &names).unwrap();
             note_move(&self.ground, "other", plan.agreed.clone(), received).unwrap();
             note_move(&from.ground, "other", plan.agreed, sent).unwrap();
         }
@@ -138,11 +138,14 @@ fn a_second_move_knows_which_side_changed() {
     laptop.put(stacks, "a = 1\n");
     laptop.put("repository/comments/c.jsonl", "{\"eventId\":\"1\"}\n");
     assert_eq!(host.take(&laptop), []);
-    let copies = ["other".to_string()];
-    let changed = |ground: &Ground| changed_after_last_move(ground, &copies).unwrap();
+    let copy = || copy_of(&laptop.ground, vec!["other".to_string()]).unwrap();
+    let changed = |ground: &Ground| only_here(ground, &[copy()]).unwrap();
     assert_eq!(changed(&host.ground), 0);
-    // The other copy is gone, so all of it is only here.
-    assert_eq!(changed_after_last_move(&host.ground, &[]).unwrap(), 3);
+    // The other copy is gone, or it lost a draft.
+    assert_eq!(only_here(&host.ground, &[]).unwrap(), 3);
+    let mut less = copy();
+    less.records.remove(&draft);
+    assert_eq!(only_here(&host.ground, &[less]).unwrap(), 1);
     assert!(moved_with(&host.ground, "other") && !moved_with(&host.ground, "another"));
 
     host.put(&draft, "name = \"Two\"\n");

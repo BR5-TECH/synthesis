@@ -21,6 +21,7 @@ use crate::streams::StreamStore;
 /// PMV-FR-HYBO: the digests after the last move with each other side.
 const LAST_MOVES: &str = "moves.json";
 const DRAFTS: &str = ".synthesis/drafts";
+const DOCUMENTS: &str = "repository/comments/documents/";
 const LOCAL: &str = ".synthesis";
 /// The facts of a run that belong to the computer or to one CLI session there.
 const RUN_FACTS: [&[&str]; 4] =
@@ -412,7 +413,6 @@ pub fn open(
 
 /// The id of a document comes from its path, so it is another one here.
 fn document_here(ground: &Ground, contents: &Contents, name: String) -> String {
-    const DOCUMENTS: &str = "repository/comments/documents/";
     let known = name
         .strip_prefix(DOCUMENTS)
         .and_then(|rest| rest.split_once('/'))
@@ -447,39 +447,61 @@ struct LastMove {
     /// The logs that both sides had. Their lines decide a merge, so only a question
     /// about new work reads these.
     logs: Digests,
-    /// The commits that both sides had, for the same question.
-    commits: Vec<String>,
 }
 
-/// What the other side has beside the records on which both agree.
+/// CLH-FR-CDLH: what a copy of the project on the laptop has now.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Shared {
-    logs: Digests,
-    commits: Vec<String>,
+pub struct Copy {
+    /// The names that a move can have for the copy.
+    pub peers: Vec<String>,
+    /// Each commit with a ref or a working copy.
+    pub commits: Vec<String>,
+    /// Each record and log, by its name on both sides.
+    pub records: Digests,
 }
 
-/// A copy that is there gives a commit of the project a name only with a ref. The
-/// checked out commit of a submodule has the name of its parent.
-fn commits_of(code: &[super::code::Code]) -> Vec<String> {
-    let head = |code: &super::code::Code| (!code.path.is_empty()).then(|| code.head.clone());
-    code.iter().flat_map(|code| code.refs.values().cloned().chain(head(code))).collect()
+/// The name of a record on both sides: the id of a document comes from its path, which
+/// differs.
+fn common_name(name: &str, documents: &BTreeMap<String, String>) -> String {
+    let known = name
+        .strip_prefix(DOCUMENTS)
+        .and_then(|rest| rest.split_once('/'))
+        .and_then(|(id, file)| Some((documents.get(id)?, file)));
+    known.map_or_else(|| name.to_string(), |(path, file)| format!("{DOCUMENTS}{path}/{file}"))
 }
 
-/// What the source sends. It reads this together with the archive, because work
-/// after that is not on the other side.
-pub fn sent(ground: &Ground, code: &[super::code::Code]) -> Result<Shared, MoveError> {
-    Ok(Shared { logs: digests_of(ground, Kind::Log)?, commits: commits_of(code) })
+/// The records and the logs of the project as they are now.
+fn work_of(ground: &Ground) -> Result<Vec<(String, String, Kind)>, MoveError> {
+    let mut all = Vec::new();
+    for kind in [Kind::Record, Kind::Log] {
+        all.extend(digests_of(ground, kind)?.into_iter().map(|(name, at)| (name, at, kind)));
+    }
+    Ok(all)
 }
 
-/// What the source has of the destination: its own commits, and each log here that
-/// has no line more than the one of the source.
-pub fn received(
-    ground: &Ground,
-    folder: &Path,
-    names: &[String],
-    code: &[super::code::Code],
-) -> Result<Shared, MoveError> {
+/// What the project at `ground` has, for the question of a host.
+pub fn copy_of(ground: &Ground, peers: Vec<String>) -> Result<Copy, MoveError> {
+    let documents = contents(ground)?.documents;
+    let records = work_of(ground)?;
+    let records = records.iter().map(|(name, at, _)| (common_name(name, &documents), at.clone()));
+    let main = git2::Repository::open(&ground.anchor)?;
+    let mut commits = super::code::haves(&main)?;
+    for (_, own) in super::code::submodules(&main) {
+        commits.extend(super::code::haves(&own)?);
+        commits.extend(own.head()?.target().map(|head| head.to_string()));
+    }
+    Ok(Copy { peers, commits, records: records.collect() })
+}
+
+/// The logs that the source sends. It reads them together with the archive, because
+/// work after that is not on the other side.
+pub fn sent(ground: &Ground) -> Result<Digests, MoveError> {
+    digests_of(ground, Kind::Log)
+}
+
+/// The logs that the source has too: each one here with no line more than there.
+pub fn received(ground: &Ground, folder: &Path, names: &[String]) -> Result<Digests, MoveError> {
     let shelves = Shelves::new(ground);
     let mut logs = digests_of(ground, Kind::Log)?;
     let there: BTreeSet<&String> = names.iter().collect();
@@ -491,15 +513,7 @@ pub fn received(
         let there = if is_run_log(name) { there } else { shelves.ids.here(&there) };
         missing_lines(&there, &here).is_empty()
     });
-    Ok(Shared { logs, commits: commits_of(code) })
-}
-
-/// The commits that `copies` had after a move.
-// Only the service asks this.
-#[cfg_attr(not(feature = "windowless"), allow(dead_code))]
-pub fn commits_in(ground: &Ground, copies: &[String]) -> Vec<String> {
-    let moves = last_moves(ground).into_iter().filter(|(peer, _)| copies.contains(peer));
-    moves.flat_map(|(_, last)| last.commits).collect()
+    Ok(logs)
 }
 
 /// Whether a move brought the project at `ground` here from the environment, or there.
@@ -535,7 +549,7 @@ pub fn note_move(
     ground: &Ground,
     peer: &str,
     records: Digests,
-    shared: Shared,
+    logs: Digests,
 ) -> Result<(), MoveError> {
     let repository = Shelves::new(ground).repository();
     crate::repository_store::ensure_store_in(
@@ -545,27 +559,32 @@ pub fn note_move(
     )
     .map_err(|_| MoveError::new(super::ERR_FAILED, "The records of the project have no folder."))?;
     let mut moves = last_moves(ground);
-    let Shared { logs, commits } = shared;
-    moves.insert(peer.to_string(), LastMove { records, logs, commits });
+    moves.insert(peer.to_string(), LastMove { records, logs });
     let text = serde_json::to_vec(&moves).map_err(broken)?;
     ground.fs.write_bytes_atomic(repository.join(LAST_MOVES), &text)?;
     Ok(())
 }
 
-/// How many records none of the other `copies` has (CLH-FR-CDLH). With no last move,
-/// each record is a change.
+/// How many records are only here (CLH-FR-CDLH). A copy has a record where it has the
+/// same version now, or where it got this version with a move and still has the record.
 // Only the service asks this.
 #[cfg_attr(not(feature = "windowless"), allow(dead_code))]
-pub fn changed_after_last_move(ground: &Ground, copies: &[String]) -> Result<usize, MoveError> {
-    let records = digests_of(ground, Kind::Record)?;
-    let logs = digests_of(ground, Kind::Log)?;
-    let new = |now: &Digests, last: &Digests| {
-        now.iter().filter(|(name, digest)| last.get(*name) != Some(digest)).count()
-    };
-    let changed = |last: &LastMove| new(&records, &last.records) + new(&logs, &last.logs);
+pub fn only_here(ground: &Ground, copies: &[Copy]) -> Result<usize, MoveError> {
+    let documents = contents(ground)?.documents;
     let moves = last_moves(ground);
-    let known = moves.iter().filter(|(peer, _)| copies.contains(peer));
-    Ok(known.map(|(_, last)| changed(last)).min().unwrap_or(records.len() + logs.len()))
+    let is_new = |(name, digest, kind): &(String, String, Kind)| {
+        let common = common_name(name, &documents);
+        !copies.iter().any(|copy| {
+            let Some(there) = copy.records.get(&common) else { return false };
+            let mut last = copy.peers.iter().filter_map(|peer| moves.get(peer));
+            let came = |last: &LastMove| match kind {
+                Kind::Log => last.logs.get(name) == Some(digest),
+                _ => last.records.get(name) == Some(digest),
+            };
+            there == digest || last.any(came)
+        })
+    };
+    Ok(work_of(ground)?.iter().filter(|one| is_new(one)).count())
 }
 
 /// What the archive does to the records of this computer.

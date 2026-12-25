@@ -449,9 +449,13 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
         return Err(code::diverged(differs).with_copy(&path));
     }
     plan.apply(&ground, &unpacked, &manifest.contents)?;
-    let shared = records::received(&ground, &unpacked, &names, &manifest.code)?;
-    records::note_move(&ground, &arrived.peer, plan.agreed.clone(), shared)?;
-    let left = settle_settings(&app.state::<GlobalSettingsStore>(), &ground, manifest)?;
+    let logs = records::received(&ground, &unpacked, &names)?;
+    records::note_move(&ground, &arrived.peer, plan.agreed.clone(), logs)?;
+    let store = app.state::<GlobalSettingsStore>();
+    let left = settle_settings(&store, &ground, manifest)?;
+    // The next move finds this copy, also where the author did not open it yet.
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
+    let _ = store.record_recent_project(&name.unwrap_or_default(), &path.to_string_lossy());
     if made {
         note(
             &arrived.shelf,
@@ -465,20 +469,19 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
 /// the files stay pointers, and the author reads that.
 pub async fn pull_lfs(app: &AppHandle, path: &str, code: &[Code]) -> Option<Left> {
     let mut missing = 0;
-    // Each work stream has files of its own.
-    let ground = Ground::new(Path::new(path), Path::new(""));
-    let copies = ground.iter().filter(|_| code.iter().any(|part| part.path.is_empty()));
-    for folder in copies.flat_map(working_copies) {
-        if !crate::git::clone::pull_lfs(&folder, None).await {
-            missing += 1;
-        }
-    }
     for part in code {
         let token = part.remotes.get("origin").and_then(|url| with_token(app, url));
         let token = token.map(|(_, token)| token);
-        let folder = Path::new(path).join(&part.path);
-        if !crate::git::clone::pull_lfs(&folder, token.as_deref()).await {
-            missing += 1;
+        let mut folders = vec![Path::new(path).join(&part.path)];
+        if part.path.is_empty() {
+            // Each work stream has files of its own.
+            let ground = Ground::new(Path::new(path), Path::new(""));
+            folders.extend(ground.iter().flat_map(working_copies));
+        }
+        for folder in folders {
+            if !crate::git::clone::pull_lfs(&folder, token.as_deref()).await {
+                missing += 1;
+            }
         }
     }
     (missing > 0).then(|| Left { name: String::new(), reason: "lfs_not_there".to_string() })

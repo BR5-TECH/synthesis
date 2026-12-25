@@ -81,10 +81,10 @@ pub fn assemble<R: Runtime>(
     let mut out = Vec::new();
     match surface {
         FactorySurface::Floor => {
-            // FDS-FR-XCBC.
+            // FDS-FR-XCBC, FDS-FR-MIIP: the brief holds the state of the runs.
+            out.extend(brief_entry(reader));
             out.extend(plan_entry(reader, current_release(reader).as_deref()));
             out.extend(inbox_entry(reader));
-            out.extend(runs_entry(reader));
             out.extend(spend_entry(reader, current_milestone(reader)));
             if let Some(id) = &selection.item_id {
                 out.extend(item_entry(reader, id));
@@ -182,6 +182,10 @@ pub fn assemble<R: Runtime>(
             out.extend(super::super::reconcile::sees_entries(reader, selection));
         }
     }
+    if surface != FactorySurface::Floor {
+        // FDS-FR-MIIP: the brief of the Floor holds the focus already.
+        out.extend(focus_entry(reader));
+    }
     out.push(entry("isolation", ISOLATION_LABEL.to_string(), None, ISOLATION_TEXT.to_string()));
     out
 }
@@ -276,34 +280,32 @@ fn inbox_entry<R: Runtime>(reader: &Reader<'_, R>) -> Option<Assembled> {
     Some(entry("inbox", format!("Decision inbox ({})", items.len()), None, text))
 }
 
-/// FDS-FR-XCBC: the state of the runs.
-fn runs_entry<R: Runtime>(reader: &Reader<'_, R>) -> Option<Assembled> {
+/// FDS-FR-MIIP: the brief, with the pause, which it does not hold.
+fn brief_entry<R: Runtime>(reader: &Reader<'_, R>) -> Option<Assembled> {
     let s = reader.snapshot.as_ref()?;
-    let mut text = String::new();
-    let mut running = 0;
-    for item in s.view.items.iter().filter(|i| !i.runs.is_empty()) {
-        if item.status == ItemStatus::Running {
-            running += 1;
-        }
-        let runs: Vec<String> = item
-            .runs
-            .iter()
-            .map(|r| match s.runs.get(r) {
-                Some(f) => format!("{r} ({})", word(&f.state)),
-                None => r.clone(),
-            })
-            .collect();
-        text.push_str(&format!(
-            "- {} {}: {}\n",
-            item.item_id,
-            item.status.as_str(),
-            runs.join(", ")
-        ));
-    }
+    // `get_factory_brief` logs a part that did not read; the text says so here.
+    let brief = crate::factory::brief::ops::brief_of(reader.app, s, None, &|_, _| {});
+    let name_of = |id: &str| {
+        let item = s.plan.item(id).map(|i| i.name.clone());
+        item.or_else(|| s.store.adhoc_item(id).map(|a| a.name.clone())).unwrap_or_default()
+    };
+    let mut text = crate::factory::brief::text::brief_text(&brief, &name_of);
     if let Some(p) = &s.store.pause {
-        text.push_str(&format!("New runs are paused ({}).\n", p.reason.as_str()));
+        text.push_str(&format!("\nNew runs are paused ({}).", p.reason.as_str()));
     }
-    Some(entry("runs", format!("Runs ({running} running)"), None, text))
+    Some(entry("brief", format!("Brief ({} running)", brief.running.len()), None, text))
+}
+
+/// FDS-FR-MIIP: the focus of the project, on each surface but the Floor.
+fn focus_entry<R: Runtime>(reader: &Reader<'_, R>) -> Option<Assembled> {
+    let s = reader.snapshot.as_ref()?;
+    let view = crate::factory::brief::derive::focus_view(
+        s.settings.focus.as_ref()?,
+        &s.plan.document,
+        &s.view.items,
+    );
+    let text = crate::factory::brief::text::focus_line(Some(&view))?;
+    Some(entry("focus", "Focus".to_string(), None, text))
 }
 
 /// FDS-FR-XCBC, FDS-FR-QYRM: the spend of a milestone, or of the project.

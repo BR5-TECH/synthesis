@@ -76,17 +76,17 @@ fn open_and_context_refuse_bad_targets_and_no_project() {
     );
 }
 
-// FDS-FR-NGPJ, FDS-FR-XCBC, FDS-FR-LRPH: the floor sees the plan, the inbox,
-// the runs, and the spend, then the selected item, and last the isolation
+// FDS-FR-NGPJ, FDS-FR-XCBC, FDS-FR-MIIP, FDS-FR-LRPH: the floor sees the brief,
+// the plan, the inbox, and the spend, then the selected item, and last the isolation
 // entry. The slot is `floor`, and no agent answers where the roster has none.
 #[test]
-fn the_floor_sees_plan_inbox_runs_spend_and_the_selection() {
+fn the_floor_sees_brief_plan_inbox_spend_and_the_selection() {
     let h = harness();
     let fx = FakeEffects::default();
     let floor = target(S::Floor, None);
     assert_eq!(
         kinds(&h, &fx, &floor, &FactorySelection::default()),
-        ["plan", "inbox", "runs", "spend", "isolation"]
+        ["brief", "plan", "inbox", "spend", "isolation"]
     );
     let sel = FactorySelection { item_id: Some("t1".into()), ..FactorySelection::default() };
     let sees = context_impl(&h.handle(), &BUFFER, &fx, &floor, &sel).unwrap();
@@ -100,7 +100,25 @@ fn the_floor_sees_plan_inbox_runs_spend_and_the_selection() {
     let item = &sees.entries[sees.entries.len() - 2];
     assert_eq!((item.kind, item.reference.as_deref()), ("item", Some("t1")));
     let wire = serde_json::to_value(&sees).unwrap();
-    assert_eq!(wire["entries"][0]["ref"], serde_json::json!("1.0"));
+    assert_eq!(wire["entries"][1]["ref"], serde_json::json!("1.0"));
+}
+
+// FDS-FR-MIIP, FBR-FR-BJEJ: the brief of the Floor and each other surface hold
+// the focus, and a surface has no focus entry where the project has none.
+#[test]
+fn each_surface_sees_the_focus() {
+    use crate::project_settings::factory_settings::Focus;
+    let h = harness();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    let focus = Focus { text: "Ship the API".into(), item_ids: vec!["f1".into()] };
+    crate::factory::brief::ops::set_focus_impl(&app, &BUFFER, &fx, Some(focus)).unwrap();
+    let reader = Reader::new(&app, &fx);
+    let none = FactorySelection::default();
+    for (surface, subject) in [(S::Floor, None), (S::Feature, Some("f1")), (S::Reconcile, None)] {
+        let text = section_text(&assemble(&reader, surface, subject, &none));
+        assert!(text.contains("Ship the API Items: f1."), "{surface:?}: {text}");
+    }
 }
 
 // FDS-FR-ORXA: a feature sees itself with its stories, each HLD feature that
@@ -300,9 +318,25 @@ fn each_slot_prompt_states_the_limits() {
         ] {
             assert!(prompt.contains(needle), "{slot:?} lacks {needle}");
         }
-        for tool in ["`propose_run_start`", "`pause_factory_runs`"] {
+        for tool in ["`propose_run_start`", "`propose_focus`", "`pause_factory_runs`"] {
             assert_eq!(prompt.contains(tool), slot == FactorySlot::Floor, "{slot:?} {tool}");
         }
+        // FDS-FR-HSXM, FDS-FR-VUAD: the two slots that plan know the package
+        // and the hidden ID of a new HLD feature.
+        for needle in [
+            "one **package**",
+            "names the feature in `parent_row`",
+            "an HTML comment that holds `id: `",
+        ] {
+            assert_eq!(
+                prompt.contains(needle),
+                slot != FactorySlot::Reconcile,
+                "{slot:?} {needle}"
+            );
+        }
+        // FDS-FR-AVRZ.
+        let where_we_are = "answer from the `brief` part";
+        assert_eq!(prompt.contains(where_we_are), slot == FactorySlot::Floor, "{slot:?}");
     }
 }
 

@@ -27,9 +27,10 @@ const GATHERING: [&str; 11] = [
     "ask_user_comment",
 ];
 
-/// FTL-FR-VMCA, FTL-FR-GDOQ, RTC-FR-ONAT: the five Factory tools that each
+/// FTL-FR-VMCA, FTL-FR-GDOQ, RTC-FR-ONAT: the six Factory tools that each
 /// surface takes, and the two of the task coverage check.
-const FACTORY: [&str; 7] = [
+const FACTORY: [&str; 8] = [
+    "read_factory_brief",
     "read_factory_state",
     "read_factory_inbox",
     "read_factory_spend",
@@ -50,7 +51,7 @@ const PLAN_WORK: [&str; 5] = [
 ];
 
 /// FTL-FR-GDOQ: the Factory tools that only a surface of the `floor` slot takes.
-const PAUSE: [&str; 2] = ["propose_run_start", "pause_factory_runs"];
+const PAUSE: [&str; 3] = ["propose_run_start", "propose_focus", "pause_factory_runs"];
 
 /// CVL-FR-PWEK: the HLD edits of each surface.
 const HLD_EDITS: [&str; 1] = ["propose_prompt_changes"];
@@ -101,7 +102,7 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
 // CVL-FR-ETSC, CVL-FR-HDQY, FDS-FR-BCFZ, FTL-FR-OOUJ, FTL-FR-GDOQ,
 // FTL-FR-JCGI, FOR-FR-PSZE: a turn on each surface of the `floor` slot is
 // offered exactly the gathering tools but `read_file`,
-// `ask_discussion_questions`, the five Factory tools, and the plan-work set
+// `ask_discussion_questions`, the six Factory tools, and the plan-work set
 // (`read_file`, the two HLD read tools, and `propose_new_change`). A turn on the `roadmap`, `feature`, or
 // `change_request` surface is offered the same set without
 // `propose_run_start` and `pause_factory_runs`. Each one is offered

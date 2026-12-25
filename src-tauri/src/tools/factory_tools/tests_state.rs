@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use super::focus::ProposeFocusArgs;
 use super::queue::{PauseFactoryRunsArgs, ProposeQueueChangeArgs};
 use super::reads::{
     ListHldFeaturesArgs, ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs,
@@ -267,4 +268,46 @@ fn propose_run_start_names_ready_items_and_starts_nothing() {
     let item_ids = vec!["t1".to_string(), "d1".to_string()];
     assert_eq!(card.attachments, [crate::comments::Attachment::RunStartProposal { item_ids }]);
     assert_eq!(decided(&h), before);
+}
+
+// FTL-FR-HDGD, FTL-FR-JCGI: a focus proposal records the text with its comment
+// and ends the turn. It sets no focus. A text that is too long, an id that the
+// plan does not hold, and a blank reason record nothing.
+#[test]
+fn propose_focus_records_a_proposal_and_sets_nothing() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let h = decided_project();
+    let app = h.handle();
+    let origin = floor_origin(&h);
+    let proposed = Arc::new(AtomicBool::new(false));
+    let tool = ProposeFocusTool::new(app.clone(), roots(&h), origin, agent(), proposed.clone());
+    let run = |reason: &str, text: &str, ids: &[&str]| {
+        tool.run(args::<ProposeFocusArgs>(
+            serde_json::json!({ "reason": reason, "text": text, "item_ids": ids }),
+        ))
+    };
+    let waiting = || {
+        let home = crate::factory::orchestrator::store::home(&app).unwrap();
+        crate::factory::orchestrator::store::load(&home).unwrap().focus_proposal
+    };
+    let long = "x".repeat(501);
+    for (name, reason, text, ids, code) in [
+        ("no reason", " ", "Ship", &[][..], "blank_reason"),
+        ("no text", "Now.", " ", &[][..], "focus_too_long"),
+        ("a long text", "Now.", long.as_str(), &[][..], "focus_too_long"),
+        ("an unknown item", "Now.", "Ship", &["zz"][..], "bad_items"),
+    ] {
+        assert_eq!(run(reason, text, ids).unwrap_err().code, code, "{name}");
+        assert!(waiting().is_none(), "{name}");
+    }
+    assert!(!proposed.load(Ordering::SeqCst));
+
+    let out = run("The release needs it.", " Ship the API ", &["f1", "f1"]).unwrap();
+    assert!(proposed.load(Ordering::SeqCst));
+    let found = waiting().unwrap();
+    assert_eq!((found.id, found.text.as_str()), (out.proposal_id, "Ship the API"));
+    assert_eq!(found.item_ids, ["f1"]);
+    assert!(!found.comment_ref.is_empty());
+    let record = crate::factory::settings::read_record(&h.root()).unwrap();
+    assert_eq!(record.focus, None, "only the author sets the focus");
 }

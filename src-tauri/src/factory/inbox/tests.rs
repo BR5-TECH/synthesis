@@ -429,7 +429,7 @@ fn a_merge_item_exists_where_the_merge_needs_the_author() {
     }
 }
 
-// DIB-FR-EIXK, DIB-FR-HEOW, DIB-FR-ZAAZ, DIB-FR-DWWK: hunks that wait, queue
+// DIB-FR-EIXK, DIB-FR-HEOW, DIB-FR-ZAAZ, DIB-FR-MPTN, DIB-FR-DWWK: hunks that wait, queue
 // proposals, and a focus proposal make items with a recommendation in one line.
 // A hunk that the author discusses has none, and no other kind has one.
 #[test]

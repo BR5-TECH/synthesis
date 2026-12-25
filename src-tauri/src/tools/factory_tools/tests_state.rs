@@ -311,3 +311,43 @@ fn propose_focus_records_a_proposal_and_sets_nothing() {
     let record = crate::factory::settings::read_record(&h.root()).unwrap();
     assert_eq!(record.focus, None, "only the author sets the focus");
 }
+
+// FOR-FR-PSZE, FMR-FR-KDIX, FBR-FR-IFPO, HLI-FR-XYYC, DIB-FR-GBVX: the code of
+// the agent tools names none of the operations that only the author's surface
+// calls: a Go, the shelf, the merge rule, a merge, the focus, the ID of an HLD
+// feature, and the acceptance of recommendations.
+#[test]
+fn no_agent_tool_names_an_operation_of_the_author() {
+    const AUTHOR_ONLY: [&str; 11] = [
+        "go_impl",
+        "set_shelf_impl",
+        "set_rule_impl",
+        "merge_item_impl",
+        "merge_when_green",
+        "set_focus_impl",
+        "decide_focus_impl",
+        "mark_seen_impl",
+        "assign_impl",
+        "inbox::accept",
+        "accept_pending_in_process",
+    ];
+    fn scan(dir: &std::path::Path, files: &mut usize, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                scan(&path, files, found);
+            } else if name.ends_with(".rs") && !name.starts_with("tests") {
+                *files += 1;
+                let text = std::fs::read_to_string(&path).unwrap();
+                let hits = AUTHOR_ONLY.iter().filter(|op| text.contains(**op));
+                found.extend(hits.map(|op| format!("{name}: {op}")));
+            }
+        }
+    }
+    let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tools");
+    let (mut files, mut found) = (0, Vec::new());
+    scan(&tools, &mut files, &mut found);
+    assert!(files > 20, "the scan reads the tools");
+    assert!(found.is_empty(), "{found:?}");
+}

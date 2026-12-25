@@ -33,7 +33,7 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
         .collect()
 }
 
-/// DIB-FR-ZAAZ: what the change does, in words. The reason of the agent stands
+/// DIB-FR-MPTN: what the change does, in words. The reason of the agent stands
 /// in its comment, and the author must know what an accept changes.
 fn change_words(document: &FlowDocument, change: &[QueueStep]) -> String {
     let name = |id: &str| match name_of(document, id) {

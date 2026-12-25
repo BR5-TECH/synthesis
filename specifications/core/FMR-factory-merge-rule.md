@@ -39,7 +39,7 @@ The backend that merges the pull request of a Factory task, on the decision of t
 
 ```
 MergeRule = "ask" | "when_green"
-MergeRuleScope = { kind: "project" } | { kind: "feature", item_id }
+MergeRuleScope = { kind: "project" } | { kind: "item", item_id }   // the item is a feature (FMR-FR-FJRP)
 MergeState {
   state,            // "green" | "pending" | "not_green"
   head,             // the commit that the state was computed for, or null

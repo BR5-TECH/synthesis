@@ -211,7 +211,7 @@ fn a_go_creates_the_tasks_in_their_order() {
     assert_eq!(left, BTreeSet::from(["issue-3"]), "a task with no change request");
     assert!(h.fake.writes().is_empty(), "a preview writes nothing");
 
-    // The author clears the first one: the second one waits for it.
+    // FOR-FR-WKUE: the author clears the first one, and the second one waits for it.
     let mut orphan = go_of(&scope, &shown);
     orphan.order = order.clone();
     orphan.seen.retain(|s| s.id != a);

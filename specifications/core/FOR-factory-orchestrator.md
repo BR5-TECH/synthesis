@@ -61,14 +61,15 @@ The Factory orchestrator is the deterministic code in the core that decides when
 22. **FOR-FR-MSQP** `set_factory_autonomy(scope, level)` stores the level of the project or of one plan item in the Factory settings, and returns the state. An item scope with a level of `null` removes the item's own level. An epic is refused with `not_approvable`. Only the author's surface calls it: no agent tool reaches it.
 23. **FOR-FR-OCNE** At the levels `step` and `batch`, no run starts unless the author starts it through `start_factory_runs` or `go_factory`. The two levels differ only in what the surfaces offer: one item per start, or a group in one batch decision.
 24. **FOR-FR-KOML** At the level `next_gate`, the orchestrator starts each `ready` item of that level as soon as it is `ready`, in queue order, while the Factory is not paused. It starts nothing that is not `ready`, so it stops at each gate: an approval, a run question, a failure, a pull request to merge, the cost gate, and the pause.
-24. **FOR-FR-UBZD** `preview_factory_go(scope)` returns what a **Go** on the scope covers now. The scope is a **package** (per `MPR-map-plan-proposals.md`), one feature, one milestone, one release, or a list of tasks and defects. The answer names each item with its scope fingerprint, and writes nothing.
+24. **FOR-FR-UBZD** `preview_factory_go(scope, order)` returns what a **Go** on the scope covers now, with the order that the author set for the change requests with no task. The scope is a **package** (per `MPR-map-plan-proposals.md`), one feature, one milestone, one release, or a list of tasks, defects, and ad-hoc items. The answer names each item with its scope fingerprint, and writes nothing.
 24. **FOR-FR-URID** The preview divides the items: `starts_now`, `waits` with what each one waits on, and `left_out` with a reason: `shelved`, `no_change_request`, `delivered_outside`, or `finished`. It also names each unpublished change request that becomes a task, the order, each feature that the Go approves, the overlaps, and the merge rule.
 24. **FOR-FR-MPXG** `go_factory(scope, plan_revision, seen, order, hold, merge_rule?)` carries out one Go: it accepts the waiting rows of a package, creates the tasks of the unpublished change requests on the terms of FOR-FR-NVRM, approves each item of `seen` that is not `approved`, and sets the level `next_gate` for the scope.
 24. **FOR-FR-LPUN** `seen` holds each item and each unpublished change request that the author saw, with its fingerprint. Where one differs from the current one, `go_factory` refuses with `scope_changed` and names it. The refusal comes before the first write and writes nothing.
+24. **FOR-FR-WKUE** `go_factory` refuses with `waits_for_left_out` where a change request of `seen` waits for one that has no task and is not in `seen`, or where its feature needs an approval and is not in `seen`. The refusal names the change request, comes before the first write, and writes nothing.
 24. **FOR-FR-IKPU** A Go approves nothing that `seen` does not name. An item that enters the scope later has the level of the scope and stays `not_approved` until the author approves it.
    - *Why:* a Go can stay in force for months, and it must never start work that the author did not see.
-24. **FOR-FR-FVUV** The level is set last, after every task, edge, hold, and approval of the Go exists. A release scope sets the level of each of its milestones, and a list of tasks and defects sets the level of each of them.
-24. **FOR-FR-TNRU** The Factory state holds the progress of a Go until it ends. A failure stops it, and the answer names the step and the error. The same call again continues after the last finished step and makes no second item. While a Go of a scope is not complete, another `seen` for that scope is refused with `go_in_progress`.
+24. **FOR-FR-FVUV** The level is set last, after every task, edge, hold, and approval of the Go exists. A release scope sets the level of each of its milestones, and a list of tasks and defects sets the level of each of them. No level holds for an ad-hoc item, so the Go starts each `ready` one itself. While new runs are paused, it stays `ready`.
+24. **FOR-FR-TNRU** The Factory state holds the progress of a Go until it ends. A failure stops it, and the answer names the step and the error. The same call again continues after the last finished step and makes no second item. Another `seen` for the scope replaces a Go that stopped, and what its rows made stays. While a Go runs, each other one is refused with `go_in_progress`.
 24. **FOR-FR-RJSG** A Go passes no gate: the pause, the cost gate, a run question, a failure, and the merge rule hold as for each other start. `merge_rule`, where present, is stored for the feature of the scope through `FMR-factory-merge-rule.md`. It is refused with `not_a_feature` for a scope that is no feature and no package.
 24. **FOR-FR-YVJQ** `set_factory_shelf(target, entry)` puts a plan item or an HLD feature on the **shelf**, and `null` takes it off. The entry holds an optional note of at most 200 characters and an optional date. The Factory settings store it (per `PSS-project-settings-storage.md`). It refuses an ad-hoc item and an id that names nothing with `unknown_item`.
 24. **FOR-FR-RUMU** An item is on the shelf where it, or a container of it, has an entry. The orchestrator starts no run of it, and `start_factory_runs` refuses it with its status. A run in flight continues, and its item keeps the status of the run. The shelf changes no approval. An item that waits on a shelved item keeps waiting.
@@ -124,7 +125,7 @@ The Factory orchestrator is the deterministic code in the core that decides when
 - `"link change request (item_id, change_request)"` → `link_change_request(item_id, change_request)` → `FactoryItem`. Invoked by `../ui/CRA-change-request-approval.md`.
 - `"create feature tasks (feature_id, plan_revision, order, approve)"` → `create_feature_tasks(feature_id, plan_revision, order, approve)` → `FeatureTasksAnswer`. Invoked by `../ui/CRA-change-request-approval.md`.
 - `"set factory autonomy (scope, level)"` → `set_factory_autonomy(scope, level)` → `FactoryState`. Invoked by `../ui/FRG-factory-region.md` and `../ui/SET-project-settings.md`.
-- `"preview factory go (scope)"` → `preview_factory_go(scope)` → `GoPreview`. Invoked by `../ui/BTD-batch-decision.md`.
+- `"preview factory go (scope, order)"` → `preview_factory_go(scope, order)` → `GoPreview`. Invoked by `../ui/BTD-batch-decision.md`.
 - `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"` → `go_factory(scope, plan_revision, seen, order, hold, merge_rule?)` → `GoAnswer`. Invoked by `../ui/BTD-batch-decision.md`.
 - `"set factory shelf (target, entry)"` → `set_factory_shelf(target, entry)` → `FactoryState`. Invoked by `../ui/WQU-work-queue.md`, `../ui/RMP-roadmap-proposal.md`, and `../ui/HLE-hld-editor.md`.
 - `"start factory runs (item_ids, hold)"` → `start_factory_runs(item_ids, hold)` → `StartResult`. Invoked by `../ui/WQU-work-queue.md` and `../ui/BTD-batch-decision.md`.
@@ -158,7 +159,7 @@ FactoryState {
   autonomy: { project: Level, items: { item_id, level: Level }[] },
   merge_rule: { project: MergeRule, features: { item_id, rule: MergeRule }[] },   // FMR-factory-merge-rule.md
   shelf: ShelfEntry[],
-  gos: { scope: GoScope, step, error }[],          // each Go that is not complete (FOR-FR-TNRU)
+  gos: { scope: GoScope, step: GoStep, error }[],  // each Go that is not complete (FOR-FR-TNRU); error: the code, or null
   paused,             // { reason: "author" | "agent" | "cost_gate" | "failure", at } | null
   items: FactoryItem[],
   order,              // task and defect ids in queue order (FOR-FR-TXHL)
@@ -183,6 +184,7 @@ FactoryItem {
   external_waits,                // { title, url }[], the open external blockers (FOR-FR-PQUQ)
   blocked_on_tracker,            // true for the Blocked status (FOR-FR-PQUQ)
   merge,                         // MergeState of FMR-factory-merge-rule.md in awaiting_merge, else null
+  merged_by,                     // "rule" | "author" where the application merged it (FMR-FR-HXTN), else null
   held_for,                      // item ids, or empty
   hld,                           // HLD feature ids the item cites, its own or its feature's
   off_hld,                       // true where it cites none
@@ -217,12 +219,20 @@ GoScope =
 Seen = { id, fingerprint }[]                      // id: item id, draft id, or the row key of a package
 GoPreview {
   scope, plan_revision, seen: Seen,
-  approves: id[], creates: { draft_id | row_key, name, after: id[] }[],
-  starts_now: id[], waits: { id, on: { kind: "item" | "external" | "slot", label }[] }[],
+  approves: id[],
+  creates: { id, draft_id, name, feature_id, after: id[] }[],   // id: the draft id, or the row key of a package; draft_id: null until the row is accepted
+  starts_now: id[], waits: { id, on: { kind: "item" | "external", id, label }[] }[],   // on.id: null outside the plan
   left_out: { id, reason: "shelved" | "no_change_request" | "delivered_outside" | "finished" }[],
   overlaps: Overlap[], merge_rule, level_before
 }
-GoAnswer { complete, step, error, state: FactoryState }   // error: { code, message, id } | null
+GoAnswer {
+  complete,
+  step,               // GoStep | null; the step that stopped
+  error,              // { code, message, id } | null
+  status_error,       // the first status that GitHub did not take (FOR-FR-AXWL), or null
+  state: FactoryState
+}
+GoStep = "package" | "tasks" | "holds" | "merge_rule" | "approvals" | "level"
 
 StartResult { started: item_id[], held: item_id[], refused: { item_id, reason }[] }
 Hold = { item_id, until: item_id[] }
@@ -252,7 +262,7 @@ FactorySettings {
 }
 ```
 
-Errors are typed: `no_project_open`, `stale_plan`, `scope_changed`, `go_in_progress`, `note_too_long`, `not_approvable`, `no_change_request`, `unknown_item`, `unknown_change`, `unknown_draft`, `draft_already_adhoc`, `draft_locked_by_graduation`, `blank_name`, `invalid_change_name`, `paused`, `cost_gate`, `flow_invalid` with the report of `FGV-flow-graph-validation.md`, `unknown_proposal`, `not_a_feature`, `delivered_outside`, `nothing_to_create`, `order_cycle`, `factory_settings_invalid`, and every error of `GDP-github-delivery-plan.md`, `WKS-work-streams.md`, and `RPR-run-pull-request.md` that an operation passes on.
+Errors are typed: `no_project_open`, `stale_plan`, `scope_changed`, `go_in_progress`, `waits_for_left_out`, `note_too_long`, `date_invalid`, `not_approvable`, `no_change_request`, `unknown_item`, `unknown_change`, `unknown_draft`, `draft_already_adhoc`, `draft_locked_by_graduation`, `blank_name`, `invalid_change_name`, `paused`, `cost_gate`, `flow_invalid` with the report of `FGV-flow-graph-validation.md`, `unknown_proposal`, `not_a_feature`, `delivered_outside`, `nothing_to_create`, `order_cycle`, `factory_settings_invalid`, and every error of `GDP-github-delivery-plan.md`, `WKS-work-streams.md`, and `RPR-run-pull-request.md` that an operation passes on.
 
 This module reads the plan through `DSR-delivery-source.md`, `GDP-github-delivery-plan.md`, and `FDL-flow-delivery.md`; starts runs through `GRD-graduation.md` and `OCR-openspec-change-runs.md`; makes task branches through `WKS-work-streams.md`; reads the pull request state of each run through `RPR-run-pull-request.md`; reads and writes its settings through `PSS-project-settings-storage.md`; and writes its state through `FSA-filesystem-access.md`.
 

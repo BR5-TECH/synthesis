@@ -28,8 +28,9 @@ The backend of the decision inbox: one list of everything in the Factory that wa
 14. **DIB-FR-SHUT** Each item carries a stable `id` derived from its kind and its source, so the same decision keeps the same id from one call to the next.
 15. **DIB-FR-ODMQ** The author decides each item through the operation that owns its source, and the item leaves the list when that source changes. `accept_inbox_recommendations` (DIB-FR-EEKX) calls those operations and adds no rule of its own.
 15. **DIB-FR-ZAAZ** An item of the kinds HLD hunk, queue proposal, focus proposal, and follow-up carries a **recommendation**: the answer `accept` or `dismiss`, and one line with the reason. The answer is `accept`, because an agent proposes the item. It is `dismiss` for a follow-up whose title equals that of an open plan item or an active draft.
+15. **DIB-FR-MPTN** The reason of a queue proposal says what its change does, with the names of its items. An HLD hunk item carries no recommendation while the author holds a hunk of its proposal for a discussion.
 15. **DIB-FR-DWWK** No other kind carries a recommendation: a go, a merge, a run question, a failed run, and the cost gate always need a decision of their own.
-15. **DIB-FR-EEKX** `accept_inbox_recommendations(ids)` applies the recommendation of each named item, one after the other, through the operation that owns it. The answer names the result of each: `applied`, or `refused` with the error. A refusal stops no other item. An id with no recommendation, or that is not in the list any more, is `refused` with `not_recommended`.
+15. **DIB-FR-EEKX** `accept_inbox_recommendations(items)` applies the recommendation of each named item, one after the other, through the operation that owns it. Each entry names the item and the answer that the author saw. The answer names the result of each: `applied`, or `refused` with the error. A refusal stops no other item. An item that has no such recommendation now, or that is not in the list any more, is `refused` with `not_recommended`.
 15. **DIB-FR-GBVX** Only the author's surface calls `accept_inbox_recommendations`. No agent tool reaches it.
 16. **DIB-FR-YWOK** `"factory inbox changed"` is emitted after each `"factory changed"`, `"graduation run changed"`, `"hld index changed"`, change of a plan proposal, and change of a proposal to an HLD file, where the derived list differs from the list of the last emission.
 17. **DIB-FR-IJHY** Each call logs the count of items of each kind, the duration of each adapter, and its duration through `LGC-logging.md`. No record carries an item name, a question, or an agent message.
@@ -37,7 +38,7 @@ The backend of the decision inbox: one list of everything in the Factory that wa
 
 ## Contract surface
 ### Tauri commands
-- `"accept inbox recommendations (ids)"` → `accept_inbox_recommendations(ids)` → `{ id, result: "applied" | "refused", error }[]`. Side effects: those of each decision. Invoked by `../ui/INB-decision-inbox.md`.
+- `"accept inbox recommendations (items)"` → `accept_inbox_recommendations(items: { id, answer: "accept" | "dismiss" }[])` → `{ id, result: "applied" | "refused", error }[]`. Side effects: those of each decision. Invoked by `../ui/INB-decision-inbox.md`.
 - `"list factory inbox"` → `list_factory_inbox()` → `InboxItem[]`. Invoked by `../ui/INB-decision-inbox.md` and `../ui/FRG-factory-region.md`, and in-process by `../tools/FTL-factory-tools.md`.
 
 ### Events
@@ -49,7 +50,7 @@ InboxItem {
   kind,              // "run_question" | "failed_run" | "cost_gate" | "go" | "hld_hunk"
                      // | "queue_proposal" | "focus_proposal" | "follow_up" | "merge"
   group,             // "blocks_work" | "approvals" | "merges"
-  go,                // { scope: GoScope, approves: id[], starts: id[], without_task: integer } for a go, else null
+  go,                // { scope: GoScope, approves: id[], starts: id[], without_task: integer } for a go, else absent; absent for rows outside each package (DIB-FR-UJNE)
   merge,             // MergeState of FMR-factory-merge-rule.md for a merge, else null
   recommendation,    // { answer: "accept" | "dismiss", reason } | null
   title,             // the name of the item, the feature, the milestone, or the file it is about

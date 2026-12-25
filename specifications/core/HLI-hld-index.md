@@ -45,7 +45,7 @@ The backend that reads the HLD of a project and links it to the delivered work. 
 ## Contract surface
 ### Tauri commands
 - `"load hld index"` → `load_hld_index()` → `HldIndex`. Invoked by `../ui/HLE-hld-editor.md` and `../ui/FRG-factory-region.md`, and in-process by `../tools/FTL-factory-tools.md` and `RCN-reconcile.md`.
-- `"assign hld feature id (path, line, title)"` → `assign_hld_feature_id(path, line, title)` → `{ id }`. Side effect: the ID marker in the HLD file. Errors `unknown_hld_file`, `not_a_feature_line`, `hld_changed`. Invoked by `../ui/HLE-hld-editor.md`.
+- `"assign hld feature id (path, line, title)"` → `assign_hld_feature_id(path, line, title)` → `{ id }`. Side effect: the ID marker in the HLD file. Errors `unknown_hld_file`, `not_a_feature_line`, `hld_changed`, `hld_not_written`. Invoked by `../ui/HLE-hld-editor.md`.
 - `"load hld trace (feature_id)"` → `load_hld_trace(feature_id)` → `HldTrace`. Invoked by `../ui/HLE-hld-editor.md`.
 - `"load hld gaps"` → `load_hld_gaps()` → `HldGaps`. Invoked by `../ui/FRG-factory-region.md` and `../ui/HLE-hld-editor.md`, and in-process by `DIB-decision-inbox.md` and `RCN-reconcile.md`.
 

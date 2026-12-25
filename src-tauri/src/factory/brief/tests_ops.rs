@@ -218,3 +218,25 @@ fn each_operation_needs_an_open_project() {
     ];
     assert_eq!(codes, ["no_project_open"; 4]);
 }
+
+/// FBR-FR-JLVL: a brief logs the counts of its parts, and neither the text of
+/// the focus nor the name of an item.
+#[test]
+fn a_brief_logs_counts_and_no_text() {
+    use crate::logging::{LogBuffer, LogFilter, LogLevel};
+    static LOG: LogBuffer = LogBuffer::new();
+    let h = Harness::with_buffer(&LOG);
+    h.write(FLOW, &plan_body().to_string());
+    h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
+        source: crate::delivery::settings::DeliverySourceChoice::File { flow_id: FLOW.into() },
+        ..Default::default()
+    });
+    let (app, fx) = (h.handle(), FakeEffects::default());
+    let focus = Focus { text: "A private goal".into(), item_ids: vec!["f1".into()] };
+    set_focus_impl(&app, &LOG, &fx, Some(focus)).unwrap();
+    get_brief_impl(&app, &LOG, &fx, None).unwrap();
+    let all = LogFilter { min_level: LogLevel::Debug, ..LogFilter::default() };
+    let text = serde_json::to_string(&LOG.query(&all, None, 1000).unwrap().records).unwrap();
+    assert!(text.contains("get_factory_brief") && text.contains("\"stuck\":0"), "{text}");
+    assert!(!text.contains("A private goal") && !text.contains("Secret feature"), "{text}");
+}

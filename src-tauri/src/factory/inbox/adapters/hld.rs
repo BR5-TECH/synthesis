@@ -18,7 +18,7 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
             h.created_at.clone(),
         );
         entry.proposal_ref = Some(ProposalRef { kind: "prompt", id: h.proposal_id.clone() });
-        // DIB-FR-ZAAZ: the author discusses a hunk, so no answer is recommended.
+        // DIB-FR-MPTN: the author discusses a hunk, so no answer is recommended.
         entry.recommendation = if h.discussing == 0 { accept(&h.reason) } else { None };
         out.push(entry);
     }

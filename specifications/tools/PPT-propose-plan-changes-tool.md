@@ -141,13 +141,13 @@ The comment of the first successful call of a turn: the `rationale` as the model
 - **rows refused** — `InvalidArgs`, retryable: *"N rows were refused. Correct each one and send the call again. Nothing was proposed."*, followed by one line `Row N: <message>` (or `Update N of M: <message>`) for each refused row, in order.
 - **bad rows** — `InvalidArgs`, retryable: *"Give 1 to 20 rows, each with its own `key` and an `op`, and no label in both `labels_add` and `labels_remove`."*
 - **no change request here** — `InvalidArgs`, retryable: *"Row K: a new change belongs to a feature, or to a task or a defect that has no change request yet. Name such an item in `parent_issue`, or leave it out."*
-- **task needs a change request** — `InvalidArgs`, retryable: *"Row K: a task of a feature starts as a change request. Send a `new_change` row that names the feature in `parent_issue`. Use `ticket_only` only when the author asked for a ticket with no change request."*
+- **task needs a change request** — `InvalidArgs`, retryable: *"Row K: a task of a feature starts as a change request. Send a `new_change` row that names the feature in `parent_issue`, or in `parent_row` where the same call makes the feature. Use `ticket_only` only when the author asked for a ticket with no change request."*
 - **not an open change request** — `NotFound`, retryable: *"Row K: the id X names no change request that waits for its task. Read the ids in your input or with `read_factory_state`."*
 - **bad order** — `InvalidArgs`, retryable: *"Row K: `after` names the `key` of another change row, a change request that waits for its task, or a task or a defect of the plan."*
 - **blank title** / **blank name** / **blank body** — `InvalidArgs`, retryable: *"Give the row a title."* / *"Give the new change a name."* / *"Give the full prompt of the new change in `body`."*
 - **not a plan issue** — `NotFound`, retryable: *"Issue number N is not part of the delivery plan."*
 - **no change proposed** — `InvalidArgs`, retryable: *"Row K changes nothing in issue N as it stands."*, or *"Row K changes nothing in milestone N as it stands."* for a milestone row
-- **bad parent row** — `InvalidArgs`, retryable: *"`parent_row` of row K must name the `key` of an earlier `create_issue` row."*
+- **bad parent row** — `InvalidArgs`, retryable: *"`parent_row` of row K must name the `key` of an earlier `create_issue` row."*, or, for a `new_change` row, *"`parent_row` of row K must name an earlier `create_issue` row whose Type is a feature."*
 - **unknown label** — `InvalidArgs`, retryable: *"The label X does not exist in the repository. This tool creates no label. Use an existing label."*
 - **unknown type** / **unknown milestone** / **unknown status** — `InvalidArgs`, retryable: *"The Type X is not offered by the repository."* / *"No milestone of the plan has the title X."* / *"The Status X is not an option of the Project."*
 - **blank title** also covers the title of a milestone row.

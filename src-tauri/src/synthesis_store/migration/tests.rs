@@ -314,13 +314,18 @@ fn uncommitted_drafts_show_before_an_active_run() {
     assert_eq!(preflight(&base).unwrap_err().code, UNCOMMITTED_CHANGES);
 }
 
-// SBM-FR-IZHB: a project whose branch tracks no ignore file gets both local
-// files from the migration.
+// SBM-FR-WEXC, SBM-FR-IZHB: the new ignore file that the open of the project
+// writes does not block, and one with a line of the author does. The migration
+// then gives the project both local files.
 #[test]
 fn the_migration_writes_the_local_files_when_no_ignore_file_is_tracked() {
     let world = World::new();
     world.write(".synthesis/project.toml", "name = 'demo'\n");
     world.commit_all("no ignore file");
+    let own = crate::fs::first_gitignore();
+    world.write(".synthesis/.gitignore", &format!("{own}/mine/\n"));
+    assert_eq!(run_migration(&world).unwrap_err().code, UNCOMMITTED_CHANGES);
+    world.write(".synthesis/.gitignore", &own);
 
     run_migration(&world).expect("migration");
 

@@ -456,6 +456,11 @@ fn remove_superseded_entries(existing: &str) -> String {
     out
 }
 
+/// The ignore file that the application writes into a project with none.
+pub fn first_gitignore() -> String {
+    merge_gitignore("", REQUIRED_GITIGNORE_ENTRIES)
+}
+
 /// Pure helper backing `ensure_gitignored`. Given existing gitignore content
 /// and a list of required entries, returns the merged content: existing
 /// content unchanged, with any missing entries appended (one per line, in

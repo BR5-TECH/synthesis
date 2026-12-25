@@ -215,7 +215,20 @@ fn has_uncommitted_changes(input: &Input<'_>) -> bool {
     let Ok(statuses) = input.author.statuses(Some(&mut options)) else {
         return true;
     };
-    statuses.iter().any(|entry| entry.path().is_ok_and(|path| is_moved_path(input.offset, path)))
+    let own_ignore = repo_path(input.offset, ".gitignore");
+    statuses.iter().any(|entry| {
+        entry.path().is_ok_and(|path| {
+            // The open of the project writes this file at the same time, so it is no
+            // change of the author.
+            let is_own = path == own_ignore
+                && entry.status() == git2::Status::WT_NEW
+                && input
+                    .content
+                    .read_text(".synthesis/.gitignore")
+                    .is_ok_and(|text| text == crate::fs::first_gitignore());
+            !is_own && is_moved_path(input.offset, path)
+        })
+    })
 }
 
 /// Whether the content root still holds a moved item.

@@ -1283,6 +1283,8 @@ sequenceDiagram
 - **RE-3 Several laptops.** The environment owns its settings and its secrets, so the author can use it from different laptops. The secrets are encrypted on the host. The author chooses if only the laptops hold the key, or the host too.
 - **RE-4 Two ways to connect.** A laptop connects through an SSH tunnel, or directly over TLS on the same network. A direct connection needs a pairing, and it is off by default. Both ways work through the network that the author has: a local network, Tailscale, another VPN, a jump host, or a proxy program for SSH.
 - **RE-5 The environment service.** The service is the core of the IDE with no window. The laptop installs it, updates it, and connects with one protocol for both ways. It runs on Linux and macOS. The laptop can run macOS, Linux, or Windows.
+- **RE-6 Move a project.** The author moves an open project to another computer with one act, and back. Its branches, drafts, discussions, work streams, and run history go along. Git is the only source of the code. The copy on the first computer stays, and work in progress stops the move before it starts.
+- **RE-7 Cloud hosts.** The author says what a machine must have, and each compute provider answers with a machine and its price. The application makes the machine and the environment on it. The machine stops when it is idle, where that saves money, and only the author deletes it.
 
 An environment is not an executor (GR-8). An environment is the place where a project lives. An executor only runs the turns of a project. A project in an environment can use a pool of executors too. An environment serves one author and is not the team server (TM).
 

@@ -6,16 +6,15 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use russh::client::{self, Handle};
-use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate};
+use russh::keys::PublicKeyOrCertificate;
 use russh::{Channel, ChannelMsg};
 use tokio::io::AsyncReadExt;
 
 use super::keys;
+use super::login::{self, Asks};
+use super::proxy::Proxy;
 use super::shell::{Input, OutputSink, RemoteShell, ShellFuture, Tunnel};
-use super::{
-    ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AGENT, ERR_SSH_AUTH,
-    ERR_SSH_UNREACHABLE,
-};
+use super::{ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_UNREACHABLE};
 use crate::agentic::SecretString;
 
 /// How long one connection attempt can take.
@@ -25,17 +24,30 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const KEEPALIVE: Duration = Duration::from_secs(15);
 const KEEPALIVE_MAX: usize = 4;
 
+/// How the host knows the author (RNC-FR-SSHA).
+#[derive(Clone)]
+pub enum SignIn {
+    Key {
+        private: Arc<SecretString>,
+        passphrase: Option<Arc<SecretString>>,
+    },
+    /// The SSH agent of this computer signs.
+    Agent,
+    /// CPV-FR-MVJK: the host knows the author from the tailnet.
+    Tailscale,
+}
+
 /// Where and as whom to connect.
 #[derive(Clone)]
 pub struct SshTarget {
     pub host: String,
     pub port: u16,
     pub user: String,
-    /// Absent where the SSH agent of this computer signs.
-    pub private_key: Option<Arc<SecretString>>,
-    pub passphrase: Option<Arc<SecretString>>,
+    pub sign_in: SignIn,
     /// RNC-FR-SSHA: the host that the connection goes through.
     pub jump: Option<Arc<SshTarget>>,
+    /// CPV-FR-JXME: the program that carries the connection.
+    pub proxy_command: Option<String>,
     /// The pinned host key. `None` connects no further than the fingerprint.
     pub fingerprint: Option<String>,
 }
@@ -44,9 +56,10 @@ pub struct SshTarget {
 #[derive(Clone, Default)]
 struct Seen(Arc<Mutex<Option<String>>>);
 
-struct ClientHandler {
+pub struct ClientHandler {
     expected: Option<String>,
     seen: Seen,
+    banner: login::Banner,
     /// The local port each reverse tunnel reaches, by the remote port.
     forwards: Forwards,
 }
@@ -68,6 +81,17 @@ impl client::Handler for ClientHandler {
             *seen = Some(fingerprint.clone());
         }
         Ok(self.expected.as_deref() == Some(fingerprint.as_str()))
+    }
+
+    /// The key of the host agrees here already, because the sign-in comes after
+    /// the key exchange.
+    async fn auth_banner(
+        &mut self,
+        banner: &str,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        self.banner.heard(banner);
+        Ok(())
     }
 
     async fn server_channel_open_forwarded_tcpip(
@@ -101,8 +125,17 @@ impl client::Handler for ClientHandler {
 pub struct SshShell {
     handle: Arc<Handle<ClientHandler>>,
     forwards: Forwards,
-    /// The connection to the jump host carries this one.
-    _jump: Option<Box<SshShell>>,
+    /// What carries this connection.
+    _carrier: Carrier,
+    /// The host that the author entered.
+    pub host: String,
+}
+
+/// What a connection goes through. It ends with the connection.
+enum Carrier {
+    Network,
+    Jump(#[allow(dead_code)] Box<SshShell>),
+    Proxy(#[allow(dead_code)] Proxy),
 }
 
 /// What became of the input of a script.
@@ -114,90 +147,44 @@ enum Sent {
 
 type ConnectError = (ComputeError, Option<String>);
 
-/// RNC-FR-SSHA: offer each key of the SSH agent.
-async fn authenticate_with_agent(
-    handle: &mut Handle<ClientHandler>,
-    user: &str,
-) -> Result<bool, ComputeError> {
-    let none = || {
-        ComputeError::new(
-            ERR_SSH_AGENT,
-            "The SSH agent of this computer does not answer. Start it, or choose a key.",
-        )
-    };
-    #[cfg(unix)]
-    let agent = russh::keys::agent::client::AgentClient::connect_env().await;
-    #[cfg(windows)]
-    let agent =
-        russh::keys::agent::client::AgentClient::connect_named_pipe(r"\\.\pipe\openssh-ssh-agent")
-            .await;
-    let mut agent = agent.map_err(|_| none())?;
-    let hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
-    for identity in agent.request_identities().await.map_err(|_| none())? {
-        let key = identity.public_key().into_owned();
-        // A key that the agent does not sign with is one that the host refused.
-        let Ok(tried) = handle.authenticate_publickey_with(user, key, hash, &mut agent).await
-        else {
-            continue;
-        };
-        match accepted(handle, tried).await {
-            Ok(false) => {}
-            done => return done,
-        }
-    }
-    Ok(false)
-}
-
-/// Whether the host accepted the key. The SSH library gives a refusal that names
-/// no other way to sign in also where the connection ended in the sign-in. That
-/// one says nothing of the key (RNC-FR-FAIL).
-async fn accepted(
-    handle: &Handle<ClientHandler>,
-    tried: client::AuthResult,
-) -> Result<bool, ComputeError> {
-    match tried {
-        client::AuthResult::Success => Ok(true),
-        client::AuthResult::Failure { remaining_methods, .. } if !remaining_methods.is_empty() => {
-            Ok(false)
-        }
-        client::AuthResult::Failure { .. } => {
-            // The task of the connection drops its two ends one after the other.
-            let ends = tokio::time::Instant::now() + Duration::from_millis(500);
-            while !handle.is_closed() && tokio::time::Instant::now() < ends {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            match handle.is_closed() {
-                true => Err(ComputeError::new(
-                    ERR_SSH_UNREACHABLE,
-                    "The SSH connection ended in the sign-in. Where this happens each time, the SSH server can allow too few keys for one connection (`MaxAuthTries`). With an SSH agent, choose a key file instead.",
-                )),
-                false => Ok(false),
-            }
-        }
-    }
-}
-
-/// The result of a connection attempt that reached the key exchange.
+/// The result of a connection attempt that reached the key exchange. Nobody
+/// looks at this connection, so it waits for no approval (CPV-FR-SBLD).
 pub async fn connect(target: &SshTarget) -> Result<SshShell, ConnectError> {
-    let key = match &target.private_key {
-        None => None,
-        Some(key) => {
-            let passphrase = target.passphrase.as_deref().map(SecretString::expose);
-            Some(keys::decode(key.expose(), passphrase).map_err(|error| (error, None))?)
+    connect_for(target, None).await
+}
+
+/// [`connect`] for an author who looks at it. `asks` gets the address where the
+/// author approves the connection (CPV-FR-CLDC).
+pub async fn connect_for(
+    target: &SshTarget,
+    asks: Option<Asks<'_>>,
+) -> Result<SshShell, ConnectError> {
+    let key = match &target.sign_in {
+        SignIn::Key { private, passphrase } => {
+            let passphrase = passphrase.as_deref().map(SecretString::expose);
+            Some(keys::decode(private.expose(), passphrase).map_err(|error| (error, None))?)
         }
+        SignIn::Agent | SignIn::Tailscale => None,
     };
-    let jump = match &target.jump {
-        None => None,
+    let mut carrier = match (&target.jump, &target.proxy_command) {
         // The fingerprint of the jump host is not the one that the caller asks for.
-        Some(jump) => Some(Box::new(
-            Box::pin(connect(jump)).await.map_err(|(error, _)| (jump_failed(jump, error), None))?,
+        (Some(jump), _) => Carrier::Jump(Box::new(
+            Box::pin(connect_for(jump, asks))
+                .await
+                .map_err(|(error, _)| (jump_failed(jump, error), None))?,
         )),
+        (None, Some(command)) => {
+            Carrier::Proxy(Proxy::start(command, target).await.map_err(|error| (error, None))?)
+        }
+        (None, None) => Carrier::Network,
     };
     let seen = Seen::default();
     let forwards = Forwards::default();
+    let banner = login::Banner::default();
     let handler = ClientHandler {
         expected: target.fingerprint.clone(),
         seen: seen.clone(),
+        banner: banner.clone(),
         forwards: forwards.clone(),
     };
     let mut config = client::Config::default();
@@ -207,9 +194,11 @@ pub async fn connect(target: &SshTarget) -> Result<SshShell, ConnectError> {
     config.nodelay = true;
     let config = Arc::new(config);
     let connected = tokio::time::timeout(CONNECT_TIMEOUT, async {
-        match &jump {
-            None => client::connect(config, (target.host.as_str(), target.port), handler).await,
-            Some(jump) => {
+        match &mut carrier {
+            Carrier::Network => {
+                client::connect(config, (target.host.as_str(), target.port), handler).await
+            }
+            Carrier::Jump(jump) => {
                 let channel = jump
                     .handle
                     .channel_open_direct_tcpip(
@@ -221,19 +210,11 @@ pub async fn connect(target: &SshTarget) -> Result<SshShell, ConnectError> {
                     .await?;
                 client::connect_stream(config, channel.into_stream(), handler).await
             }
+            Carrier::Proxy(proxy) => client::connect_stream(config, proxy.stream()?, handler).await,
         }
     })
     .await;
     let found = seen.0.lock().ok().and_then(|seen| seen.clone());
-    let unreachable = || {
-        ComputeError::new(
-            ERR_SSH_UNREACHABLE,
-            format!(
-                "No SSH connection to {}:{}. Check the host and the network.",
-                target.host, target.port
-            ),
-        )
-    };
     let mut handle = match connected {
         Ok(Ok(handle)) => handle,
         // CPV-FR-HKEY / CPV-FR-MISM: the key check ended the connection before
@@ -248,32 +229,46 @@ pub async fn connect(target: &SshTarget) -> Result<SshShell, ConnectError> {
                     ERR_HOST_KEY_MISMATCH,
                     "The host key differs from the confirmed one. Check the host before you confirm the new key.",
                 ),
-                _ => unreachable(),
+                _ => unreachable(target, &mut carrier).await,
             };
             return Err((error, found));
         }
     };
-    let refused = || {
-        ComputeError::new(
-            ERR_SSH_AUTH,
-            format!("The host refused the key of the user \"{}\".", target.user),
-        )
-    };
-    let authenticated = tokio::time::timeout(CONNECT_TIMEOUT, async {
-        let Some(key) = key else {
-            return authenticate_with_agent(&mut handle, &target.user).await;
-        };
-        let hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
-        let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
-        let answer = handle.authenticate_publickey(&target.user, key).await;
-        accepted(&handle, answer.map_err(|_| lost())?).await
-    })
-    .await;
-    match authenticated {
-        Ok(Ok(true)) => Ok(SshShell { handle: Arc::new(handle), forwards, _jump: jump }),
-        Ok(Ok(false)) => Err((refused(), found)),
-        Ok(Err(error)) => Err((error, found)),
-        Err(_) => Err((unreachable(), found)),
+    let signed_in = login::sign_in(&mut handle, target, key, &banner, asks).await;
+    match signed_in {
+        Ok(true) => Ok(SshShell {
+            handle: Arc::new(handle),
+            forwards,
+            _carrier: carrier,
+            host: target.host.clone(),
+        }),
+        Ok(false) => Err((login::refused(target, &banner), found)),
+        Err(error) => Err((error, found)),
+    }
+}
+
+/// Why no connection stands, with the cause where this computer knows one.
+async fn unreachable(target: &SshTarget, carrier: &mut Carrier) -> ComputeError {
+    let message = format!(
+        "No SSH connection to {}:{}. Check the host and the network.",
+        target.host, target.port
+    );
+    // CPV-FR-KZJA.
+    if let Carrier::Proxy(proxy) = carrier {
+        if let Some(said) = proxy.why_it_ended().await {
+            return ComputeError::new(ERR_SSH_UNREACHABLE, said);
+        }
+    }
+    match (carrier, crate::tailscale::why_unreachable(&[&target.host]).await) {
+        (Carrier::Proxy(_), None) => ComputeError::new(
+            ERR_SSH_UNREACHABLE,
+            format!("{message} The connection goes through the proxy command."),
+        ),
+        (Carrier::Network | Carrier::Proxy(_), Some(why)) => ComputeError::new(
+            ERR_SSH_UNREACHABLE,
+            format!("No SSH connection to {}. {why}", target.host),
+        ),
+        _ => ComputeError::new(ERR_SSH_UNREACHABLE, message),
     }
 }
 
@@ -281,7 +276,7 @@ fn jump_failed(jump: &SshTarget, error: ComputeError) -> ComputeError {
     ComputeError::new(error.code, format!("The jump host {}: {}", jump.host, error.message))
 }
 
-fn lost() -> ComputeError {
+pub(super) fn lost() -> ComputeError {
     ComputeError::new(ERR_SSH_UNREACHABLE, "The SSH connection to the machine was lost.")
 }
 

@@ -4,20 +4,7 @@
 use super::model::{CliVendor, TerminalError, TerminalKind};
 use super::process::{terminal_env, HostCommand};
 
-/// TRS-FR-QPBL: the login shell, from `SHELL` where it names an executable,
-/// else the platform's default shell where it exists, else `/bin/sh`.
-pub fn login_shell(shell_var: Option<&str>, is_executable: impl Fn(&str) -> bool) -> String {
-    if let Some(shell) = shell_var.map(str::trim).filter(|s| !s.is_empty()) {
-        if is_executable(shell) {
-            return shell.to_string();
-        }
-    }
-    let platform_default = if cfg!(target_os = "macos") { "/bin/zsh" } else { "/bin/bash" };
-    if is_executable(platform_default) {
-        return platform_default.to_string();
-    }
-    "/bin/sh".to_string()
-}
+pub use crate::host_program::login_shell;
 
 /// TRS-FR-QPBL: the command of a Host shell in `cwd`.
 pub fn host_shell_command(shell: &str, cwd: &str) -> HostCommand {

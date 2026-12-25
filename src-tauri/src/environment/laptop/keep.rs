@@ -12,7 +12,7 @@ use tokio::sync::{watch, Notify};
 
 use super::install::{self, Step, Wish};
 use super::reach::{self, Failure, Opened, Transport};
-use super::record::DirectAddress;
+use super::record::{DirectAddress, Endpoint};
 use super::{keys, Environments};
 use crate::environment::build::{build_time, fit, Fit, BUILD_ID};
 use crate::environment::link::{greet, Link};
@@ -26,6 +26,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// the next one more time, so many signs do not stop a slow connection.
 const OLD_TRY: Duration = Duration::from_secs(5);
 const LONGEST_TRY: Duration = Duration::from_secs(80);
+/// A try that waits for the author (CPV-FR-CLDC) is over at this age.
+const OLD_APPROVAL: Duration = Duration::from_secs(6 * 60);
 /// RNC-FR-WAYS: how long SSH waits for the direct connection. It waits longer where
 /// the last connection was direct, because the laptop probably did not move.
 const DIRECT_AHEAD: Duration = Duration::from_millis(300);
@@ -49,6 +51,10 @@ pub struct Status {
     pub state: State,
     pub step: Option<Step>,
     pub transport: Option<Transport>,
+    /// The host or the address of the connection that stands.
+    pub address: Option<String>,
+    /// CPV-FR-CLDC: where the author approves the connection that is made.
+    pub approval: Option<String>,
     /// Why the last try failed, also while the next one is on its way.
     pub failure: Option<Failure>,
     /// The time of the next try, in Unix milliseconds.
@@ -255,6 +261,8 @@ impl Environment {
                 }
                 status.state = if was_connected { State::Reconnecting } else { State::Connecting };
                 status.transport = None;
+                status.address = None;
+                status.approval = None;
                 status.next_try_ms = None;
                 status.step = Some(Step::Connect);
             });
@@ -304,6 +312,7 @@ impl Environment {
             self.change(all, |status| {
                 status.failure = Some(failure);
                 status.step = None;
+                status.approval = None;
                 status.next_try_ms = Some(next);
             });
             tokio::select! {
@@ -315,13 +324,19 @@ impl Environment {
 
     /// The author ended the connection while it is made, or a sign came that
     /// calls for a new try (RNC-FR-RETR). The clock is that of the wall, so the
-    /// time of a sleep counts. The transfer of the service program takes its
-    /// time, and SSH itself finds a path that is gone under it.
+    /// time of a sleep counts. The transfer of the service program and an approval
+    /// take their time, and SSH itself finds a path that is gone under them. The
+    /// way back from the browser is such a sign too.
     async fn given_up(&self, patience: Duration, began_ms: u64, now_ms: impl Fn() -> u64) {
         while self.wanted.load(Ordering::SeqCst) {
             self.wake.notified().await;
-            let old = now_ms().saturating_sub(began_ms) >= patience.as_millis() as u64;
-            if old && self.status.borrow().step != Some(Step::Install) {
+            // The wait for an approval counts no sleep, and the address is dead then.
+            let limit = match self.status.borrow().step {
+                Some(Step::Install) => continue,
+                Some(Step::Approve) => patience.max(OLD_APPROVAL),
+                _ => patience,
+            };
+            if now_ms().saturating_sub(began_ms) >= limit.as_millis() as u64 {
                 return;
             }
         }
@@ -342,13 +357,26 @@ impl Environment {
                     true,
                 ));
             };
-            return self.open_direct(address, &identity, &laptop, false).await;
+            return self.open_direct(&address, &identity, &laptop, false).await;
+        };
+        let asks = |address: Option<&str>| {
+            if address.is_some() {
+                all.log("an environment asks for an approval", &self.id, None, "asks");
+            }
+            self.change(all, |status| {
+                // The author can leave while the host asks.
+                if !self.wanted.load(Ordering::SeqCst) {
+                    return;
+                }
+                status.step = Some(if address.is_some() { Step::Approve } else { Step::Connect });
+                status.approval = address.map(str::to_string);
+            });
         };
         let machine = match direct {
-            None => all.machines().open(&app, host).await?,
+            None => all.machines().open(&app, host, &asks).await?,
             Some(address) => {
-                let direct = self.open_direct(address, &identity, &laptop, true);
-                let ssh = all.machines().open(&app, host);
+                let direct = self.open_direct(&address, &identity, &laptop, true);
+                let ssh = all.machines().open(&app, host, &asks);
                 match first_ready(direct, ssh, ahead_of_ssh(last)).await? {
                     First::Direct(opened) => return Ok(opened),
                     First::Ssh(machine) => machine,
@@ -378,16 +406,18 @@ impl Environment {
 
     async fn open_direct(
         &self,
-        address: &DirectAddress,
+        addresses: &[Endpoint],
         identity: &crate::environment::tls::Identity,
         laptop: &Laptop,
         first: bool,
     ) -> Result<Opened, Failure> {
-        let (reader, writer) = reach::direct(address, &self.id, identity, first).await?;
+        let (reader, writer, address) = reach::direct(addresses, &self.id, identity, first).await?;
         let greeted = greet(reader, writer, laptop, None, self.link.comes_back()).await?;
         let theirs = (greeted.host.build.as_str(), greeted.host.build_time);
         match fit((BUILD_ID, build_time()), theirs) {
-            Fit::Same => Ok(Opened { greeted, transport: Transport::Direct, machine: None }),
+            Fit::Same => {
+                Ok(Opened { greeted, transport: Transport::Direct, address, machine: None })
+            }
             Fit::LaptopTooOld => Err(install::too_old(&greeted.host)),
             Fit::Replace => Err(Failure::new(
                 install::ERR_SERVICE_TOO_OLD,
@@ -399,7 +429,7 @@ impl Environment {
 
     /// Serve a connection to its end.
     async fn serve(self: &Arc<Self>, all: &Arc<Environments>, opened: Opened, again: bool) {
-        let Opened { greeted, transport, machine } = opened;
+        let Opened { greeted, transport, address, machine } = opened;
         *lock(&self.last_way) = Some(transport);
         let continues = greeted.continues();
         let away = lock(&self.lost_at).take().map(|at| at.elapsed());
@@ -428,6 +458,7 @@ impl Environment {
                 *status = Status {
                     state: State::Connected,
                     transport: Some(transport),
+                    address: Some(address.clone()).filter(|address| !address.is_empty()),
                     host: Some(host.clone()),
                     ..Default::default()
                 }
@@ -486,7 +517,7 @@ impl Environment {
             .flatten();
         all.change_record(&self.id, |record| {
             record.os = host.os.clone();
-            record.direct = now.map(|now| now.with_those_of(record.direct.take()));
+            record.direct = DirectAddress::learned(is_open, now, record.direct.take());
         });
         Some(status["locked"] == json!(true))
     }
@@ -613,6 +644,8 @@ mod tests {
             (OLD_TRY * 2, 9_000, Step::Start, false),
             (OLD_TRY * 2, 10_000, Step::Start, true),
             (OLD_TRY, 60_000, Step::Install, false),
+            (OLD_TRY, 300_000, Step::Approve, false),
+            (OLD_TRY, 360_000, Step::Approve, true),
         ] {
             let environment = Environment::new("one");
             environment.wanted.store(true, Ordering::SeqCst);

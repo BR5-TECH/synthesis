@@ -14,7 +14,7 @@ use crate::compute::ledger::{
 use crate::compute::manager::{ComputeManager, SshConnector};
 use crate::compute::provider::PriceQuote;
 use crate::compute::registry::{
-    DestroyWhen, ProviderInput, ProviderKind, ProviderRecord, Registry,
+    DestroyWhen, ProviderInput, ProviderKind, ProviderRecord, Registry, SshAuth,
 };
 use crate::compute::{keys, ERR_PROVIDER_INVALID};
 use crate::global_settings::GlobalSettingsStore;
@@ -93,6 +93,53 @@ fn a_record_holds_no_secret_and_keeps_its_confirmation_for_the_same_limits() {
         Arc::new(SshConnector),
     );
     remove_provider(&manager, &settings, &saved.id).unwrap();
+    assert!(secrets.0.lock().unwrap().is_empty());
+}
+
+// CPV-FR-XSIM, CPV-FR-JXME, CPV-FR-MVJK: a host has one thing to go through, and
+// Tailscale SSH leaves no key and no passphrase in the vault.
+#[test]
+fn an_ssh_host_goes_through_a_jump_host_or_a_proxy_command() {
+    let secrets = Arc::new(MemorySecrets::default());
+    let registry = Registry::new(secrets.clone());
+    let settings = GlobalSettingsStore::in_memory();
+    let input = |jump: Option<&str>, proxy: Option<&str>| ProviderInput {
+        label: "Box".to_string(),
+        host: "box".to_string(),
+        user: "me".to_string(),
+        auth: SshAuth::Tailscale,
+        jump_host_id: jump.map(str::to_string),
+        proxy_command: proxy.map(str::to_string),
+        ..Default::default()
+    };
+    for (jump, proxy, stored) in [
+        (None, Some("  nc %h %p "), Some(Some("nc %h %p"))),
+        (None, Some("  "), Some(None)),
+        (Some("h1"), None, Some(None)),
+        (Some("h1"), Some("nc %h %p"), None),
+        (None, Some("nc %h\nrm x"), None),
+    ] {
+        let saved = registry.save(&settings, input(jump, proxy));
+        match stored {
+            Some(stored) => {
+                assert_eq!(saved.unwrap().proxy_command.as_deref(), stored, "{proxy:?}")
+            }
+            None => assert_eq!(saved.unwrap_err().code, ERR_PROVIDER_INVALID, "{proxy:?}"),
+        }
+    }
+
+    let key = keys::generate("client").unwrap();
+    let with_key = ProviderInput {
+        auth: SshAuth::StoredKey,
+        secret: Some(key.private.expose().to_string()),
+        passphrase: Some("words".to_string()),
+        ..input(None, None)
+    };
+    let saved = registry.save(&settings, with_key).unwrap();
+    assert!(!secrets.0.lock().unwrap().is_empty());
+    let id = Some(saved.id);
+    let saved = registry.save(&settings, ProviderInput { id, ..input(None, None) }).unwrap();
+    assert_eq!(saved.masked_hint, "Tailscale SSH");
     assert!(secrets.0.lock().unwrap().is_empty());
 }
 

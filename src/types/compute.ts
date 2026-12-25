@@ -7,7 +7,7 @@
 export type ProviderKind = "ssh" | "hetzner" | "aws";
 
 /** RNC-FR-SSHA: how an SSH host knows the author. */
-export type SshAuth = "stored_key" | "key_file" | "agent";
+export type SshAuth = "stored_key" | "key_file" | "agent" | "tailscale";
 
 export interface PriceQuote {
   hourly: number;
@@ -113,6 +113,8 @@ export interface ComputeProvider {
   auth?: SshAuth;
   keyPath?: string;
   jumpHostId?: string;
+  /** CPV-FR-JXME. */
+  proxyCommand?: string;
   hostFingerprint?: string;
   serverType: string;
   disk?: DiskSize;
@@ -156,6 +158,7 @@ export interface ComputeProviderInput {
   auth?: SshAuth;
   keyPath?: string;
   jumpHostId?: string | null;
+  proxyCommand?: string | null;
   secret?: string;
   passphrase?: string;
   aws?: AwsSettings;

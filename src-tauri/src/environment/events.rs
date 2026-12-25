@@ -13,6 +13,7 @@ pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "change-edit-proposals-changed",
     "change-statistics-changed",
     "changes-updated",
+    "compute-approval-changed",
     "compute-changed",
     "compute-notices-changed",
     "dashboard-active-drafts-changed",

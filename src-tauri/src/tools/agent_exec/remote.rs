@@ -47,7 +47,7 @@ use crate::compute::registry::ProviderRecord;
 use crate::compute::shell::{self, Input, Shell, Tunnel};
 use crate::compute::{
     ComputeError, ERR_CANCELLED, ERR_DEVCONTAINER, ERR_MACHINE_DESTROYED, ERR_REMOTE_COMMAND,
-    ERR_SSH_UNREACHABLE,
+    ERR_SSH_APPROVAL, ERR_SSH_UNREACHABLE,
 };
 use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
@@ -652,7 +652,11 @@ impl RemoteTurn {
             if self.machine_destroyed() {
                 return Err(self.destroyed());
             }
-            if let Ok(shell) = self.launch.manager.connector.connect(&self.lease.target).await {
+            let connected = self.launch.manager.connector.connect(&self.lease.target).await;
+            // CPV-FR-SBLD: this one does not end by itself.
+            let asks = connected.as_ref().err().filter(|error| error.code == ERR_SSH_APPROVAL);
+            let asks = asks.cloned();
+            if let Ok(shell) = connected {
                 self.lease.shell = shell.clone();
                 if let Some(local) = self.served_port {
                     // The agent holds the URL of the earlier port.
@@ -669,10 +673,10 @@ impl RemoteTurn {
                 return Err(self.destroyed());
             }
             if started.elapsed() >= policy.limit {
-                return Err(AgentExecutionError::RemoteFailed(ComputeError::new(
+                return Err(AgentExecutionError::RemoteFailed(asks.unwrap_or_else(|| ComputeError::new(
                     ERR_SSH_UNREACHABLE,
                     "The connection to the machine was lost and did not come back. The turn session stays there, and the run continues when the machine answers again.",
-                )));
+                ))));
             }
             delay = (delay * 2).min(policy.longest_delay);
         }

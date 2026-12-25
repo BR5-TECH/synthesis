@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::compute::{
-    ERR_IMAGE_ARCH, ERR_IMAGE_MISSING, ERR_IMAGE_PREPARE, ERR_MACHINE_DESTROYED,
+    ERR_IMAGE_ARCH, ERR_IMAGE_MISSING, ERR_IMAGE_PREPARE, ERR_MACHINE_DESTROYED, ERR_SSH_APPROVAL,
     ERR_SSH_UNREACHABLE,
 };
 
@@ -221,6 +221,13 @@ fn a_destroyed_vm_ends_the_reconnect() {
 // and its session stays for the next one.
 #[test]
 fn a_link_that_stays_lost_keeps_the_session() {
+    // The host can also ask for an approval that nobody gives (CPV-FR-SBLD).
+    for code in [ERR_SSH_UNREACHABLE, ERR_SSH_APPROVAL] {
+        a_link_stays_lost(code);
+    }
+}
+
+fn a_link_stays_lost(code: &'static str) {
     let mut world = world("send()");
     world.reconnect_limit = Duration::from_millis(200);
     world.set_state("hold");
@@ -230,9 +237,10 @@ fn a_link_that_stays_lost_keeps_the_session() {
         let turn = scope.spawn(|| world.failure("run-1"));
         let lost = || world.phases.0.lock().unwrap().iter().any(|p| p == "reconnecting");
         until(|| lost() && world.pid("pid").is_some(), || turn.is_finished());
+        *world.connector.refusal.lock().unwrap() = Some(code);
         world.connector.refusals.store(u32::MAX, Ordering::SeqCst);
         let error = turn.join().unwrap();
-        assert_eq!(error.code, ERR_SSH_UNREACHABLE, "{error:?}");
+        assert_eq!(error.code, code, "{error:?}");
     });
 
     let held = world.ledger.read().sessions;

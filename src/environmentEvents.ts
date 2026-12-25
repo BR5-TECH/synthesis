@@ -11,7 +11,7 @@ import type { Environment, EnvironmentStep } from "./types";
 export type EnvironmentChange =
   | Environment
   | { id: string; removed: true }
-  | { id: null; sshHost: string; step: EnvironmentStep };
+  | { id: null; sshHost: string; step: EnvironmentStep; approval: string | null };
 
 export const onEnvironmentChanged = (
   handler: (change: EnvironmentChange) => void,

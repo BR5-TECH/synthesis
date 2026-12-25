@@ -14,6 +14,7 @@ export interface SshFields {
   auth: SshAuth;
   keyPath: string;
   jumpHostId: string | null;
+  proxyCommand: string | null;
   secret: string;
   passphrase: string;
 }
@@ -31,26 +32,32 @@ const auths = (host: string | null): readonly [SshAuth, string][] => [
   ["agent", `SSH agent of ${host ?? "this computer"}`],
   ["key_file", `Key file on ${host ?? "this computer"}`],
   ["stored_key", "Private key that Synthesis stores"],
+  ["tailscale", "Tailscale SSH, with no key"],
 ];
 
 export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHostFieldsProps) {
   const id = useId();
   const host = useWindowHost();
+  // The author can have removed the jump host. It stays to see, so that the
+  // author can leave it.
+  const isGone = !!value.jumpHostId && !jumpHosts.some((one) => one.id === value.jumpHostId);
+  const usesProxy = !!value.proxyCommand && !value.jumpHostId;
+  const usesJump = !!value.jumpHostId && !value.proxyCommand;
   return (
     <>
+      <div className="docker-field">
+        <label className="t-label" htmlFor={`${id}-host`}>
+          Host
+        </label>
+        <input
+          id={`${id}-host`}
+          className="input"
+          value={value.host}
+          placeholder="build.example.com"
+          onChange={(e) => onChange({ host: e.target.value })}
+        />
+      </div>
       <div className="compute-form__row">
-        <div className="docker-field">
-          <label className="t-label" htmlFor={`${id}-host`}>
-            Host
-          </label>
-          <input
-            id={`${id}-host`}
-            className="input"
-            value={value.host}
-            placeholder="build.example.com"
-            onChange={(e) => onChange({ host: e.target.value })}
-          />
-        </div>
         <div className="docker-field">
           <label className="t-label" htmlFor={`${id}-port`}>
             Port
@@ -80,12 +87,13 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
       </div>
       <div className="docker-field">
         <label className="t-label" htmlFor={`${id}-auth`}>
-          Key
+          Sign in with
         </label>
         <select
           id={`${id}-auth`}
           className="input"
           value={value.auth}
+          aria-describedby={value.auth === "tailscale" ? `${id}-auth-note` : undefined}
           onChange={(e) => onChange({ auth: e.target.value as SshAuth })}
         >
           {auths(host).map(([auth, label]) => (
@@ -94,6 +102,12 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
             </option>
           ))}
         </select>
+        {value.auth === "tailscale" && (
+          <p className="env-note" id={`${id}-auth-note`}>
+            The host knows you from your tailnet. Tailscale SSH must be on there, and the rules of
+            the tailnet must allow this user.
+          </p>
+        )}
       </div>
       {value.auth === "key_file" && (
         <div className="docker-field">
@@ -125,7 +139,7 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
           />
         </div>
       )}
-      {value.auth !== "agent" && (
+      {(value.auth === "key_file" || value.auth === "stored_key") && (
         <div className="docker-field">
           <label className="t-label" htmlFor={`${id}-passphrase`}>
             Passphrase <span className="docker-field__optional">(optional)</span>
@@ -147,19 +161,48 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
           </label>
           <select
             id={`${id}-jump`}
-            className="input"
+            className="input ssh-through"
             value={value.jumpHostId ?? ""}
+            disabled={usesProxy}
+            aria-describedby={usesProxy ? `${id}-jump-note` : undefined}
             onChange={(e) => onChange({ jumpHostId: e.target.value || null })}
           >
             <option value="">None</option>
+            {isGone && <option value={value.jumpHostId ?? ""}>Removed host</option>}
             {jumpHosts.map((host) => (
               <option key={host.id} value={host.id}>
                 {host.label}
               </option>
             ))}
           </select>
+          {usesProxy && (
+            <p className="env-note" id={`${id}-jump-note`}>
+              Clear the proxy command to use a jump host.
+            </p>
+          )}
         </div>
       )}
+      <div className="docker-field">
+        <label className="t-label" htmlFor={`${id}-proxy`}>
+          Proxy command <span className="docker-field__optional">(optional)</span>
+        </label>
+        <input
+          id={`${id}-proxy`}
+          className="input input--mono ssh-through"
+          value={value.proxyCommand ?? ""}
+          placeholder="cloudflared access ssh --hostname %h"
+          spellCheck={false}
+          autoComplete="off"
+          disabled={usesJump}
+          aria-describedby={`${id}-proxy-note`}
+          onChange={(e) => onChange({ proxyCommand: e.target.value || null })}
+        />
+        <p className="env-note" id={`${id}-proxy-note`}>
+          {usesJump
+            ? "Set the jump host to None to use a proxy command."
+            : `This program makes the connection, for example through a tunnel. It runs on ${host ?? "this computer"} with your rights. %h is the host, %p is the port.`}
+        </p>
+      </div>
     </>
   );
 }

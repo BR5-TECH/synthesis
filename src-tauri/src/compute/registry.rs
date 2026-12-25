@@ -98,6 +98,8 @@ pub enum SshAuth {
     KeyFile,
     /// The SSH agent of this computer signs.
     Agent,
+    /// CPV-FR-MVJK: the host knows the author from the tailnet.
+    Tailscale,
 }
 
 /// One provider. It holds no secret.
@@ -117,6 +119,9 @@ pub struct ProviderRecord {
     /// The SSH host that a connection goes through.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub jump_host_id: Option<String>,
+    /// CPV-FR-JXME: the program that carries a connection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proxy_command: Option<String>,
     /// CPV-FR-HKEY: the confirmed host key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host_fingerprint: Option<String>,
@@ -181,6 +186,7 @@ pub struct ProviderInput {
     pub auth: SshAuth,
     pub key_path: String,
     pub jump_host_id: Option<String>,
+    pub proxy_command: Option<String>,
     pub server_type: String,
     pub disk: Option<DiskSize>,
     pub location: String,
@@ -196,6 +202,8 @@ pub struct ProviderInput {
     /// AWP-FR-WXNB: the completed sign-in that the provider uses from now.
     pub sign_in_id: Option<String>,
 }
+
+const LONGEST_PROXY_COMMAND: usize = 4096;
 
 fn invalid(message: &str) -> ComputeError {
     ComputeError::new(ERR_PROVIDER_INVALID, message)
@@ -423,6 +431,7 @@ impl Registry {
         if !stored_key {
             record.masked_hint = match input.auth {
                 SshAuth::Agent => "SSH agent".to_string(),
+                SshAuth::Tailscale => "Tailscale SSH".to_string(),
                 _ => record.key_path.clone(),
             };
             self.secrets.delete(&record.id).map_err(|_| vault())?;
@@ -430,7 +439,7 @@ impl Registry {
                 Some(passphrase) if input.auth == SshAuth::KeyFile => {
                     self.secrets.set(&passphrase_id(&record.id), passphrase).map_err(|_| vault())?
                 }
-                _ if input.auth == SshAuth::Agent => {
+                _ if input.auth != SshAuth::KeyFile => {
                     self.secrets.delete(&passphrase_id(&record.id)).map_err(|_| vault())?
                 }
                 _ => {}
@@ -616,6 +625,14 @@ fn validate(
             record.jump_host_id = input.jump_host_id.clone().filter(|id| !id.is_empty());
             if record.jump_host_id.as_ref() == Some(&record.id) {
                 return Err(invalid("A host cannot be its own jump host."));
+            }
+            let command = input.proxy_command.as_deref().map(str::trim).unwrap_or_default();
+            record.proxy_command = Some(command.to_string()).filter(|text| !text.is_empty());
+            if record.proxy_command.is_some() && record.jump_host_id.is_some() {
+                return Err(invalid("Use a jump host or a proxy command, and not both."));
+            }
+            if command.len() > LONGEST_PROXY_COMMAND || command.contains(['\n', '\r', '\0']) {
+                return Err(invalid("Enter the proxy command in one line."));
             }
             let bad = |s: &str| s.is_empty() || s.chars().any(char::is_whitespace);
             if bad(&record.host) || bad(&record.user) {

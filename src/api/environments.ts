@@ -10,7 +10,6 @@ import type {
   ComputeProvider,
   ConnectAnswer,
   ConnectInput,
-  DirectAddress,
   DirectSetup,
   EndedRun,
   Environment,
@@ -22,6 +21,7 @@ import type {
   SettingsGroup,
   SettingsLeft,
   SshConfigHost,
+  TailscaleComputers,
 } from "../types";
 
 // --- The laptop -----------------------------------------------------------
@@ -44,18 +44,22 @@ export const saveEnvironment = (environment: {
   name: string;
   way: EnvironmentWay;
   sshHost: string | null;
-  direct: DirectAddress | null;
+  ownAddresses: string[];
 }) => invoke<Environment>("save_environment", { environment });
 
 export const removeEnvironment = (environment: string) =>
   invoke<void>("remove_environment", { environment });
 
-export const pairEnvironment = (code: string) =>
-  invoke<ConnectAnswer>("pair_environment", { code });
+/** `address` is one that the code does not name (RNC-FR-PAIR). */
+export const pairEnvironment = (code: string, address: string | null) =>
+  invoke<ConnectAnswer>("pair_environment", { code, address });
 
 export const listSshConfigHosts = () => invoke<SshConfigHost[]>("list_ssh_config_hosts");
 
 export const listLaptopSshHosts = () => invoke<ComputeProvider[]>("list_laptop_ssh_hosts");
+
+export const listTailscaleComputers = () =>
+  invoke<TailscaleComputers>("list_tailscale_computers");
 
 export const updateEnvironmentService = (environment: string) =>
   invoke<ConnectAnswer>("update_environment_service", { environment });

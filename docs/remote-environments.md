@@ -13,7 +13,7 @@ A remote environment is not the same as an executor. An executor (Project settin
 
 - Linux with glibc 2.35 or later (for example Ubuntu 22.04 or Debian 12), or macOS on Apple silicon. On a Mac with an Intel processor, semantic search, the automatic voice detection, and Microsandbox are not available. A Windows computer is a host only through WSL 2.
 - Git, and Docker or a Dev Container setup for the agents, as on your own computer.
-- An SSH server, or a network that your laptop also uses.
+- An SSH server, or a network that your laptop also uses. That network can be Tailscale or another VPN.
 - For an agent that signs in with a subscription, the CLI of that agent.
 
 You need no administrator rights for Synthesis. Its service is in the folder `~/.synthesis-host` of your user.
@@ -30,7 +30,7 @@ task build:host                     # for a host like this computer
 ## Connect
 
 1. In the project picker, select **Connect to a remote environment…**, and then **Add an environment…**.
-2. Select an SSH host: a saved one, one from your `~/.ssh/config`, or a new one. Synthesis signs in with your SSH agent, a key file, or a key that it stores.
+2. Select an SSH host: a saved one, one from your `~/.ssh/config`, or a new one. Synthesis signs in with your SSH agent, a key file, a key that it stores, or Tailscale SSH.
 3. Compare the key of the host at the first connection, and confirm it.
 4. Synthesis installs its service. The first time takes some minutes.
 5. Select the settings to copy from your computer, and where the key of the secrets is kept. Synthesis looks for Docker on the host and says what does not work there yet.
@@ -61,7 +61,7 @@ When you change a key or a token on your computer, the settings of the environme
 
 ## Connect with no SSH
 
-On the same network, a laptop can connect directly. This is off by default. A paired computer has all the rights of your account on the host, terminals included, so use it only on a network that you trust.
+On the same network, a laptop can connect directly. A tailnet or another VPN is such a network too. This is off by default. A paired computer has all the rights of your account on the host, terminals included, so use it only on a network that you trust.
 
 - **With an environment that you use through SSH.** Open Global settings, **Environments**, and turn on **Accept connections from the network**. This laptop is then paired. For another one, select **Pair another computer…** and paste the code there.
 - **With no SSH at all.** Unpack the service package in a folder on the host, and run `./synthesis-host pair 0.0.0.0:7421` there. It installs and starts the service, and shows the code. The address `0.0.0.0` is each network of the host.
@@ -69,6 +69,30 @@ On the same network, a laptop can connect directly. This is off by default. A pa
 Only SSH can start the service from your laptop. So with direct connections on, a Linux host starts it with the computer. On another host, run `~/.synthesis-host/bin/current/synthesis-host install` after a restart.
 
 A code works one time, for 10 minutes. With the connection **Automatic**, Synthesis tries the direct way first and then SSH, so a laptop can move between the office and home.
+
+## Tailscale and other ways to reach the host
+
+Synthesis uses the network that you have. It changes nothing in it and stores no key of it.
+
+**Tailscale.** Install Tailscale on the laptop and on the host, and sign in on both.
+
+- When you add an environment, the list of SSH hosts has a group **From Tailscale**. Select a computer and enter your user there.
+- **Tailscale SSH, with no key** signs you in with your place in the tailnet. Turn it on on the host with `tailscale set --ssh`. Only Linux, and a Mac with the open source `tailscaled`, can be such a host. Another host needs a usual SSH key.
+- When the rules of your tailnet have the action `check`, Synthesis shows a button that opens the approval page. A run cannot wait for you. When its executor asks for an approval, test the SSH host in Global settings, **Compute**, and approve it there.
+- For direct connections, set **Listen on** to **Only Tailscale**. Then no other network reaches the service. With no SSH, run `./synthesis-host pair tailscale` on the host.
+- An environment that listens on each network also gives its laptops its address in the tailnet. Thus one environment works in the office and away, with no change.
+
+**A proxy command.** A program can make the SSH connection, as `ProxyCommand` does for `ssh`. Enter it in the form of the SSH host, or select a host of your `~/.ssh/config` that has one. Some examples:
+
+| Way | Proxy command |
+| --- | --- |
+| Cloudflare Tunnel | `cloudflared access ssh --hostname %h` |
+| AWS Session Manager | `aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p` |
+| A SOCKS proxy | `nc -X 5 -x 127.0.0.1:1080 %h %p` |
+
+The command runs on the computer that connects, with your rights. Do not put a password in it, because the settings of Synthesis are not encrypted. Where the program needs a sign-in, do that in a terminal first, for example with `cloudflared access login`. A connection waits only 20 seconds for it.
+
+**Another VPN or a forwarded port.** The host does not know each address that leads to it. Turn on direct connections for this laptop first (see above). Then open Global settings, **Environments**, and enter it in **Your addresses for the direct connection**, for example `box.example.com:17421`. For a new pairing, enter it below the code.
 
 ## On a slow or unstable network
 

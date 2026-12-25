@@ -91,6 +91,8 @@ pub struct Creates {
 pub enum WaitKind {
     Item,
     External,
+    /// The item has a level of its own, so the author starts it.
+    Author,
 }
 
 /// FOR-FR-URID: one thing that work waits on. `id` is `None` outside the plan.

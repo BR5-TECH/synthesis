@@ -77,6 +77,7 @@ function FeatureStories({ itemId }: { itemId: string }) {
 /** The spend milestone of the scope, or null. */
 function milestoneOfScope(go: GoRequest, preview: GoPreview | null, plan: FactoryPlan | null): string | null {
   if (go.scope.kind === "milestone") return go.scope.itemId;
+  if (go.milestoneId) return go.milestoneId;
   if (!plan) return null;
   const first = go.scope.kind === "feature" ? go.scope.itemId : preview?.seen.find((s) => plan.byId.has(s.id))?.id;
   return first ? milestoneOf(plan, first) : null;

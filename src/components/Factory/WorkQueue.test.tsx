@@ -399,6 +399,25 @@ describe("WorkQueue: start", () => {
     await waitFor(() => expect(screen.getByTestId("queue-lane-f1")).toHaveTextContent("Run to next gate"));
   });
 
+  it("WQU-FR-SHRU: the menu of a chip sets the level of one task, under the one of its feature", async () => {
+    handlers.set_factory_autonomy = () => factoryState();
+    renderQueue();
+    fireEvent.contextMenu(screen.getByTestId("queue-chip-t2"));
+    expect(screen.getByRole("menuitem", { name: /Feature level/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Step by step" }));
+    expect(calls("set_factory_autonomy")).toEqual([{ scope: { kind: "item", itemId: "t2" }, level: "step" }]);
+  });
+
+  it("WQU-FR-NRBJ, FMR-FR-FJRP: the menu of a feature sets and removes its own merge rule, also while its work runs", async () => {
+    const own = factoryState({ mergeRule: { project: "ask", features: [{ itemId: "f1", rule: "when_green" }] } });
+    handlers.set_factory_merge_rule = () => factoryState();
+    renderQueue(own);
+    await userEvent.click(screen.getByRole("button", { name: "Actions of Card capture" }));
+    expect(screen.getByRole("menuitem", { name: "✓ Merge: when green" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Merge: project rule" }));
+    expect(calls("set_factory_merge_rule")).toEqual([{ scope: { kind: "item", itemId: "f1" }, rule: null }]);
+  });
+
   it("WQU-FR-PZSF, WQU-FR-MMNV: shelved work leaves the lanes for a closed group, which gives it back", async () => {
     const entry = { target: { kind: "item" as const, itemId: "f1" }, note: "After the audit", until: "2027-02-01", at: "2026-12-01T00:00:00Z" };
     const base = factoryState();

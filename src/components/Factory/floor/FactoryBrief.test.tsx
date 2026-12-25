@@ -165,9 +165,14 @@ describe("the brief", () => {
     show();
     await userEvent.click(await screen.findByRole("button", { name: NO_FOCUS }));
     await userEvent.type(screen.getByRole("textbox", { name: "Focus" }), " Ship the API ");
+    const add = screen.getByRole("combobox", { name: "Add an item to the focus" });
+    await userEvent.selectOptions(add, "f1");
+    await userEvent.selectOptions(add, "f2");
+    expect(within(add).queryByRole("option", { name: "Refunds" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Remove Card capture/ }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("Ship the API");
-    expect(calls("set_factory_focus")[0]).toEqual({ focus: { text: "Ship the API", itemIds: [] } });
+    expect(calls("set_factory_focus")[0]).toEqual({ focus: { text: "Ship the API", itemIds: ["f2"] } });
     await userEvent.click(screen.getByRole("button", { name: "Edit" }));
     await userEvent.clear(screen.getByRole("textbox", { name: "Focus" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));

@@ -31,6 +31,8 @@ export interface GoRequest {
   texts?: ReadonlyMap<string, { name: string; text: string }>;
   /** The milestone that a package also creates, by its title. */
   milestone?: string;
+  /** The milestone of the plan that a package goes to, for its limit. */
+  milestoneId?: string;
 }
 
 let current: BatchDecisionRequest | null = null;

@@ -38,7 +38,7 @@ export interface GoCreates {
 export interface GoWait {
   id: string;
   /** `id` is null outside the plan. */
-  on: { kind: "item" | "external"; id: string | null; label: string }[];
+  on: { kind: "item" | "external" | "author"; id: string | null; label: string }[];
 }
 
 export type GoLeftOutReason = "shelved" | "no_change_request" | "delivered_outside" | "finished";

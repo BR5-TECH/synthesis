@@ -320,6 +320,19 @@ fn a_queue_change_makes_an_item_wait_for_another_project() {
     states("closed");
     read();
     assert!(on().is_empty(), "the other project closed it");
+    // FOR-FR-CVHC: the schedule reads GitHub again only while approved work has not started.
+    let refresh = || super::outside::refresh_impl(&app, &BUFFER, &fx);
+    assert!(!refresh(), "nothing is approved");
+    for id in ["issue-2", "issue-3"] {
+        let revision = revision(&h, &fx);
+        super::ops_items::approve_impl(&app, &BUFFER, &fx, id, &revision).unwrap();
+    }
+    states("open");
+    assert_eq!(on(), [], "the last read stays");
+    assert!(refresh());
+    assert_eq!(on(), [(true, "Token endpoint".to_string())]);
+    states("closed");
+    read();
     status("Blocked");
     read();
     assert_eq!(on(), [(true, "the Blocked status on GitHub".to_string())]);

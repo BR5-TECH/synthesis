@@ -60,6 +60,8 @@ export interface ReminderRow {
   text: string;
   itemId: string | null;
   runId: string | null;
+  /** The HLD feature of a shelf entry. */
+  hldFeatureId?: string;
 }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -86,7 +88,7 @@ export function reminderRows(brief: FactoryBrief): ReminderRow[] {
   if (r.shelfDue.length > 0) {
     const first = r.shelfDue[0].target;
     const text = `${count(r.shelfDue.length, "shelf entry", "shelf entries")} to look at again`;
-    rows.push({ key: "shelf", text, itemId: first.kind === "item" ? first.itemId : null, runId: null });
+    rows.push({ key: "shelf", text, itemId: first.kind === "item" ? first.itemId : null, runId: null, ...(first.kind === "hld_feature" ? { hldFeatureId: first.featureId } : {}) });
   }
   return rows;
 }

@@ -35,7 +35,7 @@ pub fn unknown_hld(at: usize, id: &str) -> PlanRefusal {
     invalid(
         "unknown_hld_feature",
         format!(
-            "Row {at}: the HLD has no feature with the id {}. Use the ids of the HLD.",
+            "Row {at}: the HLD has no feature with the id {}. Use the ids of the HLD, or the next free id of a capability for a feature that you add to the HLD in this turn.",
             echo(id)
         ),
     )
@@ -112,8 +112,24 @@ pub fn priority_of(row: &PlanRowArg) -> Result<Option<Priority>, PlanRefusal> {
     }
 }
 
+/// PPT-FR-JUWZ: whether `id` can be the one of a feature that the same turn adds
+/// to the HLD: the next numbers of a capability, or the first one of a new one.
+fn is_new_id(id: &str, known: &HashSet<String>) -> bool {
+    let split = |id: &str| {
+        let (prefix, number) = id.rsplit_once('-')?;
+        Some((prefix.to_string(), number.parse::<u64>().ok()?))
+    };
+    let Some((prefix, number)) = split(id) else { return false };
+    let code = prefix.starts_with(|c: char| c.is_ascii_uppercase())
+        && prefix.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+    let highest =
+        known.iter().filter_map(|k| split(k)).filter(|k| k.0 == prefix).map(|k| k.1).max();
+    code && highest.map_or(number == 1, |highest| number > highest)
+}
+
 /// PPT-FR-CKTB: the HLD ids that the row gives, trimmed and once each, each one
-/// a feature of the HLD. `Some(empty)` removes them.
+/// a feature of the HLD. A new issue can cite a feature that the turn adds to
+/// the HLD. `Some(empty)` removes them.
 pub fn hld_of(
     row: &PlanRowArg,
     at: usize,
@@ -126,7 +142,8 @@ pub fn hld_of(
         if id.is_empty() || ids.iter().any(|x| x == id) {
             continue;
         }
-        if !known.contains(id) {
+        let new = row.op == "create_issue" && is_new_id(id, known);
+        if !known.contains(id) && !new {
             return Err(unknown_hld(at, id));
         }
         ids.push(id.to_string());

@@ -55,8 +55,10 @@ export function openPackageGo(
   }
   const milestoneKey = feature.kind === "create_issue" ? feature.fields.milestoneRow : null;
   const milestone = view.rows.find((r) => r.key === milestoneKey && r.state === "waiting");
+  const target = feature.kind === "create_issue" ? feature.fields.milestone : undefined;
   openGo({
     ...(milestone ? { milestone: rowTitle(milestone) } : {}),
+    ...(target ? { milestoneId: typeof target.number === "number" ? `milestone-${target.number}` : String(target.number) } : {}),
     scope: { kind: "package", discussionId, proposalId, rowKey: featureKey, edits },
     name: rowTitle(feature),
     texts,

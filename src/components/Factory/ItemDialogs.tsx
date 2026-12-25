@@ -36,7 +36,7 @@ export async function takeOffShelf(target: ShelfTarget, onState?: (state: Factor
     const next = await api.setFactoryShelf(target, null);
     logInfo(["frontend"], "factory shelf changed", { on: false, target: target.kind });
     onState?.(next);
-    showFactoryDone("Off the shelf", "Approved work continues.");
+    showFactoryDone("Off the shelf", target.kind === "item" ? "Approved work continues." : undefined);
   } catch (e) {
     logWarn(["frontend"], "factory shelf refused", { on: false, code: factoryErrorCode(e) });
     showFactoryRefusal("Still on the shelf", e);
@@ -57,6 +57,8 @@ export function ShelfDialog({
   /** What takes the focus back, where the opener is a menu that closed. */
   returnFocus?: HTMLElement | null;
 }) {
+  // FOR-FR-RUMU: only an entry of a plan item holds work.
+  const ofHld = target.kind === "hld_feature";
   const [note, setNote] = useState("");
   const [until, setUntil] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,7 +71,7 @@ export function ShelfDialog({
       const next = await api.setFactoryShelf(target, { note: note.trim() || null, until: until || null });
       logInfo(["frontend"], "factory shelf changed", { on: true, target: target.kind });
       onState?.(next);
-      showFactoryDone("On the shelf", "Nothing of it starts. A run that works now goes on.");
+      showFactoryDone("On the shelf", ofHld ? "It is no gap of the plan now." : "Nothing of it starts. A run that works now goes on.");
       onClose();
     } catch (e) {
       logWarn(["frontend"], "factory shelf refused", { on: true, code: factoryErrorCode(e) });
@@ -90,7 +92,11 @@ export function ShelfDialog({
           <h2 className="modal__title">{title}</h2>
         </div>
         <div className="modal__body fac-dialog">
-          <p className="fac-dialog__lead">Nothing of it starts, and it asks you nothing. It keeps its approval.</p>
+          <p className="fac-dialog__lead">
+            {ofHld
+              ? "It is no gap of the plan, and nothing reminds you of it before the date. Work that is in the plan already goes on."
+              : "Nothing of it starts, and it asks you nothing. It keeps its approval."}
+          </p>
           <label className="fac-dialog__field">
             <span>Note (optional)</span>
             <input className="input" value={note} maxLength={MAX_NOTE} autoFocus onChange={(e) => setNote(e.target.value)} />

@@ -16,7 +16,8 @@ import { startVisit, visitStart } from "../../../state/briefVisit";
 import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErrors";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import { postAndOpen } from "../../../state/factoryPosts";
-import { openRoadmapProposal, roadmapTarget, routeFactoryFromTab } from "../../../state/factoryTabs";
+import { openHldFile, openRoadmapProposal, roadmapTarget, routeFactoryFromTab } from "../../../state/factoryTabs";
+import { showFactoryRefusal } from "../../../state/factoryToasts";
 import { planFeature } from "../../../state/planThis";
 import type { FactoryState } from "../../../types";
 import type { BriefNext, FactoryBrief as Brief, FocusProposal } from "../../../types/factoryBrief";
@@ -54,6 +55,17 @@ export interface FactoryBriefProps {
   onOpenExternal: (url: string) => void;
   /** FFL-FR-NFED: the focus proposal that waits, for the card below its comment. */
   onFocusProposal: (proposal: FocusProposal | null) => void;
+}
+
+/** FFL-FR-OLMZ: a feature of the HLD opens in its HLD file. */
+async function openHldFeature(featureId: string): Promise<void> {
+  try {
+    const index = await api.loadHldIndex();
+    const file = index.files.find((f) => f.features.some((x) => x.id === featureId));
+    if (file) openHldFile(file.path, { featureId });
+  } catch (e) {
+    showFactoryRefusal("The HLD feature did not open", e);
+  }
 }
 
 const NEXT_ACTION: Readonly<Record<BriefNext["reason"], string>> = {
@@ -150,6 +162,9 @@ export function FactoryBrief({
     } else if (item) routeFactoryFromTab({ kind: "plan_feature", itemId: id });
     else routeFactoryFromTab({ kind: "plan_item", itemId: id });
   };
+  // FBR-FR-BJEJ: the open milestones and features. A focus names no single task.
+  const finished = new Set(items.filter((i) => i.status === "merged" || i.status === "dropped").map((i) => i.itemId));
+  const choices = [...(plan?.byId.values() ?? [])].filter((i) => (i.kind === "milestone" || i.kind === "feature") && !finished.has(i.id));
   const act = (next: BriefNext) => {
     logInfo(["frontend"], "factory brief action", { reason: next.reason });
     if (next.reason === "plan") planFeature(next.itemId, named(next.itemId));
@@ -161,6 +176,7 @@ export function FactoryBrief({
     else if (row.runId) routeFactoryFromTab({ kind: "run", runId: row.runId, view: "run" });
     else if (row.key === "changes") routeFactoryFromTab({ kind: "change_request", itemId: row.itemId });
     else if (row.itemId) openItem(row.itemId);
+    else if (row.hldFeatureId) void openHldFeature(row.hldFeatureId);
   };
   const updatePlan = (merges: NonNullable<Brief["outside"]>) => {
     logInfo(["frontend"], "plan update requested", { merges: merges.length });
@@ -200,7 +216,7 @@ export function FactoryBrief({
           )}
           {brief && (
             <>
-              <FocusPart focus={brief.focus} label={named} onOpenItem={openItem} onSaved={setBrief} />
+              <FocusPart focus={brief.focus} choices={choices} label={named} onOpenItem={openItem} onSaved={setBrief} />
               {brief.waits.first.length > 0 && (
                 <BriefPart
                   title="Waits for you"

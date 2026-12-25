@@ -18,7 +18,6 @@ import { FactoryHeader } from "./FactoryHeader";
 import { HldLine } from "./HldLine";
 import { OldCoverageLine } from "./taskCoverage/OldCoverageLine";
 import { WorkQueue } from "./WorkQueue";
-import { BatchDecisionHost } from "./BatchDecision";
 import {
   STEP_INBOX_KIND,
   featureComponents,
@@ -232,8 +231,6 @@ export function FactoryRegion({
           onRoute={route}
         />
       )}
-      {/* BTD-FR-ZBAB: the batch decision of the inbox and of the work queue. */}
-      {showFactory && <BatchDecisionHost />}
     </section>
   );
 

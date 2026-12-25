@@ -14,6 +14,7 @@ use crate::flow_validation::model::{Edge, EdgeType, Hierarchy, Item, Kind};
 use crate::map_plan::{OrderRef, ParentRef, RowFields, RowState};
 
 use crate::factory::FactoryError;
+use crate::project_settings::factory_settings::{AutonomyLevel, ItemAutonomy};
 
 use super::super::fingerprint::{change_request_hash, sha_of_task};
 use super::super::model::{ApprovalState, ChangeRequestOrder, FactoryItem, ItemStatus};
@@ -63,6 +64,8 @@ struct Work<'a> {
     fingerprints: HashMap<String, String>,
     features: Vec<Unit>,
     units: Vec<Unit>,
+    /// The items that take the level of the Go, in the copy of the plan.
+    targets: Vec<String>,
 }
 
 /// FOR-FR-LPUN: the fingerprint of a change request with no task. It is the one
@@ -83,6 +86,7 @@ impl<'a> Work<'a> {
             fingerprints: snapshot.fingerprints.clone(),
             features: Vec::new(),
             units: Vec::new(),
+            targets: Vec::new(),
         }
     }
 
@@ -250,6 +254,7 @@ impl<'a> Work<'a> {
         let made = crate::map_plan::made_item(&package.proposal, &feature_row.key)
             .filter(|id| self.snapshot.plan.item(id).is_some());
         let feature_at = made.clone().unwrap_or_else(|| at_row(&feature_row.key));
+        self.targets = vec![feature_at.clone()];
         if made.is_none() {
             if let RowFields::CreateIssue(f) = &feature_row.fields {
                 let parent = match (&f.parent, &f.milestone) {
@@ -342,10 +347,16 @@ impl<'a> Work<'a> {
                 at: String::new(),
             });
         }
+        // FOR-FR-FVUV: the levels as the Go leaves them.
+        let mut settings = self.snapshot.settings.clone();
+        settings.item_autonomy.retain(|l| !self.targets.contains(&l.item_id));
+        let next =
+            |id: &String| ItemAutonomy { item_id: id.clone(), level: AutonomyLevel::NextGate };
+        settings.item_autonomy.extend(self.targets.iter().map(next));
         let view = view_of(
             &self.plan,
             &store,
-            &self.snapshot.settings,
+            &settings,
             &self.snapshot.runs,
             &fingerprints,
             &self.snapshot.gated,
@@ -384,6 +395,15 @@ impl<'a> Work<'a> {
                 continue;
             }
             match item.status {
+                // FOR-FR-URID: a level of its own is nearer than the one of the Go.
+                ItemStatus::Ready
+                    if item.level != AutonomyLevel::NextGate
+                        && self.snapshot.store.adhoc_item(&unit.at).is_none() =>
+                {
+                    let label = item.level.as_str().to_string();
+                    let on = vec![WaitOn { kind: WaitKind::Author, id: None, label }];
+                    out.waits.push(Waits { id: unit.id.clone(), on });
+                }
                 ItemStatus::Ready => out.starts_now.push(unit.id.clone()),
                 ItemStatus::Waiting | ItemStatus::Held => {
                     let finished =
@@ -539,6 +559,7 @@ pub fn cover<R: Runtime>(
 ) -> Result<Cover, FactoryError> {
     let plan = &snapshot.plan;
     let mut work = Work::new(snapshot);
+    work.targets = super::preview::level_targets(snapshot, scope, None);
     match scope {
         GoScope::Package { discussion_id, proposal_id, row_key, edits } => {
             let settings = crate::delivery::source::load_settings(&snapshot.root)

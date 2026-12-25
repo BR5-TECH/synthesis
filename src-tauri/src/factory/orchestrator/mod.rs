@@ -17,6 +17,7 @@ pub mod ops_create_tasks;
 pub mod ops_items;
 pub mod ops_publish;
 pub mod ops_shelf;
+pub mod outside;
 pub mod plan;
 pub mod queue_change;
 pub mod ready;

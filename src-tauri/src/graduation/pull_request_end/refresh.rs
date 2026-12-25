@@ -296,6 +296,8 @@ pub(super) fn refresh_streams_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) 
 fn watch_and_merge<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let read = crate::graduation::assist::watch(app);
     crate::factory::merge_rule::merge_when_green(app, &read);
+    // FOR-FR-XMOT: the waits for other projects end on the same schedule.
+    crate::factory::orchestrator::outside::refresh(app);
 }
 
 /// Clears the flag of a read that is running, also when the read panics.

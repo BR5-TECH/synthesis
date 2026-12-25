@@ -8,10 +8,13 @@ import { Fragment, useRef, useState, type DragEvent, type KeyboardEvent, type Mo
 
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { logWarn } from "../../logging";
+import * as api from "../../api";
+import { logInfo, logWarn } from "../../logging";
 import { openGo } from "../../state/batchDecision";
+import { factoryErrorCode } from "../../state/factoryErrors";
 import type { FactoryRoute } from "../../state/factoryRoutes";
-import type { FactoryLevel, FactoryState, ShelfEntry } from "../../types";
+import { showFactoryRefusal } from "../../state/factoryToasts";
+import type { FactoryLevel, FactoryState, MergeRule, ShelfEntry } from "../../types";
 import { OverflowMenu, type OverflowMenuEntry } from "../OverflowMenu";
 import { formatRelative } from "../ProjectPicker";
 import { PointMenu } from "../PointMenu";
@@ -42,6 +45,17 @@ interface LaneProps {
 
 const FLOW_REASON = "The plan must be a GitHub Project";
 
+async function setMergeRule(itemId: string, rule: MergeRule | null, onState: (state: FactoryState) => void): Promise<void> {
+  try {
+    const next = await api.setFactoryMergeRule({ kind: "item", itemId }, rule);
+    logInfo(["frontend"], "own merge rule changed", { rule: rule ?? "project" });
+    onState(next);
+  } catch (e) {
+    logWarn(["frontend"], "own merge rule refused", { code: factoryErrorCode(e) });
+    showFactoryRefusal("Merge rule not changed", e);
+  }
+}
+
 export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved, dragProps, onMoveKey, onLevel, onState, onRoute }: LaneProps) {
   const [dialog, setDialog] = useState<{ kind: "shelf" | "blocker"; itemId: string; name: string } | null>(null);
   const [chipMenu, setChipMenu] = useState<{ chip: QueueChip; x: number; y: number; opener: HTMLElement } | null>(null);
@@ -65,6 +79,24 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
         },
         { label: `Remove: ${wait.title}`, onSelect: () => void removeExternalBlocker(itemId, wait.url, onState) },
       ]),
+    ];
+  };
+  /** WQU-FR-SHRU: the own level of an item, else the one above it. */
+  const levels = (itemId: string, above: string): OverflowMenuEntry[] => {
+    const own = state.autonomy.items.find((m) => m.itemId === itemId)?.level ?? null;
+    return [
+      { label: above, checked: own === null, onSelect: () => void onLevel(itemId, null) },
+      ...LEVELS.map((l) => ({ label: l.label, checked: own === l.level, onSelect: () => void onLevel(itemId, l.level) })),
+    ];
+  };
+  /** FMR-FR-FJRP: the own merge rule of a feature, else the one of the project. It changes also while its work runs. */
+  const mergeRules = (itemId: string): OverflowMenuEntry[] => {
+    const own = state.mergeRule.features.find((f) => f.itemId === itemId)?.rule ?? null;
+    const set = (rule: MergeRule | null) => () => void setMergeRule(itemId, rule, onState);
+    return [
+      { label: "Merge: project rule", checked: own === null, onSelect: set(null) },
+      { label: "Merge: ask me", checked: own === "ask", onSelect: set("ask") },
+      { label: "Merge: when green", checked: own === "when_green", onSelect: set("when_green") },
     ];
   };
   const goScope = isFeature ? { kind: "feature" as const, itemId: lane.itemId } : { kind: "items" as const, itemIds: [lane.itemId] };
@@ -173,17 +205,8 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
           label={`Actions of ${lane.name}`}
           toggleClassName="fac-lane__menu"
           entries={[
-            // WQU-FR-SHRU: the level of the feature, else the one of the milestone.
-            ...(isFeature
-              ? [
-                  { label: milestoneName ? "Milestone level" : "Project level", checked: ownLevel === null, onSelect: () => void onLevel(lane.itemId, null) },
-                  ...LEVELS.map((l) => ({
-                    label: l.label,
-                    checked: ownLevel === l.level,
-                    onSelect: () => void onLevel(lane.itemId, l.level),
-                  })),
-                ]
-              : []),
+            ...levels(lane.itemId, milestoneName ? "Milestone level" : "Project level"),
+            ...(isFeature ? mergeRules(lane.itemId) : []),
             ...shared(lane.itemId, lane.name),
           ]}
         />
@@ -196,7 +219,10 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
         at={chipMenu}
         opener={chipMenu.opener}
         onClose={() => setChipMenu(null)}
-        entries={shared(chipMenu.chip.itemId, chipMenu.chip.name)}
+        entries={[
+          ...levels(chipMenu.chip.itemId, isFeature ? "Feature level" : milestoneName ? "Milestone level" : "Project level"),
+          ...shared(chipMenu.chip.itemId, chipMenu.chip.name),
+        ]}
       />
     )}
     {dialog?.kind === "shelf" && (

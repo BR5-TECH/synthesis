@@ -64,6 +64,9 @@ describe("the brief in words", () => {
       "1 warning of run agents to read",
       "1 shelf entry to look at again",
     ]);
+    const due = [{ target: { kind: "hld_feature" as const, featureId: "FA-9" }, note: null, until: "2026-12-01", at: "" }];
+    const [row] = reminderRows(factoryBrief({ reminders: { ...factoryBrief().reminders!, shelfDue: due } }));
+    expect(row).toMatchObject({ itemId: null, hldFeatureId: "FA-9" });
   });
 
   it("FFL-FR-VDUV: the request names the commits with their HLD features, and says how many it leaves out", () => {

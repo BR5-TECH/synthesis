@@ -68,9 +68,13 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
             Default::default(),
         )),
         rig::tool::tool_definition(&PauseFactoryRunsTool::new(app.clone(), roots, origin, agent)),
+        rig::tool::tool_definition(&ReadRunActivityTool::new(app.clone())),
+        rig::tool::tool_definition(&MessageRunTool::new(app.clone(), None)),
+        rig::tool::tool_definition(&RestartRunTurnTool::new(app.clone(), None)),
+        rig::tool::tool_definition(&HoldItemTool::new(app.clone(), None)),
     ];
     // The texts of the section "The descriptions" of the spec.
-    let spec: [(&str, &str, &[&str], &[&str]); 12] = [
+    let spec: [(&str, &str, &[&str], &[&str]); 16] = [
         ("read_factory_brief", "Read where the project stands: what changed since the last visit of the author, what runs, what waits for the author, what is stuck and why, what comes next, the work that merged outside the Factory, and the focus. Start here when the author asks where the project is or what to do next.", &["since"], &[]),
         ("read_factory_state", "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, its change request, its runs, and what it waits for. You can limit the answer to one milestone.", &["milestone"], &[]),
         ("read_factory_inbox", "Read the decision inbox: what waits for the author, in the order that the author sees it.", &[], &[]),
@@ -83,6 +87,10 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
         ("propose_run_start", "Propose that the author starts items that are ready. It starts nothing: the author reviews the start and confirms it. Read the Factory state first, because each item must have the status `ready`. Your turn ends after this call.", &["reason", "item_ids"], &["reason", "item_ids"]),
         ("propose_focus", "Propose the short-term goals of the project as one short text with the plan items that they name. The author accepts or rejects it. Your turn ends after this call.", &["reason", "text", "item_ids"], &["reason", "text"]),
         ("pause_factory_runs", "Pause new runs of the Factory. Runs in flight continue. Only the author can resume. Use it when new runs would add risk.", &["reason"], &["reason"]),
+        ("read_run_activity", "Read what the agent of one run does now: its newest calls with their outcomes and durations, its messages, its plan steps, and its tokens. It gives no output of a call and no source code.", &["run_id", "pass"], &["run_id"]),
+        ("message_run", "Send a message to the agent of a run while its work turn is live. Use it when the work drifts, goes in circles, or misses a fact. The agent sees that you sent it. It gives no new scope and no decision of the author. A coding CLI reads it only at its next tool call, so it does not free a command that hangs.", &["run_id", "text", "mode"], &["run_id", "text", "mode"]),
+        ("restart_run_turn", "Stop the live turn of a run and start the same phase again. Use it when a command hangs or the turn cannot recover. The work in the files stays. Say in the text what went wrong and what to do in another way.", &["run_id", "text"], &["run_id", "text"]),
+        ("hold_item", "Hold an item that did not start until other items merge. Use it when two items change the same area, or when one needs the result of the other. The author can release it. It changes no dependency edge: propose one with `propose_queue_change` where the order must stay.", &["item_id", "until", "reason"], &["item_id", "until", "reason"]),
     ];
     for (definition, (name, description, properties, required)) in definitions.iter().zip(spec) {
         assert_eq!(definition.name, name);

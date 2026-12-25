@@ -318,7 +318,16 @@ fn each_slot_prompt_states_the_limits() {
         ] {
             assert!(prompt.contains(needle), "{slot:?} lacks {needle}");
         }
-        for tool in ["`propose_run_start`", "`propose_focus`", "`pause_factory_runs`"] {
+        // FTL-FR-GDOQ, FTL-FR-LGPZ: and the tools of the Maintainer.
+        for tool in [
+            "`propose_run_start`",
+            "`propose_focus`",
+            "`pause_factory_runs`",
+            "`read_run_activity`",
+            "`message_run`",
+            "`restart_run_turn`",
+            "`hold_item`",
+        ] {
             assert_eq!(prompt.contains(tool), slot == FactorySlot::Floor, "{slot:?} {tool}");
         }
         // FDS-FR-HSXM, FDS-FR-VUAD: the two slots that plan know the package

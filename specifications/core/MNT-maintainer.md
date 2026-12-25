@@ -51,7 +51,7 @@ The Maintainer is the agent of the `floor` role slot (per `FDS-factory-discussio
 | `run_stopped` | the run is `failed`, or rests for a cause other than a question or a permission of the author, or a pause | run, state, cause, pass |
 | `same_cause` | the latest runs of 2 items are stopped for one cause | cause, runs |
 | `item_merged` | an item became `merged`, and an approved item that can be changed or held has no run | item |
-| `item_stuck` | the brief lists a stuck item with a root blocker that no other key covers | root blocker, status |
+| `item_stuck` | the brief lists a stuck item whose root blocker is not `failed`, `awaiting_author`, or `awaiting_merge` | root blocker, status |
 
 A signal of the kinds `no_progress` to `run_stopped` has the run as its subject. Each other one has the floor.
 

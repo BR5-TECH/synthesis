@@ -382,6 +382,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     // Factory settings (FOR-factory-orchestrator.md FOR-FR-KQRA) and HLD index (HLI-hld-index.md).
     ("get_factory_settings", ENVIRONMENT),
     ("set_factory_settings", ENVIRONMENT),
+    ("list_maintainer_actions", ENVIRONMENT),
     ("load_hld_index", ENVIRONMENT),
     ("load_hld_trace", ENVIRONMENT),
     ("load_hld_gaps", ENVIRONMENT),

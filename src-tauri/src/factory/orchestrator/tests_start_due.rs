@@ -22,7 +22,7 @@ fn rev(h: &Harness, fx: &FakeEffects) -> String {
 }
 
 /// Approve `f1`, and link and approve `t1`, `t2`, and `d1`.
-pub(super) fn ready(h: &Harness, fx: &FakeEffects) {
+pub(crate) fn ready(h: &Harness, fx: &FakeEffects) {
     let app = h.handle();
     for id in ["t1", "t2", "d1"] {
         let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
@@ -33,7 +33,7 @@ pub(super) fn ready(h: &Harness, fx: &FakeEffects) {
     }
 }
 
-pub(super) fn status(h: &Harness, fx: &FakeEffects, id: &str) -> ItemStatus {
+pub(crate) fn status(h: &Harness, fx: &FakeEffects, id: &str) -> ItemStatus {
     let state = get_state_impl(&h.handle(), &BUFFER, fx).unwrap();
     state.items.iter().find(|i| i.item_id == id).unwrap().status
 }

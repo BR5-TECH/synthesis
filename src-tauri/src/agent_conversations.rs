@@ -555,7 +555,7 @@ fn conversation_tools<R: tauri::Runtime>(
     if origin.is_factory() {
         return factory_turn_tools(app, session, roots, origin, author, flags, budget, skills);
     }
-    let ContributionFlags { asked, asked_questions, proposed, plan_card } = flags;
+    let ContributionFlags { asked, asked_questions, proposed, plan_card, .. } = flags;
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
         erase_tool(crate::tools::file_read::FileReadTool::new(app.clone(), session)),

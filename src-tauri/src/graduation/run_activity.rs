@@ -1,0 +1,236 @@
+//! FTL-FR-HPOX, FTL-FR-UWSG, MNT-FR-CEDX: what the agent of a run did in one
+//! pass, from the rows of the run log (`GRS-graduation-run-log-storage.md`). It
+//! holds no output of a call, no patch, and no text of a source file.
+
+use serde::Serialize;
+
+use super::logs::row_read::ScopeRead;
+use super::logs::rows::{millis_between, Folded, Row, RowOutcome, RowType};
+use super::logs::GraduationLogPassScope;
+use super::*;
+use crate::tools::milestone_tool::MilestoneStatus;
+
+/// FTL-FR-HPOX: the longest text of one row.
+const MAX_TEXT: usize = 200;
+/// The kind of the record that a CLI writes when a turn starts.
+const KIND_STARTED: &str = "started";
+
+/// One message, or one call.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityRow {
+    /// `working` or `review`.
+    pub phase: &'static str,
+    pub sequence: u64,
+    pub at: String,
+    /// `message` or `call`.
+    pub kind: &'static str,
+    /// The first characters of a message, or the description of a call.
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// The command or the path of a call.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+}
+
+/// One step of the plan of the agent.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityStep {
+    pub title: String,
+    pub status: MilestoneStatus,
+}
+
+/// The last step of a pass: a message, or a call that started or ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastStep {
+    pub sequence: u64,
+    pub at: String,
+}
+
+/// The activity of one pass.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunActivity {
+    pub run_id: String,
+    pub pass: u32,
+    /// Whether a turn of the pass goes on.
+    pub live: bool,
+    pub rows: Vec<ActivityRow>,
+    pub last_step: Option<LastStep>,
+    pub plan: Vec<ActivityStep>,
+    /// The sequence of the record that started the newest turn of the pass.
+    #[serde(skip)]
+    pub turn_sequence: u64,
+}
+
+fn cut(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= MAX_TEXT {
+        return flat;
+    }
+    format!("{}…", flat.chars().take(MAX_TEXT).collect::<String>())
+}
+
+/// A row as the activity answers it, or `None` for a record that is no step.
+fn row_of(phase: &'static str, row: &Row, now: &str) -> Option<ActivityRow> {
+    let base = ActivityRow {
+        phase,
+        sequence: row.sequence,
+        at: row.at.clone(),
+        kind: "message",
+        text: cut(&row.text),
+        tool: None,
+        target: None,
+        outcome: None,
+        exit_code: None,
+        duration_ms: None,
+    };
+    match (row.row_type, row.call.as_ref()) {
+        (RowType::Message, _) => Some(base),
+        (RowType::Call, Some(call)) => {
+            let running = call.outcome == RowOutcome::Running;
+            let end = if running { Some(now) } else { call.ended_at.as_deref() };
+            Some(ActivityRow {
+                kind: "call",
+                text: call.title.as_deref().map(cut).unwrap_or_default(),
+                tool: Some(call.tool.clone()),
+                target: call.target.as_deref().map(cut),
+                outcome: Some(call.outcome.as_str()),
+                exit_code: call.exit_code,
+                duration_ms: end.map(|end| millis_between(&row.at, end)),
+                ..base
+            })
+        }
+        _ => None,
+    }
+}
+
+/// MNT-FR-CEDX: the newest step of the rows: the start of a message or of a
+/// call, or the end of a call. A turn with no step yet has its start.
+fn last_step_of(rows: &[Row]) -> Option<LastStep> {
+    rows.iter()
+        .filter(|r| {
+            matches!(r.row_type, RowType::Message | RowType::Call) || r.kind == KIND_STARTED
+        })
+        .map(|r| {
+            let ended = r.call.as_ref().and_then(|c| c.ended_at.clone());
+            LastStep { sequence: r.updated_sequence, at: ended.unwrap_or_else(|| r.at.clone()) }
+        })
+        .max_by(|a, b| a.at.cmp(&b.at).then(a.sequence.cmp(&b.sequence)))
+}
+
+/// Join the folds of the phases of one pass, in the order of the phases.
+fn activity_of(
+    run_id: &str,
+    pass: u32,
+    folds: &[(&'static str, &Folded)],
+    now: &str,
+) -> RunActivity {
+    let mut out = RunActivity { run_id: run_id.to_string(), pass, ..RunActivity::default() };
+    for (phase, fold) in folds {
+        out.rows.extend(fold.rows.iter().filter_map(|row| row_of(phase, row, now)));
+        if let Some(step) = last_step_of(&fold.rows) {
+            out.last_step = Some(step);
+        }
+        if let Some(started) = fold.rows.iter().rev().find(|r| r.kind == KIND_STARTED) {
+            out.turn_sequence = started.sequence;
+        }
+        if !fold.plan.is_empty() {
+            out.plan = fold
+                .plan
+                .iter()
+                .map(|at| &fold.steps[*at])
+                .map(|s| ActivityStep { title: cut(&s.title), status: s.status })
+                .collect();
+        }
+    }
+    out
+}
+
+/// FTL-FR-HPOX: the activity of the named pass, or of the pass that the run
+/// stands at. An unknown run is `run_not_found`.
+pub fn run_activity<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &GraduationRun,
+    pass: Option<u32>,
+) -> Result<RunActivity, String> {
+    let fs = store_fs(app)?;
+    let paths = logs::paths_for(app, &run.id)?;
+    let pass = pass.unwrap_or_else(|| run.pass());
+    let scope = GraduationLogPassScope::Pass { pass };
+    let live_phase = match run.state {
+        GraduationRunState::Working | GraduationRunState::Proving => "working",
+        GraduationRunState::Reviewing => "review",
+        _ => "",
+    };
+    let mut folds = Vec::new();
+    for phase in ["working", "review"] {
+        let read = ScopeRead {
+            fs: &fs,
+            paths: &paths,
+            indexes: &run.logs,
+            run_id: &run.id,
+            phase_id: phase,
+            scope: &scope,
+            live: phase == live_phase && pass == run.pass(),
+        };
+        // A stream that cannot be read has no row: the log window names the
+        // damage, and the agent reads that nothing is there.
+        if let Ok(fold) = read.folded() {
+            folds.push((phase, fold));
+        }
+    }
+    let folds: Vec<(&'static str, &Folded)> = folds.iter().map(|(p, f)| (*p, f.as_ref())).collect();
+    let mut activity = activity_of(&run.id, pass, &folds, &crate::notes::now_rfc3339_millis());
+    activity.live = run.live_turn.is_some() && pass == run.pass();
+    Ok(activity)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::logs::rows::fold;
+    use super::*;
+    use serde_json::json;
+
+    fn folded(records: &[serde_json::Value], live: bool) -> Folded {
+        fold(records.iter().map(|r| serde_json::from_value(r.clone()).unwrap()), live)
+    }
+
+    // FTL-FR-HPOX, FTL-FR-UWSG, MNT-FR-CEDX: a call is one row with its outcome
+    // and its duration, a call that runs has the elapsed time, and a record that
+    // is no step gives no row and is no last step.
+    #[test]
+    fn the_activity_holds_the_steps_with_their_outcomes() {
+        let long = "x".repeat(300);
+        let records = [
+            json!({ "sequence": 1, "at": "2026-12-25T10:00:00Z", "kind": "started" }),
+            json!({ "sequence": 2, "at": "2026-12-25T10:00:10Z", "kind": "message", "summary": long }),
+            json!({ "sequence": 3, "at": "2026-12-25T10:09:00Z", "kind": "diagnostic",
+                "summary": "still running" }),
+        ];
+        let fold = folded(&records, true);
+        let activity = activity_of("g1", 2, &[("working", &fold)], "2026-12-25T10:10:00Z");
+        assert_eq!(activity.rows.len(), 1, "{:?}", activity.rows);
+        assert_eq!(activity.rows[0].text.chars().count(), MAX_TEXT + 1);
+        assert_eq!(activity.last_step.unwrap().at, "2026-12-25T10:00:10Z", "no diagnostic");
+        assert_eq!(activity.turn_sequence, 1);
+    }
+
+    // MNT-FR-CEDX: a turn that started and did nothing yet counts from its
+    // start.
+    #[test]
+    fn a_turn_with_no_step_counts_from_its_start() {
+        let records = [json!({ "sequence": 7, "at": "2026-12-25T10:00:00Z", "kind": "started" })];
+        let step = last_step_of(&folded(&records, true).rows).unwrap();
+        assert_eq!((step.sequence, step.at.as_str()), (7, "2026-12-25T10:00:00Z"));
+    }
+}

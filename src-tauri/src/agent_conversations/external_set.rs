@@ -27,6 +27,7 @@ pub(crate) fn external_tools<R: tauri::Runtime>(
             asked_questions: &unread,
             proposed: &unread,
             plan_card: &Arc::default(),
+            cause: None,
         },
         // `measure_document` is not in the external set.
         DocumentBudget::default_window(),

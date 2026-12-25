@@ -1,0 +1,233 @@
+//! MNT-FR-RWWD, MNT-FR-JDKX to MNT-FR-EBMO: the wake-up, with a waker that
+//! starts no agent.
+
+use std::sync::Mutex;
+
+use super::model::{MaintainerFile, Signal, SignalKind, SignalSubject};
+use super::wake::{look_with, next_turn, on_turn_ended, take_in, Waker};
+use super::{load, update};
+use crate::agent_conversations::AgentTurnState;
+use crate::comments::{DiscussionTarget, FactorySurface};
+use crate::delivery::github::tests::fake::Harness;
+use crate::factory::orchestrator::snapshot::Snapshot;
+use crate::factory::orchestrator::store::{home, update as update_factory};
+use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects};
+use crate::factory::orchestrator::tests_start_due::ready;
+use crate::factory::settings::change_record;
+use crate::graduation::GraduationRunState;
+use crate::logging::BUFFER;
+
+type M = tauri::test::MockRuntime;
+
+fn signal(kind: SignalKind, key: &str, run: Option<(&str, bool)>) -> Signal {
+    let subject = run.map_or(SignalSubject::Floor, |(id, stopped)| SignalSubject::Run {
+        run_id: id.into(),
+        stopped,
+    });
+    Signal { kind, subject, key: key.into(), text: format!("text {key}") }
+}
+
+fn floor(key: &str) -> Signal {
+    signal(SignalKind::ItemMerged, key, None)
+}
+
+fn keys(signals: &[Signal]) -> Vec<&str> {
+    signals.iter().map(|s| s.key.as_str()).collect()
+}
+
+const NOW: &str = "2026-12-25T10:10:00.000Z";
+
+// MNT-FR-JDKX, MNT-FR-OUGV, MNT-FR-MJXL: the first look wakes for a live turn
+// alone, a key wakes one time, and a pending signal that stands no more goes.
+#[test]
+fn a_key_wakes_one_time_and_the_first_look_wakes_for_a_live_turn_alone() {
+    let mut state = MaintainerFile::default();
+    let live = signal(SignalKind::NoProgress, "stall", Some(("g1", false)));
+    let runs = ["g1".to_string()];
+    assert_eq!(take_in(&mut state, &[floor("old"), live.clone()], &runs), 1);
+    assert_eq!(keys(&state.pending), ["stall"]);
+    assert_eq!(take_in(&mut state, &[floor("old"), floor("new")], &runs), 1);
+    assert_eq!(keys(&state.pending), ["new"], "the stall ended");
+    state.pending.clear();
+    assert_eq!(take_in(&mut state, &[floor("old"), floor("new"), live], &runs), 0);
+    // The keys of a run that is closed go; the keys of the floor stay.
+    take_in(&mut state, &[], &[]);
+    assert!(!state.has_seen("stall") && state.has_seen("old"));
+}
+
+// MNT-FR-UAHW, MNT-FR-DSGE: one event turn takes the signals of one subject, the
+// oldest first, and waits for the end of the one before and for the rest after
+// it.
+#[test]
+fn one_event_turn_takes_the_signals_of_one_subject() {
+    let mut state = MaintainerFile {
+        pending: vec![
+            signal(SignalKind::NoProgress, "a", Some(("g1", false))),
+            floor("b"),
+            signal(SignalKind::RunStopped, "c", Some(("g1", true))),
+        ],
+        ..MaintainerFile::default()
+    };
+    assert_eq!(keys(&next_turn(&state, NOW)), ["a", "c"]);
+    state.turn_ended_at = Some("2026-12-25T10:08:00.001Z".into());
+    assert!(next_turn(&state, NOW).is_empty(), "the rest");
+    state.turn_ended_at = Some("2026-12-25T10:08:00.000Z".into());
+    assert_eq!(next_turn(&state, NOW).len(), 2);
+    state.turn = Some(super::model::EventTurn {
+        turn_id: None,
+        comment_id: "c1".into(),
+        started_at: NOW.into(),
+        signals: vec![],
+    });
+    assert!(next_turn(&state, NOW).is_empty(), "a turn runs");
+}
+
+/// Records each wake, and answers `turn-<n>` or the refusal.
+#[derive(Default)]
+struct FakeWaker {
+    no_agent: bool,
+    refuse: bool,
+    woken: Mutex<Vec<(DiscussionTarget, String, String)>>,
+}
+
+impl Waker<M> for FakeWaker {
+    fn has_agent(&self, _app: &tauri::AppHandle<M>) -> bool {
+        !self.no_agent
+    }
+
+    fn wake(
+        &self,
+        _app: &tauri::AppHandle<M>,
+        target: &DiscussionTarget,
+        comment_id: &str,
+        body: &str,
+    ) -> Result<String, String> {
+        let mut woken = self.woken.lock().unwrap();
+        woken.push((target.clone(), comment_id.into(), body.into()));
+        if self.refuse {
+            return Err("dispatch_refused".into());
+        }
+        Ok(format!("turn-{}", woken.len()))
+    }
+}
+
+/// A project with approved work, the setting `acts`, and a first look done.
+fn project(acts: bool) -> (Harness, FakeEffects, FakeWaker) {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    change_record(&h.root(), |r| {
+        r.maintainer_acts = acts;
+        Ok(())
+    })
+    .unwrap();
+    let waker = FakeWaker::default();
+    look(&h, &fx, &waker);
+    (h, fx, waker)
+}
+
+fn look(h: &Harness, fx: &FakeEffects, waker: &FakeWaker) {
+    let snapshot = Snapshot::take(&h.handle(), fx).unwrap();
+    // After the rest of an event turn that ends in this test.
+    look_with(&h.handle(), &BUFFER, &snapshot, waker, "2999-01-01T00:00:00.000Z");
+}
+
+/// `t1` merged with a run of the Factory, while `t2` and `d1` are left.
+fn merge_t1(h: &Harness, fx: &FakeEffects) {
+    fx.set_run("run-1", GraduationRunState::Completed);
+    update_factory(&home(&h.handle()).unwrap(), |s| {
+        let record = s.task_mut("t1");
+        record.runs.push("run-1".into());
+        record.merged = true;
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn stored(h: &Harness) -> MaintainerFile {
+    load(&home(&h.handle()).unwrap()).unwrap()
+}
+
+// MNT-FR-CDWI, MNT-FR-RXLH, MNT-FR-DSGE: a merge with work left starts one turn
+// on the floor, whose comment says that no author waits. A second look starts
+// none, and the end of the turn is kept.
+#[test]
+fn a_new_signal_starts_one_event_turn() {
+    let (h, fx, waker) = project(true);
+    assert!(waker.woken.lock().unwrap().is_empty(), "nothing happened yet");
+    merge_t1(&h, &fx);
+    look(&h, &fx, &waker);
+    look(&h, &fx, &waker);
+    let woken = waker.woken.lock().unwrap().clone();
+    assert_eq!(woken.len(), 1);
+    let (target, comment_id, body) = &woken[0];
+    assert_eq!(
+        *target,
+        DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None }
+    );
+    assert!(body.contains("does not wait for an answer") && body.contains("t1 (T1) merged"));
+    let turn = stored(&h).turn.expect("the turn");
+    assert_eq!((turn.turn_id.as_deref(), &turn.comment_id), (Some("turn-1"), comment_id));
+    on_turn_ended(&h.handle(), "another", None, AgentTurnState::Delivered);
+    assert!(stored(&h).turn.is_some());
+    on_turn_ended(&h.handle(), "turn-1", None, AgentTurnState::Delivered);
+    let state = stored(&h);
+    assert!(state.turn.is_none() && state.turn_ended_at.is_some());
+}
+
+// MNT-FR-RWWD, MNT-FR-OUGV: with the setting off nothing wakes. What stands when
+// it is switched on wakes nothing either.
+#[test]
+fn nothing_wakes_while_the_setting_is_off_or_for_what_stood_before() {
+    let (h, fx, waker) = project(false);
+    merge_t1(&h, &fx);
+    look(&h, &fx, &waker);
+    assert_eq!(stored(&h), MaintainerFile::default(), "nothing is kept");
+    change_record(&h.root(), |r| {
+        r.maintainer_acts = true;
+        Ok(())
+    })
+    .unwrap();
+    look(&h, &fx, &waker);
+    look(&h, &fx, &waker);
+    assert!(waker.woken.lock().unwrap().is_empty());
+    assert!(stored(&h).has_seen("merged:t1"));
+}
+
+// MNT-FR-AFGG, MNT-FR-EBMO: with no agent in the slot the signal stays pending
+// and nothing is posted. A refused dispatch drops it.
+#[test]
+fn a_signal_waits_for_an_agent_and_a_refused_turn_drops_it() {
+    let (h, fx, _) = project(true);
+    merge_t1(&h, &fx);
+    let absent = FakeWaker { no_agent: true, ..FakeWaker::default() };
+    look(&h, &fx, &absent);
+    assert!(absent.woken.lock().unwrap().is_empty());
+    assert_eq!(keys(&stored(&h).pending), ["merged:t1"]);
+    let refusing = FakeWaker { refuse: true, ..FakeWaker::default() };
+    look(&h, &fx, &refusing);
+    look(&h, &fx, &refusing);
+    assert_eq!(refusing.woken.lock().unwrap().len(), 1, "it is not started again");
+    let state = stored(&h);
+    assert!(state.turn.is_none() && state.pending.is_empty());
+}
+
+// MNT-FR-EBMO: an event turn of an earlier process can never end, so the next
+// look drops it.
+#[test]
+fn a_turn_of_an_earlier_process_is_dropped() {
+    let (h, fx, waker) = project(true);
+    update(&home(&h.handle()).unwrap(), |s| {
+        s.turn = Some(super::model::EventTurn {
+            turn_id: Some("old".into()),
+            comment_id: "c0".into(),
+            started_at: "2020-01-01T00:00:00.000Z".into(),
+            signals: vec!["x".into()],
+        });
+        Ok(())
+    })
+    .unwrap();
+    merge_t1(&h, &fx);
+    look(&h, &fx, &waker);
+    assert_eq!(stored(&h).turn.unwrap().turn_id.as_deref(), Some("turn-1"));
+}

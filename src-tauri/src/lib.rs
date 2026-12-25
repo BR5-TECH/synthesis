@@ -434,6 +434,7 @@ pub(crate) fn commands(
         delivery::github::read_github_plan_issue,
         factory::commands::get_factory_settings,
         factory::commands::set_factory_settings,
+        factory::commands::list_maintainer_actions,
         factory::commands::load_hld_index,
         factory::commands::load_hld_trace,
         factory::commands::load_hld_gaps,

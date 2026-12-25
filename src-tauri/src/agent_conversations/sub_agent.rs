@@ -383,6 +383,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
                 asked_questions: &asked_questions,
                 proposed: &proposed,
                 plan_card: &plan_card,
+                cause: None,
             },
             document_budget,
             &skill_filter,

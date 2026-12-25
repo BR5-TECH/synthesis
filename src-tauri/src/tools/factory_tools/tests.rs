@@ -62,11 +62,11 @@ fn steps(json: serde_json::Value) -> Vec<StepArg> {
     serde_json::from_value(json).unwrap()
 }
 
-// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is twelve tools with the
+// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is sixteen tools with the
 // fixed descriptions and schemas of the contract surface, and none of them
 // approves, starts, resumes, merges, or sets a level or a limit.
 #[test]
-fn the_set_has_twelve_tools_with_fixed_definitions() {
+fn the_set_has_sixteen_tools_with_fixed_definitions() {
     type M = tauri::test::MockRuntime;
     let h = harness();
     let app = h.handle();
@@ -83,6 +83,10 @@ fn the_set_has_twelve_tools_with_fixed_definitions() {
         <ProposeRunStartTool<M> as PortableTool>::NAME,
         <ProposeFocusTool<M> as PortableTool>::NAME,
         <PauseFactoryRunsTool<M> as PortableTool>::NAME,
+        <ReadRunActivityTool<M> as PortableTool>::NAME,
+        <MessageRunTool<M> as PortableTool>::NAME,
+        <RestartRunTurnTool<M> as PortableTool>::NAME,
+        <HoldItemTool<M> as PortableTool>::NAME,
     ];
     assert_eq!(names, NAMES);
     assert!(ReadFactoryStateTool::new(app.clone())
@@ -93,7 +97,8 @@ fn the_set_has_twelve_tools_with_fixed_definitions() {
         .ends_with("It gives no source code and no diff."));
     let params = ReadHldFeatureTool::new(app.clone()).parameters();
     assert_eq!(params["required"], serde_json::json!(["feature_id"]));
-    for forbidden in ["approve", "start_", "resume", "merge", "autonomy", "limit", "publish"] {
+    assert!(NAMES.iter().all(|n| !n.starts_with("start_")));
+    for forbidden in ["approve", "resume", "merge", "autonomy", "limit", "publish"] {
         assert!(NAMES.iter().all(|n| !n.contains(forbidden)), "{forbidden}");
     }
 }

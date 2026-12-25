@@ -565,6 +565,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             "disabledSkills" => skill_filter.disabled_path_count(),
         },
     );
+    let cause = maintainer_cause(app, roots, &origin, turn.trigger_comment_id.as_deref());
     let mut tools = conversation_tools(
         app,
         &turn.id,
@@ -576,6 +577,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             asked_questions: &asked_questions,
             proposed: &proposed,
             plan_card: &plan_card,
+            cause,
         },
         document_budget,
         // CVL-FR-VZZR / AGR-FR-LAQP: the selection as it stands at dispatch.

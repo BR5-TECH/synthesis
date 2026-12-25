@@ -5,7 +5,7 @@
 //! (PSS-FR-MOQI to PSS-FR-PSOP, in `crate::project_settings::factory_settings`).
 //! This module gives the author's surface the part of the record that it
 //! edits. `set_factory_settings` stores the HLD files, the components, the role
-//! slots, and the proof setting. The autonomy levels belong to
+//! slots, the proof setting, and the wake-up of the Maintainer. The autonomy levels belong to
 //! `set_factory_autonomy` (FOR-FR-MSQP), and the limits to `set_factory_limit`
 //! (SPL-FR-OPOU), so a settings save carries them through unchanged.
 
@@ -39,6 +39,9 @@ pub struct FactorySettings {
     pub roles: RoleSlots,
     #[serde(default = "default_proof")]
     pub proof_of_delivery: bool,
+    /// MNT-FR-RWWD: the Maintainer wakes on events.
+    #[serde(default)]
+    pub maintainer_acts: bool,
     /// Read only here: `set_factory_autonomy` writes it (FOR-FR-MSQP).
     #[serde(default)]
     pub autonomy: AutonomyLevel,
@@ -61,6 +64,7 @@ impl From<&FactorySettingsRecord> for FactorySettings {
             components: record.components.clone(),
             roles: record.roles.clone(),
             proof_of_delivery: record.proof_of_delivery,
+            maintainer_acts: record.maintainer_acts,
             autonomy: record.autonomy,
             item_autonomy: record.item_autonomy.clone(),
             merge_rule: record.merge_rule,
@@ -113,6 +117,7 @@ pub fn write_settings(
         record.components = settings.components.clone();
         record.roles = settings.roles.clone();
         record.proof_of_delivery = settings.proof_of_delivery;
+        record.maintainer_acts = settings.maintainer_acts;
         Ok(stored)
     })?;
     let written = read_record(root)?;
@@ -179,11 +184,14 @@ pub fn set_settings_impl<R: Runtime>(
             "hld_paths" => stored.hld_paths.as_ref().map(|p| p.len() as i64).unwrap_or(-1),
             "components" => stored.components.len(),
             "hld_changed" => hld_changed,
+            "maintainer_acts" => stored.maintainer_acts,
             "ms" => started.elapsed().as_millis() as u64,
         },
     );
     if hld_changed {
         let _ = app.emit_project(super::hld::HLD_INDEX_CHANGED, serde_json::json!({}));
     }
+    // MNT-FR-CDWI: a change of the setting takes effect at once.
+    super::orchestrator::recompute::schedule(app);
     Ok(stored)
 }

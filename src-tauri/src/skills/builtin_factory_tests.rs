@@ -16,7 +16,9 @@ use crate::tools::{
 };
 
 /// Each Factory skill and the reference files that its `SKILL.md` names.
-const SKILLS: [(&str, &[&str]); 4] = [
+const SKILLS: [(&str, &[&str]); 5] = [
+    // DSL-FR-SXYM: the skill of the Maintainer has no reference file.
+    ("run-diagnosis", &[]),
     (
         "hld-design",
         &[
@@ -234,6 +236,29 @@ fn the_coverage_check_has_a_procedure_and_the_prompts_name_it() {
     }
 }
 
+// DSL-FR-SXYM, FDS-FR-ESVS, FTL-FR-LGPZ: the skill and the prompt of the
+// Maintainer name each of its actions, and the skill has a case for nothing.
+#[test]
+fn the_run_diagnosis_skill_names_the_actions_of_the_maintainer() {
+    let prompt = include_str!("../../../resources/prompts/factory-floor.md");
+    for text in [skill("run-diagnosis"), prompt] {
+        for tool in [
+            factory_tools::READ_RUN_ACTIVITY,
+            factory_tools::MESSAGE_RUN,
+            factory_tools::RESTART_RUN_TURN,
+            factory_tools::HOLD_ITEM,
+            factory_tools::PAUSE_FACTORY_RUNS,
+        ] {
+            assert!(text.contains(&format!("`{tool}`")), "{tool}: {}", &text[..60]);
+        }
+        assert!(text.contains("do nothing") && text.contains("in at most four sentences"));
+    }
+    // The prompt names the words that the comment of an event turn starts with.
+    let event = "An event of the Factory started this turn";
+    assert!(prompt.contains(event));
+    assert!(crate::factory::maintainer::wake::EVENT_LEAD.starts_with(event));
+}
+
 // DSL-FR-YEDR: each status that the lifecycle reference names is a status
 // of the orchestrator (per `FOR-factory-orchestrator.md` FOR-FR-BUXI).
 #[test]
@@ -376,7 +401,13 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
         (
             "factory-floor.md",
             include_str!("../../../resources/prompts/factory-floor.md"),
-            &["hld-design", "feature-decomposition", "change-requests", "gap-analysis"],
+            &[
+                "hld-design",
+                "feature-decomposition",
+                "change-requests",
+                "gap-analysis",
+                "run-diagnosis",
+            ],
         ),
         (
             "factory-reconcile.md",
@@ -432,6 +463,7 @@ fn each_factory_skill_description_names_its_work() {
         ("feature-decomposition", &["features", "stories", "gherkin"][..]),
         ("change-requests", &["change request", "tasks"][..]),
         ("gap-analysis", &["gap analysis", "specifications"][..]),
+        ("run-diagnosis", &["run", "hangs", "stopped"][..]),
     ] {
         let found = skills.iter().find(|s| s.name == name).expect(name);
         let description = found.description.to_lowercase();

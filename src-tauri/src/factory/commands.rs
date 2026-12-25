@@ -36,6 +36,17 @@ pub fn set_factory_settings(
     set_settings_impl(&app, &BUFFER, settings)
 }
 
+/// MNT-FR-HXMV: `"list maintainer actions (run_id, since)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn list_maintainer_actions(
+    app: AppHandle,
+    run_id: Option<String>,
+    since: Option<String>,
+) -> Result<Vec<super::maintainer::model::MaintainerAction>, FactoryError> {
+    super::maintainer::ops::list_actions(&app, run_id.as_deref(), since.as_deref())
+}
+
 /// HLI-FR-WQSZ: `"load hld index"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]

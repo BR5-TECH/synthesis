@@ -57,6 +57,11 @@ impl ItemStatus {
         }
     }
 
+    /// Whether `word` is the word of a status.
+    pub fn is_word(word: &str) -> bool {
+        serde_json::from_value::<ItemStatus>(word.into()).is_ok()
+    }
+
     /// FOR-FR-WXPU, FOR-FR-RGWB: a status that ends a wait or a hold.
     pub fn is_finished(self) -> bool {
         matches!(self, Self::Merged | Self::Dropped)

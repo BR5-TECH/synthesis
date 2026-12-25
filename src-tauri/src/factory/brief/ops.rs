@@ -133,6 +133,9 @@ pub fn brief_of<R: Runtime>(
     if merges.is_none() {
         fault("outside", "no_default_branch");
     }
+    let maintainer = crate::factory::maintainer::ops::list_actions(app, None, Some(&since))
+        .map_err(|e| fault("maintainer", &e.code))
+        .ok();
     let reminders = reminders(app, snapshot).map_err(|kind| fault("reminders", kind)).ok();
     FactoryBrief {
         focus: focus.map(|f| derive::focus_view(f, document, &view.items)),
@@ -150,6 +153,7 @@ pub fn brief_of<R: Runtime>(
         ),
         waits,
         outside: merges,
+        maintainer,
         reminders,
         setup: setup(app, snapshot),
         since,

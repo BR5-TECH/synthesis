@@ -300,7 +300,7 @@ fn searchable(value: &serde_json::Value, stream: GraduationLogStream) -> String 
 }
 
 /// Why a scope gave no lines: its status, and the failure where one is known.
-pub(super) struct Unread {
+pub(in crate::graduation) struct Unread {
     pub status: &'static str,
     pub failure: Option<Box<GraduationLogFailure>>,
 }

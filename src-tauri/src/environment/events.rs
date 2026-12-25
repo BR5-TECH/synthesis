@@ -39,6 +39,7 @@ pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "embeddings-status-changed",
     "export-request-changed",
     "external-connections-changed",
+    "factory-brief-changed",
     "factory-changed",
     "factory-inbox-changed",
     "factory-spend-changed",

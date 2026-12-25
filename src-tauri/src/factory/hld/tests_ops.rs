@@ -211,7 +211,7 @@ fn an_assignment_writes_one_marker_and_reuses_no_id() {
     let app = h.handle();
     let hld = "### Capability\r\n\r\n- **A-1 One.** x\r\n- **Fresh.** y\r\nPlain.\r\n";
     h.write("docs/HLD.md", hld);
-    let read = || std::fs::read_to_string(h.root().join("docs/HLD.md")).unwrap();
+    let read = || h.read("docs/HLD.md");
     for (name, path, line, title, code) in [
         ("another file", "docs/other.md", 4, "Fresh", "unknown_hld_file"),
         ("plain text", "docs/HLD.md", 5, "Plain", "not_a_feature_line"),

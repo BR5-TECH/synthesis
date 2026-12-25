@@ -331,23 +331,22 @@ fn no_agent_tool_names_an_operation_of_the_author() {
         "inbox::accept",
         "accept_pending_in_process",
     ];
-    fn scan(dir: &std::path::Path, files: &mut usize, found: &mut Vec<String>) {
-        for entry in std::fs::read_dir(dir).unwrap().flatten() {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if path.is_dir() {
-                scan(&path, files, found);
-            } else if name.ends_with(".rs") && !name.starts_with("tests") {
-                *files += 1;
-                let text = std::fs::read_to_string(&path).unwrap();
+    let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tools");
+    let source = crate::fs::RootFs::for_root(&tools);
+    let (mut files, mut found, mut folders) = (0, Vec::new(), vec![tools]);
+    while let Some(folder) = folders.pop() {
+        for entry in source.list_dir(&folder).unwrap() {
+            let path = folder.join(&entry.name);
+            if entry.kind == crate::fs::EntryKind::Dir {
+                folders.push(path);
+            } else if entry.name.ends_with(".rs") && !entry.name.starts_with("tests") {
+                files += 1;
+                let text = source.read_text(&path).unwrap();
                 let hits = AUTHOR_ONLY.iter().filter(|op| text.contains(**op));
-                found.extend(hits.map(|op| format!("{name}: {op}")));
+                found.extend(hits.map(|op| format!("{}: {op}", entry.name)));
             }
         }
     }
-    let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tools");
-    let (mut files, mut found) = (0, Vec::new());
-    scan(&tools, &mut files, &mut found);
     assert!(files > 20, "the scan reads the tools");
     assert!(found.is_empty(), "{found:?}");
 }

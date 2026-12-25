@@ -115,8 +115,7 @@ fn a_part_that_cannot_be_read_leaves_the_others() {
     let h = flow_harness();
     let app = h.handle();
     let home = home(&app).unwrap();
-    std::fs::create_dir_all(home.journal_path().parent().unwrap()).unwrap();
-    std::fs::write(home.journal_path(), [0xff, 0xfe, 0x00]).unwrap();
+    home.dir.write_bytes_atomic(home.journal_path(), &[0xff, 0xfe, 0x00]).unwrap();
     let brief = get_brief_impl(&app, &BUFFER, &FakeEffects::default(), None).unwrap();
     assert!(brief.changed.is_none(), "the journal is not text");
     assert!(brief.outside.is_none(), "the repository has no default branch");

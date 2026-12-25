@@ -70,9 +70,8 @@ pub fn outside_merges(
     let prefix = repo
         .workdir()
         .and_then(|dir| {
-            root.canonicalize()
-                .ok()?
-                .strip_prefix(dir.canonicalize().ok()?)
+            crate::changes::canonicalize_lenient(root)
+                .strip_prefix(crate::changes::canonicalize_lenient(dir))
                 .ok()
                 .map(crate::changes::to_forward)
         })

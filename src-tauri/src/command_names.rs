@@ -713,6 +713,10 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("read_document_pdf", ENVIRONMENT),
     ("export_document", BOTH),
     ("list_export_calm_sources", ENVIRONMENT),
+    // DXP-FR-KQWT: the destination is on the computer of the author.
+    ("load_export_preference", LAPTOP),
+    ("save_export_preference", LAPTOP),
+    ("check_export_destination", LAPTOP),
     // DXP-FR-NXGQ / DXP-FR-LHAG: the export requests of an agent.
     ("get_export_request", ENVIRONMENT),
     ("resolve_export_request", ENVIRONMENT),

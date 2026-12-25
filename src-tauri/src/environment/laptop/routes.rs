@@ -324,6 +324,10 @@ mod tests {
             // The laptop keeps what is its own.
             ("list_recent_projects", &remote, Some("ab"), Way::Here),
             ("connect_environment", &json!({ "environment": "ab" }), Some("ab"), Way::Here),
+            // DXP-FR-KQWT: an export goes to a folder of the laptop.
+            ("load_export_preference", &remote, Some("ab"), Way::Here),
+            ("save_export_preference", &remote, Some("ab"), Way::Here),
+            ("check_export_destination", &remote, Some("ab"), Way::Here),
             ("no_such_command", &remote, Some("ab"), Way::Here),
             // A project opens where its path is.
             ("open_project_at_path", &json!({ "path": "remote://cd/x" }), Some("ab"), to("cd")),

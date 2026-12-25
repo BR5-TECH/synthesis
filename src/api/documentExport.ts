@@ -8,6 +8,7 @@
 import { invoke } from "./invoke";
 import type {
   CalmPicture,
+  ExportDefaults,
   ExportFormat,
   ExportOutcome,
   ExportRequest,
@@ -33,6 +34,26 @@ export const exportDocument = (request: {
 /** DXP-FR-TQCQ: the CALM sources of the saved file at `path`, in order. */
 export const listExportCalmSources = (path: string) =>
   invoke<string[]>("list_export_calm_sources", { path });
+
+/**
+ * DXP-FR-LRWR: the format and the destination that the last export of the
+ * project gives for the file at `path`, or `null` before the first export. The
+ * caller names the project, because the window can show another one by the time
+ * an export ends.
+ */
+export const loadExportPreference = (projectId: string | null, path: string) =>
+  invoke<ExportDefaults | null>("load_export_preference", { projectId, path });
+
+/** DXP-FR-HMSM: keep the format and the folder of an export for the next one. */
+export const saveExportPreference = (
+  projectId: string | null,
+  format: ExportFormat,
+  destination: string,
+) => invoke<void>("save_export_preference", { projectId, format, destination });
+
+/** DXP-FR-BJMV: whether a file is at `destination` now. */
+export const checkExportDestination = (projectId: string | null, destination: string) =>
+  invoke<boolean>("check_export_destination", { projectId, destination });
 
 /** DXP-FR-NXGQ: one export request. */
 export const getExportRequest = (requestId: string) =>

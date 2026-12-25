@@ -7,10 +7,12 @@
 //! - `source` resolves and checks the file to export (DXP-FR-LNCQ, DXP-FR-PKDB).
 //! - `convert` turns the Markdown into a PDF or a DOCX (DXP-FR-RKJC to DXP-FR-CPPT).
 //! - `commands` holds the Tauri command of the export (DXP-FR-IEQA).
+//! - `preference` holds the format and the folder of the last export (DXP-FR-YDKJ).
 //! - `requests` holds the export requests and their commands (DXP-FR-YEAQ).
 
 pub mod commands;
 pub mod convert;
+pub mod preference;
 pub mod requests;
 pub mod source;
 

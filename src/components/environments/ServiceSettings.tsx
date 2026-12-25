@@ -237,6 +237,19 @@ interface DirectConnectionsProps {
   onRemove: (laptop: string) => void;
 }
 
+/** RNU-FR-BPVJ: the place to listen, and the address of each choice. */
+type Place = "each" | "tailscale" | "one";
+const EACH = "0.0.0.0";
+const TAILSCALE = "tailscale";
+const placeOf = (address: string): Place =>
+  address === EACH ? "each" : address === TAILSCALE ? "tailscale" : "one";
+
+const PLACE_NOTE: Record<Place, string> = {
+  each: "A paired computer can connect from each network that reaches the host.",
+  tailscale: "Only the computers of your tailnet reach the service, from each place.",
+  one: "Enter an address of the host, to use one of its networks alone.",
+};
+
 function DirectConnections({
   environment,
   status,
@@ -248,8 +261,15 @@ function DirectConnections({
 }: DirectConnectionsProps) {
   const [address, setAddress] = useState(status.direct.address);
   const [port, setPort] = useState(status.direct.port);
+  const [place, setPlace] = useState(() => placeOf(status.direct.address));
   const id = useId();
   const { enabled } = status.direct;
+  const hasTailscale = status.tailscale !== "not_installed" || place === "tailscale";
+  const isAway = place === "tailscale" && status.tailscale !== "running";
+  const choosePlace = (next: Place) => {
+    setPlace(next);
+    setAddress(next === "each" ? EACH : next === "tailscale" ? TAILSCALE : "");
+  };
   const changed = address !== status.direct.address || port !== status.direct.port;
 
   return (
@@ -259,8 +279,15 @@ function DirectConnections({
         <input
           type="checkbox"
           checked={enabled}
-          disabled={busy}
-          onChange={() => onChange({ enabled: !enabled, address, port })}
+          disabled={busy || (!enabled && (!address.trim() || !port))}
+          onChange={() =>
+            onChange(
+              // An entry that is not applied does not change the stored setup.
+              enabled
+                ? { ...status.direct, enabled: false }
+                : { enabled: true, address: address.trim(), port },
+            )
+          }
         />
         <span>
           <span className="env-choice__name">Accept connections from the network</span>
@@ -272,18 +299,36 @@ function DirectConnections({
       </label>
       <div className="compute-form__row">
         <div className="docker-field">
-          <label className="t-label" htmlFor={`${id}-address`}>
+          <label className="t-label" htmlFor={`${id}-place`}>
             Listen on
           </label>
-          <input
-            id={`${id}-address`}
-            className="input input--mono"
-            value={address}
-            aria-describedby={`${id}-address-note`}
-            onChange={(event) => setAddress(event.target.value)}
-          />
+          <select
+            id={`${id}-place`}
+            className="input"
+            value={place}
+            aria-describedby={`${id}-place-note`}
+            onChange={(event) => choosePlace(event.target.value as Place)}
+          >
+            <option value="each">Each network</option>
+            {hasTailscale && <option value="tailscale">Only Tailscale</option>}
+            <option value="one">One address</option>
+          </select>
         </div>
-        <div className="docker-field">
+        {place === "one" && (
+          <div className="docker-field">
+            <label className="t-label" htmlFor={`${id}-address`}>
+              Address
+            </label>
+            <input
+              id={`${id}-address`}
+              className="input input--mono"
+              value={address}
+              placeholder="192.0.2.7"
+              onChange={(event) => setAddress(event.target.value)}
+            />
+          </div>
+        )}
+        <div className="docker-field env-port">
           <label className="t-label" htmlFor={`${id}-port`}>
             Port
           </label>
@@ -298,8 +343,12 @@ function DirectConnections({
           />
         </div>
       </div>
-      <p className="env-note" id={`${id}-address-note`}>
-        0.0.0.0 is each network of the host. Enter one address to use one network alone.
+      <p
+        className={isAway ? "env-note env-note--error" : "env-note"}
+        id={`${id}-place-note`}
+      >
+        {PLACE_NOTE[place]}
+        {isAway && " Tailscale is not connected on the host now."}
       </p>
       {enabled && changed && (
         <button

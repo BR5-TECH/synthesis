@@ -6,12 +6,17 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
-import type { ComputeProvider, ConnectInput, SshConfigHost } from "../../types";
+import type {
+  ComputeProvider,
+  ConnectInput,
+  SshConfigHost,
+  TailscaleComputers,
+} from "../../types";
 import { SshHostFields, type SshFields } from "./SshHostFields";
 
 interface AddEnvironmentProps {
   onConnect: (input: ConnectInput) => void;
-  onPair: (code: string) => void;
+  onPair: (code: string, address: string | null) => void;
   onBack: (() => void) | null;
 }
 
@@ -23,6 +28,7 @@ const NEW: SshFields & { label: string } = {
   auth: "agent",
   keyPath: "",
   jumpHostId: null,
+  proxyCommand: null,
   secret: "",
   passphrase: "",
 };
@@ -39,17 +45,26 @@ function fromConfig(entry: SshConfigHost, saved: readonly ComputeProvider[]): ty
     auth: entry.keyPath ? "key_file" : "agent",
     keyPath: entry.keyPath,
     jumpHostId: jump?.id ?? null,
+    proxyCommand: entry.proxyCommand || null,
   };
 }
+
+/** RNU-FR-WAPS: why the computers of the tailnet are not in the list. */
+const TAILSCALE_NOTE: Partial<Record<TailscaleComputers["state"], string>> = {
+  stopped: "Tailscale is not connected. Connect it to choose a computer of your tailnet.",
+  needs_sign_in: "Tailscale needs a sign-in. Sign in to choose a computer of your tailnet.",
+};
 
 export function AddEnvironment({ onConnect, onPair, onBack }: AddEnvironmentProps) {
   const [way, setWay] = useState<"ssh" | "code">("ssh");
   const [saved, setSaved] = useState<readonly ComputeProvider[]>([]);
   const [config, setConfig] = useState<readonly SshConfigHost[]>([]);
-  /** `new`, `saved:<id>`, or `config:<alias>`. */
+  const [tailnet, setTailnet] = useState<TailscaleComputers | null>(null);
+  /** `new`, `saved:<id>`, `config:<alias>`, or `tailnet:<address>`. */
   const [source, setSource] = useState("new");
   const [fields, setFields] = useState(NEW);
   const [code, setCode] = useState("");
+  const [address, setAddress] = useState("");
   const id = useId();
 
   useEffect(() => {
@@ -64,6 +79,11 @@ export function AddEnvironment({ onConnect, onPair, onBack }: AddEnvironmentProp
       .catch((error: unknown) =>
         logWarn(["frontend"], "the ssh hosts could not be read", { error: String(error) }),
       );
+    // It asks another program, so the form does not wait for it.
+    void api
+      .listTailscaleComputers()
+      .then((found) => live && setTailnet(found ?? null))
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -76,14 +96,22 @@ export function AddEnvironment({ onConnect, onPair, onBack }: AddEnvironmentProp
   const choose = (next: string) => {
     setSource(next);
     const chosen = config.find((host) => next === `config:${host.alias}`);
+    const computer = tailnet?.computers.find((one) => next === `tailnet:${one.address}`);
     if (chosen) setFields(fromConfig(chosen, saved));
+    else if (computer)
+      setFields({
+        ...NEW,
+        label: computer.name,
+        host: computer.address,
+        auth: computer.tailscaleSsh ? "tailscale" : "agent",
+      });
     else if (next === "new") setFields(NEW);
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (way === "code") {
-      onPair(code);
+      onPair(code, address.trim() || null);
       return;
     }
     if (!usesForm) {
@@ -96,7 +124,8 @@ export function AddEnvironment({ onConnect, onPair, onBack }: AddEnvironmentProp
         ...rest,
         label: label.trim() || rest.host.trim(),
         secret: rest.auth === "stored_key" ? secret : undefined,
-        passphrase: rest.auth === "agent" ? undefined : passphrase || undefined,
+        passphrase:
+          rest.auth === "agent" || rest.auth === "tailscale" ? undefined : passphrase || undefined,
       },
     });
   };
@@ -138,31 +167,51 @@ export function AddEnvironment({ onConnect, onPair, onBack }: AddEnvironmentProp
             <span>
               <span className="env-choice__name">With a pairing code</span>
               <span className="env-choice__note">
-                The service runs already, and this computer is on the same network.
+                The service runs already, and this computer reaches it on a network.
               </span>
             </span>
           </label>
         </div>
         {way === "code" ? (
-          <div className="docker-field">
-            <label className="t-label" htmlFor={`${id}-code`}>
-              Pairing code
-            </label>
-            <textarea
-              id={`${id}-code`}
-              className="textarea input--mono"
-              rows={3}
-              spellCheck={false}
-              value={code}
-              aria-describedby={`${id}-code-note`}
-              onChange={(e) => setCode(e.target.value)}
-            />
-            <p className="env-note" id={`${id}-code-note`}>
-              Make one in the settings of the environment on a connected computer. Or unpack the
-              service package on the host, and run{" "}
-              <code>./synthesis-host pair 0.0.0.0:7421</code> there.
-            </p>
-          </div>
+          <>
+            <div className="docker-field">
+              <label className="t-label" htmlFor={`${id}-code`}>
+                Pairing code
+              </label>
+              <textarea
+                id={`${id}-code`}
+                className="textarea input--mono"
+                rows={3}
+                spellCheck={false}
+                value={code}
+                aria-describedby={`${id}-code-note`}
+                onChange={(e) => setCode(e.target.value)}
+              />
+              <p className="env-note" id={`${id}-code-note`}>
+                Make one in the settings of the environment on a connected computer. Or unpack the
+                service package on the host, and run{" "}
+                <code>./synthesis-host pair 0.0.0.0:7421</code> there.
+              </p>
+            </div>
+            <div className="docker-field">
+              <label className="t-label" htmlFor={`${id}-address`}>
+                Address of the host <span className="docker-field__optional">(optional)</span>
+              </label>
+              <input
+                id={`${id}-address`}
+                className="input input--mono"
+                value={address}
+                placeholder="box.example.com:7421"
+                spellCheck={false}
+                aria-describedby={`${id}-address-note`}
+                onChange={(e) => setAddress(e.target.value)}
+              />
+              <p className="env-note" id={`${id}-address-note`}>
+                The code names the addresses that the host knows. Enter another one for a VPN or a
+                forwarded port.
+              </p>
+            </div>
+          </>
         ) : (
           <>
             <div className="docker-field">
@@ -193,8 +242,21 @@ export function AddEnvironment({ onConnect, onPair, onBack }: AddEnvironmentProp
                     ))}
                   </optgroup>
                 )}
+                {tailnet !== null && tailnet.computers.length > 0 && (
+                  <optgroup label="From Tailscale">
+                    {tailnet.computers.map((one) => (
+                      <option key={one.address} value={`tailnet:${one.address}`}>
+                        {one.name}
+                        {!one.online && " (offline)"}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
                 <option value="new">New host</option>
               </select>
+              {tailnet && TAILSCALE_NOTE[tailnet.state] && (
+                <p className="env-note">{TAILSCALE_NOTE[tailnet.state]}</p>
+              )}
             </div>
             {usesForm && (
               <>

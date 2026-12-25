@@ -26,7 +26,7 @@ use super::provider::{
 use super::registry::{ProviderRecord, Registry, SshAuth};
 use super::setup;
 use super::shell::{self, Input, Shell, ShellFuture};
-use super::ssh::{self, SshTarget};
+use super::ssh::{self, SignIn, SshTarget};
 use super::{
     keys, ComputeError, ERR_CANCELLED, ERR_HOST_KEY_UNCONFIRMED, ERR_MACHINE_DESTROYED,
     ERR_MACHINE_LIMIT, ERR_NOT_READY, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED, ERR_SPEND,
@@ -316,9 +316,9 @@ impl ComputeManager {
             host: machine.address.clone().unwrap_or_default(),
             port: 22,
             user: "root".to_string(),
-            private_key: Some(Arc::new(SecretString::new(key))),
-            passphrase: None,
+            sign_in: SignIn::Key { private: Arc::new(SecretString::new(key)), passphrase: None },
             jump: None,
+            proxy_command: None,
             fingerprint: machine.host_fingerprint.clone(),
         })
     }
@@ -335,10 +335,15 @@ impl ComputeManager {
         provider: &ProviderRecord,
         jumps: u32,
     ) -> Result<SshTarget, ComputeError> {
-        let private_key = match provider.auth {
-            SshAuth::StoredKey => Some(self.registry.secret(&provider.id)?),
-            SshAuth::KeyFile => Some(keys::read_file(&provider.key_path)?),
-            SshAuth::Agent => None,
+        let with_key = |private: SecretString| {
+            let passphrase = self.registry.passphrase(&provider.id)?.map(Arc::new);
+            Ok(SignIn::Key { private: Arc::new(private), passphrase })
+        };
+        let sign_in = match provider.auth {
+            SshAuth::StoredKey => with_key(self.registry.secret(&provider.id)?)?,
+            SshAuth::KeyFile => with_key(keys::read_file(&provider.key_path)?)?,
+            SshAuth::Agent => SignIn::Agent,
+            SshAuth::Tailscale => SignIn::Tailscale,
         };
         let jump = match &provider.jump_host_id {
             None => None,
@@ -356,9 +361,9 @@ impl ComputeManager {
             host: provider.host.clone(),
             port: provider.port,
             user: provider.user.clone(),
-            private_key: private_key.map(Arc::new),
-            passphrase: self.registry.passphrase(&provider.id)?.map(Arc::new),
+            sign_in,
             jump,
+            proxy_command: provider.proxy_command.clone(),
             fingerprint: provider.host_fingerprint.clone(),
         })
     }

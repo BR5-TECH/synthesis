@@ -8,9 +8,12 @@ use serde::Serialize;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
-use super::record::DirectAddress;
+use super::record::Endpoint;
+pub use crate::compute::login::Asks;
 use crate::compute::shell::{RemoteShell, ShellFuture};
-use crate::compute::{ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AUTH};
+use crate::compute::{
+    ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_APPROVAL, ERR_SSH_AUTH,
+};
 use crate::environment::link::{Greeted, LinkError};
 use crate::environment::tls::{self, Identity};
 use crate::global_settings::GlobalSettingsStore;
@@ -56,6 +59,7 @@ impl From<ComputeError> for Failure {
             ERR_HOST_KEY_MISMATCH,
             ERR_HOST_KEY_UNCONFIRMED,
             ERR_SSH_AUTH,
+            ERR_SSH_APPROVAL,
             crate::compute::ERR_PROVIDER_INVALID,
             crate::compute::ERR_PROVIDER_MISSING,
             crate::compute::ERR_VAULT,
@@ -79,6 +83,11 @@ pub trait Machine: RemoteShell {
         &'a self,
         script: &'a str,
     ) -> ShellFuture<'a, Result<(Reader, Writer), ComputeError>>;
+
+    /// The host as the author entered it (RNC-FR-STAT).
+    fn address(&self) -> String {
+        String::new()
+    }
 }
 
 impl Machine for crate::compute::ssh::SshShell {
@@ -92,14 +101,20 @@ impl Machine for crate::compute::ssh::SshShell {
             Ok((Box::new(reader) as Reader, Box::new(writer) as Writer))
         })
     }
+
+    fn address(&self) -> String {
+        self.host.clone()
+    }
 }
 
-/// Opens the SSH hosts. A test has one that uses this computer.
+/// Opens the SSH hosts for an author who looks at the connection. A test has one
+/// that uses this computer.
 pub trait Machines: Send + Sync {
     fn open<'a>(
         &'a self,
         app: &'a crate::runtime::AppHandle,
         host: &'a str,
+        asks: Asks<'a>,
     ) -> ShellFuture<'a, Result<Arc<dyn Machine>, Failure>>;
 }
 
@@ -111,6 +126,7 @@ impl Machines for SshMachines {
         &'a self,
         app: &'a crate::runtime::AppHandle,
         host: &'a str,
+        asks: Asks<'a>,
     ) -> ShellFuture<'a, Result<Arc<dyn Machine>, Failure>> {
         use tauri::Manager;
         Box::pin(async move {
@@ -123,7 +139,7 @@ impl Machines for SshMachines {
                 manager.registry.list(&settings)?;
                 manager.host_target(&manager.registry.get(&settings, host)?)?
             };
-            match crate::compute::ssh::connect(&target).await {
+            match crate::compute::ssh::connect_for(&target, Some(asks)).await {
                 Ok(shell) => Ok(Arc::new(shell) as Arc<dyn Machine>),
                 Err((error, fingerprint)) => {
                     let confirms = [ERR_HOST_KEY_UNCONFIRMED, ERR_HOST_KEY_MISMATCH];
@@ -139,6 +155,8 @@ impl Machines for SshMachines {
 pub struct Opened {
     pub greeted: Greeted<Reader>,
     pub transport: Transport,
+    /// The host or the address that answered (RNC-FR-STAT).
+    pub address: String,
     /// The SSH connection lives as long as the stream through it.
     pub machine: Option<Arc<dyn Machine>>,
 }
@@ -167,19 +185,23 @@ async fn direct_to(
     Ok((Box::new(reader), Box::new(writer)))
 }
 
-/// Try each address at the same time. `first` is true where SSH can follow.
+/// Try each address at the same time. The answer has the one that is used.
+/// `first` is true where SSH can follow.
 pub async fn direct(
-    direct: &DirectAddress,
+    addresses: &[Endpoint],
     environment: &str,
     identity: &Identity,
     first: bool,
-) -> Result<(Reader, Writer), Failure> {
+) -> Result<(Reader, Writer, String), Failure> {
     let config = tls::laptop_config(identity, environment)
         .map_err(|message| Failure::new("environment_failed", message, true))?;
     let mut tries = tokio::task::JoinSet::new();
-    for address in direct.addresses.clone() {
-        let (config, port) = (config.clone(), direct.port);
-        tries.spawn(async move { direct_to(&address, port, config).await });
+    for (address, port) in addresses.iter().cloned() {
+        let config = config.clone();
+        tries.spawn(async move {
+            let (reader, writer) = direct_to(&address, port, config).await?;
+            Ok((reader, writer, address))
+        });
     }
     let mut other = false;
     let limit = if first { DIRECT_FIRST_LIMIT } else { DIRECT_LIMIT };
@@ -197,6 +219,12 @@ pub async fn direct(
     if let Ok(Some(stream)) = found {
         return Ok(stream);
     }
+    // TSC-FR-FTCF. SSH does not wait for a reason that nobody reads.
+    let hosts: Vec<&str> = addresses.iter().map(|(host, _)| host.as_str()).collect();
+    let why = match first || other {
+        true => None,
+        false => crate::tailscale::why_unreachable(&hosts).await,
+    };
     Err(match other {
         // RNC-FR-TLSM.
         true => Failure::new(
@@ -206,7 +234,8 @@ pub async fn direct(
         ),
         false => Failure::new(
             crate::environment::link::ERR_UNREACHABLE,
-            "The environment did not answer on the network.",
+            format!("The environment did not answer on the network. {}", why.unwrap_or_default())
+                .trim_end(),
             false,
         ),
     })
@@ -225,6 +254,7 @@ mod tests {
             (crate::compute::ERR_SSH_UNREACHABLE, false),
             (crate::compute::ERR_SSH_AGENT, false),
             (ERR_SSH_AUTH, true),
+            (ERR_SSH_APPROVAL, true),
             (ERR_HOST_KEY_MISMATCH, true),
             (ERR_HOST_KEY_UNCONFIRMED, true),
         ] {

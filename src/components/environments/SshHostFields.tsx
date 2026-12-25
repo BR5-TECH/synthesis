@@ -14,6 +14,7 @@ export interface SshFields {
   auth: SshAuth;
   keyPath: string;
   jumpHostId: string | null;
+  proxyCommand: string | null;
   secret: string;
   passphrase: string;
 }
@@ -31,6 +32,7 @@ const auths = (host: string | null): readonly [SshAuth, string][] => [
   ["agent", `SSH agent of ${host ?? "this computer"}`],
   ["key_file", `Key file on ${host ?? "this computer"}`],
   ["stored_key", "Private key that Synthesis stores"],
+  ["tailscale", "Tailscale SSH, with no key"],
 ];
 
 export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHostFieldsProps) {
@@ -80,7 +82,7 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
       </div>
       <div className="docker-field">
         <label className="t-label" htmlFor={`${id}-auth`}>
-          Key
+          Sign in with
         </label>
         <select
           id={`${id}-auth`}
@@ -95,6 +97,12 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
           ))}
         </select>
       </div>
+      {value.auth === "tailscale" && (
+        <p className="env-note">
+          The host knows you from your tailnet. Tailscale SSH must be on there, and the rules of the
+          tailnet must allow this user.
+        </p>
+      )}
       {value.auth === "key_file" && (
         <div className="docker-field">
           <label className="t-label" htmlFor={`${id}-key-path`}>
@@ -125,7 +133,7 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
           />
         </div>
       )}
-      {value.auth !== "agent" && (
+      {(value.auth === "key_file" || value.auth === "stored_key") && (
         <div className="docker-field">
           <label className="t-label" htmlFor={`${id}-passphrase`}>
             Passphrase <span className="docker-field__optional">(optional)</span>
@@ -149,6 +157,7 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
             id={`${id}-jump`}
             className="input"
             value={value.jumpHostId ?? ""}
+            disabled={!!value.proxyCommand && !value.jumpHostId}
             onChange={(e) => onChange({ jumpHostId: e.target.value || null })}
           >
             <option value="">None</option>
@@ -160,6 +169,27 @@ export function SshHostFields({ value, onChange, jumpHosts, storedHint }: SshHos
           </select>
         </div>
       )}
+      <div className="docker-field">
+        <label className="t-label" htmlFor={`${id}-proxy`}>
+          Proxy command <span className="docker-field__optional">(optional)</span>
+        </label>
+        <input
+          id={`${id}-proxy`}
+          className="input input--mono"
+          value={value.proxyCommand ?? ""}
+          placeholder="cloudflared access ssh --hostname %h"
+          spellCheck={false}
+          autoComplete="off"
+          disabled={!!value.jumpHostId && !value.proxyCommand}
+          aria-describedby={`${id}-proxy-note`}
+          onChange={(e) => onChange({ proxyCommand: e.target.value || null })}
+        />
+        <p className="env-note" id={`${id}-proxy-note`}>
+          {value.jumpHostId
+            ? "A connection uses a jump host or a proxy command, and not both."
+            : `This program makes the connection, for example through a tunnel. It runs on ${host ?? "this computer"} with your rights. %h is the host, %p is the port.`}
+        </p>
+      </div>
     </>
   );
 }

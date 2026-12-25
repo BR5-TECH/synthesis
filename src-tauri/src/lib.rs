@@ -113,6 +113,7 @@ pub mod statistics;
 pub mod storage_floor;
 pub mod streams;
 pub mod synthesis_store;
+pub mod tailscale;
 pub mod terminals;
 pub mod text_hunks;
 pub mod tls;
@@ -158,6 +159,7 @@ pub(crate) fn commands(
         environment::laptop::commands::pair_environment,
         environment::laptop::commands::list_ssh_config_hosts,
         environment::laptop::commands::list_laptop_ssh_hosts,
+        tailscale::list_tailscale_computers,
         environment::laptop::commands::update_environment_service,
         environment::laptop::commands::copy_settings_to_environment,
         environment::laptop::commands::list_changed_settings,

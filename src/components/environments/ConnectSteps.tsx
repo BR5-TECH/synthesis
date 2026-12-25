@@ -4,11 +4,14 @@
  * what to do.
  */
 import type { EnvironmentFailure, EnvironmentStep } from "../../types";
+import { ApprovalNotice } from "./ApprovalNotice";
 import { STEP_TEXT } from "./environmentText";
 
 interface ConnectStepsProps {
   name: string;
   step: EnvironmentStep | null;
+  /** CPV-FR-CLDC: where the author approves the connection. */
+  approval: string | null;
   failure: EnvironmentFailure | null;
   onCancel: () => void;
   onRetry: () => void;
@@ -20,6 +23,7 @@ interface ConnectStepsProps {
 export function ConnectSteps({
   name,
   step,
+  approval,
   failure,
   onCancel,
   onRetry,
@@ -35,6 +39,7 @@ export function ConnectSteps({
             <span className="env-progress__dot" aria-hidden="true" />
             {STEP_TEXT[step ?? "connect"]}…
           </p>
+          {approval && <ApprovalNotice name={name} address={approval} />}
         </div>
         <div className="modal__actions">
           <button type="button" className="btn btn--ghost btn--sm" onClick={onCancel}>

@@ -91,7 +91,7 @@ list_compute_roles(signInId, accountId) -> string[]
 
 `save_compute_provider` and `list_compute_server_types` accept a `signInId`. `list_compute_server_types` accepts the location that the form holds.
 
-Events: `compute-changed` and `compute-notices-changed`, each with no payload fields.
+Events: `compute-changed` and `compute-notices-changed`, each with no payload fields. `compute-approval-changed` has `providerId` and `address`, and an absent address ends the wait of a connection test.
 
 The machine ledger is `compute-machines.json` in the application data directory.
 

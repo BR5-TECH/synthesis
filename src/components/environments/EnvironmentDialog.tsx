@@ -52,6 +52,7 @@ export function EnvironmentDialog({ onOpen, onClose }: EnvironmentDialogProps) {
   const loaded = useEnvironmentsLoaded();
   const [view, setView] = useState<View>({ kind: "list" });
   const [step, setStep] = useState<EnvironmentStep | null>(null);
+  const [approval, setApproval] = useState<string | null>(null);
   const [failure, setFailure] = useState<EnvironmentFailure | null>(null);
   const [connecting, setConnecting] = useState<string | null>(null);
   /** The answer of a try that the author left counts no more. */
@@ -74,9 +75,12 @@ export function EnvironmentDialog({ onOpen, onClose }: EnvironmentDialogProps) {
     let stop: (() => void) | undefined;
     let gone = false;
     void onEnvironmentChanged((change) => {
-      if (change.id === null) setStep(change.step);
-      else if (!("removed" in change) && change.state === "connecting") {
+      if (change.id === null) {
         setStep(change.step);
+        setApproval(change.approval);
+      } else if (!("removed" in change) && change.state === "connecting") {
+        setStep(change.step);
+        setApproval(change.approval);
         // This try goes on while the older service works, so the author can wait.
         if (change.failure?.code === "service_update_waits") setFailure(change.failure);
       }
@@ -101,6 +105,7 @@ export function EnvironmentDialog({ onOpen, onClose }: EnvironmentDialogProps) {
   const run = async (name: string, call: Call, more: More = {}) => {
     const mine = ++attempt.current;
     setStep(null);
+    setApproval(null);
     setFailure(null);
     setView({ kind: "connect", name, call });
     let answer: ConnectAnswer;
@@ -217,7 +222,7 @@ export function EnvironmentDialog({ onOpen, onClose }: EnvironmentDialogProps) {
         {shown === "add" && (
           <AddEnvironment
             onConnect={(input) => void run(input.newHost?.label ?? "Connect", toHost(input))}
-            onPair={(code) => void run("Pair", () => api.pairEnvironment(code))}
+            onPair={(code, address) => void run("Pair", () => api.pairEnvironment(code, address))}
             onBack={environments.length > 0 ? () => setView({ kind: "list" }) : null}
           />
         )}
@@ -225,6 +230,7 @@ export function EnvironmentDialog({ onOpen, onClose }: EnvironmentDialogProps) {
           <ConnectSteps
             name={view.name}
             step={step}
+            approval={approval}
             failure={failure}
             onCancel={cancel}
             onRetry={() => void run(view.name, view.call)}

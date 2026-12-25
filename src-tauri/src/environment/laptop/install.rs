@@ -32,6 +32,8 @@ const DOWNLOAD_LIMIT: Duration = Duration::from_secs(15 * 60);
 #[serde(rename_all = "snake_case")]
 pub enum Step {
     Connect,
+    /// CPV-FR-CLDC: the author approves the connection in the browser.
+    Approve,
     Install,
     Update,
     Start,
@@ -335,6 +337,11 @@ async fn end_older<R: tokio::io::AsyncRead + Unpin>(
     }
 }
 
+fn over_ssh(greeted: Greeted<Reader>, machine: Arc<dyn Machine>) -> Opened {
+    let address = machine.address();
+    Opened { greeted, transport: Transport::Ssh, address, machine: Some(machine) }
+}
+
 /// Reach the service of this build on a host, and install it where it is not.
 pub async fn open(
     app: &crate::runtime::AppHandle,
@@ -346,7 +353,7 @@ pub async fn open(
         (wish.step)(Step::Start);
         if let Ok(greeted) = join(machine.as_ref(), wish.laptop, wish.comes_back.clone()).await {
             if greeted.host.build == BUILD_ID {
-                return Ok(Opened { greeted, transport: Transport::Ssh, machine: Some(machine) });
+                return Ok(over_ssh(greeted, machine));
             }
         }
     }
@@ -377,7 +384,7 @@ pub async fn open(
             }
         }
     }
-    Ok(Opened { greeted, transport: Transport::Ssh, machine: Some(machine) })
+    Ok(over_ssh(greeted, machine))
 }
 
 #[cfg(test)]

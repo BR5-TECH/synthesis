@@ -12,6 +12,7 @@ import * as api from "../../api";
 import { logWarn } from "../../logging";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
 import type { ComputeProvider, Environment, EnvironmentWay } from "../../types";
+import { ApprovalNotice } from "./ApprovalNotice";
 import { codeOf, sentenceOf, STATE_TEXT, TRANSPORT_TEXT, WAY_TEXT } from "./environmentText";
 import { ServiceSettings } from "./ServiceSettings";
 
@@ -57,12 +58,12 @@ interface EnvironmentCardProps {
 
 function EnvironmentCard({ environment, hosts }: EnvironmentCardProps) {
   const [name, setName] = useState(environment.name);
-  const [addresses, setAddresses] = useState(environment.direct?.addresses.join(", ") ?? "");
+  const [addresses, setAddresses] = useState(environment.ownAddresses?.join(", ") ?? "");
   const [error, setError] = useState("");
   const [asks, setAsks] = useState(false);
   const id = useId();
   const connected = environment.state === "connected";
-  const saved = environment.direct?.addresses.join(", ") ?? "";
+  const saved = environment.ownAddresses?.join(", ") ?? "";
   useEffect(() => setAddresses(saved), [saved]);
 
   const act = useCallback(async (what: string, work: () => Promise<unknown>) => {
@@ -91,7 +92,7 @@ function EnvironmentCard({ environment, hosts }: EnvironmentCardProps) {
         name: change.name ?? environment.name,
         way: change.way ?? environment.way,
         sshHost: change.sshHost === undefined ? (environment.sshHost ?? null) : change.sshHost,
-        direct: environment.direct ? { ...environment.direct, addresses: list } : null,
+        ownAddresses: list,
       }),
     );
   };
@@ -175,18 +176,34 @@ function EnvironmentCard({ environment, hosts }: EnvironmentCardProps) {
         {environment.direct && (
           <div className="docker-field">
             <label className="t-label" htmlFor={`${id}-addresses`}>
-              Addresses for the direct connection
+              Your addresses for the direct connection{" "}
+              <span className="docker-field__optional">(optional)</span>
             </label>
             <input
               id={`${id}-addresses`}
               className="input input--mono"
               value={addresses}
+              placeholder="box.example.com:7421"
+              spellCheck={false}
+              aria-describedby={`${id}-addresses-note`}
               onChange={(event) => setAddresses(event.target.value)}
               onBlur={() => addresses !== saved && void save({ addresses })}
             />
           </div>
         )}
       </div>
+      {environment.direct && (
+        <p className="env-note" id={`${id}-addresses-note`}>
+          The host says that it answers on {environment.direct.addresses.join(", ")}, port{" "}
+          {environment.direct.port}. Add others for a VPN or a forwarded port, with a comma between
+          them.
+        </p>
+      )}
+      {environment.approval && (
+        <div role="status">
+          <ApprovalNotice name={environment.name} address={environment.approval} />
+        </div>
+      )}
       {error && (
         <p className="docker-alert" role="alert">
           {error}

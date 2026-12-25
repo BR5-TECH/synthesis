@@ -23,6 +23,8 @@ export function environment(over: Partial<Environment> = {}): Environment {
     state: "connected",
     step: null,
     transport: "ssh",
+    address: "build.example.com",
+    approval: null,
     failure: null,
     nextTryMs: null,
     host: HOST,
@@ -36,5 +38,6 @@ export function environment(over: Partial<Environment> = {}): Environment {
 export const OFFLINE: Partial<Environment> = {
   state: "disconnected",
   transport: null,
+  address: null,
   host: null,
 };

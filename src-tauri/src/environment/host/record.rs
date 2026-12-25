@@ -103,12 +103,14 @@ pub struct PairedLaptop {
 #[serde(rename_all = "camelCase", default)]
 pub struct Direct {
     pub enabled: bool,
-    /// The address to listen on.
+    /// The address to listen on, or [`TAILSCALE`].
     pub address: String,
     pub port: u16,
 }
 
 pub const DIRECT_PORT: u16 = 7421;
+/// RNC-FR-HCXM: listen on the tailnet alone, at the address of that time.
+pub const TAILSCALE: &str = "tailscale";
 
 impl Default for Direct {
     fn default() -> Self {

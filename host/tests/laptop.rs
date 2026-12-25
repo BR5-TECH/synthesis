@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 use synthesis_lib::compute::shell::{Input, OutputSink, RemoteShell, ShellFuture, Tunnel};
 use synthesis_lib::compute::{ComputeError, ERR_SSH_UNREACHABLE};
-use synthesis_lib::environment::laptop::reach::{Failure, Machine, Machines, Reader, Writer};
+use synthesis_lib::environment::laptop::reach::{Asks, Failure, Machine, Machines, Reader, Writer};
 use synthesis_lib::environment::laptop::rehearsal::{invoke, start};
 use synthesis_lib::environment::pairing::Code;
 use synthesis_lib::runtime::AppHandle;
@@ -103,6 +103,7 @@ impl Machines for OneHost {
         &'a self,
         _app: &'a AppHandle,
         _host: &'a str,
+        _asks: Asks<'a>,
     ) -> ShellFuture<'a, Result<Arc<dyn Machine>, Failure>> {
         Box::pin(async move {
             if self.0.reachable.load(Ordering::SeqCst) {
@@ -403,7 +404,16 @@ async fn a_code_pairs_a_laptop_on_the_network() {
     assert_eq!(laptop.state().await["state"], json!("failed"));
     let (made, code) = program(&["pair"]);
     assert!(made, "{code}");
-    assert_eq!(pair(code).await["failure"], Value::Null);
+    // RNC-FR-MRVY: the code of a host behind a router names no address that the
+    // laptop reaches, so the author enters one.
+    let inside =
+        Code { addresses: vec!["192.0.2.1".to_string()], ..Code::from_text(&code).unwrap() };
+    let own = free.to_string();
+    let args = json!({ "code": inside.to_text(), "address": own });
+    let paired = laptop.ask("main", "pair_environment", args).await;
+    assert_eq!(paired["failure"], Value::Null, "{paired}");
+    assert_eq!(paired["environment"]["address"], json!("127.0.0.1"), "{paired}");
+    assert_eq!(laptop.state().await["ownAddresses"], json!([own]));
 
     // The answer comes before the connection ends. With the switch off, nothing listens on the port.
     let off = json!({ "enabled": false, "address": "127.0.0.1", "port": free.port() });

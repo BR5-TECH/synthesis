@@ -17,6 +17,7 @@ use crate::project_windows::ProjectWindows;
 pub fn is_application_event(event: &str) -> bool {
     const APPLICATION_EVENTS: &[&str] = &[
         "agents-changed",
+        "compute-approval-changed",
         "compute-changed",
         "compute-notices-changed",
         "github-tokens-changed",

@@ -20,6 +20,7 @@ pub(super) struct TestServer {
     pub(super) commands: Arc<Mutex<Vec<String>>>,
     /// The connections break at this moment, as those of a lost network do.
     pub(super) breaks: Arc<Mutex<Option<Break>>>,
+    pub(super) tailnet: Arc<Mutex<Option<Tailnet>>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -28,7 +29,15 @@ pub(super) enum Break {
     InACommand,
 }
 
+/// What the server says to a user of its tailnet.
+#[derive(Clone)]
+pub(super) enum Tailnet {
+    Accepts,
+    Refuses(&'static str),
+}
+
 struct Handler {
+    tailnet: Arc<Mutex<Option<Tailnet>>>,
     breaks: Arc<Mutex<Option<Break>>>,
     accepted: PublicKey,
     logins: Arc<Mutex<Vec<String>>>,
@@ -38,6 +47,20 @@ struct Handler {
 
 impl server::Handler for Handler {
     type Error = russh::Error;
+
+    async fn authentication_banner(&mut self) -> Result<Option<String>, Self::Error> {
+        Ok(match self.tailnet.lock().unwrap().clone() {
+            Some(Tailnet::Refuses(banner)) => Some(banner.to_string()),
+            _ => None,
+        })
+    }
+
+    async fn auth_none(&mut self, _user: &str) -> Result<Auth, Self::Error> {
+        Ok(match *self.tailnet.lock().unwrap() {
+            Some(Tailnet::Accepts) => Auth::Accept,
+            _ => Auth::reject(),
+        })
+    }
 
     async fn auth_publickey(
         &mut self,
@@ -195,6 +218,8 @@ pub(super) async fn start(accepted: &str) -> TestServer {
     let heard = commands.clone();
     let breaks = Arc::new(Mutex::new(None));
     let when = breaks.clone();
+    let tailnet = Arc::new(Mutex::new(None));
+    let known = tailnet.clone();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let handler = Handler {
@@ -202,6 +227,7 @@ pub(super) async fn start(accepted: &str) -> TestServer {
                 logins: seen.clone(),
                 commands: heard.clone(),
                 breaks: when.clone(),
+                tailnet: known.clone(),
                 channels: Default::default(),
             };
             let config = config.clone();
@@ -212,5 +238,5 @@ pub(super) async fn start(accepted: &str) -> TestServer {
             });
         }
     });
-    TestServer { port, fingerprint, logins, commands, breaks }
+    TestServer { port, fingerprint, logins, commands, breaks, tailnet }
 }

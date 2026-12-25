@@ -96,6 +96,12 @@ export function EnvironmentBadge({
               {stateText}
               {transport && ` over ${TRANSPORT_TEXT[transport]}`}
             </dd>
+            {connected && environment?.address && (
+              <>
+                <dt>Address</dt>
+                <dd>{environment.address}</dd>
+              </>
+            )}
             {connected && (
               <>
                 <dt>Delay</dt>

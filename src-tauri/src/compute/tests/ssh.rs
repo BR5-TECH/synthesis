@@ -6,7 +6,7 @@ use super::ssh_server;
 use crate::agentic::SecretString;
 use crate::compute::keys;
 use crate::compute::shell::{capture, Input, RemoteShell};
-use crate::compute::ssh::{connect, SshTarget};
+use crate::compute::ssh::{connect, SignIn, SshTarget};
 use crate::compute::{
     ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_SSH_AUTH, ERR_SSH_UNREACHABLE,
 };
@@ -16,9 +16,12 @@ fn target(port: u16, key: &str, fingerprint: Option<String>) -> SshTarget {
         host: "127.0.0.1".to_string(),
         port,
         user: "agent".to_string(),
-        private_key: Some(Arc::new(SecretString::new(key.to_string()))),
-        passphrase: None,
+        sign_in: SignIn::Key {
+            private: Arc::new(SecretString::new(key.to_string())),
+            passphrase: None,
+        },
         jump: None,
+        proxy_command: None,
         fingerprint,
     }
 }
@@ -127,4 +130,74 @@ async fn a_program_is_joined_through_a_jump_host() {
     stream.read_to_string(&mut answer).await.unwrap();
     assert_eq!(answer, "got hello\n");
     assert_eq!(jump.logins.lock().unwrap().len(), 1);
+}
+
+// CPV-FR-MVJK, TSC-FR-OKNR: a host of the tailnet gets no key, and its host key
+// must be confirmed first.
+#[tokio::test]
+async fn a_host_of_the_tailnet_knows_the_author() {
+    use ssh_server::Tailnet;
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    let mut wanted = target(server.port, "", None);
+    wanted.sign_in = SignIn::Tailscale;
+    let is = |tailnet| *server.tailnet.lock().unwrap() = tailnet;
+
+    is(Some(Tailnet::Accepts));
+    assert_eq!(connect(&wanted).await.err().unwrap().0.code, ERR_HOST_KEY_UNCONFIRMED);
+    wanted.fingerprint = Some(server.fingerprint.clone());
+    let shell = connect(&wanted).await.ok().unwrap();
+    assert_eq!(capture(&shell, "echo hi", Input::None).await.unwrap().stdout, b"hi\n");
+
+    is(Some(Tailnet::Refuses("tailnet policy does not permit you")));
+    let (error, _) = connect(&wanted).await.err().unwrap();
+    assert_eq!(error.code, ERR_SSH_AUTH);
+    assert!(error.message.ends_with("The host says: tailnet policy does not permit you"));
+    is(None);
+    assert_eq!(connect(&wanted).await.err().unwrap().0.code, ERR_SSH_AUTH);
+    assert!(server.logins.lock().unwrap().is_empty(), "no key was offered");
+}
+
+// CPV-FR-JXME, CPV-FR-KZJA: the streams of the command carry the connection, its
+// end ends each process of the command, and its error output says why it failed.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_proxy_command_carries_the_connection() {
+    let client = keys::generate("client").unwrap();
+    let server = ssh_server::start(&client.public).await;
+    let folder = tempfile::tempdir().unwrap();
+    let pid = folder.path().join("pid");
+    let mut wanted = target(server.port, client.private.expose(), Some(server.fingerprint.clone()));
+    // Only the command knows the port.
+    let port = std::mem::replace(&mut wanted.port, 1);
+    let relay = format!(
+        "import os, socket, sys, threading
+s = socket.create_connection(('%h', {port}))
+def up():
+    while b := os.read(0, 65536): s.sendall(b)
+threading.Thread(target=up, daemon=True).start()
+while b := s.recv(65536): os.write(1, b)"
+    );
+    let script = folder.path().join("relay.py");
+    std::fs::write(&script, relay.replace("%h", "127.0.0.1")).unwrap();
+    let (script, pid_file) = (script.display(), pid.display());
+    wanted.proxy_command = Some(format!(
+        "sleep 600 2>/dev/null >&2 & echo $! > '{pid_file}'; exec python3 '{script}' %h %p"
+    ));
+    let shell = connect(&wanted).await.ok().unwrap();
+    assert_eq!(capture(&shell, "echo hi", Input::None).await.unwrap().stdout, b"hi\n");
+
+    let started: libc::pid_t = std::fs::read_to_string(&pid).unwrap().trim().parse().unwrap();
+    // SAFETY: signal 0 only asks if the process is there.
+    let lives = || unsafe { libc::kill(started, 0) } == 0;
+    assert!(lives());
+    drop(shell);
+    while lives() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    wanted.proxy_command = Some("echo first >&2; echo 'no session for %r' >&2; exit 1".to_string());
+    let (error, _) = connect(&wanted).await.err().unwrap();
+    assert_eq!(error.code, ERR_SSH_UNREACHABLE);
+    assert!(error.message.ends_with("It says: no session for agent"), "{}", error.message);
 }

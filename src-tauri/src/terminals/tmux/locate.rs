@@ -64,7 +64,7 @@ pub fn search_directories(
 const LOGIN_SHELL_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The login shell's `PATH`, read once for each application process.
-fn login_path() -> Option<&'static str> {
+pub fn login_path() -> Option<&'static str> {
     static CACHE: OnceLock<Option<String>> = OnceLock::new();
     CACHE
         .get_or_init(|| {

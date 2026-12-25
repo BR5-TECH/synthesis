@@ -6,9 +6,12 @@
 //   ?freshhost     the next host has no settings, and its key is not confirmed
 //   ?awayruns      two runs ended while the author was away
 //   ?lockedhost    the secrets of "Build box" are locked
+//   ?approval      a new host asks for an approval in the browser
+//   ?tailscale=<state>  the Tailscale of this computer and of the host
 //
 // `window.__env.set(id, change)` changes the state and tells the page.
 const flag = (name: string) => new URLSearchParams(location.search).has(name);
+const tailscale = () => new URLSearchParams(location.search).get("tailscale") ?? "running";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const fire = (name: string, payload: unknown) =>
   (globalThis as any).__fireBusEvent?.(name, payload);
@@ -28,7 +31,7 @@ const host = (name: string, change = {}) => ({
   ...change,
 });
 
-const base = { step: null, transport: null, failure: null, nextTryMs: null, host: null, delayMs: 0, slow: false, keyNotKept: false };
+const base = { step: null, transport: null, address: null, approval: null, ownAddresses: [], failure: null, nextTryMs: null, host: null, delayMs: 0, slow: false, keyNotKept: false };
 let environments: any[] = flag("noenvs")
   ? []
   : [
@@ -42,6 +45,7 @@ let environments: any[] = flag("noenvs")
         direct: { addresses: ["192.0.2.7", "build-box.local"], port: 7421 },
         state: "connected",
         transport: "ssh",
+        address: "build.example.com",
         host: host("build-box"),
         delayMs: flag("slowhost") ? 640 : 24,
         slow: flag("slowhost"),
@@ -62,6 +66,7 @@ let status: any = {
   direct: { enabled: false, address: "0.0.0.0", port: 7421 },
   paired: false,
   addresses: ["192.0.2.7", "build-box.local"],
+  tailscale: tailscale(),
   openProjects: ["/home/demo/dev/acme"],
   work: [],
   turns: [],
@@ -102,9 +107,16 @@ async function connect(input: any) {
     };
   }
   hostKnown = true;
+  if (flag("approval")) {
+    const approval = "https://login.tailscale.com/a/1f2e3d4c";
+    if (known) change(id, { state: "connecting", step: "approve", approval });
+    else fire("environment-changed", { id: null, sshHost: "cp-new", step: "approve", approval });
+    await wait(6000);
+    if (known) change(id, { approval: null });
+  }
   for (const step of ["connect", "install", "start"]) {
     if (known) change(id, { state: "connecting", step });
-    else fire("environment-changed", { id: null, sshHost: "cp-new", step });
+    else fire("environment-changed", { id: null, sshHost: "cp-new", step, approval: null });
     await wait(400);
   }
   if (!known) {
@@ -143,7 +155,16 @@ export function environmentsCommand(cmd: string, a: any): { value: unknown } | n
     case "pair_environment":
       return answer({ environment: null, sshHost: null, failure: { code: "pairing_code_invalid", message: "This is no pairing code. Copy the whole text that the host shows.", fatal: true } });
     case "list_ssh_config_hosts":
-      return answer([{ alias: "gpu", host: "gpu.example.com", user: "demo", port: 2222, keyPath: "~/.ssh/id_ed25519", jump: "" }]);
+      return answer([{ alias: "gpu", host: "gpu.example.com", user: "demo", port: 2222, keyPath: "~/.ssh/id_ed25519", jump: "", proxyCommand: "" }, { alias: "ssm", host: "i-0abc1234", user: "ec2-user", port: 22, keyPath: "", jump: "", proxyCommand: "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p" }]);
+    case "list_tailscale_computers":
+      return answer({
+        state: tailscale(),
+        computers: tailscale() !== "running" ? [] : [
+          { name: "gpu-tower", address: "gpu-tower.tail1f2e.ts.net", os: "linux", online: true, tailscaleSsh: true },
+          { name: "office-mac", address: "office-mac.tail1f2e.ts.net", os: "macOS", online: true, tailscaleSsh: false },
+          { name: "old-nas", address: "old-nas.tail1f2e.ts.net", os: "linux", online: false, tailscaleSsh: false },
+        ],
+      });
     case "list_laptop_ssh_hosts":
       return answer([{ id: "cp-ssh", label: "Build server", kind: "ssh", host: "build.example.com", port: 22, user: "agent", provisions: false }]);
     case "copy_settings_to_environment":

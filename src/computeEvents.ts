@@ -14,3 +14,11 @@ export const onComputeChanged = (handler: () => void): Promise<UnlistenFn> =>
 /** CPV-FR-AGSD: what the author must hear about the VMs changed. */
 export const onComputeNoticesChanged = (handler: () => void): Promise<UnlistenFn> =>
   alsoAfterResync(listenHere("compute-notices-changed", () => handler()), handler);
+
+/** CPV-FR-CLDC: a connection test waits for the author. No address ends the wait. */
+export const onComputeApprovalChanged = (
+  handler: (change: { providerId: string; address: string | null }) => void,
+): Promise<UnlistenFn> =>
+  listenHere<{ providerId: string; address: string | null }>("compute-approval-changed", (event) =>
+    handler(event.payload),
+  );

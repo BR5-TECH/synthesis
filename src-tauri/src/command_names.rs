@@ -63,6 +63,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("pair_environment", LAPTOP),
     ("list_ssh_config_hosts", LAPTOP),
     ("list_laptop_ssh_hosts", LAPTOP),
+    ("list_tailscale_computers", LAPTOP),
     ("update_environment_service", LAPTOP),
     ("copy_settings_to_environment", LAPTOP),
     ("list_changed_settings", LAPTOP),

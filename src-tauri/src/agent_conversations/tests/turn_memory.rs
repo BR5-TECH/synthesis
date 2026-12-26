@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::*;
 use crate::agent_memory::core::{Remembered, Writer};
-use crate::agent_memory::model::{Draft, Kind, Scope};
+use crate::agent_memory::model::{Cause, ChangeKind, Draft, Kind, MemoryEvent, Scope};
 use crate::agent_memory::{memory_of, AgentMemory, MemoryHost, StoreChoice};
 use crate::tools::memory_tools::{CONFIRM, FORGET, RECALL, REMEMBER, WRITING};
 
@@ -334,5 +334,36 @@ fn no_log_record_holds_the_text_of_the_memory() {
     for record in records {
         let text = serde_json::to_string(&record).unwrap();
         assert!(!text.contains("Quokka"), "{text}");
+    }
+}
+
+// MEM-FR-RDYM: a turn that erased an entry is known by its id and its time. An
+// older turn of another process can have the same id.
+#[test]
+fn an_erase_belongs_to_the_turn_that_the_comment_started() {
+    let erased = |turn: &str, at: &str| MemoryEvent {
+        id: "e".into(),
+        scope: Scope::Author,
+        at: at.into(),
+        change: ChangeKind::Erased,
+        entry_id: "m".into(),
+        title: String::new(),
+        cause: Cause::Agent,
+        turn_id: Some(turn.into()),
+        undoable: false,
+        undone: false,
+    };
+    let asked = Some("2026-12-26T10:00:05Z");
+    for (event, asked_at, expected) in [
+        (erased("turn-8", "2026-12-26T10:00:07Z"), asked, true),
+        (erased("turn-8", "2026-12-26T10:00:05Z"), asked, true),
+        (erased("turn-8", "2026-12-26T09:00:00Z"), asked, false),
+        (erased("turn-7", "2026-12-26T10:00:07Z"), asked, false),
+        (erased("turn-8", "2026-12-26T09:00:00Z"), None, true),
+    ] {
+        assert_eq!(
+            crate::agent_conversations::turn_memory::erased_something(&[event], "turn-8", asked_at),
+            expected
+        );
     }
 }

@@ -374,12 +374,13 @@ describe("submitting a set of answers", () => {
   });
 
   it.each([
-    ["**Selected option:** one", []],
-    ["@arch you decide", ["arch"]],
-  ])("FDS-FR-IWBN, DQA-FR-CIRK: in a Factory thread the slot agent gets the answers from the backend: %s", async (last, reached) => {
+    ["What now?", "**Selected option:** one", []],
+    ["@sec what now?", "**Selected option:** one", ["sec"]],
+    ["@sec what now?", "@arch you decide", ["arch"]],
+  ])("FDS-FR-IWBN, DQA-FR-CIRK: a Factory thread sends the answers to the agent named last, and leaves them to the backend where none is: %s, %s", async (first, last, reached) => {
     submitDiscussionQuestionAnswers.mockResolvedValue({
       discussion: {
-        ...thread([comment("c0", human, "@sec what now?"), comment("s1:01-2a", human, last)]),
+        ...thread([comment("c0", human, first), comment("s1:01-2a", human, last)]),
         target: { kind: "factory", surface: "floor", subject: null },
       },
       finalAnswerCommentId: "s1:01-2a",

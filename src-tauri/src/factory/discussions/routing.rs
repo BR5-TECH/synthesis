@@ -90,6 +90,22 @@ pub fn route_comment<R: Runtime>(app: &AppHandle<R>, discussion: &Discussion, co
     let _ = dispatch_slot_turn(app, discussion, comment_id);
 }
 
+/// FDS-FR-IWBN: route the answers to a question set, of which `comment_id` is
+/// the last one. They continue with the agents that the author named in the
+/// thread, whom the surface dispatches, and go to the slot where there are none.
+pub fn route_answers<R: Runtime>(app: &AppHandle<R>, discussion: &Discussion, comment_id: &str) {
+    if discussion.target.factory_owner().is_none() {
+        return;
+    }
+    let names = nicknames(app);
+    let by_author = |c: &&comments::Comment| matches!(c.author, Participant::Human { .. });
+    let mut said = discussion.comments.iter().filter(by_author);
+    if !said.any(|c| addresses_agent(&c.body, &names)) {
+        // The outcome is logged by the dispatch.
+        let _ = dispatch_slot_turn(app, discussion, comment_id);
+    }
+}
+
 /// AGC-FR-NNBD: start the turn of the slot agent of the discussion's surface
 /// for the comment `comment_id`. Answers the turn id, or the failure code. A
 /// slot with no available agent posts the notice of FDS-FR-YEGZ.

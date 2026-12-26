@@ -102,9 +102,17 @@ fn open_project(h: &Harness) {
     project.set_store(root);
 }
 
-// FDS-FR-IWBN: the answers to a question set go to the agent of the slot.
+// FDS-FR-IWBN: the answers to a question set go to the agent of the slot, and to
+// no second agent where the author named one in the thread: the surface
+// dispatches that one.
 #[test]
-fn the_answers_of_a_question_set_start_the_slot_turn() {
+fn the_answers_of_a_question_set_start_the_slot_turn_alone() {
+    for (opening, turns) in [("What is next?", 2), ("@arch what is next?", 1)] {
+        answers_after(opening, turns);
+    }
+}
+
+fn answers_after(opening: &str, turns: usize) {
     use super::question_set_turns::{asks_questions, two_questions};
     let h = Harness::scripted(vec![
         Ok(asks_questions(two_questions())),
@@ -115,8 +123,10 @@ fn the_answers_of_a_question_set_start_the_slot_turn() {
     h.create_agent("arch", "");
     open_project(&h);
     let app = h.app.handle().clone();
-    let thread = thread_on(&h, FactorySurface::Floor, "What is next?");
-    crate::factory::discussions::routing::route_comment(&app, &thread, &thread.comments[0].id);
+    let thread = thread_on(&h, FactorySurface::Floor, opening);
+    let asker = if opening.starts_with('@') { "arch" } else { "Gerald" };
+    let origin = ConversationOrigin::of(&thread);
+    h.dispatch(asker, origin, &thread.comments[0].id).expect("dispatch");
     deliver_queued_events(&h);
     let (root, fs) = (h.root(), h.root());
     let set = comments::read_question_set(&root, &fs, &thread.id).expect("a set");
@@ -139,9 +149,8 @@ fn the_answers_of_a_question_set_start_the_slot_turn() {
     .expect("submitted");
     deliver_queued_events(&h);
     let after = comments::read_discussion_by_id(&root, &fs, &thread.id).expect("thread");
-    let last = after.comments.last().expect("a comment");
-    assert!(last.body.starts_with("Thank you."), "{}", last.body);
-    assert_eq!(h.seam.requests().len(), 2);
+    let thanked = after.comments.iter().any(|c| c.body.starts_with("Thank you."));
+    assert_eq!((h.seam.requests().len(), thanked), (turns, turns == 2), "{opening}");
 }
 
 // AGC-FR-NNBD, FDS-FR-IWBN: a factory comment that addresses no agent starts

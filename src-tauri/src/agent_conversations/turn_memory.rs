@@ -285,17 +285,9 @@ pub(super) fn note_episode<R: tauri::Runtime, E>(
     let Some(spoken) = comments::spoken_part(&answer.body) else { return };
     // MEM-FR-RDYM: a turn that erased an entry tells what it erased.
     let changes = memory.events(&discussion.id).unwrap_or_default();
-    // The turn ids start again with each process, so an older turn can have
-    // this one. Its changes are older than the comment that this turn answers.
-    let from_author = |c: &&comments::Comment| matches!(c.author, Participant::Human { .. });
-    let asked = discussion.comments.iter().rev().find(from_author);
-    let since = asked.map(|c| c.created_at.as_str()).unwrap_or_default();
-    let erased = |e: &MemoryEvent| {
-        e.change == ChangeKind::Erased
-            && e.turn_id.as_deref() == Some(plan.turn_id.as_str())
-            && e.at.as_str() >= since
-    };
-    if changes.iter().any(erased) {
+    let trigger = plan.trigger_comment_id.as_deref();
+    let trigger = discussion.comments.iter().find(|c| Some(c.id.as_str()) == trigger);
+    if erased_something(&changes, &plan.turn_id, trigger.map(|c| c.created_at.as_str())) {
         return;
     }
     let request = plan.request.input.iter().find(|s| s.tag == TAG_CURRENT_COMMENT);
@@ -318,6 +310,21 @@ pub(super) fn note_episode<R: tauri::Runtime, E>(
             },
         );
     }
+}
+
+/// Whether the turn `turn_id`, which a comment of `asked_at` started, erased an
+/// entry. The turn ids start again with each process, so an older turn can have
+/// the same one, and its changes are older than that comment.
+pub(super) fn erased_something(
+    changes: &[MemoryEvent],
+    turn_id: &str,
+    asked_at: Option<&str>,
+) -> bool {
+    changes.iter().any(|e| {
+        e.change == ChangeKind::Erased
+            && e.turn_id.as_deref() == Some(turn_id)
+            && asked_at.is_none_or(|asked| e.at.as_str() >= asked)
+    })
 }
 
 /// MEM-FR-EJJB: review a discussion that the author resolved, in the

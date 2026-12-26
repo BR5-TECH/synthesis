@@ -94,7 +94,7 @@ describe("the small window", () => {
     expect(within(dialog).getByText("Card capture")).toBeInTheDocument();
     await userEvent.type(within(dialog).getByPlaceholderText("Message Gerald"), "Is this ready?");
     await userEvent.click(within(dialog).getByRole("button", { name: /^(Send|Post|Reply)/ }));
-    await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ discussionId: THREAD_ID, body: "Is this ready?" }]));
+    await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ discussionId: THREAD_ID, body: "Is this ready?", selection: { featureId: "f1" } }]));
   });
 
   it("GPR-FR-GEPV: Escape closes it with the unsent text kept, and Open the Dashboard goes there", async () => {

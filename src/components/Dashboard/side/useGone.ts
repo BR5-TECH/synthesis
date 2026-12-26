@@ -27,6 +27,8 @@ export function goneFromPlan(
 export function useFileGone(path: string | null): boolean {
   const [gone, setGone] = useState<string | null>(null);
   useEffect(() => {
+    // A file that comes back can be opened again.
+    setGone(null);
     if (path === null) return;
     let live = true;
     const pending = onProjectTreeChanged(() => {

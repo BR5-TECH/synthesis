@@ -17,6 +17,7 @@ import { recordHldRequest } from "../../../state/factoryTabs";
 import { showFactoryRefusal } from "../../../state/factoryToasts";
 import type { FactoryLevel, FactoryPauseReason, FactoryState } from "../../../types";
 import { formatRelative } from "../../ProjectPicker";
+import type { DecisionContext } from "../../../types/conversation";
 import type { DashboardData } from "../useDashboardData";
 import { useSpend } from "../useDashboardData";
 import { GoalLine } from "./GoalLine";
@@ -24,6 +25,12 @@ import { LineMenu } from "./LineMenu";
 import { LineTrack, type LineTarget } from "./LineTrack";
 import { projectLine } from "./projectLineModel";
 import { SpendDialog } from "./SpendDialog";
+
+/** DCC-FR-LLJC: a card asked for the dialog of the limit, once for each number, and where the author decides. */
+export interface LimitAsked {
+  n: number;
+  at?: DecisionContext;
+}
 
 /** PRL-FR-SYJN: who paused new runs, in words. */
 export function pausedWords(reason: FactoryPauseReason, agent: string): string {
@@ -59,8 +66,7 @@ export function ProjectLine({
   agent: string;
   /** The count of what waits for the author, for the menu. */
   waiting: number;
-  /** DCC-FR-LLJC: a card asked for the dialog of the limit, once for each number. */
-  limitAsked: number;
+  limitAsked: LimitAsked;
   /** DSH-FR-EIUY: absent while nothing stands below the cut. */
   onClear?: () => void;
   onOpenMap: () => void;
@@ -85,10 +91,10 @@ export function ProjectLine({
   );
   const current = milestones?.milestones.find((m) => m.current) ?? null;
   const spend = useSpend(current ? { kind: "milestone", itemId: current.itemId } : null);
-  const [spending, setSpending] = useState(false);
+  const [spending, setSpending] = useState<LimitAsked | null>(null);
   const foot = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (limitAsked > 0) setSpending(true);
+    if (limitAsked.n > 0) setSpending(limitAsked);
   }, [limitAsked]);
 
   /** PRL-FR-ZPKP: one operation of the menu, with its record and its refusal. */
@@ -174,7 +180,7 @@ export function ProjectLine({
             onLevel={setLevel}
             onPause={() => void run("new runs paused", () => api.pauseFactory("author"), "New runs were not paused")}
             onResume={() => void run("new runs resumed", api.resumeFactory, "New runs were not resumed")}
-            onSpend={() => setSpending(true)}
+            onSpend={() => setSpending({ n: 0 })}
             onComponent={view.selectComponent}
             onWaits={() => view.openSide({ kind: "waits" })}
             onOpenMap={onOpenMap}
@@ -207,7 +213,7 @@ export function ProjectLine({
       {spend.state.data?.reached && (
         <p className="dash-line__note" data-tone="danger" role="status">
           The limit is reached.{" "}
-          <button type="button" className="dash-link" onClick={() => setSpending(true)}>
+          <button type="button" className="dash-link" onClick={() => setSpending({ n: 0 })}>
             Spend and limit
           </button>
         </p>
@@ -215,7 +221,8 @@ export function ProjectLine({
       {spending && (
         <SpendDialog
           milestone={current ? { itemId: current.itemId, name: current.name, release: current.release ?? null } : null}
-          onClose={() => setSpending(false)}
+          decidedAt={spending.at}
+          onClose={() => setSpending(null)}
           onSaved={spend.reload}
           returnFocus={foot.current?.querySelector<HTMLElement>("[data-testid=line-menu]") ?? null}
         />

@@ -3,7 +3,7 @@
  * time, with its name, the way back, its tab, and **Close**. The content of a
  * thing is that of its tab, with no discussion column (DSD-FR-YRMU).
  */
-import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 
 import { logDebug } from "../../../logging";
 import { MAX_SIDE_SHARE, MIN_SIDE_SHARE, type SideThing } from "../../../state/dashboardView";
@@ -39,6 +39,7 @@ export function Side({
   onShare,
   canGoBack,
   onBack,
+  clicked,
   onOpenTab,
   onClose,
   pager,
@@ -54,6 +55,8 @@ export function Side({
   onShare: (share: number) => void;
   canGoBack: boolean;
   onBack: () => void;
+  /** The last button that the author clicked, for an engine that gives it no focus. */
+  clicked?: RefObject<HTMLElement | null>;
   /** Absent where the thing has no tab. */
   onOpenTab?: () => void;
   onClose: () => void;
@@ -70,11 +73,14 @@ export function Side({
   const opener = useRef<HTMLElement | null>(null);
   // DSD-FR-FXZT: the focus goes back to where the side was opened.
   useEffect(() => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focused = document.activeElement;
+    opener.current = focused instanceof HTMLElement && focused !== document.body ? focused : (clicked?.current ?? null);
     return () => {
       const back = opener.current;
       if (back?.isConnected && (document.activeElement === document.body || document.activeElement === null)) back.focus();
     };
+    // The opener is the one of the moment when the side opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => logDebug(["frontend"], "dashboard side shows", { kind: thing.kind }), [thing.kind]);
 

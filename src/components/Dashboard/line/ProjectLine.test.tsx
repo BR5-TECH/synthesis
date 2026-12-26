@@ -43,7 +43,7 @@ function Host({ full }: { full: boolean }) {
         full={full}
         agent="Gerald"
         waiting={3}
-        limitAsked={0}
+        limitAsked={{ n: 0 }}
         onOpenMap={vi.fn()}
         onReconcile={onReconcile}
       />
@@ -54,7 +54,10 @@ function Host({ full }: { full: boolean }) {
 
 async function show(full = true): Promise<HTMLElement> {
   render(<Host full={full} />);
+  // The plan, the state, and the HLD index arrive on their own.
   await screen.findByRole("button", { name: /^Beta/ });
+  await screen.findByRole("button", { name: /^Card capture/ });
+  await screen.findByRole("button", { name: /^HLD, 4 features/ });
   return screen.getByTestId("project-line");
 }
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));

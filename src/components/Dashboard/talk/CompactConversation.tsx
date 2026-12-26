@@ -13,7 +13,7 @@ import { focusDiscussion } from "../../../state/discussionFocus";
 import { getDiscussionSession, setComposerBody } from "../../../state/discussionSession";
 import type { EditSessionStore } from "../../../state/editSessions";
 import { readMessageSubject, setMessageSubject, type MessageSubject } from "../../../state/messageSubject";
-import type { DecisionEntry } from "../../../types/conversation";
+import type { DecisionContext, DecisionEntry } from "../../../types/conversation";
 import { SpendDialog } from "../line/SpendDialog";
 import { useCardHost } from "../useCardHost";
 import { useDashboardData, useOpenTopics } from "../useDashboardData";
@@ -45,7 +45,7 @@ export function CompactConversation({
   const conversation = useConversation();
   const { topics, refresh: refreshTopics } = useOpenTopics();
   const dropTopic = useDropTopic(refreshTopics);
-  const [limitOpen, setLimitOpen] = useState(false);
+  const [limitAt, setLimitAt] = useState<DecisionContext | null>(null);
   const id = conversation.thread?.id ?? null;
 
   const label = subject?.label ?? null;
@@ -75,7 +75,7 @@ export function CompactConversation({
     agents: conversation.discussions.agents,
     here,
     onShow,
-    onLimit: useCallback(() => setLimitOpen(true), []),
+    onLimit: setLimitAt,
     onDiscuss: quote,
     onDecided: useCallback(() => {
       if (id) focusDiscussion(id, "composer");
@@ -117,10 +117,11 @@ export function CompactConversation({
         onDropTopic={dropTopic}
         onOpenEntry={openEntry}
       />
-      {limitOpen && (
+      {limitAt && (
         <SpendDialog
           milestone={current ? { itemId: current.itemId, name: current.name, release: current.release ?? null } : null}
-          onClose={() => setLimitOpen(false)}
+          decidedAt={limitAt}
+          onClose={() => setLimitAt(null)}
           onSaved={data.refreshAll}
         />
       )}

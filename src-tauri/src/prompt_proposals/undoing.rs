@@ -273,8 +273,17 @@ where
         .and_then(|dir| read_kept(&root, &dir, &proposal_id))
         .map_or(0, |kept| kept.hunks.len());
     let outcome = undo_acceptance(&app, &root, &repo_store, &proposal_id, &by, &tracker)
-        .inspect_err(|e| log_refusal(&app, "undo_acceptance", e))?;
-    let path = &outcome.proposal.path;
-    crate::conversation::edits::record_edits_undone(&app, path, taken_back, decided_at);
-    Ok(outcome)
+        .inspect_err(|e| log_refusal(&app, "undo_acceptance", e));
+    // The file holds the prior text also where the decision comment is still owed.
+    let path = match &outcome {
+        Ok(done) => Some(done.proposal.path.clone()),
+        Err(e) if e == ERR_ACCEPTANCE_INCOMPLETE => {
+            read_proposal(&root, &proposal_id).ok().map(|proposal| proposal.path)
+        }
+        Err(_) => None,
+    };
+    if let Some(path) = path {
+        crate::conversation::edits::record_edits_undone(&app, &path, taken_back, decided_at);
+    }
+    outcome
 }

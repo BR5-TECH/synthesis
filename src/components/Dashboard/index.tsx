@@ -26,10 +26,10 @@ import { setMessageSubject, type MessageSubject } from "../../state/messageSubje
 import { useQuestionSet } from "../../state/questionSets";
 import { requestProjectView } from "../../state/editorViews";
 import type { FactoryItem, InboxItem } from "../../types";
-import type { DecisionEntry, TimelineDay, Topic } from "../../types/conversation";
+import type { DecisionContext, DecisionEntry, TimelineDay, Topic } from "../../types/conversation";
 import { featureComponents, inComponent } from "../Factory/factoryModel";
 import { useWidget } from "../dashboardWidget";
-import { ProjectLine } from "./line/ProjectLine";
+import { ProjectLine, type LimitAsked } from "./line/ProjectLine";
 import { projectLine } from "./line/projectLineModel";
 import type { TaskMark } from "./line/projectLineModel";
 import { DocumentPager, documentsWith } from "./side/DocumentPager";
@@ -102,12 +102,14 @@ export function Dashboard({
   const dropTopic = useDropTopic(refreshTopics);
   const search = useConversationSearch();
   const [now, setNow] = useState(clock);
-  const [current, setCurrent] = useState<{ inboxId: string; title: string } | null>(null);
+  const [opened, setCurrent] = useState<{ inboxId: string; title: string; at: number } | null>(null);
   const [readAt, setReadAt] = useState<string | null>(null);
   const [away, setAway] = useState(false);
   const [gone, setGone] = useState<string | null>(null);
-  const [limitAsked, setLimitAsked] = useState(0);
+  const [limitAsked, setLimitAsked] = useState<LimitAsked>({ n: 0 });
   const page = useRef<HTMLDivElement>(null);
+  /** DSD-FR-FXZT: WebKit gives a clicked button no focus, so the page remembers it. */
+  const clicked = useRef<HTMLElement | null>(null);
 
   const { refresh: refreshTimeline } = timeline;
   useEffect(() => {
@@ -162,6 +164,16 @@ export function Dashboard({
     });
   };
 
+  // DCC-FR-UOJW, DCC-FR-PBFN: the decided line, or the card of a comment, stands in place of the current card.
+  const current = useMemo(() => {
+    if (!opened) return null;
+    const second = Math.floor(opened.at / 1000) * 1000;
+    const decided = conversation.entries.some((e) => e.inboxId === opened.inboxId && Date.parse(e.at) >= second);
+    const shown = comments
+      .slice(visibleFrom)
+      .some((c) => c.attachments.some((a) => a.kind === "decisionCards" && a.items.some((i) => i.inboxId === opened.inboxId)));
+    return decided || shown ? null : opened;
+  }, [opened, conversation.entries, comments, visibleFrom]);
   const cutTime = cut && "at" in cut ? Date.parse(cut.at) : null;
   const decidedHere = conversation.entries.some(
     (e) => e.discussionId === thread?.id && e.inboxId && (cutTime === null || Date.parse(e.at) > cutTime),
@@ -189,7 +201,7 @@ export function Dashboard({
   };
   const { openSide } = view;
   const show = useCallback((thing: SideThing) => openSide(thing), [openSide]);
-  const askLimit = useCallback(() => setLimitAsked((n) => n + 1), []);
+  const askLimit = useCallback((at: DecisionContext) => setLimitAsked((held) => ({ n: held.n + 1, at })), []);
   // DSH-FR-KZMY: the visit ends when the author posts, decides, or leaves.
   const briefAt = useRef<string | null>(null);
   const brief = data.brief.state.data;
@@ -322,15 +334,18 @@ export function Dashboard({
   }, [comments, visibleFrom, loadEarlier, loadLater, rest]);
 
   // DSD-FR-NDVV: the edits that the agent makes for a request of the author open their document.
-  const lastSeen = useRef<string | null>(null);
+  /** The instant of the newest comment that the page saw. A jump in the conversation brings no new one. */
+  const newestSeen = useRef<number | null>(null);
   /** The last message when the author closed the side. */
   const closedAfter = useRef<string | null>(null);
   const { side } = view;
   useEffect(() => {
     if (!last) return;
-    const before = lastSeen.current;
-    lastSeen.current = last.id;
-    if (before === null || before === last.id || last.author.kind !== "agent") return;
+    const at = Date.parse(last.createdAt);
+    const before = newestSeen.current;
+    if (before !== null && at <= before) return;
+    newestSeen.current = at;
+    if (before === null || last.author.kind !== "agent") return;
     const edits = last.attachments.find((a) => a.kind === "promptProposal" && !a.update);
     const asked = comments[comments.length - 2];
     if (edits?.kind !== "promptProposal" || asked?.author.kind !== "human") return;
@@ -351,11 +366,11 @@ export function Dashboard({
         routeFactory({ kind: "roadmap_proposal", itemId: null }, targets);
         return;
       }
-      setCurrent({ inboxId: item.id, title: item.title });
+      setCurrent({ inboxId: item.id, title: item.title, at: clock().getTime() });
       if (item.kind === "hld_hunk") openSide({ kind: "document", path: item.title });
       requestAnimationFrame(() => page.current?.querySelector("[data-testid=current-card]")?.scrollIntoView?.({ block: "nearest" }));
     },
-    [targets, openSide],
+    [targets, openSide, clock],
   );
   const waitingFor = useCallback(
     (itemId: string) =>
@@ -541,7 +556,14 @@ export function Dashboard({
   ) : null;
 
   return (
-    <div className="dash-page" data-testid="dashboard" ref={page}>
+    <div
+      className="dash-page"
+      data-testid="dashboard"
+      ref={page}
+      onClickCapture={(e) => {
+        clicked.current = (e.target as Element).closest<HTMLElement>("button");
+      }}
+    >
       <div className="dash-main">
         <ProjectLine
           data={data}
@@ -573,8 +595,16 @@ export function Dashboard({
             search={search}
             onMark={(mark) => {
               if (mark.commentId) return void goTo(mark.commentId);
-              const entry = conversation.entries.find((e) => e.id === mark.entryId);
-              if (entry) openEntry(entry);
+              const known = conversation.entries.find((e) => e.id === mark.entryId);
+              if (known) return openEntry(known);
+              // The conversation holds the entries of its own part alone.
+              void api.listDecisions(mark.at, mark.at).then(
+                (list) => {
+                  const entry = list.find((e) => e.id === mark.entryId);
+                  if (entry) openEntry(entry);
+                },
+                (e: unknown) => logWarn(["frontend"], "a decision could not be read", { code: factoryErrorCode(e) }),
+              );
             }}
             onDay={(day) => {
               if (day.firstCommentId) void goTo(day.firstCommentId);
@@ -625,6 +655,7 @@ export function Dashboard({
               onCloseCurrent={() => setCurrent(null)}
               topics={openTopics}
               onDropTopic={dropTopic}
+              now={now}
               onOpenEntry={openEntry}
               onPosted={markSeen}
             />
@@ -640,6 +671,7 @@ export function Dashboard({
           onShare={view.setSideShare}
           canGoBack={view.back.length > 0}
           onBack={view.goBack}
+          clicked={clicked}
           onOpenTab={side.kind === "milestone" || side.kind === "waits" ? undefined : openTab}
           onClose={() => {
             closedAfter.current = last?.id ?? null;

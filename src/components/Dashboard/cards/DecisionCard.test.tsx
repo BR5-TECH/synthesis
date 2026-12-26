@@ -23,7 +23,7 @@ import { factoryState, hldIndex, inboxItem, item, plan, spend } from "../../../t
 import type { GoPreview, InboxItem, MergeState } from "../../../types";
 import type { DecisionEntry } from "../../../types/conversation";
 import { DecisionCard, type CardHost } from "./DecisionCard";
-import { limitScopes } from "./FactoryCards";
+import { goNeedsWindow, limitIsNear, limitScopes } from "./FactoryCards";
 
 let backend: DashboardBackend;
 let host: CardHost;
@@ -165,6 +165,8 @@ describe("the card of a run", () => {
     await screen.findByTestId("card-failed");
     // The run has no pull request, so there is nothing to send back.
     expect(screen.queryByRole("button", { name: "Send back…" })).toBeNull();
+    await press("Open the run");
+    expect(host.onShow).toHaveBeenCalledWith({ kind: "run", runId: "r4", view: "failure" });
     await press("Start again");
     expect(backend.calls("restart_factory_item")).toEqual([{ itemId: "x1", ...at("i3") }]);
     await press("More for Decline text");
@@ -206,9 +208,15 @@ describe("the card of a Go", () => {
 
   it("DCC-FR-GZUK, DCC-FR-TEVZ: Go passes what the preview showed", async () => {
     backend.answers.preview_factory_go = preview();
+    backend.answers.load_factory_spend = spend({ money: 41.2, limit: { money: 50, tokens: null } });
     backend.answers.go_factory = { complete: true };
     show(go);
     await screen.findByTestId("card-go");
+    const card = screen.getByTestId("card-go");
+    expect(card).toHaveTextContent("Approves 1 change request, starts 1 now.");
+    expect(card).toHaveTextContent("Beta spent $41.20 of $50.00, which is near its limit.");
+    await press("Refund API");
+    expect(host.onShow).toHaveBeenCalledWith({ kind: "change_request", itemId: "t3" });
     await press("Go");
     expect(backend.calls("go_factory")[0]).toMatchObject({ scope: { kind: "feature", itemId: "f2" }, planRevision: "rev-1", order: [], hold: [], mergeRule: null, ...at("i5") });
     await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
@@ -221,6 +229,31 @@ describe("the card of a Go", () => {
     expect(screen.queryByRole("button", { name: "Go" })).toBeNull();
     await press("Choose…");
     expect(batchDecisionRequest()).toMatchObject({ go: { scope: { kind: "feature", itemId: "f2" } } });
+  });
+
+  it("DCC-FR-GZUK: an item that was approved and changed after that needs the window", async () => {
+    backend.answers.preview_factory_go = preview();
+    const items = factoryState().items.map((i) => (i.itemId === "t3" ? { ...i, approval: "scope_changed" as const } : i));
+    show(go, { state: factoryState({ items }) });
+    await screen.findByTestId("card-go");
+    expect(screen.queryByRole("button", { name: "Go" })).toBeNull();
+  });
+
+  it.each([
+    ["6 rows", preview(), 6, false],
+    ["7 rows", preview(), 7, true],
+    ["an overlap", preview({ overlaps: [{ items: ["t2", "t3"], paths: ["a.ts"] }] }), 1, true],
+  ])("DCC-FR-GZUK: %s", (_name, shown, rows, needs) => {
+    expect(goNeedsWindow(shown, rows)).toBe(needs);
+  });
+
+  it.each([
+    ["no limit", spend(), false],
+    ["79% of the money", spend({ money: 79, limit: { money: 100, tokens: null } }), false],
+    ["80% of the money", spend({ money: 80, limit: { money: 100, tokens: null } }), true],
+    ["80% of the tokens", spend({ limit: { money: null, tokens: 1_500_000 } }), true],
+  ])("DCC-FR-TEVZ: a limit with %s", (_name, held, near) => {
+    expect(limitIsNear(held)).toBe(near);
   });
 
   it("DCC-FR-EICT: a Go that stopped in the middle is no decision that is done", async () => {
@@ -241,9 +274,9 @@ describe("the card of the limit", () => {
     backend.answers.resume_factory = factoryState();
     show(inboxItem("i6", "cost_gate", { title: "Beta, R1" }));
     const card = screen.getByTestId("card-limit");
-    await waitFor(() => expect(card).toHaveTextContent(/Beta.*\$120.*The limit is \$100.*R1.*\$300.*The limit is \$250/));
+    await waitFor(() => expect(card).toHaveTextContent(/Beta\$120.00 of \$100.00R1\$300.00 of \$250.00/));
     await press("Raise the limit…");
-    expect(host.onLimit).toHaveBeenCalledOnce();
+    expect(host.onLimit).toHaveBeenCalledWith({ ...DECIDED_AT, inboxId: "i6" });
     await press("Resume new runs");
     expect(backend.calls("resume_factory")).toEqual([at("i6")]);
   });
@@ -280,6 +313,25 @@ describe("a card that waits for nobody", () => {
     expect(screen.getByTestId("decided-card")).toHaveTextContent("Reading");
     rerender(<DecisionCard inboxId="i1" title="Tokenize" commentId={COMMENT} host={host} />);
     expect(screen.getByTestId("card-closed")).toHaveTextContent("Closed");
+  });
+
+  it("DCC-FR-XMTY: a decision of another surface folds the card, but not an older one or one about other work", () => {
+    const elsewhere = { ...entry, inboxId: null };
+    const state = factoryState({ items: [item("t1", "task", { runs: ["r1"] })] });
+    const word = (inboxId: string, since: string, entries: DecisionEntry[]) => {
+      cleanup();
+      render(<DecisionCard inboxId={inboxId} title="Tokenize" commentId={COMMENT} since={since} host={{ ...host, state, entries }} />);
+      return screen.queryByTestId("decided-card") ? "decided" : "closed";
+    };
+    const before = "2026-12-26T12:00:00Z";
+    const run = (kind: DecisionEntry["kind"]) => ({ ...elsewhere, kind, subject: { kind: "run" as const, ref: "r1", name: "Tokenize" } });
+    // The id of an inbox item is its kind with its source. The source of a merge is the run.
+    expect(word("merge:r1", before, [elsewhere])).toBe("decided");
+    expect(word("run_question:r1", before, [run("answer")])).toBe("decided");
+    expect(word("run_question:r2", before, [run("answer")])).toBe("closed");
+    expect(word("merge:r1", before, [run("answer")])).toBe("closed");
+    expect(word("merge:r1", "2026-12-26T13:00:00Z", [elsewhere])).toBe("closed");
+    expect(word("merge:r1", before, [{ ...elsewhere, outcome: "undone" }])).toBe("closed");
   });
 
   it("DCC-FR-UOJW: only the card that the author opened can be closed", async () => {

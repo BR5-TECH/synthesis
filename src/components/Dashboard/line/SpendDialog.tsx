@@ -15,6 +15,7 @@ import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErrors";
 import { showFactoryDone } from "../../../state/factoryToasts";
 import type { Spend, SpendLimit, SpendScope } from "../../../types";
+import type { DecisionContext } from "../../../types/conversation";
 import { Modal } from "../../DraftsPanelParts";
 import { formatMoney, spendAmount } from "../../Factory/factoryModel";
 
@@ -56,12 +57,15 @@ const fieldText = (value: number | null | undefined) => (value === null || value
 
 export function SpendDialog({
   milestone,
+  decidedAt,
   onClose,
   onSaved,
   returnFocus,
 }: {
   /** The current milestone, or null where the plan has none. */
   milestone: LimitMilestone | null;
+  /** DCC-FR-JRZT: where the author decides, for a dialog that a card opened. */
+  decidedAt?: DecisionContext;
   onClose: () => void;
   /** PRL-FR-ASPK: the line reads again. */
   onSaved: () => void;
@@ -134,7 +138,7 @@ export function SpendDialog({
     setError(null);
     const fields = { scope: scope.kind, clear: limit === null };
     try {
-      await api.setFactoryLimit(scope, limit);
+      await api.setFactoryLimit(scope, limit, decidedAt);
       logInfo(["frontend"], "factory limit set", fields);
       const where = scope.kind === "release" ? `release ${scope.name}` : (milestone?.name ?? "");
       showFactoryDone(limit === null ? "Limit cleared" : "Limit saved", where);

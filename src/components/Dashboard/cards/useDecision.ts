@@ -7,6 +7,9 @@ import { useCallback, useRef, useState } from "react";
 import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErrors";
 
+/** What an act answers where the author cancelled it. Nothing was decided. */
+export const CANCELLED = Symbol("cancelled");
+
 export interface Decision {
   busy: boolean;
   error: string | null;
@@ -28,7 +31,7 @@ export function useDecision(onDecided: (kind: string) => void): Decision {
     setBusy(true);
     setError(null);
     try {
-      await act();
+      if ((await act()) === CANCELLED) return false;
       logInfo(["frontend"], "decided on a card", { kind, outcome: "done" });
       done.current(kind);
       return true;

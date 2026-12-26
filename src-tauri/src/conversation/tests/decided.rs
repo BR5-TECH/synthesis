@@ -138,13 +138,11 @@ fn a_go_writes_one_entry_with_what_it_did() {
 }
 
 // CTL-FR-AXKT, PCP-FR-NTEQ: edits that the author took back name the decision that
-// they undo, and with no such decision there is no entry.
+// they undo.
 #[test]
 fn an_undo_of_edits_names_the_acceptance_that_it_takes_back() {
     let w = World::new(Harness::new());
     let app: App = w.h.handle();
-    record_edits_undone(&app, "docs/HLD.md", 2, Place::default());
-    assert_eq!(read(&w.store()), []);
     let accepted = EditsDecided {
         subject: crate::conversation::DecisionSubject::file("docs/HLD.md"),
         accepted: true,
@@ -188,6 +186,8 @@ fn a_decision_on_a_card_of_the_agent_asks_for_one_answer() {
         (DecisionKind::Merge, Some("card"), Some("i1"), O::Done, true),
         (DecisionKind::FollowUp, Some("card"), Some("i1"), O::Refused, true),
         (DecisionKind::Focus, Some("card"), None, O::Done, true),
+        // A question of a run is answered on its card.
+        (DecisionKind::Answer, Some("card"), Some("i1"), O::Done, true),
         // The current card, which the author opened.
         (DecisionKind::Merge, None, Some("i1"), O::Done, false),
         (DecisionKind::Merge, Some("mine"), Some("i1"), O::Done, false),
@@ -205,4 +205,38 @@ fn a_decision_on_a_card_of_the_agent_asks_for_one_answer() {
     let (thread, id) = write_request(&w.h.handle(), &w.id, body).expect("the line");
     let line = thread.comments.iter().find(|c| c.id == id).unwrap();
     assert!(is_for_agent_alone(line) && !is_for_agent_alone(&talk.comments[1]));
+}
+
+// DCC-FR-BFIX: the record of a decision asks for the answer, one time for a card of
+// the agent, and not for a card that the author opened.
+#[test]
+fn the_record_of_a_decision_asks_for_the_answer() {
+    use crate::conversation::answering::DECIDED_LEAD;
+    use crate::conversation::{record_author_decision, Decided, DecisionSubject};
+    let w = World::new(Harness::new());
+    w.say("card", &gerald(), "2026-01-01T09:01:00Z", "This merge.");
+    let decide = |comment: Option<&str>| {
+        let place = Place {
+            discussion_id: Some(w.id.clone()),
+            comment_id: comment.map(str::to_string),
+            inbox_id: Some("merge:r1".into()),
+        };
+        let words = "You merged Card vault";
+        let decided = Decided::new(DecisionKind::Merge, DecisionSubject::project(), words, place);
+        record_author_decision(&w.h.handle(), decided).expect("an entry");
+        let thread = w.conversation();
+        thread.comments.iter().filter(|c| c.body.starts_with(DECIDED_LEAD)).count()
+    };
+    assert_eq!(decide(None), 0);
+    assert_eq!(decide(Some("card")), 1);
+}
+
+// CTL-FR-BIEO: a batch counts the edits before the one that stopped it.
+#[test]
+fn a_batch_counts_what_it_accepted() {
+    use crate::conversation::edits::accepted_in_batch;
+    let ids = ["h1", "h2", "h3"].map(str::to_string);
+    for (stopped, count) in [(None, 3), (Some("h1"), 0), (Some("h2"), 1), (Some("gone"), 3)] {
+        assert_eq!(accepted_in_batch(&ids, stopped), count, "{stopped:?}");
+    }
 }

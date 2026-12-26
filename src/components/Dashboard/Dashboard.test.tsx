@@ -26,6 +26,7 @@ vi.mock("./side/DocumentView", () => ({ DocumentView: ({ path }: { path: string 
 
 import { requestDashboardAsk, requestDashboardAttention, requestDashboardComment } from "../../state/dashboardRequests";
 import { EditSessionStore } from "../../state/editSessions";
+import { editorViewOf } from "../../state/editorViews";
 import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
 import { ago, dashboardBackend, NOW, refuse, said, THREAD_ID, type DashboardBackend } from "../../test/dashboardFixtures";
 import { factoryState, inboxItem } from "../../test/factoryFixtures";
@@ -35,6 +36,7 @@ import { Dashboard } from "./index";
 let backend: DashboardBackend;
 let now = NOW;
 const onRevealDiscussion = vi.fn();
+const onOpenFile = vi.fn();
 const onOpenNotes = vi.fn();
 
 beforeEach(() => {
@@ -44,6 +46,7 @@ beforeEach(() => {
   logged.length = 0;
   onRevealDiscussion.mockClear();
   onOpenNotes.mockClear();
+  onOpenFile.mockClear();
 });
 afterEach(cleanup);
 
@@ -53,7 +56,7 @@ const renderPage = () =>
       sessions={new EditSessionStore()}
       projectKey="/p"
       clock={() => now}
-      onOpenFile={vi.fn()}
+      onOpenFile={onOpenFile}
       onOpenRun={vi.fn()}
       onOpenRuns={vi.fn()}
       onShowDeliveryItem={vi.fn()}
@@ -167,6 +170,37 @@ describe("the conversation", () => {
     expect(await screen.findByPlaceholderText(/What do you want to work on|Message Gerald/)).toBeInTheDocument();
   });
 
+  it("DSH-FR-QJEY: a scroll to the top reads the earlier messages, which stand before the others", async () => {
+    backend.comments = [said("gerald", "Card form is next.", 4)];
+    backend.earlier = 1;
+    const early = said("me", "Which fraud rules?", 60);
+    backend.answers.read_discussion_page = { discussion: { ...backend.thread(), comments: [] }, comments: [early], earlier: 0, later: 1 };
+    renderPage();
+    const list = (await screen.findByText("Card form is next.")).closest(".comment-card__messages")!;
+    fireEvent.scroll(list);
+    expect(await screen.findByText("Which fraud rules?")).toBeInTheDocument();
+    expect(backend.calls("read_discussion_page")[0]).toMatchObject({ before: backend.comments[0].id });
+    expect([...list.querySelectorAll("[data-comment-id]")].map((el) => el.getAttribute("data-comment-id"))).toEqual([early.id, backend.comments[0].id]);
+  });
+
+  it("DCC-FR-PVGX: a question of an old topic names its day, and the author can drop it", async () => {
+    backend.comments = [said("gerald", "Card form needs one answer.", 4)];
+    backend.topics = [topic("tp1", { startedAt: ago(60 * 24 * 4) })];
+    backend.answers.read_discussion_question_set = {
+      setId: "qs1",
+      discussionId: THREAD_ID,
+      askedBy: { kind: "agent", agentId: "g", handle: "Gerald" },
+      askedAt: ago(4),
+      questions: [{ position: 1, text: "How often?", options: [{ position: 1, value: "Two times" }] }],
+    };
+    backend.answers.drop_conversation_topic = topic("tp1", { state: "dropped" });
+    renderPage();
+    const block = await screen.findByTestId("discussion-questions");
+    await waitFor(() => expect(block).toHaveTextContent("From Tuesday"));
+    await press("Not needed any more", block);
+    expect(backend.calls("drop_conversation_topic")).toEqual([{ topicId: "tp1" }]);
+  });
+
   it("DSH-FR-17: a part that fails or never answers does not stop the conversation", async () => {
     backend.comments = [said("gerald", "Card form is next.", 4)];
     backend.answers.get_factory_brief = refuse("io_failed");
@@ -235,6 +269,41 @@ describe("the parts at rest", () => {
     expect(screen.queryByTestId("current-card")).toBeNull();
   });
 
+  it("DCC-FR-UOJW, DCC-FR-PBFN: the current card gives way to its decided line, and to the card of a comment", async () => {
+    backend.comments = [said("gerald", "Card form is next.", 4)];
+    backend.inbox = [inboxItem("cost_gate", "cost_gate", { title: "Beta" })];
+    backend.answers.resume_factory = () => {
+      backend.inbox = [];
+      backend.entries = [
+        { id: "e1", at: ago(0), kind: "resume", outcome: "done", subject: { kind: "project", ref: null, name: "the project" }, words: "You resumed new runs", discussionId: THREAD_ID, inboxId: "cost_gate" },
+      ];
+      return factoryState();
+    };
+    renderPage();
+    await screen.findByText("Card form is next.");
+    const open = async () => {
+      act(() => requestDashboardAttention(true));
+      await userEvent.click(await within(await screen.findByRole("complementary", { name: "Waits for you" })).findByRole("button", { name: /Decide/ }));
+      return screen.findByTestId("current-card");
+    };
+    // A comment that names the same item shows the card in place of the current one.
+    await open();
+    const attachments = [{ kind: "decisionCards", items: [{ inboxId: "cost_gate", title: "Beta" }] }] as never;
+    backend.comments = [...backend.comments, said("gerald", "The limit stops new runs.", 0, { attachments })];
+    backend.emit("discussion-changed", backend.thread());
+    await waitFor(() => expect(screen.queryByTestId("current-card")).toBeNull());
+    expect(screen.getAllByTestId("card-limit")).toHaveLength(1);
+    // With no such comment, the decided line stands in its place, one time.
+    cleanup();
+    backend.comments = backend.comments.slice(0, 1);
+    renderPage();
+    await screen.findByText("Card form is next.");
+    await press("Resume new runs", await open());
+    backend.emit("conversation-timeline-changed");
+    await waitFor(() => expect(screen.queryByTestId("current-card")).toBeNull());
+    expect(screen.getAllByTestId("decided-card")).toHaveLength(1);
+  });
+
   it("DSH-FR-JVXV, DSH-FR-JNMK, DSH-FR-YTLV, DSH-FR-JWNA: an open topic continues, opens its thread, or is dropped", async () => {
     yesterday();
     const { comments } = backend;
@@ -269,7 +338,16 @@ describe("the parts at rest", () => {
     await userEvent.type(await screen.findByRole("textbox", { name: /./ }), "Go on");
     await press(/^(Send|Post|Reply)/);
     await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ discussionId: THREAD_ID, body: "Go on" }]));
-    await waitFor(() => expect(backend.calls("mark_factory_brief_seen")).toHaveLength(1));
+    await waitFor(() => expect(backend.calls("mark_factory_brief_seen")).toEqual([{ at: NOW.toISOString() }]));
+    cleanup();
+    expect(backend.calls("mark_factory_brief_seen")).toHaveLength(1);
+    // With no message and no decision, the visit ends when the author leaves the page.
+    renderPage();
+    await screen.findByTestId("changes").catch(() => screen.findByTestId("dashboard"));
+    await waitFor(() => expect(backend.calls("get_factory_brief").length).toBeGreaterThan(1));
+    await screen.findByText("Go on");
+    cleanup();
+    expect(backend.calls("mark_factory_brief_seen")).toHaveLength(2);
   });
 
   it("DSH-FR-CCGI, PRL-FR-DSEZ: a new project, whose conversation holds the opening line alone, starts with a text of the agent", async () => {
@@ -295,6 +373,7 @@ describe("requests of other surfaces", () => {
     act(() => requestDashboardComment(far.id));
     expect(await screen.findByText("Which fraud rules?")).toBeInTheDocument();
     expect(backend.calls("read_discussion_page")[0]).toMatchObject({ discussionId: THREAD_ID, around: far.id });
+    await waitFor(() => expect(document.querySelector(`[data-comment-id="${far.id}"]`)).toHaveAttribute("data-found", "true"));
     await press("Back to today");
     expect(await screen.findByText("It changes the API.")).toBeInTheDocument();
   });
@@ -309,6 +388,37 @@ describe("requests of other surfaces", () => {
       { date: "2026-12-26", firstCommentId: backend.comments[0].id, marks: [{ kind: "decided", title: "You gave the Go for Beta", detail: "", at: ago(1), commentId: null, entryId: "e1", topicId: null }] },
     ];
     backend.emit("conversation-timeline-changed");
+    await userEvent.click(await screen.findByRole("button", { name: /Decided. You gave the Go for Beta/ }));
+    expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "milestone");
+  });
+
+  it("DSH-FR-IIZX: a second request waits for the part that is read, and is not lost", async () => {
+    backend.comments = [said("gerald", "Card form is next.", 4)];
+    const [one, two] = [said("me", "Which fraud rules?", 60 * 24 * 60), said("me", "Which countries?", 60 * 24 * 90)];
+    const waiting: (() => void)[] = [];
+    backend.answers.read_discussion_page = ({ around }: { around: string }) =>
+      new Promise((resolve) =>
+        waiting.push(() => resolve({ discussion: { ...backend.thread(), comments: [] }, comments: [around === one.id ? one : two], earlier: 9, later: 9 })),
+      );
+    renderPage();
+    await screen.findByText("Card form is next.");
+    act(() => requestDashboardComment(one.id));
+    act(() => requestDashboardComment(two.id));
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    waiting[0]();
+    await waitFor(() => expect(waiting).toHaveLength(2));
+    waiting[1]();
+    expect(await screen.findByText("Which countries?")).toBeInTheDocument();
+  });
+
+  it("TLN-FR-YOEH: an old decision with no comment opens its subject, also before the part that is held", async () => {
+    backend.comments = [said("gerald", "Card form is next.", 4)];
+    const at = ago(60 * 24 * 9);
+    backend.entries = [{ id: "e1", at, kind: "go", outcome: "done", subject: { kind: "milestone", ref: "m1", name: "Beta" }, words: "You gave the Go for Beta" }];
+    backend.timeline = [
+      { date: "2026-12-17", firstCommentId: null, marks: [{ kind: "decided", title: "You gave the Go for Beta", detail: "", at, commentId: null, entryId: "e1", topicId: null }] },
+    ];
+    renderPage();
     await userEvent.click(await screen.findByRole("button", { name: /Decided. You gave the Go for Beta/ }));
     expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "milestone");
   });
@@ -349,9 +459,31 @@ describe("the side", () => {
     // The conversation keeps its place, and the side stands after it (DSH-FR-HRTU).
     expect(screen.getByTestId("dashboard").lastElementChild).toBe(screen.getByTestId("dashboard-side"));
     await userEvent.click(screen.getByTestId("side-close"));
-    backend.comments = [...backend.comments, said("gerald", "One more.", 0, { attachments: edits })];
-    backend.emit("discussion-changed", backend.thread());
-    await screen.findByText("One more.");
+    const arrives = async (comment: ReturnType<typeof said>) => {
+      backend.comments = [...backend.comments, comment];
+      backend.emit("discussion-changed", backend.thread());
+      await waitFor(() => expect(document.querySelector(`[data-comment-id="${comment.id}"]`)).toBeInTheDocument());
+    };
+    // Edits that nobody asked for open nothing.
+    await arrives(said("gerald", "One more.", -1, { attachments: edits }));
+    expect(screen.queryByTestId("dashboard-side")).toBeNull();
+    // The author asks, opens the document, and closes it while the agent works: it stays closed.
+    await arrives(said("me", "Now the API.", -2));
+    await userEvent.click(within(screen.getByTestId("project-line")).getByRole("button", { name: /^Beta/ }));
+    await userEvent.click(await screen.findByTestId("side-close"));
+    await arrives(said("gerald", "The API too.", -3, { attachments: edits }));
+    expect(screen.queryByTestId("dashboard-side")).toBeNull();
+    // For the next request it opens again.
+    await arrives(said("me", "And the names.", -4));
+    await arrives(said("gerald", "The names.", -5, { attachments: edits }));
+    await userEvent.click(await screen.findByTestId("side-close"));
+    // A jump and the way back bring no new edits.
+    const far = said("me", "Which fraud rules?", 60 * 24 * 60);
+    backend.answers.read_discussion_page = { discussion: { ...backend.thread(), comments: [] }, comments: [far], earlier: 0, later: 40 };
+    act(() => requestDashboardComment(far.id));
+    await screen.findByText("Which fraud rules?");
+    await press("Back to today");
+    await screen.findByText("The names.");
     expect(screen.queryByTestId("dashboard-side")).toBeNull();
     // The records name the kind of the thing, and no file and no message.
     expect(logged.map(([, message, fields]) => [message, fields])).toContainEqual(["dashboard side closed", { kind: "document" }]);
@@ -374,6 +506,32 @@ describe("the side", () => {
     expect(Number(split.getAttribute("aria-valuenow"))).toBeGreaterThan(width);
     fireEvent.keyDown(split, { key: "Escape" });
     expect(screen.queryByTestId("dashboard-side")).toBeNull();
+    expect(beta).toHaveFocus();
+    // WebKit gives a clicked button no focus. The focus returns to it all the same.
+    act(() => beta.blur());
+    fireEvent.click(beta);
+    const again = within(await screen.findByTestId("dashboard-side")).getByRole("separator", { name: "Width of the side" });
+    act(() => again.focus());
+    fireEvent.keyDown(again, { key: "Escape" });
+    expect(beta).toHaveFocus();
+  });
+
+  it("DSD-FR-BRPV: a file that is gone closes the side, and it opens again after it came back", async () => {
+    backend.comments = [said("gerald", "Card form is next.", 4)];
+    backend.entries = [{ id: "e1", at: ago(1), kind: "edits", outcome: "done", subject: { kind: "file", ref: "docs/HLD.md", name: "HLD.md" }, words: "You accepted 1 edit in HLD.md" }];
+    renderPage();
+    const line = await screen.findByTestId("decision-line");
+    await press("HLD.md", line);
+    await screen.findByTestId("document-view");
+    const read = backend.answers.load_artifact_contents_by_id;
+    backend.answers.load_artifact_contents_by_id = refuse("artifact_not_found");
+    backend.emit("project-tree-changed", {});
+    expect(await screen.findByText("HLD.md is no longer in the project.")).toBeInTheDocument();
+    expect(screen.queryByTestId("dashboard-side")).toBeNull();
+    if (read === undefined) delete backend.answers.load_artifact_contents_by_id;
+    await press("HLD.md", line);
+    expect(await screen.findByTestId("document-view")).toBeInTheDocument();
+    expect(screen.queryByText("HLD.md is no longer in the project.")).toBeNull();
   });
 
   it("DSD-FR-NELW, DSH-FR-ODRO: a row of a milestone becomes the subject of the next message, which carries it one time", async () => {
@@ -388,6 +546,16 @@ describe("the side", () => {
     await press(/^(Send|Post|Reply)/);
     await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ body: "Why does it wait?", selection: { itemId: "t2" } }]));
     await waitFor(() => expect(screen.queryByTestId("composer-subject")).toBeNull());
+  });
+
+  it("DSD-FR-RKKA: a document opens in its tab with the conversation of the project", async () => {
+    backend.comments = [said("gerald", "Card form is next.", 4)];
+    backend.entries = [{ id: "e1", at: ago(1), kind: "edits", outcome: "done", subject: { kind: "file", ref: "docs/HLD.md", name: "HLD.md" }, words: "You accepted 1 edit in HLD.md" }];
+    renderPage();
+    await press("HLD.md", await screen.findByTestId("decision-line"));
+    await press("Open in a tab", await screen.findByTestId("dashboard-side"));
+    expect(onOpenFile).toHaveBeenCalledWith("docs/HLD.md");
+    expect(editorViewOf("docs/HLD.md")).toBe("project");
   });
 
   it("DSD-FR-BRPV: a thing that leaves the plan closes the side with one line", async () => {

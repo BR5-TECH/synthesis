@@ -8,6 +8,7 @@ import { useCallback, useMemo } from "react";
 
 import type { SideThing } from "../../state/dashboardView";
 import type { EditSessionStore } from "../../state/editSessions";
+import type { DecisionContext } from "../../types/conversation";
 import type { ProjectAgent } from "../../types";
 import type { CardHost } from "./cards/DecisionCard";
 import type { Conversation } from "./talk/useConversation";
@@ -30,7 +31,7 @@ export function useCardHost({
   agents: readonly ProjectAgent[];
   here?: string | null;
   onShow: (thing: SideThing) => void;
-  onLimit: () => void;
+  onLimit: (at: DecisionContext) => void;
   onDiscuss: (text: string) => void;
   /** Called after the core took a decision of a card. */
   onDecided?: () => void;

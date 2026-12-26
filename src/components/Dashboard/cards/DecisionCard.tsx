@@ -36,16 +36,59 @@ export interface CardHost {
   here?: string | null;
   onShow: (thing: SideThing) => void;
   /** DCC-FR-LLJC: open the dialog of the limit. */
-  onLimit: () => void;
+  onLimit: (at: DecisionContext) => void;
   onDiscuss: (text: string) => void;
   /** Read again what a decision changed. */
   onChanged: () => void;
+}
+
+/** The decisions that take an inbox item of each kind away. */
+const DECIDES: Partial<Record<string, readonly DecisionEntry["kind"][]>> = {
+  run_question: ["answer", "discard"],
+  failed_run: ["restart", "send_back", "discard"],
+  cost_gate: ["limit", "resume"],
+  go: ["go", "approve"],
+  merge: ["merge", "send_back"],
+  queue_proposal: ["queue"],
+  focus_proposal: ["focus"],
+};
+
+/**
+ * DCC-FR-XMTY: the decision of another surface on the item of a card. Such an
+ * entry names no inbox item. The id of an inbox item is its kind with its source
+ * (DIB-FR-SHUT), which is a run, a plan item, or nothing.
+ */
+export function decidedElsewhere(
+  inboxId: string,
+  since: string | null,
+  { entries, state }: Pick<CardHost, "entries" | "state">,
+): DecisionEntry | null {
+  const [kind, ...rest] = inboxId.split(":");
+  const source = rest.join(":");
+  const item = state?.items.find((i) => i.runs.includes(source))?.itemId;
+  const isAbout = ({ kind: subject, ref }: DecisionEntry["subject"]) =>
+    subject === "project" || source === "" || ref === source || (item !== undefined && ref === item);
+  const from = since === null ? null : Date.parse(since);
+  return (
+    [...entries]
+      .reverse()
+      .find(
+        (e) =>
+          !e.inboxId &&
+          e.outcome !== "undone" &&
+          from !== null &&
+          Date.parse(e.at) >= from &&
+          DECIDES[kind]?.includes(e.kind) === true &&
+          isAbout(e.subject),
+      ) ?? null
+  );
 }
 
 export function DecisionCard({
   inboxId,
   title,
   commentId,
+  since = null,
   host,
   onClose,
 }: {
@@ -54,11 +97,13 @@ export function DecisionCard({
   title: string;
   /** The comment that holds the card. Null for the card that the author opened. */
   commentId: string | null;
+  /** When the card was shown: a decision before that is not about it. */
+  since?: string | null;
   host: CardHost;
   onClose?: () => void;
 }): ReactNode {
   const item = host.inbox?.find((i) => i.id === inboxId) ?? null;
-  const entry = [...host.entries].reverse().find((e) => e.inboxId === inboxId) ?? null;
+  const entry = [...host.entries].reverse().find((e) => e.inboxId === inboxId) ?? decidedElsewhere(inboxId, since, host);
   const at: DecisionContext = { discussionId: host.discussionId, commentId, inboxId };
 
   if (!item) {

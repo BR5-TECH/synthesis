@@ -17,8 +17,8 @@ import type { DecisionContext, DecisionEntry } from "../../../types/conversation
 import type { SideThing } from "../../../state/dashboardView";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { FoldedCard, OpenCard } from "./CardParts";
-import { acceptEdits, CANCELLED, editRefusal, rejectEdits, undoEdits, type EditDecisionInput } from "./fileEdits";
-import { useDecision } from "./useDecision";
+import { acceptEdits, editRefusal, rejectEdits, undoEdits, type EditDecisionInput } from "./fileEdits";
+import { CANCELLED, useDecision } from "./useDecision";
 
 export interface EditReference {
   proposalId: string;
@@ -158,10 +158,13 @@ export function EditsCard({
   }
 
   const each = async (act: (proposal: PromptChangeProposal, ids: string[]) => Promise<unknown>) => {
+    let decided = 0;
     for (const { proposal, ids } of waiting) {
       if (ids.length === 0) continue;
       const outcome = await act(proposal, ids);
-      if (outcome === CANCELLED) return;
+      // What was decided before the author cancelled stays decided.
+      if (outcome === CANCELLED) return decided === 0 ? CANCELLED : undefined;
+      decided += 1;
       const stopped = (outcome as { stopped?: { error?: string } } | null)?.stopped;
       if (stopped) throw new Error(stopped.error ?? "One edit could not be accepted. Look at it in the document.");
     }
@@ -182,7 +185,11 @@ export function EditsCard({
           disabled={busy}
           onClick={() =>
             void decide("undo_edits", async () => {
-              for (const p of undoable) if ((await undoEdits(input(p))) === CANCELLED) return;
+              let undone = 0;
+              for (const p of undoable) {
+                if ((await undoEdits(input(p))) === CANCELLED) return undone === 0 ? CANCELLED : undefined;
+                undone += 1;
+              }
             }, editRefusal)
           }
         >

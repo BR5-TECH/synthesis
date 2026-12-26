@@ -234,3 +234,48 @@ fn a_turn_gets_the_topics_of_its_conversation() {
     let own = of(&hld);
     assert!(own.starts_with("Topics of this discussion:\n") && !own.contains("Refunds"), "{own}");
 }
+
+// TPL-FR-POYV: only the change from open to a closed state gives the comments of a
+// topic to the review of the memory.
+#[test]
+fn a_topic_is_reviewed_when_it_closes() {
+    let w = world();
+    let rows = [
+        (r#"{"title":"Refunds","state":"open"}"#, false),
+        (r#"{"title":"Refunds","state":"no_decision"}"#, true),
+        // A new topic that is closed from the start was never tracked.
+        (r#"{"title":"Name","state":"decided"}"#, false),
+        (r#"{"title":"Days","state":"open"}"#, false),
+        (r#"{"title":"Days","state":"decided","outcome":"60"}"#, true),
+    ];
+    for (at, (tag, closes)) in rows.into_iter().enumerate() {
+        w.say(&format!("c{at}"), &gerald(), "2026-01-01T09:00:00Z", &tagged(tag));
+        let closed = crate::conversation::notices::take(&w.id)
+            .into_iter()
+            .filter_map(|notice| notice.closed)
+            .count();
+        assert_eq!(closed, usize::from(closes), "{tag}");
+    }
+}
+
+// TPL-FR-PIBR: a turn gets at most 20 open and 8 settled topics, the newest first.
+#[test]
+fn a_turn_gets_the_newest_topics() {
+    let w = world();
+    for n in 0..21 {
+        let tag = format!(r#"{{"title":"Open {n:02}","state":"open"}}"#);
+        w.say(&format!("o{n}"), &gerald(), &format!("2026-01-01T09:{n:02}:00Z"), &tagged(&tag));
+    }
+    for n in 0..9 {
+        let tag = format!(r#"{{"title":"Settled {n}","state":"decided"}}"#);
+        w.say(&format!("s{n}"), &gerald(), &format!("2026-01-01T10:0{n}:00Z"), &tagged(&tag));
+    }
+    let text = w.roots(|roots| topics_for_turn(roots, &w.conversation()));
+    let shown = |word: &str| -> Vec<String> {
+        let of = |line: &str| Some(line.split("] ").nth(1)?.split(" - ").next()?.to_string());
+        text.lines().filter_map(of).filter(|title| title.starts_with(word)).collect()
+    };
+    let (open, settled) = (shown("Open"), shown("Settled"));
+    assert_eq!((open.len(), open[0].as_str(), open[19].as_str()), (20, "Open 20", "Open 01"));
+    assert_eq!((settled.len(), settled[0].as_str()), (8, "Settled 8"));
+}

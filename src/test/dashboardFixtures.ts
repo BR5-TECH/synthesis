@@ -59,6 +59,8 @@ export interface DashboardBackend {
   brief: Partial<FactoryBrief>;
   reminders: DueReminder[];
   layout: Record<string, unknown>;
+  /** The count of the comments before the newest part. */
+  earlier: number;
   /** An answer of one command: a value, or a function of its arguments. */
   answers: Record<string, unknown>;
   calls: (cmd: string) => Record<string, unknown>[];
@@ -97,6 +99,7 @@ export function dashboardBackend(invokeMock: Mock, listeners: Listeners): Dashbo
     brief: {},
     reminders: [],
     layout: {},
+    earlier: 0,
     answers: {},
     calls: (cmd) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>),
     emit: (name, payload = {}) => act(() => (listeners[name] ?? []).forEach((h) => h({ payload }))),
@@ -106,6 +109,7 @@ export function dashboardBackend(invokeMock: Mock, listeners: Listeners): Dashbo
         target: { kind: "factory", surface: "floor", subject: null },
         fragmentTarget: null,
         comments: backend.comments,
+        earlierComments: backend.earlier,
         resolved: false,
         createdAt: ago(60 * 24 * 30),
         updatedAt: ago(0),
@@ -118,7 +122,10 @@ export function dashboardBackend(invokeMock: Mock, listeners: Listeners): Dashbo
     list_discussions: () => [backend.thread()],
     read_discussion_page: () => ({ discussion: { ...backend.thread(), comments: [] }, comments: backend.comments, earlier: 0, later: 0 }),
     read_discussion_question_set: () => null,
-    list_decisions: () => backend.entries,
+    list_decisions: ({ from, to }) => {
+      const at = (value: unknown) => Math.floor(Date.parse(String(value)) / 1000);
+      return backend.entries.filter((e) => at(e.at) >= at(from) && (!to || at(e.at) <= at(to)));
+    },
     list_open_topics: () => backend.topics,
     load_conversation_timeline: () => backend.timeline,
     list_due_reminders: () => backend.reminders,

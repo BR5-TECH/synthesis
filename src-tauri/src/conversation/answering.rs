@@ -65,7 +65,7 @@ pub fn answer_later<R: Runtime>(
         return;
     }
     let (app, body, id) = (app.clone(), request_body(&entry.words), discussion.id.clone());
-    crate::project_scope::context::thread_spawn(move || {
+    let work = move || {
         let Some((thread, comment_id)) = write_request(&app, &id, body) else {
             log_warn(
                 &app,
@@ -79,7 +79,12 @@ pub fn answer_later<R: Runtime>(
         // The outcome is logged by the dispatch.
         let _ =
             crate::factory::discussions::routing::dispatch_slot_turn(&app, &thread, &comment_id);
-    });
+    };
+    // A test reads the conversation right after the decision, so it runs in line there.
+    #[cfg(test)]
+    work();
+    #[cfg(not(test))]
+    drop(crate::project_scope::context::thread_spawn(work));
 }
 
 /// The line in the conversation, with the id of its comment.

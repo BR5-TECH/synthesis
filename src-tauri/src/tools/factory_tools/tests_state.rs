@@ -377,10 +377,11 @@ fn show_decisions_shows_inbox_items_and_decides_nothing() {
 // FOR-FR-PSZE, FMR-FR-KDIX, FBR-FR-IFPO, HLI-FR-XYYC, DIB-FR-GBVX: the code of
 // the agent tools names none of the operations that only the author's surface
 // calls: a Go, a level, the shelf, the merge rule, a merge, the focus, the ID of an HLD
-// feature, and the acceptance of recommendations.
+// feature, and the acceptance of recommendations. The same holds for the drop of a
+// topic, the record of a decision, and an undo (TPL-FR-QHKG, DCC-FR-TBHD).
 #[test]
 fn no_agent_tool_names_an_operation_of_the_author() {
-    const AUTHOR_ONLY: [&str; 12] = [
+    const AUTHOR_ONLY: [&str; 15] = [
         "go_impl",
         "set_autonomy_impl",
         "set_shelf_impl",
@@ -393,6 +394,9 @@ fn no_agent_tool_names_an_operation_of_the_author() {
         "assign_impl",
         "inbox::accept",
         "accept_pending_in_process",
+        "drop_topic_impl",
+        "record_author_decision",
+        "undo_acceptance",
     ];
     let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tools");
     let source = crate::fs::RootFs::for_root(&tools);

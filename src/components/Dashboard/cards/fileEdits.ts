@@ -12,10 +12,8 @@ import { runMainBranchWrite, WRITE_CANCELLED } from "../../../state/mainBranchWr
 import { notePromptProposalChanged } from "../../../state/promptProposals";
 import { PROMPT_PROPOSAL_ERRORS, type ProjectAgent, type PromptChangeProposal, type PromptDecisionOutcome } from "../../../types";
 import type { DecisionContext } from "../../../types/conversation";
+import { CANCELLED } from "./useDecision";
 import { dispatchDecision } from "../../DraftDiscussion/decisionDispatch";
-
-/** The author cancelled the question about the main branch. Nothing was decided. */
-export const CANCELLED = Symbol("cancelled");
 
 function settle(
   proposal: PromptChangeProposal,

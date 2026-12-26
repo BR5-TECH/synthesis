@@ -80,19 +80,20 @@ export function useConversation(): Conversation {
     if (newest) setHeld((now) => mergeNewest(now, { comments: newest.comments, earlier: newest.earlierComments ?? 0 }));
   }, [newest]);
 
-  const busy = useRef(false);
+  /** The read that runs now, or null. A scroll starts no second one, and a request of the author waits for it. */
+  const reading = useRef<Promise<unknown> | null>(null);
   const page = useCallback(
-    async (at: { before?: string; around?: string }) => {
-      if (!id || busy.current) return null;
-      busy.current = true;
-      try {
-        return await api.readDiscussionPage(id, at, PART);
-      } catch (e) {
+    async (at: { before?: string; around?: string }, waits = false) => {
+      while (waits && reading.current) await reading.current;
+      if (!id || reading.current) return null;
+      const read = api.readDiscussionPage(id, at, PART).catch((e: unknown) => {
         logWarn(["frontend"], "a part of the conversation could not be read", { code: factoryErrorCode(e) });
         return null;
-      } finally {
-        busy.current = false;
-      }
+      });
+      reading.current = read;
+      const answer = await read;
+      if (reading.current === read) reading.current = null;
+      return answer;
     },
     [id],
   );
@@ -115,7 +116,7 @@ export function useConversation(): Conversation {
   const reach = useCallback(
     async (commentId: string) => {
       if (heldRef.current?.comments.some((c) => c.id === commentId)) return true;
-      const read = await page({ around: commentId });
+      const read = await page({ around: commentId }, true);
       if (!read) return false;
       setHeld({ comments: read.comments, earlier: read.earlier, later: read.later });
       return read.comments.some((c) => c.id === commentId);

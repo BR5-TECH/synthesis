@@ -10,12 +10,12 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import * as api from "../../../api";
 import type { SideThing } from "../../../state/dashboardView";
 import { openGo } from "../../../state/batchDecision";
-import type { FactoryPlan } from "../../../state/factoryPlan";
+import { milestoneOf, type FactoryPlan } from "../../../state/factoryPlan";
 import { openProposedGo } from "../../../state/mapPlan/packages";
 import { requestTabView } from "../../../state/factoryTabRequests";
 import { factoryTabId, runEntryRequestId } from "../../../state/factoryTabs";
 import { followUpEntryId } from "../../../state/graduation/runEntries";
-import type { FactoryState, GoPreview, GraduationRun, InboxItem, SpendScope } from "../../../types";
+import type { FactoryState, GoPreview, GraduationRun, InboxItem, Spend, SpendScope } from "../../../types";
 import type { DecisionContext } from "../../../types/conversation";
 import { useCountdownClock } from "../../../hooks/useCountdownClock";
 import { OverflowMenu } from "../../OverflowMenu";
@@ -27,7 +27,6 @@ import { mergeReasonWords, mergeRefusalWords } from "../../Factory/tabs/mgdModel
 import { SendBackForm } from "../../Factory/tabs/SendBackForm";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { spendAmount } from "../../Factory/factoryModel";
-import { limitWords } from "../line/SpendDialog";
 import { agentWaitsFact, goFacts } from "../side/waitsModel";
 import { OpenCard, type Fact } from "./CardParts";
 import { useDecision } from "./useDecision";
@@ -212,6 +211,16 @@ export function MergeCard({ item, at, state, plan, onShow, onDecided, onClose }:
 /** DCC-FR-GZUK: a Go that needs a choice for a row, which the window has the room for. */
 export const goNeedsWindow = (preview: GoPreview, rows: number): boolean => preview.overlaps.length > 0 || rows > 6;
 
+/** DCC-FR-TEVZ: a limit is near from 80% of one of its units. */
+export function limitIsNear(spend: Spend | null): boolean {
+  const limit = spend?.limit;
+  if (!spend || !limit) return false;
+  const tokens = spend.tokens.input + spend.tokens.output;
+  return (
+    (limit.money !== null && (spend.money ?? 0) >= limit.money * 0.8) || (limit.tokens !== null && tokens >= limit.tokens * 0.8)
+  );
+}
+
 /** DCC-FR-TEVZ, DCC-FR-GZUK. */
 export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: WorkCardProps) {
   const scope = item.go?.scope ?? null;
@@ -223,6 +232,13 @@ export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: Wo
     [key],
   );
   const preview = useFactoryLoad<GoPreview>("card_go", load, { enabled: scope !== null, key, events: ["factory"] });
+  // DCC-FR-TEVZ: the limit of the milestone of the Go, where new runs reach it soon.
+  const milestone = plan && scope && "itemId" in scope ? milestoneOf(plan, scope.itemId) : null;
+  const loadSpend = useCallback(
+    () => (milestone ? api.loadFactorySpend({ kind: "milestone", itemId: milestone }) : Promise.resolve(null)),
+    [milestone],
+  );
+  const spend = useFactoryLoad("card_go_spend", loadSpend, { enabled: milestone !== null, key: milestone ?? "", events: ["factory"] });
   const capacity = useFactoryLoad("card_capacity", api.getGraduationCapacity, { enabled: true, events: ["factory"] });
   const { busy, error, decide } = useDecision(onDecided);
   const now = preview.data;
@@ -290,6 +306,11 @@ export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: Wo
           );
         })}
       </ul>
+      {limitIsNear(spend.data) && spend.data && (
+        <p className="dash-card__text">
+          {nameOf(plan, state, milestone ?? "")} spent {spendAmount(spend.data)}, which is near its limit.
+        </p>
+      )}
       {rows.length > 6 && <p className="dash-card__text">and {rows.length - 6} more</p>}
       {now.overlaps.length > 0 && (
         <p className="dash-card__text">
@@ -389,7 +410,7 @@ export function limitScopes(title: string, plan: FactoryPlan | null): { name: st
 }
 
 /** DCC-FR-LLJC. */
-export function LimitCard({ item, at, state, plan, onDecided, onClose, onLimit }: WorkCardProps & { onLimit: () => void }) {
+export function LimitCard({ item, at, state, plan, onDecided, onClose, onLimit }: WorkCardProps & { onLimit: (at: DecisionContext) => void }) {
   const { busy, error, decide } = useDecision(onDecided);
   const { title } = item;
   const load = useCallback(
@@ -402,14 +423,14 @@ export function LimitCard({ item, at, state, plan, onDecided, onClose, onLimit }
     <OpenCard
       title="The limit is reached"
       facts={(spend.data ?? limitScopes(title, plan).map(({ name }) => ({ name, spend: null }))).map(
-        ({ name, spend: s }): Fact => [name, s ? `${spendAmount(s)}. ${limitWords(s.limit)}` : spend.error ? "Not read" : "Reading…"],
+        ({ name, spend: s }): Fact => [name, s ? spendAmount(s) : spend.error ? "Not read" : "Reading…"],
       )}
       error={error}
       onClose={onClose}
       testId="card-limit"
       actions={
         <>
-          <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={onLimit}>
+          <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => onLimit(at)}>
             Raise the limit…
           </button>
           <button

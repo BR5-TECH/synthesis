@@ -76,11 +76,13 @@ export interface ConversationViewProps {
   /** What stands below the composer. */
   below?: ReactNode;
   /** DCC-FR-UOJW: the card that the author opened. */
-  current?: { inboxId: string; title: string } | null;
+  current?: { inboxId: string; title: string; at?: number } | null;
   onCloseCurrent?: () => void;
   /** The open topics, for the question set of the agent. */
   topics: readonly Topic[];
   onDropTopic: (topic: Topic) => void;
+  /** The clock of the page. */
+  now?: Date;
   onOpenEntry: (entry: DecisionEntry) => void;
   /** Called after a message of the author was taken. */
   onPosted?: () => void;
@@ -99,6 +101,7 @@ export function ConversationView({
   onCloseCurrent,
   topics,
   onDropTopic,
+  now,
   onOpenEntry,
   onPosted,
 }: ConversationViewProps) {
@@ -148,7 +151,7 @@ export function ConversationView({
       return (
         <div className="dash-cards">
           {cards.map((card) => (
-            <DecisionCard key={card.inboxId} inboxId={card.inboxId} title={card.title} commentId={comment.id} host={host} />
+            <DecisionCard key={card.inboxId} inboxId={card.inboxId} title={card.title} commentId={comment.id} since={comment.createdAt} host={host} />
           ))}
           {others}
         </div>
@@ -189,7 +192,7 @@ export function ConversationView({
 
   // DCC-FR-PVGX: a topic that was open before its question names its day.
   const asked = topicOfSet(topics, thread?.id ?? null);
-  const from = asked ? dayWords(asked.startedAt, new Date()) : "";
+  const from = asked ? dayWords(asked.startedAt, now ?? new Date()) : "";
   const questionOrigin =
     asked && from !== "Today" ? (
       <span className="dash-origin">
@@ -241,6 +244,7 @@ export function ConversationView({
                       inboxId={current.inboxId}
                       title={current.title}
                       commentId={null}
+                      since={current.at ? new Date(current.at).toISOString() : null}
                       host={host}
                       onClose={onCloseCurrent}
                     />

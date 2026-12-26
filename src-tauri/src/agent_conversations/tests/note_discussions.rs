@@ -315,7 +315,7 @@ fn a_note_turn_is_offered_the_nine_and_delivers_into_the_note_s_conversation() {
         "a note turn is offered the same nine, byte for byte",
     );
     // CVL-FR-03: under `surface-note`.
-    assert_eq!(request.instructions, compile_prompt(OriginKind::NoteDiscussion, "", ""));
+    assert_eq!(prompt_of(&request), compile_prompt(OriginKind::NoteDiscussion, "", ""));
     // AGC-FR-06: and the note's own tags.
     assert_eq!(material_tags(&request.input), NOTE_INPUT_TAGS);
 

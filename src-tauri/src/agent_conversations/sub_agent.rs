@@ -235,6 +235,8 @@ pub(super) struct SubAgentServer<R: tauri::Runtime> {
     /// The turn that delegates.
     pub(super) parent_turn_id: String,
     pub(super) run: Arc<DelegationRun>,
+    /// DLG-FR-OBSL: the instructions of each skill that a task names, by path.
+    pub(super) skills: std::collections::HashMap<String, String>,
 }
 
 impl<R: tauri::Runtime> A2aServer for SubAgentServer<R> {
@@ -300,11 +302,12 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
             message.metadata.get(key).and_then(serde_json::Value::as_str).unwrap_or_default()
         };
         let (agent, task_id) = (text("agent").to_string(), text("taskId").to_string());
+        let skill = self.skills.get_key_value(text("skill"));
         let brief = message.parts.first().map(|p| p.text.clone()).unwrap_or_default();
         if self.task(&task_id).is_none() {
             return a2a::Response::error(request_id, a2a::CODE_INVALID_PARAMS, "unknown task");
         }
-        if let Err(reason) = self.dispatch(&agent, &task_id, brief) {
+        if let Err(reason) = self.dispatch(&agent, &task_id, brief, skill) {
             let turns = self.app.project_store::<TurnRegistry>();
             logging::log_warn(
                 &self.app,
@@ -339,8 +342,15 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
     }
 
     /// DLG-FR-BWUU, DLG-FR-RMYI, DLG-FR-UILG: register and start the turn of one
-    /// task, with the persona of the agent and the brief as its only input.
-    fn dispatch(&self, nickname: &str, task_id: &str, brief: String) -> Result<(), String> {
+    /// task, with the persona of the agent, and the brief and the skill of the
+    /// task as its only input (DLG-FR-OBSL).
+    fn dispatch(
+        &self,
+        nickname: &str,
+        task_id: &str,
+        brief: String,
+        skill: Option<(&String, &String)>,
+    ) -> Result<(), String> {
         use tauri::Manager;
         let app = &self.app;
         let roots = self.roots.borrowed();
@@ -402,7 +412,10 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
             tools.extend(extra.0.iter().cloned());
         }
         let instructions = compile_from_template(SUB_AGENT_PROMPT_TEMPLATE, &agent, "");
-        let input = vec![section("task_brief", Vec::new(), brief)];
+        let mut input = vec![section("task_brief", Vec::new(), brief)];
+        if let Some((path, text)) = skill {
+            input.push(section("skill", vec![("path".into(), path.clone())], text.clone()));
+        }
         let definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
         // CVL-FR-IULT: no tool of a sub-agent ends its turn.
         let (tools, tool_server) = serve_turn_tools(tools, &[], Vec::new(), Arc::default());

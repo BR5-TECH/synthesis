@@ -52,7 +52,7 @@ fn the_request_carries_the_compiled_prompt_and_the_input_alone() {
     // rather than merely searched, so a prompt the application had bolted a
     // sentence onto would not pass.
     assert_eq!(
-        request.instructions,
+        prompt_of(request),
         prompt_template(OriginKind::ArtifactComment)
             .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
@@ -139,7 +139,7 @@ fn an_agent_carrying_no_instructions_answers_under_the_rest_of_the_prompt() {
     h.settle();
 
     assert_eq!(
-        h.seam.requests()[0].0.instructions.replacen("Your name: mute", "Your name: arch", 1),
+        prompt_of(&h.seam.requests()[0].0).replacen("Your name: mute", "Your name: arch", 1),
         empty
     );
     let stored = agents::list_personal_agents_impl(&h.store(), "", None)
@@ -221,7 +221,7 @@ fn a_discussion_carries_the_other_prompt() {
     //
     // What this pins is that the origin a turn was DISPATCHED with is the origin
     // whose prompt reached the model. Which template each origin kind selects is
-    // `each_discussion_kind_is_answered_under_its_own_prompt`'s to pin — both
+    // `each_kind_is_answered_under_the_base_prompt_and_its_own_surface_skill`'s to pin — both
     // sides of the assertion below go through `compile_prompt`, so this one
     // cannot see a mis-wired `prompt_template`.
     // Only the discussion builder names the draft without naming one file
@@ -236,12 +236,12 @@ fn a_discussion_carries_the_other_prompt() {
     let discussed = seen
         .iter()
         .find(|(r, _)| names_a_draft(r))
-        .map(|(r, _)| r.instructions.clone())
+        .map(|(r, _)| prompt_of(r).to_string())
         .expect("the discussion turn");
     let commented = seen
         .iter()
         .find(|(r, _)| !names_a_draft(r))
-        .map(|(r, _)| r.instructions.clone())
+        .map(|(r, _)| prompt_of(r).to_string())
         .expect("the artifact turn");
 
     // Each carries exactly the prompt its own origin kind selects — the per-turn
@@ -357,7 +357,7 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
     h.dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[0].id).expect("dispatch");
     h.settle();
     assert_eq!(
-        h.seam.requests()[0].0.instructions,
+        prompt_of(&h.seam.requests()[0].0),
         compile_prompt(OriginKind::ArtifactComment, "Argue about structure.", ""),
     );
 
@@ -425,7 +425,7 @@ fn a_dispatched_turn_carries_its_agents_title_in_the_prompt_it_works_under() {
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::Delivered);
     assert_eq!(
-        h.seam.requests()[0].0.instructions,
+        prompt_of(&h.seam.requests()[0].0),
         compile_prompt(OriginKind::ArtifactComment, "Argue about structure.", "Developer",),
         "the dispatched request carries the agent's own title",
     );
@@ -456,7 +456,7 @@ fn a_dispatched_turn_carries_its_agents_title_in_the_prompt_it_works_under() {
     let second = h.dispatch("arch", origin, &thread.comments[0].id).expect("dispatch");
     assert_eq!(wait_for_terminal(&h, &second.id).state, AgentTurnState::Delivered,);
     assert_eq!(
-        h.seam.requests()[1].0.instructions,
+        prompt_of(&h.seam.requests()[1].0),
         compile_prompt(OriginKind::ArtifactComment, "Argue about structure.", "Architect",),
     );
 }
@@ -486,7 +486,7 @@ fn a_dispatched_discussion_turn_carries_its_agents_title_too() {
         .expect("dispatch");
     assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::Delivered);
     assert_eq!(
-        h.seam.requests()[0].0.instructions,
+        prompt_of(&h.seam.requests()[0].0),
         compile_prompt(OriginKind::DraftDiscussion, "Argue about structure.", "UI/UX designer",),
     );
 }
@@ -724,7 +724,7 @@ fn nothing_a_participant_wrote_reaches_the_instruction_position() {
         "a participant's text reached the instruction position",
     );
     assert_eq!(
-        request.instructions,
+        prompt_of(request),
         prompt_template(OriginKind::ArtifactComment)
             .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))

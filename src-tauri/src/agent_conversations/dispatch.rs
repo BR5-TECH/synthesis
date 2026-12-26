@@ -621,6 +621,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
                 origin: origin.clone(),
                 turn_id: turn.id.clone(),
                 coordinator: agent.nickname.clone(),
+                skills: skill_filter.clone(),
                 cancelled: Arc::clone(&cancelled),
             },
         );

@@ -184,8 +184,9 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     if !change {
         tail.push(draft_tool);
     }
-    // MRT-FR-YTMG: after the set, the tool that reads an earlier discussion.
-    tail.push("read_discussion");
+    // MRT-FR-YTMG, DLG-FR-DJSK: after the set, the tool that reads an earlier
+    // discussion and the tool that delegates.
+    tail.extend(["read_discussion", "delegate_tasks"]);
     let ends: Vec<&str> = names.iter().rev().take(tail.len()).rev().map(String::as_str).collect();
     assert_eq!(ends, tail, "{what}: the plan-work set is not last, in order: {names:?}");
 }

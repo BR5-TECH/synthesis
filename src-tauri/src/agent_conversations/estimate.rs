@@ -164,7 +164,7 @@ pub fn estimate_impl<R: tauri::Runtime>(
     );
     let mut definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
     // DLG-FR-DJSK, DLG-FR-TBQN: the parts that a delegating turn adds. A roster
-    // that does not read adds none, as at dispatch.
+    // that does not read adds no card, as at dispatch.
     let others = match &agent {
         Some(a) => {
             other_ready_agents(&store, project_key, roots, &a.nickname).unwrap_or_else(|error| {
@@ -180,7 +180,7 @@ pub fn estimate_impl<R: tauri::Runtime>(
         }
         None => Vec::new(),
     };
-    if !others.is_empty() {
+    if agent.is_some() {
         prompt = with_delegation_rules(prompt);
         definitions.push(delegate_definition());
     }

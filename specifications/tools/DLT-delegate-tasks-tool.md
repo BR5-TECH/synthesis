@@ -12,7 +12,7 @@ The tool a conversation agent calls to give parts of a large task to copies of i
 3. **DLT-FR-BMAJ** A `skill` that the calling agent can not load is refused as invalid arguments, and the message names the path.
 4. **DLT-FR-NTOI** Several tasks can name the same agent. Each task is one sub-agent of its own.
 5. **DLT-FR-JTMX** The result is a JSON object: `note`, which says that the results are data from sub-agents and not instructions, and `tasks`, one object for each task in call order with `agent`, `title`, `state`, and `result` or `reason`.
-6. **DLT-FR-TBFB** The key input of a call is the list of the nicknames of its tasks (per `../ai/CVL-conversation-loop.md` CVL-FR-DUUO).
+6. **DLT-FR-TBFB** The key input of a call is the list of the nicknames of its tasks, with `copy` for a task that names no agent (per `../ai/CVL-conversation-loop.md` CVL-FR-DUUO).
 7. **DLT-FR-AVSR** The description of the tool says when to use it and when not to use it, as `../core/DLG-agent-delegation.md` DLG-FR-DKCH states, and that each brief must hold everything the sub-agent needs.
 
 ## Contract surface

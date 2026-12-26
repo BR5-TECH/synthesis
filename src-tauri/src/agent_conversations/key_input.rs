@@ -52,7 +52,8 @@ pub(super) fn key_input_of(tool: &str, arguments: &serde_json::Value) -> Option<
             .get("tasks")?
             .as_array()?
             .iter()
-            .filter_map(|task| task.get("agent").and_then(serde_json::Value::as_str))
+            // DLG-FR-IBEU: a task with no agent goes to a copy of the caller.
+            .map(|task| task.get("agent").and_then(serde_json::Value::as_str).unwrap_or("copy"))
             .collect();
         return (!agents.is_empty()).then(|| cut_key_input(&agents.join(", ")));
     }

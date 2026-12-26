@@ -469,7 +469,7 @@ fn a_discussions_attachments_are_named_and_never_carried() {
     // in the instruction position.
     assert!(!request.instructions.contains(POISON));
     assert_eq!(
-        request.instructions,
+        prompt_of(request),
         compile_prompt(OriginKind::DraftDiscussion, "Argue about structure.", ""),
     );
     let current = section_of(&request.input, TAG_CURRENT_COMMENT);

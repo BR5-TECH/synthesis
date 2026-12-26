@@ -279,7 +279,7 @@ fn a_whole_document_turn_has_the_gathering_tools_and_the_question_tool() {
     expected.push(DISCUSSION_ONLY_TOOL);
     expected.extend(PLAN_WORK_TAIL);
     assert_eq!(request.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), expected);
-    assert_eq!(request.instructions, compile_prompt(OriginKind::DocumentDiscussion, "", ""));
+    assert_eq!(prompt_of(&request), compile_prompt(OriginKind::DocumentDiscussion, "", ""));
     assert_eq!(material_tags(&request.input), DOCUMENT_INPUT_TAGS);
     assert_eq!(request.input[0].body, TEXT);
 }
@@ -297,7 +297,7 @@ fn a_document_fragment_turn_has_the_gathering_tools_alone() {
     let mut expected: Vec<&str> = EXPECTED_TOOLS.to_vec();
     expected.extend(PLAN_WORK_TAIL);
     assert_eq!(request.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), expected);
-    assert_eq!(request.instructions, compile_prompt(OriginKind::DocumentComment, "", ""));
+    assert_eq!(prompt_of(&request), compile_prompt(OriginKind::DocumentComment, "", ""));
     // AGC-FR-PEXY: a small document is whole with a fragment too.
     assert_eq!(request.input[0].body, TEXT);
     assert!(!request.input[0].truncated);

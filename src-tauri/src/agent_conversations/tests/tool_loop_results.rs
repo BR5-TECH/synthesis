@@ -58,7 +58,8 @@ fn material_fetched_during_the_loop_never_reaches_the_instruction_position() {
     let expected = compile_prompt(OriginKind::ArtifactComment, "Argue about structure.", "");
     for (round, (request, _)) in requests.iter().enumerate() {
         assert_eq!(
-            request.instructions, expected,
+            prompt_of(request),
+            expected,
             "round {round}'s instructions are the compiled prompt and nothing else",
         );
         assert!(

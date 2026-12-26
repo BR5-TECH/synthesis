@@ -336,11 +336,23 @@ fn a_task_past_its_time_limit_fails_as_timed_out() {
     assert!(last.contains("timed_out"), "{last}");
 }
 
-// DLG-FR-DESG, DLG-FR-DJSK, AGC-FR-JFBZ: with no other ready agent there is no
-// tool, no card section, and no rule, in the turn and in the estimate.
+// DLG-FR-DJSK, DLG-FR-TBQN, DLG-FR-IBEU, DLG-FR-OBSL, DLT-FR-BMAJ, AGC-FR-JFBZ:
+// with no other ready agent there is no card section, and the agent gives a task
+// to a copy of itself, which gets its brief and the skill that the task names.
 #[test]
-fn a_single_agent_cannot_delegate() {
-    let seam = RoutedSeam::replying(|_, _| Ok(text_reply(said("Alone."))));
+fn a_single_agent_delegates_to_a_copy_of_itself() {
+    let task = |skill: &str| json!({ "title": "Part", "brief": "BRIEF Part", "skill": skill });
+    let seam = RoutedSeam::replying(move |request, exchange| {
+        Ok(if request.instructions.contains(SUB_AGENT_MARK) {
+            text_reply("The part.".into())
+        } else if exchange <= 1 {
+            tool_reply("delegate_tasks", json!({ "tasks": [task("builtin:nothing")] }))
+        } else if exchange <= 3 {
+            tool_reply("delegate_tasks", json!({ "tasks": [task("builtin:mermaid/SKILL.md")] }))
+        } else {
+            text_reply(said("Merged."))
+        })
+    });
     let h = Harness::with_patient_seam(Box::new(seam.clone()));
     h.mount();
     h.create_agent("arch", "ARCH-PERSONA");
@@ -348,9 +360,19 @@ fn a_single_agent_cannot_delegate() {
     ask(&h, &thread);
     h.settle();
     let request = &seam.requests()[0];
-    assert!(request.tools.iter().all(|t| t.name.as_str() != "delegate_tasks"));
+    assert!(request.tools.iter().any(|t| t.name.as_str() == "delegate_tasks"));
     assert!(request.input.iter().all(|s| s.tag != "delegation_agents"));
-    assert!(!request.instructions.contains("## Delegation"));
+    assert!(request.instructions.contains("## Delegation"));
+    let last = seam.exchanges().pop().expect("the merging call");
+    assert!(last.contains("No skill that you can load has the path `builtin:nothing`"), "{last}");
+    assert!(last.contains("The part."), "{last}");
+    let copies = sub_agent_requests(&seam);
+    assert_eq!(copies.len(), 1, "the refused call starts no task");
+    assert!(copies[0].instructions.contains("ARCH-PERSONA"));
+    assert_eq!(tags_of(&copies[0].input), ["task_brief", "skill"]);
+    assert_eq!(copies[0].input[0].body, "BRIEF Part");
+    assert!(copies[0].input[1].body.contains("Mermaid"));
+    assert_eq!(records(&h, &thread)[0].tasks[0].agent, "arch");
     let estimate = estimate_impl(
         &h.app.handle().clone(),
         Roots::same(&h.root()),

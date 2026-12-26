@@ -355,6 +355,18 @@ pub fn read_builtin(
     }
 }
 
+/// The instructions of a skill of the registry.
+pub fn instructions_of(
+    indexer: &Bm25Indexer,
+    skill: &SkillDescriptor,
+) -> Result<String, ToolRefusal> {
+    if skill.ecosystem == Ecosystem::Builtin {
+        return read_builtin(skill, None);
+    }
+    let root = indexer.root_fs().ok_or(ToolRefusal::NoProjectOpen)?;
+    read_instructions(&root, skill)
+}
+
 /// The whole call against a mounted project.
 ///
 /// LSK-FR-BSJS: names resolve only among the skills `filter` admits, so a

@@ -13,29 +13,15 @@ use crate::logging::{log_info, log_warn, Domain, BUFFER};
 use crate::project::OpenProject as _;
 
 use super::slot_agent;
+use super::tags::names;
 
 /// AGC contract surface: the refusal of a slot turn.
 pub const FAIL_SLOT_AGENT_UNAVAILABLE: &str = "slot_agent_unavailable";
 
-/// The characters that end a nickname after an `@` in a comment.
-fn ends_nickname(c: char) -> bool {
-    c.is_whitespace() || matches!(c, ',' | '.' | ';' | ':' | '!' | '?' | ')' | ']' | '"' | '\'')
-}
-
 /// FDS-FR-IWBN: whether `body` addresses an agent of `nicknames` by an
 /// `@nickname`, or every agent by `@all`. Pure.
 pub fn addresses_agent(body: &str, nicknames: &[String]) -> bool {
-    body.char_indices().filter(|(_, c)| *c == '@').any(|(at, _)| {
-        let before = body[..at].chars().last();
-        if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
-            return false;
-        }
-        let rest = &body[at + 1..];
-        let token: String = rest.chars().take_while(|c| !ends_nickname(*c)).collect();
-        !token.is_empty()
-            && (token.eq_ignore_ascii_case(crate::agents::RESERVED_NICKNAME)
-                || nicknames.iter().any(|n| n.eq_ignore_ascii_case(&token)))
-    })
+    names(body, crate::agents::RESERVED_NICKNAME) || nicknames.iter().any(|n| names(body, n))
 }
 
 /// FDS-FR-YEGZ: the words of the notice of a slot that has no available

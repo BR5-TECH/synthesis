@@ -182,12 +182,12 @@ impl<R: Runtime> AppDesk<R> {
         comment_id: &str,
         text: &str,
     ) -> Result<Vec<String>, String> {
-        use crate::factory::discussions::routing::{addresses_agent, dispatch_slot_turn};
+        use crate::factory::discussions::{routing::dispatch_slot_turn, tags::names};
         let settings = self.app.state::<GlobalSettingsStore>();
         let roster =
             crate::agents::list_project_agents_impl(&settings, &ground.key, &ground.synthesis)?;
         let named_in = |text: &str| -> Vec<String> {
-            let everyone = addresses_agent(text, &[]);
+            let everyone = names(text, RESERVED_NICKNAME);
             let reached = roster.iter().filter(|a| match a.availability {
                 AgentAvailability::Shadowed => false,
                 AgentAvailability::Ready if everyone => true,
@@ -236,14 +236,6 @@ impl<R: Runtime> AppDesk<R> {
         conversations::dispatch_impl(&self.app, roots, &ground.key, nickname, origin, comment_id)
             .map(|turn| vec![turn.id])
     }
-}
-
-/// Whether `text` addresses `nickname` itself, and not everyone.
-fn names(text: &str, nickname: &str) -> bool {
-    let everyone = format!("@{RESERVED_NICKNAME}");
-    let own: Vec<&str> =
-        text.split_whitespace().filter(|w| !w.to_lowercase().contains(&everyone)).collect();
-    crate::factory::discussions::routing::addresses_agent(&own.join(" "), &[nickname.to_string()])
 }
 
 impl<R: Runtime> Desk for AppDesk<R> {

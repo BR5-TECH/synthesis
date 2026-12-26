@@ -8,6 +8,7 @@
 pub mod change_feature;
 pub mod routing;
 pub mod sees;
+pub mod tags;
 
 #[cfg(test)]
 mod tests;

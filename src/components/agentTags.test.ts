@@ -16,7 +16,15 @@ import {
   tagCandidates,
 } from "./agentTags";
 
+import cases from "./agentTags.cases.json";
+
 const ENROLLED = ["arch", "sec", "scribe"];
+
+describe("the rule that the backend shares", () => {
+  it.each(cases)("AGT-FR-24, AGT-FR-25, AGT-FR-28: $body", ({ body, handles }) => {
+    expect(tagCandidates(body).map((tag) => tag.nickname)).toEqual(handles);
+  });
+});
 
 describe("AGT-FR-24 / AGT-FR-28: what is a tag, and what reaches an agent", () => {
   it("matches a nickname without regard to case", () => {

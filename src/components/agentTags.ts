@@ -29,6 +29,15 @@ import type { ProjectAgent } from "../types";
 const TRAILING = new Set([".", ",", ";", ":", "!", "?", ")", "]", "}", ">", '"', "'"]);
 
 /**
+ * A backslash before one of these is the escape of an answer body
+ * (`src-tauri/src/comments/question_submit.rs` `escape_markdown`), which the
+ * renderer takes away again. A tag is read as the author sees it.
+ */
+const ESCAPED = /\\([\\`*_[\]])/g;
+const isEscape = (body: string, at: number): boolean =>
+  body[at] === "\\" && at + 1 < body.length && "\\`*_[]".includes(body[at + 1]);
+
+/**
  * AGT-FR-25: what may precede a `@` that begins a word — nothing at all, or
  * whitespace, an opening bracket, a quote, or a dash.
  *
@@ -141,11 +150,19 @@ export interface TagMatch extends TagCandidate {
  * Candidates are *syntax*, not agents. Turning one into an agent is
  * [`resolveTags`]'s, because whether a nickname names anybody is a fact about
  * the project's enrolment rather than about the text.
+ *
+ * The backend reads tags by the same rule, `tag_handles` in
+ * `src-tauri/src/factory/discussions/tags.rs`. `agentTags.cases.json` holds the
+ * cases that both must pass.
  */
 export function tagCandidates(body: string): TagCandidate[] {
   const out: TagCandidate[] = [];
   let inCode = false;
   for (let i = 0; i < body.length; i += 1) {
+    if (isEscape(body, i)) {
+      i += 1;
+      continue;
+    }
     // A tag inside a code span is a code sample rather than an address. Skipped
     // here so the rule that *dispatches* a turn and the rule that *marks* one
     // agree — `CommentMarkdown` renders a code span as code and never marks
@@ -164,8 +181,13 @@ export function tagCandidates(body: string): TagCandidate[] {
     }
     // A nickname carries no whitespace and no `@`, but the sentence around it
     // does carry punctuation: `@arch, thoughts?` names `arch`.
-    while (end > i + 1 && TRAILING.has(body[end - 1])) end -= 1;
-    if (end > i + 1) out.push({ nickname: body.slice(i + 1, end), start: i, end });
+    while (end > i + 1 && TRAILING.has(body[end - 1])) {
+      end -= isEscape(body, end - 2) ? 2 : 1;
+    }
+    if (end > i + 1) {
+      const nickname = body.slice(i + 1, end).replace(ESCAPED, "$1");
+      out.push({ nickname, start: i, end });
+    }
     i = end - 1;
   }
   return out;

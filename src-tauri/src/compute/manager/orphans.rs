@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use super::{blocking, log_failed, log_info, ComputeManager};
-use crate::compute::provider::{VendorMachine, LABEL_ENDS, LABEL_OWNER};
+use crate::compute::provider::{Purpose, VendorMachine, LABEL_ENDS, LABEL_OWNER};
 use crate::compute::registry::ProviderRecord;
 use crate::compute::ComputeError;
 
@@ -42,7 +42,7 @@ impl ComputeManager {
         let mut answered = Vec::new();
         for provider in providers.iter().filter(|p| p.kind.provisions()) {
             let listed = match self.registry.adapter(provider) {
-                Ok(adapter) => blocking(move || adapter.list()).await,
+                Ok(adapter) => blocking(move || adapter.list(Purpose::Run)).await,
                 Err(error) => Err(error),
             };
             match listed {
@@ -118,7 +118,7 @@ impl ComputeManager {
             let removed = blocking(move || {
                 // A key is in use from the record of its VM until it is ready.
                 let in_use = |name: &str| ledger.machine(name).is_some_and(|m| !m.ready);
-                adapter.remove_left_keys(&ledger.owner, &in_use)
+                adapter.remove_left_keys(Purpose::Run, &ledger.owner, &in_use)
             });
             if let Err(error) = removed.await {
                 log_failed("compute key scan failed", &provider.id, &error);

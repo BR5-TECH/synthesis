@@ -6,8 +6,10 @@ import { useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
+import { useCloudHostOf } from "../../state/cloudHosts";
 import { useEnvironment } from "../../state/environments";
 import { useModalFocus } from "../../hooks/useModalFocus";
+import { CloudHostFacts } from "../cloud/CloudHostCard";
 import { useChangedSettings } from "./useChangedSettings";
 import { useInFlightRuns } from "./useInFlightRuns";
 import { codeOf, sentenceOf, SLOW_TEXT, STATE_TEXT, TRANSPORT_TEXT } from "./environmentText";
@@ -19,6 +21,8 @@ interface EnvironmentBadgeProps {
   projectName: string;
   /** Open the settings at the section of the environments. */
   onSettings: () => void;
+  /** RNU-FR-IXJM: open the move dialog. */
+  onMove: () => void;
   /** Write the pending changes. `false` keeps the project as it is. */
   beforeStop: () => Promise<boolean>;
   /** Close the project here after its work was stopped on the host. */
@@ -30,10 +34,12 @@ export function EnvironmentBadge({
   project,
   projectName,
   onSettings,
+  onMove,
   beforeStop,
   onStopped,
 }: EnvironmentBadgeProps) {
   const environment = useEnvironment(id);
+  const vm = useCloudHostOf(id);
   const [open, setOpen] = useState(false);
   const [asks, setAsks] = useState(false);
   const [changed, readChanged] = useChangedSettings(id);
@@ -118,7 +124,11 @@ export function EnvironmentBadge({
                 <dd>{environment.host.build.slice(0, 8)}</dd>
               </>
             )}
+            {vm && <CloudHostFacts host={vm} />}
           </dl>
+          <button type="button" role="menuitem" disabled={!connected} onClick={choose(onMove)}>
+            Move project…
+          </button>
           <button
             type="button"
             role="menuitem"

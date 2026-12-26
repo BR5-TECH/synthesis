@@ -28,6 +28,7 @@ const menuHandlers = (): MenuHandlers => ({
   newArtifact: vi.fn(),
   save: vi.fn(),
   saveAll: vi.fn(),
+  moveProject: vi.fn(),
   closeProject: vi.fn(),
   exit: vi.fn(),
   find: vi.fn(),

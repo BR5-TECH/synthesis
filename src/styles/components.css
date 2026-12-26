@@ -46,6 +46,7 @@
 @import "./components/external-agents.css";
 @import "./components/compute.css";
 @import "./components/environments.css";
+@import "./components/move.css";
 @import "./components/protocol-backends.css";
 @import "./components/terminals.css";
 @import "./components/document-settings.css";

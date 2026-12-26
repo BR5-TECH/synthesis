@@ -57,6 +57,12 @@ export function noticeText(notice: ComputeNotice): NoticeText {
         title: "A VM holds work of a closed project",
         body: `Open the project ${notice.projectName} to bring the edits back from the VM ${notice.names[0]}. The VM costs money until then, and the edits are lost when it ends.`,
       };
+    case "host_unused":
+      return {
+        level: "Warn",
+        title: `${notice.names[0]} has no project`,
+        body: `This VM ${notice.hourly === null ? price : `costs ${formatHourly(notice.hourly, notice.currency)}`}, and no project of this computer is on it. Move a project there, or delete the VM.`,
+      };
   }
 }
 

@@ -1,0 +1,177 @@
+/* The move dialog and the choice of a machine (MPU-move-project-ui.md). They use
+   the dialog, the host list, and the segments of the application. */
+
+/* The dialog stands above the page, so its frames need the stronger line. */
+.move-body { --border-1: var(--border-2); display: flex; flex-direction: column; gap: var(--sp-3); }
+/* A flex child does not give its height away, so the body scrolls. */
+.move-body > * { flex: none; }
+.move-body .host-pick__list { max-height: clamp(150px, calc(100vh - 430px), 320px); }
+
+/* Two parts of one width, over the whole dialog. */
+.set-segments.move-parts { display: flex; flex-wrap: nowrap; }
+.move-parts .set-segments__choice { flex: 1; }
+.move-parts .set-segments__choice span { flex: 1; justify-content: center; }
+
+.move-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-full); background: var(--border-3); }
+.move-dot[data-tone="warn"] { background: var(--warn); }
+
+/* ---------- What goes along ---------- */
+.move-summary {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4);
+  margin: 0; font-size: var(--fs-ui-sm); line-height: var(--lh-normal);
+}
+.move-summary dt { font-weight: var(--fw-medium); color: var(--fg-1); }
+.move-summary dd { margin: 0; color: var(--fg-2); overflow-wrap: anywhere; }
+
+.move-consent { display: flex; flex-direction: column; gap: var(--sp-3); }
+.move-consent__line { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.move-consent__line .env-note { flex: 1; min-width: 0; max-width: none; }
+.move-consent__line .btn { flex: none; }
+
+/* ---------- What stops the move ---------- */
+.move-chosen {
+  display: flex; align-items: center; gap: var(--sp-2);
+  min-height: var(--ctl-h-lg); padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--border-1); border-radius: var(--r-sm);
+}
+.move-chosen__name { font-weight: var(--fw-medium); color: var(--fg-1); }
+.move-chosen__note {
+  flex: 1; min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.move-block { border: 1px solid var(--border-1); border-radius: var(--r-md); overflow: hidden; }
+.move-block__head {
+  display: flex; align-items: center; gap: var(--sp-2);
+  margin: 0; padding: var(--sp-2) var(--sp-3);
+  background: var(--warn-soft); color: var(--fg-1); font-weight: var(--fw-medium);
+}
+.move-block ul { margin: 0; padding: 0; list-style: none; }
+.move-block li {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border-1);
+}
+.move-block__what { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.move-block__title { font-weight: var(--fw-medium); color: var(--fg-1); overflow-wrap: anywhere; }
+.move-block li .btn { flex: none; }
+.move-block__foot { padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border-1); }
+
+/* ---------- The steps ---------- */
+.move-steps { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.move-steps li {
+  display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2);
+  min-height: var(--ctl-h-md); color: var(--fg-2);
+}
+.move-steps svg { color: var(--ok); }
+.move-steps .move-dot { justify-self: center; }
+.move-steps li[data-state="wait"] .move-dot { width: 6px; height: 6px; }
+.move-steps li[data-state="now"] .move-dot { background: var(--accent); }
+.move-steps li[data-state="away"] .move-dot { background: var(--warn); }
+.move-steps li[data-state="now"],
+.move-steps li[data-state="away"] { color: var(--fg-1); font-weight: var(--fw-medium); }
+.move-steps__detail {
+  font-size: var(--fs-ui-sm); font-weight: var(--fw-regular); color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+.move-bar { height: 4px; border-radius: var(--r-full); background: var(--border-1); overflow: hidden; }
+.move-bar > span {
+  display: block; height: 100%; border-radius: inherit; background: var(--accent);
+  transition: width var(--dur-base) linear;
+}
+.move-bar[data-away="true"] > span { background: var(--warn); }
+@media (prefers-reduced-motion: reduce) { .move-bar > span { transition: none; } }
+.move-lost {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm);
+  background: var(--warn-soft); color: var(--fg-1); font-size: var(--fs-ui-sm);
+}
+.move-lost .btn { margin-left: auto; }
+
+/* ---------- Two copies that both changed ---------- */
+.move-differs { box-sizing: border-box; width: 100%; border: 1px solid var(--border-1); border-collapse: collapse; font-size: var(--fs-ui-sm); }
+.move-differs th, .move-differs td { padding: var(--sp-2) var(--sp-3); text-align: left; vertical-align: top; }
+.move-differs thead th { background: var(--bg-panel); color: var(--fg-2); font-weight: var(--fw-medium); }
+.move-differs tbody tr { border-top: 1px solid var(--border-1); }
+.move-differs tbody th { color: var(--fg-1); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.move-differs td { color: var(--fg-2); }
+
+/* ---------- The need ---------- */
+.need {
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md);
+  background: var(--bg-panel);
+}
+.need__head { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--ctl-h-sm); }
+.need__title { flex: none; font-weight: var(--fw-semi); color: var(--fg-1); }
+.need__note { flex: 1; min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.need__head .btn { flex: none; }
+.need__slider {
+  display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; align-items: center; gap: var(--sp-3);
+  min-height: var(--ctl-h-md); color: var(--fg-1);
+}
+.need__slider input { width: 100%; margin: 0; accent-color: var(--accent); }
+/* WebKit draws no ring of its own on a slider. */
+.need__slider input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-xs); }
+.need__label { font-weight: var(--fw-medium); }
+.need__value { text-align: right; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.need__choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); }
+.need__choice { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-2); }
+
+/* ---------- The machines ---------- */
+.offers { display: flex; flex-direction: column; gap: var(--sp-1-5); }
+.offers__title { font-size: var(--fs-ui-sm); font-weight: var(--fw-medium); color: var(--fg-2); }
+.offers__list { border: 1px solid var(--border-1); border-radius: var(--r-sm); overflow: hidden; }
+.offers__list > * + * { border-top: 1px solid var(--border-1); }
+.offer {
+  position: relative;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2);
+  min-height: 46px; padding: var(--sp-1) var(--sp-3); color: var(--fg-1); cursor: pointer;
+}
+.offer[data-named="true"] { grid-template-columns: auto minmax(56px, max-content) minmax(0, 1fr) auto; }
+.offer input { margin: 0; accent-color: var(--accent); }
+.offer:hover { background: var(--bg-hover); }
+.offer:has(input:checked) { background: var(--accent-soft); }
+.offer:has(input:focus-visible) { box-shadow: inset var(--shadow-focus); }
+.offer__name { font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.offer__what { display: flex; flex-direction: column; min-width: 0; }
+.offer__more { font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.offer__price { display: flex; flex-direction: column; text-align: right; font-variant-numeric: tabular-nums; }
+.offer__hour { font-weight: var(--fw-medium); white-space: nowrap; }
+/* A provider with no machine to select. */
+.offer--none { display: flex; flex-wrap: wrap; cursor: default; }
+.offer--none:hover { background: transparent; }
+.offer--none .offer__name { min-width: 56px; }
+.offer--none .offer__what { flex: 1; min-width: 160px; }
+.provider-row__login {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3);
+  padding: 0 var(--sp-3) var(--sp-3);
+}
+.provider-row__login > * { align-self: stretch; }
+.provider-row__login > .btn { align-self: flex-start; }
+.provider-row__login .docker-field { margin-bottom: 0; }
+.move-block[data-tone="danger"] .move-block__head { background: var(--danger-soft); }
+
+/* ---------- The VM of an environment, in the settings ---------- */
+.cloud-host { display: flex; flex-direction: column; gap: var(--sp-3); }
+.cloud-host__facts { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-8); margin: 0; }
+.cloud-host__facts dt { font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.cloud-host__facts dd { margin: 0; font-weight: var(--fw-medium); color: var(--fg-1); font-variant-numeric: tabular-nums; }
+.cloud-host__idle { display: flex; align-items: center; gap: var(--sp-5); }
+.cloud-host__idle > div { flex: 1; min-width: 0; }
+.cloud-host__idle label { font-size: var(--fs-ui-md); font-weight: var(--fw-medium); }
+.cloud-host__failure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+.env-line[data-state="starts"] { background: var(--accent-soft); }
+.own-vm .move-chosen__note { overflow: visible; white-space: normal; }
+.own-vm { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) 18px 0; }
+
+/* ---------- Buttons ---------- */
+/* A name of a computer can be long, and each button stays in the dialog. */
+.env-dialog .modal__actions { flex-wrap: wrap; }
+.env-dialog .modal__actions .btn {
+  max-width: 100%; height: auto; min-height: var(--ctl-h-sm);
+  white-space: normal; overflow-wrap: anywhere; text-align: left;
+}
+/* A button that works now keeps the focus, so it is not `disabled`. */
+.env-dialog .btn[aria-disabled="true"],
+.env-card .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+/* The dialog takes the focus where a control went away. */
+.env-dialog:focus, .env-dialog:focus-visible { outline: none; }

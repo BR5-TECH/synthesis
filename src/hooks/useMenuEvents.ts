@@ -6,6 +6,7 @@ import {
   MENU_EXIT_REQUESTED,
   MENU_FIND,
   MENU_FIND_REPLACE,
+  MENU_MOVE_PROJECT,
   MENU_NEW_ARTIFACT,
   MENU_NEW_FILE,
   MENU_NEW_FOLDER,
@@ -31,6 +32,8 @@ export interface MenuHandlers {
   save: () => void;
   /** SNV-FR-31: write everything holding unsaved changes. */
   saveAll: () => void;
+  /** SNV-FR-PYBG: open the move dialog. */
+  moveProject: () => void;
   closeProject: () => void;
   /** SNV-FR-26: the app is quitting and is held until the frontend releases it. */
   exit: () => void;
@@ -76,6 +79,7 @@ export function useMenuEvents(handlers: MenuHandlers): void {
     reg(MENU_NEW_ARTIFACT, () => handlersRef.current.newArtifact());
     reg(MENU_SAVE, () => handlersRef.current.save());
     reg(MENU_SAVE_ALL, () => handlersRef.current.saveAll());
+    reg(MENU_MOVE_PROJECT, () => handlersRef.current.moveProject());
     reg(MENU_CLOSE_PROJECT, () => handlersRef.current.closeProject());
     reg(MENU_EXIT_REQUESTED, () => handlersRef.current.exit());
     reg(MENU_FIND, () => handlersRef.current.find());

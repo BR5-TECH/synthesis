@@ -3,7 +3,7 @@
  * (`../../../specifications/ui/RNU-remote-environments-ui.md` RNU-FR-PUXI,
  * RNU-FR-ADDS, RNU-FR-FRST).
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
@@ -16,7 +16,7 @@ import { CopyOptions, copyText, type CopyChoice } from "./FirstSetup";
 const NOTHING: HostSources = { saved: [], config: [], tailnet: null };
 
 /** The hosts that this laptop knows. */
-function useLaptopHosts(): [HostSources, boolean] {
+export function useLaptopHosts(): [HostSources, boolean] {
   const [hosts, setHosts] = useState<HostSources>(NOTHING);
   const [tailnet, setTailnet] = useState<TailscaleComputers | null>(null);
   const [read, setRead] = useState(false);
@@ -50,14 +50,25 @@ function useLaptopHosts(): [HostSources, boolean] {
   return [useMemo(() => ({ ...hosts, tailnet }), [hosts, tailnet]), read];
 }
 
-const inputOf = (choice: HostChoice): ConnectInput =>
-  choice.kind === "saved"
-    ? { sshHost: choice.id }
-    : choice.kind === "config"
-      ? { configHost: choice.alias }
-      : { newHost: choice.input };
+/** How to reach a host of the list. This computer is no host. */
+export function inputOf(choice: HostChoice): ConnectInput {
+  switch (choice.kind) {
+    case "saved":
+      return { sshHost: choice.id };
+    case "config":
+      return { configHost: choice.alias };
+    case "new":
+      return { newHost: choice.input };
+    case "environment":
+      return { environment: choice.id };
+    case "laptop":
+      return {};
+  }
+}
 
 interface ConnectHostProps {
+  /** What stands above the hosts. */
+  children?: ReactNode;
   environments: readonly Environment[];
   copy: CopyChoice;
   /** `sawCopy`: the author read what the connection copies. */
@@ -66,7 +77,7 @@ interface ConnectHostProps {
   onBack: (() => void) | null;
 }
 
-export function ConnectHost({ environments, copy, onConnect, onPair, onBack }: ConnectHostProps) {
+export function ConnectHost({ children, environments, copy, onConnect, onPair, onBack }: ConnectHostProps) {
   const [sources, read] = useLaptopHosts();
   const pick = useHostPick(sources);
   const [changing, setChanging] = useState(false);
@@ -89,7 +100,8 @@ export function ConnectHost({ environments, copy, onConnect, onPair, onBack }: C
   };
   return (
     <form ref={form} className="env-dialog__form" onSubmit={submit}>
-      <div className="modal__body env-dialog__scroll">
+      <div className="modal__body env-dialog__scroll move-body">
+        {children}
         {changing && isNew ? (
           <CopyOptions choice={copy} />
         ) : (

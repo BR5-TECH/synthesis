@@ -5,34 +5,26 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import * as api from "../../api";
-import { onEnvironmentChanged } from "../../environmentEvents";
+import { useKeepsFocus } from "../../hooks/useKeepsFocus";
 import { useModalFocus } from "../../hooks/useModalFocus";
-import { logInfo, logWarn } from "../../logging";
 import { useEnvironments, useEnvironmentsLoaded } from "../../state/environments";
-import type {
-  ComputeProvider,
-  ConnectAnswer,
-  ConnectInput,
-  Environment,
-  EnvironmentFailure,
-  ProjectHandle,
-  SettingsLeft,
-  SshHostInput,
-} from "../../types";
+import type { Environment, HostNeed, ProjectHandle, SettingsLeft } from "../../types";
+import { hourText, sizeText } from "../cloud/needModel";
+import { PartChoice, type Part } from "../cloud/PartChoice";
+import type { ChosenOffer } from "../cloud/useNeed";
+import { deleteOwnVm, OwnVmBox, type VmThatStays } from "../cloud/OwnVm";
+import { useVmCreation } from "../cloud/useVmCreation";
+import type { NewVmStep } from "../move/MoveParts";
+import { MoveRuns } from "../move/MoveRuns";
 import { ChooseProject } from "./ChooseProject";
 import { ConnectHost } from "./ConnectHost";
 import { ConnectSteps } from "./ConnectSteps";
-import {
-  codeOf,
-  sentenceOf,
-  STATE_TEXT,
-  TRANSPORT_TEXT,
-  type ShownStep,
-} from "./environmentText";
-import { applyCopy, FirstSetup, useCopyChoice } from "./FirstSetup";
+import { CreateVm } from "./CreateVm";
+import { STATE_TEXT, TRANSPORT_TEXT } from "./environmentText";
+import { FirstSetup, useCopyChoice } from "./FirstSetup";
 import { LockedSecrets } from "./LockedSecrets";
 import { PairHost } from "./PairHost";
+import { useConnection } from "./useConnection";
 
 interface EnvironmentDialogProps {
   onOpen: (handle: ProjectHandle) => void;
@@ -44,227 +36,89 @@ interface EnvironmentDialogProps {
   start?: "hosts" | Environment;
 }
 
-/** `copies`: the author read what the connection copies, so it is not asked again. */
 type View =
   | { kind: "list" }
   | { kind: "hosts" }
   | { kind: "pair" }
-  | { kind: "connect"; name: string; call: Call; copies: boolean }
   | { kind: "setup"; id: string; error: string }
   | { kind: "project"; id: string; left: readonly SettingsLeft[] };
-
-/** What a second try adds to the first one. */
-type More = Pick<ConnectInput, "confirmedKey" | "confirmedHost" | "updateNow" | "newHost">;
-type Call = (more: More) => Promise<ConnectAnswer>;
-
-const failed = (reason: unknown): EnvironmentFailure => ({
-  code: "environment_failed",
-  message: sentenceOf(reason),
-  fatal: true,
-});
-
-/** RNU-FR-OZVA: the host answers, and it wants another user, key, or passphrase. */
-const REFUSED_SIGN_INS = ["ssh_auth_failed", "ssh_key_locked"];
-
-/** The host whose sign-in the author corrects. A jump host is not the target. */
-interface RefusedSignIn {
-  host: ComputeProvider;
-  /** The connection that goes on after the correction. */
-  goOn: Call;
-}
-
-/** The record of a saved SSH host, or `null` where it cannot be read. */
-const hostOf = async (id: string | null | undefined): Promise<ComputeProvider | null> => {
-  if (!id) return null;
-  try {
-    return (await api.listLaptopSshHosts()).find((host) => host.id === id) ?? null;
-  } catch {
-    return null;
-  }
-};
-
-const refusedBy = async (
-  failure: EnvironmentFailure,
-  target: string | null,
-  goOn: Call,
-): Promise<RefusedSignIn | null> => {
-  const host = await hostOf(failure.signInHost?.id ?? target);
-  return host && { host, goOn };
-};
 
 export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogProps) {
   const environments = useEnvironments();
   const loaded = useEnvironmentsLoaded();
   const [view, setView] = useState<View>({ kind: start === "hosts" ? "hosts" : "list" });
-  const [step, setStep] = useState<ShownStep | null>(null);
-  const [approval, setApproval] = useState<string | null>(null);
-  const [failure, setFailure] = useState<EnvironmentFailure | null>(null);
-  const [refused, setRefused] = useState<RefusedSignIn | null>(null);
   const copy = useCopyChoice();
-  const [connecting, setConnecting] = useState<string | null>(null);
-  const connectingRef = useRef(connecting);
-  connectingRef.current = connecting;
-  /** The answer of a try that the author left counts no more. */
-  const attempt = useRef(0);
+  /** The VM that this dialog made, until its settings are copied. */
+  const [ownVm, setOwnVm] = useState<(VmThatStays & { step: NewVmStep }) | null>(null);
+  const [vmError, setVmError] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
-  const cancelRef = useRef<() => void>(() => {});
 
-  const cancel = () => {
-    attempt.current += 1;
-    void api.disconnectEnvironment(connecting).catch(() => {});
-    setConnecting(null);
-    setView({ kind: "list" });
-  };
-  cancelRef.current = cancel;
-  // A connection that waits for an update still tries, and its answer can come.
-  const isTrying =
-    view.kind === "connect" && (!failure || failure.code === "service_update_waits");
-  useModalFocus(dialogRef, () => (isTrying ? cancelRef.current() : onClose()), { capture: true });
-
-  // RNU-FR-STEP: a host that has no record yet tells its steps with no id.
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    let gone = false;
-    void onEnvironmentChanged((change) => {
-      if (change.id === null) {
-        setStep(change.step);
-        setApproval(change.approval);
-      } else if (!("removed" in change)) {
-        // An environment that was connected before is `reconnecting`. A new host has
-        // no id here, and it is `connecting`.
-        const known = connectingRef.current;
-        if (known ? change.id !== known : change.state !== "connecting") return;
-        if (change.state !== "connecting" && change.state !== "reconnecting") return;
-        setStep(change.step);
-        setApproval(change.approval);
-        // This try goes on while the older service works, so the author can wait.
-        if (change.failure?.code === "service_update_waits") setFailure(change.failure);
-      }
-    })
-      .then((fn) => {
-        if (gone) fn();
-        else stop = fn;
-      })
-      .catch(() => {});
-    return () => {
-      gone = true;
-      stop?.();
-    };
-  }, []);
-
-  const choose = (id: string, left: readonly SettingsLeft[] = []) =>
+  const choose = (id: string, left: readonly SettingsLeft[] = []) => {
+    // The VM is an environment of the author from now.
+    setOwnVm(null);
     setView({ kind: "project", id, left });
+  };
 
   const arrive = (environment: Environment) => {
-    setConnecting(null);
     const isFresh = environment.host && !environment.host.hasSettings && !environment.host.locked;
     if (isFresh) setView({ kind: "setup", id: environment.id, error: "" });
     else choose(environment.id);
   };
 
-  /** RNU-FR-FRST, RNU-FR-MGNX: the copy is a step of the connection. */
-  const copyTo = async (id: string, name: string) => {
-    const mine = ++attempt.current;
-    setFailure(null);
-    setApproval(null);
-    setConnecting(id);
-    setStep("copy");
-    setView({ kind: "connect", name, call: known(id), copies: true });
-    try {
-      const left = await applyCopy(id, copy);
-      if (mine !== attempt.current) return;
-      setConnecting(null);
-      choose(id, left);
-    } catch (reason) {
-      logWarn(["frontend"], "the settings were not copied", { code: codeOf(reason) });
-      if (mine !== attempt.current) return;
-      setConnecting(null);
-      setView({ kind: "setup", id, error: sentenceOf(reason) });
-    }
+  const connection = useConnection({
+    copy,
+    onArrive: arrive,
+    onCopied: choose,
+    onCopyFailed: (id, error) => setView({ kind: "setup", id, error }),
+  });
+  const { making, failure, isTrying } = connection;
+  const [part, setPart] = useState<Part>("computers");
+  const creation = useVmCreation();
+  const copiesToVm = ownVm !== null && making !== null && !failure;
+  const makesVm = creation.making !== null || copiesToVm;
+  const createVm = async (chosen: ChosenOffer, name: string, need: HostNeed | null) => {
+    const made = await creation.create(chosen, name, need, null);
+    if (!made) return;
+    setOwnVm({
+      id: made.host.id,
+      name: made.host.name,
+      step: { provider: chosen.label, size: sizeText(chosen.offer), step: "settings" },
+      price: hourText(chosen.offer),
+    });
+    void connection.copyTo(made.environment, made.host.name);
   };
-
-  /** `corrects` is the sign-in that this try changes. */
-  const run = async (
-    name: string,
-    call: Call,
-    copies = false,
-    more: More = {},
-    corrects: RefusedSignIn | null = null,
-  ) => {
-    const mine = ++attempt.current;
-    setStep(null);
-    setApproval(null);
-    setFailure(null);
-    setView({ kind: "connect", name, call, copies });
-    let answer: ConnectAnswer;
-    let isStored = true;
-    try {
-      answer = await call(more);
-    } catch (reason) {
-      isStored = false;
-      answer = { environment: null, sshHost: null, failure: failed(reason) };
-    }
-    if (mine !== attempt.current) return;
-    if (answer.failure || !answer.environment) {
-      const why = answer.failure ?? failed("");
-      logWarn(["frontend"], "an environment was not reached", { code: why.code });
-      // The host is saved now, so the next try does not save it again.
-      const again = answer.environment
-        ? known(answer.environment.id)
-        : answer.sshHost
-          ? toHost({ sshHost: answer.sshHost })
-          : call;
-      const target = answer.sshHost ?? answer.environment?.sshHost ?? null;
-      const next = REFUSED_SIGN_INS.includes(why.code)
-        ? await refusedBy(why, target, again)
-        : // A sign-in that could not be saved is still the one to correct.
-          isStored
-          ? null
-          : corrects;
-      if (mine !== attempt.current) return;
-      setView({ kind: "connect", name, call: again, copies });
-      setRefused(next);
-      setFailure(why);
-      return;
-    }
-    logInfo(["frontend"], "an environment is connected", {});
-    const { host } = answer.environment;
-    if (copies && host && !host.hasSettings && !host.locked)
-      void copyTo(answer.environment.id, answer.environment.name);
-    else arrive(answer.environment);
+  const cancelVm = () => {
+    if (creation.making) return creation.cancel();
+    connection.cancel();
+    if (!ownVm) return;
+    void deleteOwnVm(ownVm).then((refusal) => {
+      if (refusal === null) setOwnVm(null);
+      else setVmError(refusal);
+    });
   };
+  const toStart = () => setView({ kind: "list" });
+  const cancelRef = useRef<() => void>(() => {});
+  cancelRef.current = () => {
+    connection.cancel();
+    toStart();
+  };
+  // Only the button of the steps ends a VM that is made.
+  useModalFocus(
+    dialogRef,
+    makesVm ? null : () => (isTrying ? cancelRef.current() : onClose()),
+    { capture: true },
+  );
 
-  const toHost =
-    (input: ConnectInput): Call =>
-    (more) => {
-      setConnecting(null);
-      return api.connectEnvironment({ ...input, ...more });
-    };
-  /** RNU-FR-OZVA. The number of runs of the record is no part of the fields. */
-  const corrected =
-    ({ host, goOn }: RefusedSignIn, input: SshHostInput): Call =>
-    (more) =>
-      goOn({ ...more, newHost: { ...input, ...{ maxRuns: host.maxRuns } } });
-  const known =
-    (id: string): Call =>
-    (more) => {
-      setConnecting(id);
-      return api.connectEnvironment({ environment: id, ...more });
-    };
-
-  // A step takes its controls with it, so the focus goes to the dialog, and a
-  // step that has a first choice takes it from there.
-  const seen = `${view.kind} ${failure?.code ?? ""}`;
-  useEffect(() => {
-    if (document.activeElement === document.body) dialogRef.current?.focus();
-  }, [seen]);
+  // A step takes its controls with it. A step that has a first choice takes the focus
+  // from the dialog.
+  useKeepsFocus(dialogRef);
 
   const begun = useRef(false);
   useEffect(() => {
     if (begun.current || !start || start === "hosts") return;
     begun.current = true;
     if (start.state === "connected") arrive(start);
-    else void run(start.name, known(start.id));
+    else connection.toEnvironment(start);
     // The dialog starts one time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -274,15 +128,17 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
       ? (environments.find((one) => one.id === view.id) ?? null)
       : null;
   // With nothing to choose from, the first thing to do is to add one.
-  const shown = view.kind === "list" && loaded && environments.length === 0 ? "hosts" : view.kind;
+  const first = view.kind === "list" && loaded && environments.length === 0 ? "hosts" : view.kind;
+  const shown = makesVm ? "vm" : making ? "connect" : first;
   const toList = environments.length > 0 ? () => setView({ kind: "list" }) : null;
-  const connection = view.kind === "connect" ? view : null;
+  const steps = connection.steps(toStart);
 
   const title = {
     list: "Remote environments",
-    hosts: "Connect to a host",
+    hosts: part === "vm" ? "New VM" : "Connect to a host",
     pair: "Connect with a pairing code",
-    connect: connection?.name ?? "",
+    vm: `Creating ${creation.making?.name ?? making?.name ?? "the VM"}`,
+    connect: making?.name ?? "",
     setup: current?.name ?? "",
     project: current ? `Open a project on ${current.name}` : "",
   }[shown];
@@ -299,17 +155,19 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
       >
         <div className="modal__head">
           <div className="modal__title">{title}</div>
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            aria-label="Close"
-            onClick={() => {
-              if (isTrying) cancel();
-              onClose();
-            }}
-          >
-            ✕
-          </button>
+          {!makesVm && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              aria-label="Close"
+              onClick={() => {
+                if (isTrying) connection.cancel();
+                onClose();
+              }}
+            >
+              ✕
+            </button>
+          )}
         </div>
         {shown === "list" && (
           <>
@@ -328,9 +186,7 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
                       type="button"
                       className="btn btn--default btn--sm"
                       onClick={() =>
-                        one.state === "connected"
-                          ? arrive(one)
-                          : void run(one.name, known(one.id))
+                        one.state === "connected" ? arrive(one) : connection.toEnvironment(one)
                       }
                     >
                       {one.state === "connected" ? "Open…" : "Connect"}
@@ -346,60 +202,77 @@ export function EnvironmentDialog({ onOpen, onClose, start }: EnvironmentDialogP
             </div>
           </>
         )}
-        {shown === "hosts" && (
+        {/* A VM whose settings are not copied yet. It costs, so the author sees it. */}
+        {ownVm && !makesVm && shown !== "project" && (
+          <OwnVmBox
+            vm={ownVm}
+            error={vmError}
+            onDeleted={() => {
+              setOwnVm(null);
+              setVmError("");
+              toStart();
+            }}
+          />
+        )}
+        {shown === "vm" && (
+          <MoveRuns
+            move={null}
+            vm={
+              creation.making
+                ? {
+                    provider: creation.making.chosen.label,
+                    size: sizeText(creation.making.chosen.offer),
+                    step: creation.phase === "create_vm" ? "create" : "set_up",
+                    detail: creation.detail,
+                  }
+                : (ownVm?.step ?? null)
+            }
+            price={creation.making ? hourText(creation.making.chosen.offer) : ownVm?.price}
+            place={null}
+            from={null}
+            cancelling={creation.cancelling}
+            onCancel={cancelVm}
+          />
+        )}
+        {shown === "hosts" && part === "vm" && (
+          <CreateVm
+            copy={copy}
+            failure={creation.failure}
+            onCreate={(chosen, name, need) => void createVm(chosen, name, need)}
+            onBack={toList}
+          >
+            <PartChoice part={part} onChange={setPart} />
+          </CreateVm>
+        )}
+        {shown === "hosts" && part === "computers" && (
           <ConnectHost
             environments={environments}
             copy={copy}
-            onConnect={(input, name, sawCopy) => void run(name, toHost(input), sawCopy)}
+            onConnect={(input, name, sawCopy) => connection.toHost(name, input, sawCopy)}
             onPair={() => setView({ kind: "pair" })}
             onBack={toList}
-          />
+          >
+            <PartChoice part={part} onChange={setPart} />
+          </ConnectHost>
         )}
         {shown === "pair" && (
           <PairHost
-            onPair={(code, address) => void run("Pair", () => api.pairEnvironment(code, address))}
+            onPair={connection.pair}
             onBack={() => setView({ kind: "hosts" })}
           />
         )}
-        {connection && (
-          <ConnectSteps
-            name={connection.name}
-            step={step}
-            approval={approval}
-            failure={failure}
-            refusedHost={refused?.host ?? null}
-            onCancel={cancel}
-            onRetry={() => void run(connection.name, connection.call, connection.copies)}
-            onConfirmKey={(confirmedKey, confirmedHost) =>
-              void run(connection.name, connection.call, connection.copies, {
-                confirmedKey,
-                confirmedHost,
-              })
-            }
-            onSignIn={(input) => {
-              if (!refused) return;
-              const call = corrected(refused, input);
-              void run(connection.name, call, connection.copies, {}, refused);
-            }}
-            onUpdateNow={() =>
-              void run(connection.name, connection.call, connection.copies, { updateNow: true })
-            }
-            onBack={() => {
-              if (isTrying || connecting) cancel();
-              else setView({ kind: "list" });
-            }}
-          />
-        )}
-        {view.kind === "setup" && current && (
+        {shown === "connect" && steps && <ConnectSteps {...steps} />}
+        {shown === "setup" && view.kind === "setup" && current && (
           <FirstSetup
             environment={current}
             choice={copy}
             error={view.error}
-            onCopy={() => void copyTo(current.id, current.name)}
+            onCopy={() => void connection.copyTo(current.id, current.name)}
             onSkip={() => choose(current.id)}
           />
         )}
-        {view.kind === "project" &&
+        {shown === "project" &&
+          view.kind === "project" &&
           current &&
           (current.host?.locked ? (
             <div className="modal__body">

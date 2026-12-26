@@ -520,3 +520,16 @@ describe("the link of a toast with no address (NTF-FR-XNCG)", () => {
     expect(screen.queryByTestId("notification-toast-link")).toBeNull();
   });
 });
+
+describe("the rows of a toast with no address (NTF-FR-EEWF)", () => {
+  it("NTF-FR-EEWF: each row runs its action, and an Info toast with rows waits for the author", () => {
+    const onActivate = vi.fn();
+    renderStack();
+    const rows = [{ text: "2 MCP servers need your trust", button: "Review…", onActivate }];
+    show(input("project-moved", { address: null, rows }), input("plain", { address: null }));
+    fireEvent.click(screen.getByRole("button", { name: /Review/ }));
+    expect(onActivate).toHaveBeenCalledTimes(1);
+    advance(INFO_TOAST_MS + 1);
+    expect(visibleToasts().map((t) => t.key)).toEqual(["project-moved"]);
+  });
+});

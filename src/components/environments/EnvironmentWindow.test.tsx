@@ -17,6 +17,9 @@ const api = vi.hoisted(() => ({
   listGraduationQueue: vi.fn(),
   resetEnvironmentSecrets: vi.fn(),
   updateEnvironmentService: vi.fn(),
+  listCloudHosts: vi.fn(),
+  listComputeProviders: vi.fn(),
+  onCloudHostsChanged: vi.fn(),
   appendLogRecords: vi.fn(),
 }));
 vi.mock("../../api", () => api);
@@ -41,8 +44,11 @@ vi.mock("../../environmentEvents", () => {
 });
 
 import { resetLogBufferForTest } from "../../logging";
+import { resetCloudHostsForTest } from "../../state/cloudHosts";
 import { resetEnvironmentsForTest } from "../../state/environments";
 import { resetResyncForTest } from "../../state/resync";
+import { cloudHost } from "../../test/cloudHostFixtures";
+import { awsProvider } from "../../test/computeFixtures";
 import { EnvironmentBadge } from "./EnvironmentBadge";
 import { ConnectionLine, EnvironmentLayer } from "./EnvironmentLayer";
 import { environment, HOST } from "./testEnvironment";
@@ -60,6 +66,7 @@ const ended = (runId: string, state: string, title: string) => ({
 
 beforeEach(() => {
   resetEnvironmentsForTest();
+  resetCloudHostsForTest();
   resetResyncForTest();
   resetLogBufferForTest();
   for (const mock of Object.values(api)) mock.mockReset().mockResolvedValue(undefined);
@@ -186,18 +193,35 @@ describe("the layer over the project", () => {
 describe("the badge", () => {
   const show = async (beforeStop = vi.fn().mockResolvedValue(true)) => {
     const onStopped = vi.fn();
+    const onMove = vi.fn();
     render(
       <EnvironmentBadge
         environment="b01d"
         project="/home/me/acme"
         projectName="acme"
         onSettings={vi.fn()}
+        onMove={onMove}
         beforeStop={beforeStop}
         onStopped={onStopped}
       />,
     );
-    return { badge: await screen.findByRole("button", { name: /Build box/ }), beforeStop, onStopped };
+    return { badge: await screen.findByRole("button", { name: /Build box/ }), beforeStop, onStopped, onMove };
   };
+
+  it("RNU-FR-IXJM, RNU-FR-RCLK, MPU-FR-SJSH: a cloud host adds its machine and its price, and its line says that it starts", async () => {
+    api.listCloudHosts.mockResolvedValue([cloudHost({ environment: "b01d" })]);
+    api.listComputeProviders.mockResolvedValue([awsProvider()]);
+    const { badge, onMove } = await show();
+    await userEvent.click(badge);
+    expect(await screen.findByText("Amazon, 8 CPUs, 32 GB")).toBeVisible();
+    expect(screen.getByRole("menu")).toHaveTextContent("CostUSD 0.48/hWhen idleStops after 30 minutes");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move project…" }));
+    expect(onMove).toHaveBeenCalledTimes(1);
+
+    render(<ConnectionLine environment="b01d" />);
+    tell(lost({ step: "start_machine" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Build box was stopped. It starts now");
+  });
 
   it("RNU-FR-BADG, RNU-FR-MENU, RNU-FR-SLOW: shows the state in words, and the menu shows the connection", async () => {
     const { badge } = await show();

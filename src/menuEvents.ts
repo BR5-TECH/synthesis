@@ -17,6 +17,8 @@ export const MENU_SAVE_ALL = "menu:save-all";
 export const MENU_CLOSE_PROJECT = "menu:close-project";
 /** PJT-FR-PILG: open the Project picker as a modal over this window. */
 export const MENU_NEW_TAB = "menu:new-tab";
+/** SNV-FR-PYBG: open the move dialog over this window. */
+export const MENU_MOVE_PROJECT = "menu:move-project";
 /**
  * SNV-FR-26: the application is quitting. The backend holds the exit while the
  * frontend writes pending Editor changes (EDT-FR-33) and then either releases it
@@ -51,6 +53,7 @@ export type MenuEvent =
   | typeof MENU_SAVE_ALL
   | typeof MENU_CLOSE_PROJECT
   | typeof MENU_NEW_TAB
+  | typeof MENU_MOVE_PROJECT
   | typeof MENU_EXIT_REQUESTED
   | typeof MENU_FIND
   | typeof MENU_FIND_REPLACE

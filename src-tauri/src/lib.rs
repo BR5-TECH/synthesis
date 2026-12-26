@@ -94,6 +94,7 @@ pub mod openspec;
 pub mod openspec_archive;
 pub mod progress;
 pub mod project;
+pub mod project_move;
 pub mod project_scope;
 pub mod project_settings;
 pub mod project_windows;
@@ -160,6 +161,11 @@ pub(crate) fn commands(
         environment::laptop::commands::pair_environment,
         environment::laptop::commands::list_ssh_config_hosts,
         environment::laptop::setup::list_projects_to_clone,
+        project_move::commands::check_project_move,
+        project_move::commands::start_project_move,
+        project_move::commands::get_project_move,
+        project_move::commands::cancel_project_move,
+        project_move::commands::find_laptop_copy,
         environment::laptop::setup::install_environment_tools,
         environment::laptop::commands::list_laptop_ssh_hosts,
         tailscale::list_tailscale_computers,
@@ -167,6 +173,19 @@ pub(crate) fn commands(
         environment::laptop::commands::copy_settings_to_environment,
         environment::laptop::commands::list_changed_settings,
         environment::laptop::commands::list_environment_windows,
+        environment::laptop::cloud::suggest_host_need,
+        environment::laptop::cloud::find_host_offers,
+        environment::laptop::cloud::create_cloud_host,
+        environment::laptop::cloud::continue_cloud_host_creation,
+        environment::laptop::cloud::cancel_cloud_host_creation,
+        environment::laptop::cloud::list_cloud_hosts,
+        environment::laptop::cloud::start_cloud_host,
+        environment::laptop::cloud::stop_cloud_host,
+        environment::laptop::cloud::resize_cloud_host,
+        environment::laptop::cloud::set_cloud_host_idle_stop,
+        environment::laptop::cloud::check_cloud_host_work,
+        environment::laptop::cloud::delete_cloud_host,
+        environment::laptop::cloud::forget_cloud_host,
         voice_ai::list_voice_ai_integrations,
         voice_ai::verify_voice_ai_integration,
         voice_ai::set_voice_ai_routes,

@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   requestProjectWindowClose: vi.fn(),
   closeProject: vi.fn(),
   closeProjectWindow: vi.fn(),
+  stopEnvironmentProject: vi.fn(),
   appendLogRecords: vi.fn(),
 }));
 vi.mock("../api", () => api);
@@ -52,7 +53,7 @@ vi.mock("../events", () => ({
   },
 }));
 
-import { setWindowProjectId } from "../api/invoke";
+import { getWindowProjectId, setWindowProjectId } from "../api/invoke";
 import { resetLogBufferForTest } from "../logging";
 import { PROJECT_TAB_CLOSE_FAILED_KEY, PROJECT_TAB_SWITCH_FAILED_KEY } from "../state/shellToasts";
 import { resetToasts, visibleToasts } from "../state/toasts";
@@ -114,6 +115,7 @@ beforeEach(() => {
   api.activateProjectWindow.mockResolvedValue(undefined);
   api.requestProjectWindowClose.mockResolvedValue(undefined);
   api.closeProject.mockResolvedValue(undefined);
+  api.stopEnvironmentProject.mockResolvedValue(undefined);
   api.closeProjectWindow.mockResolvedValue({ lastClosed: false });
   api.appendLogRecords.mockResolvedValue(undefined);
   resetLogBufferForTest();
@@ -914,5 +916,38 @@ describe("the remote projects of the last quit (RNC-FR-REOP)", () => {
     await act(async () => {});
     expect(api.openProjectAtPath).not.toHaveBeenCalled();
     expect(api.openProjectWindow).not.toHaveBeenCalled();
+  });
+});
+
+describe("a project that moved (PMV-FR-HILL)", () => {
+  const THERE = "remote://b01d/home/me/acme";
+
+  it.each([
+    ["/Users/me/acme", THERE, () => api.closeProject, ["/Users/me/acme"]],
+    [THERE, "/Users/me/acme", () => api.stopEnvironmentProject, ["b01d", "/home/me/acme"]],
+  ])("PMV-FR-HILL, PMV-FR-IJQH: from %s it opens on the destination, and then the source closes", async (source, target, closes, args) => {
+    setWindowProjectId(source);
+    const d = deps();
+    const { result } = mount(d);
+    await act(() => result.current.moveHere(target));
+    const order = [api.openProjectAtPath, closes(), api.attachProjectToWindow].map(
+      (mock) => mock.mock.invocationCallOrder[0],
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(closes()).toHaveBeenCalledWith(...args);
+    expect(d.loadProject).toHaveBeenCalledTimes(1);
+    expect(getWindowProjectId()).toBe(target);
+  });
+
+  it("PMV-FR-HILL: a destination that does not open keeps the source open here", async () => {
+    setWindowProjectId("/Users/me/acme");
+    api.openProjectAtPath.mockRejectedValue("environment_failed: No answer.");
+    const d = deps();
+    const { result } = mount(d);
+    await act(() => expect(result.current.moveHere(THERE)).rejects.toContain("No answer."));
+    expect(api.closeProject).not.toHaveBeenCalled();
+    expect(d.loadProject).not.toHaveBeenCalled();
+    expect(getWindowProjectId()).toBe("/Users/me/acme");
+    expect(workspaceSave.releaseWorkspaceSave).toHaveBeenCalled();
   });
 });

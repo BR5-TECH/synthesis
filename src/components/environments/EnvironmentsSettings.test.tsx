@@ -28,6 +28,8 @@ const api = vi.hoisted(() => ({
   resolveProjectAtPath: vi.fn(),
   openProjectWindow: vi.fn(),
   installEnvironmentTools: vi.fn(),
+  listCloudHosts: vi.fn(),
+  onCloudHostsChanged: vi.fn(),
   appendLogRecords: vi.fn(),
 }));
 vi.mock("../../api", () => api);
@@ -36,6 +38,7 @@ vi.mock("../../environmentEvents", () => ({
 }));
 
 import { resetLogBufferForTest } from "../../logging";
+import { resetCloudHostsForTest } from "../../state/cloudHosts";
 import { resetEnvironmentsForTest } from "../../state/environments";
 import { EnvironmentsSettings } from "./EnvironmentsSettings";
 import { environment, HOST, OFFLINE } from "./testEnvironment";
@@ -59,6 +62,7 @@ const status = (over: Partial<EnvironmentStatus> = {}): EnvironmentStatus => ({
 
 beforeEach(() => {
   resetEnvironmentsForTest();
+  resetCloudHostsForTest();
   resetLogBufferForTest();
   for (const mock of Object.values(api)) mock.mockReset().mockResolvedValue(undefined);
   api.listLaptopSshHosts.mockResolvedValue([]);

@@ -13,7 +13,7 @@ use tokio::sync::{watch, Notify};
 use super::install::{self, Step, Wish};
 use super::reach::{self, Failure, Opened, Transport};
 use super::record::{DirectAddress, Endpoint};
-use super::{keys, Environments};
+use super::{cloud, keys, Environments};
 use crate::environment::build::{build_time, fit, Fit, BUILD_ID};
 use crate::environment::link::{greet, Link};
 use crate::environment::protocol::{Host, Laptop, Message};
@@ -21,6 +21,8 @@ use crate::environment::protocol::{Host, Laptop, Message};
 /// RNC-FR-RETR.
 const FIRST_WAIT: Duration = Duration::from_secs(1);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
+/// CLH-FR-ZPXJ: the vendor has no capacity for the VM now.
+const CAPACITY_WAIT: Duration = Duration::from_secs(60);
 /// A try of this age that did not come to its end can hang on a path that is
 /// gone, so a new sign starts another one. Each one that a sign replaced gives
 /// the next one more time, so many signs do not stop a slow connection.
@@ -65,6 +67,15 @@ pub struct Status {
 /// The wait after `failed` tries that failed one after the other.
 pub fn wait_after(failed: u32) -> Duration {
     (FIRST_WAIT * 2u32.saturating_pow(failed.saturating_sub(1).min(10))).min(LONGEST_WAIT)
+}
+
+/// The wait after a failure with `code`.
+fn wait_for(code: &str, failed: u32) -> Duration {
+    match code {
+        install::ERR_UPDATE_WAITS => LONGEST_WAIT,
+        crate::compute::ERR_CAPACITY => CAPACITY_WAIT,
+        _ => wait_after(failed),
+    }
 }
 
 /// The key pair and the name of this laptop.
@@ -313,7 +324,7 @@ impl Environment {
                 });
                 continue;
             }
-            let wait = if waits { LONGEST_WAIT } else { wait_after(failed) };
+            let wait = wait_for(&failure.code, failed);
             let next = all.now_ms() + wait.as_millis() as u64;
             self.change(all, |status| {
                 status.failure = Some(failure);
@@ -329,7 +340,7 @@ impl Environment {
     }
 
     /// The author ended the connection while it is made, or a sign came that
-    /// calls for a new try (RNC-FR-RETR). The clock is that of the wall, so the
+    /// calls for a new try (RNC-FR-RETR, RNC-FR-SKSW). The clock is that of the wall, so the
     /// time of a sleep counts. The transfer of the service program and an approval
     /// take their time, and SSH itself finds a path that is gone under them. The
     /// way back from the browser is such a sign too.
@@ -338,7 +349,7 @@ impl Environment {
             self.wake.notified().await;
             // The wait for an approval counts no sleep, and the address is dead then.
             let limit = match self.status.borrow().step {
-                Some(Step::Install) => continue,
+                Some(Step::Install | Step::StartMachine) => continue,
                 Some(Step::Approve) => patience.max(OLD_APPROVAL),
                 _ => patience,
             };
@@ -378,18 +389,27 @@ impl Environment {
                 status.approval = address.map(str::to_string);
             });
         };
+        let step = |step| {
+            self.change(all, |status| {
+                if self.wanted.load(Ordering::SeqCst) {
+                    status.step = Some(step);
+                }
+            })
+        };
+        // CLH-FR-RSKV: a VM that is off answers on no way.
+        let doubt = cloud::awake(all, host, &step).await?;
+        let because = |failure| cloud::reason(doubt.clone(), failure);
         let machine = match direct {
-            None => all.machines().open(&app, host, &asks).await?,
+            None => all.machines().open(&app, host, &asks).await.map_err(because)?,
             Some(address) => {
                 let direct = self.open_direct(&address, &identity, &laptop, true);
                 let ssh = all.machines().open(&app, host, &asks);
-                match first_ready(direct, ssh, ahead_of_ssh(last)).await? {
+                match first_ready(direct, ssh, ahead_of_ssh(last)).await.map_err(because)? {
                     First::Direct(opened) => return Ok(opened),
                     First::Ssh(machine) => machine,
                 }
             }
         };
-        let step = |step| self.change(all, |status| status.step = Some(step));
         let update_now = self.update_now.load(Ordering::SeqCst);
         let known = last == Some(Transport::Ssh);
         if known {
@@ -632,15 +652,19 @@ mod tests {
         }
     }
 
-    // RNC-FR-RETR: from 1 to 30 seconds, and it stays there.
+    // RNC-FR-RETR, CLH-FR-ZPXJ: from 1 to 30 seconds, and it stays there. A vendor
+    // with no capacity is asked each minute.
     #[test]
     fn the_wait_grows_to_thirty_seconds() {
         let waits: Vec<u64> = [1, 2, 3, 5, 6, 7, 4000].map(|n| wait_after(n).as_secs()).to_vec();
         assert_eq!(waits, [1, 2, 4, 16, 30, 30, 30]);
+        assert_eq!(wait_for(crate::compute::ERR_CAPACITY, 1).as_secs(), 60);
+        assert_eq!(wait_for(crate::compute::ERR_SSH_UNREACHABLE, 3).as_secs(), 4);
     }
 
-    // RNC-FR-RETR: a sign that comes in a try of some age starts a new one. A
-    // young try goes on, and so does the transfer of the service program.
+    // RNC-FR-RETR, RNC-FR-SKSW: a sign that comes in a try of some age starts a new
+    // one. A young try goes on, and so do the transfer of the service program and
+    // the start of a VM.
     #[tokio::test(start_paused = true)]
     async fn a_sign_replaces_a_try_that_can_hang() {
         for (patience, age_ms, step, replaced) in [
@@ -650,6 +674,7 @@ mod tests {
             (OLD_TRY * 2, 9_000, Step::Start, false),
             (OLD_TRY * 2, 10_000, Step::Start, true),
             (OLD_TRY, 60_000, Step::Install, false),
+            (OLD_TRY, 60_000, Step::StartMachine, false),
             (OLD_TRY, 300_000, Step::Approve, false),
             (OLD_TRY, 360_000, Step::Approve, true),
         ] {

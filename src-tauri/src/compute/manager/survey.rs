@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use super::{blocking, log_failed, log_info, ComputeManager};
 use crate::compute::ledger::MachineRecord;
+use crate::compute::provider::Purpose;
 use crate::compute::registry::ProviderRecord;
 use crate::compute::setup;
 use crate::compute::shell::{self, Input, RemoteShell};
@@ -198,7 +199,7 @@ impl ComputeManager {
         let asked = providers.iter().filter(|p| silent.iter().any(|m| m.provider_id == p.id));
         let changed = join_all(asked.map(|provider| async {
             let allowed = match self.registry.adapter(provider) {
-                Ok(adapter) => self.allow_access(adapter).await,
+                Ok(adapter) => self.allow_access(Purpose::Run, adapter).await,
                 Err(error) => Err(error),
             };
             match allowed {
@@ -232,7 +233,7 @@ impl ComputeManager {
                 Ok(Ok(None)) => {
                     let _ = self.forget(&machine.id);
                 }
-                Ok(Ok(Some(vendor))) if !vendor.running => {
+                Ok(Ok(Some(vendor))) if !vendor.is_running() => {
                     self.note_powered_off(&machine.id);
                 }
                 Ok(Ok(Some(_))) => {

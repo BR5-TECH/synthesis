@@ -23,6 +23,8 @@ import {
 import { SshSignInFields, SshWayFields } from "./SshHostFields";
 
 const GROUPS: readonly [HostGroup, string][] = [
+  ["laptop", "Where it came from"],
+  ["environment", "Your environments"],
   ["saved", "Saved"],
   ["config", "From ~/.ssh/config"],
   ["tailnet", "From Tailscale"],
@@ -57,6 +59,8 @@ export interface HostPick {
 export function useHostPick(
   sources: HostSources,
   taken: (row: HostRow) => string | null = () => null,
+  /** The key of the row that is selected first. */
+  first?: string,
 ): HostPick {
   const rows = useMemo(() => hostRows(sources), [sources]);
   /** `undefined` until the author selects something. */
@@ -69,7 +73,9 @@ export function useHostPick(
   // The first row that can be chosen is selected, so that one press is enough.
   const row = isOther
     ? null
-    : (shown.find(({ key }) => key === selected) ?? shown.find((one) => !taken(one)) ?? null);
+    : (shown.find(({ key }) => key === (selected ?? first)) ??
+      shown.find((one) => !taken(one)) ??
+      null);
   const parsed = parseHostText(text);
   const other: HostChoice | null =
     parsed && isSignInComplete(fields)
@@ -177,7 +183,9 @@ export function HostList({ pick, sources, taken = () => null, from, actions }: H
                         />
                         <span className="host-pick__name">{row.name}</span>
                         <span className="host-pick__where">
-                          <span className="host-pick__address">{row.address}</span>
+                          <span className="host-pick__address" data-text={row.isText}>
+                            {row.address}
+                          </span>
                           {(why || row.offline) && (
                             <span className="host-pick__state">{why ?? "Offline"}</span>
                           )}

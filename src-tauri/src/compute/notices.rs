@@ -18,6 +18,8 @@ pub enum NoticeKind {
     EditsWaiting,
     /// The provider of held VMs needs a new sign-in.
     LoginRequired,
+    /// CLH-FR-QMTU: a cloud host with no project, or one that is half made.
+    HostUnused,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -60,6 +62,17 @@ pub fn notices(manager: &ComputeManager, open_projects: &[String]) -> Vec<Comput
             notices.push(of_machine(NoticeKind::EditsWaiting, &machine));
         }
     }
+    notices.extend(manager.hosts.unused((manager.now_ms)()).into_iter().map(|host| {
+        ComputeNotice {
+            id: notice_id(NoticeKind::HostUnused, &[host.id]),
+            kind: NoticeKind::HostUnused,
+            names: vec![host.name],
+            provider_id: Some(host.provider_id),
+            project_name: String::new(),
+            hourly: Some(host.offer.hourly),
+            currency: host.offer.currency,
+        }
+    }));
     notices
 }
 

@@ -1,6 +1,7 @@
 //! The environments of a laptop: which ones it knows, which window shows which
 //! one, and what each window hears of it (`RNC-remote-connection.md`).
 
+pub mod cloud;
 pub mod commands;
 mod export;
 
@@ -80,6 +81,26 @@ pub struct Environments {
     shown: Mutex<HashMap<String, Shown>>,
     /// Ends the first connection to a host.
     cancels: tokio::sync::Notify,
+    /// RNC-FR-SKSW: how many moves need each environment.
+    held: Mutex<HashMap<String, usize>>,
+}
+
+/// An environment that is wanted also where no window shows it.
+pub struct Held {
+    all: Arc<Environments>,
+    id: String,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let mut held = lock(&self.all.held);
+        if let Some(count) = held.get_mut(&self.id) {
+            *count -= 1;
+            if *count == 0 {
+                held.remove(&self.id);
+            }
+        }
+    }
 }
 
 fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -239,8 +260,20 @@ impl Environments {
 
     // ---- Windows -------------------------------------------------------------
 
+    /// Whether a window shows the environment, or a move needs it.
     pub fn shows(&self, id: &str) -> bool {
+        self.has_window(id) || lock(&self.held).contains_key(id)
+    }
+
+    /// Whether a window shows the environment.
+    pub fn has_window(&self, id: &str) -> bool {
         lock(&self.shown).values().any(|shown| shown.environment == id)
+    }
+
+    /// RNC-FR-SKSW.
+    pub fn hold(self: &Arc<Self>, id: &str) -> Held {
+        *lock(&self.held).entry(id.to_string()).or_default() += 1;
+        Held { all: self.clone(), id: id.to_string() }
     }
 
     /// What a window shows. The Settings window shows what its parent shows.

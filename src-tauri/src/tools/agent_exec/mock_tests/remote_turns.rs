@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use super::*;
 use crate::compute::ledger::{Ledger, MachineRecord};
 use crate::compute::manager::{ComputeManager, Lease};
-use crate::compute::provider::{ComputeProvider, PriceQuote, VendorMachine};
+use crate::compute::provider::{ComputeProvider, Power, PriceQuote, VendorMachine};
 use crate::compute::registry::{ProviderKind, ProviderRecord, Registry};
 use crate::compute::tests::{
     fake_programs, FakeProvider, FixedConnector, LocalMachine, MemorySecrets,
@@ -327,9 +327,11 @@ impl World {
             vendor_id: "v1".to_string(),
             name: HELD_VM.to_string(),
             address: Some("192.0.2.1".to_string()),
-            running: true,
+            power: Power::Running,
             labels: BTreeMap::new(),
             created_at: None,
+            server_type: None,
+            location: None,
         });
         let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as u64;
         let machine = MachineRecord {

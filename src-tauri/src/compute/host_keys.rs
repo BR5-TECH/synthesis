@@ -7,7 +7,7 @@ use super::keys::HostKey;
 use super::known_hosts::{is_revoked, verdict, Verdict};
 use super::login::Asks;
 use super::manager::ComputeManager;
-use super::registry::ProviderRecord;
+use super::registry::{not_a_cloud_host, ProviderRecord};
 use super::ssh::{connect_for, SshShell};
 use super::{
     ComputeError, ERR_HOST_KEY_MISMATCH, ERR_HOST_KEY_UNCONFIRMED, ERR_PROVIDER_INVALID,
@@ -203,6 +203,8 @@ pub fn confirm(
     if !fingerprint.starts_with("SHA256:") {
         return Err(ComputeError::new(ERR_PROVIDER_INVALID, "This is no host key fingerprint."));
     }
+    // CLH-FR-EHCZ: the application itself read the key of a cloud host.
+    not_a_cloud_host(id)?;
     manager.registry.update(settings, id, |record| {
         record.host_fingerprint = Some(fingerprint.to_string());
     })

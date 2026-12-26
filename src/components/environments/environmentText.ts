@@ -45,6 +45,7 @@ export const STEP_TEXT: Record<ShownStep, string> = {
   install: "Installing the service on the host. The first time takes some minutes",
   update: "Replacing the older service",
   start: "Starting the service",
+  start_machine: "Starting the VM",
   copy: "Copying your settings and keys",
 };
 
@@ -77,6 +78,8 @@ export function leftText({ name, reason }: SettingsLeft): string {
       return `${shown} was not copied, because its proxy command is for this computer. Add it in the settings of the environment.`;
     case "jump_host_not_copied":
       return `${shown} was not copied, because its jump host was not copied.`;
+    case "not_on_a_cloud_host":
+      return `${shown} was not copied, because the keys of a provider that makes VMs stay on this computer.`;
     case "docker_not_found":
       return "Docker was not found on the host, and the agents need it.";
     case "docker_daemon_unreachable":

@@ -6,14 +6,14 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::aws::{self, login::Login, AwsSettings};
-use super::hetzner::{self, Hetzner};
+use super::hetzner;
 use super::provider::{ComputeProvider, PriceQuote, SshHost};
 use super::sign_ins::SignIns;
 use super::size::{self, DiskSize, MachineSize};
 use super::{
     keys, ComputeError, DEFAULT_IDLE_MINUTES, DEFAULT_LIFETIME_MINUTES, DEFAULT_MAX_MACHINES,
-    ERR_LOGIN, ERR_PROVIDER_INVALID, ERR_PROVIDER_MISSING, ERR_STORE, ERR_VAULT,
-    MAX_LIFETIME_MINUTES,
+    ERR_LOGIN, ERR_PROVIDER_INVALID, ERR_PROVIDER_IN_USE, ERR_PROVIDER_MISSING, ERR_STORE,
+    ERR_VAULT, MAX_LIFETIME_MINUTES,
 };
 use crate::agentic::SecretString;
 use crate::github_tokens::{SecretStore, SecretUnavailable};
@@ -156,6 +156,33 @@ pub struct ProviderRecord {
     pub sized_by_project: bool,
 }
 
+/// CLH-FR-EHCZ: the start of the id of an SSH host that is a cloud host. The id
+/// says it, and no field does, because an earlier build that saves the records
+/// drops a field that it does not know.
+const CLOUD_HOST_PREFIX: &str = "clh-";
+
+/// The id of the SSH host of a cloud host.
+pub fn cloud_host_ssh_id(host: &str) -> String {
+    format!("{CLOUD_HOST_PREFIX}{host}")
+}
+
+/// CLH-FR-EHCZ: whether the SSH host is a cloud host, which is no executor and
+/// in no list of hosts.
+pub fn is_cloud_host(id: &str) -> bool {
+    id.starts_with(CLOUD_HOST_PREFIX)
+}
+
+/// CLH-FR-EHCZ: the refusal of a change of such a host alone.
+pub(super) fn not_a_cloud_host(id: &str) -> Result<(), ComputeError> {
+    match is_cloud_host(id) {
+        true => Err(ComputeError::new(
+            ERR_PROVIDER_IN_USE,
+            "This SSH host belongs to a cloud host. Change or delete the cloud host.",
+        )),
+        false => Ok(()),
+    }
+}
+
 /// A record as a surface reads it: with the fact that its kind gives.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -236,13 +263,12 @@ fn vendor_adapter(
 ) -> Result<Arc<dyn ComputeProvider>, ComputeError> {
     Ok(match record.kind {
         ProviderKind::Ssh => Arc::new(SshHost { host: record.host.clone() }),
-        ProviderKind::Hetzner => Arc::new(Hetzner {
-            base: hetzner::API.to_string(),
-            token: registry.secret(&record.id)?,
-            server_type: record.server_type.clone(),
-            location: record.location.clone(),
-            image: record.image.clone(),
-        }),
+        ProviderKind::Hetzner => Arc::new(hetzner::adapter(
+            registry.secret(&record.id)?,
+            &record.server_type,
+            &record.location,
+            &record.image,
+        )),
         ProviderKind::Aws => Arc::new(aws::adapter(
             registry.login(&record.id)?,
             record.aws.clone().unwrap_or_default(),
@@ -520,6 +546,22 @@ impl Registry {
             return Err(stored(error));
         }
         Ok(record)
+    }
+
+    /// CLH-FR-EHCZ: add the SSH host of a cloud host, or replace it. Its key is in
+    /// the vault already.
+    pub fn put_cloud_host(
+        &self,
+        settings: &GlobalSettingsStore,
+        record: ProviderRecord,
+    ) -> Result<(), ComputeError> {
+        let _write = self.writes();
+        let mut records = self.list(settings)?;
+        records.retain(|known| known.id != record.id);
+        records.push(record);
+        settings.save_compute_providers(records.clone()).map_err(stored)?;
+        self.remember(records);
+        Ok(())
     }
 
     /// Change one stored record.

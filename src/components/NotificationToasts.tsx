@@ -49,7 +49,7 @@ function ToastItem({
       revision.current = toast.revision;
       remaining.current = INFO_TOAST_MS;
     }
-    if (toast.level !== "Info" || paused) return;
+    if (toast.level !== "Info" || toast.rows?.length || paused) return;
     const startedAt = Date.now();
     const timer = window.setTimeout(
       () => dismissToast(toast.key),
@@ -59,7 +59,7 @@ function ToastItem({
       window.clearTimeout(timer);
       remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt));
     };
-  }, [toast.key, toast.level, toast.revision, paused]);
+  }, [toast.key, toast.level, toast.rows?.length, toast.revision, paused]);
 
   const LevelIcon = LEVEL_ICON[toast.level];
 
@@ -189,6 +189,19 @@ function ToastItem({
             </span>
           )}
         </button>
+        {/* NTF-FR-EEWF: a row is a thing to do, and its toast stays. */}
+        {!toast.address && toast.rows && toast.rows.length > 0 && (
+          <ul className="ntf-toast__rows">
+            {toast.rows.map((row) => (
+              <li key={row.text}>
+                <span className="ntf-toast__text">{row.text}</span>
+                <button type="button" className="btn btn--default btn--sm" onClick={row.onActivate}>
+                  {row.button}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {/* NTF-FR-XNCG: the link is a control of its own after the body. It
             runs the surface's action and leaves the toast in the stack. */}
         {!toast.address && toast.link && (

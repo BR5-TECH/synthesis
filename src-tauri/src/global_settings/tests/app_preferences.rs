@@ -31,6 +31,7 @@ fn every_field_changed() -> AppPreferences {
         notifications_enabled: false,
         selection_follows_tab: false,
         open_project_behaviour: OpenProjectBehaviour::NewTab,
+        last_move_destination: "b01d".into(),
         docx_landscape_diagrams: true,
         docx_landscape_threshold_percent: 60,
         docx_margins_mm: DocxMarginsMm { top: 12, bottom: 13, left: 14, right: 15 },
@@ -64,7 +65,7 @@ fn every_field_changed() -> AppPreferences {
 // GSS-FR-32, GSS-FR-33, GSS-FR-34, GSS-FR-MSPQ, GSS-FR-TNXL, GSS-FR-KKYO,
 // GSS-FR-UYXH, GSS-FR-FRBK, GSS-FR-OPBH, GSS-FR-JTZE, GSS-FR-TLHZ,
 // GSS-FR-MGNV, GSS-FR-RHYJ, GSS-FR-KOAB, GSS-FR-WYHC, GSS-FR-THBY,
-// GSS-FR-EKHX: the wire name, the default, and a stored value of each field.
+// GSS-FR-EKHX, GSS-FR-EJVZ: the wire name, the default, and a stored value of each field.
 // The frontend reads camelCase names, and a typo in one is a silent no-op
 // rather than a compile error. The record round-trips through JSON and TOML.
 #[test]
@@ -82,6 +83,7 @@ fn each_field_has_its_wire_name_and_its_default() {
         ("notificationsEnabled", json!(true), json!(false)),
         ("selectionFollowsTab", json!(true), json!(false)),
         ("openProjectBehaviour", json!("ask"), json!("new_tab")),
+        ("lastMoveDestination", json!(""), json!("b01d")),
         ("docxLandscapeDiagrams", json!(false), json!(true)),
         ("docxLandscapeThresholdPercent", json!(75), json!(60)),
         (

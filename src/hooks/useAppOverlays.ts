@@ -122,6 +122,13 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
   const [aboutOpen, setAboutOpen] = useState(false);
   /** DGN-FR-VFQL: whether the Diagnostics panel is mounted, on the terms of About. */
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  /**
+   * MPU-FR-SJSH / SNV-FR-PYBG: whether the move dialog is mounted. A move that
+   * runs keeps it, because the dialog also brings the window to the destination.
+   */
+  const [moveOpen, setMoveOpen] = useState(false);
+  const moveBusy = useRef(false);
+  const closeMove = () => setMoveOpen(false);
 
   // ABT-FR-LBNA: the panel never outlives the surface it overlays, so a project
   // opening or closing, or the project being switched, takes it down.
@@ -130,6 +137,9 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     setAboutOpen(false);
     // DGN-FR-WGRD: the Diagnostics panel closes with its window too.
     setDiagnosticsOpen(false);
+    // MPU-FR-NLYY: the window shows another project now.
+    moveBusy.current = false;
+    setMoveOpen(false);
     closeDiagramEditor("window");
     closeExportDialog("window");
     // GRU-FR-ROBY: the proof overlay closes with its window too.
@@ -191,6 +201,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     setAboutOpen(false);
     // DGN-FR-VFQL: and the Diagnostics panel.
     setDiagnosticsOpen(false);
+    // SNV-FR-PYBG: and the move dialog, where no move runs.
+    if (!moveBusy.current) closeMove();
     // EDT-FR-TOVY: and the diagram editor overlay, for the same reason.
     closeDiagramEditor("other-overlay");
     // EXD-FR-XNLZ: and the Export dialog.
@@ -616,6 +628,13 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
 
   const closeDiagnostics = () => setDiagnosticsOpen(false);
 
+  /** SNV-FR-PYBG: open the move dialog. A second activation changes nothing. */
+  const openMove = () => {
+    if (moveOpen) return;
+    closeAllOverlays();
+    setMoveOpen(true);
+  };
+
   /**
    * EDT-FR-TOVY / SNV-FR-56: the diagram editor overlay opens from an editor
    * widget rather than from the shell, so the shell tells its store what to
@@ -717,6 +736,10 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     diagnosticsOpen,
     openDiagnostics,
     closeDiagnostics,
+    moveOpen,
+    openMove,
+    closeMove,
+    moveBusy,
     pullChoice,
     openPullChoice,
     dismissPullChoice,

@@ -10,9 +10,11 @@ import * as api from "../../api";
 import { onProjectTaken } from "../../environmentEvents";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { logInfo, logWarn } from "../../logging";
+import { useCloudHostOf } from "../../state/cloudHosts";
 import { useEnvironment } from "../../state/environments";
 import { resyncNow, useReturnEpoch } from "../../state/resync";
 import type { EndedRun } from "../../types";
+import { VmLine, vmTrouble } from "../cloud/VmLine";
 import { ApprovalNotice } from "./ApprovalNotice";
 import { codeOf, endedText, lostText, sentenceOf } from "./environmentText";
 import { LockedSecrets } from "./LockedSecrets";
@@ -32,6 +34,7 @@ function useClock(ticks: boolean): number {
 /** RNU-FR-LOST, and the locked secrets of RNU-FR-LOCK. */
 export function ConnectionLine({ environment: id }: { environment: string }) {
   const environment = useEnvironment(id);
+  const vm = useCloudHostOf(id);
   const lost = environment !== null && environment.state !== "connected";
   const now = useClock(lost && environment.nextTryMs !== null);
 
@@ -51,6 +54,8 @@ export function ConnectionLine({ environment: id }: { environment: string }) {
       </div>
     );
   }
+  const trouble = vm && vmTrouble(environment, vm);
+  if (vm && trouble) return <VmLine environment={environment} host={vm} trouble={trouble} nowMs={now} />;
   const waits = environment.failure?.code === "service_update_waits";
   return (
     <div className="env-line" role="status" data-state={environment.state}>

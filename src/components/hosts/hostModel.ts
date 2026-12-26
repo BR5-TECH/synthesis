@@ -102,20 +102,37 @@ export interface HostSources {
   config: readonly SshConfigHost[];
   /** `null` until Tailscale answers. */
   tailnet: TailscaleComputers | null;
+  /** MPU-FR-CQCS: rows that a move has before the hosts. */
+  known?: readonly KnownPlace[];
+}
+
+/** A place that needs no connection to choose: this computer or an environment. */
+export interface KnownPlace {
+  kind: "laptop" | "environment";
+  id: string;
+  name: string;
+  /** The state in words. */
+  text: string;
+  /** The saved SSH host of the environment, which then has no row of its own. */
+  sshHost?: string;
 }
 
 export type HostChoice =
+  | { kind: "laptop"; name: string }
+  | { kind: "environment"; id: string; name: string }
   | { kind: "saved"; id: string; name: string }
   | { kind: "config"; alias: string; name: string }
   | { kind: "new"; input: SshHostInput; name: string };
 
-export type HostGroup = "saved" | "config" | "tailnet";
+export type HostGroup = "laptop" | "environment" | "saved" | "config" | "tailnet";
 
 export interface HostRow {
   key: string;
   group: HostGroup;
   name: string;
   address: string;
+  /** The address is a sentence. */
+  isText?: boolean;
   offline: boolean;
   choice: HostChoice;
 }
@@ -128,20 +145,33 @@ const plainName = (name: string) => name.trim().toLowerCase().replace(/\.$/, "")
 /** The names that a computer has in each group, to find it again in the next one. */
 const placeOf = (host: string, port: number) => `${plainName(host)}:${port}`;
 
-export function hostRows({ saved, config, tailnet }: HostSources): HostRow[] {
+export function hostRows({ saved: all, config, tailnet, known = [] }: HostSources): HostRow[] {
+  const saved = all.filter((host) => !known.some((place) => place.sshHost === host.id));
   const seen = new Set<string>();
   /** A host behind another one can have an address that is not its own alone. */
   const keyOf = (host: string, port: number, through: string | false) =>
     through ? `${placeOf(host, port)} ${plainName(through)}` : placeOf(host, port);
-  const rows: HostRow[] = saved.map((host) => ({
-    key: `saved:${host.id}`,
-    group: "saved",
-    name: host.label,
-    address: hostText(host),
+  const rows: HostRow[] = known.map(({ kind, id, name, text }) => ({
+    key: `${kind}:${id}`,
+    group: kind,
+    name,
+    address: text,
+    isText: true,
     offline: false,
-    choice: { kind: "saved", id: host.id, name: host.label },
+    choice: kind === "laptop" ? { kind, name } : { kind, id, name },
   }));
   for (const host of saved) {
+    rows.push({
+      key: `saved:${host.id}`,
+      group: "saved",
+      name: host.label,
+      address: hostText(host),
+      offline: false,
+      choice: { kind: "saved", id: host.id, name: host.label },
+    });
+  }
+  // An environment stands for its host in each group.
+  for (const host of all) {
     seen.add(keyOf(host.host, host.port, !!(host.jumpHostId || host.proxyCommand) && host.label));
   }
   const configKeys = config.map((entry) => ({

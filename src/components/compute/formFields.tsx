@@ -10,6 +10,7 @@ import type {
   Limits,
   ProviderKind,
 } from "../../types/compute";
+import { KIND_LABELS } from "./computeText";
 
 type Change = Partial<ComputeProviderInput>;
 /** Change some values of the form, from the values that it has then. */
@@ -63,6 +64,16 @@ export function initialInput(
           })
         : undefined,
   };
+}
+
+/** The name of the vendor, and a number where another provider has it. */
+export function freeLabel(facts: KindFacts, providers: readonly ComputeProvider[]): string {
+  const name = KIND_LABELS[facts.kind];
+  const used = new Set(providers.map((one) => one.label));
+  for (let count = 1; ; count += 1) {
+    const label = count === 1 ? name : `${name} ${count}`;
+    if (!used.has(label)) return label;
+  }
 }
 
 interface FieldProps<T> {

@@ -115,6 +115,11 @@ export interface ProjectTabs {
   cancelClose: () => void;
   /** PJT-FR-PCCL: close the project tab of this window. */
   requestClose: () => Promise<void>;
+  /**
+   * PMV-FR-HILL: show a project that moved in place of its source. It rejects
+   * where the destination did not open, and the window then keeps the source.
+   */
+  moveHere: (projectId: string) => Promise<void>;
   activateTab: (projectId: string) => void;
   closeTab: (projectId: string) => void;
   /** The last failure of an open, as text; empty when none. */
@@ -396,6 +401,35 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
     [mountHere],
   );
 
+  const moveHere = useCallback(async (projectId: string) => {
+    const source = getWindowProjectId();
+    if (source === null || !(await depsRef.current.flushBeforeTeardown())) {
+      throw new Error("move_not_shown: The unsaved edits of this window could not be written.");
+    }
+    let mounted: ProjectHandle;
+    setWindowProjectId(projectId);
+    try {
+      mounted = await api.openProjectAtPath(projectId);
+    } catch (e) {
+      setWindowProjectId(source);
+      releaseWorkspaceSave();
+      throw e;
+    }
+    // The project is open on the destination. The source closes while the window
+    // still counts for it, so its teardown finds its state.
+    const address = parseAddress(source);
+    await (address
+      ? api.stopEnvironmentProject(address.environment, address.path)
+      : api.closeProject(source)
+    ).catch((e: unknown) => {
+      logWarn(["frontend"], "the source of a move did not close", { error: String(e) });
+    });
+    await api.attachProjectToWindow(mounted.path).catch((e: unknown) => {
+      logWarn(["frontend"], "project window could not be listed", { error: String(e) });
+    });
+    depsRef.current.loadProject(mounted);
+  }, []);
+
   /** PJT-FR-ZRZD: a project that a tab holds already is activated, not opened again. */
   const activateIfOpen = useCallback((handle: ProjectHandle): boolean => {
     if (!snapshotRef.current.windows.some((w) => w.projectId === handle.path)) return false;
@@ -592,6 +626,7 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
     confirmClose,
     cancelClose,
     requestClose,
+    moveHere,
     activateTab,
     closeTab,
     error,

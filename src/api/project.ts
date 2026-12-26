@@ -32,7 +32,11 @@ export const openProjectFromGitUrl = (url: string) =>
 // SNV-FR-25 / PST-FR-14 / ASC-FR-14: drop the open project's in-memory state and
 // stop its watcher. Invoked by the frontend *after* pending Editor changes have
 // been written (EDT-FR-33), since a torn-down project can no longer be saved to.
-export const closeProject = () => invoke<void>("close_project");
+// `project` names another project than that of the window.
+export const closeProject = (project?: string) =>
+  project === undefined
+    ? invoke<void>("close_project")
+    : invoke<void>("close_project", { projectId: project });
 
 // SNV-FR-26: answer the quit the backend is holding — `true` once pending Editor
 // changes have been written (EDT-FR-33), `false` to cancel the quit because a

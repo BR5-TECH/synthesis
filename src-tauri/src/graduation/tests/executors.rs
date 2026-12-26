@@ -306,7 +306,7 @@ fn a_waiting_run_continues_after_a_start() {
     );
 }
 
-// EXP-FR-MOVE, EXP-FR-LOAD: the author moves a run that rests to an executor
+// EXP-FR-MOVE, EXP-FR-LOAD, CLH-FR-EHCZ: the author moves a run that rests to an executor
 // that can take it, and the pool shows the use and the state of each one.
 #[test]
 fn the_author_moves_a_run_that_rests() {

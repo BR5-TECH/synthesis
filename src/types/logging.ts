@@ -185,6 +185,8 @@ export type ThemePreference = "light" | "dark" | "system";
  */
 export interface AppPreferences {
   theme: ThemePreference;
+  /** GSS-FR-EJVZ: an environment or a compute provider, `""` for none. */
+  lastMoveDestination?: string;
   /** GSS-FR-RHYJ: the Push-to-Talk hotkey. */
   voiceHotkey?: string;
   /** GSS-FR-RHYJ: how the Push-to-Talk hotkey and button act. */

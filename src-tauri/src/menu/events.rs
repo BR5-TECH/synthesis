@@ -23,6 +23,8 @@ pub(super) enum MenuAction {
     /// Open the Project picker as a modal over the focused project window
     /// (PJT-FR-PILG).
     NewTab,
+    /// Open the move dialog in the focused project window (SNV-FR-PYBG).
+    MoveProject,
     /// Activate the next tab (PJT-FR-EKKA).
     NextTab,
     /// Activate the previous tab (PJT-FR-EKKA).
@@ -81,6 +83,7 @@ pub(super) fn menu_event_action(id: &str) -> Option<MenuAction> {
         MENU_SAVE_ALL => Some(MenuAction::SaveAll),
         MENU_CLOSE_PROJECT => Some(MenuAction::CloseProject),
         MENU_NEW_TAB => Some(MenuAction::NewTab),
+        MENU_MOVE_PROJECT => Some(MenuAction::MoveProject),
         MENU_NEXT_TAB => Some(MenuAction::NextTab),
         MENU_PREVIOUS_TAB => Some(MenuAction::PreviousTab),
         MENU_FIND => Some(MenuAction::Find),
@@ -146,6 +149,7 @@ pub fn handle_menu_event<R: tauri::Runtime>(app: &tauri::AppHandle<R>, id: &str)
         MenuAction::SaveAll => MENU_SAVE_ALL,
         MenuAction::CloseProject => MENU_CLOSE_PROJECT,
         MenuAction::NewTab => MENU_NEW_TAB,
+        MenuAction::MoveProject => MENU_MOVE_PROJECT,
         MenuAction::NextTab => {
             crate::project_windows::activate_neighbour(app, 1);
             return;

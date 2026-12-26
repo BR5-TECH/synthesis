@@ -49,6 +49,10 @@ fn way(cmd: &str, args: &Value, shown: Option<&str>) -> Way {
         let named = args.get("environment").and_then(Value::as_str).map(str::to_string);
         return here_or(named.or_else(of_window));
     }
+    // A cloud host belongs to the laptop, so its surfaces use the providers there.
+    if args.get("onLaptop").and_then(Value::as_bool) == Some(true) {
+        return Way::Here;
+    }
     let class = class_of(cmd).unwrap_or(Class::Laptop);
     match cmd {
         _ if class == Class::Laptop => Way::Here,
@@ -319,6 +323,8 @@ mod tests {
             // The Settings window names no project.
             ("list_compute_providers", &none, Some("ab"), to("ab")),
             ("list_compute_providers", &none, None, Way::Here),
+            // CLH-FR-ZFCF: the dialog of a cloud host uses those of the laptop.
+            ("list_compute_providers", &json!({ "onLaptop": true }), Some("ab"), Way::Here),
             // Bytes have no arguments.
             ("feed_voice_activity", &Value::Null, Some("ab"), to("ab")),
             // The laptop keeps what is its own.

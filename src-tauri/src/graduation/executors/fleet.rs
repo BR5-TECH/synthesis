@@ -79,6 +79,10 @@ impl Fleet {
         app.try_state::<GlobalSettingsStore>()
             .and_then(|store| manager.registry.list(&store).ok())
             .unwrap_or_default()
+            .into_iter()
+            // CLH-FR-EHCZ: a cloud host is no executor.
+            .filter(|provider| !crate::compute::registry::is_cloud_host(&provider.id))
+            .collect()
     }
 
     /// `None` where no project is open.

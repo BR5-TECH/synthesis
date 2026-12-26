@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use super::{ComputeError, ERR_CANCELLED, ERR_NOT_READY, ERR_PROVISIONING_FAILED};
+use super::{
+    ComputeError, ERR_CANCELLED, ERR_NOT_READY, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED,
+};
 
 /// CPV-FR-LABL.
 pub const LABEL_MANAGED: &str = "synthesis-managed";
@@ -14,13 +16,40 @@ pub const LABEL_STREAM: &str = "synthesis-stream";
 pub const LABEL_OWNER: &str = "synthesis-owner";
 /// The end of the maximum lifetime, in Unix seconds.
 pub const LABEL_ENDS: &str = "synthesis-ends";
+/// CLH-FR-ESOH: the label of a cloud host, with the id of its record.
+pub const LABEL_HOST: &str = "synthesis-host";
+/// The installation that made a cloud host. It is no label of CPV-FR-LABL, so
+/// that no scan of the VMs of runs finds a cloud host or its key.
+pub const LABEL_HOST_OWNER: &str = "synthesis-host-owner";
+
+/// CPV-FR-IDEQ: what a machine is for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Purpose {
+    /// A run, whose machine has an end.
+    #[default]
+    Run,
+    /// A cloud host, which only the author ends.
+    Host,
+}
+
+impl Purpose {
+    /// The label with the installation that made the machine.
+    pub fn owner_label(self) -> &'static str {
+        match self {
+            Self::Run => LABEL_OWNER,
+            Self::Host => LABEL_HOST_OWNER,
+        }
+    }
+}
 
 /// How often [`ComputeProvider::wait_ready`] asks for the status.
 const POLL: Duration = Duration::from_secs(2);
 
 /// What a provider is asked to create. It holds no secret: `user_data` holds
 /// only the injected bootstrap host key (CPV-FR-BOOT).
+#[derive(Default)]
 pub struct MachineRequest {
+    pub purpose: Purpose,
     /// Unique, and written to the ledger before the create call (CPV-FR-RECD).
     pub name: String,
     pub labels: BTreeMap<String, String>,
@@ -28,15 +57,40 @@ pub struct MachineRequest {
     pub public_key: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Power {
+    Starting,
+    Running,
+    Stopping,
+    #[default]
+    Stopped,
+}
+
 /// One machine as the vendor holds it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct VendorMachine {
     pub vendor_id: String,
     pub name: String,
     pub address: Option<String>,
-    pub running: bool,
+    pub power: Power,
     pub labels: BTreeMap<String, String>,
     pub created_at: Option<String>,
+    pub server_type: Option<String>,
+    pub location: Option<String>,
+}
+
+impl VendorMachine {
+    pub fn is_running(&self) -> bool {
+        self.power == Power::Running
+    }
+}
+
+/// CPV-FR-IDEQ: another size for a stopped machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resize {
+    pub server_type: String,
+    /// The new size of a disk that becomes larger. `None` keeps the disk.
+    pub disk_gb: Option<u32>,
 }
 
 /// The hourly price of one machine.
@@ -62,7 +116,7 @@ pub struct Quote {
 }
 
 /// MSZ-FR-YDYV: how a VM gets its processors.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CpuKind {
     Shared,
@@ -94,6 +148,9 @@ pub struct ServerTypeLocation {
     pub name: String,
     /// MSZ-FR-LQPV: without a disk that the author sets.
     pub hourly: f64,
+    /// CLH-FR-FWUP: the most that the vendor bills in a month, where it says so.
+    #[serde(skip)]
+    pub monthly: Option<f64>,
     /// Whether a new machine can have this type here.
     pub offered: bool,
 }
@@ -110,11 +167,18 @@ pub trait ComputeProvider: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// CLH-FR-FWUP: the price of 1 GB of a disk that the author sets, for one
+    /// hour. 0 where the server type fixes the disk.
+    fn disk_gb_hourly(&self) -> Result<f64, ComputeError> {
+        Ok(0.0)
+    }
+
     /// CPV-FR-ZSIQ: remove the access keys of the installation `owner` at the
     /// vendor, except those whose name `in_use` accepts. It asks after it read
     /// the keys, so a key that a provisioning makes now stays.
     fn remove_left_keys(
         &self,
+        _purpose: Purpose,
         _owner: &str,
         _in_use: &dyn Fn(&str) -> bool,
     ) -> Result<(), ComputeError> {
@@ -124,7 +188,7 @@ pub trait ComputeProvider: Send + Sync {
     /// CPV-FR-PORT: let this computer through the firewall that the vendor holds
     /// for the machines of the installation `owner`. Gives whether a rule
     /// changed.
-    fn allow_access(&self, _owner: &str) -> Result<bool, ComputeError> {
+    fn allow_access(&self, _purpose: Purpose, _owner: &str) -> Result<bool, ComputeError> {
         Ok(false)
     }
 
@@ -140,11 +204,24 @@ pub trait ComputeProvider: Send + Sync {
     /// Power a stopped machine on again.
     fn start(&self, vendor_id: &str) -> Result<(), ComputeError>;
 
+    /// Ask a machine to stop. `force` cuts its power, for one that did not hear
+    /// the request. The machine can still be on its way when this returns.
+    fn stop(&self, _vendor_id: &str, _force: bool) -> Result<(), ComputeError> {
+        Err(fixed())
+    }
+
+    /// CPV-FR-IDEQ: change the size of a stopped machine. The machine can run
+    /// after it.
+    fn resize(&self, _vendor_id: &str, _size: &Resize) -> Result<(), ComputeError> {
+        Err(fixed())
+    }
+
     /// A machine that is gone already is a success.
     fn destroy(&self, vendor_id: &str) -> Result<(), ComputeError>;
 
-    /// Every machine that carries the application's label (CPV-FR-ORPH).
-    fn list(&self) -> Result<Vec<VendorMachine>, ComputeError>;
+    /// Every machine that carries the application's label for this purpose
+    /// (CPV-FR-ORPH, CLH-FR-RXVQ).
+    fn list(&self, purpose: Purpose) -> Result<Vec<VendorMachine>, ComputeError>;
 
     /// The pause between two reads of [`ComputeProvider::wait_ready`].
     fn poll(&self) -> Duration {
@@ -167,7 +244,7 @@ pub trait ComputeProvider: Send + Sync {
             }
             match self.status(vendor_id)? {
                 Some(machine) => {
-                    if let (true, Some(address)) = (machine.running, machine.address) {
+                    if let (true, Some(address)) = (machine.is_running(), machine.address.clone()) {
                         return Ok(address);
                     }
                     seen = true;
@@ -191,6 +268,10 @@ pub trait ComputeProvider: Send + Sync {
     }
 }
 
+fn fixed() -> ComputeError {
+    ComputeError::new(ERR_PROVIDER_INVALID, "The application does not manage this machine.")
+}
+
 /// CPV-FR-SSHA: a host the author already has.
 pub struct SshHost {
     pub host: String,
@@ -202,9 +283,8 @@ impl SshHost {
             vendor_id: name.to_string(),
             name: name.to_string(),
             address: Some(self.host.clone()),
-            running: true,
-            labels: BTreeMap::new(),
-            created_at: None,
+            power: Power::Running,
+            ..Default::default()
         }
     }
 }
@@ -235,7 +315,7 @@ impl ComputeProvider for SshHost {
         Ok(())
     }
 
-    fn list(&self) -> Result<Vec<VendorMachine>, ComputeError> {
+    fn list(&self, _purpose: Purpose) -> Result<Vec<VendorMachine>, ComputeError> {
         Ok(Vec::new())
     }
 }

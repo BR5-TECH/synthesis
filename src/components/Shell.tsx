@@ -63,6 +63,7 @@ interface TopChromeProps {
   // pending Editor changes; false cancels it. Required — see ProjectSwitcher.
   onBeforeSwitchProject: () => Promise<boolean>;
   onOpenAnother: () => void;
+  onMoveProject?: () => void;
   // PJT-FR-GASB: the switcher resolves a pick and leaves the choice of tab to the
   // host. Absent, it opens the pick in this window as before.
   resolveProjects?: boolean;
@@ -138,6 +139,7 @@ export function TopChrome({
   onSwitchProject,
   onBeforeSwitchProject,
   onOpenAnother,
+  onMoveProject,
   resolveProjects,
   projectTabs,
   activeWorktree,
@@ -188,6 +190,7 @@ export function TopChrome({
           onSwitch={onSwitchProject}
           onBeforeSwitch={onBeforeSwitchProject}
           onOpenAnother={onOpenAnother}
+          onMove={onMoveProject}
           onOpen={onOverlayOpening}
           resolveOnly={resolveProjects}
         />

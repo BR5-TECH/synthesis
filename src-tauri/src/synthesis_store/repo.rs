@@ -116,7 +116,9 @@ pub fn signature_of(repo: &Repository) -> Result<git2::Signature<'static>, Strin
 pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Result<(), String> {
     let mut left_behind = None;
     if let Ok(existing) = repo.find_worktree(WORKTREE_NAME) {
-        if fs.exists(dir) && existing.path() == dir {
+        // Git keeps the path with its links resolved, and a home folder can have one.
+        let real = crate::changes::canonicalize_lenient;
+        if fs.exists(dir) && real(existing.path()) == real(dir) {
             return Ok(());
         }
         // The old directory goes with its registration only when every file of

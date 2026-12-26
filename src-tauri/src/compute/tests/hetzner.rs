@@ -7,7 +7,9 @@ use serde_json::{json, Value};
 use super::fake_api;
 use crate::agentic::SecretString;
 use crate::compute::hetzner::Hetzner;
-use crate::compute::provider::{ComputeProvider, CpuKind, MachineRequest, ServerTypeLocation};
+use crate::compute::provider::{
+    ComputeProvider, CpuKind, MachineRequest, Power, Purpose, Resize, ServerTypeLocation,
+};
 use crate::compute::{
     ERR_CAPACITY, ERR_IMAGE_MISSING, ERR_PROVIDER_INVALID, ERR_PROVISIONING_FAILED,
     ERR_TOKEN_REJECTED,
@@ -44,6 +46,7 @@ fn hetzner(base: String) -> Hetzner {
         server_type: "cx33".to_string(),
         location: "fsn1".to_string(),
         image: "docker-ce".to_string(),
+        pause: std::time::Duration::from_millis(1),
     }
 }
 
@@ -52,6 +55,7 @@ fn server(status: &str) -> Value {
         "id": 42, "name": "synth-a", "status": status,
         "public_net": { "ipv4": { "id": 9, "ip": "192.0.2.7" } },
         "labels": { "synthesis-managed": "true" },
+        "server_type": { "name": "cx33" }, "location": { "name": "fsn1" },
     })
 }
 
@@ -61,7 +65,7 @@ fn server_type(name: &str, architecture: &str) -> Value {
         "cpu_type": if architecture == "x86" { "shared" } else { "dedicated" },
         "prices": [
             { "location": "nbg1", "price_hourly": { "gross": "9" } },
-            { "location": "fsn1", "price_hourly": { "gross": "0.25" } },
+            { "location": "fsn1", "price_hourly": { "gross": "0.25" }, "price_monthly": { "gross": "150" } },
         ],
         "locations": [
             { "name": "nbg1", "deprecation": { "announced": "2026-01-01T00:00:00Z" } },
@@ -86,7 +90,7 @@ fn happy(line: &str) -> (u16, Value) {
                     { "location": "fsn1", "price_hourly": { "gross": "5" } },
                 ] },
                 { "type": "ipv4", "prices": [
-                    { "location": "fsn1", "price_hourly": { "gross": "0.5" } },
+                    { "location": "fsn1", "price_hourly": { "gross": "0.5" }, "price_monthly": { "gross": "3" } },
                 ] },
             ] } }),
         ),
@@ -114,13 +118,14 @@ fn a_server_is_priced_created_listed_and_deleted() {
             labels: [("synthesis-managed".to_string(), "true".to_string())].into(),
             user_data: "#cloud-config".to_string(),
             public_key: "ssh-ed25519 AAAA".to_string(),
+            ..Default::default()
         })
         .unwrap();
     assert_eq!(made.vendor_id, "42");
-    assert!(!made.running);
+    assert_eq!(made.power, Power::Starting);
     let address = adapter.wait_ready("42", &|| false, std::time::Duration::from_secs(5)).unwrap();
     assert_eq!(address, "192.0.2.7");
-    assert_eq!(adapter.list().unwrap().len(), 1);
+    assert_eq!(adapter.list(Purpose::Run).unwrap().len(), 1);
     adapter.destroy("42").unwrap();
     adapter.destroy("43").expect("a server that is gone is destroyed");
 
@@ -147,12 +152,7 @@ fn a_repeated_provisioning_makes_no_second_server() {
         _ => (500, json!({})),
     });
     let made = hetzner(base)
-        .provision(&MachineRequest {
-            name: "synth-a".to_string(),
-            labels: Default::default(),
-            user_data: String::new(),
-            public_key: String::new(),
-        })
+        .provision(&MachineRequest { name: "synth-a".to_string(), ..Default::default() })
         .unwrap();
     assert_eq!(made.vendor_id, "42");
     assert!(seen.lock().unwrap().iter().all(|call| call.line.starts_with("GET ")));
@@ -193,9 +193,62 @@ fn the_server_types_say_where_they_are_offered() {
     let (nbg, fsn) = ("nbg1".to_string(), "fsn1".to_string());
     assert_eq!(places(0), [(nbg.clone(), 9.0, false), (fsn.clone(), 0.75, true)]);
     assert_eq!(places(1), [(nbg, 9.0, false), (fsn, 0.75, false)]);
+    // CLH-FR-FWUP.
+    let monthly = types[0].locations.iter().map(|place| place.monthly);
+    assert!(monthly.eq([None, Some(153.0)]));
     let facts = types.iter().map(|t| (&*t.architecture, t.disk_gb, t.cpu));
     let (shared, dedicated) = (Some(CpuKind::Shared), Some(CpuKind::Dedicated));
     assert!(facts.eq([("amd64", Some(80), shared), ("arm64", Some(80), dedicated)]));
+}
+
+// CPV-FR-IDEQ, CLH-FR-ZLJS, CLH-FR-ESOH: each change of a server waits for the end
+// of its action, keeps the disk where it need not grow, and gives a typed failure.
+// The cloud hosts have a label of their own.
+#[test]
+fn a_server_stops_and_changes_its_type() {
+    let (base, seen) = serve(|line| match line.split('?').next().unwrap() {
+        "GET /servers" => (200, json!({ "servers": [server("off")] })),
+        "POST /servers/1/actions/change_type" => {
+            (201, json!({ "action": { "id": 5, "status": "running" } }))
+        }
+        "GET /servers/1/actions/5" => (200, json!({ "action": { "id": 5, "status": "success" } })),
+        "POST /servers/2/actions/change_type" => (
+            201,
+            json!({ "action": {
+            "id": 6, "status": "error", "error": { "code": "resource_unavailable" },
+        } }),
+        ),
+        "POST /servers/3/actions/change_type" => {
+            (422, json!({ "error": { "code": "invalid_server_type" } }))
+        }
+        _ => (201, json!({ "action": { "id": 7, "status": "success" } })),
+    });
+    let adapter = hetzner(base);
+    adapter.stop("1", false).unwrap();
+    adapter.stop("1", true).unwrap();
+    let size = |disk_gb| Resize { server_type: "cx43".to_string(), disk_gb };
+    adapter.resize("1", &size(None)).unwrap();
+    assert_eq!(adapter.resize("2", &size(Some(160))).unwrap_err().code, ERR_CAPACITY);
+    assert_eq!(adapter.resize("3", &size(None)).unwrap_err().code, ERR_PROVIDER_INVALID);
+    // CLH-FR-RXVQ: what the price of a VM with no record needs.
+    let found = adapter.list(Purpose::Host).unwrap().remove(0);
+    let size = (found.server_type.as_deref(), found.location.as_deref());
+    assert_eq!((found.power, size), (Power::Stopped, (Some("cx33"), Some("fsn1"))));
+    let calls: Vec<(String, Value)> =
+        seen.lock().unwrap().iter().map(|call| (call.line.clone(), call.body.clone())).collect();
+    let lines: Vec<&str> = calls.iter().map(|(line, _)| line.as_str()).collect();
+    assert_eq!(
+        lines[..4],
+        [
+            "POST /servers/1/actions/shutdown",
+            "POST /servers/1/actions/poweroff",
+            "POST /servers/1/actions/change_type",
+            "GET /servers/1/actions/5",
+        ]
+    );
+    assert_eq!(calls[2].1, json!({ "server_type": "cx43", "upgrade_disk": false }));
+    assert_eq!(calls[4].1["upgrade_disk"], json!(true));
+    assert!(lines[6].contains("label_selector=synthesis-host&"), "{lines:?}");
 }
 
 // CPV-FR-ZSIQ: only a key that no provisioning uses goes, and a key that went
@@ -212,7 +265,7 @@ fn the_left_keys_of_the_installation_are_removed() {
         "DELETE /ssh_keys/3" => (204, json!({})),
         _ => (404, json!({ "error": { "code": "not_found" } })),
     });
-    hetzner(base).remove_left_keys("me", &|name| name == "used").unwrap();
+    hetzner(base).remove_left_keys(Purpose::Run, "me", &|name| name == "used").unwrap();
     let lines: Vec<String> = seen.lock().unwrap().iter().map(|call| call.line.clone()).collect();
     assert!(lines[0].contains("label_selector=synthesis-owner%3Dme&"), "{lines:?}");
     assert_eq!(lines[1..], ["DELETE /ssh_keys/1", "DELETE /ssh_keys/3"]);
@@ -246,11 +299,7 @@ fn a_refusal_of_the_vendor_is_typed() {
         "POST /servers" => (422, json!({ "error": { "code": "resource_unavailable" } })),
         _ => (200, json!({})),
     });
-    let full = hetzner(base).provision(&MachineRequest {
-        name: "synth-b".to_string(),
-        labels: Default::default(),
-        user_data: String::new(),
-        public_key: String::new(),
-    });
+    let full = hetzner(base)
+        .provision(&MachineRequest { name: "synth-b".to_string(), ..Default::default() });
     assert_eq!(full.unwrap_err().code, ERR_CAPACITY);
 }

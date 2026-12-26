@@ -58,3 +58,22 @@ pub fn live_streams<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<WorkStr
     let key = project_key_of(app);
     store::list_streams(&fs, &store, &key)
 }
+
+/// PMV-FR-OMFV: every stream of the project with this key. The project can be
+/// closed.
+pub(crate) fn streams_of(fs: &fsa::FsAccess, store: &StreamStore, key: &str) -> Vec<WorkStream> {
+    store::list_streams(fs, store, key)
+}
+
+/// PMV-FR-VTYE: an id for a second copy of a stream.
+pub(crate) fn fresh_id() -> String {
+    store::new_stream_id()
+}
+
+/// PMV-FR-CQNT: the uncommitted paths of a worktree.
+pub(crate) use super::git::uncommitted_paths;
+
+/// PMV-FR-MUGP: the worktree that has `branch` checked out, if one does.
+pub(crate) fn worktree_with(main: &git2::Repository, branch: &str) -> Option<git2::Repository> {
+    git::worktree_holding(main, branch)
+}

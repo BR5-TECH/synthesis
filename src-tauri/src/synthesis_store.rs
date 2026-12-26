@@ -120,6 +120,25 @@ pub fn store_root_in(store_dir: &Path, offset: &Path) -> PathBuf {
     crate::worktree::content_root_in(store_dir, offset)
 }
 
+/// Whether the move of the drafts to the branch is not done (PMV-FR-CQNT).
+pub(crate) fn migrates(app: &crate::runtime::AppHandle) -> bool {
+    use crate::project_scope::ProjectStores as _;
+    let state = app.try_project_store::<state::SynthesisState>();
+    state.is_some_and(|state| {
+        let phase = state.status().migration.state;
+        matches!(phase, status::MigrationPhase::Running | status::MigrationPhase::Blocked)
+    })
+}
+
+/// PMV-FR-VPTL: commit what waits in the drafts of the open project.
+pub(crate) fn flush(app: &crate::runtime::AppHandle) {
+    use crate::project_scope::ProjectStores as _;
+    if let Some(worker) = app.try_project_store::<state::SynthesisState>().and_then(|s| s.worker())
+    {
+        worker.flush();
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests;
 

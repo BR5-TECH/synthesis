@@ -113,4 +113,32 @@ describe("the order of state writes (CEX-FR-QZPN)", () => {
     expect(orderKeyOf("get_set_x")).toBeNull();
     expect(orderKeyOf("activate_project_window")).toBe(orderKeyOf("set_project_window_attention"));
   });
+
+  it("CLH-FR-ZFCF: while a surface of cloud hosts is open, the commands of the providers run on the laptop", async () => {
+    const { runProvidersOnLaptop } = await import("./invoke");
+    setPayloadProjectIdEnabled(true);
+    setWindowProjectId("remote://b01d/p");
+    const first = runProvidersOnLaptop();
+    const second = runProvidersOnLaptop();
+    await invoke("list_compute_providers");
+    expect(coreInvoke).toHaveBeenLastCalledWith("list_compute_providers", { onLaptop: true }, undefined);
+    await invoke("list_drafts");
+    expect(coreInvoke).toHaveBeenLastCalledWith("list_drafts", { projectId: "remote://b01d/p" }, undefined);
+    // One surface that closes two times ends only its own hold.
+    first();
+    first();
+    await invoke("save_compute_provider", { provider: 1 });
+    expect(coreInvoke).toHaveBeenLastCalledWith(
+      "save_compute_provider",
+      { provider: 1, onLaptop: true },
+      undefined,
+    );
+    second();
+    await invoke("list_compute_providers");
+    expect(coreInvoke).toHaveBeenLastCalledWith(
+      "list_compute_providers",
+      { projectId: "remote://b01d/p" },
+      undefined,
+    );
+  });
 });

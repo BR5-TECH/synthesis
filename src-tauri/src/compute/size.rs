@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::aws::AwsSettings;
 use super::provider::Quote;
 use super::registry::{ProviderKind, ProviderRecord};
 use super::{aws, hetzner, ComputeError, ERR_PROVIDER_INVALID};
@@ -54,6 +55,21 @@ pub struct DiskRules {
     pub throughput_per_iops: Option<f64>,
 }
 
+/// MSZ-FR-ZDER: how the author signs in at a vendor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoginWay {
+    Token,
+    Browser,
+}
+
+/// MSZ-FR-ZDER: the locations of one area of the world, in the order of use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct AreaFacts {
+    pub area: &'static str,
+    pub locations: &'static [&'static str],
+}
+
 /// MSZ-FR-PPCK: what differs between the vendors that make VMs.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -68,6 +84,24 @@ pub struct KindFacts {
     /// AWP-FR-TUVC: what the login needs, by name. Empty where the vendor has no
     /// names.
     pub permissions: &'static [&'static str],
+    pub login: LoginWay,
+    pub areas: &'static [AreaFacts],
+}
+
+impl KindFacts {
+    pub fn area_of(&self, location: &str) -> Option<&'static str> {
+        self.areas.iter().find(|area| area.locations.contains(&location)).map(|area| area.area)
+    }
+
+    /// CLH-FR-BFTK: the location of a machine in `area`. `own` is the one of the
+    /// provider. `None` where the vendor is not in the area.
+    pub fn location_in(&self, area: &str, own: &str) -> Option<String> {
+        let area = self.areas.iter().find(|facts| facts.area == area)?;
+        match area.locations.contains(&own) {
+            true => Some(own.to_string()),
+            false => area.locations.first().map(|first| first.to_string()),
+        }
+    }
 }
 
 /// MSZ-FR-JMUR: a price, and what it is for.
@@ -102,6 +136,8 @@ impl ProviderKind {
                 disk: None,
                 disk_rules: None,
                 permissions: &[],
+                login: LoginWay::Token,
+                areas: hetzner::AREAS,
             }),
             ProviderKind::Aws => Some(KindFacts {
                 kind: self,
@@ -111,6 +147,8 @@ impl ProviderKind {
                 disk: Some(aws::DEFAULT_DISK),
                 disk_rules: Some(aws::DISK_RULES),
                 permissions: &aws::PERMISSIONS,
+                login: LoginWay::Browser,
+                areas: aws::AREAS,
             }),
         }
     }
@@ -201,8 +239,18 @@ impl ProviderRecord {
         }
     }
 
+    /// The same provider with machines in another location. What belongs to the
+    /// first location stays behind.
+    pub fn at(self, location: &str) -> Self {
+        if self.location == location {
+            return self;
+        }
+        let aws = self.aws.map(|aws| AwsSettings { subnet_id: String::new(), ..aws });
+        Self { location: location.to_string(), aws, confirmed_price: None, ..self }
+    }
+
     /// Who pays at the vendor, where the record says it.
-    fn payer(&self) -> String {
+    pub(super) fn payer(&self) -> String {
         match self.kind {
             // The token decides it, and a new token must reach the held VMs.
             ProviderKind::Ssh | ProviderKind::Hetzner => String::new(),
@@ -235,7 +283,6 @@ impl ProviderRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compute::aws::AwsSettings;
 
     // MSZ-FR-XJMK, MSZ-FR-NRJR, MSZ-FR-EWCB, AWP-FR-WQQT: one check for each
     // vendor, whose sentence names the limit.
@@ -303,7 +350,7 @@ mod tests {
         assert!(refused.message.contains("no setting for the IOPS"), "{refused}");
     }
 
-    // MSZ-FR-PPCK: the tests of the frontend read the same facts.
+    // MSZ-FR-PPCK, MSZ-FR-ZDER: the tests of the frontend read the same facts.
     #[test]
     fn the_facts_of_each_vendor_are_the_contract() {
         const CONTRACT: &str = include_str!("../../../src/test/contracts/machineKinds.json");

@@ -895,6 +895,7 @@ export function useAppNotifications(deps: AppNotificationDeps) {
     saveAll: () => {
       if (!overlays.aboutOpen && !overlays.diagnosticsOpen) void s.requestSaveAll();
     },
+    moveProject: () => overlays.openMove(),
     closeProject: () => void s.requestCloseProject(),
     exit: () => void s.requestExit(),
     // SNV-FR-43: Find and Find & Replace toggle the active Editor tab's panel

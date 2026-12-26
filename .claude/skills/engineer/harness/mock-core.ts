@@ -2,6 +2,7 @@
 
 import { computeCommand, executorsFull, remoteRunView, stoppedRun } from "./mock-compute";
 import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
+import { movesCommand } from "./mock-moves";
 import { externalAgentsCommand } from "./mock-external-agents";
 import { cardOf, delegationCommand } from "./mock-delegation";
 import { toUnifiedEvent, unifiedInvoke } from "./mock-unified-discussions";
@@ -9325,6 +9326,8 @@ export async function invoke(cmd: string, args?: Record<string, any>): Promise<a
   if (mockEmptyCommands.has(cmd)) return [];
   // OCW-FR-TRLG / OCW-FR-COLR: the discussions and the edit proposal of the
   // demo change on its stream (see mock-openspec.ts).
+  const moves = movesCommand(cmd, args ?? {});
+  if (moves) return moves.value;
   const change = openspecDiscussionInvoke(cmd, args ?? {});
   if (change !== NOT_HANDLED) return change;
   // FFL / MGD / RCT: the Factory Floor, the merge decision, and Reconcile (see mock-factory-decide.ts).

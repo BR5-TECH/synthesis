@@ -67,10 +67,16 @@ const COMMANDS = {
   linger: "sudo loginctl enable-linger demo",
 };
 
-const change = (id: string, next: object) => {
+export const change = (id: string, next: object) => {
   environments = environments.map((one) => (one.id === id ? { ...one, ...next } : one));
   fire("environment-changed", environments.find((one) => one.id === id));
 };
+/** The environment of a cloud host. */
+export function addEnvironment(id: string, name: string, state: string, hasSettings = true) {
+  const link = state === "connected" ? { transport: "ssh", delayMs: 38, host: host(name, { environment: id, user: "synthesis", hasSettings }) } : {};
+  environments = [...environments.filter((one) => one.id !== id), { ...base, id, name, os: "linux", way: "ssh_only", sshHost: `cp-${id}`, state, ...link }];
+  fire("environment-changed", environments.find((one) => one.id === id));
+}
 (globalThis as any).__env = { set: change, list: () => environments };
 
 let status: any = {

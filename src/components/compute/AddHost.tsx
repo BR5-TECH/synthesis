@@ -90,7 +90,7 @@ export function AddHost({ providers, held, onAdded, onCancel }: AddHostProps) {
     if (choice.kind === "config") return api.saveSshConfigHost(choice.alias);
     if (choice.kind === "new")
       return api.saveComputeProvider({ ...initialInput("ssh"), ...choice.input });
-    const saved = providers.find((one) => one.id === choice.id);
+    const saved = providers.find((one) => choice.kind === "saved" && one.id === choice.id);
     if (!saved) throw new Error("provider_missing: This host does not exist any more.");
     return saved;
   };

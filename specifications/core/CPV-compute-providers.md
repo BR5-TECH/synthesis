@@ -4,12 +4,13 @@
 **HLD:** GR-3, GR-8
 
 ## Intent
-A compute provider gives an implementation run a reachable machine and takes it back. The author uses a host that they already have, or lets the application provision a virtual machine (VM) at a cloud vendor. A provisioned VM costs money, so the application records, limits, and destroys each one. `REX-remote-execution.md` uses the machine.
+A compute provider gives an implementation run a reachable machine and takes it back. The author uses a host that they already have, or lets the application provision a virtual machine (VM) at a cloud vendor. A provisioned VM costs money, so the application records, limits, and destroys each one. `REX-remote-execution.md` uses the machine. The permanent VM of a remote environment is in `CLH-cloud-hosts.md`, and no rule for the end of a VM applies to it.
 
 ## Functional requirements
 
 ### Port and adapters
 1. **CPV-FR-PORT** The compute provider port gives six operations: provision a machine, wait until SSH is ready, read its status, power it on again, destroy it, and list the machines that carry the application's label. The port also lets this computer through the firewall of the vendor, where the vendor has one.
+1. **CPV-FR-IDEQ** Each request for a machine says if it is for a run or for a cloud host. The port also changes the size of a stopped machine: its server type, and a larger disk.
 2. **CPV-FR-ONEP** After provisioning, one SSH path serves every provider. No run logic names a vendor, and a new vendor adds only an adapter. Each provider kind says if it provisions machines. The kind of an executor, the orphan scan, and the token rule of CPV-FR-EDIT use that fact.
 3. **CPV-FR-SSHA** The `ssh` adapter uses an existing host, port, and user, with one of the sign-ins of CPV-FR-WQZD. It provisions nothing, destroys nothing, and lists nothing.
 3. **CPV-FR-WQZD** The sign-in of an `ssh` provider is `automatic`, `stored_key`, `key_file`, `agent`, or `tailscale`. `automatic` is the default. It offers the key file of the record where it has one, then each key of the SSH agent, then `~/.ssh/id_ed25519`, `id_ecdsa`, and `id_rsa`. An agent or a file that is not there is skipped.
@@ -32,6 +33,7 @@ A compute provider gives an implementation run a reachable machine and takes it 
 8. **CPV-FR-VALT** Vendor API tokens, vendor sign-ins, SSH private keys, and key passphrases are in the application secret vault (per `ASV-application-secret-vault.md`). No command returns one. A masked hint is the only text that comes from a secret.
 9. **CPV-FR-NOSC** No vendor token and no SSH private key of the application enters `synthesis.toml`, the machine ledger, the run checkpoint, a log, an event, cloud-init user-data, a process argument, or the agent environment.
 10. **CPV-FR-DELP** The application refuses to remove a provider while the ledger holds a machine of it, or a turn session of it whose edits are not on this computer, with `provider_in_use`.
+10. **CPV-FR-GLVI** A cloud host counts as a machine of its provider in CPV-FR-DELP and CPV-FR-EDIT (per `CLH-cloud-hosts.md` CLH-FR-MCDX).
 11. **CPV-FR-EDIT** While the ledger holds a machine of a provider, the application accepts a new API token only where that token reaches each of these machines at the vendor. Otherwise it refuses the token with `provider_in_use`.
    - *Why:* A token of another vendor project would lose the machines, and a revoked token must not keep them from their end.
 11. **CPV-FR-KCEX** A failure with `login_required` is not transient, and it does not end the billing of a machine. The application tries an end that failed so again each minute, and the end succeeds after the next sign-in.
@@ -83,7 +85,7 @@ A compute provider gives an implementation run a reachable machine and takes it 
 44. **CPV-FR-ZSIQ** The scan of CPV-FR-ORPH also removes each vendor SSH key of this installation that no provisioning uses.
 45. **CPV-FR-VSVE** At startup, before any other work on the VMs, the application checks each VM of the ledger at the same time, with 20 seconds for each. It reads the vendor status, the `tmux` sessions, and the end of each recorded session. The author can start the same check.
 46. **CPV-FR-VEWK** The check gives each VM one state: `running_turn`, `holds_edits`, `idle`, `powered_off`, or `unreachable`. A VM with a turn session that the ledger does not know is `running_turn`, and it is not idle. A VM that the vendor no longer holds is removed (CPV-FR-GONE).
-47. **CPV-FR-AGSD** The application holds a notice for the author for: orphans that it found or destroyed, a VM whose delete failed 3 times, a provider with a VM and no valid sign-in, and a VM with edits of a project that is not open. A notice names the hourly price where it knows it, and ends when its cause ends.
+47. **CPV-FR-AGSD** The application holds a notice for the author for: orphans that it found or destroyed, a VM whose delete failed 3 times, a provider with a VM and no valid sign-in, a VM with edits of a project that is not open, and a cloud host with no project (`CLH-cloud-hosts.md` CLH-FR-QMTU). A notice names the hourly price where it knows it, and ends when its cause ends.
 47. **CPV-FR-RMJP** A notice of one provider, such as a missing sign-in, names the provider with its id, so that a surface can offer the act that ends the cause.
 48. **CPV-FR-SDMQ** Where the delete of a VM fails with `token_rejected` or `login_required`, the author can remove the ledger record of that VM, after a warning that the VM can still cost money. For any other VM the application refuses this.
 49. **CPV-FR-GONE** A ledger record whose VM the vendor no longer holds is removed, with its vault key.

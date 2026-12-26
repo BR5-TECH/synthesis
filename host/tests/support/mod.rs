@@ -2,6 +2,8 @@
 // Each test program uses a part of it.
 #![allow(dead_code)]
 
+pub mod folder_host;
+
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,7 +15,7 @@ use synthesis_lib::runtime::AppHandle;
 use synthesis_lib::secret_vault::VaultBackend;
 
 /// Only a failure waits for it.
-const LIMIT: Duration = Duration::from_secs(90);
+pub const LIMIT: Duration = Duration::from_secs(90);
 
 /// The keychain of the laptop.
 #[derive(Default)]
@@ -47,12 +49,13 @@ pub struct Laptop {
     _whole: App,
 }
 
-const EVENTS: [&str; 5] = [
+const EVENTS: [&str; 6] = [
     "environment-changed",
     "project-continued",
     "project-resynced",
     "project-tree-changed",
     "graduation-queue-changed",
+    "project-move-changed",
 ];
 
 impl Laptop {
@@ -93,6 +96,29 @@ impl Laptop {
             assert!(tokio::time::Instant::now() < ends, "no {state} {transport}: {now}");
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
+    }
+
+    /// Act on the first event that `accepts` takes, before what sends it goes on.
+    pub fn on_first(
+        &self,
+        name: &'static str,
+        accepts: impl Fn(&Value) -> bool + Send + 'static,
+        act: impl FnOnce() + Send + 'static,
+    ) {
+        let act = Mutex::new(Some(act));
+        self.app.listen_any(name, move |event| {
+            let payload = serde_json::from_str(event.payload()).unwrap_or(Value::Null);
+            if accepts(&payload) {
+                if let Some(act) = act.lock().unwrap().take() {
+                    act();
+                }
+            }
+        });
+    }
+
+    /// How many events since [`Self::forget_events`] `accepts` takes.
+    pub fn heard(&self, name: &str, accepts: impl Fn(&Value) -> bool) -> usize {
+        self.events.lock().unwrap().iter().filter(|(n, p)| n == name && accepts(p)).count()
     }
 
     /// The next wait is for an event that comes from here on.

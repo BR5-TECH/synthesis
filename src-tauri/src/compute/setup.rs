@@ -50,12 +50,15 @@ if [ -n "$need$plugins" ]; then
 fi
 docker info >/dev/null 2>&1 || systemctl start docker"#;
 
-/// CPV-FR-JHUQ: what a new VM must have. The first line that fails says why. Not
-/// each distribution has a package of `buildx`, and a build then uses the
-/// classic builder (REX-FR-BULD).
-pub(crate) const VERIFY: &str = r#"fail() { echo "$1" >&2; exit 1; }
-systemctl is-active --quiet synthesis-watchdog.timer || fail "The watchdog of the VM does not run."
-[ -f /var/lib/synthesis/born ] || fail "The start-up configuration of the VM did not finish."
+/// What each new VM must have. The first line that fails says why. Not each
+/// distribution has a package of `buildx`, and a build then uses the classic
+/// builder (REX-FR-BULD).
+macro_rules! verify {
+    ($first:literal) => {
+        concat!(
+            "fail() { echo \"$1\" >&2; exit 1; }\n",
+            $first,
+            r#"[ -f /var/lib/synthesis/born ] || fail "The start-up configuration of the VM did not finish."
 for t in tmux git docker tar timeout pkill base64 sha256sum; do
   command -v "$t" >/dev/null 2>&1 || fail "The VM lacks $t after the installation."
 done
@@ -67,7 +70,23 @@ until docker info >/dev/null 2>&1; do
 done
 free=$(df -Pk / | tail -n 1 | tr -s ' ' | cut -d' ' -f4)
 [ "$free" -ge 10485760 ] || fail "The VM has less than 10 GB of free disk. Choose a larger server type."
-"#;
+"#
+        )
+    };
+}
+
+/// CPV-FR-JHUQ: what the VM of a run must have.
+pub(crate) const VERIFY: &str = verify!(
+    r#"systemctl is-active --quiet synthesis-watchdog.timer || fail "The watchdog of the VM does not run."
+"#
+);
+
+/// CLH-FR-KUXD: what a cloud host must have. The service needs this glibc.
+pub(crate) const VERIFY_HOST: &str = verify!(
+    r#"glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null | tr -dc '0-9.')
+[ "$(printf '%s\n' 2.35 "$glibc" | sort -V | head -n 1)" = 2.35 ] || fail "The image of the VM is too old for the service. It needs Ubuntu 22.04 or Debian 12."
+"#
+);
 
 const INSTALL_LIMIT: Duration = Duration::from_secs(15 * 60);
 const VERIFY_LIMIT: Duration = Duration::from_secs(2 * 60);
@@ -85,12 +104,32 @@ pub(crate) async fn complete(
     cancelled: &(dyn Fn() -> bool + Sync),
     report: &(dyn Fn(&str) + Sync),
 ) -> Result<(), ComputeError> {
+    install(shell, cancelled, report, INSTALL_TOOLS).await?;
+    verify(shell, cancelled, report, VERIFY).await
+}
+
+/// Run the installation of a new VM.
+pub(crate) async fn install(
+    shell: &dyn RemoteShell,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    report: &(dyn Fn(&str) + Sync),
+    script: &str,
+) -> Result<(), ComputeError> {
     let label = "Installing the tools of the VM";
     report(label);
-    let install = run(shell, cancelled, "install", INSTALL_TOOLS, INSTALL_LIMIT);
-    with_elapsed(install, label, report).await?;
+    let install = run(shell, cancelled, "install", script, INSTALL_LIMIT);
+    with_elapsed(install, label, report).await
+}
+
+/// Run one of the checks of a new VM.
+pub(crate) async fn verify(
+    shell: &dyn RemoteShell,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    report: &(dyn Fn(&str) + Sync),
+    script: &str,
+) -> Result<(), ComputeError> {
     report("Checking the VM");
-    run(shell, cancelled, "check", VERIFY, VERIFY_LIMIT).await
+    run(shell, cancelled, "check", script, VERIFY_LIMIT).await
 }
 
 async fn run(

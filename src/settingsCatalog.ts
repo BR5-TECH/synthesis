@@ -673,7 +673,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           {
             item: "connect",
             label: "New environment",
-            note: "A computer that you reach over SSH or Tailscale, or with a pairing code.",
+            note: "A computer that you reach over SSH, Tailscale, or a pairing code, or a new VM.",
             words: "connect to a remote environment add host server ssh tailscale pair vm machine",
           },
         ],

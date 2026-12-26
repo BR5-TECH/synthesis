@@ -501,6 +501,13 @@ impl Hub {
             },
         };
         let label = self.label(laptop, &window);
+        if crate::project_move::ops::COMMANDS.contains(&cmd.as_str()) {
+            let hub = self.clone();
+            tauri::async_runtime::spawn(async move {
+                respond(super::moves::run(&hub, &cmd, body, headers).await);
+            });
+            return;
+        }
         let own = crate::command_names::is_service_command(&cmd);
         if own || cmd == "open_project_at_path" {
             let InvokeBody::Json(args) = body else {
@@ -582,6 +589,18 @@ impl Hub {
             self.log("the runs of a project could not be read", "", code);
         }
         Ok(handle)
+    }
+
+    /// A move needs the project, and no window has to show it. The answer says if it
+    /// was closed.
+    pub async fn open_for_move(&self, project: &str) -> Result<bool, Value> {
+        let _one = self.mounting.lock().await;
+        if self.is_open(project) {
+            return Ok(false);
+        }
+        self.mount(OWN_WINDOW, project).await?;
+        self.change_projects(|projects| projects.note_open(project));
+        Ok(true)
     }
 
     /// RNV-FR-STRT: open the projects of the last start and go on with their runs.

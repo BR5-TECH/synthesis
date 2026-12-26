@@ -91,6 +91,7 @@ function renderSwitcher(opts?: {
   const onOpenAnother = opts?.onOpenAnother ?? vi.fn();
   // Nothing pending to write, unless the test says otherwise.
   const onBeforeSwitch = opts?.onBeforeSwitch ?? (async () => true);
+  const onMove = vi.fn();
   render(
     <ProjectSwitcher
       projectName="acme"
@@ -98,9 +99,10 @@ function renderSwitcher(opts?: {
       onSwitch={onSwitch}
       onBeforeSwitch={onBeforeSwitch}
       onOpenAnother={onOpenAnother}
+      onMove={onMove}
     />,
   );
-  return { onSwitch, onOpenAnother };
+  return { onSwitch, onOpenAnother, onMove };
 }
 
 /** Open the dropdown and pick the non-current recent entry. */
@@ -189,6 +191,17 @@ describe("Project switcher (SNV-FR-17..22)", () => {
     );
 
     expect(onOpenAnother).toHaveBeenCalledTimes(1);
+  });
+
+  it("SNV-FR-GIZW, MPU-FR-SJSH: 'Move Project…' stands below it and opens the move", async () => {
+    const { onMove } = renderSwitcher();
+    await userEvent.click(screen.getByTestId("project-switcher"));
+    const move = await screen.findByRole("menuitem", { name: "Move Project…" });
+    const another = screen.getByTestId("project-switcher-open-another");
+    expect(another.compareDocumentPosition(move)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(move);
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("project-switcher-menu")).toBeNull();
   });
 
   it("keeps the dropdown open with an inline error and does not switch when the open fails", async () => {

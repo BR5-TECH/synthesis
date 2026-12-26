@@ -47,3 +47,8 @@ pub use text_lookup::{clear_test_documents, set_test_document};
 pub use text_lookup::{install_text_lookup, reference_text, ReferenceText};
 pub use typed::TypeSources;
 pub use watcher::DocumentsWatcher;
+
+/// DCL-FR-QKJO: the id of the document with this absolute path.
+pub fn id_of_path(path: &str) -> String {
+    model::document_id(&model::normalise_path(path))
+}

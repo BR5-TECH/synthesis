@@ -158,9 +158,9 @@ describe("text selection (SNV-FR-TLXS)", () => {
     expect(missing).toEqual([]);
   });
 
-  it("SNV-FR-TLXS: the toast title and body carry the reading-content class", () => {
+  it("SNV-FR-TLXS: the toast title, body, and rows carry the reading-content class", () => {
     const text = readFileSync(join(SRC, "components", "NotificationToasts.tsx"), "utf8");
-    expect(text.match(/className="ntf-toast__text"/g)?.length).toBe(2);
+    expect(text.match(/className="ntf-toast__text"/g)?.length).toBe(3);
   });
 
   it("SNV-FR-TLXS: a field that `all: unset` resets is selectable again in the same rule", () => {

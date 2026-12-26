@@ -144,6 +144,22 @@ pub fn write_executor_pool_to(root: &crate::fs::RootFs, pool: &ExecutorPool) -> 
     })
 }
 
+/// PMV-FR-TRHG: leave only the executors whose provider this computer knows, and
+/// this machine where none is left. Gives how many went away.
+pub(crate) fn keep_known(root: &crate::fs::RootFs, known: &[String]) -> Result<usize, String> {
+    let mut pool = load_executor_pool_from(root);
+    let before = pool.executors.len();
+    pool.executors.retain(|member| member.provider_id.as_ref().is_none_or(|id| known.contains(id)));
+    let gone = before - pool.executors.len();
+    if gone > 0 {
+        if pool.executors.is_empty() {
+            pool.executors.push(PoolMember::default());
+        }
+        write_executor_pool_to(root, &pool)?;
+    }
+    Ok(gone)
+}
+
 /// REX-FR-BULD: the Dockerfile and context of each vendor image that a machine
 /// can build from a clone of the project. A context outside the project is not
 /// in the clone.

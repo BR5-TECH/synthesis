@@ -3,6 +3,7 @@ import { cleanup, renderHook, waitFor } from "@testing-library/react";
 
 import { useComputeNotices } from "./useComputeNotices";
 import { failedDestroyRaise, noticeKey, onFailedDestroy } from "../state/computeNotices";
+import { setWindowProjectId } from "../api/invoke";
 import { resetLogBufferForTest } from "../logging";
 import { resetToasts, visibleToasts } from "../state/toasts";
 import { awsProvider } from "../test/computeFixtures";
@@ -33,7 +34,10 @@ const notice = (over: Partial<ComputeNotice>): ComputeNotice => ({
 let notices: ComputeNotice[];
 let signIn: () => Promise<unknown>;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setWindowProjectId(null);
+});
 
 beforeEach(() => {
   resetLogBufferForTest();
@@ -98,6 +102,22 @@ describe("the notices of the VMs", () => {
     notices = [login];
     changed();
     await waitFor(() => expect(toast()?.revision).toBe(1));
+  });
+
+  it("CLH-FR-QMTU: a window of an environment also shows the VMs of this computer", async () => {
+    const own = notice({ id: "HostUnused:e", kind: "host_unused", names: ["acme-vm"], hourly: 0.48 });
+    invokeMock.mockImplementation((command: string, args?: { onLaptop?: boolean }) =>
+      command === "list_compute_notices"
+        ? Promise.resolve(args?.onLaptop ? [notice({ id: "OrphansFound:own" }), own] : [])
+        : Promise.resolve(),
+    );
+    setWindowProjectId("remote://c10d/home/s/acme");
+    renderHook(() => useComputeNotices("remote://c10d/home/s/acme"));
+    await waitFor(() => expect(visibleToasts().map((one) => one.title)).toEqual(["acme-vm has no project"]));
+    const [vm] = visibleToasts();
+    expect(vm.body).toContain("costs EUR 0.48/h");
+    vm.link?.onActivate();
+    expect(invokeMock).toHaveBeenCalledWith("open_settings_window", { section: "global/environments" });
   });
 
   it("RXU-FR-ORPT, RXU-FR-XJOD, RXU-FR-FYIR, CPV-FR-RMJP: the link of a missing sign-in signs in, and says what goes on", async () => {

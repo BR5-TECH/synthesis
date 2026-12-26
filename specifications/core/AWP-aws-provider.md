@@ -4,7 +4,7 @@
 **HLD:** GR-3
 
 ## Intent
-The `aws` adapter gives an implementation run a disposable virtual machine (VM) on Amazon EC2. The author signs in through the browser with AWS IAM Identity Center, so the application stores no long-lived access key. The rules that each vendor obeys are in `CPV-compute-providers.md`; this specification holds only what is special to AWS: a login that expires, a firewall, and an address that changes. Out of scope: access keys, a login through a profile of the AWS CLI, spot prices, and the AWS partitions of China and the US government.
+The `aws` adapter gives an implementation run a disposable virtual machine (VM), or a remote environment a permanent one, on Amazon EC2. The author signs in through the browser with AWS IAM Identity Center, so the application stores no long-lived access key. The rules that each vendor obeys are in `CPV-compute-providers.md`; this specification holds only what is special to AWS: a login that expires, a firewall, and an address that changes. Out of scope: access keys, a login through a profile of the AWS CLI, spot prices, and the AWS partitions of China and the US government.
 
 ## Functional requirements
 
@@ -35,9 +35,11 @@ The `aws` adapter gives an implementation run a disposable virtual machine (VM) 
 17. **AWP-FR-EDSY** The VM has no IAM role. Its metadata service accepts only version 2 requests, with a hop limit of 1.
 18. **AWP-FR-NGLV** The disk is deleted with the VM. A VM that powers itself off stops and keeps its disk.
 19. **AWP-FR-IZGF** A VM that stops is powered on after the stop is complete. It has a new address then.
+19. **AWP-FR-WLYO** A change of the size waits until the instance is stopped, then changes the instance type and the volume. AWS permits a new change of a volume only after some hours, and that failure is `provider_invalid` with a sentence that says so.
 
 ### Network
 20. **AWP-FR-OBZW** The VMs of one installation use one security group for each network (VPC), named `synthesis-` and the id of the installation. The application makes the group where it does not exist.
+20. **AWP-FR-ZUMF** The cloud hosts of one installation use a security group of their own, named `synthesis-hosts-` and the id of the installation. AWP-FR-LEFN and AWP-FR-SKVD apply to it.
 21. **AWP-FR-LEFN** The group permits only TCP port 22, and only from the public IPv4 address of this computer. The application reads that address from `https://checkip.amazonaws.com` with no proxy.
 22. **AWP-FR-SKVD** Before a provisioning, before a connection to a held VM, and for each held VM that does not answer, the application compares the rule with its address. Where they differ, it adds the new rule and then removes the old one.
 23. **AWP-FR-RZAX** With no subnet id, the VM is in the default network of the region. Where the region has none, the operation fails with `provider_invalid`, and its sentence says to enter a subnet.
@@ -56,7 +58,7 @@ The `aws` adapter gives an implementation run a disposable virtual machine (VM) 
 
 ## Contract surface
 
-The role needs these IAM actions: `ec2:RunInstances`, `ec2:CreateTags`, `ec2:DescribeInstances`, `ec2:StartInstances`, `ec2:TerminateInstances`, `ec2:DescribeInstanceTypes`, `ec2:DescribeImages`, `ec2:DescribeVpcs`, `ec2:DescribeSubnets`, `ec2:DescribeSecurityGroups`, `ec2:CreateSecurityGroup`, `ec2:AuthorizeSecurityGroupIngress`, `ec2:RevokeSecurityGroupIngress`, `ssm:GetParameter`, and `pricing:GetProducts`.
+The role needs these IAM actions: `ec2:RunInstances`, `ec2:CreateTags`, `ec2:DescribeInstances`, `ec2:StartInstances`, `ec2:StopInstances`, `ec2:ModifyInstanceAttribute`, `ec2:DescribeVolumes`, `ec2:ModifyVolume`, `ec2:TerminateInstances`, `ec2:DescribeInstanceTypes`, `ec2:DescribeImages`, `ec2:DescribeVpcs`, `ec2:DescribeSubnets`, `ec2:DescribeSecurityGroups`, `ec2:CreateSecurityGroup`, `ec2:AuthorizeSecurityGroupIngress`, `ec2:RevokeSecurityGroupIngress`, `ssm:GetParameter`, and `pricing:GetProducts`.
 
 The command `list_aws_sign_ins` runs on the laptop, also for a window of a remote environment. The other commands are in `CPV-compute-providers.md`.
 

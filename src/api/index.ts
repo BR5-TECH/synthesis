@@ -56,3 +56,5 @@ export * from "./diagnostics";
 export * from "./synthesisStore";
 export * from "./compute";
 export * from "./environments";
+export * from "./moves";
+export * from "./cloudHosts";

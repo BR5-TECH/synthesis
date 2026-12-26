@@ -43,6 +43,8 @@ export interface ToastEntry {
    * of the surface that shows it. Activating it leaves the toast in the stack.
    */
   link?: ToastLink | null;
+  /** NTF-FR-EEWF: a toast with rows waits for the author. */
+  rows?: readonly ToastRow[];
   /**
    * NTF-FR-JXQL: one action menu of a toast with an address. A click on its
    * control or an item never routes to the address.
@@ -70,6 +72,13 @@ export type ToastInput = Omit<ToastEntry, "revision">;
 /** NTF-FR-XNCG: the link a toast with no address may carry. */
 export interface ToastLink {
   label: string;
+  onActivate: () => void;
+}
+
+/** NTF-FR-EEWF: one thing to do, with its button. */
+export interface ToastRow {
+  text: string;
+  button: string;
   onActivate: () => void;
 }
 

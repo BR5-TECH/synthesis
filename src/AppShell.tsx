@@ -282,6 +282,7 @@ export function AppShell(props: AppShellProps) {
           onOpenAnother={() =>
             projectTabs ? projectTabs.openPicker() : void s.openAnother()
           }
+          onMoveProject={overlays.openMove}
           resolveProjects={projectTabs !== undefined}
           projectTabs={projectTabs?.strip}
           // WTS-worktree-selector.md: the worktree selector sits immediately

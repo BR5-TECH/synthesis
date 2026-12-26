@@ -41,6 +41,7 @@ pub use fingerprints::{
     fingerprint_of, read_fingerprints, write_fingerprints, FingerprintRecord, ReferenceFingerprint,
 };
 pub use flow_rows::{field_value, kind_of_type, mapped_types, type_of_kind};
+pub use follow_up::follow_up_of;
 pub use model::*;
 pub use owner::{ProposalDiscussion, ProposalOwner};
 pub use recording::*;

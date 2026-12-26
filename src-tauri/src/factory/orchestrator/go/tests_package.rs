@@ -229,11 +229,14 @@ fn a_stopped_package_takes_a_new_look_of_the_author() {
 
 // MPR-FR-GOKE, DCC-FR-BFIX: a Go that accepts the last rows of a proposal asks the
 // agent for one answer: about the rows where the author decided elsewhere, and
-// about the Go where the author decided on a card of the agent.
+// about the Go where the author decided on a card of the agent. A Go that stopped has
+// no answer, so the agent hears of the rows.
 #[test]
 fn a_go_asks_for_one_answer() {
     use crate::conversation::{answering::DECIDED_LEAD, Place};
-    for on_card in [false, true] {
+    for (on_card, stops, expected) in
+        [(false, false, (1, 0)), (true, false, (0, 1)), (true, true, (1, 0))]
+    {
         let h = github();
         let (app, fx) = (h.handle(), FakeEffects::default());
         let scope = propose(&h);
@@ -266,8 +269,14 @@ fn a_go_asks_for_one_answer() {
             effects: &fx,
             place,
         };
-        let answer = author.go(go_of(&scope, &seen_now(&h, &fx, &scope))).unwrap();
-        assert!(answer.complete, "{:?} at {:?}", answer.error, answer.step);
+        let request = go_of(&scope, &seen_now(&h, &fx, &scope));
+        if stops {
+            let mut fake = h.fake.lock();
+            fake.writes_before_failure = Some(fake.writes + 3);
+            fake.failure_code = Some("github_unreachable".into());
+        }
+        let answer = author.go(request).unwrap();
+        assert_eq!(answer.complete, !stops, "{:?} at {:?}", answer.error, answer.step);
         let GoScope::Package { discussion_id, .. } = &scope else { unreachable!() };
         let asks = |id: &str, start: &str| {
             let root = store.clone();
@@ -276,7 +285,7 @@ fn a_go_asks_for_one_answer() {
         };
         let rows = asks(discussion_id, "The author decided every row");
         let go = asks(&talk.id, DECIDED_LEAD);
-        assert_eq!((rows, go), if on_card { (0, 1) } else { (1, 0) }, "{on_card}");
+        assert_eq!((rows, go), expected, "on a card: {on_card}, stops: {stops}");
     }
 }
 

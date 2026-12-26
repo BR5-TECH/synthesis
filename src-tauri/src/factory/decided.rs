@@ -27,6 +27,7 @@ use super::inbox::model::{InboxItem, InboxKind, RecommendedAnswer};
 use super::merge_rule::model::MergeReason;
 use super::orchestrator::effects::FactoryEffects;
 use super::orchestrator::go::model::{Go, GoAnswer, GoScope};
+use super::orchestrator::go::package;
 use super::orchestrator::go::run::go_impl;
 use super::orchestrator::model::{
     ApprovalState, FactoryItem, FactoryState, FeatureTasksAnswer, Hold, ProposalDecision,
@@ -359,8 +360,17 @@ impl<R: Runtime> Author<'_, R> {
         let subject = self.scope_subject(&go.scope);
         let seen: HashSet<String> = go.seen.iter().map(|s| s.id.clone()).collect();
         let answered = crate::conversation::answering::answers_go(self.app, &self.place);
+        let package = package::parts(&go.scope).filter(|_| answered);
+        let package = package.map(|(discussion, id, ..)| (discussion.to_string(), id.to_string()));
+        // MPR-FR-GOKE: no Go to answer, so the agent hears of the rows alone.
+        let tell_rows = || {
+            if let Some((discussion, proposal)) = &package {
+                crate::map_plan::follow_up_of(self.app, discussion, proposal);
+            }
+        };
         let answer = go_impl(self.app, self.buffer, self.effects, go, answered)?;
         if !answer.complete {
+            tell_rows();
             return Ok(answer);
         }
         let new = |now: HashSet<String>, was: fn(&GoFacts) -> &HashSet<String>| {
@@ -389,6 +399,8 @@ impl<R: Runtime> Author<'_, R> {
                 if parts.is_empty() { String::new() } else { format!(": {}", parts.join(", ")) };
             let words = format!("You gave the go for {}{what}", subject.name);
             self.record(Kind::Go, subject, words);
+        } else {
+            tell_rows();
         }
         Ok(answer)
     }

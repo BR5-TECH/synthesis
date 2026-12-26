@@ -18,6 +18,8 @@ const CLOSE: &str = "</topic>";
 pub const MAX_TITLE_CHARS: usize = 80;
 /// The longest wait, outcome, and reason of a topic. Each one is one line.
 pub const MAX_LINE_CHARS: usize = 200;
+/// TPL-FR-KSGE: how many other topics one tag settles.
+const MAX_SETTLES: usize = 5;
 
 /// TPL-FR-PIQL: what one valid tag says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +30,8 @@ pub struct TopicTag {
     pub waits_for: Option<String>,
     pub outcome: Option<String>,
     pub raised_for: Option<String>,
+    /// TPL-FR-KSGE: the other topics that the author decided, by id, each with its outcome.
+    pub settles: Vec<(String, String)>,
 }
 
 /// TPL-FR-ZJQX: why a tag gives no label. The name of the fault is all that a log
@@ -83,6 +87,24 @@ struct Written {
     outcome: Option<String>,
     #[serde(default, alias = "raisedFor")]
     raised_for: Option<String>,
+    /// Any JSON, so that a wrong value costs the label nothing.
+    #[serde(default)]
+    settles: serde_json::Value,
+}
+
+/// TPL-FR-KSGE: the entries that hold an id and an outcome. Another one is left out.
+fn read_settles(written: &serde_json::Value) -> Vec<(String, String)> {
+    let text = |entry: &serde_json::Value, key: &str| {
+        entry.get(key).and_then(serde_json::Value::as_str).map(|t| one_line(t, MAX_LINE_CHARS))
+    };
+    written
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| Some((text(entry, "id")?, text(entry, "outcome")?)))
+        .filter(|(id, outcome)| !id.is_empty() && !outcome.is_empty())
+        .take(MAX_SETTLES)
+        .collect()
 }
 
 /// `text` on one line, cut at `most` characters.
@@ -118,6 +140,7 @@ fn read_tag(inner: &str) -> TopicRead {
         waits_for: line(written.waits_for, MAX_LINE_CHARS),
         outcome: line(written.outcome, MAX_LINE_CHARS),
         raised_for: line(written.raised_for, MAX_LINE_CHARS),
+        settles: read_settles(&written.settles),
     })
 }
 
@@ -187,6 +210,7 @@ mod tests {
             waits_for: None,
             outcome: None,
             raised_for: None,
+            settles: Vec::new(),
         })
     }
 
@@ -269,5 +293,21 @@ mod tests {
         assert_eq!(tag.title.unwrap().chars().count(), MAX_TITLE_CHARS);
         assert_eq!(tag.waits_for.as_deref(), Some("a b"));
         assert_eq!(tag.raised_for.unwrap().chars().count(), MAX_LINE_CHARS);
+    }
+
+    // TPL-FR-KSGE: a wrong entry costs the others, and the label, nothing.
+    #[test]
+    fn a_tag_names_the_other_topics_that_it_settles() {
+        let settles = |json: &str| {
+            let body =
+                format!("<topic>{{\"title\":\"A\",\"state\":\"open\",\"settles\":{json}}}</topic>");
+            let TopicRead::Tag(tag) = take_topic_tag(&body).read else { panic!("a tag") };
+            tag.settles
+        };
+        let two =
+            r#"[{"id":"tp-1","outcome":"The buyer"},{"id":"tp-2"},7,{"id":"tp-3","outcome":"No"}]"#;
+        let pair = |id: &str, outcome: &str| (id.to_string(), outcome.to_string());
+        assert_eq!(settles(two), [pair("tp-1", "The buyer"), pair("tp-3", "No")]);
+        assert!(settles("\"tp-1\"").is_empty());
     }
 }

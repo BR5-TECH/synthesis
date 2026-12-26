@@ -73,6 +73,42 @@ fn each_answer_gets_its_topic_and_no_tag_is_stored() {
     assert_eq!(first.title, "refunds");
 }
 
+// TPL-FR-KSGE, TPL-FR-POYV, CTL-FR-WHEW: an answer about one topic closes another
+// one that the author decided. The answer is then the last comment of that topic,
+// and the topic is reviewed. An unknown id changes nothing.
+#[test]
+fn an_answer_settles_the_other_topics_that_the_author_decided() {
+    let w = world();
+    w.say(
+        "c0",
+        &gerald(),
+        "2026-01-01T09:00:00Z",
+        &tagged(r#"{"title":"Receipts","state":"open","waits_for":"Who"}"#),
+    );
+    crate::conversation::notices::take(&w.id);
+    let id = w.topics()[0].id.clone();
+    let settles = format!(
+        r#"{{"title":"Refund API","state":"open","settles":[{{"id":"{id}","outcome":"The buyer"}},{{"id":"tp-x","outcome":"No"}}]}}"#
+    );
+    w.say("c1", &gerald(), "2026-01-03T09:00:00Z", &tagged(&settles));
+    let topics = w.topics();
+    assert_eq!(
+        states(&topics),
+        [("Receipts", TopicState::Decided), ("Refund API", TopicState::Open)]
+    );
+    let first = &topics[0];
+    assert_eq!((first.waits_for.as_deref(), first.outcome.as_deref()), (None, Some("The buyer")));
+    assert_eq!(
+        (first.last_comment_id.as_str(), first.last_at.as_str()),
+        ("c1", "2026-01-03T09:00:00Z")
+    );
+    let closed: Vec<String> = crate::conversation::notices::take(&w.id)
+        .into_iter()
+        .filter_map(|notice| notice.closed)
+        .collect();
+    assert_eq!(closed, [id]);
+}
+
 // TPL-FR-APXU: a line that can not be read costs the others nothing.
 #[test]
 fn a_damaged_line_of_the_log_is_skipped() {

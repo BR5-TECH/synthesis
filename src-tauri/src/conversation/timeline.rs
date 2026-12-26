@@ -94,7 +94,8 @@ fn topic_mark(topic: &Topic, here: bool, held: &HashSet<&str>) -> Mark {
         title: topic.title.clone(),
         detail: detail.clone().unwrap_or_default(),
         at: topic.last_at.clone(),
-        comment_id: Some(topic.last_comment_id.clone()).filter(|id| held.contains(id.as_str())),
+        comment_id: Some(topic.last_comment_id.clone())
+            .filter(|id| here && held.contains(id.as_str())),
         entry_id: None,
         topic_id: Some(topic.id.clone()),
         discussion_id: (!here).then(|| topic.discussion_id.clone()),

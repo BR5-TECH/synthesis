@@ -86,9 +86,13 @@ pub fn with_label<T>(
         TopicRead::None => None,
     };
     let (discussion_id, comment_id) = (discussion.id.clone(), comment_id.to_string());
+    let mut settles = Vec::new();
+    let deciding = comment_id.clone();
     let label = match tagged {
         Some((id, tag)) => {
             let state = tag.state;
+            settles = tag.settles;
+            settles.retain(|(other, _)| *other != id);
             let change = TopicChange::Tagged {
                 discussion_id,
                 comment_id,
@@ -121,7 +125,46 @@ pub fn with_label<T>(
         notice.on_floor = before.map_or(&discussion.target, |t| &t.target).is_floor();
     }
     notices::put(notice);
+    for (id, outcome) in settles {
+        settle_other(root, discussion, (&id, outcome), &deciding, at);
+    }
     Ok(done)
+}
+
+/// TPL-FR-KSGE: an open topic that the author decided in words, while the comment
+/// that says so belongs to another one. An id that is not an open topic changes
+/// nothing.
+fn settle_other(
+    root: &RootFs,
+    discussion: &Discussion,
+    (id, outcome): (&str, String),
+    comment_id: &str,
+    at: &str,
+) {
+    let _one = topics::one_writer();
+    let Some(topic) = topics::read(root).into_iter().find(|t| t.id == id && t.is_open()) else {
+        return;
+    };
+    // The comment that holds the decision is the last one of the topic, so its
+    // mark of the timeline goes there.
+    let change = TopicChange::Tagged {
+        discussion_id: discussion.id.clone(),
+        comment_id: comment_id.to_string(),
+        target: discussion.target.clone(),
+        title: None,
+        state: topics::TopicState::Decided,
+        waits_for: None,
+        outcome: Some(outcome),
+        raised_for: None,
+    };
+    let written = topics::append(root, &TopicLine::new(id, at, change)).is_ok();
+    notices::put(Notice {
+        changed: written,
+        unwritten: !written,
+        on_floor: topic.target.is_floor(),
+        closed: written.then(|| id.to_string()),
+        ..Notice::of(&discussion.id)
+    });
 }
 
 /// TPL-FR-WSFI: the question comments of a submitted set stand in the

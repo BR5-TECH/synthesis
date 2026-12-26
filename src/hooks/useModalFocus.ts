@@ -24,6 +24,8 @@ export const MODAL_FOCUSABLE = [
   'input:not(:disabled):not([type="hidden"])',
   "select:not(:disabled)",
   "textarea:not(:disabled)",
+  "summary",
+  '[contenteditable]:not([contenteditable="false"]):not([tabindex="-1"])',
   '[tabindex]:not([tabindex="-1"])',
 ].join(", ");
 
@@ -186,7 +188,8 @@ export function useModalFocus(
         onCloseRef.current?.();
         return;
       }
-      if (e.key !== "Tab") return;
+      // A control that used the Tab itself, such as a list of suggestions, keeps the focus.
+      if (e.key !== "Tab" || e.defaultPrevented) return;
       const root = ref.current;
       const items = modalFocusables(root);
       if (items.length === 0) {

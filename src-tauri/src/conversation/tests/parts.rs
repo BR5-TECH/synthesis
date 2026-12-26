@@ -91,6 +91,8 @@ fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
         topic("b", TopicState::Open, "02", "c1"),
         topic("c", TopicState::Dropped, "02", "gone"),
         elsewhere,
+        // A decision that the author made in words, in the thread of a document.
+        Topic { discussion_id: "other".into(), ..topic("f", TopicState::Decided, "03", "x1") },
     ];
     let entry = |id: &str, day: &str, comment: Option<&str>, undoes: Option<&str>| DecisionEntry {
         id: id.into(),
@@ -126,7 +128,7 @@ fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
     let lines = |inputs: &TimelineInputs<'_>| -> Vec<String> {
         let days = days(inputs, &date);
         let mark = |m: &crate::conversation::timeline::Mark| {
-            let place = m.comment_id.as_deref().unwrap_or("-");
+            let place = m.comment_id.as_deref().or(m.discussion_id.as_deref()).unwrap_or("-");
             format!("{:?} {} [{}] {place}", m.kind, m.title, m.detail)
         };
         days.iter()
@@ -143,7 +145,7 @@ fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
         [
             "2026-01-01 c0: Talk The project started [] c0, Decided Words d1 [Topic a] c0",
             "2026-01-02 c1: Open Topic b [A date] c1, Talk Topic c [] -",
-            "2026-01-03 -: Decided Words d2 [] -",
+            "2026-01-03 -: Decided Topic f [] other, Decided Words d2 [] -",
             "2026-01-04 c2: ",
         ]
     );

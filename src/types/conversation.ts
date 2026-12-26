@@ -87,6 +87,8 @@ export interface TimelineMark {
   commentId: string | null;
   entryId: string | null;
   topicId: string | null;
+  /** The discussion of a topic that was decided in another place. */
+  discussionId?: string | null;
 }
 
 export interface TimelineDay {

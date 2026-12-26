@@ -18,7 +18,7 @@ The backend of the memory line of the Dashboard. An author who returns after a d
 9. **CTL-FR-FCTC** The input of a decision names the discussion and the comment where the author decided, where there is one. An entry with no discussion belongs to the surface that made it.
 10. **CTL-FR-AOWA** An entry whose comment has a topic settles that topic on the terms of `TPL-conversation-topics.md` TPL-FR-OWUG.
 11. **CTL-FR-XVQH** `load_conversation_timeline()` returns the days on which the Dashboard conversation has a comment or the decision record has an entry, the oldest first, each with its first comment and its marks in order of time.
-12. **CTL-FR-WHEW** A **mark** is a decision entry, or a topic of the Dashboard conversation with no decision entry. Its kind is `decided`, `open`, or `talk`. It has a title, one line of detail, the instant, and the comment to go to. A topic stands on the day of its last comment. A `dropped` topic is a `talk`, and its entry has no mark.
+12. **CTL-FR-WHEW** A **mark** is a decision entry, or a topic with no decision entry: each topic of the Dashboard conversation, and each `decided` topic of another discussion, which names that discussion. Its kind is `decided`, `open`, or `talk`. It has a title, one line of detail, the instant, and the comment to go to. A topic stands on the day of its last comment. A `dropped` topic is a `talk`, and its entry has no mark.
 13. **CTL-FR-AOVV** The first day of the timeline has the line `The project started`, but not where an older Dashboard conversation of the project stands on this machine. The line that opens the conversation (per `FDS-factory-discussions.md`) counts as no comment.
 14. **CTL-FR-FJVM** An entry for a comment that no longer exists has no place to go to. A conversation older than the decision record has the marks of its days with no decision.
 15. **CTL-FR-TXES** `read_discussion_page(discussion_id, before?, around?, limit)` returns at most `limit` comments of a discussion in order of time, with the count of the earlier and of the later ones. `before` gives the comments before one comment, `around` those near one comment, and neither gives the newest. `limit` is at most 200.
@@ -56,7 +56,8 @@ Mark {
   kind,                       // "decided" | "open" | "talk"
   title, detail, at,
   comment_id,                 // or null (CTL-FR-FJVM)
-  entry_id, topic_id          // one of the two, or both
+  entry_id, topic_id,         // one of the two, or both
+  discussion_id               // of a topic that was decided in another discussion
 }
 ```
 

@@ -601,6 +601,7 @@ export function Dashboard({
             search={search}
             onMark={(mark) => {
               if (mark.commentId) return void goTo(mark.commentId);
+              if (mark.discussionId) return onRevealDiscussion?.(mark.discussionId);
               const known = conversation.entries.find((e) => e.id === mark.entryId);
               if (known) return openEntry(known);
               // The conversation holds the entries of its own part alone.

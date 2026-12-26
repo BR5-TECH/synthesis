@@ -451,6 +451,16 @@ describe("requests of other surfaces", () => {
     expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "milestone");
   });
 
+  it("TLN-FR-YOEH, CTL-FR-WHEW: the mark of a topic that was decided in a thread opens that thread", async () => {
+    backend.comments = [said("gerald", "Card form is next.", 4)];
+    backend.timeline = [
+      { date: "2026-12-26", firstCommentId: null, marks: [{ kind: "decided", title: "Late-refund error code", detail: "", at: ago(1), commentId: null, entryId: null, topicId: "tp9", discussionId: "d-api" }] },
+    ];
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Decided. Late-refund error code/ }));
+    expect(onRevealDiscussion).toHaveBeenCalledWith("d-api");
+  });
+
   it("DSH-FR-EWBC: a question from the search is a message of the author, and a refused one waits in the composer", async () => {
     backend.comments = [said("gerald", "Card form is next.", 4)];
     renderPage();

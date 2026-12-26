@@ -31,6 +31,8 @@ pub struct Mark {
     pub comment_id: Option<String>,
     pub entry_id: Option<String>,
     pub topic_id: Option<String>,
+    /// The discussion of a topic that another surface decided.
+    pub discussion_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -77,10 +79,11 @@ fn entry_mark(
         comment_id: entry.comment_id.clone().filter(|id| here && held.contains(id.as_str())),
         entry_id: Some(entry.id.clone()),
         topic_id: entry.topic_id.clone(),
+        discussion_id: None,
     }
 }
 
-fn topic_mark(topic: &Topic, held: &HashSet<&str>) -> Mark {
+fn topic_mark(topic: &Topic, here: bool, held: &HashSet<&str>) -> Mark {
     let (kind, detail) = match topic.state {
         TopicState::Open => (MarkKind::Open, &topic.waits_for),
         TopicState::Decided => (MarkKind::Decided, &topic.outcome),
@@ -94,6 +97,7 @@ fn topic_mark(topic: &Topic, held: &HashSet<&str>) -> Mark {
         comment_id: Some(topic.last_comment_id.clone()).filter(|id| held.contains(id.as_str())),
         entry_id: None,
         topic_id: Some(topic.id.clone()),
+        discussion_id: (!here).then(|| topic.discussion_id.clone()),
     }
 }
 
@@ -122,13 +126,15 @@ pub fn days(inputs: &TimelineInputs<'_>, day_of: &dyn Fn(&str) -> String) -> Vec
         .iter()
         .map(|e| entry_mark(e, topic(e.topic_id.as_deref()), inputs.conversation, &held))
         .collect();
-    let here = |t: &&Topic| inputs.conversation.is_some_and(|d| d.id == t.discussion_id);
+    let here = |t: &Topic| inputs.conversation.is_some_and(|d| d.id == t.discussion_id);
     marks.extend(
         inputs
             .topics
             .iter()
-            .filter(|t| here(t) && !decided.contains(t.id.as_str()))
-            .map(|t| topic_mark(t, &held)),
+            // CTL-FR-WHEW: of another discussion, only what was decided there.
+            .filter(|t| here(t) || t.state == TopicState::Decided)
+            .filter(|t| !decided.contains(t.id.as_str()))
+            .map(|t| topic_mark(t, here(t), &held)),
     );
 
     let mut days: BTreeMap<String, (Option<String>, Vec<Mark>)> = BTreeMap::new();
@@ -153,6 +159,7 @@ pub fn days(inputs: &TimelineInputs<'_>, day_of: &dyn Fn(&str) -> String) -> Vec
             at,
             entry_id: None,
             topic_id: None,
+            discussion_id: None,
         };
         marks.insert(0, started);
     }

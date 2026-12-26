@@ -105,14 +105,20 @@ export function useMemoryLines(discussionId: string, comments: readonly Comment[
   };
 
   /** The lines that follow the comment at `index`. */
-  const after = (index: number): ReactNode =>
-    placed.get(index)?.map((event) => (
-      <MemoryLine
-        key={event.id}
-        event={event}
-        state={undone.get(event.id)}
-        onUndo={() => undo(event)}
-      />
-    )) ?? null;
+  const after = (index: number): ReactNode => {
+    const here = placed.get(index);
+    return here ? (
+      <div className="memory-lines">
+        {here.map((event) => (
+          <MemoryLine
+            key={event.id}
+            event={event}
+            state={undone.get(event.id)}
+            onUndo={() => undo(event)}
+          />
+        ))}
+      </div>
+    ) : null;
+  };
   return { after };
 }

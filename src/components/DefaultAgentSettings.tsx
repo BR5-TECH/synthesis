@@ -100,18 +100,12 @@ export function DefaultAgentSettings() {
     found && active ? availabilityNote(availabilityFromCatalog(found.agent, active)) : "";
   return (
     <SettingsCard testId="default-agent">
-      <div className="set-card__block">
-        <p className="t-p">
-          Gerald answers each comment that names nobody, on every surface of a project. Type
-          another nickname with @ to ask somebody else.
+      {/* AGT-FR-VKLU */}
+      {note && (
+        <p className="set-card__block default-agent__missing" data-testid="default-agent-missing">
+          ⚠ Gerald can not answer yet. {note}
         </p>
-        {/* AGT-FR-VKLU */}
-        {note && (
-          <p className="default-agent__missing" data-testid="default-agent-missing">
-            ⚠ Gerald can not answer yet. {note}
-          </p>
-        )}
-      </div>
+      )}
       {error && <SettingsError>{error}</SettingsError>}
       {!found && !error && <div className="set-empty set-loading">Loading…</div>}
       {found && active !== null && (

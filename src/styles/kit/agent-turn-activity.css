@@ -201,7 +201,7 @@
    does not compete with a comment. */
 .memory-line {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1);
-  padding: var(--sp-1) var(--sp-3);
+  padding: 1px var(--sp-3);
   font-size: var(--fs-ui-sm); color: var(--fg-2);
 }
 .memory-line > span:first-child { white-space: pre; }
@@ -212,4 +212,5 @@
 }
 .memory-line__title:hover { text-decoration: underline; }
 .memory-line__title:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.memory-line .btn { height: auto; padding: 1px var(--sp-1-5); }
 .memory-line__error { flex-basis: 100%; color: var(--danger); }

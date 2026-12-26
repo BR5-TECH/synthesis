@@ -325,7 +325,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
       g(
         "gerald",
         "Gerald",
-        "The agent that answers when you name nobody.",
+        "Answers each comment that names nobody. Type another nickname with @ to ask somebody else.",
         "default agent persona model instructions voice skills",
       ),
       g("memory", "Memory", "What Gerald remembers about you, in each project on this computer.", "remember forget preference erase", [

@@ -45,8 +45,11 @@ export interface MemoryEntryRequest {
   nonce: number;
 }
 
-const dayOf = (at: string) =>
-  new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
+const dayOf = (at: string) => new Date(at).toLocaleDateString(undefined, DAY);
+/** An end date is a day of the calendar, and the same one in each time zone. */
+const lastDayOf = (at: string) =>
+  new Date(at).toLocaleDateString(undefined, { ...DAY, timeZone: "UTC" });
 
 /** The two switches (MMU-FR-CNEW). */
 function MemorySwitches() {
@@ -297,7 +300,7 @@ function EntryRow({
   }
   const facts = [
     `Confirmed ${dayOf(entry.confirmedAt)}`,
-    entry.expiresAt && `true until ${dayOf(entry.expiresAt)}`,
+    entry.expiresAt && `true until ${lastDayOf(entry.expiresAt)}`,
     entry.discussionId && "from a discussion",
     STATUS_WORDS[entry.status],
   ].filter(Boolean);

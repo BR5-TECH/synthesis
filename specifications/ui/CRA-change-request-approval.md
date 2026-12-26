@@ -49,14 +49,14 @@ The tab where the author approves the change requests of one feature (per `docs/
 26. **CRA-FR-ZDRY** The tab shows the review sheet of a plan proposal of its discussion over the document column, on the terms of `MPV-map-proposal-review.md` MPV-FR-ZQRE.
 26. **CRA-FR-HCKK** **Link change request…** opens a small dialog that offers the active drafts of the project, from `"list drafts"`, and, in OpenSpec mode, a field for the name of an OpenSpec change. **Link** invokes `"link change request (item_id, change_request)"` with the choice.
 26. **CRA-FR-GIPY** A refused link keeps the dialog open and names the refusal in words: `unknown_draft`, `unknown_change`, or `not_approvable`. A link that lands closes the dialog, and the task shows its change request with **Approve change request**.
-27. **CRA-FR-SHLH** The tab hosts the docked Factory discussion of the surface `change_request`, with the feature as its subject, on the terms of `FFL-factory-floor.md`. Selecting a row, also the row of an unpublished change request, changes the "Sees" line to that change request (per `FFL-factory-floor.md`).
+27. **CRA-FR-SHLH** The tab hosts the docked Factory discussion of the surface `change_request`, with the feature as its subject, on the terms of `FFL-factory-floor.md`. Selecting a row, also the row of an unpublished change request, makes that change request the subject of the next message (per `FFL-factory-floor.md` FFL-FR-FKUE).
 28. **CRA-FR-WMAS** **J** and **K** move the selection to the next and the previous row, and **A** approves the selected change request, while the focus is in the list or in the document column and not in a text field.
 29. **CRA-FR-TKQW** The tab logs each approval, revoke, creation of tasks, and edge decision through `LOG-logs.md`, with the item ids and the outcome, and with no title and no text.
 
 ## Wireframes
 ```
 ┌ FA-5 Autonomy levels ──────────┐ ┌ openspec/changes/<name> · OpenSpec change · cites FA-5 ┐ ┌ Discussion · @agent ──┐
-│ 4 change requests · 1 approved │ │ Title of the change request                    [Edit]  │ │ Sees: CR-2 · FA-5 ·    │
+│ 4 change requests · 1 approved │ │ Title of the change request                    [Edit]  │ │ [CR-2 ×]               │
 │ ● approved   CR-1 …            │ │ What the system must do                                │ │ edges · no source code │
 │ ○ to approve CR-2 …            │ │ …                                                      │ │ …                      │
 │ ○ to approve CR-3 …  overlap   │ │ Qualities                                              │ │                        │

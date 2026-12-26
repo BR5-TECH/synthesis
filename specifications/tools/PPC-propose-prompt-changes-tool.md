@@ -31,7 +31,8 @@ ProposePromptChangesArgs {
       after:      string?,   // the exact new text; required but for "del"
       after_text: string?,   // for "add": the exact text the new text follows
       lead:       string?,   // optional; exact text just before `before`, ≤ 200 characters
-      trail:      string?    // optional; exact text just after `before`, ≤ 200 characters
+      trail:      string?,   // optional; exact text just after `before`, ≤ 200 characters
+      title:      string?    // optional; what changes, ≤ 80 characters
     }
   ]?,
   updates: [             // the updates of the open proposal, in the order they apply
@@ -41,6 +42,9 @@ ProposePromptChangesArgs {
       kind, before, after, after_text, lead, trail // for "change" and "add":
                              //   the fields of a hunk, with the rules of `hunks`
     }
+  ]?,
+  documents: [           // the Dashboard conversation only, in place of the fields above
+    { path, hunks }      // 2 to 5 files (PPC-FR-DKUP)
   ]?,
   rationale: string      // required; why the change is worth making
 }
@@ -123,8 +127,11 @@ Declared in full (per TLC-FR-17). One successful call produces **exactly one pro
  6. **PPC-FR-UZRY** The tool's description and its refusals name its targets as a prompt or a project document. They never name `doc` as an artifact type (per `../core/AGC-agent-conversations.md` AGC-FR-07).
 6. **PPC-FR-06** The target must **already exist** and must be a file whose **resolved artifact type is `prompt`** (per `../core/ASC-artifact-scanning.md` ASC-FR-06) or a **project document** (per `../core/PCP-prompt-change-proposals.md` PCP-FR-BITD). A path naming nothing is the retryable `NotFound` refusal, and a path naming any other file is the retryable `InvalidArgs` refusal that names the requirement as a prompt or a project document. A file whose type resolves to `architecture` is the **architecture file** refusal instead (PPC-FR-RSDW). The two are distinguished because the corrections differ: one is a path to fix, the other is a file to stop proposing against. In neither case is anything recorded, and in neither case is a file created — this tool proposes a new version of a prompt and never the creation of one, so the project's file set is unchanged by every route through it.
  7. **PPC-FR-07** A turn whose origin kind is not an artifact conversation or a factory discussion refuses with the **not retryable** `PermissionDenied` of the contract surface, and its message says a further call will not succeed (per TLC-FR-11).
- 7. **PPC-FR-XQMG** On a factory turn, the tool accepts only a `path` that names one of the HLD files of the project (per `../core/HLI-hld-index.md`). Each other path is the retryable `InvalidArgs` refusal **not an HLD file**, and nothing is recorded.
- 7. **PPC-FR-FVNI** On a factory turn, the proposal is recorded against the HLD file that `path` names, and the comment is posted into the factory discussion of the turn. On the `reconcile` surface the proposal is also a finding (per `../core/RCN-reconcile.md` RCN-FR-RXQO), and on no other surface. `updates` changes the open proposal of that HLD file.
+ 7. **PPC-FR-XQMG** On a factory turn of the surface `floor`, `path` names a prompt or a project document of the project. On each other factory surface it names one of the HLD files of the project (per `../core/HLI-hld-index.md`), and each other path is the retryable `InvalidArgs` refusal **not an HLD file**. A refused call records nothing.
+ 7. **PPC-FR-FVNI** On a factory turn, the proposal is recorded against the file that `path` names, and the comment is posted into the factory discussion of the turn. On the `reconcile` surface the proposal is also a finding (per `../core/RCN-reconcile.md` RCN-FR-RXQO), and on no other surface. `updates` changes the open proposal of that file.
+7. **PPC-FR-DKUP** On the surface `floor`, a call can carry `documents` in place of `path`, `hunks`, `updates`, and `content`: 2 to 5 entries, each with its own `path` and `hunks`. It records one proposal for each file and appends one comment that carries all of them in the given order.
+7. **PPC-FR-TOFM** Every entry of `documents` is checked before anything is recorded. One entry that is refused refuses the call, and the refusal names its `path`. A failure after the first record removes what the call recorded. On another turn the argument is the **not one form** refusal.
+7. **PPC-FR-VDSF** A change of `hunks` and an `add` or `change` of `updates` can carry a `title`: at most 80 characters that say what changes, in the words of the subject. The review and the card show it (per `../ui/DCC-decision-cards.md` DCC-FR-ALGV).
  8. **PPC-FR-08** Two conditions are the retryable `InvalidArgs` refusals of the contract surface, and nothing is recorded for either: a `rationale` that is empty or blank once trimmed, and a change that yields **no hunk** against the file on disk, whether passed as `content` or as `hunks` (per `../core/PCP-prompt-change-proposals.md` PCP-FR-07). A text that differs from the file only in its line endings yields no hunk.
     **An empty `content` is not a refusal.** A `content` of no bytes against a file that holds something converts into changes that remove its text, and is recorded like any other proposal. Against a file that is **already** empty it yields no hunk and is the ordinary no-change refusal.
  8. **PPC-FR-HMEH** A call whose `rationale` has no spoken part (per `../ai/CVL-conversation-loop.md` CVL-FR-AGNN) is the retryable **no spoken part** refusal of the contract surface, and nothing is recorded. A call with `updates` appends a comment too, so the rule holds for it.

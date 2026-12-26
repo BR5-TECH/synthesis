@@ -25,8 +25,8 @@ The backend that records what the Factory spends and stops new work at the limit
 
 ## Contract surface
 ### Tauri commands
-- `"load factory spend (scope)"` → `load_factory_spend(scope)` → `Spend`. Invoked by `../ui/FRG-factory-region.md`, `../ui/BTD-batch-decision.md`, and `../ui/FRT-factory-run-tab.md`, and in-process by `../tools/FTL-factory-tools.md`.
-- `"set factory limit (scope, limit)"` → `set_factory_limit(scope, limit)` → `Spend`. Invoked by `../ui/FRT-factory-run-tab.md` and `../ui/FRG-factory-region.md`.
+- `"load factory spend (scope)"` → `load_factory_spend(scope)` → `Spend`. Invoked by `../ui/PRL-project-line.md`, `../ui/BTD-batch-decision.md`, and `../ui/FRT-factory-run-tab.md`, and in-process by `../tools/FTL-factory-tools.md`.
+- `"set factory limit (scope, limit)"` → `set_factory_limit(scope, limit)` → `Spend`. Invoked by `../ui/FRT-factory-run-tab.md` and `../ui/PRL-project-line.md`.
 
 ### In-process
 - `record_spend(record)`: SPL-FR-VTQE and SPL-FR-QAOP. Called by `GRD-graduation.md` after each turn of a Factory run and by `FDS-factory-discussions.md` after each discussion turn.

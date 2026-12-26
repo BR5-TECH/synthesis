@@ -20,7 +20,7 @@ The Maintainer is not a separate agent. It is the work that the agent of the `fl
 10. **MNT-FR-UAHW** A new signal waits as **pending** in the Factory state. The module starts one **event turn** for the pending signals of one subject, the oldest signal first. The subject is a run, or the floor.
 11. **MNT-FR-DSGE** One event turn runs at a time in a project. An event turn starts at least 2 minutes after the end of the one before. While a turn of the slot agent runs in a discussion about the subject, no event turn starts for it, and its signals stay pending.
     - *Why:* the running turn would take the comment of the event as a message, and act on it with the cause of its own start.
-12. **MNT-FR-RXLH** An event turn posts one comment of the Synthesis participant that states each signal in words with its facts, and starts one turn of the slot agent for that comment. The signals of a run go to the discussion of the surface `failure` where the run is stopped, else `run`. The signals of the floor go to the surface `floor`.
+12. **MNT-FR-RXLH** An event turn posts one comment of the Synthesis participant that states each signal in words with its facts, and starts one turn of the slot agent for that comment. The signals of a run go to the discussion of the surface `failure` where the run is stopped, else `run`. The signals of the floor go to the Dashboard conversation.
 13. **MNT-FR-MJXL** Before the start, the module checks each pending signal again and drops one that does not stand any more, such as a stall of a turn that ended. A dropped signal keeps no key, so it can come again. Where none is left, it starts no turn.
 14. **MNT-FR-AFGG** Where the slot has no available agent, the module posts nothing and keeps the signals pending. The next look tries again.
 15. **MNT-FR-EBMO** A turn that fails, or that an end of the application stopped, drops its signals. It is not started again, and one `WARN` record names the failure code.
@@ -57,7 +57,7 @@ The Maintainer is not a separate agent. It is the work that the agent of the `fl
 A signal of the kinds `no_progress` to `run_stopped` has the run as its subject. Each other one has the floor.
 
 ### Tauri commands
-- `"list maintainer actions (run_id, since)"` → `list_maintainer_actions(run_id?, since?)` → `MaintainerAction[]`. Invoked by `../ui/FFL-factory-floor.md` and `../ui/FRT-factory-run-tab.md`.
+- `"list maintainer actions (run_id, since)"` → `list_maintainer_actions(run_id?, since?)` → `MaintainerAction[]`. Invoked by `../ui/FRT-factory-run-tab.md`.
 
 ### In-process
 - `message_factory_run(run_id, text, mode, cause)`, `restart_factory_run_turn(run_id, text, cause)`, and `hold_factory_item(item_id, until, cause)` → `MaintainerAction`. Called by `../tools/FTL-factory-tools.md` only.

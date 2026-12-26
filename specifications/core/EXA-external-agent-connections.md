@@ -75,7 +75,7 @@ CreatedConnection { connection: ExternalConnection, token: string, url: string }
 - **Discussions** (per `../tools/XDT-external-discussion-tools.md`): `list_discussions`, `read_discussion`, `open_discussion`, `post_comment`.
 - **Act** (per `MNT-maintainer.md`): `message_run`, `restart_run_turn`, `hold_item`.
 - **Ask:** `ask_user_comment`, `ask_discussion_questions`, `show_surface`, `request_document_export`.
-- **Propose:** `propose_change_edits`, `propose_prompt_changes`, `propose_diagram_changes`, `propose_new_change`, `propose_plan_changes`, `propose_openspec_change_edits`, `propose_new_openspec_change`, `request_openspec_change_action`, `propose_queue_change`, `propose_run_start`, `propose_focus`.
+- **Propose:** `propose_change_edits`, `propose_prompt_changes`, `propose_diagram_changes`, `propose_new_change`, `propose_plan_changes`, `propose_openspec_change_edits`, `propose_new_openspec_change`, `request_openspec_change_action`, `propose_queue_change`, `propose_run_start`, `propose_focus`, `show_decisions`.
 - **Decide:** `decide_change_edits`, `decide_prompt_changes`, `decide_openspec_change_edits`.
 - **Pause:** `pause_factory_runs`.
 - **Report** (per `../tools/RTC-task-coverage-tools.md`): `report_task_coverage`.

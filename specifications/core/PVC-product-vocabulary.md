@@ -27,11 +27,11 @@ The application uses the vocabulary of OpenSpec. The author works on a **change*
 15. **PVC-FR-ODXM** The internal names do not change. These are code identifiers, Tauri commands, events, storage paths and file names, settings keys, stored values (the draft status `graduated`, the plan row kinds `new_draft`, `modify_draft`, and `drop_draft`), refusal codes, conversation target kinds, material tags, task-input fields, spec codes, and spec file names.
     - *Why:* a rename of an internal name breaks stored projects and thousands of citations, and the author never sees one.
 16. **PVC-FR-HGTI** A specification uses "draft" as the internal name of a change of PVC-FR-HMJD and "graduation" as the internal name of an implementation of PVC-FR-ZQRE. A user-visible label that a specification quotes uses the words of this spec.
-17. **PVC-FR-JCWO** Every user-visible text of the Factory uses the words of the **Factory vocabulary** table: **Factory**, **Factory Floor**, **Maintainer**, **decision inbox**, **brief**, **focus**, **package**, **Go**, **shelf**, **merge rule**, **work queue**, **release**, **autonomy level** with its three levels, **role slot**, **proof of delivery**, **off-HLD**, and **HLD gap**.
+17. **PVC-FR-JCWO** Every user-visible text of the Factory uses the words of the **Factory vocabulary** table: **Factory**, **goal**, **package**, **Go**, **shelf**, **merge rule**, **milestone**, **release**, **autonomy level** with its three levels, **role slot**, **proof of delivery**, **off-HLD**, and **HLD gap**.
 17. **PVC-FR-YHBG** In the Factory, the definition of one task is a **change request**. A change request is a change of PVC-FR-HMJD, or an OpenSpec change of PVC-FR-NEXL where OpenSpec mode is on. A text never calls a change request a bare "change".
 17. **PVC-FR-LGCG** The autonomy levels read **Step by step**, **Batch**, and **Run to next gate** in every user-visible text. Their stored values are `step`, `batch`, and `next_gate`.
-17. **PVC-FR-MHUU** The docked agent thread of the Factory on the Dashboard is the **Factory Floor** in every user-visible text and every agent-facing text. No text calls it the Factory agent.
-17. **PVC-FR-KQNC** The role of the `floor` slot is the **Maintainer** in every user-visible text. The Maintainer is the work of keeping the approved work moving, and not an agent of its own, so a text that needs the agent names it by its nickname, which is Gerald unless the author chose another agent.
+17. **PVC-FR-MHUU** The one conversation of a project is the **Dashboard conversation** in agent-facing text, and has no name in user-visible text: a control names the agent, and a view of it in another tab is called **Project**. No user-visible text says Factory Floor.
+17. **PVC-FR-KQNC** The agent that keeps the approved work moving is named by its nickname in every user-visible text, which is Gerald unless the author chose another agent. **Maintainer** is an internal name alone. No user-visible text says Maintainer, decision inbox, or brief.
 17. **PVC-FR-UFTN** A GitHub draft pull request, and the GitHub review state **Changes requested**, keep their GitHub names. They are not changes of PVC-FR-HMJD.
 
 ## Contract surface
@@ -59,15 +59,16 @@ proposed hunk of a draft proposal          edit
 concept (internal name)                    user-visible and agent-facing word
 -----------------------------------------  ----------------------------------
 Factory (FOR)                              Factory
-Factory discussion, surface floor (FDS)    Factory Floor
-factory inbox (DIB)                        decision inbox
-work queue (WQU)                           work queue
+Factory discussion, surface floor (FDS)    Dashboard conversation; Project (view)
+factory inbox (DIB)                        Waits for you; decision inbox (agents)
+work queue (WQU)                           the name of the milestone; work queue
 release label of milestones (DSR)          release
 autonomy level step / batch / next_gate    Step by step / Batch / Run to next gate
-factory brief (FBR)                        brief
+factory brief (FBR)                        Since <instant>; brief (agents)
+focus of the brief (FBR)                   goal
 merge rule ask / when_green (FMR)          Ask me / Merge when green
 item with a shelf entry (FOR)              on the shelf
-role slot planning / floor / reconcile /   role slot: Planning / Maintainer /
+role slot planning / floor / reconcile /   role slot: Planning / Dashboard /
   architecture                               Reconcile / Architecture
 proof (POD)                                proof of delivery
 item that cites no HLD feature             off-HLD

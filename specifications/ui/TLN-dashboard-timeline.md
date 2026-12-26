@@ -1,0 +1,50 @@
+# Dashboard timeline
+
+**Spec code:** `TLN`
+**HLD:** FA-11, FA-14
+
+## Intent
+A thin vertical line of marks at the left of the Dashboard conversation. It is the way back through a talk that never ends: each day, each decision, and each open question has one mark, and a click goes there. It takes almost no room, has no words at rest, and shows them on hover. It belongs to the Dashboard alone. No document tab has it. Out of scope: a list of topics to manage, and a search of its own.
+
+## Functional requirements
+1. **TLN-FR-EKXS** The timeline floats at the leading edge of the page of `DSH-dashboard.md`, in the middle of the height between the project line and the foot. It has no ground and no border, and the space around it is that of the page.
+2. **TLN-FR-OMJA** It shows the days and marks of `"load conversation timeline"` from top to bottom: the number of the day, the month under the first day of each month, `Today` for the current day, and one mark for each entry of the day.
+3. **TLN-FR-AZGJ** A decision is a filled blue mark, an open topic is a blue outline, and a talk that needs no decision is a short grey dash. The mark of the place that the author reads now has a ring.
+4. **TLN-FR-MWFH** Hover and keyboard focus on a mark show its title, its detail, and its time beside it. On a day they show the date in words and the titles of its marks.
+5. **TLN-FR-YOEH** Activating a mark goes to its comment (per `DSH-dashboard.md` DSH-FR-IIZX). A day goes to its first comment. A mark with no comment opens the subject of its decision in the side, and a day with no comment does nothing.
+6. **TLN-FR-GSLE** The ring follows the message in the middle of the visible part while the author scrolls.
+7. **TLN-FR-QSMU** Where the marks do not fit in the height, the months before the current one fold to their short name, the oldest first, and then the days before today fold to their number. Activating a folded month or day opens it and folds the one that was open.
+8. **TLN-FR-GDGO** Months of an earlier year fold to that year. With more folded entries than fit, the timeline scrolls on its own with no visible scrollbar.
+9. **TLN-FR-QTYX** While the search overlay of `SCH-search.md` is open with a query, the marks and days with no result of the conversation group are dimmed, and the others keep their colour. A folded month with a result keeps its colour too.
+10. **TLN-FR-ABMT** The timeline is one stop of the tab order. The arrow keys move between its marks, `Home` and `End` go to the first and to today, and `Enter` goes to the place.
+11. **TLN-FR-AODQ** Each mark has an accessible name with its date, its kind in words, and its title.
+12. **TLN-FR-ZLQH** With no comment and no decision, the timeline is not shown.
+13. **TLN-FR-MLBS** It reads again on `"conversation timeline changed"`. A mark that is on screen keeps its place while the marks below it change.
+14. **TLN-FR-LNXG** A new mark appears with no motion where the system asks for reduced motion.
+
+## User stories
+- As an author, I want to go back to the moment of a decision with one click, so that I read why it was made.
+- As an author, I want to see where open questions stand, so that I notice one that I forgot.
+
+## Wireframes
+```
+   10        a day
+   Dec
+   ■         decided
+   18
+   ■
+   ■    ┌──────────────────────────────┐
+   22   │ You set the goal             │
+   □ ── │ 18 Dec, 09:30                │
+   –    └──────────────────────────────┘
+  Today
+  (□)        the place that is read now
+```
+- Layout notes: the timeline is 60px wide. Marks are 9px, the joints between them are 1px `--border-2`, and each target is at least 24px high. The pop-up opens to the right, over the free space beside the conversation.
+
+## UI contract boundary
+- **Owned by the UI**: the place, the folding, the marks, the details, the ring, the dimming, and the keyboard.
+- **Delegated to backend (abstract)**: `"load conversation timeline"` and the event `"conversation timeline changed"` — owned by `../core/CTL-conversation-timeline.md`.
+
+## Non-functional requirements
+- The timeline of several years draws only the marks that are open, so it stays fast.

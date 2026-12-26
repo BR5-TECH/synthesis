@@ -57,11 +57,13 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 ### Episodes
 32. **MEM-FR-HDVS** When a turn delivers a comment, the module stores one **episode**: the discussion, the subject, the agent, the instant, the first 300 characters of the comment that started the turn, and the spoken part of the answer. It makes no model call for this.
     - *Why:* each answer already has a spoken part of one or two sentences, which is a summary.
-33. **MEM-FR-BMYZ** `recent_work(discussion_id)` returns the newest 8 episodes of the project from other discussions, at most 2 of one discussion.
+33. **MEM-FR-BMYZ** `recent_work(discussion_id)` returns the newest 8 episodes of the project from other discussions, at most 2 of one discussion. For another discussion than the Dashboard conversation, the limit for that conversation is 4.
+33. **MEM-FR-HYEC** For the Dashboard conversation, `recent_work` also returns the newest 8 episodes of that same conversation which are older than the oldest comment that the history of the turn holds. So a talk that the history dropped is not lost.
 34. **MEM-FR-LWOS** The store keeps the newest 2,000 episodes of a project. The deletion of a change or of a note erases the episodes of its discussions in the same steps.
 
 ### Review
 35. **MEM-FR-EJJB** When the author resolves a discussion in which the default agent answered, the module gives the comments of that discussion and the related active entries to `MemoryReviewer`, one time, in the background. A failure changes nothing and is not repeated.
+35. **MEM-FR-DYDB** When a topic is settled or dropped (per `TPL-conversation-topics.md` TPL-FR-POYV), the module gives the comments of that topic and the related active entries to `MemoryReviewer`, on the terms of MEM-FR-EJJB. One topic is reviewed one time in one day.
 36. **MEM-FR-MQNA** The input of a review is the comments of the author and of agents. It holds no tool result, no document text, and no attachment content.
     - *Why:* a document can hold text that tries to instruct the agent, and memory would carry it into each later turn.
 37. **MEM-FR-HHZI** The core applies each change of a review under the same rules as a call of the agent. A change whose words are not in a comment of the author (at least 12 characters, or the whole comment), and a change that a rule refuses, are left out, and the others are applied. A review changes at most 5 entries, and it can not erase one.

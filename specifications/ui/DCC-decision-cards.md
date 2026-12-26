@@ -1,0 +1,86 @@
+# Decision cards
+
+**Spec code:** `DCC`
+**HLD:** FA-5, FA-7, FA-14
+
+## Intent
+A decision in the Dashboard conversation is a card: the question, the facts that the decision needs, and the click of the author. The author decides where the talk is, and does not leave it for another tab. The agent can bring a card and explain it, but it never decides: each button of a card is an act of the author, and it calls the same operation as the tab of that work. After the decision the card folds to one line, so the conversation reads as a record of what was decided. A card never hides a fact that would stop the author. Where the facts do not fit on it, it opens the full surface. Out of scope: the rules of each decision, which their modules own.
+
+## Functional requirements
+### All cards
+1. **DCC-FR-WLMH** A card stands in the conversation for each inbox item that a comment names (per `../tools/FTL-factory-tools.md` FTL-FR-BXFR), and for the item that the author opened from the project line, the side, the changes, or the open topics.
+2. **DCC-FR-UOJW** A card that the author opened is the **current card**. It stands under the last message, above the composer, and is not stored. Opening another one replaces it, and **Close** removes it. A comment that names the same item shows its card in place of it.
+3. **DCC-FR-NGIZ** An open card has the accent border, a title that is a question or an act, its facts as rows of one label and one value, and one row of actions with the primary action first. A decision that only the author can make says so in words at the end of that row.
+4. **DCC-FR-FPVN** A card reads its facts when it shows and again on `"factory changed"`, `"factory inbox changed"`, and `"graduation run changed"`. What the author entered stays.
+5. **DCC-FR-RYKK** An action is single-flight: the card shows that it works and refuses a second click until the answer arrives.
+6. **DCC-FR-PBFN** A decided card folds to one line: the result in one word, the question or the subject, the answer in bold, and the time. It reads them from the entry of the decision (per `../core/CTL-conversation-timeline.md`). Activating the line shows the facts again, with no action.
+7. **DCC-FR-EICT** A refused decision keeps the card open and states the reason in words at its foot, with the action that helps where there is one, such as **Update and check again**.
+8. **DCC-FR-XMTY** An item that left the inbox with no decision on this card folds to `Closed` and the reason in words where it is known, such as `The run stopped before the answer`. An item that was decided on another surface folds as a decided one.
+9. **DCC-FR-JRZT** Each decision passes the discussion and the comment of the card to its operation, so that the decision record can name them (per `../core/CTL-conversation-timeline.md` CTL-FR-FCTC). The current card passes the discussion alone.
+10. **DCC-FR-BFIX** The decision of a card that a comment of the agent holds starts one turn of the agent, which gets the words of the decision. The decision of a current card starts none.
+11. **DCC-FR-UYDF** The names of an item, a run, and a file on a card are links that open them in the side.
+12. **DCC-FR-BRCY** A card is operable by keyboard alone. When it appears, the focus stays where it is. After a decision the focus goes to the composer.
+13. **DCC-FR-TBHD** The agent has no tool that activates an action of a card. No action of a card runs from a spoken word alone.
+   - *Why:* a wrong word in a noisy room must not merge a change.
+
+### One card for each kind
+14. **DCC-FR-SJDB** The card of a **run question** holds the question block of `GEA-graduation-escalation-answering.md`, with the item, the pass, and the minutes that are left. Its primary action is **Answer**.
+15. **DCC-FR-DRQG** The card of a **merge** has the title `Merge <task> into <branch>?` and the facts **Review** with the verdict and the pass, **Checks**, **Proof** with a link that opens it, **Change** with the count of files and the added and removed lines, and **Merge rule**.
+16. **DCC-FR-DNEH** Its actions are **Merge** and **Send back…**, on the terms of `MGD-merge-decision.md` MGD-FR-INYI and MGD-FR-MWJB. While the state is not green, the card names each reason, and **Merge** is replaced by **Open the merge**, which opens the merge decision tab.
+17. **DCC-FR-TEVZ** The card of a **go** states what the Go does in the words of `BTD-batch-decision.md` BTD-FR-UXFX. It lists each change request that it approves with a link to its text, the overlaps, and the limit where one is near.
+18. **DCC-FR-GZUK** Its primary action **Go** invokes `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"` with what the shown preview answered. **Choose…** opens the Go window. Where the preview holds an overlap or an item that was changed, or names more than 6 change requests, **Choose…** is the only action.
+   - *Why:* these need a choice for each row, and the window has the room for it.
+19. **DCC-FR-QYYU** The card of a **failed run** states the cause in words, the passes, and what waits for the item. Its actions are **Start again**, **Send back…** where the run has a pull request, and **Open the run**. **Discard…** stands in its menu and asks one time.
+20. **DCC-FR-LLJC** The card of the **cost gate** states the scope, the spend, and the limit. Its actions are **Raise the limit…**, which opens the dialog of `PRL-project-line.md` PRL-FR-DEIV, and **Resume new runs**.
+21. **DCC-FR-UFFJ** The card of **edits** of a document has the title `N edits in <file>`, one numbered row for each edit with its title and its section, and `Diagram` for an edit of a diagram with the count of new and changed steps. Its actions are **Accept all N**, **Reject all**, and **Open the document**.
+22. **DCC-FR-FVVS** Activating a row shows that edit in the side. The row of an edit that is decided shows its result, and the title counts the ones that wait. The row and the edit in the document are one state (per `PCR-prompt-change-review.md` PCR-FR-27).
+23. **DCC-FR-ALGV** The title of an edit is the one that the agent gave it, else the first words of its new text. Its section is the nearest heading above it.
+24. **DCC-FR-XVCS** Edits of several documents in one comment make one card. Its title counts the documents, its rows stand under the name of each document, and the next document opens in the side after the last edit of the one before is decided.
+25. **DCC-FR-BVEL** The line of accepted edits holds **Undo** while the file did not change since then (per `../core/PCP-prompt-change-proposals.md` PCP-FR-NTEQ). It takes back the last acceptance, and the card opens again. A refused undo says why.
+26. **DCC-FR-QUUO** The card of a **plan proposal** is the summary row and the review of `MPV-map-proposal-review.md`. A queue, a focus, and a run start proposal have the cards of `FFL-factory-floor.md`.
+27. **DCC-FR-ZIOD** The card of a **follow-up** states its title, its text, the run, and the recommendation. Its actions are **Accept** and **Dismiss**, which invoke `"decide follow up (run_id, follow_up_id, decision)"`.
+28. **DCC-FR-PVGX** A question set of the agent (per `DQA-discussion-question-answering.md`) for a topic that was open before adds the line `From` with the day of the topic, and the action **Not needed any more**, which invokes `"drop conversation topic (topic_id)"` and closes the set.
+29. **DCC-FR-DHZH** Each decision on a card logs its kind and its outcome through `LOG-logs.md`, with no name and no text.
+
+## User stories
+- As an author, I want to answer a question of a run where I talk, so that a small decision costs me seconds.
+- As an author, I want to see the review, the checks, and the proof on the card, so that a merge in the conversation is no blind click.
+- As an author, I want to take back edits that I accepted too early.
+
+## Wireframes
+```
+┌ Merge Tokenize card numbers into main? ───────────────────────┐
+│ Review      Ready, pass 2 of 3                                │
+│ Checks      Passed                                            │
+│ Proof       Read the proof                                    │
+│ Change      6 files +214 −38                                  │
+│ Merge rule  Ask me                                            │
+├───────────────────────────────────────────────────────────────┤
+│ [Merge]  Send back…                         Only you can merge│
+└───────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────┐
+│ Merged  Tokenize card numbers                            13:14│
+└───────────────────────────────────────────────────────────────┘
+┌ 4 edits in payments-hld.md ──────────────── Open the document ┐
+│ 1  In parts, up to 60 days                             Refunds│
+│ 3  The drawing of the refund steps                     Diagram│
+│    1 step new, 3 changed                                      │
+├───────────────────────────────────────────────────────────────┤
+│ [Accept all 4]  Reject all       Or decide each one in the text│
+└───────────────────────────────────────────────────────────────┘
+```
+- Layout notes: a card uses the card rules of `DDS-draft-discussion.md` DDS-FR-BRHN. The row of actions has the ground `--bg-surface`. A decided line has a 1px `--border-1` border, and its first word has the tone of its result.
+
+## UI contract boundary
+- **Owned by the UI**: the form of each card, the current card, the folding, the texts of the results, focus, and the routing of each link.
+- **Delegated to backend (abstract)**:
+  - `"list factory inbox"` and the event `"factory inbox changed"` — owned by `../core/DIB-decision-inbox.md`.
+  - `"answer graduation escalation"`, `"decide follow up (run_id, follow_up_id, decision)"`, `"discard graduation run (run id)"`, and the event `"graduation run changed"` — owned by `../core/GRD-graduation.md`.
+  - `"merge factory item (item_id, expected_head, accept_reasons)"` — owned by `../core/FMR-factory-merge-rule.md`.
+  - `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"`, `"preview factory go (scope, order)"`, `"send back factory item (item_id, instruction)"`, `"restart factory item (item_id)"`, `"resume factory"`, `"get run change facts (run_id)"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"drop conversation topic (topic_id)"` — owned by `../core/TPL-conversation-topics.md`.
+  - The operations on edits are those of `PCR-prompt-change-review.md`.
+
+## Non-functional requirements
+- A card adds no rule to a decision. The core refuses on a card what it refuses on the tab.
+- No fact of a card is an estimate of the agent. Each one comes from a loader.

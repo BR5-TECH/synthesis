@@ -1,100 +1,107 @@
 # Dashboard
 
 **Spec code:** `DSH`
-**HLD:** FA-11, WS-6
+**HLD:** FA-11, FA-14, WS-6
 
 ## Intent
-Project home tab; the initial tab on project open. Its first content is the Factory region (per `FRG-factory-region.md`): the state of the Factory, the decision inbox, and the work queue. It is the project's looking glass: every widget shows real data about the project as it stands now, so the author reads the state of the work from one surface instead of opening four. A full-width Delivery timeline in the Factory region shows the project's milestones, grouped by release, and the one the project is working on now. The milestone that the author selects there sets the scope of the work queue. Optimized for "resume what I was doing," not "browse what exists" (browsing belongs in the Project panel). Closable while other work is open, and reopenable from the Home affordance that stands in its place at the head of the tab strip. It is also what the strip falls back to — closing the last remaining tab brings it back — so the main viewport is never empty and the author always lands somewhere that offers a way onward.
-
-## User stories
-- As a returning user, I want to see what I was last working on so that I can resume work without searching.
-- As a user, I want to see whether an agent run is in flight so that I can jump to its activity surface quickly.
-- As a user, I want the drafts I am developing listed so that I can return to one without opening the Changes panel.
-- As a user, I want the work pending in Git counted for me so that I can tell what is uncommitted and what is unpushed at a glance.
-- As a user who edits files outside the IDE, I want those edits to move the Dashboard so that it describes the project rather than the application's own history.
-- As an architect, I want to see the milestones on a timeline with today marked and the current milestone picked out, so that I know where the delivery stands when I open the project.
-- As an architect, I want to see which milestones form each release, and to select one milestone to see its work queue, so that I read one part of the delivery at a time.
-
-## Wireframes
-```
-┌ RECENTLY EDITED ──────────────┐ ┌ ACTIVE WORKSTREAMS ───────────┐
-│ …                             │ │ …                             │
-└───────────────────────────────┘ └───────────────────────────────┘
-┌ DELIVERY · Payments v2 ──────────────────── 2 of 6 milestones done · 4 blocked ┐
-│  RELEASE R1 ─────────────────── │today    RELEASE R2 · this release ─────────── │
-│  ✓ Alpha        ✓ Private beta  │today    ● Beta             ○ GA               │
-│  2026-09-30     2026-10-31      │         2027-03-31         2027-06-30         │
-│  ▮▮▮▮▮▮ 12/12   ▮▮▮▮▮▮ 8/8      │         ▮▮▮▯▯▯ 7/19        ▯▯▯ 0/9            │
-│                                 │         5 in progress · 4 blocked             │
-│ ──●───────────────●─────────────┼───────────────●─────────────────●──────────── │
-│  Sep            Oct          Nov│ Dec  Jan  Feb  Mar  Apr  May  Jun             │
-│ ─────────────────────────────────────────────────────────────────────────────── │
-│ NO DATE   ○ v2.1 ─────── ○ v2.2                                                 │
-│           ▯▯ 0/3         ▯ 0/1                                                  │
-└─────────────────────────────────────────────────────────────────────────────────┘
-
-┌ DELIVERY · Workforce ─────────────────────── 1 of 4 milestones done · 3 blocked ┐
-│  ✓ M0 ──────────── ● M1 ──────────── ○ M2 ──────────── ○ M3                     │
-│  ▮▮▮▮ 4/4          ▮▯▯▯ 1/4          ▯▯ 0/2            ▯ 0/1                    │
-│                    0 in progress · 3 blocked                                    │
-└─────────────────────────────────────────────────────────────────────────────────┘
-```
-- Layout notes: the Delivery widget sits in the Factory region, under the decision inbox, and spans the full width of the region (per `FRG-factory-region.md`). A release label uses the `eb` eyebrow style above its milestones, with a 1px `--border-2` rule under it that spans them. The selected milestone carries the focus ring and `aria-selected`, in addition to the `--accent` border of the current milestone. Its milestone labels sit above the axis. The current milestone uses the `--accent` border and the Today line uses `--accent`. The **No date** track sits under the axis, separated by a 1px `--border-1` rule, and its milestones are joined by a 1px line in plan order. Where no milestone has a due date, the track is the whole content, with no axis and no `No date` label. State glyphs and the leaf bar carry state in shape and in words, not in colour alone.
-
-## UI contract boundary
-- **Owned by the UI**: grid layout, widget rendering, drag-to-reorder of widgets, hiding empty widgets, click-through routing per widget, per-project layout persistence, the release labels, the map control of each milestone card, and the selected milestone of the Delivery widget with its per-project restore, each widget's loading, stale, and error presentation, and the re-invocation of a loader when that loader's refresh event arrives.
-- **Delegated to backend (abstract)**: "list recently edited artifacts", "list active drafts", "list recent agent runs", "list pending git activity", "list due/upcoming reminders", "list project health signals", together with the refresh events "dashboard recently edited changed", "dashboard active drafts changed", "dashboard agent activity changed", "dashboard pending git changed", and the failure event "dashboard refresh failed". All eleven are owned by `../core/PST-project-storage.md`. The Delivery widget uses these:
-  - `"load delivery milestones (refresh)"` and the event `"delivery source changed"` — owned by `../core/DSR-delivery-source.md`.
-  - The event `"github delivery plan changed"` — owned by `../core/GDP-github-delivery-plan.md`.
-  - The events `"github polling changed"` (owned by `../core/GPP-github-polling.md`), `"drafts changed"` (owned by `../core/DRS-draft-storage.md`), and `"graduation run changed"` (owned by `../core/GRD-graduation.md`). The first four loaders and the reminders loader serve real project data; "list project health signals" returns canned data during the walking skeleton.
+The home of a project, and the first tab that opens. Its page is one conversation of the author with the default agent, from the first idea of the project to its last release. The author sees where the project is, talks, and decides in the same place, so the management of the work and the talk about it are one act. The line on top shows the state of the project (per `PRL-project-line.md`). The marks at the left show what was said and decided (per `TLN-dashboard-timeline.md`). A document, a feature, or a list of tasks opens at the right only when it is needed (per `DSD-dashboard-side.md`). After a pause the page is quiet: it says what changed and asks what to do next. The Dashboard is there for each project, also for one with no high-level design and no plan, because that is when an agent helps most. The agent proposes and the author decides, on cards in the conversation (per `DCC-decision-cards.md`). Out of scope: threads on documents and change requests, which stay on their tabs, the phone, and several projects in one view.
 
 ## Functional requirements
 1. **DSH-FR-01** Dashboard is a tab in the main viewport, opened automatically when a project is opened.
-2. **DSH-FR-02** Dashboard occupies the leading position of the tab strip whenever it is open, and its close control is active only while at least one other tab is open; closing it then leaves the Home affordance in its place, which reopens it, and while it is the only open tab the control is greyed-out and closes nothing (per `SNV-shell-navigation.md` SNV-FR-09, SNV-FR-41 and `TAB-tabs.md` TAB-FR-08, TAB-FR-16).
-3. **DSH-FR-03** Dashboard renders the Factory region of `FRG-factory-region.md` first, and a grid of widgets below it. The v1 widget set is fixed: Recently edited artifacts, Active workstreams, Last/current agent activity, Pending Git activity, Reminders, Project health signals, and Delivery. **Active workstreams** is the widget's name and its items are the project's drafts (DSH-FR-11). The name names no workstream entity.
-4. **DSH-FR-04** A widget that has no content is hidden from the grid (no empty-state placeholders are rendered). The Recently edited artifacts widget is the exception: while the Dashboard shows any content it stays visible and renders its own empty state when its list is empty (DSH-FR-09).
-5. **DSH-FR-05** Widgets can be reordered by drag-and-drop; the resulting order is persisted per project.
-6. **DSH-FR-06** Each widget item is clickable and routes to where its target entity lives:
-   - Recently edited artifact of kind `markdown` → open in the Editor.
-   - Recently edited artifact of kind `flow` → open the Flow tab for that Flow, or the Map tab on its Delivery lens where that Flow is the project's delivery (per `MDL-map-delivery-lens.md` MDL-FR-YSMB).
-   - Active workstreams item → open that draft in a New Artifact tab (DSH-FR-12).
-   - Run item (last/current agent activity) → open and focus the Runs bottom panel.
-   - Pending Git count → open and focus the Git bottom panel.
-   - Reminder item → open the entity the reminder is attached to in its natural surface.
-   - Project health signal item → open the offending entity in its natural surface.
-7. **DSH-FR-07** When one of the listed runs is in flight, the Last/current agent activity widget shows a "live" indicator on that run's row and its click-through opens the Runs bottom panel for that live run.
-8. **DSH-FR-08** Empty Dashboard (all widgets have no content) renders an empty state inviting the user to start work; no widgets are shown.
-9. **DSH-FR-09** The Recently edited artifacts widget lists **at most 5** artifacts, most-recently-edited first, as served by "list recently edited artifacts" (per `../core/PST-project-storage.md` PST-FR-31). The order is the order the loader returns: descending by the filesystem modification time of each artifact's primary source file, so an edit made by an external editor moves an artifact exactly as an edit made in the Editor does. Each entry shows the artifact's name and routes on click by its `kind` per DSH-FR-06. Drafts are not artifacts and never appear here. The widget stays visible whenever the Dashboard has content and renders an empty state (e.g. "No recent edits yet") when its list is empty, rather than being hidden; the empty-state message is centered both horizontally and vertically within the widget's content area. When the entire Dashboard is empty the whole-Dashboard empty state of DSH-FR-08 applies instead.
-10. **DSH-FR-10** Dashboard is the tab strip's fallback: whenever the last open tab closes, a Dashboard tab opens in the leading position and takes focus, rendered exactly as it is on project open (per `TAB-tabs.md` TAB-FR-15).
-11. **DSH-FR-11** The Active workstreams widget lists **at most 5** drafts, as served by "list active drafts" (per `../core/PST-project-storage.md` PST-FR-32). Every item is a draft whose status is `active`; an archived or graduated draft never appears. The order is the order the loader returns: descending by the filesystem modification time of the draft's one prompt file, so a prompt edited by an external editor moves the draft exactly as a prompt edited in its tab does. Each row shows the draft's stored name, which is the name the application holds for it and is never derived from a file's contents or from any other filesystem metadata.
-12. **DSH-FR-12** Activating an Active workstreams item opens that draft in a **New Artifact tab** and focuses it, or jumps focus to the tab already showing it (per `NAW-new-artifact.md` NAW-FR-02, NAW-FR-03 and `TAB-tabs.md` TAB-FR-17). It opens no Project panel filter and no other surface.
-13. **DSH-FR-13** The Last/current agent activity widget lists **at most 5** graduation runs, most-recently-updated first, as served by "list recent agent runs" (per `../core/PST-project-storage.md` PST-FR-33). A run the queue still holds in `queued` is listed like any other. Each row shows the source draft, or the run's own title when it has no draft (PST-FR-QHUA), the state, and the stage.
-14. **DSH-FR-14** The Pending Git activity widget shows the project's pending work as four counts, as served by "list pending git activity" (per `../core/PST-project-storage.md` PST-FR-34): modified artifacts, modified source files, commits not pushed to the remote, and commits that can be fetched from the remote. A count the backend reports as unavailable — the two commit counts on a branch with no upstream — is rendered as unavailable rather than as zero.
-15. **DSH-FR-15** The Last/current agent activity and Pending Git activity widgets refresh **every 5 minutes**, whether or not a Dashboard tab is open. The interval belongs to the backend timer, which dispatches both refreshes on every tick and skips none (per `../core/PST-project-storage.md` PST-FR-36, PST-FR-37); this surface starts no timer of its own and polls nothing. An open Dashboard re-invokes "list recent agent runs" on `"dashboard agent activity changed"` and "list pending git activity" on `"dashboard pending git changed"`, and renders the result.
-16. **DSH-FR-16** An open Dashboard re-invokes "list recently edited artifacts" on `"dashboard recently edited changed"` and "list active drafts" on `"dashboard active drafts changed"`, and renders the result. A source file or a draft prompt changed by an external process therefore reaches the Dashboard without the user asking for a refresh, because those events follow the filesystem (per `../core/PST-project-storage.md` PST-FR-35).
-17. **DSH-FR-17** Every loader is invoked asynchronously and no widget's result is waited for. Widgets render as their results arrive, in whatever order they arrive; a slow loader leaves its own widget in a loading state while every other widget renders, and nothing about a loading, refreshing, or failed widget blocks the tab strip, the vertical panel, the bottom panel, or any other tab.
-18. **DSH-FR-18** A widget whose data could not be read renders an error state in its own content area, naming that the data could not be read, and is not hidden by DSH-FR-04 — an error is content. The state is entered from either direction: a loader this surface invoked returning an error, and `"dashboard refresh failed"` naming that widget, which is how a background refresh the author never asked for still reaches them instead of ending in a log (per `../core/PST-project-storage.md` PST-FR-37). It names one widget and touches no other: the rest of the grid renders, and the tab strip, the vertical panel, and the bottom panel are unaffected. The widget leaves the error state on its next successful result — the refresh event that follows a later successful refresh, or a loader call that returns. A widget refreshing after it has once rendered keeps showing the data it holds until the new result arrives, marked as stale rather than emptied, so neither a refresh nor an error blanks a widget the author is reading.
-19. **DSH-FR-19** A loader result this surface no longer wants is **discarded rather than rendered**. Where two invocations of one widget's loader are outstanding at once, the surface renders the result of the later invocation and discards an earlier one that returns after it, so a slow call can never replace fresher data with older; and every outstanding result is discarded when the project or the active worktree changes, rather than being rendered against the new root.
-20. **DSH-FR-AHRJ** The **Delivery** widget spans the full width of the Factory region, below the decision inbox (per `FRG-factory-region.md` FRG-FR-FEJR). It takes no part in the drag-to-reorder of DSH-FR-05, and its place is fixed.
-20. **DSH-FR-FBYV** Each row of the widget grid keeps the height of its content, also where the Factory region is taller than the window. The Dashboard then scrolls.
-21. **DSH-FR-YAZR** The Delivery widget reads its data through `"load delivery milestones (refresh)"` with `refresh` false when the Dashboard renders (per `../core/DSR-delivery-source.md` DSR-FR-OJLB). It is hidden on the terms of DSH-FR-04 while the delivery source is `none` or the plan holds no milestone.
-22. **DSH-FR-OUPX** The widget's header shows `DELIVERY`, the plan's name, and the count line `N of M milestones done`. Where every milestone is done or dropped, the count line reads `All milestones done`. Where a milestone holds a blocked work item, the count line ends in `· N blocked`, the sum of the milestones' blocked work items.
-23. **DSH-FR-PLRL** Each milestone with a due date sits on one horizontal time axis at its due date, with month labels below the axis. The axis runs from the earliest to the latest of the due dates and today, with half a month of margin at each end.
-24. **DSH-FR-NZXN** A vertical **Today** line, labelled `today`, marks today's date on the axis. Where no milestone has a due date, the widget shows no axis and no Today line.
-25. **DSH-FR-NNWM** Each milestone shows its state glyph, name, due date, a 6px bar of its work-item states in the order of `MDL-map-delivery-lens.md` MDL-FR-GDUP, and `done/total` work items. A milestone that is not current and holds blocked work items shows `⊘ N blocked`. A due date before today on a milestone that is not done is marked as past (per `FLO-flow.md` FLO-FR-XAPK).
-26. **DSH-FR-BBRC** The milestone that the answer marks as **current** (per `../core/DSR-delivery-source.md` DSR-FR-FQZD) takes the `--accent` border and also shows the line `N in progress · N blocked`. No milestone is current where every milestone is done or dropped.
-26. **DSH-FR-DNIU** Milestones that name one release (per `../core/DSR-delivery-source.md`) show under one release label above their milestone labels, which reads the release name. The release of the current milestone adds `· this release`. A milestone with no release shows no label. Releases keep the order of their first milestone.
-27. **DSH-FR-HVOQ** Milestones without a due date sit in one horizontal **No date** track, in plan order, with the content of DSH-FR-NNWM. The track spans the widget's width under the axis, and is the whole content where no milestone has a due date. A track wider than the widget scrolls horizontally and first shows the current milestone.
-28. **DSH-FR-EWPI** The axis gives each dated milestone at least 140px. Where the axis is wider than the widget, the widget scrolls horizontally, and on each render it first shows the current milestone, or today where none is current. Labels that would overlap take a second row.
-29. **DSH-FR-DFDW** Activating a milestone selects it. The selected milestone sets the scope of the work queue (per `WQU-work-queue.md`) and of the spend line (per `FRG-factory-region.md`). No milestone is selected when the Dashboard opens, so the current milestone sets the scope. The selection is restored per project.
-29. **DSH-FR-XEPT** Each milestone card holds a small **map control** that floats over the card at its top trailing corner. It shows while the pointer is over the card and while the card or the control has keyboard focus. The control is in the tab order. Where the device has no hover, the control always shows.
-29. **DSH-FR-MFWR** The map control has the accessible name `Open in delivery map` and a tooltip with the same words. Activating it opens the Map tab on its Delivery lens with that milestone selected (per `MDL-map-delivery-lens.md` MDL-FR-JIKK). It opens no issue view. It does not select the milestone, so the scope of the work queue and of the spend line stays.
-29. **DSH-FR-LYQP** The map control does not cover the name, the due date, or the bar of its card, and it does not cover the axis. It stays at its card while the axis scrolls and in the No date track.
-29. **DSH-FR-YNTI** The widget header holds **Open in Map**, which opens the Map tab on its Delivery lens, with the selected milestone selected there where one is selected (per `MDL-map-delivery-lens.md` MDL-FR-JIKK).
-30. **DSH-FR-LGJT** An open Dashboard re-invokes `"load delivery milestones (refresh)"` with `refresh` false on `"delivery source changed"`, `"github delivery plan changed"`, `"drafts changed"`, `"graduation run changed"`, and `"dashboard recently edited changed"`, and with `refresh` true on `"github polling changed"`.
-31. **DSH-FR-YGWR** An answer marked `stale` renders its milestones with the stale marking of DSH-FR-18 and the time of the read. A refused load renders the error state of DSH-FR-18 with the error text.
+2. **DSH-FR-02** Dashboard occupies the leading position of the tab strip whenever it is open. Its close control is active only while at least one other tab is open. Closing it leaves the Home affordance in its place, which reopens it (per `SNV-shell-navigation.md` SNV-FR-09, SNV-FR-41 and `TAB-tabs.md` TAB-FR-08, TAB-FR-16).
+3. **DSH-FR-10** Dashboard is the tab strip's fallback: whenever the last open tab closes, a Dashboard tab opens in the leading position and takes focus, rendered exactly as it is on project open (per `TAB-tabs.md` TAB-FR-15).
+4. **DSH-FR-QPZM** The page is the **Dashboard conversation**: the discussion that `"open factory discussion (target)"` answers for the surface `floor` (per `../core/FDS-factory-discussions.md`). It is always there and holds the messages, the cards, and the composer in one column of at most 720px.
+5. **DSH-FR-HRTU** The page holds the project line on top, the timeline at the left edge, the conversation, and the side at the right while it is open. The conversation never changes its side, and it keeps its column when the side opens.
+6. **DSH-FR-GRDL** The conversation uses the messages, the question sets, the attachments, the context indicator, the tail following, and the composer of `DDS-draft-discussion.md`. It has no header, no list of threads, and no resolve action.
+7. **DSH-FR-JIHZ** An answer of the default agent shows its mark and its nickname. No text of the page names a role slot, and none shows what the turn reads.
+8. **DSH-FR-NSQF** The composer reads `Message` and the nickname of the agent. It holds **Attach** at the left, and the microphone and **Send** at the right, in this order, in one row under the text. The voice area of `VOM-voice-mode.md` works in the same field.
+9. **DSH-FR-ODRO** A selection in the side (per `DSD-dashboard-side.md`) stands in the composer as a **subject chip** with its name, which the author can remove. The next message carries it as its selection or its quote, and shows its name above its text.
+10. **DSH-FR-SFTB** Between the messages, the conversation shows each entry of `"list decisions (from, to)"` that was not made on a card of this conversation as one quiet line at its time, such as `You merged Card vault`. The name in it opens its place.
+11. **DSH-FR-GTYY** A comment that starts an event turn (per `../core/MNT-maintainer.md` MNT-FR-RXLH) shows as one quiet line with its text, and not as a message of a person.
+12. **DSH-FR-CBGK** A thin line with the date in words stands between two messages of different days.
+13. **DSH-FR-HELS** The conversation is **cut** where the last message is at least 4 hours old when the Dashboard shows. The messages before the cut are hidden behind the thin line of the day.
+14. **DSH-FR-NUTW** The line of the cut holds a small chevron, the day in words, and the title of the last topic, such as `Yesterday, Refunds in parts`. The whole text is one button. It has the look of each other day line, no box and no ground, and 56px of free space below it.
+15. **DSH-FR-IVLU** Activating the line shows the messages before the cut in place, keeps the last one in view, and removes the cut. The conversation then continues as if there was no pause.
+16. **DSH-FR-EIUY** **Clear view**, at the trailing end of the project line, sets a cut after the last message at any time. It is not shown while nothing stands below the cut. It ends no topic, deletes nothing, and changes nothing of what the agent knows.
+17. **DSH-FR-LQRT** The cut is kept for each project on this machine. A message below it leaves the messages before it hidden. While an answer is on its way, no cut is set.
+   - *Why:* a new day is not a new subject, and only the author knows if the old one continues.
+18. **DSH-FR-RDFH** The page is **at rest** while no message stands below the cut. It then shows, from top to bottom: the line of the cut, the date in words as a heading, the changes, the composer with `What do you want to work on?`, and the open topics. This group stands in the middle of the free height.
+19. **DSH-FR-BGUK** The **changes** have the heading `Since` and the instant of the last visit in words, and at most six rows from `"get factory brief (since)"` and `"list factory inbox"`. Each row has one word and one sentence with the name of its item. `N more` shows the rest in place.
+20. **DSH-FR-WYXZ** The rows stand in this order: `asks`, `failed`, `ready` to merge, `limit`, `merged`, `started`, the actions of the agent under its nickname, and `outside` for work that merged with no task. With no row the page shows no heading.
+20. **DSH-FR-YEAM** A note whose reminder is due (per `"list due reminders"`) adds one row `remind` with the first words of the note. Its name opens the note in the Notes panel.
+21. **DSH-FR-KPEZ** The name in a row that waits for the author opens its card in the conversation (per `DCC-decision-cards.md`). Each other name opens its place in the side.
+22. **DSH-FR-RNZW** The row `outside` has the action **Update the plan**, which posts a message of the author that names the commits and their HLD features and asks for the corrections of the plan.
+23. **DSH-FR-KZMY** The page invokes `"mark factory brief seen (at)"` when the author posts, decides, or leaves the page after it was shown, with the instant of the shown answer.
+24. **DSH-FR-JVXV** **Still open** lists the topics of `"list open topics"`, the newest first, at most five and then `N more`. Each row has the title, since when it is open, what it waits for, and one action.
+25. **DSH-FR-JNMK** The action reads **Decide** where the topic has a question set or an inbox item that waits, and it shows that card in the conversation. Otherwise it reads **Continue**, removes the cut where the topic stands before it, and goes to the last message of the topic.
+26. **DSH-FR-YTLV** A topic of another discussion names its place, such as `in payments-hld.md`, and its action opens that thread on its tab.
+27. **DSH-FR-JWNA** The menu of a row offers **Not needed any more**, which invokes `"drop conversation topic (topic_id)"`. The row goes, and the notice offers no further question.
+28. **DSH-FR-CCGI** With no comment in the conversation, the page shows a first text in the name of the agent, which the application makes and does not store. With no HLD file, it asks what the author wants to build and offers **Read the repository** and **Start from a document…**. Otherwise it asks what the author wants to work on.
+29. **DSH-FR-QJEY** The page reads the conversation in parts through `"read discussion page (discussion_id, before, around, limit)"`. It shows the newest 100 comments, and reads the earlier ones when the author scrolls to them. The place that the author reads does not move then.
+30. **DSH-FR-IIZX** A request to go to one comment, from the timeline, the search, or a notification, removes the cut where it hides the comment, reads the part around it, and marks it for a short time. **Back to today** then stands above the composer, and it goes to the newest message.
+31. **DSH-FR-EWBC** A request to ask the agent with a text, from the search (per `SCH-search.md` SCH-FR-XNFR), focuses the page and posts the text as a message of the author.
+32. **DSH-FR-RNTX** The page reads its parts again on `"discussion changed"`, `"conversation timeline changed"`, `"conversation topics changed"`, `"factory changed"`, `"factory inbox changed"`, `"factory brief changed"`, and `"hld index changed"`. What is on screen stays until the new answer arrives.
+33. **DSH-FR-17** Every loader is invoked asynchronously, and no part waits for another one. A slow or failed part blocks no message, no other part, and no other tab.
+34. **DSH-FR-18** A part whose data cannot be read says so in one line at its own place, with **Try again**. A part that showed data keeps it, marked as old, until a read succeeds.
+35. **DSH-FR-19** A loader result this surface no longer wants is **discarded rather than rendered**: an earlier answer that returns after a later one, and each answer for a project or a worktree that is no longer active.
+36. **DSH-FR-CVQS** At the minimum window of 1280 by 800, the open side takes at most 46% of the width and the conversation keeps at least 420px. The column then becomes narrower than 720px, and no part covers another.
+37. **DSH-FR-SWAI** The page logs each cut, each request to go to a comment, and each failed part through `LOG-logs.md`, with no text of a message and no name.
+
+## User stories
+- As an author, I want to open the project and see where it is and what waits for me, so that I start with the right work.
+- As an author, I want to talk with one agent for the full life of the project, so that I never explain the same thing two times.
+- As an author who returns after a night, I want a quiet page with my earlier talk one click away, so that I choose between a new subject and the old one.
+- As an author with a new project, I want the same page to help me write the first design, so that I do not start with an empty screen.
+
+## Wireframes
+At rest, after a pause:
+```
+┌ Dashboard ───────────────────────────────────────────────────────────────┐
+│                    <the goal of the author>                              │
+│   HLD ── Beta ── ■■▪▪ ── ▪▪▪ ── ■■ ── □ ── GA ── ○ ── ○ ── v2.1       … │
+│  10                                                                      │
+│  Dec          ─────────── ^ Yesterday, Refunds in parts ───────────      │
+│  ■                                                                       │
+│  18           Sunday 27 December                                         │
+│  ■            Since yesterday, 18:10                                     │
+│  ■            merged   Velocity check is merged.                         │
+│  26           ready    Card form can merge.                              │
+│  □            ┌───────────────────────────────────────────────────┐      │
+│  Today        │ What do you want to work on?                      │      │
+│               │ [attach]                             [mic] [send] │      │
+│               └───────────────────────────────────────────────────┘      │
+│               Still open                                                 │
+│               Refunds in parts  since yesterday, 4 edits wait   Continue │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+While talking, with the side open:
+```
+┌ Dashboard ─────────────────────────────────────────┬─────────────────────┐
+│ HLD ─ Beta ─ ■■▪▪ ─ ▪▪▪ ─ GA ─ ○ ─ v2.1 Clear view …│ payments-hld.md  ↗ ✕│
+│  10    You 13:24                                   │                     │
+│  ■     │ Please update the HLD.                    │ <the document>      │
+│  18    Gerald 13:25                                │                     │
+│  ■     I changed four places.                      │                     │
+│  (□)   ┌ 4 edits in payments-hld.md ─────────────┐ │                     │
+│        └ [Accept all 4] [Reject all] ────────────┘ │                     │
+│        ┌ Message Gerald ─────────────────────────┐ │                     │
+│        └─────────────────────────────────────────┘ │                     │
+└────────────────────────────────────────────────────┴─────────────────────┘
+```
+- Layout notes: the whole page has one ground, `--bg-canvas`, and one uniform white space. No border stands between the timeline and the conversation. The side has one 1px `--border-1` line at its leading edge. Plain talk has no box: a message of the author has the 2px accent rule at its leading edge, an answer has none, and only cards have a border.
+
+## UI contract boundary
+- **Owned by the UI**: the layout, the cut with its kept state, the choice of the rows of the changes, the first text, the subject chip, the parts that are read, focus, and the scroll position.
+- **Delegated to backend (abstract)**:
+  - `"open factory discussion (target)"` — owned by `../core/FDS-factory-discussions.md`.
+  - `"read discussion page (discussion_id, before, around, limit)"`, `"list decisions (from, to)"`, and the event `"conversation timeline changed"` — owned by `../core/CTL-conversation-timeline.md`.
+  - `"list open topics"`, `"drop conversation topic (topic_id)"`, and the event `"conversation topics changed"` — owned by `../core/TPL-conversation-topics.md`.
+  - `"get factory brief (since)"` and `"mark factory brief seen (at)"` — owned by `../core/FBR-factory-brief.md`.
+  - `"list factory inbox"` — owned by `../core/DIB-decision-inbox.md`.
+  - `"list due reminders"` — owned by `../core/PST-project-storage.md`.
+  - `"add comment to discussion (discussion, body, quotes, attachments)"` and the event `"discussion changed"` — owned by `../core/CMS-comments-storage.md`.
 
 ## Non-functional requirements
-- Routing rules for artifacts, runs, reminders, and health signals are shared with Search result click-through (see `SCH-search.md` SCH-FR-09). The draft route of DSH-FR-12 is this surface's own: Search has no draft result group.
-- The Dashboard holds no timer, no polling loop, and no cached copy of any widget's data across a project change. What it renders is what its loaders last returned for the open project.
-- A widget's five-item limit is applied by the backend loader rather than by this surface, so the surface renders what it is given and two surfaces cannot disagree about what "the five most recent" means.
+- The Dashboard holds no timer and no polling loop. It looks at the age of the last message when it shows and when the window gets the focus.
+- The page of a conversation with 20 000 comments opens as fast as one with 100, because it reads and draws one part.
+- The page uses the tokens and the classes of the design system. A part that the system does not have is added to the system first. The light theme is the first one in which each part is checked.

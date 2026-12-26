@@ -20,12 +20,15 @@ function settle(
   outcome: PromptDecisionOutcome,
   agents: readonly ProjectAgent[],
   how: "accepted" | "declined" | "undone",
+  tell: (send: () => void) => void = (send) => send(),
 ): void {
   notePromptProposalChanged({ artifactId: proposal.artifactId, proposal: outcome.proposal });
   logInfo(["frontend"], "edits of a file decided on a card", { proposalId: proposal.id, how, resolved: outcome.resolved });
   if (how === "undone" || !outcome.resolved) return;
-  void dispatchDecision(proposal, outcome, undefined, agents, "").catch((error: unknown) => {
-    logWarn(["ai", "frontend"], "could not tell the agent what was decided", { proposalId: proposal.id, error: String(error) });
+  tell(() => {
+    void dispatchDecision(proposal, outcome, undefined, agents, "").catch((error: unknown) => {
+      logWarn(["ai", "frontend"], "could not tell the agent what was decided", { proposalId: proposal.id, error: String(error) });
+    });
   });
 }
 
@@ -50,10 +53,12 @@ export interface EditDecisionInput {
   sessions: EditSessionStore;
   agents: readonly ProjectAgent[];
   at: DecisionContext;
+  /** DCC-FR-XVCS: takes the start of the turn that answers, to send it later. */
+  tell?: (send: () => void) => void;
 }
 
 export async function acceptEdits(
-  { proposal, sessions, agents, at }: EditDecisionInput,
+  { proposal, sessions, agents, at, tell }: EditDecisionInput,
   hunkIds: string[],
 ): Promise<PromptDecisionOutcome | typeof CANCELLED> {
   await flush(sessions, proposal.artifactId);
@@ -61,14 +66,14 @@ export async function acceptEdits(
     api.acceptPromptChangeHunks(proposal.id, hunkIds, null, at),
   );
   if (outcome === WRITE_CANCELLED) return CANCELLED;
-  settle(proposal, outcome, agents, "accepted");
+  settle(proposal, outcome, agents, "accepted", tell);
   await followFile(sessions, proposal.artifactId);
   return outcome;
 }
 
-export async function rejectEdits({ proposal, agents, at }: EditDecisionInput): Promise<PromptDecisionOutcome> {
+export async function rejectEdits({ proposal, agents, at, tell }: EditDecisionInput): Promise<PromptDecisionOutcome> {
   const outcome = await api.declinePromptChangeProposal(proposal.id, null, at);
-  settle(proposal, outcome, agents, "declined");
+  settle(proposal, outcome, agents, "declined", tell);
   return outcome;
 }
 

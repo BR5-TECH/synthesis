@@ -163,16 +163,25 @@ pub(super) fn question_set(w: &World) -> comments::PendingQuestionSet {
 }
 
 // TPL-FR-QHKG, TPL-FR-UYFW, TPL-FR-HMRZ, TPL-FR-TAVS, DCC-FR-PVGX: the drop of a
-// topic, and the question set of the conversation, which goes with its newest open
-// topic alone.
+// topic, and the question set of the conversation, which goes with its own topic
+// alone: the one that it was recorded with, else the newest open one.
 #[test]
 fn the_author_drops_an_open_topic() {
-    for (name, dropped, set_stays) in [("the newest", "B", false), ("an older one", "A", true)] {
+    for (name, dropped, recorded, set_stays) in [
+        ("the newest", "B", None, false),
+        ("an older one", "A", None, true),
+        ("the one of the set", "A", Some("A"), false),
+        ("a newer one", "B", Some("A"), true),
+    ] {
         let w = world();
         w.say("c1", &gerald(), "2026-01-01T09:00:00Z", &tagged(r#"{"title":"A","state":"open"}"#));
         w.say("c2", &gerald(), "2026-01-01T09:01:00Z", &tagged(r#"{"title":"B","state":"open"}"#));
         let (root, store) = (w.h.root(), w.store());
-        comments::reserve_question_set_record(&store, &root, &w.id, &question_set(&w)).unwrap();
+        let topics = crate::conversation::topics::read(&store);
+        let id_of = |title: &str| topics.iter().find(|t| t.title == title).unwrap().id.clone();
+        let set =
+            comments::PendingQuestionSet { topic_id: recorded.map(id_of), ..question_set(&w) };
+        comments::reserve_question_set_record(&store, &root, &w.id, &set).unwrap();
         let heard = w.heard(TOPICS_CHANGED);
         let app = w.h.handle();
         let open = list_open_topics_impl(&app).unwrap();

@@ -58,7 +58,8 @@
 
 /* DSH-FR-RDFH: at rest the group stands in the middle of the free height. */
 .dash-talk[data-rest] > .comment-card--stream { justify-content: safe center; overflow-y: auto; }
-.dash-talk[data-rest] .comment-card__messages { flex: 0 0 auto; overflow: visible; padding-bottom: 4px; }
+.dash-talk[data-rest] > .comment-card--stream > :is(.comment-card__messages, .discussion-questions) { flex: 0 0 auto; min-height: 0; overflow: visible; }
+.dash-talk[data-rest] .comment-card__messages { padding-bottom: 4px; }
 .dash-talk[data-rest] .comment-card__reply { flex: none; margin-top: 8px; }
 .dash-rest { display: grid; gap: 20px; }
 .dash-rest__title { margin: 0; color: var(--fg-1); font-size: calc(var(--font-ui-size) * 22 / 13); line-height: 1.35; font-weight: 600; }

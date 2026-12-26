@@ -64,10 +64,13 @@ const PLAIN = "square";
 /** Whole links with no text in them. */
 const LINKS = [/^[xo<]?--+[-xo>]/, /^[xo<]?==+[=xo>]/, /^[xo<]?-\.+-[xo>]?/, /^~~~+/];
 
+/** The end of a link whose line is made of this mark. */
+const endOf = (mark: string) => new RegExp(`${mark}${mark}+[${mark}xo>]`);
+
 /** Links that hold their text: the start, and the end that closes it. */
 const TEXT_LINKS: readonly [start: RegExp, end: RegExp][] = [
-  [/^[xo<]?--/, /--+[-xo>]/],
-  [/^[xo<]?==/, /==+[=xo>]/],
+  [/^[xo<]?--/, endOf("-")],
+  [/^[xo<]?==/, endOf("=")],
   [/^[xo<]?-\./, /\.+-[xo>]?/],
 ];
 
@@ -79,14 +82,25 @@ function linkForm(start: string, end: string): string {
   return `${tail}${line}${head}`;
 }
 
+/** The text with no tag. The words around a tag can make a new one, so it repeats. */
+function withoutTags(text: string): string {
+  let rest = text;
+  let before: string;
+  do {
+    before = rest;
+    rest = rest.replace(/<\/?[a-z][^<>]*>/gi, "");
+  } while (rest !== before);
+  return rest;
+}
+
 /** The text of a label: no quotes, no markup, and one space between words. */
 export function plainLabel(raw: string): string {
-  return raw
+  const text = raw
     .trim()
     .replace(/^"([\s\S]*)"$/, "$1")
     .replace(/^`([\s\S]*)`$/, "$1")
-    .replace(/<br\s*\/?>|\\n/gi, " ")
-    .replace(/<\/?[a-z][^<>]*>/gi, "")
+    .replace(/<br\s*\/?>|\\n/gi, " ");
+  return withoutTags(text)
     .replace(/[#&]quot;/g, '"')
     .replace(/[#&]lt;/g, "<")
     .replace(/[#&]gt;/g, ">")

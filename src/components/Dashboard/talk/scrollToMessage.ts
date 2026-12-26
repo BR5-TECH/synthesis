@@ -22,3 +22,10 @@ export function scrollToMessage(
   if (list) setDiscussionScroll(discussionId, list.scrollTop, foot);
   return { message, foot };
 }
+
+/** DSH-FR-JNMK: show the question set that waits, with the focus on its first answer. */
+export function showQuestions(page: HTMLElement | null): void {
+  const block = page?.querySelector<HTMLElement>(".discussion-questions");
+  block?.scrollIntoView?.({ block: "nearest" });
+  block?.querySelector<HTMLElement>("input, textarea, [role=radio]")?.focus();
+}

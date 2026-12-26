@@ -59,10 +59,11 @@ pub fn list_open_topics_impl<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Topic
     )
 }
 
-/// TPL-FR-QHKG: `drop_conversation_topic(topic_id)`. A question set of a discussion
-/// belongs to its newest open topic, so it goes with that topic (DCC-FR-PVGX).
+/// TPL-FR-QHKG: `drop_conversation_topic(topic_id)`. A question set goes with the
+/// topic that it belongs to (DCC-FR-PVGX): the one that it was recorded with, else
+/// the newest open topic of its discussion.
 pub fn drop_topic_impl<R: Runtime>(app: &AppHandle<R>, topic_id: &str) -> Result<Topic, String> {
-    let (topic, was_newest) = operation(
+    let (topic, owns_set) = operation(
         app,
         "drop_conversation_topic",
         |roots| {
@@ -73,12 +74,14 @@ pub fn drop_topic_impl<R: Runtime>(app: &AppHandle<R>, topic_id: &str) -> Result
             let open_here =
                 before.iter().filter(|t| t.is_open() && t.discussion_id == topic.discussion_id);
             let newest = open_here.max_by(|a, b| a.last_at.cmp(&b.last_at));
-            let was_newest = newest.is_some_and(|t| t.id == topic_id);
-            Ok((Topic { place, ..topic }, was_newest))
+            let set =
+                comments::read_question_set(roots.store, roots.worktree, &topic.discussion_id);
+            let of = set.and_then(|set| set.topic_id).or_else(|| newest.map(|t| t.id.clone()));
+            Ok((Topic { place, ..topic }, of.as_deref() == Some(topic_id)))
         },
         |_| Fields::new(),
     )?;
-    if was_newest {
+    if owns_set {
         close_question_set(app, &topic.discussion_id);
     }
     notices::put(Notice {

@@ -10,6 +10,7 @@ import { useCallback, useMemo, type ReactNode } from "react";
 
 import { logInfo } from "../../../logging";
 import { setMessageSubject, readMessageSubject, useMessageSubject, withQuote } from "../../../state/messageSubject";
+import { useQuestionSet } from "../../../state/questionSets";
 import type { AttachmentInput, Comment, CommentQuote } from "../../../types";
 import type { DecisionEntry, Topic } from "../../../types/conversation";
 import { identityBlockFor } from "../../../hooks/useComments";
@@ -200,7 +201,8 @@ export function ConversationView({
   };
 
   // DCC-FR-PVGX: a topic that was open before its question names its day.
-  const asked = topicOfSet(topics, thread?.id ?? null);
+  const questionSet = useQuestionSet(thread?.id ?? "");
+  const asked = topicOfSet(topics, thread?.id ?? null, questionSet?.topicId);
   const from = asked ? dayWords(asked.startedAt, now ?? new Date()) : "";
   const questionOrigin =
     asked && from !== "Today" ? (

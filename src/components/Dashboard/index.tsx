@@ -58,7 +58,7 @@ import { useDropTopic } from "./talk/useDropTopic";
 import { Timeline } from "./timeline/Timeline";
 import { selectionOf } from "./tabSubject";
 import { useCardHost } from "./useCardHost";
-import { scrollToMessage } from "./talk/scrollToMessage";
+import { scrollToMessage, showQuestions } from "./talk/scrollToMessage";
 import { useLostFocus } from "./useLostFocus";
 import { FACTORY_ERROR_TEXT, TOPICS_CHANGED, useDashboardData, useOpenTopics, useSpend } from "./useDashboardData";
 
@@ -333,6 +333,8 @@ export function Dashboard({
     const onScroll = () => {
       if (frame === 0) frame = requestAnimationFrame(read);
     };
+    // A jump to a message can leave the place of the scroll as it was.
+    if (visibleFrom === 0) onScroll();
     list.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
@@ -458,7 +460,7 @@ export function Dashboard({
     else if (row.open?.kind === "note") onOpenNotes?.();
   };
   const questionSet = useQuestionSet(threadId ?? "");
-  const askedTopic = questionSet ? (topicOfSet(openTopics, threadId)?.id ?? null) : null;
+  const askedTopic = questionSet ? (topicOfSet(openTopics, threadId, questionSet.topicId)?.id ?? null) : null;
   const decisionFor = (topic: Topic) => decisionOf(topic, inbox ?? [], askedTopic);
   const actOnTopic = (topic: Topic) => {
     if (topic.discussionId !== threadId) {
@@ -466,7 +468,7 @@ export function Dashboard({
       return;
     }
     const decision = decisionFor(topic);
-    if (decision === "questions") focusComposer();
+    if (decision === "questions") showQuestions(page.current);
     else if (decision) openCard(decision);
     else void goTo(topic.lastCommentId);
   };

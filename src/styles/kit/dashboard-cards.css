@@ -64,6 +64,7 @@ button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .dash-side .rmp-tab__toolbar:not(:has(button)) { display: none; }
 .dash-side__body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .dash-side__body > * { flex: 1; min-height: 0; }
+.dash-side .editor__document { padding-bottom: 0; }
 .dash-side__note { padding: 20px 24px; color: var(--fg-3); }
 .dash-document { height: 100%; min-height: 0; display: flex; flex-direction: column; container: dash-document / inline-size; }
 /* DSH-FR-CVQS: in a narrow side the tools of an edit keep their icons, and their names are in the tooltips. */

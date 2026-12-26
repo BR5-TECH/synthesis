@@ -20,6 +20,9 @@ import { EditSessionStore } from "../../../state/editSessions";
 import { notePromptProposalChanged, proposalsOf } from "../../../state/promptProposals";
 import { dashboardBackend, said, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
 import type { Comment, HunkState, PromptChangeProposal, ProposalHunk } from "../../../types";
+const dispatched = vi.hoisted(() => vi.fn(async (_proposal: { path: string }) => undefined));
+vi.mock("../../DraftDiscussion/decisionDispatch", () => ({ dispatchDecision: dispatched }));
+
 import { DocumentPager, documentsWith, nextWaiting } from "../side/DocumentPager";
 import { EditsCard, editTitle, sectionAt, stepWords, type EditReference } from "./EditsCard";
 
@@ -71,6 +74,7 @@ beforeEach(() => {
   backend = dashboardBackend(invokeMock, listeners);
   onShow.mockClear();
   onDecided.mockClear();
+  dispatched.mockClear();
   proposals = { [HLD]: proposal(HLD, ["pending", "pending"]), [API]: proposal(API, ["pending"]) };
   Object.assign(backend.answers, {
     list_prompt_change_proposals: ({ artifactId }: { artifactId: string }) => [proposals[artifactId]],
@@ -124,11 +128,11 @@ describe("the card of edits", () => {
     expect(await screen.findByRole("button", { name: /Edit h1/ })).toHaveTextContent("Accepted");
   });
 
-  it("DCC-FR-XVCS, DCC-FR-JRZT: edits of two documents are one card, and Accept all accepts each document", async () => {
+  it("DCC-FR-XVCS, DCC-FR-JRZT: edits of two documents are one card, and Accept all accepts each document and tells the agent one time", async () => {
     backend.answers.accept_prompt_change_hunks = ({ proposalId }: { proposalId: string }) => {
       const path = proposalId.slice(2);
       proposals[path] = proposal(path, proposals[path].ledger.map(() => "accepted"));
-      return { proposal: proposals[path], resolved: false, stopped: null };
+      return { proposal: proposals[path], resolved: true, stopped: null };
     };
     show([HLD, API]);
     expect(await screen.findByRole("heading", { name: "3 edits in 2 documents" })).toBeInTheDocument();
@@ -139,6 +143,7 @@ describe("the card of edits", () => {
       { proposalId: `p-${API}`, hunkIds: ["h1"], decidedAt: AT },
     ]);
     expect(await screen.findByTestId("card-edits-decided")).toHaveTextContent("Accepted3 edits in 2 documents");
+    expect(dispatched.mock.calls.map(([told]) => told.path)).toEqual([API]);
   });
 
   it("DCC-FR-BVEL, DCC-FR-EICT: Undo takes the acceptance back, and a refused one says why", async () => {

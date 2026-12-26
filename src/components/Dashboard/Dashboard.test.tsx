@@ -184,16 +184,32 @@ describe("the conversation", () => {
     expect([...list.querySelectorAll("[data-comment-id]")].map((el) => el.getAttribute("data-comment-id"))).toEqual([early.id, backend.comments[0].id]);
   });
 
+  const questions = {
+    setId: "qs1",
+    discussionId: THREAD_ID,
+    askedBy: { kind: "agent", agentId: "g", handle: "Gerald" },
+    askedAt: ago(4),
+    questions: [{ position: 1, text: "How often?", options: [{ position: 1, value: "Two times" }] }],
+  };
+
+  it("DSH-FR-WQTB, DSH-FR-NSQF: while a question waits, the author writes about something else, and the question stays", async () => {
+    backend.comments = [said("gerald", "Card form needs one answer.", 4)];
+    backend.answers.read_discussion_question_set = questions;
+    renderPage();
+    await screen.findByTestId("discussion-questions");
+    expect(screen.queryByTestId("discussion-questions-composer-note")).toBeNull();
+    await userEvent.type(screen.getByPlaceholderText("Message Gerald"), "How do the tests run?");
+    expect(screen.queryByRole("button", { name: "Comment only" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    await press("Send");
+    await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ body: "How do the tests run?" }]));
+    expect(screen.getByTestId("discussion-questions")).toHaveTextContent("How often?");
+  });
+
   it("DCC-FR-PVGX: a question of an old topic names its day, and the author can drop it", async () => {
     backend.comments = [said("gerald", "Card form needs one answer.", 4)];
     backend.topics = [topic("tp1", { startedAt: ago(60 * 24 * 4) })];
-    backend.answers.read_discussion_question_set = {
-      setId: "qs1",
-      discussionId: THREAD_ID,
-      askedBy: { kind: "agent", agentId: "g", handle: "Gerald" },
-      askedAt: ago(4),
-      questions: [{ position: 1, text: "How often?", options: [{ position: 1, value: "Two times" }] }],
-    };
+    backend.answers.read_discussion_question_set = questions;
     backend.answers.drop_conversation_topic = topic("tp1", { state: "dropped" });
     renderPage();
     const block = await screen.findByTestId("discussion-questions");
@@ -327,7 +343,7 @@ describe("the parts at rest", () => {
     const { comments } = backend;
     backend.topics = [
       topic("tp1", { lastCommentId: comments[1].id }),
-      topic("tp2", { title: "Window", discussionId: "d9", place: "payments-hld.md", lastAt: ago(60 * 30) }),
+      topic("tp2", { title: "Window", discussionId: "d9", place: "payments-hld.md", startedAt: ago(60 * 24 * 4), lastAt: ago(60 * 30) }),
     ];
     backend.answers.drop_conversation_topic = ({ topicId }: { topicId: string }) => {
       backend.topics = backend.topics.filter((t) => t.id !== topicId);
@@ -337,7 +353,7 @@ describe("the parts at rest", () => {
     const open = await screen.findByTestId("still-open");
     expect([...open.querySelectorAll("li")].map((li) => li.querySelector(".dash-open__text")?.textContent)).toEqual([
       "Refunds in parts since yesterday",
-      "Window since yesterday, in payments-hld.md",
+      "Window since Tuesday, in payments-hld.md",
     ]);
     await press("Continue: Window", open);
     expect(onRevealDiscussion).toHaveBeenCalledWith("d9");

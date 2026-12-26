@@ -181,9 +181,11 @@ describe("the open topics", () => {
     ...extra,
   });
 
-  it("DCC-FR-PVGX: a question set belongs to the open topic of its discussion with the newest message", () => {
+  it("TPL-FR-QHKG, DCC-FR-PVGX: a question set belongs to the topic of its record, else to the open one with the newest message", () => {
     const topics = [topic("old"), topic("new", { lastAt: "2026-12-26T10:00:00Z" }), topic("there", { discussionId: "d2", lastAt: "2026-12-27T10:00:00Z" })];
     expect(topicOfSet(topics, "d1")?.id).toBe("new");
+    expect(topicOfSet(topics, "d1", "old")?.id).toBe("old");
+    expect(topicOfSet(topics, "d1", "gone")).toBeNull();
     expect(topicOfSet([topic("x", { state: "decided" })], "d1")).toBeNull();
   });
 

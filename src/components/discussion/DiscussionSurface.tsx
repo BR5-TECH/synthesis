@@ -336,11 +336,14 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
     setComposerQuotes(thread.id, [...held, { commentId, excerpt }]);
   };
 
+  // DQA-FR-PXNC: the questions come before each other message. DSH-FR-WQTB: in the
+  // conversation that never ends, only a spoken message answers them.
+  const asksFirst = Boolean(questionSet) && (!props.permanent || voice.activeKey === thread.id);
   // CMT-FR-11 / CMT-FR-16: a resolved discussion takes no comment, so it offers
   // no composer and no Quote. A discussion stored as locked arrives resolved
   // (CMS-FR-WKZR).
   const composerOpen = !thread.resolved;
-  const quoteOffered = composerOpen && !props.disabled && !questionSet;
+  const quoteOffered = composerOpen && !props.disabled && !asksFirst;
 
   const threadActions = props.permanent ? null : (
     <ThreadActions
@@ -408,7 +411,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
 
   if (!active) return null;
 
-  const composerShown = !questionSet && composerOpen;
+  const composerShown = !asksFirst && composerOpen;
   const operationError = props.error ?? session.error;
   // MPV-FR-ZQRE: the box that holds the message list and what shows over it.
   const over = embedded ? props.messagesOverlay : undefined;
@@ -607,7 +610,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
 
       {/* DQA-FR-PXNC: while a set stands the composer is replaced by one line
           saying the questions above are to be answered first. */}
-      {questionSet && composerOpen && (
+      {asksFirst && !props.permanent && composerOpen && (
         <p
           className="discussion-questions__composer-note"
           data-testid="discussion-questions-composer-note"
@@ -646,6 +649,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
           accessory={props.composerAccessory}
           extraAttachments={props.composerAttachments}
           turnDeadline={turnDeadline}
+          sendOnly={props.permanent}
         />
       )}
 

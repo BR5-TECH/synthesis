@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo } from "react";
 
-import { artifactReviewKey, revealHunk } from "../../../state/draftDiscussion";
+import { artifactReviewKey, revealHunk, setFocusedHunk } from "../../../state/draftDiscussion";
 import type { EditSessionStore } from "../../../state/editSessions";
 import type { DecisionContext } from "../../../types/conversation";
 import { Editor } from "../../Editor";
@@ -35,6 +35,8 @@ export function DocumentView({
   useEffect(() => {
     if (hunkId) revealHunk(artifactReviewKey(path), hunkId);
   }, [path, hunkId]);
+  // DCC-FR-FVVS: the card marks an edit of the document that shows, and of no other one.
+  useEffect(() => () => setFocusedHunk(artifactReviewKey(path), null), [path]);
   const embedded = useMemo<EmbeddedEditor>(
     () => ({ ...subjectRoutes(path, onSubject), lockWhileProposal: true, agentName: agent, decidedAt }),
     [path, onSubject, agent, decidedAt],

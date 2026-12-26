@@ -157,16 +157,25 @@ export function EditsCard({
     return <FoldedCard word="Closed" tone="quiet" text={`The edits of ${where} are no longer there.`} />;
   }
 
-  const each = async (act: (proposal: PromptChangeProposal, ids: string[]) => Promise<unknown>) => {
+  const each = async (act: (input: EditDecisionInput, ids: string[]) => Promise<unknown>) => {
     let decided = 0;
-    for (const { proposal, ids } of waiting) {
-      if (ids.length === 0) continue;
-      const outcome = await act(proposal, ids);
-      // What was decided before the author cancelled stays decided.
-      if (outcome === CANCELLED) return decided === 0 ? CANCELLED : undefined;
-      decided += 1;
-      const stopped = (outcome as { stopped?: { error?: string } } | null)?.stopped;
-      if (stopped) throw new Error(stopped.error ?? "One edit could not be accepted. Look at it in the document.");
+    // DCC-FR-XVCS: the last decision tells the agent, and its turn reads each one before.
+    let send: (() => void) | null = null;
+    const tell = (next: () => void) => {
+      send = next;
+    };
+    try {
+      for (const { proposal, ids } of waiting) {
+        if (ids.length === 0) continue;
+        const outcome = await act({ ...input(proposal), tell }, ids);
+        // What was decided before the author cancelled stays decided.
+        if (outcome === CANCELLED) return decided === 0 ? CANCELLED : undefined;
+        decided += 1;
+        const stopped = (outcome as { stopped?: { error?: string } } | null)?.stopped;
+        if (stopped) throw new Error(stopped.error ?? "One edit could not be accepted. Look at it in the document.");
+      }
+    } finally {
+      (send as (() => void) | null)?.();
     }
     setTurn((n) => n + 1);
   };
@@ -241,7 +250,7 @@ export function EditsCard({
             type="button"
             className="btn btn--primary btn--sm"
             disabled={busy}
-            onClick={() => void decide("accept_edits", () => each((p, ids) => acceptEdits(input(p), ids)), editRefusal)}
+            onClick={() => void decide("accept_edits", () => each(acceptEdits), editRefusal)}
           >
             {busy ? "Working…" : open === 1 ? "Accept" : `Accept all ${open}`}
           </button>
@@ -249,7 +258,7 @@ export function EditsCard({
             type="button"
             className="btn btn--ghost btn--sm"
             disabled={busy}
-            onClick={() => void decide("reject_edits", () => each((p) => rejectEdits(input(p))), editRefusal)}
+            onClick={() => void decide("reject_edits", () => each(rejectEdits), editRefusal)}
           >
             {open === 1 ? "Reject" : "Reject all"}
           </button>

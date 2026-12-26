@@ -86,11 +86,13 @@ export function Changes({
 }
 
 /**
- * DCC-FR-PVGX: the topic that the question set of a discussion belongs to: the
- * open topic of the discussion with the newest message. The core uses the same rule.
+ * TPL-FR-QHKG: the topic that the question set of a discussion belongs to: the one
+ * that it was recorded with, else the open topic of the discussion with the newest
+ * message. The core uses the same rule.
  */
-export function topicOfSet(topics: readonly Topic[], discussionId: string | null): Topic | null {
+export function topicOfSet(topics: readonly Topic[], discussionId: string | null, recorded?: string | null): Topic | null {
   const here = topics.filter((t) => t.state === "open" && t.discussionId === discussionId);
+  if (recorded) return here.find((t) => t.id === recorded) ?? null;
   return here.reduce<Topic | null>((newest, t) => (newest === null || t.lastAt > newest.lastAt ? t : newest), null);
 }
 
@@ -118,7 +120,7 @@ export function StillOpen({
   if (topics.length === 0) return null;
   const shown = all ? topics : topics.slice(0, TOPICS_SHOWN);
   const facts = (topic: Topic): string => {
-    const day = dayWords(topic.lastAt, now);
+    const day = dayWords(topic.startedAt, now);
     const since = `since ${day === "Today" || day === "Yesterday" ? day.toLowerCase() : day}`;
     return [since, topic.waitsFor, topic.place ? `in ${topic.place}` : null].filter(Boolean).join(", ");
   };

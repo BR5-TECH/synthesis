@@ -46,6 +46,7 @@ export * from "./github";
 export * from "./agentic";
 export * from "./aiApi";
 export * from "./comments";
+export * from "./conversation";
 export * from "./mapPlan";
 export * from "./agents";
 export * from "./agentConversations";

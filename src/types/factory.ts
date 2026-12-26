@@ -577,6 +577,12 @@ export type FactoryTabTarget =
   | { kind: "reconcile" };
 
 /** CMS-FR-WRGQ: the `run_start_proposal` attachment of an agent's comment. */
+/** CMS-FR-LHGM: the inbox items that the agent shows as decision cards. */
+export interface DecisionCardsReference {
+  kind: "decisionCards";
+  /** 1 to 3 items, each with its title at the time of the comment. */
+  items: { inboxId: string; title: string }[];
+}
 export interface RunStartProposalReference {
   kind: "runStartProposal";
   /** The plan items and the ad-hoc items, in queue order. */

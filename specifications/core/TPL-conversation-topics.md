@@ -55,6 +55,7 @@ Topic {
   title,          // at most 80 characters
   state,          // "open" | "decided" | "no_decision" | "dropped"
   discussion_id,
+  place,          // null for the Dashboard conversation, else the words of the place, such as a file path
   started_at,     // RFC 3339 UTC, its first comment
   last_at,        // RFC 3339 UTC, its last comment
   first_comment_id,

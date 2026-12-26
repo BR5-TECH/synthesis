@@ -46,6 +46,7 @@ export type SearchMatchKind = "content" | "name";
  * them from the same shape without either ever arriving.
  */
 export type SearchGroup =
+  | "conversation"
   | "artifact"
   | "document"
   | "draft"
@@ -84,6 +85,11 @@ export interface SearchHit {
   documentId?: string;
   /** Draft group only: the draft id (SCC-FR-UDOH). */
   draftId?: string;
+  /** Conversation group only (SCC-FR-YRGR): the message, who wrote it, when, and its topic. */
+  commentId?: string;
+  author?: string;
+  at?: string;
+  topic?: string;
 }
 
 /** Payload of the backend `"search results"` event (SCC-FR-19). */

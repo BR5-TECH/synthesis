@@ -52,4 +52,6 @@ export interface ProposalHunkReference {
    * change-relative path for a change (CMS-FR-YQAX).
    */
   path: string;
+  /** CMS-FR-HCKM: the step of a diagram hunk that the comment is about. */
+  step?: { id: string; label: string };
 }

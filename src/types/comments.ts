@@ -16,7 +16,7 @@ export { PROMPT_PROPOSAL_ERRORS } from "./promptProposalErrors";
 import type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";
 export type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";
 import type { ChangeActionRequestReference } from "./changeRuns";
-import type { RunStartProposalReference } from "./factory";
+import type { DecisionCardsReference, RunStartProposalReference } from "./factory";
 import type { MapNodeAttachment, MapNodeRef, MapPlanProposalReference } from "./mapPlan";
 import type { FactoryDiscussionTarget } from "./factory";
 export type {
@@ -220,6 +220,7 @@ export type Attachment =
   | ChangeActionRequestReference
   /** CMS-FR-WRGQ: the Factory items an agent proposes to start. */
   | RunStartProposalReference
+  | DecisionCardsReference
   /** CMS-FR-RWQQ: a panel an agent showed the author. */
   | AgentSurfaceReference
   /** CMS-FR-TUHL: the comment is the Synthesis of an agent group. */
@@ -275,6 +276,7 @@ export function attachmentName(a: Attachment): string {
   if (a.kind === "exportRequest") return a.path;
   if (a.kind === "changeActionRequest") return a.change;
   if (a.kind === "runStartProposal") return "Start proposal";
+  if (a.kind === "decisionCards") return a.items.map((item) => item.title).join(", ");
   if (a.kind === "agentSurface") return "Panel";
   if (a.kind === "synthesis") return "Synthesis";
   if (a.kind === "advisors") return "Advisors";
@@ -304,6 +306,7 @@ export function isImageAttachment(a: Attachment): boolean {
     a.kind === "agentSurface" ||
     a.kind === "changeActionRequest" ||
     a.kind === "runStartProposal" ||
+    a.kind === "decisionCards" ||
     a.kind === "synthesis" ||
     a.kind === "advisors" ||
     a.kind === "mapNode" ||
@@ -379,6 +382,8 @@ export interface ProposalHunk {
   revision: number;
   /** What the agent said about this one change, if anything. */
   note?: string | null;
+  /** PCP-FR-XDXJ: what changes, in the words of the agent. At most 80 characters. */
+  title?: string | null;
   /** The exact prompt text this change replaces or deletes. Absent for an add. */
   before?: string | null;
   /** The exact new text. Absent for a deletion. */
@@ -681,6 +686,8 @@ export interface PromptChangeProposal {
    */
   commentOwed: boolean;
   createdAt: string;
+  /** PCP-FR-NTEQ: the changes of the last acceptance, while it can be taken back. */
+  undoable?: string[] | null;
   /** RFC 3339 UTC; absent while pending. */
   decidedAt?: string | null;
 }
@@ -744,6 +751,8 @@ export interface Comment {
    * field existed. It is no part of the comment's text.
    */
   toolCalls?: SavedToolCall[];
+  /** CMS-FR-FIVN: the topic of an answer of the default agent. */
+  topicId?: string | null;
   createdAt: string;
 }
 
@@ -861,6 +870,11 @@ export interface Discussion {
   mapNode?: MapNodeRef | null;
   /** Oldest first. */
   comments: Comment[];
+  /**
+   * CMS-FR-YEQF: on the Dashboard conversation alone, the count of the comments
+   * before the first of `comments`, which are then the newest 100.
+   */
+  earlierComments?: number;
   /**
    * CMS-FR-18: the one lifecycle flag. A discussion stored as locked folds as
    * resolved (CMS-FR-WKZR), so no surface reads a lock of its own.

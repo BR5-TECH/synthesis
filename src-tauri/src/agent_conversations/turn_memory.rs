@@ -445,9 +445,8 @@ pub(crate) fn review_in_background<R: tauri::Runtime>(
     if !answered {
         return None;
     }
-    let memory = memory_of(app, Some(&roots));
     let app = app.clone();
-    let review = move || review_now(&app, &memory, &discussion.id, &discussion.comments, None);
+    let review = move || review_now(&app, &roots, &discussion, &discussion.comments, None);
     Some(crate::project_scope::context::thread_spawn(review))
 }
 
@@ -461,14 +460,13 @@ pub(crate) fn review_topic_in_background<R: tauri::Runtime>(
     if !crate::agent_memory::is_on(app) {
         return None;
     }
-    let memory = memory_of(app, Some(&roots));
     let app = app.clone();
     let review = move || {
         use crate::conversation::{labels, topics};
         let Some(discussion) = topics::discussion_of(roots.borrowed(), &topic) else { return };
         let of_topic: Vec<comments::Comment> =
             labels::comments_of(&discussion, &topic.id).into_iter().cloned().collect();
-        review_now(&app, &memory, &discussion.id, &of_topic, Some(&topic.id));
+        review_now(&app, &roots, &discussion, &of_topic, Some(&topic.id));
     };
     Some(crate::project_scope::context::thread_spawn(review))
 }
@@ -476,12 +474,16 @@ pub(crate) fn review_topic_in_background<R: tauri::Runtime>(
 /// [`review_in_background`] on the calling thread.
 fn review_now<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    memory: &AgentMemory,
-    discussion_id: &str,
+    roots: &OwnedRoots,
+    discussion: &comments::Discussion,
     of: &[comments::Comment],
     topic_id: Option<&str>,
 ) {
     use crate::agent_memory::{commands::emit_changed, model::Scope, ports::ReviewComment};
+    let discussion_id = discussion.id.as_str();
+    let is_factory = matches!(discussion.target, comments::DiscussionTarget::Factory { .. });
+    let spent_on = is_factory.then(|| discussion.id.clone());
+    let memory = crate::agent_memory::memory_for_review(app, roots, spent_on);
     // MEM-FR-MQNA: the comments alone, with no attachment and no material.
     let said: Vec<ReviewComment> = of
         .iter()

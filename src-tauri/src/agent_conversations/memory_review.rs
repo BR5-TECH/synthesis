@@ -15,11 +15,19 @@ const REVIEW_LIMIT: Duration = Duration::from_secs(120);
 
 pub(crate) fn memory_reviewer<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-) -> Arc<dyn MemoryReviewer> {
-    Arc::new(ModelReviewer(app))
+    factory_discussion: Option<String>,
+) -> Arc<dyn MemoryReviewer>
+where
+    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
+{
+    Arc::new(ModelReviewer { app, factory_discussion })
 }
 
-struct ModelReviewer<R: tauri::Runtime>(tauri::AppHandle<R>);
+struct ModelReviewer<R: tauri::Runtime> {
+    app: tauri::AppHandle<R>,
+    /// The Factory discussion that the call counts for (MEM-FR-KWVT).
+    factory_discussion: Option<String>,
+}
 
 /// One change, as the model writes it.
 #[derive(Deserialize)]
@@ -100,14 +108,17 @@ fn request_of(said: &[ReviewComment], related: &[MemoryEntry]) -> AgentRequest {
     }
 }
 
-impl<R: tauri::Runtime> MemoryReviewer for ModelReviewer<R> {
+impl<R: tauri::Runtime> MemoryReviewer for ModelReviewer<R>
+where
+    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
+{
     fn review(
         &self,
         said: &[ReviewComment],
         related: &[MemoryEntry],
     ) -> Result<Vec<Reviewed>, String> {
         use tauri::Manager;
-        let app = &self.0;
+        let app = &self.app;
         let store = app.state::<GlobalSettingsStore>();
         let ai = app.state::<AiApiIntegrations>();
         let turns = app.project_store::<TurnRegistry>();
@@ -133,6 +144,9 @@ impl<R: tauri::Runtime> MemoryReviewer for ModelReviewer<R> {
             .seam
             .complete(&request, &[], &endpoint, REVIEW_LIMIT)
             .map_err(|failure| failure.class.to_string())?;
+        if let Some(discussion_id) = &self.factory_discussion {
+            record_factory_usage(app, discussion_id, &reply);
+        }
         changes_of(&reply.text).ok_or_else(|| "the reply could not be read".to_string())
     }
 }

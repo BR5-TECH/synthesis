@@ -66,6 +66,7 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 35. **MEM-FR-DYDB** When a topic is settled or dropped (per `TPL-conversation-topics.md` TPL-FR-POYV), the module gives the comments of that topic and the related active entries to `MemoryReviewer`, on the terms of MEM-FR-EJJB. One topic is reviewed one time in one day.
 36. **MEM-FR-MQNA** The input of a review is the comments of the author and of agents. It holds no tool result, no document text, and no attachment content.
     - *Why:* a document can hold text that tries to instruct the agent, and memory would carry it into each later turn.
+36. **MEM-FR-KWVT** The tokens of a review of a Factory discussion, or of a topic of one, count in the spend of the project on the terms of `SPL-spend-and-limits.md` SPL-FR-QAOP. They count also where the reply gives no change.
 37. **MEM-FR-HHZI** The core applies each change of a review under the same rules as a call of the agent. A change whose words are not in a comment of the author (at least 12 characters, or the whole comment), and a change that a rule refuses, are left out, and the others are applied. A review changes at most 5 entries, and it can not erase one.
 38. **MEM-FR-MCQZ** A discussion that is reopened and resolved again is reviewed again only where it has a new comment of the author.
 39. **MEM-FR-HXJH** The setting `memoryReview` controls the review. It is on by default.

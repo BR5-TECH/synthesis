@@ -50,7 +50,7 @@ function QuietEntry({ entry, onOpen }: { entry: DecisionEntry; onOpen: (entry: D
 /** The decisions on the proposals that a comment holds as a card of `FFL-factory-floor.md`. */
 const PROPOSAL_KINDS: ReadonlySet<DecisionEntry["kind"]> = new Set(["queue", "focus", "resume"]);
 
-const NAMES: StreamNames = {
+const NAMES: Pick<StreamNames, "own" | "timeOf" | "agentMark"> = {
   own: "You",
   timeOf: clockOf,
   agentMark: (
@@ -120,7 +120,7 @@ export function ConversationView({
   /** A decision on a card that the author opened here shows as its card, and another one as a line. */
   const entryNode = (entry: DecisionEntry) =>
     entry.discussionId === thread?.id && entry.inboxId ? (
-      <DecidedCard key={entry.id} entry={entry} />
+      <DecidedCard key={entry.id} entry={entry} onOpen={onOpenEntry} />
     ) : (
       <QuietEntry key={entry.id} entry={entry} onOpen={onOpenEntry} />
     );
@@ -143,7 +143,7 @@ export function ConversationView({
         <>
           {work}
           {decided.map((entry) => (
-            <DecidedCard key={entry.id} entry={entry} />
+            <DecidedCard key={entry.id} entry={entry} onOpen={onOpenEntry} />
           ))}
         </>
       );
@@ -151,13 +151,13 @@ export function ConversationView({
       return (
         <div className="dash-cards">
           {cards.map((card) => (
-            <DecisionCard key={card.inboxId} inboxId={card.inboxId} title={card.title} commentId={comment.id} since={comment.createdAt} host={host} />
+            <DecisionCard key={card.inboxId} inboxId={card.inboxId} title={card.title} commentId={comment.id} since={comment.createdAt} host={host} onOpenEntry={onOpenEntry} />
           ))}
           {others}
         </div>
       );
     },
-    [factoryCards, entries, host],
+    [factoryCards, entries, host, onOpenEntry],
   );
   // DCC-FR-XVCS: the edits of one comment make one card, at the first of its rows.
   const changeCard = useCallback(
@@ -203,24 +203,27 @@ export function ConversationView({
       </span>
     ) : null;
 
+  const hiddenAt = visibleFrom > 0 ? comments[visibleFrom - 1].createdAt : null;
+  const names = useMemo<StreamNames>(
+    () => ({
+      ...NAMES,
+      dayOf: (iso) => dayWords(iso, now ?? new Date()),
+      cut: firstShownId !== null && head && hiddenAt ? { line: head, at: hiddenAt } : null,
+    }),
+    [now, firstShownId, head, hiddenAt],
+  );
+
   const block = identityBlockFor(discussions.identityError);
   if (!thread) return null;
   const beforeComment = (commentId: string) => {
     const before = placed.before.get(commentId) ?? [];
-    const top = commentId === firstShownId ? head : null;
-    if (before.length === 0 && !top) return null;
-    return (
-      <>
-        {top}
-        {before.map(entryNode)}
-      </>
-    );
+    return before.length === 0 ? null : <>{before.map(entryNode)}</>;
   };
   return (
     <ComposerPlaceholderContext.Provider value={placeholder}>
       <CommentExtrasProvider value={extras}>
         <ChangeCardProvider value={changeCard}>
-        <StreamNamesProvider value={NAMES}>
+        <StreamNamesProvider value={names}>
           <DiscussionSurface
             key={thread.id}
             discussion={thread}
@@ -246,6 +249,7 @@ export function ConversationView({
                       commentId={null}
                       since={current.at ? new Date(current.at).toISOString() : null}
                       host={host}
+                      onOpenEntry={onOpenEntry}
                       onClose={onCloseCurrent}
                     />
                   </div>

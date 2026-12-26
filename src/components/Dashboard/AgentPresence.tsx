@@ -155,6 +155,7 @@ export function AgentPresence({
               onClick={() => {
                 onOpenChange(false);
                 onGoHome();
+                focusConversationComposer();
               }}
             >
               <Icon.ExternalLink size={14} />

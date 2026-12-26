@@ -222,6 +222,7 @@ describe("the conversation in the search (SCH-FR-WAPP, SCH-FR-XNFR, SCH-FR-JBWZ)
       open: true,
       query: "refund",
       commentIds: new Set(["c1"]),
+      times: ["2020-03-04T12:00:00Z"],
     });
     await user.click(screen.getByText("Refunds"));
 

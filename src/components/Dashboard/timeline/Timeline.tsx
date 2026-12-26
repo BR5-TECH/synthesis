@@ -19,6 +19,12 @@ const timeOf = (iso: string): string => {
   return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 };
 
+/** The local date of an instant, `YYYY-MM-DD`, as a day of the timeline has it. */
+const localDay = (iso: string): string => {
+  const at = new Date(iso);
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+};
+
 function Details({ row, today }: { row: TimelineRow; today: string }) {
   if (row.kind === "mark") {
     return (
@@ -53,6 +59,8 @@ export interface TimelineSearch {
   open: boolean;
   query: string;
   commentIds: ReadonlySet<string>;
+  /** The instants of the found messages. */
+  times: readonly string[];
 }
 
 export function Timeline({
@@ -109,7 +117,10 @@ export function Timeline({
   if (empty) return null;
 
   const searching = search !== null && search.open && search.query.trim() !== "";
-  const lit = (row: TimelineRow) => marksOf(row).some((m) => m.commentId !== null && search?.commentIds.has(m.commentId));
+  const foundDays = new Set((search?.times ?? []).map(localDay));
+  const lit = (row: TimelineRow) =>
+    marksOf(row).some((m) => m.commentId !== null && search?.commentIds.has(m.commentId)) ||
+    (row.kind === "day" ? foundDays.has(row.day.date) : row.kind !== "mark" && row.days.some((d) => foundDays.has(d.date)));
 
   const activate = (row: TimelineRow) => {
     if (row.kind === "mark") onMark(row.mark);

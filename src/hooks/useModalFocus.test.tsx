@@ -96,6 +96,18 @@ describe("useModalFocus", () => {
     expect(done).toHaveFocus();
   });
 
+  // WebKit stops at no button by default, so the dialog makes each step itself.
+  it("GLW-FR-ONEV: Tab goes to the next control, a button included, and does not leave it to the engine", () => {
+    render(<Page />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    const stops = modalFocusables(screen.getByRole("dialog"));
+    stops[0].focus();
+    for (const stop of stops.slice(1)) {
+      tab();
+      expect(stop).toHaveFocus();
+    }
+  });
+
   it("GLW-FR-ONEV: Tab with the focus outside the dialog brings it back inside", () => {
     render(<Page />);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));

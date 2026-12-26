@@ -65,6 +65,7 @@ export function ColumnViews({
       type="button"
       role="tab"
       aria-selected={view === value}
+      tabIndex={view === value ? 0 : -1}
       data-testid={`column-view-${value}`}
       onClick={() => setEditorView(path, value)}
     >
@@ -74,7 +75,17 @@ export function ColumnViews({
   );
   return (
     <div className="dash-views" hidden={hidden}>
-      <div className="dash-views__tabs" role="tablist" aria-label="Conversation">
+      <div
+        className="dash-views__tabs"
+        role="tablist"
+        aria-label="Conversation"
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          setEditorView(path, view === "project" ? "document" : "project");
+          e.currentTarget.querySelector<HTMLElement>('[aria-selected="false"]')?.focus();
+        }}
+      >
         {tab("project", "Project")}
         {tab(
           "document",

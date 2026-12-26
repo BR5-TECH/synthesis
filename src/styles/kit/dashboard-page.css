@@ -15,12 +15,14 @@
 .dash-more:hover { color: var(--fg-1); }
 .dash-page :is(.dash-link, .dash-more):focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); border-radius: 3px; }
 
-/* ---- the conversation: one column of 720px beside the marks ---- */
+/* ---- the conversation: one column of 720px beside the marks. In a narrow page the marks keep their place and the free space at the right goes. ---- */
+.dash-talk { --talk-start: max(80px, (100% - 720px) / 2); --talk-end: max(24px, (100% - 720px) / 2); }
 .dash-talk > .comment-card--stream { flex: 1; min-height: 0; display: flex; flex-direction: column; background: none; border: 0; padding: 0; }
 /* A text for a screen reader alone is positioned: it belongs to the list that scrolls. Without this, the tab around the page scrolls to it. */
 .dash-talk .comment-card__messages { position: relative; padding: 18px 0 12px; }
-.dash-talk .dds-stream__column { width: min(720px, 100% - 176px); }
-.dash-talk .comment-card__reply { width: min(720px, 100% - 176px); margin: 0 auto 18px; padding: 0; border: 0; background: none; }
+.dash-talk .dds-stream__column { width: calc(100% - var(--talk-start) - var(--talk-end)); margin: 0 var(--talk-end) 0 var(--talk-start); }
+.dash-talk .dds-stream__time { color: var(--fg-3); }
+.dash-talk .comment-card__reply { width: auto; margin: 0 var(--talk-end) 18px var(--talk-start); padding: 0; border: 0; background: none; }
 
 /* DSH-FR-NSQF: the text on top, and under it Attach at the left, the microphone and Send at the right. */
 .dash-talk .comment-composer { padding: 10px 10px 8px 12px; background: var(--bg-canvas); }
@@ -46,6 +48,7 @@
 /* DSH-FR-NUTW: the line of the cut looks as each other day line, with space under it. */
 .dash-cut { display: flex; align-items: center; gap: 4px; margin-bottom: 36px; }
 .dash-cut > span { flex: 1; height: 1px; background: var(--border-1); }
+.dash-cut button svg { flex: none; }
 .dash-cut button {
   display: inline-flex; align-items: center; gap: 6px; max-width: 70%; padding: 3px 8px; border: 0; border-radius: var(--r-sm); background: none;
   font: inherit; font-size: var(--fs-ui-sm); color: var(--fg-3); cursor: pointer;
@@ -63,7 +66,7 @@
 .dash-changes ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .dash-changes li { display: flex; gap: 10px; color: var(--fg-2); line-height: 1.5; }
 .dash-changes__word { flex: none; width: 62px; font-size: var(--fs-ui-sm); color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: inherit; }
-.dash-open { width: min(720px, 100% - 176px); margin: 4px auto 24px; flex: none; }
+.dash-open { margin: 4px var(--talk-end) 24px var(--talk-start); flex: none; }
 .dash-open .dash-section-title { font-size: var(--fs-ui-sm); font-weight: 500; color: var(--fg-3); }
 .dash-open ul { margin: 0; padding: 0; list-style: none; }
 .dash-open li { display: flex; align-items: center; gap: 10px; min-height: 34px; }
@@ -142,7 +145,7 @@
 .dash-views__tabs button[aria-selected="true"] { color: var(--fg-1); background: var(--bg-active); font-weight: 500; }
 .dash-views__tabs button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
 .dash-views > :not(.dash-views__tabs):not([hidden]) { flex: 1; min-height: 0; }
-.dash-talk--compact .dds-stream__column, .dash-talk--compact .comment-card__reply { width: calc(100% - 32px); }
+.dash-talk--compact { --talk-start: 16px; --talk-end: 16px; }
 .dash-talk--compact .comment-card__reply { margin-bottom: 14px; }
 
 /* ---- GPR: the control of the agent in the top chrome, and its small window ---- */
@@ -159,6 +162,6 @@
 .dash-views__new { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--accent); vertical-align: 2px; }
 .dash-views__tabs button span { color: var(--fg-3); font-variant-numeric: tabular-nums; }
 /* ACT-FR-09: the action control of the tab stands in this corner, and it must not cover Send. */
-.dash-views .dash-talk--compact .comment-card__reply { width: auto; margin-left: 16px; margin-right: calc(var(--draft-actions-size, 36px) + var(--sp-4) * 2); }
+.dash-views .dash-talk--compact .comment-card__reply { margin-right: calc(var(--draft-actions-size, 36px) + var(--sp-4) * 2); }
 .dash-side__pager { display: inline-flex; align-items: center; gap: 2px; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dash-origin { display: inline-flex; gap: 10px; color: var(--fg-3); font-weight: 400; }

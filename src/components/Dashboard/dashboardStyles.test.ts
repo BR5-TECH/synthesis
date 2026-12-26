@@ -16,7 +16,12 @@ describe("the layout of the Dashboard", () => {
   it("DSH-FR-CVQS, DSH-FR-QPZM: the conversation keeps 420px, the side cannot take them, and the column is at most 720px", () => {
     expect(value(".dash-main", "min-width")).toBe("420px");
     expect(value(".dash-side", "max-width")).toBe("calc(100% - 420px)");
-    expect(value(".dash-talk .dds-stream__column", "width")).toMatch(/^min\(720px,/);
+    for (const side of ["--talk-start", "--talk-end"]) expect(value(".dash-talk", side)).toMatch(/, \(100% - 720px\) \/ 2\)$/);
+    expect(value(".dash-talk .dds-stream__column", "margin")).toBe("0 var(--talk-end) 0 var(--talk-start)");
+  });
+
+  it("DSD-FR-YRMU: the side shows one thing, with no list of the others", () => {
+    for (const part of [".fac-cr__list", ".fac-run__rail", ".page-ruler"]) expect(value(`.dash-side ${part}`, "display"), part).toBe("none");
   });
 
   it("DSH-FR-HRTU: nothing in the page makes the tab around it scroll", () => {

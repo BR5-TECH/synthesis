@@ -69,12 +69,15 @@ export interface ConversationSearch {
   open: boolean;
   query: string;
   commentIds: ReadonlySet<string>;
+  /** The instants of the found messages, for a message that has no mark. */
+  times: readonly string[];
 }
 
 const CLOSED: ConversationSearch = Object.freeze({
   open: false,
   query: "",
   commentIds: new Set<string>(),
+  times: [],
 });
 
 let search: ConversationSearch = CLOSED;
@@ -91,10 +94,10 @@ function sameSearch(a: ConversationSearch, b: ConversationSearch): boolean {
 
 /** The overlay says what it shows. Null when it closes. */
 export function publishConversationSearch(
-  next: { query: string; commentIds: Iterable<string> } | null,
+  next: { query: string; commentIds: Iterable<string>; times?: readonly string[] } | null,
 ): void {
   const value: ConversationSearch = next
-    ? { open: true, query: next.query, commentIds: new Set(next.commentIds) }
+    ? { open: true, query: next.query, commentIds: new Set(next.commentIds), times: next.times ?? [] }
     : CLOSED;
   if (sameSearch(search, value)) return;
   search = value;

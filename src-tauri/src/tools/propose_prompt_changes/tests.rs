@@ -131,6 +131,7 @@ impl Fixture {
     ) -> Result<ProposePromptChangesOutput, ToolRefusal> {
         block_on(self.tool().call(ProposePromptChangesArgs {
             documents: None,
+            diagrams: Vec::new(),
             path: path.into(),
             updates: None,
             content: Some(content.into()),
@@ -225,7 +226,7 @@ fn it_is_a_portable_tool_with_no_command_or_event_of_its_own() {
 
 #[test]
 fn its_definition_is_byte_identical_wherever_it_appears() {
-    // PPC-FR-02, PPC-FR-XHHT, PPC-FR-RVKS, PPC-FR-DKUP: six arguments. No
+    // PPC-FR-02, PPC-FR-XHHT, PPC-FR-RVKS, PPC-FR-DKUP, PPC-FR-WJHB: seven arguments. No
     // form of the change is required, and `path` is not, because the tool
     // itself asks for exactly one form. PPC-FR-03: they are all the arguments, so none names
     // a conversation, an agent, or a participant.
@@ -247,7 +248,10 @@ fn its_definition_is_byte_identical_wherever_it_appears() {
     let mut names: Vec<&String> =
         schema["properties"].as_object().expect("properties").keys().collect();
     names.sort();
-    assert_eq!(names, vec!["content", "documents", "hunks", "path", "rationale", "updates"]);
+    assert_eq!(
+        names,
+        vec!["content", "diagrams", "documents", "hunks", "path", "rationale", "updates"]
+    );
     for (name, description) in [
         ("path", PATH_DESCRIPTION),
         ("updates", UPDATES_DESCRIPTION),
@@ -369,6 +373,7 @@ fn a_turn_that_is_not_about_a_file_of_the_project_refuses_for_good() {
     ] {
         let refusal = block_on(f.tool_for(origin).call(ProposePromptChangesArgs {
             documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: None,
             content: Some(PROPOSED.into()),
@@ -400,8 +405,8 @@ fn a_rationale_with_no_spoken_part_is_refused_and_records_nothing() {
 
 // CVL-FR-HREC, PPC-FR-LDXW, PPC-FR-NHUB, PPC-FR-RSDW: the model is told the
 // rules in the text it reads. A rationale carries a spoken part. A change to a
-// Mermaid or a CALM diagram goes to `propose_diagram_changes`, in a call of its
-// own, and a change that touches a diagram or an architecture file is refused.
+// Mermaid or a CALM diagram goes in `diagrams` or to `propose_diagram_changes`,
+// and a text change that touches a diagram or an architecture file is refused.
 #[test]
 fn the_texts_that_the_model_reads_state_the_rules() {
     for (text, phrase) in [
@@ -410,7 +415,7 @@ fn the_texts_that_the_model_reads_state_the_rules() {
         (RATIONALE_DESCRIPTION, "`<spoken>…</spoken>`"),
         (
             DESCRIPTION,
-            "A change to a Mermaid or a CALM diagram never goes in a change of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. A change that touches a diagram, or that adds one, is refused, and so is any change to an architecture file (`*.calm.json`).",
+            "An edit to a Mermaid or a CALM diagram never goes in `hunks` or `content`: a change there that touches a diagram, or that adds one, is refused, and so is a text change to an architecture file (`*.calm.json`). Where one wish changes the text and a diagram of the file, give the diagram edits in `diagrams` beside `hunks`, in the same call, so that the author gets one set to decide. For diagram edits alone, use `propose_diagram_changes`.",
         ),
     ] {
         assert!(text.contains(phrase), "{phrase:?} is not in {text:?}");
@@ -490,6 +495,7 @@ fn a_pending_proposal_refuses_the_next_call_retryably() {
     assert_eq!(
         block_on(other.call(ProposePromptChangesArgs {
             documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: None,
             content: Some("# Review\n\nMine.\n".into()),
@@ -589,6 +595,7 @@ fn two_turns_racing_one_artifact_record_exactly_one_proposal() {
                     scope.spawn(move || {
                         block_on(tool.call(ProposePromptChangesArgs {
                             documents: None,
+                            diagrams: Vec::new(),
                             path: PROMPT.into(),
                             updates: None,
                             content: Some(format!("# Review\n\nFrom {nickname}.\n")),
@@ -669,6 +676,7 @@ fn no_project_open_is_the_shared_refusal() {
     );
     let refusal = block_on(tool.call(ProposePromptChangesArgs {
         documents: None,
+        diagrams: Vec::new(),
         path: PROMPT.into(),
         updates: None,
         content: Some(PROPOSED.into()),
@@ -691,6 +699,7 @@ fn each_call_records_the_tool_and_the_path_and_nothing_a_model_composed() {
     let tool = f.tool().with_buffer(&BUFFER);
     block_on(tool.call(ProposePromptChangesArgs {
         documents: None,
+        diagrams: Vec::new(),
         path: PROMPT.into(),
         updates: None,
         content: Some(PROPOSED.into()),
@@ -701,6 +710,7 @@ fn each_call_records_the_tool_and_the_path_and_nothing_a_model_composed() {
     let tool = f.tool().with_buffer(&BUFFER);
     block_on(tool.call(ProposePromptChangesArgs {
         documents: None,
+        diagrams: Vec::new(),
         path: PROMPT.into(),
         updates: None,
         content: Some("# Review\n\nAnother.\n".into()),

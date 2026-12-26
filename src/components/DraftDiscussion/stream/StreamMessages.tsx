@@ -16,7 +16,7 @@ import { Fragment } from "react";
 import { MessageBlock } from "./MessageBlock";
 import { QuestionCard } from "./QuestionCard";
 import { ChangeRow } from "./ChangeRow";
-import { useChangeCard } from "./commentExtras";
+import { useChangeCard, useStreamNames } from "./commentExtras";
 import { NewDraftCard } from "./NewDraftCard";
 import { NewChangeCard } from "../../OpenSpecChange/NewChangeCard";
 import { ChangeActionCard } from "../../OpenSpecChange/ChangeActionCard";
@@ -65,6 +65,7 @@ export interface StreamMessagesProps {
 }
 
 export function StreamMessages(props: StreamMessagesProps) {
+  const names = useStreamNames();
   const positions = new Map(props.comments.map((c, at) => [c.id, at]));
 
   /**
@@ -88,6 +89,8 @@ export function StreamMessages(props: StreamMessagesProps) {
     isOwn: props.isOwn,
     visibleFrom: props.visibleFrom,
     breakBefore: new Set(marks.keys()),
+    dayOf: names?.dayOf,
+    namedDay: names?.cut?.at,
   });
 
   const openingId = props.comments[0]?.id;
@@ -154,6 +157,7 @@ export function StreamMessages(props: StreamMessagesProps) {
   return (
     <div className="dds-stream" data-testid="dds-stream">
       <div className="dds-stream__column">
+        {names?.cut?.line}
         {items.map((item) => (
           <Fragment key={item.key}>
             {/* One comment can produce two items — a block for its body and a

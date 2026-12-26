@@ -159,6 +159,8 @@
   line-height: var(--lh-message);
   color: var(--fg-2);
   text-wrap: pretty;
+  /* A word that is longer than the column breaks. A code block scrolls in its own box. */
+  overflow-wrap: anywhere;
 }
 .dds-message[data-own] .dds-message__body { color: var(--fg-1); }
 .dds-message__body p { margin: 0 0 var(--sp-1-5); }

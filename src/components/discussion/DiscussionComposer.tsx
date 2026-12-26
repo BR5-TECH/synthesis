@@ -581,7 +581,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
             ariaLabel={
               props.ariaLabel ??
               (props.mode === "reply"
-                ? `Reply to thread ${props.discussion.id}`
+                ? (hostPlaceholder ?? `Reply to thread ${props.discussion.id}`)
                 : "Start a discussion")
             }
             placeholder={placeholder}

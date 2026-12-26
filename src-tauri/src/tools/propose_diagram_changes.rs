@@ -12,8 +12,9 @@
 //! The author must compare two drawings and not two pieces of source. A diagram
 //! change is therefore a **diagram hunk** (DCP-FR-QRVD, PCP-FR-QRVD), which the
 //! review draws as a diagram, with a button that opens a side-by-side
-//! comparison. The text tools never carry a diagram change, and this tool never
-//! carries a text change.
+//! comparison. A text change never carries one, and this tool never carries a text
+//! change. `propose_prompt_changes` takes diagram edits beside its text changes, on
+//! the rules of this tool (PPC-FR-WJHB).
 //!
 //! ## Why it joins the open proposal
 //!
@@ -137,7 +138,7 @@ pub const CHANGE_IS_TEXT: &str =
 
 /// PDM-FR-PEWN: which of this tool's invalid-argument refusals fired, as a
 /// stable code.
-fn refusal_code(refusal: &ToolRefusal) -> Option<&'static str> {
+pub(super) fn refusal_code(refusal: &ToolRefusal) -> Option<&'static str> {
     let message = match refusal {
         ToolRefusal::InvalidArguments(message) => message,
         ToolRefusal::InvalidDiagramAt { message, .. }
@@ -195,7 +196,7 @@ where
 }
 
 /// A list of changes, an explicit `null` reading as none of them (TLC-FR-07).
-fn diagrams_or_none<'de, D>(deserializer: D) -> Result<Vec<DiagramArg>, D::Error>
+pub(super) fn diagrams_or_none<'de, D>(deserializer: D) -> Result<Vec<DiagramArg>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -260,11 +261,7 @@ pub fn parameters() -> serde_json::Value {
                 "type": "array",
                 "description": DIAGRAMS_DESCRIPTION,
                 "minItems": 1,
-                "items": {
-                    "type": "object",
-                    "description": DIAGRAM_DESCRIPTION,
-                    "properties": diagram_properties(),
-                },
+                "items": diagram_schema(),
             },
         },
         // PDM-FR-SDJP: a call carries `diagrams` or `updates`, so neither is
@@ -295,6 +292,44 @@ fn kind_property() -> serde_json::Value {
         "enum": ["mermaid", "calm"],
         "description": KIND_DESCRIPTION,
     })
+}
+
+/// The schema of one diagram change, which the text tool takes too
+/// (PPC-FR-WJHB).
+pub(super) fn diagram_schema() -> serde_json::Value {
+    serde_json::json!({
+        "type": "object",
+        "description": DIAGRAM_DESCRIPTION,
+        "properties": diagram_properties(),
+    })
+}
+
+/// The hunks of the diagram edits of one file of the project, each with its
+/// source checked, for a call that carries text changes too (PPC-FR-WJHB).
+pub(super) fn hunks_for_file(
+    root: &crate::fs::RootFs,
+    path: &str,
+    diagrams: &[DiagramArg],
+) -> Result<Vec<ProposedHunk>, ToolRefusal> {
+    shape_diagrams(&project_file(root, path), diagrams)
+}
+
+/// The refusal of a recording that is about one of the diagram edits `hunks`.
+pub(super) fn file_refusal(
+    refusal: prompt_proposals::RecordRefusal,
+    hunks: &[ProposedHunk],
+) -> ToolRefusal {
+    prompt_record_refusal(refusal, &Additions::of_hunks(hunks))
+}
+
+/// One file of the project as it stands.
+fn project_file(root: &crate::fs::RootFs, path: &str) -> FileView {
+    FileView {
+        text: prompt_proposals::require_proposable_artifact(root, path, true)
+            .ok()
+            .and_then(|file| root.read_text(file).ok()),
+        architecture: prompt_proposals::is_architecture_file(root, path),
+    }
 }
 
 /// The properties of one diagram change, which `diagrams` and the `change` and
@@ -503,12 +538,7 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
                     .map(|contents| contents.body),
                 architecture: false,
             },
-            Target::Artifact { .. } => FileView {
-                text: prompt_proposals::require_proposable_artifact(root, path, true)
-                    .ok()
-                    .and_then(|file| root.read_text(file).ok()),
-                architecture: prompt_proposals::is_architecture_file(root, path),
-            },
+            Target::Artifact { .. } => project_file(root, path),
         }
     }
 

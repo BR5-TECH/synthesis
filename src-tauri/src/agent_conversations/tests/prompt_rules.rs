@@ -99,7 +99,10 @@ fn the_base_prompt_states_each_rule_that_holds_on_every_target() {
         ),
         (
             "PDM-FR-TCDX",
-            &["the tool for diagram edits, and never in the same call as a text edit"],
+            &[
+                "never goes in a text edit",
+                "send both in one call where the tool for text edits takes diagram edits too",
+            ],
         ),
         ("CVL-FR-NPZB", &["Load `plan-work` before you propose a change to the delivery plan"]),
         ("CVL-FR-XMVS", &["It gives you no more tools here."]),

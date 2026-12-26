@@ -25,6 +25,7 @@ vi.mock("../../logging", async (importOriginal) => {
 vi.mock("./side/DocumentView", () => ({ DocumentView: ({ path }: { path: string }) => <div data-testid="document-view">{path}</div> }));
 
 import { requestDashboardAsk, requestDashboardAttention, requestDashboardComment } from "../../state/dashboardRequests";
+import { getDiscussionSession } from "../../state/discussionSession";
 import { EditSessionStore } from "../../state/editSessions";
 import { editorViewOf } from "../../state/editorViews";
 import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
@@ -120,7 +121,7 @@ describe("the conversation", () => {
     const line = (await screen.findByText("The run of Velocity check made no step for 15 minutes.")).closest("p, div")!;
     expect(line).toHaveTextContent(/^Event/);
     expect(screen.queryByText(/does not wait for an answer/)).toBeNull();
-    expect(screen.getByText("today")).toBeInTheDocument();
+    expect(screen.getByText("Today")).toBeInTheDocument();
   });
 
   it("DCC-FR-QUUO, DCC-FR-JRZT, DCC-FR-PBFN: a queue proposal is a card under its comment, and its decision takes the place of the card", async () => {
@@ -197,6 +198,7 @@ describe("the conversation", () => {
     renderPage();
     const block = await screen.findByTestId("discussion-questions");
     await waitFor(() => expect(block).toHaveTextContent("From Tuesday"));
+    backend.answers.read_discussion_question_set = null;
     await press("Not needed any more", block);
     expect(backend.calls("drop_conversation_topic")).toEqual([{ topicId: "tp1" }]);
   });
@@ -243,12 +245,28 @@ describe("the pause", () => {
     await screen.findByText("Card form is next.");
     await userEvent.click(screen.getByTestId("clear-view"));
     expect(await screen.findByTestId("rest")).toBeInTheDocument();
+    // DSH-FR-JCWB: the control is gone, so the focus is in the composer.
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "What do you want to work on?" })).toHaveFocus());
     expect(screen.queryByText("Card form is next.")).toBeNull();
     expect(screen.queryByTestId("clear-view")).toBeNull();
     backend.comments = [...backend.comments, said("gerald", "The run ended.", -1)];
     backend.emit("discussion-changed", backend.thread());
     expect(await screen.findByText("The run ended.")).toBeInTheDocument();
     expect(screen.queryByText("Card form is next.")).toBeNull();
+    // DSH-FR-NUTW: the line of the cut names the day, so no second line does.
+    expect(screen.getByTestId("cut-line")).toHaveTextContent("Today");
+    expect(screen.queryByTestId("dds-day-divider")).toBeNull();
+  });
+
+  it("DSH-FR-NUTW, DSH-FR-CBGK: the line of a new day stands under the line of the cut", async () => {
+    yesterday();
+    renderPage();
+    await screen.findByTestId("cut-line");
+    backend.comments = [...backend.comments, said("me", "What is next?", -1)];
+    backend.emit("discussion-changed", backend.thread());
+    const day = await screen.findByTestId("dds-day-divider");
+    expect(day).toHaveTextContent("Today");
+    expect(screen.getByTestId("cut-line").compareDocumentPosition(day)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
 
@@ -367,6 +385,12 @@ describe("requests of other surfaces", () => {
   it("DSH-FR-IIZX: a request for a comment removes the cut, reads the part around it, and offers the way back", async () => {
     yesterday();
     const far = said("me", "Which fraud rules?", 60 * 24 * 60);
+    const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(2000);
+    // jsdom has no layout: the message stands far above the foot of the list.
+    Element.prototype.scrollIntoView = function () {
+      const list = this.closest(".comment-card__messages");
+      if (list) list.scrollTop = 100;
+    };
     backend.answers.read_discussion_page = { discussion: { ...backend.thread(), comments: [] }, comments: [far], earlier: 0, later: 40 };
     renderPage();
     await screen.findByTestId("rest");
@@ -374,6 +398,10 @@ describe("requests of other surfaces", () => {
     expect(await screen.findByText("Which fraud rules?")).toBeInTheDocument();
     expect(backend.calls("read_discussion_page")[0]).toMatchObject({ discussionId: THREAD_ID, around: far.id });
     await waitFor(() => expect(document.querySelector(`[data-comment-id="${far.id}"]`)).toHaveAttribute("data-found", "true"));
+    // The list knows its new place at once, so content that grows does not take it back to its foot.
+    expect(getDiscussionSession(THREAD_ID).atTail).toBe(false);
+    height.mockRestore();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
     await press("Back to today");
     expect(await screen.findByText("It changes the API.")).toBeInTheDocument();
   });
@@ -429,6 +457,7 @@ describe("requests of other surfaces", () => {
     await screen.findByText("Card form is next.");
     act(() => requestDashboardAsk("What blocks Beta?"));
     await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ body: "What blocks Beta?" }]));
+    expect(screen.getByPlaceholderText("Message Gerald")).toHaveFocus();
     backend.answers.add_comment = refuse("io_failed");
     act(() => requestDashboardAsk("And GA?"));
     await waitFor(() => expect(screen.getByPlaceholderText("Message Gerald")).toHaveValue("And GA?"));

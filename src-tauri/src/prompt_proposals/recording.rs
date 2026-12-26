@@ -220,7 +220,12 @@ fn plan_document(
     }
     let current = root.read_text(&artifact_path).map_err(|_| RecordRefusal::ArtifactNotFound)?;
     // PCP-FR-CNVT: both forms become hunks here, before any write.
-    let document = plan_change(&current, new.change)?;
+    let mut document = plan_change(&current, new.change)?;
+    // PPC-FR-WJHB: text and diagram hunks come in two lists. The author reads
+    // them as one list, in the order of the file.
+    if document.hunks.iter().any(|h| h.diagram) && document.hunks.iter().any(|h| !h.diagram) {
+        document.hunks.sort_by_key(|hunk| hunk.anchor.hint_start);
+    }
     // PCP-FR-07: a proposal that changes nothing is nothing to decide. The
     // comparison is against what the write path would actually put on disk
     // (PST-FR-22), so a change of line endings alone changes no byte.

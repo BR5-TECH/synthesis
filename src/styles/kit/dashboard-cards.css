@@ -51,13 +51,17 @@ button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .dash-edits__file { margin: 12px 0 0; font-weight: 600; color: var(--fg-1); }
 
 /* ---- the side ---- */
-.dash-side { position: relative; flex: 0 0 40%; min-width: 0; max-width: calc(100% - 420px); display: flex; flex-direction: column; background: var(--bg-canvas); border-left: 1px solid var(--border-1); }
+.dash-side { position: relative; flex: 0 0 40%; min-width: min(376px, 100% - 420px); max-width: calc(100% - 420px); display: flex; flex-direction: column; background: var(--bg-canvas); border-left: 1px solid var(--border-1); }
 .dash-side__split { position: absolute; z-index: 6; left: -4px; top: 0; bottom: 0; width: 7px; cursor: col-resize; touch-action: none; }
 .dash-side__split:is(:hover, :focus-visible) { outline: none; background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 4px, transparent 4px); }
 .dash-side__head { flex: none; height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--border-1); }
 .dash-side__title { min-width: 0; margin: 0; font-size: var(--fs-ui-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dash-side__fact { flex: 0 1 auto; min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dash-side__space { flex: 1 0 4px; }
+.dash-side__head .btn { flex: none; }
+/* DSD-FR-YRMU: the side shows one thing, so the list of the others and the page ruler stay in the tab. */
+.dash-side .fac-cr__list, .dash-side .fac-run__rail, .dash-side .page-ruler { display: none; }
+.dash-side .rmp-tab__toolbar:not(:has(button)) { display: none; }
 .dash-side__body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .dash-side__body > * { flex: 1; min-height: 0; }
 .dash-side__note { padding: 20px 24px; color: var(--fg-3); }
@@ -68,7 +72,7 @@ button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 
 .dash-milestone { padding: 14px 24px 24px; }
 .dash-milestone__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
-.dash-who { outline: none; display: grid; gap: 20px; align-content: start; }
+.dash-who { outline: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
 .dash-who__head { margin: 0; padding-bottom: 6px; font-size: var(--fs-ui-md); font-weight: 600; }
 .dash-who__head span { margin-left: 4px; font-weight: 400; color: var(--fg-3); }
 .dash-who ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border-1); }
@@ -76,7 +80,7 @@ button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .dash-who__row > button { flex: 1; min-width: 0; min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 4px 2px; border: 0; background: none; font: inherit; color: var(--fg-1); text-align: left; cursor: pointer; }
 .dash-who__row > button:hover { background: var(--bg-hover); }
 .dash-who__row > button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ring); }
-.dash-who__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dash-who__name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dash-who__name small { display: block; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .dash-who__next { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .dash-who__next:is([data-tone="you"], [data-tone="failed"]) { color: var(--accent-text); }
@@ -97,10 +101,8 @@ button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .dash-card .discussion-questions { padding: 0; border: 0; background: none; }
 
 /* DCC-FR-PVGX: a question set of the agent, as a card of the conversation. */
-.dash-talk .comment-card > .discussion-questions { width: min(720px, 100% - 176px); margin: 0 auto 14px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: var(--r-md); background: var(--bg-canvas); }
-.dash-talk--compact .comment-card > .discussion-questions { width: calc(100% - 32px); }
-.dash-talk .discussion-questions__composer-note { width: min(720px, 100% - 176px); margin: 0 auto 18px; padding: 0; color: var(--fg-3); }
-.dash-talk--compact .discussion-questions__composer-note { width: calc(100% - 32px); }
+.dash-talk .comment-card > .discussion-questions { width: auto; margin: 0 var(--talk-end) 14px var(--talk-start); padding: 12px 14px; border: 1px solid var(--accent); border-radius: var(--r-md); background: var(--bg-canvas); }
+.dash-talk .discussion-questions__composer-note { width: auto; margin: 0 var(--talk-end) 18px var(--talk-start); padding: 0; color: var(--fg-3); }
 /* One question has no page to turn. */
 .dash-talk .discussion-questions:has(.discussion-questions__dot:only-child) :is(.discussion-questions__dots, .discussion-questions__progress, [data-testid="discussion-questions-previous"], [data-testid="discussion-questions-next"], .spacer) { display: none; }
 

@@ -1,6 +1,6 @@
 //! The tests of the document tools on a factory turn
 //! (`PPC-propose-prompt-changes-tool.md` PPC-FR-07, PPC-FR-XQMG, PPC-FR-FVNI,
-//! PPC-FR-DKUP, PPC-FR-TOFM; `PDM-propose-diagram-changes-tool.md` PDM-FR-LJGN,
+//! PPC-FR-DKUP, PPC-FR-TOFM, PPC-FR-WJHB; `PDM-propose-diagram-changes-tool.md` PDM-FR-LJGN,
 //! PDM-FR-TPYC).
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -278,4 +278,64 @@ fn a_call_with_documents_is_all_or_nothing() {
         .collect();
     assert_eq!(carried, [(ids[0].clone(), DOC.into()), (ids[1].clone(), HLD.into())]);
     assert!(turn.proposed.load(Ordering::SeqCst));
+}
+
+// PPC-FR-WJHB, PPC-FR-DKUP, PPC-FR-RSDW: one call holds the text and the
+// diagrams of a file, in one file or in several, and the author gets one
+// proposal in the order of the file. A diagram that is refused names its place
+// among the diagram edits, and nothing is recorded.
+#[test]
+fn text_and_diagrams_of_a_file_are_one_proposal() {
+    const OLD: &str = "flowchart TD\n  A --> B";
+    const NEW: &str = "flowchart TD\n  A --> C";
+    let drawing = |before: &str, after: &str| json!([{ "before": before, "after": after }]);
+    let text = json!([
+        { "before": "# HLD", "after": "# Design" },
+        { "before": "The end.", "after": "The last line." },
+    ]);
+    let both = |after: &str| json!({ "path": HLD, "hunks": text, "diagrams": drawing(OLD, after) });
+    let on_floor = || {
+        let turn = Turn::on(FactorySurface::Floor);
+        turn.h.write(HLD, &format!("# HLD\n\n```mermaid\n{OLD}\n```\n\nThe end.\n"));
+        turn
+    };
+    let kinds = |turn: &Turn, id: &str| -> Vec<bool> {
+        let held = crate::prompt_proposals::load_hunks_impl(&turn.h.root(), id).unwrap();
+        held.hunks.iter().map(|hunk| hunk.diagram).collect()
+    };
+
+    let turn = on_floor();
+    let ids = turn.text(both(NEW)).unwrap();
+    assert_eq!(kinds(&turn, &ids[0]), [false, true, false]);
+
+    let turn = on_floor();
+    let design = json!({ "path": DESIGN, "diagrams": drawing(CALM, CALM_NEW) });
+    let ids = turn.text(json!({ "documents": [both(NEW), design] })).unwrap();
+    assert_eq!(kinds(&turn, &ids[0]), [false, true, false]);
+    assert_eq!(kinds(&turn, &ids[1]), [true]);
+
+    let lost = json!({ "path": HLD, "hunks": text, "diagrams": drawing("flowchart LR", NEW) });
+    let mut two_forms = both(NEW);
+    two_forms["content"] = json!("x");
+    for (name, args, words) in [
+        ("a source that does not parse", both("flowchart TD\n  A --"), "Diagram edit 1 of 1: "),
+        ("a source that the file does not hold", lost.clone(), "Diagram edit 1 of 1: "),
+        (
+            "the same in one of two files",
+            json!({ "documents": [heading(DOC, "# Readme"), lost] }),
+            "`docs/HLD.md`: Diagram edit 1 of 1: ",
+        ),
+        ("two forms", two_forms, PROPOSAL_NOT_ONE_FORM),
+        (
+            "text of an architecture file",
+            json!({ "path": DESIGN, "hunks": text, "diagrams": drawing(CALM, CALM_NEW) }),
+            "`docs/system.calm.json` is an architecture file",
+        ),
+    ] {
+        let turn = on_floor();
+        let refused = turn.text(args).expect_err(name);
+        assert!(refused.starts_with(words), "{name}: {refused}");
+        assert!(!turn.open(HLD) && !turn.open(DOC) && !turn.open(DESIGN), "{name}");
+        assert!(!turn.proposed.load(Ordering::SeqCst), "{name}");
+    }
 }

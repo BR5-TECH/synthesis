@@ -20,7 +20,7 @@ The home of a project, and the first tab that opens. Its page is one conversatio
 11. **DSH-FR-GTYY** A comment that starts an event turn (per `../core/MNT-maintainer.md` MNT-FR-RXLH) shows as one quiet line with its text, and not as a message of a person.
 12. **DSH-FR-CBGK** A thin line with the date in words stands between two messages of different days.
 13. **DSH-FR-HELS** The conversation is **cut** where the last message is at least 4 hours old when the Dashboard shows. The messages before the cut are hidden behind the thin line of the day.
-14. **DSH-FR-NUTW** The line of the cut holds a small chevron, the day in words, and the title of the last topic, such as `Yesterday, Refunds in parts`. The whole text is one button. It has the look of each other day line, no box and no ground, and 56px of free space below it.
+14. **DSH-FR-NUTW** The line of the cut holds a small chevron, the day in words, and the title of the last topic, such as `Yesterday, Refunds in parts`. The whole text is one button. It has the look of each other day line, no box and no ground, and 56px of free space below it. The line of another day stands below it, and no second line names the same day.
 15. **DSH-FR-IVLU** Activating the line shows the messages before the cut in place, keeps the last one in view, and removes the cut. The conversation then continues as if there was no pause.
 16. **DSH-FR-EIUY** **Clear view**, at the trailing end of the project line, sets a cut after the last message at any time. It is not shown while nothing stands below the cut. It ends no topic, deletes nothing, and changes nothing of what the agent knows.
 17. **DSH-FR-LQRT** The cut is kept for each project on this machine. A message below it leaves the messages before it hidden. While an answer is on its way, no cut is set.
@@ -44,6 +44,7 @@ The home of a project, and the first tab that opens. Its page is one conversatio
 33. **DSH-FR-17** Every loader is invoked asynchronously, and no part waits for another one. A slow or failed part blocks no message, no other part, and no other tab.
 34. **DSH-FR-18** A part whose data cannot be read says so in one line at its own place, with **Try again**. A part that showed data keeps it, marked as old, until a read succeeds.
 35. **DSH-FR-19** A loader result this surface no longer wants is **discarded rather than rendered**: an earlier answer that returns after a later one, and each answer for a project or a worktree that is no longer active.
+36. **DSH-FR-JCWB** Where a control that the author used goes away and nothing else takes the focus, the focus goes to the composer.
 36. **DSH-FR-CVQS** At the minimum window of 1280 by 800, the conversation keeps at least 420px beside the open side, wherever the split stands. The column then becomes narrower than 720px, and no part covers another.
 37. **DSH-FR-SWAI** The page logs each cut, each request to go to a comment, and each failed part through `LOG-logs.md`, with no text of a message and no name.
 

@@ -91,6 +91,7 @@ export function DecisionCard({
   since = null,
   host,
   onClose,
+  onOpenEntry,
 }: {
   inboxId: string;
   /** The title that the comment recorded, for an item that is gone. */
@@ -101,6 +102,8 @@ export function DecisionCard({
   since?: string | null;
   host: CardHost;
   onClose?: () => void;
+  /** DCC-FR-PBFN: open the subject of a decision. */
+  onOpenEntry?: (entry: DecisionEntry) => void;
 }): ReactNode {
   const item = host.inbox?.find((i) => i.id === inboxId) ?? null;
   const entry = [...host.entries].reverse().find((e) => e.inboxId === inboxId) ?? decidedElsewhere(inboxId, since, host);
@@ -108,7 +111,7 @@ export function DecisionCard({
 
   if (!item) {
     if (host.inbox === null) return <FoldedCard word="Reading" tone="quiet" text={title} />;
-    if (entry) return <DecidedCard entry={entry} />;
+    if (entry) return <DecidedCard entry={entry} onOpen={onOpenEntry} />;
     return <FoldedCard word="Closed" tone="quiet" text={`${title}. It does not wait for you any more.`} testId="card-closed" />;
   }
   const props: WorkCardProps = {

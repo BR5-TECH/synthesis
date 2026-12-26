@@ -66,8 +66,14 @@ describe("the timeline", () => {
     expect(document.body).toHaveFocus();
   });
 
+  it("TLN-FR-QTYX: a day whose found message has no mark keeps its colour", () => {
+    show({ open: true, query: "vault", commentIds: new Set(["c99"]), times: ["2026-12-26T09:00:00"] });
+    const lit = [...screen.getByTestId("timeline").querySelectorAll(":scope > div:not([data-dim]) button")].map((b) => b.getAttribute("aria-label"));
+    expect(lit).toEqual(["Saturday 26 December"]);
+  });
+
   it("TLN-FR-QTYX: with a query, the marks and the days with no result are dimmed", () => {
-    show({ open: true, query: "vault", commentIds: new Set(["c2"]) });
+    show({ open: true, query: "vault", commentIds: new Set(["c2"]), times: [] });
     const dimmed = [...screen.getByTestId("timeline").querySelectorAll("[data-dim] button")].map((b) => b.getAttribute("aria-label"));
     expect(dimmed).toEqual([
       "Thursday 24 December. Decided. You merged Card vault",

@@ -34,6 +34,7 @@ impl Fixture {
     ) -> Result<ProposePromptChangesOutput, ToolRefusal> {
         block_on(self.tool().call(ProposePromptChangesArgs {
             documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: Some(updates),
             content: None,
@@ -46,6 +47,7 @@ impl Fixture {
     fn two_changes(&self) -> (String, String, String) {
         let output = block_on(self.tool().call(ProposePromptChangesArgs {
             documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: None,
             content: None,
@@ -135,6 +137,7 @@ fn updates_beside_another_form_is_refused() {
     for (content, hunks) in [(Some(PROPOSED), None), (None, Some(vec![change("three", "x")]))] {
         let refused = block_on(f.tool().call(ProposePromptChangesArgs {
             documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: Some(vec![entry("withdraw", Some(&first), None, None)]),
             content: content.map(Into::into),
@@ -199,6 +202,7 @@ fn an_update_needs_a_spoken_part() {
     let (_, first, _) = f.two_changes();
     let refusal = block_on(f.tool().call(ProposePromptChangesArgs {
         documents: None,
+        diagrams: Vec::new(),
         path: PROMPT.into(),
         updates: Some(vec![entry("withdraw", Some(&first), None, None)]),
         content: None,

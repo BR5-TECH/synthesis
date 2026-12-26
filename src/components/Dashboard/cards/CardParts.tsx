@@ -189,8 +189,33 @@ export function subjectWords(entry: DecisionEntry): { text: string; strong: stri
   return { text: entry.subject.name, strong: null };
 }
 
-export function DecidedCard({ entry, action, details }: { entry: DecisionEntry; action?: ReactNode; details?: ReactNode }) {
+export function DecidedCard({
+  entry,
+  action,
+  details,
+  onOpen,
+}: {
+  entry: DecisionEntry;
+  action?: ReactNode;
+  details?: ReactNode;
+  /** DCC-FR-PBFN: open the subject, where its facts are. */
+  onOpen?: (entry: DecisionEntry) => void;
+}) {
   const { word, tone } = resultOf(entry);
   const { text, strong } = subjectWords(entry);
-  return <FoldedCard word={word} tone={tone} text={text} strong={strong} at={entry.at} action={action} details={details ?? entry.words} />;
+  return <FoldedCard word={word} tone={tone} text={text} strong={strong} at={entry.at} action={action} details={
+    details ?? (
+      <>
+        {entry.words}
+        {onOpen && entry.subject.ref !== null && (
+          <>
+            {" "}
+            <button type="button" className="dash-link" onClick={() => onOpen(entry)}>
+              Open {entry.subject.name}
+            </button>
+          </>
+        )}
+      </>
+    )
+  } />;
 }

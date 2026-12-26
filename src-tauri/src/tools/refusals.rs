@@ -340,7 +340,7 @@ pub const PROMPT_PROPOSAL_PATH_MISSING: &str = "The project holds no file at tha
 ///
 /// Told apart from [`PROMPT_PROPOSAL_PATH_MISSING`] because the corrections
 /// differ: one is a path to fix, the other is a file to stop proposing against.
-pub const NOT_A_PROMPT_ARTIFACT: &str = "This tool reaches a Prompt file or a project document and no other kind of file, and that path names one of another kind. Name a Prompt file or a project document instead, or say what you would change in prose.";
+pub const NOT_A_PROMPT_ARTIFACT: &str = "This tool reaches a Prompt file or a project document and no other kind of file, and that path names one of another kind. Name a Prompt file or a project document instead. When this file is a document of the project, tell the author that it can be changed here after they give it, or its folder, the type Document in the Project panel, and say what you would change.";
 
 /// PPC-FR-08: the author reads the rationale beside the comparison, so it has to
 /// say something.

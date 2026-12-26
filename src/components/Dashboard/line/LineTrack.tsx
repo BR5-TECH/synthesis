@@ -298,7 +298,9 @@ export function LineTrack({
   };
 
   const isShown = (stop: Stop) =>
-    stop.target?.kind === "side" && !stop.key.startsWith("other:") && sameThing(stop.target.thing, shown);
+    stop.key === "hld"
+      ? shown?.kind === "document" && model.hld.files.includes(shown.path)
+      : stop.target?.kind === "side" && !stop.key.startsWith("other:") && sameThing(stop.target.thing, shown);
   const tabStop = entry && stops.some((s) => s.key === entry) ? entry : (currentKey ?? stops[0]?.key);
   const open = stops.find((s) => s.key === near?.key);
 

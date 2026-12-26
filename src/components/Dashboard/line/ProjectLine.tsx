@@ -117,8 +117,10 @@ export function ProjectLine({
   const open = (target: LineTarget) => {
     if (target.kind === "hld") {
       // HLE-FR-ESMW: the gap filter belongs to the outline of the Editor tab.
+      const document = { kind: "document", path: target.path } as const;
+      if (!target.gaps && sameThing(view.side, document)) return view.closeSide();
       if (target.gaps) recordHldRequest(target.path, { gapFilter: true });
-      view.openSide({ kind: "document", path: target.path });
+      view.openSide(document);
     } else if (sameThing(view.side, target.thing)) view.closeSide();
     else view.openSide(target.thing);
   };

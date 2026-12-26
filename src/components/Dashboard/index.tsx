@@ -57,6 +57,8 @@ import { useDropTopic } from "./talk/useDropTopic";
 import { Timeline } from "./timeline/Timeline";
 import { selectionOf } from "./tabSubject";
 import { useCardHost } from "./useCardHost";
+import { scrollToMessage } from "./talk/scrollToMessage";
+import { useLostFocus } from "./useLostFocus";
 import { FACTORY_ERROR_TEXT, TOPICS_CHANGED, useDashboardData, useOpenTopics, useSpend } from "./useDashboardData";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -110,6 +112,8 @@ export function Dashboard({
   const page = useRef<HTMLDivElement>(null);
   /** DSD-FR-FXZT: WebKit gives a clicked button no focus, so the page remembers it. */
   const clicked = useRef<HTMLElement | null>(null);
+  const lostFocus = useRef<() => void>(() => {});
+  useLostFocus(page, clicked, lostFocus);
 
   const { refresh: refreshTimeline } = timeline;
   useEffect(() => {
@@ -160,7 +164,7 @@ export function Dashboard({
     const keep = comments[visibleFrom - 1]?.id ?? null;
     setCut(cutValue({ shownUpTo: last.id }));
     requestAnimationFrame(() => {
-      if (keep) page.current?.querySelector(`[data-comment-id="${CSS.escape(keep)}"]`)?.scrollIntoView?.({ block: "center" });
+      if (keep) scrollToMessage(page.current, thread?.id ?? "", keep);
     });
   };
 
@@ -186,6 +190,7 @@ export function Dashboard({
   const focusComposer = useCallback(() => {
     if (threadId) focusDiscussion(threadId, "composer");
   }, [threadId]);
+  lostFocus.current = focusComposer;
   const quote = useCallback(
     (text: string) => {
       if (!threadId) return;
@@ -246,17 +251,15 @@ export function Dashboard({
       if (last) setCut(cutValue({ shownUpTo: last.id }));
       setAway(true);
       requestAnimationFrame(() => {
-        const el = page.current?.querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(commentId)}"]`);
-        el?.scrollIntoView?.({ block: "center" });
+        const place = scrollToMessage(page.current, threadId ?? "", commentId);
+        if (!place) return;
         // At the foot of the newest part there is no way back to offer.
-        const list = page.current?.querySelector<HTMLElement>(".comment-card__messages");
-        const foot = list ? list.scrollHeight - list.scrollTop - list.clientHeight < 40 : false;
-        if (el && foot && laterRef.current === 0) setAway(false);
-        el?.setAttribute("data-found", "true");
-        el?.addEventListener("animationend", () => el.removeAttribute("data-found"), { once: true });
+        if (place.foot && laterRef.current === 0) setAway(false);
+        place.message.setAttribute("data-found", "true");
+        place.message.addEventListener("animationend", () => place.message.removeAttribute("data-found"), { once: true });
       });
     },
-    [reach, last, setCut],
+    [reach, last, setCut, threadId],
   );
   const backToToday = () => {
     setAway(false);
@@ -282,7 +285,10 @@ export function Dashboard({
     const take = () => {
       const request = takeDashboardRequest();
       if (request?.kind === "comment") void goTo(request.commentId);
-      else if (request?.kind === "ask") ask(request.text);
+      else if (request?.kind === "ask") {
+        ask(request.text);
+        focusComposer();
+      }
       else if (request?.kind === "waits") openSide({ kind: "waits" });
       else if (request?.kind === "composer") focusComposer();
     };

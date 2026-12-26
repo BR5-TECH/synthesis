@@ -16,7 +16,7 @@ pub const PROPOSAL_DOCUMENT_COUNT: &str =
 /// PPC-FR-DKUP: one proposal for each file, so a file has one entry.
 pub const PROPOSAL_DOCUMENT_TWICE: &str =
     "Two entries of `documents` name the same file. Put all the changes of a file in one entry.";
-const DOCUMENTS_DESCRIPTION: &str = "Changes to several files in one call, in the Dashboard conversation only, in place of `path`, `hunks`, `updates`, and `content`: 2 to 5 entries, one for each file. The author gets them in one comment and decides each change separately. When one entry is refused, nothing is recorded, and you are told which file to correct.";
+const DOCUMENTS_DESCRIPTION: &str = "Changes to several files in one call, in the Dashboard conversation only, in place of `path`, `hunks`, `diagrams`, `updates`, and `content`: 2 to 5 entries, one for each file, each with its `hunks`, its `diagrams`, or both. The author gets them in one comment and decides each change separately. When one entry is refused, nothing is recorded, and you are told which file to correct.";
 
 /// One file of the call, with its changes.
 #[derive(Debug, Clone, Deserialize)]
@@ -25,6 +25,9 @@ pub struct DocumentArg {
     pub path: String,
     #[serde(default)]
     pub hunks: Vec<PromptHunkArg>,
+    /// PPC-FR-WJHB: the diagram edits of this file.
+    #[serde(default, deserialize_with = "diagrams_or_none")]
+    pub diagrams: Vec<DiagramArg>,
 }
 
 /// TLC-FR-06: the schema of `documents`.
@@ -43,8 +46,9 @@ pub(super) fn schema() -> serde_json::Value {
                     "description": "As `hunks`: the changes of this file.",
                     "items": { "type": "object", "properties": hunk_properties() },
                 },
+                "diagrams": diagrams::schema(),
             },
-            "required": ["path", "hunks"],
+            "required": ["path"],
         },
     })
 }
@@ -66,6 +70,7 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
         if !is_dashboard(&self.origin)
             || args.content.is_some()
             || args.hunks.is_some()
+            || !args.diagrams.is_empty()
             || args.updates.is_some()
         {
             return Err(ToolRefusal::InvalidArguments(PROPOSAL_NOT_ONE_FORM));
@@ -85,14 +90,16 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
         let mut hunks: Vec<Vec<ProposedHunk>> = Vec::with_capacity(documents.len());
         for (document, path) in documents.iter().zip(&paths) {
             let refused = |refusal| in_document(path, refusal);
-            if document.hunks.is_empty() {
+            if document.hunks.is_empty() && document.diagrams.is_empty() {
                 return Err(refused(ToolRefusal::InvalidArguments(PROPOSAL_NO_HUNKS)));
             }
             if !is_project_relative(path) {
                 return Err(refused(ToolRefusal::PromptProposalPathMissing));
             }
-            self.refuse_unreachable_file(path).map_err(refused)?;
-            hunks.push(document.hunks.iter().map(PromptHunkArg::to_proposed).collect());
+            self.refuse_unreachable_file(path, !document.hunks.is_empty()).map_err(refused)?;
+            let of_file =
+                diagrams::hunks_of(&self.roots.worktree, path, &document.hunks, &document.diagrams);
+            hunks.push(of_file.map_err(refused)?);
         }
         // PPC-FR-HMEH: the rationale is the body of the one comment.
         if crate::comments::spoken_part(&args.rationale).is_none() {
@@ -118,10 +125,9 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
             },
         )
         .map_err(|DocumentRefusal { index, refusal }| {
-            let refusal = refusal_for(refusal);
-            match index.and_then(|index| paths.get(index)) {
-                Some(path) => in_document(path, refusal),
-                None => refusal,
+            match index.and_then(|index| paths.get(index).zip(hunks.get(index))) {
+                Some((path, hunks)) => in_document(path, diagrams::refusal_in(refusal, hunks)),
+                None => refusal_for(refusal),
             }
         })?;
         // CVL-FR-15: set only after every record and the comment have landed.

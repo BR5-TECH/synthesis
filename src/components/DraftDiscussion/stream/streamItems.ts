@@ -91,6 +91,10 @@ export interface StreamInput {
   breakBefore?: ReadonlySet<string>;
   /** DDS-FR-NDSA: what "today" means, so the labels are testable. */
   now?: Date;
+  /** DSH-FR-CBGK: the words of a day, for a host with its own. */
+  dayOf?: (iso: string) => string;
+  /** DSH-FR-NUTW: a line above the first shown message names the day of this instant already. */
+  namedDay?: string;
 }
 
 /**
@@ -157,7 +161,7 @@ export function streamItems(input: StreamInput): StreamItem[] {
   const breaks = input.breakBefore ?? new Set<string>();
 
   const items: StreamItem[] = [];
-  let day: string | null = null;
+  let day: string | null = input.namedDay === undefined ? null : dayKey(input.namedDay);
   /** The block the next plain message would join, where one is still open. */
   let open: Extract<StreamItem, { kind: "message" }> | null = null;
 
@@ -166,7 +170,7 @@ export function streamItems(input: StreamInput): StreamItem[] {
     if (key === day) return;
     day = key;
     open = null;
-    const label = dayLabel(comment.createdAt, now);
+    const label = input.dayOf ? input.dayOf(comment.createdAt) : dayLabel(comment.createdAt, now);
     if (label !== "") {
       items.push({ kind: "date", key: `date:${key}`, label });
     }

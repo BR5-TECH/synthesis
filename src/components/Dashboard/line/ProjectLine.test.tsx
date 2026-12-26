@@ -101,6 +101,10 @@ describe("the two forms", () => {
     const files = screen.getByRole("menu", { name: "HLD" });
     await userEvent.click(within(files).getAllByRole("menuitem")[1]);
     expect(screen.getByTestId("shown")).toHaveTextContent('{"kind":"document","path":"server/HLD.md"}');
+    expect(within(line).getByRole("button", { name: /^HLD/ })).toHaveAttribute("aria-current", "true");
+    await userEvent.click(within(line).getByRole("button", { name: /^HLD/ }));
+    await userEvent.click(within(screen.getByRole("menu", { name: "HLD" })).getAllByRole("menuitem")[1]);
+    expect(screen.getByTestId("shown")).toHaveTextContent("null");
   });
 });
 

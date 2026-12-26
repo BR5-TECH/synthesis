@@ -66,16 +66,16 @@ export function TopChromeSearch({
 
   // TLN-FR-QTYX: the timeline of the Dashboard dims its other marks while the
   // overlay is open with a query.
-  const messageIds = useMemo(
-    () => search.hits.filter((h) => h.group === "conversation").map((h) => h.commentId ?? h.id),
-    [search.hits],
-  );
+  const messages = useMemo(() => {
+    const found = search.hits.filter((h) => h.group === "conversation");
+    return { commentIds: found.map((h) => h.commentId ?? h.id), times: found.flatMap((h) => (h.at ? [h.at] : [])) };
+  }, [search.hits]);
   // Until the first answer of a query, nothing is known, so nothing is dimmed.
   const answered = search.ended || search.hits.length > 0;
   const asked = searchOpen && answered ? query.trim() : "";
   useEffect(() => {
-    publishConversationSearch(asked === "" ? null : { query: asked, commentIds: messageIds });
-  }, [asked, messageIds]);
+    publishConversationSearch(asked === "" ? null : { query: asked, ...messages });
+  }, [asked, messages]);
   useEffect(() => () => publishConversationSearch(null), []);
 
   // SCH-FR-07: a pointer-down anywhere outside both the search input and the

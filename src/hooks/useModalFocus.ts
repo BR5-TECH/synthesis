@@ -193,18 +193,23 @@ export function useModalFocus(
         e.preventDefault();
         return;
       }
-      const head = items[0];
-      const tail = items[items.length - 1];
       const focused = document.activeElement as HTMLElement | null;
       const inside = !!focused && !!root?.contains(focused);
-      // Wrapped rather than allowed to escape: the tree behind the scrim is
-      // not reachable while a modal is over it.
-      if (e.shiftKey && (focused === head || !inside)) {
-        e.preventDefault();
-        tail.focus();
-      } else if (!e.shiftKey && (focused === tail || !inside)) {
-        e.preventDefault();
-        head.focus();
+      const at = focused ? items.indexOf(focused) : -1;
+      // An element of the dialog that is no stop of the list, such as a text
+      // editor, moves in the way of the browser.
+      if (inside && at < 0) return;
+      // Each step is made here, and not only the wrap at the ends: WebKit does
+      // not stop at a button by default, so there the last field of a dialog
+      // would let the focus go to the page behind the scrim.
+      e.preventDefault();
+      const step = e.shiftKey ? -1 : 1;
+      let next = at < 0 ? (e.shiftKey ? items.length : -1) : at;
+      for (let tries = 0; tries < items.length; tries += 1) {
+        next = (next + step + items.length) % items.length;
+        items[next].focus();
+        // A stop that is not drawn takes no focus.
+        if (document.activeElement === items[next]) return;
       }
     };
     const capture = optionsRef.current.capture === true;

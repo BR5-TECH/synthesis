@@ -100,6 +100,34 @@ pub enum RecordRefusal {
     NotRecorded,
 }
 
+impl RecordRefusal {
+    /// The one-based place of the hunk that this refusal is about.
+    pub fn place(&self) -> Option<usize> {
+        match self {
+            Self::HunkAnchorLost { at, .. }
+            | Self::HunkAmbiguous { at, .. }
+            | Self::HunkOverlap { at, .. }
+            | Self::HunkInsideDiagram { at, .. }
+            | Self::HunkContextTooLong { at, .. } => Some(*at),
+            _ => None,
+        }
+    }
+
+    /// The same refusal with another place, for a caller that counts its hunks
+    /// in two lists (PPC-FR-WJHB).
+    pub fn at_place(mut self, place: usize, count: usize) -> Self {
+        if let Self::HunkAnchorLost { at, of }
+        | Self::HunkAmbiguous { at, of }
+        | Self::HunkOverlap { at, of }
+        | Self::HunkInsideDiagram { at, of }
+        | Self::HunkContextTooLong { at, of, .. } = &mut self
+        {
+            (*at, *of) = (place, count);
+        }
+        self
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Record shapes (PCP contract surface)
 // ---------------------------------------------------------------------------

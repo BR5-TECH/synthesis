@@ -90,12 +90,12 @@ export interface HldEditor {
 
 /**
  * FDS-FR-DIKX: the nickname of the agent of a slot. A slot that holds null
- * resolves to the first available agent of the roster.
+ * resolves to the default agent.
  */
 export function nicknameOf(agents: readonly ProjectAgent[], id: string | null): string | null {
   const entry = id
     ? agents.find((a) => a.agent.id === id)
-    : agents.find((a) => a.availability === "ready");
+    : agents.find((a) => a.scope === "builtin");
   return entry?.agent.nickname ?? null;
 }
 

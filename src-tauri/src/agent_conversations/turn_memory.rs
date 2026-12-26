@@ -285,8 +285,15 @@ pub(super) fn note_episode<R: tauri::Runtime, E>(
     let Some(spoken) = comments::spoken_part(&answer.body) else { return };
     // MEM-FR-RDYM: a turn that erased an entry tells what it erased.
     let changes = memory.events(&discussion.id).unwrap_or_default();
+    // The turn ids start again with each process, so an older turn can have
+    // this one. Its changes are older than the comment that this turn answers.
+    let from_author = |c: &&comments::Comment| matches!(c.author, Participant::Human { .. });
+    let asked = discussion.comments.iter().rev().find(from_author);
+    let since = asked.map(|c| c.created_at.as_str()).unwrap_or_default();
     let erased = |e: &MemoryEvent| {
-        e.change == ChangeKind::Erased && e.turn_id.as_deref() == Some(plan.turn_id.as_str())
+        e.change == ChangeKind::Erased
+            && e.turn_id.as_deref() == Some(plan.turn_id.as_str())
+            && e.at.as_str() >= since
     };
     if changes.iter().any(erased) {
         return;
@@ -371,7 +378,10 @@ fn review_now<R: tauri::Runtime>(
                 log_fields! { "discussionId" => &discussion.id, "changes" => changes },
             );
             if changes > 0 {
-                emit_changed(app, Scope::Project, Some(&discussion.id));
+                // A review can change entries of both scopes.
+                for scope in [Scope::Author, Scope::Project] {
+                    emit_changed(app, scope, Some(&discussion.id));
+                }
             }
         }
         Err(error) => logging::log_warn(

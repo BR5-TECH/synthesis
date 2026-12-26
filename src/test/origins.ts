@@ -77,6 +77,8 @@ export function expectBackendOrigin(origin: unknown): ConversationOrigin {
       ? "draftId"
       : target?.kind === "artifact"
         ? "artifactId"
+        : target?.kind === "factory"
+          ? "surface"
         : target?.kind === "note"
           ? "noteId"
           : null;

@@ -22,7 +22,8 @@ import {
 } from "../../state/discussionSession";
 import { resetLogBufferForTest } from "../../logging";
 import { isCommentOnly } from "../../state/commentOnly";
-import type { Agent, Discussion, ProjectAgent } from "../../types";
+import { handleOf } from "../../voice/voiceHandles";
+import type { Agent, Discussion, DiscussionTarget, ProjectAgent } from "../../types";
 
 beforeEach(() => {
   clearAllDiscussionSessions();
@@ -106,6 +107,28 @@ describe("post accelerator rule", () => {
     expect(
       isPostAccelerator({ ...key, nativeEvent: { isComposing: true } }),
     ).toBe(false);
+  });
+});
+
+describe("who a spoken comment reaches", () => {
+  it.each([
+    ["artifact", { kind: "artifact", artifactId: "a.md" }, ["Gerald"], true],
+    ["factory", { kind: "factory", surface: "floor", subject: null }, [], false],
+  ] as const)("FDS-FR-IWBN, CTA-FR-QWLB: a thread on a target of the kind %s", async (_kind, target, reached, byDefault) => {
+    const gerald = {
+      scope: "builtin",
+      agent: { ...archAgent.agent, id: "gerald", nickname: "Gerald" },
+      availability: "ready",
+    } as ProjectAgent;
+    const about = { ...discussion(), target: target as DiscussionTarget };
+    render(<DiscussionComposer {...replyProps({ agents: [gerald, archAgent], discussion: about })} />);
+    const handle = handleOf("d1")!;
+    expect(handle.targets?.("What is stuck now?")).toEqual(reached);
+    expect(handle.reachesByDefault?.("What is stuck now?")).toBe(byDefault);
+    // Each of them has an agent that answers.
+    await act(async () => {
+      expect(await handle.postAnswer!("What is stuck now?")).toBe("posted");
+    });
   });
 });
 

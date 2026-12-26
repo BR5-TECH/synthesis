@@ -92,6 +92,58 @@ fn a_reconcile_turn_works_under_the_reconcile_prompt() {
     assert!(request.instructions.contains("You are on the Reconcile surface of the Factory."));
 }
 
+/// The routing reads the open project, as the commands do.
+fn open_project(h: &Harness) {
+    let root = h.root().path().to_path_buf();
+    let access = h.app.state::<crate::fs::FsAccessState>().get().expect("access");
+    let project = h.app.state::<ProjectState>();
+    project.set_root_with_access(root.clone(), Some(access));
+    project.set_anchor(root.to_string_lossy().into_owned());
+    project.set_store(root);
+}
+
+// FDS-FR-IWBN: the answers to a question set go to the agent of the slot.
+#[test]
+fn the_answers_of_a_question_set_start_the_slot_turn() {
+    use super::question_set_turns::{asks_questions, two_questions};
+    let h = Harness::scripted(vec![
+        Ok(asks_questions(two_questions())),
+        Ok(ScriptedReply::answer(said("Thank you."))),
+    ])
+    .with_default_agent();
+    h.mount();
+    h.create_agent("arch", "");
+    open_project(&h);
+    let app = h.app.handle().clone();
+    let thread = thread_on(&h, FactorySurface::Floor, "What is next?");
+    crate::factory::discussions::routing::route_comment(&app, &thread, &thread.comments[0].id);
+    deliver_queued_events(&h);
+    let (root, fs) = (h.root(), h.root());
+    let set = comments::read_question_set(&root, &fs, &thread.id).expect("a set");
+    let own = |position| comments::QuestionAnswer {
+        question_position: position,
+        option_position: None,
+        option_value: None,
+        own_answer: Some("The first one.".into()),
+        note: None,
+    };
+    let answers = set.questions.iter().map(|q| own(q.position)).collect();
+    comments::submit_discussion_question_answers(
+        app.clone(),
+        thread.id.clone(),
+        set.set_id,
+        answers,
+        app.state(),
+        app.state::<ProjectState>().into(),
+    )
+    .expect("submitted");
+    deliver_queued_events(&h);
+    let after = comments::read_discussion_by_id(&root, &fs, &thread.id).expect("thread");
+    let last = after.comments.last().expect("a comment");
+    assert!(last.body.starts_with("Thank you."), "{}", last.body);
+    assert_eq!(h.seam.requests().len(), 2);
+}
+
 // AGC-FR-NNBD, FDS-FR-IWBN: a factory comment that addresses no agent starts
 // one turn of the agent of the slot, which is the default agent while the
 // slot is unset (FDS-FR-DIKX).
@@ -102,13 +154,7 @@ fn a_comment_that_addresses_no_agent_starts_the_slot_turn() {
     h.create_agent("arch", "");
     let thread = thread_on(&h, FactorySurface::Batch, "What should start first?");
     let app = h.app.handle().clone();
-    // The routing reads the open project, as the command does.
-    let root = h.root().path().to_path_buf();
-    let access = app.state::<crate::fs::FsAccessState>().get().expect("access");
-    let project = app.state::<ProjectState>();
-    project.set_root_with_access(root.clone(), Some(access));
-    project.set_anchor(root.to_string_lossy().into_owned());
-    project.set_store(root);
+    open_project(&h);
     assert_eq!(
         crate::factory::discussions::slot_agent(&app, FactorySlot::Floor).map(|a| a.nickname),
         Some("Gerald".to_string())

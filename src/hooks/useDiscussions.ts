@@ -39,7 +39,6 @@ import {
 } from "../events";
 import {
   dispatchTargets,
-  factoryDispatchTargets,
   reachesByDefault,
   withoutAwaitingReply,
   mergeKnownTurn,
@@ -553,11 +552,7 @@ export function useDiscussions(
       if (isCommentOnly(body)) return;
       // AGC-FR-NNBD: in a factory discussion the backend starts the slot agent
       // for a comment that names no agent, so the active agents are not asked.
-      const routed =
-        targetRef.current?.kind === "factory"
-          ? factoryDispatchTargets(body, rosterRef.current)
-          : dispatchTargets(thread, body, rosterRef.current);
-      const targets = routed.filter((nickname) => !spoken.has(nickname));
+      const targets = dispatchTargets(thread, body, rosterRef.current).filter((nickname) => !spoken.has(nickname));
       if (targets.length === 0) {
         // CTA-FR-QUXJ: see `useComments` — an ordinary outcome, recorded so a
         // conversation that answered nothing is not mistaken for a lost

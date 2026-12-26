@@ -319,6 +319,13 @@ pub fn submit_discussion_question_answers<R: tauri::Runtime>(
     }
     emit_discussion_changed(&app, &outcome.submitted.discussion);
     if outcome.appended_questions > 0 {
+        // FDS-FR-IWBN: the last answer stands for the submission, and goes to
+        // the slot agent where it names nobody.
+        crate::factory::discussions::routing::route_comment(
+            &app,
+            &outcome.submitted.discussion,
+            &outcome.submitted.final_answer_comment_id,
+        );
         // CMS-FR-BQEN: the set is gone. A retry that appended nothing changed no
         // set either, so it announces nothing.
         emit_question_set_changed(&app, &thread_id, None);

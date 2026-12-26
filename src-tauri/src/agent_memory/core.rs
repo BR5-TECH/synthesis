@@ -200,9 +200,14 @@ impl AgentMemory {
         }
     }
 
-    /// The sources with the fingerprint that each one has now.
-    fn kept(&self, sources: Vec<Source>) -> MemoryResult<Vec<KeptSource>> {
+    /// The sources with the fingerprint that each one has now. An entry about
+    /// the author has none, because each project reads it, and a source is of
+    /// one project (MEM-FR-JVIH).
+    fn kept(&self, scope: Scope, sources: Vec<Source>) -> MemoryResult<Vec<KeptSource>> {
         let probe = &self.parts()?.sources;
+        if scope == Scope::Author {
+            return Ok(Vec::new());
+        }
         let keep = |source: Source| {
             let fingerprint = match probe.probe(&source) {
                 Probe::Is(print) => Some(print),
@@ -470,7 +475,7 @@ impl AgentMemory {
             body: draft.body,
             status: Status::Active,
             superseded_by: None,
-            sources: self.kept(draft.sources)?,
+            sources: self.kept(scope, draft.sources)?,
             discussion_id: writer.discussion_id.clone(),
             expires_at: draft.expires_at,
             pinned: false,
@@ -552,7 +557,7 @@ impl AgentMemory {
             kind: draft.kind,
             title: draft.title,
             body: draft.body,
-            sources: self.kept(draft.sources)?,
+            sources: self.kept(before.scope, draft.sources)?,
             expires_at: draft.expires_at,
             updated_at: now.clone(),
             confirmed_at: now,

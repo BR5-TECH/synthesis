@@ -312,6 +312,11 @@ fn an_entry_whose_source_changed_is_marked_until_it_is_confirmed() {
     let confirmed = w.memory.confirm(&saved.id, &agent()).unwrap();
     assert_eq!(confirmed.sources.len(), 1, "a source that is gone leaves the entry");
     assert!(marks().is_empty());
+    // Each project reads an entry about the author, and a source is of one project.
+    let about = Draft { sources: vec![source("a.md")], ..draft(Kind::Preference, "Tone", "Dry.") };
+    let saved = w.memory.remember(Scope::Author, about, &[], &[], &agent()).unwrap();
+    let Remembered::Added(saved) = saved else { panic!() };
+    assert!(saved.sources.is_empty());
 }
 
 // MEM-FR-HHEY, MEM-FR-DFCS, MEM-FR-ZSZR.

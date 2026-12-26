@@ -33,11 +33,12 @@ import {
   useAttachmentDraft,
 } from "../CommentAttachments";
 import { MentionComposer } from "../Agents";
-import { agentRoster } from "../agentTags";
+import { agentRoster, type Roster } from "../agentTags";
 import { commentErrorMessage } from "./messages";
 import { ComposerPlaceholderContext } from "./composerPlaceholder";
 import { logDebug, logWarn } from "../../logging";
 import {
+  belongsToSlot,
   composerPlaceholder,
   conversationTargets,
   dispatchTargets,
@@ -95,6 +96,13 @@ export interface OpenDiscussionRequest {
   fragmentTarget: FragmentTarget | null;
   body: string;
   attachments: AttachmentInput[];
+}
+
+/** VOM-FR-BVNX: a comment of a Factory thread always reaches its slot agent. */
+function outcomeOf(heard: Discussion | null, text: string, roster: Roster) {
+  const thread: Pick<Discussion, "comments"> & Partial<Discussion> = heard ?? { comments: [] };
+  const reached = belongsToSlot(thread) || dispatchTargets(thread, text, roster).length > 0;
+  return reached ? "posted" : "reached_nobody";
 }
 
 interface ComposerCommon {
@@ -347,8 +355,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
     // VOM-FR-BVNX.
     const heard =
       created ?? replied ?? (current.mode === "reply" ? current.discussion : null);
-    const reached = dispatchTargets({ comments: heard?.comments ?? [] }, text, rosterRef.current);
-    return reached.length > 0 ? "posted" : "reached_nobody";
+    return outcomeOf(heard, text, rosterRef.current);
   };
 
   const post = async (commentOnly = false) => {
@@ -370,12 +377,12 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
   const agentsRef = useRef(agents);
   agentsRef.current = agents;
   useEffect(() => {
-    /** The comments of the discussion that a transcript of `handle` joins. */
-    const commentsHeard = (handle: VoiceComposerHandle) => {
+    /** The discussion that a transcript of `handle` joins, or will open. */
+    const threadHeard = (handle: VoiceComposerHandle) => {
       const current = latestProps.current;
-      if (current.mode === "reply") return current.discussion.comments;
+      if (current.mode === "reply") return current.discussion;
       const bound = boundDiscussionOf(handle);
-      return bound ? (threadById(bound.id) ?? bound).comments : [];
+      return bound ? (threadById(bound.id) ?? bound) : { comments: [], target: current.target };
     };
     const handle: VoiceComposerHandle = {
       post: (spoken) => {
@@ -399,16 +406,14 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
         }
         // CVP-FR-CUKV: a spoken answer is a post of the author.
         requestDiscussionFoot(current.discussion.id);
-        const comments = (threadById(current.discussion.id) ?? current.discussion).comments;
-        const reached = dispatchTargets({ comments }, text, rosterRef.current);
-        return reached.length > 0 ? "posted" : "reached_nobody";
+        return outcomeOf(threadById(current.discussion.id) ?? current.discussion, text, rosterRef.current);
       },
       tagged: (transcript) => withSpokenTags(transcript, rosterRef.current),
       // VOM-FR-RNBS, CTA-FR-QWLB: who a typed comment of this text reaches.
       targets: (text) =>
-        dispatchTargets({ comments: commentsHeard(handle) }, text, rosterRef.current),
+        dispatchTargets(threadHeard(handle), text, rosterRef.current),
       reachesByDefault: (text) =>
-        reachesByDefault({ comments: commentsHeard(handle) }, text, rosterRef.current),
+        reachesByDefault(threadHeard(handle), text, rosterRef.current),
       blocked: () => blockedRef.current,
       nicknames: () => [...rosterRef.current.nicknames],
       // VOM-FR-QWMK: the target whose document language a transcript takes.

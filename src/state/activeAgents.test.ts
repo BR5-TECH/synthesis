@@ -358,6 +358,22 @@ describe("CTA-FR-IXTC, CTA-FR-QNBS: the default agent answers where nobody is na
     expect(reachesByDefault(thread, body, WITH_DEFAULT)).toBe(byDefault);
   });
 
+  // FDS-FR-IWBN: the backend starts the slot agent, which can be another agent.
+  it.each([
+    ["no tag, no active agent", [], "What is stuck?", []],
+    ["no tag, an active agent", named, "And now?", []],
+    ["a tag", [], "@sec look", ["sec"]],
+  ])("FDS-FR-IWBN, CTA-FR-OXSH: a Factory thread belongs to its slot: %s", (_n, earlier, body, reached) => {
+    const thread: Discussion = {
+      ...discussion([...earlier, comment("c9", human, body)]),
+      target: { kind: "factory", surface: "floor", subject: null },
+    };
+    expect(dispatchTargets(thread, body, WITH_DEFAULT)).toEqual(reached);
+    expect(reachesByDefault(thread, body, WITH_DEFAULT)).toBe(false);
+    const decided = { ...thread, comments: [comment("c9", human, "Accepted.")] };
+    expect(decisionTargets(decided, "c9", "", WITH_DEFAULT)).toEqual([]);
+  });
+
   it("CTA-FR-SSUZ: a decision in a conversation with no active agent reaches it too", () => {
     const decided = discussion([comment("c1", human, "Accepted.")]);
     expect(decisionTargets(decided, "c1", "", WITH_DEFAULT)).toEqual(["Gerald"]);

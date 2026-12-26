@@ -36,7 +36,7 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 
 ### Forgetting
 19. **MEM-FR-RPDQ** `retire(id, reason)` gives an active entry the status `retired`. The reason is `outdated` or `wrong`.
-20. **MEM-FR-RDYM** `erase(id)` removes an entry in any status at once and for good: its text, its place in each index, its vector, its text in the events, and the episodes about the same subject. A turn that erased an entry leaves no episode. The discussion keeps its own text. An event keeps only that an entry was erased, and when.
+20. **MEM-FR-RDYM** `erase(id)` removes an entry in any status at once and for good: its text, its place in each index, its vector, its text in the events, and the episodes about the same subject in the open project. A turn that erased an entry leaves no episode. The discussion keeps its own text. An event keeps only that an entry was erased, and when.
     - *Why:* an author who asks the application to forget something must be able to rely on it.
 21. **MEM-FR-BVEE** `erase` of an entry also erases each entry that it superseded, because those hold earlier forms of the same text.
 22. **MEM-FR-SMEV** An active entry whose end date is in the past becomes `retired` before the next recall, with no model call.
@@ -45,7 +45,7 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 
 ### Sources
 25. **MEM-FR-NSWJ** A source is a specification or another project file by its path, an HLD feature by its id, a plan item by its id, or a discussion by its id. The store keeps the fingerprint that the source had when the entry was written or last confirmed.
-26. **MEM-FR-JVIH** A recall compares the fingerprint of each source of an entry with its present one. An entry with a source that changed or is gone is recalled with the mark `needs_check`, and the mark names that source.
+26. **MEM-FR-JVIH** A recall compares the fingerprint of each source of an entry with its present one. An entry with a source that changed or is gone is recalled with the mark `needs_check`, and the mark names that source. An entry about the author keeps no source, because each project reads it and a source is of one project.
 27. **MEM-FR-PIPK** `confirm(id)` sets the last confirmation of an active entry and takes the present fingerprint of its sources, so the mark goes. A source that is gone is removed from the entry.
 
 ### Recall

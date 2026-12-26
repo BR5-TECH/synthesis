@@ -212,6 +212,11 @@ describe("the memory sections", () => {
   it("MMU-FR-QZOZ, MMU-FR-ZNDB: an empty memory explains itself, and one that can not be read says why", async () => {
     openProject();
     expect(await screen.findByTestId("memory-empty")).toHaveTextContent("stay on this computer");
+    // MMU-FR-MLWU: the record of recent work can stand with no entry.
+    await userEvent.click(screen.getByRole("button", { name: "Erase all" }));
+    expect(
+      screen.getByRole("group", { name: "Erase the record of recent work? This can not be undone." }),
+    ).toBeInTheDocument();
     cleanup();
     refusal = "memory_unavailable";
     openProject();

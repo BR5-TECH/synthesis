@@ -415,6 +415,17 @@ function EntryRow({
   );
 }
 
+/** MMU-FR-MLWU: what **Erase all** removes, of `total` entries with `active` ones. */
+function eraseAllQuestion(scope: MemoryScope, active: number, total: number): string {
+  const entries = total === 1 ? "the one entry" : `all ${total} entries`;
+  const others = active < total ? ", also the replaced and forgotten ones" : "";
+  const parts = [
+    total > 0 && `${entries}${others}`,
+    scope === "project" && "the record of recent work",
+  ].filter(Boolean);
+  return `Erase ${parts.join(", and ")}? This can not be undone.`;
+}
+
 /** MMU-FR-FFHM: the entries of one scope. */
 function MemoryList({
   scope,
@@ -564,13 +575,12 @@ function MemoryList({
           ))}
         </ul>
       )}
-      {total > 0 && !filtered && (
+      {/* The record of recent work can hold turns while no entry stands. */}
+      {entries !== null && !error && (total > 0 || scope === "project") && !filtered && (
         <div className="mem-foot">
           {mode === "erase" ? (
             <Confirm
-              question={`Erase ${total === 1 ? "the one entry" : `all ${total} entries`}${
-                count < total ? ", also the replaced and forgotten ones" : ""
-              }${scope === "project" ? ", and the record of recent work" : ""}? This can not be undone.`}
+              question={eraseAllQuestion(scope, count, total)}
               action="Erase all"
               onAnswer={(yes) => {
                 setMode("read");

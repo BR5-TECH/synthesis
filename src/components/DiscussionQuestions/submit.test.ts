@@ -373,6 +373,28 @@ describe("submitting a set of answers", () => {
     expect(dispatchAgentTurn).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["**Selected option:** one", []],
+    ["@arch you decide", ["arch"]],
+  ])("FDS-FR-IWBN, DQA-FR-CIRK: in a Factory thread the slot agent gets the answers from the backend: %s", async (last, reached) => {
+    submitDiscussionQuestionAnswers.mockResolvedValue({
+      discussion: {
+        ...thread([comment("c0", human, "@sec what now?"), comment("s1:01-2a", human, last)]),
+        target: { kind: "factory", surface: "floor", subject: null },
+      },
+      finalAnswerCommentId: "s1:01-2a",
+    });
+    listProjectAgents.mockResolvedValue([
+      { ...enrolled("Gerald"), scope: "builtin" },
+      enrolled("arch"),
+      enrolled("sec"),
+    ]);
+
+    await submitQuestionAnswers("t1", "s1", answers);
+
+    expect(dispatchAgentTurn.mock.calls.map(([a]) => a.nickname)).toEqual(reached);
+  });
+
   it("an artifact discussion dispatches with an artifact origin", async () => {
     const artifactThread: Discussion = {
       ...thread([comment("c0", human, "@arch thoughts?")]),

@@ -30,7 +30,12 @@ import { publishThread } from "../../state/conversationThreads";
 import { publishSet } from "../../state/questionSets";
 import { requestDiscussionFoot, setDiscussionTurnFailure } from "../../state/discussionSession";
 import { loggableTurnFailure } from "../discussion/messages";
-import { activeAgents, conversationTargets } from "../../state/activeAgents";
+import {
+  belongsToSlot,
+  conversationTargets,
+  dispatchTargets,
+  reachesByDefault,
+} from "../../state/activeAgents";
 import { agentRoster } from "../agentTags";
 import type {
   Discussion,
@@ -90,7 +95,12 @@ async function dispatchAnswerBatch(
 ): Promise<void> {
   const roster = agentRoster([...(await currentRoster())]);
   // Resolved **once**, over the conversation with the whole submission in it.
-  const targets = conversationTargets(thread, roster);
+  // FDS-FR-IWBN: in a Factory thread the backend starts the slot agent, unless
+  // the last answer names an agent itself.
+  const last = thread.comments.find((c) => c.id === finalAnswerCommentId);
+  const targets = belongsToSlot(thread)
+    ? dispatchTargets(thread, last?.body ?? "", roster)
+    : conversationTargets(thread, roster);
   if (targets.length === 0) {
     // An ordinary outcome rather than a failure. Recorded because a submission
     // that told nobody is otherwise indistinguishable from one whose dispatch
@@ -118,7 +128,7 @@ async function dispatchAnswerBatch(
       nicknames: targets,
       origin,
       triggerCommentId: finalAnswerCommentId,
-      byDefault: activeAgents(thread, roster).length === 0,
+      byDefault: reachesByDefault(thread, "", roster),
     },
     {
       // CVP-FR-47: the pending contribution comes from the registration event.

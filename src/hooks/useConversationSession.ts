@@ -37,7 +37,7 @@ import {
   useConversationThread,
 } from "../state/conversationThreads";
 import { dispatchComment } from "../state/agentGroupSwitch";
-import { isCommentOnly } from "../state/commentOnly";
+import { commentOnlyArgs, isCommentOnly } from "../state/commentOnly";
 import { locatorOf, originFor } from "../state/discussionOrigin";
 import {
   getDiscussionSession,
@@ -164,6 +164,7 @@ export async function postReply(
       attachments,
       // VOM-FR-QWMK: the transcript of a translated speech comment.
       ...spokenOriginalArgs(body),
+      ...commentOnlyArgs(body),
     });
     setDiscussionError(discussionId, undefined);
     publishThread(updated);

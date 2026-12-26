@@ -68,8 +68,21 @@ pub fn adopt_runs(store: &mut StateFile, runs: &HashMap<String, RunFact>) -> boo
     changed
 }
 
+/// FOR-FR-OBVS: the drafts of the unpublished change requests that exist and are
+/// `active`.
+fn active_drafts(root: &RootFs, store: &StateFile) -> HashSet<String> {
+    let drafts = store.unpublished.iter().map(|change| &change.draft_id);
+    drafts.filter(|id| is_active(root, id)).cloned().collect()
+}
+
+fn is_active(root: &RootFs, draft_id: &str) -> bool {
+    crate::drafts::draft_record(root, draft_id)
+        .is_ok_and(|draft| draft.status == crate::drafts::DraftStatus::Active)
+}
+
 /// The statuses of `plan` with `store`, the other inputs as read.
 pub fn view_of(
+    root: &RootFs,
     plan: &Plan,
     store: &StateFile,
     settings: &FactorySettingsRecord,
@@ -77,10 +90,12 @@ pub fn view_of(
     fingerprints: &HashMap<String, String>,
     gated: &HashSet<String>,
 ) -> StatusView {
+    let active_drafts = active_drafts(root, store);
     compute(&StatusInputs {
         document: &plan.document,
         states: &plan.states,
         store,
+        active_drafts: &active_drafts,
         runs,
         fingerprints,
         project_level: settings.autonomy,
@@ -127,7 +142,7 @@ impl Snapshot {
         // limit.
         let reached = ledger.reached_scopes(&settings.limits);
         let gated = gated_items(&plan.document, &reached);
-        let view = view_of(&plan, &store, &settings, &runs, &fingerprints, &gated);
+        let view = view_of(&root, &plan, &store, &settings, &runs, &fingerprints, &gated);
         Snapshot { root, home, plan, store, settings, runs, fingerprints, reached, gated, view }
     }
 
@@ -136,6 +151,7 @@ impl Snapshot {
         self.store = store;
         self.fingerprints = fingerprints(&self.root, &self.plan, &self.store);
         self.view = view_of(
+            &self.root,
             &self.plan,
             &self.store,
             &self.settings,
@@ -182,13 +198,11 @@ impl Snapshot {
             .unpublished
             .iter()
             .filter(|u| {
-                let active = crate::drafts::draft_record(&self.root, &u.draft_id)
-                    .is_ok_and(|d| d.status == crate::drafts::DraftStatus::Active);
                 let linked = self.view.items.iter().any(|i| {
                     matches!(&i.change_request,
                         Some(crate::factory::hld::ChangeRequestRef::Draft { draft_id }) if *draft_id == u.draft_id)
                 });
-                active && (!linked || u.item_id.is_some())
+                is_active(&self.root, &u.draft_id) && (!linked || u.item_id.is_some())
             })
             .cloned()
             .collect()

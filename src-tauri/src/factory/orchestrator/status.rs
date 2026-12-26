@@ -65,6 +65,9 @@ pub struct StatusInputs<'a> {
     pub document: &'a FlowDocument,
     pub states: &'a [ItemDeliveryState],
     pub store: &'a StateFile,
+    /// FOR-FR-OBVS: the drafts of the unpublished change requests that exist
+    /// and are `active`.
+    pub active_drafts: &'a HashSet<String>,
     /// The run states, by run id.
     pub runs: &'a HashMap<String, RunFact>,
     /// FOR-FR-MKHV, FOR-FR-PGML: the current scope fingerprint of each
@@ -133,6 +136,17 @@ pub fn change_request_of(
         return None;
     }
     state.draft.as_ref().map(|d| ChangeRequestRef::Draft { draft_id: d.id.clone() })
+}
+
+/// FOR-FR-PASU: whether an unpublished change request of the feature has no task
+/// yet. A record that a plan item links already is none (FOR-FR-OBVS).
+fn waits_for_a_task(inputs: &StatusInputs<'_>, linked: &HashSet<String>, feature: &str) -> bool {
+    inputs.store.unpublished.iter().any(|change| {
+        change.feature_id == feature
+            && change.item_id.is_none()
+            && inputs.active_drafts.contains(&change.draft_id)
+            && !linked.contains(&change.draft_id)
+    })
 }
 
 /// FOR-FR-LPTX: the approval state of an item.
@@ -515,6 +529,15 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     }
 
     // FOR-FR-PASU: the status of each feature.
+    let linked: HashSet<String> = doc
+        .items
+        .iter()
+        .filter_map(|i| change_request_of(i, states.get(i.id.as_str()).copied(), inputs.store))
+        .filter_map(|change| match change {
+            ChangeRequestRef::Draft { draft_id } => Some(draft_id),
+            ChangeRequestRef::Openspec { .. } => None,
+        })
+        .collect();
     for feature in doc.items.iter().filter(|i| i.kind == Kind::Feature) {
         let id = feature.id.as_str();
         let under: Vec<&str> = hierarchy.leaves_under(id);
@@ -533,6 +556,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
         } else if approvals.get(id) != Some(&ApprovalState::Approved) {
             ItemStatus::NotApproved
         } else if !under.is_empty()
+            && !waits_for_a_task(inputs, &linked, id)
             && under.iter().all(|l| statuses.get(l).is_some_and(|s| s.is_finished()))
         {
             ItemStatus::Merged

@@ -183,6 +183,8 @@ pub(crate) fn start_services(handle: &AppHandle) {
     factory::orchestrator::recompute::listen(handle);
     // MNT-FR-CDWI: a turn that hangs makes no event, so a timer looks at it.
     factory::maintainer::wake::start_timer(handle);
+    // RPR-FR-ZGIX: the pull requests are read also while no window is open.
+    graduation::start_pull_request_timer(handle);
     // CPV-FR-ORPH, CPV-FR-HBEA: the orphan scan and the VM timer.
     compute::commands::start(handle);
 }

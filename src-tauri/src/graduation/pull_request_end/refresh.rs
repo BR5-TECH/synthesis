@@ -4,19 +4,64 @@
 //! A merged pull request removes the stream of the run. A closed one keeps it.
 //! The background read rides on the poll of `GPP-github-polling.md` and on the
 //! background refresh of `UFM-update-from-main.md` (UFM-FR-KWDJ). Both call
-//! `refresh_open_pull_requests_in_background`, so this module has no timer.
+//! `refresh_open_pull_requests_in_background`. Where no window keeps the reads
+//! recent, the timer of this module starts one (RPR-FR-ZGIX).
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use super::super::*;
 use super::gateway::{self, Site};
 use super::records;
 use super::refusals::{self, Read};
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 
-/// One read of the open pull requests at a time.
-static READING: AtomicBool = AtomicBool::new(false);
+/// RPR-FR-ZGIX: the time between two looks of the timer.
+const LOOK: Duration = Duration::from_secs(60);
+
+/// RPR-FR-ZGIX: the age of the last read from which the timer starts one.
+pub(in crate::graduation) const READ_AGE: Duration = Duration::from_secs(6 * 60);
+
+/// The background reads, by project key. Each project has one at a time.
+#[derive(Default)]
+pub(in crate::graduation) struct Reads(HashMap<String, ProjectRead>);
+
+struct ProjectRead {
+    started: Instant,
+    running: bool,
+}
+
+impl Reads {
+    /// Take the read of the project, unless one runs.
+    pub(in crate::graduation) fn begin(&mut self, project_key: &str, now: Instant) -> bool {
+        if self.0.get(project_key).is_some_and(|read| read.running) {
+            return false;
+        }
+        self.0.insert(project_key.to_string(), ProjectRead { started: now, running: true });
+        true
+    }
+
+    pub(in crate::graduation) fn end(&mut self, project_key: &str) {
+        if let Some(read) = self.0.get_mut(project_key) {
+            read.running = false;
+        }
+    }
+
+    /// RPR-FR-ZGIX: whether the timer starts a read of the project.
+    pub(in crate::graduation) fn is_due(&self, project_key: &str, now: Instant) -> bool {
+        self.0.get(project_key).is_none_or(|read| {
+            !read.running && now.saturating_duration_since(read.started) >= READ_AGE
+        })
+    }
+}
+
+static READS: LazyLock<Mutex<Reads>> = LazyLock::new(Default::default);
+
+pub(in crate::graduation) fn reads() -> std::sync::MutexGuard<'static, Reads> {
+    READS.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// RPR-FR-GXVM: held for the length of a read of every stream, so a read that
 /// the author asked for waits for the one that runs.
@@ -300,25 +345,31 @@ fn watch_and_merge<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     crate::factory::orchestrator::outside::refresh(app);
 }
 
-/// Clears the flag of a read that is running, also when the read panics.
-struct ReadingGuard;
+/// Ends the read of a project, also when the read panics.
+struct ReadingGuard(String);
 
 impl Drop for ReadingGuard {
     fn drop(&mut self) {
-        READING.store(false, Ordering::Release);
+        reads().end(&self.0);
     }
 }
 
 /// RPR-FR-ONCM: the hook of the two schedules (GPP-FR-NLPG, UFM-FR-KWDJ). It starts one
-/// background read and returns at once. A read that is still running makes the
-/// next call do nothing.
+/// background read and returns at once. A read of the project that is still
+/// running makes the next call do nothing.
 pub fn refresh_open_pull_requests_in_background<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    if READING.swap(true, Ordering::AcqRel) {
+    read_in_background(app, Instant::now());
+}
+
+fn read_in_background<R: tauri::Runtime>(app: &tauri::AppHandle<R>, now: Instant) {
+    let key = queue::project_key(app);
+    if !reads().begin(&key, now) {
         return;
     }
+    let reading = ReadingGuard(key);
     let handle = app.clone();
-    let started = super::background(app, move || {
-        let _reading = ReadingGuard;
+    super::background(app, move || {
+        let _reading = reading;
         let read = {
             let _one = READ.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             read_streams(&handle)
@@ -329,7 +380,48 @@ pub fn refresh_open_pull_requests_in_background<R: tauri::Runtime>(app: &tauri::
             watch_and_merge(&handle);
         }
     });
-    if !started {
-        READING.store(false, Ordering::Release);
+}
+
+/// RPR-FR-ZGIX: read the pull requests of the project of the context, where no
+/// schedule of a window did it.
+pub(in crate::graduation) fn read_where_due<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    now: Instant,
+) {
+    if app.open_project_state().and_then(|state| state.root()).is_none() {
+        return;
     }
+    if !reads().is_due(&queue::project_key(app), now) {
+        return;
+    }
+    logging::log_debug(
+        app,
+        &BUFFER,
+        &[Domain::Backend, Domain::Remote],
+        "reading the pull requests of runs with no window",
+        log_fields! {},
+    );
+    read_in_background(app, now);
+}
+
+/// RPR-FR-ZGIX: one look of the timer, at each open project in its own context.
+pub(in crate::graduation) fn look<R: tauri::Runtime>(app: &tauri::AppHandle<R>, now: Instant) {
+    crate::project_scope::for_each_project(app, || read_where_due(app, now));
+}
+
+/// RPR-FR-ZGIX: start the timer of the reads. Called once at application setup.
+pub fn start_pull_request_timer<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let app = app.clone();
+    crate::project_scope::context::spawn(async move {
+        let mut ticker = tokio::time::interval(LOOK);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        ticker.tick().await;
+        loop {
+            ticker.tick().await;
+            let work = app.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || look(&work, Instant::now()))
+                .await
+                .join_logged(&app, "pull_request_timer");
+        }
+    });
 }

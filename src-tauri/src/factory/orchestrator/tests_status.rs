@@ -10,9 +10,10 @@ use super::fingerprint::{feature_fingerprint, task_fingerprint};
 use super::model::{ApprovalState, ExternalWait, ItemStatus};
 use super::plan::OutsideWaits;
 use super::status::{compute, RunFact, StatusInputs, StatusView};
-use super::store::{Approval, ChangeLink, StateFile, TaskRecord};
+use super::store::{Approval, ChangeLink, StateFile, TaskRecord, UnpublishedChangeRequest};
 use super::waits::{queue_order, waits_on};
-use crate::flow_delivery::{delivery_state, ItemDeliveryState, ItemState};
+use crate::drafts::DraftStatus;
+use crate::flow_delivery::{delivery_state, DraftRef, ItemDeliveryState, ItemState};
 use crate::flow_validation::model::{parse_valid, FlowDocument, Hierarchy};
 use crate::graduation::GraduationRunState as S;
 use crate::project_settings::factory_settings::{
@@ -39,6 +40,7 @@ struct Fx {
     doc: FlowDocument,
     states: Vec<ItemDeliveryState>,
     store: StateFile,
+    active_drafts: HashSet<String>,
     runs: HashMap<String, RunFact>,
     fps: HashMap<String, String>,
     level: AutonomyLevel,
@@ -58,6 +60,7 @@ impl Fx {
             doc,
             states,
             store: StateFile::default(),
+            active_drafts: HashSet::new(),
             runs: HashMap::new(),
             fps,
             level: AutonomyLevel::Step,
@@ -114,6 +117,7 @@ impl Fx {
             document: &self.doc,
             states: &self.states,
             store: &self.store,
+            active_drafts: &self.active_drafts,
             runs: &self.runs,
             fingerprints: &self.fps,
             project_level: self.level,
@@ -168,7 +172,8 @@ fn the_same_inputs_give_the_same_statuses() {
 
 // FOR-FR-PASU: a feature is `not_approved` while not approved, `dropped`
 // where its plan state is dropped, `merged` where each task under it is
-// merged or dropped, and `waiting` otherwise.
+// merged or dropped, and `waiting` otherwise. New work of a feature whose tasks
+// are finished keeps it from `merged` until its task exists.
 #[test]
 fn feature_status_follows_its_approval_and_its_tasks() {
     let mut fx = Fx::new(plan());
@@ -178,6 +183,25 @@ fn feature_status_follows_its_approval_and_its_tasks() {
     fx.store.task_mut("t1").merged = true;
     assert_eq!(fx.status("f1"), ItemStatus::Waiting, "t2 is not merged");
     fx.set_state("t2", ItemState::Dropped);
+    assert_eq!(fx.status("f1"), ItemStatus::Merged);
+    let new = UnpublishedChangeRequest::new("f1", "d-1");
+    let made = UnpublishedChangeRequest { item_id: Some("t1".into()), ..new.clone() };
+    let other = UnpublishedChangeRequest::new("f2", "d-1");
+    for (change, active, expected) in [
+        (&new, true, ItemStatus::Waiting),
+        (&new, false, ItemStatus::Merged),
+        (&made, true, ItemStatus::Merged),
+        (&other, true, ItemStatus::Merged),
+        (&new, true, ItemStatus::Waiting),
+    ] {
+        fx.store.unpublished = vec![change.clone()];
+        fx.active_drafts = active.then(|| "d-1".to_string()).into_iter().collect();
+        assert_eq!(fx.status("f1"), expected, "{change:?}, active {active}");
+    }
+    // FOR-FR-OBVS: a record whose draft a task has already is no new work.
+    fx.store.change_links.retain(|link| link.item_id != "t1");
+    fx.states.iter_mut().find(|s| s.item_id == "t1").unwrap().draft =
+        Some(DraftRef { id: "d-1".into(), name: "New".into(), status: DraftStatus::Active });
     assert_eq!(fx.status("f1"), ItemStatus::Merged);
     fx.set_state("f1", ItemState::Dropped);
     assert_eq!(fx.status("f1"), ItemStatus::Dropped);

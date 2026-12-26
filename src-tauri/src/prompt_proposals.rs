@@ -202,8 +202,8 @@ pub fn pending_for(root: &fs::RootFs, artifact_id: &str) -> Option<PromptChangeP
 // The artifact the proposal names
 // ---------------------------------------------------------------------------
 
-/// PCP-FR-07 / PCP-FR-19: the artifact exists in the active worktree and its
-/// resolved type is `prompt` or `doc` (ASC-FR-06, PPC-FR-06).
+/// PCP-FR-07 / PCP-FR-19: the artifact exists in the active worktree and
+/// is a prompt or a project document (PPC-FR-06, PCP-FR-BITD).
 ///
 /// The two refusals are told apart because the corrections differ: one is a path
 /// to fix, the other is a file to stop proposing against.
@@ -231,6 +231,9 @@ pub fn require_proposable_artifact(
     match crate::artifacts::resolved_type(root, artifact_id) {
         Some(ArtifactType::Prompt | ArtifactType::Doc) => Ok(path),
         Some(ArtifactType::Architecture) if diagrams_only => Ok(path),
+        Some(ArtifactType::Architecture) => Err(ERR_NOT_A_PROMPT_ARTIFACT.to_string()),
+        // PCP-FR-BITD: an HLD file is a project document, whatever its type.
+        _ if crate::factory::hld_text::is_hld_file(root, artifact_id) => Ok(path),
         _ => Err(ERR_NOT_A_PROMPT_ARTIFACT.to_string()),
     }
 }

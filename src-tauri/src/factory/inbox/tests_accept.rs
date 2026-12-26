@@ -51,10 +51,6 @@ fn codes(items: &[AcceptedItem]) -> Vec<&str> {
 fn propose_hld_change(h: &Harness) -> String {
     let app = h.handle();
     h.write("docs/HLD.md", HLD);
-    h.write(
-        ".synthesis/library.toml",
-        "[assignments.\"docs/HLD.md\"]\ntype = \"doc\"\nscope = \"file\"\n",
-    );
     let target = DiscussionTarget::Factory { surface: FactorySurface::Reconcile, subject: None };
     let thread = crate::factory::discussions::open_impl(&app, &BUFFER, &target).unwrap();
     let agent = Participant::Agent {

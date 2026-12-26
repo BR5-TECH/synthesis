@@ -50,6 +50,13 @@ pub fn feature_text<R: Runtime>(app: &AppHandle<R>, feature_id: &str) -> Option<
     feature_of(&root, &record, feature_id).map(|f| (f.title, f.text))
 }
 
+/// PCP-FR-BITD: whether `path` names an HLD file of the project in `root`.
+pub fn is_hld_file(root: &RootFs, path: &str) -> bool {
+    super::settings::read_record(root).is_ok_and(|record| {
+        super::hld::index::hld_paths(root, &record).iter().any(|file| file == path)
+    })
+}
+
 /// PPC-FR-XQMG: the HLD files of the open project.
 pub fn hld_files<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
     let Ok(root) = super::settings::project_root(app) else { return Vec::new() };

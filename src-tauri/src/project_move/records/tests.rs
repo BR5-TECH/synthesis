@@ -46,6 +46,7 @@ fn the_records_arrive_with_the_paths_of_the_destination() {
     laptop.put("streams/wa1.toml", &stream);
     laptop.put("repository/comments/one.jsonl", "{\"eventId\":\"1\"}\n");
     laptop.put("repository/embeddings.sqlite", "x");
+    laptop.put("repository/memory.sqlite", "x");
     laptop.put(&format!("{DRAFT}/draft.toml"), "name = \"Held\"\n");
     laptop.put(&format!("{DRAFT}/history/h1"), "old text");
     laptop.put("factory/state.json", "{}");
@@ -83,6 +84,8 @@ fn the_records_arrive_with_the_paths_of_the_destination() {
         (format!("{DRAFT}/history/h1"), true),
         ("factory/state.json".to_string(), true),
         ("repository/embeddings.sqlite".to_string(), false),
+        // MEM-FR-DXMS.
+        ("repository/memory.sqlite".to_string(), true),
         ("runs/g1/mw/file".to_string(), false),
     ] {
         assert_eq!(host.get(&name).is_some(), there, "{name}");

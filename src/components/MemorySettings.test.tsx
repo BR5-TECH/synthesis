@@ -55,7 +55,11 @@ beforeEach(() => {
     if (cmd.includes("agent_memory")) calls.push([cmd, args]);
     switch (cmd) {
       case "list_agent_memory":
-        return refusal === "memory_unavailable" ? Promise.reject(refusal) : Promise.resolve(stored);
+        return refusal === "memory_unavailable"
+          ? Promise.reject(refusal)
+          : Promise.resolve(
+              stored.filter((e) => args.status === null || e.entry.status === args.status),
+            );
       case "load_agent_memory_settings":
         return Promise.resolve(settings);
       case "save_agent_memory_settings":
@@ -122,7 +126,7 @@ describe("the memory sections", () => {
     await userEvent.type(screen.getByRole("searchbox", { name: "Search the memory" }), "pay");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "All");
     await waitFor(() =>
-      expect(lastCall("list_agent_memory")).toEqual({
+      expect(called("list_agent_memory")).toContainEqual({
         scope: "project",
         status: null,
         query: "pay",
@@ -144,6 +148,7 @@ describe("the memory sections", () => {
     refusal = null;
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
+    expect(screen.getByRole("button", { name: "Add" })).toHaveFocus();
     expect(lastCall("save_agent_memory_entry")).toEqual({
       scope: "project",
       id: null,
@@ -171,12 +176,18 @@ describe("the memory sections", () => {
     );
   });
 
-  it("MMU-FR-MLWU: an erase asks first, and Keep erases nothing", async () => {
-    stored = [entry("a"), entry("b")];
+  it("MMU-FR-MLWU: an erase asks first, and Keep and Escape erase nothing", async () => {
+    stored = [entry("a"), entry("b"), entry("c", { status: "superseded" })];
     openProject();
     await userEvent.click(await screen.findByRole("button", { name: "Erase Title a" }));
-    expect(screen.getByRole("group", { name: /can not be undone/ })).toBeInTheDocument();
+    const one = screen.getByRole("group", { name: /can not be undone/ });
+    // Below the pointer of the first click, so a double click erases nothing.
+    expect(within(one).getAllByRole("button").slice(-1)[0]).toHaveTextContent("Keep");
     await userEvent.click(screen.getByRole("button", { name: "Keep" }));
+    const asker = screen.getByRole("button", { name: "Erase Title a" });
+    expect(asker).toHaveFocus();
+    await userEvent.keyboard("{Enter}{Escape}");
+    expect(screen.queryByRole("group", { name: /can not be undone/ })).toBeNull();
     expect(called("erase_agent_memory")).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Erase Title a" }));
     await userEvent.click(screen.getByRole("button", { name: "Erase" }));
@@ -184,7 +195,7 @@ describe("the memory sections", () => {
       expect(called("erase_agent_memory")).toEqual([{ scope: "project", id: "a" }]),
     );
     await userEvent.click(screen.getByRole("button", { name: "Erase all" }));
-    const question = screen.getByRole("group", { name: /all 2 entries and the record/ });
+    const question = screen.getByRole("group", { name: /all 3 entries, also the replaced and forgotten ones, and the record/ });
     await userEvent.click(within(question).getByRole("button", { name: "Erase all" }));
     await waitFor(() =>
       expect(lastCall("erase_agent_memory")).toEqual({ scope: "project", id: null }),

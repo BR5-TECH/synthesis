@@ -13,13 +13,19 @@ const COMMON: [&str; 54] = [
 ];
 
 /// The words of a text that carry its subject, in lower case, with a plural or
-/// a verb ending taken off.
-pub fn words(text: &str) -> BTreeSet<String> {
+/// a verb ending taken off. Each one stands one time, in the order of the text.
+pub fn words_in_order(text: &str) -> Vec<String> {
+    let mut seen = BTreeSet::new();
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| word.chars().count() > 2 && !COMMON.contains(word))
         .map(stem)
+        .filter(|word| seen.insert(word.clone()))
         .collect()
+}
+
+pub fn words(text: &str) -> BTreeSet<String> {
+    words_in_order(text).into_iter().collect()
 }
 
 fn stem(word: &str) -> String {
@@ -50,6 +56,16 @@ pub fn same_subject((title, body): (&str, &str), (other, other_body): (&str, &st
     let whole = |title: &str, body: &str| words(&format!("{title} {body}"));
     let (shared, part) = overlap(&whole(title, body), &whole(other, other_body));
     shared >= 3 && part >= 0.5
+}
+
+/// Whether a comment holds these words, whatever their case and their spaces.
+/// The words must say something: 12 characters or more, or the whole comment.
+pub fn quotes(comment: &str, words: &str) -> bool {
+    let plain = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let (comment, words) = (plain(comment), plain(words));
+    !words.is_empty()
+        && comment.contains(&words)
+        && (words.chars().count() >= 12 || words.len() == comment.len())
 }
 
 /// Two texts that differ in case, space, and the last full stop alone.
@@ -97,11 +113,11 @@ pub fn looks_like_credential(text: &str) -> bool {
     }) || has_named_secret(text)
 }
 
-/// A long run with no word in it: mixed case and digits, and no path.
+/// A long run with no word in it: mixed case and digits, and no path. A key of
+/// 40 characters or more can hold a `/`, as the ones of AWS do.
 fn is_random(run: &str) -> bool {
     let has = |test: fn(&char) -> bool| run.chars().filter(test).count();
-    run.len() >= 32
-        && !run.contains('/')
+    run.len() >= if run.contains('/') { 40 } else { 32 }
         && !run.contains('.')
         && has(char::is_ascii_digit) >= 4
         && has(char::is_ascii_uppercase) >= 4
@@ -114,13 +130,15 @@ fn has_named_secret(text: &str) -> bool {
     SECRET_NAMES.iter().any(|name| {
         lower.match_indices(name).any(|(at, _)| {
             let rest = lower[at + name.len()..].trim_start_matches(['"', '\'', '`', ' ']);
-            let Some(rest) = rest.strip_prefix([':', '=']) else { return false };
+            let is = rest.strip_prefix([':', '=']).or_else(|| rest.strip_prefix("is "));
+            let Some(rest) = is else { return false };
             let value = rest.trim_start_matches(['"', '\'', '`', ' ']);
             let value: String = value
                 .chars()
                 .take_while(|c| !c.is_whitespace() && !"\"'`,;".contains(*c))
                 .collect();
-            value.len() >= 6 && value.chars().any(|c| c.is_ascii_digit())
+            let has = |test: fn(char) -> bool| value.chars().any(test);
+            value.len() >= 6 && has(|c| c.is_ascii_digit()) && has(char::is_alphabetic)
         })
     })
 }
@@ -140,6 +158,8 @@ mod tests {
             "the password: \"hunter22\"",
             "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcDEF123456",
             "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z",
+            "wJalrXUtnFEMI/K7MDENG/bPxRfiCY1234567890KEY",
+            "The token is abc123def.",
         ] {
             assert!(looks_like_credential(secret), "{secret}");
         }
@@ -150,8 +170,20 @@ mod tests {
             "The rule is in specifications/core/MEM-agent-memory.md MEM-FR-ZSLS.",
             "Commit 7187e9325f4a4d1f0c1e2b3a4d5e6f708192a3b4 starts the branch.",
             "The skill sk-learn is not used.",
+            "The token is 32 characters long, and the secret is safe.",
+            "The password is typed two times.",
         ] {
             assert!(!looks_like_credential(text), "{text}");
+        }
+    }
+
+    // MRT-FR-CWBM.
+    #[test]
+    fn a_quote_is_a_whole_comment_or_a_part_that_says_something() {
+        let comment = "Please forget  where I live.";
+        assert!(quotes(comment, "forget where I LIVE") && quotes("Forget it", "forget it"));
+        for words in ["", "forget", "where", "forget where they live"] {
+            assert!(!quotes(comment, words), "{words}");
         }
     }
 

@@ -53,6 +53,8 @@ export interface MemoryEvent {
   cause: "agent" | "review" | "author" | "expired";
   turnId: string | null;
   undoable: boolean;
+  /** The author took this change back. */
+  undone: boolean;
 }
 
 /** GSS-FR-ISEW. */

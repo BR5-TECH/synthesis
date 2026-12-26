@@ -14,6 +14,7 @@ vi.mock("../logging", () => ({
 
 import { dispatchTurnsFor, postReply } from "./useConversationSession";
 import { refreshAgentGroupSwitch, resetAgentGroupSwitch } from "../state/agentGroupSwitch";
+import { markCommentOnly } from "../state/commentOnly";
 import { beginSpeechPost, finishSpeechPost, resetSpeechPostsForTest } from "../state/speechPosts";
 import {
   clearAllDiscussionSessions,
@@ -128,6 +129,15 @@ describe("the comment that ends a speech", () => {
 });
 
 describe("dispatching from the shared surface (CTA-FR-QUXJ, CTA-FR-UUXA)", () => {
+  it("CTA-FR-RNUX: Comment only starts no turn, also with a mention", async () => {
+    serve(new Set());
+    const unmark = markCommentOnly("@arch a remark");
+    dispatchTurnsFor(discussion("@arch a remark"), "@arch a remark", AGENTS);
+    unmark();
+    await settle();
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "dispatch_agent_turn")).toEqual([]);
+  });
+
   it("AGC-FR-05, CVP-FR-47: sends the origin the backend reads and stands the pending turn", async () => {
     serve(new Set());
     dispatchTurnsFor(discussion("@arch thoughts?"), "@arch thoughts?", AGENTS);

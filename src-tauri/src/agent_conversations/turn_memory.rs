@@ -4,7 +4,9 @@
 
 use super::*;
 use crate::agent_memory::core::{TurnMemory, Writer};
-use crate::agent_memory::model::{Cause, Episode, NeedsCheck, Recalled, SourceState};
+use crate::agent_memory::model::{
+    ChangeKind, Episode, MemoryEvent, NeedsCheck, Recalled, SourceState,
+};
 use crate::agent_memory::{memory_of, AgentMemory};
 use crate::tools::memory_tools::{self, day, Binding};
 
@@ -134,7 +136,10 @@ pub(super) fn add_memory_sections<R: tauri::Runtime>(
             buffer,
             &[Domain::Ai],
             "agent memory could not be read for a turn",
-            log_fields! { "discussionId" => origin.discussion_id(), "code" => error.code() },
+            log_fields! {
+                "discussionId" => origin.discussion_id(), "code" => error.code(),
+                "reason" => error.reason(),
+            },
         );
     }
     let recent = recent.unwrap_or_default();
@@ -176,7 +181,7 @@ pub(super) fn recall_tool<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
 ) -> rig::tool::DynamicTool {
-    let writer = Writer { cause: Cause::Agent, turn_id: None, discussion_id: None, allowed: false };
+    let writer = Writer::turn(None, None, false);
     let (app, roots) = (app.clone(), roots.owned());
     let binding = Binding { app, roots, writer, author_words: Box::new(Vec::new) };
     memory_tools::tools(binding, &[memory_tools::RECALL]).remove(0)
@@ -223,12 +228,8 @@ pub(super) fn insert_writing_tools<R: tauri::Runtime>(
     {
         return;
     }
-    let writer = Writer {
-        cause: Cause::Agent,
-        turn_id: Some(turn.id.clone()),
-        discussion_id: Some(origin.discussion_id().to_string()),
-        allowed: true,
-    };
+    let writer =
+        Writer::turn(Some(turn.id.clone()), Some(origin.discussion_id().to_string()), true);
     // MRT-FR-CWBM: the comment that started the turn, and each later one of the
     // author, which the turn gets as steering. The turn of a speech reads the
     // comment that the speech became.
@@ -282,6 +283,14 @@ pub(super) fn note_episode<R: tauri::Runtime, E>(
     let mine = |c: &&comments::Comment| matches!(&c.author, Participant::Agent { agent_id, .. } if *agent_id == plan.agent.id);
     let Some(answer) = discussion.comments.iter().rev().find(mine) else { return };
     let Some(spoken) = comments::spoken_part(&answer.body) else { return };
+    // MEM-FR-RDYM: a turn that erased an entry tells what it erased.
+    let changes = memory.events(&discussion.id).unwrap_or_default();
+    let erased = |e: &MemoryEvent| {
+        e.change == ChangeKind::Erased && e.turn_id.as_deref() == Some(plan.turn_id.as_str())
+    };
+    if changes.iter().any(erased) {
+        return;
+    }
     let request = plan.request.input.iter().find(|s| s.tag == TAG_CURRENT_COMMENT);
     let episode = Episode {
         discussion_id: discussion.id.clone(),
@@ -297,7 +306,9 @@ pub(super) fn note_episode<R: tauri::Runtime, E>(
             app.project_store::<TurnRegistry>().buffer(),
             &[Domain::Ai],
             "the episode of a turn could not be kept",
-            log_fields! { "turnId" => &plan.turn_id, "code" => error.code() },
+            log_fields! {
+                "turnId" => &plan.turn_id, "code" => error.code(), "reason" => error.reason(),
+            },
         );
     }
 }
@@ -308,26 +319,27 @@ pub(crate) fn review_in_background<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: OwnedRoots,
     discussion: comments::Discussion,
-) {
+) -> Option<std::thread::JoinHandle<()>> {
     use tauri::Manager;
     if !crate::agent_memory::is_on(app) {
-        return;
+        return None;
     }
-    let Some(store) = app.try_state::<GlobalSettingsStore>() else { return };
+    let store = app.try_state::<GlobalSettingsStore>()?;
     let answered = discussion.comments.iter().any(|c| {
         matches!(&c.author, Participant::Agent { agent_id, .. }
             if agents::default_agent::is_default_id(&store, agent_id))
     });
     if !answered {
-        return;
+        return None;
     }
     let memory = memory_of(app, Some(&roots));
     let app = app.clone();
-    crate::project_scope::context::thread_spawn(move || review_now(&app, &memory, &discussion));
+    let review = move || review_now(&app, &memory, &discussion);
+    Some(crate::project_scope::context::thread_spawn(review))
 }
 
 /// [`review_in_background`] on the calling thread.
-pub(super) fn review_now<R: tauri::Runtime>(
+fn review_now<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     memory: &AgentMemory,
     discussion: &comments::Discussion,
@@ -367,7 +379,10 @@ pub(super) fn review_now<R: tauri::Runtime>(
             buffer,
             &[Domain::Ai],
             "the review of a discussion for the agent memory failed",
-            log_fields! { "discussionId" => &discussion.id, "code" => error.code() },
+            log_fields! {
+                "discussionId" => &discussion.id, "code" => error.code(),
+                "reason" => error.reason(),
+            },
         ),
     }
 }

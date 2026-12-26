@@ -132,6 +132,7 @@ function EntryForm({
   useEffect(() => title.current?.focus(), []);
 
   const save = () => {
+    if (busy) return;
     setBusy(true);
     setError(null);
     api
@@ -216,7 +217,7 @@ function EntryForm({
         <button
           type="submit"
           className="btn btn--primary btn--sm"
-          disabled={busy || !draft.title.trim() || !draft.body.trim()}
+          disabled={!draft.title.trim() || !draft.body.trim()}
         >
           Save
         </button>
@@ -225,7 +226,11 @@ function EntryForm({
   );
 }
 
-/** MMU-FR-MLWU: a question in the place of the actions that asked it. */
+/**
+ * MMU-FR-MLWU: a question in the place of the actions that asked it. `Keep`
+ * stands last, below the pointer that asked, so that a double click erases
+ * nothing.
+ */
 function Confirm({
   question,
   action,
@@ -238,21 +243,50 @@ function Confirm({
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => keep.current?.focus(), []);
   return (
-    <div className="mem-confirm" role="group" aria-label={question}>
+    <div
+      className="mem-confirm"
+      role="group"
+      aria-label={question}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        onAnswer(false);
+      }}
+    >
       <span>{question}</span>
-      <button
-        ref={keep}
-        type="button"
-        className="btn btn--default btn--sm"
-        onClick={() => onAnswer(false)}
-      >
-        Keep
-      </button>
-      <button type="button" className="btn btn--danger btn--sm" onClick={() => onAnswer(true)}>
-        {action}
-      </button>
+      <div className="mem-confirm__answers">
+        <button type="button" className="btn btn--danger btn--sm" onClick={() => onAnswer(true)}>
+          {action}
+        </button>
+        <button
+          ref={keep}
+          type="button"
+          className="btn btn--default btn--sm mem-confirm__keep"
+          onClick={() => onAnswer(false)}
+        >
+          Keep
+        </button>
+      </div>
     </div>
   );
+}
+
+/**
+ * Gives the focus back to the control that opened a form or a question. The
+ * control comes back with the change of mode, so the focus waits for it.
+ */
+function useReturnFocus<Mode extends string>(mode: Mode | "read") {
+  const controls = useRef(new Map<string, HTMLButtonElement | null>());
+  const before = useRef(mode);
+  useEffect(() => {
+    if (mode === "read" && before.current !== "read") {
+      controls.current.get(before.current)?.focus();
+    }
+    before.current = mode;
+  }, [mode]);
+  return (name: Mode) => (control: HTMLButtonElement | null) => {
+    controls.current.set(name, control);
+  };
 }
 
 function EntryRow({
@@ -260,17 +294,20 @@ function EntryRow({
   recalled,
   shown,
   onChanged,
+  onErased,
 }: {
   scope: MemoryScope;
   recalled: RecalledEntry;
   /** MMU-FR-PSDP: this entry was asked for. */
   shown: boolean;
   onChanged: () => void;
+  onErased: () => void;
 }) {
   const { entry, needsCheck } = recalled;
   const [mode, setMode] = useState<"read" | "edit" | "erase">("read");
   const [error, setError] = useState<string | null>(null);
   const row = useRef<HTMLLIElement>(null);
+  const opener = useReturnFocus<"edit" | "erase">(mode);
   const active = entry.status === "active";
 
   useEffect(() => {
@@ -279,9 +316,9 @@ function EntryRow({
     row.current?.focus({ preventScroll: true });
   }, [shown]);
 
-  const run = (call: Promise<unknown>) => {
+  const run = (call: Promise<unknown>, done = onChanged) => {
     setError(null);
-    call.then(onChanged).catch((e) => setError(memoryErrorMessage(e)));
+    call.then(done).catch((e) => setError(memoryErrorMessage(e)));
   };
 
   if (mode === "edit") {
@@ -334,7 +371,7 @@ function EntryRow({
           action="Erase"
           onAnswer={(yes) => {
             setMode("read");
-            if (yes) run(api.eraseAgentMemory(scope, entry.id));
+            if (yes) run(api.eraseAgentMemory(scope, entry.id), onErased);
           }}
         />
       ) : (
@@ -352,6 +389,7 @@ function EntryRow({
                 {entry.pinned ? "Pinned" : "Pin"}
               </button>
               <button
+                ref={opener("edit")}
                 type="button"
                 className="btn btn--ghost btn--sm"
                 aria-label={`Edit ${entry.title}`}
@@ -362,6 +400,7 @@ function EntryRow({
             </>
           )}
           <button
+            ref={opener("erase")}
             type="button"
             className="btn btn--ghost btn--icon btn--sm"
             aria-label={`Erase ${entry.title}`}
@@ -388,8 +427,12 @@ function MemoryList({
   const [status, setStatus] = useState<MemoryStatus | "all">(request ? "all" : "active");
   const [entries, setEntries] = useState<RecalledEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** MMU-FR-MLWU: how many entries the section has, whatever their status. */
+  const [total, setTotal] = useState(0);
   const [mode, setMode] = useState<"read" | "add" | "erase">("read");
   const latest = useRef(0);
+  const add = useRef<HTMLButtonElement | null>(null);
+  const opener = useReturnFocus<"add" | "erase">(mode);
 
   // MMU-FR-PSDP: the entry can have any status, and no search hides it.
   const asked = useRef(request?.nonce ?? null);
@@ -402,11 +445,14 @@ function MemoryList({
 
   const read = useCallback(() => {
     const own = ++latest.current;
-    api
-      .listAgentMemory(scope, status === "all" ? null : status, query)
-      .then((list) => {
+    Promise.all([
+      api.listAgentMemory(scope, status === "all" ? null : status, query),
+      api.listAgentMemory(scope, null, ""),
+    ])
+      .then(([list, all]) => {
         if (own !== latest.current) return;
         setEntries(list ?? []);
+        setTotal(all?.length ?? 0);
         setError(null);
       })
       .catch((e) => {
@@ -427,19 +473,28 @@ function MemoryList({
   // An answer that comes after the unmount changes nothing.
   useEffect(
     () => () => {
-      latest.current = Number.POSITIVE_INFINITY;
+      latest.current += 1;
     },
     [],
   );
 
   const filtered = query.trim() !== "" || status !== "active";
   const count = entries?.length ?? 0;
+  const erased = () => {
+    add.current?.focus();
+    read();
+  };
+  const addButton = opener("add");
   return (
     <SettingsCard
       testId="memory-list"
       title={scope === "author" ? "What Gerald knows about you" : "What Gerald knows about this project"}
       action={
         <button
+          ref={(control) => {
+            add.current = control;
+            addButton(control);
+          }}
           type="button"
           className="btn btn--default btn--sm"
           disabled={mode === "add" || error !== null}
@@ -504,29 +559,31 @@ function MemoryList({
               recalled={recalled}
               shown={request?.entryId === recalled.entry.id}
               onChanged={read}
+              onErased={erased}
             />
           ))}
         </ul>
       )}
-      {count > 0 && !filtered && (
+      {total > 0 && !filtered && (
         <div className="mem-foot">
           {mode === "erase" ? (
             <Confirm
-              question={`Erase ${count === 1 ? "this entry" : `all ${count} entries`}${
-                scope === "project" ? " and the record of recent work" : ""
-              }? This can not be undone.`}
+              question={`Erase ${total === 1 ? "the one entry" : `all ${total} entries`}${
+                count < total ? ", also the replaced and forgotten ones" : ""
+              }${scope === "project" ? ", and the record of recent work" : ""}? This can not be undone.`}
               action="Erase all"
               onAnswer={(yes) => {
                 setMode("read");
                 if (!yes) return;
                 api
                   .eraseAgentMemory(scope, null)
-                  .then(read)
+                  .then(erased)
                   .catch((e) => setError(memoryErrorMessage(e)));
               }}
             />
           ) : (
             <button
+              ref={opener("erase")}
               type="button"
               className="btn btn--ghost btn--sm"
               onClick={() => setMode("erase")}

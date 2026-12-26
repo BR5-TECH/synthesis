@@ -26,12 +26,12 @@ impl SourceProbe for FakeSources {
 #[derive(Default)]
 struct FakeReviewer {
     calls: AtomicUsize,
-    changes: Mutex<Vec<ReviewChange>>,
+    changes: Mutex<Vec<Reviewed>>,
     fails: bool,
 }
 
 impl MemoryReviewer for FakeReviewer {
-    fn review(&self, _: &[ReviewComment], _: &[MemoryEntry]) -> Result<Vec<ReviewChange>, String> {
+    fn review(&self, _: &[ReviewComment], _: &[MemoryEntry]) -> Result<Vec<Reviewed>, String> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         match self.fails {
             true => Err("refused".into()),
@@ -60,6 +60,7 @@ fn world_with(reviewer: FakeReviewer) -> World {
         sources: sources.clone(),
         reviewer: Some(reviewer.clone()),
         clock: Arc::new(move || clock.load(Ordering::SeqCst)),
+        writes: Arc::default(),
     });
     World { memory, author, project, now, sources, reviewer }
 }
@@ -73,12 +74,7 @@ fn draft(kind: Kind, title: &str, body: &str) -> Draft {
 }
 
 fn agent() -> Writer {
-    Writer {
-        cause: Cause::Agent,
-        turn_id: Some("t1".into()),
-        discussion_id: Some("d1".into()),
-        allowed: true,
-    }
+    Writer::turn(Some("t1".into()), Some("d1".into()), true)
 }
 
 impl World {
@@ -255,12 +251,18 @@ fn an_undo_reverses_the_last_change_of_an_entry_and_no_earlier_one() {
     w.memory.revise(&old.id, Revision { body, ..Revision::default() }, &agent()).unwrap();
     let revised = w.last_event();
     assert_eq!(w.memory.undo(&added.id).unwrap_err(), MemoryError::UndoNotPossible);
+    w.memory.pin(&old.id, true).unwrap();
     w.memory.undo(&revised.id).unwrap();
-    assert_eq!(w.project.get(&old.id).unwrap().unwrap().body, "Payments use Stripe.");
+    let back = w.project.get(&old.id).unwrap().unwrap();
+    assert_eq!((back.body.as_str(), back.pinned), ("Payments use Stripe.", true));
+    // MMU-FR-PTPH: the undo is no change of its own. It marks the one it reversed.
+    let shown = w.memory.events("d1").unwrap();
+    let marks: Vec<_> = shown.iter().map(|e| (e.change, e.undone, e.undoable)).collect();
+    assert_eq!(marks, [(ChangeKind::Added, false, false), (ChangeKind::Revised, true, false)]);
 
     w.memory.retire(&old.id, RetireReason::Outdated, &agent()).unwrap();
     let retired = w.last_event();
-    assert_eq!(retired.change, ChangeKind::Retired);
+    assert_eq!((retired.change, retired.undone), (ChangeKind::Retired, false));
     w.memory.undo(&retired.id).unwrap();
     assert_eq!(w.status(&old.id), Some(Status::Active));
 
@@ -379,7 +381,7 @@ fn recent_work_comes_from_other_discussions_and_at_most_two_of_one() {
 fn a_turn_that_may_not_write_and_a_memory_that_is_off_change_nothing() {
     let w = world();
     let kept = w.add("Editor", "Zed.");
-    let reader = Writer { allowed: false, ..agent() };
+    let reader = Writer::turn(None, None, false);
     let off = AgentMemory::off();
     for (memory, writer, code) in
         [(&w.memory, &reader, "memory_not_allowed"), (&off, &agent(), "memory_off")]
@@ -414,6 +416,7 @@ fn a_store_that_is_not_available_leaves_the_other_scope() {
         sources: w.sources.clone(),
         reviewer: None,
         clock: Arc::new(|| 1_800_000_000),
+        writes: Arc::default(),
     });
     let (given, error) = broken.recall_for_turn("Which editor?", "");
     assert_eq!((given.author.len(), given.project.len()), (0, 1));
@@ -445,8 +448,13 @@ fn a_review_applies_its_changes_under_the_rules_and_reads_a_comment_one_time() {
         ReviewChange::Retire { id: old.id.clone() },
     ];
     changes.extend((0..6).map(|i| add(&format!("Subject{i}"), &format!("Body{i}"))));
+    let quoted = |change, words: &str| Reviewed { change, author_words: words.into() };
+    let mut changes: Vec<Reviewed> = changes.into_iter().map(|c| quoted(c, "We moved.")).collect();
+    // What rests on the words of an agent, or on none, is left out.
+    changes.insert(0, quoted(add("From an agent", "x"), "Noted by the agent."));
+    changes.insert(0, quoted(add("From nobody", "x"), ""));
     *w.reviewer.changes.lock().unwrap() = changes;
-    let comments = [said(true, "1", "We moved."), said(false, "2", "Noted.")];
+    let comments = [said(true, "1", "We moved."), said(false, "2", "Noted by the agent.")];
     assert_eq!(w.memory.review("d9", &comments), Ok(Some(5)));
     assert_eq!(w.status(&old.id), Some(Status::Retired));
     assert_eq!(w.author.list(None).unwrap().len(), 4);
@@ -454,7 +462,7 @@ fn a_review_applies_its_changes_under_the_rules_and_reads_a_comment_one_time() {
     assert!(events.iter().all(|e| e.cause == Cause::Review && e.undoable), "{events:?}");
 
     assert_eq!(w.memory.review("d9", &comments), Ok(None), "nothing new from the author");
-    let later = [comments[0].clone(), said(true, "3", "One more thing.")];
+    let later = [comments[0].clone(), said(true, "3", "We moved.")];
     assert!(matches!(w.memory.review("d9", &later), Ok(Some(_))));
     assert_eq!(w.reviewer.calls.load(Ordering::SeqCst), 2);
     assert_eq!(w.memory.review("d8", &[said(false, "1", "x")]), Ok(None));
@@ -488,6 +496,20 @@ fn an_erased_text_is_not_in_the_file() {
     apply(&store, vec![Write::put(secret.clone()), Write::put(entry("b", "Editor", "Zed."))]);
     secret.body = format!("{words} in September.");
     apply(&store, vec![Write::put(secret)]);
+    let held = store.get("a").unwrap().unwrap();
+    let event = Event {
+        id: "e1".into(),
+        at: held.updated_at.clone(),
+        change: ChangeKind::Revised,
+        entry_id: "a".into(),
+        title: words.into(),
+        cause: Cause::Agent,
+        turn_id: None,
+        discussion_id: None,
+        before: Some(held),
+        undoes: None,
+    };
+    store.apply(&Batch { writes: Vec::new(), events: vec![event] }).unwrap();
     let episode = Episode {
         discussion_id: "d1".into(),
         subject: "note".into(),
@@ -577,4 +599,81 @@ fn vectors_find_what_words_do_not_and_their_failure_leaves_the_words() {
         assert_eq!(ids(store.similar("Billing", "Adyen.", 5).unwrap()), expected);
         assert_eq!(ids(store.search("release", 5).unwrap())[0], "day");
     }
+}
+
+// MEM-FR-RDYM, MEM-FR-ZSLS: the record of recent work goes to later discussions,
+// so it loses what tells the same as an erased entry, and it takes no credential.
+#[test]
+fn the_record_of_recent_work_keeps_no_erased_text_and_no_credential() {
+    let w = world();
+    let turn = |request: &str, answer: &str| {
+        let episode = Episode {
+            discussion_id: "d2".into(),
+            subject: "note".into(),
+            agent: "Gerald".into(),
+            at: String::new(),
+            request: request.into(),
+            answer: answer.into(),
+        };
+        w.memory.note_turn(episode).unwrap();
+    };
+    turn("Remember that I live in the old town of Gdynia.", "You live in Gdynia, in the old town.");
+    turn("Is the importer ready?", "The importer waits for a review.");
+    turn("Use ghp_abcdefghijklmnop0123 for the push.", "I did not use it.");
+    let home = w.add("Home town", "The author lives in the old town of Gdynia.");
+    w.memory.erase(&home.id, &Writer::author()).unwrap();
+    let left = w.project.recent_episodes(10).unwrap();
+    let left: Vec<&str> = left.iter().map(|e| e.request.as_str()).collect();
+    assert_eq!(left, ["Is the importer ready?"]);
+}
+
+// MEM contract surface: what the author does in Settings.
+#[test]
+fn the_author_finds_pins_and_erases_the_entries_of_a_scope() {
+    let w = world();
+    let editor = w.add("Editor", "The author uses Zed.");
+    let old = w.add("Release day", "Tuesday.");
+    w.memory.retire(&old.id, RetireReason::Outdated, &Writer::author()).unwrap();
+    let find = |status, query| {
+        let found = w.memory.list(Scope::Project, status, Some(query)).unwrap();
+        found.into_iter().map(|r| r.entry.id).collect::<Vec<_>>()
+    };
+    assert_eq!(find(None, "zed editor"), [editor.id.as_str()]);
+    assert_eq!(find(Some(Status::Retired), " "), [old.id.as_str()]);
+    assert!(find(None, "zed tuesday").is_empty(), "each word must be there");
+    assert!(w.memory.pin(&editor.id, true).unwrap().pinned);
+    assert_eq!(w.memory.pin(&old.id, true).unwrap_err(), MemoryError::NotFound);
+    let episode = Episode {
+        discussion_id: "d2".into(),
+        subject: "note".into(),
+        agent: "Gerald".into(),
+        at: String::new(),
+        request: "a".into(),
+        answer: "b".into(),
+    };
+    w.memory.note_turn(episode).unwrap();
+    w.memory.erase_scope(Scope::Project, &Writer::author()).unwrap();
+    assert!(w.project.list(None).unwrap().is_empty());
+    assert!(w.project.recent_episodes(1).unwrap().is_empty());
+}
+
+// MEM-FR-HHEY, MEM-FR-PLMB: the size of the project part of a turn, and the
+// best of both scopes in a search.
+#[test]
+fn a_recall_keeps_its_limits() {
+    let w = world();
+    for i in 0..12 {
+        let long = format!("importer {}", "x".repeat(980));
+        w.add(
+            &format!("Subject{i}"),
+            &long.replace("x", &format!("{i}")).chars().take(990).collect::<String>(),
+        );
+        let draft = draft(Kind::Fact, &format!("Mine{i}"), &format!("importer {i}{i}{i}"));
+        w.memory.remember(Scope::Author, draft, &[], &[], &agent()).unwrap();
+    }
+    let (given, _) = w.memory.recall_for_turn("importer", "");
+    assert_eq!(given.project.len(), 6, "990 characters and a title, up to 6,000");
+    let found = w.memory.recall("importer", None).unwrap().entries;
+    let scopes = |scope| found.iter().filter(|r| r.entry.scope == scope).count();
+    assert_eq!((scopes(Scope::Project), scopes(Scope::Author)), (5, 5));
 }

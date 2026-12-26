@@ -579,7 +579,7 @@ describe("the rules the surfaces share", () => {
     }
     // The model is chosen in the editor, and no note speaks of "this provider".
     expect(availabilityNote("model_unavailable")).toBe(
-      "The active AI API provider does not offer this model. Choose another model in the editor.",
+      "The active AI API provider does not offer this model. Choose another model for the agent.",
     );
     for (const state of [
       "provider_unconfigured",

@@ -13509,7 +13509,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (typeof o?.discussionId !== "string" || !idField || typeof o.target[idField] !== "string") {
         throw "invalid args `origin` for command `dispatch_agent_turn`: missing field `discussionId`";
       }
-      const agent = agentsRegistry.find(
+      // AGR-FR-EVUC: the default agent answers with the model of the project.
+      const lead = { ...defaultAgent, modelId: defaultAgentModel?.modelId ?? defaultAgent.modelId };
+      const agent = [lead, ...agentsRegistry].find(
         (x) => x.nickname.toLowerCase() === String(a.nickname).toLowerCase(),
       );
       if (!agent) {

@@ -116,6 +116,18 @@ mod tests {
             ("propose_change_edits", serde_json::json!({ "path": "p.md" }), "p.md"),
             ("propose_new_change", serde_json::json!({ "name": "split" }), "split"),
             ("propose_prompt_changes", serde_json::json!({ "path": "q.md" }), "q.md"),
+            // MRT-FR-NFTM.
+            ("remember", serde_json::json!({ "title": "Editor", "body": "Zed." }), "Editor"),
+            ("recall", serde_json::json!({ "query": "editor" }), "editor"),
+            ("confirm_memory", serde_json::json!({ "id": "m1" }), "m1"),
+            ("forget", serde_json::json!({ "id": "m2", "reason": "wrong" }), "m2"),
+            ("read_discussion", serde_json::json!({ "discussion_id": "d1" }), "d1"),
+            // DLT-FR-TBFB.
+            (
+                "delegate_tasks",
+                serde_json::json!({ "tasks": [{ "title": "a" }, { "agent": "sec" }] }),
+                "copy, sec",
+            ),
         ];
         for (tool, arguments, expected) in cases {
             assert_eq!(key_input_of(tool, &arguments).as_deref(), Some(expected), "{tool}");
@@ -149,6 +161,9 @@ mod tests {
         assert_eq!(key_input_of("read_file", &serde_json::json!({})), None);
         assert_eq!(key_input_of("read_file", &serde_json::json!({ "path": "   " })), None);
         assert_eq!(key_input_of("read_file", &serde_json::json!({ "path": 7 })), None);
+        // MEM-FR-ZSLS: the title of a refused entry goes into no record.
+        let secret = serde_json::json!({ "title": "ghp_abcdefghijklmnop0123" });
+        assert_eq!(key_input_of("remember", &secret), None);
         assert_eq!(native_key_input_of("openrouter:web_search", "not json"), None);
     }
 

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::agent_memory::model::{Draft, Kind, MemoryEntry, Scope};
-use crate::agent_memory::ports::{MemoryReviewer, ReviewChange, ReviewComment};
+use crate::agent_memory::ports::{MemoryReviewer, ReviewChange, ReviewComment, Reviewed};
 use crate::project::OpenProject;
 use crate::project_scope::ProjectStores;
 
@@ -45,23 +45,35 @@ enum Written {
     },
 }
 
+/// One change with the words that it rests on.
+#[derive(Deserialize)]
+struct Quoted {
+    #[serde(flatten)]
+    change: Written,
+    #[serde(default)]
+    author_words: String,
+}
+
 /// The changes of a reply. A change that does not read is left out; a reply
 /// with no list at all is a failure.
-pub(super) fn changes_of(reply: &str) -> Option<Vec<ReviewChange>> {
+pub(super) fn changes_of(reply: &str) -> Option<Vec<Reviewed>> {
     let object = reply.get(reply.find('{')?..=reply.rfind('}')?)?;
     let value: serde_json::Value = serde_json::from_str(object).ok()?;
     let written = value.get("changes")?.as_array()?.iter();
     let changes = written.filter_map(|change| serde_json::from_value(change.clone()).ok());
     Some(
         changes
-            .map(|change| match change {
-                Written::Add { scope, kind, title, body, replaces } => ReviewChange::Add {
-                    scope,
-                    draft: Draft { kind, title, body, sources: Vec::new(), expires_at: None },
-                    replaces,
-                },
-                Written::Revise { id, title, body } => ReviewChange::Revise { id, title, body },
-                Written::Retire { id } => ReviewChange::Retire { id },
+            .map(|Quoted { change, author_words }| {
+                let change = match change {
+                    Written::Add { scope, kind, title, body, replaces } => ReviewChange::Add {
+                        scope,
+                        draft: Draft { kind, title, body, sources: Vec::new(), expires_at: None },
+                        replaces,
+                    },
+                    Written::Revise { id, title, body } => ReviewChange::Revise { id, title, body },
+                    Written::Retire { id } => ReviewChange::Retire { id },
+                };
+                Reviewed { change, author_words }
             })
             .collect(),
     )
@@ -93,7 +105,7 @@ impl<R: tauri::Runtime> MemoryReviewer for ModelReviewer<R> {
         &self,
         said: &[ReviewComment],
         related: &[MemoryEntry],
-    ) -> Result<Vec<ReviewChange>, String> {
+    ) -> Result<Vec<Reviewed>, String> {
         use tauri::Manager;
         let app = &self.0;
         let store = app.state::<GlobalSettingsStore>();
@@ -137,13 +149,15 @@ mod tests {
             { \"action\": \"add\", \"scope\": \"author\", \"kind\": \"preference\", \"title\": \"T\", \"body\": \"B\" },\
             { \"action\": \"erase\", \"id\": \"x\" },\
             { \"action\": \"revise\", \"id\": \"a\", \"body\": \"New\" },\
-            { \"action\": \"retire\", \"id\": \"b\" } ] }\n```";
+            { \"action\": \"retire\", \"id\": \"b\", \"author_words\": \"Drop it\" } ] }\n```";
         let changes = changes_of(reply).expect("the changes");
         assert_eq!(changes.len(), 3);
-        assert!(matches!(&changes[0], ReviewChange::Add { scope: Scope::Author, .. }));
+        assert!(matches!(&changes[0].change, ReviewChange::Add { scope: Scope::Author, .. }));
         let revised =
             ReviewChange::Revise { id: "a".into(), title: None, body: Some("New".into()) };
-        assert_eq!(changes[1..], [revised, ReviewChange::Retire { id: "b".into() }]);
+        assert_eq!(changes[1].change, revised);
+        assert_eq!(changes[2].change, ReviewChange::Retire { id: "b".into() });
+        assert_eq!(changes[2].author_words, "Drop it");
         assert_eq!(changes_of("{ \"changes\": [] }"), Some(Vec::new()));
         assert_eq!(changes_of("Nothing to save."), None);
     }

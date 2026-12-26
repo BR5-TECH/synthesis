@@ -21,7 +21,7 @@ mod store_contract_tests;
 #[cfg(test)]
 mod tests;
 
-pub use assembly::{is_on, memory_of, MemoryHost};
+pub use assembly::{authors_memory, is_on, memory_of, MemoryHost};
 pub use core::AgentMemory;
 pub use episodes_of::EpisodesOf;
 

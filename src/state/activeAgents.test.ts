@@ -8,7 +8,7 @@
  * addressed anyone in — is exercised here without a backend and without a
  * render.
  */
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   activeAgents,
@@ -68,6 +68,8 @@ function anchored(comments: Comment[]): Discussion {
     },
   };
 }
+
+beforeEach(resetAgentRegistry);
 
 describe("CTA-FR-XBIN: a conversation's active agents", () => {
   it("is exactly what the newest tag-bearing human comment names", () => {
@@ -354,7 +356,6 @@ describe("CTA-FR-IXTC, CTA-FR-QNBS: the default agent answers where nobody is na
     const thread = discussion([...earlier, comment("c9", human, body)]);
     expect(dispatchTargets(thread, body, WITH_DEFAULT)).toEqual(reached);
     expect(reachesByDefault(thread, body, WITH_DEFAULT)).toBe(byDefault);
-    resetAgentRegistry();
   });
 
   it("CTA-FR-SSUZ: a decision in a conversation with no active agent reaches it too", () => {

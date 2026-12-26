@@ -1,6 +1,6 @@
 /** The default agent in the Settings window (`AGT-agents.md`). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -14,17 +14,20 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { resetLogBufferForTest } from "../logging";
 import { resetAgentRegistry } from "../state/agentRegistry";
+import { runSettingsSaveSweep, settingsSectionsPending } from "../state/settingsSweep";
 import { otherCommand } from "../test/invokeMocks";
 import { GlobalSettings, Settings } from "../test/settingsHarness";
 import type { DefaultAgent } from "../types";
 
 let found: DefaultAgent;
+let updateRefusal: string | null = null;
 let calls: [string, Record<string, unknown>][] = [];
 
 beforeEach(() => {
   resetLogBufferForTest();
   resetAgentRegistry();
   calls = [];
+  updateRefusal = null;
   found = {
     agent: {
       id: "gerald",
@@ -67,7 +70,7 @@ beforeEach(() => {
           { path: ".claude/skills/b/SKILL.md", ecosystem: "claude", name: "b", description: "" },
         ]);
       case "update_agent":
-        return Promise.resolve(found.agent);
+        return updateRefusal ? Promise.reject(updateRefusal) : Promise.resolve(found.agent);
       case "save_project_default_model":
         return Promise.resolve(found);
       case "list_project_agents":
@@ -110,6 +113,41 @@ describe("the default agent in Settings", () => {
         }),
       },
     ]);
+  });
+
+  it("AGT-FR-ONKO, SWN-FR-08: an edit stays while another section shows, and the close saves it", async () => {
+    const section = (name: "global/gerald" | "global/memory", nonce: number) => (
+      <GlobalSettings sectionRequest={{ section: name, nonce }} />
+    );
+    const { rerender } = render(section("global/gerald", 1));
+    await screen.findByTestId("default-agent-form");
+    expect(settingsSectionsPending()).toEqual([]);
+    await userEvent.click(screen.getByTestId("agent-model"));
+    await userEvent.click(await screen.findByRole("option", { name: /Model two/ }));
+    rerender(section("global/memory", 2));
+    await waitFor(() => expect(screen.queryByTestId("default-agent-form")).toBeNull());
+    expect(settingsSectionsPending()).toEqual(["global/gerald"]);
+    rerender(section("global/gerald", 3));
+    expect(await screen.findByTestId("agent-model")).toHaveTextContent("Model two");
+    await act(async () => {
+      expect(await runSettingsSaveSweep()).toEqual({ ok: true });
+    });
+    expect(called("update_agent")).toMatchObject([{ id: "gerald", draft: { modelId: "m2" } }]);
+    expect(settingsSectionsPending()).toEqual([]);
+  });
+
+  it("AGT-FR-ONKO: a refused save keeps the edit, and Discard changes gives the stored values back", async () => {
+    updateRefusal = "invalid_draft";
+    render(<GlobalSettings sectionRequest={{ section: "global/gerald", nonce: 1 }} />);
+    const title = await screen.findByTestId("agent-title");
+    await userEvent.type(title, "er");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByTestId("default-agent-error")).toBeInTheDocument();
+    expect(settingsSectionsPending()).toEqual(["global/gerald"]);
+    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.getByTestId("agent-title")).toHaveValue("Lead");
+    expect(screen.queryByTestId("default-agent-error")).toBeNull();
+    expect(settingsSectionsPending()).toEqual([]);
   });
 
   it("AGT-FR-VKLU: a model that the provider does not offer is named with what corrects it", async () => {

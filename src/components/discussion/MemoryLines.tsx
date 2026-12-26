@@ -3,7 +3,7 @@
  * MMU-FR-PSDP): one quiet line for each thing that the default agent saved,
  * changed, or removed, below the comment of that turn.
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { openSettingsWindow } from "../../api";
 import { memoryErrorMessage, undoAgentMemoryChange } from "../../api/memory";
@@ -41,17 +41,17 @@ export function placeEvents(
   return placed;
 }
 
-type UndoState = { done: boolean; error: string | null };
-
 function MemoryLine({
   event,
-  state,
+  error,
   onUndo,
 }: {
   event: MemoryEvent;
-  state: UndoState | undefined;
+  /** Why the last undo was refused. */
+  error: string | undefined;
   onUndo: () => void;
 }) {
+  const line = useRef<HTMLDivElement>(null);
   const open = () => {
     const group = event.scope === "author" ? "global" : "project";
     openSettingsWindow(formatSectionAddress(group, "memory", event.entryId)).catch((error) =>
@@ -59,9 +59,15 @@ function MemoryLine({
     );
   };
   return (
-    <div className="memory-line" data-testid="memory-line" data-change={event.change}>
+    <div
+      ref={line}
+      className="memory-line"
+      tabIndex={-1}
+      data-testid="memory-line"
+      data-change={event.change}
+    >
       <span>
-        {state?.done ? "Undone" : WORDS[event.change]}
+        {event.undone ? "Undone" : WORDS[event.change]}
         {event.title && ": "}
       </span>
       {event.title && (
@@ -69,19 +75,23 @@ function MemoryLine({
           {event.title}
         </button>
       )}
-      {event.undoable && !state?.done && (
+      {event.undoable && (
         <button
           type="button"
           className="btn btn--ghost btn--sm"
           aria-label={`Undo: ${WORDS[event.change]} ${event.title}`}
-          onClick={onUndo}
+          onClick={() => {
+            // The action goes away with the answer, and the line stays.
+            line.current?.focus();
+            onUndo();
+          }}
         >
           Undo
         </button>
       )}
-      {state?.error && (
+      {error && (
         <span className="memory-line__error" role="alert">
-          {state.error}
+          {error}
         </span>
       )}
     </div>
@@ -90,18 +100,19 @@ function MemoryLine({
 
 /** The lines of one discussion, by the comment that each one follows. */
 export function useMemoryLines(discussionId: string, comments: readonly Comment[]) {
-  const events = useMemoryEvents(discussionId);
-  const [undone, setUndone] = useState<ReadonlyMap<string, UndoState>>(new Map());
+  const { events, read } = useMemoryEvents(discussionId);
+  const [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const placed = useMemo(() => placeEvents(comments, events), [comments, events]);
 
   const undo = (event: MemoryEvent) => {
-    const set = (state: UndoState) => setUndone((held) => new Map(held).set(event.id, state));
     undoAgentMemoryChange(event.id)
       .then(() => {
-        set({ done: true, error: null });
+        read();
         logInfo(["frontend"], "a memory change was undone", { eventId: event.id });
       })
-      .catch((error) => set({ done: false, error: memoryErrorMessage(error) }));
+      .catch((error) =>
+        setRefused((held) => new Map(held).set(event.id, memoryErrorMessage(error))),
+      );
   };
 
   /** The lines that follow the comment at `index`. */
@@ -113,7 +124,7 @@ export function useMemoryLines(discussionId: string, comments: readonly Comment[
           <MemoryLine
             key={event.id}
             event={event}
-            state={undone.get(event.id)}
+            error={refused.get(event.id)}
             onUndo={() => undo(event)}
           />
         ))}

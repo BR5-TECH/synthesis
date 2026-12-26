@@ -397,20 +397,18 @@ fn the_gap_analysis_skill_reads_specifications_as_what_is_built() {
 fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
     let (skills, _) = enumerate_builtin();
     let names: BTreeSet<&str> = skills.iter().map(|s| s.name.as_str()).collect();
+    // The surface skill alone: the base prompt names a few of them too.
+    let surface = |name| crate::skills::builtin::surface_skill_body(name).expect("a surface skill");
     let texts: [(&str, &str, &[&str]); 10] = [
-        (
-            "surface-artifact",
-            prompt_template(OriginKind::ArtifactDiscussion),
-            &["hld-design", "gap-analysis", "calm"],
-        ),
+        ("surface-artifact", surface("artifact"), &["hld-design", "gap-analysis"]),
         (
             "surface-factory-planning",
-            prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Planning)),
+            surface("factory-planning"),
             &["feature-decomposition", "change-requests", "gap-analysis"],
         ),
         (
             "surface-factory-floor",
-            prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Floor)),
+            surface("factory-floor"),
             &[
                 "hld-design",
                 "feature-decomposition",
@@ -421,10 +419,10 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
         ),
         (
             "surface-factory-reconcile",
-            prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Reconcile)),
+            surface("factory-reconcile"),
             &["gap-analysis", "hld-design"],
         ),
-        ("surface-map", prompt_template(OriginKind::MapDiscussion), &["roadmap", "gap-analysis"]),
+        ("surface-map", surface("map"), &["roadmap", "gap-analysis"]),
         (
             "feature-decomposition/SKILL.md",
             skill("feature-decomposition"),

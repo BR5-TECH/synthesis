@@ -37,10 +37,12 @@ Reply with one JSON object and no other text:
 
 ```json
 { "changes": [
-  { "action": "add", "scope": "author", "kind": "preference", "title": "Short answers", "body": "The author wants answers of at most four sentences, with one recommendation.", "replaces": [] },
-  { "action": "revise", "id": "an id", "title": "A title", "body": "A body" },
-  { "action": "retire", "id": "an id" }
+  { "action": "add", "scope": "author", "kind": "preference", "title": "Short answers", "body": "The author wants answers of at most four sentences, with one recommendation.", "replaces": [], "author_words": "keep your answers short" },
+  { "action": "revise", "id": "an id", "title": "A title", "body": "A body", "author_words": "words of the author" },
+  { "action": "retire", "id": "an id", "author_words": "words of the author" }
 ] }
 ```
+
+`author_words` is required: a part of a comment of the author that the change rests on, copied character for character. It has at least 12 characters, or it is the whole comment. A change with no such words is left out.
 
 `scope` is `author` for what is about the author in each project, and `project` for what is about this project. `kind` is `preference`, `decision`, or `fact`. A title has at most 120 characters, and a body at most 1000. Give at most 5 changes. Write in Simplified Technical English, in words that make sense without the discussion.

@@ -11,10 +11,10 @@ A server that lets a program outside the application talk to the default agent o
 ### Start and access
 1. **APS-FR-AFDS** The server starts only where the program is started with `--acp-server <address>`. The desktop application and the `serve` command of the environment service take the option. No setting, no command, and no environment variable starts it.
 2. **APS-FR-DSDP** The address is an IP address of the loopback range with a port, and port 0 selects a free one. Any other address ends the start with a message that names the reason.
-3. **APS-FR-QFCM** Each start makes a new random token of 32 bytes. An upgrade with no `Authorization: Bearer` header of that token is answered 401. The comparison takes constant time.
+3. **APS-FR-QFCM** Each start makes a new random token of 32 bytes. An upgrade with no `Authorization: Bearer` header of that token is answered 401. The comparison takes constant time. A connection that does not complete the upgrade in 10 seconds is closed.
 4. **APS-FR-SHMP** An upgrade with an `Origin` header is answered 403.
     - *Why:* a web page in a browser can open a WebSocket to a loopback address, and a browser always sends this header.
-5. **APS-FR-ALWO** The server writes its URL and its token to `acp-server.json` in `app_data_dir()`, which only the user can read, and removes the file when it ends. No log record holds the token.
+5. **APS-FR-ALWO** The server writes its URL and its token to `acp-server.json` in `app_data_dir()`, which only the user can read, and removes the file when it ends or the application exits. No log record holds the token.
 6. **APS-FR-HDHT** The option `--acp-memory <sqlite|in_memory|off>` selects the memory adapter of the process (per `MEM-agent-memory.md` MEM-FR-BHBA). It is refused where `--acp-server` is absent. The default is `sqlite`.
 
 ### Transport

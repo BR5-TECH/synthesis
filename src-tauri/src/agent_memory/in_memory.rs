@@ -119,6 +119,11 @@ impl MemoryStore for InMemoryStore {
         Ok(found)
     }
 
+    fn erase_episode(&self, episode: &Episode) -> StoreResult<()> {
+        self.kept().episodes.retain(|e| e != episode);
+        Ok(())
+    }
+
     fn erase_episodes(&self, discussion_id: Option<&str>) -> StoreResult<()> {
         self.kept().episodes.retain(|e| discussion_id.is_some_and(|id| e.discussion_id != id));
         Ok(())

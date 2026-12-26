@@ -1,7 +1,7 @@
 //! `AgentMemory` (MEM-FR-IVWY): the rules of the memory, over the ports alone.
 //! It knows no database, no path, no model, and no type of the application.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::model::*;
 use super::ports::*;
@@ -38,11 +38,18 @@ pub struct Writer {
     pub discussion_id: Option<String>,
     /// MEM-FR-GNEB: whether this turn may change memory at all.
     pub allowed: bool,
+    /// The event that this write reverses, for an undo.
+    undoes: Option<String>,
 }
 
 impl Writer {
+    /// The writer of one turn (MEM-FR-GNEB).
+    pub fn turn(turn_id: Option<String>, discussion_id: Option<String>, allowed: bool) -> Writer {
+        Writer { cause: Cause::Agent, turn_id, discussion_id, allowed, undoes: None }
+    }
+
     pub fn author() -> Writer {
-        Writer { cause: Cause::Author, turn_id: None, discussion_id: None, allowed: true }
+        Writer { cause: Cause::Author, ..Writer::turn(None, None, true) }
     }
 }
 
@@ -94,6 +101,9 @@ pub struct Adapters {
     pub sources: Arc<dyn SourceProbe>,
     pub reviewer: Option<Arc<dyn MemoryReviewer>>,
     pub clock: Clock,
+    /// One change at a time: a change reads an entry and then writes it, and an
+    /// erase between the two must not be lost.
+    pub writes: Arc<Mutex<()>>,
 }
 
 /// MEM-FR-IVWY: the one way in which the application uses memory.
@@ -123,6 +133,11 @@ impl AgentMemory {
 
     fn parts(&self) -> MemoryResult<&Adapters> {
         self.adapters.as_ref().ok_or(MemoryError::Off)
+    }
+
+    /// Held by each use case that reads before it writes.
+    fn one_writer(&self) -> MemoryResult<MutexGuard<'_, ()>> {
+        Ok(self.parts()?.writes.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     fn store(&self, scope: Scope) -> MemoryResult<&Arc<dyn MemoryStore>> {
@@ -181,6 +196,7 @@ impl AgentMemory {
             turn_id: writer.turn_id.clone(),
             discussion_id: writer.discussion_id.clone(),
             before: Some(entry.clone()),
+            undoes: writer.undoes.clone(),
         }
     }
 
@@ -197,11 +213,19 @@ impl AgentMemory {
         Ok(sources.into_iter().map(keep).collect())
     }
 
-    /// MEM-FR-SMEV, MEM-FR-GGOB: retire what ended, and erase what is old.
-    fn tidy(&self, store: &Arc<dyn MemoryStore>) -> MemoryResult<()> {
+    /// [`Self::tidy_held`] for a read. A failure is no reason to know nothing
+    /// (MEM-FR-YULJ).
+    fn tidy(&self, store: &Arc<dyn MemoryStore>) {
+        if let Ok(_one) = self.one_writer() {
+            let _ = self.tidy_held(store);
+        }
+    }
+
+    /// MEM-FR-SMEV, MEM-FR-GGOB: retire what ended, and erase what is old. The
+    /// caller holds [`Self::one_writer`].
+    fn tidy_held(&self, store: &Arc<dyn MemoryStore>) -> MemoryResult<()> {
         let (now, limit) = (self.now(), self.days_ago(KEPT_DAYS));
-        let system =
-            Writer { cause: Cause::Expired, turn_id: None, discussion_id: None, allowed: true };
+        let system = Writer { cause: Cause::Expired, ..Writer::turn(None, None, true) };
         let mut batch = Batch::default();
         for entry in store.list(None).map_err(failed)? {
             if entry.is_active() {
@@ -257,12 +281,11 @@ impl AgentMemory {
         out
     }
 
-    /// MEM-FR-DFCS.
-    fn mark_used(&self, store: &Arc<dyn MemoryStore>, given: &[Recalled]) -> MemoryResult<()> {
+    /// MEM-FR-DFCS. What was read stays read where this fails.
+    fn mark_used(&self, store: &Arc<dyn MemoryStore>, given: &[Recalled]) {
         let ids: Vec<String> = given.iter().map(|r| r.entry.id.clone()).collect();
-        match ids.is_empty() {
-            true => Ok(()),
-            false => store.mark_used(&ids, &self.now()).map_err(failed),
+        if !ids.is_empty() {
+            let _ = store.mark_used(&ids, &self.now());
         }
     }
 
@@ -277,19 +300,19 @@ impl AgentMemory {
             return (TurnMemory::default(), None);
         }
         let author = self.store(Scope::Author).and_then(|store| {
-            self.tidy(store)?;
+            self.tidy(store);
             let mut entries = store.list(Some(Status::Active)).map_err(failed)?;
             entries.sort_by_key(|e| (e.kind != Kind::Preference, !e.pinned));
             let given = self.fitting(entries, AUTHOR_CHARS, usize::MAX);
-            self.mark_used(store, &given)?;
+            self.mark_used(store, &given);
             Ok(given)
         });
         let project = self.store(Scope::Project).and_then(|store| {
-            self.tidy(store)?;
+            self.tidy(store);
             let query = format!("{comment}\n{subject}");
             let entries = store.search(&query, 2 * PROJECT_ENTRIES).map_err(failed)?;
             let given = self.fitting(entries, PROJECT_CHARS, PROJECT_ENTRIES);
-            self.mark_used(store, &given)?;
+            self.mark_used(store, &given);
             Ok(given)
         });
         let error = author.as_ref().err().or(project.as_ref().err()).cloned();
@@ -313,10 +336,10 @@ impl AgentMemory {
         let mut error = None;
         for scope in scopes {
             let read = self.store(*scope).and_then(|store| {
-                self.tidy(store)?;
+                self.tidy(store);
                 let entries = store.search(query, MAX_RECALLED).map_err(failed)?;
                 let given: Vec<_> = entries.into_iter().map(|e| self.recalled(e)).collect();
-                self.mark_used(store, &given)?;
+                self.mark_used(store, &given);
                 if *scope == Scope::Project {
                     found.episodes = store.search_episodes(query, MAX_RECALLED).map_err(failed)?;
                 }
@@ -373,7 +396,7 @@ impl AgentMemory {
             return Ok(Vec::new());
         }
         let store = self.store(scope)?;
-        self.tidy(store)?;
+        self.tidy(store);
         let mut entries = store.list(status).map_err(failed)?;
         if let Some(query) = query.map(str::trim).filter(|q| !q.is_empty()) {
             // The author looks for a text that he or she sees, so each word
@@ -415,8 +438,9 @@ impl AgentMemory {
     ) -> MemoryResult<Remembered> {
         self.may_write(writer)?;
         let draft = self.checked(draft)?;
+        let _one = self.one_writer()?;
         let store = self.store(scope)?;
-        self.tidy(store)?;
+        self.tidy_held(store)?;
         let active = store.list(Some(Status::Active)).map_err(failed)?;
         let mut replaced = Vec::new();
         for id in replaces {
@@ -429,7 +453,7 @@ impl AgentMemory {
             text::same_text(&e.title, &draft.title) && text::same_text(&e.body, &draft.body)
         });
         if let Some(entry) = equal.filter(|e| !replaces.contains(&e.id)) {
-            return self.confirm(&entry.id, writer).map(Remembered::Already);
+            return self.confirm_held(&entry.id, writer).map(Remembered::Already);
         }
         let mut similar = store.similar(&draft.title, &draft.body, active.len()).map_err(failed)?;
         similar.retain(|e| !replaces.contains(&e.id) && !keeps.contains(&e.id));
@@ -513,6 +537,7 @@ impl AgentMemory {
     /// MEM-FR-LMVB.
     pub fn revise(&self, id: &str, change: Revision, writer: &Writer) -> MemoryResult<MemoryEntry> {
         self.may_write(writer)?;
+        let _one = self.one_writer()?;
         let (store, before) = self.active(id)?;
         let keep = || before.sources.iter().map(|kept| kept.source.clone()).collect();
         let draft = self.checked(Draft {
@@ -539,6 +564,11 @@ impl AgentMemory {
     /// MEM-FR-PIPK.
     pub fn confirm(&self, id: &str, writer: &Writer) -> MemoryResult<MemoryEntry> {
         self.may_write(writer)?;
+        let _one = self.one_writer()?;
+        self.confirm_held(id, writer)
+    }
+
+    fn confirm_held(&self, id: &str, writer: &Writer) -> MemoryResult<MemoryEntry> {
         let (store, before) = self.active(id)?;
         let probe = &self.parts()?.sources;
         let sources = before
@@ -559,6 +589,7 @@ impl AgentMemory {
     /// The pin of the author (MEM-FR-FKIM). It changes no text, so it makes no
     /// event that a discussion shows.
     pub fn pin(&self, id: &str, pinned: bool) -> MemoryResult<MemoryEntry> {
+        let _one = self.one_writer()?;
         let (store, before) = self.active(id)?;
         let after = MemoryEntry { pinned, ..before };
         let batch = Batch { writes: vec![Write::put(after.clone())], events: Vec::new() };
@@ -576,6 +607,7 @@ impl AgentMemory {
         writer: &Writer,
     ) -> MemoryResult<MemoryEntry> {
         self.may_write(writer)?;
+        let _one = self.one_writer()?;
         let (store, before) = self.active(id)?;
         let after =
             MemoryEntry { status: Status::Retired, updated_at: self.now(), ..before.clone() };
@@ -585,6 +617,7 @@ impl AgentMemory {
     /// MEM-FR-RDYM, MEM-FR-BVEE. Answers with the scope of the entry.
     pub fn erase(&self, id: &str, writer: &Writer) -> MemoryResult<Scope> {
         self.may_write(writer)?;
+        let _one = self.one_writer()?;
         let (store, entry) = self.locate(id)?;
         let every = store.list(None).map_err(failed)?;
         let mut ids = vec![entry.id.clone()];
@@ -595,8 +628,25 @@ impl AgentMemory {
             ids.extend(older.into_iter().filter(|id| !ids.contains(id)).collect::<Vec<_>>());
             at += 1;
         }
+        let gone: Vec<&MemoryEntry> = every.iter().filter(|e| ids.contains(&e.id)).collect();
+        self.erase_episodes_about(&gone)?;
         self.erase_all(store, ids, writer)?;
         Ok(entry.scope)
+    }
+
+    /// MEM-FR-RDYM: the record of recent work goes to later discussions too, so it
+    /// loses what tells the same as an erased entry.
+    fn erase_episodes_about(&self, gone: &[&MemoryEntry]) -> MemoryResult<()> {
+        let Ok(project) = self.store(Scope::Project) else { return Ok(()) };
+        for episode in project.recent_episodes(KEPT_EPISODES).map_err(failed)? {
+            let tells = |entry: &&MemoryEntry| {
+                text::same_subject((&entry.title, &entry.body), (&episode.request, &episode.answer))
+            };
+            if gone.iter().any(tells) {
+                project.erase_episode(&episode).map_err(failed)?;
+            }
+        }
+        Ok(())
     }
 
     fn erase_all(
@@ -615,6 +665,7 @@ impl AgentMemory {
             turn_id: writer.turn_id.clone(),
             discussion_id: writer.discussion_id.clone(),
             before: None,
+            undoes: writer.undoes.clone(),
         };
         let events = ids.iter().map(event).collect();
         let writes = ids.into_iter().map(Write::Erase).collect();
@@ -624,6 +675,7 @@ impl AgentMemory {
     /// The whole of a scope, and for a project its episodes too.
     pub fn erase_scope(&self, scope: Scope, writer: &Writer) -> MemoryResult<()> {
         self.may_write(writer)?;
+        let _one = self.one_writer()?;
         let store = self.store(scope)?;
         let ids = store.list(None).map_err(failed)?.into_iter().map(|e| e.id).collect();
         self.erase_all(store, ids, writer)?;
@@ -632,19 +684,29 @@ impl AgentMemory {
 
     /// MEM-FR-LLCU. Answers with the scope of the entry.
     pub fn undo(&self, event_id: &str) -> MemoryResult<Scope> {
-        self.parts()?;
+        let _one = self.one_writer()?;
         for scope in [Scope::Author, Scope::Project] {
             let Ok(store) = self.store(scope) else { continue };
             let Some(event) = store.event(event_id).map_err(failed)? else { continue };
             if !self.undoable(store, &event)? {
                 return Err(MemoryError::UndoNotPossible);
             }
-            let writer = Writer { discussion_id: event.discussion_id.clone(), ..Writer::author() };
+            let writer = Writer {
+                discussion_id: event.discussion_id.clone(),
+                undoes: Some(event.id.clone()),
+                ..Writer::author()
+            };
             match event.before {
                 Some(before) => {
                     let current = store.get(&event.entry_id).map_err(failed)?;
                     let current = current.ok_or(MemoryError::UndoNotPossible)?;
-                    let after = MemoryEntry { updated_at: self.now(), ..before };
+                    // A pin and a use since then are no part of the change.
+                    let after = MemoryEntry {
+                        updated_at: self.now(),
+                        pinned: current.pinned,
+                        used_at: current.used_at.clone(),
+                        ..before
+                    };
                     self.put(store, ChangeKind::Revised, &current, after, &writer)?;
                 }
                 None => self.take_back(store, &event.entry_id, &writer)?,
@@ -693,7 +755,8 @@ impl AgentMemory {
         Ok(last.is_some_and(|last| last.id == event.id))
     }
 
-    /// The changes that a discussion made, oldest first.
+    /// The changes that the turns and the reviews of a discussion made, oldest
+    /// first (MMU-FR-AXXS).
     pub fn events(&self, discussion_id: &str) -> MemoryResult<Vec<MemoryEvent>> {
         let mut out = Vec::new();
         if !self.is_on() {
@@ -701,10 +764,15 @@ impl AgentMemory {
         }
         for scope in [Scope::Author, Scope::Project] {
             let Ok(store) = self.store(scope) else { continue };
-            for event in store.events(EventsOf::Discussion(discussion_id)).map_err(failed)? {
+            let events = store.events(EventsOf::Discussion(discussion_id)).map_err(failed)?;
+            let undone: Vec<String> = events.iter().filter_map(|e| e.undoes.clone()).collect();
+            // An undo is no change of its own to the author: it marks the one
+            // that it reversed.
+            for event in events.into_iter().filter(|e| e.undoes.is_none()) {
                 let undoable = self.undoable(store, &event)?;
                 out.push(MemoryEvent {
                     undoable,
+                    undone: undone.contains(&event.id),
                     scope,
                     id: event.id,
                     at: event.at,
@@ -725,6 +793,12 @@ impl AgentMemory {
     /// MEM-FR-HDVS.
     pub fn note_turn(&self, episode: Episode) -> MemoryResult<()> {
         if !self.is_on() {
+            return Ok(());
+        }
+        // MEM-FR-ZSLS: also a comment can hold a credential, and later discussions
+        // read this record.
+        if [&episode.request, &episode.answer].iter().any(|text| text::looks_like_credential(text))
+        {
             return Ok(());
         }
         let request = episode.request.trim().chars().take(REQUEST_CHARS).collect();
@@ -762,21 +836,25 @@ impl AgentMemory {
         let mut related = Vec::new();
         for scope in [Scope::Author, Scope::Project] {
             let Ok(store) = self.store(scope) else { continue };
-            self.tidy(store)?;
+            self.tidy(store);
             let found = store.search(&said.join("\n"), MAX_REVIEW_RELATED / 2);
             related.extend(found.map_err(failed)?);
         }
         let changes = reviewer.review(comments, &related).map_err(failed)?;
         let writer = Writer {
             cause: Cause::Review,
-            turn_id: None,
-            discussion_id: Some(discussion_id.to_string()),
-            allowed: true,
+            ..Writer::turn(None, Some(discussion_id.to_string()), true)
         };
         let mut applied = 0;
-        for change in changes {
+        for Reviewed { change, author_words } in changes {
             if applied == MAX_REVIEW_CHANGES {
                 break;
+            }
+            // An agent can repeat the text of a document, and only the author
+            // decides what is remembered.
+            let mut own = comments.iter().filter(|c| c.by_author);
+            if !own.any(|c| text::quotes(&c.text, &author_words)) {
+                continue;
             }
             let done = match change {
                 ReviewChange::Add { scope, draft, replaces } => {

@@ -18,8 +18,28 @@ const PATH: &str = "/acp";
 const FILE: &str = "acp-server.json";
 /// APS-FR-ZVJY.
 const MAX_CONNECTIONS: usize = 8;
+/// A client that sends no upgrade does not hold a place.
+const HANDSHAKE_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+const ACCEPT_PAUSE: std::time::Duration = std::time::Duration::from_millis(200);
 const MAX_MESSAGE: usize = 16 * 1024 * 1024;
 const DOMAINS: &[Domain] = &[Domain::Ai, Domain::Backend];
+
+/// One of the connections of APS-FR-ZVJY. It is free again however the
+/// connection ends.
+struct Place(Arc<AtomicUsize>);
+
+impl Place {
+    fn take(open: &Arc<AtomicUsize>) -> Place {
+        open.fetch_add(1, Ordering::SeqCst);
+        Place(open.clone())
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 /// The file goes with the server.
 struct AddressFile(PathBuf);
@@ -30,12 +50,22 @@ impl Drop for AddressFile {
     }
 }
 
+impl Running {
+    /// APS-FR-ALWO: remove the address file. An exit of the application drops no
+    /// managed state, so it calls this.
+    pub fn remove_file(&self) {
+        if let Some(file) = &self.file {
+            let _ = crate::fs::remove_private_file(&file.0);
+        }
+    }
+}
+
 /// A server that listens. It ends when this value goes.
 pub struct Running {
     pub address: SocketAddr,
     pub token: String,
     task: tauri::async_runtime::JoinHandle<()>,
-    _file: Option<AddressFile>,
+    file: Option<AddressFile>,
 }
 
 impl Drop for Running {
@@ -85,9 +115,11 @@ async fn take(stream: TcpStream, token: Arc<String>, desk: Arc<dyn Desk>) {
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE))
         .max_frame_size(Some(MAX_MESSAGE));
-    let accepted =
-        tokio_tungstenite::accept_hdr_async_with_config(stream, check, Some(config)).await;
-    if let Ok(socket) = accepted {
+    let accepted = tokio::time::timeout(
+        HANDSHAKE_LIMIT,
+        tokio_tungstenite::accept_hdr_async_with_config(stream, check, Some(config)),
+    );
+    if let Ok(Ok(socket)) = accepted.await {
         let fields = crate::log_fields! { "connection" => &id };
         log_info(&Unpublished, &BUFFER, DOMAINS, "acp connection opened", fields);
         connection::serve(id, desk, socket).await;
@@ -127,19 +159,23 @@ pub fn start(
     let task = tauri::async_runtime::spawn(async move {
         let open = Arc::new(AtomicUsize::new(0));
         loop {
-            let Ok((stream, _)) = listener.accept().await else { continue };
+            let Ok((stream, _)) = listener.accept().await else {
+                // Such as no free file descriptor: the next try needs time.
+                tokio::time::sleep(ACCEPT_PAUSE).await;
+                continue;
+            };
             if open.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
                 continue;
             }
-            open.fetch_add(1, Ordering::SeqCst);
-            let (open, token, desk) = (open.clone(), shared.clone(), desk.clone());
+            let place = Place::take(&open);
+            let (token, desk) = (shared.clone(), desk.clone());
             tauri::async_runtime::spawn(async move {
+                let _place = place;
                 take(stream, token, desk).await;
-                open.fetch_sub(1, Ordering::SeqCst);
             });
         }
     });
     let fields = crate::log_fields! { "address" => address.to_string() };
     log_info(&Unpublished, &BUFFER, DOMAINS, "acp server started", fields);
-    Ok(Running { address, token, task, _file: file })
+    Ok(Running { address, token, task, file })
 }

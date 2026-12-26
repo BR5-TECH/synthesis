@@ -200,6 +200,9 @@ pub struct Event {
     pub turn_id: Option<String>,
     pub discussion_id: Option<String>,
     pub before: Option<MemoryEntry>,
+    /// The event that this one reverses, for an undo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undoes: Option<String>,
 }
 
 /// MEM contract surface `MemoryEvent`: an event without the state before it.
@@ -215,6 +218,8 @@ pub struct MemoryEvent {
     pub cause: Cause,
     pub turn_id: Option<String>,
     pub undoable: bool,
+    /// MMU-FR-PTPH: the author took this change back.
+    pub undone: bool,
 }
 
 /// The refusals of MEM. Each has the stable code of the contract surface.
@@ -241,6 +246,16 @@ impl MemoryError {
             MemoryError::Off => "memory_off",
             MemoryError::Unavailable(_) => "memory_unavailable",
             MemoryError::UndoNotPossible => "undo_not_possible",
+        }
+    }
+}
+
+impl MemoryError {
+    /// Why the store did not answer, for the log. It holds no text of an entry.
+    pub fn reason(&self) -> &str {
+        match self {
+            MemoryError::Unavailable(reason) => reason,
+            _ => "",
         }
     }
 }

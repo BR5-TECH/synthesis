@@ -50,7 +50,7 @@ export function turnFailureMessage(raw: string): string {
     case AGENT_TURN_FAILURES.agentNotFound:
       return "That agent is not enrolled in this project.";
     case AGENT_TURN_FAILURES.agentUnavailable:
-      return "That agent's provider or model is no longer available. Check Global settings → Agents.";
+      return "That agent's provider or model is no longer available. Check the agent in the Settings window.";
     case AGENT_TURN_FAILURES.discussionResolved:
       return "This discussion was resolved, so the agent could not answer.";
     case AGENT_TURN_FAILURES.contextUnavailable:

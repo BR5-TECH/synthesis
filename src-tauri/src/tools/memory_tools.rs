@@ -13,8 +13,8 @@ use super::{log_tool_success, TOOL_DOMAINS};
 use crate::agent_conversations::OwnedRoots;
 use crate::agent_memory::commands::emit_changed;
 use crate::agent_memory::core::{Remembered, RetireReason, Writer};
-use crate::agent_memory::memory_of;
 use crate::agent_memory::model::*;
+use crate::agent_memory::{memory_of, text};
 use crate::log_fields;
 use crate::logging::{self, LogSink, BUFFER};
 
@@ -227,7 +227,7 @@ where
                 if !self.author_said(args.author_words.as_deref().unwrap_or_default()) {
                     return Err(Refusal {
                         code: "author_request_missing",
-                        text: "An erase is final, so it needs the request of the author. Copy the words of the author's comment that ask for it into `author_words`. When the author did not ask, use `outdated` or `wrong`.".into(),
+                        text: "An erase is final, so it needs the request of the author. Copy the words of the author's comment that ask for it into `author_words`: the whole comment, or at least 12 characters of it. When the author did not ask, use `outdated` or `wrong`.".into(),
                         kind: ToolErrorKind::PermissionDenied,
                     });
                 }
@@ -243,11 +243,7 @@ where
 
     /// Whether a comment of the author that this turn received holds `words`.
     fn author_said(&self, words: &str) -> bool {
-        let plain =
-            |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
-        let words = plain(words);
-        words.chars().count() >= 4
-            && (self.author_words)().iter().any(|comment| plain(comment).contains(&words))
+        (self.author_words)().iter().any(|comment| text::quotes(comment, words))
     }
 }
 

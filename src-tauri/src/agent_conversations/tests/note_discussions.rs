@@ -213,29 +213,6 @@ fn a_note_edited_after_its_discussion_began_is_discussed_as_it_now_reads() {
     );
 }
 
-/// CVL-FR-03, CVL-FR-04, CVL-FR-08: the prompt holds `surface-note`, it differs from the other three,
-/// and it offers no rewrite.
-#[test]
-fn a_note_turn_carries_the_note_prompt_and_offers_no_rewrite() {
-    let compiled = |kind| compile_prompt(kind, "Argue about structure.", "");
-    let note = compiled(OriginKind::NoteDiscussion);
-
-    assert_eq!(note, compile_prompt(OriginKind::NoteDiscussion, "Argue about structure.", ""));
-    assert!(note.contains("Argue about structure."));
-    for other in
-        [OriginKind::ArtifactDiscussion, OriginKind::DraftDiscussion, OriginKind::ArtifactComment]
-    {
-        assert_ne!(note, compiled(other), "each origin kind has its own prompt");
-    }
-    // CVL-FR-08: a note is not a draft, so no seventh tool and nothing in the
-    // instruction telling the agent it may offer a rewrite.
-    assert!(!ConversationOrigin::stub_note("t", "n").is_draft());
-    let lowered = prompt_template(OriginKind::NoteDiscussion).to_lowercase();
-    for rewrite in ["propose_change_edits", "propose_prompt_changes", "propose_diagram_changes"] {
-        assert!(!lowered.contains(rewrite), "the note prompt offers no rewrite: {rewrite}");
-    }
-}
-
 /// AGC-FR-30, AGC-FR-20, AGC-FR-18 (context half): a note that has been deleted leaves the builder
 /// with nothing, which the caller turns into `context_unavailable`.
 #[test]

@@ -42,6 +42,8 @@ export function usePersonaFields(
   scope: AgentScope,
   agent: Agent | null,
   catalog: AiApiCatalog | null,
+  /** The author changed a field that sends no DOM change event: a selector. */
+  onSelect?: () => void,
 ) {
   const [title, setTitle] = useState(agent?.title ?? "");
   const models: ModelOption[] = catalog?.models ?? [];
@@ -175,7 +177,10 @@ export function usePersonaFields(
           testId="agent-model"
           options={modelSelectOptions(catalog?.provider ?? null, models)}
           value={modelId}
-          onChange={setModelId}
+          onChange={(id) => {
+            setModelId(id);
+            onSelect?.();
+          }}
         />
         {/* AGT-FR-15: where the active provider is Custom, the list is said to
             come from the Custom gateway. */}
@@ -206,7 +211,10 @@ export function usePersonaFields(
             testId="agent-reasoning"
             options={reasoningEntries}
             value={reasoning}
-            onChange={setReasoning}
+            onChange={(id) => {
+              setReasoning(id);
+              onSelect?.();
+            }}
           />
           <span className="t-ui-sm t-muted" data-testid="agent-reasoning-note">
             {isCustom ? CUSTOM_REASONING_NOTE : reasoningDefaultNote(selectedModel)}
@@ -235,6 +243,7 @@ export function usePersonaFields(
           setVoice(next.voice);
           setVoiceSpeed(next.speedPercent);
           setVoiceStyle(next.style);
+          onSelect?.();
         }}
       />
 

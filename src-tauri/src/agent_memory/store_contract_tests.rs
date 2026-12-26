@@ -72,6 +72,7 @@ fn event(id: &str, change: ChangeKind, of: &MemoryEntry, discussion: Option<&str
         turn_id: Some("t1".into()),
         discussion_id: discussion.map(str::to_string),
         before: Some(of.clone()),
+        undoes: None,
     }
 }
 

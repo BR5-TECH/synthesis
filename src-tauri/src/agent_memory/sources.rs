@@ -88,3 +88,52 @@ impl<R: Runtime> SourceProbe for ProjectSources<R> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::factory::orchestrator::tests_fake::{flow_harness, FLOW};
+
+    // MEM-FR-NSWJ, MEM-FR-LHNP: what each kind of source is now.
+    #[test]
+    fn each_kind_of_source_is_found_changes_and_goes() {
+        let h = flow_harness();
+        let hld = |text: &str| {
+            let line = format!("# HLD\n\n### Capability\n\n- **FA-1 Export.** {text}\n");
+            h.write("docs/HLD.md", &line);
+        };
+        hld("It exports.");
+        h.write("a.md", "one");
+        let roots = OwnedRoots::new(h.root(), h.machine_store());
+        let probe = ProjectSources { app: h.handle(), roots };
+        let of = |kind, name: &str| probe.probe(&Source { kind, reference: name.into() });
+        let plan = std::fs::read_to_string(h.root().path().join(FLOW)).unwrap();
+        let all = [
+            (SourceKind::File, "a.md"),
+            (SourceKind::HldFeature, "FA-1"),
+            (SourceKind::PlanItem, "f1"),
+        ];
+        let before = all.map(|(kind, name)| of(kind, name));
+        h.write("a.md", "two");
+        hld("It exports each page.");
+        let mut changed: serde_json::Value = serde_json::from_str(&plan).unwrap();
+        for item in changed["items"].as_array_mut().unwrap() {
+            item["name"] = serde_json::json!(format!("New {}", item["name"]));
+        }
+        h.write(FLOW, &changed.to_string());
+        for ((kind, name), before) in all.into_iter().zip(before) {
+            let now = of(kind, name);
+            assert!(
+                matches!((&before, &now), (Probe::Is(a), Probe::Is(b)) if a != b),
+                "{name}: {before:?} {now:?}"
+            );
+            assert_eq!(of(kind, name), now, "{name} is the same at each look");
+            assert_eq!(of(kind, "none"), Probe::Gone, "{kind:?}");
+        }
+        assert_eq!(of(SourceKind::Discussion, "none"), Probe::Gone);
+        assert_eq!(of(SourceKind::File, "../outside.md"), Probe::Gone);
+        // A plan that can not be read says nothing about its items.
+        h.write(FLOW, "{");
+        assert_eq!(of(SourceKind::PlanItem, "f1"), Probe::Unknown);
+    }
+}

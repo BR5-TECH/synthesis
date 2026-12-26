@@ -562,7 +562,7 @@ describe("DDS-FR-VHZN, CMT-FR-61: the opening composer names the file", () => {
       const opening = await within(column()).findByTestId("draft-open-discussion");
       expect(opening).toHaveTextContent(`Nothing has been said about this ${noun} yet.`);
       const field = within(opening).getByRole("textbox", { name: `Discuss this ${noun}` });
-      expect(field).toHaveAttribute("placeholder", `Ask an agent about this ${noun}…`);
+      expect(field).toHaveAttribute("placeholder", `Ask @Gerald about this ${noun}…`);
       // With no discussion there is no chooser to list one in.
       expect(within(column()).queryByRole("tablist")).toBeNull();
       expect(openDiscuss()).toHaveAttribute(

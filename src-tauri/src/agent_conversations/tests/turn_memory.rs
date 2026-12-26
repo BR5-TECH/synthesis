@@ -201,6 +201,16 @@ fn only_the_default_agent_on_a_comment_of_the_author_gets_the_tools_that_change_
     }
 }
 
+/// The review and a deletion read the open project, as their commands do.
+fn open_the_project(w: &World) {
+    let root = w.h.root().path().to_path_buf();
+    let access = w.h.app.state::<crate::fs::FsAccessState>().get().expect("access");
+    let project = w.h.app.state::<ProjectState>();
+    project.set_root_with_access(root.clone(), Some(access));
+    project.set_anchor(PROJECT_KEY.to_string());
+    project.set_store(root);
+}
+
 fn folded_thread(w: &World, id: &str) -> Discussion {
     crate::comments::read_discussion_by_id(&w.h.root(), &w.h.root(), id).expect("the thread")
 }
@@ -252,21 +262,26 @@ fn a_resolved_discussion_is_reviewed_from_its_comments() {
     let reply = json!({ "changes": [{
         "action": "add", "scope": "project", "kind": "decision",
         "title": "Payment provider", "body": "Payments use Adyen.",
+        "author_words": "moved the payments to Adyen",
     }] });
     w.h.seam.push(Ok(ScriptedReply::unspoken(reply.to_string())));
     let handle = w.h.app.handle().clone();
-    // The review reads the open project, as the command does.
-    let root = w.h.root().path().to_path_buf();
-    let access = handle.state::<crate::fs::FsAccessState>().get().expect("access");
-    let project = handle.state::<ProjectState>();
-    project.set_root_with_access(root.clone(), Some(access));
-    project.set_anchor(PROJECT_KEY.to_string());
-    project.set_store(root);
-    crate::agent_conversations::turn_memory::review_now(
-        &handle,
-        &w.memory(),
-        &folded_thread(&w, &thread.id),
-    );
+    // The start of the review, and the wait for its end.
+    let review = |discussion: Discussion| {
+        let roots = OwnedRoots::new(w.h.root(), w.h.root());
+        let started = crate::agent_conversations::review_in_background(&handle, roots, discussion);
+        started.map(|review| review.join().expect("the review"))
+    };
+    open_the_project(&w);
+    // MEM-FR-EJJB: only where the default agent answered, and while it is on.
+    let other = w.thread("b.md", "Nobody answered here.");
+    assert!(review(other).is_none());
+    let switch = |review| crate::global_settings::MemorySettings { enabled: true, review };
+    w.h.store().save_memory_settings(switch(false)).unwrap();
+    assert!(review(folded_thread(&w, &thread.id)).is_some());
+    assert_eq!(w.h.seam.call_count(), 1, "MEM-FR-HXJH: no model call");
+    w.h.store().save_memory_settings(switch(true)).unwrap();
+    assert!(review(folded_thread(&w, &thread.id)).is_some());
     let saved = w.memory().list(Scope::Project, None, None).unwrap();
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].entry.discussion_id.as_deref(), Some(thread.id.as_str()));
@@ -277,17 +292,47 @@ fn a_resolved_discussion_is_reviewed_from_its_comments() {
     assert!(said.contains("Gerald (an agent):\nNoted.") && !said.contains("I noted it"), "{said}");
 }
 
-// MEM-FR-LWOS: the episodes of a discussion go with the owner of the discussion,
-// and the ones of another owner stay.
+// MEM-FR-LWOS: the episodes of a discussion go with a deleted note, and the ones
+// of another owner stay.
 #[test]
-fn the_episodes_of_a_deleted_owner_are_erased() {
+fn the_episodes_of_a_deleted_note_are_erased() {
     let w = world(vec![Ok(ScriptedReply::answer("one")), Ok(ScriptedReply::answer("two"))]);
-    for file in ["a.md", "b.md"] {
-        w.turn(GERALD, &w.thread(file, "What is this?"));
+    let scope = crate::notes::NoteScope::Project;
+    let (note, origin) = seed_note_discussion(&w.h, scope, "A gap.", "Is it real?");
+    let owner = DiscussionTarget::Note { note_id: note.clone() };
+    let of_note =
+        crate::comments::locate_discussion_of(&w.h.root(), &owner, origin.discussion_id());
+    w.turn(GERALD, &of_note.expect("the discussion of the note"));
+    w.turn(GERALD, &w.thread("b.md", "What is this?"));
+    let subjects = || {
+        let recent = w.memory().recent_work("").unwrap();
+        recent.into_iter().map(|e| e.subject).collect::<Vec<_>>()
+    };
+    assert_eq!(subjects(), ["file b.md", "note"]);
+    open_the_project(&w);
+    crate::notes::delete_note_transaction(w.h.app.handle(), &note).expect("deleted");
+    assert_eq!(subjects(), ["file b.md"]);
+}
+
+// MEM-FR-VXCR, MRT-FR-OKCL: no record of a turn holds what was saved or searched.
+#[test]
+fn no_log_record_holds_the_text_of_the_memory() {
+    let body =
+        json!({ "scope": "author", "kind": "fact", "title": "Quokkatitle", "body": "Quokkabody" });
+    let w = world(vec![
+        Ok(ScriptedReply::calls(REMEMBER, body)),
+        Ok(ScriptedReply::calls(RECALL, json!({ "query": "Quokkaquery Quokkatitle" }))),
+        Ok(ScriptedReply::answer("Done.")),
+    ]);
+    let thread = w.thread("a.md", "Remember it, Quokkacomment.");
+    let turn = w.turn(GERALD, &thread);
+    assert_eq!(turn.state, AgentTurnState::Delivered);
+    let mut records = all_records();
+    let process = crate::logging::BUFFER.query(&Default::default(), None, 5_000);
+    records.extend(process.expect("the records").records);
+    assert!(records.iter().any(|r| r.message == "agent memory recalled for a turn"));
+    for record in records {
+        let text = serde_json::to_string(&record).unwrap();
+        assert!(!text.contains("Quokka"), "{text}");
     }
-    let (handle, root) = (w.h.app.handle().clone(), w.h.root());
-    let owner = DiscussionTarget::Artifact { artifact_id: "a.md".into() };
-    crate::agent_memory::EpisodesOf::read(&handle, &root, &root, &owner).erase();
-    let left = w.memory().recent_work("").unwrap();
-    assert_eq!(left.iter().map(|e| e.subject.as_str()).collect::<Vec<_>>(), ["file b.md"]);
 }

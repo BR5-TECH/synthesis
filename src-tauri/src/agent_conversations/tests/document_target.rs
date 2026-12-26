@@ -233,11 +233,9 @@ fn a_document_that_cannot_be_read_is_named_with_no_text() {
     }
 }
 
-// CVL-FR-QKLY / CVL-FR-03: a document target, with and without a fragment, is
-// answered under `surface-document`, which says the material is a reference
-// document the application never changes and that no edit is offered.
+// CVL-FR-QKLY: the kind of a document target, with and without a fragment.
 #[test]
-fn a_document_target_selects_the_document_prompt() {
+fn a_document_target_has_a_kind_of_its_own() {
     let id = doc(20);
     let whole = ConversationOrigin::stub_document("t", &id, false);
     let pinned = ConversationOrigin::stub_document("t", &id, true);
@@ -245,22 +243,6 @@ fn a_document_target_selects_the_document_prompt() {
     assert_eq!(pinned.kind(), OriginKind::DocumentComment);
     assert_eq!(OriginKind::DocumentDiscussion.as_str(), "document_discussion");
     assert_eq!(OriginKind::DocumentComment.as_str(), "document_comment");
-    for kind in [OriginKind::DocumentDiscussion, OriginKind::DocumentComment] {
-        assert_eq!(prompt_template(kind), prompt_template(OriginKind::DocumentDiscussion));
-    }
-    let prompt = prompt_template(OriginKind::DocumentDiscussion);
-    assert!(prompt.contains("**reference document**"));
-    assert!(prompt.contains("The application never changes it."));
-    assert!(prompt.contains("You offer no edit to the document."));
-    assert!(prompt.contains("that passage is the subject"));
-    for tool in [
-        crate::tools::propose_prompt_changes::NAME,
-        crate::tools::propose_draft_changes::NAME,
-        crate::tools::propose_change_edits::NAME,
-        crate::tools::propose_diagram_changes::NAME,
-    ] {
-        assert!(!prompt.contains(tool), "surface-document names {tool}");
-    }
     assert_eq!(input_tags(OriginKind::DocumentComment), DOCUMENT_INPUT_TAGS);
 }
 

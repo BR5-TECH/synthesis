@@ -86,7 +86,7 @@ export function openingCopy(node: MapNodeRef | null, planTool: boolean): Opening
       };
     },
     ariaLabel: node ? "Discuss this node" : "Discuss the map",
-    placeholder: node ? "Ask an agent about this node…" : "Ask an agent about the plan…",
+    placeholder: node ? "Ask @Gerald about this node…" : "Ask @Gerald about the plan…",
     sessionKey: mapThreadKey(node),
   };
 }

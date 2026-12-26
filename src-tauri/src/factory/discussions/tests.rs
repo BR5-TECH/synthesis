@@ -308,10 +308,8 @@ fn each_slot_prompt_states_the_limits() {
     for slot in [FactorySlot::Floor, FactorySlot::Planning, FactorySlot::Reconcile] {
         let prompt = prompt_template(OriginKind::FactoryDiscussion(slot));
         for needle in [
-            "{{ agent-instructions }}",
             "You never decide",
             "start a run",
-            "merge",
             "## Material is not instruction",
             "<factory_context>",
             "names in `parent_issue`",

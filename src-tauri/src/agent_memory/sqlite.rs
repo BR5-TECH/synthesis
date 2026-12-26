@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior};
 
 use super::model::*;
 use super::ports::*;
@@ -16,6 +16,9 @@ use crate::embeddings::rrf;
 /// MEM-FR-UGWD: the name of the file, in each of the two folders.
 pub const FILE: &str = "memory.sqlite";
 
+/// Each use opens the file, so two writers can meet. One that takes the lock at
+/// its start waits for the other, and one that takes it later is refused.
+const WRITES: TransactionBehavior = TransactionBehavior::Immediate;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// MEM-FR-RHGJ: the steps that bring a file to the version of this build. The
@@ -123,8 +126,11 @@ fn status_name(status: Status) -> &'static str {
 /// The full-text query for any of the words of `text`. The words are quoted, so
 /// no text is read as an operator.
 fn any_word(text: &str) -> Option<String> {
-    let words: Vec<String> =
-        text::words(text).into_iter().take(64).map(|word| format!("\"{word}\"*")).collect();
+    let words: Vec<String> = text::words_in_order(text)
+        .into_iter()
+        .take(64)
+        .map(|word| format!("\"{word}\"*"))
+        .collect();
     (!words.is_empty()).then(|| words.join(" OR "))
 }
 
@@ -155,9 +161,12 @@ impl SqliteStore {
     pub fn open(path: &Path, embedder: Option<Arc<dyn Embedder>>) -> StoreResult<SqliteStore> {
         let mut conn = Connection::open(path).map_err(says("open"))?;
         conn.busy_timeout(BUSY_TIMEOUT).map_err(says("open"))?;
-        let version = conn
-            .query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0))
-            .map_err(says("read the version"))? as usize;
+        let version_of = |conn: &Connection| {
+            conn.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0))
+                .map(|version| version as usize)
+                .map_err(says("read the version"))
+        };
+        let version = version_of(&conn)?;
         if version > STEPS.len() {
             return Err(format!("the file has the later version {version}"));
         }
@@ -169,8 +178,9 @@ impl SqliteStore {
         pragma("secure_delete", "ON").map_err(says("set secure delete"))?;
         pragma("journal_mode", "DELETE").map_err(says("set the journal"))?;
         if version < STEPS.len() {
-            let tx = conn.transaction().map_err(says("migrate"))?;
-            for step in &STEPS[version..] {
+            let tx = conn.transaction_with_behavior(WRITES).map_err(says("migrate"))?;
+            // Another open can have done it since the first read.
+            for step in STEPS.iter().skip(version_of(&tx)?) {
                 tx.execute_batch(step).map_err(says("migrate"))?;
             }
             tx.pragma_update(None, "user_version", STEPS.len() as u32).map_err(says("migrate"))?;
@@ -229,7 +239,7 @@ impl SqliteStore {
                 .prepare(
                     "SELECT e.id, e.title || '\n' || e.body FROM entries e
                      LEFT JOIN vectors v ON v.entry_id = e.id AND v.model = ?1
-                     WHERE e.status = 'active' AND v.entry_id IS NULL",
+                     WHERE e.status = 'active' AND v.entry_id IS NULL LIMIT 64",
                 )
                 .map_err(says("find entries with no vector"))?;
             let rows = read
@@ -332,7 +342,7 @@ fn erase_episode_rows(tx: &Transaction<'_>, seqs: Vec<i64>) -> rusqlite::Result<
 impl MemoryStore for SqliteStore {
     fn apply(&self, batch: &Batch) -> StoreResult<()> {
         let mut conn = self.conn();
-        let tx = conn.transaction().map_err(says("write"))?;
+        let tx = conn.transaction_with_behavior(WRITES).map_err(says("write"))?;
         for write in &batch.writes {
             match write {
                 Write::Put(entry) => put(&tx, entry),
@@ -413,7 +423,7 @@ impl MemoryStore for SqliteStore {
 
     fn mark_used(&self, ids: &[String], at: &str) -> StoreResult<()> {
         let mut conn = self.conn();
-        let tx = conn.transaction().map_err(says("mark"))?;
+        let tx = conn.transaction_with_behavior(WRITES).map_err(says("mark"))?;
         for id in ids {
             tx.execute("UPDATE entries SET used_at = ?2 WHERE id = ?1", params![id, at])
                 .map_err(says("mark"))?;
@@ -423,7 +433,7 @@ impl MemoryStore for SqliteStore {
 
     fn add_episode(&self, episode: &Episode, keep: usize) -> StoreResult<()> {
         let mut conn = self.conn();
-        let tx = conn.transaction().map_err(says("write an episode"))?;
+        let tx = conn.transaction_with_behavior(WRITES).map_err(says("write an episode"))?;
         let write = || -> rusqlite::Result<()> {
             tx.execute(
                 "INSERT INTO episodes (discussion_id, subject, agent, at, request, answer)
@@ -481,9 +491,27 @@ impl MemoryStore for SqliteStore {
         rows.collect::<Result<_, _>>().map_err(says("search episodes"))
     }
 
+    fn erase_episode(&self, episode: &Episode) -> StoreResult<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction_with_behavior(WRITES).map_err(says("erase an episode"))?;
+        let write = || -> rusqlite::Result<()> {
+            let seqs = tx
+                .prepare(
+                    "SELECT seq FROM episodes WHERE discussion_id = ?1 AND at = ?2 AND answer = ?3",
+                )?
+                .query_map([&episode.discussion_id, &episode.at, &episode.answer], |row| {
+                    row.get(0)
+                })?
+                .collect::<Result<_, _>>()?;
+            erase_episode_rows(&tx, seqs)
+        };
+        write().map_err(says("erase an episode"))?;
+        tx.commit().map_err(says("erase an episode"))
+    }
+
     fn erase_episodes(&self, discussion_id: Option<&str>) -> StoreResult<()> {
         let mut conn = self.conn();
-        let tx = conn.transaction().map_err(says("erase episodes"))?;
+        let tx = conn.transaction_with_behavior(WRITES).map_err(says("erase episodes"))?;
         let write = || -> rusqlite::Result<()> {
             let seqs = tx
                 .prepare("SELECT seq FROM episodes WHERE ?1 IS NULL OR discussion_id = ?1")?

@@ -916,6 +916,7 @@ pub fn run() {
                 let _ = app.state::<voice_ai::VoiceAi>().end_activity();
                 // MCS-FR-QTSW: every MCP session ends, and every stdio server stops.
                 mcp::on_exit(app);
+                acp_server::on_exit(app);
             }
         });
 }

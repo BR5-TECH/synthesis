@@ -49,6 +49,14 @@ pub fn launch<R: tauri::Runtime>(
     Ok(())
 }
 
+/// APS-FR-ALWO: the application ends, and its address file goes.
+pub fn on_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::Manager;
+    if let Some(running) = app.try_state::<listener::Running>() {
+        running.remove_file();
+    }
+}
+
 /// APS-FR-URSX: where the prompts of a session go.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Place {

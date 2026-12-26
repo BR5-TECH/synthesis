@@ -19,7 +19,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 import { AGENT_MEMORY_CHANGED } from "../../api";
 import { resetLogBufferForTest } from "../../logging";
 import { otherCommand } from "../../test/invokeMocks";
-import type { Comment, MemoryEvent } from "../../types";
+import type { Comment, Discussion, MemoryEvent, ProjectAgent } from "../../types";
+import { DiscussionSurface } from "./DiscussionSurface";
 import { placeEvents, useMemoryLines } from "./MemoryLines";
 
 const event = (id: string, at: string, over: Partial<MemoryEvent> = {}): MemoryEvent => ({
@@ -32,6 +33,7 @@ const event = (id: string, at: string, over: Partial<MemoryEvent> = {}): MemoryE
   cause: "agent",
   turnId: "t1",
   undoable: true,
+  undone: false,
   ...over,
 });
 const comments = ["01", "05", "09"].map(
@@ -49,8 +51,12 @@ beforeEach(() => {
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
     if (cmd === "list_agent_memory_events") return Promise.resolve(events);
-    if (cmd === "undo_agent_memory_change")
-      return undoRefusal ? Promise.reject(undoRefusal) : Promise.resolve(null);
+    if (cmd === "undo_agent_memory_change") {
+      if (undoRefusal) return Promise.reject(undoRefusal);
+      // The entry is gone, and its text with it.
+      events = events.map((e) => ({ ...e, title: "", undoable: false, undone: true }));
+      return Promise.resolve(null);
+    }
     if (cmd === "open_settings_window") return Promise.resolve(null);
     return otherCommand(cmd);
   });
@@ -114,8 +120,55 @@ describe("the memory lines", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("changed later");
     undoRefusal = null;
     fireEvent.click(screen.getByRole("button", { name: "Undo: Remembered Title a" }));
-    expect(await screen.findByText(/Undone/)).toBeInTheDocument();
+    expect(await screen.findByText("Undone")).toBeInTheDocument();
+    expect(screen.getAllByTestId("memory-line")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
+  });
+
+  it("MMU-FR-AXXS, CTA-FR-FKLG: a discussion shows the line below its comment, and the way to a Gerald with no model", async () => {
+    events = [event("a", "03")];
+    const said = (id: string, second: string): Comment => ({
+      id,
+      author: { kind: "human", login: "me" },
+      body: `body ${id}`,
+      quotes: [],
+      attachments: [],
+      createdAt: `2026-01-01T00:00:${second}Z`,
+    });
+    const discussion: Discussion = {
+      id: "d1",
+      target: { kind: "artifact", artifactId: "a.md" },
+      fragmentTarget: null,
+      comments: [said("one", "01"), said("two", "05"), said("three", "09")],
+      resolved: false,
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    };
+    const gerald = {
+      scope: "builtin",
+      availability: "model_unavailable",
+      agent: { id: "gerald", nickname: "Gerald", title: "", modelId: "", instructions: "" },
+    } as unknown as ProjectAgent;
+    render(
+      <DiscussionSurface
+        discussion={discussion}
+        owner="rail"
+        agents={[gerald]}
+        liveTurns={false}
+        turnFailure="agent_unavailable"
+        onReply={vi.fn(async () => undefined)}
+        onSetResolved={vi.fn(async () => undefined)}
+      />,
+    );
+    const line = await screen.findByTestId("memory-line");
+    const follows = (a: Node, b: Node) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(screen.getByText("body two"), line)).toBe(true);
+    expect(follows(line, screen.getByText("body three"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Open Gerald settings" }));
+    await vi.waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("open_settings_window", { section: "global/gerald" }),
+    );
   });
 
   it("MMU-FR-GPZU: a change of this discussion is read again, and one of another is not", async () => {

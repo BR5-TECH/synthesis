@@ -88,6 +88,7 @@ fn end(app: &AppHandle) {
     ENDING.call_once(|| {
         crate::menu::end_work(app, crate::compute::quit::Busy::Keep);
         crate::mcp::on_exit(app);
+        crate::acp_server::on_exit(app);
         app.exit(0);
     });
 }
@@ -129,6 +130,9 @@ fn serve_forever(home: Home) -> i32 {
                 Ok(listener) => listener,
                 Err(error) => {
                     say(&format!("The service cannot listen: {error}"));
+                    if let Some(app) = hub.app() {
+                        crate::acp_server::on_exit(app);
+                    }
                     std::process::exit(FAILED);
                 }
             };

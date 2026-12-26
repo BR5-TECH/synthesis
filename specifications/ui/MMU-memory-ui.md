@@ -11,15 +11,15 @@ Where the author sees and controls what the default agent remembers. A discussio
 ### In a discussion
 1. **MMU-FR-AXXS** A discussion shows one **memory line** for each memory event of a turn or of a review of that discussion, after the comment of that turn. It reads `Remembered: <title>`, `Updated: <title>`, `Replaced: <title>`, `Forgot: <title>`, or `Erased from memory`.
 2. **MMU-FR-TYAA** A memory line is no comment. It is not quotable, it is not counted, and it does not change the active agents. A `confirmed` event shows no line.
-3. **MMU-FR-PTPH** A line whose event can be undone has the action **Undo**, which invokes `"undo agent memory change"`. The line then reads `Undone`. A refusal shows inline on the line.
+3. **MMU-FR-PTPH** A line whose event can be undone has the action **Undo**, which invokes `"undo agent memory change"`. The line then reads `Undone`. A refusal shows inline on the line, and the focus stays on the line.
 4. **MMU-FR-PSDP** Activating the title of a line opens the Settings window on the memory section with that entry shown.
 5. **MMU-FR-GPZU** The lines come from `"list agent memory events"` when a discussion opens and again on `"agent memory changed"` for that discussion. A read that fails shows no line and no error.
 
 ### In Settings
 6. **MMU-FR-FFHM** The section **Memory** of the Global group lists the entries about the author. The section **Project memory** of the Project group lists the entries of the open project. Each has a search field and a filter for the status, with `Active` as the default.
 7. **MMU-FR-ITIE** A row shows the kind, the title, the body, the date of the last confirmation, and the pin. It shows `Source changed` or `Source is gone` with the source where the entry has the mark `needs_check`, and says that the entry comes from a discussion where it does.
-8. **MMU-FR-NIAJ** The author can add an entry, edit it in place, pin it, and erase it. Each action applies at once.
-9. **MMU-FR-MLWU** **Erase** asks for confirmation and states that it can not be undone. **Erase all** does the same for the whole section and names the count.
+8. **MMU-FR-NIAJ** The author can add an entry, edit it in place, pin it, and erase it. Each action applies at once. When a form or a question closes, the focus goes back to the control that opened it, or to **Add** where that control is gone.
+9. **MMU-FR-MLWU** **Erase** asks for confirmation and states that it can not be undone. **Erase all** does the same for the whole section and names the count, with the replaced and forgotten entries, and the record of recent work for a project. The confirmation stands in place of the action. **Keep** has the focus and stands where the action was, so that a double click erases nothing, and Escape also keeps.
 10. **MMU-FR-CNEW** The section **Memory** has two switches: `Gerald remembers` and `Review a discussion when I resolve it`. The second says that a review makes one model call, and is disabled while the first is off.
 11. **MMU-FR-QZOZ** A section with no entry shows an empty state that says what the agent remembers and that the entries stay on this computer.
 12. **MMU-FR-ZNDB** An entry that breaks a limit or looks like a credential shows the reason beside its field, and the text stays in the field. Memory that is not available shows a state that names the reason in place of the list.

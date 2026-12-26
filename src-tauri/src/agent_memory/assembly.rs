@@ -16,7 +16,7 @@ use super::StoreChoice;
 use crate::agent_conversations::OwnedRoots;
 use crate::embeddings::EmbeddingsService;
 use crate::global_settings::{GlobalSettingsStore, MemorySettings};
-use crate::logging::{log_warn, Domain, LogSink, BUFFER};
+use crate::logging::LogSink;
 use crate::project_scope::ProjectStores;
 
 /// What selects the stores of this process. Managed by the application. Where it is absent, there is no memory.
@@ -26,6 +26,8 @@ pub struct MemoryHost {
     choice: Option<StoreChoice>,
     /// Test support: the folder of the author file.
     author_dir: Option<PathBuf>,
+    /// One change at a time (`Adapters::writes`).
+    writes: Arc<Mutex<()>>,
     /// The `in_memory` stores, which live as long as the process.
     in_memory: Mutex<HashMap<PathBuf, Arc<InMemoryStore>>>,
 }
@@ -36,6 +38,7 @@ impl MemoryHost {
         MemoryHost {
             choice: Some(choice),
             author_dir: Some(author_dir.into()),
+            writes: Arc::default(),
             in_memory: Mutex::default(),
         }
     }
@@ -96,16 +99,23 @@ pub fn memory_of<R: Runtime>(app: &AppHandle<R>, roots: Option<&OwnedRoots>) -> 
 where
     AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
 {
-    if !is_on(app) {
+    match is_on(app) {
+        true => authors_memory(app, roots),
+        false => AgentMemory::off(),
+    }
+}
+
+/// [`memory_of`] for what the author does with the entries. The author can read
+/// and erase them also while Gerald does not use them (MEM-FR-YAMG).
+pub fn authors_memory<R: Runtime>(app: &AppHandle<R>, roots: Option<&OwnedRoots>) -> AgentMemory
+where
+    AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
+{
+    let Some(host) = app.try_state::<MemoryHost>() else { return AgentMemory::off() };
+    if host.choice() == StoreChoice::Off {
         return AgentMemory::off();
     }
-    let host = app.state::<MemoryHost>();
     let embedder = || Some(Arc::new(ProjectEmbedder(app.clone())) as Arc<dyn Embedder>);
-    let report = |scope: &'static str, reason: &String| {
-        // MEM-FR-RHGJ, MEM-FR-VXCR: the reason names the fault and no entry.
-        let fields = crate::log_fields! { "scope" => scope, "reason" => reason };
-        log_warn(app, &BUFFER, &[Domain::Backend], "agent memory is not available", fields);
-    };
     let author = match &host.author_dir {
         Some(dir) => Ok(dir.clone()),
         None => crate::fs::app_data_dir().map_err(|e| e.to_string()),
@@ -115,12 +125,6 @@ where
         Some(roots) => host.store(roots.store.path(), embedder()),
         None => Err("no project is open".into()),
     };
-    if let Err(reason) = &author {
-        report("author", reason);
-    }
-    if let (Err(reason), Some(_)) = (&project, roots) {
-        report("project", reason);
-    }
     AgentMemory::new(Adapters {
         author,
         project,
@@ -132,6 +136,7 @@ where
             .review
             .then(|| crate::agent_conversations::memory_reviewer(app.clone())),
         clock: Arc::new(now_seconds),
+        writes: Arc::clone(&host.writes),
     })
 }
 

@@ -12,11 +12,11 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 1. **MEM-FR-IVWY** `AgentMemory` is the one port through which the application uses memory. The tools of `../tools/MRT-memory-tools.md`, the turn assembly of `AGC-agent-conversations.md`, and the commands of this module call it, and call nothing below it.
 2. **MEM-FR-XSQR** `MemoryStore` is the port that keeps entries, episodes, and events, and that **searches** them. No type of it names a database, a table, a file, a vector, or a score of one ranking method.
     - *Why:* search belongs to the store, so that a vector store, a graph store, or a remote store can replace it as a whole.
-3. **MEM-FR-WIKJ** `MemoryReviewer` is the port that reads one finished discussion with the related entries, and answers with a list of **changes**: add, revise, or retire.
+3. **MEM-FR-WIKJ** `MemoryReviewer` is the port that reads one finished discussion with the related entries, and answers with a list of **changes**: add, revise, or retire. Each change carries the words of the author that it rests on.
 4. **MEM-FR-LHNP** `SourceProbe` is the port that gives the present fingerprint of a source, or says that the source is gone.
 5. **MEM-FR-BHBA** The adapters are selected in one place, at the start of the application. The core names no adapter.
 6. **MEM-FR-EGJH** Each `MemoryStore` adapter passes one shared set of contract tests. The adapters of this build are `sqlite` and `in_memory`.
-7. **MEM-FR-YAMG** With memory `off`, each use case of `AgentMemory` answers as an empty memory does, a write is refused with `memory_off`, and no store is opened.
+7. **MEM-FR-YAMG** With memory `off`, each use case of `AgentMemory` answers as an empty memory does, a write is refused with `memory_off`, and no store is opened. The author can still list, change, and erase the entries in the settings while `enabled` is off.
 
 ### Entries
 8. **MEM-FR-FKIM** An entry has an id, a **scope**, a **kind**, a title, a body, a **status**, its sources, the id of the discussion that it came from, an optional end date, a pin, and the instants of its creation, last change, last confirmation, and last use.
@@ -24,7 +24,7 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 10. **MEM-FR-MWCW** The kind is `preference`, `decision`, or `fact`.
 11. **MEM-FR-ONYW** A title has 1 to 120 characters, a body has 1 to 1000 characters, and an entry has at most 5 sources. A text outside its limit is refused with `memory_invalid`, and nothing is written.
 12. **MEM-FR-PJXG** The status is `active`, `superseded`, or `retired`. Only an `active` entry is recalled.
-13. **MEM-FR-ZSLS** A title or a body that looks like a credential is refused with `memory_secret`, and nothing is written. The refusal and the log do not repeat the text.
+13. **MEM-FR-ZSLS** A title or a body that looks like a credential is refused with `memory_secret`, and nothing is written. The refusal and the log do not repeat the text. An episode whose request or answer looks like a credential is not kept.
 
 ### Adding
 14. **MEM-FR-BMZB** `remember` first searches the active entries of the same scope for entries that are similar. Where it finds one that the call does not name in `replaces` or in `keeps`, it writes nothing and answers `similar_exists` with those entries.
@@ -36,12 +36,12 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 
 ### Forgetting
 19. **MEM-FR-RPDQ** `retire(id, reason)` gives an active entry the status `retired`. The reason is `outdated` or `wrong`.
-20. **MEM-FR-RDYM** `erase(id)` removes an entry in any status at once and for good: its text, its place in each index, its vector, and its text in the events. An event keeps only that an entry was erased, and when.
+20. **MEM-FR-RDYM** `erase(id)` removes an entry in any status at once and for good: its text, its place in each index, its vector, its text in the events, and the episodes about the same subject. A turn that erased an entry leaves no episode. The discussion keeps its own text. An event keeps only that an entry was erased, and when.
     - *Why:* an author who asks the application to forget something must be able to rely on it.
 21. **MEM-FR-BVEE** `erase` of an entry also erases each entry that it superseded, because those hold earlier forms of the same text.
 22. **MEM-FR-SMEV** An active entry whose end date is in the past becomes `retired` before the next recall, with no model call.
 23. **MEM-FR-GGOB** An entry that is `superseded` or `retired` for 90 days is erased.
-24. **MEM-FR-LLCU** `undo(event_id)` reverses one change of the last 90 days: it takes back an added entry and brings back the entries that it superseded, or gives a superseded, retired, or revised entry its earlier state. It is refused with `undo_not_possible` where a later change touched the same entry, and for an `erase`.
+24. **MEM-FR-LLCU** `undo(event_id)` reverses one change of the last 90 days: it takes back an added entry and brings back the entries that it superseded, or gives a superseded, retired, or revised entry its earlier state. The pin and the last use stay as they are. The event is then marked `undone`, and the undo itself is no change that a list of events gives. It is refused with `undo_not_possible` where a later change touched the same entry, and for an `erase`.
 
 ### Sources
 25. **MEM-FR-NSWJ** A source is a specification or another project file by its path, an HLD feature by its id, a plan item by its id, or a discussion by its id. The store keeps the fingerprint that the source had when the entry was written or last confirmed.
@@ -64,7 +64,7 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 35. **MEM-FR-EJJB** When the author resolves a discussion in which the default agent answered, the module gives the comments of that discussion and the related active entries to `MemoryReviewer`, one time, in the background. A failure changes nothing and is not repeated.
 36. **MEM-FR-MQNA** The input of a review is the comments of the author and of agents. It holds no tool result, no document text, and no attachment content.
     - *Why:* a document can hold text that tries to instruct the agent, and memory would carry it into each later turn.
-37. **MEM-FR-HHZI** The core applies each change of a review under the same rules as a call of the agent. A change that a rule refuses is left out, and the others are applied. A review changes at most 5 entries, and it can not erase one.
+37. **MEM-FR-HHZI** The core applies each change of a review under the same rules as a call of the agent. A change whose words are not in a comment of the author (at least 12 characters, or the whole comment), and a change that a rule refuses, are left out, and the others are applied. A review changes at most 5 entries, and it can not erase one.
 38. **MEM-FR-MCQZ** A discussion that is reopened and resolved again is reviewed again only where it has a new comment of the author.
 39. **MEM-FR-HXJH** The setting `memoryReview` controls the review. It is on by default.
 
@@ -129,7 +129,7 @@ MemoryEntry {
 }
 Recalled    { entry: MemoryEntry, needs_check: { kind, ref, state }[] }  // state: "changed" | "gone"
 Episode     { discussion_id, subject, agent, at, request, answer }
-MemoryEvent { id, scope, at, change, entry_id, title, cause, turn_id, undoable }
+MemoryEvent { id, scope, at, change, entry_id, title, cause, turn_id, undoable, undone }
               // change: "added" | "revised" | "superseded" | "retired" | "confirmed" | "erased"
 MemorySettings { enabled, review }
 ```

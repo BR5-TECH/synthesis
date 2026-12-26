@@ -179,7 +179,9 @@ impl Connection {
             }
             Ok(Reply::Later) => self.log("acp prompt taken", &method, 0),
             Err(refused) => {
-                let known = refused.code != METHOD_NOT_FOUND;
+                // Before the version is chosen, each method is refused, and a name
+                // that no version has is not told from the others.
+                let known = self.version.is_some() && refused.code != METHOD_NOT_FOUND;
                 self.log("acp request refused", if known { &method } else { "" }, refused.code);
                 self.out.push(error_message(id, refused));
             }

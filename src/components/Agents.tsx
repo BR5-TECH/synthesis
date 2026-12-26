@@ -69,7 +69,7 @@ export function availabilityNote(availability: AgentAvailability): string {
     case "provider_unverified":
       return "No AI API provider is active for this project. Verify and activate one in Global settings → AI API.";
     case "model_unavailable":
-      return "The active AI API provider does not offer this model. Choose another model in the editor.";
+      return "The active AI API provider does not offer this model. Choose another model for the agent.";
     case "shadowed":
       return "A Project agent with the same nickname wins in this project, so this agent is not available here.";
     default:
@@ -505,6 +505,12 @@ export function AgentsChromeControl({
                   <span className="t-ui-sm t-muted u-ellipsis">
                     {agentModelLine(entry.agent, active?.catalog ?? null)}
                   </span>
+                  {/* AGT-FR-VKLU: the row opens the section that corrects it. */}
+                  {entry.scope === "builtin" && warning && (
+                    <span className="t-ui-sm" style={{ whiteSpace: "normal" }}>
+                      {availabilityNote(entry.availability)}
+                    </span>
+                  )}
                 </button>
               );
             })}

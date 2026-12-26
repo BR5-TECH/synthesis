@@ -2,7 +2,7 @@
 
 use tauri::{AppHandle, Runtime};
 
-use super::{is_on, memory_of};
+use super::{authors_memory, MemoryHost};
 use crate::agent_conversations::OwnedRoots;
 use crate::comments::{self, DiscussionTarget};
 use crate::fs::RootFs;
@@ -25,7 +25,9 @@ where
         store: &RootFs,
         owner: &DiscussionTarget,
     ) -> EpisodesOf<R> {
-        let discussions = match is_on(app) {
+        // Also while Gerald does not use them: the file still holds the episodes.
+        let has_memory = tauri::Manager::try_state::<MemoryHost>(app).is_some();
+        let discussions = match has_memory {
             true => comments::list_all_discussions_in(store, worktree)
                 .into_iter()
                 .filter(|item| item.discussion.target == *owner)
@@ -42,7 +44,7 @@ where
         if self.discussions.is_empty() {
             return;
         }
-        let memory = memory_of(&self.app, Some(&self.roots));
+        let memory = authors_memory(&self.app, Some(&self.roots));
         for id in &self.discussions {
             if let Err(error) = memory.forget_discussion(id) {
                 log_warn(
@@ -50,9 +52,10 @@ where
                     &BUFFER,
                     &[Domain::Backend],
                     "the episodes of a deleted discussion could not be erased",
-                    crate::log_fields! { "discussionId" => id, "code" => error.code() },
+                    crate::log_fields! {
+                        "discussionId" => id, "code" => error.code(), "reason" => error.reason(),
+                    },
                 );
-                return;
             }
         }
     }

@@ -57,6 +57,8 @@ pub trait MemoryStore: Send + Sync {
     /// The newest episodes, the newest first.
     fn recent_episodes(&self, limit: usize) -> StoreResult<Vec<Episode>>;
     fn search_episodes(&self, query: &str, limit: usize) -> StoreResult<Vec<Episode>>;
+    /// MEM-FR-RDYM: this one episode.
+    fn erase_episode(&self, episode: &Episode) -> StoreResult<()>;
     /// The episodes of one discussion, or all of them.
     fn erase_episodes(&self, discussion_id: Option<&str>) -> StoreResult<()>;
 
@@ -85,13 +87,20 @@ pub enum ReviewChange {
     Retire { id: String },
 }
 
+/// MEM-FR-WIKJ: a change, with the words of the author that it rests on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reviewed {
+    pub change: ReviewChange,
+    pub author_words: String,
+}
+
 /// MEM-FR-WIKJ: reads one finished discussion with the related entries.
 pub trait MemoryReviewer: Send + Sync {
     fn review(
         &self,
         comments: &[ReviewComment],
         related: &[MemoryEntry],
-    ) -> Result<Vec<ReviewChange>, String>;
+    ) -> Result<Vec<Reviewed>, String>;
 }
 
 /// What a source is now.

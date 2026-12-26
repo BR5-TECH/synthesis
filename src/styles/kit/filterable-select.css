@@ -7,7 +7,7 @@
    The open panel carries `.menu`, which is what makes it an opaque elevated
    surface — the same one every other dropdown in the application floats on.
    Without it the panel would sit transparently over the rows beneath. */
-.fsel { position: relative; }
+.fsel { position: relative; min-width: 0; max-width: 100%; }
 /* The resting control reads as the field it replaces, so a row of inputs and
    selectors lines up. `.input` supplies the box; this adds the value/caret
    split a select needs. */

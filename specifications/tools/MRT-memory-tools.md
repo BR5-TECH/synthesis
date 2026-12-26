@@ -14,7 +14,7 @@ The tools with which an agent uses the memory of `../core/MEM-agent-memory.md`. 
 5. **MRT-FR-ZCXO** `recall` takes a `query` and an optional `scope`. It answers with entries and episodes, each with its id, its date, its discussion id, and its mark `needs_check` where it has one.
 6. **MRT-FR-OBAQ** `confirm_memory` takes an `id`. Its description says to read the source of a marked entry first.
 7. **MRT-FR-OVNP** `forget` takes an `id` and a `reason`: `outdated`, `wrong`, or `author_request`. The first two retire the entry. `author_request` erases it for good.
-8. **MRT-FR-CWBM** `forget` with `author_request` is refused with `author_request_missing` unless the call quotes in `author_words` a part of a comment of the author that this turn received.
+8. **MRT-FR-CWBM** `forget` with `author_request` is refused with `author_request_missing` unless the call quotes in `author_words` a part of a comment of the author that this turn received. The part has at least 12 characters, or it is the whole comment.
     - *Why:* an erase has no undo, so the agent must not decide on it alone.
 9. **MRT-FR-JCTE** `read_discussion` is the tool of `XDT-external-discussion-tools.md` XDT-FR-IECV, with the same arguments and the same answer.
 10. **MRT-FR-YPDR** None of these tools ends the turn.

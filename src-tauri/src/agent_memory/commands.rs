@@ -3,8 +3,8 @@
 use serde::Serialize;
 use tauri::{AppHandle, Runtime, State};
 
+use super::authors_memory;
 use super::core::{AgentMemory, MemoryResult, Remembered, Revision, Writer};
-use super::memory_of;
 use super::model::{Draft, MemoryEntry, MemoryError, MemoryEvent, Recalled, Scope, Status};
 use crate::agent_conversations::{OwnedRoots, ERR_NO_PROJECT_OPEN};
 use crate::global_settings::{GlobalSettingsStore, MemorySettings};
@@ -49,13 +49,14 @@ where
         None if scope == Some(Scope::Project) => return Err(ERR_NO_PROJECT_OPEN.to_string()),
         None => None,
     };
-    Ok(memory_of(app, roots.as_ref()))
+    Ok(authors_memory(app, roots.as_ref()))
 }
 
 /// MEM-FR-VXCR: the name and the outcome of an operation, with no text.
 fn done<R: Runtime, T>(
     app: &AppHandle<R>,
     operation: &'static str,
+    scope: Option<Scope>,
     outcome: MemoryResult<T>,
 ) -> Result<T, String>
 where
@@ -67,14 +68,17 @@ where
             &BUFFER,
             &[Domain::Backend],
             "agent memory operation",
-            log_fields! { "operation" => operation },
+            log_fields! { "operation" => operation, "scope" => scope.map(Scope::as_str) },
         ),
         Err(error) => log_warn(
             app,
             &BUFFER,
             &[Domain::Backend],
             "agent memory operation refused",
-            log_fields! { "operation" => operation, "code" => error.code() },
+            log_fields! {
+                "operation" => operation, "scope" => scope.map(Scope::as_str),
+                "code" => error.code(), "reason" => error.reason(),
+            },
         ),
     }
     outcome.map_err(|error| error.code().to_string())
@@ -90,6 +94,9 @@ pub fn list_agent_memory<R: Runtime>(
     project: Scoped<'_, ProjectState>,
 ) -> Result<Vec<Recalled>, String> {
     let entries = memory(&app, &project, Some(scope))?.list(scope, status, query.as_deref());
+    if entries.is_err() {
+        return done(&app, "list", Some(scope), entries);
+    }
     if let Ok(entries) = &entries {
         log_debug(
             &app,
@@ -128,7 +135,7 @@ pub fn save_agent_memory_entry<R: Runtime>(
         ),
         None => save_new(&memory, scope, draft),
     };
-    let saved = done(&app, "save", saved)?;
+    let saved = done(&app, "save", Some(scope), saved)?;
     emit_changed(&app, scope, None);
     Ok(saved)
 }
@@ -152,7 +159,8 @@ pub fn pin_agent_memory_entry<R: Runtime>(
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<MemoryEntry, String> {
-    let entry = done(&app, "pin", memory(&app, &project, Some(scope))?.pin(&id, pinned))?;
+    let entry =
+        done(&app, "pin", Some(scope), memory(&app, &project, Some(scope))?.pin(&id, pinned))?;
     emit_changed(&app, scope, None);
     Ok(entry)
 }
@@ -168,10 +176,10 @@ pub fn erase_agent_memory<R: Runtime>(
 ) -> Result<(), String> {
     let memory = memory(&app, &project, Some(scope))?;
     let erased = match id {
-        Some(id) => memory.erase(&id, &Writer::author()).map(|_| ()),
-        None => memory.erase_scope(scope, &Writer::author()),
+        Some(id) => memory.erase(&id, &Writer::author()),
+        None => memory.erase_scope(scope, &Writer::author()).map(|()| scope),
     };
-    done(&app, "erase", erased)?;
+    let scope = done(&app, "erase", Some(scope), erased)?;
     emit_changed(&app, scope, None);
     Ok(())
 }
@@ -199,7 +207,7 @@ pub fn undo_agent_memory_change<R: Runtime>(
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
-    let scope = done(&app, "undo", memory(&app, &project, None)?.undo(&event_id))?;
+    let scope = done(&app, "undo", None, memory(&app, &project, None)?.undo(&event_id))?;
     emit_changed(&app, scope, None);
     Ok(())
 }

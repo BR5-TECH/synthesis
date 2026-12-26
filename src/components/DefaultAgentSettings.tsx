@@ -4,14 +4,15 @@
  * AGT-FR-UEVE, AGT-FR-VKLU): the section **Gerald** of the Global group, and
  * the line of the model that Gerald uses in the open project.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 
 import * as api from "../api";
 import { useActiveAiApiCatalog } from "../hooks/useActiveAiApiCatalog";
 import { useAgentsChanged } from "../hooks/useAgentsChanged";
+import type { DefaultAgentDraft } from "../hooks/useDefaultAgentDraft";
 import { logWarn } from "../logging";
 import { notifyAgentRegistryChanged, useAgentRegistryRevision } from "../state/agentRegistry";
-import type { Agent, AiApiCatalog, DefaultAgent } from "../types";
+import type { Agent, AgentDraft, AiApiCatalog, DefaultAgent } from "../types";
 import {
   agentErrorMessage,
   agentModelLine,
@@ -49,40 +50,69 @@ function useDefaultAgent() {
   return { found, error };
 }
 
-function DefaultAgentForm({ agent, catalog }: { agent: Agent; catalog: AiApiCatalog | null }) {
-  const persona = usePersonaFields("builtin", agent, catalog);
+function DefaultAgentForm({
+  agent,
+  catalog,
+  draft,
+  onDiscard,
+}: {
+  agent: Agent;
+  catalog: AiApiCatalog | null;
+  draft: DefaultAgentDraft;
+  onDiscard: () => void;
+}) {
+  const [edited, setEdited] = useState(draft.held() !== null);
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
-  const [error, setError] = useState<string | null>(null);
+  const markEdited = () => {
+    setEdited(true);
+    setStatus((now) => (now === "saving" ? now : "idle"));
+  };
+  // The unsaved text of an earlier visit opens in the fields again.
+  const [opened] = useState<Agent>(() => ({
+    ...agent,
+    ...draft.held()?.draft,
+    card: agent.card,
+  }));
+  const persona = usePersonaFields("builtin", opened, catalog, markEdited);
+
+  const current = { ...persona.draft(), nickname: agent.nickname };
+  const key = JSON.stringify(current);
+  const { hold } = draft;
+  // Before `save` reads it: a layout effect runs before the next event.
+  useLayoutEffect(() => {
+    if (edited) hold({ id: agent.id, draft: JSON.parse(key) as AgentDraft });
+  }, [edited, key, agent.id, hold]);
 
   const save = () => {
+    if (status === "saving") return;
+    // The Save of a form with no edit writes what the fields show.
+    hold({ id: agent.id, draft: current });
     setStatus("saving");
-    setError(null);
-    api
-      .updateAgent("builtin", agent.id, { ...persona.draft(), nickname: agent.nickname })
-      .then(() => {
-        setStatus("saved");
-        notifyAgentRegistryChanged();
-      })
-      .catch((e) => {
-        setStatus("idle");
-        setError(agentErrorMessage(e));
-      });
+    void draft.save().then((ok) => {
+      setStatus(ok ? "saved" : "idle");
+      if (ok && draft.held() === null) setEdited(false);
+    });
   };
 
   return (
     <div
       className="set-card__block default-agent"
       data-testid="default-agent-form"
-      onChange={() => setStatus("idle")}
+      onChange={markEdited}
     >
       {persona.fields}
-      {error && <SettingsError testId="default-agent-error">{error}</SettingsError>}
+      {draft.error && <SettingsError testId="default-agent-error">{draft.error}</SettingsError>}
       <div className="default-agent__save">
         <span role="status">{status === "saved" && "Saved"}</span>
+        {edited && status !== "saving" && (
+          <button type="button" className="btn btn--ghost btn--sm" onClick={onDiscard}>
+            Discard changes
+          </button>
+        )}
         <button
           type="button"
           className="btn btn--primary btn--sm"
-          disabled={!persona.valid || status === "saving"}
+          disabled={!persona.valid}
           onClick={save}
         >
           Save
@@ -93,8 +123,9 @@ function DefaultAgentForm({ agent, catalog }: { agent: Agent; catalog: AiApiCata
 }
 
 /** AGT-FR-HKEO: the section **Gerald**. */
-export function DefaultAgentSettings() {
+export function DefaultAgentSettings({ draft }: { draft: DefaultAgentDraft }) {
   const { found, error } = useDefaultAgent();
+  const [discards, setDiscards] = useState(0);
   const active = useActiveAiApiCatalog(true);
   const note =
     found && active ? availabilityNote(availabilityFromCatalog(found.agent, active)) : "";
@@ -111,9 +142,14 @@ export function DefaultAgentSettings() {
       {found && active !== null && (
         // A provider change gives another list of models, so the form starts again.
         <DefaultAgentForm
-          key={active.catalog?.provider ?? "none"}
+          key={`${active.catalog?.provider ?? "none"}:${discards}`}
           agent={found.agent}
           catalog={active.catalog}
+          draft={draft}
+          onDiscard={() => {
+            draft.hold(null);
+            setDiscards((n) => n + 1);
+          }}
         />
       )}
     </SettingsCard>

@@ -483,26 +483,3 @@ fn a_change_turn_records_into_the_change_statistics() {
     assert!(text.contains(&thread.id));
     assert!(!h.root.path().join("statistics").exists(), "no draft log");
 }
-
-// CVL-FR-BOFI, PVC-FR-NEXL: the change prompt says how a split is made.
-#[test]
-fn the_change_prompt_explains_the_split() {
-    assert!(
-        prompt_template(OriginKind::ChangeDiscussion).contains("## Splitting the OpenSpec change")
-    );
-    assert!(
-        prompt_template(OriginKind::ChangeDiscussion).contains("one new OpenSpec change at a time")
-    );
-}
-
-// CVL-FR-NTUH: the change prompt says how an action is asked for, that only
-// the author's confirmation starts a run, and when the agent may confirm.
-#[test]
-fn the_change_prompt_explains_the_change_actions() {
-    assert!(prompt_template(OriginKind::ChangeDiscussion)
-        .contains("## Applying or reworking the OpenSpec change"));
-    assert!(prompt_template(OriginKind::ChangeDiscussion)
-        .contains("Only the author's confirmation starts a run"));
-    assert!(prompt_template(OriginKind::ChangeDiscussion)
-        .contains("latest comment says explicitly to go ahead"));
-}

@@ -56,7 +56,7 @@ function demoEvents() {
   const at = new Date(Date.now() + 1000).toISOString();
   const event = (id: string, change: string, title: string, over: Any = {}) => ({
     id, scope: "project", at, change, entryId: "m4", title, cause: "agent", turnId: "t",
-    undoable: change !== "erased" && !undone.has(id), ...over,
+    undoable: change !== "erased" && !undone.has(id), undone: undone.has(id), ...over,
   });
   return [
     event("ev1", "superseded", "Payments use Stripe", { entryId: "m7" }),

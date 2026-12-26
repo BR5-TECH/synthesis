@@ -291,6 +291,8 @@ fn a_failure_tells_its_code() {
         let mut client = Client::connect(&running, 1).await;
         let id = session(&mut client).await;
         let asked = client.send("session/prompt", prompt(&id, "a")).await;
+        // The server has the prompt before the turn ends.
+        assert_eq!(client.read().await["params"]["update"]["sessionUpdate"], "user_message_chunk");
         desk.turn(turn("t1", &id, "failed", json!([])));
         let refused = client.answer(asked).await.0.unwrap_err();
         assert_eq!(
@@ -426,4 +428,26 @@ fn a_prompt_takes_text_and_links() {
     let posts = desk.posts.lock().unwrap();
     assert_eq!(posts.len(), 1);
     assert_eq!(posts[0].2, "Read this\n\nfile:///a.md");
+}
+
+// APS-FR-MFJU, APS-FR-ZVJY: a session that closes ends its prompt, and the ninth
+// connection waits for no place.
+#[test]
+fn a_closed_session_ends_its_prompt_and_the_ninth_connection_is_not_served() {
+    let desk = FakeDesk::new();
+    let running = server(&desk);
+    run(async {
+        let mut clients = Vec::new();
+        for _ in 0..8 {
+            clients.push(Client::connect(&running, 1).await);
+        }
+        let ninth = format!("ws://{}/acp", running.address);
+        assert!(tokio_tungstenite::connect_async(ninth).await.is_err());
+        let client = &mut clients[0];
+        let id = session(client).await;
+        let asked = client.send("session/prompt", prompt(&id, "a")).await;
+        assert_eq!(client.read().await["params"]["update"]["sessionUpdate"], "user_message_chunk");
+        client.send("session/close", json!({ "sessionId": id })).await;
+        assert_eq!(client.answer(asked).await.0.unwrap(), json!({ "stopReason": "cancelled" }));
+    });
 }

@@ -244,6 +244,11 @@ impl ScriptedCompletion {
         self.structured.lock().unwrap_or_else(|e| e.into_inner()).push_back(failure);
     }
 
+    /// Add a reply to the end of the script.
+    pub fn push(&self, reply: Result<ScriptedReply, &'static str>) {
+        self.replies.lock().unwrap_or_else(|e| e.into_inner()).push_back(reply);
+    }
+
     /// The common case: a script of plain text answers, each ending its turn.
     pub fn new(replies: Vec<Result<String, &'static str>>) -> Self {
         Self::scripted(replies.into_iter().map(|reply| reply.map(ScriptedReply::answer)).collect())
@@ -408,7 +413,12 @@ impl CompletionSeam for ScriptedCompletion {
             crate::prompts::instruction_text(super::agent_cards::AGENT_CARD_PROMPT_TEMPLATE);
         let is_compaction = request.instructions == compaction_instructions
             || request.instructions == translation_instructions
-            || request.instructions == card_instructions;
+            || request.instructions == card_instructions
+            // MEM-FR-WIKJ: nor is a memory review.
+            || request.instructions
+                == crate::prompts::instruction_text(
+                    super::memory_review::MEMORY_REVIEW_PROMPT_TEMPLATE,
+                );
         if is_compaction {
             assert!(
                 request.tools.is_empty() && request.native_tools.is_empty(),
@@ -464,6 +474,17 @@ impl CompletionSeam for ScriptedCompletion {
             .map(|tool| tool.name.as_str())
             .filter(|name| *name != super::delegate_tool::DELEGATE_TOOL_NAME)
             .collect();
+        // MRT-FR-YTMG: a turn always reads an earlier discussion, and the tools
+        // of the memory stand beside that one, before the MCP tools.
+        if !request.tools.is_empty() {
+            let reads = crate::tools::external_discussions::READ_DISCUSSION;
+            assert!(offered.contains(&reads), "{offered:?}");
+            offered.retain(|name| {
+                *name != reads
+                    && *name != crate::tools::memory_tools::RECALL
+                    && !crate::tools::memory_tools::WRITING.contains(name)
+            });
+        }
         // CVL-FR-TJZI: the MCP tools of the project come after every tool of
         // the application, and the rules below hold for what comes before them.
         let first_mcp =

@@ -1,0 +1,251 @@
+//! The records of the memory (MEM-FR-FKIM to MEM-FR-PJXG). They name no
+//! database, no path, and no model.
+
+use serde::{Deserialize, Serialize};
+
+/// MEM-FR-ONYW, MEM-FR-ZZDG: the limits of an entry and of a scope.
+pub const MAX_TITLE_CHARS: usize = 120;
+pub const MAX_BODY_CHARS: usize = 1000;
+pub const MAX_SOURCES: usize = 5;
+pub const MAX_ACTIVE: usize = 500;
+
+/// MEM-FR-ZSZR.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    Author,
+    Project,
+}
+
+impl Scope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Scope::Author => "author",
+            Scope::Project => "project",
+        }
+    }
+}
+
+/// MEM-FR-MWCW.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Preference,
+    Decision,
+    Fact,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Preference => "preference",
+            Kind::Decision => "decision",
+            Kind::Fact => "fact",
+        }
+    }
+}
+
+/// MEM-FR-PJXG.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Active,
+    Superseded,
+    Retired,
+}
+
+/// MEM-FR-NSWJ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceKind {
+    File,
+    HldFeature,
+    PlanItem,
+    Discussion,
+}
+
+impl SourceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SourceKind::File => "file",
+            SourceKind::HldFeature => "hld_feature",
+            SourceKind::PlanItem => "plan_item",
+            SourceKind::Discussion => "discussion",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Source {
+    pub kind: SourceKind,
+    #[serde(rename = "ref")]
+    pub reference: String,
+}
+
+/// A source with the fingerprint that it had when the entry was written or
+/// last confirmed. `None` where the source could not be read then.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptSource {
+    #[serde(flatten)]
+    pub source: Source,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+}
+
+/// MEM-FR-FKIM.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryEntry {
+    pub id: String,
+    pub scope: Scope,
+    pub kind: Kind,
+    pub title: String,
+    pub body: String,
+    pub status: Status,
+    pub superseded_by: Option<String>,
+    pub sources: Vec<KeptSource>,
+    pub discussion_id: Option<String>,
+    pub expires_at: Option<String>,
+    pub pinned: bool,
+    pub created_at: String,
+    pub updated_at: String,
+    pub confirmed_at: String,
+    pub used_at: String,
+}
+
+impl MemoryEntry {
+    pub fn is_active(&self) -> bool {
+        self.status == Status::Active
+    }
+}
+
+/// What a writer gives for a new entry, or for a change of one.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    pub kind: Kind,
+    pub title: String,
+    pub body: String,
+    #[serde(default)]
+    pub sources: Vec<Source>,
+    #[serde(default)]
+    pub expires_at: Option<String>,
+}
+
+/// MEM-FR-JVIH: a source of a recalled entry that is not as it was.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct NeedsCheck {
+    #[serde(flatten)]
+    pub source: Source,
+    pub state: SourceState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceState {
+    Changed,
+    Gone,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recalled {
+    pub entry: MemoryEntry,
+    pub needs_check: Vec<NeedsCheck>,
+}
+
+/// MEM-FR-HDVS.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Episode {
+    pub discussion_id: String,
+    pub subject: String,
+    pub agent: String,
+    pub at: String,
+    pub request: String,
+    pub answer: String,
+}
+
+/// MEM-FR-HKGQ: what one change did to one entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeKind {
+    Added,
+    Revised,
+    Superseded,
+    Retired,
+    Confirmed,
+    Erased,
+}
+
+/// MEM-FR-HKGQ: who made a change. `Expired` is the end date of the entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cause {
+    Agent,
+    Review,
+    Author,
+    Expired,
+}
+
+/// MEM-FR-HKGQ: the record of one change, with the state before it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Event {
+    pub id: String,
+    pub at: String,
+    pub change: ChangeKind,
+    pub entry_id: String,
+    pub title: String,
+    pub cause: Cause,
+    pub turn_id: Option<String>,
+    pub discussion_id: Option<String>,
+    pub before: Option<MemoryEntry>,
+}
+
+/// MEM contract surface `MemoryEvent`: an event without the state before it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryEvent {
+    pub id: String,
+    pub at: String,
+    pub change: ChangeKind,
+    pub entry_id: String,
+    pub title: String,
+    pub cause: Cause,
+    pub turn_id: Option<String>,
+    pub undoable: bool,
+}
+
+/// The refusals of MEM. Each has the stable code of the contract surface.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MemoryError {
+    Invalid(&'static str),
+    Secret,
+    NotFound,
+    Full,
+    NotAllowed,
+    Off,
+    Unavailable(String),
+    UndoNotPossible,
+}
+
+impl MemoryError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            MemoryError::Invalid(_) => "memory_invalid",
+            MemoryError::Secret => "memory_secret",
+            MemoryError::NotFound => "memory_not_found",
+            MemoryError::Full => "memory_full",
+            MemoryError::NotAllowed => "memory_not_allowed",
+            MemoryError::Off => "memory_off",
+            MemoryError::Unavailable(_) => "memory_unavailable",
+            MemoryError::UndoNotPossible => "undo_not_possible",
+        }
+    }
+}
+
+impl std::fmt::Display for MemoryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.code())
+    }
+}

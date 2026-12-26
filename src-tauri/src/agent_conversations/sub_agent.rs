@@ -20,7 +20,10 @@ const CUT_LINE: &str = "\n[The result was cut at 6000 characters.]";
 
 /// DLG-FR-WRDE, DLG-FR-LTNE: the only tools, besides MCP tools, that a
 /// sub-agent is attached.
-pub(super) const SUB_AGENT_TOOLS: [&str; 28] = [
+pub(super) const SUB_AGENT_TOOLS: [&str; 30] = [
+    // MEM-FR-EZGH.
+    crate::tools::memory_tools::RECALL,
+    crate::tools::external_discussions::READ_DISCUSSION,
     crate::tools::spec_search::NAME,
     crate::tools::file_read::NAME,
     crate::tools::draft_search::NAME,
@@ -55,7 +58,10 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 28] = [
 /// does not get. Each tool of such a turn stands in one of the two lists, and
 /// the test of the tool sets keeps it so.
 #[cfg(test)]
-pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 25] = [
+pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 28] = [
+    crate::tools::memory_tools::REMEMBER,
+    crate::tools::memory_tools::CONFIRM,
+    crate::tools::memory_tools::FORGET,
     crate::tools::ask_user_comment::NAME,
     crate::tools::ask_discussion_questions::NAME,
     crate::tools::request_document_export::NAME,

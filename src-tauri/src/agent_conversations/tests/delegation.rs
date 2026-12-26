@@ -562,9 +562,12 @@ fn every_tool_of_a_delegating_turn_is_given_or_withheld() {
         model: None,
         title: None,
     };
-    // The two tools that a turn gets besides its set.
+    // The tools that a turn gets besides its set.
     let mut offered: BTreeSet<String> =
         ["ask_advisors".to_string(), "delegate_tasks".to_string()].into();
+    // MRT-FR-YTMG: and the ones that depend on the memory.
+    offered.insert(crate::tools::memory_tools::RECALL.to_string());
+    offered.extend(crate::tools::memory_tools::WRITING.map(str::to_string));
     for target in targets {
         let origin =
             ConversationOrigin { discussion_id: "d".into(), target, fragment_target: None };

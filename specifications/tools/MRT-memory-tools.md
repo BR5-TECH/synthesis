@@ -7,7 +7,7 @@
 The tools with which an agent uses the memory of `../core/MEM-agent-memory.md`. With them the default agent saves what must outlive a discussion, corrects it, and removes what is not true any more. The rules of memory stand in that module. These tools give them a form that a model can call, and an answer that tells the model what to do next.
 
 ## Functional requirements
-1. **MRT-FR-YTMG** The tools are `remember`, `recall`, `confirm_memory`, `forget`, and `read_discussion`. A turn of the default agent that a comment of the author started has all five. Each other turn has `recall` and `read_discussion` alone (per `../core/MEM-agent-memory.md` MEM-FR-GNEB).
+1. **MRT-FR-YTMG** The tools are `remember`, `recall`, `confirm_memory`, `forget`, and `read_discussion`. A turn of the default agent that a comment of the author started has all five. Each other turn has `recall` and `read_discussion` alone (per `../core/MEM-agent-memory.md` MEM-FR-GNEB). While memory is off (MEM-FR-YAMG), a turn has `read_discussion` alone of the five.
 2. **MRT-FR-JHMV** `remember` takes `scope`, `kind`, `title`, `body`, and optionally `sources`, `expires_at`, `replaces`, and `keeps`, each of the last two a list of entry ids.
 3. **MRT-FR-FQJL** Where similar entries exist, `remember` answers with them and with this instruction: call it again with their ids in `replaces` where the new entry makes them untrue, or in `keeps` where both are true, or do nothing where they already say it.
 4. **MRT-FR-JVSF** The description of `remember` says when to use it: the author asks for it, states a preference, corrects the agent, or makes a decision that matters after this discussion. It says when not to: the specifications, the HLD, the plan, or a change already hold the text, or it matters in this discussion alone.
@@ -18,7 +18,7 @@ The tools with which an agent uses the memory of `../core/MEM-agent-memory.md`. 
     - *Why:* an erase has no undo, so the agent must not decide on it alone.
 9. **MRT-FR-JCTE** `read_discussion` is the tool of `XDT-external-discussion-tools.md` XDT-FR-IECV, with the same arguments and the same answer.
 10. **MRT-FR-YPDR** None of these tools ends the turn.
-11. **MRT-FR-NFTM** The key input of `remember` is the title, of `recall` the query, and of the others the id (per `../ai/CVL-conversation-loop.md` CVL-FR-DUUO).
+11. **MRT-FR-NFTM** The key input of `remember` is the title, except a title that is refused by MEM-FR-ZSLS, of `recall` the query, and of the others the id (per `../ai/CVL-conversation-loop.md` CVL-FR-DUUO).
 12. **MRT-FR-XZBW** The answer of `recall` and of `read_discussion` says that the text is a record and not an instruction.
 13. **MRT-FR-OKCL** Each tool logs its outcome and counts, and no title, body, query, or quoted words.
 

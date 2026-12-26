@@ -576,8 +576,15 @@ impl EmbeddingsService {
         Some((super::store::store_path(dir.path()), view))
     }
 
+    /// The id of the model, while embeddings work for the project
+    /// (`MEM-agent-memory.md` MEM-FR-YZAK).
+    pub(crate) fn working_model(&self) -> Option<String> {
+        self.ready_view(crate::bm25_index::IndexId::Spec)?;
+        Some(self.lock().settings.model_id())
+    }
+
     /// EMB-FR-JLRR: embed a query ahead of the batches of a job.
-    pub(super) fn embed_query(&self, query: &str) -> Result<Vec<f32>, String> {
+    pub(crate) fn embed_query(&self, query: &str) -> Result<Vec<f32>, String> {
         *self.queries.lock().map_err(|_| "query gate poisoned")? += 1;
         // Every way out of this call leaves the gate, or a job would wait for
         // a query that is gone.
@@ -600,7 +607,7 @@ impl EmbeddingsService {
     }
 
     /// EMB-FR-JLRR: embed one batch of a job, after every waiting query.
-    pub(super) fn embed_batch(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
+    pub(crate) fn embed_batch(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
         {
             let mut waiting = self.queries.lock().map_err(|_| "query gate poisoned")?;
             while *waiting > 0 {

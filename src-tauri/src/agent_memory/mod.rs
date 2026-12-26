@@ -1,4 +1,29 @@
 //! `MEM-agent-memory.md`: the memory of the default agent.
+//!
+//! `core` holds the rules, and calls the ports of `ports` alone. The adapters
+//! are `sqlite` and `in_memory` for the store, `sources` for the state of a
+//! source, and the reviewer of `crate::agent_conversations`. `assembly` selects
+//! them.
+
+pub mod assembly;
+pub mod commands;
+pub mod core;
+mod episodes_of;
+mod in_memory;
+pub mod model;
+pub mod ports;
+mod sources;
+mod sqlite;
+pub mod text;
+
+#[cfg(test)]
+mod store_contract_tests;
+#[cfg(test)]
+mod tests;
+
+pub use assembly::{is_on, memory_of, MemoryHost};
+pub use core::AgentMemory;
+pub use episodes_of::EpisodesOf;
 
 /// MEM-FR-BHBA, MEM-FR-YAMG: which store keeps the memory of this process.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

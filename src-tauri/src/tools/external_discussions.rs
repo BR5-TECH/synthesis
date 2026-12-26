@@ -570,6 +570,19 @@ discussion_tool!(
     comment
 );
 
+/// MRT-FR-JCTE: `read_discussion` for a turn of the application.
+pub fn read_tool<R: Runtime>(
+    app: &AppHandle<R>,
+    roots: &OwnedRoots,
+    author: &Participant,
+) -> rig::tool::DynamicTool
+where
+    AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
+{
+    let base = Base { app: app.clone(), roots: roots.clone(), author: author.clone() };
+    crate::agent_conversations::tool_wiring::erase_tool(ReadDiscussionTool(Arc::new(base)))
+}
+
 /// XDT-FR-MVVA: the four tools of one caller.
 pub fn tools<R: Runtime>(
     app: &AppHandle<R>,

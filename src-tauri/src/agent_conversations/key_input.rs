@@ -25,6 +25,11 @@ fn key_arguments(tool: &str) -> &'static [&'static str] {
         "read_change" => &["change_id", "draft_id", "changeId", "draftId"],
         "get_document" => &["id"],
         "load_skill" | "propose_new_change" => &["name"],
+        // MRT-FR-NFTM.
+        "remember" => &["title"],
+        "recall" => &["query"],
+        "confirm_memory" | "forget" => &["id"],
+        "read_discussion" => &["discussion_id"],
         "propose_change_edits" | "propose_prompt_changes" | "propose_diagram_changes" => &["path"],
         // AGC-FR-HVQD: the tool list shows what Meta asked its advisors.
         super::advisors::ADVISORS_TOOL_NAME => &["brief"],
@@ -56,6 +61,11 @@ pub(super) fn key_input_of(tool: &str, arguments: &serde_json::Value) -> Option<
         .filter_map(|name| arguments.get(*name).and_then(serde_json::Value::as_str))
         .map(str::trim)
         .find(|value| !value.is_empty())
+        // MEM-FR-ZSLS: the refused title of an entry goes into no record.
+        .filter(|value| {
+            tool != crate::tools::memory_tools::REMEMBER
+                || !crate::agent_memory::text::looks_like_credential(value)
+        })
         .map(cut_key_input)
 }
 

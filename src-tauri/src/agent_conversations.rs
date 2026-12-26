@@ -109,6 +109,7 @@ mod key_input;
 pub(crate) mod map_context;
 mod map_focus;
 mod material;
+mod memory_review;
 mod native_calls;
 mod openrouter_carrier;
 mod overflow;
@@ -141,6 +142,7 @@ mod tool_server;
 pub(crate) mod tool_wiring;
 mod translation;
 mod turn_body;
+mod turn_memory;
 mod waiting;
 mod wire;
 
@@ -179,10 +181,13 @@ pub(crate) use sub_agent::RESULT_MAX_CHARS as SUB_AGENT_RESULT_CHARS;
 pub use sub_agent::SUB_AGENT_PROMPT_TEMPLATE;
 use sub_agent::*;
 use tool_server::*;
+use turn_memory::progress_label_of;
+pub(crate) use turn_memory::review_in_background;
 // The memories are read and written in this module only, so the re-export is
 // private. The two seams a test clears them through are reached the same way.
 use change_material::*;
 use material::*;
+pub(crate) use memory_review::memory_reviewer;
 use provider_memory::*;
 pub use registry::*;
 pub use replay::ReplayMemory;
@@ -487,6 +492,8 @@ fn conversation_tools<R: tauri::Runtime>(
     // has `propose_new_openspec_change`. A call of `propose_new_change` outside a
     // draft conversation is refused by the tool.
     tools.extend(plan_work_tools(app, roots, origin, author, proposed));
+    // MRT-FR-YTMG: the tools that read the memory and an earlier discussion.
+    tools.extend(turn_memory::reading_tools(app, roots, author));
     // CVL-FR-TJZI: the tools of the ready MCP servers of the project, last.
     tools.extend(crate::mcp::conversation_tools(app));
     tools

@@ -28,7 +28,7 @@ mod hybrid;
 mod jobs;
 mod layers;
 mod model;
-mod rrf;
+pub(crate) mod rrf;
 mod service;
 mod settings;
 mod store;

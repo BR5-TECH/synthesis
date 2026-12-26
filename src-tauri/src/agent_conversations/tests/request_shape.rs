@@ -337,6 +337,8 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
     {
         expected.push(group_prompt.to_string());
     }
+    // MEM-FR-WIKJ: the prompt of a memory review.
+    expected.push("memory-review.md".to_string());
     // AGR-FR-CMVS: the prompt of an agent card, and DLG-FR-TIRL, DLG-FR-DKCH:
     // the two prompts of delegation.
     for delegation_prompt in ["agent-card.md", "delegation.md", "sub-agent.md"] {

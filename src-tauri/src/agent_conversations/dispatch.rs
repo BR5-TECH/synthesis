@@ -104,35 +104,6 @@ pub(super) struct TurnPlan {
     pub(super) sub_agent: Option<sub_agent::SubAgentBinding>,
 }
 
-/// AGC-FR-24: `@<nickname> is thinking about <draft name>…` for a draft,
-/// `@<nickname> is thinking about <artifact path>…` for an artifact, and
-/// `@<nickname> is thinking…` for a note.
-///
-/// A draft whose record cannot be read is named by its id, so the label always
-/// names a subject for a draft. The artifact path is the artifact id, which is
-/// the project-relative path (AGC-FR-07).
-pub(super) fn progress_label_of(
-    roots: Roots<'_>,
-    origin: &ConversationOrigin,
-    nickname: &str,
-) -> String {
-    let subject = match &origin.target {
-        DiscussionTarget::Draft { draft_id } => Some(
-            crate::drafts::read_draft_record(roots.synthesis, draft_id)
-                .map(|record| record.name)
-                .unwrap_or_else(|_| draft_id.clone()),
-        ),
-        DiscussionTarget::Artifact { artifact_id } => Some(artifact_id.clone()),
-        DiscussionTarget::Note { .. } | DiscussionTarget::Map | DiscussionTarget::Project => None,
-        DiscussionTarget::Change { change, .. } => Some(change.clone()),
-        DiscussionTarget::Document { .. } | DiscussionTarget::Factory { .. } => None,
-    };
-    match subject {
-        Some(subject) => format!("@{nickname} is thinking about {subject}…"),
-        None => format!("@{nickname} is thinking…"),
-    }
-}
-
 /// AGC-FR-02: register the turn and return it `running` without waiting for the
 /// model, so no surface is blocked by a conversation.
 ///
@@ -513,6 +484,8 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             }
         }
     }
+    // AGC-FR-WULS: what the agent knows from other discussions.
+    turn_memory::add_memory_sections(app, roots, &origin, &mut input);
     // DLG-FR-DJSK, DLG-FR-TBQN: a delegating turn with another ready agent
     // reads who can take a task, and is attached the tool below.
     let delegates = attach_delegation(app, roots, project_key, &agent, &setup, &turn, &mut input);
@@ -652,6 +625,8 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             },
         );
     }
+    let role = setup.as_ref().map(|s| s.role);
+    turn_memory::insert_writing_tools(app, roots, &origin, &agent, role, &turn, &mut tools);
     // A test can add tools of its own, last, for the paths no real tool can
     // drive. Each has a name of an MCP tool, which stands last too.
     #[cfg(test)]
@@ -868,6 +843,8 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
     // steering message. What it took and did not read goes to a new turn after
     // the terminal event (AGC-FR-CEKN).
     let unread = turns.close_steering(&plan.turn_id);
+
+    turn_memory::note_episode(app, &plan, &outcome);
 
     let outcome = match outcome {
         Ok(outcome) => outcome,

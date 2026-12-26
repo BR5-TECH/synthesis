@@ -129,7 +129,7 @@ fn the_external_set_is_the_stated_one_and_decides_nothing() {
         "list_hld_features list_specifications read_factory_brief read_factory_state read_factory_inbox",
         "read_factory_spend read_run_facts read_run_activity read_task_coverage",
         "list_plan_issues search_plan_issues read_plan_issue",
-        "list_plan_milestones list_openspec_specs read_openspec_spec list_openspec_changes",
+        "list_plan_milestones list_openspec_specs read_openspec_spec list_openspec_changes recall",
         "list_discussions read_discussion open_discussion post_comment",
         "message_run restart_run_turn hold_item",
         "ask_user_comment ask_discussion_questions show_surface request_document_export",

@@ -71,7 +71,7 @@ CreatedConnection { connection: ExternalConnection, token: string, url: string }
 ```
 
 ### The tools of a connection grant
-- **Read:** `search_specifications`, `read_file`, `search_changes`, `read_change`, `search_notes`, `search_documents`, `get_document`, `measure_document`, `list_skills`, `search_skills`, `load_skill`, `read_hld_feature`, `list_hld_features`, `list_specifications`, `read_factory_brief`, `read_factory_state`, `read_factory_inbox`, `read_factory_spend`, `read_run_facts`, `read_run_activity`, `read_task_coverage`, `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, `list_openspec_specs`, `read_openspec_spec`, `list_openspec_changes`.
+- **Read:** `search_specifications`, `read_file`, `search_changes`, `read_change`, `search_notes`, `search_documents`, `get_document`, `measure_document`, `list_skills`, `search_skills`, `load_skill`, `read_hld_feature`, `list_hld_features`, `list_specifications`, `read_factory_brief`, `read_factory_state`, `read_factory_inbox`, `read_factory_spend`, `read_run_facts`, `read_run_activity`, `read_task_coverage`, `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, `list_openspec_specs`, `read_openspec_spec`, `list_openspec_changes`, and `recall` (per `../tools/MRT-memory-tools.md` MRT-FR-ZCXO).
 - **Discussions** (per `../tools/XDT-external-discussion-tools.md`): `list_discussions`, `read_discussion`, `open_discussion`, `post_comment`.
 - **Act** (per `MNT-maintainer.md`): `message_run`, `restart_run_turn`, `hold_item`.
 - **Ask:** `ask_user_comment`, `ask_discussion_questions`, `show_surface`, `request_document_export`.

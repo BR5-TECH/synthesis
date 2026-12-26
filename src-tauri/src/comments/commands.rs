@@ -450,6 +450,12 @@ pub fn set_discussion_resolution<R: tauri::Runtime>(
     if appended {
         emit_discussion_changed(&app, &discussion);
     }
+    // MEM-FR-EJJB: memory keeps what the author and the agent settled.
+    if appended && resolved {
+        let roots = crate::agent_conversations::OwnedRoots::new(worktree, root)
+            .with_synthesis(project.require_synthesis_root()?);
+        crate::agent_conversations::review_in_background(&app, roots, discussion.clone());
+    }
     Ok(discussion)
 }
 

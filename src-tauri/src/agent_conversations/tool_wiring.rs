@@ -345,6 +345,8 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
     // CVL-FR-HDQY: the rest of the plan-work set, the same on every target.
     tools.push(erase_tool(crate::tools::file_read::FileReadTool::new(app.clone(), session)));
     tools.extend(plan_work_tools(app, roots, origin, author, proposed));
+    // MRT-FR-YTMG, CVL-FR-BGZC: as in every other turn.
+    tools.extend(turn_memory::reading_tools(app, roots, author));
     tools
 }
 

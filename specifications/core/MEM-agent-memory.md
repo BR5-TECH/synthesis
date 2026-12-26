@@ -41,7 +41,7 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 21. **MEM-FR-BVEE** `erase` of an entry also erases each entry that it superseded, because those hold earlier forms of the same text.
 22. **MEM-FR-SMEV** An active entry whose end date is in the past becomes `retired` before the next recall, with no model call.
 23. **MEM-FR-GGOB** An entry that is `superseded` or `retired` for 90 days is erased.
-24. **MEM-FR-LLCU** `undo(event_id)` reverses one change of the last 90 days: it takes back an added entry, or gives a superseded, retired, or revised entry its earlier state. It is refused with `undo_not_possible` where a later change touched the same entry, and for an `erase`.
+24. **MEM-FR-LLCU** `undo(event_id)` reverses one change of the last 90 days: it takes back an added entry and brings back the entries that it superseded, or gives a superseded, retired, or revised entry its earlier state. It is refused with `undo_not_possible` where a later change touched the same entry, and for an `erase`.
 
 ### Sources
 25. **MEM-FR-NSWJ** A source is a specification or another project file by its path, an HLD feature by its id, a plan item by its id, or a discussion by its id. The store keeps the fingerprint that the source had when the entry was written or last confirmed.
@@ -58,7 +58,7 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 32. **MEM-FR-HDVS** When a turn delivers a comment, the module stores one **episode**: the discussion, the subject, the agent, the instant, the first 300 characters of the comment that started the turn, and the spoken part of the answer. It makes no model call for this.
     - *Why:* each answer already has a spoken part of one or two sentences, which is a summary.
 33. **MEM-FR-BMYZ** `recent_work(discussion_id)` returns the newest 8 episodes of the project from other discussions, at most 2 of one discussion.
-34. **MEM-FR-LWOS** The store keeps the newest 2,000 episodes of a project. The deletion of a discussion erases its episodes in the same steps.
+34. **MEM-FR-LWOS** The store keeps the newest 2,000 episodes of a project. The deletion of a change or of a note erases the episodes of its discussions in the same steps.
 
 ### Review
 35. **MEM-FR-EJJB** When the author resolves a discussion in which the default agent answered, the module gives the comments of that discussion and the related active entries to `MemoryReviewer`, one time, in the background. A failure changes nothing and is not repeated.
@@ -70,8 +70,8 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 
 ### Who can change memory
 40. **MEM-FR-GNEB** Only a turn of the default agent that a comment of the author started, a review, and a command of the author change memory. Each other turn gets a write refused with `memory_not_allowed`: a turn that an event started, a turn of another agent, and a turn of a sub-agent.
-41. **MEM-FR-EZGH** Each agent of a discussion reads memory. A sub-agent gets no memory section, and it can call `recall`.
-42. **MEM-FR-HKGQ** Each change makes one event: its id, the instant, the change, the entry, the state before it, the cause (`agent`, `review`, or `author`), and the turn. A change emits `"agent memory changed"`.
+41. **MEM-FR-EZGH** Each agent of a discussion reads memory. A sub-agent gets no memory section, and it can call `recall`. An external agent of `EXA-external-agent-connections.md` can call `recall` too.
+42. **MEM-FR-HKGQ** Each change makes one event: its id, the instant, the change, the entry, the state before it, the cause (`agent`, `review`, `author`, or `expired` for the end date of the entry), and the turn. A change emits `"agent memory changed"`.
 43. **MEM-FR-VXCR** Each operation logs its name, its scope, its outcome, and counts through `LGC-logging.md`. No record holds a title, a body, a query, or an episode.
 
 ### SQLite adapter

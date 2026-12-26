@@ -226,6 +226,9 @@ pub struct PersistedState {
     /// table, declared beside the other user-global tables and before the two
     /// project tables below. It holds no credential.
     pub embeddings: crate::embeddings::EmbeddingsRecord,
+    /// GSS-FR-ISEW: the two switches of the agent memory. One table, beside the
+    /// embeddings.
+    pub memory: MemorySettings,
     /// GSS-FR-MVLQ / DVC-FR-WOAM: the dev container CLI path and its
     /// verification. One table, beside the Docker backend. It holds no
     /// credential.
@@ -265,6 +268,7 @@ mod extracted_text_limit;
 mod history_limit;
 mod legacy;
 mod mcp_trust;
+mod memory;
 mod model_downgrades;
 mod protocol_backends;
 pub use model_downgrades::LoadedSuppressions;
@@ -275,6 +279,7 @@ mod workspace;
 pub use document_limit::*;
 pub use extracted_text_limit::*;
 pub use history_limit::*;
+pub use memory::MemorySettings;
 pub use recents::*;
 pub use workspace::{PersistedTab, WorkspaceState};
 

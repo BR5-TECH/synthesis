@@ -1,0 +1,373 @@
+//! The memory in a turn: the two sections of its input (AGC-FR-WULS,
+//! AGC-FR-ZSLS), the tools (MRT-FR-YTMG), the episode of its answer
+//! (AGC-FR-VSKB), and the review of a resolved discussion (MEM-FR-EJJB).
+
+use super::*;
+use crate::agent_memory::core::{TurnMemory, Writer};
+use crate::agent_memory::model::{Cause, Episode, NeedsCheck, Recalled, SourceState};
+use crate::agent_memory::{memory_of, AgentMemory};
+use crate::tools::memory_tools::{self, day, Binding};
+
+pub const TAG_MEMORY: &str = "memory";
+pub const TAG_RECENT_WORK: &str = "recent_work";
+
+/// AGC-FR-24: `@<nickname> is thinking about <draft name>…` for a draft,
+/// `@<nickname> is thinking about <artifact path>…` for an artifact, and
+/// `@<nickname> is thinking…` for a note.
+///
+/// A draft whose record cannot be read is named by its id, so the label always
+/// names a subject for a draft. The artifact path is the artifact id, which is
+/// the project-relative path (AGC-FR-07).
+pub(super) fn progress_label_of(
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    nickname: &str,
+) -> String {
+    match subject_of(roots, origin) {
+        Some(subject) => format!("@{nickname} is thinking about {subject}…"),
+        None => format!("@{nickname} is thinking…"),
+    }
+}
+
+/// The name of what a discussion is about, where it has one of its own.
+fn subject_of(roots: Roots<'_>, origin: &ConversationOrigin) -> Option<String> {
+    match &origin.target {
+        DiscussionTarget::Draft { draft_id } => Some(
+            crate::drafts::read_draft_record(roots.synthesis, draft_id)
+                .map(|record| record.name)
+                .unwrap_or_else(|_| draft_id.clone()),
+        ),
+        DiscussionTarget::Artifact { artifact_id } => Some(artifact_id.clone()),
+        DiscussionTarget::Note { .. } | DiscussionTarget::Map | DiscussionTarget::Project => None,
+        DiscussionTarget::Change { change, .. } => Some(change.clone()),
+        DiscussionTarget::Document { .. } | DiscussionTarget::Factory { .. } => None,
+    }
+}
+
+/// The subject of an episode: the kind of the discussion, and its name.
+fn subject_text(roots: Roots<'_>, origin: &ConversationOrigin) -> String {
+    let kind = match &origin.target {
+        DiscussionTarget::Draft { .. } => "change",
+        DiscussionTarget::Artifact { .. } => "file",
+        DiscussionTarget::Change { .. } => "OpenSpec change",
+        DiscussionTarget::Document { .. } => "reference document",
+        DiscussionTarget::Note { .. } => "note",
+        DiscussionTarget::Map => "the Map",
+        DiscussionTarget::Project => "the project",
+        DiscussionTarget::Factory { surface, subject } => {
+            return match subject {
+                Some(subject) => format!("Factory {} {subject}", surface.as_str()),
+                None => format!("Factory {}", surface.as_str()),
+            };
+        }
+    };
+    match subject_of(roots, origin) {
+        Some(name) => format!("{kind} {name}"),
+        None => kind.to_string(),
+    }
+}
+
+/// AGC-FR-ZSLS: one entry as the agent reads it.
+fn entry_line(recalled: &Recalled) -> String {
+    let entry = &recalled.entry;
+    let mut line = format!(
+        "- [{}] {}, confirmed {} - {}: {}",
+        entry.id,
+        entry.kind.as_str(),
+        day(&entry.confirmed_at),
+        entry.title,
+        entry.body,
+    );
+    for NeedsCheck { source, state } in &recalled.needs_check {
+        let state = match state {
+            SourceState::Changed => "changed",
+            SourceState::Gone => "is gone",
+        };
+        let (kind, name) = (source.kind.as_str(), &source.reference);
+        line.push_str(&format!("\n  needs_check: the {kind} {name} {state}"));
+    }
+    line
+}
+
+fn memory_text(memory: &TurnMemory) -> String {
+    let part = |title: &str, entries: &[Recalled]| {
+        let lines: Vec<String> = entries.iter().map(entry_line).collect();
+        (!lines.is_empty()).then(|| format!("{title}\n{}", lines.join("\n")))
+    };
+    [part("About the author:", &memory.author), part("About this project:", &memory.project)]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn recent_text(episodes: &[Episode]) -> String {
+    let line = |e: &Episode| {
+        format!(
+            "- {} - {} (discussion {})\n  Asked: {}\n  {} answered: {}",
+            e.at, e.subject, e.discussion_id, e.request, e.agent, e.answer
+        )
+    };
+    episodes.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// AGC-FR-WULS: put the two sections before `current_comment`. A memory that
+/// can not be read gives none, and the turn goes on (MEM-FR-YULJ).
+pub(super) fn add_memory_sections<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    input: &mut Vec<InputSection>,
+) {
+    let Some(at) = input.iter().position(|s| s.tag == TAG_CURRENT_COMMENT) else { return };
+    if !crate::agent_memory::is_on(app) {
+        return;
+    }
+    let memory = memory_of(app, Some(&roots.owned()));
+    let subject = subject_text(roots, origin);
+    let (known, error) = memory.recall_for_turn(&input[at].body, &subject);
+    let recent = memory.recent_work(origin.discussion_id());
+    let buffer = app.project_store::<TurnRegistry>().buffer();
+    if let Some(error) = error.as_ref().or(recent.as_ref().err()) {
+        logging::log_warn(
+            app,
+            buffer,
+            &[Domain::Ai],
+            "agent memory could not be read for a turn",
+            log_fields! { "discussionId" => origin.discussion_id(), "code" => error.code() },
+        );
+    }
+    let recent = recent.unwrap_or_default();
+    logging::log_debug(
+        app,
+        buffer,
+        &[Domain::Ai],
+        "agent memory recalled for a turn",
+        log_fields! {
+            "discussionId" => origin.discussion_id(),
+            "author" => known.author.len(), "project" => known.project.len(),
+            "episodes" => recent.len(),
+        },
+    );
+    for (tag, body) in [(TAG_RECENT_WORK, recent_text(&recent)), (TAG_MEMORY, memory_text(&known))]
+    {
+        if !body.is_empty() {
+            input.insert(at, section(tag, Vec::new(), body));
+        }
+    }
+}
+
+/// MRT-FR-YTMG: the two tools that read, for each turn. `recall` is absent
+/// while memory is off.
+pub(super) fn reading_tools<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+    author: &Participant,
+) -> Vec<rig::tool::DynamicTool> {
+    let mut tools = Vec::new();
+    if crate::agent_memory::is_on(app) {
+        tools.push(recall_tool(app, roots));
+    }
+    tools.push(crate::tools::external_discussions::read_tool(app, &roots.owned(), author));
+    tools
+}
+
+pub(super) fn recall_tool<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+) -> rig::tool::DynamicTool {
+    let writer = Writer { cause: Cause::Agent, turn_id: None, discussion_id: None, allowed: false };
+    let (app, roots) = (app.clone(), roots.owned());
+    let binding = Binding { app, roots, writer, author_words: Box::new(Vec::new) };
+    memory_tools::tools(binding, &[memory_tools::RECALL]).remove(0)
+}
+
+/// MRT-FR-YTMG, MEM-FR-GNEB: whether this turn may change memory: a turn of the
+/// default agent that answers a comment of the author itself.
+fn may_write<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    agent: &Agent,
+    role: Option<GroupRole>,
+    trigger_comment_id: Option<&str>,
+) -> bool {
+    use tauri::Manager;
+    let store = app.state::<GlobalSettingsStore>();
+    if !agents::default_agent::is_default_id(&store, &agent.id)
+        || matches!(role, Some(GroupRole::Advisor | GroupRole::Participant))
+    {
+        return false;
+    }
+    // A speech is the author's own.
+    let Some(id) = trigger_comment_id else { return true };
+    resolve_origin(roots, origin)
+        .and_then(|d| d.comments.into_iter().find(|c| c.id == id))
+        .is_some_and(|c| matches!(c.author, Participant::Human { .. }))
+}
+
+/// Attach the tools that change memory to a turn that may use them, before the
+/// MCP tools, which stand last (CVL-FR-TJZI).
+pub(super) fn insert_writing_tools<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    agent: &Agent,
+    role: Option<GroupRole>,
+    turn: &AgentTurn,
+    tools: &mut Vec<rig::tool::DynamicTool>,
+) {
+    let trigger = turn.trigger_comment_id.clone();
+    if !crate::agent_memory::is_on(app)
+        || !may_write(app, roots, origin, agent, role, trigger.as_deref())
+    {
+        return;
+    }
+    let writer = Writer {
+        cause: Cause::Agent,
+        turn_id: Some(turn.id.clone()),
+        discussion_id: Some(origin.discussion_id().to_string()),
+        allowed: true,
+    };
+    // MRT-FR-CWBM: the comment that started the turn, and each later one of the
+    // author, which the turn gets as steering. The turn of a speech reads the
+    // comment that the speech became.
+    let (owned, of) = (roots.owned(), origin.clone());
+    let started = turn.started_at.clone();
+    let author_words = Box::new(move || {
+        let Some(discussion) = resolve_origin(owned.borrowed(), &of) else { return Vec::new() };
+        let from = discussion
+            .comments
+            .iter()
+            .position(|c| Some(&c.id) == trigger.as_ref() || c.created_at >= started)
+            .unwrap_or(discussion.comments.len());
+        let own = discussion.comments.into_iter().skip(from);
+        own.filter(|c| matches!(c.author, Participant::Human { .. })).map(|c| c.body).collect()
+    });
+    let binding = Binding { app: app.clone(), roots: roots.owned(), writer, author_words };
+    let at = tools
+        .iter()
+        .position(|tool| tool.name().as_str().starts_with(crate::mcp::tool::NAME_PREFIX))
+        .unwrap_or(tools.len());
+    tools.splice(at..at, memory_tools::tools(binding, &memory_tools::WRITING));
+}
+
+/// The text of `current_comment` without the name of its writer, which stands
+/// before it.
+fn without_writer(body: &str) -> String {
+    let text = body.strip_prefix('@').and_then(|rest| rest.split_once(':'));
+    match text {
+        Some((writer, text)) if !writer.contains(char::is_whitespace) => {
+            text.trim_start().to_string()
+        }
+        _ => body.to_string(),
+    }
+}
+
+/// AGC-FR-VSKB: keep what the turn answered, where it posted a comment.
+pub(super) fn note_episode<R: tauri::Runtime, E>(
+    app: &tauri::AppHandle<R>,
+    plan: &TurnPlan,
+    outcome: &Result<Result<comments::Discussion, TurnEnd>, E>,
+) {
+    let posted = matches!(outcome, Ok(Ok(_) | Err(TurnEnd::Asked | TurnEnd::Proposed)));
+    let advises = matches!(role_of(plan), Some(GroupRole::Advisor));
+    let notes = posted && !advises && plan.sub_agent.is_none();
+    if !notes || !crate::agent_memory::is_on(app) {
+        return;
+    }
+    let memory = memory_of(app, Some(&plan.roots));
+    let roots = plan.roots.borrowed();
+    let Some(discussion) = resolve_origin(roots, &plan.origin) else { return };
+    let mine = |c: &&comments::Comment| matches!(&c.author, Participant::Agent { agent_id, .. } if *agent_id == plan.agent.id);
+    let Some(answer) = discussion.comments.iter().rev().find(mine) else { return };
+    let Some(spoken) = comments::spoken_part(&answer.body) else { return };
+    let request = plan.request.input.iter().find(|s| s.tag == TAG_CURRENT_COMMENT);
+    let episode = Episode {
+        discussion_id: discussion.id.clone(),
+        subject: subject_text(roots, &plan.origin),
+        agent: plan.agent.nickname.clone(),
+        at: String::new(),
+        request: request.map(|s| without_writer(&s.body)).unwrap_or_default(),
+        answer: spoken.trim().to_string(),
+    };
+    if let Err(error) = memory.note_turn(episode) {
+        logging::log_warn(
+            app,
+            app.project_store::<TurnRegistry>().buffer(),
+            &[Domain::Ai],
+            "the episode of a turn could not be kept",
+            log_fields! { "turnId" => &plan.turn_id, "code" => error.code() },
+        );
+    }
+}
+
+/// MEM-FR-EJJB: review a discussion that the author resolved, in the
+/// background, where the default agent answered in it.
+pub(crate) fn review_in_background<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: OwnedRoots,
+    discussion: comments::Discussion,
+) {
+    use tauri::Manager;
+    if !crate::agent_memory::is_on(app) {
+        return;
+    }
+    let Some(store) = app.try_state::<GlobalSettingsStore>() else { return };
+    let answered = discussion.comments.iter().any(|c| {
+        matches!(&c.author, Participant::Agent { agent_id, .. }
+            if agents::default_agent::is_default_id(&store, agent_id))
+    });
+    if !answered {
+        return;
+    }
+    let memory = memory_of(app, Some(&roots));
+    let app = app.clone();
+    crate::project_scope::context::thread_spawn(move || review_now(&app, &memory, &discussion));
+}
+
+/// [`review_in_background`] on the calling thread.
+pub(super) fn review_now<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    memory: &AgentMemory,
+    discussion: &comments::Discussion,
+) {
+    use crate::agent_memory::{commands::emit_changed, model::Scope, ports::ReviewComment};
+    // MEM-FR-MQNA: the comments alone, with no attachment and no material.
+    let said: Vec<ReviewComment> = discussion
+        .comments
+        .iter()
+        .map(|c| ReviewComment {
+            author: match &c.author {
+                Participant::Agent { handle, .. } => handle.clone(),
+                Participant::Human { login, .. } => login.clone(),
+            },
+            by_author: matches!(c.author, Participant::Human { .. }),
+            at: c.created_at.clone(),
+            text: comments::without_spoken_tags(&c.body).into_owned(),
+        })
+        .collect();
+    let buffer = app.project_store::<TurnRegistry>().buffer();
+    match memory.review(&discussion.id, &said) {
+        Ok(None) => {}
+        Ok(Some(changes)) => {
+            logging::log_info(
+                app,
+                buffer,
+                &[Domain::Ai],
+                "a discussion was reviewed for the agent memory",
+                log_fields! { "discussionId" => &discussion.id, "changes" => changes },
+            );
+            if changes > 0 {
+                emit_changed(app, Scope::Project, Some(&discussion.id));
+            }
+        }
+        Err(error) => logging::log_warn(
+            app,
+            buffer,
+            &[Domain::Ai],
+            "the review of a discussion for the agent memory failed",
+            log_fields! { "discussionId" => &discussion.id, "code" => error.code() },
+        ),
+    }
+}

@@ -91,7 +91,7 @@ fn first_request(h: &Harness, thread: &Discussion) -> AgentRequest {
 }
 
 // AGC-FR-05, AGC-FR-UOPJ, CVL-FR-LCSN, CVL-FR-06, MPR-FR-ZCAM, CVL-FR-HDQY: a
-// Map turn is answered under `discuss-map.md`, its prompt names the tags its
+// Map turn is answered under `surface-map`, its prompt names the tags its
 // builder emits, it carries the gathering tools, `request_document_export`,
 // `ask_discussion_questions`, the two HLD read tools, and
 // `propose_new_change`, no other proposal tool, no decision tool, and no plan
@@ -102,7 +102,6 @@ fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
     let thread = open_map(&h.root(), None, "@arch what is missing?");
     assert_eq!(ConversationOrigin::of(&thread).kind(), OriginKind::MapDiscussion);
     assert_eq!(OriginKind::MapDiscussion.as_str(), "map_discussion");
-    assert_eq!(prompt_template(OriginKind::MapDiscussion), DISCUSS_MAP_PROMPT_TEMPLATE);
     let request = first_request(&h, &thread);
     assert!(request.instructions.contains("discussion about the **Map**"));
     let tools: Vec<String> = request.tools.iter().map(|t| t.name.to_string()).collect();
@@ -132,10 +131,7 @@ fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
     {
         assert!(!tools.iter().any(|t| t == name), "{name} offered on a Map turn: {tools:?}");
     }
-    let emitted: Vec<String> = request.input.iter().map(|s| s.tag.clone()).collect();
-    assert_eq!(emitted, MAP_INPUT_TAGS.map(str::to_string).to_vec());
-    let described = super::request_shape::tags_described_by(DISCUSS_MAP_PROMPT_TEMPLATE);
-    assert_eq!(described, emitted.into_iter().collect());
+    assert_eq!(material_tags(&request.input), MAP_INPUT_TAGS);
 }
 
 // MPR-FR-PMLX: the focus of a turn is the node reference of the latest human
@@ -326,7 +322,7 @@ fn an_edited_row_shows_the_mark_and_no_text() {
 // comment of Synthesis asks.
 #[test]
 fn the_map_prompt_asks_for_complete_steps_and_explains_chaining() {
-    let prompt = crate::agent_conversations::DISCUSS_MAP_PROMPT_TEMPLATE;
+    let prompt = prompt_template(OriginKind::MapDiscussion);
     for phrase in [
         "Put the whole step in one proposal, up to 20 rows. A step of 5 to 10 rows is normal.",
         "Your turn goes on after you record a proposal.",

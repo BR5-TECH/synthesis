@@ -213,7 +213,7 @@ fn a_note_edited_after_its_discussion_began_is_discussed_as_it_now_reads() {
     );
 }
 
-/// CVL-FR-03, CVL-FR-04, CVL-FR-08: the prompt is `discuss-note.md`, it differs from the other three,
+/// CVL-FR-03, CVL-FR-04, CVL-FR-08: the prompt holds `surface-note`, it differs from the other three,
 /// and it offers no rewrite.
 #[test]
 fn a_note_turn_carries_the_note_prompt_and_offers_no_rewrite() {
@@ -227,78 +227,13 @@ fn a_note_turn_carries_the_note_prompt_and_offers_no_rewrite() {
     {
         assert_ne!(note, compiled(other), "each origin kind has its own prompt");
     }
-    assert_eq!(prompt_template(OriginKind::NoteDiscussion), DISCUSS_NOTE_PROMPT_TEMPLATE);
-
     // CVL-FR-08: a note is not a draft, so no seventh tool and nothing in the
     // instruction telling the agent it may offer a rewrite.
     assert!(!ConversationOrigin::stub_note("t", "n").is_draft());
-    let lowered = DISCUSS_NOTE_PROMPT_TEMPLATE.to_lowercase();
+    let lowered = prompt_template(OriginKind::NoteDiscussion).to_lowercase();
     for rewrite in ["propose_change_edits", "propose_prompt_changes", "propose_diagram_changes"] {
         assert!(!lowered.contains(rewrite), "the note prompt offers no rewrite: {rewrite}");
     }
-    // CVL-FR-JMEP: the one proposal a note turn can make is a plan proposal.
-    assert!(lowered.contains("propose_plan_changes"));
-}
-
-/// CVL-FR-06: prompt/builder tag parity, per origin kind and in order.
-#[test]
-fn every_prompt_names_exactly_the_tags_its_builder_emits() {
-    for kind in [
-        OriginKind::ArtifactComment,
-        OriginKind::ArtifactDiscussion,
-        OriginKind::DraftComment,
-        OriginKind::DraftDiscussion,
-        OriginKind::NoteDiscussion,
-        // CVL-FR-LCSN: the Map prompt names the tags of the Map builder.
-        OriginKind::MapDiscussion,
-        // CVL-FR-QKLY: the document prompt names the tags of the document builder.
-        OriginKind::DocumentComment,
-        OriginKind::DocumentDiscussion,
-    ] {
-        let prompt = prompt_template(kind);
-        let expected = described_tags(kind);
-        // The tags as the prompt names them, in the order it names them in.
-        // Matched on the angle-bracketed form rather than on the bare word, so a
-        // prompt that happens to use "artifact" in its prose is not read as
-        // naming a section — the tag is `<artifact>` and the parity is about
-        // tags.
-        let mut named: Vec<&str> = Vec::new();
-        let mut cursor = 0usize;
-        while cursor < prompt.len() {
-            let next = [
-                TAG_ARTIFACT,
-                TAG_NOTE_CONTEXT,
-                TAG_MAP_CONTEXT,
-                TAG_REFERENCE_DOCUMENT,
-                TAG_PLAN_REFERENCES,
-                TAG_DISCUSSION_HISTORY,
-                TAG_CURRENT_COMMENT,
-                TAG_DISCUSSION_STATE,
-            ]
-            .into_iter()
-            .filter_map(|tag| {
-                prompt[cursor..].find(&format!("<{tag}>")).map(|at| (cursor + at, tag))
-            })
-            .min();
-            match next {
-                Some((at, tag)) => {
-                    if !named.contains(&tag) {
-                        named.push(tag);
-                    }
-                    cursor = at + tag.len() + 2;
-                }
-                None => break,
-            }
-        }
-        assert_eq!(
-            named,
-            expected,
-            "{} names exactly the tags its builder emits, in the same order",
-            kind.as_str(),
-        );
-    }
-    assert_eq!(input_tags(OriginKind::NoteDiscussion), NOTE_INPUT_TAGS);
-    assert_eq!(input_tags(OriginKind::ArtifactDiscussion), INPUT_TAGS);
 }
 
 /// AGC-FR-30, AGC-FR-20, AGC-FR-18 (context half): a note that has been deleted leaves the builder
@@ -379,10 +314,10 @@ fn a_note_turn_is_offered_the_nine_and_delivers_into_the_note_s_conversation() {
         &from_an_artifact_turn[..EXPECTED_TOOLS.len()],
         "a note turn is offered the same nine, byte for byte",
     );
-    // CVL-FR-03: under `discuss-note.md`.
+    // CVL-FR-03: under `surface-note`.
     assert_eq!(request.instructions, compile_prompt(OriginKind::NoteDiscussion, "", ""));
     // AGC-FR-06: and the note's own tags.
-    assert_eq!(tags_of(&request.input), NOTE_INPUT_TAGS.map(str::to_string).to_vec());
+    assert_eq!(material_tags(&request.input), NOTE_INPUT_TAGS);
 
     // AGC-FR-16: the answer lands in the note's conversation as an agent's
     // comment, on exactly the terms it lands in any other.

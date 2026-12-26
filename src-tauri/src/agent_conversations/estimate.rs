@@ -118,16 +118,10 @@ pub fn estimate_impl<R: tauri::Runtime>(
         }
     }
 
-    let (instructions, title, handle, agent_key, model) = match &agent {
-        Some(a) => (
-            a.instructions.as_str(),
-            a.title.as_str(),
-            a.nickname.clone(),
-            a.id.clone(),
-            Some(a.model_id.clone()),
-        ),
-        None => ("", "", String::new(), String::new(), None),
-    };
+    // With no agent, every value of the prompt is empty.
+    let reader = agent.clone().unwrap_or_default();
+    let filter = agent.as_ref().map(crate::skills::SkillFilter::of).unwrap_or_default();
+    skill_index::add_skill_index(app, &filter, &mut sections);
     // CVL-FR-FQMM: the same language rules as the turn.
     let language = document_language::document_language(
         roots,
@@ -141,14 +135,14 @@ pub fn estimate_impl<R: tauri::Runtime>(
         &origin.target,
         language,
     );
-    let mut prompt = compile_prompt_spoken(
-        origin.kind(),
-        instructions,
-        title,
-        &language_rules(&store, language.name),
-    );
-    let author =
-        Participant::Agent { agent_id: agent_key, handle, model, title: Some(title.to_string()) };
+    let mut prompt =
+        compile_prompt_for(origin.kind(), &reader, &language_rules(&store, language.name));
+    let author = Participant::Agent {
+        agent_id: reader.id,
+        handle: reader.nickname,
+        model: agent.as_ref().map(|a| a.model_id.clone()),
+        title: Some(reader.title),
+    };
     // CVL-FR-AAPA: the definitions the turn would be offered. Constructing a
     // tool reads and writes nothing.
     let unset = Arc::new(AtomicBool::new(false));
@@ -166,9 +160,7 @@ pub fn estimate_impl<R: tauri::Runtime>(
             cause: None,
         },
         budget,
-        // CVL-FR-VZZR: the filter changes no definition, so the estimate holds
-        // for every selection.
-        &agent.as_ref().map(crate::skills::SkillFilter::of).unwrap_or_default(),
+        &filter,
     );
     let mut definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
     // DLG-FR-DJSK, DLG-FR-TBQN: the parts that a delegating turn adds. A roster

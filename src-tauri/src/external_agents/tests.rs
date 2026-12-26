@@ -533,7 +533,9 @@ fn a_connection_reads_the_skills_of_the_application_and_the_project() {
     let (_, reply) = w.rpc("skills/list", json!({}));
     let skills = reply["result"]["skills"].as_array().unwrap().clone();
     let uris: Vec<&str> = skills.iter().map(|s| s["uri"].as_str().unwrap()).collect();
-    let builtin = crate::skills::builtin::enumerate_builtin().0;
+    let mut builtin = crate::skills::builtin::enumerate_builtin().0;
+    // DSL-FR-YLQL: a surface skill is for a turn of the application.
+    builtin.retain(|skill| skill.surface.is_none());
     for skill in &builtin {
         let uri = format!("skill://builtin/{}/SKILL.md", skill.name);
         assert!(uris.contains(&uri.as_str()), "{uri}");

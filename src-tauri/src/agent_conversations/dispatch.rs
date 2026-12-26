@@ -568,6 +568,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             "disabledSkills" => skill_filter.disabled_path_count(),
         },
     );
+    skill_index::add_skill_index(app, &skill_filter, &mut input);
     // MNT-FR-YJOJ: several agents answer one comment in a group. Only the turn
     // that answers for it acts.
     let answers =
@@ -606,12 +607,8 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         tools = capture_contributions(tools, &setup.state, &agent.nickname, &held);
     }
     let instructions = {
-        let base = compile_prompt_spoken(
-            origin_kind,
-            &agent.instructions,
-            &agent.title,
-            &language_rules(&app.state::<GlobalSettingsStore>(), language.name),
-        );
+        let rules = language_rules(&app.state::<GlobalSettingsStore>(), language.name);
+        let base = compile_prompt_for(origin_kind, &agent, &rules);
         let base = match setup.as_ref().and_then(|s| s.instructions_suffix.as_deref()) {
             Some(suffix) => format!("{base}\n\n{suffix}"),
             None => base,

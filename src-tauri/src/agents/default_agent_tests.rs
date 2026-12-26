@@ -162,6 +162,7 @@ fn the_default_agent_has_every_skill_it_does_not_turn_off() {
         name: "x".into(),
         description: "x".into(),
         shadowed_paths: Vec::new(),
+        surface: None,
     };
     let gerald = Agent {
         id: DEFAULT_AGENT_ID.into(),

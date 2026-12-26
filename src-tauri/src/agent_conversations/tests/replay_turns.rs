@@ -293,31 +293,6 @@ fn another_agent_gets_no_replay() {
     assert!(!input.contains("NOTES-V1"), "the result of another agent is not read: {input}");
 }
 
-// CVL-FR-GWTI, ERP-FR-FVVU: every prompt says that an earlier tool result
-// shows the state at the time it was made, and the current sections the state
-// now.
-#[test]
-fn every_prompt_says_how_old_an_earlier_result_is() {
-    for template in [
-        COMMENT_PROMPT_TEMPLATE,
-        DISCUSS_ARTIFACT_PROMPT_TEMPLATE,
-        DISCUSS_DRAFT_PROMPT_TEMPLATE,
-        DISCUSS_NOTE_PROMPT_TEMPLATE,
-        DISCUSS_MAP_PROMPT_TEMPLATE,
-        DISCUSS_CHANGE_PROMPT_TEMPLATE,
-        DISCUSS_DOCUMENT_PROMPT_TEMPLATE,
-    ] {
-        assert!(
-            template.contains(
-                "Tool results from an earlier turn of this conversation show the state at the time they were made."
-            ),
-            "a prompt lacks the line"
-        );
-        assert!(template.contains("This section and the material sections show the state now."));
-        assert!(template.contains("<discussion_state>"));
-    }
-}
-
 // ERP-FR-KIZX: the tool list saved on a comment is no source of replay: with
 // the memory empty, the next turn opens with its input alone.
 #[test]

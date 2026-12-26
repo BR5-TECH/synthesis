@@ -68,6 +68,9 @@ pub struct SkillEntry {
     pub description: String,
     pub path: String,
     pub ecosystem: Ecosystem,
+    /// DSL-FR-YLQL: the surface that a surface skill is for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
 }
 
 /// TLC-FR-08: a JSON object with the collection under a named field.
@@ -117,6 +120,7 @@ pub fn list(indexer: &Bm25Indexer, filter: &SkillFilter) -> SkillListOutput {
             description: skill.description,
             path: skill.path,
             ecosystem: skill.ecosystem,
+            surface: skill.surface,
         })
         .collect();
     SkillListOutput { skills }

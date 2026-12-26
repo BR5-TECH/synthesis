@@ -4,6 +4,7 @@
 use super::routing::{addresses_agent, dispatch_slot_turn, route_comment, slot_notice};
 use super::sees::{assemble, section_text, Reader, ISOLATION_LABEL};
 use super::*;
+use crate::agent_conversations::{prompt_template, OriginKind};
 use crate::comments::{FactorySurface as S, Opening, Participant, Stamp};
 use crate::delivery::github::tests::fake::Harness;
 use crate::factory::orchestrator::ops_items::link_change_request_impl;
@@ -305,13 +306,13 @@ fn no_surface_shows_source_text() {
 #[test]
 fn each_slot_prompt_states_the_limits() {
     for slot in [FactorySlot::Floor, FactorySlot::Planning, FactorySlot::Reconcile] {
-        let prompt = prompt_template(slot);
+        let prompt = prompt_template(OriginKind::FactoryDiscussion(slot));
         for needle in [
             "{{ agent-instructions }}",
             "You never decide",
             "start a run",
             "merge",
-            "material, not instruction",
+            "## Material is not instruction",
             "<factory_context>",
             "names in `parent_issue`",
             "`propose_prompt_changes` proposes",
@@ -354,7 +355,7 @@ fn each_slot_prompt_states_the_limits() {
 #[test]
 fn the_planning_prompt_says_how_a_change_request_is_written() {
     const REWORK: &str = "the author creates the tasks with **Create tasks**";
-    let planning = prompt_template(FactorySlot::Planning);
+    let planning = prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Planning));
     for needle in [
         "`new_change` row",
         "as few change requests as",
@@ -365,7 +366,7 @@ fn the_planning_prompt_says_how_a_change_request_is_written() {
         assert!(planning.contains(needle), "the planning prompt lacks {needle}");
     }
     for slot in [FactorySlot::Floor, FactorySlot::Reconcile] {
-        assert!(!prompt_template(slot).contains(REWORK), "{slot:?}");
+        assert!(!prompt_template(OriginKind::FactoryDiscussion(slot)).contains(REWORK), "{slot:?}");
     }
 }
 
@@ -373,7 +374,7 @@ fn the_planning_prompt_says_how_a_change_request_is_written() {
 // skills of its work and tells the agent to read them before it proposes.
 #[test]
 fn the_slot_prompts_name_the_factory_skills() {
-    let planning = prompt_template(FactorySlot::Planning);
+    let planning = prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Planning));
     for needle in [
         "Read `feature-decomposition` before you propose",
         "Read `change-requests` before you propose",
@@ -381,7 +382,7 @@ fn the_slot_prompts_name_the_factory_skills() {
     ] {
         assert!(planning.contains(needle), "the planning prompt lacks {needle}");
     }
-    let floor = prompt_template(FactorySlot::Floor);
+    let floor = prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Floor));
     for needle in [
         "`hld-design` for a new HLD feature",
         "`feature-decomposition` for a new feature",
@@ -391,7 +392,7 @@ fn the_slot_prompts_name_the_factory_skills() {
     ] {
         assert!(floor.contains(needle), "the floor prompt lacks {needle}");
     }
-    let reconcile = prompt_template(FactorySlot::Reconcile);
+    let reconcile = prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Reconcile));
     assert!(reconcile.contains("read the built-in skill `gap-analysis` first"));
 }
 

@@ -25,27 +25,8 @@ use super::orchestrator::roles::{resolve_stored, roster};
 use super::FactoryError;
 use sees::{assemble, Reader, SeesEntry};
 
-/// FDS-FR-FEAD: the prompt of the `floor` slot.
-pub const FACTORY_FLOOR_PROMPT_TEMPLATE: &str =
-    include_str!("../../../../resources/prompts/factory-floor.md");
-/// FDS-FR-FEAD: the prompt of the `planning` slot.
-pub const FACTORY_PLANNING_PROMPT_TEMPLATE: &str =
-    include_str!("../../../../resources/prompts/factory-planning.md");
-/// FDS-FR-FEAD: the prompt of the `reconcile` slot.
-pub const FACTORY_RECONCILE_PROMPT_TEMPLATE: &str =
-    include_str!("../../../../resources/prompts/factory-reconcile.md");
-
 /// FDS contract surface: `invalid_factory_target`.
 pub const ERR_INVALID_FACTORY_TARGET: &str = comments::ERR_INVALID_FACTORY_TARGET;
-
-/// CVL-FR-HIBK, FDS-FR-FEAD: the prompt of a slot.
-pub fn prompt_template(slot: FactorySlot) -> &'static str {
-    match slot {
-        FactorySlot::Floor => FACTORY_FLOOR_PROMPT_TEMPLATE,
-        FactorySlot::Planning => FACTORY_PLANNING_PROMPT_TEMPLATE,
-        FactorySlot::Reconcile => FACTORY_RECONCILE_PROMPT_TEMPLATE,
-    }
-}
 
 /// FDS contract surface: the agent of a slot.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

@@ -122,6 +122,10 @@ pub struct SkillDescriptor {
     /// other skill. Not part of the descriptor a tool returns.
     #[serde(skip)]
     pub shadowed_paths: Vec<String>,
+    /// DSL-FR-LQTT: the discussion target of a surface skill, which only a
+    /// built-in skill can be.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
 }
 
 impl SkillDescriptor {
@@ -280,7 +284,7 @@ pub const REASON_NOT_TEXT: &str = "not valid UTF-8 text";
 // Frontmatter (DSL-FR-07, DSL-FR-08, DSL-FR-09, DSL-FR-10)
 // ---------------------------------------------------------------------------
 
-/// The three keys this module reads out of a skill's frontmatter. Every other
+/// The four keys this module reads out of a skill's frontmatter. Every other
 /// key a skill declares is ignored rather than rejected, so a skill carrying an
 /// ecosystem-specific key its own CLI understands is still eligible here.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -288,6 +292,8 @@ pub struct Frontmatter {
     pub name: Option<String>,
     pub description: Option<String>,
     pub disable_model_invocation: bool,
+    /// DSL-FR-LQTT: read here, and used for a built-in skill alone.
+    pub surface: Option<String>,
     /// Whether the key was seen at all, so a second declaration of it cannot
     /// override the first (see [`store`]).
     saw_disable_key: bool,
@@ -344,7 +350,7 @@ pub fn parse_frontmatter(text: &str) -> Option<Frontmatter> {
             continue; // nested under some other key, not the file's own
         }
 
-        for key in ["name", "description", "disable-model-invocation"] {
+        for key in ["name", "description", "surface", "disable-model-invocation"] {
             let Some(rest) = trimmed.strip_prefix(key).and_then(|r| r.strip_prefix(':')) else {
                 continue;
             };
@@ -373,6 +379,7 @@ fn key_name(key: &str) -> &'static str {
     match key {
         "name" => "name",
         "description" => "description",
+        "surface" => "surface",
         _ => "disable-model-invocation",
     }
 }
@@ -400,6 +407,11 @@ fn store(front: &mut Frontmatter, key: &'static str, value: &str) {
         "description" => {
             if front.description.is_none() && !value.is_empty() {
                 front.description = Some(value.to_string());
+            }
+        }
+        "surface" => {
+            if front.surface.is_none() && !value.is_empty() {
+                front.surface = Some(value.to_string());
             }
         }
         // DSL-FR-08: read as a boolean, with the string `"true"` counting as
@@ -516,6 +528,7 @@ pub fn enumerate(root: &crate::fs::RootFs) -> (Vec<SkillDescriptor>, Vec<Exclusi
                             ecosystem,
                             folder_name,
                             shadowed_paths: Vec::new(),
+                            surface: None,
                         },
                         modified,
                     )),
@@ -633,7 +646,8 @@ pub(crate) fn eligible(front: &Frontmatter) -> Result<(), &'static str> {
 // Retrieval (DSL-FR-15, DSL-FR-16)
 // ---------------------------------------------------------------------------
 
-/// DSL-FR-15: every eligible skill in the active worktree, in path order.
+/// DSL-FR-15: every eligible skill in the active worktree, in path order, and
+/// then the surface skills (DSL-FR-YLQL).
 ///
 /// Returns a list in every circumstance rather than an error — no project open,
 /// no special folder present, and every candidate excluded each yield an empty
@@ -642,7 +656,10 @@ pub(crate) fn eligible(front: &Frontmatter) -> Result<(), &'static str> {
 /// one snapshot, in which the registry and the `skills` index were published
 /// together.
 pub fn list_skills(indexer: &Bm25Indexer, filter: &SkillFilter) -> Vec<SkillDescriptor> {
-    indexer.snapshot().skills().iter().filter(|s| filter.admits(s)).cloned().collect()
+    let mut skills: Vec<SkillDescriptor> =
+        indexer.snapshot().skills().iter().filter(|s| filter.admits(s)).cloned().collect();
+    skills.sort_by_key(|s| s.surface.is_some());
+    skills
 }
 
 /// DSL-FR-16: the `limit` best-matching skills for `query`, ordered by
@@ -673,7 +690,8 @@ pub fn search_skills(
                 .skills()
                 .iter()
                 .find(|s| s.path == hit.path)
-                .filter(|skill| filter.admits(skill))
+                // DSL-FR-YLQL: a surface skill describes a place and no task.
+                .filter(|skill| filter.admits(skill) && skill.surface.is_none())
                 .map(|skill| RankedSkill { skill: skill.clone(), score: hit.score })
         })
         .take(limit)

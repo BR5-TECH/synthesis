@@ -43,8 +43,7 @@ fn names(request: &AgentRequest) -> Vec<String> {
 // `read_file`, `propose_new_change`, and `propose_prompt_changes`, and no
 // draft or diagram proposal tool, no decision tool, and no panel, export, or MCP
 // tool.
-// AGC-FR-HFLM, FDS-FR-VZME, CVL-FR-06: its material is the Sees list in
-// `factory_context`, and the prompt describes the tags it gets.
+// AGC-FR-HFLM, FDS-FR-VZME: its material is the Sees list in `factory_context`.
 #[test]
 fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
     let h = Harness::new(vec![Ok("ok".into())]);
@@ -53,7 +52,7 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
     assert_eq!(kind, OriginKind::FactoryDiscussion(FactorySlot::Floor));
     assert_eq!(kind.as_str(), "factory_discussion");
     let request = first_request(&h, &thread);
-    assert!(request.instructions.contains("You are the **Maintainer** of this project"));
+    assert!(request.instructions.contains("You are on the **Factory Floor**"));
     let tools = names(&request);
     for name in crate::tools::factory_tools::NAMES.into_iter().chain([
         crate::tools::ask_discussion_questions::NAME,
@@ -77,15 +76,11 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
     ] {
         assert!(!tools.iter().any(|t| t == name), "{name} offered on a factory turn: {tools:?}");
     }
-    let emitted: Vec<String> = request.input.iter().map(|s| s.tag.clone()).collect();
-    assert_eq!(emitted[..3], ["factory_context", "discussion_history", "current_comment"]);
-    assert!(request.input[0].body.contains("no source code"), "{}", request.input[0].body);
-    let described = super::request_shape::tags_described_by(
-        crate::factory::discussions::FACTORY_FLOOR_PROMPT_TEMPLATE,
+    assert_eq!(
+        material_tags(&request.input)[..3],
+        ["factory_context", "discussion_history", "current_comment"]
     );
-    for tag in emitted {
-        assert!(described.contains(&tag), "{tag} is not described");
-    }
+    assert!(request.input[0].body.contains("no source code"), "{}", request.input[0].body);
 }
 
 // CVL-FR-HIBK, FDS-FR-FEAD: a reconcile turn works under the reconcile prompt.
@@ -94,7 +89,7 @@ fn a_reconcile_turn_works_under_the_reconcile_prompt() {
     let h = Harness::new(vec![Ok("ok".into())]);
     let thread = thread_on(&h, FactorySurface::Reconcile, "@arch compare");
     let request = first_request(&h, &thread);
-    assert!(request.instructions.contains("You are the **reconcile** agent"));
+    assert!(request.instructions.contains("You are on the Reconcile surface of the Factory."));
 }
 
 // AGC-FR-NNBD, FDS-FR-IWBN: a factory comment that addresses no agent starts

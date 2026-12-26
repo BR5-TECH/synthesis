@@ -1,6 +1,5 @@
-//! The plan-work set that every turn on every target is offered, and the
-//! section of the ten prompts that describes it (`CVL-conversation-loop.md`
-//! CVL-FR-HDQY, CVL-FR-NPZB, CVL-FR-QMFS, CVL-FR-TWEX).
+//! The plan-work set that every turn on every target is offered
+//! (`CVL-conversation-loop.md` CVL-FR-HDQY).
 //!
 //! One part of `../tests/mod.rs`, which holds the harness.
 
@@ -8,14 +7,11 @@ use std::collections::BTreeSet;
 
 use super::plan_chaining::plan_project;
 use super::*;
-use crate::comments::{DiscussionTarget, FactorySlot, FactorySurface, Opening, Stamp};
+use crate::comments::{DiscussionTarget, FactorySurface, Opening, Stamp};
 
 const STREAM: &str = "pw-stream";
 const CHANGE: &str = "add-auth";
 const DOCUMENT_ID: &str = "doc-0000000000000000000000000000c0de";
-
-/// The heading that opens the section of the prompts.
-pub(super) const SECTION_HEADING: &str = "## Plan work and the HLD";
 
 /// CVL-FR-RWQB: the plan tools, in the order of `plan_tools_for_turn`.
 const PLAN: [&str; 5] = [
@@ -25,23 +21,6 @@ const PLAN: [&str; 5] = [
     "list_plan_milestones",
     "propose_plan_changes",
 ];
-
-/// The part of `template` from the heading of the plan-work section to the next
-/// heading of the same level, or to the end of the text.
-pub(super) fn plan_work_section(template: &str) -> &str {
-    let start =
-        template.find(SECTION_HEADING).unwrap_or_else(|| panic!("no `{SECTION_HEADING}` section"));
-    let rest = &template[start + SECTION_HEADING.len()..];
-    let end = rest.find("\n## ").map_or(template.len(), |at| start + SECTION_HEADING.len() + at);
-    &template[start..end]
-}
-
-/// `template` without the plan-work section. CVL-FR-05 keeps every other part of
-/// a prompt free of tool names.
-pub(super) fn without_plan_work_section(template: &str) -> String {
-    let section = plan_work_section(template);
-    template.replacen(section, "", 1)
-}
 
 /// One turn to start: the label of its target, the origin, and the comment that
 /// addresses the agent.
@@ -239,105 +218,5 @@ fn a_turn_on_every_target_with_a_plan_is_offered_the_plan_tools_and_the_plan_wor
     for target in targets(&h) {
         let names = offered(&h, &target);
         assert_plan_work_set(&target, &names, true);
-    }
-}
-
-/// Every template that a turn is answered under, by name.
-fn templates() -> [(&'static str, &'static str); 10] {
-    [
-        ("comment.md", COMMENT_PROMPT_TEMPLATE),
-        ("discuss-artifact.md", DISCUSS_ARTIFACT_PROMPT_TEMPLATE),
-        ("discuss-draft.md", DISCUSS_DRAFT_PROMPT_TEMPLATE),
-        ("discuss-note.md", DISCUSS_NOTE_PROMPT_TEMPLATE),
-        ("discuss-change.md", DISCUSS_CHANGE_PROMPT_TEMPLATE),
-        ("discuss-document.md", DISCUSS_DOCUMENT_PROMPT_TEMPLATE),
-        ("discuss-map.md", DISCUSS_MAP_PROMPT_TEMPLATE),
-        ("factory-floor.md", crate::factory::discussions::prompt_template(FactorySlot::Floor)),
-        (
-            "factory-planning.md",
-            crate::factory::discussions::prompt_template(FactorySlot::Planning),
-        ),
-        (
-            "factory-reconcile.md",
-            crate::factory::discussions::prompt_template(FactorySlot::Reconcile),
-        ),
-    ]
-}
-
-// CVL-FR-NPZB, CVL-FR-QMFS, CVL-FR-TWEX, CVL-FR-YPIX: each of the ten prompts has one
-// section "Plan work and the HLD" that names each tool of the plan-work set,
-// tells the agent to say that it could not read or change the plan where the
-// plan tools are absent, and describes both ways: from the HLD to a new plan
-// and from an existing plan to the HLD. The section is the same in all ten
-// prompts, byte for byte.
-#[test]
-fn each_prompt_describes_the_plan_work_and_the_ten_agree_on_the_words() {
-    let all = templates();
-    let reference = plan_work_section(all[0].1);
-    for (name, template) in all {
-        assert_eq!(template.matches(SECTION_HEADING).count(), 1, "{name}: one section");
-        let section = plan_work_section(template);
-        for tool in [
-            "read_file",
-            "list_hld_features",
-            "list_specifications",
-            "read_hld_feature",
-            "list_plan_issues",
-            "search_plan_issues",
-            "read_plan_issue",
-            "list_plan_milestones",
-            "propose_plan_changes",
-            "propose_new_change",
-        ] {
-            assert!(section.contains(&format!("`{tool}`")), "{name} does not name {tool}");
-        }
-        assert!(section.contains("start as `new_change` rows, usually one or two"), "{name}");
-        for heading in ["### From the HLD to a new plan", "### From an existing plan to the HLD"] {
-            assert!(section.contains(heading), "{name} lacks the heading {heading}");
-        }
-        assert!(
-            section.contains("say that you could not read or change the plan"),
-            "{name} does not say what to tell the author where the plan tools are absent",
-        );
-        assert!(section.contains("`modify_issue`"), "{name} does not name modify_issue");
-        // CVL-FR-RJTB, CVL-FR-XVTC: new and open items are compared with what is
-        // built.
-        for part in [
-            "Plan only the part that they do not state",
-            "Compare each open issue with the specifications",
-            "a `modify_issue` row that closes it",
-            "reduces its body to the work that remains",
-        ] {
-            assert!(section.contains(part), "{name}: {part}");
-        }
-        assert_eq!(section, reference, "{name}: the section differs from comment.md");
-    }
-}
-
-// CVL-FR-NPZB, CVL-FR-03: the ten templates are every prompt that a turn can be
-// answered under: the template of each origin kind, and of each Factory slot,
-// is one of them.
-#[test]
-fn every_origin_kind_is_answered_under_one_of_the_ten_prompts() {
-    let known: Vec<&str> = templates().into_iter().map(|(_, template)| template).collect();
-    let kinds = [
-        OriginKind::ArtifactComment,
-        OriginKind::ArtifactDiscussion,
-        OriginKind::DraftComment,
-        OriginKind::DraftDiscussion,
-        OriginKind::NoteDiscussion,
-        OriginKind::MapDiscussion,
-        OriginKind::ChangeComment,
-        OriginKind::ChangeDiscussion,
-        OriginKind::DocumentComment,
-        OriginKind::DocumentDiscussion,
-        OriginKind::FactoryDiscussion(FactorySlot::Floor),
-        OriginKind::FactoryDiscussion(FactorySlot::Planning),
-        OriginKind::FactoryDiscussion(FactorySlot::Reconcile),
-    ];
-    for kind in kinds {
-        let template = prompt_template(kind);
-        assert!(known.contains(&template), "{kind:?} has a template outside the ten");
-        assert!(template.contains(SECTION_HEADING), "{kind:?} has no plan-work section");
     }
 }

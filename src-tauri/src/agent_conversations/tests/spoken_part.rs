@@ -1,5 +1,5 @@
 //! The spoken part of a comment (`CVL-conversation-loop.md` CVL-FR-AGNN): what
-//! the prompts ask for, and what the loop does with a reply that lacks it.
+//! the loop does with a reply that lacks it.
 
 use super::asking_author::{
     folded_discussion, proposes, proposes_prompt, run_draft_turn, run_prompt_turn,
@@ -7,54 +7,6 @@ use super::asking_author::{
 use super::*;
 
 const UNSPOKEN: &str = "The written answer, with no tag.";
-
-/// The prompts of every target, as the turns of that target carry them.
-fn prompts() -> Vec<String> {
-    [
-        OriginKind::ArtifactComment,
-        OriginKind::DraftComment,
-        OriginKind::ArtifactDiscussion,
-        OriginKind::DraftDiscussion,
-        OriginKind::NoteDiscussion,
-    ]
-    .into_iter()
-    .map(|kind| compile_prompt(kind, "", "Reviewer"))
-    .collect()
-}
-
-// CVL-FR-HREC, CVL-FR-KWYV: every prompt states the rule, on every turn.
-#[test]
-fn every_prompt_states_the_rules_of_the_spoken_part() {
-    for prompt in prompts() {
-        assert!(prompt.contains("one `<spoken>…</spoken>` tag"), "the tag: {prompt}");
-        assert!(prompt.contains("anywhere in its body"), "the place");
-        assert!(prompt.contains("one or two short sentences"), "the length");
-        assert!(prompt.contains("an offer to read it"), "the offer");
-        assert!(prompt.contains("A comment with no tag is refused."), "the refusal");
-        assert!(prompt.contains("also when the author does not use voice"), "every turn");
-    }
-}
-
-// CVL-FR-MRHD
-#[test]
-fn every_prompt_says_how_to_answer_a_declined_offer() {
-    for prompt in prompts() {
-        assert!(prompt
-            .contains("declines an offer to read more, answer in a few words and read nothing"));
-    }
-}
-
-// CVL-FR-05: a prompt names no tool, the spoken part included.
-#[test]
-fn the_rule_of_the_spoken_part_names_no_tool() {
-    for prompt in prompts() {
-        let rule = prompt.split("## Spoken part").nth(1).expect("the section");
-        let rule = rule.split("## Rules").next().expect("its end");
-        for tool in ["ask_user_comment", "propose_change_edits", "propose_prompt_changes"] {
-            assert!(!rule.contains(tool), "{tool} in {rule}");
-        }
-    }
-}
 
 // CVL-FR-NOHO, CVL-FR-13, CVL-FR-18: a final reply with no spoken part is retried
 // as the same logical call, and the next attempt delivers.

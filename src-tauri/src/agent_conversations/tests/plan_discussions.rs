@@ -151,35 +151,6 @@ fn the_state_of_a_file_discussion_holds_the_rows_of_its_proposals() {
     assert!(state.contains("\"Payments\": accepted (change created, id "), "{state}");
 }
 
-// CVL-FR-JMEP: the prompts of the file, draft, note, and change discussions and
-// of a passage comment describe the plan tools: present only while the source
-// allows them, the reads change nothing, and a proposal is reviewed in the tab.
-#[test]
-fn the_prompts_of_every_discussion_describe_the_plan_tools() {
-    for kind in [
-        OriginKind::ArtifactDiscussion,
-        OriginKind::DraftDiscussion,
-        OriginKind::NoteDiscussion,
-        OriginKind::ChangeDiscussion,
-        OriginKind::ArtifactComment,
-        OriginKind::DraftComment,
-        OriginKind::ChangeComment,
-    ] {
-        let template = prompt_template(kind);
-        for needle in [
-            "## Plan tools",
-            "`list_plan_issues`, `search_plan_issues`, and `read_plan_issue` read the issues of the delivery plan. They change nothing.",
-            "present only when the delivery source of the project is a GitHub Project with a valid configuration",
-            "The author reviews each row alone, in this tab.",
-            "search the plan, so that you do not propose an issue that the plan holds already",
-            "say that you could not read or change the plan",
-            "Nothing reaches GitHub, and no change is created, before the author accepts the row that does it.",
-        ] {
-            assert!(template.contains(needle), "{kind:?} lacks {needle:?}");
-        }
-    }
-}
-
 // MPR-FR-VYPE: the estimate of a file discussion counts the rows of its
 // proposals as a turn carries them, so it grows once the discussion holds one.
 #[test]

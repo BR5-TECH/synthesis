@@ -517,6 +517,21 @@ pub(super) fn seed_note_discussion(
     (note.id.clone(), ConversationOrigin::of(&thread))
 }
 
+/// CVL-FR-AAPA: the estimated tokens of the skill index, a part of
+/// `instructions`.
+pub(super) fn skill_index_tokens(request: &AgentRequest) -> u64 {
+    let of_index = |s: &&InputSection| s.tag == skill_index::TAG_AVAILABLE_SKILLS;
+    let body = &request.input.iter().find(of_index).expect("the index").body;
+    (body.chars().count() as u64).div_ceil(4)
+}
+
+/// The tags of the sections that the builder of the target made: the index of
+/// the skills joins the input of each turn (CVL-FR-USRS).
+pub(super) fn material_tags(sections: &[InputSection]) -> Vec<&str> {
+    let tags = sections.iter().map(|s| s.tag.as_str());
+    tags.filter(|tag| *tag != skill_index::TAG_AVAILABLE_SKILLS).collect()
+}
+
 pub(super) fn tags_of(sections: &[InputSection]) -> Vec<String> {
     sections.iter().map(|s| s.tag.clone()).collect()
 }

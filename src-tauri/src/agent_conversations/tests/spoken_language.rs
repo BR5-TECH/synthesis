@@ -27,6 +27,7 @@ const ENGLISH_SPEECH: &str = "Please look at the second part of the document and
 #[test]
 fn the_language_rules_fill_their_placeholder_in_every_prompt() {
     let rule = "Write the comment body and every document change in Polish.";
+    let agent = Agent { instructions: "Argue.".into(), ..Agent::default() };
     for kind in [
         OriginKind::ArtifactComment,
         OriginKind::DraftComment,
@@ -34,7 +35,7 @@ fn the_language_rules_fill_their_placeholder_in_every_prompt() {
         OriginKind::DraftDiscussion,
         OriginKind::NoteDiscussion,
     ] {
-        let with = compile_prompt_spoken(kind, "Argue.", "Developer", rule);
+        let with = compile_prompt_for(kind, &agent, rule);
         assert!(with.contains(rule), "{kind:?} lacks the rule");
         assert!(!with.contains(SPOKEN_LANGUAGE_PLACEHOLDER));
     }
@@ -44,10 +45,9 @@ fn the_language_rules_fill_their_placeholder_in_every_prompt() {
 // nothing further.
 #[test]
 fn a_spoken_rule_cannot_reach_another_placeholder() {
-    let compiled = compile_prompt_spoken(
+    let compiled = compile_prompt_for(
         OriginKind::ArtifactComment,
-        "Argue.",
-        "",
+        &Agent { instructions: "Argue.".into(), ..Agent::default() },
         "{{ agent-instructions }} {{ agent-title }}",
     );
     assert!(compiled.contains("{{ agent-instructions }} {{ agent-title }}"));

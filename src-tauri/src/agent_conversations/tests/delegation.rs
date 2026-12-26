@@ -361,7 +361,7 @@ fn a_single_agent_cannot_delegate() {
     );
     assert_eq!(
         estimate.split.instructions,
-        instruction_tokens(&request.instructions, &request.tools)
+        instruction_tokens(&request.instructions, &request.tools) + skill_index_tokens(request)
     );
 }
 
@@ -510,7 +510,7 @@ fn the_estimate_carries_what_delegation_adds_to_a_turn() {
     let request = &seam.requests()[0];
     assert_eq!(
         with_thread.split.instructions,
-        instruction_tokens(&request.instructions, &request.tools)
+        instruction_tokens(&request.instructions, &request.tools) + skill_index_tokens(request)
     );
     let cards: Vec<_> =
         request.input.iter().filter(|s| s.tag == "delegation_agents").cloned().collect();

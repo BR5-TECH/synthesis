@@ -53,7 +53,8 @@ fn the_request_carries_the_compiled_prompt_and_the_input_alone() {
     // sentence onto would not pass.
     assert_eq!(
         request.instructions,
-        COMMENT_PROMPT_TEMPLATE
+        prompt_template(OriginKind::ArtifactComment)
+            .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
             .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, "Argue about structure.")
             // The harness's agent carries no title, so the other placeholder
@@ -116,7 +117,8 @@ fn an_agent_carrying_no_instructions_answers_under_the_rest_of_the_prompt() {
 
     assert_eq!(
         empty,
-        COMMENT_PROMPT_TEMPLATE
+        prompt_template(OriginKind::ArtifactComment)
+            .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
             .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, "")
             // The turns above were compiled for an untitled agent, so the other
@@ -136,7 +138,10 @@ fn an_agent_carrying_no_instructions_answers_under_the_rest_of_the_prompt() {
     h.dispatch("mute", ConversationOrigin::of(&thread), &thread.comments[0].id).expect("dispatch");
     h.settle();
 
-    assert_eq!(h.seam.requests()[0].0.instructions, empty);
+    assert_eq!(
+        h.seam.requests()[0].0.instructions.replacen("Your name: mute", "Your name: arch", 1),
+        empty
+    );
     let stored = agents::list_personal_agents_impl(&h.store(), "", None)
         .expect("registry")
         .into_iter()
@@ -182,7 +187,7 @@ fn one_prompt_serves_both_comment_origin_kinds() {
 #[test]
 fn a_discussion_carries_the_other_prompt() {
     // CVL-FR-03, CVL-FR-04. A `draft_discussion` turn is answered under
-    // `discuss-draft.md` — the same agent instructions substituted into a
+    // `surface-draft` — the same agent instructions substituted into a
     // different template, because the material is a whole draft and what is asked
     // of the agent is what to do with it rather than what is wrong with a line.
     let h = Harness::new(vec![Ok("ok".into()), Ok("ok".into())]);
@@ -267,13 +272,13 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
     // instruction.
     // CVL-FR-FGGI: the change prompt is compiled in on the same terms.
     let templates = [
-        COMMENT_PROMPT_TEMPLATE,
-        DISCUSS_ARTIFACT_PROMPT_TEMPLATE,
-        DISCUSS_DRAFT_PROMPT_TEMPLATE,
-        DISCUSS_CHANGE_PROMPT_TEMPLATE,
-        DISCUSS_MAP_PROMPT_TEMPLATE,
+        prompt_template(OriginKind::ArtifactComment),
+        prompt_template(OriginKind::ArtifactDiscussion),
+        prompt_template(OriginKind::DraftDiscussion),
+        prompt_template(OriginKind::ChangeDiscussion),
+        prompt_template(OriginKind::MapDiscussion),
         // CVL-FR-QKLY: the prompt of a document discussion.
-        DISCUSS_DOCUMENT_PROMPT_TEMPLATE,
+        prompt_template(OriginKind::DocumentDiscussion),
     ];
     for template in templates {
         assert!(!template.trim().is_empty());
@@ -293,22 +298,11 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
         }
     }
 
-    // Each prompt is named in exactly one place, and that place is the
-    // `include_str!` — so no code path can reach for either on disk at run time.
-    // Asserted on the module's own source, because "no file was read" is
-    // otherwise unobservable from inside the process that would do the reading.
-    let source = include_str!("../../agent_conversations.rs");
-    let names = [
-        "prompts/comment.md",
-        "prompts/discuss-artifact.md",
-        "prompts/discuss-draft.md",
-        "prompts/discuss-note.md",
-        "prompts/discuss-change.md",
-        // CVL-FR-LCSN: the prompt of a Map discussion.
-        "prompts/discuss-map.md",
-        // CVL-FR-QKLY: the prompt of a document discussion.
-        "prompts/discuss-document.md",
-    ];
+    // The base prompt is named in exactly one place, and that place is the
+    // `include_str!`, so no code path can reach for it on disk at run time.
+    let source = include_str!("../prompt.rs");
+    assert_eq!(source.matches("prompts/agent.md").count(), 1);
+    assert!(source.contains(r#"include_str!("../../../resources/prompts/agent.md")"#));
     // …and these are the only prompts the tree holds. A file left behind by a
     // rename would ship in every build and be reachable by nothing, which is the
     // kind of thing nobody notices until they edit the wrong one.
@@ -320,15 +314,14 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
         .filter(|n| n.ends_with(".md"))
         .collect();
     on_disk.sort();
-    let mut expected: Vec<String> =
-        names.iter().map(|n| n.trim_start_matches("prompts/").to_string()).collect();
-    // Only this module's four prompts sit at the top level. Every other loop
+    let mut expected = vec!["agent.md".to_string()];
+    // Only the prompts of the conversations sit at the top level. Every other loop
     // keeps its instructions in a subdirectory of its own — the graduation
     // loop's five are `resources/prompts/graduation/`, compiled into
     // `crate::graduation::driver` on its own terms (GRL-FR-GADT) and reached by no
     // conversational turn. Subdirectories are not `.md` and so do not appear
     // here, which is what stops a second loop making this assertion fail.
-    // CVL-FR-02, CVL-FR-ZLSM: the compaction prompt is the fifth, compiled
+    // CVL-FR-02, CVL-FR-ZLSM: the compaction prompt, compiled
     // into the compaction module on the same terms.
     expected.push("compact.md".to_string());
     // AGC-FR-QEOF: the translation prompt of a voice transcript, compiled into
@@ -344,15 +337,6 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
     {
         expected.push(group_prompt.to_string());
     }
-    // CVL-FR-HIBK, FDS-FR-FEAD: the three prompts of the Factory slots,
-    // compiled into the Factory discussions module on the same terms.
-    let factory = include_str!("../../factory/discussions/mod.rs");
-    for factory_prompt in ["factory-floor.md", "factory-planning.md", "factory-reconcile.md"] {
-        expected.push(factory_prompt.to_string());
-        let include = format!(r#"include_str!("../../../../resources/prompts/{factory_prompt}")"#);
-        assert_eq!(factory.matches(factory_prompt).count(), 1, "{factory_prompt} is named once");
-        assert!(factory.contains(&include));
-    }
     // AGR-FR-CMVS: the prompt of an agent card, and DLG-FR-TIRL, DLG-FR-DKCH:
     // the two prompts of delegation.
     for delegation_prompt in ["agent-card.md", "delegation.md", "sub-agent.md"] {
@@ -364,11 +348,6 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
     assert_eq!(compaction.matches("prompts/compact.md").count(), 1);
     assert!(compaction.contains(r#"include_str!("../../../resources/prompts/compact.md")"#));
     assert!(!crate::agent_conversations::compaction::COMPACT_PROMPT_TEMPLATE.trim().is_empty());
-
-    for name in names {
-        assert_eq!(source.matches(name).count(), 1, "{name} is named once, inside the include",);
-        assert!(source.contains(&format!(r#"include_str!("../../resources/{name}")"#)));
-    }
 
     let h = Harness::new(vec![Ok("ok".into())]);
     h.create_agent("arch", "Argue about structure.");
@@ -384,6 +363,7 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
     // commands take a nickname, an origin, a comment id, and a turn id. A
     // missing command name fails rather than skipping — a rename must not be
     // able to quietly retire this check.
+    let source = include_str!("../../agent_conversations.rs");
     for command in
         ["pub fn dispatch_agent_turn", "pub fn cancel_agent_turn", "pub fn list_agent_turns"]
     {
@@ -415,7 +395,8 @@ fn an_agents_own_placeholder_is_text_and_expands_no_further() {
     // placeholder did not swallow or duplicate any of it.
     assert_eq!(
         compiled,
-        COMMENT_PROMPT_TEMPLATE
+        prompt_template(OriginKind::ArtifactComment)
+            .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
             .replace(AGENT_TITLE_PLACEHOLDER, AGENT_TITLE_UNDEFINED)
             .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, &sneaky),
@@ -480,7 +461,7 @@ fn a_dispatched_turn_carries_its_agents_title_in_the_prompt_it_works_under() {
 
 #[test]
 fn a_dispatched_discussion_turn_carries_its_agents_title_too() {
-    // The other template family: `comment.md` and `discuss-draft.md` are
+    // The other template family: `surface-comment` and `surface-draft` are
     // different files, and a dispatch path that reached the title for one and
     // not the other would pass the test above.
     let h = Harness::new(vec![Ok("answered".into())]);
@@ -530,13 +511,14 @@ fn neither_substituted_value_is_scanned_for_the_others_placeholder() {
     // the instructions slot holding the title one.
     assert_eq!(
         compiled,
-        COMMENT_PROMPT_TEMPLATE
+        prompt_template(OriginKind::ArtifactComment)
+            .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
             .replace(AGENT_TITLE_PLACEHOLDER, "\u{0}")
             .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, AGENT_TITLE_PLACEHOLDER)
             .replace('\u{0}', AGENT_INSTRUCTIONS_PLACEHOLDER),
     );
-    assert!(carries_template(&compiled, COMMENT_PROMPT_TEMPLATE));
+    assert!(carries_template(&compiled, prompt_template(OriginKind::ArtifactComment)));
 }
 
 #[test]
@@ -559,6 +541,7 @@ fn a_title_fills_its_placeholder_in_every_prompt_and_an_empty_one_is_not_defined
         assert_eq!(
             titled,
             prompt_template(kind)
+                .replace(AGENT_NAME_PLACEHOLDER, "arch")
                 .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
                 .replace(AGENT_TITLE_PLACEHOLDER, "Developer")
                 .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, "Argue about structure."),
@@ -615,7 +598,7 @@ pub(super) fn tags_described_by(template: &str) -> std::collections::BTreeSet<St
 }
 
 #[test]
-fn the_prompt_and_the_builders_name_the_same_tags() {
+fn each_builder_emits_the_tags_of_its_origin_kind() {
     // AGC-FR-06 / CVL-FR-06. The instruction telling a model how to read the
     // material and the material itself cannot drift apart across a change to
     // either: every emitted tag is described by the prompt that turn carried, and
@@ -696,23 +679,6 @@ fn the_prompt_and_the_builders_name_the_same_tags() {
                 .collect::<std::collections::BTreeSet<_>>(),
             "{kind:?} emitted {emitted:?}",
         );
-        // CVL-FR-06 / CVL-FR-XUJX: `comment.md` serves a fragment of a file, a
-        // draft, and a change, so it describes both first sections, each for
-        // the targets that emit it.
-        let mut described = tags_described_by(prompt_template(kind));
-        // CVL-FR-06: every prompt also describes `discussion_state`, which a
-        // turn with no state does not carry.
-        assert!(described.remove(TAG_DISCUSSION_STATE), "{kind:?} describes `discussion_state`");
-        if prompt_template(kind) == COMMENT_PROMPT_TEMPLATE {
-            assert!(
-                described.remove(TAG_OPENSPEC_CHANGE),
-                "comment.md describes `openspec_change`"
-            );
-        }
-        assert_eq!(
-            described, emitted,
-            "the prompt and the builders name the same tags for {kind:?}",
-        );
     }
 }
 
@@ -757,7 +723,8 @@ fn nothing_a_participant_wrote_reaches_the_instruction_position() {
     );
     assert_eq!(
         request.instructions,
-        COMMENT_PROMPT_TEMPLATE
+        prompt_template(OriginKind::ArtifactComment)
+            .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
             .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, "Argue about structure.")
             .replace(AGENT_TITLE_PLACEHOLDER, AGENT_TITLE_UNDEFINED),

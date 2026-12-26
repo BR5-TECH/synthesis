@@ -380,7 +380,8 @@ pub(crate) fn demo_project() -> Fixture {
         root,
         ".github/skills",
         "formatter",
-        "name: formatter\ndescription: Reformat source files to the repository code style.",
+        // DSL-FR-LQTT: the key `surface` has no effect in a skill on disk.
+        "name: formatter\ndescription: Reformat source files to the repository code style.\nsurface: map",
         "# Formatter\n\nHow to reformat.",
     );
     mounted(dir)

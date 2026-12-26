@@ -52,6 +52,8 @@ where
 
     fn descriptors(&self) -> Vec<SkillDescriptor> {
         let mut skills = builtin::enumerate_builtin().0;
+        // DSL-FR-YLQL: a surface skill is for the agents of the application.
+        skills.retain(|skill| skill.surface.is_none());
         if let Ok(indexer) = crate::tools::require_open_project(&self.app) {
             let synthesis = crate::skills::list_skills(&indexer, &external_filter())
                 .into_iter()

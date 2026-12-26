@@ -757,6 +757,7 @@ mod plan_work_set;
 mod progress_update;
 mod project_bounds;
 mod prompt_cancel;
+mod prompt_rules;
 mod proposal_history;
 mod proposal_hunk_input;
 mod prose_replies;

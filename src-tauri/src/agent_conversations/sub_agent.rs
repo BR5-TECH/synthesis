@@ -395,12 +395,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
         if let Some(extra) = app.try_state::<TestTools>() {
             tools.extend(extra.0.iter().cloned());
         }
-        let instructions = compile_from_template_spoken(
-            SUB_AGENT_PROMPT_TEMPLATE,
-            &agent.instructions,
-            &agent.title,
-            "",
-        );
+        let instructions = compile_from_template(SUB_AGENT_PROMPT_TEMPLATE, &agent, "");
         let input = vec![section("task_brief", Vec::new(), brief)];
         let definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
         // CVL-FR-IULT: no tool of a sub-agent ends its turn.

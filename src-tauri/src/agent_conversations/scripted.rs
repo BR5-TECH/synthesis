@@ -324,8 +324,12 @@ impl<T: CompletionSeam + ?Sized> CompletionSeam for Arc<T> {
 fn template_segments(template: &str) -> Vec<&str> {
     let mut segments = Vec::new();
     let mut rest = template;
-    let mut pending =
-        vec![AGENT_TITLE_PLACEHOLDER, AGENT_INSTRUCTIONS_PLACEHOLDER, SPOKEN_LANGUAGE_PLACEHOLDER];
+    let mut pending = vec![
+        AGENT_NAME_PLACEHOLDER,
+        AGENT_TITLE_PLACEHOLDER,
+        AGENT_INSTRUCTIONS_PLACEHOLDER,
+        SPOKEN_LANGUAGE_PLACEHOLDER,
+    ];
     while !pending.is_empty() {
         let Some((at, index)) = pending
             .iter()
@@ -435,21 +439,8 @@ impl CompletionSeam for ScriptedCompletion {
         // CVL-FR-03: any of the compiled prompts satisfies this; which of them a
         // turn should have carried is the origin kind's business and is asserted
         // where the origin is known.
-        let carries_a_compiled_prompt = [
-            COMMENT_PROMPT_TEMPLATE,
-            DISCUSS_ARTIFACT_PROMPT_TEMPLATE,
-            DISCUSS_DRAFT_PROMPT_TEMPLATE,
-            DISCUSS_NOTE_PROMPT_TEMPLATE,
-            DISCUSS_CHANGE_PROMPT_TEMPLATE,
-            DISCUSS_MAP_PROMPT_TEMPLATE,
-            DISCUSS_PROJECT_PROMPT_TEMPLATE,
-            DISCUSS_DOCUMENT_PROMPT_TEMPLATE,
-            crate::factory::discussions::FACTORY_FLOOR_PROMPT_TEMPLATE,
-            crate::factory::discussions::FACTORY_PLANNING_PROMPT_TEMPLATE,
-            crate::factory::discussions::FACTORY_RECONCILE_PROMPT_TEMPLATE,
-        ]
-        .iter()
-        .any(|template| carries_template(instructions, template));
+        let carries_a_compiled_prompt =
+            SURFACES.iter().any(|surface| carries_template(instructions, surface_prompt(surface)));
         assert!(
             is_compaction || is_sub_agent || carries_a_compiled_prompt,
             "every request reaching a model carries the compiled prompt",

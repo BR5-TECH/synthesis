@@ -644,6 +644,7 @@ impl FsAccess {
     /// it, so it counts entries the caller may never have been shown.
     pub fn delete_path(&self, path: impl AsRef<Path>, recursive: bool) -> FsResult<()> {
         self.deny_write("delete_path")?;
+        self.deny_git_metadata(path.as_ref())?;
         let target = self.validate(path.as_ref())?;
         let meta = match fs::symlink_metadata(&target) {
             Ok(m) => m,
@@ -675,6 +676,8 @@ impl FsAccess {
         if !super::is_valid_basename(new_name) {
             return Err(FsError::InvalidName { name: new_name.to_string() });
         }
+        self.deny_git_metadata(path.as_ref())?;
+        self.deny_git_metadata(&path.as_ref().with_file_name(new_name))?;
         let src = self.validate(path.as_ref())?;
         if fs::symlink_metadata(&src).is_err() {
             return Err(FsError::NotFound { path: src });
@@ -713,6 +716,7 @@ impl FsAccess {
     /// link anywhere in the subtree is refused under the instance's policy.
     pub fn move_path(&self, source: impl AsRef<Path>, dest: impl AsRef<Path>) -> FsResult<()> {
         self.deny_write_at("move_path", dest.as_ref())?;
+        self.deny_git_metadata(source.as_ref())?;
         let src = self.validate(source.as_ref())?;
         let dst = self.validate(dest.as_ref())?;
         let meta = match fs::symlink_metadata(&src) {

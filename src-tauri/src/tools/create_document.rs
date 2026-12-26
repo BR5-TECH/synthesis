@@ -101,16 +101,12 @@ pub struct CreateDocumentTool<R: tauri::Runtime> {
     buffer: &'static LogBuffer,
 }
 
-/// CDT-FR-WNAY: a path of the project outside the folders that hold the data of
-/// Git and of the application. A file in `.git/hooks` runs at a commit of the
-/// author, so the name counts in each spelling that a file system takes for it,
-/// and in a nested repository too.
+/// CDT-FR-WNAY: a path of the project outside the folder with the data of the
+/// application. `FsAccess` refuses the Git metadata itself (FSA-FR-MJWX).
 fn is_document_path(path: &str) -> bool {
-    let is = |part: &str, name: &str| part.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(name);
-    let mut parts = path.split(['/', '\\']);
-    is_project_relative(path)
-        && !parts.clone().any(|part| is(part, ".git"))
-        && !parts.next().is_some_and(|part| is(part, ".synthesis"))
+    let first = path.split(['/', '\\']).next().unwrap_or_default();
+    let is_own = first.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(".synthesis");
+    is_project_relative(path) && !is_own
 }
 
 /// CDT-FR-GVTB: make the file with its text. It fails where something stands at
@@ -118,6 +114,7 @@ fn is_document_path(path: &str) -> bool {
 fn write_new(root: &RootFs, path: &str, content: &str) -> Result<(), ToolRefusal> {
     root.create_file(path, CreateMode::Exclusive).map_err(|error| match error {
         FsError::AlreadyExists { .. } => EXISTS,
+        FsError::GitMetadata { .. } => BAD_PATH,
         _ => NOT_CREATED,
     })?;
     if content.is_empty() {

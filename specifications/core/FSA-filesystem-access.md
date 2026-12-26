@@ -69,7 +69,7 @@ Every method takes an absolute path and refuses one that resolves outside the al
 - **`ensure_gitignored(synthesis_dir)`** — guarantees `<synthesis_dir>/.gitignore` exists, ignores at least `cache/` and `local.toml`, and holds no `drafts/` entry (Notion: Project storage → Folder structure).
 - **`session_temp_dir()`** → `Option<Path>` — the scratch directory this instance created and allowlisted, or `None` when it was built without one.
 - **`write_bytes_at_user_choice(chosen, bytes)`** / **`write_text_at_user_choice(chosen, text)`** — the only writes that reach outside the allowlist, and they accept a `UserChosenPath` alone. Backs the log export of `LGC-logging.md` (LGC-FR-18) and the document export of `DXP-document-export.md` (DXP-FR-XRAI).
-- Errors surface as typed failures distinguishing missing, unreadable, and (for the typed variants) malformed. A write under a required root that does not exist fails with the typed `root_gone` (FSA-FR-RBGJ).
+- Errors surface as typed failures distinguishing missing, unreadable, and (for the typed variants) malformed. A write under a required root that does not exist fails with the typed `root_gone` (FSA-FR-RBGJ), and a write into Git metadata with the typed `git_metadata` (FSA-FR-MJWX).
 
 ### Payload shapes
 ```
@@ -152,6 +152,8 @@ FileHandle       // a mode-bound, instance-bound open file (FSA-FR-26)
 42. **FSA-FR-QDSV** `write_bytes_atomic` and the layers on it, `append_lines`, and the sync of a `FileHandle` ask the operating system to put the written bytes on stable storage before they answer. A failed request fails `append_lines` and the handle sync. A test build of the application does not make the request.
     - *Why:* On macOS the request waits for the physical disk and makes the backend tests eight times slower, and no test can see whether bytes reached the disk.
 43. **FSA-FR-WTCL** `write_bytes_atomic` and the layers on it keep the permission bits of the file they replace: the temp file gets the mode of the target before the rename. A write that creates a new file gives it the default mode of a new file. So an editor save of an executable script keeps the script executable.
+44. **FSA-FR-MJWX** Each operation that writes, creates, copies into, renames, moves, or deletes refuses a path that is, or goes into, a `.git` entry below its root, with the typed error "git metadata", and changes nothing. Each spelling that a file system can take for `.git` counts. The roots that the application owns (FSA-FR-ZUCF) and the session temp directory are exempt. A read is not refused.
+    - *Why:* a file in `.git/hooks` runs at the next commit of the author, so no path that a caller composes can lead there.
 
 ## Non-functional requirements
 - An `FsAccess` is `Send + Sync` and shared as an `Arc` rather than cloned per module: an instance is a capability handed to the modules that share its reach, not something a module mints for itself, since a module building its own would be a module choosing its own allowlist. How many exist is decided by how many distinct reaches the application needs — one for its own surfaces and one per agent session (FSA-FR-21, FSA-FR-29) — and never by how many modules want a handle. All filesystem operations are synchronous from the caller's perspective; concurrency is owned by callers, not this module.

@@ -103,6 +103,9 @@ pub enum FsError {
     /// Nothing was created, so a deleted worktree does not come back as a
     /// directory with no Git files.
     RootGone { root: PathBuf },
+    /// FSA-FR-MJWX: a write aimed at the metadata of a Git repository. Nothing was
+    /// touched.
+    GitMetadata { path: PathBuf },
     /// FSA-FR-NRQE: `read_regular_bytes` met an entry that is not a regular
     /// file — a FIFO, a socket, a device, or a directory.
     NotRegular { path: PathBuf },
@@ -137,6 +140,7 @@ impl FsError {
             FsError::InvalidDestination { .. } => "invalid_destination",
             FsError::ReadOnly { .. } => "read_only",
             FsError::RootGone { .. } => "root_gone",
+            FsError::GitMetadata { .. } => "git_metadata",
             FsError::NotRegular { .. } => "not_regular",
             FsError::TooLarge { .. } => "too_large",
             FsError::UnsupportedPlatform { .. } => "unsupported_platform",
@@ -167,6 +171,9 @@ impl fmt::Display for FsError {
             }
             FsError::SymlinkRefused { path } => {
                 write!(f, "symlink refused: {}", path.display())
+            }
+            FsError::GitMetadata { path } => {
+                write!(f, "a write into Git metadata is refused: {}", path.display())
             }
             FsError::NotAProject => write!(f, "not a synthesis project"),
             FsError::EscapesAllowedRoots { path } => {

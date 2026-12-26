@@ -36,6 +36,7 @@ fn write_raw(path: &Path, content: &str) {
 
 mod bounded;
 mod construction;
+mod git_metadata;
 mod hardening;
 mod mechanics;
 mod moving;

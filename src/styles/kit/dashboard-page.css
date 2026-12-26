@@ -1,7 +1,7 @@
 /* The Dashboard page (specifications/ui/DSH-dashboard.md): one ground, one
    conversation, the marks at its left, and the side at its right. */
 
-.dash-page { height: 100%; min-height: 0; display: flex; background: var(--bg-canvas); color: var(--fg-1); }
+.dash-page { position: relative; height: 100%; min-height: 0; overflow: clip; display: flex; background: var(--bg-canvas); color: var(--fg-1); }
 .dash-main { flex: 1 1 0; min-width: 420px; display: flex; flex-direction: column; }
 .dash-talk { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
@@ -17,7 +17,8 @@
 
 /* ---- the conversation: one column of 720px beside the marks ---- */
 .dash-talk > .comment-card--stream { flex: 1; min-height: 0; display: flex; flex-direction: column; background: none; border: 0; padding: 0; }
-.dash-talk .comment-card__messages { padding: 18px 0 12px; }
+/* A text for a screen reader alone is positioned: it belongs to the list that scrolls. Without this, the tab around the page scrolls to it. */
+.dash-talk .comment-card__messages { position: relative; padding: 18px 0 12px; }
 .dash-talk .dds-stream__column { width: min(720px, 100% - 176px); }
 .dash-talk .comment-card__reply { width: min(720px, 100% - 176px); margin: 0 auto 18px; padding: 0; border: 0; background: none; }
 

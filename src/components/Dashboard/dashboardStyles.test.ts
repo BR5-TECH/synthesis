@@ -16,6 +16,11 @@ describe("the layout of the Dashboard", () => {
     expect(rule(".dash-talk .dds-stream__column")).toContain("min(720px,");
   });
 
+  it("DSH-FR-HRTU: nothing in the page makes the tab around it scroll", () => {
+    expect(rule(".dash-page")).toContain("overflow: clip");
+    expect(rule(".dash-talk .comment-card__messages")).toContain("position: relative");
+  });
+
   it("TLN-FR-EKXS: the timeline has no ground and no border", () => {
     expect(rule(".dash-timeline")).not.toMatch(/background|border/);
   });

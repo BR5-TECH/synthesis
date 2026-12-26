@@ -7,11 +7,14 @@ import { factoryErrorCode } from "../../../state/factoryErrors";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import { clearQueueProposalFocus, requestedQueueProposal, useQueueProposalFocusVersion } from "../../../state/queueProposalFocus";
 import type { FocusProposal } from "../../../types/factoryBrief";
+import type { DecisionContext } from "../../../types/conversation";
 import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
 
-export function FocusProposalCard({ proposal, label, onDecided }: {
+export function FocusProposalCard({ proposal, label, decidedAt, onDecided }: {
   proposal: FocusProposal;
   label: (itemId: string) => string;
+  /** DCC-FR-JRZT: where the author decides. */
+  decidedAt?: DecisionContext;
   onDecided: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -27,7 +30,7 @@ export function FocusProposalCard({ proposal, label, onDecided }: {
   const decide = async (decision: "accept" | "reject") => {
     setBusy(true);
     try {
-      await api.decideFocusProposal(proposal.id, decision);
+      await api.decideFocusProposal(proposal.id, decision, decidedAt);
       logInfo(["frontend"], "focus proposal decided", { decision });
       showFactoryDone(decision === "accept" ? "Goal changed" : "Goal kept");
       onDecided();
@@ -43,7 +46,7 @@ export function FocusProposalCard({ proposal, label, onDecided }: {
         <TypeChip kind="proposal" />
         <span className="fac-qp__title">Set the goal</span>
       </div>
-      <p className="fac-brief__focus-text">{proposal.text}</p>
+      <p className="fac-focus__text">{proposal.text}</p>
       {proposal.itemIds.length > 0 && <p className="fac-qp__facts">{proposal.itemIds.map(label).join(", ")}</p>}
       <div className="fac-qp__actions">
         <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => void decide("accept")}>

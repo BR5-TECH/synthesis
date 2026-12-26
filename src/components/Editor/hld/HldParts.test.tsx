@@ -1,7 +1,7 @@
 /**
  * The HLD parts of the Editor tab of an HLD file (`HLE-hld-editor.md`): the
- * outline, the HLD tree, the trace band, the Sees line, the addressee, the
- * outline toggle, and the `HLD` chip of the tab strip.
+ * outline, the HLD tree, the trace band, the subject of the next message, the
+ * addressee, the outline toggle, and the `HLD` chip of the tab strip.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -19,7 +19,7 @@ import { resetHldIndexForTest } from "../../../state/hldIndex";
 import { factoryState, gaps, hldIndex, plan } from "../../../test/factoryFixtures";
 import type { HldTrace } from "../../../types";
 import { ActionCluster } from "../toolbar";
-import { addressed, HldDocumentLayout, HldSeesLine } from "./HldLayout";
+import { addressed, HldDocumentLayout, HldSubject } from "./HldLayout";
 import type { HldEditor } from "./useHldEditor";
 
 const trace: HldTrace = {
@@ -285,11 +285,13 @@ describe("trace band", () => {
 });
 
 describe("discussion column", () => {
-  it("HLE-FR-BABV: the Sees line names the file, the selected feature, plan, and no source code", () => {
-    const { rerender } = render(<HldSeesLine hld={hldEditor()} />);
-    expect(screen.getByTestId("hld-sees")).toHaveTextContent("SeesHLD.mdplan· no source code");
-    rerender(<HldSeesLine hld={hldEditor({ selected: "FA-2" })} />);
-    expect(screen.getByTestId("hld-sees")).toHaveTextContent("SeesHLD.mdFA-2 · Payoutsplan· no source code");
+  it("HLE-FR-BABV: the chip of the composer follows the selected feature, and none shows with no selection", () => {
+    const { rerender } = render(<HldSubject hld={hldEditor()} />);
+    expect(screen.queryByTestId("composer-subject")).toBeNull();
+    rerender(<HldSubject hld={hldEditor({ selected: "FA-1" })} />);
+    expect(screen.getByTestId("composer-subject")).toHaveTextContent("FA-1 Capture");
+    rerender(<HldSubject hld={hldEditor({ selected: "FA-2" })} />);
+    expect(screen.getByTestId("composer-subject")).toHaveTextContent("FA-2 Payouts");
   });
 
   it("HLE-FR-AIDV: a new discussion addresses the architect first, unless it names an agent", () => {

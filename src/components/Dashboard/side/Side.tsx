@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent, 
 import { logDebug } from "../../../logging";
 import { MAX_SIDE_SHARE, MIN_SIDE_SHARE, type SideThing } from "../../../state/dashboardView";
 import { Icon } from "../../icons";
+import { AskSelection } from "./AskSelection";
 import { EmbeddedSurface } from "../../DraftDiscussion/embeddedSurface";
 import { FactoryTabSurface } from "../../Factory/tabs/FactoryTabView";
 import type { FactoryTabTarget } from "../../../types";
@@ -41,6 +42,8 @@ export function Side({
   onOpenTab,
   onClose,
   pager,
+  agent,
+  onAsk,
   children,
 }: {
   thing: SideThing;
@@ -56,6 +59,10 @@ export function Side({
   onClose: () => void;
   /** DSD-FR-UVLB: `1 of 2` with the way to the other documents. */
   pager?: ReactNode;
+  /** The nickname of the agent, for **Ask**. */
+  agent: string;
+  /** DSD-FR-NELW: a selection of text becomes the subject of the next message. */
+  onAsk: (text: string) => void;
   /** The content of a thing that is no Factory tab. */
   children?: ReactNode;
 }) {
@@ -143,12 +150,18 @@ export function Side({
         </button>
       </header>
       <div className="dash-side__body">
-        {tab ? (
-          <EmbeddedSurface value={true}>
-            <FactoryTabSurface key={`${thing.kind}:${"itemId" in thing ? thing.itemId : ""}`} target={tab} />
-          </EmbeddedSurface>
-        ) : (
+        {thing.kind === "document" ? (
           children
+        ) : (
+          <AskSelection agent={agent} onAsk={onAsk}>
+            {tab ? (
+              <EmbeddedSurface value={true}>
+                <FactoryTabSurface key={`${thing.kind}:${"itemId" in thing ? thing.itemId : ""}`} target={tab} />
+              </EmbeddedSurface>
+            ) : (
+              children
+            )}
+          </AskSelection>
         )}
       </div>
     </aside>

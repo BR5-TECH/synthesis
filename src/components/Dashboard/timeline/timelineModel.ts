@@ -96,9 +96,13 @@ export function timelineRows(
   }
   const months = [...new Set(all.map((d) => monthOf(d.date)))].filter((m) => m !== monthOf(today));
   const kept = (key: string) => opened !== null && (key === opened || (opened.length === 4 && key.startsWith(opened)));
+  const before = all.filter((d) => d.date !== today && d.marks.length > 0 && d.date !== opened).map((d) => d.date);
+  const inOpened = (date: string) => opened !== null && opened.length < 10 && date.startsWith(opened);
   const candidates = [
     ...months.filter((m) => !kept(m) && !(opened !== null && opened.length === 10 && opened.startsWith(m))),
-    ...all.filter((d) => d.date !== today && d.marks.length > 0 && d.date !== opened).map((d) => d.date),
+    // The days of the month that the author opened fold last.
+    ...before.filter((date) => !inOpened(date)),
+    ...before.filter(inOpened),
   ];
   const folded = new Set<string>();
   let rows = rowsOf(all, today, folded);

@@ -53,6 +53,7 @@ function shell() {
     openMap: vi.fn(),
     specMap: new SpecMapSessionStore(),
     sessions: { update: vi.fn() } as unknown as EditSessionStore,
+    goHome: vi.fn(),
     setFocusThread: vi.fn(),
   });
 }

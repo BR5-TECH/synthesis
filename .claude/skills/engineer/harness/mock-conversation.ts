@@ -229,7 +229,7 @@ function timeline() {
   for (const m of marks) days.set(localDate(m.at), [...(days.get(localDate(m.at)) ?? []), m]);
   return [...days]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, list]) => ({ date, marks: list.sort((a, b) => a.at.localeCompare(b.at)) }));
+    .map(([date, list]) => ({ date, firstCommentId: comments().find((c) => localDate(c.createdAt) === date)?.id ?? null, marks: list.sort((a, b) => a.at.localeCompare(b.at)) }));
 }
 
 /** CTL-FR-YFYC: what a decision command records, for a card that names itself. */

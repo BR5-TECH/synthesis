@@ -92,6 +92,8 @@ export interface TimelineMark {
 export interface TimelineDay {
   /** The local date of the machine, `YYYY-MM-DD`. */
   date: string;
+  /** The first comment of the day, or null on a day with decisions alone. */
+  firstCommentId?: string | null;
   marks: TimelineMark[];
 }
 

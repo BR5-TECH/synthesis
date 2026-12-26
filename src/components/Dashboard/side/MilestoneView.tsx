@@ -59,8 +59,12 @@ function WhoHasIt({
   state,
   onState,
   onOpen,
+  agent,
+  onAsk,
 }: {
   milestone: LineMilestone;
+  agent: string;
+  onAsk: (mark: TaskMark) => void;
   state: FactoryState | null;
   onState: (state: FactoryState) => void;
   onOpen: (mark: TaskMark) => void;
@@ -102,7 +106,7 @@ function WhoHasIt({
                       floating
                       label={`Actions of ${mark.name}`}
                       toggleClassName="dash-who__menu"
-                      entries={[...menu.levels(mark.itemId, "Feature level"), ...menu.shared(mark.itemId, mark.name)]}
+                      entries={[{ label: `Ask ${agent}`, onSelect: () => onAsk(mark) }, ...menu.levels(mark.itemId, "Feature level"), ...menu.shared(mark.itemId, mark.name)]}
                     />
                   )}
                 </li>
@@ -141,6 +145,8 @@ export function MilestoneView({
   onReload,
   onRoute,
   onOpen,
+  agent,
+  onAsk,
   onOpenMap,
 }: {
   milestone: LineMilestone;
@@ -158,6 +164,9 @@ export function MilestoneView({
   onRoute: (route: FactoryRoute) => void;
   /** WQU-FR-VRNY: a row of **Who has it** was activated. */
   onOpen: (mark: TaskMark) => void;
+  agent: string;
+  /** DSD-FR-NELW: ask the agent about a row. */
+  onAsk: (mark: TaskMark) => void;
   onOpenMap: () => void;
 }) {
   const views = useMemo(
@@ -190,7 +199,7 @@ export function MilestoneView({
         </button>
       </div>
       {view === "who" ? (
-        <WhoHasIt milestone={milestone} state={state.data} onState={onState} onOpen={onOpen} />
+        <WhoHasIt milestone={milestone} state={state.data} onState={onState} onOpen={onOpen} agent={agent} onAsk={onAsk} />
       ) : (
         <WorkQueue
           state={state}

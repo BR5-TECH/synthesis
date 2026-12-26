@@ -4,7 +4,7 @@
 .dash-cards { display: grid; gap: 10px; margin-top: 10px; }
 .dash-card { background: var(--bg-canvas); border: 1px solid var(--accent); border-radius: var(--r-md); overflow: hidden; }
 .dash-card__head { display: flex; align-items: baseline; gap: 8px; padding: 11px 14px 0; }
-.dash-card__title { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.dash-card__title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-ui-title); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
 .dash-card__aside { flex: none; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .dash-card__body { padding: 4px 14px 12px; color: var(--fg-2); }
 .dash-card__text { margin: 4px 0 0; line-height: 1.5; }
@@ -34,7 +34,7 @@ button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .dash-done__word[data-tone="danger"] { color: var(--danger); }
 .dash-done__text { min-width: 0; overflow-wrap: anywhere; }
 .dash-done__text b { font-weight: 600; }
-.dash-done time { flex: none; font-family: var(--font-mono); font-size: 11px; color: var(--fg-3); }
+.dash-done time { flex: none; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .dash-done__more { padding: 0 14px 10px; font-size: var(--fs-ui-sm); color: var(--fg-2); }
 
 .dash-edits { margin: 8px -14px 0; padding: 0; list-style: none; }
@@ -101,3 +101,8 @@ button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .dash-talk--compact .discussion-questions__composer-note { width: calc(100% - 32px); }
 /* One question has no page to turn. */
 .dash-talk .discussion-questions:has(.discussion-questions__dot:only-child) :is(.discussion-questions__dots, .discussion-questions__progress, [data-testid="discussion-questions-previous"], [data-testid="discussion-questions-next"], .spacer) { display: none; }
+
+/* DSD-FR-NELW: Ask stands above the selected text. */
+.dash-ask { position: relative; display: flex; flex-direction: column; }
+.dash-ask > :not(.dash-ask__button) { flex: 1; min-height: 0; }
+.dash-ask__button { position: absolute; z-index: 3; box-shadow: var(--shadow-2); }

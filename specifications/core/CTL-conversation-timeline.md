@@ -17,7 +17,7 @@ The backend of the memory line of the Dashboard. An author who returns after a d
 8. **CTL-FR-AXKT** An undo of a decision (per `PCP-prompt-change-proposals.md` PCP-FR-NTEQ) appends one entry with the outcome `undone` that names the first one. The timeline shows neither of the two, and the conversation shows the first one as undone.
 9. **CTL-FR-FCTC** The input of a decision names the discussion and the comment where the author decided, where there is one. An entry with no discussion belongs to the surface that made it.
 10. **CTL-FR-AOWA** An entry whose comment has a topic settles that topic on the terms of `TPL-conversation-topics.md` TPL-FR-OWUG.
-11. **CTL-FR-XVQH** `load_conversation_timeline()` returns the days on which the Dashboard conversation has a comment or the decision record has an entry, the oldest first, each with its marks in order of time.
+11. **CTL-FR-XVQH** `load_conversation_timeline()` returns the days on which the Dashboard conversation has a comment or the decision record has an entry, the oldest first, each with its first comment and its marks in order of time.
 12. **CTL-FR-WHEW** A **mark** is a decision entry, or a topic of the Dashboard conversation with no decision entry. Its kind is `decided`, `open`, or `talk`. It has a title, one line of detail, the instant, and the comment to go to. A topic stands on the day of its last comment. A `dropped` topic is a `talk`.
 13. **CTL-FR-AOVV** The first day of the timeline has the line `The project started` where its first entry is the first one of the project on this machine.
 14. **CTL-FR-FJVM** An entry for a comment that no longer exists has no place to go to. A conversation older than the decision record has the marks of its days with no decision.
@@ -51,7 +51,7 @@ DecisionEntry {
   inbox_id?, discussion_id?, comment_id?, topic_id?, undoes?
 }
 
-TimelineDay { date, marks }   // date: local date of the machine
+TimelineDay { date, first_comment_id, marks }   // date: local date of the machine; first_comment_id: null on a day with decisions alone
 Mark {
   kind,                       // "decided" | "open" | "talk"
   title, detail, at,

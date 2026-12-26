@@ -38,6 +38,8 @@ import { FactoryFloorColumn, type FactoryFloorColumnProps } from "./FactoryFloor
 const TARGET: FactoryDiscussionTarget = { kind: "factory", surface: "floor", subject: null };
 const AGENT = { kind: "agent" as const, agentId: "a1", handle: "foreman", title: "Factory" };
 const AT = "2026-12-20T09:00:00Z";
+/** The discussion and the comment that carry the queue proposal. */
+const DECIDED_AT = { discussionId: "floor-1", commentId: "c2" };
 
 let state: FactoryState;
 let thread: Discussion;
@@ -100,17 +102,6 @@ beforeEach(() => {
         return Promise.resolve({ kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" });
       case "load_artifact_contents_by_id":
         return Promise.resolve({ body: JSON.stringify(PLAN_DOC), checksum: "c" });
-      case "get_factory_discussion_context":
-        return Promise.resolve({
-          slot: "floor",
-          agent: { id: "a1", nickname: "foreman" },
-          entries: [
-            { kind: "plan", label: "plan R1", ref: null },
-            { kind: "run", label: "run r1", ref: "r1" },
-            { kind: "item", label: "T2", ref: "t2" },
-            { kind: "isolation", label: "no source code", ref: null },
-          ],
-        });
       case "open_factory_discussion":
       case "read_discussion":
         return Promise.resolve(structuredClone(thread));
@@ -166,22 +157,25 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function renderFloor(hidden = false) {
-  return render(
+function floorColumn(over: Partial<FactoryFloorColumnProps> = {}) {
+  return (
     <FactoryFloorColumn
       target={TARGET}
       column={factoryColumn("floor")}
       selection={{}}
-      fallbackSees={[{ kind: "isolation", label: "no source code", ref: null }]}
-      hidden={hidden}
+      about={null}
+      hidden={false}
       focusSignal={0}
       noun="plan"
       ownerLabel="Factory Floor"
       subject="the plan"
       testId="floor"
-    />,
+      {...over}
+    />
   );
 }
+
+const renderFloor = () => render(floorColumn());
 
 const card = () => screen.findByTestId("queue-proposal-qp1");
 
@@ -205,29 +199,26 @@ describe("the column of the Factory Floor", () => {
     expect(await screen.findByText("Order the form work.")).toBeInTheDocument();
   });
 
-  it("FFL-FR-KFHW: the header names the agent of the floor slot and the role Maintainer", async () => {
+  it("FFL-FR-KFHW: the header names the agent of the floor slot by its nickname, and no role", async () => {
     renderFloor();
-    await waitFor(() => expect(screen.getByTestId("floor-agent")).toHaveTextContent("@foreman"));
-    expect(screen.getByTestId("floor")).toHaveTextContent("· Maintainer");
+    await waitFor(() => expect(screen.getByTestId("floor-agent")).toHaveTextContent(/^foreman$/));
+    expect(screen.getByTestId("floor")).not.toHaveTextContent("Maintainer");
   });
 
-  it("FFL-FR-MSIG: the Sees line shows each entry in order and ends with no source code", async () => {
-    renderFloor();
-    const sees = screen.getByTestId("floor-sees");
-    await waitFor(() => expect(sees).toHaveTextContent("Seesplan R1run r1T2· no source code"));
-  });
+  it("FFL-FR-FKUE, FFL-FR-GOPF: the selection stands as a chip in the composer and goes with the message; after its removal the next message carries none", async () => {
+    const selected = { about: "CR-2", selection: { itemId: "t2" } };
+    const view = render(floorColumn(selected));
+    await screen.findByText("Order the form work.");
+    expect(await screen.findByTestId("composer-subject")).toHaveTextContent("CR-2");
+    view.rerender(floorColumn({ ...selected, post: { text: "Why this one?", nonce: 1 } }));
+    await waitFor(() => expect(calls("add_comment")).toHaveLength(1));
+    expect(calls("add_comment")[0]).toMatchObject({ body: "Why this one?", selection: { itemId: "t2" } });
 
-  it("FFL-FR-FKUE: the Sees line is read again on factory changed, and a chip of a run opens the run", async () => {
-    renderFloor();
-    const sees = screen.getByTestId("floor-sees");
-    await waitFor(() => expect(within(sees).getByRole("button", { name: "run r1" })).toBeInTheDocument());
-    const before = calls("get_factory_discussion_context").length;
-    emit("factory-changed", { revision: "rev-2" });
-    await waitFor(() => expect(calls("get_factory_discussion_context").length).toBeGreaterThan(before));
-    await userEvent.click(within(sees).getByRole("button", { name: "run r1" }));
-    expect(routes.openTab).toHaveBeenCalledWith({ kind: "run", runId: "r1" }, "Run");
-    // A chip that names nothing to open is no button.
-    expect(within(sees).queryByRole("button", { name: "plan R1" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /CR-2/ }));
+    expect(screen.queryByTestId("composer-subject")).toBeNull();
+    view.rerender(floorColumn({ ...selected, post: { text: "And in general?", nonce: 2 } }));
+    await waitFor(() => expect(calls("add_comment")).toHaveLength(2));
+    expect(calls("add_comment")[1]).toMatchObject({ body: "And in general?", selection: {} });
   });
 
   it("FFL-FR-KHTZ: an agent comment with a queue proposal carries one card: the chip, the title, the facts, and the three actions", async () => {
@@ -241,7 +232,7 @@ describe("the column of the Factory Floor", () => {
     expect(box.closest("[data-comment-id]")).toHaveAttribute("data-comment-id", "c2");
   });
 
-  it("FFL-FR-AQVJ, FFL-FR-NPYF: Accept previews the effect first; Confirm accepts the whole proposal and logs the decision", async () => {
+  it("FFL-FR-AQVJ, FFL-FR-NPYF, DCC-FR-JRZT: Accept previews the effect first; Confirm accepts the whole proposal with the place of the decision, and logs it", async () => {
     renderFloor();
     const box = await card();
     await userEvent.click(within(box).getByRole("button", { name: "Accept" }));
@@ -249,7 +240,7 @@ describe("the column of the Factory Floor", () => {
     expect(await within(box).findByTestId("queue-proposal-preview")).toHaveTextContent("New overlap");
     expect(calls("decide_queue_proposal")).toEqual([]);
     await userEvent.click(within(box).getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(calls("decide_queue_proposal")).toEqual([{ proposalId: "qp1", decision: "accept", planRevision: "rev-1" }]));
+    await waitFor(() => expect(calls("decide_queue_proposal")).toEqual([{ proposalId: "qp1", decision: "accept", planRevision: "rev-1", decidedAt: DECIDED_AT }]));
     expect(logInfo).toHaveBeenCalledWith(["frontend"], "queue proposal decided", { surface: "floor", decision: "accept", outcome: "decided" });
     expect(visibleToasts().map((t) => t.title)).toContain("Proposal accepted");
   });
@@ -259,7 +250,7 @@ describe("the column of the Factory Floor", () => {
     renderFloor();
     const box = await card();
     await userEvent.click(within(box).getByRole("button", { name: "Reject" }));
-    await waitFor(() => expect(calls("decide_queue_proposal")).toEqual([{ proposalId: "qp1", decision: "reject", planRevision: "rev-1" }]));
+    await waitFor(() => expect(calls("decide_queue_proposal")).toEqual([{ proposalId: "qp1", decision: "reject", planRevision: "rev-1", decidedAt: DECIDED_AT }]));
     expect(await within(box).findByRole("alert")).toHaveTextContent("The plan changed");
     expect(calls("apply_queue_change")).toEqual([]);
     expect(screen.getByTestId("queue-proposal-qp1")).toBeInTheDocument();
@@ -309,7 +300,7 @@ describe("the column of the Factory Floor", () => {
     renderFloor();
     const row = await screen.findByTestId("floor-pause-row");
     expect(row).toHaveTextContent("paused");
-    expect(row).toHaveTextContent("by @foreman");
+    expect(row).toHaveTextContent("by foreman");
     const resume = within(row).getByRole("button", { name: "Resume new runs" });
     await waitFor(() => expect(resume).toBeEnabled());
     await userEvent.click(resume);
@@ -334,21 +325,7 @@ describe("the column of the Factory Floor", () => {
     // The author addressed @foreman before, so @foreman is the active agent of the thread.
     thread.comments[0] = { ...thread.comments[0], body: "@foreman Order the form work." };
     const selection = { itemId: "t2", runId: "r1" };
-    const floor = (post: FactoryFloorColumnProps["post"]) => (
-      <FactoryFloorColumn
-        target={TARGET}
-        column={factoryColumn("floor")}
-        selection={selection}
-        fallbackSees={[{ kind: "isolation", label: "no source code", ref: null }]}
-        hidden={false}
-        focusSignal={0}
-        noun="plan"
-        ownerLabel="Factory Floor"
-        subject="the plan"
-        testId="floor"
-        post={post}
-      />
-    );
+    const floor = (post: FactoryFloorColumnProps["post"]) => floorColumn({ selection, post });
     const view = render(floor(null));
     await screen.findByText(/Order the form work\./);
     view.rerender(floor({ text: "What waits next?", nonce: 1 }));

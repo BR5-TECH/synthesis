@@ -161,8 +161,6 @@ beforeEach(() => {
         return Promise.resolve(runs[1]);
       case "load_hld_index":
         return Promise.resolve({ ...hldIndex(), files: [{ path: "docs/HLD.md", component: null, missing: false, features: [{ id: "FA-16", title: "State", capability: null, line: 4, textHash: "h" }] }] });
-      case "get_factory_discussion_context":
-        return Promise.resolve({ slot: "floor", agent: null, entries: [{ kind: "isolation", label: "no source code", ref: null }] });
       case "list_discussions":
         return Promise.resolve(structuredClone(discussions));
       case "list_project_agents":
@@ -531,10 +529,10 @@ describe("the cost gate and the discussion", () => {
 
   it("FRT-FR-VCUS: the discussion is of the surface run, or failure while the failure view shows", async () => {
     renderTab();
-    await waitFor(() => expect(calls("get_factory_discussion_context")[0]).toMatchObject({ target: { kind: "factory", surface: "run", subject: "r1" } }));
+    await waitFor(() => expect(calls("open_factory_discussion")[0]).toEqual({ target: { kind: "factory", surface: "run", subject: "r1" } }));
     await userEvent.click(screen.getByTestId("frt-rail-r3"));
     await waitFor(() =>
-      expect(calls("get_factory_discussion_context")).toContainEqual(expect.objectContaining({ target: { kind: "factory", surface: "failure", subject: "r3" } })),
+      expect(calls("open_factory_discussion").slice(-1)[0]).toEqual({ target: { kind: "factory", surface: "failure", subject: "r3" } }),
     );
   });
 });

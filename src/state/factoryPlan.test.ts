@@ -83,7 +83,7 @@ describe("factoryPlan", () => {
 });
 
 describe("factoryErrors", () => {
-  it("FRG-FR-ZPKP: the log code holds a code alone, never free text", () => {
+  it("PRL-FR-ZPKP: the log code holds a code alone, never free text", () => {
     expect(factoryErrorCode({ code: "stale_plan", message: "x" })).toBe("stale_plan");
     expect(factoryErrorCode("paused")).toBe("paused");
     expect(factoryErrorCode("The item Card capture failed")).toBe("unknown");

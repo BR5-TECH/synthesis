@@ -1,6 +1,6 @@
 // The project's delivery through the shell: the routing of the delivery's
 // Flow file to the Map tab (LIB-FR-JTXR, MDL-FR-YSMB), the requests to show a
-// delivery item (MDL-FR-JIKK, DSH-FR-DFDW, NAW-FR-PHGO), the Map tab as the
+// delivery item (MDL-FR-JIKK, NAW-FR-PHGO), the Map tab as the
 // Flow tab of that file (MDL-FR-VLQJ, SMP-FR-SWUL, SNV-FR-GNQB, SNV-FR-31),
 // the close of a Flow tab whose file becomes the delivery (MDL-FR-EFQF), and
 // the session's reset (SMP-FR-MEZK).
@@ -114,13 +114,13 @@ describe("the delivery's Flow file opens the Map tab (LIB-FR-JTXR, MDL-FR-YSMB)"
     expect(flowTabs(result.current.tabs)).toHaveLength(0);
   });
 
-  it("MDL-FR-YSMB: a Search hit, a Dashboard row, or a plan tag of the delivery's Flow opens the Map tab and no Flow tab", async () => {
+  it("MDL-FR-YSMB: a Search hit or a plan tag of the delivery's Flow opens the Map tab and no Flow tab", async () => {
     const { result } = await shell();
     const hit = { id: FLOW, name: "release.flow", group: "flow", kind: "artifact", artifactType: "flow" } as unknown as SearchHit;
     act(() => result.current.activateSearchHit(hit));
     expect(result.current.activeTab).toBe(SPEC_MAP_TAB.id);
     act(() => result.current.activateTab("dashboard"));
-    // DSH-FR-06 and NAW-FR-TXKN take the shell's open route.
+    // NAW-FR-TXKN takes the shell's open route.
     act(() => result.current.openArtifact({ id: FLOW, name: "release.flow", artifactType: "flow" }));
     expect(result.current.activeTab).toBe(SPEC_MAP_TAB.id);
     act(() => result.current.activateTab("dashboard"));
@@ -147,8 +147,8 @@ describe("the delivery's Flow file opens the Map tab (LIB-FR-JTXR, MDL-FR-YSMB)"
   });
 });
 
-describe("requests to show a delivery item (MDL-FR-JIKK, DSH-FR-DFDW, NAW-FR-PHGO)", () => {
-  it("MDL-FR-JIKK, DSH-FR-DFDW: a milestone opens the Map tab on its Delivery lens and asks the lens to select it", async () => {
+describe("requests to show a delivery item (MDL-FR-JIKK, NAW-FR-PHGO)", () => {
+  it("MDL-FR-JIKK: a milestone opens the Map tab on its Delivery lens and asks the lens to select it", async () => {
     const { store, result } = await shell();
     act(() => result.current.showDeliveryItem("m1"));
     expect(result.current.activeTab).toBe(SPEC_MAP_TAB.id);
@@ -156,7 +156,7 @@ describe("requests to show a delivery item (MDL-FR-JIKK, DSH-FR-DFDW, NAW-FR-PHG
     expect(store.snapshot().deliveryReveal?.itemId).toBe("m1");
   });
 
-  it("DSH-FR-DFDW: the widget header opens the Map tab on its Delivery lens with no item to select", async () => {
+  it("MDL-FR-JIKK: a request with no item opens the Map tab on its Delivery lens with no item to select", async () => {
     const { store, result } = await shell();
     act(() => store.setLens("specifications"));
     act(() => result.current.showDeliveryItem(null));

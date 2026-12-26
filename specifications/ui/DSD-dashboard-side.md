@@ -18,7 +18,7 @@ The right side of the Dashboard shows the thing that the author and the agent ta
 9. **DSD-FR-JRMR** The review bar with the previous and the next edit, **Reject all**, and **Accept the rest** stands at the foot of the document.
 10. **DSD-FR-OWCO** **Discuss** on an edit puts the edit in the composer of the Dashboard conversation as the subject, and marks it as discussed. It opens no thread.
 11. **DSD-FR-KJJD** An answer that changes an edit changes the same edit in place, with its number. It adds no second proposal.
-12. **DSD-FR-NELW** A selection of text in the side offers **Ask** with the name of the agent. It puts the text in the composer as a quote with the name of its section. A row of a milestone, a story of a feature, and a behavior of a run offer the same with their name.
+12. **DSD-FR-NELW** A selection of text in the side offers **Ask** with the name of the agent. It puts the text in the composer as a quote with the name of its section, or of the thing that shows. The menu of a row of a milestone offers **Ask** with the name of the row.
 13. **DSD-FR-RKKA** **Open in a tab** for a document opens its Editor tab at the same place, with the Dashboard conversation in its column (per `DDS-draft-discussion.md` DDS-FR-BYRP). The text that is not sent comes along, because both show one conversation.
 14. **DSD-FR-UVLB** Where the comment holds edits of several documents, the header shows `1 of 2`, with the next and the previous document. The next one opens after the last edit of the shown one is decided.
 15. **DSD-FR-BRPV** A thing that no longer exists closes the side with one line in the conversation that says so.

@@ -155,7 +155,7 @@ describe("requests to the Delivery lens (MDL-FR-JIKK, SDL-FR-CFHH, SDL-FR-MCGI)"
     expect(store.snapshot().deliveryReveal).toBeNull();
   });
 
-  it("DSH-FR-DFDW: a request with no item shows the Delivery lens and asks for no item", () => {
+  it("MDL-FR-JIKK: a request with no item shows the Delivery lens and asks for no item", () => {
     const store = new SpecMapSessionStore(makeOps());
     store.showDeliveryItem(null);
     expect(store.snapshot().lens).toBe("delivery");

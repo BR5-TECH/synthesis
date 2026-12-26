@@ -91,9 +91,15 @@ function EditRows({
   );
 }
 
-/** DCC-FR-ALGV: the nearest heading above the character `at` of `text`, or null. */
+/**
+ * DCC-FR-ALGV: the nearest heading above the byte `at` of `text`, or null. The
+ * anchor of an edit counts bytes. The line of the byte counts whole, so an edit
+ * in a heading has that heading.
+ */
 export function sectionAt(text: string, at: number): string | null {
-  const headings = [...text.slice(0, at).matchAll(/^#{1,6}[ \t]+(.+)$/gm)];
+  const above = new TextDecoder().decode(new TextEncoder().encode(text).slice(0, at)).length;
+  const end = text.indexOf("\n", above);
+  const headings = [...text.slice(0, end < 0 ? text.length : end).matchAll(/^#{1,6}[ \t]+(.+)$/gm)];
   const last = headings[headings.length - 1]?.[1];
   return last ? last.replace(/[*_`]|\s#+$/g, "").trim() : null;
 }

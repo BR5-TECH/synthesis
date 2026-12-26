@@ -47,6 +47,9 @@ function QuietEntry({ entry, onOpen }: { entry: DecisionEntry; onOpen: (entry: D
   );
 }
 
+/** The decisions on the proposals that a comment holds as a card of `FFL-factory-floor.md`. */
+const PROPOSAL_KINDS: ReadonlySet<DecisionEntry["kind"]> = new Set(["queue", "focus", "resume"]);
+
 const NAMES: StreamNames = {
   own: "You",
   timeOf: clockOf,
@@ -129,8 +132,18 @@ export function ConversationView({
   const extras = useCallback(
     (comment: Comment): ReactNode => {
       const cards = comment.attachments.flatMap((a) => (a.kind === "decisionCards" ? a.items : []));
-      const others = factoryCards(comment);
-      if (cards.length === 0) return others;
+      // DCC-FR-PBFN: a proposal of this comment goes when it is decided, so its line stands in its place.
+      const decided = entries.filter((e) => e.commentId === comment.id && !e.inboxId && PROPOSAL_KINDS.has(e.kind) && e.outcome !== "undone");
+      const work = factoryCards(comment);
+      const others = (work || decided.length > 0) && (
+        <>
+          {work}
+          {decided.map((entry) => (
+            <DecidedCard key={entry.id} entry={entry} />
+          ))}
+        </>
+      );
+      if (cards.length === 0) return others || null;
       return (
         <div className="dash-cards">
           {cards.map((card) => (
@@ -140,7 +153,7 @@ export function ConversationView({
         </div>
       );
     },
-    [factoryCards, host],
+    [factoryCards, entries, host],
   );
   // DCC-FR-XVCS: the edits of one comment make one card, at the first of its rows.
   const changeCard = useCallback(

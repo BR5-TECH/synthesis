@@ -96,7 +96,7 @@ function Parts({
             >
               {renderCodeFence(part.text, "gherkin")}
             </div>
-            {/* RMP-FR-ZBFI: the selected scenario is the selection of the Sees line. */}
+            {/* RMP-FR-ZBFI: the selected scenario goes with the next message. */}
             {selected === part.index && <p className="rmp-scenario__mark">Selected · in the discussion</p>}
           </div>
         ),

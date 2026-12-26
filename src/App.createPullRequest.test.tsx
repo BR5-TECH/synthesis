@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 
 import App from "./App";
+import { emptyConversation } from "./test/emptyConversation";
 import { MENU_NEW_FILE } from "./events";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
@@ -164,6 +165,8 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { folders: [], drafts: [] };
     case "append_log_records":
       return undefined;
+    case "open_factory_discussion":
+      return emptyConversation();
     default:
       return pullRequestWindowRead(cmd, args)?.answer;
   }

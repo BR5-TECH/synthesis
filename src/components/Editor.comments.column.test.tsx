@@ -13,6 +13,7 @@ import {
 import { Editor } from "./Editor";
 import { EditSessionStore } from "../state/editSessions";
 import { discussionColumnState, fileColumn } from "../state/discussionColumn";
+import { resetEditorViews } from "../state/editorViews";
 import { consumePendingFocus } from "../state/discussionFocus";
 import { resetLogBufferForTest } from "../logging";
 import { setEditorZoom } from "../state/editorZoom";
@@ -78,6 +79,7 @@ beforeEach(() => {
   // The column logs when it is hidden or shown, and the flush of that log must
   // not land in the next test.
   resetLogBufferForTest();
+  resetEditorViews();
   invokeMock.mockReset();
   unlistenMock.mockReset();
   scrollIntoView.mockReset();
@@ -244,15 +246,22 @@ describe("CMT-FR-01, DDS-FR-KTVW: the grid below the toolbar", () => {
     expect(within(documentColumn as HTMLElement).getByTestId("editor-document")).toContainElement(page);
     expect(splitter).toHaveAttribute("role", "separator");
     expect(splitter).not.toHaveAttribute("hidden");
-    expect(discussion).toBe(column());
-    expect(discussion).toHaveAttribute("aria-label", "Discussion");
-    expect(discussion).toBeVisible();
+    // DDS-FR-BYRP, DDS-FR-OUBJ: the column holds two views, and a document that
+    // the author opens shows its own discussions, with their count.
+    const views = within(discussion as HTMLElement).getAllByRole("tab", { name: /^(Project|This document)/ });
+    expect(views.map((v) => [v.textContent!.trim(), v.getAttribute("aria-selected")])).toEqual([
+      ["Project", "false"],
+      ["This document 1", "true"],
+    ]);
+    expect(discussion).toContainElement(column());
+    expect(column()).toHaveAttribute("aria-label", "Discussion");
+    expect(column()).toBeVisible();
   }
 
-  it("CMT-FR-01, CMT-FR-02, DDS-FR-KTVW, EDT-FR-61: in WYSIWYG, with the column shown and no step from the author", async () => {
+  it("CMT-FR-01, CMT-FR-02, DDS-FR-KTVW, DDS-FR-BYRP, DDS-FR-OUBJ, EDT-FR-61: in WYSIWYG, with the column shown on the discussions of the file and no step from the author", async () => {
     await mount({ threads: [threadOn("the first session", "t1")] });
-    expectGrid(screen.getByLabelText("artifact body"));
     expect(await within(column()).findByTestId("comment-thread-t1")).toBeInTheDocument();
+    expectGrid(screen.getByLabelText("artifact body"));
   });
 
   it("CMT-FR-01, CMT-FR-02, DDS-FR-KTVW, EDT-FR-61: in raw Markdown, with the rich page hidden in the same region", async () => {
@@ -264,9 +273,9 @@ describe("CMT-FR-01, DDS-FR-KTVW: the grid below the toolbar", () => {
     expect(richPage.style.display).toBe("");
     await toRaw();
     expect(richPage.style.display).toBe("none");
-    expectGrid(screen.getByLabelText("Markdown source"));
     // CMT-FR-02: the discussions are read in the column in raw text too.
-    expect(within(column()).getByTestId("comment-thread-t1")).toBeInTheDocument();
+    expect(await within(column()).findByTestId("comment-thread-t1")).toBeInTheDocument();
+    expectGrid(screen.getByLabelText("Markdown source"));
 
     fireEvent.click(screen.getByRole("button", { name: "Edit as rich text" }));
     await waitFor(() => expect(richPage.style.display).toBe(""));
@@ -278,8 +287,8 @@ describe("CMT-FR-01, DDS-FR-KTVW: the grid below the toolbar", () => {
       load: { body: RUST, checksum: "ck1" },
       threads: [wholeThread("w1", "src/main.rs")],
     });
-    expectGrid(screen.getByLabelText("Source"));
     expect(await within(column()).findByTestId("comment-thread-w1")).toBeInTheDocument();
+    expectGrid(screen.getByLabelText("Source"));
   });
 
   it("DDS-FR-XQMF: hides the column and the splitter in place, and keeps the column mounted", async () => {

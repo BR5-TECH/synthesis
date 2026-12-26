@@ -277,7 +277,7 @@ describe("the run tab model", () => {
     expect(waitingRows(state, plan(), "m1", (id) => id.toUpperCase(), "Ada").map((w) => w.reason)).toEqual([
       "starts after T1 merges",
       "waits for T1",
-      "paused by the cost limit",
+      "paused by the limit",
     ]);
   });
 

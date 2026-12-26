@@ -470,7 +470,7 @@ describe("Dashboard tab and Home affordance (SNV-FR-09 / SNV-FR-41 / TAB-FR-08)"
     // Leading position, focused, and no affordance beside its own tab.
     await userEvent.click(screen.getByTestId("home-affordance"));
     expect(strip()).toEqual([dashboardTab(true), editorTab(false)]);
-    expect(await screen.findByText("Recently edited")).toBeInTheDocument();
+    expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
 
     // The enablement follows the strip: alone again, the control is inert.
     await userEvent.click(
@@ -481,72 +481,6 @@ describe("Dashboard tab and Home affordance (SNV-FR-09 / SNV-FR-41 / TAB-FR-08)"
       "aria-disabled",
       "true",
     );
-  });
-
-  // DSH-FR-12 / NAW-FR-03 / TAB-FR-17: the Active workstreams route, both halves.
-  it("opens a draft from Active workstreams once, and refocuses it the second time", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "list_active_drafts")
-        return [
-          {
-            draftId: "d1",
-            name: "checkout-v2",
-            status: "active",
-            activityAt: "2026-05-15T12:00:00.000Z",
-          },
-        ];
-      if (cmd === "open_draft")
-        return {
-          id: "d1",
-          name: "checkout-v2",
-          promptPath: "checkout-v2.md",
-          status: "active",
-          createdAt: "2026-05-15T09:00:00Z",
-          updatedAt: "2026-05-15T12:00:00Z",
-        };
-      return defaultInvoke(cmd, args);
-    });
-    render(<App />);
-    await enterIde();
-
-    await screen.findByText("Active workstreams");
-    await userEvent.click(
-      screen
-        .getByText("Active workstreams")
-        .closest(".dash-widget")!
-        .querySelector(".dash-row__name") as HTMLElement,
-    );
-
-    // A New Artifact tab on that draft, focused, beside the Dashboard.
-    await waitFor(() =>
-      expect(strip().map((t) => t.label)).toEqual(["Dashboard", "checkout-v2"]),
-    );
-    expect(strip()[1].active).toBe("true");
-    // DSH-FR-12: it opens no Project panel filter and no other surface — and
-    // NAW-FR-03: it opens the draft named rather than making one.
-    expect(
-      invokeMock.mock.calls.filter((c) => c[0] === "create_draft"),
-    ).toEqual([]);
-
-    // Focus something else, then activate the same row again. Queried inside
-    // the Dashboard: the tab strip now carries the draft's name too, so a
-    // whole-document lookup would be ambiguous between the row and its tab.
-    await userEvent.click(screen.getByTitle("Dashboard"));
-    await waitFor(() => expect(strip()[0].active).toBe("true"));
-    const widgetRow = () =>
-      screen
-        .getByText("Active workstreams")
-        .closest(".dash-widget")!
-        .querySelector(".dash-row__name") as HTMLElement;
-    await waitFor(() => expect(widgetRow()).toHaveTextContent("checkout-v2"));
-    await userEvent.click(widgetRow());
-
-    // Focus jumps to the tab already showing it; no second tab is created.
-    await waitFor(() => expect(strip()[1].active).toBe("true"));
-    expect(strip().map((t) => t.label)).toEqual(["Dashboard", "checkout-v2"]);
-    expect(
-      invokeMock.mock.calls.filter((c) => c[0] === "create_draft"),
-    ).toEqual([]);
   });
 
   it("SNV-FR-09, TAB-FR-08, TAB-FR-16, DSH-FR-02: shows the Dashboard once with no Home affordance, and greys out its close control while it is the only open tab", async () => {
@@ -567,7 +501,7 @@ describe("Dashboard tab and Home affordance (SNV-FR-09 / SNV-FR-41 / TAB-FR-08)"
     await userEvent.click(close);
 
     expect(strip()).toEqual([dashboardTab(true, true)]);
-    expect(await screen.findByText("Recently edited")).toBeInTheDocument();
+    expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
   });
 
   // TAB-FR-15, SNV-FR-09 / DSH-FR-10: with the Dashboard closed and one Editor tab left,
@@ -587,7 +521,7 @@ describe("Dashboard tab and Home affordance (SNV-FR-09 / SNV-FR-41 / TAB-FR-08)"
     // The affordance is gone because the tab it stands in for is back, and the
     // viewport is rendering it rather than nothing.
     await waitFor(() => expect(strip()).toEqual([dashboardTab(true, true)]));
-    expect(await screen.findByText("Recently edited")).toBeInTheDocument();
+    expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
   });
 });
 

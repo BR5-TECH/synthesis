@@ -32,6 +32,7 @@ import { resetLogBufferForTest } from "../../../logging";
 import { resetAgentRegistry } from "../../../state/agentRegistry";
 import { resetDiscussionColumns } from "../../../state/discussionColumn";
 import { getDiscussionSession, setComposerBody } from "../../../state/discussionSession";
+import { requestFactoryPost, resetFactoryPostsForTest } from "../../../state/factoryPosts";
 import { requestTabView, resetTabViewsForTest } from "../../../state/factoryTabRequests";
 import {
   configureFactoryShell,
@@ -80,6 +81,7 @@ beforeEach(() => {
   draftText = (id) => Promise.resolve({ body: `Text of ${id}`, checksum: "c" });
   resetLogBufferForTest();
   resetFactoryTabsForTest();
+  resetFactoryPostsForTest();
   resetTabViewsForTest();
   resetToasts();
   resetDiscussionColumns();
@@ -173,8 +175,6 @@ beforeEach(() => {
           artifacts: [{ id: "proposal", status: "done", files: [{ path: "proposal.md", text: "Why scan", unreadable: false }] }],
           deltas: [],
         });
-      case "get_factory_discussion_context":
-        return Promise.resolve({ slot: "planning", agent: null, entries: [{ kind: "item", label: "T2 selected", ref: null }, { kind: "isolation", label: "no source code", ref: null }] });
       case "list_discussions":
       case "list_project_agents":
       case "list_agent_turns":
@@ -500,24 +500,28 @@ describe("the decision bar", () => {
   });
 });
 
+/** Answers the discussion of the feature, so that the column can post to it. */
+function answerDiscussion() {
+  const base = invokeMock.getMockImplementation()!;
+  invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) =>
+    cmd === "open_factory_discussion"
+      ? Promise.resolve({ id: "fd-f1", target: args.target, fragmentTarget: null, comments: [], resolved: false, createdAt: "", updatedAt: "" })
+      : base(cmd, args),
+  );
+}
+const DISCUSSION = { kind: "factory", surface: "change_request", subject: "f1" } as const;
+
 describe("the discussion and the keys", () => {
-  it("CRA-FR-SHLH: the docked discussion is of the surface change_request, and its Sees line follows the selected row", async () => {
+  it("CRA-FR-SHLH: the docked discussion is of the surface change_request, and the selected row is the subject of the next message", async () => {
+    answerDiscussion();
     renderTab();
-    await screen.findByTestId("cra-discussion");
-    await waitFor(() =>
-      expect(calls("get_factory_discussion_context")).toContainEqual({
-        target: { kind: "factory", surface: "change_request", subject: "f1" },
-        selection: { itemId: "t2", featureId: "FA-1" },
-      }),
-    );
+    await waitFor(() => expect(calls("open_factory_discussion")[0]).toEqual({ target: DISCUSSION }));
     await userEvent.click(await row("t5"));
-    await waitFor(() =>
-      expect(calls("get_factory_discussion_context")).toContainEqual({
-        target: { kind: "factory", surface: "change_request", subject: "f1" },
-        selection: { itemId: "t5", featureId: "FA-1" },
-      }),
-    );
-    expect(screen.getByTestId("cra-discussion-sees")).toHaveTextContent("no source code");
+    const chip = within(screen.getByTestId("cra-discussion")).getByTestId("composer-subject");
+    await waitFor(() => expect(chip).toHaveTextContent(/T\d/));
+    act(() => requestFactoryPost(DISCUSSION, "Why this one?"));
+    await waitFor(() => expect(calls("add_comment")).toHaveLength(1));
+    expect(calls("add_comment")[0]).toMatchObject({ body: "Why this one?", selection: { itemId: "t5", featureId: "FA-1" } });
   });
 
   it("CRA-FR-WMAS: J and K move the selection, and A approves, outside a text field", async () => {
@@ -596,7 +600,8 @@ describe("change requests with no task", () => {
     expect(screen.getByTestId("cra-create")).toHaveTextContent("Create 2 tasks…");
   });
 
-  it("CRA-FR-DBOX, CRA-FR-SHLH: a selected change request with no task shows its draft with Edit, no Reject or Approve, and is what the agent sees", async () => {
+  it("CRA-FR-DBOX, CRA-FR-SHLH: a selected change request with no task shows its draft with Edit, no Reject or Approve, and is the subject of the next message", async () => {
+    answerDiscussion();
     renderTab();
     await userEvent.click(await row("draft:d-new"));
     const doc = await screen.findByTestId("cra-document");
@@ -607,11 +612,9 @@ describe("change requests with no task", () => {
     expect(within(bar).queryByRole("button", { name: "Reject" })).toBeNull();
     expect(within(bar).queryByRole("button", { name: "Approve change request" })).toBeNull();
     expect(screen.queryByTestId("cra-profile")).toBeNull();
-    await waitFor(() =>
-      expect(calls("get_factory_discussion_context").map((c) => c.selection)).toContainEqual(
-        expect.objectContaining({ draftId: "d-new" }),
-      ),
-    );
+    act(() => requestFactoryPost(DISCUSSION, "Is this enough?"));
+    await waitFor(() => expect(calls("add_comment")).toHaveLength(1));
+    expect(calls("add_comment")[0].selection).toMatchObject({ draftId: "d-new" });
   });
 
   it("CRA-FR-UZPE, CRA-FR-KQLN, CRA-FR-TKQW: the dialog starts with the stored order, sends what the author confirms, and the first new task is selected", async () => {
@@ -756,12 +759,7 @@ describe("change requests with no task", () => {
     state.items = [state.items[0]];
     state.order = [];
     const id = "fd-f1";
-    const base = invokeMock.getMockImplementation()!;
-    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) =>
-      cmd === "open_factory_discussion"
-        ? Promise.resolve({ id, target: args.target, fragmentTarget: null, comments: [], resolved: false, createdAt: "", updatedAt: "" })
-        : base(cmd, args),
-    );
+    answerDiscussion();
     renderTab();
     await userEvent.click(await screen.findByTestId("cra-discussion-toggle"));
     expect(document.querySelector(".rmp-tab__split")).toHaveAttribute("data-discussion", "hidden");

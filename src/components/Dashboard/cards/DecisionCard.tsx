@@ -115,6 +115,7 @@ export function DecisionCard({
           plan={host.plan}
           label={label}
           surface="floor"
+          decidedAt={at}
           onDiscuss={host.onDiscuss}
           onDecided={host.onChanged}
         />
@@ -123,7 +124,7 @@ export function DecisionCard({
     case "focus_proposal": {
       const proposal = host.brief?.focusProposal ?? null;
       if (!proposal || proposal.id !== item.proposalRef?.id) return <FoldedCard word="Reading" tone="quiet" text={item.title} />;
-      return <FocusProposalCard proposal={proposal} label={label} onDecided={host.onChanged} />;
+      return <FocusProposalCard proposal={proposal} label={label} decidedAt={at} onDecided={host.onChanged} />;
     }
   }
 }

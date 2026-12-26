@@ -1,5 +1,5 @@
 /**
- * The decision inbox (`INB-decision-inbox.md`).
+ * What waits for the author, in the side of the Dashboard (`INB-decision-inbox.md`).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -10,26 +10,23 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 
-import { DecisionInbox } from "./DecisionInbox";
-import { resetLogBufferForTest } from "../../logging";
-import { hldIndex, inboxItem, plan } from "../../test/factoryFixtures";
-import type { InboxItem, InboxKind } from "../../types";
+import { resetLogBufferForTest } from "../../../logging";
+import { inboxItem, plan } from "../../../test/factoryFixtures";
+import type { InboxItem } from "../../../types";
+import { WaitsList } from "./WaitsList";
 
 const now = new Date("2026-11-14T12:00:00.000Z");
 
-function renderInbox(
+function renderList(
   items: InboxItem[] | null,
-  extra: { kindFilter?: InboxKind | null; keep?: (i: InboxItem) => boolean; error?: string } = {},
+  extra: { component?: string; keep?: (i: InboxItem) => boolean; error?: string } = {},
 ) {
-  const onRoute = vi.fn();
-  const onClear = vi.fn();
+  const onOpen = vi.fn();
   const props = {
-    index: hldIndex(),
     plan: plan(),
-    kindFilter: extra.kindFilter ?? null,
-    onClearKindFilter: onClear,
+    component: extra.component ?? null,
     keep: extra.keep ?? (() => true),
-    onRoute,
+    onOpen,
     now,
   };
   const state = (data: InboxItem[] | null) => ({
@@ -38,10 +35,13 @@ function renderInbox(
     loading: data === null && !extra.error,
     stale: false,
   });
-  const view = render(<DecisionInbox inbox={state(items)} {...props} />);
-  const rerender = (next: InboxItem[]) => view.rerender(<DecisionInbox inbox={state(next)} {...props} />);
-  return { onRoute, onClear, rerender };
+  const view = render(<WaitsList inbox={state(items)} {...props} />);
+  const rerender = (next: InboxItem[]) => view.rerender(<WaitsList inbox={state(next)} {...props} />);
+  return { onOpen, rerender };
 }
+
+/** The ids of the items that the list opened, in order. */
+const opened = (onOpen: ReturnType<typeof vi.fn>) => onOpen.mock.calls.map(([item]) => (item as InboxItem).id);
 
 const box = () => screen.getByTestId("decision-inbox");
 const selected = () => box().querySelector('[data-selected="true"]')?.getAttribute("data-testid");
@@ -73,20 +73,20 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("DecisionInbox", () => {
-  it("INB-FR-OGRH, INB-FR-JHVC: groups in order, the header count, and the key hints", () => {
-    renderInbox(ROWS);
+describe("the list of what waits", () => {
+  it("INB-FR-OGRH, INB-FR-JHVC: the groups in order, the name of the list, and the key hints", () => {
+    renderList(ROWS);
     expect(within(box()).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual([
       "Blocks work",
       "Approvals",
       "Merges",
     ]);
-    expect(box().querySelector(".dash-widget__count")).toHaveTextContent("4");
+    expect(box()).toHaveAccessibleName("Waits for you");
     expect(box().querySelector(".fac-keys")).toHaveTextContent("JK move · A open");
   });
 
   it("INB-FR-SIYJ, INB-FR-LRMQ, INB-FR-AFJU: a row shows badge, title, muted line, and its action", () => {
-    renderInbox(ROWS);
+    renderList(ROWS);
     const q = screen.getByTestId("inbox-row-q");
     expect(within(q).getByText("question")).toHaveClass("badge", "badge--danger");
     expect(within(q).getByText("Which window?")).toBeInTheDocument();
@@ -94,7 +94,7 @@ describe("DecisionInbox", () => {
     expect(within(q).getByRole("button", { name: "Answer" })).toBeInTheDocument();
     const f = screen.getByTestId("inbox-row-f");
     expect(within(f).getByText(/2 tasks wait/)).toBeInTheDocument();
-    expect(within(f).getByRole("button", { name: "Open" })).toBeInTheDocument();
+    expect(within(f).getByRole("button", { name: "Decide" })).toBeInTheDocument();
     expect(within(screen.getByTestId("inbox-row-m")).getByText("merge")).toHaveClass("badge--accent");
     // INB-FR-PJWW: the title of a go row is its feature, so the line does not name it again.
     const a = screen.getByTestId("inbox-row-a");
@@ -103,25 +103,24 @@ describe("DecisionInbox", () => {
     expect(within(a).getByRole("button", { name: "Review and go" })).toBeInTheDocument();
     cleanup();
     // The rows of a plan proposal that are in no package have no Go.
-    renderInbox([inboxItem("p", "go", { title: "A lone row", proposalRef: { kind: "plan", id: "p1" } })]);
+    renderList([inboxItem("p", "go", { title: "A lone row", proposalRef: { kind: "plan", id: "p1" } })]);
     expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
   });
 
-  it("INB-FR-MMGR: a row and its button each open its surface once", async () => {
-    const { onRoute } = renderInbox(ROWS);
+  it("INB-FR-MMGR: a row and its button each open the item once, and the row stays selected", async () => {
+    const { onOpen } = renderList(ROWS);
     await userEvent.click(within(screen.getByTestId("inbox-row-q")).getByRole("button", { name: "Answer" }));
-    expect(onRoute).toHaveBeenCalledTimes(1);
-    expect(onRoute).toHaveBeenLastCalledWith({ kind: "run", runId: "r1", view: "question" });
+    expect(opened(onOpen)).toEqual(["q"]);
     await userEvent.click(within(screen.getByTestId("inbox-row-a")).getByText("Card capture"));
-    expect(onRoute).toHaveBeenCalledTimes(2);
-    expect(onRoute).toHaveBeenLastCalledWith({ kind: "go", scope: { kind: "feature", itemId: "f1" }, name: "Card capture" });
+    expect(opened(onOpen)).toEqual(["q", "a"]);
+    expect(selected()).toBe("inbox-row-a");
   });
 
   it("INB-FR-NGPZ: J and K move across groups and stop at the ends; A and Enter open the selected row", () => {
-    const { onRoute } = renderInbox(ROWS);
+    const { onOpen } = renderList(ROWS);
     box().focus();
     fireEvent.keyDown(box(), { key: "a" });
-    expect(onRoute).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
     fireEvent.keyDown(box(), { key: "j" });
     expect(selected()).toBe("inbox-row-q");
     fireEvent.keyDown(box(), { key: "j" });
@@ -135,14 +134,13 @@ describe("DecisionInbox", () => {
     for (let i = 0; i < 10; i += 1) fireEvent.keyDown(box(), { key: "j" });
     expect(selected()).toBe("inbox-row-m");
     fireEvent.keyDown(box(), { key: "a" });
-    expect(onRoute).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(onRoute).toHaveBeenCalledTimes(2);
+    expect(opened(onOpen)).toEqual(["m", "m"]);
     expect(screen.getByTestId("inbox-row-m")).toHaveAttribute("aria-selected", "true");
   });
 
   it("INB-FR-NGPZ: the keys do nothing in a text field, or with a modifier", () => {
-    renderInbox(ROWS);
+    renderList(ROWS);
     const input = document.createElement("input");
     box().appendChild(input);
     fireEvent.keyDown(input, { key: "j" });
@@ -153,7 +151,7 @@ describe("DecisionInbox", () => {
 
   it("INB-FR-XWKE: a group of more than five shows five and N more, which shows the rest in place", async () => {
     const many = Array.from({ length: 7 }, (_, i) => inboxItem(`h${i}`, "hld_hunk", { title: `Hunk ${i}` }));
-    renderInbox(many);
+    renderList(many);
     expect(within(box()).getAllByText(/^Hunk /)).toHaveLength(5);
     await userEvent.click(screen.getByRole("button", { name: "2 more" }));
     expect(within(box()).getAllByText(/^Hunk /)).toHaveLength(7);
@@ -161,34 +159,27 @@ describe("DecisionInbox", () => {
   });
 
   it("INB-FR-XWKE: a group of exactly five shows no more line", () => {
-    renderInbox(Array.from({ length: 5 }, (_, i) => inboxItem(`h${i}`, "hld_hunk", { title: `Hunk ${i}` })));
+    renderList(Array.from({ length: 5 }, (_, i) => inboxItem(`h${i}`, "hld_hunk", { title: `Hunk ${i}` })));
     expect(screen.queryByText(/more$/)).toBeNull();
   });
 
-  it("INB-FR-VBTJ: a kind filter shows only that kind with a chip that clears it; the component filter applies", async () => {
-    const { onClear } = renderInbox(ROWS, { kindFilter: "merge", keep: (i) => i.id !== "q" });
-    expect(within(box()).getByText("Tokenize")).toBeInTheDocument();
-    expect(within(box()).queryByText("Card capture")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Clear the filter merge" }));
-    expect(onClear).toHaveBeenCalled();
-    cleanup();
-    renderInbox(ROWS, { keep: (i) => i.id !== "q" });
+  it("INB-FR-VBTJ: the selected component filters the list, which names it and the count of the items that it hides", () => {
+    renderList(ROWS, { component: "desktop", keep: (i) => i.id !== "q" });
     expect(within(box()).queryByText("Which window?")).toBeNull();
+    expect(within(box()).getAllByRole("option")).toHaveLength(3);
+    expect(box()).toHaveTextContent("Only desktop. 1 more item waits.");
+    cleanup();
+    renderList(ROWS);
+    expect(box()).not.toHaveTextContent("Only");
   });
 
   it("INB-FR-CEOB: an empty inbox shows one line and stays visible", () => {
-    renderInbox([]);
+    renderList([]);
     expect(box()).toHaveTextContent("Nothing waits for you.");
   });
 
-  it("INB-FR-ZXGB, INB-FR-CEOB, INB-FR-VBTJ: a kind filter with no match while other items wait shows the single line No item of this kind waits.", () => {
-    renderInbox(ROWS, { kindFilter: "cost_gate" });
-    expect(box()).toHaveTextContent("No item of this kind waits.");
-    expect(box()).not.toHaveTextContent("Nothing waits for you.");
-  });
-
   it("INB-FR-KSJG: a selected row that stays keeps its selection, else the row at the same position", () => {
-    const { rerender } = renderInbox(ROWS);
+    const { rerender } = renderList(ROWS);
     box().focus();
     fireEvent.keyDown(box(), { key: "j" });
     fireEvent.keyDown(box(), { key: "j" });
@@ -201,7 +192,7 @@ describe("DecisionInbox", () => {
   });
 
   it("INB-FR-REIS: activating each row invokes no decision operation", async () => {
-    renderInbox(ROWS);
+    renderList(ROWS);
     for (const row of ROWS) await userEvent.click(screen.getByTestId(`inbox-row-${row.id}`));
     const commands = invokeMock.mock.calls.map((c) => c[0]).filter((c) => c !== "append_log_records");
     expect(commands).toEqual([]);
@@ -212,8 +203,8 @@ describe("DecisionInbox", () => {
     const original = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = scrolled;
     try {
-      renderInbox(ROWS);
-      const list = within(box()).getByRole("listbox", { name: "Decision inbox items" });
+      renderList(ROWS);
+      const list = within(box()).getByRole("listbox", { name: "Items that wait for you" });
       expect(list).toHaveAttribute("tabindex", "0");
       expect(within(list).getAllByRole("option")).toHaveLength(4);
       expect(within(list).getAllByRole("group")).toHaveLength(3);
@@ -226,7 +217,7 @@ describe("DecisionInbox", () => {
       expect(screen.getByTestId("inbox-row-q")).toHaveAttribute("aria-selected", "false");
       expect(scrolled.mock.contexts[scrolled.mock.contexts.length - 1]).toBe(row);
       // The action button of a row takes no tab stop: the list box holds the focus.
-      expect(within(row).getByRole("button", { name: "Open" })).toHaveAttribute("tabindex", "-1");
+      expect(within(row).getByRole("button", { name: "Decide" })).toHaveAttribute("tabindex", "-1");
     } finally {
       Element.prototype.scrollIntoView = original;
     }
@@ -234,7 +225,7 @@ describe("DecisionInbox", () => {
 
   it("INB-FR-XWKE, INB-FR-KSJG: a selected row that a refresh moves into the hidden part of its group shows the whole group", () => {
     const hunks = (ids: string[]) => ids.map((id) => inboxItem(id, "hld_hunk", { title: `Hunk ${id}` }));
-    const { rerender } = renderInbox(hunks(["h0", "h1", "h2", "h3", "h4", "h5"]));
+    const { rerender } = renderList(hunks(["h0", "h1", "h2", "h3", "h4", "h5"]));
     for (let i = 0; i < 5; i += 1) fireEvent.keyDown(box(), { key: "j" });
     expect(selected()).toBe("inbox-row-h4");
     expect(screen.getByRole("button", { name: "1 more" })).toBeInTheDocument();
@@ -245,8 +236,8 @@ describe("DecisionInbox", () => {
     expect(within(box()).getByRole("listbox")).toHaveAttribute("aria-activedescendant", screen.getByTestId("inbox-row-h4").id);
   });
 
-  it("INB-FR-OYWQ, DIB-FR-OVFP, INB-FR-SIYJ: a merge row names the review verdict, the count of reviews, and the proof", () => {
-    renderInbox([
+  it("INB-FR-OYWQ, DIB-FR-OVFP: a merge row names the review verdict, the count of reviews, and the proof", () => {
+    renderList([
       inboxItem("m1", "merge", { title: "Tokenize", reviewVerdict: "ready", reviewCount: 2, proofAttached: true }),
       inboxItem("m2", "merge", { title: "Card form", reviewVerdict: "revise", reviewCount: 1, proofAttached: false }),
       inboxItem("m3", "merge", { title: "Old backend" }),
@@ -256,13 +247,13 @@ describe("DecisionInbox", () => {
     expect(within(screen.getByTestId("inbox-row-m3")).getByText("4 min")).toBeInTheDocument();
   });
 
-  it("DSH-FR-18: a refused read shows the error in the inbox", () => {
-    renderInbox(null, { error: "No project is open." });
-    expect(within(box()).getByRole("alert")).toHaveTextContent("The decision inbox could not be read. No project is open.");
+  it("DSH-FR-18: a refused read shows the error in the list", () => {
+    renderList(null, { error: "No project is open." });
+    expect(within(box()).getByRole("alert")).toHaveTextContent("This list could not be read. No project is open.");
   });
 });
 
-describe("DecisionInbox — a run question whose agent waits", () => {
+describe("the list of what waits: a run question whose agent waits", () => {
   // INB-FR-FBQS: the clock is fake, so no count depends on how fast the test runs.
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
@@ -284,7 +275,7 @@ describe("DecisionInbox — a run question whose agent waits", () => {
     });
 
   it("INB-FR-FBQS, DIB-FR-VRDP: the muted line adds the minutes the agent waits, updated each minute", () => {
-    renderInbox([waiting("2026-11-14T12:25:00.000Z")]);
+    renderList([waiting("2026-11-14T12:25:00.000Z")]);
     const q = screen.getByTestId("inbox-row-q");
     const meta = q.querySelector(".fac-inbox__meta");
     expect(meta).toHaveTextContent("FA-1 · Tokenize · implementation agent · 4 min · agent waits · 25 min left");
@@ -303,7 +294,7 @@ describe("DecisionInbox — a run question whose agent waits", () => {
   });
 
   it("INB-FR-FBQS: two waiting agents each count their own minutes", () => {
-    renderInbox([
+    renderList([
       { ...waiting("2026-11-14T12:25:30.000Z"), id: "q1" },
       { ...waiting("2026-11-14T12:10:00.000Z"), id: "q2" },
     ]);
@@ -324,34 +315,19 @@ describe("DecisionInbox — a run question whose agent waits", () => {
   });
 
   it("INB-FR-FBQS: a run question whose agent does not wait shows no wait", () => {
-    renderInbox([waiting(null)]);
+    renderList([waiting(null)]);
     expect(screen.getByTestId("inbox-row-q")).not.toHaveTextContent("agent waits");
   });
 
   it("INB-FR-FBQS: only a run question shows the wait", () => {
-    renderInbox([
+    renderList([
       inboxItem("f", "failed_run", { title: "Review did not end", runId: "r2", liveUntil: "2026-11-14T12:25:00.000Z" }),
     ]);
     expect(screen.getByTestId("inbox-row-f")).not.toHaveTextContent("agent waits");
   });
 });
 
-describe("DecisionInbox — follow-ups", () => {
-  it("INB-FR-XMNU, INB-FR-REIS: a follow-up opens the run tab of its run with the entry in view, and invokes no decision", async () => {
-    const { onRoute } = renderInbox([
-      inboxItem("fu", "follow_up", { title: "Move the window", runId: "r7", itemId: "t1", proposalRef: { kind: "follow_up", id: "f1" } }),
-      inboxItem("f0", "follow_up", { runId: "r7", proposalRef: null }),
-    ]);
-    await userEvent.click(within(screen.getByTestId("inbox-row-fu")).getByRole("button", { name: "Review" }));
-    expect(onRoute).toHaveBeenLastCalledWith({ kind: "run", runId: "r7", view: "run", entry: "follow_up:f1" });
-    // A row whose reference names no entry opens the run tab with no entry.
-    await userEvent.click(within(screen.getByTestId("inbox-row-f0")).getByRole("button", { name: "Review" }));
-    expect(onRoute).toHaveBeenLastCalledWith({ kind: "run", runId: "r7", view: "run" });
-    expect(invokeMock.mock.calls.map((c) => c[0]).filter((cmd) => cmd !== "append_log_records")).toEqual([]);
-  });
-});
-
-describe("DecisionInbox — recommendations", () => {
+describe("the list of what waits: recommendations", () => {
   const accept = { answer: "accept", reason: "The merge made it true.", basis: "b1" } as const;
   const OFFERS = [
     ...ROWS,
@@ -376,7 +352,7 @@ describe("DecisionInbox — recommendations", () => {
   const accepted = () => invokeMock.mock.calls.filter((c) => c[0] === "accept_inbox_recommendations").map((c) => c[1]);
 
   it("INB-FR-YOZS, INB-FR-FGTX: a row states its recommendation; the header offers the set from two rows on", () => {
-    const { rerender } = renderInbox(OFFERS);
+    const { rerender } = renderList(OFFERS);
     expect(screen.getByTestId("inbox-row-hh")).toHaveTextContent("Recommended: accept · The merge made it true.");
     expect(screen.getByTestId("inbox-row-fu")).toHaveTextContent("Recommended: dismiss · It exists already.");
     expect(screen.getByTestId("inbox-row-a")).not.toHaveTextContent("Recommended");
@@ -387,7 +363,7 @@ describe("DecisionInbox — recommendations", () => {
 
   it("INB-FR-FGTX, INB-FR-CCXN, INB-FR-EHLV: all rows are selected; Space clears one; Accept sends the rest with the answer shown, and the focus returns", async () => {
     answers([]);
-    const { rerender } = renderInbox(OFFERS);
+    const { rerender } = renderList(OFFERS);
     await userEvent.click(header()!);
     const dialog = screen.getByRole("dialog", { name: "Recommendations" });
     const boxes = within(dialog).getAllByRole("checkbox");
@@ -409,7 +385,7 @@ describe("DecisionInbox — recommendations", () => {
 
   it("INB-FR-CCXN: a refused row stays with its reason, and the applied rows go", async () => {
     answers(["qp"]);
-    renderInbox(OFFERS);
+    renderList(OFFERS);
     await userEvent.click(header()!);
     const dialog = screen.getByRole("dialog", { name: "Recommendations" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept 3" }));
@@ -418,11 +394,11 @@ describe("DecisionInbox — recommendations", () => {
     expect(within(dialog).getByTestId("recommendation-qp")).toBeInTheDocument();
   });
 
-  it("INB-FR-FGTX, INB-FR-EHLV: Open leaves the list for the surface of the row, Escape cancels, and a key of the list is no key of the inbox", async () => {
-    const { onRoute } = renderInbox(OFFERS);
+  it("INB-FR-FGTX, INB-FR-EHLV: Open leaves the list and opens the row, Escape cancels, and a key of the list is no key of the inbox", async () => {
+    const { onOpen } = renderList(OFFERS);
     await userEvent.click(header()!);
     await userEvent.click(screen.getByRole("button", { name: "Open Cache" }));
-    expect(onRoute).toHaveBeenLastCalledWith({ kind: "run", runId: "r7", view: "run" });
+    expect(opened(onOpen)).toEqual(["fu"]);
     expect(screen.queryByRole("dialog")).toBeNull();
     await userEvent.click(header()!);
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "j" });

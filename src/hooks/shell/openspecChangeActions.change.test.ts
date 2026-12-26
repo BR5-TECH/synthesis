@@ -84,6 +84,7 @@ describe("a reveal of a change discussion", () => {
       openMap: vi.fn(),
       specMap: new SpecMapSessionStore(),
       sessions: { update: vi.fn() } as unknown as EditSessionStore,
+      goHome: vi.fn(),
       setFocusThread: vi.fn(),
     });
     return { actions, open };

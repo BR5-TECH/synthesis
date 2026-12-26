@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { listen } from "@tauri-apps/api/event";
 
 import App from "./App";
+import { emptyConversation } from "./test/emptyConversation";
 import { treeCommand } from "./test/treeCommands";
 import type { TreeNode } from "./types";
 import { resetLogBufferForTest } from "./logging";
@@ -200,6 +201,8 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { checksum: "c1" };
     case "search_drafts":
       return [];
+    case "open_factory_discussion":
+      return emptyConversation();
     default:
       return undefined;
   }

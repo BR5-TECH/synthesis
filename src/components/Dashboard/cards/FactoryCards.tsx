@@ -14,7 +14,7 @@ import type { FactoryPlan } from "../../../state/factoryPlan";
 import { requestTabView } from "../../../state/factoryTabRequests";
 import { factoryTabId, runEntryRequestId } from "../../../state/factoryTabs";
 import { followUpEntryId } from "../../../state/graduation/runEntries";
-import type { FactoryState, GoPreview, GraduationRun, InboxItem } from "../../../types";
+import type { FactoryState, GoPreview, GraduationRun, InboxItem, SpendScope } from "../../../types";
 import type { DecisionContext } from "../../../types/conversation";
 import { useCountdownClock } from "../../../hooks/useCountdownClock";
 import { OverflowMenu } from "../../OverflowMenu";
@@ -25,6 +25,8 @@ import { freeSlots } from "../../Factory/tabs/btdModel";
 import { mergeReasonWords, mergeRefusalWords } from "../../Factory/tabs/mgdModel";
 import { SendBackForm } from "../../Factory/tabs/SendBackForm";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
+import { spendAmount } from "../../Factory/factoryModel";
+import { limitWords } from "../line/SpendDialog";
 import { agentWaitsFact, goFacts } from "../side/waitsModel";
 import { OpenCard, type Fact } from "./CardParts";
 import { useDecision } from "./useDecision";
@@ -134,7 +136,7 @@ export function MergeCard({ item, at, state, plan, onShow, onDecided, onClose }:
     ],
     [
       "Checks",
-      change ? `${CHECK_WORDS[change.checks.state]}${change.checks.failed.length > 0 ? `: ${change.checks.failed.join(", ")}` : ""}` : "Reading…",
+      change ? `${CHECK_WORDS[change.checks.state]}${change.checks.failed.length > 0 ? `: ${change.checks.failed.join(", ")}` : ""}` : facts.error ? "Not read" : "Reading…",
     ],
     ["Proof", item.proofAttached ? <Link onClick={show}>Read the proof</Link> : "No proof"],
     [
@@ -172,7 +174,7 @@ export function MergeCard({ item, at, state, plan, onShow, onDecided, onClose }:
       error={error}
       onClose={onClose}
       testId="card-merge"
-      note={green ? "Only you can merge" : undefined}
+      note={error && green ? <Link onClick={show}>Open the merge</Link> : green ? "Only you can merge" : undefined}
       actions={
         <>
           {green ? (
@@ -377,13 +379,30 @@ export function FailedCard({ item, at, state, plan, onShow, onDecided, onClose }
   );
 }
 
+/** DIB-FR-NVLC: the title of a cost gate names its scopes. A milestone is found by its name, and another name is a release. */
+export function limitScopes(title: string, plan: FactoryPlan | null): { name: string; scope: SpendScope }[] {
+  return title.split(", ").map((name) => {
+    const milestone = plan?.items.find((i) => i.kind === "milestone" && i.name === name);
+    return { name, scope: milestone ? { kind: "milestone", itemId: milestone.id } : { kind: "release", name } };
+  });
+}
+
 /** DCC-FR-LLJC. */
-export function LimitCard({ at, state, onDecided, onClose, onLimit }: WorkCardProps & { onLimit: () => void }) {
+export function LimitCard({ item, at, state, plan, onDecided, onClose, onLimit }: WorkCardProps & { onLimit: () => void }) {
   const { busy, error, decide } = useDecision(onDecided);
+  const { title } = item;
+  const load = useCallback(
+    () => Promise.all(limitScopes(title, plan).map(async ({ name, scope }) => ({ name, spend: await api.loadFactorySpend(scope) }))),
+    [title, plan],
+  );
+  const spend = useFactoryLoad("card_spend", load, { enabled: true, key: title, events: ["factory"] });
   const running = (state?.items ?? []).filter((i) => i.status === "running").length;
   return (
     <OpenCard
       title="The limit is reached"
+      facts={(spend.data ?? limitScopes(title, plan).map(({ name }) => ({ name, spend: null }))).map(
+        ({ name, spend: s }): Fact => [name, s ? `${spendAmount(s)}. ${limitWords(s.limit)}` : spend.error ? "Not read" : "Reading…"],
+      )}
       error={error}
       onClose={onClose}
       testId="card-limit"

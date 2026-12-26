@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { expect } from "vitest";
 
 import type { TreeNode } from "../types";
+import { emptyConversation } from "./emptyConversation";
 import { treeCommand } from "./treeCommands";
 
 let saveAppPrefsImpl: () => unknown = () => undefined;
@@ -341,6 +342,8 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
           availability: { state: "available" },
         },
       ];
+    case "open_factory_discussion":
+      return emptyConversation();
     case "list_personal_agents":
       return [];
     case "list_voice_ai_integrations":

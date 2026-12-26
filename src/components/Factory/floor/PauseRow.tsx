@@ -10,23 +10,27 @@ import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import type { FactoryPause } from "../../../types";
+import type { DecisionContext } from "../../../types/conversation";
 
 export function PauseRow({
   by,
   paused,
+  decidedAt,
   onResumed,
 }: {
   /** Who paused, in words. */
   by: string;
   /** The pause of the Factory state now. Null where new runs run again. */
   paused: FactoryPause | null;
+  /** DCC-FR-JRZT: where the author decides. */
+  decidedAt?: DecisionContext;
   onResumed: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const resume = async () => {
     setBusy(true);
     try {
-      await api.resumeFactory();
+      await api.resumeFactory(decidedAt);
       logInfo(["frontend"], "factory resumed from the floor", { outcome: "resumed" });
       showFactoryDone("New runs resumed");
       onResumed();

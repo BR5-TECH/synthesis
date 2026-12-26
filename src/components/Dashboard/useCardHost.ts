@@ -4,7 +4,7 @@
  * the **Project** view of a document tab, and the small window of the agent
  * build it in the same way.
  */
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import type { SideThing } from "../../state/dashboardView";
 import type { EditSessionStore } from "../../state/editSessions";
@@ -22,6 +22,7 @@ export function useCardHost({
   onShow,
   onLimit,
   onDiscuss,
+  onDecided,
 }: {
   conversation: Conversation;
   data: DashboardData;
@@ -31,6 +32,8 @@ export function useCardHost({
   onShow: (thing: SideThing) => void;
   onLimit: () => void;
   onDiscuss: (text: string) => void;
+  /** Called after the core took a decision of a card. */
+  onDecided?: () => void;
 }): CardHost {
   const discussionId = conversation.thread?.id ?? "";
   const { entries } = conversation;
@@ -40,6 +43,10 @@ export function useCardHost({
   const brief = data.brief.state.data;
   const index = data.index.state.data;
   const { refreshAll } = data;
+  const onChanged = useCallback(() => {
+    refreshAll();
+    onDecided?.();
+  }, [refreshAll, onDecided]);
   return useMemo(
     () => ({
       discussionId,
@@ -55,8 +62,8 @@ export function useCardHost({
       onShow,
       onLimit,
       onDiscuss,
-      onChanged: refreshAll,
+      onChanged,
     }),
-    [discussionId, inbox, entries, state, plan, brief, index, sessions, agents, here, onShow, onLimit, onDiscuss, refreshAll],
+    [discussionId, inbox, entries, state, plan, brief, index, sessions, agents, here, onShow, onLimit, onDiscuss, onChanged],
   );
 }

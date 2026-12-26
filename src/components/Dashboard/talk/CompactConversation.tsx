@@ -77,6 +77,9 @@ export function CompactConversation({
     onShow,
     onLimit: useCallback(() => setLimitOpen(true), []),
     onDiscuss: quote,
+    onDecided: useCallback(() => {
+      if (id) focusDiscussion(id, "composer");
+    }, [id]),
   });
   const openEntry = useCallback(
     ({ subject: { kind, ref } }: DecisionEntry) => {

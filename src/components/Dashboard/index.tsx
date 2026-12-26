@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { listenProject } from "../../projectEvents";
-import { logInfo, logWarn } from "../../logging";
+import { logDebug, logInfo, logWarn } from "../../logging";
 import { subscribeDashboardRequests, takeDashboardRequest, useConversationSearch } from "../../state/dashboardRequests";
 import { useDashboardView, type SideThing } from "../../state/dashboardView";
 import { useDefaultAgentName } from "../../state/defaultAgentName";
@@ -22,6 +22,7 @@ import type { EditSessionStore } from "../../state/editSessions";
 import { factoryErrorCode } from "../../state/factoryErrors";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "../../state/factoryRoutes";
 import { factoryTabRoutes, openFactoryTab } from "../../state/factoryTabs";
+import { setMessageSubject, type MessageSubject } from "../../state/messageSubject";
 import { useQuestionSet } from "../../state/questionSets";
 import { requestProjectView } from "../../state/editorViews";
 import type { FactoryItem, InboxItem } from "../../types";
@@ -54,6 +55,7 @@ import {
 import { TIMELINE_CHANGED, useConversation } from "./talk/useConversation";
 import { useDropTopic } from "./talk/useDropTopic";
 import { Timeline } from "./timeline/Timeline";
+import { selectionOf } from "./tabSubject";
 import { useCardHost } from "./useCardHost";
 import { FACTORY_ERROR_TEXT, TOPICS_CHANGED, useDashboardData, useOpenTopics, useSpend } from "./useDashboardData";
 
@@ -181,19 +183,13 @@ export function Dashboard({
     },
     [threadId, focusComposer],
   );
+  const askAbout = (subject: MessageSubject) => {
+    setMessageSubject(subject);
+    focusComposer();
+  };
   const { openSide } = view;
   const show = useCallback((thing: SideThing) => openSide(thing), [openSide]);
   const askLimit = useCallback(() => setLimitAsked((n) => n + 1), []);
-  const host = useCardHost({
-    conversation,
-    data,
-    sessions,
-    agents: conversation.discussions.agents,
-    onShow: show,
-    onLimit: askLimit,
-    onDiscuss: quote,
-  });
-
   // DSH-FR-KZMY: the visit ends when the author posts, decides, or leaves.
   const briefAt = useRef<string | null>(null);
   const brief = data.brief.state.data;
@@ -209,6 +205,22 @@ export function Dashboard({
     });
   }, []);
   useEffect(() => markSeen, [markSeen]);
+
+  // DSH-FR-KZMY, DCC-FR-BRCY: a decision ends the visit, and the focus goes to the composer.
+  const decided = useCallback(() => {
+    markSeen();
+    focusComposer();
+  }, [markSeen, focusComposer]);
+  const host = useCardHost({
+    conversation,
+    data,
+    onDecided: decided,
+    sessions,
+    agents: conversation.discussions.agents,
+    onShow: show,
+    onLimit: askLimit,
+    onDiscuss: quote,
+  });
 
   // ---- requests of other surfaces ----
   const { reach, toNewest, discussions } = conversation;
@@ -304,6 +316,8 @@ export function Dashboard({
 
   // DSD-FR-NDVV: the edits that the agent makes for a request of the author open their document.
   const lastSeen = useRef<string | null>(null);
+  /** The last message when the author closed the side. */
+  const closedAfter = useRef<string | null>(null);
   const { side } = view;
   useEffect(() => {
     if (!last) return;
@@ -313,6 +327,8 @@ export function Dashboard({
     const edits = last.attachments.find((a) => a.kind === "promptProposal" && !a.update);
     const asked = comments[comments.length - 2];
     if (edits?.kind !== "promptProposal" || asked?.author.kind !== "human") return;
+    // The author closed the side after this request, so it stays closed.
+    if (closedAfter.current === asked.id) return;
     openSide({ kind: "document", path: edits.path });
   }, [last, comments, openSide]);
 
@@ -554,8 +570,7 @@ export function Dashboard({
               if (entry) openEntry(entry);
             }}
             onDay={(day) => {
-              const first = day.marks.find((m) => m.commentId)?.commentId;
-              if (first) void goTo(first);
+              if (day.firstCommentId) void goTo(day.firstCommentId);
             }}
           />
           {conversation.error && !thread ? (
@@ -619,7 +634,13 @@ export function Dashboard({
           canGoBack={view.back.length > 0}
           onBack={view.goBack}
           onOpenTab={side.kind === "milestone" || side.kind === "waits" ? undefined : openTab}
-          onClose={view.closeSide}
+          onClose={() => {
+            closedAfter.current = last?.id ?? null;
+            logDebug(["frontend"], "dashboard side closed", { kind: side.kind });
+            view.closeSide();
+          }}
+          agent={agent}
+          onAsk={(text) => askAbout({ label: sideName, selection: selectionOf(side), quote: { text, from: sideName } })}
           pager={
             side.kind === "document" && documents.length > 0 ? (
               <DocumentPager
@@ -660,6 +681,10 @@ export function Dashboard({
                 onReload={data.refreshAll}
                 onRoute={route}
                 onOpen={openMark}
+                agent={agent}
+                onAsk={(mark) =>
+                  askAbout({ label: mark.name, selection: mark.itemId ? { itemId: mark.itemId } : { draftId: mark.id } })
+                }
                 onOpenMap={() => onShowDeliveryItem(milestone.id)}
               />
             ) : (

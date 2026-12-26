@@ -18,6 +18,7 @@ import type { FactoryPlan } from "../../../state/factoryPlan";
 import { clearQueueProposalFocus, requestedQueueProposal, useQueueProposalFocusVersion } from "../../../state/queueProposalFocus";
 import type { FactorySurface, QueuePreview, QueueProposal } from "../../../types";
 import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
+import type { DecisionContext } from "../../../types/conversation";
 import { changeFacts, changeTitle, previewLines, STALE_CARD } from "./floorModel";
 
 export interface QueueProposalCardProps {
@@ -30,10 +31,12 @@ export interface QueueProposalCardProps {
   /** FFL-FR-ZZHR: Discuss puts this quote in the reply composer. */
   onDiscuss: (quote: string) => void;
   /** The decision changed the Factory state. */
+  /** DCC-FR-JRZT: where the author decides. */
+  decidedAt?: DecisionContext;
   onDecided: () => void;
 }
 
-export function QueueProposalCard({ proposal, planRevision, plan, label, surface, onDiscuss, onDecided }: QueueProposalCardProps) {
+export function QueueProposalCard({ proposal, planRevision, plan, label, surface, decidedAt, onDiscuss, onDecided }: QueueProposalCardProps) {
   // FOR-FR-UTFO: the preview keeps the plan revision it was made against, so Confirm decides on what the author saw.
   const [preview, setPreview] = useState<{ answer: QueuePreview; revision: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -82,7 +85,7 @@ export function QueueProposalCard({ proposal, planRevision, plan, label, surface
     setBusy(true);
     setNotice(null);
     try {
-      await api.decideQueueProposal(proposal.id, decision, revision);
+      await api.decideQueueProposal(proposal.id, decision, revision, decidedAt);
       logInfo(["frontend"], "queue proposal decided", { surface, decision, outcome: "decided" });
       showFactoryDone(decision === "accept" ? "Proposal accepted" : "Proposal rejected");
       setPreview(null);

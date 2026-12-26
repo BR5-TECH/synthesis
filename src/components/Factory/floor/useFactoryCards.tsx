@@ -86,6 +86,7 @@ export function useFactoryCards({
       const pause = reportsPause(comment);
       const proposes = planProposalIds(comment).some((id) => adding.has(id));
       const focus = focusProposal?.commentRef === comment.id ? focusProposal : null;
+      const decidedAt = shownThread ? { discussionId: shownThread, commentId: comment.id } : undefined;
       if (cards.length === 0 && starts.length === 0 && !pause && !proposes && !focus) return null;
       return (
         <>
@@ -97,11 +98,12 @@ export function useFactoryCards({
               plan={planData}
               label={label}
               surface={surface}
+              decidedAt={decidedAt}
               onDiscuss={seedComposer}
               onDecided={refreshState}
             />
           ))}
-          {focus && <FocusProposalCard key={focus.id} proposal={focus} label={label} onDecided={() => setFocusProposal(null)} />}
+          {focus && <FocusProposalCard key={focus.id} proposal={focus} label={label} decidedAt={decidedAt} onDecided={() => { setFocusProposal(null); refreshState(); }} />}
           {starts.map((itemIds) => (
             <RunStartCard
               key={itemIds.join(" ")}
@@ -117,10 +119,10 @@ export function useFactoryCards({
               {PROPOSED_LINE}
             </p>
           )}
-          {pause && <PauseRow by={pausedBy(comment)} paused={factory?.paused ?? null} onResumed={refreshState} />}
+          {pause && <PauseRow by={pausedBy(comment)} paused={factory?.paused ?? null} decidedAt={decidedAt} onResumed={refreshState} />}
         </>
       );
     },
-    [factory, planData, label, surface, seedComposer, refreshState, adding, focusProposal],
+    [factory, planData, label, surface, seedComposer, refreshState, adding, focusProposal, shownThread],
   );
 }

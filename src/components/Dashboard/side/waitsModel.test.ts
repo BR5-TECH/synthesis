@@ -1,0 +1,95 @@
+/**
+ * The pure parts of the list of what waits (`INB-decision-inbox.md`).
+ */
+import { describe, expect, it } from "vitest";
+
+import { hldIndex, inboxItem } from "../../../test/factoryFixtures";
+import type { InboxGo, InboxItem, MergeState } from "../../../types";
+import { goFacts, hasNoCard, hldFileOf, keepSelection, KIND_LOOK, mergeFacts, sections } from "./waitsModel";
+
+describe("waitsModel", () => {
+  it("INB-FR-OGRH: groups in order, an empty group left out, the order inside a group kept", () => {
+    const items = [
+      inboxItem("b", "merge"),
+      inboxItem("a2", "hld_hunk"),
+      inboxItem("a1", "go"),
+      inboxItem("q", "run_question"),
+    ];
+    const s = sections(items);
+    expect(s.map((g) => g.label)).toEqual(["Blocks work", "Approvals", "Merges"]);
+    expect(s[1].items.map((i) => i.id)).toEqual(["a2", "a1"]);
+    expect(sections([inboxItem("b", "merge")]).map((g) => g.label)).toEqual(["Merges"]);
+  });
+
+  it("INB-FR-LRMQ, INB-FR-AFJU: each kind has its badge word, tone, and action", () => {
+    expect(KIND_LOOK.run_question).toEqual({ badge: "question", tone: "danger", action: "Answer" });
+    expect(KIND_LOOK.failed_run).toEqual({ badge: "failed", tone: "danger", action: "Decide" });
+    expect(KIND_LOOK.cost_gate).toEqual({ badge: "cost limit", tone: "warn", action: "Decide" });
+    expect(KIND_LOOK.merge).toEqual({ badge: "merge", tone: "accent", action: "Review" });
+    expect(KIND_LOOK.go).toEqual({ badge: "go", tone: "accent", action: "Review and go" });
+    const neutral = { hld_hunk: "HLD hunks", queue_proposal: "queue", focus_proposal: "focus", follow_up: "follow-up" } as const;
+    for (const [kind, badge] of Object.entries(neutral)) {
+      expect(KIND_LOOK[kind as keyof typeof neutral]).toEqual({ badge, tone: null, action: "Review" });
+    }
+  });
+
+  it("INB-FR-PJWW: a go row counts what it waits for, less the zeros and the feature itself; a package is a new feature", () => {
+    const facts = (go: Partial<InboxGo>) =>
+      goFacts(inboxItem("g", "go", { go: { scope: { kind: "feature", itemId: "f1" }, approves: [], starts: [], withoutTask: 0, ...go } }));
+    expect(facts({ approves: ["f1", "t1", "t2"], starts: ["t3"], withoutTask: 2 })).toEqual([
+      "2 change requests to approve",
+      "2 with no task yet",
+      "1 can start",
+    ]);
+    expect(facts({ approves: ["f1", "t1"] })).toEqual(["1 change request to approve"]);
+    expect(facts({ scope: { kind: "items", itemIds: ["x1"] }, approves: ["x1"] })).toEqual(["1 change request to approve"]);
+    const scope = { kind: "package", discussionId: "d", proposalId: "p", rowKey: "a" } as const;
+    expect(facts({ scope, withoutTask: 1 })).toEqual(["new feature", "1 with no task yet"]);
+    expect(goFacts(inboxItem("p", "go"))).toEqual([]);
+  });
+
+  it("INB-FR-OYWQ: a merge row names PR open, PR closed, or no PR; a row whose answer has no field names none", () => {
+    const words = (extra: Partial<InboxItem>) => mergeFacts(inboxItem("m", "merge", extra));
+    expect(words({ pullRequestState: "open" })).toContain("PR open");
+    expect(words({ pullRequestState: "closed" })).toContain("PR closed");
+    expect(words({ pullRequestState: null })).toContain("no PR");
+    expect(words({})).toEqual([]);
+    const merge = (extra: Partial<MergeState>) => words({ merge: { state: "not_green", head: "abc", reasons: [], rule: "ask", ...extra } });
+    expect(merge({ state: "green" })).toEqual(["green, ready to merge"]);
+    const conflict = { code: "conflict", detail: null } as const;
+    const failed = { code: "check_failed", detail: "build" } as const;
+    expect(merge({ reasons: [failed] })).toEqual(["a check failed: build"]);
+    expect(merge({ reasons: [conflict, failed] })).toEqual(["it has a conflict with its target +1"]);
+    expect(mergeFacts(inboxItem("q", "failed_run", { pullRequestState: "open" }))).toEqual([]);
+  });
+
+  it("INB-FR-LFYP: only a go item of the rows outside each package has no card", () => {
+    const go: InboxGo = { scope: { kind: "feature", itemId: "f1" }, approves: ["t1"], starts: [], withoutTask: 0 };
+    expect(hasNoCard(inboxItem("p", "go", { proposalRef: { kind: "plan", id: "p1" } }))).toBe(true);
+    expect(hasNoCard(inboxItem("g", "go", { go }))).toBe(false);
+    expect(hasNoCard(inboxItem("h", "hld_hunk"))).toBe(false);
+  });
+
+  it("INB-FR-LFYP, DIB-FR-FSBB: HLD hunks name their file by the title, and never a missing file", () => {
+    const hunk = (title: string) => inboxItem("h", "hld_hunk", { title });
+    expect(hldFileOf(hunk("server/HLD.md"), hldIndex())).toBe("server/HLD.md");
+    const index = hldIndex();
+    index.files[0] = { ...index.files[0], missing: true, features: [] };
+    expect(hldFileOf(hunk("other.md"), index)).toBe("server/HLD.md");
+    expect(hldFileOf(hunk("other.md"), { files: [], duplicates: [] })).toBeNull();
+    // With no index at hand, the title is the path.
+    expect(hldFileOf(hunk("docs/HLD.md"), null)).toBe("docs/HLD.md");
+  });
+
+  it("INB-FR-KSJG: a row still in the answer stays selected, else the row at the same position", () => {
+    const a = inboxItem("a", "merge");
+    const b = inboxItem("b", "merge");
+    const c = inboxItem("c", "merge");
+    expect(keepSelection([a, b, c], "b", [c, b])).toBe("b");
+    expect(keepSelection([a, b, c], "b", [a, c])).toBe("c");
+    expect(keepSelection([a, b, c], "c", [a])).toBe("a");
+    expect(keepSelection([a], "a", [])).toBeNull();
+    expect(keepSelection([a], null, [a])).toBeNull();
+    expect(keepSelection([a], "z", [a])).toBeNull();
+  });
+});

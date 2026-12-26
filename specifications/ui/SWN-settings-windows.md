@@ -48,7 +48,7 @@ Configuration is not authoring, and it does not look like it. Global settings (`
 | Look and behavior | Appearance (G), Navigation (G), Documents (G), Notifications (G) |
 | Project basics | Project (P), Change template (P), OpenSpec (P), Recent projects (G) |
 | AI providers | AI API (G), Agentic AI (G), Voice AI (G) |
-| Agents and tools | Personal Agents (G), Project Agents (P), MCP servers (P), External agents (P) |
+| Agents and tools | Gerald (G), Memory (G), Personal Agents (G), Project Agents (P), Project memory (P), MCP servers (P), External agents (P) |
 | GitHub and delivery | GitHub (G), Target repo bindings (P), GitHub Project settings (P), Delivery (P) |
 | Runs | Isolation (G), Implementation (P), Factory (P), Execution (P) |
 | Machines | Docker (G), Docker (P), Environments (G), Remote connectivity (G), Compute (G) |

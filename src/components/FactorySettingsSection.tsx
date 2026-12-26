@@ -380,7 +380,7 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
                   disabled={saving}
                   onChange={(e) => setRole(slot, e.target.value)}
                 >
-                  <option value={DEFAULT_AGENT}>Default agent</option>
+                  <option value={DEFAULT_AGENT}>Gerald (default)</option>
                   {agents.map((a) => (
                     <option key={a.agent.id} value={a.agent.id}>
                       {a.agent.nickname}

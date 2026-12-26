@@ -39,7 +39,9 @@ import { useDiscussionRuntime } from "../../hooks/useDiscussionRuntime";
 import { usePendingContributions } from "../../hooks/usePendingContributions";
 import { ActivityRows } from "./ToolActivity";
 import { barDeadlineOf } from "../../state/turnDeadline";
-import { logDebug } from "../../logging";
+import { openSettingsWindow } from "../../api";
+import { logDebug, logWarn } from "../../logging";
+import { formatSectionAddress } from "../../settingsWindow";
 import {
   consumePendingFocus,
   useSurfaceSlot,
@@ -73,6 +75,7 @@ import {
   type OwnerAvailability,
 } from "./DiscussionParts";
 import { UnreadDivider, UnreadIndicator } from "./UnreadMarks";
+import { useMemoryLines } from "./MemoryLines";
 import { useDelegationCards } from "./useDelegationCards";
 import { useDiscussionFollow } from "./useDiscussionFollow";
 import { useThreadMenu } from "./useThreadMenu";
@@ -170,11 +173,20 @@ export interface DiscussionSurfaceProps {
   messagesOverlay?: React.ReactNode;
 }
 
+/** CTA-FR-FKLG: the section where the default agent gets its model. */
+function openDefaultAgent(): void {
+  openSettingsWindow(formatSectionAddress("global", "gerald")).catch((error) =>
+    logWarn(["frontend"], "Settings window could not be opened", { error: String(error) }),
+  );
+}
+
 export function DiscussionSurface(props: DiscussionSurfaceProps) {
   const participantLabel = useParticipantLabel();
   const { discussion: thread, owner, agents } = props;
   // DLC-FR-MQMI: the delegated work of this discussion, by its place.
   const delegated = useDelegationCards(thread.id, thread.comments, props.visibleFrom ?? 0);
+  // MMU-FR-AXXS: what the default agent remembered, after the comment of its turn.
+  const remembered = useMemoryLines(thread.id, thread.comments);
   const stream = props.variant === "stream";
   const embedded = props.variant === "embedded";
   const availability = props.availability ?? "available";
@@ -198,6 +210,9 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
   const turnFailure = props.turnFailure ?? runtime.turnFailure;
 
   const roster = useMemo(() => agentRoster([...agents]), [agents]);
+  const defaultAgentMissing = agents.some(
+    (a) => a.scope === "builtin" && a.availability !== "ready",
+  );
   const pairing = useMemo(() => pairedHalves(thread.comments), [thread.comments]);
   // DQA-FR-NRZB: the set a discussion holds, whatever it is about.
   const questionSet = useQuestionSet(thread.id);
@@ -366,9 +381,11 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
     const outer = props.beforeComment?.(commentId, index);
     const divider = dividerAbove(commentId);
     const cards = delegated.before(index);
-    if (!outer && !divider && !cards) return null;
+    const lines = index > (props.visibleFrom ?? 0) ? remembered.after(index - 1) : null;
+    if (!outer && !divider && !cards && !lines) return null;
     return (
       <>
+        {lines}
         {outer}
         {cards}
         {divider}
@@ -503,7 +520,12 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
               pendingTurns={pendingTurns}
               toolCallsByRow={toolCallsByRow}
               onCancelTurn={onCancelTurn}
-              afterComments={delegated.after}
+              afterComments={
+                <>
+                  {remembered.after(thread.comments.length - 1)}
+                  {delegated.after}
+                </>
+              }
               liveBubble={liveBubble}
               footer={
                 <>
@@ -531,6 +553,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
               visibleFrom={props.visibleFrom ?? 0}
               afterComments={
                 <>
+                  {remembered.after(thread.comments.length - 1)}
                   {delegated.after}
                   {dividerAtEnd}
                 </>
@@ -635,6 +658,12 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
           data-testid="comment-turn-error"
         >
           {turnFailureMessage(turnFailure)}
+          {/* CTA-FR-FKLG: the way to give the default agent a model. */}
+          {turnFailure === AGENT_TURN_FAILURES.agentUnavailable && defaultAgentMissing && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={openDefaultAgent}>
+              Open Gerald settings
+            </button>
+          )}
         </div>
       )}
       {hosted && props.actionsHost && createPortal(threadActions, props.actionsHost)}

@@ -185,6 +185,13 @@ export function SettingsWindowApp({
       ? { providerId: parsed.item, nonce: sectionRequest.nonce }
       : null;
   }, [sectionRequest, honouredEditor]);
+  /** MMU-FR-PSDP: `<scope>/memory:<entry id>` shows one entry of the memory. */
+  const memoryEntry = useMemo(() => {
+    const parsed = sectionRequest ? parseSectionAddress(sectionRequest.section) : null;
+    return parsed?.section === "memory" && parsed.item && sectionRequest
+      ? { scope: parsed.scope, request: { entryId: parsed.item, nonce: sectionRequest.nonce } }
+      : null;
+  }, [sectionRequest]);
   const handleAgentEditorRequest = useCallback(
     () => setHonouredEditor(sectionRequest?.nonce ?? null),
     [sectionRequest],
@@ -317,6 +324,7 @@ export function SettingsWindowApp({
         global={{
           agentEditorRequest,
           onAgentEditorRequestHandled: handleAgentEditorRequest,
+          memoryEntryRequest: memoryEntry?.scope === "global" ? memoryEntry.request : null,
           providerEditRequest,
           onProviderEditRequestHandled: handleAgentEditorRequest,
           controlledTheme: themePref,
@@ -345,6 +353,8 @@ export function SettingsWindowApp({
                 lineEndings,
                 agentEditorRequest: projectAgentEditorRequest,
                 onAgentEditorRequestHandled: handleAgentEditorRequest,
+                memoryEntryRequest:
+                  memoryEntry?.scope === "project" ? memoryEntry.request : null,
                 onSelectLineEndings: selectLineEndings,
                 onOpenGithubTokenPicker: (currentTokenId, onConfirmed) =>
                   setPicker({ currentTokenId, onConfirmed }),

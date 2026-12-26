@@ -372,6 +372,11 @@ export function AppShell(props: AppShellProps) {
           // because the window it opens is a window of its own and shares no
           // state with this one.
           onOpenAgentInSettings={(agentId, agentScope) => {
+            // AGT-FR-FQLH: the row of the default agent opens its own section.
+            if (agentScope === "builtin") {
+              s.openSettings(formatSectionAddress("global", "gerald"));
+              return;
+            }
             s.openSettings(
               formatSectionAddress(
                 agentScope === "project" ? "project" : "global",

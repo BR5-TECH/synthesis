@@ -77,6 +77,13 @@ export function availabilityNote(availability: AgentAvailability): string {
   }
 }
 
+/** AGT-FR-04, AGT-FR-FQLH: what each scope is called. */
+export const AGENT_SCOPE_LABEL: Record<AgentScope, string> = {
+  builtin: "Default",
+  project: "Project",
+  personal: "Personal",
+};
+
 /** The short form the roster and the picker render on one line. */
 export function availabilityShort(availability: AgentAvailability): string {
   switch (availability) {
@@ -434,28 +441,6 @@ export function AgentsChromeControl({
               </div>
             )}
 
-            {/* AGT-FR-08: a first-class empty state, not an error. */}
-            {!error && count === 0 && (
-              <div
-                data-testid="agents-roster-empty"
-                style={{ padding: "16px 10px", color: "var(--fg-3)" }}
-                className="t-ui-sm"
-              >
-                This project has no agents yet. Describe one in{" "}
-                <button
-                  className="btn btn--ghost btn--sm"
-                  style={{ padding: 0, textDecoration: "underline" }}
-                  onClick={() => {
-                    setOpen(false);
-                    onOpenProjectSettings();
-                  }}
-                >
-                  Project settings → Project Agents
-                </button>
-                , or describe your own in Global settings → Personal Agents.
-              </div>
-            )}
-
             {(agents ?? []).map((entry) => {
               const busy = answering.has(entry.agent.id);
               const warning = availabilityShort(entry.availability);
@@ -500,7 +485,7 @@ export function AgentsChromeControl({
                       data-testid="agents-roster-scope"
                       style={{ marginLeft: "auto" }}
                     >
-                      {entry.scope === "project" ? "Project" : "Personal"}
+                      {AGENT_SCOPE_LABEL[entry.scope]}
                     </span>
                     {busy && (
                       <span
@@ -523,6 +508,28 @@ export function AgentsChromeControl({
                 </button>
               );
             })}
+
+            {/* AGT-FR-08: with the default agent alone, where another one is described. */}
+            {!error && agents !== null && agents.every((a) => a.scope === "builtin") && (
+              <div
+                data-testid="agents-roster-empty"
+                style={{ padding: "16px 10px", color: "var(--fg-3)" }}
+                className="t-ui-sm"
+              >
+                Describe another agent in{" "}
+                <button
+                  className="btn btn--ghost btn--sm"
+                  style={{ padding: 0, textDecoration: "underline" }}
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenProjectSettings();
+                  }}
+                >
+                  Project settings → Project Agents
+                </button>
+                , or your own in Global settings → Personal Agents.
+              </div>
+            )}
           </div>
 
           {/* AGT-FR-07: pinned below the rows, outside anything that scrolls. */}

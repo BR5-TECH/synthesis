@@ -207,6 +207,7 @@ pub struct Event {
 #[serde(rename_all = "camelCase")]
 pub struct MemoryEvent {
     pub id: String,
+    pub scope: Scope,
     pub at: String,
     pub change: ChangeKind,
     pub entry_id: String,

@@ -17,7 +17,7 @@ Where the author sees and controls what the default agent remembers. A discussio
 
 ### In Settings
 6. **MMU-FR-FFHM** The section **Memory** of the Global group lists the entries about the author. The section **Project memory** of the Project group lists the entries of the open project. Each has a search field and a filter for the status, with `Active` as the default.
-7. **MMU-FR-ITIE** A row shows the kind, the title, the body, the date of the last confirmation, and the pin. It shows `Source changed` or `Source is gone` with the source where the entry has the mark `needs_check`, and links to the discussion of the entry where it has one.
+7. **MMU-FR-ITIE** A row shows the kind, the title, the body, the date of the last confirmation, and the pin. It shows `Source changed` or `Source is gone` with the source where the entry has the mark `needs_check`, and says that the entry comes from a discussion where it does.
 8. **MMU-FR-NIAJ** The author can add an entry, edit it in place, pin it, and erase it. Each action applies at once.
 9. **MMU-FR-MLWU** **Erase** asks for confirmation and states that it can not be undone. **Erase all** does the same for the whole section and names the count.
 10. **MMU-FR-CNEW** The section **Memory** has two switches: `Gerald remembers` and `Review a discussion when I resolve it`. The second says that a review makes one model call, and is disabled while the first is off.

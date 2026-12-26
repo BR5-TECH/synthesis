@@ -129,7 +129,7 @@ MemoryEntry {
 }
 Recalled    { entry: MemoryEntry, needs_check: { kind, ref, state }[] }  // state: "changed" | "gone"
 Episode     { discussion_id, subject, agent, at, request, answer }
-MemoryEvent { id, at, change, entry_id, title, cause, turn_id, undoable }
+MemoryEvent { id, scope, at, change, entry_id, title, cause, turn_id, undoable }
               // change: "added" | "revised" | "superseded" | "retired" | "confirmed" | "erased"
 MemorySettings { enabled, review }
 ```

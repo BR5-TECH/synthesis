@@ -22,6 +22,8 @@ import type {
   AgentScope,
   AgentTurn,
   ConversationOrigin,
+  DefaultAgent,
+  ProjectModel,
   DiscussionContext,
   DiscussionTarget,
   ProjectAgent,
@@ -477,6 +479,14 @@ export const createAgent = (scope: AgentScope, draft: AgentDraft) =>
  * keeping the id. */
 export const updateAgent = (scope: AgentScope, id: string, draft: AgentDraft) =>
   invoke<Agent>("update_agent", { scope, id, draft });
+
+/** AGR-FR-EVUC: the default agent. It answers before any project is open. */
+export const loadDefaultAgent = () => invoke<DefaultAgent>("load_default_agent");
+
+/** AGR-FR-HTPR: the model of the default agent in the open project. Null takes
+ * the choice away. */
+export const saveProjectDefaultModel = (choice: ProjectModel | null) =>
+  invoke<DefaultAgent>("save_project_default_model", { choice });
 
 /** AGR-FR-NBRZ: make a new card for one agent and store it, over an edited one
  * too. Answers when the model has answered. */

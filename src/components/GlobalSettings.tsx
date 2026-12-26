@@ -35,6 +35,8 @@ import {
   AiApiIntegrations,
 } from "./AiIntegrations";
 import { PersonalAgents, type AgentEditorRequest } from "./Agents";
+import { DefaultAgentSettings } from "./DefaultAgentSettings";
+import { MemorySettings, type MemoryEntryRequest } from "./MemorySettings";
 import {
   SettingsCard,
   SettingsError,
@@ -123,6 +125,8 @@ export interface GlobalSettingsProps {
   /// Personal Agents section — a Personal agent's, when its row was activated.
   /// `null` is every other way this tab is reached.
   agentEditorRequest?: AgentEditorRequest | null;
+  /** MMU-FR-PSDP: the entry that a memory line asked for. */
+  memoryEntryRequest?: MemoryEntryRequest | null;
   /// GLS-FR-27: the project the Notifications section's rehearsal addresses, so
   /// the notification it sends lands on a tab that actually resolves
   /// (`NTF-notifications.md` NTF-FR-25). Undefined when the tab is rendered
@@ -144,6 +148,7 @@ export function GlobalSettings({
   controlledFonts,
   onFontsChange,
   agentEditorRequest,
+  memoryEntryRequest,
   onAgentEditorRequestHandled,
   providerEditRequest,
   onProviderEditRequestHandled,
@@ -707,6 +712,9 @@ export function GlobalSettings({
           onEditRequestHandled={onProviderEditRequestHandled}
         />
       )}
+      {/* GLS-FR-GNIA: both write at once, outside the sweep. */}
+      {section === "gerald" && <DefaultAgentSettings />}
+      {section === "memory" && <MemorySettings scope="author" request={memoryEntryRequest} />}
       {section === "agents" && (
         <PersonalAgents
           editorRequest={agentEditorRequest}

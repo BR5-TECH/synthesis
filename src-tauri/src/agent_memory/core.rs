@@ -705,6 +705,7 @@ impl AgentMemory {
                 let undoable = self.undoable(store, &event)?;
                 out.push(MemoryEvent {
                     undoable,
+                    scope,
                     id: event.id,
                     at: event.at,
                     change: event.change,

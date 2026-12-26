@@ -18,6 +18,48 @@ export function sheet(name: string): string {
   return readStylesheet(name).replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
+/** The parts of `list` between the commas that stand in no parentheses. */
+function topLevelParts(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < list.length; at += 1) {
+    if (list[at] === "(") depth += 1;
+    else if (list[at] === ")") depth -= 1;
+    else if (list[at] === "," && depth === 0) {
+      parts.push(list.slice(from, at));
+      from = at + 1;
+    }
+  }
+  parts.push(list.slice(from));
+  return parts;
+}
+
+/** `selector` with each `:is(a, b)` written out: one selector for each choice. */
+function writeOut(selector: string): string[] {
+  const start = selector.indexOf(":is(");
+  if (start < 0) return [selector];
+  let depth = 0;
+  let end = start + 3;
+  for (; end < selector.length; end += 1) {
+    if (selector[end] === "(") depth += 1;
+    else if (selector[end] === ")" && --depth === 0) break;
+  }
+  const before = selector.slice(0, start);
+  const after = selector.slice(end + 1);
+  return topLevelParts(selector.slice(start + 4, end)).flatMap((choice) => writeOut(`${before}${choice.trim()}${after}`));
+}
+
+/**
+ * The selectors of a rule, as the browser splits them: a comma inside
+ * parentheses splits nothing, and `:is()` stands for each of its choices.
+ */
+export function selectorsOf(prelude: string): string[] {
+  return topLevelParts(prelude)
+    .map((s) => s.trim().replace(/\s+/g, " "))
+    .flatMap(writeOut);
+}
+
 /**
  * Every declaration block whose selector list contains `selector` exactly.
  * Returns one entry per rule, so a class defined twice is visible as two.
@@ -25,7 +67,7 @@ export function sheet(name: string): string {
 export function blocksFor(css: string, selector: string): string[] {
   const out: string[] = [];
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectors = m[1].split(",").map((s) => s.trim().replace(/\s+/g, " "));
+    const selectors = selectorsOf(m[1]);
     if (selectors.includes(selector)) out.push(m[2]);
   }
   return out;
@@ -50,7 +92,7 @@ export function decl(block: string, prop: string): string | null {
 export function layersOf(css: string, prefix: RegExp): number[] {
   const out: number[] = [];
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectors = m[1].split(",").map((s) => s.trim());
+    const selectors = selectorsOf(m[1]);
     if (!selectors.some((s) => prefix.test(s))) continue;
     const z = decl(m[2], "z-index");
     if (z !== null && z !== "auto") out.push(Number(z));

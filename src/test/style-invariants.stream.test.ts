@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { blocksFor, decl, sheet } from "./cssRules";
+import { blocksFor, decl, selectorsOf, sheet } from "./cssRules";
 
 /**
  * Stylesheet invariants of the draft discussion column's message stream
@@ -29,7 +29,7 @@ describe("the accent means one thing (DDS-FR-CVLM)", () => {
     for (const rule of style().matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const background = decl(rule[2], "background") ?? "";
       if (!background.includes("--accent")) continue;
-      for (const selector of rule[1].split(",")) filled.push(selector.trim().replace(/\s+/g, " "));
+      filled.push(...selectorsOf(rule[1]));
     }
     expect(filled.sort()).toEqual(
       [
@@ -39,6 +39,8 @@ describe("the accent means one thing (DDS-FR-CVLM)", () => {
         // GEA-FR-HWRT: the escalation host's block is the same row, with the
         // same meaning — what the author chose.
         '.graduation__escalation .discussion-questions__choice[data-selected="true"]',
+        // DSH-FR-GRDL: so is the block of the Dashboard conversation.
+        '.dash-talk .discussion-questions__choice[data-selected="true"]',
       ].sort(),
     );
   });

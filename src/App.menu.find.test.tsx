@@ -161,7 +161,6 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { checksum: "ck-saved" };
     case "list_installed_plugins":
     case "list_agent_adapters":
-    case "list_recently_edited_artifacts":
       return [];
     case "list_drafts":
       return { folders: [], drafts: [] };

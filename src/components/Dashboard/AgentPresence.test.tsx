@@ -127,7 +127,7 @@ describe("the two views of a document tab", () => {
     );
   const tab = (name: RegExp) => screen.getByRole("tab", { name });
 
-  it("DDS-FR-BYRP, DDS-FR-OUBJ, DDS-FR-DKNF: a document from the conversation shows the conversation, about the file", async () => {
+  it("DDS-FR-BYRP, DDS-FR-OUBJ, DDS-FR-DKNF, DDS-FR-PXOM: a document from the conversation shows the conversation, about the file", async () => {
     requestProjectView(HLD);
     show();
     expect(tab(/^Project/)).toHaveAttribute("aria-selected", "true");

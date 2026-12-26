@@ -13,6 +13,7 @@ import { useState } from "react";
 import { resetLogBufferForTest } from "../logging";
 import { resetAgentRegistry } from "../state/agentRegistry";
 import { agent, agentsBackend, calls, enrolled, integration, type Backend } from "../test/agentsSettingsHarness";
+import type { Agent } from "../types";
 import { PersonalAgents } from "./Agents";
 
 const invokeMock = vi.fn();

@@ -5366,7 +5366,8 @@ const diffPayload = {
 };
 
 let prefs: Record<string, unknown> = {
-  theme: "light",
+  // `?theme=dark` starts in the dark theme.
+  theme: harnessValue("theme") ?? "light",
   // GSS-FR-25 / CHG-FR-34: the Changes panel's footer action, which the
   // graduation start preflight opens its own control on and never writes back
   //. Seeded so both branches are reachable in one step:

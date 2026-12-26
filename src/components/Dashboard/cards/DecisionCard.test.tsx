@@ -147,6 +147,16 @@ describe("the card of a run", () => {
     await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
   });
 
+  it("DCC-FR-FPVN: a change of the Factory reads the facts again, and the answer that the author writes stays", async () => {
+    const escalation = { origin: "work", raisedAt: "2026-12-26T10:00:00Z", reason: "", questions: [{ position: 1, question: "Which window?", options: [{ answer: "day", summary: "One day", description: "" }] }] };
+    backend.answers.get_graduation_run = { ...RUN, escalation };
+    show(inboxItem("i2", "run_question", { itemId: "t4", runId: "r4" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /One day/ }));
+    backend.emit("factory-changed");
+    await waitFor(() => expect(backend.calls("get_graduation_run").length).toBeGreaterThan(1));
+    expect(screen.getByRole("radio", { name: /One day/ })).toBeChecked();
+  });
+
   it("DCC-FR-QYYU: a failed run starts again, and Discard asks one time", async () => {
     backend.answers.get_graduation_run = { ...RUN, state: "failed", failure: { code: "review_budget", message: "x" } };
     backend.answers.restart_factory_item = { runId: "r5" };

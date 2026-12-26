@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { blocksFor, decl, sheet } from "./cssRules";
+import { blocksFor, decl, selectorsOf, sheet } from "./cssRules";
 
 /**
  * EDT-FR-UXZH, EDT-FR-VPDK, EDT-FR-CCKO: the heading scale of the Rich
@@ -107,7 +107,7 @@ describe("the heading scale of the Rich Markdown surfaces (EDT-FR-UXZH)", () => 
     for (const css of [tokens, kit, components]) {
       for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         if (!HEADING.test(m[1])) continue;
-        const selectors = m[1].split(",").map((x) => x.trim().replace(/\s+/g, " "));
+        const selectors = selectorsOf(m[1]);
         if (selectors.every((x) => own.test(x))) continue;
         for (const prop of ["font-size", "font"]) {
           expect(decl(m[2], prop), `\`${m[1].trim()}\` sets ${prop}`).toBeNull();
@@ -137,7 +137,7 @@ describe("the size of an H4 (EDT-FR-VPDK)", () => {
     // Bold body text has its one rule, `.doc strong` (checked above).
     for (const css of [kit, components]) {
       for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        const selectors = m[1].split(",").map((x) => x.trim().replace(/\s+/g, " "));
+        const selectors = selectorsOf(m[1]);
         if (!selectors.some((x) => /(^|[\s>+~])h4$/.test(x))) continue;
         expect(decl(m[2], "font-weight"), `\`${m[1].trim()}\` sets font-weight`).toBeNull();
       }

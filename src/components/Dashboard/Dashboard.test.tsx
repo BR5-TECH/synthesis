@@ -16,13 +16,19 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 // The document of the side is the Editor, which has its own tests.
+const logged = vi.hoisted(() => [] as unknown[][]);
+vi.mock("../../logging", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../logging")>();
+  const keep = (name: "logDebug" | "logInfo" | "logWarn") => (...args: Parameters<typeof actual.logInfo>) => (logged.push(args), actual[name](...args));
+  return { ...actual, logDebug: keep("logDebug"), logInfo: keep("logInfo"), logWarn: keep("logWarn") };
+});
 vi.mock("./side/DocumentView", () => ({ DocumentView: ({ path }: { path: string }) => <div data-testid="document-view">{path}</div> }));
 
 import { requestDashboardAsk, requestDashboardAttention, requestDashboardComment } from "../../state/dashboardRequests";
 import { EditSessionStore } from "../../state/editSessions";
 import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
 import { ago, dashboardBackend, NOW, refuse, said, THREAD_ID, type DashboardBackend } from "../../test/dashboardFixtures";
-import { inboxItem } from "../../test/factoryFixtures";
+import { factoryState, inboxItem } from "../../test/factoryFixtures";
 import type { Topic } from "../../types/conversation";
 import { Dashboard } from "./index";
 
@@ -35,6 +41,7 @@ beforeEach(() => {
   resetLayoutPreferencesCache();
   backend = dashboardBackend(invokeMock, listeners);
   now = NOW;
+  logged.length = 0;
   onRevealDiscussion.mockClear();
   onOpenNotes.mockClear();
 });
@@ -97,6 +104,38 @@ describe("the conversation", () => {
     expect(line).toHaveTextContent("You merged Card form");
     await press("Card form", line);
     expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "change_request");
+  });
+
+  it("DSH-FR-GTYY, DSH-FR-CBGK: an event that started a turn is a quiet line, and a thin line stands between two days", async () => {
+    const event = { kind: "agent" as const, agentId: "synthesis", handle: "synthesis", title: "" };
+    const text = "An event of the Factory started this turn. The author did not write, and does not wait for an answer.\n\n- The run of Velocity check made no step for 15 minutes.";
+    backend.comments = [said("me", "What is next?", 60 * 24), { ...said("me", text, 5), author: event }, said("gerald", "I restarted it.", 4)];
+    renderPage();
+    const line = (await screen.findByText("The run of Velocity check made no step for 15 minutes.")).closest("p, div")!;
+    expect(line).toHaveTextContent(/^Event/);
+    expect(screen.queryByText(/does not wait for an answer/)).toBeNull();
+    expect(screen.getByText("today")).toBeInTheDocument();
+  });
+
+  it("DCC-FR-QUUO, DCC-FR-JRZT, DCC-FR-PBFN: a queue proposal is a card under its comment, and its decision takes the place of the card", async () => {
+    backend.comments = [said("me", "What is next?", 6), said("gerald", "Card form must wait.", 5)];
+    const comment = backend.comments[1].id;
+    backend.state = factoryState({
+      queueProposals: [{ id: "qp1", change: [{ kind: "add_edge", from: "t1", to: "t2" }], agentId: "g", commentRef: comment, planRevision: "rev-1", at: ago(5) }] as never,
+    });
+    backend.answers.decide_queue_proposal = () => {
+      backend.state = factoryState();
+      backend.entries = [
+        { id: "e1", at: ago(0), kind: "queue", outcome: "done", subject: { kind: "project", ref: null, name: "the queue" }, words: "You changed the order of the queue", discussionId: THREAD_ID, commentId: comment },
+      ];
+      return backend.state;
+    };
+    renderPage();
+    await press("Reject", await screen.findByTestId("queue-proposal-qp1"));
+    await waitFor(() => expect(backend.calls("decide_queue_proposal")).toMatchObject([{ proposalId: "qp1", decidedAt: { discussionId: THREAD_ID, commentId: comment } }]));
+    backend.emit("conversation-timeline-changed");
+    expect(await screen.findByTestId("decided-card")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("queue-proposal-qp1")).toBeNull());
   });
 
   it("DSH-FR-18: a conversation that cannot be opened says so, and Try again opens it", async () => {
@@ -239,6 +278,20 @@ describe("requests of other surfaces", () => {
     expect(await screen.findByText("It changes the API.")).toBeInTheDocument();
   });
 
+  it("TLN-FR-MLBS, TLN-FR-YOEH: the marks are read again on a change, and a mark with no comment opens its subject in the side", async () => {
+    backend.comments = [said("gerald", "Card form is next.", 4)];
+    renderPage();
+    await screen.findByText("Card form is next.");
+    expect(screen.queryByTestId("timeline")).toBeNull();
+    backend.entries = [{ id: "e1", at: ago(1), kind: "go", outcome: "done", subject: { kind: "milestone", ref: "m1", name: "Beta" }, words: "You gave the Go for Beta" }];
+    backend.timeline = [
+      { date: "2026-12-26", firstCommentId: backend.comments[0].id, marks: [{ kind: "decided", title: "You gave the Go for Beta", detail: "", at: ago(1), commentId: null, entryId: "e1", topicId: null }] },
+    ];
+    backend.emit("conversation-timeline-changed");
+    await userEvent.click(await screen.findByRole("button", { name: /Decided. You gave the Go for Beta/ }));
+    expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "milestone");
+  });
+
   it("DSH-FR-EWBC: a question from the search is a message of the author, and a refused one waits in the composer", async () => {
     backend.comments = [said("gerald", "Card form is next.", 4)];
     renderPage();
@@ -263,7 +316,7 @@ describe("requests of other surfaces", () => {
 });
 
 describe("the side", () => {
-  it("DSD-FR-NDVV: edits that the author asked for open their document, and other edits do not", async () => {
+  it("DSD-FR-NDVV, DSH-FR-HRTU, DSD-FR-VBZO, DSH-FR-SWAI: edits that the author asked for open their document, and other edits do not", async () => {
     backend.comments = [said("me", "Update the HLD.", 5)];
     renderPage();
     await screen.findByText("Update the HLD.");
@@ -272,11 +325,16 @@ describe("the side", () => {
     backend.comments = [...backend.comments, said("gerald", "Done.", 0, { attachments: edits })];
     backend.emit("discussion-changed", backend.thread());
     expect(await screen.findByTestId("document-view")).toHaveTextContent("docs/HLD.md");
+    // The conversation keeps its place, and the side stands after it (DSH-FR-HRTU).
+    expect(screen.getByTestId("dashboard").lastElementChild).toBe(screen.getByTestId("dashboard-side"));
     await userEvent.click(screen.getByTestId("side-close"));
     backend.comments = [...backend.comments, said("gerald", "One more.", 0, { attachments: edits })];
     backend.emit("discussion-changed", backend.thread());
     await screen.findByText("One more.");
     expect(screen.queryByTestId("dashboard-side")).toBeNull();
+    // The records name the kind of the thing, and no file and no message.
+    expect(logged.map(([, message, fields]) => [message, fields])).toContainEqual(["dashboard side closed", { kind: "document" }]);
+    expect(JSON.stringify(logged.filter(([, message]) => String(message).includes("dashboard")))).not.toMatch(/HLD\.md|Update the HLD|One more/);
   });
 
   it("DSD-FR-FQJN, DSD-FR-FXZT, PRL-FR-IZUO, PRL-FR-CFOE: a stop opens in the side, Escape closes it, and the splitter moves with the keys", async () => {

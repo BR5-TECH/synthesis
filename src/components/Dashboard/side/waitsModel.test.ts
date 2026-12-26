@@ -27,7 +27,7 @@ describe("waitsModel", () => {
     expect(KIND_LOOK.cost_gate).toEqual({ badge: "cost limit", tone: "warn", action: "Decide" });
     expect(KIND_LOOK.merge).toEqual({ badge: "merge", tone: "accent", action: "Review" });
     expect(KIND_LOOK.go).toEqual({ badge: "go", tone: "accent", action: "Review and go" });
-    const neutral = { hld_hunk: "HLD hunks", queue_proposal: "queue", focus_proposal: "focus", follow_up: "follow-up" } as const;
+    const neutral = { hld_hunk: "edits", queue_proposal: "queue", focus_proposal: "goal", follow_up: "follow-up" } as const;
     for (const [kind, badge] of Object.entries(neutral)) {
       expect(KIND_LOOK[kind as keyof typeof neutral]).toEqual({ badge, tone: null, action: "Review" });
     }

@@ -436,6 +436,7 @@ export function useDiscussions(
         return originChangeKey(turn.origin) === targetKey;
       // CMS-FR-RHXL: every thread of the Map is one column.
       if (kind === "map_discussion") return targetKey === "map";
+      if (kind === "project_discussion") return targetKey === "project";
       // CMS-FR-LHUM: a document owner holds both kinds in one column.
       if (kind === "document_discussion" || kind === "document_comment")
         return turn.origin.target.kind === "document" &&

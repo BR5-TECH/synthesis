@@ -442,6 +442,7 @@ impl CompletionSeam for ScriptedCompletion {
             DISCUSS_NOTE_PROMPT_TEMPLATE,
             DISCUSS_CHANGE_PROMPT_TEMPLATE,
             DISCUSS_MAP_PROMPT_TEMPLATE,
+            DISCUSS_PROJECT_PROMPT_TEMPLATE,
             DISCUSS_DOCUMENT_PROMPT_TEMPLATE,
             crate::factory::discussions::FACTORY_FLOOR_PROMPT_TEMPLATE,
             crate::factory::discussions::FACTORY_PLANNING_PROMPT_TEMPLATE,

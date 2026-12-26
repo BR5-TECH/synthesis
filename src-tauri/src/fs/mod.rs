@@ -83,12 +83,13 @@ pub use error::{FsAccessBuildError, FsError, GrantRefusal};
 pub use identity_probe::{probe_directory_identity, probe_entry_is_dir};
 pub use path_probe::{
     list_user_folder, probe_exists, probe_is_dir, probe_is_executable, probe_is_file,
-    read_user_text,
+    read_user_text, real_path,
 };
 pub use project_access::{ide_instance, project_fs_state, project_fs_state_of};
 pub use service_files::{
     append_file, lock_file, make_folder, open_stream, private_file, private_folder, project_locks,
-    service_packages, turn_log, use_service_home, write_user_unit, Lock,
+    remove_private_file, service_packages, turn_log, use_service_home, write_private_file,
+    write_user_unit, Lock,
 };
 #[cfg(all(unix, not(feature = "desktop")))]
 pub use service_files::{install_program, remove_other_programs};

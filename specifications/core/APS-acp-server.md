@@ -28,7 +28,7 @@ A server that lets a program outside the application talk to the default agent o
 12. **APS-FR-XYZX** A request before a successful `initialize` is answered `-32600`, and a notification is ignored.
 13. **APS-FR-WFGW** Both versions are encodings of the same internal session events. No rule of a session stands in an encoder.
 14. **APS-FR-MFJU** On version 1 the server answers `initialize`, `session/new`, `session/load`, `session/list`, `session/resume`, `session/prompt`, `session/set_config_option`, and `session/close`, and takes the notification `session/cancel`. The answer to `session/prompt` comes when the turn ends, with its stop reason.
-15. **APS-FR-ULTF** On version 2 the server has the same methods without `session/load`. The answer to `session/prompt` gives the id of the inserted message. The progress comes as `state_update`: `running`, `requires_action`, and `idle` with the stop reason.
+15. **APS-FR-ULTF** On version 2 the server has the same methods without `session/load`. The answer to `session/prompt` gives the id of the inserted message. The progress comes as `state_update`: `running` when a turn starts, and `idle` with the stop reason when no turn of the session runs any more.
 16. **APS-FR-DAHR** A method that the selected version does not have is answered `-32601`. An unknown session is answered `-32002`.
 
 ### Sessions
@@ -59,11 +59,10 @@ acp-server.json { url, token, pid }       // in app_data_dir()
 
 SessionEvent =                            // what both encoders read
   | user_message   { id, text }
-  | turn_started   { turn_id }
+  | turn_started
   | tool_call      { id, name, key_input, state }   // "running" | "done" | "failed"
   | agent_message  { id, agent, text }
-  | turn_waits     { turn_id }                      // a question or a proposal
-  | turn_ended     { turn_id, outcome, failure? }   // "delivered" | "cancelled" | "failed"
+  | idle           { outcome, failure? }   // "end_turn" | "cancelled" | "failed"
 ```
 
 The module registers no Tauri command. The folder `tools/acp-probe/` holds a start script that connects a program with a stdio transport to the server through `websocat`, and a client for version 2.

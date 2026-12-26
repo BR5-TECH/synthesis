@@ -72,6 +72,10 @@ pub fn estimate_impl<R: tauri::Runtime>(
             sections.extend(note_section(roots, note_id));
             None
         }
+        DiscussionTarget::Project => {
+            sections.push(project_context::project_section(roots));
+            None
+        }
         // AGC-FR-UOPJ: the dry run holds no trigger, so every comment counts.
         DiscussionTarget::Map => {
             if let Some(discussion) = &discussion {

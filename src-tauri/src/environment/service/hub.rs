@@ -603,6 +603,21 @@ impl Hub {
         Ok(true)
     }
 
+    /// APS-FR-LIDD: open the project at `path`, and answer its id.
+    pub fn open_for_acp(&self, path: &str) -> Result<String, String> {
+        let refused = |error: Value| match error.as_str() {
+            Some(code) => code.to_string(),
+            None => error.to_string(),
+        };
+        tauri::async_runtime::block_on(async {
+            let args = json!({ "path": path });
+            let handle = self.call_own("resolve_project_at_path", args).await.map_err(refused)?;
+            let project = handle.get("path").and_then(Value::as_str).unwrap_or_default();
+            self.open_for_move(project).await.map_err(refused)?;
+            Ok(project.to_string())
+        })
+    }
+
     /// RNV-FR-STRT: open the projects of the last start and go on with their runs.
     pub async fn start_work(&self) {
         if self.secrets.is_locked() || self.started.swap(true, std::sync::atomic::Ordering::SeqCst)

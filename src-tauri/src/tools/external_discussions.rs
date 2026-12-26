@@ -50,6 +50,8 @@ pub enum Target {
         change: String,
     },
     Map,
+    /// XDT-FR-OARS: in answers alone.
+    Project,
     Factory {
         surface: FactorySurface,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,6 +74,7 @@ impl From<&DiscussionTarget> for Target {
                 Target::OpenspecChange { stream_id, change }
             }
             DiscussionTarget::Map => Target::Map,
+            DiscussionTarget::Project => Target::Project,
             DiscussionTarget::Factory { surface, subject } => Target::Factory { surface, subject },
             DiscussionTarget::Note { note_id } => Target::Note { note_id },
             DiscussionTarget::Document { document_id } => Target::Document { document_id },
@@ -88,6 +91,7 @@ impl From<Target> for DiscussionTarget {
                 DiscussionTarget::Change { stream_id, change }
             }
             Target::Map => DiscussionTarget::Map,
+            Target::Project => DiscussionTarget::Project,
             Target::Factory { surface, subject } => DiscussionTarget::Factory { surface, subject },
             Target::Note { note_id } => DiscussionTarget::Note { note_id },
             Target::Document { document_id } => DiscussionTarget::Document { document_id },
@@ -237,7 +241,9 @@ where
                 }
                 return Ok(OpenOutput { discussion_id: current.id });
             }
-            DiscussionTarget::Note { .. } | DiscussionTarget::Document { .. } => {
+            DiscussionTarget::Note { .. }
+            | DiscussionTarget::Document { .. }
+            | DiscussionTarget::Project => {
                 return Err(NOT_OPENED_HERE);
             }
             DiscussionTarget::Map => {

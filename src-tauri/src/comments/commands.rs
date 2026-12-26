@@ -400,6 +400,7 @@ pub(super) fn attachment_scope(discussion: &Discussion) -> LogScope<'_> {
         DiscussionTarget::Artifact { .. } => LogScope::Artifact,
         // CMS-FR-ACLX: the blobs of a Map thread live under `comments/map/attachments/`.
         DiscussionTarget::Map => LogScope::MapDiscussion,
+        DiscussionTarget::Project => LogScope::ProjectDiscussion,
         // CMS-FR-GJEY: a change's blobs live in the change's own folder.
         DiscussionTarget::Change { stream_id, change } => {
             LogScope::ChangeDiscussion { stream_id, change }

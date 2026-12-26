@@ -115,6 +115,7 @@ mod overflow;
 mod plan_card;
 mod plan_references;
 mod progress_update;
+pub(crate) mod project_context;
 mod prose_tool_calls;
 mod provider_memory;
 mod registry;
@@ -138,6 +139,7 @@ mod tool_server;
 pub(crate) mod tool_wiring;
 mod translation;
 mod turn_body;
+mod waiting;
 mod wire;
 
 use advisors::*;
@@ -196,6 +198,7 @@ use tool_dispatch::*;
 use tool_wiring::*;
 pub use translation::*;
 use turn_body::*;
+pub(crate) use waiting::waiting_text;
 pub use wire::*;
 
 /// The scripted seam, which no shipped build holds (CVL-FR-11).
@@ -269,6 +272,10 @@ pub const DISCUSS_CHANGE_PROMPT_TEMPLATE: &str =
 pub const DISCUSS_MAP_PROMPT_TEMPLATE: &str =
     include_str!("../../resources/prompts/discuss-map.md");
 
+/// CVL-FR-ZPWB: the project itself.
+pub const DISCUSS_PROJECT_PROMPT_TEMPLATE: &str =
+    include_str!("../../resources/prompts/discuss-project.md");
+
 /// CVL-FR-QKLY: a document of the collection, with or without a fragment.
 pub const DISCUSS_DOCUMENT_PROMPT_TEMPLATE: &str =
     include_str!("../../resources/prompts/discuss-document.md");
@@ -300,6 +307,7 @@ pub fn prompt_template(kind: OriginKind) -> &'static str {
         OriginKind::ChangeDiscussion => DISCUSS_CHANGE_PROMPT_TEMPLATE,
         // CVL-FR-LCSN: the Map.
         OriginKind::MapDiscussion => DISCUSS_MAP_PROMPT_TEMPLATE,
+        OriginKind::ProjectDiscussion => DISCUSS_PROJECT_PROMPT_TEMPLATE,
         OriginKind::DocumentComment | OriginKind::DocumentDiscussion => {
             DISCUSS_DOCUMENT_PROMPT_TEMPLATE
         }

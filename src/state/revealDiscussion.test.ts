@@ -85,6 +85,13 @@ describe("CVP-FR-54: the route table", () => {
     expect(consumePendingFocus("d9")).toBe("discussion");
   });
 
+  it("CMP-FR-SGFN: opens the conversation tab for a discussion about the project", () => {
+    const d = deps();
+    const reveal = { discussionId: "p1", target: { kind: "project" }, ownerLabel: "This project" };
+    expect(revealDiscussion({ ...reveal, subject: "s" } as DiscussionReveal, d)).toBe("tab");
+    expect(d.openOwner).not.toHaveBeenCalled();
+  });
+
   it("opens the fallback tab when the owner is unavailable, by the caller's word or the store's", () => {
     const d = deps();
     expect(revealDiscussion(artifact({ ownerUnavailable: true }), d)).toBe("tab");

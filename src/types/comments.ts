@@ -795,6 +795,8 @@ export type DiscussionTarget =
   | { kind: "change"; streamId: string; change: string }
   /** CMS-FR-RHXL: the Map of the project. It carries no field. */
   | { kind: "map" }
+  /** CMS-FR-TIQB: the project itself. */
+  | { kind: "project" }
   /**
    * CMS-FR-LHUM: one document of the Documents collection, named by its
    * document id. Its discussions live in the repository machine store.
@@ -824,6 +826,8 @@ export function discussionTargetKey(target: DiscussionTarget): string {
       return `change:${target.streamId}:${target.change}`;
     case "map":
       return "map";
+    case "project":
+      return "project";
     // CVP-FR-FXAN: a document owner is keyed by its document id.
     case "document":
       return `document:${target.documentId}`;

@@ -191,6 +191,8 @@ pub enum DiscussionRef {
     /// CMS-FR-ACLX: the log of the Map owner. All Map threads share it, and the
     /// thread id picks the thread.
     Map,
+    /// CMS-FR-JPJR: the log of the project owner.
+    Project,
     /// CMS-FR-RJWN: the whole-document discussion log of a document owner.
     Document {
         document_id: String,
@@ -210,6 +212,7 @@ impl DiscussionRef {
             DiscussionRef::Artifact { artifact_id } => ThreadRef::artifact_discussion(artifact_id),
             DiscussionRef::Note { note_id } => ThreadRef::note_discussion(note_id),
             DiscussionRef::Map => ThreadRef::map_discussion(),
+            DiscussionRef::Project => ThreadRef::project_discussion(),
             DiscussionRef::Change { stream_id, change } => {
                 ThreadRef::change_discussion(stream_id, change)
             }
@@ -242,6 +245,7 @@ pub fn discussion_ref_of(discussion: &Discussion) -> Option<DiscussionRef> {
             DiscussionRef::Change { stream_id: stream_id.clone(), change: change.clone() }
         }
         DiscussionTarget::Map => DiscussionRef::Map,
+        DiscussionTarget::Project => DiscussionRef::Project,
         DiscussionTarget::Document { document_id } => {
             DiscussionRef::Document { document_id: document_id.clone() }
         }

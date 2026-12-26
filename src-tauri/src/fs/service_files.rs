@@ -99,6 +99,25 @@ pub fn append_file(path: &Path) -> io::Result<fs::File> {
     open.open(path)
 }
 
+/// Write a file that only its owner can read. An earlier file goes first, so its
+/// mode does not stay.
+pub fn write_private_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    remove_private_file(path)?;
+    let mut open = fs::OpenOptions::new();
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    io::Write::write_all(&mut open.open(path)?, bytes)
+}
+
+/// Remove a file of [`write_private_file`]. A file that is gone is no error.
+pub fn remove_private_file(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// Let only the owner of a file read it.
 pub fn private_file(path: &Path) -> io::Result<()> {
     #[cfg(unix)]

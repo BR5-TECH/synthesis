@@ -55,6 +55,8 @@ pub enum OriginKind {
     /// AGC-FR-UOPJ: a Map thread, the Map thread and a node thread alike. The
     /// Map has no fragment, so there is no comment kind of it.
     MapDiscussion,
+    /// AGC-FR-GLOR: a discussion of the project itself.
+    ProjectDiscussion,
     /// AGC-FR-05: a fragment discussion of an OpenSpec change.
     ChangeComment,
     /// AGC-FR-05: a whole-change discussion.
@@ -90,6 +92,7 @@ impl ConversationOrigin {
             (DiscussionTarget::Draft { .. }, false) => OriginKind::DraftDiscussion,
             (DiscussionTarget::Note { .. }, _) => OriginKind::NoteDiscussion,
             (DiscussionTarget::Map, _) => OriginKind::MapDiscussion,
+            (DiscussionTarget::Project, _) => OriginKind::ProjectDiscussion,
             (DiscussionTarget::Change { .. }, true) => OriginKind::ChangeComment,
             (DiscussionTarget::Change { .. }, false) => OriginKind::ChangeDiscussion,
             (DiscussionTarget::Document { .. }, true) => OriginKind::DocumentComment,
@@ -257,6 +260,7 @@ impl OriginKind {
             OriginKind::DraftDiscussion => "draft_discussion",
             OriginKind::NoteDiscussion => "note_discussion",
             OriginKind::MapDiscussion => "map_discussion",
+            OriginKind::ProjectDiscussion => "project_discussion",
             OriginKind::ChangeComment => "change_comment",
             OriginKind::ChangeDiscussion => "change_discussion",
             OriginKind::DocumentComment => "document_comment",
@@ -595,6 +599,7 @@ pub fn described_tags(kind: OriginKind) -> Vec<&'static str> {
 fn input_tags_of(kind: OriginKind) -> &'static [&'static str] {
     match kind {
         OriginKind::NoteDiscussion => &NOTE_INPUT_TAGS,
+        OriginKind::ProjectDiscussion => &super::project_context::PROJECT_INPUT_TAGS,
         OriginKind::MapDiscussion => &MAP_INPUT_TAGS,
         OriginKind::ChangeComment | OriginKind::ChangeDiscussion => &CHANGE_INPUT_TAGS,
         OriginKind::DocumentComment | OriginKind::DocumentDiscussion => &DOCUMENT_INPUT_TAGS,

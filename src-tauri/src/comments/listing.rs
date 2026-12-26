@@ -380,6 +380,21 @@ pub fn fold_map_discussions(root: &crate::fs::RootFs) -> Vec<Discussion> {
     fold_events_for(FoldTarget::MapDiscussion, parse_events(&text))
 }
 
+/// CMS-FR-JPJR: the folder of the project owner, `comments/project/`.
+pub(super) fn project_comments_dir(root: &crate::fs::RootFs) -> Result<PathBuf, String> {
+    fsa::resolve_under(root, format!("{COMMENTS_REL}/{PROJECT_SUBDIR}")).map_err(|e| e.to_string())
+}
+
+/// CMS-FR-JPJR: every discussion of the project itself, in the order they were
+/// begun. No log yet is no discussion.
+pub fn fold_project_discussions(root: &crate::fs::RootFs) -> Vec<Discussion> {
+    let Ok(dir) = project_comments_dir(root) else { return Vec::new() };
+    let text =
+        fsa::resolve_under(dir, DISCUSSION_LOG_NAME).ok().and_then(|p| root.read_text(p).ok());
+    text.map(|text| fold_events_for(FoldTarget::ProjectDiscussion, parse_events(&text)))
+        .unwrap_or_default()
+}
+
 /// CMS-FR-55: the absolute path of a draft's one reserved discussion log,
 /// inside that draft's own comments folder wherever it is filed (CMS-FR-37).
 pub(super) fn discussion_log_path(
@@ -626,6 +641,7 @@ pub fn list_discussions_in(root: &crate::fs::RootFs, target: &DiscussionTarget) 
         }
         DiscussionTarget::Note { note_id } => fold_note_discussion(root, note_id),
         DiscussionTarget::Map => fold_map_discussions(root),
+        DiscussionTarget::Project => fold_project_discussions(root),
         DiscussionTarget::Change { stream_id, change } => {
             let mut v = list_all_change_fragment_discussions_in(root, stream_id, change);
             v.extend(fold_change_discussion(root, stream_id, change));
@@ -716,7 +732,8 @@ pub fn list_all_discussions_with_documents_in(
     out.extend(document_owner_items(root, available_documents));
     // CMS-FR-GWBK: the Map threads are listed with the others. The Map is the
     // project itself, so its owner always resolves.
-    for discussion in fold_map_discussions(root) {
+    // CMS-FR-JPJR: and those of the project itself.
+    for discussion in fold_map_discussions(root).into_iter().chain(fold_project_discussions(root)) {
         out.push(DiscussionListItem { discussion, owner_unavailable: false });
     }
     // FDS-FR-GVRK: the Factory threads are listed with the others. A Factory

@@ -209,8 +209,10 @@ pub fn read_discussion_by_id(
         return Some(discussion);
     }
     // CMS-FR-GWBK: a Map thread is found by its id in the log of the Map owner.
-    if let Some(discussion) = fold_map_discussions(root).into_iter().find(|d| d.id == discussion_id)
-    {
+    // CMS-FR-JPJR: and one of the project itself in the log of that owner.
+    let mut whole_project =
+        fold_map_discussions(root).into_iter().chain(fold_project_discussions(root));
+    if let Some(discussion) = whole_project.find(|d| d.id == discussion_id) {
         return Some(discussion);
     }
     // FDS-FR-GVRK: a Factory thread is found by its id in the log of its target.

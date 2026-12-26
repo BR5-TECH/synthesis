@@ -702,6 +702,7 @@ mod support;
 // than that.
 use support::*;
 
+mod acp_desk;
 mod advisor_panel;
 mod advisors_tool;
 mod agent_cards;

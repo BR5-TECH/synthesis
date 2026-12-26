@@ -123,7 +123,7 @@ pub(super) fn progress_label_of(
                 .unwrap_or_else(|_| draft_id.clone()),
         ),
         DiscussionTarget::Artifact { artifact_id } => Some(artifact_id.clone()),
-        DiscussionTarget::Note { .. } | DiscussionTarget::Map => None,
+        DiscussionTarget::Note { .. } | DiscussionTarget::Map | DiscussionTarget::Project => None,
         DiscussionTarget::Change { change, .. } => Some(change.clone()),
         DiscussionTarget::Document { .. } | DiscussionTarget::Factory { .. } => None,
     };

@@ -67,7 +67,8 @@ export function revealKey(reveal: DiscussionReveal): string {
 
 /** Whether the route must use the conversation tab for this discussion. */
 export function needsConversationTab(reveal: DiscussionReveal): boolean {
-  if (reveal.target.kind === "note") return true;
+  // CMP-FR-SGFN: the project has no surface of its own either.
+  if (reveal.target.kind === "note" || reveal.target.kind === "project") return true;
   return reveal.ownerUnavailable === true || !isOwnerAvailable(reveal.target);
 }
 

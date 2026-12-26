@@ -72,7 +72,7 @@ These are the extension points:
 
 - **Implementation agent.** A CLI backend (Claude Code or Codex) or a protocol agent (A2A or ACP).
 - **Review agent.** The same contract as the implementation agent, with a different role. One run can use several review agents in parallel.
-- **Planning agent and AI provider.** A persona with a model, on OpenRouter, Anthropic, OpenAI, or a custom gateway.
+- **Planning agent and AI provider.** An agent with a model, on OpenRouter, Anthropic, OpenAI, or a custom gateway.
 - **Plan tracker.** A GitHub Project, a Flow file, or another tracker through one adapter.
 - **Change-request format.** An OpenSpec change or a draft.
 - **Sandbox runtime.** Docker, Microsandbox, or the dev container of the project.
@@ -435,9 +435,9 @@ The diagram shows the target state.
       "name": "Draft to committed work",
       "description": "The author refines a prompt with AI, and an agent turns it into a reviewed commit.",
       "transitions": [
-        { "relationship-unique-id": "author-uses-ui", "sequence-number": 1, "description": "The author writes a draft and asks an agent persona." },
+        { "relationship-unique-id": "author-uses-ui", "sequence-number": 1, "description": "The author writes a draft and asks the agent." },
         { "relationship-unique-id": "ui-to-core", "sequence-number": 2, "description": "The UI sends the comment to the core." },
-        { "relationship-unique-id": "core-to-ai-api", "sequence-number": 3, "description": "The persona answers and proposes edits." },
+        { "relationship-unique-id": "core-to-ai-api", "sequence-number": 3, "description": "The agent answers and proposes edits." },
         { "relationship-unique-id": "core-to-repository", "sequence-number": 4, "description": "The author accepts edits, and the core saves the draft." },
         { "relationship-unique-id": "core-to-store", "sequence-number": 5, "description": "The author implements the draft, and the core queues a run." },
         { "relationship-unique-id": "core-to-sandbox", "sequence-number": 6, "description": "The core starts the work turn and then the review turn." },
@@ -781,13 +781,13 @@ The diagram shows the capability areas inside the desktop application, in the ta
     {
       "unique-id": "discuss-a-draft",
       "name": "Discuss a draft with an agent",
-      "description": "The author asks a persona about a draft, and accepts the edits that the persona proposes.",
+      "description": "The author asks the agent about a draft, and accepts the edits that the agent proposes.",
       "transitions": [
         { "relationship-unique-id": "author-uses-surfaces", "sequence-number": 1, "description": "The author types @critic in a comment." },
         { "relationship-unique-id": "surfaces-to-sessions", "sequence-number": 2, "description": "The window sends the comment to the session of its project." },
         { "relationship-unique-id": "sessions-to-authoring", "sequence-number": 3, "description": "The comment is added to the discussion." },
-        { "relationship-unique-id": "authoring-to-discussion", "sequence-number": 4, "description": "The discussion engine starts a turn for the persona." },
-        { "relationship-unique-id": "discussion-to-knowledge", "sequence-number": 5, "description": "The persona searches the specifications and skills." },
+        { "relationship-unique-id": "authoring-to-discussion", "sequence-number": 4, "description": "The discussion engine starts a turn for the agent." },
+        { "relationship-unique-id": "discussion-to-knowledge", "sequence-number": 5, "description": "The agent reads its memory, and searches the specifications and skills." },
         { "relationship-unique-id": "discussion-to-provider", "sequence-number": 6, "description": "The model writes the answer and a proposal." },
         { "relationship-unique-id": "authoring-to-discussion", "sequence-number": 7, "description": "The proposal returns to the draft.", "direction": "destination-to-source" },
         { "relationship-unique-id": "authoring-to-foundation", "sequence-number": 8, "description": "The author accepts a hunk, and the draft and its history are saved." }
@@ -831,7 +831,7 @@ All the capabilities serve two connected paths. The Factory path goes from the H
 ```mermaid
 flowchart TD
     draft["1. Draft<br/>one Markdown prompt"]
-    discuss["2. Discussion<br/>personas ask and propose"]
+    discuss["2. Discussion<br/>the agent asks and proposes"]
     run["3. Implementation run<br/>work turn, review turn, then proof"]
     stream["4. Work stream<br/>branch and working copy"]
     merge{"5. Merge into<br/>the base branch"}
@@ -916,7 +916,7 @@ The Factory is the lead capability. It is built on the other capabilities. It ad
   - **Other projects.** An item can wait for an issue of another repository. The queue shows that issue, and the item starts only when the issue is closed.
   - **Consistency.** An edit names the revision of the plan that the author saw. A stale edit is refused.
 - **FA-14 Factory Floor.** The Dashboard has a docked thread with an agent: the Factory Floor. The author drives the Factory by talking to this agent, the Maintainer (FA-20), in text or by voice. Each other Factory surface has the same docked discussion, with an agent that knows the context of that surface.
-  - **Role slots.** Planning, the Maintainer, reconcile, and architecture are role slots. A new project fills each slot with the one default agent of the author. The author can assign another agent persona to a slot later. One agent is enough. The IDE gives each slot a prompt of its own. Each thread is a project-level discussion (DR-3). It supports agent groups and skills (KN-2), like each other agent.
+  - **Role slots.** Planning, the Maintainer, reconcile, and architecture are role slots. The default agent (DR-2) fills each slot. The author can assign another agent persona to a slot later. One agent is enough. The IDE loads the skill of each surface for the agent. Each thread is a project-level discussion (DR-3). It supports agent groups and skills (KN-2), like each other agent.
   - **Sees.** Each docked discussion shows what the agent sees. The line follows the selection of the author.
   - **Limits.** The agent follows the tools-only rules. It has no access to the source code and no shell. It reads the HLD, the specifications, the plan, the state of the runs, and the spend.
   - **Tools.** The tools of the agent are the Factory operations that the desktop and the phone use. A write tool only makes a proposal. One exception is pause: pause only lowers risk, so the agent can pause new runs with no confirmation. The other exceptions are the actions of the Maintainer (FA-20). An external harness gets the same operations with the same limits (KN-6). Only the author can resume. The agent has no tool to approve, to give a Go, to start a run, to set the autonomy level or the merge rule, to raise a limit, to merge, or to write to a main branch.
@@ -943,7 +943,7 @@ The Factory is the lead capability. It is built on the other capabilities. It ad
   - **Not a gate.** The result is advice. It does not block an approval, and it does not approve or start anything. The author can approve a feature with open gaps.
   - **Any form of ticket.** The author writes a ticket in any form. A ticket is good when it is understandable and agrees with the HLD. Stories, scenarios, and acceptance criteria help, and nothing requires them. The agent can offer to improve a ticket. The author takes the offer or not, and the check works in both cases.
   - **Where the author sees it.** The result shows on the feature view and on the change request surface of the feature, and as a reminder on the Dashboard. It adds no blocking item to the decision inbox.
-- **FA-20 Maintainer.** One agent keeps the approved work moving. It is the agent of the Factory Floor (FA-14), and it watches the whole floor and each run of the Factory. It looks at how the work goes, and not at the quality of the code: the review role does that. It is no gate, and no work waits for it.
+- **FA-20 Maintainer.** The agent of the Factory Floor (FA-14) also keeps the approved work moving. This is a part of its work and not an agent of its own: the default agent does it, unless the author chose another one. It watches the whole floor and each run of the Factory. It looks at how the work goes, and not at the quality of the code: the review role does that. It is no gate, and no work waits for it.
   - **Wake-up.** The Maintainer answers the author, and it also wakes on events: a run that makes no progress, repeats a failure, does not converge, costs far more than other runs, or stops; a merge while approved work waits; and an item that is stuck. Code of the core finds the events from data. The author switches this on for a project.
   - **Actions.** It can send a message to a running agent, restart a turn that is stuck, hold a task until another one merges, and pause new runs. Each action is easy to undo. Everything else is a proposal: the order, a new or changed task, an HLD hunk, and a start.
   - **Limits.** Code sets the limits, not the prompt. A run gets a small number of actions, and then the Maintainer asks the author. It never approves, gives a Go, starts, discards, merges, resumes, raises a limit, answers a run question, or grants a permission. A running agent sees that a message comes from the Maintainer and is no decision of the author.
@@ -1008,8 +1008,8 @@ flowchart TD
 **Value:** the author makes a prompt correct before any code exists. Agents ask questions and propose edits. Only the author changes the prompt.
 
 - **DR-1 Drafts.** A draft is one Markdown prompt in `.synthesis/drafts/` of the `synthesis` branch, with its images. The author files drafts in folders. A draft stays on the machine until the author accepts a change of an agent, publishes it, starts a run from it, changes its status, or shares it. Then the application commits it to that branch and pushes it. It makes no commit on a code branch for a draft.
-- **DR-2 Agent personas.** An agent has a nickname, a title, a model, and optional instructions. A Project agent is shared through the repository. A Personal agent is on the machine of the author and works in each project. With the agent group switch on, a message to `@all` or to several agents is answered as a group.
-- **DR-3 Discussions.** A discussion is about a passage, a file, a draft, a note, or the Factory of a project (FA-14). The author calls an agent with its nickname in a comment. The Comments panel lists each active and resolved discussion.
+- **DR-2 Agents.** One agent is always there: **Gerald**, the default agent. It answers each comment that names nobody, on every surface, and it is the same agent everywhere: it knows the project, loads the skills that the work needs (KN-2), and remembers (KN-7). The author can add more agent personas and call one with its nickname. An agent has a nickname, a title, a model, and optional instructions. A Project agent is shared through the repository. A Personal agent is on the machine of the author and works in each project. With the agent group switch on, a message to `@all` or to several agents is answered as a group.
+- **DR-3 Discussions.** A discussion is about a passage, a file, a draft, a note, or the Factory of a project (FA-14). The default agent answers each comment. The author can call another agent with its nickname, or send a comment that asks for no answer. The Comments panel lists each active and resolved discussion.
 - **DR-4 Proposals in the text.** An agent proposes hunks to a draft, a prompt, or a project document. The author accepts, rejects, corrects, or discusses each hunk in the text that it changes. An agent also proposes changes to the fields of a task or a feature, and the author decides them in the discussion of that item.
 - **DR-5 Question sets.** An agent asks a set of multiple-choice questions at once. The author answers them one by one.
 - **DR-6 Decompose a draft.** An agent proposes new drafts that replace a large draft, one at a time. The application makes nothing until the author accepts.
@@ -1048,15 +1048,19 @@ sequenceDiagram
 **Value:** agents answer from the decisions of the project and from current sources, not from what the model remembers.
 
 - **KN-1 Ranked search.** Agents rank the specifications, drafts, notes, skills, and documents of the project. BM25 indexes work offline. An optional vector index makes the ranking better.
-- **KN-2 Skills.** Agents find and load built-in skills, the skills of `.synthesis/skills/`, and the skills of the agent ecosystems in the project.
+- **KN-2 Skills.** Agents find and load built-in skills, the skills of `.synthesis/skills/`, and the skills of the agent ecosystems in the project. The application loads the skill of the surface where the author works, and shows the agent a list of the others.
 - **KN-3 Reference documents.** The author selects PDF, Markdown, and text files from any place on the machine. Agents search and read them. The application never changes them.
 - **KN-4 Web search and fetch.** On OpenRouter, agents search the web and read pages through the tools of the provider.
 - **KN-5 MCP servers.** A project connects to MCP servers, and each discussion agent of the project can use their tools. A local command must be trusted before it runs.
 - **KN-6 One tool server.** The application serves its own tools and skills through one MCP server. Each agent uses this one integration point: the discussion agents, the agents of the runs, and an external harness such as Claude Code.
   - **External agents.** The author connects an external harness to one project and can remove the connection at any time. The harness runs on the same machine, and the project must be open.
   - **Limits.** An external agent has the limits of each other agent (FA-14). It gets each tool that a discussion agent has: it reads, asks, proposes in a discussion, pauses new runs, and takes the small actions of the Maintainer inside the same budget (FA-20). The author decides each proposal in the application. An agent can carry out such a decision only on words that the author wrote there.
+- **KN-7 Memory.** The default agent remembers what must outlive a discussion: what the author prefers, what the author decided, and facts that no document states. It also knows the recent work in other discussions.
+  - **Add and forget.** The agent adds an entry when the author asks for it, corrects it, or decides something that matters later. A new entry replaces the ones that it makes untrue. An entry whose source changed is checked before it is used, and an entry that is out of date is retired. "Forget this" erases an entry for good.
+  - **Control.** A discussion shows each change of memory, with an undo. The settings show the whole memory. Memory stays on the machine.
+  - **Modular.** Memory stands behind one contract, so another store or another way to rank can replace the one that is built in.
 
-**Architecture:** BM25 indexes, the embeddings index, the skills registry, the Documents collection, the MCP connections, and the MCP server of the application in the core.
+**Architecture:** BM25 indexes, the embeddings index, the skills registry, the memory with its local store, the Documents collection, the MCP connections, and the MCP server of the application in the core.
 
 ### VO: Voice
 
@@ -1463,7 +1467,7 @@ These questions must have an answer before the related features can start:
 - **Decision inbox:** the one list of everything that waits for the author.
 - **Work queue:** the view of the delivery plan on the Dashboard. Dependency edges and priorities set its order.
 - **Factory Floor:** the docked agent thread of the Factory on the Dashboard. The Maintainer answers in it.
-- **Maintainer:** the agent that watches the Factory and its runs. It proposes changes, and it takes a few small actions that are easy to undo.
+- **Maintainer:** the work of watching the Factory and its runs, which the agent of the Factory Floor does. It proposes changes, and it takes a few small actions that are easy to undo.
 - **Role slot:** a Factory role that an agent persona fills: planning, Maintainer, reconcile, or architecture. One agent can fill each slot.
 - **HLD gap analysis:** the list of HLD features that have no plan item and no specification, or whose text changed after their plan items were made, and of the specifications that name no HLD feature.
 - **Factory orchestrator:** the deterministic code in the core that decides when approved work may start. It is not an AI agent.
@@ -1474,6 +1478,8 @@ These questions must have an answer before the related features can start:
 - **Artifact:** a file with a type: Skill, Agent, Prompt, Spec, Flow, Architecture, Instructions, Scenario, Scratchpad, or Document.
 - **Draft:** one Markdown prompt that the author develops before the work exists.
 - **Discussion:** one conversation about a passage, a file, a draft, a note, or the Factory of a project.
+- **Default agent:** Gerald, the built-in agent that answers where the author names no other one. It keeps the memory.
+- **Memory:** what the default agent keeps between discussions, on the machine of the author.
 - **Agent persona:** an AI agent with a nickname, a title, a model, and optional instructions.
 - **Package:** one proposal that holds a feature, its change requests, and their order.
 - **Proposal:** edits that an agent proposes. The author decides each hunk.

@@ -31,7 +31,7 @@ The application uses the vocabulary of OpenSpec. The author works on a **change*
 17. **PVC-FR-YHBG** In the Factory, the definition of one task is a **change request**. A change request is a change of PVC-FR-HMJD, or an OpenSpec change of PVC-FR-NEXL where OpenSpec mode is on. A text never calls a change request a bare "change".
 17. **PVC-FR-LGCG** The autonomy levels read **Step by step**, **Batch**, and **Run to next gate** in every user-visible text. Their stored values are `step`, `batch`, and `next_gate`.
 17. **PVC-FR-MHUU** The docked agent thread of the Factory on the Dashboard is the **Factory Floor** in every user-visible text and every agent-facing text. No text calls it the Factory agent.
-17. **PVC-FR-KQNC** The agent of the `floor` role slot is the **Maintainer** in every user-visible text and every agent-facing text.
+17. **PVC-FR-KQNC** The role of the `floor` slot is the **Maintainer** in every user-visible text. The Maintainer is the work of keeping the approved work moving, and not an agent of its own, so a text that needs the agent names it by its nickname, which is Gerald unless the author chose another agent.
 17. **PVC-FR-UFTN** A GitHub draft pull request, and the GitHub review state **Changes requested**, keep their GitHub names. They are not changes of PVC-FR-HMJD.
 
 ## Contract surface

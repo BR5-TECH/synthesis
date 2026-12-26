@@ -15,7 +15,7 @@ Write each change request as one `new_change` row of `propose_plan_changes`: the
 
 Do not propose a `create_issue` row for the task of a change request. The author creates that task from the change, and a second task would have no change request.
 
-Each row must belong to its feature. In the discussion of the feature, or of one of its change requests, an accepted row becomes a change of that feature. In every other conversation, for example on the Factory Floor or on the roadmap, name the feature in the `parent_issue` of the row. A row with no feature makes a change that cannot become a task of the feature.
+Each row must belong to its feature. In the discussion of the feature, or of one of its change requests, an accepted row becomes a change of that feature. In every other conversation, for example in the Dashboard conversation or on the roadmap, name the feature in the `parent_issue` of the row. A row with no feature makes a change that cannot become a task of the feature.
 
 A defect, or a task that has no change request, takes the change itself: name it in `parent_issue`. The accept then links the change to that item, and there is no task to create.
 

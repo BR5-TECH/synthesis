@@ -7,12 +7,7 @@
 //!
 //! **A save keeps no record of what it saved** (PST-FR-17): no
 //! most-recently-edited list is written here or anywhere else, and no command of
-//! `PSS-project-settings-storage.md` is invoked for one. What puts an artifact
-//! at the head of the Dashboard's Recently edited widget is the modification
-//! time the write itself gives the artifact's source file, which is a fact about
-//! the project rather than about this application — so an artifact written by an
-//! external editor and one written here reach that widget on identical terms
-//! (`crate::dashboard`, PST-FR-31).
+//! `PSS-project-settings-storage.md` is invoked for one.
 //!
 //! The pure cores (`*_impl`) are unit-tested here without a Tauri runtime.
 
@@ -208,10 +203,7 @@ pub fn load_artifact_contents_by_id(
 /// PST-FR-17: the save keeps **no record of what it saved**. It writes no
 /// most-recently-edited list, invokes no command of
 /// `PSS-project-settings-storage.md` for one, and leaves no application save
-/// history anywhere. The artifact reaches the head of the Dashboard's Recently
-/// edited widget through the modification time this write gives its source file
-/// (PST-FR-31), which is also why a save that fails moves nothing: it changed no
-/// file.
+/// history anywhere.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn save_artifact_contents<R: tauri::Runtime>(
@@ -293,9 +285,7 @@ where
 /// inspected — a Markdown artifact and a plain text file are written as the bytes
 /// they are.
 ///
-/// PST-FR-17: nothing is recorded about the write anywhere. What the write
-/// leaves behind is the file's new modification time, which is what orders the
-/// Dashboard's Recently edited widget (PST-FR-31).
+/// PST-FR-17: nothing is recorded about the write anywhere.
 ///
 /// `pub(crate)` because `crate::prompt_proposals` composes it too: accepting a
 /// change an agent proposed to a prompt artifact writes that file, and PST-FR-09
@@ -349,7 +339,7 @@ pub(crate) fn save_validated_untracked(
     Ok(SaveResult { checksum })
 }
 
-/// The kind hint the UI routes on (PST-FR-08 / PST-FR-12 / DSH-FR-06): a
+/// The kind hint the UI routes on (PST-FR-08): a
 /// `flow` opens in the Flow tab, every other artifact in the Editor (an
 /// `architecture` too: its `.calm.json` name makes it a source file there, per
 /// ESH-FR-SSDV, so the kind does not have to tell it apart),

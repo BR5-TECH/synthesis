@@ -96,6 +96,7 @@ fn a_stored_attachment_is_one_of_the_listed_kinds() {
             "AgentSurface",
             "ChangeActionRequest",
             "RunStartProposal",
+            "DecisionCards",
             "MapNode",
             "MapPlanProposal",
             "Synthesis",
@@ -127,6 +128,19 @@ fn a_stored_attachment_is_one_of_the_listed_kinds() {
     let wire = serde_json::to_value(Attachment::RunStartProposal { item_ids: vec!["t1".into()] })
         .expect("json");
     assert_eq!(wire, serde_json::json!({ "kind": "runStartProposal", "itemIds": ["t1"] }));
+    // CMS-FR-LHGM.
+    let items = vec![crate::comments::DecisionCardItem {
+        inbox_id: "merge:r1".into(),
+        title: "Merge the login".into(),
+    }];
+    let wire = serde_json::to_value(Attachment::DecisionCards { items }).expect("json");
+    assert_eq!(
+        wire,
+        serde_json::json!({
+            "kind": "decisionCards",
+            "items": [{ "inboxId": "merge:r1", "title": "Merge the login" }],
+        })
+    );
 }
 
 // CMS-FR-MKEV: the Synthesis participant is one fixed agent participant:

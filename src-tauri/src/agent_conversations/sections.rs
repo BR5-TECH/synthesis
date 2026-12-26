@@ -267,6 +267,13 @@ fn attachment_line(attachment: &comments::Attachment, reads: &AttachmentReads) -
         comments::Attachment::RunStartProposal { item_ids } => {
             format!("[proposed that the author starts {}]", item_ids.join(", "))
         }
+        // CMS-FR-LHGM: the items as they were named then. The state of each one
+        // comes from the decision inbox.
+        comments::Attachment::DecisionCards { items } => {
+            let items: Vec<String> =
+                items.iter().map(|item| format!("{} ({})", item.title, item.inbox_id)).collect();
+            format!("[showed the author decision cards: {}]", items.join("; "))
+        }
         // AGC-FR-JYBM / AGC-FR-TJDG: the surface as the agent showed it, and
         // what the author sent where they pressed a button.
         comments::Attachment::AgentSurface { surface_id } => {

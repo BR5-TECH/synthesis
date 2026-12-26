@@ -350,7 +350,6 @@ fn index_reading_commands_are_async() {
                 "create_typed_file",
             ][..],
         ),
-        (include_str!("../../dashboard.rs"), &["list_recently_edited_artifacts"][..]),
         (include_str!("../../flow_delivery.rs"), &["find_flow_items_for_draft"][..]),
         (
             include_str!("../../project.rs"),

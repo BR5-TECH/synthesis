@@ -196,6 +196,7 @@ pub(super) fn legacy_document(current: &str, candidate: &str) -> text::HunkDocum
         kind: HunkKind::Replace,
         revision: 0,
         note: None,
+        title: None,
         before: Some(current.clone()),
         after: Some(anchors::normalise_newlines(candidate)),
         anchor: anchors::HunkAnchor {

@@ -26,6 +26,10 @@ pub struct ProposalHunk {
     pub revision: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// What changes, in the words of the agent (PCP-FR-XDXJ). At most
+    /// [`TITLE_BOUND`] characters. It is never written into the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// The exact prompt text this hunk replaces or deletes. Absent for an `add`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<String>,
@@ -107,7 +111,10 @@ impl HunkDocument {
         match self.hunks.iter_mut().find(|h| h.id == hunk_id) {
             Some(slot) => {
                 let revision = slot.revision + 1;
-                *slot = ProposalHunk { id: slot.id.clone(), revision, ..next };
+                // PCP-FR-XDXJ: an update can replace the title. One that gives
+                // none keeps it.
+                let title = next.title.clone().or_else(|| slot.title.take());
+                *slot = ProposalHunk { id: slot.id.clone(), revision, title, ..next };
                 self.revision += 1;
                 true
             }
@@ -177,6 +184,9 @@ pub struct ProposedHunk {
     /// `after_text`). It names the place and is never changed (PDC-FR-WCXD).
     pub trail: Option<String>,
     pub note: Option<String>,
+    /// What changes, as the agent gave it (PPC-FR-VDSF). `plan` keeps it as
+    /// [`short_title`] gives it.
+    pub title: Option<String>,
     /// True for a diagram hunk. Its `before` and `after` are diagram sources
     /// as the agent gave them, with no fence markers (DCP-FR-HXNP). `plan`
     /// turns them into fence text.
@@ -207,6 +217,21 @@ impl Default for DiagramForm {
 
 /// The most characters `lead` or `trail` may hold (PDC-FR-DMTH, PPC-FR-RJCA).
 pub const LEAD_TRAIL_BOUND: usize = 200;
+
+/// The most characters a title holds (PCP-FR-XDXJ).
+pub const TITLE_BOUND: usize = 80;
+
+/// A title as the record keeps it: one line of at most [`TITLE_BOUND`]
+/// characters, or `None` for a blank one. A longer title is cut and ends with
+/// an ellipsis, because a title that is too long is no reason to lose a change.
+pub fn short_title(given: Option<&str>) -> Option<String> {
+    let title = given?.split_whitespace().collect::<Vec<_>>().join(" ");
+    if title.chars().count() <= TITLE_BOUND {
+        return (!title.is_empty()).then_some(title);
+    }
+    let cut: String = title.chars().take(TITLE_BOUND - 1).collect();
+    Some(format!("{}…", cut.trim_end()))
+}
 
 impl ProposedHunk {
     /// One change from the fields a model sent, its kind read from the fields
@@ -240,9 +265,15 @@ impl ProposedHunk {
             lead,
             trail,
             note,
+            title: None,
             diagram: false,
             diagram_form: DiagramForm::default(),
         }
+    }
+
+    /// The change with the title that the agent gave it (PPC-FR-VDSF).
+    pub fn titled(self, title: Option<String>) -> Self {
+        ProposedHunk { title, ..self }
     }
 
     /// One diagram change from the fields a model sent. The kind is read as
@@ -426,6 +457,7 @@ pub fn plan_among(
                 kind: item.kind,
                 revision: 0,
                 note: item.note.clone(),
+                title: short_title(item.title.as_deref()),
                 // DCP-FR-HRQN: the record's kind and its text agree. An
                 // insertion keeps no `before` and a deletion no `after`, so
                 // nothing is stored that acceptance cannot use — and the review
@@ -569,6 +601,7 @@ pub fn whole_document(current: &str, next: &str) -> Vec<ProposedHunk> {
             lead: None,
             trail: None,
             note: None,
+            title: None,
             diagram: false,
             diagram_form: DiagramForm::default(),
         }];
@@ -581,6 +614,7 @@ pub fn whole_document(current: &str, next: &str) -> Vec<ProposedHunk> {
         lead: None,
         trail: None,
         note: None,
+        title: None,
         diagram: false,
         diagram_form: DiagramForm::default(),
     }]

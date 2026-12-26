@@ -364,6 +364,9 @@ fn accepting_an_architecture_diagram_hunk_writes_the_whole_file() {
     let body = std::fs::read_to_string(f.root.path().join(ARCH)).expect("file");
     assert_eq!(body, ARCH_NEW);
     assert_eq!(read_proposal(&f.root, &p.id).unwrap().state, PromptProposalState::Accepted);
+    // PCP-FR-NTEQ: an undo writes the file as it was.
+    assert_eq!(f.undo(&p.id).expect("undone").proposal.state, PromptProposalState::Pending);
+    assert_eq!(std::fs::read_to_string(f.root.path().join(ARCH)).unwrap(), ARCH_BODY);
 }
 
 // PCP-FR-BPII, PCP-FR-ZHLN: an Architecture file that changed since the record

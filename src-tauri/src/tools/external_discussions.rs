@@ -432,7 +432,7 @@ fn target_schema() -> Value {
             "surface": {
                 "type": "string",
                 "enum": surfaces,
-                "description": "The Factory surface. `floor` is the Factory Floor."
+                "description": "The Factory surface. `floor` is the Dashboard conversation, the one conversation of the project."
             },
             "subject": field("The plan item id for `feature` and `change_request`, the item id for `merge`, and the run id for `run` and `failure`. The other surfaces take none."),
         },

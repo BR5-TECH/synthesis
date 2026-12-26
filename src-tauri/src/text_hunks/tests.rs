@@ -237,3 +237,20 @@ fn a_long_context_is_named_before_the_text_is_searched() {
     let absent = replace("not in the text", "x", Some(&over), None);
     assert_eq!(build("some text", &[absent]), Err(PlanError::ContextTooLong(1, ContextSide::Lead)),);
 }
+
+// PCP-FR-XDXJ, PPC-FR-VDSF: a title is one line of at most 80 characters.
+#[test]
+fn a_title_is_one_short_line() {
+    let long = "é".repeat(81);
+    let cut = format!("{}…", "é".repeat(79));
+    let full = "x".repeat(80);
+    for (name, given, kept) in [
+        ("none", None, None),
+        ("blank", Some(" \n "), None),
+        ("two lines", Some(" Cards expire\n after a day "), Some("Cards expire after a day")),
+        ("at the bound", Some(full.as_str()), Some(full.as_str())),
+        ("over the bound", Some(long.as_str()), Some(cut.as_str())),
+    ] {
+        assert_eq!(super::hunks::short_title(given).as_deref(), kept, "{name}");
+    }
+}

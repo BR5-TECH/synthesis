@@ -65,8 +65,11 @@ const PAUSE: [&str; 7] = [
     "hold_item",
 ];
 
-/// CVL-FR-PWEK: the HLD edits of each surface.
-const HLD_EDITS: [&str; 1] = ["propose_prompt_changes"];
+/// FTL-FR-CWDG: the tool that only the surface `floor` takes.
+const CARDS: [&str; 1] = ["show_decisions"];
+
+/// CVL-FR-PWEK: the document edits of each surface.
+const DOCUMENT_EDITS: [&str; 2] = ["propose_prompt_changes", "propose_diagram_changes"];
 
 /// CVL-FR-RWQB: the plan tools.
 const PLAN: [&str; 5] = [
@@ -117,9 +120,10 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
 // `ask_discussion_questions`, the six Factory tools, and the plan-work set
 // (`read_file`, the two HLD read tools, and `propose_new_change`). A turn on the `roadmap`, `feature`, or
 // `change_request` surface is offered the same set without
-// `propose_run_start` and `pause_factory_runs`. Each one is offered
-// `propose_prompt_changes` (CVL-FR-PWEK). No other tool, so no tool that approves, starts,
-// resumes, sets a level or a limit, answers a run question, merges, or writes
+// `propose_run_start` and `pause_factory_runs`. The surface `floor` alone is
+// offered `show_decisions` (FTL-FR-CWDG). Each one is offered
+// `propose_prompt_changes` and `propose_diagram_changes` (CVL-FR-PWEK). No other
+// tool, so no tool that approves, starts, resumes, sets a level or a limit, answers a run question, merges, or writes
 // to a main branch.
 #[test]
 fn a_factory_turn_is_offered_exactly_its_tools() {
@@ -130,7 +134,7 @@ fn a_factory_turn_is_offered_exactly_its_tools() {
     h.mount();
     h.create_agent("arch", "");
     let base: Vec<&[&str]> =
-        vec![&GATHERING, &["ask_discussion_questions"], &FACTORY, &PLAN_WORK, &HLD_EDITS];
+        vec![&GATHERING, &["ask_discussion_questions"], &FACTORY, &PLAN_WORK, &DOCUMENT_EDITS];
     for surface in FactorySurface::ALL {
         let tools = offered(&h, &thread_on(&h, surface));
         let extra: &[&str] = match surface {
@@ -146,6 +150,9 @@ fn a_factory_turn_is_offered_exactly_its_tools() {
         };
         let mut groups = base.clone();
         groups.push(extra);
+        if surface == FactorySurface::Floor {
+            groups.push(&CARDS);
+        }
         let expected = set_of(&groups);
         assert_eq!(tools, expected, "{surface:?}");
     }
@@ -167,9 +174,10 @@ fn a_factory_turn_with_a_plan_is_offered_exactly_its_tools_and_the_plan_tools() 
             &["ask_discussion_questions"],
             &FACTORY,
             &PAUSE,
+            &CARDS,
             &PLAN,
             &PLAN_WORK,
-            &HLD_EDITS
+            &DOCUMENT_EDITS
         ])
     );
     let reconcile = offered(&h, &thread_on(&h, FactorySurface::Reconcile));
@@ -181,7 +189,7 @@ fn a_factory_turn_with_a_plan_is_offered_exactly_its_tools_and_the_plan_tools() 
             &FACTORY,
             &PLAN,
             &PLAN_WORK,
-            &HLD_EDITS
+            &DOCUMENT_EDITS
         ])
     );
 }
@@ -206,7 +214,7 @@ fn a_turn_on_a_file_is_offered_no_factory_tool() {
     )
     .expect("a discussion");
     let tools = offered(&h, &file);
-    for name in FACTORY.into_iter().chain(PAUSE) {
+    for name in FACTORY.into_iter().chain(PAUSE).chain(CARDS) {
         assert!(!tools.contains(name), "{name} offered on a file turn: {tools:?}");
     }
     for name in PLAN_WORK {
@@ -257,7 +265,7 @@ fn no_agent_tool_reaches_an_adhoc_or_an_approval_operation() {
             assert!(!text.contains(word), "{path} names {word}");
         }
     }
-    for tool in FACTORY.into_iter().chain(PAUSE).chain(PLAN_WORK).chain(PLAN) {
+    for tool in FACTORY.into_iter().chain(PAUSE).chain(CARDS).chain(PLAN_WORK).chain(PLAN) {
         assert!(!tool.contains("adhoc") && !tool.contains("approve"), "{tool}");
     }
 }

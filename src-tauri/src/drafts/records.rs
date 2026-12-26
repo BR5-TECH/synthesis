@@ -224,9 +224,8 @@ pub struct DraftSummary {
     /// rename, a status change, a move between drafts folders, and a write under
     /// `assets/`, `comments/`, `proposals/`, `history/`, or `conversation.jsonl`
     /// each move `updated_at` and leave this exactly where it was. That is the
-    /// whole reason it exists — the Dashboard's Active workstreams widget orders
-    /// by *prompt* activity (`PST-project-storage.md` PST-FR-32), which is what
-    /// the author was actually working on.
+    /// whole reason it exists: *prompt* activity is what the author was actually
+    /// working on.
     ///
     /// `None` for a draft that is inconsistent (DRS-FR-15): there is no single
     /// prompt to stat, which is one more thing such a draft cannot answer rather

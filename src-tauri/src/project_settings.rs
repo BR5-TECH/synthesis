@@ -384,9 +384,7 @@ const CHANGES_PANEL_KEY: &str = "changes_panel";
 /// The key an earlier layout of this store wrote a recently-edited MRU under
 /// (PSS-FR-14).
 ///
-/// No value is held under it any more and nothing reads one: the Dashboard's
-/// Recently edited widget is served from the project's artifacts and their
-/// source files instead (`PST-project-storage.md` PST-FR-31). It is named here
+/// No value is held under it any more and nothing reads one. It is named here
 /// only so the ordinary write path can drop it.
 const LEGACY_RECENTLY_EDITED_KEY: &str = "recently_edited";
 

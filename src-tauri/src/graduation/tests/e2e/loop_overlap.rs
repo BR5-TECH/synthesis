@@ -371,7 +371,7 @@ fn a_restart_by_the_maintainer_runs_the_same_phase_again_with_its_text() {
         .run()
         .expect_state(GraduationRunState::Queued)
         .expect_interruption("maintainer_restart")
-        .expect_interruption_detail_is("The Maintainer restarted this turn.")
+        .expect_interruption_detail_is("The agent that watches the runs restarted this turn.")
         .expect_queue_offered_the_run_with_no_loop_standing()
         .driven_again(vec![
             Script::reports_success().writes("src/panel.ts", "2\n"),

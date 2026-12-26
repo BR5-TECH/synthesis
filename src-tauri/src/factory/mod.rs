@@ -25,6 +25,7 @@ pub mod maintainer;
 pub mod merge_rule;
 pub mod orchestrator;
 pub mod reconcile;
+pub mod run_change_facts;
 pub mod run_facts;
 pub mod settings;
 pub mod spend;

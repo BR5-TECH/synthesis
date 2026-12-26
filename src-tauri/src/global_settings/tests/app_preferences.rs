@@ -17,7 +17,8 @@ fn every_field_changed() -> AppPreferences {
         voice_vad_silence_ms: 700,
         voice_vad_sensitivity: VoiceVadSensitivity::High,
         voice_input_mode: VoiceInputMode::Vad,
-        voice_response_mode: VoiceResponseMode::Voice,
+        voice_response_mode: VoiceResponseMode::Text,
+        voice_response_chosen: true,
         voice_spoken_language: "ru".into(),
         voice_echo_cancellation: false,
         voice_input_device: Some(VoiceDevice { id: "in-1".into(), label: "USB Mic".into() }),
@@ -64,8 +65,8 @@ fn every_field_changed() -> AppPreferences {
 // GSS-FR-04, GSS-FR-19, GSS-FR-21, GSS-FR-24, GSS-FR-25, GSS-FR-29,
 // GSS-FR-32, GSS-FR-33, GSS-FR-34, GSS-FR-MSPQ, GSS-FR-TNXL, GSS-FR-KKYO,
 // GSS-FR-UYXH, GSS-FR-FRBK, GSS-FR-OPBH, GSS-FR-JTZE, GSS-FR-TLHZ,
-// GSS-FR-MGNV, GSS-FR-RHYJ, GSS-FR-KOAB, GSS-FR-WYHC, GSS-FR-THBY,
-// GSS-FR-EKHX, GSS-FR-EJVZ: the wire name, the default, and a stored value of each field.
+// GSS-FR-MGNV, GSS-FR-RHYJ, GSS-FR-KOAB, GSS-FR-WYHC, GSS-FR-IGHP,
+// GSS-FR-THBY, GSS-FR-EKHX, GSS-FR-EJVZ: the wire name, the default, and a stored value of each field.
 // The frontend reads camelCase names, and a typo in one is a silent no-op
 // rather than a compile error. The record round-trips through JSON and TOML.
 #[test]
@@ -102,7 +103,8 @@ fn each_field_has_its_wire_name_and_its_default() {
         ("voiceVadSilenceMs", json!(1500), json!(700)),
         ("voiceVadSensitivity", json!("medium"), json!("high")),
         ("voiceInputMode", json!("ptt"), json!("vad")),
-        ("voiceResponseMode", json!("text"), json!("voice")),
+        ("voiceResponseMode", json!("voice"), json!("text")),
+        ("voiceResponseChosen", json!(false), json!(true)),
         ("voiceSpokenLanguage", json!(""), json!("ru")),
         ("voiceEchoCancellation", json!(true), json!(false)),
         // No device is the system default. The field is then absent, and the
@@ -300,6 +302,7 @@ fn a_malformed_voice_value_reads_as_its_default_and_the_rest_stays() {
         ("an unknown sensitivity", "voiceVadSensitivity = \"loud\"\n".to_string(), None),
         ("an unknown input mode", "voiceInputMode = \"shout\"\n".to_string(), None),
         ("a number as a response mode", "voiceResponseMode = 7\n".to_string(), None),
+        ("a text choice flag", "voiceResponseChosen = \"yes\"\n".to_string(), None),
         ("a text echo flag", "voiceEchoCancellation = \"no\"\n".to_string(), None),
         ("a text device", "voiceInputDevice = \"usb\"\n".to_string(), None),
         ("a device with no label", "[voiceOutputDevice]\nid = \"b\"\n".to_string(), None),
@@ -319,5 +322,24 @@ fn a_malformed_voice_value_reads_as_its_default_and_the_rest_stays() {
             ..Default::default()
         };
         assert_eq!(read, expected, "{name}");
+    }
+}
+
+// GSS-FR-IGHP, GSS-FR-WYHC: a stored `text` counts only where the author chose
+// it. An older record holds `text` and no choice, and reads as `voice`.
+#[test]
+fn a_text_response_mode_counts_only_where_the_author_chose_it() {
+    use VoiceResponseMode::{Text, Voice};
+    for (name, stored, read) in [
+        ("an older record", "voiceResponseMode = \"text\"\n", Voice),
+        ("not chosen", "voiceResponseMode = \"text\"\nvoiceResponseChosen = false\n", Voice),
+        ("chosen", "voiceResponseMode = \"text\"\nvoiceResponseChosen = true\n", Text),
+        ("voice", "voiceResponseMode = \"voice\"\nvoiceResponseChosen = true\n", Voice),
+        ("nothing stored", "", Voice),
+    ] {
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = GlobalSettingsStore::with_path(dir.path().join("synthesis.toml"));
+        store.save_app_preferences(toml::from_str(stored).unwrap()).unwrap();
+        assert_eq!(store.load_app_preferences().unwrap().voice_response_mode, read, "{name}");
     }
 }

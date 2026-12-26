@@ -36,6 +36,7 @@ fn propose_and_decide(
                 lead: None,
                 trail: None,
                 note: None,
+                title: None,
                 diagram: false,
                 diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
             }],

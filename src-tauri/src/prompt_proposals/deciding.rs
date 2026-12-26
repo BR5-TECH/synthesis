@@ -52,6 +52,7 @@ where
     if record.state != PromptProposalState::Pending {
         return Err(ERR_ALREADY_DECIDED.to_string());
     }
+    refuse_while_owed(root, proposal_id)?;
     // PCP-FR-ZQAH / PCP-FR-RJHN: a rejection settles an undecided hunk, and an
     // acceptance an undecided or a rejected one. An accepted hunk is final.
     if let Some(hunk_id) = hunk {
@@ -128,9 +129,9 @@ where
         .map_err(|e| e.to_string())?;
 
     if !resolves {
-        announce(app, &BUFFER, &record, PromptProposalChangeCause::Decided);
+        announce(app, root, &BUFFER, &record, PromptProposalChangeCause::Decided);
         return Ok(PromptDecisionOutcome {
-            proposal: record,
+            proposal: served(root, &record),
             resolved: false,
             comment_id: None,
             origin_kind: origin_kind_of(discussion),
@@ -165,14 +166,25 @@ where
         }
     };
 
-    announce(app, &BUFFER, &record, PromptProposalChangeCause::Decided);
+    announce(app, root, &BUFFER, &record, PromptProposalChangeCause::Decided);
     Ok(PromptDecisionOutcome {
-        proposal: record,
+        proposal: served(root, &record),
         resolved: true,
         comment_id,
         origin_kind: origin_kind_of(discussion),
         stopped: None,
     })
+}
+
+/// PCP-FR-14, PCP-FR-SEAY: a journal that a reconciliation left standing holds a
+/// decision comment that could not be appended. No other operation replaces that
+/// journal before the comment is appended. On a pending proposal it is the
+/// comment of an undo.
+pub(super) fn refuse_while_owed(root: &fs::RootFs, proposal_id: &str) -> Result<(), String> {
+    if root.file_info(at(&proposals_dir(root)?, proposal_id, JOURNAL_EXT)).is_ok() {
+        return Err(ERR_ACCEPTANCE_INCOMPLETE.to_string());
+    }
+    Ok(())
 }
 
 /// PCP-FR-ZQAH / PCP-FR-RJHN / PCP-FR-18: whether one hunk is open to a
@@ -230,6 +242,7 @@ where
     if record.state != PromptProposalState::Pending {
         return Err(ERR_ALREADY_DECIDED.to_string());
     }
+    refuse_while_owed(root, proposal_id)?;
     // PCP-FR-XTSA: the hunks are checked in order. The first that is refused
     // ends the list, and a refusal of the first is the call's own error.
     let mut open: Vec<&str> = Vec::with_capacity(hunk_ids.len());

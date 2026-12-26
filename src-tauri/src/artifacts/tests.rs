@@ -39,7 +39,7 @@ fn save_artifact_contents_impl_writes_atomically_and_returns_checksum() {
 
 #[test]
 fn save_is_self_write_then_external_edit_is_a_divergence() {
-    // PST-FR-17, PST-FR-31: a save records the new checksum, so the watcher's recompute
+    // PST-FR-17: a save records the new checksum, so the watcher's recompute
     // matches -> suppressed; a later EXTERNAL edit changes the checksum ->
     // divergence emitted.
     let dir = tempfile::TempDir::new().unwrap();
@@ -133,9 +133,7 @@ fn saves_leave_the_project_local_store_byte_for_byte_what_it_was() {
     );
 }
 
-/// PST-FR-17: a save that fails changes no file, and so moves nothing in the
-/// Dashboard's Recently edited widget — which follows modification times
-/// rather than an account this application keeps of its own writes.
+/// PST-FR-17: a save that fails changes no file and records nothing.
 #[test]
 fn a_failed_save_writes_nothing_and_leaves_no_baseline() {
     let dir = tempfile::TempDir::new().unwrap();
@@ -149,7 +147,7 @@ fn a_failed_save_writes_nothing_and_leaves_no_baseline() {
     );
 }
 
-/// PST-FR-31, FGV-FR-01 / PST-FR-28: a valid Flow is written on the ordinary terms.
+/// FGV-FR-01 / PST-FR-28: a valid Flow is written on the ordinary terms.
 #[test]
 fn a_valid_flow_is_written() {
     let dir = tempfile::TempDir::new().unwrap();
@@ -166,11 +164,10 @@ fn a_valid_flow_is_written() {
     assert_eq!(root.read_text(root.join("flows/a.flow")).unwrap(), body);
 }
 
-/// PST-FR-31, FGV-FR-PMTY / PST-FR-28: an invalid Flow is refused before the write. The
+/// FGV-FR-PMTY / PST-FR-28: an invalid Flow is refused before the write. The
 /// file keeps the bytes it had, no baseline is recorded (so no self-write
 /// suppression entry is left behind for a write that never happened), and
-/// its modification time is untouched — so the artifact's position in
-/// Recently edited is exactly what it was (PST-FR-31).
+/// its modification time is untouched.
 #[test]
 fn an_invalid_flow_is_refused_and_nothing_is_written() {
     let dir = tempfile::TempDir::new().unwrap();
@@ -243,7 +240,7 @@ fn load_artifact_contents_impl_missing_file_is_error_and_records_no_baseline() {
 }
 
 // ------------------------------------------------------------------
-// PST-FR-31 — line-ending normalisation on write (PST-FR-23)
+// Line-ending normalisation on write (PST-FR-22)
 // ------------------------------------------------------------------
 
 /// Configure `root`'s project-public line-ending convention.
@@ -261,7 +258,7 @@ fn set_convention(root: &crate::fs::RootFs, endings: project_settings::LineEndin
 
 #[test]
 fn a_crlf_project_writes_crlf_and_checksums_the_written_bytes() {
-    // PST-FR-23, PST-FR-31: an LF body submitted to a CRLF project is written entirely
+    // PST-FR-23: an LF body submitted to a CRLF project is written entirely
     // with CRLF, and the returned checksum is of those bytes — not of the
     // body that was submitted. That distinction is the whole contract: a
     // checksum over the submitted body would leave the Editor's baseline
@@ -290,7 +287,7 @@ fn a_crlf_project_writes_crlf_and_checksums_the_written_bytes() {
 
 #[test]
 fn an_lf_project_flattens_a_mixed_body() {
-    // PST-FR-23, PST-FR-31, second half: mixed LF and CRLF in, LF throughout out.
+    // PST-FR-23, second half: mixed LF and CRLF in, LF throughout out.
     let dir = tempfile::TempDir::new().unwrap();
     let root = &crate::fs::RootFs::for_root(dir.path());
     set_convention(root, project_settings::LineEndings::Lf);
@@ -416,7 +413,7 @@ fn pst_ts26_an_unclassified_file_resolves_as_text_and_round_trips() {
 
 #[test]
 fn a_classified_artifact_saves_on_the_same_terms() {
-    // The other half of PST-FR-23, PST-FR-31: the type a file carries changes how it
+    // The other half of PST-FR-23: the type a file carries changes how it
     // ROUTES and nothing about how it is written. Both reach disk through
     // the one write path, and neither leaves a record of the save behind
     // (PST-FR-17).

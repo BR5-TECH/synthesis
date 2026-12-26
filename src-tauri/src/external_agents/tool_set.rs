@@ -57,7 +57,7 @@ pub const ACT: [&str; 3] = [
 
 /// EXA contract surface: the tools that ask, propose, decide, pause, and
 /// report. Each one takes a `discussion_id` (EXA-FR-IFAM).
-pub const IN_DISCUSSION: [&str; 20] = [
+pub const IN_DISCUSSION: [&str; 21] = [
     t::ask_user_comment::NAME,
     t::ask_discussion_questions::NAME,
     t::show_surface::NAME,
@@ -76,6 +76,7 @@ pub const IN_DISCUSSION: [&str; 20] = [
     t::factory_tools::PROPOSE_QUEUE_CHANGE,
     t::factory_tools::PROPOSE_RUN_START,
     t::factory_tools::PROPOSE_FOCUS,
+    t::factory_tools::SHOW_DECISIONS,
     t::factory_tools::PAUSE_FACTORY_RUNS,
     t::factory_tools::REPORT_TASK_COVERAGE,
 ];
@@ -149,7 +150,7 @@ fn targets_of(name: &str) -> &'static str {
             "a change, a file, an OpenSpec change, or the map"
         }
         t::propose_prompt_changes::NAME => "a file, or a Factory surface",
-        t::propose_diagram_changes::NAME => "a change or a file",
+        t::propose_diagram_changes::NAME => "a change, a file, or a Factory surface",
         t::propose_change_edits::NAME
         | t::decide_change_edits::NAME
         | t::propose_new_change::NAME
@@ -162,6 +163,8 @@ fn targets_of(name: &str) -> &'static str {
         | t::factory_tools::PAUSE_FACTORY_RUNS => {
             "the Factory surface `floor`, `batch`, `run`, `failure`, or `merge`"
         }
+        // FTL-FR-CWDG.
+        t::factory_tools::SHOW_DECISIONS => "the Factory surface `floor`",
         _ => "any target",
     }
 }

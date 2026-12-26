@@ -267,8 +267,6 @@ pub fn start_watching<R: tauri::Runtime>(
                         prompt_activity_at: at,
                     },
                 );
-                // PST-FR-35: what moves the Dashboard's Active workstreams ordering.
-                crate::dashboard::note_active_drafts_changed(&app_handle);
             }
         }),
     );

@@ -130,6 +130,7 @@ impl Fixture {
         rationale: &str,
     ) -> Result<ProposePromptChangesOutput, ToolRefusal> {
         block_on(self.tool().call(ProposePromptChangesArgs {
+            documents: None,
             path: path.into(),
             updates: None,
             content: Some(content.into()),
@@ -224,9 +225,9 @@ fn it_is_a_portable_tool_with_no_command_or_event_of_its_own() {
 
 #[test]
 fn its_definition_is_byte_identical_wherever_it_appears() {
-    // PPC-FR-02, PPC-FR-XHHT, PPC-FR-RVKS: five arguments, and neither
-    // `content` nor `hunks` is required, because the tool itself asks for
-    // exactly one of them. PPC-FR-03: they are all the arguments, so none names
+    // PPC-FR-02, PPC-FR-XHHT, PPC-FR-RVKS, PPC-FR-DKUP: six arguments. No
+    // form of the change is required, and `path` is not, because the tool
+    // itself asks for exactly one form. PPC-FR-03: they are all the arguments, so none names
     // a conversation, an agent, or a participant.
     let one = Fixture::new();
     let two = Fixture::new();
@@ -242,11 +243,11 @@ fn its_definition_is_byte_identical_wherever_it_appears() {
     assert_eq!(a.description, DESCRIPTION);
 
     let schema = parameters();
-    assert_eq!(schema["required"], serde_json::json!(["path", "rationale"]),);
+    assert_eq!(schema["required"], serde_json::json!(["rationale"]));
     let mut names: Vec<&String> =
         schema["properties"].as_object().expect("properties").keys().collect();
     names.sort();
-    assert_eq!(names, vec!["content", "hunks", "path", "rationale", "updates"]);
+    assert_eq!(names, vec!["content", "documents", "hunks", "path", "rationale", "updates"]);
     for (name, description) in [
         ("path", PATH_DESCRIPTION),
         ("updates", UPDATES_DESCRIPTION),
@@ -367,6 +368,7 @@ fn a_turn_that_is_not_about_a_file_of_the_project_refuses_for_good() {
         ConversationOrigin::stub_note(f.thread_id.clone(), "note-1"),
     ] {
         let refusal = block_on(f.tool_for(origin).call(ProposePromptChangesArgs {
+            documents: None,
             path: PROMPT.into(),
             updates: None,
             content: Some(PROPOSED.into()),
@@ -487,6 +489,7 @@ fn a_pending_proposal_refuses_the_next_call_retryably() {
     );
     assert_eq!(
         block_on(other.call(ProposePromptChangesArgs {
+            documents: None,
             path: PROMPT.into(),
             updates: None,
             content: Some("# Review\n\nMine.\n".into()),
@@ -585,6 +588,7 @@ fn two_turns_racing_one_artifact_record_exactly_one_proposal() {
                     );
                     scope.spawn(move || {
                         block_on(tool.call(ProposePromptChangesArgs {
+                            documents: None,
                             path: PROMPT.into(),
                             updates: None,
                             content: Some(format!("# Review\n\nFrom {nickname}.\n")),
@@ -664,6 +668,7 @@ fn no_project_open_is_the_shared_refusal() {
         Arc::new(AtomicBool::new(false)),
     );
     let refusal = block_on(tool.call(ProposePromptChangesArgs {
+        documents: None,
         path: PROMPT.into(),
         updates: None,
         content: Some(PROPOSED.into()),
@@ -685,6 +690,7 @@ fn each_call_records_the_tool_and_the_path_and_nothing_a_model_composed() {
     let f = Fixture::new();
     let tool = f.tool().with_buffer(&BUFFER);
     block_on(tool.call(ProposePromptChangesArgs {
+        documents: None,
         path: PROMPT.into(),
         updates: None,
         content: Some(PROPOSED.into()),
@@ -694,6 +700,7 @@ fn each_call_records_the_tool_and_the_path_and_nothing_a_model_composed() {
     .expect("recorded");
     let tool = f.tool().with_buffer(&BUFFER);
     block_on(tool.call(ProposePromptChangesArgs {
+        documents: None,
         path: PROMPT.into(),
         updates: None,
         content: Some("# Review\n\nAnother.\n".into()),

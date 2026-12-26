@@ -88,7 +88,7 @@ fn invalid_message() -> &'static str {
 /// one line that names the surface.
 pub fn opening_line(surface: FactorySurface, subject: Option<&str>) -> String {
     let what = match surface {
-        FactorySurface::Floor => "the Factory Floor".to_string(),
+        FactorySurface::Floor => "the project".to_string(),
         FactorySurface::Batch => "the batch decision".to_string(),
         FactorySurface::Reconcile => "Reconcile".to_string(),
         other => {
@@ -130,16 +130,16 @@ pub fn open_impl<R: Runtime>(
     Ok(discussion)
 }
 
-/// FDS-FR-NGPJ: `get_factory_discussion_context(target, selection)` on the
-/// calling thread.
-pub fn context_impl<R: Runtime>(
+/// FDS-FR-NGPJ: `factory_discussion_context(target, selection)` on the calling
+/// thread. In-process: no command serves it.
+pub fn factory_discussion_context<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
     effects: &dyn FactoryEffects<R>,
     target: &DiscussionTarget,
     selection: &FactorySelection,
 ) -> Result<Sees, FactoryError> {
-    let op = Op::start(app, buffer, "get_factory_discussion_context");
+    let op = Op::start(app, buffer, "factory_discussion_context");
     let run = || {
         let (surface, subject) = factory_parts(target)?;
         super::settings::project_root(app)?;

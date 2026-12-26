@@ -14,6 +14,12 @@ impl std::fmt::Display for ToolRefusal {
             ToolRefusal::InvalidArgumentsAt { message, at, of } => {
                 write!(f, "Edit {at} of {of}: {message}")
             }
+            // PPC-FR-TOFM: the path is the model's own, bounded, so that it knows
+            // which entry of `documents` to correct.
+            ToolRefusal::InDocument { path, refusal } => {
+                let path: String = path.chars().take(200).collect();
+                write!(f, "`{path}`: {refusal}")
+            }
             ToolRefusal::InvalidUpdateAt { message, at, of } => {
                 write!(f, "Update {at} of {of}: {message}")
             }

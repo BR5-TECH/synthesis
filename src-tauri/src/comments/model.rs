@@ -304,6 +304,11 @@ pub enum Attachment {
     /// decision; no [`AttachmentInput`] produces one.
     #[serde(rename_all = "camelCase")]
     RunStartProposal { item_ids: Vec<String> },
+    /// CMS-FR-LHGM: the inbox items that an agent shows as decision cards
+    /// (`FTL-factory-tools.md` FTL-FR-PIQM). No [`AttachmentInput`] produces
+    /// one.
+    #[serde(rename_all = "camelCase")]
+    DecisionCards { items: Vec<DecisionCardItem> },
     /// CMS-FR-OIUO: a node reference of the Map. As the attachment of a human
     /// comment it is the **focus** of the turn the comment triggers
     /// (`MPR-map-plan-proposals.md` MPR-FR-PMLX). Stored as appended; this module
@@ -328,6 +333,15 @@ pub enum Attachment {
     /// CMS-FR-KVDV: the advisors of a Meta reply (AGC-FR-VDOO). Appears through
     /// an agent turn's append alone.
     Advisors(AdvisorsList),
+}
+
+/// CMS-FR-LHGM: one inbox item of a `decision_cards` attachment, with its title
+/// at the time of the comment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionCardItem {
+    pub inbox_id: String,
+    pub title: String,
 }
 
 /// CMS-FR-YQAX: the change a `proposal_hunk` of a change edit proposal names.

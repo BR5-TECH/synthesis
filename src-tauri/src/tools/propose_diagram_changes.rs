@@ -39,7 +39,7 @@ use super::proposal_updates::{
 use super::propose_draft_changes::{
     context_too_long, target_for, PATH_LOG_CHARS, PROPOSAL_HUNKS_OVERLAP, PROPOSAL_NO_HUNKS,
 };
-use super::propose_prompt_changes::is_project_relative;
+use super::propose_prompt_changes::{is_project_relative, is_reconcile, refuse_non_hld_file};
 use super::{
     log_tool_refusal_with, log_tool_success, require_open_project, ToolRefusal,
     PROMPT_PROPOSAL_RATIONALE_BLANK, PROPOSAL_NO_CHANGE, PROPOSAL_RATIONALE_BLANK,
@@ -73,7 +73,7 @@ mod tests;
 pub const NAME: &str = "propose_diagram_changes";
 
 /// PDM-FR-MBHW: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Propose edits to Mermaid diagrams and CALM architecture diagrams in the prompt of the change under discussion, or in the prompt, project document, or architecture file under discussion, when you can see how a diagram would be better and want the author to decide. Use this tool for every edit to a Mermaid diagram or a CALM diagram, and for every edit to an architecture file (`*.calm.json`), which is one CALM diagram in whole. An edit to a diagram never goes in a text edit, and never in the same call as text edits: send the text edits in their own call. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Pass a list of diagram edits. To edit a diagram, give in `before` its **current source**, copied character for character from the file as you read it, and give in `after` the **complete new source**. To remove a diagram, give `before` alone. To add a diagram, give `after` and put the exact text it follows in `after_text`, and give `kind` `calm` for a CALM diagram. Give the source only: leave out the fence markers and the word `mermaid` or `calm`. For an architecture file, `before` is the whole file and `after` is the whole new file; you can not add or remove its diagram. The source in `before` must belong to exactly one diagram of the file. Where two diagrams hold the same source, put the exact text immediately before the diagram in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each. The new source must be valid Mermaid for a Mermaid diagram, and a JSON object with a `nodes` array for a CALM diagram. A source that does not parse is refused with the parse error, and you correct the source and call again. A diagram of another language can not be changed with this tool. Say why the edits are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. When a proposal of this file is already open, your diagram edits join it, and the author decides each one on its own. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. When your proposal is still open and the discussion asks for a different diagram, send `updates` in place of `diagrams`. Each update gives `action`: `change` with the `id` of a diagram edit and its new fields, `add` with the fields of a new diagram edit, or `withdraw` with the `id` of a diagram edit you no longer offer. It reaches only the file you were asked about, and it edits nothing — the file is not rewritten unless the author accepts.";
+pub const DESCRIPTION: &str = "Propose edits to Mermaid diagrams and CALM architecture diagrams in the prompt of the change under discussion, or in the prompt, project document, or architecture file under discussion, when you can see how a diagram would be better and want the author to decide. Use this tool for every edit to a Mermaid diagram or a CALM diagram, and for every edit to an architecture file (`*.calm.json`), which is one CALM diagram in whole. An edit to a diagram never goes in a text edit, and never in the same call as text edits: send the text edits in their own call. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Pass a list of diagram edits. To edit a diagram, give in `before` its **current source**, copied character for character from the file as you read it, and give in `after` the **complete new source**. To remove a diagram, give `before` alone. To add a diagram, give `after` and put the exact text it follows in `after_text`, and give `kind` `calm` for a CALM diagram. Give the source only: leave out the fence markers and the word `mermaid` or `calm`. For an architecture file, `before` is the whole file and `after` is the whole new file; you can not add or remove its diagram. The source in `before` must belong to exactly one diagram of the file. Where two diagrams hold the same source, put the exact text immediately before the diagram in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each. The new source must be valid Mermaid for a Mermaid diagram, and a JSON object with a `nodes` array for a CALM diagram. A source that does not parse is refused with the parse error, and you correct the source and call again. A diagram of another language can not be changed with this tool. When you edit a diagram, keep the id of each step that stays, also where its text or its place changes, and give a new step a new id: the author sees the steps compared by their ids. Say why the edits are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. When a proposal of this file is already open, your diagram edits join it, and the author decides each one on its own. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. When your proposal is still open and the discussion asks for a different diagram, send `updates` in place of `diagrams`. Each update gives `action`: `change` with the `id` of a diagram edit and its new fields, `add` with the fields of a new diagram edit, or `withdraw` with the `id` of a diagram edit you no longer offer. It reaches only the file you were asked about, and it edits nothing — the file is not rewritten unless the author accepts.";
 
 const PATH_DESCRIPTION: &str = "The path of the file that holds the diagrams: the change-relative path of the change's prompt, or the project-relative path of the prompt or project document under discussion.";
 
@@ -221,6 +221,9 @@ pub struct DiagramArg {
     pub kind: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
+    /// PDM-FR-EYPN: what changes, in the words of the subject.
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 impl DiagramArg {
@@ -234,6 +237,7 @@ impl DiagramArg {
             self.trail.clone(),
             self.note.clone(),
         )
+        .titled(self.title.clone())
     }
 }
 
@@ -279,6 +283,7 @@ fn updates_schema() -> serde_json::Value {
     );
     if let Some(properties) = schema["items"]["properties"].as_object_mut() {
         properties.insert("kind".into(), kind_property());
+        properties.insert("title".into(), proposal_updates::title_property());
     }
     schema
 }
@@ -303,6 +308,7 @@ fn diagram_properties() -> serde_json::Value {
         "lead": { "type": "string", "description": LEAD_DESCRIPTION },
         "trail": { "type": "string", "description": TRAIL_DESCRIPTION },
         "note": { "type": "string", "description": NOTE_DESCRIPTION },
+        "title": proposal_updates::title_property(),
     })
 }
 
@@ -314,7 +320,8 @@ fn diagram_properties() -> serde_json::Value {
 enum Target<'a> {
     /// A draft: its prompt is the file.
     Draft { draft_id: &'a str, thread_id: &'a str },
-    /// An artifact: a prompt or a project document.
+    /// A file of the project: the artifact of the conversation, or the file
+    /// that a factory turn names.
     Artifact { thread_id: &'a str },
 }
 
@@ -322,7 +329,7 @@ fn target_of(origin: &ConversationOrigin) -> Result<Target<'_>, ToolRefusal> {
     if let Some(draft_id) = origin.draft_id() {
         return Ok(Target::Draft { draft_id, thread_id: origin.discussion_id() });
     }
-    if origin.is_artifact() {
+    if origin.is_artifact() || origin.is_factory() {
         return Ok(Target::Artifact { thread_id: origin.discussion_id() });
     }
     Err(ToolRefusal::NotADocumentConversation)
@@ -456,6 +463,8 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
         if !path_is_valid(&target, &args.path) {
             return Err(path_missing(&target));
         }
+        // PDM-FR-LJGN: on a factory turn, the files that the text tool reaches.
+        refuse_non_hld_file(&self.app, &self.origin, args.path.trim())?;
         if crate::comments::spoken_part(&args.rationale).is_none() {
             return Err(ToolRefusal::InvalidArguments(RATIONALE_NO_SPOKEN_PART));
         }
@@ -569,7 +578,12 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
                         thread_id,
                     },
                 )
-                .map(|_| ())
+                .map(|recorded| {
+                    // RCN-FR-RXQO: a proposal of a reconcile turn is a finding.
+                    if is_reconcile(&self.origin) {
+                        crate::factory::reconcile::note_hld_proposal(&self.app, &recorded.id, path);
+                    }
+                })
                 .map_err(|refusal| prompt_record_refusal(refusal, &Additions::of_hunks(hunks)))
             }
         }

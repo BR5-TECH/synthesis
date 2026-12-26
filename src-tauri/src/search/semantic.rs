@@ -121,6 +121,10 @@ pub fn spec_hits(
                 snippet: Some(snippet_of(&hit.text)),
                 document_id: None,
                 draft_id: None,
+                comment_id: None,
+                author: None,
+                at: None,
+                topic: None,
             })
         })
         .take(limit)
@@ -159,6 +163,10 @@ pub fn document_hits(
                 snippet: Some(snippet_of(&hit.text)),
                 document_id: Some(entry.id),
                 draft_id: None,
+                comment_id: None,
+                author: None,
+                at: None,
+                topic: None,
             })
         })
         .take(limit)
@@ -194,6 +202,10 @@ pub fn draft_hits(hits: Vec<ChunkHit>, root: &crate::fs::RootFs, limit: usize) -
                 snippet: Some(snippet_of(&hit.text)),
                 document_id: None,
                 draft_id: Some(record.id),
+                comment_id: None,
+                author: None,
+                at: None,
+                topic: None,
             })
         })
         .take(limit)

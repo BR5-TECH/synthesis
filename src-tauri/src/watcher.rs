@@ -148,7 +148,7 @@ pub fn split_attribution(changed: &mut Vec<String>) -> bool {
 /// Decide how a single changed path routes, given the tracker's baseline for it
 /// (`tracked`) and its freshly-computed on-disk checksum (`current`, `None` if
 /// the file is gone). This is the routing the watcher callback composes over a
-/// batch; isolating it keeps PST-FR-16 / PST-FR-17, PST-FR-31's "the two channels never
+/// batch; isolating it keeps PST-FR-16's "the two channels never
 /// cross-fire" claim testable without a runtime.
 pub fn route_watch_change(tracked: Option<&str>, current: Option<&str>) -> WatchRoute {
     match (tracked, current) {
@@ -410,11 +410,6 @@ pub fn start_watching<R: tauri::Runtime>(
             // still reach the skills index.
             crate::bm25_index::request_pass(&app_handle, crate::bm25_index::PassScope::ARTIFACTS);
             let tracker = app_handle.project_store::<ContentTracker>();
-            // PST-FR-35: whether what the Recently edited widget enumerates, or
-            // how it orders, may have moved. Set from BOTH channels below — a
-            // content modification to a path that resolves to an artifact, and
-            // any structural change — because both alter what PST-FR-31 reads.
-            let mut recently_edited_moved = false;
             // ASC-FR-22: the structural paths, so the emitted payload can name
             // the ones that are gone. Collected rather than counted because the
             // count alone tells a consumer that *something* changed and never
@@ -430,25 +425,6 @@ pub fn start_watching<R: tauri::Runtime>(
                     None => None,
                 };
                 let route = route_watch_change(tracked.as_deref(), current.as_deref());
-                // PST-FR-35 carries **no self-write suppression**: a write this
-                // application performed moves the file's modification time and
-                // must therefore move the widget, which is the whole point of
-                // ordering by that time. So the quiet route — a save of ours,
-                // already recorded — counts here exactly as an external edit
-                // does, where the path resolves to an artifact.
-                //
-                // Guarded on `!recently_edited_moved` first: the event is one
-                // per batch, so once a path has earned it there is nothing to
-                // learn from classifying the rest — and classification can read
-                // a Markdown file's frontmatter (ASC-FR-04), which is not work
-                // to repeat across a checkout's worth of paths on the notify
-                // thread.
-                if !recently_edited_moved
-                    && matches!(route, WatchRoute::Content(_) | WatchRoute::Quiet)
-                    && crate::artifacts::resolved_type(&root_owned, rel).is_some()
-                {
-                    recently_edited_moved = true;
-                }
                 match route {
                     WatchRoute::Content(new_ck) => {
                         // Adopt the new checksum so a duplicate batch for the
@@ -475,12 +451,6 @@ pub fn start_watching<R: tauri::Runtime>(
                 }
                 folders
             });
-            // PST-FR-35: a structural change alters which artifacts exist and
-            // therefore what the widget enumerates, whatever their modification
-            // times say.
-            if recently_edited_moved || !changed_folders.is_empty() {
-                crate::dashboard::note_recently_edited_changed(&app_handle);
-            }
             // ASC-FR-JYXO: a burst that changes no answer of the tree reads —
             // the content edit of a file whose type stays — fires no event.
             if !changed_folders.is_empty() {

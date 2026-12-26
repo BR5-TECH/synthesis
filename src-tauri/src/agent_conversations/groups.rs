@@ -30,7 +30,7 @@ const CLASSIFIER_INSTRUCTIONS_CHARS: usize = 2_000;
 
 /// CVL-FR-HNGB: the tools an advisor turn does not carry — the tools that end a
 /// turn on a contribution, and the tools that decide a proposal.
-pub(super) const ADVISOR_WITHHELD_TOOLS: [&str; 22] = [
+pub(super) const ADVISOR_WITHHELD_TOOLS: [&str; 23] = [
     crate::tools::ask_user_comment::NAME,
     crate::tools::request_document_export::NAME,
     // CVL-FR-HNGB / SSF-FR-DNZK: a panel ends a turn on a contribution.
@@ -55,6 +55,8 @@ pub(super) const ADVISOR_WITHHELD_TOOLS: [&str; 22] = [
     crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
     crate::tools::factory_tools::PROPOSE_RUN_START,
     crate::tools::factory_tools::PROPOSE_FOCUS,
+    // FTL-FR-PIQM: decision cards end a turn on a contribution.
+    crate::tools::factory_tools::SHOW_DECISIONS,
     // The coverage check has one reporter: the turn that answers the author.
     crate::tools::factory_tools::REPORT_TASK_COVERAGE,
     // CVL-FR-HNGB, MNT-FR-YJOJ: an advisor acts on nothing.

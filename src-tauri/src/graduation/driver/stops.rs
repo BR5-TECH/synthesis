@@ -141,7 +141,9 @@ pub(super) fn stop_of_failure(failure: &TurnFailure, limit_ms: u64) -> Stop {
 pub(in crate::graduation) fn detail_of(reason: GraduationInterruptionReason) -> &'static str {
     match reason {
         GraduationInterruptionReason::AuthorPause => "You paused this run.",
-        GraduationInterruptionReason::MaintainerRestart => "The Maintainer restarted this turn.",
+        GraduationInterruptionReason::MaintainerRestart => {
+            "The agent that watches the runs restarted this turn."
+        }
         GraduationInterruptionReason::ExecutionAbandoned => {
             "The application stopped while this run was working."
         }

@@ -58,6 +58,7 @@ pub fn line_changes(current: &str, next: &str) -> Vec<ProposedHunk> {
                 lead: non_empty(lead_context_from(&current, start, floor)),
                 trail: non_empty(trail_context_to(&current, end, ceiling)),
                 note: None,
+                title: None,
                 diagram: false,
                 diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
             });
@@ -72,6 +73,7 @@ pub fn line_changes(current: &str, next: &str) -> Vec<ProposedHunk> {
                 lead: non_empty(lead_context_from(&current, line, floor)),
                 trail: non_empty(trail_context_to(&current, start, ceiling)),
                 note: None,
+                title: None,
                 diagram: false,
                 diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
             });
@@ -87,6 +89,7 @@ pub fn line_changes(current: &str, next: &str) -> Vec<ProposedHunk> {
                 lead: None,
                 trail: non_empty(trail_context_to(&current, first, ceiling.max(first))),
                 note: None,
+                title: None,
                 diagram: false,
                 diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
             });

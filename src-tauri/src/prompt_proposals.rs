@@ -18,6 +18,7 @@
 //!   <proposal-id>.content   — a legacy whole candidate (PCP-FR-LGXQ), never written now
 //!   <proposal-id>.prior     — the artifact's bytes before an acceptance
 //!   <proposal-id>.journal   — the standing acceptance, when one stands
+//!   <proposal-id>.undo      — the file before the last acceptance (PCP-FR-IYQE)
 //! ```
 //!
 //! The record and the hunks are separate files because the hunks are a
@@ -86,6 +87,8 @@ const CONTENT_EXT: &str = "content";
 const HUNKS_EXT: &str = "hunks";
 const PRIOR_EXT: &str = "prior";
 const JOURNAL_EXT: &str = "journal";
+/// PCP-FR-IYQE: what the undo of the last acceptance needs.
+const UNDO_EXT: &str = "undo";
 
 /// PCP-FR-LGXQ: the fixed id of a legacy proposal's one hunk.
 pub const LEGACY_HUNK_ID: &str = "legacy";
@@ -419,6 +422,8 @@ mod recording;
 /// The rollback of an update that did not complete, which every proposal store
 /// shares.
 pub(crate) mod rollback;
+/// Taking back the last acceptance.
+mod undoing;
 /// The one path that updates the open proposal.
 mod updating;
 
@@ -434,6 +439,7 @@ pub use ledger::{derive_state, HunkCounts, HunkLedgerRow, HunkState};
 pub use model::*;
 pub use reconcile::*;
 pub use recording::*;
+pub use undoing::*;
 pub use updating::*;
 
 #[cfg(test)]

@@ -55,6 +55,7 @@ pub struct PromptProposalsChanged {
 /// failed because the notification of it could not be delivered.
 pub fn announce<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
     buffer: &'static LogBuffer,
     proposal: &PromptChangeProposal,
     cause: PromptProposalChangeCause,
@@ -67,7 +68,7 @@ pub fn announce<R: tauri::Runtime>(
         PROMPT_PROPOSALS_CHANGED,
         PromptProposalsChanged {
             artifact_id: proposal.artifact_id.clone(),
-            proposal: proposal.clone(),
+            proposal: served(root, proposal),
             cause,
         },
     );
@@ -175,7 +176,7 @@ where
     for record in list_proposals_impl(&root, &artifact_id) {
         let _ = reconcile(&app, &root, &repo_store, &record.id);
     }
-    Ok(list_proposals_impl(&root, &artifact_id))
+    Ok(list_proposals_impl(&root, &artifact_id).iter().map(|p| served(&root, p)).collect())
 }
 
 /// PCP-FR-LDHK: the proposal's hunks and their placements against the file as
@@ -394,8 +395,8 @@ where
 {
     let proposal = hold_hunk_impl(root, proposal_id, hunk_id, discussing)
         .inspect_err(|e| log_refusal(app, "hold_hunk", e))?;
-    announce(app, &BUFFER, &proposal, PromptProposalChangeCause::Held);
-    Ok(proposal)
+    announce(app, root, &BUFFER, &proposal, PromptProposalChangeCause::Held);
+    Ok(served(root, &proposal))
 }
 
 /// PCP-FR-EDTW: the author's own text over one undecided hunk. It is not a
@@ -509,7 +510,7 @@ where
     };
     let resolved = record.state != PromptProposalState::Pending;
     Ok(PromptDecisionOutcome {
-        proposal: record,
+        proposal: served(root, &record),
         resolved,
         comment_id,
         origin_kind: origin_kind_of(discussion),

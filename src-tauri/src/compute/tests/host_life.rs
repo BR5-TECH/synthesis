@@ -155,8 +155,8 @@ async fn a_host_of_each_kind_outlives_each_rule_for_runs() {
         let logged = crate::logging::BUFFER.query(&Default::default(), None, 5000).unwrap();
         let logged = serde_json::to_string(&logged.records).unwrap();
         assert!(logged.contains("cloud host operation") && logged.contains("set_up"));
-        for secret in [host.id.as_str(), "Box", "192.0.2.1", "ssh-ed25519"] {
-            assert!(!logged.contains(secret), "{secret}");
+        for word in [host.id.as_str(), "Box", "192.0.2.1", "ssh-ed25519"] {
+            assert!(!logged.contains(word), "{word}");
         }
     }
 }

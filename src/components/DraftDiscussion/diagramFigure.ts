@@ -13,6 +13,7 @@
  */
 import { cachedCalm, readCalm, releaseCalm, showCalm } from "../../calm/read";
 import type { CalmResult } from "../../calm/types";
+import { markMermaidSteps, wireSteps, type FigureSteps } from "./diagramStepMarks";
 import { logDebug } from "../../logging";
 import { CALM_DIAGRAM_LABEL } from "../CalmDiagram/labels";
 import type { DiagramKind } from "../diagramKind";
@@ -56,6 +57,14 @@ function errorNodes(source: string, error: { summary: string; detail?: string })
   return [line, text];
 }
 
+/** What a figure says of its diagram, and the steps that it draws as controls. */
+export interface FigureLook {
+  /** DCR-FR-APBE: which diagram of the hunk this is, as the first word of its name. */
+  side?: "Proposed" | "Current";
+  /** DCR-FR-KDBG, DCR-FR-JGBZ. */
+  steps?: FigureSteps | null;
+}
+
 /**
  * Draws the diagram of `source` into `host`, and again when the theme changes.
  * Returns the function that stops it. The cache of renders keeps the diagram
@@ -65,8 +74,10 @@ export function mountDiagramFigure(
   host: HTMLElement,
   source: string,
   kind: DiagramKind = "mermaid",
+  look: FigureLook = {},
 ): () => void {
-  if (kind === "calm") return mountCalmHunkFigure(host, source);
+  if (kind === "calm") return mountCalmHunkFigure(host, source, look);
+  const { side = "Proposed", steps = null } = look;
   const owner = {};
   let live = true;
   let generation = 0;
@@ -91,11 +102,16 @@ export function mountDiagramFigure(
     }
     const figure = document.createElement("div");
     figure.className = "mermaid-diagram hunk__diagram-figure";
-    figure.setAttribute("role", "img");
-    figure.setAttribute("aria-label", "Proposed Mermaid diagram");
+    // DCR-FR-JGBZ: a picture has no controls in it, so a figure with steps is a group.
+    figure.setAttribute("role", steps ? "group" : "img");
+    figure.setAttribute("aria-label", `${side} Mermaid diagram`);
     // EDT-FR-JBZU: a link in a diagram does nothing here either.
     figure.addEventListener("click", (event) => event.preventDefault());
     figure.appendChild(svg);
+    if (steps) {
+      markMermaidSteps(svg, steps);
+      wireSteps(figure);
+    }
     settle([figure]);
   };
 
@@ -146,7 +162,11 @@ export function mountDiagramFigure(
 }
 
 /** DCR-FR-XNPE / CAD-FR-IPRR: the new CALM diagram of a hunk, as an inline canvas. */
-function mountCalmHunkFigure(host: HTMLElement, source: string): () => void {
+function mountCalmHunkFigure(
+  host: HTMLElement,
+  source: string,
+  { side = "Proposed", steps = null }: FigureLook,
+): () => void {
   const owner = {};
   let live = true;
 
@@ -169,10 +189,11 @@ function mountCalmHunkFigure(host: HTMLElement, source: string): () => void {
     }
     const figure = document.createElement("div");
     figure.className = "hunk__diagram-figure";
-    figure.setAttribute("role", "img");
-    figure.setAttribute("aria-label", `Proposed ${CALM_DIAGRAM_LABEL}`);
+    figure.setAttribute("role", steps ? "group" : "img");
+    figure.setAttribute("aria-label", `${side} ${CALM_DIAGRAM_LABEL}`);
     settle([figure]);
-    mountCalmFigure(figure, result.layout);
+    mountCalmFigure(figure, result.layout, steps);
+    if (steps) wireSteps(figure);
   };
 
   if (source.trim() === "") {

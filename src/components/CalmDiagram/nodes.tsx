@@ -8,6 +8,7 @@ import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 
 import { SHOWN_INTERFACES } from "../../calm/layout";
 import type { CalmNodeView, CalmShape } from "../../calm/types";
+import type { stepAttributes } from "../DraftDiscussion/diagramStepMarks";
 
 export interface CalmNodeData extends Record<string, unknown> {
   node: CalmNodeView;
@@ -17,6 +18,8 @@ export interface CalmNodeData extends Record<string, unknown> {
   inFlow: boolean;
   /** CAD-FR-KUBU: the details panel shows this node. */
   selected: boolean;
+  /** DCR-FR-KDBG: the attributes of a step of a diagram hunk. */
+  step?: ReturnType<typeof stepAttributes> & { tabIndex: number };
 }
 
 export type CalmFlowNode = Node<CalmNodeData, "calmNode" | "calmGroup">;
@@ -114,6 +117,7 @@ export function CalmNodeCard({ data }: NodeProps<CalmFlowNode>) {
     <div
       className={`calm-node calm-node--${node.shape} ${stateClass(data)}`}
       data-calm-node={node.id}
+      {...data.step}
     >
       <Ends />
       <div className="calm-node__head">
@@ -144,6 +148,7 @@ export function CalmGroupBox({ data }: NodeProps<CalmFlowNode>) {
     <div
       className={`calm-group calm-group--${node.group ?? "composed-of"} ${stateClass(data)}`}
       data-calm-node={node.id}
+      {...data.step}
     >
       <Ends />
       <div className="calm-group__head">

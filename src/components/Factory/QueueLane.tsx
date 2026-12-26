@@ -6,22 +6,17 @@
  */
 import { Fragment, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 
-import { openUrl } from "@tauri-apps/plugin-opener";
-
-import * as api from "../../api";
-import { logInfo, logWarn } from "../../logging";
 import { openGo } from "../../state/batchDecision";
-import { factoryErrorCode } from "../../state/factoryErrors";
 import type { FactoryRoute } from "../../state/factoryRoutes";
-import { showFactoryRefusal } from "../../state/factoryToasts";
-import type { FactoryLevel, FactoryState, MergeRule, ShelfEntry } from "../../types";
-import { OverflowMenu, type OverflowMenuEntry } from "../OverflowMenu";
+import type { FactoryState, ShelfEntry } from "../../types";
+import { OverflowMenu } from "../OverflowMenu";
 import { formatRelative } from "../ProjectPicker";
 import { PointMenu } from "../PointMenu";
-import { LEVELS, levelLabel } from "./factoryModel";
-import { ExternalBlockerDialog, removeExternalBlocker, ShelfDialog, takeOffShelf } from "./ItemDialogs";
+import { levelLabel } from "./factoryModel";
+import { takeOffShelf } from "./ItemDialogs";
+import { useItemMenu } from "./itemMenu";
 import { chipRoute, laneCanGo, needsStart, type QueueChip, type QueueLane } from "./queueModel";
-import { ReleaseHold, releaseHold } from "./ReleaseHold";
+import { ReleaseHold } from "./ReleaseHold";
 
 interface LaneProps {
   lane: QueueLane;
@@ -41,68 +36,15 @@ interface LaneProps {
   onMoveKey: (e: KeyboardEvent, itemId: string) => void;
   /** The name of an item of the plan. */
   nameOf: (itemId: string) => string;
-  onLevel: (itemId: string, level: FactoryLevel | null) => Promise<void>;
   onState: (state: FactoryState) => void;
   onRoute: (route: FactoryRoute) => void;
 }
 
-const FLOW_REASON = "The plan must be a GitHub Project";
-
-async function setMergeRule(itemId: string, rule: MergeRule | null, onState: (state: FactoryState) => void): Promise<void> {
-  try {
-    const next = await api.setFactoryMergeRule({ kind: "item", itemId }, rule);
-    logInfo(["frontend"], "own merge rule changed", { rule: rule ?? "project" });
-    onState(next);
-  } catch (e) {
-    logWarn(["frontend"], "own merge rule refused", { code: factoryErrorCode(e) });
-    showFactoryRefusal("Merge rule not changed", e);
-  }
-}
-
-export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved, dragProps, onMoveKey, nameOf, onLevel, onState, onRoute }: LaneProps) {
-  const [dialog, setDialog] = useState<{ kind: "shelf" | "blocker"; itemId: string; name: string } | null>(null);
+export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved, dragProps, onMoveKey, nameOf, onState, onRoute }: LaneProps) {
   const [chipMenu, setChipMenu] = useState<{ chip: QueueChip; x: number; y: number; opener: HTMLElement } | null>(null);
   const isFeature = lane.kind === "feature";
   const ownLevel = state.autonomy.items.find((m) => m.itemId === lane.itemId)?.level ?? null;
 
-  /** WQU-FR-MMNV, WQU-FR-LVUN: the entries that a lane and a chip share. */
-  const shared = (itemId: string, name: string): OverflowMenuEntry[] => {
-    const item = state.items.find((i) => i.itemId === itemId);
-    return [
-      ...(item?.status === "held" ? [{ label: "Release", onSelect: () => void releaseHold(itemId, onState) }] : []),
-      { label: "Put on the shelf…", onSelect: () => setDialog({ kind: "shelf", itemId, name }) },
-      {
-        label: "Waits for another project…",
-        onSelect: () => setDialog({ kind: "blocker", itemId, name }),
-        ...(isGithub ? {} : { disabled: FLOW_REASON }),
-      },
-      ...(item?.externalWaits ?? []).flatMap((wait) => [
-        {
-          label: `Open issue: ${wait.title}`,
-          onSelect: () => void openUrl(wait.url).catch(() => logWarn(["frontend"], "external blocker not opened", {})),
-        },
-        { label: `Remove: ${wait.title}`, onSelect: () => void removeExternalBlocker(itemId, wait.url, onState) },
-      ]),
-    ];
-  };
-  /** WQU-FR-SHRU: the own level of an item, else the one above it. */
-  const levels = (itemId: string, above: string): OverflowMenuEntry[] => {
-    const own = state.autonomy.items.find((m) => m.itemId === itemId)?.level ?? null;
-    return [
-      { label: above, checked: own === null, onSelect: () => void onLevel(itemId, null) },
-      ...LEVELS.map((l) => ({ label: l.label, checked: own === l.level, onSelect: () => void onLevel(itemId, l.level) })),
-    ];
-  };
-  /** FMR-FR-FJRP: the own merge rule of a feature, else the one of the project. It changes also while its work runs. */
-  const mergeRules = (itemId: string): OverflowMenuEntry[] => {
-    const own = state.mergeRule.features.find((f) => f.itemId === itemId)?.rule ?? null;
-    const set = (rule: MergeRule | null) => () => void setMergeRule(itemId, rule, onState);
-    return [
-      { label: "Merge: project rule", checked: own === null, onSelect: set(null) },
-      { label: "Merge: ask me", checked: own === "ask", onSelect: set("ask") },
-      { label: "Merge: when green", checked: own === "when_green", onSelect: set("when_green") },
-    ];
-  };
   const goScope = isFeature ? { kind: "feature" as const, itemId: lane.itemId } : { kind: "items" as const, itemIds: [lane.itemId] };
   const go = () => openGo({ scope: goScope, name: lane.name });
 
@@ -150,13 +92,20 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
   // The lane can go with the dialog, for example on the shelf. The queue then
   // takes the focus, so the keyboard stays in it.
   const laneRef = useRef<HTMLDivElement>(null);
-  const closeDialog = () => {
-    const queue = laneRef.current?.closest<HTMLElement>('[data-testid="work-queue"]');
-    setDialog(null);
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body) (laneRef.current ?? queue)?.focus();
-    });
-  };
+  const queueRef = useRef<HTMLElement | null>(null);
+  const { levels, mergeRules, shared, dialog } = useItemMenu({
+    state,
+    isGithub,
+    onState,
+    returnFocus: () => {
+      queueRef.current = laneRef.current?.closest<HTMLElement>('[data-testid="work-queue"]') ?? null;
+      return laneRef.current;
+    },
+    onDialogClosed: () =>
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) (laneRef.current ?? queueRef.current)?.focus();
+      }),
+  });
 
   return (
     <>
@@ -235,12 +184,7 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
         ]}
       />
     )}
-    {dialog?.kind === "shelf" && (
-      <ShelfDialog target={{ kind: "item", itemId: dialog.itemId }} name={dialog.name} onClose={closeDialog} returnFocus={laneRef.current} onState={onState} />
-    )}
-    {dialog?.kind === "blocker" && (
-      <ExternalBlockerDialog itemId={dialog.itemId} name={dialog.name} onClose={closeDialog} returnFocus={laneRef.current} onState={onState} />
-    )}
+    {dialog}
     </>
   );
 }

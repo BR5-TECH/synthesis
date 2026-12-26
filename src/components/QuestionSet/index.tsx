@@ -123,6 +123,8 @@ export interface QuestionSetBlockProps<Answer> {
   onSubmit: (answers: Answer[]) => Promise<unknown>;
   /** DQA-FR-IPFD: the submission was accepted. */
   onSubmitted: () => void;
+  /** DCC-FR-SJDB: the word of the act that sends the answers. */
+  submitLabel?: string;
   /** DQA-FR-WKTP: how a typed refusal reads. */
   describeError: (reason: string) => string;
   /** What the refusal record names besides the counts. Never user content. */
@@ -143,6 +145,7 @@ export function QuestionSetBlock<Answer>({
   compose,
   onSubmit,
   onSubmitted,
+  submitLabel = "Submit",
   describeError,
   logFields = {},
   voice,
@@ -739,7 +742,7 @@ export function QuestionSetBlock<Answer>({
           disabled={locked || composed === null}
           onClick={submit}
         >
-          Submit
+          {submitLabel}
         </button>
       </div>
     </section>

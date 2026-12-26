@@ -57,6 +57,7 @@ import { assistedWorkSeeds, setAssistanceStopped } from "./mock-assisted-work";
 import { installRunLogHooks, readCallDetail, readOutline, readRows, runLogRun, runLogSeeds } from "./mock-run-log";
 import { timelineActivitySeeds, timelineRunSeeds } from "./mock-run-timeline";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
+import { conversationInvoke } from "./mock-conversation";
 import { factoryDecideInvoke } from "./mock-factory-decide";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
 import { CALM_TEMPLATES } from "../../../../src/calm/templates";
@@ -2676,6 +2677,8 @@ function hunksBetween(current: string, next: string, idPrefix: string): any[] {
 
 /** PCP-FR-LDHK: the changes each prompt proposal holds, built on first use. */
 const promptHunks: Record<string, any[]> = {};
+/** PCP-FR-IYQE: the text before and after the last acceptance of each proposal. */
+const promptUndo: Record<string, { body: string; accepted: string }> = {};
 function promptBody(artifactId: string): string {
   return artifactBodies[artifactId]?.body ?? seededArtifactBody(artifactId);
 }
@@ -2917,6 +2920,10 @@ function seedHunkBlockProposals(): void {
       mermaidFence.replace("  B -->|no| A", "  B -->|no| D[Retry]\n  D --> A"), undefined, true),
   ];
   promptProposalContent["hb-mermaid"] = diaDoc;
+  // PCP-FR-XDXJ: what changes, in the words of the agent.
+  promptHunks["hb-doc"][0].title = "State is plain text";
+  promptHunks["hb-doc"][2].title = "No folder detail of the drafts";
+  promptHunks["hb-mermaid"][0].title = "The no branch goes through a retry";
 
   // The whole Architecture file.
   const arch = "architecture/system.calm.json";
@@ -5498,6 +5505,32 @@ Object.defineProperty(globalThis, "__mockProjectConfigSaveRefusal", {
 });
 
 const searchHits = [
+  // SCH-FR-WAPP: two messages of the Dashboard conversation, newest first.
+  {
+    id: "fl-c4",
+    name: "",
+    path: "",
+    ordinal: 0,
+    group: "conversation",
+    matchKind: "content",
+    commentId: "fl-c4",
+    author: "Gerald",
+    at: "2026-12-24T10:04:00Z",
+    topic: "Refunds in parts",
+    snippet: "The library keeps each refund with its order, so a shop can refund in parts for up to 60 days.",
+  },
+  {
+    id: "fl-c1",
+    name: "",
+    path: "",
+    ordinal: 0,
+    group: "conversation",
+    matchKind: "content",
+    commentId: "fl-c1",
+    author: "You",
+    at: "2026-11-02T09:00:00Z",
+    snippet: "Why does the library publish the tree two times?",
+  },
   {
     id: "specifications/ui/LIB-library.md",
     name: "LIB-library.md",
@@ -9348,7 +9381,10 @@ export async function invoke(cmd: string, args?: Record<string, any>): Promise<a
   if (moves) return moves.value;
   const change = openspecDiscussionInvoke(cmd, args ?? {});
   if (change !== NOT_HANDLED) return change;
-  // FFL / MGD / RCT: the Factory Floor, the merge decision, and Reconcile (see mock-factory-decide.ts).
+  // DSH / TPL / CTL: the Dashboard conversation (see mock-conversation.ts).
+  const conversation = conversationInvoke(cmd, args ?? {});
+  if (conversation !== NOT_HANDLED) return conversation;
+  // FFL / MGD / RCT: the Factory columns, the merge decision, and Reconcile (see mock-factory-decide.ts).
   const factoryDecide = factoryDecideInvoke(cmd, args ?? {});
   if (factoryDecide !== NOT_HANDLED) return factoryDecide;
   // HLE / RMP: the roadmap discussion and its plan proposal (see mock-factory-surfaces.ts).
@@ -11754,6 +11790,41 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * (`acceptance_incomplete` on the resolving acceptance), and
      * `?promptNotAPrompt` (the target no longer resolving as a prompt).
      */
+    /**
+     * PCP-FR-ZIHB: the named changes, in order, as one acceptance. PCP-FR-IYQE:
+     * it replaces the one that an undo takes back.
+     */
+    case "accept_prompt_change_hunks": {
+      const id = String(a.proposalId ?? "");
+      const row = promptRow(id);
+      if (!row) throw "proposal_not_found";
+      const prior = promptBody(row.artifactId);
+      let outcome: any;
+      for (const hunkId of a.hunkIds as string[]) {
+        outcome = await invoke("accept_prompt_change_hunk", { proposalId: id, hunkId });
+      }
+      promptUndo[id] = { body: prior, accepted: promptBody(row.artifactId) };
+      row.undoable = [...(a.hunkIds as string[])];
+      return { ...outcome, proposal: { ...row } };
+    }
+    /** PCP-FR-NTEQ, PCP-FR-GKKM: take back the last acceptance. */
+    case "undo_prompt_change_acceptance": {
+      const id = String(a.proposalId ?? "");
+      const row = promptRow(id);
+      const kept = promptUndo[id];
+      if (!row) throw "proposal_not_found";
+      if (!kept || !row.undoable?.length) throw "nothing_to_undo";
+      if (harnessFlag("promptUndoFails") || promptBody(row.artifactId) !== kept.accepted) throw "file_changed";
+      artifactBodies[row.artifactId] = { body: kept.body, checksum: `sha-applied-${nextArtifactChecksum++}` };
+      for (const r of row.ledger) {
+        if (row.undoable.includes(r.id)) Object.assign(r, { state: "pending", decidedAt: null });
+      }
+      row.undoable = null;
+      row.state = "pending";
+      recountProposal(row);
+      fireBus("prompt-change-proposals-changed", { artifactId: row.artifactId, proposal: { ...row }, cause: "decided" });
+      return { proposal: { ...row }, resolved: false, originKind: "artifact_comment" };
+    }
     case "accept_prompt_change_hunk":
     case "reject_prompt_change_hunk": {
       const id = String(a.proposalId ?? "");
@@ -11787,6 +11858,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           if (at === -1) throw "anchor_lost";
           next = prior.slice(0, at) + String(hunk.after ?? "") + prior.slice(at + before.length);
         }
+        promptUndo[id] = { body: prior, accepted: next };
+        row.undoable = [hunkId];
         artifactBodies[row.artifactId] = {
           body: next,
           checksum: `sha-applied-${nextArtifactChecksum++}`,

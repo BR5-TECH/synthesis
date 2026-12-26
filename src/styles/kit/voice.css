@@ -238,3 +238,6 @@
   gap: 12px;
   margin-bottom: 12px;
 }
+
+/* VOM-FR-VKVC: one line of the voice area high, so the composer does not move. */
+.voice-area__read-all { flex: none; height: 24px; white-space: nowrap; }

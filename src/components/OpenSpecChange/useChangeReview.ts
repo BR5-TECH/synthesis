@@ -16,6 +16,7 @@ import { onChangeEditProposalsChanged } from "../../events";
 import { logInfo, logWarn } from "../../logging";
 import { changeHunkCandidateBuffers } from "../../state/candidateBuffers";
 import { rereadHunks } from "../../state/proposalHunks";
+import type { DiagramStep } from "../../diagram/diagramSteps";
 import { usePlanProposal } from "../../state/openspec/planProposal";
 import {
   asReviewable,
@@ -85,10 +86,12 @@ export function useChangeReview(input: {
   onDecided: () => void;
   /** DCR-FR-MTFD: open, or show, the discussion of one hunk. */
   onDiscussHunk: (hunkId: string) => void;
+  /** DCR-FR-JGBZ: ask about one step of the diagram of a hunk. */
+  onAskStep: (hunkId: string, step: DiagramStep, diagramName: string) => void;
   /** PCR-FR-14: the project's agents, for the decision's own dispatch. */
   agents: readonly ProjectAgent[];
 }): ChangeReview {
-  const { streamId, change, onDecided, onDiscussHunk, agents } = input;
+  const { streamId, change, onDecided, onDiscussHunk, onAskStep, agents } = input;
   const proposals = useChangeProposals(streamId, change);
   const pending = proposals.find((p) => p.state === "pending");
   const [refusal, setRefusal] = useState<HunkRefusal | null>(null);
@@ -310,6 +313,7 @@ export function useChangeReview(input: {
     locked: planHeld,
     viewingVersion: true,
     onDiscussHunk,
+    onAskStep,
   });
   // OCW-FR-XJMR: accept, reject, and discuss are disabled through `busy`, and
   // the edit of a hunk's proposed text is not offered.
@@ -323,6 +327,7 @@ export function useChangeReview(input: {
       onAccept: none,
       onReject: none,
       onDiscuss: none,
+      onAskStep: undefined,
       onEdit: none,
     };
   }, [shared, planHeld]);

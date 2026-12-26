@@ -624,6 +624,7 @@ export function NewArtifactWorkspace({
     reloadAfterApply,
     reloadHistory: () => void loadHistory(),
     onDiscussHunk: hunkDiscussion.discuss,
+    onAskStep: hunkDiscussion.askStep,
     // DCR-FR-15: the roster the decision's own comment is dispatched against.
     agents: discussions.agents,
   });

@@ -29,19 +29,19 @@ export function FocusProposalCard({ proposal, label, onDecided }: {
     try {
       await api.decideFocusProposal(proposal.id, decision);
       logInfo(["frontend"], "focus proposal decided", { decision });
-      showFactoryDone(decision === "accept" ? "Focus changed" : "Focus kept");
+      showFactoryDone(decision === "accept" ? "Goal changed" : "Goal kept");
       onDecided();
     } catch (e) {
       logWarn(["frontend"], "focus proposal decision refused", { decision, code: factoryErrorCode(e) });
-      showFactoryRefusal("Focus proposal not decided", e);
+      showFactoryRefusal("Goal proposal not decided", e);
       setBusy(false);
     }
   };
   return (
-    <div ref={ref} tabIndex={-1} className="dds-question fac-qp" role="group" aria-label="Focus proposal" data-testid="focus-proposal-card">
+    <div ref={ref} tabIndex={-1} className="dds-question fac-qp" role="group" aria-label="Goal proposal" data-testid="focus-proposal-card">
       <div className="fac-qp__head">
         <TypeChip kind="proposal" />
-        <span className="fac-qp__title">New focus</span>
+        <span className="fac-qp__title">Set the goal</span>
       </div>
       <p className="fac-brief__focus-text">{proposal.text}</p>
       {proposal.itemIds.length > 0 && <p className="fac-qp__facts">{proposal.itemIds.map(label).join(", ")}</p>}

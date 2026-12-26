@@ -43,6 +43,8 @@ function decorated(hunk: ReviewHunk, range: PosRange): DecoratedHunk {
     draft: hunk.draft,
     editable: hunk.editable,
     diagram: hunk.diagram,
+    side: hunk.side,
+    title: hunk.title,
   };
 }
 
@@ -169,7 +171,9 @@ export function useHunkPlacement(
           h.lost === placed[i].lost &&
           h.diagram?.kind === placed[i].diagram?.kind &&
           h.diagram?.oldSource === placed[i].diagram?.oldSource &&
-          h.diagram?.newSource === placed[i].diagram?.newSource,
+          h.diagram?.newSource === placed[i].diagram?.newSource &&
+          h.side === placed[i].side &&
+          h.title === placed[i].title,
       )
         ? prev
         : placed,

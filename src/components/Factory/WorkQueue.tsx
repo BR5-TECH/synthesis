@@ -7,14 +7,12 @@
 import { useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import * as api from "../../api";
-import { logInfo, logWarn } from "../../logging";
-import { factoryErrorCode } from "../../state/factoryErrors";
+import { logInfo } from "../../logging";
 import type { FactoryPlan } from "../../state/factoryPlan";
 import type { FactoryRoute, PlanAddKind } from "../../state/factoryRoutes";
-import { showFactoryRefusal } from "../../state/factoryToasts";
 import type { FactoryItem, FactoryLevel, FactoryState, Spend } from "../../types";
 import { WidgetNotice, type WidgetState } from "../dashboardWidget";
-import { LEVELS, levelLabel, spendAmount, spendTooltip } from "./factoryModel";
+import { LEVELS, spendAmount, spendTooltip } from "./factoryModel";
 import { openGo } from "../../state/batchDecision";
 import { OverflowMenu } from "../OverflowMenu";
 import { adhocRows, deliveredFeatures, lanesOf, movedPriority, shelfOf } from "./queueModel";
@@ -23,6 +21,7 @@ import { DeliveredLane } from "./DeliveredLane";
 import { Lane, ShelfGroup } from "./QueueLane";
 import { QueuePreviewPanel, useQueueMove } from "./QueueMove";
 import { useFactoryLoad } from "./useFactoryLoad";
+import { setItemLevel } from "./itemMenu";
 
 interface Props {
   state: WidgetState<FactoryState>;
@@ -69,7 +68,7 @@ export function WorkQueue({
     () => (data && planData && milestoneId ? deliveredFeatures(data, planData, milestoneId, keep).length : 0),
     [data, planData, milestoneId, keep],
   );
-  // WQU-FR-TSFA: the ad-hoc rows, whatever milestone is selected.
+  // WQU-FR-TSFA: the ad-hoc rows, whatever milestone is shown.
   const adhoc = useMemo(() => (data ? adhocRows(data, keep) : []), [data, keep]);
   const move = useQueueMove({ state: data, onState, onReload });
   const shelf = useMemo(
@@ -85,19 +84,8 @@ export function WorkQueue({
   const ownLevel = data?.autonomy.items.find((m) => m.itemId === milestoneId)?.level ?? null;
 
   // WQU-FR-SHRU: Project level removes the milestone's own level.
-  const setLevel = async (value: string) => {
-    if (milestoneId) await setLevelOf(milestoneId, value === PROJECT_LEVEL ? null : (value as FactoryLevel));
-  };
-  const setLevelOf = async (itemId: string, level: FactoryLevel | null) => {
-    const scope = itemId === milestoneId ? "milestone" : "item";
-    try {
-      const next = await api.setFactoryAutonomy({ kind: "item", itemId }, level);
-      logInfo(["frontend"], "factory autonomy set", { scope, level: level ?? "inherited" });
-      onState(next);
-    } catch (e) {
-      logWarn(["frontend"], "factory autonomy refused", { scope, code: factoryErrorCode(e) });
-      showFactoryRefusal("Autonomy not changed", e);
-    }
+  const setLevel = (value: string) => {
+    if (milestoneId) void setItemLevel(milestoneId, value === PROJECT_LEVEL ? null : (value as FactoryLevel), "milestone", onState);
   };
 
   // WQU-FR-XQVZ: Alt+↑ and Alt+↓ set a priority one step up or down.
@@ -150,32 +138,12 @@ export function WorkQueue({
       }}
     >
       <div className="dash-widget__head fac-queue__head">
-        <span className="dash-widget__title fac-queue__title">
-          Work queue
-          {milestoneName && <span className="fac-queue__milestone">{milestoneName}</span>}
-          {ownLevel && <span className="fac-queue__level">{levelLabel(ownLevel)}</span>}
-        </span>
-        <div className="dm-seg" role="radiogroup" aria-label="Queue view">
-          <button type="button" role="radio" className="dm-seg__btn" aria-checked="true">
-            Lanes
-          </button>
-          {/* WQU-FR-PBWO: the switch stays on Lanes. */}
-          <button
-            type="button"
-            role="radio"
-            className="dm-seg__btn"
-            aria-checked="false"
-            onClick={() => onRoute({ kind: "plan_item", itemId: milestoneId })}
-          >
-            Graph
-          </button>
-        </div>
         <select
           className="input input--sm fac-queue__select"
           aria-label="Autonomy for this milestone"
           value={ownLevel ?? PROJECT_LEVEL}
           disabled={!milestoneId || !data}
-          onChange={(e) => void setLevel(e.target.value)}
+          onChange={(e) => setLevel(e.target.value)}
         >
           <option value={PROJECT_LEVEL}>Project level</option>
           {LEVELS.map((l) => (
@@ -253,7 +221,7 @@ export function WorkQueue({
         ) : state.loading || plan.loading ? (
           <WidgetNotice kind="loading">Loading…</WidgetNotice>
         ) : !milestoneId && adhoc.length === 0 ? (
-          <WidgetNotice kind="empty">No milestone is selected.</WidgetNotice>
+          <WidgetNotice kind="empty">This milestone is no longer in the plan.</WidgetNotice>
         ) : lanes.length === 0 && adhoc.length === 0 && shelf.length === 0 ? (
           <WidgetNotice kind="empty">This milestone holds no work.</WidgetNotice>
         ) : (
@@ -273,7 +241,6 @@ export function WorkQueue({
                 dragProps={dragProps}
                 onMoveKey={onMoveKey}
                 nameOf={(id) => planData?.byId.get(id)?.name ?? id}
-                onLevel={setLevelOf}
                 onState={onState}
                 onRoute={onRoute}
               />

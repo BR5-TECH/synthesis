@@ -309,12 +309,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
               ...(scenario?.story ? { story: scenario.story } : {}),
               ...(scenario ? { scenario: String(scenario.index + 1) } : {}),
             }}
-            fallbackSees={[
-              { kind: "feature", label: `${itemId} all stories`, ref: itemId },
-              ...(item && item.hld.length > 0 ? [{ kind: "hld", label: `HLD ${item.hld.join(", ")}`, ref: null }] : []),
-              { kind: "plan", label: "plan", ref: null },
-              { kind: "isolation", label: "no source code", ref: null },
-            ]}
+            about={scenario ? `Scenario ${scenario.index + 1}` : null}
             hidden={layout.split.view.hidden}
             focusSignal={0}
             onShowCard={() => {}}

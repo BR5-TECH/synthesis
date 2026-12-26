@@ -12,7 +12,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { makeActivityEntry, makeLogPage, makeLogs, makeQueue, makeRun } from "../../test/graduationFixtures";
-import type { GraduationRun, LiveTurn, PendingPermission, SteeringEntry } from "../../types";
+import type { GraduationRun, LiveTurn, PendingPermission, ProjectAgent, SteeringEntry } from "../../types";
+import { publishProjectAgents, resetAgentRegistry } from "../../state/agentRegistry";
 import { resetAppPreferencesCache } from "../../state/appPreferences";
 import { forgetEveryDraft } from "../../state/escalationDrafts";
 import { forgetEverything } from "../../state/graduationSelection";
@@ -46,6 +47,7 @@ const entry = (over: Partial<SteeringEntry> & { id: string }): SteeringEntry => 
 });
 
 beforeEach(() => {
+  resetAgentRegistry();
   resetLogBufferForTest();
   resetAppPreferencesCache();
   forgetEverything();
@@ -432,14 +434,17 @@ describe("the Author steering section (RSG-FR-ERBM)", () => {
     expect(within(section).getByText("Author steering · 3")).toBeInTheDocument();
   });
 
-  it("RSG-FR-ERBM, RSG-FR-FWUN: an entry of the Maintainer names its sender, also while it is queued", () => {
+  it("RSG-FR-ERBM, RSG-FR-FWUN: an entry of the default agent names its sender by nickname, also while it is queued", () => {
+    publishProjectAgents([
+      { agent: { id: "gerald", nickname: "Ada" }, scope: "builtin", availability: { available: true } },
+    ] as unknown as ProjectAgent[]);
     const log = [entry({ id: "st-1", by: "maintainer" }), entry({ id: "st-2", by: "author" })];
     render(<RunSteering run={live({ steering: log })} onAnswered={() => {}} />);
     const [first, second] = screen.getAllByTestId("graduation-author-steering-entry");
-    expect(first).toHaveTextContent("from the Maintainer");
-    expect(second).not.toHaveTextContent("Maintainer");
+    expect(first).toHaveTextContent("from Ada");
+    expect(second).not.toHaveTextContent("Ada");
     const [queued] = screen.getAllByTestId("graduation-steering-pending");
-    expect(queued).toHaveTextContent("from the Maintainer");
+    expect(queued).toHaveTextContent("from Ada");
   });
 
   it("RSG-FR-ERBM: each entry shows its time, mode, state, turn and pass, and its whole text escaped", () => {

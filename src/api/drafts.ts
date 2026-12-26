@@ -6,7 +6,9 @@
  * `./index.ts` carries the whole rule these files are written under.
  */
 import { invoke } from "./invoke";
+import { decidedOn } from "../types";
 import type {
+  DecisionContext,
   DecisionOutcome,
   DraftChangeProposal,
   DraftStatistics,
@@ -406,17 +408,20 @@ export const loadPromptChangeProposalHunks = (proposalId: string) =>
 /**
  * PCP-FR-ZQAH / PCR-FR-AXPW: accept one change. The backend resolves it against
  * the file as it stands and writes the file through the project's own write
- * path.
+ * path. `decidedAt` is where the author decided, for the decision record
+ * (CTL-FR-FCTC), here and in the decisions below.
  */
 export const acceptPromptChangeHunk = (
   proposalId: string,
   hunkId: string,
   feedback?: string | null,
+  decidedAt?: DecisionContext,
 ) =>
   invoke<PromptDecisionOutcome>("accept_prompt_change_hunk", {
     proposalId,
     hunkId,
     feedback: feedback ?? null,
+    ...decidedOn(decidedAt),
   });
 
 /**
@@ -428,11 +433,13 @@ export const acceptPromptChangeHunks = (
   proposalId: string,
   hunkIds: string[],
   feedback?: string | null,
+  decidedAt?: DecisionContext,
 ) =>
   invoke<PromptDecisionOutcome>("accept_prompt_change_hunks", {
     proposalId,
     hunkIds,
     feedback: feedback ?? null,
+    ...decidedOn(decidedAt),
   });
 
 /** PCP-FR-RJHN: reject one change. Writes nothing to the file. */
@@ -440,11 +447,13 @@ export const rejectPromptChangeHunk = (
   proposalId: string,
   hunkId: string,
   feedback?: string | null,
+  decidedAt?: DecisionContext,
 ) =>
   invoke<PromptDecisionOutcome>("reject_prompt_change_hunk", {
     proposalId,
     hunkId,
     feedback: feedback ?? null,
+    ...decidedOn(decidedAt),
   });
 
 /** PCP-FR-HLDQ / PCR-FR-HDMC: hold one change for its discussion. */
@@ -484,10 +493,22 @@ export const editPromptChangeHunk = (
 export const declinePromptChangeProposal = (
   proposalId: string,
   feedback?: string | null,
+  decidedAt?: DecisionContext,
 ) =>
   invoke<PromptDecisionOutcome>("decline_prompt_change_proposal", {
     proposalId,
     feedback: feedback ?? null,
+    ...decidedOn(decidedAt),
+  });
+
+/**
+ * PCP-FR-NTEQ / PCR-FR-DMKE: take back the last acceptance of a proposal. The
+ * file gets the text it had before, and the accepted changes are pending again.
+ */
+export const undoPromptChangeAcceptance = (proposalId: string, decidedAt?: DecisionContext) =>
+  invoke<PromptDecisionOutcome>("undo_prompt_change_acceptance", {
+    proposalId,
+    ...decidedOn(decidedAt),
   });
 
 /**

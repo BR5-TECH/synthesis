@@ -1,10 +1,8 @@
 /*
- * The Factory decision surfaces stand-in, for UI auditing only: the Factory
- * Floor and the docked discussion of each Factory surface (FFL), the merge
- * decision tab (MGD), and the Reconcile tab (RCT, RCN).
+ * The Factory decision surfaces stand-in, for UI auditing only: the docked
+ * discussion of each Factory tab (FFL), the merge decision tab (MGD), and the
+ * Reconcile tab (RCT, RCN). `mock-conversation.ts` has the Dashboard conversation.
  *
- * - The Floor thread holds an agent comment `c-1` that carries the queue
- *   proposal `qp-1` of `mock-factory.ts` and reports a pause of new runs.
  * - The task `t1` waits for its merge on `factory/t1` against `main`; its run
  *   `run-t1` has a saved proof (`mock-factory-runs.ts`).
  * - Reconcile holds three findings: an HLD hunk on PAY-1 (proposal `pp-hld-1`
@@ -15,10 +13,6 @@
  * `?factoryMergePartial` refuses it after the first of two writes, and
  * `?factoryMergeSubmodule` refuses the first merge with the guard of the
  * submodule `vendor/ui-kit` (FOR-FR-UXLQ), then merges two writes.
- * `?factoryStart` adds two start proposals to the Floor thread (FFL-FR-MFIK):
- * one with ready, waiting and unknown items, and one with no ready item.
- * `?factoryEvent` adds two event comments and a reply to the Floor thread
- * (FFL-FR-LJHT): one with a short fact and one with a long fact.
  * `?changeSetProposal` seeds the change request discussion of `f1` with a plan
  * proposal that reworks its change requests (`mock-change-set.ts`).
  */
@@ -40,7 +34,7 @@ let submoduleRefused = false;
 
 const keyOf = (target: any) => `${target?.surface ?? ""}:${target?.subject ?? ""}`;
 const isDecideTarget = (target: any) =>
-  target?.kind === "factory" && target.surface !== "roadmap" && target.surface !== "feature";
+  target?.kind === "factory" && !["floor", "roadmap", "feature"].includes(target.surface);
 
 const threads = new Map<string, any>();
 let nextThread = 1;
@@ -52,42 +46,6 @@ function thread(target: any, comments: any[] = []) {
   return t;
 }
 
-/** FFL-FR-MFIK: an agent comment that carries a start proposal. */
-function startComment(id: string, body: string, itemIds: string[]) {
-  return { id, author: FOREMAN, body, quotes: [], attachments: [{ kind: "runStartProposal", itemIds }], createdAt: AT };
-}
-
-/** FFL-FR-LJHT: the comment that starts an event turn, in the words of `wake.rs`. */
-function eventComment(id: string, fact: string) {
-  const lead = "An event of the Factory started this turn. The author did not write, and does not wait for an answer.";
-  return { id, author: { ...FOREMAN, agentId: "synthesis", handle: "synthesis" }, body: `${lead}\n\n- ${fact}`, quotes: [], attachments: [], createdAt: AT };
-}
-
-thread({ kind: "factory", surface: "floor", subject: null }, [
-  { id: "c-0", author: ME, body: "Can T3 start before T2 merges?", quotes: [], attachments: [], createdAt: AT },
-  {
-    id: "c-1",
-    author: FOREMAN,
-    body: "No. T2 and T3 both change the card form, so T3 should wait on T2. I propose that edge. I paused new runs while you decide.",
-    quotes: [],
-    attachments: [],
-    createdAt: AT,
-    toolCalls: [{ tool: "pause_factory_runs", keyInput: null, state: "done" }],
-  },
-  ...(flag("factoryStart")
-    ? [
-        startComment("c-2", "The payout change request can start now.", ["t8", "t2", "gone-item-with-a-long-identifier-that-is-not-in-the-plan"]),
-        startComment("c-3", "This one is next.", ["t2"]),
-      ]
-    : []),
-  ...(flag("factoryEvent")
-    ? [
-        eventComment("c-4", "The run of T7 failed."),
-        eventComment("c-5", "The turn of run-t7 has had no output for 24 minutes, and its last tool call `cargo nextest run --profile ci graduation::tests::e2e` did not end."),
-        { id: "c-6", author: FOREMAN, body: "I restarted the turn of T7.", quotes: [], attachments: [], createdAt: AT },
-      ]
-    : []),
-]);
 thread({ kind: "factory", surface: "reconcile", subject: null }, [
   {
     id: "rc-1",
@@ -173,31 +131,12 @@ function decideHunk(state: "accepted" | "rejected" | "discussing" | "pending") {
   return { proposal: structuredClone(proposal), resolved: !open, commentId: open ? undefined : "rc-2", originKind: "artifact_discussion" };
 }
 
-/** FDS-FR-NGPJ: the Sees list of each surface of this module. */
-function sees(a: Record<string, any>) {
-  const surface = a.target?.surface;
-  const s = a.selection ?? {};
-  const entries: any[] =
-    surface === "merge"
-      ? [{ kind: "verdicts", label: "1 verdict", ref: null }, { kind: "hld", label: "HLD PAY-1", ref: "PAY-1" }]
-      : surface === "reconcile"
-        ? [{ kind: "finding", label: s.findingId ? `finding ${s.findingId}` : "findings", ref: null }, { kind: "hld", label: s.featureId ? `HLD ${s.featureId}` : "HLD", ref: s.featureId ?? null }]
-        : [{ kind: "plan", label: "plan GA", ref: null }, { kind: "inbox", label: "inbox 8", ref: null }, { kind: "runs", label: "3 runs", ref: null }, { kind: "spend", label: "spend GA", ref: null }];
-  if (s.runId) entries.push({ kind: "run", label: `run ${s.runId}`, ref: s.runId });
-  if (s.itemId) entries.push({ kind: "item", label: s.itemId, ref: s.itemId });
-  entries.push({ kind: "isolation", label: "no source code", ref: null });
-  const slot = surface === "reconcile" ? "reconcile" : surface === "change_request" ? "planning" : "floor";
-  return { slot, agent: { id: "planner", nickname: "planner" }, entries };
-}
-
 /** Handle one command of the decision surfaces, or answer NOT_HANDLED. */
 export function factoryDecideInvoke(cmd: string, a: Record<string, any>): unknown {
   switch (cmd) {
     case "open_factory_discussion":
       if (!isDecideTarget(a.target)) return NOT_HANDLED;
       return structuredClone(threads.get(keyOf(a.target)) ?? thread(a.target));
-    case "get_factory_discussion_context":
-      return isDecideTarget(a.target) ? sees(a) : NOT_HANDLED;
     case "list_discussions": {
       if (!isDecideTarget(a.target)) return NOT_HANDLED;
       const t = threads.get(keyOf(a.target));

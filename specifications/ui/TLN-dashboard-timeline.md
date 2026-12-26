@@ -13,7 +13,7 @@ A thin vertical line of marks at the left of the Dashboard conversation. It is t
 4. **TLN-FR-MWFH** Hover and keyboard focus on a mark show its title, its detail, and its time beside it. On a day they show the date in words and the titles of its marks.
 5. **TLN-FR-YOEH** Activating a mark goes to its comment (per `DSH-dashboard.md` DSH-FR-IIZX). A day goes to its first comment. A mark with no comment opens the subject of its decision in the side, and a day with no comment does nothing.
 6. **TLN-FR-GSLE** The ring follows the message in the middle of the visible part while the author scrolls.
-7. **TLN-FR-QSMU** Where the marks do not fit in the height, the months before the current one fold to their short name, the oldest first, and then the days before today fold to their number. Activating a folded month or day opens it and folds the one that was open.
+7. **TLN-FR-QSMU** Where the marks do not fit in the height, the days with no mark go first. Then the months before the current one fold to their short name, the oldest first, and then the days before today fold to their number. Activating a folded month or day opens it and folds the one that was open.
 8. **TLN-FR-GDGO** Months of an earlier year fold to that year. With more folded entries than fit, the timeline scrolls on its own with no visible scrollbar.
 9. **TLN-FR-QTYX** While the search overlay of `SCH-search.md` is open with a query, the marks and days with no result of the conversation group are dimmed, and the others keep their colour. A folded month with a result keeps its colour too.
 10. **TLN-FR-ABMT** The timeline is one stop of the tab order. The arrow keys move between its marks, `Home` and `End` go to the first and to today, and `Enter` goes to the place.

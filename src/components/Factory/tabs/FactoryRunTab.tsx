@@ -57,6 +57,7 @@ import { citation, isAdhoc, itemName, profileOf, taskLabels } from "./tabModel";
 import { useRunTabData } from "./useRunTabData";
 import { isDoneState } from "../../../types/graduation";
 import { holdsOpenPullRequest } from "../../../state/graduation/assist";
+import { useDefaultAgentName } from "../../../state/defaultAgentName";
 
 type RunTarget = Extract<FactoryTabTarget, { kind: "run" }>;
 
@@ -175,11 +176,12 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
     () => (state ? railRows(state, plan, data.milestoneSpend?.scope.kind === "milestone" ? data.milestoneSpend.scope.itemId : null, data.runs, selectedRunId) : []),
     [state, plan, data.milestoneSpend, data.runs, selectedRunId],
   );
+  const agentName = useDefaultAgentName();
   const waiting = useMemo(
-    () => (state ? waitingRows(state, plan, data.milestoneSpend?.scope.kind === "milestone" ? data.milestoneSpend.scope.itemId : null, label) : []),
+    () => (state ? waitingRows(state, plan, data.milestoneSpend?.scope.kind === "milestone" ? data.milestoneSpend.scope.itemId : null, label, agentName) : []),
     // `label` reads the labels.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, plan, data.milestoneSpend, labels],
+    [state, plan, data.milestoneSpend, labels, agentName],
   );
   const inFlight = [...data.runs.values()].filter((r) => ["working", "reviewing", "proving"].includes(r.state)).length;
 
@@ -373,7 +375,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                   </div>
                 </div>
               )}
-              <MaintainerActions runId={selectedRunId} />
+              <MaintainerActions runId={selectedRunId} agentName={agentName} />
               {failure && (
                 <FailureView
                   headline={failureHeadline(run, waitersOf(state, item?.itemId ?? "").map((id) => citation(state.items.find((i) => i.itemId === id)!, label(id))))}
@@ -432,14 +434,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
             target={discussionTarget}
             column={column}
             selection={{ runId: selectedRunId, ...(item ? { itemId: item.itemId } : {}) }}
-            fallbackSees={[
-              { kind: "run", label: `run ${cite}`, ref: selectedRunId },
-              ...(question ? [{ kind: "question", label: "question", ref: null }] : []),
-              ...(failure ? [{ kind: "verdicts", label: `${run.observability?.passes?.length ?? 0} verdicts`, ref: null }] : []),
-              { kind: "cr", label: "CR text", ref: null },
-              ...(item?.hld[0] ? [{ kind: "hld", label: `HLD ${item.hld[0]}`, ref: null }] : []),
-              { kind: "isolation", label: "no source code", ref: null },
-            ]}
+            about={question ? "The question" : null}
             hidden={split.view.hidden}
             focusSignal={focus}
             noun="run"

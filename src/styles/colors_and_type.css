@@ -266,6 +266,13 @@
   --danger:        #C82A2F;   /* destructive (rare in v1)         */
   --danger-soft:   #FCE6E6;
 
+  /* PRL layout notes: the tones above as small text. Each one has a contrast of
+     at least 4.5 on --bg-canvas and on --bg-panel. */
+  --accent-text:   #3B4BEF;
+  --live-text:     #B23C05;
+  --ok-text:       #186E4F;
+  --warn-text:     #7D5700;
+
   /* Surfaces — top chrome → deepest panel */
   --bg-app:        #FAF8F5;   /* app body, project picker         */
   --bg-chrome:     #F1EEE8;   /* top bar, activity bar            */
@@ -392,6 +399,12 @@
   --warn-soft:     #3A2E10;
   --danger:        #F26F73;
   --danger-soft:   #401819;
+
+  /* PRL layout notes: the same small text tones on the dark surfaces. */
+  --accent-text:   #9AA7FF;
+  --live-text:     #FF8453;
+  --ok-text:       #6BD7AA;
+  --warn-text:     #E0A93B;
 
   --bg-app:        #0E1014;
   --bg-chrome:     #14171D;

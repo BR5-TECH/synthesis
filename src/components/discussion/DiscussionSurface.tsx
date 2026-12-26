@@ -171,6 +171,14 @@ export interface DiscussionSurfaceProps {
    * variant draws it.
    */
   messagesOverlay?: React.ReactNode;
+  /** DSH-FR-RDFH: what stands after the last message of a `stream`, inside its column. */
+  messagesTail?: React.ReactNode;
+  /** DSH-FR-JVXV: what stands below the composer. */
+  belowComposer?: React.ReactNode;
+  /** DCC-FR-PVGX: what stands beside the agent that asked a question set. */
+  questionOrigin?: React.ReactNode;
+  /** FDS-FR-ZIGT: a conversation that never ends has no menu, so nobody resolves it. */
+  permanent?: boolean;
 }
 
 /** CTA-FR-FKLG: the section where the default agent gets its model. */
@@ -334,7 +342,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
   const composerOpen = !thread.resolved;
   const quoteOffered = composerOpen && !props.disabled && !questionSet;
 
-  const threadActions = (
+  const threadActions = props.permanent ? null : (
     <ThreadActions
       thread={thread}
       blocked={props.blocked ?? false}
@@ -533,6 +541,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
                   {turnOutcomes}
                   {/* CTA-FR-ZBIB: the tool lists of the turns that ended. */}
                   <ActivityRows rows={session.activityRows} variant="stream" />
+                  {props.messagesTail}
                 </>
               }
             />
@@ -592,6 +601,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
             // no set, which the submission has already published.
           }}
           describeError={commentErrorMessage}
+          origin={props.questionOrigin}
         />
       )}
 
@@ -638,6 +648,8 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
           turnDeadline={turnDeadline}
         />
       )}
+
+      {props.belowComposer}
 
       {/* CMT-FR-34: where there is no composer to carry it, a refused operation
           (a Resolve, a Reopen, a Retry) still renders at the foot. */}

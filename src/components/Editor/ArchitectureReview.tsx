@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef } from "react";
 
 import { logDebug } from "../../logging";
 import { HUNK_ATTR, HUNK_CLASS, hunkLabel, type DecoratedHunk } from "../DraftDiscussion";
-import { mountDiagramFigure } from "../DraftDiscussion/diagramFigure";
+import { kindWords, mountHunkDiagram } from "../DraftDiscussion/diagramHunkDecorations";
 import { HUNK_KIND_ATTR } from "../ChangeRuler/measure";
 import { ArchitectureDiagramView } from "./ArchitectureView";
 import { ReviewOverlay } from "./ReviewOverlay";
@@ -35,6 +35,8 @@ export function placeOnArchitecture(review: EditorReview): DecoratedHunk[] {
       agent: h.agent,
       editable: false,
       diagram: h.diagram,
+      side: h.side,
+      title: h.title,
     }));
 }
 
@@ -47,14 +49,17 @@ function stateClasses(hunk: DecoratedHunk): string[] {
   return out;
 }
 
-/** DCR-FR-XNPE: the proposed diagram, drawn by the render of a diagram hunk. */
-function ProposedFigure({ source }: { source: string }) {
+/** DCR-FR-XNPE, DCR-FR-APBE: the shown diagram, drawn by the render of a diagram hunk. */
+function HunkFigure({ hunk }: { hunk: DecoratedHunk }) {
   const ref = useRef<HTMLDivElement>(null);
+  const { side, diagram } = hunk;
   useEffect(() => {
     const host = ref.current;
     if (!host) return;
-    return mountDiagramFigure(host, source, "calm");
-  }, [source]);
+    return mountHunkDiagram(host, hunk);
+    // The rest of the hunk changes nothing in the drawing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [side, diagram?.newSource, diagram?.oldSource]);
   return <div ref={ref} className={`${HUNK_CLASS}__diagram`} />;
 }
 
@@ -96,7 +101,13 @@ function HunkBlock({
   }
   return (
     <div
-      className={[HUNK_CLASS, `${HUNK_CLASS}--add`, `${HUNK_CLASS}--diagram`, ...stateClasses(hunk)].join(" ")}
+      className={[
+        HUNK_CLASS,
+        `${HUNK_CLASS}--add`,
+        `${HUNK_CLASS}--diagram`,
+        ...(hunk.kind === "replace" ? [`${HUNK_CLASS}--diagram-change`] : []),
+        ...stateClasses(hunk),
+      ].join(" ")}
       role="group"
       aria-label={label}
       data-focused={String(focused)}
@@ -106,10 +117,10 @@ function HunkBlock({
         +
       </span>
       <span className={`${HUNK_CLASS}__tag t-ui-xs`} aria-hidden="true">
-        Diagram edit
+        {kindWords(hunk)}
       </span>
       <div className={`${HUNK_CLASS}__body`}>
-        <ProposedFigure source={hunk.diagram?.newSource ?? ""} />
+        <HunkFigure hunk={hunk} />
       </div>
     </div>
   );

@@ -171,13 +171,7 @@ export function RoadmapProposalTab({ target }: { target: RoadmapTarget }) {
               ...(selected?.itemId ? { itemId: selected.itemId } : {}),
               ...(selected?.cites[0] ? { featureId: selected.cites[0] } : {}),
             }}
-            fallbackSees={[
-              { kind: "plan", label: label === "Roadmap proposal" ? "roadmap proposal" : label.replace("Roadmap proposal · ", "roadmap proposal "), ref: null },
-              ...(selected ? [{ kind: "item", label: `${selected.label} selected`, ref: selected.id }] : []),
-              ...(coverage ? [{ kind: "coverage", label: `HLD coverage ${coverage.split(" HLD")[0].replace(" of ", "/")}`, ref: null }] : []),
-              { kind: "plan", label: "plan", ref: null },
-              { kind: "isolation", label: "no source code", ref: null },
-            ]}
+            about={selected ? selected.label : null}
             hidden={split.view.hidden}
             focusSignal={focus}
             onShowCard={(card) => {

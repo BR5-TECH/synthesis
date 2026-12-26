@@ -1,0 +1,46 @@
+/* ---------- The Editor in the side of the Dashboard, and accepted edits ---------- */
+
+/* DSD-FR-UUQS: one line over the text that says why it takes no typing. */
+.editor__lock-note {
+  flex: none;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border-1);
+  background: var(--accent-soft);
+  color: var(--fg-1);
+}
+
+/* DSD-FR-NELW: Ask on a selection. It takes the width of its words. */
+.editor__comment-affordance.editor__comment-affordance--ask {
+  width: auto;
+  padding: 0 var(--sp-2);
+  color: var(--accent-fg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.editor__comment-affordance.editor__comment-affordance--ask:hover {
+  color: var(--accent-fg);
+  background: var(--accent-hover);
+}
+
+/* PCR-FR-DMKE: the last acceptance, with the way to take it back. */
+.dds-accepted {
+  flex: none;
+  padding: var(--sp-1) var(--sp-6);
+  border-top: 1px solid var(--border-1);
+  background: var(--ok-soft);
+  color: var(--fg-1);
+}
+.dds-accepted__row { display: flex; align-items: center; gap: var(--sp-2); }
+.dds-accepted__words { margin: 0; }
+.dds-accepted__refusal { margin: 0; padding-bottom: var(--sp-1); color: var(--danger); }
+
+/* PCP-FR-XDXJ: the title of the change under review, beside its count. */
+.dds-review__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-2);
+}

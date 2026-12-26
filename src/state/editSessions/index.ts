@@ -523,6 +523,7 @@ export class EditSessionStore {
     const s = this.sessions.get(artifactId);
     if (!s) return;
     s.tabOpen = false;
+    s.undoOffer = null;
     if (
       // EDT-FR-BBJK: a record whose first read failed holds nothing to keep,
       // so the next open is a first load again.

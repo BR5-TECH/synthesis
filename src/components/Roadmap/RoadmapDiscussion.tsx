@@ -8,7 +8,7 @@
 import { useEffect } from "react";
 
 import { useRailSelection, type ColumnKey } from "../../state/discussionColumn";
-import type { FactoryDiscussionTarget, FactorySeesEntry, FactorySelection } from "../../types";
+import type { FactoryDiscussionTarget, FactorySelection } from "../../types";
 import { FactoryFloorColumn } from "../Factory/floor/FactoryFloorColumn";
 import { coverageRows, type FeatureCard } from "./roadmapModel";
 import type { Roadmap } from "./useRoadmap";
@@ -47,7 +47,7 @@ export function RoadmapDiscussion({
   discussionId,
   roadmap,
   selection,
-  fallbackSees,
+  about,
   hidden,
   focusSignal,
   onShowCard,
@@ -59,7 +59,8 @@ export function RoadmapDiscussion({
   /** RMP-FR-WVPE: the roadmap of the Coverage view. Absent, the column has no Coverage view. */
   roadmap?: Roadmap;
   selection: FactorySelection;
-  fallbackSees: FactorySeesEntry[];
+  /** FFL-FR-FKUE: the name of what is selected, or null. */
+  about: string | null;
   hidden: boolean;
   focusSignal: number;
   onShowCard: (card: FeatureCard) => void;
@@ -75,7 +76,7 @@ export function RoadmapDiscussion({
       target={target}
       column={column}
       selection={selection}
-      fallbackSees={fallbackSees}
+      about={about}
       hidden={hidden}
       focusSignal={focusSignal}
       noun="roadmap"

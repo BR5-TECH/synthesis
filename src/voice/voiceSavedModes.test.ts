@@ -109,11 +109,12 @@ describe("the saved modes", () => {
   });
 
   it("VOM-FR-KEMU, VOM-FR-PDZR: a record that is not read yet applies when it comes, and opens the session", async () => {
-    prefs.load.mockImplementation(async () => ({ voiceInputMode: "vad", voiceResponseMode: "voice" }));
+    const saved = { voiceInputMode: "vad", voiceResponseMode: "text", voiceResponseChosen: true };
+    prefs.load.mockImplementation(async () => saved);
     enterVoiceMode("d1", null, { kind: "draft", draftId: "x" });
-    expect(getVoiceState().inputMode).toBe("ptt");
+    expect(getVoiceState()).toMatchObject({ inputMode: "ptt", responseMode: "voice" });
     await vi.waitFor(() => expect(getVoiceState().inputMode).toBe("vad"));
-    expect(getVoiceState().responseMode).toBe("voice");
+    expect(getVoiceState().responseMode).toBe("text");
     await vi.waitFor(() => expect(getVoiceState().vadOpen).toBe(true));
   });
 
@@ -121,17 +122,22 @@ describe("the saved modes", () => {
     let answer: (value: Record<string, unknown>) => void = () => undefined;
     prefs.load.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
     enterVoiceMode("d1", null, { kind: "draft", draftId: "x" });
-    setResponseMode("voice");
-    answer({ voiceResponseMode: "text" });
+    setResponseMode("text");
+    answer({ voiceResponseMode: "voice" });
     await Promise.resolve();
     await Promise.resolve();
-    expect(getVoiceState().responseMode).toBe("voice");
+    expect(getVoiceState().responseMode).toBe("text");
   });
 
-  it("GSS-FR-WYHC: a missing or unknown value reads as the default", () => {
-    prefs.cached = { voiceInputMode: "loud", voiceResponseMode: undefined };
+  it.each([
+    ["no value", {}, "voice"],
+    ["an unknown value", { voiceResponseMode: "loud", voiceResponseChosen: true }, "voice"],
+    ["a Text that an older build wrote", { voiceResponseMode: "text" }, "voice"],
+    ["a Text that the author chose", { voiceResponseMode: "text", voiceResponseChosen: true }, "text"],
+  ])("GSS-FR-WYHC, GSS-FR-IGHP, VOM-FR-IAVZ: %s", (_name, saved, responseMode) => {
+    prefs.cached = { voiceInputMode: "loud", ...saved };
     enterVoiceMode("d1", null, { kind: "draft", draftId: "x" });
-    expect(getVoiceState()).toMatchObject({ inputMode: "ptt", responseMode: "text" });
+    expect(getVoiceState()).toMatchObject({ inputMode: "ptt", responseMode });
   });
 
   it("VOM-FR-KEMU: saved Voice with no speech route is Text, and the saved value stays", () => {
@@ -150,7 +156,7 @@ describe("the saved modes", () => {
     setInputMode("vad");
     expect(prefs.patch).toHaveBeenLastCalledWith({ voiceInputMode: "vad" });
     setResponseMode("voice");
-    expect(prefs.patch).toHaveBeenLastCalledWith({ voiceResponseMode: "voice" });
+    expect(prefs.patch).toHaveBeenLastCalledWith({ voiceResponseMode: "voice", voiceResponseChosen: true });
   });
 
   it("VOM-FR-MQHD, VOM-FR-KQAI: voice mode is not saved, and the saved modes stay after a teardown", () => {

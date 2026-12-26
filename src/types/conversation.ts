@@ -68,12 +68,15 @@ export interface DecisionEntry {
   undoes?: string | null;
 }
 
-/** CTL-FR-FCTC: where the author decided. An argument `decision` of each decision command. */
+/** CTL-FR-FCTC: where the author decided. The argument `decidedAt` of each decision command. */
 export interface DecisionContext {
   discussionId: string;
   commentId?: string | null;
   inboxId?: string | null;
 }
+
+/** The `decidedAt` argument of a decision command. Absent where the author decided on another surface. */
+export const decidedOn = (decidedAt?: DecisionContext): { decidedAt?: DecisionContext } => (decidedAt ? { decidedAt } : {});
 
 /** CTL-FR-WHEW. */
 export interface TimelineMark {

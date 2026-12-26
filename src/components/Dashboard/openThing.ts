@@ -1,0 +1,30 @@
+/**
+ * Open a thing of a card in its tab, for a surface that has no side
+ * (`DDS-draft-discussion.md` DDS-FR-DKNF, `GPR-gerald-presence.md` GPR-FR-GEPV).
+ */
+import { requestDashboardAttention } from "../../state/dashboardRequests";
+import { artifactReviewKey, revealHunk } from "../../state/draftDiscussion";
+import type { SideThing } from "../../state/dashboardView";
+import { requestProjectView } from "../../state/editorViews";
+import { openFactoryTab, openProjectFile, routeFactoryFromTab } from "../../state/factoryTabs";
+import { tabOf } from "./side/Side";
+
+export function openThing(thing: SideThing): void {
+  if (thing.kind === "document") {
+    // DDS-FR-OUBJ: a document that opens from the conversation shows the conversation.
+    requestProjectView(thing.path);
+    openProjectFile(thing.path);
+    if (thing.hunkId) revealHunk(artifactReviewKey(thing.path), thing.hunkId);
+    return;
+  }
+  if (thing.kind === "milestone") {
+    routeFactoryFromTab({ kind: "plan_item", itemId: thing.itemId });
+    return;
+  }
+  if (thing.kind === "waits") {
+    requestDashboardAttention(true);
+    return;
+  }
+  const tab = tabOf(thing);
+  if (tab) openFactoryTab(tab);
+}

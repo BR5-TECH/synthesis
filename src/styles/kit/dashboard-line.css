@@ -1,0 +1,70 @@
+/* The project line on top of the Dashboard (specifications/ui/PRL-project-line.md). */
+
+.dash-line { flex: none; position: relative; z-index: 5; border-bottom: 1px solid var(--border-1); background: var(--bg-canvas); }
+.dash-line[data-full="true"] { border-bottom-color: transparent; }
+.dash-line__goal { display: flex; justify-content: center; padding: 18px 60px 2px; }
+.dash-line__row { display: grid; grid-template-columns: minmax(12px, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: start; gap: 8px; padding: 0 14px 0 16px; min-height: 46px; }
+.dash-line__lead { height: 46px; display: flex; align-items: center; min-width: 0; }
+.dash-line__component { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; border-radius: var(--r-sm); background: var(--bg-sunken); font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.dash-line__acts { height: 46px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.dash-line__note { margin: 0; padding: 0 16px 10px; text-align: center; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.dash-line__row > .dash-line__note { padding: 14px 0; }
+.dash-line__note[data-tone="warn"] { color: var(--warn-text); }
+.dash-line__note[data-tone="danger"] { color: var(--danger); }
+
+.dash-track { position: relative; min-width: 0; }
+.dash-track__row { display: flex; align-items: flex-start; padding: 14px 4px 13px; overflow-x: auto; scrollbar-width: none; }
+.dash-track__row::-webkit-scrollbar { display: none; }
+.dash-stop__cell { display: flex; flex: none; }
+.dash-stop__joint { flex: none; width: 16px; height: 1px; margin-top: 9px; background: var(--border-2); }
+.dash-stop { flex: none; display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; border-radius: 3px; background: none; font: inherit; color: var(--fg-1); cursor: pointer; }
+.dash-stop:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+.dash-stop__name { height: 18px; display: flex; align-items: center; padding: 0 7px; font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-2); white-space: nowrap; }
+.dash-stop[data-current] .dash-stop__name { color: var(--fg-1); font-weight: 700; }
+.dash-stop[aria-current] .dash-stop__name, .dash-stop[aria-current] .dash-stop__marks { background: var(--bg-active); border-radius: 3px; }
+.dash-stop:hover .dash-stop__name { color: var(--fg-1); background: var(--bg-hover); border-radius: 3px; }
+.dash-stop__marks { height: 18px; display: flex; align-items: center; gap: 4px; padding: 0 4px; }
+.dash-stop:hover .dash-stop__marks { background: var(--bg-hover); border-radius: 3px; }
+.dash-stop__words { display: none; }
+
+.dash-mark { flex: none; box-sizing: border-box; width: 9px; height: 9px; border-radius: 2px; border: 1px solid var(--border-3); background: var(--bg-canvas); }
+.dash-mark[data-kind="merged"] { background: var(--ok); border-color: var(--ok); }
+.dash-mark[data-kind="you"] { background: var(--accent); border-color: var(--accent); }
+.dash-mark[data-kind="agent"] { background: var(--live); border-color: var(--live); }
+.dash-mark[data-kind="failed"] { border: 2px solid var(--danger); }
+.dash-mark[data-kind="waits"] { border-style: dashed; border-color: var(--fg-3); }
+
+/* PRL-FR-HFVU: the full form has the names and the words. */
+.dash-track__row[data-full="true"] { padding-bottom: 16px; }
+.dash-track__row[data-full="true"] .dash-stop__joint { width: 28px; }
+.dash-track__row[data-full="true"] .dash-stop__words { display: block; padding: 7px 4px 0; max-width: 190px; text-align: center; line-height: 1.4; }
+.dash-stop__label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); font-weight: 500; }
+.dash-stop__words small { display: block; white-space: nowrap; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.dash-stop__words small[data-tone="you"] { color: var(--accent-text); font-weight: 500; }
+.dash-stop__words small[data-tone="agent"] { color: var(--live-text); font-weight: 500; }
+.dash-stop__words small[data-tone="failed"] { color: var(--danger); font-weight: 500; }
+.dash-stop__words small[data-tone="merged"] { color: var(--ok-text); }
+/* PRL-FR-LNNO: the names that do not fit go. Those that need somebody stay. */
+.dash-track__row[data-full="true"][data-tight="true"] .dash-stop[data-feature]:not([data-keep]) .dash-stop__words { display: none; }
+.dash-track > .dash-tip { top: calc(100% - 8px); transform: translateX(-50%); }
+
+.dash-goal { max-width: 760px; padding: 2px 8px; border: 0; border-radius: var(--r-sm); background: none; font: inherit; font-size: 18px; line-height: 1.4; font-weight: 600; color: var(--fg-1); text-align: center; text-wrap: balance; cursor: text; }
+.dash-goal:hover { background: var(--bg-hover); }
+.dash-goal:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+.dash-goal[data-empty] { font-size: var(--fs-ui); font-weight: 400; color: var(--fg-3); cursor: pointer; }
+.dash-goal__edit { width: min(720px, 100%); display: grid; gap: 8px; }
+.dash-goal__field { width: 100%; font-size: 15px; }
+.dash-goal__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dash-goal__row .dash-subject { margin: 0; }
+.dash-goal__acts { margin-left: auto; display: flex; gap: 6px; }
+.dash-goal__error { margin: 0; font-size: var(--fs-ui-sm); color: var(--danger); }
+
+.dash-menu { position: relative; }
+.dash-menu__list { position: absolute; z-index: var(--z-overlay); right: 0; top: calc(100% + 4px); min-width: 230px; max-height: min(70vh, 520px); overflow-y: auto; }
+.dash-menu__list .menu-item { width: 100%; border: 0; border-radius: var(--r-sm); background: none; font-family: inherit; text-align: left; cursor: pointer; }
+.dash-menu__list .menu-item:is(:hover, :focus-visible) { outline: none; background: var(--bg-active); }
+.dash-menu__label { padding: 6px 8px 2px; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.dash-menu__check { flex: none; width: 14px; display: inline-grid; place-items: center; color: var(--accent-text); }
+.dash-spend { margin: 0 0 14px; display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; }
+.dash-spend dt { color: var(--fg-3); }
+.dash-spend dd { margin: 0; }

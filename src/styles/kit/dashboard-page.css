@@ -1,0 +1,163 @@
+/* The Dashboard page (specifications/ui/DSH-dashboard.md): one ground, one
+   conversation, the marks at its left, and the side at its right. */
+
+.dash-page { height: 100%; min-height: 0; display: flex; background: var(--bg-canvas); color: var(--fg-1); }
+.dash-main { flex: 1 1 0; min-width: 420px; display: flex; flex-direction: column; }
+.dash-talk { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.dash-link {
+  padding: 0; border: 0; background: none; font: inherit; color: var(--accent-text); cursor: pointer; text-align: left;
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 3px;
+}
+.dash-link:hover { text-decoration-color: currentColor; }
+.dash-link:disabled { color: var(--fg-3); cursor: default; text-decoration: none; }
+.dash-more { padding: 2px 0; border: 0; background: none; font: inherit; font-size: var(--fs-ui-sm); color: var(--fg-3); cursor: pointer; }
+.dash-more:hover { color: var(--fg-1); }
+.dash-page :is(.dash-link, .dash-more):focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); border-radius: 3px; }
+
+/* ---- the conversation: one column of 720px beside the marks ---- */
+.dash-talk > .comment-card--stream { flex: 1; min-height: 0; display: flex; flex-direction: column; background: none; border: 0; padding: 0; }
+.dash-talk .comment-card__messages { padding: 18px 0 12px; }
+.dash-talk .dds-stream__column { width: min(720px, 100% - 176px); }
+.dash-talk .comment-card__reply { width: min(720px, 100% - 176px); margin: 0 auto 18px; padding: 0; border: 0; background: none; }
+
+/* DSH-FR-NSQF: the text on top, and under it Attach at the left, the microphone and Send at the right. */
+.dash-talk .comment-composer { padding: 10px 10px 8px 12px; background: var(--bg-canvas); }
+.dash-talk .comment-composer__row:not(:has(.comment-composer__voice-expand)) {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; row-gap: 6px;
+  grid-auto-flow: column;
+}
+.dash-talk .comment-composer__row:not(:has(.comment-composer__voice-expand)) > * { grid-row: 2; }
+.dash-talk .comment-composer__row:not(:has(.comment-composer__voice-expand)) > :nth-child(2) { grid-row: 1; grid-column: 1 / -1; min-height: 44px; }
+.dash-talk .comment-composer__row:not(:has(.comment-composer__voice-expand)) > :first-child { grid-column: 1; justify-self: start; }
+.dash-talk .comment-composer__row:not(:has(.comment-composer__voice-expand)) > :nth-child(3) { justify-self: end; }
+.dash-talk .comment-composer__voice-toggle { border-radius: 50%; border: 1px solid var(--border-2); width: 30px; height: 30px; }
+
+/* DSH-FR-SFTB, DSH-FR-GTYY: what occurred in another place. */
+.dash-event { margin: 0; display: block; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.dash-event::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 2px; background: var(--border-3); transform: translateY(-1px); }
+
+/* DSH-FR-IIZX: the message that was asked for. */
+.dash-talk [data-found] { animation: dash-found 1600ms var(--ease-out); border-radius: var(--r-sm); }
+@keyframes dash-found { from { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); } to { background: transparent; box-shadow: 0 0 0 6px transparent; } }
+.dash-today { align-self: center; position: sticky; bottom: 6px; box-shadow: var(--shadow-2); }
+
+/* DSH-FR-NUTW: the line of the cut looks as each other day line, with space under it. */
+.dash-cut { display: flex; align-items: center; gap: 4px; margin-bottom: 36px; }
+.dash-cut > span { flex: 1; height: 1px; background: var(--border-1); }
+.dash-cut button {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 70%; padding: 3px 8px; border: 0; border-radius: var(--r-sm); background: none;
+  font: inherit; font-size: var(--fs-ui-sm); color: var(--fg-3); cursor: pointer;
+}
+.dash-cut button:hover { color: var(--fg-1); background: var(--bg-hover); }
+.dash-cut button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+
+/* DSH-FR-RDFH: at rest the group stands in the middle of the free height. */
+.dash-talk[data-rest] > .comment-card--stream { justify-content: safe center; overflow-y: auto; }
+.dash-talk[data-rest] .comment-card__messages { flex: 0 0 auto; overflow: visible; padding-bottom: 4px; }
+.dash-talk[data-rest] .comment-card__reply { flex: none; margin-top: 8px; }
+.dash-rest { display: grid; gap: 20px; }
+.dash-rest h2 { margin: 0; color: var(--fg-1); font-size: 22px; line-height: 1.35; font-weight: 600; }
+.dash-changes h3, .dash-open h3 { margin: 0 0 6px; font-size: var(--fs-ui); font-weight: 600; }
+.dash-changes ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.dash-changes li { display: flex; gap: 10px; color: var(--fg-2); line-height: 1.5; }
+.dash-changes__word { flex: none; width: 62px; font-size: var(--fs-ui-sm); color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: inherit; }
+.dash-open { width: min(720px, 100% - 176px); margin: 4px auto 24px; flex: none; }
+.dash-open h3 { font-size: var(--fs-ui-sm); font-weight: 500; color: var(--fg-3); }
+.dash-open ul { margin: 0; padding: 0; list-style: none; }
+.dash-open li { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+.dash-open__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-open small { font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.dash-open li .dash-link { flex: none; font-size: var(--fs-ui-sm); font-weight: 500; text-decoration: none; }
+.dash-open li .dash-link:hover { text-decoration: underline; }
+.dash-first { display: grid; gap: 8px; line-height: 1.6; color: var(--fg-2); }
+.dash-first p { margin: 0; }
+.dash-first__who { font-weight: 600; color: var(--fg-1); }
+.dash-first__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.dash-failed { margin: auto; display: grid; justify-items: center; gap: 10px; color: var(--fg-2); }
+
+/* DSH-FR-ODRO: the subject of the next message. */
+.dash-subject {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 22px; margin-bottom: 6px; padding: 0 4px 0 8px;
+  border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-ui-sm); font-weight: 500;
+}
+.dash-subject__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-subject button { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 3px; background: none; color: inherit; cursor: pointer; }
+.dash-subject button:hover { background: var(--bg-active); }
+
+/* ---- TLN: the marks at the left. No ground and no border. ---- */
+.dash-timeline { position: absolute; z-index: 2; left: 8px; top: 24px; bottom: 24px; width: 60px; pointer-events: none; }
+.dash-timeline__rows { position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden auto; scrollbar-width: none; }
+.dash-timeline__rows::-webkit-scrollbar { display: none; }
+.dash-timeline__rows::before, .dash-timeline__rows::after { content: ""; flex: 1 0 0; }
+.dash-timeline__row { position: relative; flex: none; height: 24px; pointer-events: auto; }
+.dash-timeline__row::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--border-2); }
+.dash-timeline__row:first-of-type::before { top: 50%; }
+.dash-timeline__row:last-of-type::before { bottom: 50%; }
+.dash-timeline__row:not([data-row="mark"]) { height: 30px; }
+.dash-timeline__row[data-month] { height: 42px; }
+.dash-timeline__row > button { position: absolute; inset: 0; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; color: var(--fg-2); font: inherit; }
+.dash-timeline__row > button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ring); border-radius: var(--r-sm); }
+.dash-timeline__row b { position: relative; padding: 2px 4px; border-radius: 3px; background: var(--bg-canvas); font-size: 11px; line-height: 1.3; font-weight: 500; text-align: center; font-variant-numeric: tabular-nums; }
+.dash-timeline__row b small { display: block; font-size: 11px; font-weight: 400; color: var(--fg-3); }
+.dash-timeline__row i { position: relative; box-sizing: border-box; width: 9px; height: 9px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 3px var(--bg-canvas); }
+.dash-timeline__row[data-mark="open"] i { background: var(--bg-canvas); border: 2px solid var(--accent); }
+.dash-timeline__row[data-mark="talk"] i { height: 3px; border-radius: 1px; background: var(--fg-3); }
+.dash-timeline__row[data-here] i { width: 13px; height: 13px; border-radius: 3px; box-shadow: 0 0 0 3px var(--bg-canvas), 0 0 0 6px var(--ring); }
+.dash-timeline__row[data-mark="talk"][data-here] i { height: 5px; }
+.dash-timeline__row[data-here] b { color: var(--fg-1); }
+.dash-timeline__row > button:hover b { color: var(--fg-1); background: var(--bg-sunken); }
+.dash-timeline__row[data-dim] i { background: var(--border-2); border-color: var(--border-2); }
+.dash-timeline__row[data-dim][data-mark="open"] i { background: var(--bg-canvas); }
+.dash-timeline__row[data-dim] b { color: var(--fg-3); }
+@media (prefers-reduced-motion: no-preference) {
+  .dash-timeline__row i { transition: transform var(--dur-fast) var(--ease-out); }
+  .dash-timeline__row > button:hover i { transform: scale(1.35); }
+}
+@media (prefers-reduced-motion: reduce) { .dash-talk [data-found] { animation-duration: 1ms; } }
+
+/* The details of a stop and of a mark. */
+.dash-tip { position: absolute; z-index: var(--z-overlay); width: 280px; padding: 10px 14px 11px; border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--bg-elevated); box-shadow: var(--shadow-3); text-align: left; pointer-events: none; }
+.dash-tip:has([role="menu"]) { pointer-events: auto; padding: 4px; width: auto; min-width: 180px; }
+
+.dash-tip--aside { left: 56px; transform: translateY(-50%); }
+.dash-tip__title { font-weight: 600; line-height: 1.4; color: var(--fg-1); }
+.dash-tip__fact { font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.dash-tip__when { margin-top: 2px; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.dash-tip__tasks { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: var(--fs-ui-sm); }
+.dash-tip__tasks li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dash-tip__tasks li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-tip__tasks em { margin-left: auto; flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: var(--fg-3); }
+
+/* The names in the conversation: the mark of the agent stands before its name. */
+.dash-who-mark { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
+
+/* DDS-FR-BYRP: the two views of the column of a document tab. */
+.dash-views { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg-panel); }
+.dash-views[hidden] { display: none; }
+.dash-views__tabs { flex: none; display: flex; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border-1); }
+.dash-views__tabs button { height: 26px; padding: 0 9px; border: 0; border-radius: var(--r-sm); background: none; font: inherit; color: var(--fg-3); cursor: pointer; }
+.dash-views__tabs button:hover { color: var(--fg-1); background: var(--bg-hover); }
+.dash-views__tabs button[aria-selected="true"] { color: var(--fg-1); background: var(--bg-active); font-weight: 500; }
+.dash-views__tabs button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+.dash-views > :not(.dash-views__tabs):not([hidden]) { flex: 1; min-height: 0; }
+.dash-talk--compact .dds-stream__column, .dash-talk--compact .comment-card__reply { width: calc(100% - 32px); }
+.dash-talk--compact .comment-card__reply { margin-bottom: 14px; }
+
+/* ---- GPR: the control of the agent in the top chrome, and its small window ---- */
+.gerald { position: relative; }
+.gerald__control { height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border: 1px solid transparent; border-radius: var(--r-sm); background: none; font: inherit; color: var(--fg-1); font-weight: 500; cursor: pointer; }
+.gerald__control:not([data-state="quiet"]) { border-color: var(--border-2); background: var(--bg-canvas); }
+.gerald__control:hover { background: var(--bg-hover); }
+.gerald__control:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+.gerald__count { min-width: 18px; height: 18px; display: inline-grid; place-items: center; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-fg); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gerald__window { position: absolute; z-index: var(--z-overlay); right: 0; top: calc(100% + 6px); width: 420px; height: min(70vh, 640px); display: flex; flex-direction: column; border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--bg-panel); box-shadow: var(--shadow-3); overflow: hidden; text-align: left; }
+.gerald__head { flex: none; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border-1); font-weight: 600; }
+.gerald__head span { flex: 1; }
+.gerald__window > .dash-talk { flex: 1; }
+.dash-views__new { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--accent); vertical-align: 2px; }
+.dash-views__tabs button span { color: var(--fg-3); font-variant-numeric: tabular-nums; }
+/* ACT-FR-09: the action control of the tab stands in this corner, and it must not cover Send. */
+.dash-views .dash-talk--compact .comment-card__reply { width: auto; margin-left: 16px; margin-right: calc(var(--draft-actions-size, 36px) + var(--sp-4) * 2); }
+.dash-side__pager { display: inline-flex; align-items: center; gap: 2px; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-origin { display: inline-flex; gap: 10px; color: var(--fg-3); font-weight: 400; }

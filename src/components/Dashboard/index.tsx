@@ -1,0 +1,672 @@
+/**
+ * The Dashboard (`DSH-dashboard.md`): one conversation of the author with the
+ * default agent. The line on top shows the state of the project
+ * (`PRL-project-line.md`), the marks at the left are the way back
+ * (`TLN-dashboard-timeline.md`), and the side at the right shows the thing that
+ * the talk is about (`DSD-dashboard-side.md`).
+ *
+ * The page holds no timer. It looks at the age of the last message when it
+ * shows and when the window gets the focus (DSH-FR-HELS).
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import * as api from "../../api";
+import { listenProject } from "../../projectEvents";
+import { logInfo, logWarn } from "../../logging";
+import { subscribeDashboardRequests, takeDashboardRequest, useConversationSearch } from "../../state/dashboardRequests";
+import { useDashboardView, type SideThing } from "../../state/dashboardView";
+import { useDefaultAgentName } from "../../state/defaultAgentName";
+import { focusDiscussion } from "../../state/discussionFocus";
+import { getDiscussionSession, setComposerBody, useDiscussionSession } from "../../state/discussionSession";
+import type { EditSessionStore } from "../../state/editSessions";
+import { factoryErrorCode } from "../../state/factoryErrors";
+import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "../../state/factoryRoutes";
+import { factoryTabRoutes, openFactoryTab } from "../../state/factoryTabs";
+import { useQuestionSet } from "../../state/questionSets";
+import { requestProjectView } from "../../state/editorViews";
+import type { FactoryItem, InboxItem } from "../../types";
+import type { DecisionEntry, TimelineDay, Topic } from "../../types/conversation";
+import { featureComponents, inComponent } from "../Factory/factoryModel";
+import { useWidget } from "../dashboardWidget";
+import { ProjectLine } from "./line/ProjectLine";
+import { projectLine } from "./line/projectLineModel";
+import type { TaskMark } from "./line/projectLineModel";
+import { DocumentPager, documentsWith } from "./side/DocumentPager";
+import { DocumentView } from "./side/DocumentView";
+import { goneFromPlan, useFileGone } from "./side/useGone";
+import { milestoneFact, MilestoneView } from "./side/MilestoneView";
+import { Side, tabOf } from "./side/Side";
+import { hasNoCard } from "./side/waitsModel";
+import { WaitsList } from "./side/WaitsList";
+import { ConversationView } from "./talk/ConversationView";
+import { Changes, CutLine, decisionOf, FirstText, StillOpen, topicOfSet } from "./talk/RestParts";
+import {
+  changeRows,
+  cutAfterPause,
+  cutValue,
+  dayWords,
+  firstShown,
+  headingOf,
+  planUpdateRequest,
+  readCut,
+  type ChangeRow,
+} from "./talk/talkModel";
+import { TIMELINE_CHANGED, useConversation } from "./talk/useConversation";
+import { useDropTopic } from "./talk/useDropTopic";
+import { Timeline } from "./timeline/Timeline";
+import { useCardHost } from "./useCardHost";
+import { FACTORY_ERROR_TEXT, TOPICS_CHANGED, useDashboardData, useOpenTopics, useSpend } from "./useDashboardData";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const localDate = (now: Date) => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+export interface DashboardProps {
+  sessions: EditSessionStore;
+  /** Open a project file in its tab, by its project-relative path. */
+  onOpenFile: (path: string) => void;
+  onOpenRun: (runId: string) => void;
+  onOpenRuns: () => void;
+  /** MDL-FR-JIKK: the Map tab on its Delivery lens, with one item selected or none. */
+  onShowDeliveryItem: (itemId: string | null) => void;
+  onOpenNotes?: () => void;
+  /** CVP-FR-54: show another discussion in its own place. */
+  onRevealDiscussion?: (discussionId: string) => void;
+  onOpenSettings?: () => void;
+  projectKey?: string;
+  /** The clock of the page. A test gives its own. */
+  clock?: () => Date;
+}
+
+const systemClock = () => new Date();
+
+export function Dashboard({
+  sessions,
+  onOpenFile,
+  onOpenRun,
+  onOpenRuns,
+  onShowDeliveryItem,
+  onOpenNotes,
+  onRevealDiscussion,
+  onOpenSettings,
+  projectKey,
+  clock = systemClock,
+}: DashboardProps) {
+  const agent = useDefaultAgentName();
+  const view = useDashboardView(projectKey);
+  const data = useDashboardData();
+  const conversation = useConversation();
+  const timeline = useWidget<TimelineDay[]>("timeline", api.loadConversationTimeline, FACTORY_ERROR_TEXT);
+  const { topics: openTopics, refresh: refreshTopics } = useOpenTopics();
+  const dropTopic = useDropTopic(refreshTopics);
+  const search = useConversationSearch();
+  const [now, setNow] = useState(clock);
+  const [current, setCurrent] = useState<{ inboxId: string; title: string } | null>(null);
+  const [readAt, setReadAt] = useState<string | null>(null);
+  const [away, setAway] = useState(false);
+  const [gone, setGone] = useState<string | null>(null);
+  const [limitAsked, setLimitAsked] = useState(0);
+  const page = useRef<HTMLDivElement>(null);
+
+  const { refresh: refreshTimeline } = timeline;
+  useEffect(() => {
+    refreshTimeline();
+    const pending = [
+      listenProject(TIMELINE_CHANGED, () => refreshTimeline()),
+      listenProject(TOPICS_CHANGED, () => refreshTimeline()),
+    ];
+    return () => pending.forEach((p) => void p.then((un) => un()).catch(() => {}));
+  }, [refreshTimeline]);
+
+  // ---- the conversation and its cut ----
+  const thread = conversation.thread;
+  const comments = useMemo(() => thread?.comments ?? [], [thread]);
+  const answering = useDiscussionSession(thread?.id ?? "").turns.length > 0;
+  const cut = useMemo(() => readCut(view.cutAt), [view.cutAt]);
+  const visibleFrom = firstShown(comments, cut);
+  const last = comments[comments.length - 1] ?? null;
+
+  const { setCut, ready } = view;
+  const lookAtPause = useCallback(() => {
+    const at = clock();
+    setNow(at);
+    if (!ready || conversation.later > 0) return;
+    const next = cutAfterPause(cut, last, at.getTime(), answering);
+    if (!next) return;
+    logInfo(["frontend"], "dashboard conversation cut", { cause: "pause" });
+    setCurrent(null);
+    setCut(cutValue(next));
+  }, [clock, ready, conversation.later, cut, last, answering, setCut]);
+  const look = useRef(lookAtPause);
+  look.current = lookAtPause;
+  // DSH-FR-HELS: when the page shows, and when the window gets the focus.
+  const known = last !== null && ready;
+  useEffect(() => {
+    if (known) look.current();
+  }, [known]);
+  useEffect(() => {
+    const onFocus = () => look.current();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
+
+  const showEarlier = () => {
+    if (!last) return;
+    logInfo(["frontend"], "dashboard conversation opened again", {});
+    // DSH-FR-IVLU: the last message before the cut stays in view.
+    const keep = comments[visibleFrom - 1]?.id ?? null;
+    setCut(cutValue({ shownUpTo: last.id }));
+    requestAnimationFrame(() => {
+      if (keep) page.current?.querySelector(`[data-comment-id="${CSS.escape(keep)}"]`)?.scrollIntoView({ block: "center" });
+    });
+  };
+
+  const cutTime = cut && "at" in cut ? Date.parse(cut.at) : null;
+  const decidedHere = conversation.entries.some(
+    (e) => e.discussionId === thread?.id && e.inboxId && (cutTime === null || Date.parse(e.at) > cutTime),
+  );
+  // DSH-FR-RDFH.
+  const rest = visibleFrom >= comments.length && current === null && !decidedHere && !answering;
+
+  // ---- the agent, the composer, and the side ----
+  const threadId = thread?.id ?? null;
+  const focusComposer = useCallback(() => {
+    if (threadId) focusDiscussion(threadId, "composer");
+  }, [threadId]);
+  const quote = useCallback(
+    (text: string) => {
+      if (!threadId) return;
+      const typed = getDiscussionSession(threadId).body.trim();
+      setComposerBody(threadId, typed ? `${typed}\n\n${text}` : text);
+      focusComposer();
+    },
+    [threadId, focusComposer],
+  );
+  const { openSide } = view;
+  const show = useCallback((thing: SideThing) => openSide(thing), [openSide]);
+  const askLimit = useCallback(() => setLimitAsked((n) => n + 1), []);
+  const host = useCardHost({
+    conversation,
+    data,
+    sessions,
+    agents: conversation.discussions.agents,
+    onShow: show,
+    onLimit: askLimit,
+    onDiscuss: quote,
+  });
+
+  // DSH-FR-KZMY: the visit ends when the author posts, decides, or leaves.
+  const briefAt = useRef<string | null>(null);
+  const brief = data.brief.state.data;
+  useEffect(() => {
+    if (brief) briefAt.current = clock().toISOString();
+  }, [brief, clock]);
+  const markSeen = useCallback(() => {
+    const at = briefAt.current;
+    if (!at) return;
+    briefAt.current = null;
+    api.markFactoryBriefSeen(at).catch((e: unknown) => {
+      logWarn(["frontend"], "the visit was not marked", { code: factoryErrorCode(e) });
+    });
+  }, []);
+  useEffect(() => markSeen, [markSeen]);
+
+  // ---- requests of other surfaces ----
+  const { reach, toNewest, discussions } = conversation;
+  const goTo = useCallback(
+    async (commentId: string) => {
+      const found = await reach(commentId);
+      logInfo(["frontend"], "dashboard conversation goes to a message", { found });
+      if (!found) return;
+      if (last) setCut(cutValue({ shownUpTo: last.id }));
+      setAway(true);
+      requestAnimationFrame(() => {
+        const el = page.current?.querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(commentId)}"]`);
+        el?.scrollIntoView?.({ block: "center" });
+        el?.setAttribute("data-found", "true");
+        el?.addEventListener("animationend", () => el.removeAttribute("data-found"), { once: true });
+      });
+    },
+    [reach, last, setCut],
+  );
+  const backToToday = () => {
+    setAway(false);
+    toNewest();
+    requestAnimationFrame(() => {
+      const list = page.current?.querySelector<HTMLElement>(".comment-card__messages");
+      if (list) list.scrollTop = list.scrollHeight;
+    });
+  };
+  const ask = useCallback(
+    (text: string) => {
+      if (!threadId) return;
+      void discussions.reply(threadId, text, [], []).catch((e: unknown) => {
+        logWarn(["frontend"], "a question was not sent", { code: factoryErrorCode(e) });
+        // The text is not lost: it waits in the composer.
+        setComposerBody(threadId, text);
+      });
+    },
+    [threadId, discussions],
+  );
+  useEffect(() => {
+    if (!threadId || !ready) return;
+    const take = () => {
+      const request = takeDashboardRequest();
+      if (request?.kind === "comment") void goTo(request.commentId);
+      else if (request?.kind === "ask") ask(request.text);
+      else if (request?.kind === "waits") openSide({ kind: "waits" });
+      else if (request?.kind === "composer") focusComposer();
+    };
+    take();
+    return subscribeDashboardRequests(take);
+  }, [threadId, ready, goTo, ask, openSide, focusComposer]);
+
+  // TLN-FR-GSLE: the message in the middle of the view.
+  const { loadEarlier, loadLater } = conversation;
+  useEffect(() => {
+    const list = page.current?.querySelector<HTMLElement>(".comment-card__messages");
+    if (!list) return;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const box = list.getBoundingClientRect();
+      const foot = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      if (list.scrollTop < 400 && visibleFrom === 0) {
+        const height = list.scrollHeight;
+        void loadEarlier().then(() =>
+          requestAnimationFrame(() => {
+            // DSH-FR-QJEY: the place that the author reads does not move.
+            if (list.scrollHeight > height && list.scrollTop < 400) list.scrollTop += list.scrollHeight - height;
+          }),
+        );
+      }
+      if (foot) {
+        setReadAt(null);
+        void loadLater();
+        return;
+      }
+      const middle = box.top + box.height / 2;
+      let id: string | null = null;
+      for (const el of list.querySelectorAll<HTMLElement>("[data-comment-id]")) {
+        if (el.getBoundingClientRect().top <= middle) id = el.dataset.commentId ?? id;
+        else break;
+      }
+      setReadAt(comments.find((c) => c.id === id)?.createdAt ?? null);
+    };
+    const onScroll = () => {
+      if (frame === 0) frame = requestAnimationFrame(read);
+    };
+    list.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      list.removeEventListener("scroll", onScroll);
+    };
+  }, [comments, visibleFrom, loadEarlier, loadLater, rest]);
+
+  // DSD-FR-NDVV: the edits that the agent makes for a request of the author open their document.
+  const lastSeen = useRef<string | null>(null);
+  const { side } = view;
+  useEffect(() => {
+    if (!last) return;
+    const before = lastSeen.current;
+    lastSeen.current = last.id;
+    if (before === null || before === last.id || last.author.kind !== "agent") return;
+    const edits = last.attachments.find((a) => a.kind === "promptProposal" && !a.update);
+    const asked = comments[comments.length - 2];
+    if (edits?.kind !== "promptProposal" || asked?.author.kind !== "human") return;
+    openSide({ kind: "document", path: edits.path });
+  }, [last, comments, openSide]);
+
+  // ---- routes ----
+  const targets = useMemo<FactoryRouteTargets>(
+    () => ({ openFile: onOpenFile, openRun: onOpenRun, openRuns: onOpenRuns, showPlanItem: onShowDeliveryItem, ...factoryTabRoutes(onOpenFile) }),
+    [onOpenFile, onOpenRun, onOpenRuns, onShowDeliveryItem],
+  );
+  const inbox = data.inbox.state.data;
+  const openCard = useCallback(
+    (item: InboxItem) => {
+      if (hasNoCard(item)) {
+        routeFactory({ kind: "roadmap_proposal", itemId: null }, targets);
+        return;
+      }
+      setCurrent({ inboxId: item.id, title: item.title });
+      if (item.kind === "hld_hunk") openSide({ kind: "document", path: item.title });
+      requestAnimationFrame(() => page.current?.querySelector("[data-testid=current-card]")?.scrollIntoView?.({ block: "nearest" }));
+    },
+    [targets, openSide],
+  );
+  const waitingFor = useCallback(
+    (itemId: string) =>
+      (inbox ?? []).find((i) => i.itemId === itemId || i.go?.approves.includes(itemId) || i.go?.starts.includes(itemId)) ?? null,
+    [inbox],
+  );
+  const state = data.state.state.data;
+  /** WQU-FR-KKBS, DSH-FR-KPEZ: the place of an item in the side. */
+  const showItem = useCallback(
+    (itemId: string) => {
+      const item = state?.items.find((i) => i.itemId === itemId);
+      const run = item?.latestRun?.runId ?? null;
+      if (item?.kind === "feature") openSide({ kind: "feature", itemId });
+      else if (item?.status === "merged" || item?.status === "awaiting_merge") openSide({ kind: "merge", itemId });
+      else if (run) openSide({ kind: "run", runId: run, view: "run" });
+      else openSide({ kind: "change_request", itemId });
+    },
+    [state, openSide],
+  );
+  const route = useCallback(
+    (to: FactoryRoute) => {
+      switch (to.kind) {
+        case "run": {
+          const item = (inbox ?? []).find((i) => i.runId === to.runId && (i.kind === "run_question" || i.kind === "failed_run"));
+          if (item && to.view !== "run") return openCard(item);
+          if (to.runId) return openSide({ kind: "run", runId: to.runId, view: to.view });
+          break;
+        }
+        case "merge":
+          if (to.itemId) return openSide({ kind: "merge", itemId: to.itemId });
+          break;
+        case "change_request":
+          if (to.itemId) return openSide({ kind: "change_request", itemId: to.itemId });
+          break;
+        case "plan_feature":
+          return openSide({ kind: "feature", itemId: to.itemId });
+      }
+      routeFactory(to, targets);
+    },
+    [inbox, openCard, openSide, targets],
+  );
+  const openMark = (mark: TaskMark) => {
+    const waits = mark.itemId ? waitingFor(mark.itemId) : (inbox ?? []).find((i) => i.kind === "go" && i.go && i.go.withoutTask > 0);
+    if ((mark.kind === "you" || mark.kind === "failed") && waits) openCard(waits);
+    else if (mark.itemId) showItem(mark.itemId);
+  };
+  const openEntry = useCallback(
+    (entry: DecisionEntry) => {
+      const { kind, ref } = entry.subject;
+      if (!ref) return;
+      if (kind === "item") showItem(ref);
+      else if (kind === "run") openSide({ kind: "run", runId: ref, view: "run" });
+      else if (kind === "file") openSide({ kind: "document", path: ref });
+      else if (kind === "milestone") openSide({ kind: "milestone", itemId: ref });
+    },
+    [showItem, openSide],
+  );
+
+  // ---- the component filter, and what waits ----
+  const components = useMemo(() => featureComponents(data.index.state.data), [data.index.state.data]);
+  const keepItem = useCallback((item: FactoryItem) => inComponent(item.hld, view.component, components), [view.component, components]);
+  const keepInbox = useCallback((item: InboxItem) => inComponent(item.featureIds, view.component, components), [view.component, components]);
+
+  // ---- the parts at rest ----
+  const plan = data.plan.state.data;
+  const reminders = data.reminders.state.data;
+  const rows = useMemo(
+    () => changeRows({ brief, inbox, plan, state, reminders, agent }),
+    [brief, inbox, plan, state, reminders, agent],
+  );
+  const openRow = (row: ChangeRow) => {
+    if (row.open?.kind === "card") {
+      const { inboxId } = row.open;
+      const item = inbox?.find((i) => i.id === inboxId);
+      if (item) openCard(item);
+    } else if (row.open?.kind === "item") showItem(row.open.itemId);
+    else if (row.open?.kind === "note") onOpenNotes?.();
+  };
+  const questionSet = useQuestionSet(threadId ?? "");
+  const askedTopic = questionSet ? (topicOfSet(openTopics, threadId)?.id ?? null) : null;
+  const decisionFor = (topic: Topic) => decisionOf(topic, inbox ?? [], askedTopic);
+  const actOnTopic = (topic: Topic) => {
+    if (topic.discussionId !== threadId) {
+      onRevealDiscussion?.(topic.discussionId);
+      return;
+    }
+    const decision = decisionFor(topic);
+    if (decision === "questions") focusComposer();
+    else if (decision) openCard(decision);
+    else void goTo(topic.lastCommentId);
+  };
+  const topicTitle = (() => {
+    const id = [...comments.slice(0, visibleFrom)].reverse().find((c) => c.topicId)?.topicId;
+    if (!id) return null;
+    return (
+      timeline.state.data?.flatMap((d) => d.marks).find((m) => m.topicId === id)?.title ??
+      openTopics.find((t) => t.id === id)?.title ??
+      null
+    );
+  })();
+
+  // ---- the side ----
+  const line = useMemo(
+    () =>
+      projectLine({
+        milestones: data.milestones.state.data,
+        plan,
+        state,
+        index: data.index.state.data,
+        gaps: data.gaps.state.data,
+        coverage: data.coverage.state.data,
+        component: view.component,
+      }),
+    [data.milestones.state.data, plan, state, data.index.state.data, data.gaps.state.data, data.coverage.state.data, view.component],
+  );
+  const milestone = side?.kind === "milestone" ? ([...line.done, ...line.milestones].find((m) => m.id === side.itemId) ?? null) : null;
+  const spend = useSpend(side?.kind === "milestone" ? { kind: "milestone", itemId: side.itemId } : null);
+  const decidedAt = useMemo(() => ({ discussionId: threadId ?? "" }), [threadId]);
+  const nameOf = (id: string) => plan?.byId.get(id)?.name ?? state?.items.find((i) => i.itemId === id)?.name ?? null;
+  const sideName = !side
+    ? ""
+    : side.kind === "document"
+      ? (side.path.split("/").pop() ?? side.path)
+      : side.kind === "waits"
+        ? "Waits for you"
+        : side.kind === "run"
+          ? (nameOf(state?.items.find((i) => i.runs.includes(side.runId))?.itemId ?? "") ?? "Run")
+          : (milestone?.name ?? nameOf(side.itemId) ?? "Not in the plan any more");
+  const waiting = (inbox ?? []).filter(keepInbox).length;
+  const documents = useMemo(() => (side?.kind === "document" ? documentsWith(comments, side.path) : []), [side, comments]);
+  // DSD-FR-BRPV.
+  const lastName = useRef("");
+  const fileGone = useFileGone(side?.kind === "document" ? side.path : null);
+  const isGone =
+    fileGone ||
+    (data.milestones.state.data !== null &&
+      goneFromPlan(side, plan, state, (id) => [...line.done, ...line.milestones].some((m) => m.id === id)));
+  if (side && !isGone) lastName.current = sideName;
+  const { closeSide } = view;
+  useEffect(() => {
+    if (!isGone) return;
+    logInfo(["frontend"], "the thing in the side is gone", { file: fileGone });
+    setGone(`${lastName.current || "This thing"} ${fileGone ? "is no longer in the project" : "is no longer in the plan"}.`);
+    closeSide();
+  }, [isGone, fileGone, closeSide]);
+  useEffect(() => {
+    if (side) setGone(null);
+  }, [side]);
+  const openTab = () => {
+    if (!side) return;
+    if (side.kind === "document") {
+      requestProjectView(side.path);
+      onOpenFile(side.path);
+      return;
+    }
+    const tab = tabOf(side);
+    if (tab) openFactoryTab(tab);
+  };
+
+  // ---- the page ----
+  const hasHld = (data.index.state.data?.files ?? []).some((f) => !f.missing);
+  const empty = conversation.thread !== null && comments.length === 0;
+  const hidden = comments.slice(0, visibleFrom);
+  const cutLine =
+    visibleFrom > 0 ? (
+      <CutLine day={dayWords(hidden[hidden.length - 1].createdAt, now)} topic={topicTitle} onOpen={showEarlier} />
+    ) : null;
+  const restParts = rest ? (
+    <div className="dash-rest" data-testid="rest">
+      <h2>{headingOf(now)}</h2>
+      {empty && data.index.state.data !== null && (
+        <FirstText
+          agent={agent}
+          hasHld={hasHld}
+          onReadRepository={() => ask("Read the repository, and tell me what this project is. Then help me to write its high-level design.")}
+          onStartFromDocument={() => page.current?.querySelector<HTMLInputElement>(".comment-attach input[type=file]")?.click()}
+        />
+      )}
+      {!empty && brief && (
+        <Changes since={brief.since} rows={rows} now={now} onOpen={openRow} onUpdatePlan={() => ask(planUpdateRequest(brief))} />
+      )}
+    </div>
+  ) : null;
+
+  return (
+    <div className="dash-page" data-testid="dashboard" ref={page}>
+      <div className="dash-main">
+        <ProjectLine
+          data={data}
+          view={view}
+          full={rest && side === null}
+          agent={agent}
+          waiting={waiting}
+          limitAsked={limitAsked}
+          onClear={
+            rest || !last || answering
+              ? undefined
+              : () => {
+                  logInfo(["frontend"], "dashboard conversation cut", { cause: "author" });
+                  setCurrent(null);
+                  setAway(false);
+                  setNow(clock());
+                  setCut(cutValue({ at: new Date(Math.max(Date.parse(last.createdAt), clock().getTime())).toISOString() }));
+                }
+          }
+          onOpenMap={() => onShowDeliveryItem(null)}
+          onReconcile={() => openFactoryTab({ kind: "reconcile" })}
+          onSettings={onOpenSettings}
+        />
+        <div className="dash-talk" data-rest={rest || undefined}>
+          <Timeline
+            days={timeline.state.data ?? []}
+            today={localDate(now)}
+            readAt={readAt}
+            search={search}
+            onMark={(mark) => {
+              if (mark.commentId) return void goTo(mark.commentId);
+              const entry = conversation.entries.find((e) => e.id === mark.entryId);
+              if (entry) openEntry(entry);
+            }}
+            onDay={(day) => {
+              const first = day.marks.find((m) => m.commentId)?.commentId;
+              if (first) void goTo(first);
+            }}
+          />
+          {conversation.error && !thread ? (
+            <div className="dash-failed" role="alert">
+              <p>The conversation could not be opened.</p>
+              <button type="button" className="btn btn--default btn--sm" onClick={conversation.retry}>
+                Try again
+              </button>
+            </div>
+          ) : (
+            <ConversationView
+              conversation={conversation}
+              host={host}
+              owner="dashboard"
+              placeholder={rest ? "What do you want to work on?" : `Message ${agent}`}
+              visibleFrom={visibleFrom}
+              head={cutLine}
+              tail={
+                <>
+                  {restParts}
+                  {gone && (
+                    <p className="dash-event" role="status">
+                      {gone}
+                    </p>
+                  )}
+                  {away && (
+                    <button type="button" className="btn btn--default btn--sm dash-today" onClick={backToToday}>
+                      Back to today
+                    </button>
+                  )}
+                </>
+              }
+              below={
+                rest ? (
+                  <StillOpen
+                    topics={openTopics}
+                    now={now}
+                    actionOf={(topic) => (decisionFor(topic) ? "Decide" : "Continue")}
+                    onAct={actOnTopic}
+                    onDrop={dropTopic}
+                  />
+                ) : null
+              }
+              current={current}
+              onCloseCurrent={() => setCurrent(null)}
+              topics={openTopics}
+              onDropTopic={dropTopic}
+              onOpenEntry={openEntry}
+              onPosted={markSeen}
+            />
+          )}
+        </div>
+      </div>
+      {side && (
+        <Side
+          thing={side}
+          name={sideName}
+          fact={milestone ? milestoneFact(milestone, spend.state.data) : side.kind === "waits" ? String(waiting) : null}
+          share={view.sideShare}
+          onShare={view.setSideShare}
+          canGoBack={view.back.length > 0}
+          onBack={view.goBack}
+          onOpenTab={side.kind === "milestone" || side.kind === "waits" ? undefined : openTab}
+          onClose={view.closeSide}
+          pager={
+            side.kind === "document" && documents.length > 0 ? (
+              <DocumentPager
+                key={documents.map((d) => d.proposalId).join()}
+                documents={documents}
+                path={side.path}
+                onShow={(path) => openSide({ kind: "document", path })}
+              />
+            ) : null
+          }
+        >
+          {side.kind === "document" && (
+            <DocumentView
+              path={side.path}
+              hunkId={side.hunkId}
+              sessions={sessions}
+              agent={agent}
+              decidedAt={decidedAt}
+              onSubject={focusComposer}
+            />
+          )}
+          {side.kind === "waits" && (
+            <WaitsList inbox={data.inbox.state} plan={plan} keep={keepInbox} component={view.component} onOpen={openCard} now={now} />
+          )}
+          {side.kind === "milestone" &&
+            (milestone ? (
+              <MilestoneView
+                milestone={milestone}
+                view={view.queueView}
+                onView={view.setQueueView}
+                state={data.state.state}
+                plan={data.plan.state}
+                spend={spend.state}
+                keep={keepItem}
+                showDelivered={view.showDelivered}
+                onShowDelivered={view.setShowDelivered}
+                onState={(next) => data.state.refresh(() => Promise.resolve(next))}
+                onReload={data.refreshAll}
+                onRoute={route}
+                onOpen={openMark}
+                onOpenMap={() => onShowDeliveryItem(milestone.id)}
+              />
+            ) : (
+              <p className="dash-side__note">This milestone is no longer in the plan.</p>
+            ))}
+        </Side>
+      )}
+    </div>
+  );
+}

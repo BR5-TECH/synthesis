@@ -62,6 +62,8 @@ export interface VoiceState {
   hearing: boolean;
   /** VOM-FR-FVRS: the author's speech paused the reply. `playing` stays. */
   playbackPaused: boolean;
+  /** VOM-FR-VKVC: the last spoken comment has more text, which was not read yet. */
+  fullReading: boolean;
 }
 
 export const INITIAL_VOICE_STATE: VoiceState = Object.freeze({
@@ -85,6 +87,7 @@ export const INITIAL_VOICE_STATE: VoiceState = Object.freeze({
   muted: false,
   hearing: false,
   playbackPaused: false,
+  fullReading: false,
 });
 
 let state: VoiceState = INITIAL_VOICE_STATE;

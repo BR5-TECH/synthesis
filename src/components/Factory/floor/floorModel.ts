@@ -1,12 +1,12 @@
 /**
  * The pure parts of the Factory discussion column (`FFL-factory-floor.md`):
- * the role slot of a surface, the header words, the composer placeholder, the
+ * the role slot of a surface, the composer placeholder, the
  * words of a queue proposal card, and the comments that report a pause.
  */
+import { readDefaultAgentName } from "../../../state/defaultAgentName";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type {
   Comment,
-  FactorySeesEntry,
   FactorySurface,
   MapPlanProposal,
   QueueChange,
@@ -30,26 +30,9 @@ export function slotOf(surface: FactorySurface): FactorySlot {
   }
 }
 
-/** FFL-FR-KFHW: the words of the role of a slot. */
-export const ROLE_WORDS: Readonly<Record<FactorySlot, string>> = {
-  floor: "Maintainer",
-  planning: "Planning",
-  reconcile: "Reconcile",
-};
-
 /** FFL-FR-AUNT: the composer placeholder of a surface. */
 export function askAbout(subject: string): string {
   return `Ask about ${subject}`;
-}
-
-/** FFL-FR-MSIG: the chip that always ends the Sees line. */
-export const ISOLATION_LABEL = "no source code";
-
-/** FFL-FR-FKUE: the kinds of a Sees entry that open a surface on activation. */
-const OPENABLE = new Set(["item", "run", "feature", "hld"]);
-
-export function opensEntry(entry: FactorySeesEntry): boolean {
-  return entry.ref !== null && entry.ref !== "" && OPENABLE.has(entry.kind);
 }
 
 /** FFL-FR-UJEJ: the line of a plan proposal row for a new feature, task, or defect. */
@@ -81,7 +64,7 @@ export function reportsPause(comment: Comment): boolean {
 
 /** FFL-FR-OWSW: who paused, in words. */
 export function pausedBy(comment: Comment): string {
-  return comment.author.kind === "agent" ? `@${comment.author.handle}` : "the Maintainer";
+  return comment.author.kind === "agent" ? comment.author.handle : readDefaultAgentName();
 }
 
 type Label = (itemId: string) => string;

@@ -7,7 +7,7 @@
  * holds no state: the column's split is the shared column store's, and the
  * discussions are `useEditorDiscussions`'s.
  */
-import { useMemo, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 
 import { COMMENTS_LOAD_FAILED } from "../loadFailureText";
 import {
@@ -24,10 +24,14 @@ import type { Discussion, FragmentTarget } from "../../types";
 import type { HunkOpening } from "../DraftDiscussion/OpenDiscussion";
 import type { CommentSelection } from "./selection";
 import type { useEditorDiscussions } from "./useEditorDiscussions";
-import { addressed, HldSeesLine } from "./hld/HldLayout";
+import { addressed, HldSubject } from "./hld/HldLayout";
 import type { HldEditor } from "./hld/useHldEditor";
+import type { EditSessionStore } from "../../state/editSessions";
+import { setEditorView } from "../../state/editorViews";
+import { ColumnViews } from "../Dashboard/ProjectView";
 
 export function EditorDiscussionColumn({
+  sessions,
   group,
   splitRef,
   artifactId,
@@ -50,6 +54,7 @@ export function EditorDiscussionColumn({
   onHunkDiscussionOpened,
   hld = null,
 }: {
+  sessions: EditSessionStore;
   group: ReturnType<typeof useEditorDiscussions>;
   /** The grid the splitter's drag is measured against. */
   splitRef: RefObject<HTMLDivElement | null>;
@@ -85,6 +90,14 @@ export function EditorDiscussionColumn({
   // The discussion target names the file, and so do the statements: a
   // specification is called what it is, and anything else is a file.
   const noun = artifactType === "spec" ? "specification" : "file";
+
+  // DDS-FR-XAKA: a thread of the file that the author opens, or starts, shows in
+  // the view of the file.
+  const asked = useRef(focusSignal);
+  useEffect(() => {
+    if (draft || hunkOpening || focusedThread || asked.current !== focusSignal) setEditorView(artifactId, "document");
+    asked.current = focusSignal;
+  }, [draft, hunkOpening, focusedThread, focusSignal, artifactId]);
 
   /**
    * DDS-FR-QMBC / CMT-FR-05: the passage the opening composer carries. Derived
@@ -148,10 +161,18 @@ export function EditorDiscussionColumn({
         boundsRef={splitRef}
         hidden={split.view.hidden}
       />
-      {/* DDS-FR-XQMF: hidden rather than unmounted, so a reply part way
+      {/* DDS-FR-BYRP: the Dashboard conversation, or the threads of this file.
+          DDS-FR-XQMF: hidden rather than unmounted, so a reply part way
           written survives the column being hidden. */}
-      <DiscussionColumn
+      <ColumnViews
+        path={artifactId}
+        sessions={sessions}
         hidden={split.view.hidden}
+        open={group.columnDiscussions.filter((d) => !d.resolved).length}
+      >
+        {(shown) => (
+      <DiscussionColumn
+        hidden={split.view.hidden || !shown}
         column={group.column}
         target={{ kind: "artifact", artifactId }}
         noun={noun}
@@ -189,7 +210,7 @@ export function EditorDiscussionColumn({
             ? comments.openThread(request.fragmentTarget, body, request.attachments)
             : control.discussions.open(body, request.attachments);
         }}
-        headerAccessory={hld ? <HldSeesLine hld={hld} /> : undefined}
+        composerAccessory={hld ? <HldSubject hld={hld} /> : undefined}
         opening={
           hld?.architect ? { placeholder: `Ask @${hld.architect} about the HLD…` } : undefined
         }
@@ -219,6 +240,8 @@ export function EditorDiscussionColumn({
         onShowResolved={onShowResolved}
         loadFailures={loadFailures}
       />
+        )}
+      </ColumnViews>
     </>
   );
 }

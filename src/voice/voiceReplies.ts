@@ -6,7 +6,7 @@
  * (VOM-FR-BCRD): the reply comes from the shell's discussion event, and the
  * voice of the agent comes from the mounted or the retained handle.
  */
-import { logDebug } from "../logging";
+import { logDebug, logInfo } from "../logging";
 import { getVoiceState, patchVoiceState } from "../state/voiceSession";
 import type { Discussion, PendingQuestion, Participant } from "../types";
 import { pausePlayback, resumePlayback } from "./playback";
@@ -22,10 +22,16 @@ import {
 } from "./voiceSpeech";
 import { isMutedReply, resetGroupSpeechForTest } from "../state/groupSpeech";
 import { questionSetOf } from "../state/questionSets";
+import { takesReadOffer } from "./fullReading";
 import { questionSpeech, type AnswerTarget } from "./voiceQuestions";
 import { hasUnsettledUtterance } from "./voiceUtterances";
 
 let baseline = new Set<string>();
+/**
+ * VOM-FR-VKVC, VOM-FR-AQRM: the comment that spoke last and was not read whole.
+ * A reading takes it, so one offer gives one reading, and the next message ends it.
+ */
+let readable: { text: string; agentId: string | null; offers: boolean } | null = null;
 /** VOM-FR-ZPOD: the newest reply that waits for the author. */
 let pendingReply: {
   speech: Speech;
@@ -44,6 +50,7 @@ let latest: Discussion | null = null;
 export function setBaseline(discussion: Discussion | null): void {
   baseline = new Set(discussion?.comments.map((c) => c.id) ?? []);
   latest = discussion;
+  setReadable(null);
 }
 
 /** The voice discussion as it stands, when the shell has read it. */
@@ -64,6 +71,39 @@ export function stopSpeech(): void {
   dropReply();
 }
 
+function setReadable(next: typeof readable): void {
+  readable = next;
+  const fullReading = next !== null;
+  if (getVoiceState().fullReading !== fullReading) patchVoiceState({ fullReading });
+}
+
+/** Speak now. A comment with more text than its spoken part can be read whole from now on. */
+function startSpeech(speech: Speech, key: string | null): void {
+  if (speech.text !== "" && speech.full) {
+    setReadable({ text: speech.full, agentId: speech.agentId, offers: speech.offers === true });
+  }
+  void speakAs(speech, key);
+}
+
+/**
+ * VOM-FR-VKVC, VOM-FR-AQRM: speak the whole text of the last spoken comment. It
+ * is a reply for playback, so what stops a reply stops it.
+ */
+export function readFullComment(): void {
+  const comment = readable;
+  if (comment === null) return;
+  setReadable(null);
+  logInfo(["frontend", "ai"], "a comment is read whole", { characters: comment.text.length });
+  speakOrWait({ text: comment.text, agentId: comment.agentId }, getVoiceState().activeKey);
+}
+
+/** VOM-FR-OXWR: this utterance takes the offer that stands. It changes nothing. */
+export function takesOpenOffer(utterance: string): boolean {
+  return (
+    getVoiceState().responseMode === "voice" && readable?.offers === true && takesReadOffer(utterance)
+  );
+}
+
 /** VOM-FR-ZPOD: speech that comes while the author speaks waits for them. */
 function speakOrWait(
   speech: Speech,
@@ -74,7 +114,7 @@ function speakOrWait(
     pendingReply = { speech, key, set };
     return;
   }
-  void speakAs(speech, key);
+  startSpeech(speech, key);
 }
 
 /**
@@ -90,6 +130,8 @@ export function noteDiscussionChanged(discussion: Discussion): void {
   fresh.forEach((c) => baseline.add(c.id));
   // VOM-FR-POBZ: a filler never speaks after the reply arrived.
   if (fresh.some((c) => c.author.kind === "agent")) cancelFiller("reply");
+  // VOM-FR-VKVC: the next message ends the offer to read the last one.
+  if (fresh.length > 0) setReadable(null);
   // VOM-FR-QMBN: a reply of a tagged agent of a group stays text until the Synthesis.
   const speakable = fresh.filter((c) => !isMutedReply(discussion.id, c));
   if (state.responseMode !== "voice") return;
@@ -169,7 +211,7 @@ export function afterSettle(): void {
   // VOM-FR-LKKN: a waiting question whose set went says nothing.
   const gone = waiting?.set && questionSetOf(waiting.set.discussionId)?.setId !== waiting.set.setId;
   if (waiting && !gone) {
-    void speakAs(waiting.speech, waiting.key);
+    startSpeech(waiting.speech, waiting.key);
   } else if (getVoiceState().playbackPaused) {
     if (answered) {
       dropReply();
@@ -189,6 +231,7 @@ export function resetVoiceRepliesForTest(): void {
   pendingReply = null;
   spokenQuestion = null;
   answeredSincePause = false;
+  readable = null;
   latest = null;
   resetVoiceSpeechForTest();
   resetVoiceFillerForTest();

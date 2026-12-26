@@ -9,6 +9,7 @@ import type {
   GraduationRunState,
 } from "../../types/graduation";
 import { passBoundOf } from "../../types/graduation";
+import { readDefaultAgentName } from "../defaultAgentName";
 import { blockerSentence } from "./blockers";
 import { alreadyMergedSentence, failureStatement, isMergeRun } from "./merge";
 import { changeRunOutcome, changeRunStageWord, changeRunStages } from "./openspecRuns";
@@ -286,7 +287,7 @@ function interruptionSentence(run: GraduationRun): string {
     case "project_changed":
       return "Stopped when the project changed";
     case "maintainer_restart":
-      return "The Maintainer restarts this turn";
+      return `${readDefaultAgentName()} restarts this turn`;
     case undefined:
       return "Stopped — waiting for Continue";
     default:
@@ -326,7 +327,7 @@ export function interruptionCause(reason: GraduationInterruptionReason): string 
     case "remote_failed":
       return "the remote machine failed";
     case "maintainer_restart":
-      return "the Maintainer restarted it";
+      return `${readDefaultAgentName()} restarted it`;
     case "retryable_failure":
       return "the cause was not recorded";
   }

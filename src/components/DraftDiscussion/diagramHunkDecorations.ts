@@ -21,7 +21,9 @@ import { Decoration } from "@tiptap/pm/view";
 
 import { logDebug } from "../../logging";
 import { DIAGRAM_LAYOUT_EVENT, isDiagramFence } from "../markdownMermaid";
+import { compareSteps, stepCountWords } from "../../diagram/diagramSteps";
 import { mountDiagramFigure } from "./diagramFigure";
+import { figureStepsOf } from "./diagramStepMarks";
 import type { DecoratedHunk } from "./hunkDecorations";
 import { HUNK_ATTR, HUNK_CLASS } from "./hunkConstants";
 
@@ -48,13 +50,28 @@ function stateClasses(hunk: DecoratedHunk): string[] {
   return out;
 }
 
-/** The visible name of what the hunk does, for the mark in the block. */
-function kindWords(hunk: DecoratedHunk): string {
-  return hunk.kind === "add"
-    ? "Diagram addition"
-    : hunk.kind === "del"
-      ? "Diagram removal"
-      : "Diagram edit";
+/**
+ * The visible name of what the hunk does, for the mark in the block. A change of
+ * a diagram says how many steps it changes (DCR-FR-KDBG, DCR-FR-ICVH).
+ */
+export function kindWords(hunk: DecoratedHunk): string {
+  if (hunk.kind === "add") return "Diagram addition";
+  if (hunk.kind === "del") return "Diagram removal";
+  return stepCountWords(hunk.diagram ? (compareSteps(hunk.diagram)?.counts ?? null) : null);
+}
+
+/**
+ * DCR-FR-APBE: draws the diagram of the shown side of a hunk, with its steps.
+ * Returns the function that stops it.
+ */
+export function mountHunkDiagram(host: HTMLElement, hunk: DecoratedHunk): () => void {
+  const { diagram, side = "proposed" } = hunk;
+  if (!diagram) return () => undefined;
+  const source = side === "current" ? diagram.oldSource : diagram.newSource;
+  return mountDiagramFigure(host, source ?? "", diagram.kind, {
+    side: side === "current" ? "Current" : "Proposed",
+    steps: figureStepsOf(diagram, side),
+  });
 }
 
 /**
@@ -67,6 +84,7 @@ function figureNode(hunk: DecoratedHunk, focused: boolean, label: string): HTMLE
     HUNK_CLASS,
     `${HUNK_CLASS}--add`,
     `${HUNK_CLASS}--diagram`,
+    ...(hunk.kind === "replace" ? [`${HUNK_CLASS}--diagram-change`] : []),
     ...stateClasses(hunk),
   ].join(" ");
   box.setAttribute(HUNK_ATTR, hunk.id);
@@ -91,10 +109,7 @@ function figureNode(hunk: DecoratedHunk, focused: boolean, label: string): HTMLE
   figure.className = `${HUNK_CLASS}__diagram`;
   body.appendChild(figure);
   box.append(gutter, tag, body);
-  teardowns.set(
-    box,
-    mountDiagramFigure(figure, hunk.diagram?.newSource ?? "", hunk.diagram?.kind ?? "mermaid"),
-  );
+  teardowns.set(box, mountHunkDiagram(figure, hunk));
   announce(box);
   return box;
 }
@@ -178,7 +193,9 @@ export function diagramDecorations(
 
   const figure = () => figureNode(hunk, focused, label);
   const foot = () => footNode(hunk, focused, label, footWords(hunk));
-  const diagramKey = `${key}:diagram:${hunk.diagram?.kind ?? ""}:${hunk.diagram?.newSource ?? ""}`;
+  // The marks and the shown side depend on the old diagram too.
+  const { kind, oldSource, newSource } = hunk.diagram ?? {};
+  const diagramKey = [key, "diagram", kind, hunk.side ?? "proposed", newSource ?? "", oldSource ?? ""].join(":");
 
   if (hunk.kind === "add") {
     // A rejected addition has no new diagram to show, and holds the chip's place.

@@ -4,9 +4,10 @@
  * column, and its frame is between 160 px and 480 px high. The fence around
  * it owns the click and the keys that show the source (CAD-FR-IRPP).
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
 import { NO_NODES_STATEMENT, type CalmLayout } from "../../calm/types";
+import type { FigureSteps } from "../DraftDiscussion/diagramStepMarks";
 import { CalmCanvas } from "./CalmCanvas";
 
 /** CAD-FR-IPRR: the bounds of the height of the inline canvas. */
@@ -27,7 +28,14 @@ export function inlineFit(
   return { scale, height };
 }
 
-export function CalmInline({ layout }: { layout: CalmLayout }) {
+export function CalmInline({
+  layout,
+  steps = null,
+}: {
+  layout: CalmLayout;
+  /** DCR-FR-KDBG: the nodes are the steps of a diagram hunk. */
+  steps?: FigureSteps | null;
+}) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [column, setColumn] = useState(0);
 
@@ -59,7 +67,8 @@ export function CalmInline({ layout }: { layout: CalmLayout }) {
       <div
         className="calm-inline__stage"
         // CAD-FR-IRPP: the fence names the picture; its parts are not controls.
-        aria-hidden="true"
+        // DCR-FR-JGBZ: in a diagram hunk they are.
+        aria-hidden={steps ? undefined : "true"}
         style={{
           width: layout.width,
           height: layout.height,
@@ -68,9 +77,11 @@ export function CalmInline({ layout }: { layout: CalmLayout }) {
           left: Math.max(0, (column - layout.width * scale) / 2),
           top: Math.max(0, (height - layout.height * scale) / 2),
           transform: `scale(${scale})`,
-        }}
+          // DCR-FR-KDBG: the outline of a step keeps its width at each scale.
+          "--calm-scale": scale,
+        } as CSSProperties}
       >
-        <CalmCanvas layout={layout} />
+        <CalmCanvas layout={layout} steps={steps} />
       </div>
     </div>
   );

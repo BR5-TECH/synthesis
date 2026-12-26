@@ -19,6 +19,7 @@ import { audioSettings } from "../../voice/audioDevices";
 import { voiceMessage } from "../../voice/voiceMessages";
 import {
   pressRecord,
+  readFullComment,
   releaseRecord,
   retryRecording,
   setInputMode,
@@ -219,6 +220,27 @@ export function VoiceStopControl() {
   );
 }
 
+/** VOM-FR-VKVC: while the last spoken comment holds more text than it spoke. */
+export function ReadAllControl() {
+  const state = useVoiceState();
+  if (!state.fullReading || state.responseMode !== "voice") return null;
+  return (
+    <button
+      type="button"
+      className="btn btn--ghost btn--sm voice-area__read-all"
+      data-testid="voice-read-all"
+      onClick={(event) => {
+        // VOM-FR-LAQO: this control goes, so the focus goes to the record control.
+        const record = event.currentTarget.parentElement?.querySelector<HTMLElement>("[data-voice-focus]");
+        readFullComment();
+        record?.focus();
+      }}
+    >
+      Read all of it
+    </button>
+  );
+}
+
 function ToggleOption(props: {
   name: string;
   pressed: boolean;
@@ -288,6 +310,7 @@ export function VoiceArea({ disabled }: { disabled: boolean }) {
       </div>
       {/* VOM-FR-WFHN, VOM-FR-VQIU: after the status, in the free width. */}
       {state.inputMode === "vad" && <VoiceWaveform fill />}
+      <ReadAllControl />
       <VoiceStopControl />
       <div className="voice-area__toggles">
         {state.inputMode === "vad" && isMacPlatform() && audioSettings().echoCancellation && (

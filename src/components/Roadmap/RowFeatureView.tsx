@@ -199,13 +199,7 @@ export function RowFeatureView({
             ...(storyId ? { story: storyId } : {}),
             ...(scenario ? { scenario: String(scenario.index + 1) } : {}),
           }}
-          fallbackSees={[
-            ...(card ? [{ kind: "feature", label: `${card.label} all stories`, ref: card.id }] : []),
-            ...(scenario ? [{ kind: "feature", label: `${storyId ?? card?.label ?? ""} · scenario ${scenario.index + 1}`, ref: null }] : []),
-            ...(card && card.cites.length > 0 ? [{ kind: "hld", label: `HLD ${card.cites.join(", ")}`, ref: null }] : []),
-            { kind: "plan", label: "plan", ref: null },
-            { kind: "isolation", label: "no source code", ref: null },
-          ]}
+          about={scenario ? `${storyId ?? card?.label ?? ""} scenario ${scenario.index + 1}`.trim() : (storyId ?? null)}
           hidden={layout?.split.view.hidden ?? false}
           focusSignal={focus}
           onShowCard={onShow}

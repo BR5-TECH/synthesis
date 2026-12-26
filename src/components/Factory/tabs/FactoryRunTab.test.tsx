@@ -363,7 +363,7 @@ describe("the main column", () => {
     expect(calls("answer_graduation_escalation")).toHaveLength(0);
   });
 
-  it("FRT-FR-IONJ: the tab lists what the Maintainer did on the run, escaped, and reads it again on its event", async () => {
+  it("FRT-FR-IONJ: the tab lists what the default agent did on the run under its nickname, escaped, and reads it again on its event", async () => {
     renderTab("r2");
     await screen.findByTestId("frt-head");
     expect(screen.queryByTestId("frt-maintainer")).not.toBeInTheDocument();
@@ -380,6 +380,7 @@ describe("the main column", () => {
       expect(screen.getByTestId("frt-maintainer")).toBeInTheDocument();
     });
     const list = await screen.findByTestId("frt-maintainer");
+    expect(within(list).getByRole("heading", { name: "Gerald" })).toBeInTheDocument();
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(list).toHaveTextContent("restart");
     expect(list).toHaveTextContent("stopped, not started again, by an external agent");

@@ -844,8 +844,9 @@
   position: absolute;
   z-index: var(--z-base);
   display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
   /* DCR-FR-12: one line, whatever the page's measure. The space a change holds
      open for the chip is the chip's own height, so a chip that wrapped to two
      lines would cover the first line of the text it is about — which is the one
@@ -857,6 +858,7 @@
   border-radius: var(--r-md);
   box-shadow: var(--shadow-3);
 }
+.dds-chip__row { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .dds-chip__at { color: var(--fg-3); font-family: var(--font-mono); }
 .dds-review__key {
   padding: 0 var(--sp-1);

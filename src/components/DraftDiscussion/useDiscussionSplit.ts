@@ -3,8 +3,9 @@
  * (`DDS-draft-discussion.md` DDS-FR-PNXR, DDS-FR-XQMF). The New Artifact tab
  * and the Editor tab use it alike, each under its own column key.
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
+import { useIsEmbedded } from "./embeddedSurface";
 import { cycleRatio, type SplitRatio } from "./ratio";
 import {
   discussionColumnState,
@@ -24,7 +25,10 @@ import {
  */
 export function useDiscussionSplit(key: ColumnKey, active = true) {
   const splitRef = useRef<HTMLDivElement | null>(null);
-  const view = useDiscussionColumn(key);
+  const held = useDiscussionColumn(key);
+  // DSD-FR-YRMU: in the side of the Dashboard the surface has no column.
+  const embedded = useIsEmbedded();
+  const view = useMemo(() => (embedded ? { ...held, hidden: true } : held), [embedded, held]);
   const setRatio = useCallback((ratio: SplitRatio) => setColumnRatio(key, ratio), [key]);
   // DDS-FR-XQMF: hiding the discussion column is not narrowing it, so it is its
   // own control rather than a fourth preset. The splitter and the presets act
@@ -39,7 +43,7 @@ export function useDiscussionSplit(key: ColumnKey, active = true) {
   // uses — the caret is in the prose most of the time this tab is open. Only
   // the active tab is mounted, so one listener answers at a time.
   useEffect(() => {
-    if (!active) return;
+    if (!active || embedded) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "\\" || !(e.metaKey || e.ctrlKey) || e.altKey) return;
       // DDS-FR-XQMF: there is no split to cycle while one column is hidden, and
@@ -51,7 +55,7 @@ export function useDiscussionSplit(key: ColumnKey, active = true) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [key, active]);
+  }, [key, active, embedded]);
 
   return { splitRef, view, setRatio, toggleDiscussion };
 }

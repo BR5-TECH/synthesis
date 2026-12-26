@@ -103,8 +103,10 @@ function statementFor(
       hunk !== null && hunk.position > 0
         ? `edit ${hunk.position} of ${hunk.total}`
         : "one proposed edit";
+    // DCR-FR-JGBZ: a question about one step of the diagram of the edit.
+    const step = hunk?.reference.kind === "proposalHunk" ? hunk.reference.step : undefined;
     return {
-      lead: `This begins a discussion about ${which}.`,
+      lead: `This begins a discussion about ${step ? `the step “${step.label}” of ` : ""}${which}.`,
       hint: "The edit is not decided by this discussion. Accept or reject it in the document.",
     };
   }

@@ -17,7 +17,8 @@ import type { ReactNode } from "react";
  */
 import { useRef, useState, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
 import { EditorContent } from "@tiptap/react";
-import { Icon } from "../icons";
+import { sectionAt } from "./hunkHost";
+import { SelectionAffordance } from "./SelectionAffordance";
 import { FindPanel } from "../FindPanel";
 import { GutterMap, gridTemplate } from "../DraftDiscussion";
 import { EditorDiscussionColumn } from "./EditorDiscussionColumn";
@@ -142,6 +143,10 @@ export interface EditorViewProps {
   hostLayout?: (documentColumn: ReactNode) => ReactNode;
   /** HLE-hld-editor.md: the HLD parts of an HLD file, or null. */
   hld?: HldEditor | null;
+  /** DSD-FR-POHR: the document column alone, as a part of another surface. */
+  embedded?: EditorProps["embedded"];
+  /** DSD-FR-UUQS: the edits that keep the text of an embedded Editor locked. */
+  waitingEdits?: number;
 }
 
 export function EditorView(props: EditorViewProps) {
@@ -249,6 +254,8 @@ export function EditorView(props: EditorViewProps) {
     reader = false,
     hostSplit,
     hostLayout,
+    embedded,
+    waitingEdits = 0,
   } = props;
 
   /** The name the chrome of a modal or a picker calls this artifact by. */
@@ -305,21 +312,20 @@ export function EditorView(props: EditorViewProps) {
   /**
    * CMT-FR-05: a non-empty selection reveals the affordance that starts a thread
    * over it. A zero-length selection reveals nothing.
-   *
-   * One element for both surfaces (CMT-FR-02), placed by whichever of them made
-   * the selection: its point is already in that surface's own coordinates, so
-   * the button sits with the passage rather than at a fixed corner of the tab.
    */
+  const askPassage = embedded?.onAskPassage;
   const affordance =
-    (showComments || onHostComment) && pendingSelection ? (
-      <button
-        className="editor__comment-affordance"
-        aria-label="Comment on selection"
-        title="Comment on selection"
-        style={{ top: pendingSelection.top, left: pendingSelection.left }}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
+    (showComments || onHostComment || askPassage) && pendingSelection ? (
+      <SelectionAffordance
+        selection={pendingSelection}
+        ask={askPassage && embedded.agentName}
+        onActivate={() => {
           const { start, end, quote } = pendingSelection;
+          if (askPassage) {
+            askPassage({ quote, section: isMarkdown ? sectionAt(props.session.buffer, start) : null });
+            setPendingSelection(null);
+            return;
+          }
           if (onHostComment) {
             onHostComment({ start, end, quote });
             setPendingSelection(null);
@@ -332,9 +338,7 @@ export function EditorView(props: EditorViewProps) {
           // this button would appear to do nothing at all.
           showColumn();
         }}
-      >
-        <Icon.Comment size={14} />
-      </button>
+      />
     ) : null;
 
   /**
@@ -686,12 +690,20 @@ export function EditorView(props: EditorViewProps) {
         position: "relative",
       }}
     >
+      {/* DSD-FR-UUQS: why the text takes no typing. */}
+      {waitingEdits > 0 && (
+        <p className="editor__lock-note t-ui-xs" role="status">
+          {`${waitingEdits} ${waitingEdits === 1 ? "edit waits" : "edits wait"}. The text is read-only until you decide ${waitingEdits === 1 ? "it" : "them"}.`}
+        </p>
+      )}
       {/* EFR-FR-ABHF: the band holds exactly one of three surfaces — the
           formatting toolbar, the Find panel, or the Find & Replace panel. The
           formatting toolbar occupies it whenever neither panel is open and
           returns the moment one closes. The band is part of the tab's own
           chrome rather than a floating overlay, so an open panel neither
           closes nor is closed by the main window's overlays (STB-FR-12). */}
+      {/* DSD-FR-POHR: an embedded Editor has the band only for its find panel. */}
+      {(!embedded || find.form !== null) && (
       <div className="editor__toolbar" data-find={find.form ?? "off"}>
         {/* EDT-FR-16: the surface of the band takes the width that the action
             cluster leaves, and clips at its trailing end the controls that do
@@ -749,7 +761,7 @@ export function EditorView(props: EditorViewProps) {
             </button>
           )}
         </div>
-        <ActionCluster
+        {!embedded && <ActionCluster
           dirty={doc.dirty}
           report={report}
           /* PCR-FR-16 / EDT-FR-84: an artifact carrying a proposal in state
@@ -794,8 +806,9 @@ export function EditorView(props: EditorViewProps) {
                 }
               : hostSplit
           }
-        />
+        />}
       </div>
+      )}
 
       {showComments ? (
         /* CMT-FR-01 / DDS-FR-KTVW: the document column, the splitter, and the
@@ -819,6 +832,7 @@ export function EditorView(props: EditorViewProps) {
             <MapPlanReviewLayer placement="tab" />
           </div>
           <EditorDiscussionColumn
+            sessions={sessions}
             group={props.railGroup}
             splitRef={splitRef}
             artifactId={artifactId}

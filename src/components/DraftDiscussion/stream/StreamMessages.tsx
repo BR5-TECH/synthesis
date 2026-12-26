@@ -16,6 +16,7 @@ import { Fragment } from "react";
 import { MessageBlock } from "./MessageBlock";
 import { QuestionCard } from "./QuestionCard";
 import { ChangeRow } from "./ChangeRow";
+import { useChangeCard } from "./commentExtras";
 import { NewDraftCard } from "./NewDraftCard";
 import { NewChangeCard } from "../../OpenSpecChange/NewChangeCard";
 import { ChangeActionCard } from "../../OpenSpecChange/ChangeActionCard";
@@ -202,6 +203,7 @@ function StreamRow({
   openingId: string | undefined;
   positions: ReadonlyMap<string, number>;
 }) {
+  const changeCard = useChangeCard();
   // CMT-FR-15 / CMT-FR-HQNV: the thread's actions belong to the comment the
   // thread opens with, whichever form that comment took.
   const opens =
@@ -247,6 +249,10 @@ function StreamRow({
   }
 
   if (item.kind === "change") {
+    // DCC-FR-UFFJ: the Dashboard conversation draws the card of the edits.
+    const card =
+      changeCard && item.reference.kind === "promptProposal" ? changeCard(item.comment, item.reference.proposalId) : null;
+    if (card !== null) return <>{card}</>;
     return (
       <ChangeRow
         reference={item.reference}

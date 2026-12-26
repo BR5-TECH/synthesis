@@ -10,12 +10,14 @@
  * own that holds the space open — the head of the proposed text, and a block
  * below the struck passage of a deletion — and this is placed in that space.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { Icon } from "../icons";
 import { DIAGRAM_LAYOUT_EVENT } from "../markdownMermaid";
 import type { DecoratedHunk } from "./hunkDecorations";
 import { HUNK_ATTR } from "./hunkDecorations";
+import { compareSteps, stepCountWords } from "../../diagram/diagramSteps";
+import type { DiagramSide } from "./diagramStepMarks";
 
 /** DCR-FR-HBTM: the accessible name and the tooltip of Compare. */
 export const COMPARE_LABEL = "Compare diagrams";
@@ -34,6 +36,7 @@ export function HunkChip({
   onDiscuss,
   onCompare,
   onZoom,
+  onShowSide,
   note = null,
 }: {
   hunk: DecoratedHunk;
@@ -53,6 +56,11 @@ export function HunkChip({
    * the Zoom button, which takes the focus back when the viewer closes.
    */
   onZoom?: (opener: HTMLElement) => void;
+  /**
+   * DCR-FR-APBE: draws the proposed or the current diagram of a hunk that
+   * changes one. Absent where the surface draws no diagram.
+   */
+  onShowSide?: (side: DiagramSide) => void;
   /**
    * HLE-FR-BUSC: a muted line about the change, in the one row of the chip, so
    * the chip keeps its height and covers no line of the document.
@@ -142,6 +150,13 @@ export function HunkChip({
     };
   }, [hunk.id, hunk.kind, hunk.state, hostRef]);
 
+  // DCR-FR-KDBG: the second row of the chip of a hunk that changes a diagram.
+  const changes = hunk.kind === "replace" && !rejected && onShowSide ? hunk.diagram : undefined;
+  const counts = useMemo(
+    () => (changes ? stepCountWords(compareSteps(changes)?.counts ?? null) : null),
+    [changes],
+  );
+
   // The chip stays inside its host: in a narrow pane, a chip placed at the
   // change's left edge would put its last control past the right edge.
   useEffect(() => {
@@ -160,10 +175,11 @@ export function HunkChip({
       className="dds-chip"
       style={{ top: box.top, left: box.left }}
       role="group"
-      aria-label={`Actions for edit ${hunk.position} of ${hunk.total}`}
+      aria-label={`Actions for edit ${hunk.position} of ${hunk.total}${hunk.title ? `, ${hunk.title}` : ""}`}
       data-testid="hunk-chip"
     >
-      <span className="dds-chip__at t-ui-xs">
+      <div className="dds-chip__row">
+      <span className="dds-chip__at t-ui-xs" title={hunk.title ?? undefined}>
         {hunk.position} / {hunk.total}
       </span>
       {rejected && (
@@ -244,6 +260,45 @@ export function HunkChip({
           {note}
         </span>
       )}
+      </div>
+      {onShowSide && counts !== null && (
+        <div className="dds-chip__row">
+          <SideSwitch side={hunk.side ?? "proposed"} onShowSide={onShowSide} />
+          <span className="dds-chip__counts t-ui-xs" data-testid="hunk-chip-steps">
+            {counts}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const SIDES: { side: DiagramSide; label: string }[] = [
+  { side: "proposed", label: "Proposed" },
+  { side: "current", label: "Current" },
+];
+
+/** DCR-FR-APBE: which of the two diagrams the hunk draws. It decides nothing. */
+function SideSwitch({
+  side,
+  onShowSide,
+}: {
+  side: DiagramSide;
+  onShowSide: (side: DiagramSide) => void;
+}) {
+  return (
+    <div className="dds-chip__sides" role="group" aria-label="Shown diagram">
+      {SIDES.map((option) => (
+        <button
+          key={option.side}
+          type="button"
+          className="dds-chip__side"
+          aria-pressed={side === option.side}
+          onClick={() => onShowSide(option.side)}
+        >
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }

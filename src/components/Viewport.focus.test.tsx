@@ -53,7 +53,6 @@ function renderViewport(
       onOpenArtifact={vi.fn()}
       onOpenRuns={vi.fn()}
       draftsRevision={0}
-      onOpenGit={vi.fn()}
       sessions={new EditSessionStore()}
       flows={new FlowSessionStore()}
       drafts={new DraftSessionStore()}

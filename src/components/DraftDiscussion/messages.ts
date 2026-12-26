@@ -104,6 +104,19 @@ export function fileDecisionMessage(error: string): string {
   return error;
 }
 
+/** PCR-FR-DMKE: a refused undo of the last acceptance, in words. */
+export function undoMessage(error: string): string {
+  const E = PROMPT_PROPOSAL_ERRORS;
+  if (error.includes(E.fileChanged)) {
+    return "The file changed after you accepted these edits, so they cannot be taken back. Nothing was changed.";
+  }
+  if (error.includes(E.nothingToUndo)) return "There are no accepted edits to take back.";
+  if (error.includes(E.proposalPending)) {
+    return "This file has another open proposal. Decide it first, then take these edits back.";
+  }
+  return fileDecisionMessage(error);
+}
+
 /**
  * DCR-FR-TOOT: a typed refusal of a new-draft decision or of a confirmation of
  * the decomposition, in words (the codes of `DCP-draft-change-proposals.md`,

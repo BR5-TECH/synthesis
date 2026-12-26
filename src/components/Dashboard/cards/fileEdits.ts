@@ -1,0 +1,94 @@
+/**
+ * The decisions on the edits of a file from a card
+ * (`DCC-decision-cards.md` DCC-FR-UFFJ, `PCR-prompt-change-review.md`
+ * PCR-FR-AXPW, PCR-FR-14). The document that is open in the side, or in a tab,
+ * follows through the proposal store. An unsaved text of the author reaches
+ * the disk before the edits are accepted, as in the Editor tab.
+ */
+import * as api from "../../../api";
+import { logInfo, logWarn } from "../../../logging";
+import type { EditSessionStore } from "../../../state/editSessions";
+import { runMainBranchWrite, WRITE_CANCELLED } from "../../../state/mainBranchWrite";
+import { notePromptProposalChanged } from "../../../state/promptProposals";
+import { PROMPT_PROPOSAL_ERRORS, type ProjectAgent, type PromptChangeProposal, type PromptDecisionOutcome } from "../../../types";
+import type { DecisionContext } from "../../../types/conversation";
+import { dispatchDecision } from "../../DraftDiscussion/decisionDispatch";
+
+/** The author cancelled the question about the main branch. Nothing was decided. */
+export const CANCELLED = Symbol("cancelled");
+
+function settle(
+  proposal: PromptChangeProposal,
+  outcome: PromptDecisionOutcome,
+  agents: readonly ProjectAgent[],
+  how: "accepted" | "declined" | "undone",
+): void {
+  notePromptProposalChanged({ artifactId: proposal.artifactId, proposal: outcome.proposal });
+  logInfo(["frontend"], "edits of a file decided on a card", { proposalId: proposal.id, how, resolved: outcome.resolved });
+  if (how === "undone" || !outcome.resolved) return;
+  void dispatchDecision(proposal, outcome, undefined, agents, "").catch((error: unknown) => {
+    logWarn(["ai", "frontend"], "could not tell the agent what was decided", { proposalId: proposal.id, error: String(error) });
+  });
+}
+
+/** Bring the session of the file to what the disk now holds. A session with unsaved text keeps it. */
+async function followFile(sessions: EditSessionStore, artifactId: string): Promise<void> {
+  const session = sessions.get(artifactId);
+  if (!session || session.dirty) return;
+  await sessions.resetRestored(artifactId).catch((error: unknown) => {
+    logWarn(["frontend"], "the file could not be read again after a decision", { error: String(error) });
+  });
+}
+
+async function flush(sessions: EditSessionStore, artifactId: string): Promise<void> {
+  const session = sessions.get(artifactId);
+  if (!session?.dirty || session.conflict) return;
+  const flushed = await sessions.flush(artifactId);
+  if (!flushed.ok) throw new Error(PROMPT_PROPOSAL_ERRORS.writeFailed);
+}
+
+export interface EditDecisionInput {
+  proposal: PromptChangeProposal;
+  sessions: EditSessionStore;
+  agents: readonly ProjectAgent[];
+  at: DecisionContext;
+}
+
+export async function acceptEdits(
+  { proposal, sessions, agents, at }: EditDecisionInput,
+  hunkIds: string[],
+): Promise<PromptDecisionOutcome | typeof CANCELLED> {
+  await flush(sessions, proposal.artifactId);
+  const outcome = await runMainBranchWrite("accept_change", () =>
+    api.acceptPromptChangeHunks(proposal.id, hunkIds, null, at),
+  );
+  if (outcome === WRITE_CANCELLED) return CANCELLED;
+  settle(proposal, outcome, agents, "accepted");
+  await followFile(sessions, proposal.artifactId);
+  return outcome;
+}
+
+export async function rejectEdits({ proposal, agents, at }: EditDecisionInput): Promise<PromptDecisionOutcome> {
+  const outcome = await api.declinePromptChangeProposal(proposal.id, null, at);
+  settle(proposal, outcome, agents, "declined");
+  return outcome;
+}
+
+/** DCC-FR-BVEL: take the last acceptance back. */
+export async function undoEdits({ proposal, sessions, agents, at }: EditDecisionInput): Promise<PromptDecisionOutcome | typeof CANCELLED> {
+  await flush(sessions, proposal.artifactId);
+  const outcome = await runMainBranchWrite("accept_change", () => api.undoPromptChangeAcceptance(proposal.id, at));
+  if (outcome === WRITE_CANCELLED) return CANCELLED;
+  settle(proposal, outcome, agents, "undone");
+  await followFile(sessions, proposal.artifactId);
+  return outcome;
+}
+
+/** The refusals of an undo and of a decision, in words. */
+export function editRefusal(reason: unknown): string {
+  const text = String(reason instanceof Error ? reason.message : reason);
+  if (text.includes("file_changed")) return "The file changed after that, so the edits cannot be taken back.";
+  if (text.includes("nothing_to_undo")) return "There is nothing to take back.";
+  if (text.includes("proposal_pending")) return "Other edits of this file wait. Decide them first.";
+  return text;
+}

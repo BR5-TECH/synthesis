@@ -6,6 +6,7 @@
  */
 import { sharedRead } from "../state/sharedRead";
 import { getWindowProjectId, invoke } from "./invoke";
+import { decidedOn, type DecisionContext } from "../types/conversation";
 import type {
   BranchCompletedRun,
   RemovedStreamNotice,
@@ -354,7 +355,8 @@ export const reorderGraduationRun = (
 export const answerGraduationEscalation = (
   runId: string,
   answers: EscalationAnswerInput[],
-) => invoke<GraduationRun>("answer_graduation_escalation", { runId, answers });
+  at?: DecisionContext,
+) => invoke<GraduationRun>("answer_graduation_escalation", { runId, answers, ...decidedOn(at) });
 
 /**
  * GXD-FR-DMEX / RSG-FR-VQDN: answer one pending permission of a run with the
@@ -398,8 +400,8 @@ export const createNoteDraft = (runId: string, noteId: string) =>
  * `unknown_follow_up`, `follow_up_decided`, `run_not_found`, or a typed error
  * of the draft storage (RNF-FR-ALUP).
  */
-export const decideFollowUp = (runId: string, followUpId: string, decision: FollowUpDecision) =>
-  invoke<GraduationRun>("decide_follow_up", { runId, followUpId, decision });
+export const decideFollowUp = (runId: string, followUpId: string, decision: FollowUpDecision, at?: DecisionContext) =>
+  invoke<GraduationRun>("decide_follow_up", { runId, followUpId, decision, ...decidedOn(at) });
 
 /** GRD-FR-BLCR: revert the commits one completed run made, as new commits. */
 export const revertGraduationRun = (runId: string) =>
@@ -424,8 +426,8 @@ export const getChangeProofStatus = (streamId: string | null, change: string) =>
   invoke<ProofStatus>("get_change_proof_status", { streamId, change });
 
 /** GRD-FR-EWTN: end a run without reverting anything it committed. */
-export const discardGraduationRun = (runId: string) =>
-  invoke<GraduationRun>("discard_graduation_run", { runId });
+export const discardGraduationRun = (runId: string, at?: DecisionContext) =>
+  invoke<GraduationRun>("discard_graduation_run", { runId, ...decidedOn(at) });
 
 /**
  * GRD-FR-ZAMI: a new run over a discarded run's captured prompt.

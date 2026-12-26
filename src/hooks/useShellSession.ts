@@ -49,6 +49,7 @@ import { createSaveActions } from "./shell/saveActions";
 import { useDeliveryShell } from "./shell/useDeliveryShell";
 import { createTabClosures } from "./shell/tabClosures";
 import { createOpenActions } from "./shell/openActions";
+import { useDashboardRoute } from "./shell/useDashboardRoute";
 import { createTabStripActions, eligibleMassCloseTargets } from "./shell/tabStripActions";
 import { createNavigationActions } from "./shell/navigationActions";
 import { createDiscussionActions } from "./shell/discussionActions";
@@ -600,6 +601,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     );
     activateTab("dashboard");
   };
+  useDashboardRoute(goHome);
 
   const openRuns = () => showBottom("runs");
   const openGit = () => showBottom("git");
@@ -786,6 +788,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
       openArtifact,
       openDraft,
       openMap: openSpecMap,
+      goHome,
       specMap,
       sessions,
       setFocusThread,

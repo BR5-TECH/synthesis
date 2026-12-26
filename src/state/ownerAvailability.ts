@@ -143,7 +143,7 @@ export function ownerLabelOf(target: DiscussionTarget): string {
       return documentNames?.get(target.documentId) ?? "Document";
     // FDS-FR-WLNJ: a Factory thread is called by its surface.
     case "factory":
-      return "Factory";
+      return target.surface === "floor" ? "Dashboard" : "Factory";
   }
 }
 

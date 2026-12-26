@@ -274,14 +274,14 @@ describe("the run tab model", () => {
     });
     const runs = new Map([["r1", makeRun("r1", "working")]]);
     expect(railRows(state, plan(), "m1", runs, null).map((r) => r.run.id)).toEqual(["r1"]);
-    expect(waitingRows(state, plan(), "m1", (id) => id.toUpperCase()).map((w) => w.reason)).toEqual([
+    expect(waitingRows(state, plan(), "m1", (id) => id.toUpperCase(), "Ada").map((w) => w.reason)).toEqual([
       "starts after T1 merges",
       "waits for T1",
       "paused by the cost limit",
     ]);
   });
 
-  it("FRT-FR-TTJR: the group names a hold by the Maintainer and a wait for a slot", () => {
+  it("FRT-FR-TTJR: the group names a hold by the default agent and a wait for a slot", () => {
     const state = factoryState({
       items: [
         item("t1", "task", { status: "held", heldFor: ["t3"], heldBy: "maintainer" }),
@@ -290,8 +290,8 @@ describe("the run tab model", () => {
       ],
       order: ["t1", "t2", "t3"],
     });
-    expect(waitingRows(state, plan(), "m1", (id) => id.toUpperCase()).map((w) => [w.badge, w.reason])).toEqual([
-      ["held by the Maintainer", "starts after T3 merges"],
+    expect(waitingRows(state, plan(), "m1", (id) => id.toUpperCase(), "Ada").map((w) => [w.badge, w.reason])).toEqual([
+      ["held by Ada", "starts after T3 merges"],
       ["ready", "waits for a slot"],
     ]);
   });

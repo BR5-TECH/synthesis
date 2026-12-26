@@ -183,16 +183,18 @@ describe("FactorySettingsSection", () => {
     stored = settings({ roles: { planning: "a1", floor: null, reconcile: null, architecture: null } });
     renderSection();
     const planning = await screen.findByRole("combobox", { name: "Planning" });
-    for (const name of ["Maintainer", "Reconcile", "Architecture"]) {
+    for (const name of ["Dashboard", "Reconcile", "Architecture"]) {
       expect(screen.getByRole("combobox", { name })).toBeInTheDocument();
     }
     await waitFor(() =>
       expect(within(planning).getAllByRole("option").map((o) => o.textContent)).toEqual(["Gerald (default)", "planner", "foreman"]),
     );
     expect(planning).toHaveValue("a1");
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Maintainer" }), "a2");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Dashboard" }), "a2");
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0].roles.floor).toBe("a2");
+    // SET-FR-EUSY: the sentence of the checkbox names the agent of the Dashboard.
+    expect(await screen.findByText(/^foreman then watches the runs/)).toBeInTheDocument();
     await userEvent.selectOptions(planning, "");
     await waitFor(() => expect(writes()).toHaveLength(2));
     expect(writes()[1].roles.planning).toBeNull();
@@ -224,11 +226,11 @@ describe("FactorySettingsSection", () => {
     expect(proof()).not.toBeChecked();
   });
 
-  it("SET-FR-EUSY, SET-FR-IGPE: the Maintainer acts on events only where the author switches it on", async () => {
+  it("SET-FR-EUSY, SET-FR-IGPE: the agent works without the author only where the author switches it on", async () => {
     renderSection();
-    const box = await screen.findByRole("checkbox", { name: /Maintainer acts on events/ });
+    const box = await screen.findByRole("checkbox", { name: "The agent keeps approved work moving" });
     expect(box).not.toBeChecked();
-    expect(screen.getByText(/restart a turn that is stuck.*Its turns cost tokens\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Gerald then watches.*restart a turn that is stuck.*Its turns cost tokens\./)).toBeInTheDocument();
     await userEvent.click(box);
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0].maintainerActs).toBe(true);

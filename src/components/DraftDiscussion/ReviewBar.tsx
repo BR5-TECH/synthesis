@@ -18,6 +18,7 @@ export function ReviewBar({
   error,
   conflict,
   standing,
+  title = null,
   canPrevious,
   canNext,
   undrawn,
@@ -57,6 +58,8 @@ export function ReviewBar({
    * announced.
    */
   standing: string;
+  /** PCP-FR-XDXJ: what the change under review does, in the words of the agent. */
+  title?: string | null;
   /**
    * DCR-FR-11: how the author moves through the proposal.
    *
@@ -143,6 +146,11 @@ export function ReviewBar({
             ? `reviewing edit ${position} of ${total}`
             : `${left} of ${total} ${left === 1 ? "edit" : "edits"} still to decide`}
         </span>
+        {position > 0 && title && (
+          <span className="dds-review__title t-ui-xs" title={title} data-testid="review-title">
+            {title}
+          </span>
+        )}
         {/* DCR-FR-11: the two controls stand with the counter they move —
             which change of how many, and how to change it. Each names the
             accelerator of DCR-FR-30 that does the same thing, in the same

@@ -1,13 +1,13 @@
 /**
- * FRT-FR-IONJ: what the Maintainer did on the selected run, above the live
- * output. The text is of an agent, so it renders as plain text.
+ * FRT-FR-IONJ: what the default agent did alone on the selected run, above the live
+ * output, under its nickname. The text is of an agent, so it renders as plain text.
  */
 import * as api from "../../../api";
 import { clockOf } from "../../AgentActivityLine";
 import { actionWord } from "../floor/maintainerModel";
 import { useFactoryLoad } from "../useFactoryLoad";
 
-export function MaintainerActions({ runId }: { runId: string }) {
+export function MaintainerActions({ runId, agentName }: { runId: string; agentName: string }) {
   const { data } = useFactoryLoad("maintainer_actions", () => api.listMaintainerActions(runId), {
     enabled: true,
     key: runId,
@@ -15,8 +15,8 @@ export function MaintainerActions({ runId }: { runId: string }) {
   });
   if (!data || data.length === 0) return null;
   return (
-    <section className="fac-mnt" aria-label="Maintainer" data-testid="frt-maintainer">
-      <h3 className="fac-mnt__title">Maintainer</h3>
+    <section className="fac-mnt" aria-label={agentName} data-testid="frt-maintainer">
+      <h3 className="fac-mnt__title">{agentName}</h3>
       <ol className="fac-mnt__rows">
         {data.map((action) => (
           <li key={action.id} className="fac-mnt__row">

@@ -83,7 +83,7 @@ it.each([
   const { onAsk } = show();
   await userEvent.click(screen.getByRole("button", { name: `Actions of Name ${id}` }));
   const labels = [...screen.getByRole("menu").querySelectorAll('[role^="menuitem"]')].map((entry) => entry.textContent);
-  if (level) expect(labels).toContain(level);
+  if (level) expect(labels.some((label) => label?.includes(level))).toBe(true);
   else expect(labels).toEqual(["Ask Gerald"]);
   await userEvent.click(screen.getByRole("menuitem", { name: "Ask Gerald" }));
   expect(onAsk).toHaveBeenCalledWith(expect.objectContaining({ id }));

@@ -28,7 +28,7 @@ export interface OperationActionDeps {
  * CVP-FR-06: the route takes a whole reveal, and the operation names only the
  * discussion id, so the discussion is read by its id first.
  */
-async function revealDiscussionById(
+export async function revealDiscussionById(
   discussionId: string,
   reveal: OperationActionDeps["revealDiscussion"],
 ): Promise<void> {

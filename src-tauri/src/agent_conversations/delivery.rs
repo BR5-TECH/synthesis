@@ -147,6 +147,29 @@ pub(super) struct TurnCounts {
     pub(super) input_tokens: Option<InputTokens>,
 }
 
+/// SPL-FR-QAOP: the usage of one call for a Factory discussion, as its spend.
+/// A reply with no reported tokens records nothing.
+pub(super) fn record_factory_usage<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    discussion_id: &str,
+    reply: &ModelReply,
+) where
+    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
+{
+    let (input, output) = (reply.prompt_tokens, reply.output_tokens);
+    if input.is_none() && output.is_none() {
+        return;
+    }
+    crate::factory::spend::turn::record_discussion_turn(
+        app,
+        discussion_id,
+        input.unwrap_or(0),
+        output.unwrap_or(0),
+        // SPL-FR-MKSC: money only where the provider reported it.
+        reply.reported_money,
+    );
+}
+
 /// AGC-FR-BVNT: one reliable provider-reported usage record, recorded against
 /// the draft this turn belongs to.
 ///
@@ -173,17 +196,7 @@ pub(super) fn record_refinement_usage<R: tauri::Runtime>(
     // AGC-FR-YFPY, SPL-FR-QAOP: a Factory turn records no draft statistics.
     // Its usage goes to the spend ledger as the spend of a Factory discussion.
     if plan.origin.is_factory() {
-        let (input, output) = (reply.prompt_tokens, reply.output_tokens);
-        if input.is_some() || output.is_some() {
-            crate::factory::spend::turn::record_discussion_turn(
-                app,
-                plan.origin.discussion_id(),
-                input.unwrap_or(0),
-                output.unwrap_or(0),
-                // SPL-FR-MKSC: money only where the provider reported it.
-                reply.reported_money,
-            );
-        }
+        record_factory_usage(app, plan.origin.discussion_id(), reply);
         return;
     }
     let owner = StatisticsOwner::of(&plan.origin);

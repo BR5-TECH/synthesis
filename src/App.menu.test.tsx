@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { listen } from "@tauri-apps/api/event";
 
 import App from "./App";
+import { emptyConversation } from "./test/emptyConversation";
 import { treeCommand } from "./test/treeCommands";
 import type { TreeNode } from "./types";
 import { resetAppPreferencesCache } from "./state/appPreferences";
@@ -161,7 +162,6 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { checksum: "ck-saved" };
     case "list_installed_plugins":
     case "list_agent_adapters":
-    case "list_recently_edited_artifacts":
       return [];
     case "list_drafts":
       return { folders: [], drafts: [] };
@@ -198,6 +198,8 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { checksum: "c1" };
     case "search_drafts":
       return [];
+    case "open_factory_discussion":
+      return emptyConversation();
     default:
       return undefined;
   }

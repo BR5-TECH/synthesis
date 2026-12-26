@@ -21,7 +21,11 @@ const ALL_THREE: &str =
     "# Careful review\n\n## Steps\n\nRead the whole file, summarise it and file two notes.\n";
 
 impl Fixture {
-    fn accept_batch(&self, id: &str, hunk_ids: &[String]) -> Result<PromptDecisionOutcome, String> {
+    pub(super) fn accept_batch(
+        &self,
+        id: &str,
+        hunk_ids: &[String],
+    ) -> Result<PromptDecisionOutcome, String> {
         let by = human();
         let request = BatchRequest { proposal_id: id, hunk_ids, feedback: None, by: &by };
         accept_batch(&self.handle(), &self.root, &self.root, request, &self.tracker)
@@ -166,6 +170,8 @@ fn stage_batch(f: &Fixture, recorded: &PromptChangeProposal, ids: &[String], com
     let candidate =
         "# Careful review\n\n## Steps\n\nRead the whole file, summarise it and file a note.\n";
     let journal = Journal {
+        undo: false,
+        prior_resolved_at: None,
         operation_id: new_note_id(),
         proposal_id: recorded.id.clone(),
         artifact_id: PROMPT.into(),

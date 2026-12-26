@@ -7,6 +7,7 @@ use crate::prompt_proposals::{HunkState, PromptProposalState};
 
 fn change(before: &str, after: &str) -> PromptHunkArg {
     PromptHunkArg {
+        title: None,
         kind: None,
         before: Some(before.into()),
         after: Some(after.into()),
@@ -32,6 +33,8 @@ impl Fixture {
         updates: Vec<UpdateArg>,
     ) -> Result<ProposePromptChangesOutput, ToolRefusal> {
         block_on(self.tool().call(ProposePromptChangesArgs {
+            documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: Some(updates),
             content: None,
@@ -43,6 +46,8 @@ impl Fixture {
     /// A standing proposal of two changes, and the id of each.
     fn two_changes(&self) -> (String, String, String) {
         let output = block_on(self.tool().call(ProposePromptChangesArgs {
+            documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: None,
             content: None,
@@ -131,6 +136,8 @@ fn updates_beside_another_form_is_refused() {
     let (_, first, _) = f.two_changes();
     for (content, hunks) in [(Some(PROPOSED), None), (None, Some(vec![change("three", "x")]))] {
         let refused = block_on(f.tool().call(ProposePromptChangesArgs {
+            documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: Some(vec![entry("withdraw", Some(&first), None, None)]),
             content: content.map(Into::into),
@@ -194,6 +201,8 @@ fn an_update_needs_a_spoken_part() {
     let f = Fixture::new();
     let (_, first, _) = f.two_changes();
     let refusal = block_on(f.tool().call(ProposePromptChangesArgs {
+        documents: None,
+        diagrams: Vec::new(),
         path: PROMPT.into(),
         updates: Some(vec![entry("withdraw", Some(&first), None, None)]),
         content: None,
@@ -202,4 +211,38 @@ fn an_update_needs_a_spoken_part() {
     }))
     .expect_err("refused");
     assert_eq!(refusal, ToolRefusal::InvalidArguments(crate::tools::RATIONALE_NO_SPOKEN_PART));
+}
+
+// PPC-FR-VDSF, PCP-FR-XDXJ: the title of a change is stored and returned. An
+// update that gives a title replaces it, and one that gives none keeps it.
+#[test]
+fn a_change_keeps_its_title_until_an_update_gives_another() {
+    let f = Fixture::new();
+    let titled = |before: &str, after: &str, title: &str| PromptHunkArg {
+        title: Some(title.into()),
+        ..change(before, after)
+    };
+    let hunks = vec![
+        titled("# Review", "# Careful review", "A better name"),
+        titled("three", "two", "Two"),
+    ];
+    let args = serde_json::json!({ "path": PROMPT, "rationale": RATIONALE });
+    let mut args: ProposePromptChangesArgs = serde_json::from_value(args).unwrap();
+    args.hunks = Some(hunks);
+    block_on(f.tool().call(args)).expect("recorded");
+    let titles = || -> Vec<Option<String>> {
+        let id = &f.proposals()[0].id;
+        let read = crate::prompt_proposals::load_hunks_impl(&f.root(), id).expect("the hunks");
+        read.hunks.into_iter().map(|hunk| hunk.title).collect()
+    };
+    assert_eq!(titles(), [Some("A better name".into()), Some("Two".into())]);
+    let ids: Vec<String> = f.proposals()[0].ledger.iter().map(|row| row.id.clone()).collect();
+    let mut second = entry("change", Some(&ids[1]), Some("three"), Some("four"));
+    second.title = Some("Four".into());
+    f.call_updating(vec![
+        entry("change", Some(&ids[0]), Some("# Review"), Some("# A review")),
+        second,
+    ])
+    .expect("updated");
+    assert_eq!(titles(), [Some("A better name".into()), Some("Four".into())]);
 }

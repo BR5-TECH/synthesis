@@ -12,7 +12,9 @@ import { cancelAllScheduledWrites } from "./state/writeSchedule";
 import { resetLogBufferForTest } from "./logging";
 import { environment } from "./components/environments/testEnvironment";
 import { setWindowProjectId } from "./api/invoke";
-import { defaultInvoke, enterIde, resetAppFixture } from "./test/appFixtures";
+import { APP_TREE, defaultInvoke, enterIde, resetAppFixture } from "./test/appFixtures";
+import { treeCommand } from "./test/treeCommands";
+import type { TreeNode } from "./types";
 
 const PROJECT = "remote://b01d/home/me/acme";
 
@@ -78,9 +80,12 @@ function fireBusEvent(name: string, payload?: unknown) {
 }
 
 let inFlight: unknown[] = [];
+/** The files that the index names. */
+let tree: TreeNode = APP_TREE;
 
 beforeEach(() => {
   inFlight = [];
+  tree = APP_TREE;
   resetEnvironmentsForTest();
   resetPanelReveals();
   resetLogBufferForTest();
@@ -101,7 +106,7 @@ beforeEach(() => {
         case "list_in_flight_operations":
           return inFlight;
         default:
-          return defaultInvoke(cmd, args);
+          return treeCommand(cmd, args, tree) || defaultInvoke(cmd, args);
       }
     },
   );
@@ -123,11 +128,12 @@ describe("a project of a remote environment", () => {
   it("RNU-FR-BACK: unsaved edits, the open tab, and the project stay after a reconnection", async () => {
     render(<App />);
     await enterIde();
-    await userEvent.click((await screen.findAllByText("checkout.spec.md"))[0]);
+    await userEvent.click(await screen.findByText("CHG-changes.md"));
     await userEvent.click(await screen.findByRole("button", { name: "Edit as Markdown source" }));
     await userEvent.type(await screen.findByLabelText("Markdown source"), " my edit");
     cancelAllScheduledWrites();
-    // The index does not name this file, as where an agent removed it.
+    // The index names this file no more, as where an agent removed it.
+    tree = { ...APP_TREE, children: [] };
     const shell = screen.getByTestId("tabstrip");
 
     await act(async () => fireBusEvent("project-resynced", { projectId: PROJECT }));

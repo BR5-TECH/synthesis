@@ -577,6 +577,7 @@ fn discarding_a_run_mid_turn_leaves_it_discarded() {
             crate::graduation::discard_graduation_run(
                 app.clone(),
                 run_id.clone(),
+                None,
                 Default::default(),
             )
             .expect("the author discards it");

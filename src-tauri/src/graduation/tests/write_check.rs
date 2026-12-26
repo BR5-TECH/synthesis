@@ -61,8 +61,13 @@ fn a_stream_start_and_restart_check_the_named_stream_and_not_the_active_branch()
     assert_eq!(fx.queued_runs(), 0, "a refused start made no run");
     let run = start(&own.id).expect("the active branch takes no check");
 
-    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
-        .unwrap();
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        run.id.clone(),
+        None,
+        Default::default(),
+    )
+    .unwrap();
     let restart = |stream_id: &str| {
         crate::graduation::restart_graduation_run(
             fx.app.clone(),
@@ -142,6 +147,7 @@ fn a_restart_of_a_direct_run_pinned_to_an_unconfirmed_main_branch_is_refused() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         original.id.clone(),
+        None,
         Default::default(),
     )
     .unwrap();

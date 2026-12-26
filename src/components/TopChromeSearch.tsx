@@ -7,13 +7,15 @@
  * owns the query, the active mode, the overlay's capped search, and where the
  * keyboard focus goes in the search region.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { SearchOverlay, focusFirstResult } from "./SearchOverlay";
 import { useSearch } from "../hooks/useSearch";
 import { QUERY_MODES, useSearchQueryMode } from "../hooks/useSearchQueryMode";
 import { isImeComposing } from "../imeComposition";
+import { isMacPlatform } from "../platform";
 import { commandHint } from "../shortcutHint";
+import { publishConversationSearch, requestDashboardAsk } from "../state/dashboardRequests";
 import type { SearchHit, SearchMode } from "../types";
 
 interface TopChromeSearchProps {
@@ -54,6 +56,27 @@ export function TopChromeSearch({
     onOpenSearchResults(query, mode);
     setSearchOpen(false);
   };
+
+  /** SCH-FR-XNFR: ask the query on the Dashboard. An empty query asks nothing. */
+  const ask = () => {
+    if (query.trim().length === 0) return;
+    setSearchOpen(false);
+    requestDashboardAsk(query);
+  };
+
+  // TLN-FR-QTYX: the timeline of the Dashboard dims its other marks while the
+  // overlay is open with a query.
+  const messages = useMemo(() => {
+    const found = search.hits.filter((h) => h.group === "conversation");
+    return { commentIds: found.map((h) => h.commentId ?? h.id), times: found.flatMap((h) => (h.at ? [h.at] : [])) };
+  }, [search.hits]);
+  // Until the first answer of a query, nothing is known, so nothing is dimmed.
+  const answered = search.ended || search.hits.length > 0;
+  const asked = searchOpen && answered ? query.trim() : "";
+  useEffect(() => {
+    publishConversationSearch(asked === "" ? null : { query: asked, ...messages });
+  }, [asked, messages]);
+  useEffect(() => () => publishConversationSearch(null), []);
 
   // SCH-FR-07: a pointer-down anywhere outside both the search input and the
   // overlay dismisses the overlay. The ref wraps both regions, so a click that
@@ -170,7 +193,9 @@ export function TopChromeSearch({
             // SCH-FR-08: submitting the query opens the Search results tab.
             if (e.key === "Enter") {
               e.preventDefault();
-              openFullResults();
+              // SCH-FR-XNFR: with the command modifier, Enter asks the agent.
+              if (isMacPlatform() ? e.metaKey : e.ctrlKey) ask();
+              else openFullResults();
             }
           }}
           onFocus={() => setSearchOpen(true)}
@@ -202,6 +227,8 @@ export function TopChromeSearch({
           error={search.error}
           hasQuery={query.trim().length > 0}
           onActivate={onActivateSearchHit}
+          query={query}
+          onAsk={ask}
         />
       )}
     </div>

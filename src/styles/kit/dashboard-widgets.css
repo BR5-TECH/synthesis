@@ -1,16 +1,4 @@
-/* ---------- Dashboard widgets ---------- */
-.dash {
-  padding: 28px 32px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  align-content: start;
-  /* DSH-FR-FBYV: a row keeps the height of its content. Without this, a Factory region that
-     is taller than the window squeezes the rows below it into each other. */
-  grid-auto-rows: max-content;
-  height: 100%;
-  overflow: auto;
-}
+/* ---------- Lists in the side of the Dashboard (WQU, INB) ---------- */
 .dash-widget {
   background: var(--bg-canvas);
   border: 1px solid var(--border-1);
@@ -29,11 +17,6 @@
 .dash-widget__head {
   display: flex; align-items: center; gap: 8px;
 }
-.dash-widget__title {
-  flex: 1;
-  font-size: var(--fs-ui-xs); text-transform: uppercase; letter-spacing: var(--ls-caps);
-  color: var(--fg-3); font-weight: 600;
-}
 .dash-widget__count { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .dash-row {
   display: flex; align-items: center; gap: 10px;
@@ -43,32 +26,20 @@
 }
 .dash-row:hover { background: var(--bg-hover); }
 .dash-row__name { color: var(--fg-1); flex: 1; min-width: 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.dash-row__meta { font-size: var(--fs-ui-xs); color: var(--fg-3); white-space: nowrap; flex: none; }
 /* `flex: 1` so the body fills the card below the head. It is what lets the
    empty, loading and error notices centre in the widget's whole content area
-   rather than sitting just under the title (DSH-FR-09). */
+   rather than sitting just under the title. */
 .dash-widget__body { display: flex; flex-direction: column; gap: 2px; min-height: 0; flex: 1; }
-/* DSH-FR-18: a widget refreshing after it has once rendered keeps showing the
-   data it holds, marked as stale rather than emptied — so neither a refresh nor
-   an error blanks a widget the author is reading. */
-.dash-widget__stale {
-  font-size: var(--fs-ui-xs); text-transform: uppercase; letter-spacing: var(--ls-caps);
-  /* `--fg-3`, the muted-text token, not `--fg-4`: the placeholder token measures
-     under 2.5:1 against this surface in both themes and is close to invisible in
-     dark — and this marker is the whole of what tells the author their rows are
-     being refreshed rather than final. */
-  color: var(--fg-3); font-weight: 600;
-}
 /* Dimmed enough to read as provisional, not so far that the meta column stops
    being legible: the rows underneath are data the author is still reading
-   (DSH-FR-18), so this must not amount to hiding them. Measured rather than
+  , so this must not amount to hiding them. Measured rather than
    guessed — at 0.75 the already-muted meta column falls under 3:1 against the
    card in dark, and the marker in the head is what carries the message anyway. */
 .dash-widget[data-stale="true"] .dash-widget__body { opacity: 0.85; }
-/* DSH-FR-09: centred on BOTH axes within the widget's content area. `flex: 1`
+/* Centred on BOTH axes within the widget's content area. `flex: 1`
    is what supplies the vertical half — without it the notice keeps its
    `min-height` and sits under the title rather than in the middle of the card,
-   which is what the requirement asks for. */
+   */
 .dash-row__empty {
   display: flex; align-items: center; justify-content: center;
   flex: 1;
@@ -76,19 +47,6 @@
   padding: 6px 8px;
   font-size: var(--fs-ui-md); color: var(--fg-3); text-align: center;
 }
-/* DSH-FR-18: an error is content — it is stated in the widget's own content
-   area, in the colour the rest of the application states a failure in, and the
-   widget is not hidden by DSH-FR-04 for holding one. */
-.dash-row__empty--error { color: var(--danger); }
-/* DSH-FR-08: the whole-Dashboard empty state — no widgets, and an invitation to
-   start work. */
-.dash--empty { grid-template-columns: 1fr; place-content: center; }
-.dash-empty {
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
-  text-align: center; padding: 32px;
-}
-.dash-empty__title { font-size: var(--fs-ui-lg); color: var(--fg-1); font-weight: 600; }
-.dash-empty__hint { font-size: var(--fs-ui-md); color: var(--fg-3); max-width: 46ch; }
 
 /* ---------- Editor ---------- */
 /* EDT-FR-63: the **field** — everything of the tab that is not the page: the
@@ -585,7 +543,6 @@
 .editor__prose p.is-editor-empty:first-child::before {
   content: attr(data-placeholder); color: var(--fg-3); float: left; height: 0; pointer-events: none;
 }
-
 
 /* EFR-FR-SROU: the view Find panel's band over a read-only view. It stays at
    the top of the view while the content scrolls beneath it. */

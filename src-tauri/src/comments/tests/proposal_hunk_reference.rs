@@ -10,6 +10,7 @@ fn hunk_input(hunk_id: &str) -> AttachmentInput {
         draft_id: Some("d1".into()),
         artifact_id: None,
         path: "prompt.md".into(),
+        step: None,
     }
 }
 
@@ -21,6 +22,7 @@ fn hunk_stored(hunk_id: &str) -> Attachment {
         draft_id: Some("d1".into()),
         artifact_id: None,
         path: "prompt.md".into(),
+        step: None,
     }
 }
 
@@ -103,26 +105,48 @@ fn an_agent_comment_carries_a_proposal_hunk_through_append_as() {
     assert_eq!(posted.attachments, vec![hunk_stored("h3")]);
 }
 
-// CMS-FR-43 / CMS-FR-47: a `proposal_hunk` with an empty part names nothing,
-// so it is a `malformed_attachment` and nothing is appended.
+// CMS-FR-43 / CMS-FR-47 / CMS-FR-HCKM / CMS-FR-LHGM: a `proposal_hunk` with an
+// empty part names nothing, a step has an id and a label of at most 120
+// characters, and only a tool shows decision cards. Each other input is a
+// `malformed_attachment`, and nothing is appended.
 #[test]
-fn a_proposal_hunk_with_an_empty_part_is_malformed() {
+fn an_input_that_names_nothing_is_malformed() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
     let draft_id = make_draft(root, "Hunk talk");
     let opened = open_discussion(root, &draft_id, "first", "2026-01-01T00:00:00Z");
     let before = discussion_log_lines(root, &draft_id).len();
-    let refused = add_comment_to(
-        root,
-        ThreadRef::discussion(&draft_id),
-        &opened.id,
-        "About nothing.".into(),
-        Vec::new(),
-        vec![hunk_input("  ")],
-        Stamp { by: &human("ada"), at: "2026-01-01T00:01:00Z" },
-    );
-    assert_eq!(refused.unwrap_err(), ERR_MALFORMED_ATTACHMENT);
-    assert_eq!(discussion_log_lines(root, &draft_id).len(), before);
+    let with_step = |id: &str, label: usize| {
+        let mut input = hunk_input("h1");
+        if let AttachmentInput::ProposalHunk { step, .. } = &mut input {
+            *step = Some(HunkStep { id: id.into(), label: "x".repeat(label) });
+        }
+        input
+    };
+    let cards = serde_json::json!({ "kind": "decisionCards", "items": [] });
+    for (name, input, refused) in [
+        ("an empty part", hunk_input("  "), true),
+        ("a step with no id", with_step(" ", 4), true),
+        ("a label that is too long", with_step("n1", 121), true),
+        ("decision cards", serde_json::from_value(cards).unwrap(), true),
+        ("a step", with_step("n1", 120), false),
+    ] {
+        let answer = add_comment_to(
+            root,
+            ThreadRef::discussion(&draft_id),
+            &opened.id,
+            "About nothing.".into(),
+            Vec::new(),
+            vec![input],
+            Stamp { by: &human("ada"), at: "2026-01-01T00:01:00Z" },
+        );
+        if refused {
+            assert_eq!(answer.unwrap_err(), ERR_MALFORMED_ATTACHMENT, "{name}");
+            assert_eq!(discussion_log_lines(root, &draft_id).len(), before, "{name}");
+        } else {
+            assert!(answer.is_ok(), "{name}");
+        }
+    }
 }
 
 // CMS-FR-17 / CMS-FR-TQVB: a resolved discussion refuses a comment carrying a
@@ -173,6 +197,7 @@ fn artifact_hunk(
         draft_id: draft_id.map(Into::into),
         artifact_id: artifact_id.map(Into::into),
         path: "prompts/review.md".into(),
+        step: None,
     }
 }
 
@@ -203,6 +228,7 @@ fn an_artifact_hunk_discussion_carries_an_artifact_proposal_hunk() {
         draft_id: None,
         artifact_id: Some("prompts/review.md".into()),
         path: "prompts/review.md".into(),
+        step: None,
     };
     assert_eq!(opened.comments[0].attachments, vec![stored.clone()]);
     assert!(!opened.is_fragment_targeted(), "a whole-target discussion");

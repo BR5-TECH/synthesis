@@ -161,8 +161,6 @@ beforeEach(() => {
         return Promise.resolve(runs[1]);
       case "load_hld_index":
         return Promise.resolve({ ...hldIndex(), files: [{ path: "docs/HLD.md", component: null, missing: false, features: [{ id: "FA-16", title: "State", capability: null, line: 4, textHash: "h" }] }] });
-      case "get_factory_discussion_context":
-        return Promise.resolve({ slot: "floor", agent: null, entries: [{ kind: "isolation", label: "no source code", ref: null }] });
       case "list_discussions":
         return Promise.resolve(structuredClone(discussions));
       case "list_project_agents":
@@ -363,7 +361,7 @@ describe("the main column", () => {
     expect(calls("answer_graduation_escalation")).toHaveLength(0);
   });
 
-  it("FRT-FR-IONJ: the tab lists what the Maintainer did on the run, escaped, and reads it again on its event", async () => {
+  it("FRT-FR-IONJ: the tab lists what the default agent did on the run under its nickname, escaped, and reads it again on its event", async () => {
     renderTab("r2");
     await screen.findByTestId("frt-head");
     expect(screen.queryByTestId("frt-maintainer")).not.toBeInTheDocument();
@@ -380,6 +378,7 @@ describe("the main column", () => {
       expect(screen.getByTestId("frt-maintainer")).toBeInTheDocument();
     });
     const list = await screen.findByTestId("frt-maintainer");
+    expect(within(list).getByRole("heading", { name: "Gerald" })).toBeInTheDocument();
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(list).toHaveTextContent("restart");
     expect(list).toHaveTextContent("stopped, not started again, by an external agent");
@@ -530,10 +529,10 @@ describe("the cost gate and the discussion", () => {
 
   it("FRT-FR-VCUS: the discussion is of the surface run, or failure while the failure view shows", async () => {
     renderTab();
-    await waitFor(() => expect(calls("get_factory_discussion_context")[0]).toMatchObject({ target: { kind: "factory", surface: "run", subject: "r1" } }));
+    await waitFor(() => expect(calls("open_factory_discussion")[0]).toEqual({ target: { kind: "factory", surface: "run", subject: "r1" } }));
     await userEvent.click(screen.getByTestId("frt-rail-r3"));
     await waitFor(() =>
-      expect(calls("get_factory_discussion_context")).toContainEqual(expect.objectContaining({ target: { kind: "factory", surface: "failure", subject: "r3" } })),
+      expect(calls("open_factory_discussion").slice(-1)[0]).toEqual({ target: { kind: "factory", surface: "failure", subject: "r3" } }),
     );
   });
 });
@@ -558,7 +557,7 @@ describe("an entry of the inbox", () => {
     ],
   };
 
-  it("INB-FR-XMNU: an open that names a note brings its row into view with the focus, and a later request moves it to a follow-up", async () => {
+  it("DCC-FR-ZIOD: an open that names a note brings its row into view with the focus, and a later request moves it to a follow-up", async () => {
     runs[1] = makeRun("r2", "working", NOTES as never);
     openRunTab("r2", "run", "note:n1");
     renderTab("r2");
@@ -581,7 +580,7 @@ describe("an entry of the inbox", () => {
     expect(elsewhere).toHaveFocus();
   });
 
-  it("INB-FR-XMNU: a tab that holds an older read reads the run once more, and the new entry takes the focus", async () => {
+  it("DCC-FR-ZIOD: a tab that holds an older read reads the run once more, and the new entry takes the focus", async () => {
     renderTab("r2");
     await screen.findByTestId("frt-region");
     // The note comes after the tab read the run, with no run event.
@@ -591,7 +590,7 @@ describe("an entry of the inbox", () => {
     await waitFor(() => expect(note).toHaveFocus());
   });
 
-  it("INB-FR-XMNU: an entry that the run does not hold after one more read ends the request, so a later read that adds it takes no focus", async () => {
+  it("DCC-FR-ZIOD: an entry that the run does not hold after one more read ends the request, so a later read that adds it takes no focus", async () => {
     openRunTab("r2", "run", "note:n1");
     renderTab("r2");
     await screen.findByTestId("frt-region");

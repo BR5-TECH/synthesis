@@ -433,6 +433,7 @@ fn a_finish_blocked_by_a_pending_proposal_is_continued_alone() {
         fx.app.clone(),
         earlier[0].id.clone(),
         None,
+        None,
         fx.app.state(),
         fx.app.state::<crate::project::ProjectState>().into(),
     )

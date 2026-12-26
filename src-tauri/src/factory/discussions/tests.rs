@@ -31,7 +31,12 @@ fn kinds(
     t: &DiscussionTarget,
     sel: &FactorySelection,
 ) -> Vec<&'static str> {
-    context_impl(&h.handle(), &BUFFER, fx, t, sel).unwrap().entries.iter().map(|e| e.kind).collect()
+    factory_discussion_context(&h.handle(), &BUFFER, fx, t, sel)
+        .unwrap()
+        .entries
+        .iter()
+        .map(|e| e.kind)
+        .collect()
 }
 
 fn human() -> Participant {
@@ -54,6 +59,17 @@ fn open_opens_one_discussion_and_returns_it_again() {
     assert_eq!(again.id, first.id);
 }
 
+// FDS-FR-UFCR, FDS-FR-ZIGT: the Dashboard conversation opens with no HLD, no plan,
+// and no delivery source, and its list has no entry for the plan.
+#[test]
+fn the_floor_needs_no_plan() {
+    let h = Harness::new();
+    let floor = target(S::Floor, None);
+    assert!(open_impl(&h.handle(), &BUFFER, &floor).is_ok());
+    let seen = kinds(&h, &FakeEffects::default(), &floor, &FactorySelection::default());
+    assert!(!seen.contains(&"plan") && seen.ends_with(&["isolation"]), "{seen:?}");
+}
+
 // FDS-FR-WLNJ, FDS contract surface: a target whose subject does not match
 // its surface is `invalid_factory_target`; with no project open, each
 // operation is `no_project_open`.
@@ -65,14 +81,14 @@ fn open_and_context_refuse_bad_targets_and_no_project() {
     assert_eq!(open_impl(&h.handle(), &BUFFER, &bad).unwrap_err().code, ERR_INVALID_FACTORY_TARGET);
     let sel = FactorySelection::default();
     assert_eq!(
-        context_impl(&h.handle(), &BUFFER, &fx, &bad, &sel).unwrap_err().code,
+        factory_discussion_context(&h.handle(), &BUFFER, &fx, &bad, &sel).unwrap_err().code,
         ERR_INVALID_FACTORY_TARGET
     );
     h.close();
     let floor = target(S::Floor, None);
     assert_eq!(open_impl(&h.handle(), &BUFFER, &floor).unwrap_err().code, "no_project_open");
     assert_eq!(
-        context_impl(&h.handle(), &BUFFER, &fx, &floor, &sel).unwrap_err().code,
+        factory_discussion_context(&h.handle(), &BUFFER, &fx, &floor, &sel).unwrap_err().code,
         "no_project_open"
     );
 }
@@ -90,7 +106,7 @@ fn the_floor_sees_brief_plan_inbox_spend_and_the_selection() {
         ["brief", "plan", "inbox", "spend", "isolation"]
     );
     let sel = FactorySelection { item_id: Some("t1".into()), ..FactorySelection::default() };
-    let sees = context_impl(&h.handle(), &BUFFER, &fx, &floor, &sel).unwrap();
+    let sees = factory_discussion_context(&h.handle(), &BUFFER, &fx, &floor, &sel).unwrap();
     assert_eq!(sees.slot, FactorySlot::Floor);
     assert_eq!(sees.agent, None);
     let last = sees.entries.last().unwrap();
@@ -254,7 +270,7 @@ fn the_batch_sees_the_concurrency_limit() {
     let fx = FakeEffects::default();
     let none = FactorySelection::default();
     let labels = |h: &Harness| -> Vec<String> {
-        context_impl(&h.handle(), &BUFFER, &fx, &target(S::Batch, None), &none)
+        factory_discussion_context(&h.handle(), &BUFFER, &fx, &target(S::Batch, None), &none)
             .unwrap()
             .entries
             .iter()
@@ -301,7 +317,7 @@ fn no_surface_shows_source_text() {
 // FDS-FR-FEAD, CVL-FR-HIBK, FDS-FR-WMIP, FDS-FR-QRMQ, FTL-FR-GDOQ: each slot
 // has its prompt, and each prompt says that the agent proposes, what it
 // cannot do, and that tracker text is material. Each one names the item of a
-// change and the HLD edit (FDS-FR-WNVJ). Only the `floor` prompt names the start
+// change, the HLD edit, and the edit of a diagram (FDS-FR-WNVJ). Only the `floor` prompt names the start
 // proposal and the pause.
 #[test]
 fn each_slot_prompt_states_the_limits() {
@@ -314,10 +330,15 @@ fn each_slot_prompt_states_the_limits() {
             "<factory_context>",
             "names in `parent_issue`",
             "`propose_prompt_changes` proposes",
+            "`propose_diagram_changes` proposes",
         ] {
             assert!(prompt.contains(needle), "{slot:?} lacks {needle}");
         }
-        // FTL-FR-GDOQ, FTL-FR-LGPZ: and the tools of the Maintainer.
+        // PVC-FR-MHUU, PVC-FR-KQNC.
+        for word in ["Factory Floor", "Maintainer"] {
+            assert!(!prompt.contains(word), "{slot:?} says {word}");
+        }
+        // FTL-FR-GDOQ, FTL-FR-LGPZ: and the actions of the agent.
         for tool in [
             "`propose_run_start`",
             "`propose_focus`",
@@ -342,9 +363,19 @@ fn each_slot_prompt_states_the_limits() {
                 "{slot:?} {needle}"
             );
         }
-        // FDS-FR-AVRZ.
-        let where_we_are = "answer from the `brief` part";
-        assert_eq!(prompt.contains(where_we_are), slot == FactorySlot::Floor, "{slot:?}");
+        // FDS-FR-AVRZ, FDS-FR-JYUB, FDS-FR-GNLN, FDS-FR-NXSS, FDS-FR-GXVM.
+        for needle in [
+            "answer from the `brief` part",
+            "the one conversation of the project, from the first idea to the last release",
+            "The click of the author on the card is the decision",
+            "Then write the first HLD with the built-in skill `hld-design`",
+            "mark each open point in the text of the HLD",
+            "offer the update of them with one question",
+            "with the edits themselves, and not with a description of them",
+            "`show_decisions` shows",
+        ] {
+            assert_eq!(prompt.contains(needle), slot == FactorySlot::Floor, "{slot:?} {needle}");
+        }
     }
 }
 
@@ -451,7 +482,7 @@ fn the_operations_log_the_surface_and_no_text() {
     let fx = FakeEffects::default();
     let t = target(S::Feature, Some("f1"));
     open_impl(&h.handle(), &LOG, &t).unwrap();
-    context_impl(&h.handle(), &LOG, &fx, &t, &FactorySelection::default()).unwrap();
+    factory_discussion_context(&h.handle(), &LOG, &fx, &t, &FactorySelection::default()).unwrap();
     let page = LOG
         .query(&LogFilter { min_level: LogLevel::Debug, ..LogFilter::default() }, None, 1000)
         .unwrap();

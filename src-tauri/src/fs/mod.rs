@@ -60,6 +60,8 @@ mod bounded_read;
 pub mod case_probe;
 pub mod device_probe;
 pub mod error;
+mod git_metadata;
+pub use git_metadata::names_git_metadata;
 pub mod identity_probe;
 pub mod owned_tree;
 mod path_probe;

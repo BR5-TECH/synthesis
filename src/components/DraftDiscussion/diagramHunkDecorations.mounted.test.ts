@@ -107,12 +107,13 @@ describe("a diagram hunk in the prompt's own surface", () => {
     expect(markdownOf(editor)).toBe(markdown);
   });
 
-  it("DCR-FR-JKVA: the hunk is drawn with the classes of an added text and a mark in words", () => {
+  it("DCR-FR-JKVA: the hunk is drawn with the classes of an added text and the count of its steps in words", () => {
     const editor = surface();
     push(editor, { hunks: [change(editor)], focused: "h1" });
     const drawn = widget(editor);
     expect(drawn?.querySelector(".hunk__gutter")).toHaveTextContent("+");
-    expect(drawn?.querySelector(".hunk__tag")).toHaveTextContent("Diagram edit");
+    // DCR-FR-KDBG: `C` is new, and `B` has one more edge.
+    expect(drawn?.querySelector(".hunk__tag")).toHaveTextContent("1 step new, 1 changed");
     expect(drawn).toHaveAttribute("role", "group");
     expect(drawn).toHaveAttribute(
       "aria-label",

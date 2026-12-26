@@ -5,6 +5,7 @@
  * (`EDT-editor.md` EDT-FR-16).
  */
 import { Icon } from "../icons";
+import { useIsEmbedded } from "./embeddedSurface";
 import { RatioControl } from "./RatioControl";
 import { commandHint } from "../../shortcutHint";
 import type { SplitRatio } from "./ratio";
@@ -23,6 +24,8 @@ export function SplitControls({
   /** The test id the toggle carries in its host tab. */
   toggleTestId: string;
 }) {
+  // DSD-FR-YRMU: a surface in the side of the Dashboard has no column to show.
+  if (useIsEmbedded()) return null;
   return (
     <>
       {/* DDS-FR-PNXR: the three presets, and the accelerator that cycles them.

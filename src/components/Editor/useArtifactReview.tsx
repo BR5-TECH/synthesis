@@ -26,11 +26,55 @@ import { runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite
 import { notePromptProposalChanged } from "../../state/promptProposals";
 import {
   PROMPT_PROPOSAL_ERRORS,
+  type DecisionContext,
   type ProjectAgent,
   type PromptChangeProposal,
   type PromptDecisionOutcome,
 } from "../../types";
+import type { DiagramStep } from "../../diagram/diagramSteps";
+import { AcceptedEdits } from "./AcceptedEdits";
 import type { EditorReview } from "./props";
+
+type Decided = "accepted" | "rejected" | "declined" | "undone";
+
+/** What the ledger of a proposal and its last acceptance say, as one text. */
+const decisionsOf = (p: PromptChangeProposal) =>
+  p.ledger.map((h) => (h.state === "accepted" || h.state === "rejected" ? `${h.id}:${h.state}` : "")).join();
+
+/**
+ * PCR-FR-DMKE: the proposal whose last acceptance the foot offers to take back.
+ * An acceptance starts the offer, on whichever surface it was made. The next
+ * decision ends it, and so does the close of the tab.
+ */
+function useUndoOffer({
+  artifactId,
+  sessions,
+  proposals,
+  enabled,
+}: {
+  artifactId: string;
+  sessions: EditSessionStore;
+  proposals: readonly PromptChangeProposal[];
+  enabled: boolean;
+}): PromptChangeProposal | null {
+  const seen = useRef<Map<string, { decisions: string; undoable: string }>>(new Map());
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = new Map(
+      proposals.map((p) => [p.id, { decisions: decisionsOf(p), undoable: (p.undoable ?? []).join() }]),
+    );
+    if (!enabled) return;
+    for (const p of proposals) {
+      const was = before.get(p.id);
+      const now = seen.current.get(p.id);
+      if (!was || !now || was.decisions === now.decisions) continue;
+      const offer = now.undoable !== "" && now.undoable !== was.undoable ? p.id : null;
+      if (sessions.get(artifactId)?.undoOffer !== offer) sessions.update(artifactId, { undoOffer: offer });
+    }
+  }, [proposals, enabled, sessions, artifactId]);
+  const offer = enabled ? sessions.get(artifactId)?.undoOffer : null;
+  return proposals.find((p) => p.id === offer && (p.undoable?.length ?? 0) > 0) ?? null;
+}
 
 /** PCR-FR-14: tell the conversation what was decided. Best-effort. */
 function dispatchOutcome(
@@ -61,6 +105,8 @@ export function useArtifactReview({
   enabled,
   locked,
   onDiscussHunk,
+  onAskStep,
+  decidedAt,
   agents,
 }: {
   artifactId: string;
@@ -76,6 +122,10 @@ export function useArtifactReview({
   locked: boolean;
   /** PCR-FR-HDMC: open, or show, the discussion of one change. */
   onDiscussHunk: (hunkId: string) => void;
+  /** DCR-FR-JGBZ: ask about one step of the diagram of a change. */
+  onAskStep: (hunkId: string, step: DiagramStep, diagramName: string) => void;
+  /** CTL-FR-FCTC: the conversation that the author decides in, where there is one. */
+  decidedAt?: DecisionContext;
   /** PCR-FR-14: the project's agents, for the decision's own dispatch. */
   agents: readonly ProjectAgent[];
 }): { review: EditorReview | undefined; footer: ReactNode } {
@@ -84,6 +134,10 @@ export function useArtifactReview({
   const [retrying, setRetrying] = useState(false);
   /** PCR-FR-LAGZ: the changes that this surface accepted itself. */
   const acceptedHere = useRef(new Set<string>());
+  /** PCR-FR-DMKE: the proposals that this surface took the last acceptance of back. */
+  const undoneHere = useRef(new Set<string>());
+  const at = useRef(decidedAt);
+  at.current = decidedAt;
   const kind = useMemo<ProposalReviewKind<PromptChangeProposal>>(
     () => ({
       source: "prompt",
@@ -94,25 +148,25 @@ export function useArtifactReview({
       decide: async (pending, hunkId, how) => {
         if (how === "reject") {
           // PCP-FR-RJHN: a rejection writes nothing to the file.
-          const outcome = await api.rejectPromptChangeHunk(pending.id, hunkId);
+          const outcome = await api.rejectPromptChangeHunk(pending.id, hunkId, null, at.current);
           settle(pending, outcome, "rejected");
           return true;
         }
         return (await accept(pending, [hunkId], () =>
-          api.acceptPromptChangeHunk(pending.id, hunkId),
+          api.acceptPromptChangeHunk(pending.id, hunkId, null, at.current),
         )) !== null;
       },
       // DCR-FR-CXZG / PCP-FR-ZIHB: Accept the rest is one acceptance, so the file
       // is written once and the session reset once.
       acceptMany: async (pending, hunkIds) => {
         const outcome = await accept(pending, hunkIds, () =>
-          api.acceptPromptChangeHunks(pending.id, hunkIds),
+          api.acceptPromptChangeHunks(pending.id, hunkIds, null, at.current),
         );
         if (outcome === null) return null;
         return outcome === OWED ? undefined : outcome.stopped;
       },
       decline: async (pending) => {
-        const outcome = await api.declinePromptChangeProposal(pending.id);
+        const outcome = await api.declinePromptChangeProposal(pending.id, null, at.current);
         settle(pending, outcome, "declined");
       },
     }),
@@ -129,7 +183,7 @@ export function useArtifactReview({
   function settle(
     pending: PromptChangeProposal,
     outcome: PromptDecisionOutcome,
-    how: "accepted" | "rejected" | "declined",
+    how: Decided,
   ): void {
     notePromptProposalChanged({ artifactId, proposal: outcome.proposal });
     logInfo(["frontend"], "decided a change of a prompt proposal", {
@@ -140,7 +194,8 @@ export function useArtifactReview({
     });
     // PCR-FR-14 / PCP-FR-RSLV: only the resolving decision carries a comment
     // id, so only it dispatches.
-    if (outcome.resolved) dispatchOutcome(pending, outcome, agents);
+    // PCR-FR-DMKE: an undo decides nothing that an agent has to answer.
+    if (outcome.resolved && how !== "undone") dispatchOutcome(pending, outcome, agents);
   }
 
   /**
@@ -151,11 +206,14 @@ export function useArtifactReview({
    * standing external-change modal is dismissed with neither resolution taken.
    * Then the acceptance. On success the session is reset to what the file now
    * holds. On a refusal the quiesce is lifted and the typed error is said.
+   *
+   * PCR-FR-DMKE: an undo writes the file too, so it takes the same order.
    */
   async function accept(
     pending: PromptChangeProposal,
     hunkIds: string[],
     call: () => Promise<PromptDecisionOutcome>,
+    how: "accepted" | "undone" = "accepted",
   ): Promise<PromptDecisionOutcome | typeof OWED | null> {
     const session = sessions.get(artifactId);
     // The author's typing reaches disk first, so the backend resolves the
@@ -223,6 +281,9 @@ export function useArtifactReview({
         setOwedHere(pending);
         return OWED;
       }
+      // PCR-FR-LAGZ: nothing was accepted here, so an acceptance of the same
+      // changes elsewhere is seen.
+      for (const hunkId of hunkIds) acceptedHere.current.delete(hunkId);
       // PCR-FR-AXPW: a refusal resets nothing and lifts the quiesce.
       sessions.unquiesce(artifactId);
       release();
@@ -235,7 +296,7 @@ export function useArtifactReview({
     }
     // PCR-FR-AXPW: the acceptance landed, so it is settled and dispatched
     // before the session is reset, and a reset that fails changes neither.
-    settle(pending, outcome, "accepted");
+    settle(pending, outcome, how);
     try {
       await reset();
     } finally {
@@ -267,6 +328,12 @@ export function useArtifactReview({
     const elsewhere = [...now].flatMap(([id, accepted]) => {
       const seen = before.get(id);
       if (!seen) return [];
+      // PCP-FR-NTEQ: an undo writes the file as an acceptance does.
+      const taken = [...seen].filter((h) => !accepted.has(h));
+      if (taken.length > 0) {
+        for (const h of taken) acceptedHere.current.delete(h);
+        return undoneHere.current.delete(id) ? [] : taken;
+      }
       return [...accepted].filter((h) => !seen.has(h) && !acceptedHere.current.has(h));
     });
     if (elsewhere.length === 0) return;
@@ -292,12 +359,15 @@ export function useArtifactReview({
     });
   }, [proposals, enabled, sessions, artifactId]);
 
-  const review = useProposalReview({
+  const undoable = useUndoOffer({ artifactId, sessions, proposals, enabled });
+
+  const reviewed = useProposalReview({
     kind,
     proposal: enabled ? proposal : undefined,
     locked,
     viewingVersion: false,
     onDiscussHunk,
+    onAskStep,
   });
 
   /**
@@ -345,7 +415,7 @@ export function useArtifactReview({
    * told yet; the statement stands at the foot of the document column, where
    * the review bar stands, with the retry.
    */
-  const footer: ReactNode =
+  const owedNotice: ReactNode =
     owed !== null ? (
       <div className="dds-review" role="region" aria-label="Decision comment owed">
         <p className="dds-review__standing t-ui-xs" role="status" aria-live="polite">
@@ -359,6 +429,32 @@ export function useArtifactReview({
         </div>
       </div>
     ) : null;
+
+  /** PCR-FR-DMKE: at the foot, above the review bar where the proposal still stands. */
+  const accepted: ReactNode = undoable && (
+    <AcceptedEdits
+      key={undoable.id}
+      count={undoable.undoable?.length ?? 0}
+      onUndo={async () => {
+        undoneHere.current.add(undoable.id);
+        try {
+          const undo = () => api.undoPromptChangeAcceptance(undoable.id, at.current);
+          const outcome = await accept(undoable, [], undo, "undone");
+          if (outcome === null) undoneHere.current.delete(undoable.id);
+        } catch (error) {
+          undoneHere.current.delete(undoable.id);
+          throw error;
+        }
+      }}
+    />
+  );
+  const review = useMemo(
+    () => (reviewed && accepted ? { ...reviewed, bar: <>{accepted}{reviewed.bar}</> } : reviewed),
+    // The line is new on each render, and it changes with these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [reviewed, undoable],
+  );
+  const footer = accepted || owedNotice ? <>{accepted}{owedNotice}</> : null;
 
   return { review, footer };
 }

@@ -11,6 +11,7 @@ use super::reads::{
     ReadHldFeatureArgs, ReadRunFactsArgs,
 };
 use super::run_start::ProposeRunStartArgs;
+use super::show_decisions::ShowDecisionsArgs;
 use super::*;
 use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
 use crate::comments::{DiscussionTarget, FactorySurface, Participant};
@@ -312,13 +313,75 @@ fn propose_focus_records_a_proposal_and_sets_nothing() {
     assert_eq!(record.focus, None, "only the author sets the focus");
 }
 
+// FTL-FR-BXFR, FTL-FR-PIQM, FTL-FR-JCGI: `show_decisions` shows the named inbox
+// items in the given order in one comment with one attachment, and ends the
+// turn. It decides nothing. A count that is not 1 to 3, an id that the inbox
+// does not hold, and a blank reason post no comment.
+#[test]
+fn show_decisions_shows_inbox_items_and_decides_nothing() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let h = decided_project();
+    let app = h.handle();
+    let fx = FakeEffects::default();
+    for id in ["t1", "d1"] {
+        let change = crate::factory::hld::ChangeRequestRef::Openspec { change: format!("c-{id}") };
+        link_change_request_impl(&app, &BUFFER, &fx, id, change).unwrap();
+    }
+    let inbox = crate::factory::inbox::ops::list_impl(&app, &BUFFER, &fx).unwrap();
+    let [first, second, ..] = &inbox[..] else { panic!("two items wait: {inbox:?}") };
+    let before = decided(&h);
+    let origin = floor_origin(&h);
+    let comments = || {
+        let store = h.machine_store();
+        let id = origin.discussion_id();
+        crate::comments::locate_discussion_of(&store, &origin.target, id).unwrap().comments
+    };
+    let count = comments().len();
+    let shown = Arc::new(AtomicBool::new(false));
+    let tool =
+        ShowDecisionsTool::new(app.clone(), roots(&h), origin.clone(), agent(), shown.clone());
+    let run = |reason: &str, ids: &[&str]| {
+        tool.run(args::<ShowDecisionsArgs>(
+            serde_json::json!({ "reason": reason, "inbox_ids": ids }),
+        ))
+    };
+    for (name, reason, ids, code, words) in [
+        ("none", "Now.", &[][..], "bad_items", "1 to 3"),
+        ("too many", "Now.", &["a", "b", "c", "d"][..], "bad_items", "1 to 3"),
+        ("one unknown", "Now.", &[first.id.as_str(), "zz"][..], "unknown_decision", "zz"),
+        ("no reason", " ", &[first.id.as_str()][..], "blank_reason", "reason"),
+    ] {
+        let refused = run(reason, ids).unwrap_err();
+        assert_eq!(refused.code, code, "{name}");
+        assert!(refused.message.contains(words), "{name}: {}", refused.message);
+    }
+    assert_eq!(comments().len(), count);
+    assert!(!shown.load(Ordering::SeqCst));
+
+    let out = run("Decide these two.", &[&second.id, &first.id, &second.id]).unwrap();
+    assert_eq!(out.inbox_ids, [second.id.clone(), first.id.clone()]);
+    assert!(shown.load(Ordering::SeqCst));
+    let posted = comments();
+    assert_eq!(posted.len(), count + 1);
+    let comment = posted.last().unwrap();
+    assert_eq!(comment.body, "Decide these two.");
+    let card = |item: &crate::factory::inbox::model::InboxItem| crate::comments::DecisionCardItem {
+        inbox_id: item.id.clone(),
+        title: item.title.clone(),
+    };
+    let items = vec![card(second), card(first)];
+    assert_eq!(comment.attachments, [crate::comments::Attachment::DecisionCards { items }]);
+    assert_eq!(decided(&h), before);
+}
+
 // FOR-FR-PSZE, FMR-FR-KDIX, FBR-FR-IFPO, HLI-FR-XYYC, DIB-FR-GBVX: the code of
 // the agent tools names none of the operations that only the author's surface
 // calls: a Go, a level, the shelf, the merge rule, a merge, the focus, the ID of an HLD
-// feature, and the acceptance of recommendations.
+// feature, and the acceptance of recommendations. The same holds for the drop of a
+// topic, the record of a decision, and an undo (TPL-FR-QHKG, DCC-FR-TBHD).
 #[test]
 fn no_agent_tool_names_an_operation_of_the_author() {
-    const AUTHOR_ONLY: [&str; 12] = [
+    const AUTHOR_ONLY: [&str; 15] = [
         "go_impl",
         "set_autonomy_impl",
         "set_shelf_impl",
@@ -331,6 +394,9 @@ fn no_agent_tool_names_an_operation_of_the_author() {
         "assign_impl",
         "inbox::accept",
         "accept_pending_in_process",
+        "drop_topic_impl",
+        "record_author_decision",
+        "undo_acceptance",
     ];
     let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tools");
     let source = crate::fs::RootFs::for_root(&tools);

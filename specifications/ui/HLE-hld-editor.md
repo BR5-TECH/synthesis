@@ -13,12 +13,12 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 4. **HLE-FR-NYCS** A feature whose text a pending hunk of the file changes shows the badge `N hunks` in the outline. Activating the badge reveals the first such hunk in the document column (per `PCR-prompt-change-review.md`).
 5. **HLE-FR-MJHZ** The outline footer shows one muted legend line for the dots and the count `N features are not planned` of the unplanned features, and the actions **Decompose with @<agent>…** and **Analyze gaps with @<agent>…**, where `<agent>` is the agent that `roles` of `"get factory state"` names for the `planning` slot.
 6. **HLE-FR-PNUW** Activating a feature in the outline scrolls the document to its line and selects it. Moving the caret into the text of a feature also selects that feature in the outline.
-7. **HLE-FR-ESMW** The outline header holds a **Gaps** filter. While it is on, the outline shows only the features with a `no plan` or `changed` badge, and their capabilities. The HLD line of `FRG-factory-region.md` turns the filter on when it opens the file.
+7. **HLE-FR-ESMW** The outline header holds a **Gaps** filter. While it is on, the outline shows only the features with a `no plan` or `changed` badge, and their capabilities. The gap line in the details of **HLD** on the project line (per `PRL-project-line.md` PRL-FR-VMGU) turns the filter on when it opens the file.
 8. **HLE-FR-ZQZR** While a feature is selected, a **trace band** shows above the editing surface: the breadcrumb `<file> › <capability>`, the feature ID and title, the counts of its roadmap items, change requests, runs, and merged items from `load_hld_trace`, and the count of off-HLD items in the milestones of its roadmap items.
 9. **HLE-FR-JAHM** Activating a count of the trace band expands a list under the band with one row for each item of that count: the milestone, the task label, and its status word. Activating a row opens its surface by the routing of `WQU-work-queue.md`.
 10. **HLE-FR-BUSC** The action chip of a pending hunk that changes the text of a feature that plan items cite shows the muted line `N plan items cite <ID>. After you accept, they show as changed since planned.` The hunk is decided as any other hunk, with no further step.
 11. **HLE-FR-AIDV** The discussion column of an HLD file is the artifact discussion of the file (per `DDS-draft-discussion.md`). A new discussion addresses first the agent that `roles` of `"get factory state"` names for the `architecture` slot. Its toggle, presets, and accelerator are those of `EDT-editor.md` EDT-FR-16.
-12. **HLE-FR-BABV** The column header of an HLD file shows a **Sees** line: the file name, the selected feature, `plan`, and `no source code`. The line follows the selected feature.
+12. **HLE-FR-BABV** The selected feature is the subject of the next message in the discussion column. It stands as a chip in the composer, which follows the selected feature.
 13. **HLE-FR-RKBB** **Decompose with @<agent>…** opens the roadmap proposal tab (per `RMP-roadmap-proposal.md`) with its composer focused and the selected features named in the composer as a draft text. It sends nothing.
 13. **HLE-FR-UDGS** **Analyze gaps with @<agent>…** opens the roadmap proposal tab with its composer focused. The composer holds a draft text that asks for a gap analysis of the selected feature, or of the open file where no feature is selected. It sends nothing.
 13. **HLE-FR-TVLF** **Plan this with @<agent>** stands on the row of a feature in the outline, in the trace band, and in the context menu of a selection of at least one character in the document. `<agent>` is the agent of the `planning` slot. It posts one request of the author at once and shows the discussion that answers it.
@@ -50,7 +50,7 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 ## Wireframes
 ```
 ┌ HLD outline ────────┬ HLD.md › Capabilities › Factory ──────────────┬ Discussion  @architect ┐
-│ [Gaps]              │ FA-16 Who orchestrates                         │ Sees HLD.md FA-16 plan │
+│ [Gaps]              │ FA-16 Who orchestrates                         │ [FA-16 ×]              │
 │ ▾ HLD.md (program)  │ 2 roadmap items · 5 CRs · 2 runs · 1 merged    │      · no source code  │
 │  Factory            ├────────────────────────────────────────────────┤ …thread…               │
 │  ● FA-1 HLD         │ <feature text>                                 │                        │
@@ -68,7 +68,7 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 - Layout notes: the outline pane has the width of its splitter (HLE-FR-KQDM) and scrolls on its own. Feature IDs use the monospace face and `--fg-3`. The state dots use the `dot` classes and the badges the `badge` classes, each with its word. The trace band sits in the band of `EDT-editor.md` between the action cluster and the editing surface, and never moves the text below it while it expands.
 
 ## UI contract boundary
-- **Owned by the UI**: the outline pane and its tree, the dots and badges, the Gaps filter, the selection that follows the caret, the trace band and its expanded list, the hunk note, the Sees line, the outline toggle and its restored state, the outline splitter with its width, the **Not in the HLD** group and its open state, the draft texts of the Decompose and Analyze gaps actions, and the text of the request of **Plan this**.
+- **Owned by the UI**: the outline pane and its tree, the dots and badges, the Gaps filter, the selection that follows the caret, the trace band and its expanded list, the hunk note, the subject chip, the outline toggle and its restored state, the outline splitter with its width, the **Not in the HLD** group and its open state, the draft texts of the Decompose and Analyze gaps actions, and the text of the request of **Plan this**.
 - **Delegated to backend (abstract)**:
   - `"assign hld feature id (path, line, title)"`, `"load hld index"`, `"load hld trace (feature_id)"`, `"load hld gaps"`, and the event `"hld index changed"` — owned by `../core/HLI-hld-index.md`.
   - `"get factory state"`, `"set factory shelf (target, entry)"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.

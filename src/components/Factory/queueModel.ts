@@ -3,6 +3,7 @@
  * milestone, the chips with their status words, and the route of each chip.
  * The order is the order of `get_factory_state`: this file computes no order.
  */
+import { readDefaultAgentName } from "../../state/defaultAgentName";
 import { featureOf, milestoneOf, type FactoryPlan } from "../../state/factoryPlan";
 import type { FactoryRoute } from "../../state/factoryRoutes";
 import type { FactoryItem, FactoryPriority, FactoryState, ShelfEntry } from "../../types";
@@ -69,7 +70,7 @@ export function statusWord(item: FactoryItem, labelOf: (itemId: string) => strin
     case "ready":
       return item.waitsForSlot ? "waits for a slot" : "ready";
     case "held":
-      return item.heldBy === "maintainer" ? "held by Maintainer" : "held";
+      return item.heldBy === "maintainer" ? `held by ${readDefaultAgentName()}` : "held";
     case "running":
       return runningWord(item);
     case "awaiting_author":
@@ -111,14 +112,6 @@ function runningWord(item: FactoryItem): string {
 }
 
 export const toneOf = (word: string): ChipTone => TONE[word] ?? null;
-
-/**
- * WQU-FR-PEJC: the milestone of the queue: the selected one, else the current
- * one, else none.
- */
-export function queueMilestone(selected: string | null, current: string | null): string | null {
-  return selected ?? current;
-}
 
 /**
  * WQU-FR-LMUC: the features of `milestoneId` that are delivered outside the

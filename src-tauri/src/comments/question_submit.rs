@@ -224,6 +224,8 @@ fn submission_events(
                 option_descriptions: option_descriptions(question),
                 spoken_original: None,
                 tool_calls,
+                // TPL-FR-WSFI: the topic that the set got when it was recorded.
+                topic_id: set.topic_id.clone(),
             },
         ));
         events.push((
@@ -238,6 +240,7 @@ fn submission_events(
                 option_descriptions: Vec::new(),
                 spoken_original: None,
                 tool_calls: Vec::new(),
+                topic_id: None,
             },
         ));
     }
@@ -328,8 +331,33 @@ pub fn submit_discussion_question_answers<R: tauri::Runtime>(
         // CMS-FR-BQEN: the set is gone. A retry that appended nothing changed no
         // set either, so it announces nothing.
         emit_question_set_changed(&app, &thread_id, None);
+        record_answers(&app, &set_id, &answers, &outcome.submitted.discussion);
     }
-    Ok(outcome.submitted)
+    let QuestionAnswersSubmitted { discussion, final_answer_comment_id } = outcome.submitted;
+    Ok(QuestionAnswersSubmitted {
+        discussion: crate::conversation::pages::served(discussion),
+        final_answer_comment_id,
+    })
+}
+
+/// TPL-FR-OWUG, CTL-FR-JIAA: the answers of one set are one decision, which
+/// settles the topic of the question comments.
+fn record_answers<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    set_id: &str,
+    answers: &[QuestionAnswer],
+    discussion: &Discussion,
+) {
+    use crate::conversation::{self as record, Decided, DecisionKind, DecisionSubject, Place};
+    let said: Vec<&str> = answers
+        .iter()
+        .filter_map(|a| a.own_answer.as_deref().or(a.option_value.as_deref()))
+        .map(str::trim)
+        .collect();
+    let place = Place::comment(&discussion.id, &question_identity(set_id, 1));
+    let words = record::decisions::answer_words(&said);
+    let decided = Decided::new(DecisionKind::Answer, DecisionSubject::project(), words, place);
+    record::record_author_decision(app, decided);
 }
 
 /// OPU-FR-TPYT: whether a submission names the set the discussion holds and
@@ -404,12 +432,13 @@ pub fn commit_question_answers(
     append_events_with_identities(root, target.scope, target.file_rel, &at, events)?;
     // CMS-FR-OKMU: only now. A failure above leaves the set exactly as it stood.
     delete_question_set(root, target, thread_id)?;
+    let discussion = target.find(root, thread_id)?;
+    if let Some(topic_id) = &set.topic_id {
+        crate::conversation::labels::questions_posted(root, &discussion, topic_id, &at);
+    }
 
     Ok(SubmissionOutcome {
-        submitted: QuestionAnswersSubmitted {
-            discussion: target.find(root, thread_id)?,
-            final_answer_comment_id,
-        },
+        submitted: QuestionAnswersSubmitted { discussion, final_answer_comment_id },
         appended_questions: set.questions.len(),
         already_committed: false,
     })

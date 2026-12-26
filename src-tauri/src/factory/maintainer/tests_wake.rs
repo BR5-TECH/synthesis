@@ -202,13 +202,18 @@ fn a_new_signal_starts_one_event_turn() {
     assert!(state.turn.is_none() && state.turn_ended_at.is_some());
 }
 
-// MNT-FR-RXLH, FFL-FR-LJHT: the frontend finds the comment of an event by these
-// words, so both sides read them from one file.
+// MNT-FR-RXLH, FFL-FR-LJHT, DCC-FR-BFIX, DSH-FR-CCGI: the frontend finds the lines of
+// the application by these words, so both sides read them from one file.
 #[test]
 fn the_comment_of_an_event_starts_with_the_words_of_the_contract() {
     const CONTRACT: &str = include_str!("../../../../src/test/contracts/factoryEvent.json");
     let contract: serde_json::Value = serde_json::from_str(CONTRACT).unwrap();
     assert_eq!(super::wake::EVENT_LEAD, contract["lead"].as_str().unwrap());
+    let decided = crate::conversation::answering::DECIDED_LEAD;
+    assert_eq!(decided, contract["decided"].as_str().unwrap());
+    let floor = crate::comments::FactorySurface::Floor;
+    let opening = crate::factory::discussions::opening_line(floor, None);
+    assert!(opening.starts_with(contract["opening"].as_str().unwrap()), "{opening}");
 }
 
 // MNT-FR-DSGE: a turn of the agent that runs on the same subject is found, and a

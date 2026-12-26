@@ -34,7 +34,13 @@ import { canRetry, errorCode } from "./voiceMessages";
 import { questionBlockOf, type AnswerTarget } from "./voiceQuestions";
 import { noteFillerSettled } from "./voiceFiller";
 import { noteProgressSettled } from "./voiceProgress";
-import { afterSettle, latestVoiceDiscussion, noteAnswered } from "./voiceReplies";
+import {
+  afterSettle,
+  latestVoiceDiscussion,
+  noteAnswered,
+  readFullComment,
+  takesOpenOffer,
+} from "./voiceReplies";
 import { translateSpoken } from "./voiceTranslation";
 
 /** VOM-FR-QCZQ: one utterance until it settles. Flags read late, so they can change. */
@@ -62,6 +68,11 @@ export interface Utterance {
    * dispatches as a typed comment does.
    */
   speechMode: "undecided" | "early" | "deferred";
+  /**
+   * VOM-FR-OXWR: the chunks so far take an offer to read more. They start no
+   * speech turn until a chunk shows that the utterance is a message.
+   */
+  offered: string;
   /** VOM-FR-ETCK: the text of the chunks so far, for the agents that it reaches. */
   heard: string;
   /** VOM-FR-MVLA, VOM-FR-REJN: "end speech turn" was called. */
@@ -143,6 +154,7 @@ export function beginUtterance(
     pendingChunks: 0,
     speechStarted: false,
     speechMode: "undecided",
+    offered: "",
     heard: "",
     speechEnded: false,
     detached: false,
@@ -267,7 +279,11 @@ export function noteChunk(change: VoiceChunkChange): void {
       noteLiveChunk(u.captureId, change.index, text);
       if (text !== "") {
         if (u.speechMode === "early") steerSpeech(u, text);
-        else if (u.speechMode === "undecided") startSpeech(u, text);
+        else if (u.speechMode === "undecided") {
+          const spoken = `${u.offered} ${text}`.trim();
+          if (takesOpenOffer(spoken)) u.offered = spoken;
+          else startSpeech(u, spoken);
+        }
       }
       break;
     }
@@ -351,6 +367,13 @@ async function deliver(u: Utterance, text: string): Promise<Delivery> {
     logInfo(["frontend", "ai"], "a spoken answer found no question", {});
     joinToBody(u.key, spoken);
     patchVoiceState({ transcript: "", note: "kept_in_body" });
+    return none;
+  }
+  // VOM-FR-OXWR: the whole utterance takes the offer to read more, so it posts
+  // nothing and starts no turn. The reading waits until this utterance settled.
+  if (!u.keepInBody && !u.speechStarted && questionBlockOf(u.key) === null && takesOpenOffer(spoken)) {
+    patchVoiceState({ transcript: "", note: null });
+    readFullComment();
     return none;
   }
   // The speech calls settle first, so `reached` holds only the agents that the

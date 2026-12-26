@@ -484,6 +484,8 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             }
         }
     }
+    // AGC-FR-GSZL: the topics, before the memory.
+    turn_memory::add_topics_section(roots, &origin, &agent, &mut input);
     // AGC-FR-WULS: what the agent knows from other discussions.
     turn_memory::add_memory_sections(app, roots, &origin, &mut input);
     // DLG-FR-DJSK, DLG-FR-TBQN: a delegating turn with another ready agent
@@ -681,6 +683,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         },
         &mut input,
     );
+    turn_memory::follow_history_start(app, roots, &origin, replay.start, &mut input);
     let plan = TurnPlan {
         turn_id: turn.id.clone(),
         project_key: project_key.to_string(),
@@ -922,6 +925,7 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
     };
     clear_marks(&plan);
     comments::clear_turn_tool_source(&plan.turn_id);
+    topic_reply::forget(&plan);
     // CVL-FR-SUIZ.
     log_card_left_changed(app, &turns, &plan, state);
     // AGC-FR-EFCL, MPR-FR-VGCX: a Map turn that delivered or asked replaces the

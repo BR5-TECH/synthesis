@@ -32,8 +32,8 @@ mod tests;
 
 pub use commands::*;
 pub use deciding::{
-    accept_row, accept_row_with_edits, made_item, reject_row, reopen_row, request_reprepare,
-    retry_row,
+    accept_row, accept_row_in_go, accept_row_with_edits, made_item, reject_row, reopen_row,
+    request_reprepare, retry_row,
 };
 pub use edits::{edited_fields, RowEdits};
 pub use errors::MAP_PLAN_PROPOSALS_CHANGED;
@@ -41,6 +41,7 @@ pub use fingerprints::{
     fingerprint_of, read_fingerprints, write_fingerprints, FingerprintRecord, ReferenceFingerprint,
 };
 pub use flow_rows::{field_value, kind_of_type, mapped_types, type_of_kind};
+pub use follow_up::follow_up_of;
 pub use model::*;
 pub use owner::{ProposalDiscussion, ProposalOwner};
 pub use recording::*;

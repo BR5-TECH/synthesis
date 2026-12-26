@@ -51,7 +51,7 @@ fn a_prompt_is_answered_by_the_default_agent() {
         let text = &of("agent_message_chunk").expect("answer")["content"]["text"];
         assert!(text.as_str().unwrap().starts_with("Nothing waits."), "{text}");
         assert!(!text.as_str().unwrap().contains("<spoken>"));
-        // The Factory Floor has a thread of its own, and one turn answers there.
+        // The Dashboard conversation has a thread of its own, and one turn answers there.
         let floor = serde_json::json!({
             "sessionId": session, "configId": "surface", "value": "floor",
         });

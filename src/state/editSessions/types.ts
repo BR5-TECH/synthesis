@@ -69,6 +69,11 @@ export interface EditSession {
    * author's own choice.
    */
   resolvedOpen: boolean;
+  /**
+   * PCR-FR-DMKE: the proposal whose last acceptance the foot of the document
+   * offers to take back, until the next decision or until the tab closes.
+   */
+  undoOffer: string | null;
   /** Last load/save error, surfaced by whichever tab shows the artifact. */
   error: string | null;
   /** True once the first load attempt has settled. */

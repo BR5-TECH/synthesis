@@ -15,6 +15,7 @@ import { pickProjectPath } from "../state/hostPicker";
 import * as api from "../api";
 import { logInfo, logWarn } from "../logging";
 import { pickerStart, projectRelativePath } from "../projectPaths";
+import { defaultAgentNameOf } from "../state/defaultAgentName";
 import { factoryErrorCode, factoryErrorKey, factoryErrorMessage } from "../state/factoryErrors";
 import type {
   FactoryComponent,
@@ -34,8 +35,8 @@ const LEVELS: { level: FactoryLevel; label: string }[] = [
 
 /** SET-FR-YPVJ: the four role slots, in order. */
 const ROLES: { slot: FactoryRoleSlot; label: string }[] = [
+  { slot: "floor", label: "Dashboard" },
   { slot: "planning", label: "Planning" },
-  { slot: "floor", label: "Maintainer" },
   { slot: "reconcile", label: "Reconcile" },
   { slot: "architecture", label: "Architecture" },
 ];
@@ -214,6 +215,9 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
   if (!settings) return <div className="t-muted t-ui-sm set-loading">Loading…</div>;
 
   const hldPaths = settings.hldPaths;
+  // SET-FR-EUSY: the agent of the Dashboard is that of its slot, else the default agent.
+  const dashboardAgent =
+    agents.find((a) => a.agent.id === settings.roles.floor)?.agent.nickname ?? defaultAgentNameOf(agents);
   return (
     <div className="set-section" data-testid="factory-settings">
       <SettingsCard>
@@ -394,21 +398,25 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
             ))}
           </div>
         </SettingsRow>
-        {/* SET-FR-EUSY */}
+        {/* SET-FR-EUSY: one checkbox, with a sentence that names the agent. */}
         <SettingsRow
           setting="project/factory:maintainer"
           testId="factory-maintainer-group"
-          htmlFor="factory-maintainer"
+          wide
+          note={`${dashboardAgent} then watches the runs of the Factory. The agent can send a message to a run, restart a turn that is stuck, and hold a task. Its turns cost tokens.`}
           below={errorFor("maintainerActs")}
         >
-          <input
-            id="factory-maintainer"
-            className="set-switch"
-            type="checkbox"
-            checked={settings.maintainerActs ?? false}
-            disabled={saving}
-            onChange={(e) => void write("maintainerActs", { ...settings, maintainerActs: e.target.checked })}
-          />
+          <div className="set-checks">
+            <label>
+              <input
+                type="checkbox"
+                checked={settings.maintainerActs ?? false}
+                disabled={saving}
+                onChange={(e) => void write("maintainerActs", { ...settings, maintainerActs: e.target.checked })}
+              />
+              The agent keeps approved work moving
+            </label>
+          </div>
         </SettingsRow>
         <SettingsRow
           setting="project/factory:proof"

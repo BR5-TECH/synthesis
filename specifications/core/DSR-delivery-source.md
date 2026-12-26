@@ -42,7 +42,7 @@ The backend that decides where the project's one delivery plan lives, and that m
 - `"get delivery source"` → `get_delivery_source()` → `DeliverySource`. Invoked by `../ui/MDL-map-delivery-lens.md` (MDL-FR-YTAP), `../ui/SMP-specification-map.md` (SMP-FR-TKUS), `../ui/SET-project-settings.md` (SET-FR-WDYJ), and `../ui/LIB-library.md` (LIB-FR-JTXR).
 - `"publish delivery to github"` → `publish_delivery_to_github()` → `PublishResult`. Invoked by `../ui/MDL-map-delivery-lens.md` (MDL-FR-JRGK).
 - `"export delivery to file (path)"` → `export_delivery_to_file(path)` → `{ flow_id, path }`. Invoked by `../ui/MDL-map-delivery-lens.md` (MDL-FR-QIXG).
-- `"load delivery milestones (refresh)"` → `load_delivery_milestones(refresh)` → `DeliveryMilestones`. Invoked by `../ui/DSH-dashboard.md` (DSH-FR-YAZR, DSH-FR-LGJT).
+- `"load delivery milestones (refresh)"` → `load_delivery_milestones(refresh)` → `DeliveryMilestones`. Invoked by `../ui/PRL-project-line.md` (PRL-FR-UVZK).
 
 ### Events
 - `"delivery source changed"` — payload `DeliverySource` (DSR-FR-EGFF).

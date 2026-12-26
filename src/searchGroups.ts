@@ -8,6 +8,7 @@
  * two different answers to one query.
  */
 import { ARTIFACT_TYPES } from "./artifactTypes";
+import { DEFAULT_AGENT_NAME } from "./state/defaultAgentName";
 import type { ArtifactType, SearchGroup, SearchHit } from "./types";
 
 /**
@@ -20,6 +21,8 @@ import type { ArtifactType, SearchGroup, SearchHit } from "./types";
  * simply never render, without either surface needing to know that.
  */
 const GROUP_ORDER: ReadonlyArray<{ group: SearchGroup; title: string }> = [
+  // SCH-FR-WAPP: the nickname of the default agent goes after these words.
+  { group: "conversation", title: "Conversation with" },
   { group: "artifact", title: "Artifacts" },
   { group: "document", title: "Documents" },
   { group: "draft", title: "Changes" },
@@ -55,7 +58,16 @@ function byOrdinal(a: SearchHit, b: SearchHit): number {
 }
 
 /**
- * Group `hits` for rendering.
+ * SCH-FR-WAPP: the messages of the conversation stand newest first. Two of one
+ * instant keep the order of the backend.
+ */
+function byNewest(a: SearchHit, b: SearchHit): number {
+  return (Date.parse(b.at ?? "") || 0) - (Date.parse(a.at ?? "") || 0) || byOrdinal(a, b);
+}
+
+/**
+ * Group `hits` for rendering. `agentName` is the nickname of the default agent,
+ * which the title of the conversation group names.
  *
  * SCH-FR-04: an empty group is omitted entirely rather than rendered as a
  * header with nothing under it, so a group appears exactly when its first hit
@@ -66,7 +78,10 @@ function byOrdinal(a: SearchHit, b: SearchHit): number {
  * so a later batch inserts into the existing order rather than reshuffling what
  * is already on screen.
  */
-export function groupHits(hits: SearchHit[]): RenderedGroup[] {
+export function groupHits(
+  hits: SearchHit[],
+  agentName: string = DEFAULT_AGENT_NAME,
+): RenderedGroup[] {
   const buckets = new Map<SearchGroup, SearchHit[]>();
   for (const hit of hits) {
     const bucket = buckets.get(hit.group);
@@ -78,6 +93,10 @@ export function groupHits(hits: SearchHit[]): RenderedGroup[] {
   for (const { group, title } of GROUP_ORDER) {
     const bucket = buckets.get(group);
     if (!bucket || bucket.length === 0) continue;
+    if (group === "conversation") {
+      rendered.push({ key: group, title: `${title} ${agentName}`, hits: [...bucket].sort(byNewest) });
+      continue;
+    }
     const sorted = [...bucket].sort(byOrdinal);
     if (group !== "artifact") {
       rendered.push({ key: group, title, hits: sorted });
@@ -111,9 +130,9 @@ export function groupHits(hits: SearchHit[]): RenderedGroup[] {
 }
 
 /**
- * SCH-FR-09: where clicking a result goes. The same routing rule the Dashboard
- * uses for widget click-through (DSH-FR-06).
+ * SCH-FR-09: where clicking a result goes.
  *
+ * - a message of the conversation opens the **Dashboard** at that message;
  * - an artifact in flow edit context, and a Flow, open in **Flow**;
  * - every other artifact opens in the **Editor**;
  * - a workstream reveals the Library filtered to it;
@@ -123,6 +142,7 @@ export function groupHits(hits: SearchHit[]): RenderedGroup[] {
  * - a **draft** opens as the Drafts panel opens it (DRP-FR-09).
  */
 export type SearchRoute =
+  | { kind: "conversation"; hit: SearchHit }
   | { kind: "editor"; hit: SearchHit }
   | { kind: "document"; hit: SearchHit }
   | { kind: "draft"; hit: SearchHit }
@@ -133,6 +153,8 @@ export type SearchRoute =
 
 export function routeForHit(hit: SearchHit): SearchRoute {
   switch (hit.group) {
+    case "conversation":
+      return { kind: "conversation", hit };
     case "workstream":
       return { kind: "workstream", hit };
     case "run":

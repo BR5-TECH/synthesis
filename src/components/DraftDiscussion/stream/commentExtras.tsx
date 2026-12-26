@@ -18,3 +18,36 @@ export function CommentExtras({ comment }: { comment: Comment }) {
   const render = useContext(CommentExtrasContext);
   return render ? <>{render(comment)}</> : null;
 }
+
+/**
+ * DCC-FR-UFFJ: what a host draws in place of the row of a change reference. The
+ * Dashboard conversation draws the card of the edits there. Null keeps the row.
+ */
+export type ChangeCardRender = (comment: Comment, proposalId: string) => ReactNode | null;
+
+const ChangeCardContext = createContext<ChangeCardRender | null>(null);
+
+export const ChangeCardProvider = ChangeCardContext.Provider;
+
+export const useChangeCard = (): ChangeCardRender | null => useContext(ChangeCardContext);
+
+/**
+ * DSH-FR-JIHZ: how a host names the messages. The Dashboard conversation says
+ * **You** for the author, gives the clock time, because each day has its line,
+ * and sets the mark of the agent before its name.
+ */
+export interface StreamNames {
+  own: string;
+  timeOf: (iso: string) => string;
+  agentMark: ReactNode;
+  /** DSH-FR-CBGK: the words of the line of a day. */
+  dayOf: (iso: string) => string;
+  /** DSH-FR-NUTW: the line of the cut, above the line of the first shown day, and when the last hidden message was written. */
+  cut: { line: ReactNode; at: string } | null;
+}
+
+const StreamNamesContext = createContext<StreamNames | null>(null);
+
+export const StreamNamesProvider = StreamNamesContext.Provider;
+
+export const useStreamNames = (): StreamNames | null => useContext(StreamNamesContext);

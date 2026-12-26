@@ -84,6 +84,7 @@ pub(super) fn ends_turn(name: &str) -> bool {
         crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
         crate::tools::factory_tools::PROPOSE_RUN_START,
         crate::tools::factory_tools::PROPOSE_FOCUS,
+        crate::tools::factory_tools::SHOW_DECISIONS,
     ]
     .contains(&name)
 }
@@ -347,6 +348,9 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             }
             outcome => outcome?,
         };
+
+        // TPL-FR-WSFI: the next comment of this turn takes the topic of the reply.
+        topic_reply::keep_for_comment(plan, &reply);
 
         // CVL-FR-31: what the provider ran for itself is reported and recorded
         // here, and goes no further. It was carried out inside the call that has

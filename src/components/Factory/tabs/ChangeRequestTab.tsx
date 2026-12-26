@@ -497,16 +497,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
               ...(selectedDraft ? { draftId: selectedDraft } : {}),
               ...(subjectItem?.hld[0] ? { featureId: subjectItem.hld[0] } : {}),
             }}
-            fallbackSees={[
-              ...(selected && selectedLabel ? [{ kind: "item", label: citation(selected, selectedLabel), ref: selected.itemId }] : []),
-              { kind: "feature", label: `${label} · ${tasks.length} CRs`, ref: subject },
-              ...(selectedDraft ? [{ kind: "change_request", label: draftTitle(selectedDraft), ref: selectedDraft }] : []),
-              { kind: "edges", label: "edges", ref: null },
-              ...overlaps
-                .filter((o) => selected && (o.a === selected.itemId || o.b === selected.itemId))
-                .map((o) => ({ kind: "overlap", label: `overlap ${labels.get(o.a === selected?.itemId ? o.b : o.a) ?? ""}`, ref: null })),
-              { kind: "isolation", label: "no source code", ref: null },
-            ]}
+            about={selected && selectedLabel ? citation(selected, selectedLabel) : selectedDraft ? draftTitle(selectedDraft) : null}
             hidden={split.view.hidden}
             focusSignal={focus}
             noun="change request"

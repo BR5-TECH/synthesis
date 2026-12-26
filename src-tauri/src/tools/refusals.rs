@@ -340,7 +340,7 @@ pub const PROMPT_PROPOSAL_PATH_MISSING: &str = "The project holds no file at tha
 ///
 /// Told apart from [`PROMPT_PROPOSAL_PATH_MISSING`] because the corrections
 /// differ: one is a path to fix, the other is a file to stop proposing against.
-pub const NOT_A_PROMPT_ARTIFACT: &str = "This tool reaches a Prompt file or a project document and no other kind of file, and that path names one of another kind. Name a Prompt file or a project document instead, or say what you would change in prose.";
+pub const NOT_A_PROMPT_ARTIFACT: &str = "This tool reaches a Prompt file or a project document and no other kind of file, and that path names one of another kind. Name a Prompt file or a project document instead. When this file is a document of the project, tell the author that it can be changed here after they give it, or its folder, the type Document in the Project panel, and say what you would change.";
 
 /// PPC-FR-08: the author reads the rationale beside the comparison, so it has to
 /// say something.
@@ -505,6 +505,9 @@ pub enum ToolRefusal {
     /// PPC-FR-RSDW: the path names an Architecture file, whose changes go to
     /// the diagram tool. Carries the path the model named, bounded.
     ArchitectureFile(String),
+    /// PPC-FR-TOFM: the refusal of one file of a call that names several, with
+    /// the path the model named, bounded.
+    InDocument { path: String, refusal: Box<ToolRefusal> },
     /// PPC-FR-09: the artifact already carries an undecided proposal
     /// (PCP-FR-04).
     PromptProposalPending,
@@ -593,6 +596,8 @@ impl ToolRefusal {
     /// without parsing its message.
     pub fn kind(&self) -> ToolErrorKind {
         match self {
+            // PPC-FR-TOFM: as the refusal of the one file.
+            ToolRefusal::InDocument { refusal, .. } => refusal.kind(),
             ToolRefusal::Fixed { kind: FixedKind::InvalidArgs, .. } => ToolErrorKind::InvalidArgs,
             ToolRefusal::Fixed { kind: FixedKind::NotFound, .. } => ToolErrorKind::NotFound,
             ToolRefusal::Fixed { kind: FixedKind::Other, .. } => ToolErrorKind::Other,
@@ -718,6 +723,7 @@ impl ToolRefusal {
     /// `NotFound` no argument touches — no project open — is not.
     pub fn retryable(&self) -> bool {
         match self {
+            ToolRefusal::InDocument { refusal, .. } => refusal.retryable(),
             // PND-FR-GPNN / PND-FR-BGJI: the tool decides per refusal.
             ToolRefusal::Denied { retryable, .. } => *retryable,
             ToolRefusal::Fixed { retryable, .. } => *retryable,
@@ -823,6 +829,7 @@ impl ToolRefusal {
     /// and searchable on a term the emit site chose.
     pub fn reason(&self) -> &'static str {
         match self {
+            ToolRefusal::InDocument { refusal, .. } => refusal.reason(),
             ToolRefusal::NoProjectOpen => "no_project_open",
             ToolRefusal::InvalidArguments(_)
             | ToolRefusal::InvalidArgumentsAt { .. }

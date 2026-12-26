@@ -471,7 +471,6 @@ describe("the toggles", () => {
     render(reply());
     fireEvent.click(screen.getByTestId("voice-button"));
     const text = screen.getByRole("button", { name: "Text" });
-    expect(text).toHaveAttribute("aria-pressed", "true");
     expect(text).toHaveAttribute("title", "Text");
     expect(text).toHaveTextContent("");
   });

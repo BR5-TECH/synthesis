@@ -1,4 +1,4 @@
-/** The coverage card and the line of the Dashboard (`TCC-task-coverage-card.md`). */
+/** The coverage card (`TCC-task-coverage-card.md`). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,7 +9,6 @@ import { resetLogBufferForTest } from "../../../logging";
 import { coverageResult } from "../../../test/factoryFixtures";
 import type { TaskCoverage } from "../../../types";
 import { CoverageCard } from "./CoverageCard";
-import { OldCoverageLine } from "./OldCoverageLine";
 
 beforeEach(() => resetLogBufferForTest());
 afterEach(cleanup);
@@ -78,27 +77,5 @@ describe("coverage card", () => {
     expect(card()).toHaveTextContent("0 of 1 requirements covered");
     expect(within(card()).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Check again with @planner…" })).toBeEnabled();
-  });
-});
-
-describe("the line of the Dashboard", () => {
-  const old = (featureId: string) => coverageResult({ featureId, old: true });
-  const line = (results: TaskCoverage[], keep: (id: string) => boolean = () => true) => {
-    const onOpen = vi.fn();
-    render(<OldCoverageLine results={results} nameOf={(id) => `Feature ${id}`} keep={keep} onOpen={onOpen} />);
-    return onOpen;
-  };
-
-  it("TCC-FR-PNFF: it names at most three features whose check is old, and a name opens its feature", async () => {
-    const onOpen = line([coverageResult(), ...["a", "b", "c", "d"].map(old)]);
-    expect(screen.getByTestId("coverage-old-line")).toHaveTextContent("Task coverage is old:Feature a,Feature b,Feature cand 1 more");
-    await userEvent.click(screen.getByRole("button", { name: "Feature b" }));
-    expect(onOpen).toHaveBeenCalledWith("b");
-  });
-
-  it("TCC-FR-PNFF, TCC-FR-BDGU: no line while no shown result is old", () => {
-    line([coverageResult()]);
-    line([old("a")], () => false);
-    expect(screen.queryByTestId("coverage-old-line")).toBeNull();
   });
 });

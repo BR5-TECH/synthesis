@@ -67,6 +67,7 @@ export function placeOnSource(text: string, hunks: readonly ReviewHunk[]): Decor
       draft: hunk.draft,
       editable: hunk.editable,
       diagram: hunk.diagram,
+      title: hunk.title,
     });
   }
   // Changes do not overlap (PPC-FR-RJCA). One that reaches back into the one
@@ -215,7 +216,7 @@ export function SourceReview({
       <div className="editor__source-review-text" aria-label="Source" role="document">
         {parts}
       </div>
-      <ReviewOverlay review={review} focused={focused} hostRef={hostRef} />
+      <ReviewOverlay review={review} focused={focused} hostRef={hostRef} drawsDiagrams={false} />
     </div>
     {/* DCR-FR-BQNL: the gutter map stands beside the scroller, outside it. */}
     {ruler && (

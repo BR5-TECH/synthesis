@@ -10,7 +10,7 @@
  * is answered the composer mounts, and listening goes on with no press
  * (VOM-FR-GTAQ).
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { registerVoiceComposer } from "../../voice/voiceController";
 import { useVoiceState } from "../../state/voiceSession";
@@ -43,6 +43,8 @@ export function VoiceSessionBar(props: {
   voiceOptionsOf?: (agentId: string) => VoiceOptions | null;
   /** VOM-FR-LNUH. */
   nicknames: () => string[];
+  /** DSH-FR-WQTB: the control that leaves voice mode, where the composer comes back. */
+  leave?: ReactNode;
 }) {
   const voice = useVoiceState();
   const recording = voice.phase === "recording" && voice.recordingSince !== null;
@@ -88,6 +90,7 @@ export function VoiceSessionBar(props: {
         <VoiceInputControls disabled={false} />
         <div className="voice-session-bar__text">{answerLine(voice, now)}</div>
         <VoiceStopControl />
+        {props.leave}
       </div>
       <VoiceFeedback />
     </div>

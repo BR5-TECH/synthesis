@@ -292,6 +292,6 @@ where
         },
     );
     // PCP-FR-17: once per update, after its comment.
-    announce(app, &BUFFER, &record, PromptProposalChangeCause::Updated);
+    announce(app, root, &BUFFER, &record, PromptProposalChangeCause::Updated);
     Ok(record)
 }

@@ -32,6 +32,8 @@ import { resetProposalHunks } from "../../state/proposalHunks";
 import { resetDraftDiscussions } from "../../state/draftDiscussion";
 import { resetPromptProposals } from "../../state/promptProposals";
 import { resetSharedCommentIdentity } from "../useSharedCommentIdentity";
+import { resetEditorViews } from "../../state/editorViews";
+import { setMessageSubject } from "../../state/messageSubject";
 import { resetProjectIdentity } from "../../state/projectIdentity";
 import { showWorktreeFallback } from "../../state/shellToasts";
 import { clearActiveRootState, rootIsGoneNow } from "../../state/activeRootHealth";
@@ -291,6 +293,10 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
     // taken from, so they go with the project and with the worktree — together
     // with the hunk edits held for them (PCR-FR-28).
     resetPromptProposals();
+    // DDS-FR-OUBJ, DSH-FR-ODRO: the view of each document tab, and the subject
+    // of the next message, name things of the outgoing content root.
+    resetEditorViews();
+    setMessageSubject(null);
     // TAB-FR-14: a result set names paths in the outgoing content root, so it
     // does not survive into the new one either.
     searches.clear();

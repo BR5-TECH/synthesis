@@ -72,7 +72,7 @@ fn inline_code(paragraph: &str, offset: usize, ranges: &mut Vec<Range<usize>>) {
 
 /// CVL-FR-AGNN: the byte ranges of the code of `text`: fenced blocks with their
 /// fence lines, and inline spans. A fence that does not close runs to the end.
-fn code_ranges(text: &str) -> Vec<Range<usize>> {
+pub(super) fn code_ranges(text: &str) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     let mut fence: Option<(char, usize, usize)> = None;
     let mut paragraph = 0;
@@ -102,7 +102,12 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 }
 
 /// The first place at or after `from` where `needle` stands outside code.
-fn find_outside(text: &str, needle: &str, mut from: usize, code: &[Range<usize>]) -> Option<usize> {
+pub(super) fn find_outside(
+    text: &str,
+    needle: &str,
+    mut from: usize,
+    code: &[Range<usize>],
+) -> Option<usize> {
     while let Some(found) = text[from..].find(needle).map(|at| from + at) {
         if !code.iter().any(|range| range.contains(&found)) {
             return Some(found);

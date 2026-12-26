@@ -93,6 +93,7 @@ pub(super) fn stage_attachment(
             artifact_id,
             change,
             path,
+            step,
         } => {
             if [&proposal_id, &hunk_id, &path].iter().any(|v| v.trim().is_empty()) {
                 return Err(ERR_MALFORMED_ATTACHMENT.to_string());
@@ -100,6 +101,10 @@ pub(super) fn stage_attachment(
             let named = |v: &Option<String>| v.as_deref().is_some_and(|v| !v.trim().is_empty());
             // CMS-FR-YQAX: a change reference names a valid change owner.
             if change.as_ref().is_some_and(|c| !is_change_owner(&c.stream_id, &c.change)) {
+                return Err(ERR_MALFORMED_ATTACHMENT.to_string());
+            }
+            // CMS-FR-HCKM.
+            if step.as_ref().is_some_and(|step| !step.is_valid()) {
                 return Err(ERR_MALFORMED_ATTACHMENT.to_string());
             }
             let targets = [named(&draft_id), named(&artifact_id), change.is_some()];
@@ -114,10 +119,13 @@ pub(super) fn stage_attachment(
                     artifact_id: artifact_id.filter(|v| !v.trim().is_empty()),
                     change,
                     path,
+                    step,
                 },
                 bytes: None,
             })
         }
+        // CMS-FR-LHGM: only a tool of the agent shows decision cards.
+        AttachmentInput::DecisionCards {} => Err(ERR_MALFORMED_ATTACHMENT.to_string()),
         // CMS-FR-MTUL: recorded verbatim; every part names something, and the
         // stream and the change name a valid change owner.
         AttachmentInput::NewChangeSubject { proposal_id, stream_id, change } => {

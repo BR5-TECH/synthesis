@@ -182,8 +182,13 @@ fn a_discard_of_the_blocking_run_releases_the_stream_and_keeps_the_run() {
     remove_working_copy(&stream);
     assert_eq!(list_work_streams(fx.app.clone(), Default::default()).expect("listed").len(), 1);
 
-    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
-        .expect("discarded");
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        run.id.clone(),
+        None,
+        Default::default(),
+    )
+    .expect("discarded");
 
     assert!(list_work_streams(fx.app.clone(), Default::default()).expect("listed").is_empty());
     let kept = crate::graduation::get_graduation_run(fx.app.clone(), run.id, Default::default())

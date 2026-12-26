@@ -106,6 +106,7 @@ pub fn append_as_scoped(
     let lines: Result<Vec<String>, String> = bodies
         .into_iter()
         .map(|(thread_id, body)| {
+            let body = without_topic_tags(by, body);
             let event = Event {
                 v: SCHEMA_VERSION,
                 // CMS-FR-06: opaque and unique, so a duplicated line is
@@ -125,6 +126,33 @@ pub fn append_as_scoped(
     // no checkout and there is nothing for Git to carry.
     root.append_lines(&path, &lines?).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// TPL-FR-EUOU: no comment of an agent is stored with a topic tag, whatever wrote
+/// it. The answer path reads the tag before this, and here it is only cut.
+fn without_topic_tags(by: &Participant, event: EventBody) -> EventBody {
+    match event {
+        EventBody::CommentAdded {
+            comment_id,
+            body,
+            quotes,
+            attachments,
+            option_descriptions,
+            spoken_original,
+            tool_calls,
+            topic_id,
+        } if matches!(by, Participant::Agent { .. }) => EventBody::CommentAdded {
+            comment_id,
+            body: take_topic_tag(&body).body,
+            quotes,
+            attachments,
+            option_descriptions,
+            spoken_original,
+            tool_calls,
+            topic_id,
+        },
+        event => event,
+    }
 }
 
 /// CMS-FR-TXRB: append an ordered batch whose lines carry **their own**
@@ -157,6 +185,7 @@ pub fn append_events_with_identities(
     let lines: Result<Vec<String>, String> = events
         .into_iter()
         .map(|(thread_id, event_id, by, body)| {
+            let body = without_topic_tags(&by, body);
             let event =
                 Event { v: SCHEMA_VERSION, event_id, thread_id, at: at.to_string(), by, body };
             serde_json::to_string(&event).map_err(|e| format!("could not encode event: {e}"))
@@ -346,6 +375,7 @@ fn open_discussion_unchecked_spoken(
                     option_descriptions: Vec::new(),
                     spoken_original,
                     tool_calls: Vec::new(),
+                    topic_id: None,
                 },
             ),
         ],
@@ -504,6 +534,7 @@ pub fn get_or_create_note_discussion_spoken_in(
                     option_descriptions: Vec::new(),
                     spoken_original,
                     tool_calls: Vec::new(),
+                    topic_id: None,
                 },
             ),
         ],

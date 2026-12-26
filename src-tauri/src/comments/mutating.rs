@@ -62,6 +62,7 @@ pub fn add_comment_with_id(
                 option_descriptions: Vec::new(),
                 spoken_original: None,
                 tool_calls: Vec::new(),
+                topic_id: None,
             },
         )],
     )?;
@@ -117,6 +118,7 @@ pub fn append_decision_comment_event(
             option_descriptions: Vec::new(),
             spoken_original: None,
             tool_calls: Vec::new(),
+            topic_id: None,
         },
     };
     let line = serde_json::to_string(&event).map_err(|e| format!("could not encode event: {e}"))?;
@@ -214,6 +216,7 @@ pub fn add_comment_with_selection(
                 // CMS-FR-UYVK: only a transcript that is not empty is written.
                 spoken_original: spoken_original.filter(|t| !t.trim().is_empty()),
                 tool_calls: Vec::new(),
+                topic_id: None,
             },
         )]
         .into_iter()
@@ -267,6 +270,11 @@ pub fn set_resolution_to(
     at: &str,
 ) -> Result<(Discussion, bool), String> {
     let thread = target.find(root, thread_id)?;
+    // FDS-FR-ZIGT: the Dashboard conversation never ends, and one that an older
+    // build resolved is not opened again.
+    if thread.is_floor() {
+        return Err(ERR_DISCUSSION_IS_PERMANENT.to_string());
+    }
     if thread.resolved == resolved {
         return Ok((thread, false));
     }

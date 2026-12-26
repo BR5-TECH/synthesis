@@ -18,6 +18,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { HunkKind, HunkState } from "../../types";
 import type { DiagramChange } from "./diagramFence";
 import { diagramDecorations } from "./diagramHunkDecorations";
+import type { DiagramSide } from "./diagramStepMarks";
 import { bandDecorations, indentAt, indentStyle } from "./hunkBands";
 import { HUNK_ATTR, HUNK_CLASS } from "./hunkConstants";
 import { mountProposedText } from "./proposedText";
@@ -55,6 +56,10 @@ export interface DecoratedHunk {
    * holds the source of the old diagram and of the new one.
    */
   diagram?: DiagramChange;
+  /** DCR-FR-APBE: which of the two diagrams is drawn. Absent for the proposed one. */
+  side?: DiagramSide;
+  /** PCP-FR-XDXJ: what the change does, in the words of the agent. */
+  title?: string | null;
 }
 
 export interface HunkDecorationPayload {
@@ -121,7 +126,9 @@ export function hunkLabel(hunk: DecoratedHunk): string {
   const lost = hunk.lost ? ", no longer in the prompt" : "";
   // DCR-FR-10: a rejected change says so, because its tone is the held one.
   const rejected = hunk.state === "rejected" ? ", rejected" : "";
-  return `Edit ${hunk.position} of ${hunk.total}, ${kind} proposed by ${hunk.agent}${rejected}${lost}`;
+  // PCP-FR-XDXJ: the title says what changes, so it comes before the kind.
+  const title = hunk.title ? `, ${hunk.title}` : "";
+  return `Edit ${hunk.position} of ${hunk.total}${title}, ${kind} proposed by ${hunk.agent}${rejected}${lost}`;
 }
 
 /**

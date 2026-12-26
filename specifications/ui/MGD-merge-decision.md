@@ -7,7 +7,7 @@
 The tab where the author reads the proof of delivery of a task and follows its pull request to the target branch (per `docs/HLD.md` FA-18 and GR-7). A finished Factory task ends in a pull request, so it waits here until the pull request merges on GitHub. The tab shows the proof page that the run made, in a restricted viewer, beside the facts of the pull request: its number, its link, its state, the task branch, the target branch, the commits, the review verdicts, and the checks. The author merges the pull request, opens it, reads its state, sends the task back, or publishes the proof. Where the merge rule of the task is **Merge when green**, a green pull request merges on its own, and the tab shows how. Out of scope: the run and its pull request end, which stay with `../core/RPR-run-pull-request.md`; the pull request window, which stays `CPR-create-pull-request.md`.
 
 ## Functional requirements
-1. **MGD-FR-WNWC** The tab opens for one task from a `merge` item of the decision inbox (per `INB-decision-inbox.md`), from the work queue (per `WQU-work-queue.md`), and from the **Merge** step of `FRT-factory-run-tab.md`. A second open of the same task focuses the open tab.
+1. **MGD-FR-WNWC** The tab opens for one task from the card of a merge (per `DCC-decision-cards.md`), from the side of the Dashboard (per `DSD-dashboard-side.md`), from the work queue (per `WQU-work-queue.md`), and from the **Merge** step of `FRT-factory-run-tab.md`. A second open of the same task focuses the open tab.
 2. **MGD-FR-CPMO** The tab's label is `Proof ·` and the task's HLD citation and id, or the `AH-<n>` id of an ad-hoc item. Its header chip is `DOC`.
 3. **MGD-FR-JLTK** The tab reads `"read proof (run_id)"` for the latest run of the task, which answers the stored proof that the run made. The header names the size of the proof.
 4. **MGD-FR-FCUO** The proof renders in a **restricted viewer**: a frame that runs no script, loads no remote resource, and submits no form. A line above the frame says that the page is agent output and that scripts are off.
@@ -39,7 +39,7 @@ The tab where the author reads the proof of delivery of a task and follows its p
 ## Wireframes
 ```
 ┌ Restricted viewer: agent output, scripts off ── <size> ── [Open diff] ┐ ┌ Discussion ─┐
-│ ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐ │ │ Sees: run · │
+│ ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐ │ │             │
 │ │ <proof page, rendered without scripts>                                                           │ │ │ · verdicts  │
 │ │                                                                                                  │ │ │ · no source │
 │ └──────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │ code        │

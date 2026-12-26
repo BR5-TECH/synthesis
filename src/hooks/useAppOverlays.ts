@@ -87,11 +87,14 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   /** SSC-FR-KDZY / SNV-FR-56: whether the synthesis status panel is mounted. */
   const [synthesisStatusOpen, setSynthesisStatusOpen] = useState(false);
+  /** GPR-FR-IADA / SNV-FR-56: whether the small window of the default agent is mounted. */
+  const [agentWindowOpen, setAgentWindowOpen] = useState(false);
   /** Closes every chrome dropdown that the shell holds the open state of. */
   const closeChromeDropdowns = () => {
     setAgentsRosterOpen(false);
     setThemeMenuOpen(false);
     setSynthesisStatusOpen(false);
+    setAgentWindowOpen(false);
   };
   /**
    * TAB-FR-32 / SNV-FR-56: the tab context menu's open state.
@@ -698,6 +701,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     setThemeMenuOpen,
     synthesisStatusOpen,
     setSynthesisStatusOpen,
+    agentWindowOpen,
+    setAgentWindowOpen,
     closeChromeDropdowns,
     tabMenu,
     setTabMenu,

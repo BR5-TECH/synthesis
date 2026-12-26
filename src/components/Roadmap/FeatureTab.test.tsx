@@ -79,8 +79,6 @@ beforeEach(() => {
         return Promise.resolve(hldIndex());
       case "list_map_plan_proposals":
         return Promise.resolve(structuredClone(proposals));
-      case "get_factory_discussion_context":
-        return Promise.resolve({ slot: "planning", agent: null, entries: [{ kind: "isolation", label: "no source code", ref: null }] });
       case "open_factory_discussion":
       case "read_discussion":
         return thread ? Promise.resolve(structuredClone(thread)) : Promise.reject(new Error(`unexpected ${cmd}`));

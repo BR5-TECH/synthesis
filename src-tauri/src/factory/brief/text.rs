@@ -1,4 +1,4 @@
-//! FDS-FR-MIIP: the brief as the text that an agent of the Factory Floor
+//! FDS-FR-MIIP: the brief as the text that an agent of the surface `floor`
 //! reads. The desktop renders the same brief from its data.
 
 use super::model::{FactoryBrief, FocusView, NextReason, RootBlocker};

@@ -1,0 +1,36 @@
+/* SCH-FR-WAPP: a message of the conversation in the search results. The day and
+   the author are short and stay whole; the topic takes the rest of the row. */
+.search-message__day {
+  flex: none; min-width: 9ch;
+  font-size: var(--fs-ui-xs); color: var(--fg-3);
+}
+.search-message__author { flex: none; font-weight: var(--fw-semi); }
+.search-message__topic {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-ui-xs); color: var(--fg-3);
+}
+
+/* SCH-FR-XNFR: the last row of the overlay. */
+.search-ask {
+  flex: none;
+  display: flex; align-items: center; gap: 8px;
+  box-sizing: border-box; width: 100%; padding: 8px 14px;
+  border: 0; border-top: 1px solid var(--border-1);
+  background: transparent; color: var(--fg-1);
+  font: inherit; font-size: var(--fs-ui-md); text-align: left;
+  cursor: pointer;
+}
+.search-ask:hover { background: var(--bg-active); }
+.search-ask:focus-visible {
+  outline: none; background: var(--bg-active);
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+.search-ask > svg { flex: none; color: var(--accent); }
+.search-ask__agent { flex: none; font-weight: var(--fw-semi); }
+.search-ask__query {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--fg-2);
+}
+.search-ask kbd { flex: none; }

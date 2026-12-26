@@ -542,20 +542,6 @@ export interface FactorySelection {
   findingId?: string;
 }
 
-/** FDS-FR-NGPJ: one entry of the Sees list. */
-export interface FactorySeesEntry {
-  kind: string;
-  label: string;
-  ref: string | null;
-}
-
-/** FDS contract surface: `Sees`. */
-export interface FactorySees {
-  slot: "floor" | "planning" | "reconcile";
-  agent: { id: string; nickname: string } | null;
-  entries: FactorySeesEntry[];
-}
-
 /**
  * TAB-FR-RHHY: the subject of a Factory tab. Each kind is identified by its
  * subject alone, so a second open of the same subject focuses the open tab.
@@ -577,6 +563,12 @@ export type FactoryTabTarget =
   | { kind: "reconcile" };
 
 /** CMS-FR-WRGQ: the `run_start_proposal` attachment of an agent's comment. */
+/** CMS-FR-LHGM: the inbox items that the agent shows as decision cards. */
+export interface DecisionCardsReference {
+  kind: "decisionCards";
+  /** 1 to 3 items, each with its title at the time of the comment. */
+  items: { inboxId: string; title: string }[];
+}
 export interface RunStartProposalReference {
   kind: "runStartProposal";
   /** The plan items and the ad-hoc items, in queue order. */

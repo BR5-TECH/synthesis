@@ -404,6 +404,7 @@ fn discuss_opens_a_new_artifact_discussion_and_holds_a_pending_hunk() {
             draft_id: None,
             artifact_id: Some(PROMPT.into()),
             path: PROMPT.into(),
+            step: None,
         }]
     );
     assert_eq!(f.state_of(2), HunkState::Discussing);

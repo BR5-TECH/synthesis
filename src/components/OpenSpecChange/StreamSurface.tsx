@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import type { DiagramStep } from "../../diagram/diagramSteps";
 import { logDebug } from "../../logging";
 import { setColumnHidden } from "../../state/discussionColumn";
 import { pendingChangeProposalOf } from "../../state/openspec/changeProposals";
@@ -112,11 +113,17 @@ export function StreamSurface({
     (hunkId: string) => discussHunk(pendingChangeProposalOf(streamId, change), hunkId),
     [discussHunk, streamId, change],
   );
+  const onAskStep = useCallback(
+    (hunkId: string, step: DiagramStep, diagramName: string) =>
+      discussHunk(pendingChangeProposalOf(streamId, change), hunkId, { step, diagramName }),
+    [discussHunk, streamId, change],
+  );
   const review = useChangeReview({
     streamId,
     change,
     onDecided,
     onDiscussHunk,
+    onAskStep,
     agents: discussion.discussions.agents,
   });
   const history = useChangeHistory(streamId, change, historyOpen);

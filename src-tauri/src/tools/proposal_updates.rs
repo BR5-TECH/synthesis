@@ -80,6 +80,9 @@ pub struct UpdateArg {
     pub trail: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
+    /// PPC-FR-VDSF, PDM-FR-EYPN: what changes, of a `change` or an `add`.
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 impl UpdateArg {
@@ -95,6 +98,7 @@ impl UpdateArg {
             self.trail.clone(),
             self.note.clone(),
         )
+        .titled(self.title.clone())
     }
 
     /// The `id`, trimmed, or `None` where it is absent or blank.
@@ -212,6 +216,15 @@ pub fn schema_worded(description: &str, with_note: bool, word: HunkWord) -> serd
             "required": ["action"],
         },
     })
+}
+
+/// PPC-FR-VDSF: the parameter text of `title`, which the prompt tool and the
+/// diagram tool share.
+pub const TITLE_DESCRIPTION: &str = "Optional. What changes, in the words of the subject and in at most 80 characters, for example `Cards expire after 24 hours`. The author reads it above the change.";
+
+/// PPC-FR-VDSF: the schema of `title`.
+pub fn title_property() -> serde_json::Value {
+    serde_json::json!({ "type": "string", "maxLength": 80, "description": TITLE_DESCRIPTION })
 }
 
 const ENTRY_DESCRIPTION: &str = "One update of your open proposal: `change` an existing change, `add` a new one, or `withdraw` one you no longer offer.";

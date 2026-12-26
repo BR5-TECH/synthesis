@@ -36,6 +36,7 @@ pub mod child_group;
 pub mod command_thread;
 pub mod comments;
 pub mod compute;
+pub mod conversation;
 pub mod dashboard;
 pub mod delegation;
 pub mod delivery;
@@ -429,6 +430,7 @@ pub(crate) fn commands(
         prompt_proposals::load_prompt_change_proposal_hunks,
         prompt_proposals::accept_prompt_change_hunk,
         prompt_proposals::accept_prompt_change_hunks,
+        prompt_proposals::undo_prompt_change_acceptance,
         prompt_proposals::reject_prompt_change_hunk,
         prompt_proposals::set_prompt_change_hunk_discussing,
         prompt_proposals::edit_prompt_change_hunk,
@@ -475,6 +477,7 @@ pub(crate) fn commands(
         factory::commands_orchestrator::set_factory_shelf,
         factory::commands_orchestrator::set_factory_merge_rule,
         factory::commands_orchestrator::merge_factory_item,
+        factory::run_change_facts::get_run_change_facts,
         factory::commands_orchestrator::add_factory_adhoc_item,
         factory::commands_orchestrator::set_factory_autonomy,
         factory::commands_orchestrator::start_factory_runs,
@@ -494,7 +497,6 @@ pub(crate) fn commands(
         factory::commands_orchestrator::load_factory_spend,
         factory::commands_orchestrator::set_factory_limit,
         factory::commands_discussions::open_factory_discussion,
-        factory::commands_discussions::get_factory_discussion_context,
         factory::commands_discussions::start_reconcile,
         factory::commands_discussions::list_reconcile_findings,
         factory::commands_discussions::dismiss_reconcile_finding,
@@ -516,12 +518,7 @@ pub(crate) fn commands(
         menu::set_save_menu_state,
         menu::set_find_menu_state,
         menu::set_zoom_menu_state,
-        dashboard::list_recently_edited_artifacts,
-        dashboard::list_active_drafts,
-        dashboard::list_recent_agent_runs,
-        dashboard::list_pending_git_activity,
         dashboard::list_due_reminders,
-        dashboard::list_project_health_signals,
         changes::list_uncommitted_changes,
         changes::list_branch_changes,
         changes::get_default_branch,
@@ -559,6 +556,11 @@ pub(crate) fn commands(
         notes::delete_note,
         comments::list_discussions,
         comments::list_all_discussions,
+        conversation::commands::list_open_topics,
+        conversation::commands::drop_conversation_topic,
+        conversation::commands::load_conversation_timeline,
+        conversation::commands::read_discussion_page,
+        conversation::commands::list_decisions,
         comments::read_discussion,
         comments::open_discussion,
         comments::get_or_create_note_discussion,

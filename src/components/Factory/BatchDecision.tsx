@@ -211,13 +211,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
             target={discussionTarget}
             column={factoryColumn(`batch:${milestone ?? "project"}`)}
             selection={milestone ? { itemId: milestone } : {}}
-            fallbackSees={[
-              { kind: "batch", label: `batch ${rows.length} CRs`, ref: null },
-              { kind: "spend", label: `${milestoneName} spend so far`, ref: null },
-              ...overlaps.map((o) => ({ kind: "overlap", label: `overlap ${label(o.a)}, ${label(o.b)}`, ref: null })),
-              { kind: "limits", label: "run limits", ref: null },
-              { kind: "isolation", label: "no source code", ref: null },
-            ]}
+            about={null}
             hidden={false}
             focusSignal={0}
             noun="batch"

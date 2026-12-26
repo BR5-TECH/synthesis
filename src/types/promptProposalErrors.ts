@@ -34,4 +34,8 @@ export const PROMPT_PROPOSAL_ERRORS = {
   anchorLost: "anchor_lost",
   /** PCP-FR-18: the agent withdrew the change (PCR-FR-QHZN, DCR-FR-NYDA). */
   hunkWithdrawn: "hunk_withdrawn",
+  /** PCP-FR-GKKM: the three refusals of an undo. Each one writes nothing. */
+  fileChanged: "file_changed",
+  nothingToUndo: "nothing_to_undo",
+  proposalPending: "proposal_pending",
 } as const;

@@ -222,6 +222,7 @@ pub(super) fn reply_from_openrouter(
         .and_then(|reason| serde_json::to_value(reason).ok())
         .and_then(|reason| reason.as_str().map(str::to_string));
     ModelReply {
+        topic: Default::default(),
         // CVL-FR-UALC, CVL-FR-QXHL: filtered content and a provider error are
         // failed replies, so they are never a placeholder.
         refused: matches!(finish_reason.as_deref(), Some("content_filter" | "error")),

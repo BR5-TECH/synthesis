@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import { isMacPlatform } from "../../platform";
+import { useDefaultAgentName } from "../../state/defaultAgentName";
 import {
   firstLine,
   pendingModeWords,
@@ -239,6 +240,7 @@ interface PendingRowProps {
 
 /** RSG-FR-FWUN: one queued entry and its Withdraw action. */
 function PendingRow({ runId, entry, onWithdrawn, onLeave }: PendingRowProps) {
+  const agentName = useDefaultAgentName();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -305,7 +307,7 @@ function PendingRow({ runId, entry, onWithdrawn, onLeave }: PendingRowProps) {
     >
       <span className="graduation__pending-mode t-meta">
         {pendingModeWords(entry.mode)}
-        {entry.by === "maintainer" && " from the Maintainer"}
+        {entry.by === "maintainer" && ` from ${agentName}`}
       </span>
       <span className="graduation__pending-text" title={entry.text}>
         “{line}”
@@ -359,6 +361,7 @@ export function PendingSteeringRows({ runId, entries, onWithdrawn, onLeave }: Pe
  * `<details>` keeps its open state while the region re-renders.
  */
 export function AuthorSteering({ entries }: { entries: SteeringEntry[] }) {
+  const agentName = useDefaultAgentName();
   if (entries.length === 0) return null;
   return (
     <details className="graduation__author-steering" data-testid="graduation-author-steering">
@@ -375,7 +378,7 @@ export function AuthorSteering({ entries }: { entries: SteeringEntry[] }) {
           >
             <p className="graduation__author-steering-meta t-meta">
               <time dateTime={entry.submittedAt}>{clockOf(entry.submittedAt)}</time>
-              {entry.by === "maintainer" && <span>from the Maintainer</span>}
+              {entry.by === "maintainer" && <span>from {agentName}</span>}
               <span>{steeringModeWords(entry.mode)}</span>
               <span className="graduation__author-steering-state">
                 {steeringStateWords(entry.state)}

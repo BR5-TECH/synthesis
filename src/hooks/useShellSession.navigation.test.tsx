@@ -13,6 +13,12 @@ import type {
 import { resetPanelReveals } from "../state/panelReveal";
 import { resetDraftProposals } from "../state/draftProposals";
 import {
+  requestDashboardAsk,
+  resetDashboardRequestsForTest,
+  takeDashboardRequest,
+} from "../state/dashboardRequests";
+import { hit } from "../test/searchEvents";
+import {
   FLOW_BODY,
   FLOW_ID,
   handle,
@@ -23,6 +29,7 @@ import {
 // so `invoke` is mocked for the saves a teardown performs. These tests pin the
 // per-project shell behaviors that were extracted out of App and are not
 // exercised end-to-end by the App integration tests.
+type Shell = ReturnType<typeof useShellSession>;
 const invokeMock = vi.fn();
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -115,6 +122,32 @@ afterEach(cleanup);
 // SNV-FR-09 / SNV-FR-41 / TAB-FR-08: the Dashboard closes like any other tab,
 // and the Home affordance is what brings it back — at the head of the strip.
 describe("useShellSession.goHome (SNV-FR-41 / TAB-FR-08)", () => {
+  beforeEach(resetDashboardRequestsForTest);
+
+  it.each([
+    [
+      "SCH-FR-WAPP, SCH-FR-09: a message of the conversation",
+      (s: Shell) =>
+        s.activateSearchHit(hit({ id: "m7", group: "conversation", commentId: "c7" })),
+      { kind: "comment", commentId: "c7" },
+    ],
+    [
+      "SCH-FR-XNFR: an ask of the search overlay",
+      () => requestDashboardAsk(" why? "),
+      { kind: "ask", text: "why?" },
+    ],
+  ])("%s opens the Dashboard, which takes the request one time", async (_name, act_, request) => {
+    const { result } = renderHook(() => useShellSession());
+    act(() => result.current.openArtifact({ id: "a/x.md", name: "x.md" }));
+    expect(result.current.activeTab).toBe("art:a/x.md");
+
+    act(() => act_(result.current));
+
+    expect(result.current.activeTab).toBe("dashboard");
+    expect(takeDashboardRequest()).toEqual(request);
+    expect(takeDashboardRequest()).toBeNull();
+  });
+
   // TAB-FR-16, TAB-FR-08 / DSH-FR-02 at the state level: the close request the strip greys
   // out is refused here too, so the Dashboard alone in the strip stays put.
   it("refuses to close the Dashboard while it is the only open tab", async () => {

@@ -203,8 +203,13 @@ fn an_exit_and_a_discard_mark_the_run() {
 
     assert!(crate::tools::agent_exec::remote::is_detached(&run.id));
     assert!(!crate::tools::agent_exec::remote::is_discarded(&run.id));
-    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
-        .expect("discarded");
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        run.id.clone(),
+        None,
+        Default::default(),
+    )
+    .expect("discarded");
     assert!(crate::tools::agent_exec::remote::is_discarded(&run.id));
 }
 

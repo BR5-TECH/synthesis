@@ -129,7 +129,7 @@ export function railRows(
 /** One row of the Waiting group. */
 export interface WaitingRow {
   item: FactoryItem;
-  badge: "held" | "held by the Maintainer" | "blocked" | "paused" | "ready";
+  badge: "held" | `held by ${string}` | "blocked" | "paused" | "ready";
   reason: string;
 }
 
@@ -139,6 +139,8 @@ export function waitingRows(
   plan: FactoryPlan | null,
   milestone: string | null,
   label: (id: string) => string,
+  /** The nickname of the default agent, which can hold a task. */
+  agentName: string,
 ): WaitingRow[] {
   const byId = new Map(state.items.map((i) => [i.itemId, i]));
   const rows: WaitingRow[] = [];
@@ -147,7 +149,7 @@ export function waitingRows(
     if (!item || !inMilestone(plan, item, milestone)) continue;
     if (item.status === "held") {
       const until = item.heldFor[0] ?? item.waitsOn[0];
-      rows.push({ item, badge: item.heldBy === "maintainer" ? "held by the Maintainer" : "held", reason: until ? `starts after ${label(until)} merges` : "held" });
+      rows.push({ item, badge: item.heldBy === "maintainer" ? `held by ${agentName}` : "held", reason: until ? `starts after ${label(until)} merges` : "held" });
     } else if (item.status === "waiting") {
       rows.push({ item, badge: "blocked", reason: item.waitsOn[0] ? `waits for ${label(item.waitsOn[0])}` : "waits" });
     } else if (item.waitsForSlot) {

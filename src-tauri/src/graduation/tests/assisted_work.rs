@@ -275,6 +275,7 @@ fn a_waiting_run_holds_its_queue_and_no_slot_over_a_relaunch() {
     let discard = crate::graduation::discard_graduation_run(
         w.fx.app.clone(),
         run.id.clone(),
+        None,
         Default::default(),
     );
     assert!(discard.is_err());

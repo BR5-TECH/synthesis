@@ -10,6 +10,8 @@
  */
 import { useState } from "react";
 import { groupHits } from "../searchGroups";
+import { useDefaultAgentName } from "../state/defaultAgentName";
+import { dayLabel } from "../text/dayLabel";
 import type { SearchHit } from "../types";
 
 interface SearchResultListProps {
@@ -45,6 +47,8 @@ export function SearchResultList({
   // SCH-FR-05: each group is collapsible. Collapsing is an interaction *inside*
   // the overlay and never dismisses it (SCH-FR-07 / SCH-FR-05).
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // SCH-FR-WAPP: the title of the conversation group names the default agent.
+  const agentName = useDefaultAgentName();
   const toggle = (key: string) =>
     setCollapsed((previous) => {
       const next = new Set(previous);
@@ -73,7 +77,7 @@ export function SearchResultList({
     );
   }
 
-  const groups = groupHits(hits);
+  const groups = groupHits(hits, agentName);
 
   // SCH-FR-19: an empty state ONLY after the search has ended with no hits.
   // While it is still running and has produced nothing yet, saying "no results"
@@ -186,6 +190,7 @@ function ResultRow({
   hit: SearchHit;
   onActivate: (hit: SearchHit) => void;
 }) {
+  const message = hit.group === "conversation";
   return (
     <div className="search-result-entry">
       <div
@@ -200,8 +205,14 @@ function ResultRow({
           }
         }}
       >
-        <span className="search-result__name">{hit.name}</span>
-        <span className="search-result__meta">{hit.path}</span>
+        {message ? (
+          <MessageHead hit={hit} />
+        ) : (
+          <>
+            <span className="search-result__name">{hit.name}</span>
+            <span className="search-result__meta">{hit.path}</span>
+          </>
+        )}
       </div>
       {hit.matchKind === "content" && hit.line != null && (
         <div className="search-result__snippet">
@@ -215,5 +226,19 @@ function ResultRow({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * SCH-FR-WAPP: a message of the conversation shows its day, who wrote it, and
+ * its topic. Its snippet stands under it, as the chunk of a Semantic hit does.
+ */
+function MessageHead({ hit }: { hit: SearchHit }) {
+  return (
+    <>
+      <span className="search-message__day">{hit.at ? dayLabel(hit.at) : ""}</span>
+      <span className="search-message__author">{hit.author}</span>
+      <span className="search-message__topic">{hit.topic}</span>
+    </>
   );
 }

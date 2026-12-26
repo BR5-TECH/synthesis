@@ -24,6 +24,7 @@ import {
   type ProposalReviewKind,
 } from "../DraftDiscussion/useProposalReview";
 import type { EditorReview } from "../Editor/props";
+import type { DiagramStep } from "../../diagram/diagramSteps";
 import { hunkCandidateBuffers } from "../../state/candidateBuffers";
 import { noteProposalChanged } from "../../state/draftProposals";
 
@@ -37,6 +38,7 @@ export function useDraftReview({
   reloadAfterApply,
   reloadHistory: loadHistory,
   onDiscussHunk,
+  onAskStep,
   agents,
 }: {
   draftId: string;
@@ -55,6 +57,8 @@ export function useDraftReview({
   reloadHistory: () => void;
   /** DCR-FR-MTFD: open, or show, the discussion of one change. */
   onDiscussHunk: (hunkId: string) => void;
+  /** DCR-FR-JGBZ: ask about one step of the diagram of a change. */
+  onAskStep: (hunkId: string, step: DiagramStep, diagramName: string) => void;
   /** CTA-FR-VQFJ: the project's agents, for the decision's own dispatch. */
   agents: readonly ProjectAgent[];
 }): EditorReview | undefined {
@@ -107,5 +111,5 @@ export function useDraftReview({
     }),
     [draftId, path, flushBeforeApply, reloadAfterApply, loadHistory, agents],
   );
-  return useProposalReview({ kind, proposal, locked, viewingVersion, onDiscussHunk });
+  return useProposalReview({ kind, proposal, locked, viewingVersion, onDiscussHunk, onAskStep });
 }

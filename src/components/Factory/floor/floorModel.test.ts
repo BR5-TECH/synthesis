@@ -9,12 +9,10 @@ import {
   askAbout,
   changeFacts,
   changeTitle,
-  opensEntry,
   pausedBy,
   previewLines,
   PROPOSED_LINE,
   reportsPause,
-  ROLE_WORDS,
   slotOf,
 } from "./floorModel";
 
@@ -24,25 +22,15 @@ const comment = (over: Partial<Comment>): Comment =>
   ({ id: "c", author: { kind: "agent", agentId: "a1", handle: "foreman" }, body: "", quotes: [], attachments: [], createdAt: "", ...over }) as Comment;
 
 describe("floorModel", () => {
-  it("FFL-FR-KFHW: each surface is answered by the slot of FDS-FR-LRPH, named Maintainer, Planning, or Reconcile", () => {
+  it("FFL-FR-KFHW: each surface is answered by the slot of FDS-FR-LRPH", () => {
     expect(["floor", "batch", "run", "failure", "merge"].map((s) => slotOf(s as never))).toEqual(["floor", "floor", "floor", "floor", "floor"]);
     expect(["roadmap", "feature", "change_request"].map((s) => slotOf(s as never))).toEqual(["planning", "planning", "planning"]);
     expect(slotOf("reconcile")).toBe("reconcile");
-    expect(ROLE_WORDS).toEqual({ floor: "Maintainer", planning: "Planning", reconcile: "Reconcile" });
   });
 
   it("FFL-FR-AUNT: the placeholder asks about the subject of the surface", () => {
     expect(askAbout("the plan")).toBe("Ask about the plan");
     expect(askAbout("this merge")).toBe("Ask about this merge");
-  });
-
-  it("FFL-FR-FKUE: an entry of an item, a run, or an HLD feature with a reference opens; others do not", () => {
-    expect(opensEntry({ kind: "item", label: "T2", ref: "t2" })).toBe(true);
-    expect(opensEntry({ kind: "run", label: "run", ref: "r1" })).toBe(true);
-    expect(opensEntry({ kind: "hld", label: "HLD FA-1", ref: "FA-1" })).toBe(true);
-    expect(opensEntry({ kind: "item", label: "T2", ref: null })).toBe(false);
-    expect(opensEntry({ kind: "plan", label: "plan", ref: "p" })).toBe(false);
-    expect(opensEntry({ kind: "isolation", label: "no source code", ref: null })).toBe(false);
   });
 
   it("FFL-FR-KHTZ: the title names the change, and the facts name the edges, the priority, and the areas", () => {
@@ -80,7 +68,7 @@ describe("floorModel", () => {
     expect(reportsPause(comment({ toolCalls: [{ tool: "pause_factory_runs", keyInput: null, state: "done" }] }))).toBe(true);
     expect(reportsPause(comment({ toolCalls: [{ tool: "pause_factory_runs", keyInput: null, state: "failed" }] }))).toBe(false);
     expect(reportsPause(comment({ author: { kind: "human", login: "me" }, toolCalls: [{ tool: "pause_factory_runs", keyInput: null, state: "done" }] }))).toBe(false);
-    expect(pausedBy(comment({}))).toBe("@foreman");
+    expect(pausedBy(comment({}))).toBe("foreman");
   });
 
   it("FFL-FR-UJEJ, FFL-FR-PAJG: a plan proposal that creates a feature, a task, or a defect carries the line", () => {

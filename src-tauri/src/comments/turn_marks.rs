@@ -119,3 +119,26 @@ pub fn turn_advisors_mark(thread_id: &str, by: &Participant) -> Option<Attachmen
         .into_iter()
         .find(|mark| matches!(mark, Attachment::Advisors(_)))
 }
+
+/// The topic tag of the last reply of each running turn: conversation, agent, tag.
+static TOPICS: Mutex<Vec<(String, String, TopicRead)>> = Mutex::new(Vec::new());
+
+/// TPL-FR-EUOU: what the topic tag of a reply said. The tag is cut from the reply
+/// when it arrives, so the next comment that this agent appends in `thread_id`
+/// takes its label from here. [`TopicRead::None`] removes what waits.
+pub fn set_turn_topic(thread_id: &str, author: &Participant, read: TopicRead) {
+    let Some(agent) = key_of(author) else { return };
+    let mut all = TOPICS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    all.retain(|(thread, owner, _)| !(thread == thread_id && owner == agent));
+    if read != TopicRead::None {
+        all.push((thread_id.to_string(), agent.to_string(), read));
+    }
+}
+
+/// The tag of [`set_turn_topic`], one time.
+pub fn take_turn_topic(thread_id: &str, by: &Participant) -> TopicRead {
+    let Some(agent) = key_of(by) else { return TopicRead::None };
+    let mut all = TOPICS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let at = all.iter().position(|(thread, owner, _)| thread == thread_id && owner == agent);
+    at.map(|at| all.remove(at).2).unwrap_or_default()
+}

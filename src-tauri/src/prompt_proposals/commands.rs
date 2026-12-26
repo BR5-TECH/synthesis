@@ -1,6 +1,8 @@
 //! The Tauri commands, the event, and the logging of prompt change proposals.
 
 use super::*;
+use crate::conversation::edits::{accepted_in_batch, record_edits, EditsDecided};
+use crate::conversation::{DecisionContext, DecisionSubject, Place};
 use crate::project_scope::events::EmitToProject;
 
 // ---------------------------------------------------------------------------
@@ -55,6 +57,7 @@ pub struct PromptProposalsChanged {
 /// failed because the notification of it could not be delivered.
 pub fn announce<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
     buffer: &'static LogBuffer,
     proposal: &PromptChangeProposal,
     cause: PromptProposalChangeCause,
@@ -67,7 +70,7 @@ pub fn announce<R: tauri::Runtime>(
         PROMPT_PROPOSALS_CHANGED,
         PromptProposalsChanged {
             artifact_id: proposal.artifact_id.clone(),
-            proposal: proposal.clone(),
+            proposal: served(root, proposal),
             cause,
         },
     );
@@ -175,7 +178,7 @@ where
     for record in list_proposals_impl(&root, &artifact_id) {
         let _ = reconcile(&app, &root, &repo_store, &record.id);
     }
-    Ok(list_proposals_impl(&root, &artifact_id))
+    Ok(list_proposals_impl(&root, &artifact_id).iter().map(|p| served(&root, p)).collect())
 }
 
 /// PCP-FR-LDHK: the proposal's hunks and their placements against the file as
@@ -202,6 +205,7 @@ fn decide_command<R: tauri::Runtime>(
     store: &GlobalSettingsStore,
     project: &ProjectState,
     tracker: &ContentTracker,
+    decided_at: Option<DecisionContext>,
 ) -> Result<PromptDecisionOutcome, String>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
@@ -212,7 +216,36 @@ where
     // that cannot be attributed changes neither the file nor the record.
     let by = comments::acting_participant(store, project)?;
     let request = DecisionRequest { proposal_id, decision, hunk, feedback, by: &by };
-    decide_in_process(app, operation, &root, &repo_store, request, tracker)
+    let outcome = decide_in_process(app, operation, &root, &repo_store, request, tracker)?;
+    // CTL-FR-XMCN: here and not in `decide_in_process`, which a tool of the agent
+    // calls too.
+    let accepted = matches!(decision, Decision::Accept);
+    record_decided(app, &outcome, (accepted, hunk.map(|_| 1)), decided_at.into());
+    Ok(outcome)
+}
+
+/// CTL-FR-JIAA `edits`: the entry of one act of the author on a proposal. In a
+/// Factory discussion the application also asks the agent of the slot to answer the
+/// decision comment (FDS-FR-IWBN).
+pub(super) fn record_decided<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    outcome: &PromptDecisionOutcome,
+    (accepted, count): (bool, Option<usize>),
+    place: Place,
+) {
+    let proposal = &outcome.proposal;
+    let edits = EditsDecided {
+        subject: DecisionSubject::file(&proposal.path),
+        accepted,
+        count,
+        asked_in: (&proposal.thread_id, &proposal.comment_id),
+        place,
+    };
+    record_edits(app, edits);
+    if let Some(comment_id) = &outcome.comment_id {
+        let routing = crate::factory::discussions::routing::route_decision;
+        routing(app, &proposal.thread_id, comment_id);
+    }
 }
 
 /// PCP-FR-MXSB: the decision a command and `decide_prompt_changes` share, once
@@ -259,6 +292,7 @@ pub fn accept_prompt_change_hunk<R: tauri::Runtime>(
     proposal_id: String,
     hunk_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
@@ -281,6 +315,7 @@ where
         &store,
         &project,
         &tracker,
+        decided_at,
     )
 }
 
@@ -293,6 +328,7 @@ pub fn accept_prompt_change_hunks<R: tauri::Runtime>(
     proposal_id: String,
     hunk_ids: Vec<String>,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
@@ -331,6 +367,9 @@ where
             "resolved" => outcome.resolved,
         },
     );
+    let stopped = outcome.stopped.as_ref().map(|s| s.hunk_id.as_str());
+    let count = accepted_in_batch(&hunk_ids, stopped);
+    record_decided(&app, &outcome, (true, Some(count)), decided_at.into());
     Ok(outcome)
 }
 
@@ -342,6 +381,7 @@ pub fn reject_prompt_change_hunk<R: tauri::Runtime>(
     proposal_id: String,
     hunk_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
@@ -359,6 +399,7 @@ where
         &store,
         &project,
         &tracker,
+        decided_at,
     )
 }
 
@@ -394,8 +435,8 @@ where
 {
     let proposal = hold_hunk_impl(root, proposal_id, hunk_id, discussing)
         .inspect_err(|e| log_refusal(app, "hold_hunk", e))?;
-    announce(app, &BUFFER, &proposal, PromptProposalChangeCause::Held);
-    Ok(proposal)
+    announce(app, root, &BUFFER, &proposal, PromptProposalChangeCause::Held);
+    Ok(served(root, &proposal))
 }
 
 /// PCP-FR-EDTW: the author's own text over one undecided hunk. It is not a
@@ -440,6 +481,7 @@ pub fn decline_prompt_change_proposal<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     proposal_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
@@ -457,6 +499,7 @@ where
         &store,
         &project,
         &tracker,
+        decided_at,
     )
 }
 
@@ -509,7 +552,7 @@ where
     };
     let resolved = record.state != PromptProposalState::Pending;
     Ok(PromptDecisionOutcome {
-        proposal: record,
+        proposal: served(root, &record),
         resolved,
         comment_id,
         origin_kind: origin_kind_of(discussion),

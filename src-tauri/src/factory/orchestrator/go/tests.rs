@@ -43,7 +43,7 @@ pub fn go_of(scope: &GoScope, preview: &GoPreview) -> Go {
 }
 
 pub fn go(h: &Harness, fx: &FakeEffects, go: Go) -> Result<GoAnswer, FactoryError> {
-    go_impl(&h.handle(), &BUFFER, fx, go)
+    go_impl(&h.handle(), &BUFFER, fx, go, false)
 }
 
 fn feature(id: &str) -> GoScope {

@@ -90,6 +90,20 @@ impl FactoryToolRefusal {
         Self::invalid("bad_items", "Give at most 10 item ids, and only ids that the plan holds.")
     }
 
+    /// FTL-FR-BXFR: a count of inbox ids that is not 1 to 3.
+    pub fn bad_inbox_ids() -> Self {
+        Self::invalid("bad_items", "Give 1 to 3 inbox ids.")
+    }
+
+    /// FTL-FR-PIQM: **unknown decision**, with the id.
+    pub fn unknown_decision(inbox_id: &str) -> Self {
+        let id = crate::tools::bounded_argument(inbox_id, 120);
+        Self::invalid(
+            "unknown_decision",
+            format!("The decision inbox does not hold {id} now. Read the inbox again, and give only ids that it returns."),
+        )
+    }
+
     /// FTL-FR-HDGD: **focus too long**.
     pub fn focus_too_long() -> Self {
         Self::invalid("focus_too_long", "Give a text of 1 to 500 characters.")

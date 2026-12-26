@@ -10,6 +10,7 @@ import { useMemo } from "react";
 import { MarkerType, ReactFlow, type EdgeMarker } from "@xyflow/react";
 
 import type { CalmLayout } from "../../calm/types";
+import { stepAttributes, type FigureSteps } from "../DraftDiscussion/diagramStepMarks";
 import { CALM_EDGE_TYPES, type CalmFlowEdge } from "./edges";
 import { absoluteBoxes, type CalmSelection, type FlowHighlight } from "./model";
 import { CALM_NODE_TYPES, type CalmFlowNode } from "./nodes";
@@ -33,6 +34,8 @@ export interface CalmCanvasProps {
   selected?: CalmSelection | null;
   /** CAD-FR-KUBU: a click on an item, or on an empty part of the canvas. */
   onSelect?: (selection: CalmSelection | null) => void;
+  /** DCR-FR-KDBG: the nodes are the steps of a diagram hunk, each with its mark. */
+  steps?: FigureSteps | null;
 }
 
 /** The nodes and the edges that the canvas library draws. */
@@ -41,11 +44,13 @@ export function flowElements(
   highlight: FlowHighlight | null,
   selected: CalmSelection | null,
   onSelect?: (selection: CalmSelection | null) => void,
+  steps: FigureSteps | null = null,
 ): { nodes: CalmFlowNode[]; edges: CalmFlowEdge[] } {
   const absolute = absoluteBoxes(layout);
-  const nodes: CalmFlowNode[] = layout.graph.nodes.map((node) => {
+  const nodes: CalmFlowNode[] = layout.graph.nodes.map((node, at) => {
     const box = layout.boxes[node.id] ?? { x: 0, y: 0, width: 0, height: 0 };
     const inFlow = highlight?.nodes.has(node.id) ?? false;
+    const step = steps?.steps.get(node.id);
     const flowNode: CalmFlowNode = {
       id: node.id,
       type: node.group ? "calmGroup" : "calmNode",
@@ -58,6 +63,10 @@ export function flowElements(
         inFlow,
         dim: highlight !== null && highlight !== undefined && !inFlow,
         selected: selected?.kind === "node" && selected.id === node.id,
+        // The first step alone takes the Tab key; the arrow keys reach the others.
+        ...(step
+          ? { step: { ...stepAttributes(step, steps?.marks.get(node.id)), tabIndex: at === 0 ? 0 : -1 } }
+          : {}),
       },
       draggable: false,
       connectable: false,
@@ -105,10 +114,10 @@ export function flowElements(
   return { nodes, edges };
 }
 
-export function CalmCanvas({ layout, highlight = null, selected = null, onSelect }: CalmCanvasProps) {
+export function CalmCanvas({ layout, highlight = null, selected = null, onSelect, steps = null }: CalmCanvasProps) {
   const { nodes, edges } = useMemo(
-    () => flowElements(layout, highlight, selected, onSelect),
-    [layout, highlight, selected, onSelect],
+    () => flowElements(layout, highlight, selected, onSelect, steps),
+    [layout, highlight, selected, onSelect, steps],
   );
   const interactive = onSelect !== undefined;
   return (

@@ -81,7 +81,7 @@ pub(crate) fn with_state(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<
         // sweeper (DAS-FR-14), the publication cache (GHP-FR-IQTK), the
         // polling and delivery state (GPP-FR-DATH, GDP-FR-RJFS), the scan
         // baseline and candidates (ASC-FR-20, ASC-FR-17), the drafts watcher
-        // (DRS-FR-42), the dashboard state (PST-FR-37), the progress registry
+        // (DRS-FR-42), the progress registry
         // (PRG-FR-02), the indexer (BMI-FR-02), the documents (DCL-FR-QGLH),
         // the embeddings (EMB-FR-RFNF), the search (SCC-FR-12) and the MCP
         // manager (MCS-FR-RXZG).
@@ -173,12 +173,6 @@ pub(crate) fn start_services(handle: &AppHandle) {
         }
         candidates
     }));
-    // PST-FR-36: the application-wide Dashboard refresh timer. Started
-    // here rather than when a project opens, and never stopped until the
-    // application quits: it runs whether or not a project is open and
-    // whether or not a Dashboard tab exists anywhere, and a project
-    // opened later is picked up by the next tick without a restart.
-    dashboard::start_refresh_timer(handle);
     // GHP-FR-JDMU: a change of the project token refreshes the
     // publication metadata cache.
     github_publication::metadata_refresh::listen_for_token_changes(handle);

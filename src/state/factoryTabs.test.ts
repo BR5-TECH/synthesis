@@ -21,6 +21,7 @@ import {
   openFactoryTab,
   openHldFile,
   openRoadmapProposal,
+  openRunTab,
   relabelFactoryTab,
   resetFactoryTabsForTest,
   routeFactoryFromTab,
@@ -191,13 +192,13 @@ describe("Factory routes", () => {
     expect(routes.openRun).not.toHaveBeenCalled();
   });
 
-  it("INB-FR-XMNU, FRT-FR-RMCU: a run route with an entry opens the run tab with a request for its view and one for the entry", () => {
+  it("DCC-FR-ZIOD, FRT-FR-RMCU: an open of a run with an entry leaves a request for its view and one for the entry", () => {
     const tabId = factoryTabId({ kind: "run", runId: "r1" });
-    routeFactoryFromTab({ kind: "run", runId: "r1", view: "run", entry: "follow_up:f1" });
+    openRunTab("r1", "run", "follow_up:f1");
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "run", runId: "r1" }, "Run");
     expect(takeTabView(tabId)).toBe("run");
     expect(takeTabView(runEntryRequestId(tabId))).toBe("follow_up:f1");
-    routeFactoryFromTab({ kind: "run", runId: "r1", view: "question" });
+    openRunTab("r1", "question");
     expect(takeTabView(tabId)).toBe("question");
     expect(takeTabView(runEntryRequestId(tabId))).toBeNull();
   });

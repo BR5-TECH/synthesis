@@ -1,9 +1,9 @@
 /**
  * The requests of the author that a Factory discussion column posts when it
- * shows (`HLE-hld-editor.md` HLE-FR-TVLF, `FFL-factory-floor.md` FFL-FR-VDUV).
+ * shows (`HLE-hld-editor.md` HLE-FR-TVLF).
  *
- * **Plan this** and **Update the plan…** stand on surfaces that hold no
- * discussion. They leave the request here and open the surface that answers it.
+ * **Plan this** stands on a surface that holds no discussion. It leaves the
+ * request here and opens the surface that answers it.
  * The column of that surface takes the request one time and posts it on its own
  * terms, so a refusal shows where the author looks for the answer.
  */

@@ -121,6 +121,9 @@ interface TopChromeProps {
   onOpenAgentInSettings: (agentId: string | null, scope: AgentScope) => void;
   // AGT-FR-08: where the roster's empty state names agents as being described.
   onOpenProjectSettings: () => void;
+  // SNV-FR-59 / GPR-FR-PJDT: the control of the default agent. The shell gives
+  // it, because it follows the active tab.
+  agentPresence?: (onOverlayOpening: () => void) => React.ReactNode;
   // SNV-FR-56: the roster's open state, owned by the shell like `searchOpen`.
   agentsRosterOpen: boolean;
   setAgentsRosterOpen: (open: boolean) => void;
@@ -160,6 +163,7 @@ export function TopChrome({
   onOpenUpdateFromMain,
   onOpenAgentInSettings,
   onOpenProjectSettings,
+  agentPresence,
   agentsRosterOpen,
   setAgentsRosterOpen,
   themeMenuOpen,
@@ -286,6 +290,10 @@ export function TopChrome({
             onOverlayOpening();
           }}
         />
+        {agentPresence?.(() => {
+          setSearchOpen(false);
+          onOverlayOpening();
+        })}
         {/* SNV-FR-59: the trailing cluster holds the agents control and then the
             theme selector, in that fixed order — the two things that belong to
             the author rather than to the repository. The control is present

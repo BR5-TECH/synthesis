@@ -4,21 +4,6 @@
    shadow at rest. A state is said in words as well as in colour.
    Prefixes: hld- (HLD editor), rmp- (roadmap proposal), fac- (shared). */
 
-/* FDS-FR-NGPJ / HLE-FR-BABV / RMP-FR-OHTM: the Sees line. */
-.fac-sees {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
-  min-width: 0; padding: var(--sp-1) 0;
-  font-size: var(--fs-ui-xs); color: var(--fg-3);
-}
-.fac-sees__lead { font-weight: 600; color: var(--fg-2); }
-.fac-sees__chip {
-  font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2);
-  padding: 1px 6px; border: 1px solid var(--border-1); border-radius: var(--r-xs);
-  background: var(--bg-canvas); white-space: nowrap; max-width: 100%;
-  overflow: hidden; text-overflow: ellipsis;
-}
-.fac-sees__isolation { white-space: nowrap; }
-
 /* TAB-FR-RHHY: the tab of a later Factory surface. */
 .fac-tab-placeholder { padding: var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-2); }
 /* TAB-FR-RHHY: the root of a tab that took the focus when it opened shows no ring; Tab goes on to its controls. */

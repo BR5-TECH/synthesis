@@ -244,8 +244,8 @@ pub enum TerminalThemePreference {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceResponseMode {
-    #[default]
     Text,
+    #[default]
     Voice,
 }
 
@@ -636,9 +636,13 @@ pub struct AppPreferences {
     /// GSS-FR-WYHC: Push-to-Talk or VAD, `ptt` when unset.
     #[serde(default, deserialize_with = "lenient_or_default")]
     pub voice_input_mode: VoiceInputMode,
-    /// GSS-FR-WYHC: Text or Voice, `text` when unset.
+    /// GSS-FR-WYHC: Text or Voice, `voice` when unset. A reader takes it from
+    /// [`AppPreferences::as_read`] (GSS-FR-IGHP).
     #[serde(default, deserialize_with = "lenient_or_default")]
     pub voice_response_mode: VoiceResponseMode,
+    /// GSS-FR-IGHP: whether the author used the response mode toggle.
+    #[serde(default, deserialize_with = "lenient_or_default")]
+    pub voice_response_chosen: bool,
     /// GSS-FR-DNAW: the language the author speaks, `""` for no translation.
     #[serde(default, deserialize_with = "lenient_spoken_language")]
     pub voice_spoken_language: String,
@@ -675,6 +679,19 @@ pub struct AppPreferences {
     /// emitted before its sub-tables. Serde serialises fields in declaration
     /// order, so a scalar declared after them would fail to serialise at all.
     pub fonts: FontSettings,
+}
+
+impl AppPreferences {
+    /// GSS-FR-IGHP: the record as a reader gets it. An older build wrote the
+    /// response mode `text` for each author who saved any preference, so `text`
+    /// counts only where the author chose it.
+    pub(super) fn as_read(&self) -> Self {
+        let mut read = self.clone();
+        if !read.voice_response_chosen {
+            read.voice_response_mode = VoiceResponseMode::Voice;
+        }
+        read
+    }
 }
 
 /// GSS-FR-32: notifications are on until the author turns them off.
@@ -747,6 +764,7 @@ impl Default for AppPreferences {
             voice_vad_sensitivity: VoiceVadSensitivity::default(),
             voice_input_mode: VoiceInputMode::default(),
             voice_response_mode: VoiceResponseMode::default(),
+            voice_response_chosen: false,
             voice_spoken_language: String::new(),
             voice_echo_cancellation: voice_echo_cancellation_default(),
             voice_input_device: None,

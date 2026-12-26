@@ -589,12 +589,12 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
             note: "A component only filters the Factory. It changes no rule.",
             words: "folder submodule filter",
           },
-          { item: "role-slots", label: "Role slots", words: "agent planning reconcile architecture floor maintainer" },
+          { item: "role-slots", label: "Role slots", words: "agent dashboard planning reconcile architecture floor maintainer" },
           {
             item: "maintainer",
-            label: "Maintainer acts on events",
-            note: "The Maintainer then watches the runs of the Factory. It can send a message to a run, restart a turn that is stuck, and hold a task. Its turns cost tokens.",
-            words: "watch stuck hang restart message hold agent factory floor",
+            label: "Work without you",
+            // The section writes the note, because it names the agent (SET-FR-EUSY).
+            words: "maintainer agent keeps approved work moving watch stuck hang restart message hold factory floor",
           },
           {
             item: "proof",

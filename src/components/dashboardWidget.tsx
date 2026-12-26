@@ -1,30 +1,28 @@
 /**
- * The parts that every Dashboard widget shares (`DSH-dashboard.md`): the loader
- * hook with its result guard and its error state, the widget frame, and the
- * notice a widget shows while it has no rows.
+ * What each part of the Dashboard shares (`DSH-dashboard.md`): the loader hook
+ * with its result guard and its error state, and the notice a list shows while
+ * it has no rows.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { logError } from "../logging";
-import type { DashboardWidgetName } from "../types";
 
-/**
- * The name of a widget in the log records. The Delivery widget and the parts of
- * the Factory region (FRG-FR-OPQM) have no backend failure channel.
- */
+/** The name of a part of the Dashboard in the log records. */
 export type DashboardWidgetKey =
-  | DashboardWidgetName
   | "delivery"
   | "factory_state"
   | "factory_settings"
   | "factory_plan"
+  | "factory_brief"
   | "hld_index"
   | "hld_gaps"
   | "factory_inbox"
   | "factory_spend"
-  | "queue_spend"
-  | "reconcile_findings"
-  | "task_coverage";
+  | "task_coverage"
+  | "due_reminders"
+  | "open_topics"
+  | "timeline"
+  | "decisions";
 
 /**
  * DSH-FR-17 / DSH-FR-18 / DSH-FR-19: what one widget knows about its own data.
@@ -76,7 +74,7 @@ const PLAIN_ERROR: WidgetErrorText = {
  * Nothing is awaited by the caller (DSH-FR-17): `refresh` dispatches and
  * returns, so a slow loader leaves its own widget in a loading state while every
  * other widget renders. `refresh` takes an optional other loader for one call,
- * for a widget whose events ask for two kinds of read (DSH-FR-LGJT).
+ * for a widget whose events ask for two kinds of read (PRL-FR-UVZK).
  */
 export function useWidget<T>(
   widget: DashboardWidgetKey,
@@ -85,8 +83,6 @@ export function useWidget<T>(
 ): {
   state: WidgetState<T>;
   refresh: (other?: () => Promise<T>) => void;
-  /** DSH-FR-18: enter the error state from `"dashboard refresh failed"`. */
-  fail: (reason: string) => void;
   reset: () => void;
 } {
   const [state, setState] = useState<WidgetState<T>>(INITIAL);
@@ -140,15 +136,6 @@ export function useWidget<T>(
     [load, widget, describe, code],
   );
 
-  const fail = useCallback((reason: string) => {
-    setState((previous) => ({
-      data: previous.data,
-      error: reason,
-      loading: false,
-      stale: false,
-    }));
-  }, []);
-
   const reset = useCallback(() => {
     // Bumping the sequence is what discards every outstanding result; the state
     // goes back to loading because what it holds describes the outgoing root.
@@ -156,32 +143,7 @@ export function useWidget<T>(
     setState(INITIAL);
   }, []);
 
-  return { state, refresh, fail, reset };
-}
-
-interface DashWidgetProps {
-  title: string;
-  count?: number;
-  /** DSH-FR-18: a refresh is outstanding over data already rendered. */
-  stale?: boolean;
-  children: ReactNode;
-}
-
-export function DashWidget({ title, count, stale, children }: DashWidgetProps) {
-  return (
-    <div className="dash-widget" data-stale={stale ? "true" : undefined}>
-      <div className="dash-widget__head">
-        <span className="dash-widget__title">{title}</span>
-        {stale && (
-          <span className="dash-widget__stale" title="Refreshing…">
-            Refreshing…
-          </span>
-        )}
-        {count != null && <span className="dash-widget__count">{count}</span>}
-      </div>
-      <div className="dash-widget__body">{children}</div>
-    </div>
-  );
+  return { state, refresh, reset };
 }
 
 /**

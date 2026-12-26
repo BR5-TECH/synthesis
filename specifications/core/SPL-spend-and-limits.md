@@ -8,7 +8,7 @@ The backend that records what the Factory spends and stops new work at the limit
 
 ## Functional requirements
 1. **SPL-FR-VTQE** A **spend record** is written for each agent turn of a run of an item of `FOR-factory-orchestrator.md`: each work, review, proof, and merge turn. It holds the instant, the run id, the item id, the turn kind, the input and output tokens that the backend reported, and the money that the vendor reported, or none.
-2. **SPL-FR-QAOP** A spend record is also written for each turn of a Factory discussion of `FDS-factory-discussions.md`. It holds the instant, the conversation id, and the tokens, and names no item. It counts in the project scope alone.
+2. **SPL-FR-QAOP** A spend record is also written for each turn of a Factory discussion of `FDS-factory-discussions.md`, and for each memory review of one (per `MEM-agent-memory.md` MEM-FR-KWVT). It holds the instant, the conversation id, and the tokens, and names no item. It counts in the project scope alone.
 3. **SPL-FR-MKSC** Money is recorded only where the backend reports it in its normalized result (per `GXD-graduation-execution.md`), or the AI API provider reports it for a discussion turn. Money is in US dollars. A turn with no reported money, or money in another currency, records none. No value is estimated.
 4. **SPL-FR-NCAH** The spend records of a project are one append-only file in the folder of the project in `~/.synthesis`, beside the Factory state, written through `FSA-filesystem-access.md`. An append never blocks the run that caused it.
 5. **SPL-FR-KZPE** The **scope** of a record is its item, the nearest milestone ancestor of the item, the release of that milestone, and the project. A defect that belongs to a release directly has that release and no milestone (per `FGV-flow-graph-validation.md` FGV-FR-ZUMC).
@@ -25,8 +25,8 @@ The backend that records what the Factory spends and stops new work at the limit
 
 ## Contract surface
 ### Tauri commands
-- `"load factory spend (scope)"` → `load_factory_spend(scope)` → `Spend`. Invoked by `../ui/FRG-factory-region.md`, `../ui/BTD-batch-decision.md`, and `../ui/FRT-factory-run-tab.md`, and in-process by `../tools/FTL-factory-tools.md`.
-- `"set factory limit (scope, limit)"` → `set_factory_limit(scope, limit)` → `Spend`. Invoked by `../ui/FRT-factory-run-tab.md` and `../ui/FRG-factory-region.md`.
+- `"load factory spend (scope)"` → `load_factory_spend(scope)` → `Spend`. Invoked by `../ui/PRL-project-line.md`, `../ui/BTD-batch-decision.md`, and `../ui/FRT-factory-run-tab.md`, and in-process by `../tools/FTL-factory-tools.md`.
+- `"set factory limit (scope, limit)"` → `set_factory_limit(scope, limit)` → `Spend`. Invoked by `../ui/FRT-factory-run-tab.md` and `../ui/PRL-project-line.md`.
 
 ### In-process
 - `record_spend(record)`: SPL-FR-VTQE and SPL-FR-QAOP. Called by `GRD-graduation.md` after each turn of a Factory run and by `FDS-factory-discussions.md` after each discussion turn.

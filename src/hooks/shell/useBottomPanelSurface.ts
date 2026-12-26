@@ -108,8 +108,7 @@ export function useBottomPanelSurface(
 
   /**
    * SNV-FR-47: open the bottom panel on `surface` and mark its toggle active.
-   * The route every programmatic entry point takes — a Dashboard widget
-   * (DSH-FR-06), a Search result (SCH-FR-08), an activated notification — so all
+   * The route every programmatic entry point takes — a Search result (SCH-FR-08), an activated notification — so all
    * of them agree with the strip about where the panel is.
    */
   const showBottom = (surface: BottomSurface) => {

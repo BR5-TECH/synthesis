@@ -259,7 +259,7 @@ impl<R: Runtime> Desk for AppDesk<R> {
             let mut out = vec![
                 (Place::Project, "The project".to_string()),
                 (Place::Map, "The Map".into()),
-                (Place::Floor, "The Factory Floor".into()),
+                (Place::Floor, "The Dashboard conversation".into()),
                 (Place::Planning, "Factory planning".into()),
                 (Place::Reconcile, "Reconcile".into()),
             ];

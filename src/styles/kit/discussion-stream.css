@@ -159,6 +159,8 @@
   line-height: var(--lh-message);
   color: var(--fg-2);
   text-wrap: pretty;
+  /* A word that is longer than the column breaks. A code block scrolls in its own box. */
+  overflow-wrap: anywhere;
 }
 .dds-message[data-own] .dds-message__body { color: var(--fg-1); }
 .dds-message__body p { margin: 0 0 var(--sp-1-5); }
@@ -573,11 +575,11 @@
   padding-top: var(--sp-3-5);
 }
 .dds-discussion .discussion-questions__handle,
-.graduation__escalation .discussion-questions__handle { color: var(--fg-1); }
+:is(.graduation__escalation, .dash-talk) .discussion-questions__handle { color: var(--fg-1); }
 .dds-discussion .discussion-questions__title,
-.graduation__escalation .discussion-questions__title { color: var(--fg-3); }
+:is(.graduation__escalation, .dash-talk) .discussion-questions__title { color: var(--fg-3); }
 .dds-discussion .discussion-questions__progress,
-.graduation__escalation .discussion-questions__progress {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__progress {
   font-size: var(--fs-ui-xs);
   color: var(--fg-3);
 }
@@ -585,7 +587,7 @@
 /* DQA-FR-XQOR: the question stands above the group rather than inside it, at
    the measure a message body is read on. */
 .dds-discussion .discussion-questions__ask,
-.graduation__escalation .discussion-questions__ask {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__ask {
   /* DQA-FR-FJXQ: one step above the default text, so the question stands out
      from the options below it. */
   font-size: var(--fs-ui-title);
@@ -598,7 +600,7 @@
 }
 
 .dds-discussion .discussion-questions__choice,
-.graduation__escalation .discussion-questions__choice {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__choice {
   gap: var(--sp-2-5);
   padding: var(--sp-2) var(--sp-2-5);
   border-radius: var(--r-sm);
@@ -606,22 +608,22 @@
 }
 /* DDS-FR-PWDG: hover darkens and never re-tints with the accent. */
 .dds-discussion .discussion-questions__choice:hover,
-.graduation__escalation .discussion-questions__choice:hover { background: var(--bg-hover); }
+:is(.graduation__escalation, .dash-talk) .discussion-questions__choice:hover { background: var(--bg-hover); }
 /* DDS-FR-CVLM: the selected row is the third and last place the accent stands
    in this column, and it means the same thing there — what the author chose. */
 .dds-discussion .discussion-questions__choice[data-selected="true"],
-.graduation__escalation .discussion-questions__choice[data-selected="true"] {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__choice[data-selected="true"] {
   background: var(--accent-soft);
 }
 .dds-discussion .discussion-questions__option,
-.graduation__escalation .discussion-questions__option {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__option {
   font-size: var(--fs-ui-md);
   line-height: var(--lh-snug);
   color: var(--fg-2);
 }
 .discussion-questions__recommended { font-size: var(--fs-ui-xs); color: var(--fg-3); white-space: nowrap; }
 .dds-discussion .discussion-questions__choice[data-selected="true"] .discussion-questions__option,
-.graduation__escalation .discussion-questions__choice[data-selected="true"] .discussion-questions__option {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__choice[data-selected="true"] .discussion-questions__option {
   color: var(--fg-1);
 }
 
@@ -631,8 +633,8 @@
    on colour alone. */
 .dds-discussion .discussion-questions__choice > input[type="radio"],
 .dds-discussion .discussion-questions__own-head > input[type="radio"],
-.graduation__escalation .discussion-questions__choice > input[type="radio"],
-.graduation__escalation .discussion-questions__own-head > input[type="radio"] {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__choice > input[type="radio"],
+:is(.graduation__escalation, .dash-talk) .discussion-questions__own-head > input[type="radio"] {
   appearance: none;
   -webkit-appearance: none;
   width: var(--sp-3);
@@ -645,30 +647,30 @@
 }
 .dds-discussion .discussion-questions__choice > input[type="radio"]:checked,
 .dds-discussion .discussion-questions__own-head > input[type="radio"]:checked,
-.graduation__escalation .discussion-questions__choice > input[type="radio"]:checked,
-.graduation__escalation .discussion-questions__own-head > input[type="radio"]:checked {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__choice > input[type="radio"]:checked,
+:is(.graduation__escalation, .dash-talk) .discussion-questions__own-head > input[type="radio"]:checked {
   border: var(--sp-1) solid var(--accent);
 }
 .dds-discussion .discussion-questions__choice > input[type="radio"]:focus-visible,
 .dds-discussion .discussion-questions__own-head > input[type="radio"]:focus-visible,
-.graduation__escalation .discussion-questions__choice > input[type="radio"]:focus-visible,
-.graduation__escalation .discussion-questions__own-head > input[type="radio"]:focus-visible {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__choice > input[type="radio"]:focus-visible,
+:is(.graduation__escalation, .dash-talk) .discussion-questions__own-head > input[type="radio"]:focus-visible {
   outline: none;
   box-shadow: var(--shadow-focus);
 }
 .dds-discussion .discussion-questions__own-head,
-.graduation__escalation .discussion-questions__own-head {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__own-head {
   gap: var(--sp-2-5);
   padding: var(--sp-2) 0;
 }
 .dds-discussion .discussion-questions__choice--own,
-.graduation__escalation .discussion-questions__choice--own { padding: 0 var(--sp-2-5); }
+:is(.graduation__escalation, .dash-talk) .discussion-questions__choice--own { padding: 0 var(--sp-2-5); }
 
 /* DQA-FR-ROXG: the note, marked by its placeholder alone. */
 .dds-discussion .discussion-questions__note-field::placeholder,
 .dds-discussion .discussion-questions__typed::placeholder,
-.graduation__escalation .discussion-questions__note-field::placeholder,
-.graduation__escalation .discussion-questions__typed::placeholder {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__note-field::placeholder,
+:is(.graduation__escalation, .dash-talk) .discussion-questions__typed::placeholder {
   color: var(--fg-4);
 }
 
@@ -676,23 +678,23 @@
    Next carries the weight because it is where the author is going; Previous is
    the way back and recedes. */
 .dds-discussion .discussion-questions__foot,
-.graduation__escalation .discussion-questions__foot { gap: var(--sp-3); }
+:is(.graduation__escalation, .dash-talk) .discussion-questions__foot { gap: var(--sp-3); }
 .dds-discussion .discussion-questions__dots,
-.graduation__escalation .discussion-questions__dots { gap: var(--sp-1-5); }
+:is(.graduation__escalation, .dash-talk) .discussion-questions__dots { gap: var(--sp-1-5); }
 
 /* The question stands **above** the answer group rather than inside it: a
    legend notches the border of the box it is in, and the prompt is not one of
    the things being chosen between. So the fieldset carries no box at all here,
    and the group below it is the card. */
 .dds-discussion .discussion-questions__question,
-.graduation__escalation .discussion-questions__question {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__question {
   background: none;
   border: 0;
   border-radius: 0;
   padding: 0;
 }
 .dds-discussion .discussion-questions__group,
-.graduation__escalation .discussion-questions__group {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__group {
   display: flex;
   flex-direction: column;
   gap: var(--sp-0-5);
@@ -707,22 +709,22 @@
    DQA-FR-LFIB: the description takes the row's own top inset and line height,
    so its first line stands level with the first label. */
 .dds-discussion .discussion-questions__options,
-.graduation__escalation .discussion-questions__options { gap: var(--sp-0-5); }
+:is(.graduation__escalation, .dash-talk) .discussion-questions__options { gap: var(--sp-0-5); }
 /* The card's own flex rule is the more specific one, so the railed group is
    made a grid again here, with the rails' own column gap. */
 .dds-discussion .discussion-questions__group--railed,
-.graduation__escalation .discussion-questions__group--railed {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__group--railed {
   display: grid;
   column-gap: var(--sp-3);
 }
 .dds-discussion .discussion-questions__detail,
-.graduation__escalation .discussion-questions__detail {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__detail {
   padding: var(--sp-2) var(--sp-2-5) var(--sp-2) var(--sp-3);
   line-height: var(--lh-snug);
 }
 @container discussion-questions (max-width: 559.98px) {
   .dds-discussion .discussion-questions__detail,
-.graduation__escalation .discussion-questions__detail {
+:is(.graduation__escalation, .dash-talk) .discussion-questions__detail {
     padding: var(--sp-2) var(--sp-2-5);
   }
 }

@@ -131,6 +131,7 @@ mod candidates;
 mod command_level;
 mod content_limits;
 mod contract;
+mod conversation;
 mod grouping;
 mod hits;
 mod modes;

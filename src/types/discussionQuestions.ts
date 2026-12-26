@@ -25,6 +25,8 @@ export interface PendingQuestionSet {
   askedBy: Participant;
   askedAt: string;
   questions: PendingQuestion[];
+  /** TPL-FR-QHKG: the topic that the set was recorded with. */
+  topicId?: string | null;
 }
 
 /** One question of a set, at the position the application assigned it. */

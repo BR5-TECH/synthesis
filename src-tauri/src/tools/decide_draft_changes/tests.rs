@@ -455,6 +455,7 @@ fn discuss_opens_a_new_hunk_discussion_as_the_agent_and_holds_a_pending_hunk() {
             draft_id: Some(f.draft_id.clone()),
             artifact_id: None,
             path: FILE.into(),
+            step: None,
         }]
     );
     // DDC-FR-NKIA: the pending hunk is held.

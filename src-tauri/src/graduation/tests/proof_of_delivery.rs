@@ -300,8 +300,13 @@ fn a_run_discarded_during_the_proof_turn_stores_nothing() {
     let app = fx.app.clone();
     let id = run.id.clone();
     let discarding = proof_writing(&run.id, PAGE).doing(move || {
-        crate::graduation::discard_graduation_run(app.clone(), id.clone(), Default::default())
-            .expect("discarded in proving");
+        crate::graduation::discard_graduation_run(
+            app.clone(),
+            id.clone(),
+            None,
+            Default::default(),
+        )
+        .expect("discarded in proving");
     });
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work().writing("src/panel.ts", "1\n"),

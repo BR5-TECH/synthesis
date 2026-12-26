@@ -7,6 +7,7 @@ const REPEATED: &str = "# Review\n\nCheck the input.\n\n## Then\n\nCheck the inp
 
 fn hunk(before: &str, after: &str) -> PromptHunkArg {
     PromptHunkArg {
+        title: None,
         kind: None,
         before: Some(before.into()),
         after: Some(after.into()),
@@ -32,6 +33,8 @@ impl Fixture {
         hunks: Vec<PromptHunkArg>,
     ) -> Result<ProposePromptChangesOutput, ToolRefusal> {
         block_on(self.tool().call(ProposePromptChangesArgs {
+            documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: None,
             content: None,
@@ -61,6 +64,8 @@ fn both_forms_or_neither_is_refused_and_records_nothing() {
     let f = Fixture::new();
     for (content, hunks) in [(Some(PROPOSED.to_string()), Some(to_proposed())), (None, None)] {
         let refusal = block_on(f.tool().call(ProposePromptChangesArgs {
+            documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: None,
             content,
@@ -244,6 +249,8 @@ fn a_hunk_proposal_is_logged_with_its_form_and_count_and_no_text() {
     let f = Fixture::new();
     let tool = f.tool().with_buffer(&BUFFER);
     block_on(tool.call(ProposePromptChangesArgs {
+        documents: None,
+        diagrams: Vec::new(),
         path: PROMPT.into(),
         updates: None,
         content: None,
@@ -270,7 +277,7 @@ fn the_hunk_item_publishes_lead_and_trail() {
     let item = &schema["properties"]["hunks"]["items"]["properties"];
     let mut keys: Vec<&String> = item.as_object().expect("object").keys().collect();
     keys.sort();
-    assert_eq!(keys, ["after", "after_text", "before", "kind", "lead", "trail"]);
+    assert_eq!(keys, ["after", "after_text", "before", "kind", "lead", "title", "trail"]);
     assert_eq!(item["lead"]["description"], LEAD_DESCRIPTION);
     assert_eq!(item["trail"]["description"], TRAIL_DESCRIPTION);
     assert!(DESCRIPTION.contains("`hunks`") && DESCRIPTION.contains("`lead`"));
@@ -310,6 +317,8 @@ fn each_hunk_refusal_is_logged_under_its_own_code_and_with_no_text() {
         BUFFER.clear();
         let count = hunks.len();
         block_on(f.tool().with_buffer(&BUFFER).call(ProposePromptChangesArgs {
+            documents: None,
+            diagrams: Vec::new(),
             path: PROMPT.into(),
             updates: None,
             content: None,

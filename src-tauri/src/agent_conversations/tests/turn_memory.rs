@@ -124,6 +124,103 @@ fn a_turn_reads_the_memory_and_the_recent_work_of_other_discussions() {
     assert!(!recent.contains("Long text"));
 }
 
+fn text_of(content: &rig::completion::Message) -> String {
+    serde_json::to_string(content).unwrap()
+}
+
+// AGC-FR-GSZL, TPL-FR-NCRT, TPL-FR-EUOU, CVL-FR-GDFE: the prompt of the default
+// agent alone asks for the tag. The tag of a reply labels the comment, reaches no
+// stored body and no later request, and the next turn reads the topic before the
+// memory. A reply that holds nothing but a tag is empty, and the call is repeated.
+#[test]
+fn a_topic_tag_labels_the_answer_and_reaches_no_text() {
+    let tag = r#"<topic>{"title":"Provider","state":"open","waits_for":"A name"}</topic>"#;
+    let calls = ScriptedReply::calls(RECALL, json!({ "query": "provider" }));
+    let w = world(vec![
+        Ok(ScriptedReply { text: format!("I look it up. {tag}"), ..calls }),
+        Ok(ScriptedReply::unspoken(tag)),
+        Ok(ScriptedReply::unspoken(format!("Adyen or Stripe? <spoken>Which one?</spoken> {tag}"))),
+        Ok(ScriptedReply::answer("ok")),
+        Ok(ScriptedReply::answer("ok")),
+    ]);
+    w.add(Scope::Author, Kind::Preference, "Short answers", "At most two sentences.");
+    let thread = w.thread("a.md", "Which provider?");
+    assert_eq!(w.turn(GERALD, &thread).state, AgentTurnState::Delivered);
+    let answered = folded_thread(&w, &thread.id);
+    let answer = answered.comments.last().unwrap();
+    assert_eq!(answer.body, "Adyen or Stripe? <spoken>Which one?</spoken>");
+    let topics = crate::conversation::topics::read(&w.h.root());
+    assert_eq!(topics.len(), 1);
+    assert_eq!(answer.topic_id.as_ref(), Some(&topics[0].id));
+
+    // The next turn of the default agent, and one of another agent.
+    assert_eq!(w.turn(GERALD, &answered).state, AgentTurnState::Delivered);
+    assert_eq!(w.turn("arch", &answered).state, AgentTurnState::Delivered);
+    let requests = w.h.seam.requests();
+    assert_eq!(requests.len(), 5);
+    let exchanges = w.h.seam.exchanges();
+    for (at, ((request, _), exchange)) in requests.iter().zip(&exchanges).enumerate() {
+        let sent = exchange.iter().map(text_of).collect::<String>();
+        assert!(!sent.contains("<topic>"), "request {at}: {sent}");
+        assert_eq!(request.instructions.contains("<topic>"), at < 4, "request {at}");
+    }
+    let tags = tags_of(&requests[3].0.input);
+    let topics_at = tags.iter().position(|t| t == "topics").expect("the topics");
+    assert_eq!(tags[topics_at + 1], "memory");
+    assert!(section_of(&requests[3].0.input, "topics").body.contains("Waits for: A name"));
+    assert!(!tags_of(&requests[4].0.input).contains(&"topics".to_string()));
+}
+
+// TPL-FR-WSFI, TPL-FR-OWUG, TPL-FR-EUOU: the tag of a question set opens the topic
+// when the set is recorded. The question comments get it, and the answer of the
+// author settles it.
+#[test]
+fn a_question_set_keeps_its_topic_until_the_author_answers() {
+    let tag = r#"<topic>{"title":"Provider","state":"open"}</topic>"#;
+    let options = json!([
+        { "label": "Adyen", "description": "One contract." },
+        { "label": "Stripe", "description": "Fast start." },
+    ]);
+    let asked =
+        json!({ "questions": [{ "question": format!("Which one? {tag}"), "options": options }] });
+    let tool = crate::tools::ask_discussion_questions::NAME;
+    let w = world(vec![Ok(ScriptedReply::calls(tool, asked))]);
+    // The settled topic starts no review, which would outlive the test.
+    let off = crate::global_settings::MemorySettings { enabled: true, review: false };
+    w.h.store().save_memory_settings(off).unwrap();
+    let thread = w.thread("a.md", "Which provider?");
+    let origin = ConversationOrigin::of(&thread);
+    w.h.dispatch(GERALD, origin, &thread.comments[0].id).expect("dispatch");
+    let root = w.h.root();
+    w.h.join_turns();
+    let set = crate::comments::read_question_set(&root, &root, &thread.id).expect("a set");
+    let topic = || crate::conversation::topics::read(&root).remove(0);
+    assert_eq!(set.questions[0].text, "Which one?");
+    assert_eq!((set.topic_id.clone(), topic().state.as_str()), (Some(topic().id), "open"));
+
+    open_the_project(&w);
+    let answer = crate::comments::QuestionAnswer {
+        question_position: 1,
+        option_position: Some(1),
+        option_value: Some("Adyen".into()),
+        own_answer: None,
+        note: None,
+    };
+    let submitted = crate::comments::submit_discussion_question_answers(
+        w.h.app.handle().clone(),
+        thread.id.clone(),
+        set.set_id,
+        vec![answer],
+        w.h.app.state::<GlobalSettingsStore>(),
+        w.h.app.state::<ProjectState>().into(),
+    )
+    .expect("submitted");
+    assert_eq!(submitted.discussion.comments[1].topic_id, Some(topic().id));
+    let settled = topic();
+    assert_eq!(settled.state.as_str(), "decided");
+    assert_eq!(settled.outcome.as_deref(), Some("You answered: Adyen"));
+}
+
 // MRT-FR-YTMG, MRT-FR-FQJL, MEM-FR-HKGQ: the default agent saves an entry, and
 // the event names the turn.
 #[test]

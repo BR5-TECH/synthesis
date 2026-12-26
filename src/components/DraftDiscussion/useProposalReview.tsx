@@ -26,8 +26,11 @@ import {
   updateComparison,
   type ComparisonContent,
 } from "../DiagramEditor/store";
+import type { DiagramStep } from "../../diagram/diagramSteps";
+import { mermaidTitle } from "../../diagram/flowchartSource";
 import { diagramChangeOf } from "./diagramFence";
 import { ReviewBar } from "./ReviewBar";
+import type { DiagramSide } from "./diagramStepMarks";
 import { stepTo, useHunkNavigation } from "./useHunkNavigation";
 import type { EditorReview, ReviewHunk } from "../Editor/props";
 import { hunkKey, type CandidateBufferStore } from "../../state/candidateBuffers";
@@ -47,7 +50,7 @@ import {
   type HunkSource,
 } from "../../state/proposalHunks";
 import { requestDiscussionFoot } from "../../state/discussionSession";
-import { logInfo } from "../../logging";
+import { logDebug, logInfo } from "../../logging";
 
 /**
  * DCR-FR-31: why Accept is off for a change whose text the prompt lacks.
@@ -62,6 +65,13 @@ const LOST_REASON = "The text this edit alters is no longer in the prompt";
 function leavesComparison(state: string, openedState: string): boolean {
   if (state === "accepted" || state === "withdrawn") return true;
   return state === "rejected" && openedState !== "rejected";
+}
+
+/** DCR-FR-JGBZ: the name of a drawn diagram: its own title, else that of its edit. */
+function diagramNameOf(hunk: ReviewHunk): string {
+  const { kind, newSource, oldSource } = hunk.diagram ?? {};
+  const own = kind === "mermaid" && (mermaidTitle(newSource ?? "") ?? mermaidTitle(oldSource ?? ""));
+  return own || hunk.title || `Edit ${hunk.position}`;
 }
 
 /** DCR-FR-GNRL: what the review reads of a proposal, of either kind. */
@@ -110,6 +120,7 @@ export function useProposalReview<P extends ReviewableProposal>({
   locked,
   viewingVersion,
   onDiscussHunk,
+  onAskStep,
 }: {
   kind: ProposalReviewKind<P>;
   /** DCP-FR-04 / PCP-FR-04: the one undecided proposal, if there is one. */
@@ -120,6 +131,8 @@ export function useProposalReview<P extends ReviewableProposal>({
   viewingVersion: boolean;
   /** DCR-FR-MTFD: open, or show, the discussion of one change. */
   onDiscussHunk: (hunkId: string) => void;
+  /** DCR-FR-JGBZ: ask about one step of the diagram of a change. */
+  onAskStep?: (hunkId: string, step: DiagramStep, diagramName: string) => void;
 }): EditorReview | undefined {
   const { reviewKey, buffers, source, noun } = kind;
   const view = useDraftReviewState(reviewKey);
@@ -144,6 +157,11 @@ export function useProposalReview<P extends ReviewableProposal>({
   );
   /** A decision is in flight, so every decision control is off. */
   const [deciding, setDeciding] = useState(false);
+  /**
+   * DCR-FR-APBE: the hunks that draw the current diagram, each with the new
+   * source it had then. An answer that changes the diagram shows it again.
+   */
+  const [currentSides, setCurrentSides] = useState<ReadonlyMap<string, string | null>>(new Map());
 
   /** DCR-FR-05: the proposal's changes as the document column needs them. */
   const reviewHunks: ReviewHunk[] = useMemo(() => {
@@ -161,36 +179,42 @@ export function useProposalReview<P extends ReviewableProposal>({
         state: hunkStateOf(pendingProposal, hunk.id) ?? "pending",
       }))
       .filter((entry) => !isWithdrawn(entry.state));
-    return shown.map(({ hunk, lost, state }, at) => ({
-      id: hunk.id,
-      kind: hunk.kind,
-      state,
-      before: hunk.before ?? "",
-      after: hunk.after ?? "",
-      lead: hunk.anchor.lead,
-      trail: hunk.anchor.trail,
-      hint: hunk.anchor.hint_start,
-      lost,
-      position: at + 1,
-      total: shown.length,
-      agent,
-      // DCR-FR-25: what the author has written into this change, if anything.
-      // DCR-FR-WTCQ: a diagram hunk is never edited, so it holds no edit.
-      draft:
-        hunkBufferVersion >= 0 && !hunk.diagram
-          ? buffers.get(hunkKey(pendingProposal.id, hunk.id))?.text
-          : undefined,
-      // DCR-FR-KDSV / PCR-FR-LGVY: a legacy proposal is one change covering
-      // the whole document and accepts no edit to it.
-      // DCR-FR-WTCQ: nor does a diagram hunk.
-      editable: !legacy && !hunk.diagram,
+    return shown.map(({ hunk, lost, state }, at) => {
       // DCR-FR-JKVA: the kind and the source of each diagram, read from the
       // fence text.
-      diagram: hunk.diagram ? diagramChangeOf(hunk) : undefined,
-    }));
+      const diagram = hunk.diagram ? diagramChangeOf(hunk) : undefined;
+      const current = diagram !== undefined && currentSides.get(hunk.id) === diagram.newSource;
+      return {
+        id: hunk.id,
+        kind: hunk.kind,
+        state,
+        before: hunk.before ?? "",
+        after: hunk.after ?? "",
+        lead: hunk.anchor.lead,
+        trail: hunk.anchor.trail,
+        hint: hunk.anchor.hint_start,
+        lost,
+        position: at + 1,
+        total: shown.length,
+        agent,
+        // DCR-FR-25: what the author has written into this change, if anything.
+        // DCR-FR-WTCQ: a diagram hunk is never edited, so it holds no edit.
+        draft:
+          hunkBufferVersion >= 0 && !hunk.diagram
+            ? buffers.get(hunkKey(pendingProposal.id, hunk.id))?.text
+            : undefined,
+        // DCR-FR-KDSV / PCR-FR-LGVY: a legacy proposal is one change covering
+        // the whole document and accepts no edit to it.
+        // DCR-FR-WTCQ: nor does a diagram hunk.
+        editable: !legacy && !hunk.diagram,
+        diagram,
+        side: current ? ("current" as const) : undefined,
+        title: hunk.title,
+      };
+    });
     // `hunkBufferVersion` stands in for the mutable buffer store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingProposal, hunkReading, hunkBufferVersion, buffers]);
+  }, [pendingProposal, hunkReading, hunkBufferVersion, buffers, currentSides]);
 
   /** DCR-FR-11: the changes still to decide, as the record knows them. */
   const undecidedRows = useMemo(
@@ -487,6 +511,28 @@ export function useProposalReview<P extends ReviewableProposal>({
     [busy, decisionError, decideFromPopup],
   );
 
+  const showSide = useCallback(
+    (hunkId: string, side: DiagramSide) => {
+      const source = reviewHunks.find((h) => h.id === hunkId)?.diagram?.newSource;
+      if (source === undefined) return;
+      setCurrentSides((held) => {
+        const next = new Map(held);
+        if (side === "current") next.set(hunkId, source);
+        else next.delete(hunkId);
+        return next;
+      });
+      logDebug(["frontend"], "a diagram edit shows a diagram", { hunkId, side });
+    },
+    [reviewHunks],
+  );
+  const askStep = useCallback(
+    (hunkId: string, step: DiagramStep) => {
+      const hunk = reviewHunks.find((h) => h.id === hunkId);
+      if (hunk) onAskStep?.(hunkId, step, diagramNameOf(hunk));
+    },
+    [reviewHunks, onAskStep],
+  );
+
   const comparisonOwner = proposalId === null ? null : `${reviewKey}:${proposalId}`;
 
   /**
@@ -590,6 +636,8 @@ export function useProposalReview<P extends ReviewableProposal>({
     onEdit: editHunk,
     onCompare: compareHunk,
     onZoom: zoomHunk,
+    onShowSide: showSide,
+    onAskStep: onAskStep ? askStep : undefined,
     // DCR-FR-11: the review bar, at the foot of the document column.
     bar: !viewingVersion ? (
       <ReviewBar
@@ -599,6 +647,7 @@ export function useProposalReview<P extends ReviewableProposal>({
         error={decisionError}
         conflict={conflict}
         standing={standing}
+        title={reviewHunks.find((h) => h.id === focusedHunkId)?.title ?? null}
         undrawn={undrawnHunkId !== null && undrawnHunkId === focusedHunkId}
         canPrevious={stepTo(movable, focusedHunkId, -1) !== null}
         canNext={stepTo(movable, focusedHunkId, 1) !== null}

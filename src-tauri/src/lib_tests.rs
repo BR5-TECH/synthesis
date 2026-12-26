@@ -48,11 +48,6 @@ const EVENT_NAMES: &[&str] = &[
     edit_redirect::EDIT_REDIRECT_CHANGED,
     graduation::GRADUATION_RUN_CHANGED,
     draft_watcher::DRAFT_PROMPT_CHANGED,
-    dashboard::DASHBOARD_RECENTLY_EDITED_CHANGED,
-    dashboard::DASHBOARD_ACTIVE_DRAFTS_CHANGED,
-    dashboard::DASHBOARD_AGENT_ACTIVITY_CHANGED,
-    dashboard::DASHBOARD_PENDING_GIT_CHANGED,
-    dashboard::DASHBOARD_REFRESH_FAILED,
 ];
 
 #[test]
@@ -173,9 +168,8 @@ fn no_recently_edited_command_is_registered_anywhere() {
     for gone in ["record_recently_edited_artifact", "list_recently_edited_ids"] {
         assert!(
             !handler.contains(gone),
-            "{gone:?} must not be a registered command: the Dashboard's \
-             Recently edited widget is served from the project's artifacts \
-             and their source files (PST-FR-31), not from an MRU",
+            "{gone:?} must not be a registered command: no list of recently \
+             edited artifacts is kept (PST-FR-17)",
         );
     }
 }
@@ -410,12 +404,7 @@ fn command_names_list_contains_layout_preferences_commands() {
         "save_artifact_contents",
         "close_project",
         "finish_exit",
-        "list_recently_edited_artifacts",
-        "list_active_drafts",
-        "list_recent_agent_runs",
-        "list_pending_git_activity",
         "list_due_reminders",
-        "list_project_health_signals",
         "list_uncommitted_changes",
         "list_branch_changes",
         "get_default_branch",
@@ -436,6 +425,11 @@ fn command_names_list_contains_layout_preferences_commands() {
         "delete_note",
         "list_discussions",
         "list_all_discussions",
+        "list_open_topics",
+        "drop_conversation_topic",
+        "load_conversation_timeline",
+        "read_discussion_page",
+        "list_decisions",
         "read_discussion",
         "open_discussion",
         "get_or_create_note_discussion",

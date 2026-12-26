@@ -55,6 +55,7 @@ pub(crate) fn pending_basis(proposal: &PromptChangeProposal) -> String {
 pub(crate) fn accept_pending_in_process<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     proposal_id: &str,
+    place: crate::conversation::Place,
 ) -> Result<(), String>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
@@ -82,6 +83,10 @@ where
     let request = BatchRequest { proposal_id, hunk_ids: &hunk_ids, feedback: None, by: &by };
     let outcome = accept_batch(app, &root, &repo_store, request, &tracker)
         .inspect_err(|e| log_refusal(app, "accept_hunks", e))?;
+    // CTL-FR-XMCN: the author accepts them in the inbox.
+    let stopped = outcome.stopped.as_ref().map(|s| s.hunk_id.as_str());
+    let count = crate::conversation::edits::accepted_in_batch(&hunk_ids, stopped);
+    record_decided(app, &outcome, (true, Some(count)), place);
     // PCP-FR-XTSA: a batch that stopped is not the whole answer.
     outcome.stopped.map_or(Ok(()), |stop| Err(stop.error))
 }

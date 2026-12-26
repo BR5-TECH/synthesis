@@ -36,6 +36,7 @@ fn the_answers_to_a_remote_task_continue_that_task() {
             summary: "Postgres".to_string(),
             note: None,
         }],
+        None,
         Default::default(),
     )
     .expect("the answers");

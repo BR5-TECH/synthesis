@@ -96,7 +96,7 @@ import {
 
 export { noteChunk } from "./voiceUtterances";
 export { noteActivity, openVadSession, setVadMuted } from "./voiceVad";
-export { noteQuestionShown, stopSpeech } from "./voiceReplies";
+export { noteQuestionShown, readFullComment, stopSpeech } from "./voiceReplies";
 
 /**
  * VOM-FR-VTNW, VOM-FR-LQYS: a turn changed. A tool call can make the filler due,
@@ -137,7 +137,7 @@ let capture: Capture | null = null;
 /** VOM-FR-HUXY: the capture whose live text shows in the voice area. */
 let liveSession: string | null = null;
 /** VOM-FR-KEMU: the saved response mode. The effective one can be Text. */
-let savedResponse: VoiceResponseMode = "text";
+let savedResponse: VoiceResponseMode = "voice";
 /** Counts entries, so a late read of the preferences applies to its own entry. */
 let entry = 0;
 /** A toggle changed since the entry. */
@@ -163,8 +163,17 @@ function effectiveResponse(saved: VoiceResponseMode): VoiceResponseMode {
   return saved === "voice" && getVoiceState().providerSpeaks ? "voice" : "text";
 }
 
+/**
+ * VOM-FR-IAVZ, GSS-FR-IGHP: Voice is the default. An older build wrote Text for
+ * each author who saved any preference, so Text counts only where the author
+ * chose it.
+ */
+function savedResponseOf(prefs: AppPreferences): VoiceResponseMode {
+  return prefs.voiceResponseMode === "text" && prefs.voiceResponseChosen === true ? "text" : "voice";
+}
+
 function applySaved(prefs: AppPreferences): void {
-  savedResponse = prefs.voiceResponseMode === "voice" ? "voice" : "text";
+  savedResponse = savedResponseOf(prefs);
   const inputMode: VoiceInputMode = prefs.voiceInputMode === "vad" ? "vad" : "ptt";
   patchVoiceState({ inputMode, responseMode: effectiveResponse(savedResponse) });
   // VOM-FR-KEMU, VOM-FR-PDZR: saved VAD opens a session at entry, with no press.
@@ -238,7 +247,8 @@ export function enterVoiceMode(
   if (cached) {
     applySaved(cached);
   } else {
-    patchVoiceState({ inputMode: "ptt", responseMode: "text" });
+    savedResponse = "voice";
+    patchVoiceState({ inputMode: "ptt", responseMode: effectiveResponse(savedResponse) });
     void loadAppPreferences()
       .then((prefs) => {
         // A toggle that the author used before the read came wins.
@@ -294,6 +304,7 @@ function closeVoiceState(): void {
     error: null,
     canRetry: false,
     note: null,
+    fullReading: false,
   });
 }
 
@@ -348,7 +359,7 @@ export function setResponseMode(mode: VoiceResponseMode): void {
   if (mode === "text") stopSpeech();
   savedResponse = mode;
   patchVoiceState({ responseMode: mode });
-  save({ voiceResponseMode: mode });
+  save({ voiceResponseMode: mode, voiceResponseChosen: true });
 }
 
 export function registerVoiceComposer(key: string, handle: VoiceComposerHandle): () => void {
@@ -645,7 +656,7 @@ export function resetVoiceControllerForTest(): void {
   behaviour = "hold";
   capture = null;
   liveSession = null;
-  savedResponse = "text";
+  savedResponse = "voice";
   voiceTarget = null;
   entry = 0;
   toggled = false;

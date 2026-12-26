@@ -119,7 +119,7 @@ pub(in crate::agent_conversations) fn discussion_history_with_status(
         Err(kind) => (None, Some(kind)),
     };
     // AGC-FR-YQVB / AGC-FR-MATQ: the state fills at most half of the bound.
-    let tail = history_tail(roots, &thread.target, questions, bound);
+    let tail = history_tail(roots, thread, questions, bound);
     let (history, state) = bounded_history(anchor, comment_list, tail, bound);
     HistoryParts { history, state, unreadable }
 }

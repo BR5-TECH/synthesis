@@ -40,7 +40,7 @@ The backend of the decision inbox: one list of everything in the Factory that wa
 ## Contract surface
 ### Tauri commands
 - `"accept inbox recommendations (items)"` → `accept_inbox_recommendations(items: { id, answer: "accept" | "dismiss", basis }[])` → `{ id, result: "applied" | "refused", error }[]`. Side effects: those of each decision. Invoked by `../ui/INB-decision-inbox.md`.
-- `"list factory inbox"` → `list_factory_inbox()` → `InboxItem[]`. Invoked by `../ui/INB-decision-inbox.md` and `../ui/FRG-factory-region.md`, and in-process by `../tools/FTL-factory-tools.md`.
+- `"list factory inbox"` → `list_factory_inbox()` → `InboxItem[]`. Invoked by `../ui/INB-decision-inbox.md`, `../ui/DCC-decision-cards.md`, `../ui/DSH-dashboard.md`, and `../ui/GPR-gerald-presence.md`, and in-process by `../tools/FTL-factory-tools.md`.
 
 ### Events
 - `"factory inbox changed"` — payload `{ count }` (DIB-FR-YWOK).

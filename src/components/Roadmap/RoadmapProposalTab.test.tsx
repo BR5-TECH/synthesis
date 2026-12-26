@@ -20,11 +20,12 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { resetLogBufferForTest } from "../../logging";
 import { resetDiscussionColumns } from "../../state/discussionColumn";
+import { requestFactoryPost, resetFactoryPostsForTest } from "../../state/factoryPosts";
 import { configureFactoryShell, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../state/factoryTabs";
 import { resetHldIndexForTest } from "../../state/hldIndex";
 import { resetToasts, visibleToasts } from "../../state/toasts";
 import { factoryState, gaps, hldIndex, PLAN_DOC } from "../../test/factoryFixtures";
-import type { FactoryState, FactoryTabTarget, MapPlanProposal, MapPlanRow } from "../../types";
+import type { FactoryDiscussionTarget, FactoryState, FactoryTabTarget, MapPlanProposal, MapPlanRow } from "../../types";
 import { FactoryTabView } from "../Factory/tabs/FactoryTabView";
 import { InPlaceReviewScope, MapPlanEntry, resetMapPlanFallbackForTest } from "../MapPlanProposal";
 import { resetFirstBodiesForTest } from "./RowFeatureView";
@@ -64,7 +65,6 @@ const issue = (key: string, fields: Record<string, unknown>, over: Partial<MapPl
 let proposals: MapPlanProposal[];
 let state: FactoryState;
 let approveFails: boolean;
-let seesFails: boolean;
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
@@ -76,6 +76,7 @@ function emit(name: string, payload: unknown = {}) {
 beforeEach(() => {
   resetLogBufferForTest();
   resetFactoryTabsForTest();
+  resetFactoryPostsForTest();
   resetHldIndexForTest();
   resetToasts();
   resetDiscussionColumns();
@@ -83,7 +84,6 @@ beforeEach(() => {
   resetFirstBodiesForTest();
   for (const k in listeners) delete listeners[k];
   approveFails = false;
-  seesFails = false;
   state = factoryState({ roles: { planning: null, floor: null, reconcile: null, architecture: null } });
   proposals = [
     {
@@ -135,9 +135,6 @@ beforeEach(() => {
         return Promise.resolve({ source: { kind: "file", flowId: "p", path: "p" }, planName: "Plan", milestones: [], readAt: null, stale: false });
       case "read_map_plan_catalog":
         return Promise.resolve({ milestones: [{ number: "m1", title: "Beta", state: "open" }, { number: "m2", title: "GA", state: "open" }], types: [], statuses: [], labels: null, issues: [] });
-      case "get_factory_discussion_context":
-        if (seesFails) return Promise.reject({ code: "invalid_factory_target", message: "x" });
-        return Promise.resolve({ slot: "planning", agent: null, entries: [{ kind: "plan", label: "roadmap proposal GA", ref: null }, { kind: "isolation", label: "no source code", ref: null }] });
       case "list_discussions":
       case "list_project_agents":
       case "list_agent_turns":
@@ -152,6 +149,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const TARGET: FactoryTabTarget = { kind: "roadmap", discussionId: "d1", subject: null };
+const ROADMAP = { kind: "factory", surface: "roadmap", subject: null } as const;
 
 function renderTab(target: FactoryTabTarget = TARGET) {
   return render(
@@ -237,7 +235,6 @@ describe("roadmap proposal tab", () => {
     await within(f2).findByText("Added to the plan, not approved.");
     expect(within(f2).getByText("accepted")).toBeInTheDocument();
     approveFails = false;
-  seesFails = false;
     await userEvent.click(within(f2).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(calls("approve_factory_item")).toHaveLength(2));
     await waitFor(() => expect(within(f2).queryByText("Added to the plan, not approved.")).toBeNull());
@@ -321,27 +318,18 @@ describe("roadmap proposal tab", () => {
     expect(await screen.findByTestId("rmp-feature-view")).toBeInTheDocument();
   });
 
-  it("RMP-FR-WVPE, RMP-FR-OHTM, RMP-FR-ISEC: the column shows Discussion with its Sees line, a card that is not accepted selects its first cited HLD feature, and Coverage shows the uncovered features", async () => {
+  it("RMP-FR-WVPE, RMP-FR-OHTM, RMP-FR-ISEC: the column is the discussion of the surface roadmap, a selected card that is not accepted sends its first cited HLD feature, and Coverage shows the uncovered features", async () => {
     renderTab();
     await card("F-1");
-    expect(await screen.findByTestId("rmp-sees")).toHaveTextContent("roadmap proposal GA");
-    expect(calls("get_factory_discussion_context")[0]).toEqual(
-      expect.objectContaining({ target: { kind: "factory", surface: "roadmap", subject: null } }),
-    );
+    await waitFor(() => expect(calls("open_factory_discussion")[0]).toEqual({ target: ROADMAP }));
     await userEvent.click(within(await card("F-1")).getByText("Alerts"));
-    await waitFor(() => expect(calls("get_factory_discussion_context").slice(-1)[0]?.selection).toEqual({ featureId: "FA-3" }));
+    expect(await screen.findByTestId("composer-subject")).toHaveTextContent("F-1");
+    act(() => requestFactoryPost(ROADMAP, "Why alerts?"));
+    await waitFor(() => expect(calls("add_comment")[0]).toMatchObject({ body: "Why alerts?", selection: { featureId: "FA-3" } }));
     await userEvent.click(screen.getByRole("tab", { name: "Coverage" }));
     const coverage = await screen.findByTestId("rmp-coverage");
     expect(coverage).toHaveTextContent("FA-3Alerts");
     expect(within(coverage).getByRole("button", { name: "F-1 Alerts" })).toBeInTheDocument();
-  });
-
-  it("RMP-FR-OHTM: where the context read refuses, the Sees line shows what the tab knows, ending in no source code", async () => {
-    seesFails = true;
-    renderTab();
-    await userEvent.click(within(await card("F-1")).getByText("Alerts"));
-    await waitFor(() => expect(screen.getByTestId("rmp-sees")).toHaveTextContent("F-1 selected"));
-    expect(screen.getByTestId("rmp-sees")).toHaveTextContent(/· no source code$/);
   });
 });
 
@@ -377,13 +365,15 @@ describe("full feature view", () => {
     expect(nav).toHaveTextContent("this proposal");
   });
 
-  it("RMP-FR-ZBFI: scenarios show as Gherkin, and a selected one is marked in the discussion", async () => {
+  it("RMP-FR-ZBFI: scenarios show as Gherkin, and a selected one is the subject of the next message", async () => {
     const view = await openView();
     const scenario = within(view).getByRole("button", { name: "Scenario: Two" });
     await userEvent.click(scenario);
     expect(scenario).toHaveAttribute("aria-pressed", "true");
     expect(within(view).getByText("Selected · in the discussion")).toBeInTheDocument();
-    await waitFor(() => expect(calls("get_factory_discussion_context").slice(-1)[0]?.selection).toEqual(expect.objectContaining({ story: "S1", scenario: "2" })));
+    expect(within(view).getByTestId("composer-subject")).toHaveTextContent("S1 scenario 2");
+    act(() => requestFactoryPost(calls("open_factory_discussion").slice(-1)[0].target as FactoryDiscussionTarget, "Is it enough?"));
+    await waitFor(() => expect(calls("add_comment")[0]?.selection).toMatchObject({ story: "S1", scenario: "2" }));
   });
 
   it("RMP-FR-IHMA: the decision bar, and J and K between the cards", async () => {

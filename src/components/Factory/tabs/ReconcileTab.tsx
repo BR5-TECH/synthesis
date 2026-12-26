@@ -240,12 +240,7 @@ export function ReconcileTab() {
             target={TARGET}
             column={column}
             selection={{ ...(selected ? { findingId: selected.id } : {}), ...(selected?.featureId ? { featureId: selected.featureId } : {}) }}
-            fallbackSees={[
-              ...(selected ? [{ kind: "finding", label: `finding ${findingRef(selected)}`, ref: null }] : []),
-              { kind: "evidence", label: "commit · proof", ref: null },
-              { kind: "hld", label: "HLD", ref: selected?.featureId ?? null },
-              { kind: "isolation", label: "no source code", ref: null },
-            ]}
+            about={selected ? `Finding ${findingRef(selected)}` : null}
             hidden={split.view.hidden}
             focusSignal={focus}
             noun="finding"

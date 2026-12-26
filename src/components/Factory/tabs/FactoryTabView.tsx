@@ -41,7 +41,7 @@ export function FactoryTabView({ target }: { target: FactoryTabTarget }) {
   );
 }
 
-function FactoryTabSurface({ target }: { target: FactoryTabTarget }) {
+export function FactoryTabSurface({ target }: { target: FactoryTabTarget }) {
   switch (target.kind) {
     case "roadmap":
       return <RoadmapProposalTab target={target} />;

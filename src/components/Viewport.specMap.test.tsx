@@ -39,7 +39,6 @@ async function renderMapTab(ops: Parameters<typeof makeStore>[1] = {}) {
       activeT={SPEC_MAP_TAB}
       onOpenArtifact={onOpenArtifact}
       onOpenRuns={vi.fn()}
-      onOpenGit={vi.fn()}
       sessions={new EditSessionStore()}
       flows={new FlowSessionStore()}
       drafts={new DraftSessionStore()}

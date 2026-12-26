@@ -8,7 +8,7 @@
 
 use tauri::{AppHandle, Runtime};
 
-use crate::comments::{self, Discussion, FactorySlot, Participant};
+use crate::comments::{self, Discussion, DiscussionTarget, FactorySlot, Participant};
 use crate::logging::{log_info, log_warn, Domain, BUFFER};
 use crate::project::OpenProject as _;
 
@@ -27,9 +27,14 @@ pub fn addresses_agent(body: &str, nicknames: &[String]) -> bool {
 /// FDS-FR-YEGZ: the words of the notice of a slot that has no available
 /// agent.
 pub fn slot_notice(slot: FactorySlot) -> String {
+    // PVC-FR-KQNC: the slot by the word that the settings show for it.
+    let name = match slot {
+        FactorySlot::Floor => "dashboard",
+        other => other.as_str(),
+    };
     format!(
         "No agent can answer: the {} slot has no available agent ({FAIL_SLOT_AGENT_UNAVAILABLE}). Choose an available agent for the slot in the Factory settings, or address an agent by its nickname.",
-        slot.as_str()
+        name
     )
 }
 
@@ -99,9 +104,35 @@ pub fn route_answers<R: Runtime>(
         addresses_agent(&c.body, &names)
             || (c.id.starts_with(&answers) && addresses_agent(&c.body, &external))
     };
-    if !said.any(elsewhere) {
+    // FDS-FR-IWBN: the Dashboard conversation never ends, so an agent that was named
+    // in it one time does not take each later answer. A name in the answers counts,
+    // and else the agent that asked.
+    let floor = discussion.target.is_floor();
+    let of_this_act = |c: &comments::Comment| c.id.starts_with(&answers) || c.id == comment_id;
+    let asked_by_another = discussion.comments.iter().any(|c| {
+        c.id.starts_with(&answers)
+            && matches!(&c.author, Participant::Agent { agent_id, .. }
+                if agent_id != crate::agents::DEFAULT_AGENT_ID)
+    });
+    let taken = said.any(|c| (!floor || of_this_act(c)) && elsewhere(c));
+    if !(taken || floor && asked_by_another) {
         // The outcome is logged by the dispatch.
         let _ = dispatch_slot_turn(app, discussion, comment_id);
+    }
+}
+
+/// FDS-FR-IWBN, PCR-FR-14: route the comment of a decision on edits of a file, on the
+/// terms of [`route_answers`].
+pub fn route_decision<R: Runtime>(app: &AppHandle<R>, thread_id: &str, comment_id: &str) {
+    let Some(project) = app.open_project_state() else { return };
+    let (Ok(worktree), Ok(store)) = (project.require_root(), project.require_store()) else {
+        return;
+    };
+    drop(project);
+    let thread = comments::locate_discussion_of(&store, &DiscussionTarget::floor(), thread_id)
+        .or_else(|| comments::read_discussion_by_id(&store, &worktree, thread_id));
+    if let Some(thread) = thread {
+        route_answers(app, &thread, comment_id, comment_id);
     }
 }
 

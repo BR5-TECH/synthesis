@@ -394,6 +394,7 @@ fn discarding_a_blocked_run_offers_its_slot_to_another_queue() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         blocked.id.clone(),
+        None,
         Default::default(),
     )
     .expect("discarded");

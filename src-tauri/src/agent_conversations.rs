@@ -140,6 +140,7 @@ mod sub_agent;
 mod tool_dispatch;
 mod tool_server;
 pub(crate) mod tool_wiring;
+mod topic_reply;
 mod translation;
 mod turn_body;
 mod turn_memory;
@@ -182,7 +183,7 @@ pub use sub_agent::SUB_AGENT_PROMPT_TEMPLATE;
 use sub_agent::*;
 use tool_server::*;
 use turn_memory::progress_label_of;
-pub(crate) use turn_memory::review_in_background;
+pub(crate) use turn_memory::{review_in_background, review_topic_in_background};
 // The memories are read and written in this module only, so the re-export is
 // private. The two seams a test clears them through are reached the same way.
 use change_material::*;

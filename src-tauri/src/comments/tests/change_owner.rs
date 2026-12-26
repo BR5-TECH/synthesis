@@ -135,6 +135,7 @@ fn a_proposal_hunk_reference_may_name_a_change() {
             artifact_id: None,
             change,
             path: "tasks.md".into(),
+            step: None,
         };
     let ok = ChangeOwnerRef { stream_id: STREAM.into(), change: CHANGE.into() };
     let opened = open_on(&root, None, vec![reference(None, Some(ok.clone()))]).expect("opened");

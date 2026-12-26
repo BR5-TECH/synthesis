@@ -132,8 +132,6 @@ beforeEach(() => {
         return Promise.resolve({ proposal: { ...structuredClone(proposal), state: "accepted" }, resolved: false, originKind: "artifact_discussion" });
       case "set_prompt_change_hunk_discussing":
         return Promise.resolve(structuredClone(proposal));
-      case "get_factory_discussion_context":
-        return Promise.resolve({ slot: "reconcile", agent: null, entries: [{ kind: "isolation", label: "no source code", ref: null }] });
       case "list_project_agents":
         return Promise.resolve([projectAgent("keeper", "a9")]);
       case "list_discussions":
@@ -339,6 +337,7 @@ describe("the other findings", () => {
     await waitFor(() => expect(calls("open_discussion").length + calls("add_comment").length).toBeGreaterThan(0));
     const posted = [...calls("open_discussion"), ...calls("add_comment")][0];
     expect(String(posted.body)).toMatch(/built with no HLD feature\. Propose an HLD feature/);
+    expect(posted.selection).toEqual({ findingId: "o1" });
     expect(calls("accept_prompt_change_hunk")).toEqual([]);
   });
 
@@ -373,14 +372,15 @@ describe("the other findings", () => {
     expect(screen.getByTestId("rct-empty")).toBeInTheDocument();
   });
 
-  it("RCT-FR-WHAH: the tab hosts the discussion of the surface reconcile with the selected finding", async () => {
+  it("RCT-FR-WHAH: the tab hosts the discussion of the surface reconcile, and the selected finding is the subject of the next message", async () => {
     renderTab();
     await row("h1");
     await waitFor(() =>
-      expect(calls("get_factory_discussion_context").slice(-1)[0]).toMatchObject({
-        target: { kind: "factory", surface: "reconcile", subject: null },
-        selection: { findingId: "h1", featureId: "FA-16" },
-      }),
+      expect(calls("open_factory_discussion")[0]).toEqual({ target: { kind: "factory", surface: "reconcile", subject: null } }),
     );
+    expect(await screen.findByTestId("composer-subject")).toHaveTextContent("Finding");
+    const first = screen.getByTestId("composer-subject").textContent;
+    await userEvent.click(await row("s1"));
+    await waitFor(() => expect(screen.getByTestId("composer-subject").textContent).not.toBe(first));
   });
 });

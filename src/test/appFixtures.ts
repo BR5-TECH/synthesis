@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { expect } from "vitest";
 
 import type { TreeNode } from "../types";
+import { emptyConversation } from "./emptyConversation";
 import { treeCommand } from "./treeCommands";
 
 let saveAppPrefsImpl: () => unknown = () => undefined;
@@ -135,7 +136,7 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
     // the Specifications lens.
     case "get_delivery_source":
       return { kind: "none", reason: "no_source" };
-    // DSH-FR-BBRC: the Dashboard's Delivery widget reads no milestones.
+    // PRL-FR-FZXI: the project line reads no milestones.
     case "load_delivery_milestones":
       return { source: { kind: "none", reason: "no_source" }, planName: null, milestones: [], readAt: null, stale: false };
     case "list_recent_projects":
@@ -341,41 +342,8 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
           availability: { state: "available" },
         },
       ];
-    // DSH-FR-09 / DSH-FR-13 / DSH-FR-14: the Dashboard's widget loaders. The
-    // Dashboard is the tab that opens on project open, so a fixture that served
-    // nothing here would render the whole-Dashboard empty state (DSH-FR-08) and
-    // every shell assertion that names a widget would fail for a reason that has
-    // nothing to do with what it is testing.
-    case "list_recently_edited_artifacts":
-      return [
-        {
-          id: "specs/checkout.spec.md",
-          name: "checkout.spec.md",
-          kind: "markdown",
-          modifiedAt: "2026-05-15T09:00:00.000Z",
-        },
-      ];
-    case "list_active_drafts":
-      return [];
-    case "list_recent_agent_runs":
-      return [
-        {
-          runId: "run-7e3",
-          draftId: "d1",
-          draftName: "design-review",
-          state: "published",
-          stage: "acceptance",
-          stageCondition: "complete",
-          updatedAt: "2026-05-15T08:00:00.000Z",
-        },
-      ];
-    case "list_pending_git_activity":
-      return {
-        modifiedArtifacts: 3,
-        modifiedSourceFiles: 1,
-        unpushedCommits: 2,
-        fetchableCommits: 0,
-      };
+    case "open_factory_discussion":
+      return emptyConversation();
     case "list_personal_agents":
       return [];
     case "list_voice_ai_integrations":

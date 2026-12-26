@@ -23,6 +23,7 @@ import { logDebug, logWarn } from "../../logging";
 import { SPEC_MAP_TAB } from "./tabRecords";
 import { deliveryFlowId } from "./useDeliveryShell";
 import { changeFileTarget } from "../../state/openspec/changeName";
+import { requestDashboardComment } from "../../state/dashboardRequests";
 import type {
   BottomSurface,
   DiffTarget,
@@ -62,7 +63,7 @@ export interface OpenActions {
   activateSearchHit: (hit: SearchHit) => void;
   openSpecMap: () => void;
   /**
-   * MDL-FR-JIKK / DSH-FR-DFDW / NAW-FR-PHGO: open the Map tab on its Delivery
+   * MDL-FR-JIKK / NAW-FR-PHGO: open the Map tab on its Delivery
    * lens, with an item to select, or with none for null.
    */
   showDeliveryItem: (itemId: string | null) => void;
@@ -225,8 +226,7 @@ export function createOpenActions(deps: OpenActionDeps): OpenActions {
   };
 
   /**
-   * SCH-FR-09: follow a search result to its surface, by the same routing rule
-   * the Dashboard uses for widget click-through (DSH-FR-06).
+   * SCH-FR-09: follow a search result to its surface.
    *
    * A **file** hit — one carrying no artifact type — opens in the Editor as a
    * plain text file (ESH-FR-ATDS). `openArtifact` already does exactly that for a
@@ -236,6 +236,10 @@ export function createOpenActions(deps: OpenActionDeps): OpenActions {
   const activateSearchHit = (hit: SearchHit) => {
     const route = routeForHit(hit);
     switch (route.kind) {
+      case "conversation":
+        // SCH-FR-WAPP: the request opens the Dashboard (`./useDashboardRoute`).
+        requestDashboardComment(hit.commentId ?? hit.id);
+        return;
       case "workstream":
         // The Library filtered to that workstream: reveal it in the panel.
         setPanelSurface("library");

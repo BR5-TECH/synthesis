@@ -8,6 +8,7 @@
  */
 import { invoke } from "./invoke";
 import type { Discussion } from "../types/comments";
+import { decidedOn, type DecisionContext } from "../types/conversation";
 import type { FactoryBrief, FactoryFocus } from "../types/factoryBrief";
 import type { MaintainerAction } from "../types/maintainer";
 import type { GoAnswer, GoPreview, GoScope, GoSeen } from "../types/factoryGo";
@@ -18,8 +19,6 @@ import type {
   ChangeRequestRef,
   FactoryAutonomyScope,
   FactoryDiscussionTarget,
-  FactorySees,
-  FactorySelection,
   FactoryHold,
   FactoryItem,
   FactoryLevel,
@@ -62,8 +61,8 @@ export const setFactoryFocus = (focus: FactoryFocus | null) =>
   invoke<FactoryBrief>("set_factory_focus", { focus });
 
 /** FBR-FR-LIII: `"decide focus proposal (proposal_id, decision)"`. */
-export const decideFocusProposal = (proposalId: string, decision: "accept" | "reject") =>
-  invoke<FactoryBrief>("decide_focus_proposal", { proposalId, decision });
+export const decideFocusProposal = (proposalId: string, answer: "accept" | "reject", at?: DecisionContext) =>
+  invoke<FactoryBrief>("decide_focus_proposal", { proposalId, decision: answer, ...decidedOn(at) });
 
 /** HLI-FR-EFVS: `"assign hld feature id (path, line, title)"`. */
 export const assignHldFeatureId = (path: string, line: number, title: string) =>
@@ -104,7 +103,7 @@ export const goFactory = (go: {
   order: ChangeRequestOrder[];
   hold: FactoryHold[];
   mergeRule: MergeRule | null;
-}) => invoke<GoAnswer>("go_factory", go);
+}, at?: DecisionContext) => invoke<GoAnswer>("go_factory", { ...go, ...decidedOn(at) });
 
 /** FOR-FR-YVJQ: `"set factory shelf (target, entry)"`. A null entry takes it off the shelf. */
 export const setFactoryShelf = (target: ShelfTarget, entry: { note: string | null; until: string | null } | null) =>
@@ -115,8 +114,8 @@ export const setFactoryMergeRule = (scope: FactoryAutonomyScope, rule: MergeRule
   invoke<FactoryState>("set_factory_merge_rule", { scope, rule });
 
 /** FMR-FR-QHIS: `"merge factory item (item_id, expected_head, accept_reasons)"`. */
-export const mergeFactoryItem = (itemId: string, expectedHead: string, acceptReasons: MergeReason[]) =>
-  invoke<FactoryItem>("merge_factory_item", { itemId, expectedHead, acceptReasons });
+export const mergeFactoryItem = (itemId: string, expectedHead: string, acceptReasons: MergeReason[], at?: DecisionContext) =>
+  invoke<FactoryItem>("merge_factory_item", { itemId, expectedHead, acceptReasons, ...decidedOn(at) });
 
 /** FOR-FR-MSQP: `"set factory autonomy (scope, level)"`. A null level removes a milestone's own level. */
 export const setFactoryAutonomy = (scope: FactoryAutonomyScope, level: FactoryLevel | null) =>
@@ -127,19 +126,19 @@ export const startFactoryRuns = (itemIds: string[], hold: FactoryHold[]) =>
   invoke<StartResult>("start_factory_runs", { itemIds, hold });
 
 /** FOR-FR-EMCT: start a new run of a task on its task branch, in place of its current run. */
-export const restartFactoryItem = (itemId: string): Promise<{ runId: string }> =>
-  invoke<{ runId: string }>("restart_factory_item", { itemId });
+export const restartFactoryItem = (itemId: string, at?: DecisionContext): Promise<{ runId: string }> =>
+  invoke<{ runId: string }>("restart_factory_item", { itemId, ...decidedOn(at) });
 
 /** FOR-FR-KDSM: start a run that corrects the completed work of a task with the text of the author. */
-export const sendBackFactoryItem = (itemId: string, instruction: string): Promise<{ runId: string }> =>
-  invoke<{ runId: string }>("send_back_factory_item", { itemId, instruction });
+export const sendBackFactoryItem = (itemId: string, instruction: string, at?: DecisionContext): Promise<{ runId: string }> =>
+  invoke<{ runId: string }>("send_back_factory_item", { itemId, instruction, ...decidedOn(at) });
 
 /** FOR-FR-QJMR: `"pause factory (reason)"`. */
 export const pauseFactory = (reason: FactoryPauseReason) =>
   invoke<FactoryState>("pause_factory", { reason });
 
 /** FOR-FR-CEUR: `"resume factory"`. */
-export const resumeFactory = () => invoke<FactoryState>("resume_factory");
+export const resumeFactory = (at?: DecisionContext) => invoke<FactoryState>("resume_factory", decidedOn(at));
 
 /** FOR-FR-KNKB: `"set factory item profile (item_id, role, profile)"`. */
 export const setFactoryItemProfile = (
@@ -165,7 +164,8 @@ export const decideQueueProposal = (
   proposalId: string,
   decision: "accept" | "reject",
   planRevision: string,
-) => invoke<FactoryState>("decide_queue_proposal", { proposalId, decision, planRevision });
+  at?: DecisionContext,
+) => invoke<FactoryState>("decide_queue_proposal", { proposalId, decision, planRevision, ...decidedOn(at) });
 
 /** FOR-FR-KQRA: `"get factory settings"`. */
 export const getFactorySettings = () => invoke<FactorySettings>("get_factory_settings");
@@ -193,8 +193,8 @@ export const loadFactorySpend = (scope: SpendScope) =>
   invoke<Spend>("load_factory_spend", { scope });
 
 /** SPL-FR-OPOU: `"set factory limit (scope, limit)"`. */
-export const setFactoryLimit = (scope: SpendScope, limit: SpendLimit | null) =>
-  invoke<Spend>("set_factory_limit", { scope, limit });
+export const setFactoryLimit = (scope: SpendScope, limit: SpendLimit | null, at?: DecisionContext) =>
+  invoke<Spend>("set_factory_limit", { scope, limit, ...decidedOn(at) });
 
 /** HLI-FR-WQSZ: `"load hld index"`. */
 export const loadHldIndex = () => invoke<HldIndex>("load_hld_index");
@@ -212,12 +212,6 @@ export const loadTaskCoverage = () => invoke<TaskCoverage[]>("load_task_coverage
 /** FDS-FR-CNWP: `"open factory discussion (target)"`. */
 export const openFactoryDiscussion = (target: FactoryDiscussionTarget) =>
   invoke<Discussion>("open_factory_discussion", { target });
-
-/** FDS-FR-NGPJ: `"get factory discussion context (target, selection)"`. */
-export const getFactoryDiscussionContext = (
-  target: FactoryDiscussionTarget,
-  selection: FactorySelection,
-) => invoke<FactorySees>("get_factory_discussion_context", { target, selection });
 
 /**
  * GSD-FR-UQZH: `"add factory adhoc item (draft id, name, openspec change)"`. The

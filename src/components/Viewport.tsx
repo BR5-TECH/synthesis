@@ -8,7 +8,7 @@ import type { NamedDraftOutcome } from "../hooks/shell/draftActions";
 import type { GithubPollingController } from "../hooks/useGithubPolling";
 import { Dashboard } from "./Dashboard";
 import { FlowCanvas, fileBinding } from "./Flow";
-import { Editor } from "./Editor";
+import { EditorTab } from "./Editor/EditorTab";
 import { DiffView } from "./DiffView";
 import { SearchResults } from "./SearchResults";
 import { NewArtifactWorkspace } from "./NewArtifactWorkspace";
@@ -30,7 +30,6 @@ interface ViewportProps {
   activeT: Tab | undefined;
   onOpenArtifact: (item: OpenableArtifact) => void;
   onOpenRuns: () => void;
-  onOpenGit: () => void;
   /** EDT-FR-28: the shell-owned store the Editor's state outlives this mount in. */
   sessions: EditSessionStore;
   /** FLO-FR-30: the shell-owned store a Flow's graph and dirty state live in. */
@@ -70,17 +69,13 @@ interface ViewportProps {
    * token chosen, which is the shell's picker rather than a tab's.
    */
   /**
-   * NAW-FR-BJQX: open the run a locked draft's tab names — and the route the
-   * Dashboard's agent-activity rows take (DSH-FR-06, DSH-FR-07).
+   * NAW-FR-BJQX: open the run that the tab of a locked draft names.
    */
   onOpenRun: (runId: string) => void;
-  /**
-   * DSH-FR-12 / NAW-FR-03: open an existing draft in a New Artifact tab, by id.
-   * The Dashboard's Active workstreams rows are the only caller here.
-   */
+  /** NAW-FR-03: open an existing draft in a New Artifact tab, by its id. */
   onOpenDraft: (draftId: string) => void;
   /**
-   * DSH-FR-DFDW: open the Map tab on its Delivery lens, with one milestone
+   * MDL-FR-JIKK: open the Map tab on its Delivery lens, with one milestone
    * selected, or with none for null (per MDL-FR-JIKK).
    */
   onShowDeliveryItem?: (itemId: string | null) => void;
@@ -108,7 +103,11 @@ interface ViewportProps {
    */
   githubPolling?: GithubPollingController | null;
   /** MDL-FR-XMQU / MDL-FR-WAOZ: open a section of Project settings. */
-  onOpenProjectSettings?: (section: "delivery" | "github-polling" | "project") => void;
+  onOpenProjectSettings?: (section: "delivery" | "factory" | "github-polling" | "project") => void;
+  /** DSH-FR-YEAM: show the Notes panel. */
+  onOpenNotes?: () => void;
+  /** DSH-FR-YTLV: show a discussion in its own place, by its id. */
+  onRevealDiscussion?: (discussionId: string) => void;
   /** MDL-FR-DHHW / LIB-FR-18: reveal a file in the Project panel. */
   onRevealInProject?: (artifactId: string) => void;
   /** EDT-FR-GEHE: open a file as a click in the Project panel opens it. */
@@ -148,7 +147,7 @@ export function Viewport(props: ViewportProps) {
   );
   // MPV-FR-HGLN: each tab that shows a discussion holds its own review of plan
   // proposals. The Map tab holds the review of its map session, and the
-  // Dashboard shows no discussion.
+  // Dashboard has a review of its own in its side.
   if (!activeTab || activeTab === "dashboard" || activeT?.kind === "map") return surface;
   return (
     <InPlaceReviewScope key={activeT?.id ?? activeTab} openDraft={props.onOpenDraft}>
@@ -162,7 +161,6 @@ function ViewportSurface({
   activeT,
   onOpenArtifact,
   onOpenRuns,
-  onOpenGit,
   sessions,
   flows,
   drafts,
@@ -175,9 +173,9 @@ function ViewportSurface({
   draftsRevision,
   onGraduationStarted,
   onOpenRun,
-  onOpenDraft,
   onShowDeliveryItem,
   onCreateDraftForFlow,
+  onOpenDraft,
   onOpenDraftTab,
   onCloseTab,
   onDraftRenamed,
@@ -185,6 +183,8 @@ function ViewportSurface({
   onOverlayOpening,
   githubPolling,
   onOpenProjectSettings,
+  onOpenNotes,
+  onRevealDiscussion,
   onRevealInProject,
   projectKey,
 }: ViewportProps) {
@@ -197,18 +197,16 @@ function ViewportSurface({
   if (activeTab === "dashboard")
     return (
       <Dashboard
-        onOpenArtifact={onOpenArtifact}
-        onOpenRuns={onOpenRuns}
-        onOpenGit={onOpenGit}
-        // DSH-FR-12: an Active workstreams item opens that draft in a New
-        // Artifact tab — it opens no Project panel filter and no other surface.
-        onOpenDraft={onOpenDraft}
-        // DSH-FR-07: a run row opens the Runs bottom panel for that run.
+        sessions={sessions}
+        onOpenFile={(path) => onOpenArtifact({ id: path, name: path.split("/").pop() ?? path })}
         onOpenRun={onOpenRun}
-        // DSH-FR-DFDW: a milestone or the widget header opens the Map tab on
-        // its Delivery lens.
-        onShowDeliveryItem={onShowDeliveryItem}
-        // DSH-FR-DFDW / FRG-FR-YHJH: the Factory view is restored per project.
+        onOpenRuns={onOpenRuns}
+        // PRL-FR-OGVE / WQU-FR-PBWO: the Map tab on its Delivery lens.
+        onShowDeliveryItem={(itemId) => onShowDeliveryItem?.(itemId)}
+        onOpenNotes={onOpenNotes}
+        onRevealDiscussion={onRevealDiscussion}
+        onOpenSettings={onOpenProjectSettings && (() => onOpenProjectSettings("factory"))}
+        // DSH-FR-LQRT / DSD-FR-ZBAK: the view is restored per project.
         projectKey={projectKey}
       />
     );
@@ -337,7 +335,7 @@ function ViewportSurface({
       />
     );
   return (
-    <Editor
+    <EditorTab
       key={activeT?.artifactId ?? activeTab}
       artifactId={activeT?.artifactId}
       artifactName={activeT?.label}

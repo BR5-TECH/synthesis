@@ -238,6 +238,9 @@ export function PendingAttachmentStrip({
         >
           {item.input.kind === "url" ? (
             <Icon.Link size={11} />
+          ) : item.input.kind === "proposalHunk" ? (
+            // PCR-FR-LKWR: the edit or the diagram step that the message is about.
+            <Icon.Diff size={11} />
           ) : (
             <Icon.Paperclip size={11} />
           )}

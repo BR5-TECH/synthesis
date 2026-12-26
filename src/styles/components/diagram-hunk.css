@@ -88,3 +88,70 @@
   padding-left: var(--hunk-bleed);
   padding-right: var(--hunk-bleed);
 }
+
+/* DCR-FR-APBE, DCR-FR-KDBG: the chip of a hunk that changes a diagram has a
+   second row: the shown diagram, and what changes in its steps. The block
+   holds the space of both rows. The words of the mark in the corner say the
+   same counts, so they go while the chip is there. */
+.hunk--add.hunk--diagram-change { padding-top: 66px; }
+.hunk--diagram-change[data-focused="true"] > .hunk__tag { visibility: hidden; }
+.dds-chip__sides {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-sunken);
+  border-radius: var(--r-sm);
+}
+.dds-chip__side {
+  padding: 1px var(--sp-2);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: var(--fs-ui-xs);
+  cursor: pointer;
+}
+.dds-chip__side:hover { color: var(--fg-1); }
+.dds-chip__side[aria-pressed="true"] {
+  background: var(--bg-elevated);
+  color: var(--fg-1);
+  font-weight: var(--fw-semi);
+  box-shadow: var(--shadow-1);
+}
+.dds-chip__side:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.dds-chip__counts { color: var(--fg-2); padding-right: var(--sp-1); }
+
+/* DCR-FR-KDBG: the outline of a step. A new one is green, a changed one is
+   blue, and one that went is red in the current diagram. */
+/* `CalmInline` sets the scale of its drawing. A canvas with no scale has 1. */
+:root { --calm-scale: 1; }
+[data-step-mark="new"] { --step-outline: var(--ok); }
+[data-step-mark="changed"] { --step-outline: var(--accent); }
+[data-step-mark="removed"] { --step-outline: var(--danger); }
+[data-step-id] { cursor: pointer; }
+/* The canvas library lets no pointer reach a node that it cannot select. */
+.calm-canvas [data-step-id] { pointer-events: auto; }
+.calm-canvas [data-step-mark] { outline: calc(2px / var(--calm-scale, 1)) solid var(--step-outline); outline-offset: 1px; }
+/* DCR-FR-JGBZ: a step under the focus. An SVG node draws an outline in WebKit
+   and in Chromium alike. */
+[data-step-id]:focus { outline: none; }
+[data-step-id]:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+.calm-canvas [data-step-id]:focus-visible { outline: calc(3px / var(--calm-scale, 1)) solid var(--ring); }
+
+.dds-step {
+  position: absolute;
+  z-index: var(--z-base);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: 320px;
+  margin-top: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-3);
+  white-space: nowrap;
+}
+.dds-step__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-2); }

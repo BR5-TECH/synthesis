@@ -468,7 +468,7 @@ impl GlobalSettingsStore {
     // -- App preferences (GSS-FR-04) -------------------------------------
 
     pub fn load_app_preferences(&self) -> Result<AppPreferences, String> {
-        Ok(self.lock()?.app_preferences.clone())
+        Ok(self.lock()?.app_preferences.as_read())
     }
 
     /// GSS-FR-20: a whole-record write. The stored record is *replaced* by

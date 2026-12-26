@@ -31,6 +31,8 @@ import {
 } from "../../state/discussionSession";
 import { hunkPosition, hunkStateOf, reviewedHunkTotal } from "../../state/draftProposals";
 import { rereadHunks } from "../../state/proposalHunks";
+import { putHunkSubject, stepSubjectName, storedStep, type AskedStep } from "../../state/hunkSubject";
+import type { DiagramStep } from "../../diagram/diagramSteps";
 import { hunkDiscussionOf, openingHunkOf } from "../DraftDiscussion/hunkDiscussion";
 import type { HunkOpening } from "../DraftDiscussion/OpenDiscussion";
 import {
@@ -88,9 +90,12 @@ export function useHunkDiscussion(input: {
     : { kind: "draft", draftId: draftId ?? "" };
   const targetKey = discussionTargetKey(target);
 
-  /** DCR-FR-MTFD / DCR-FR-VBQN: Discuss on one change. */
+  /**
+   * DCR-FR-MTFD / DCR-FR-VBQN: Discuss on one change. DCR-FR-JGBZ: with a step
+   * of its diagram, that step is the subject of the message.
+   */
   const discuss = useCallback(
-    (hunkId: string) => {
+    (hunkId: string, about?: AskedStep) => {
       if (proposal === undefined) return;
       setFocusedHunk(reviewKey, hunkId);
       // DDS-FR-RHKW: the column comes back where it is hidden, by the route the
@@ -98,7 +103,17 @@ export function useHunkDiscussion(input: {
       if (showColumnInput) showColumnInput();
       else if (draftId) setDraftDiscussionHidden(draftId, false);
       const existing = hunkDiscussionOf(discussions, proposal.id, hunkId);
+      // CMS-FR-TQVB: exactly one of `draftId` and `artifactId`.
+      const reference: ProposalHunkReference = {
+        kind: "proposalHunk",
+        proposalId: proposal.id,
+        hunkId,
+        ...(artifactId ? { artifactId } : { draftId }),
+        path: proposal.path,
+        ...(about ? { step: storedStep(about.step) } : {}),
+      };
       if (existing) {
+        if (about) putHunkSubject(existing.id, reference, stepSubjectName(about));
         logInfo(["frontend"], "a change's discussion was shown", {
           draftId,
           artifactId,
@@ -110,10 +125,6 @@ export function useHunkDiscussion(input: {
         focusComposer();
         return;
       }
-      // CMS-FR-TQVB: exactly one of `draftId` and `artifactId`.
-      const reference: ProposalHunkReference = artifactId
-        ? { kind: "proposalHunk", proposalId: proposal.id, hunkId, artifactId, path: proposal.path }
-        : { kind: "proposalHunk", proposalId: proposal.id, hunkId, draftId, path: proposal.path };
       // DCR-FR-MTFD: the opening composer is the target's own, so the tag goes
       // into the text it already holds rather than into a second field.
       const handle = proposal.agent.kind === "agent" ? proposal.agent.handle : "";
@@ -221,5 +232,11 @@ export function useHunkDiscussion(input: {
     [draftId, artifactId, proposal],
   );
 
-  return { opening, discuss, discussNewDraft, cancel, opened };
+  /** DCR-FR-JGBZ: Ask on one step of the diagram of a change. */
+  const askStep = useCallback(
+    (hunkId: string, step: DiagramStep, diagramName: string) => discuss(hunkId, { step, diagramName }),
+    [discuss],
+  );
+
+  return { opening, discuss, askStep, discussNewDraft, cancel, opened };
 }

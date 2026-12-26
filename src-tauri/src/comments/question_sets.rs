@@ -71,6 +71,10 @@ pub struct PendingQuestionSet {
     /// advisors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advisors: Option<Attachment>,
+    /// TPL-FR-WSFI: the topic that the question comments get at the submission,
+    /// where the default agent asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic_id: Option<String>,
 }
 
 /// One question of a set, at the position the application assigned it.
@@ -444,8 +448,9 @@ pub(super) fn delete_question_set(
 /// CMS-FR-ECWC: delete the set the discussion holds where its id is
 /// `set_id`, and emit `"discussion question set changed"` with null. It
 /// appends no comment. A discussion that holds no set, or another set, is left
-/// as it is, and the call reports success. Registered as no Tauri command: the
-/// discard of a run at rest on a plan update is its one caller (OPU-FR-ZBXF).
+/// as it is, and the call reports success. Registered as no Tauri command: its
+/// callers are the discard of a run at rest on a plan update (OPU-FR-ZBXF) and the
+/// drop of a topic (TPL-FR-QHKG).
 pub fn delete_discussion_question_set<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &crate::fs::RootFs,

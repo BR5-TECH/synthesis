@@ -46,7 +46,16 @@ fn no_frontend_route_can_put_a_proposal_reference_on_a_comment() {
     let variants = input_variants(input);
     assert_eq!(
         variants,
-        vec!["Url", "Inline", "ProposalHunk", "NewDraftSubject", "NewChangeSubject", "MapNode"],
+        vec![
+            "Url",
+            "Inline",
+            "ProposalHunk",
+            // CMS-FR-LHGM: an input that the append always refuses.
+            "DecisionCards",
+            "NewDraftSubject",
+            "NewChangeSubject",
+            "MapNode",
+        ],
         "{input}"
     );
     // CMS-FR-OIUO: `map_node` is the one more reference kind a caller may
@@ -96,6 +105,7 @@ fn a_stored_attachment_is_one_of_the_listed_kinds() {
             "AgentSurface",
             "ChangeActionRequest",
             "RunStartProposal",
+            "DecisionCards",
             "MapNode",
             "MapPlanProposal",
             "Synthesis",
@@ -127,6 +137,11 @@ fn a_stored_attachment_is_one_of_the_listed_kinds() {
     let wire = serde_json::to_value(Attachment::RunStartProposal { item_ids: vec!["t1".into()] })
         .expect("json");
     assert_eq!(wire, serde_json::json!({ "kind": "runStartProposal", "itemIds": ["t1"] }));
+    // CMS-FR-LHGM.
+    let items = vec![DecisionCardItem { inbox_id: "i1".into(), title: "Merge?".into() }];
+    let wire = serde_json::to_value(Attachment::DecisionCards { items }).expect("json");
+    let item = serde_json::json!({ "inboxId": "i1", "title": "Merge?" });
+    assert_eq!(wire, serde_json::json!({ "kind": "decisionCards", "items": [item] }));
 }
 
 // CMS-FR-MKEV: the Synthesis participant is one fixed agent participant:
@@ -377,6 +392,7 @@ fn a_drafts_review_is_addressed_by_its_stable_id_and_a_move_leaves_it_there() {
                     option_descriptions: Vec::new(),
                     spoken_original: None,
                     tool_calls: Vec::new(),
+                    topic_id: None,
                 },
             ),
         ],
@@ -525,6 +541,7 @@ fn a_thread_is_read_by_its_id_alone_in_either_scope() {
                     option_descriptions: Vec::new(),
                     spoken_original: None,
                     tool_calls: Vec::new(),
+                    topic_id: None,
                 },
             ),
         ],

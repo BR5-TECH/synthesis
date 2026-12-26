@@ -325,6 +325,7 @@ fn an_answered_escalation_continues_its_pass() {
             summary: "The first one".to_string(),
             note: None,
         }],
+        None,
         Default::default(),
     )
     .expect("the answers");

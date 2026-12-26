@@ -94,7 +94,7 @@ describe("Factory command wrappers", () => {
       { itemId: "t1", instruction: "Wrong label" },
     ],
     ["pause_factory", () => factory.pauseFactory("author"), { reason: "author" }],
-    ["resume_factory", () => factory.resumeFactory(), undefined],
+    ["resume_factory", () => factory.resumeFactory(), {}],
     [
       "set_factory_item_profile",
       () => factory.setFactoryItemProfile("t1", "review", null),

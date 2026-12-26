@@ -10,6 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 
 import App from "./App";
+import { emptyConversation } from "./test/emptyConversation";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
 import type { Operation, TreeNode } from "./types";
@@ -232,6 +233,8 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { body: "", checksum: "dck" };
     case "save_draft_file_contents":
       return { checksum: "dck2" };
+    case "open_factory_discussion":
+      return emptyConversation();
     default:
       return undefined;
   }

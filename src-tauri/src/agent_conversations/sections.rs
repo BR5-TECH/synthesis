@@ -38,6 +38,9 @@ pub(super) use split::*;
 /// AGC-FR-JYBM / AGC-FR-TJDG: the agent surfaces of a thread.
 mod surfaces;
 pub(super) use surfaces::*;
+/// AGC-FR-WWPC, CMS-FR-LHGM: a step of a diagram, and the decision cards.
+mod cards;
+use cards::*;
 mod kind_label;
 /// AGC-FR-DKHT: a prompt proposal's hunk in a draft hunk's shape.
 mod prompt_view;
@@ -240,12 +243,14 @@ fn attachment_line(attachment: &comments::Attachment, reads: &AttachmentReads) -
         // AGC-FR-DKHT: the one change the comment is about, named by the id an
         // agent passes as `revises`. A change the read did not answer for keeps
         // the bare line with its id, so the reference is never lost.
-        comments::Attachment::ProposalHunk { proposal_id, hunk_id, path, .. } => {
-            match reads.hunks.get(&(proposal_id.clone(), hunk_id.clone())) {
+        comments::Attachment::ProposalHunk { proposal_id, hunk_id, path, step, .. } => {
+            let line = match reads.hunks.get(&(proposal_id.clone(), hunk_id.clone())) {
                 Some(change) => proposal_hunk_line(path, change),
                 None => format!("[about proposed edit {hunk_id} to {path}]"),
-            }
+            };
+            with_step(line, step.as_ref())
         }
+        comments::Attachment::DecisionCards { items } => decision_cards_line(items),
         // AGC-FR-ZZWP: a new-draft reference reads from the proposal store.
         comments::Attachment::NewDraftProposal { .. }
         | comments::Attachment::NewDraftSubject { .. } => {

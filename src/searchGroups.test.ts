@@ -33,6 +33,21 @@ describe("groupHits (SCH-FR-03 / SCH-FR-04 / SCH-FR-16)", () => {
     expect(groups[1].subgroups).toBeUndefined();
   });
 
+  it("SCH-FR-WAPP, SCH-FR-03: the conversation is the first group, names the agent, and shows the newest message first", () => {
+    resetHitOrdinals();
+    const message = (id: string, at: string) => hit({ id, group: "conversation", commentId: id, at });
+    const [first, second] = groupHits(
+      [
+        hit({ path: "a.spec.md", group: "artifact", subtype: "spec" }),
+        message("old", "2026-12-20T10:00:00Z"),
+        message("new", "2026-12-24T10:00:00Z"),
+      ],
+      "Ada",
+    );
+    expect([first.title, second.title]).toEqual(["Conversation with Ada", "Artifacts"]);
+    expect(first.hits.map((h) => h.id)).toEqual(["new", "old"]);
+  });
+
   it("SCH-FR-03, ASC-FR-02: the Artifacts subtypes are exactly the nine built-in types other than Document", () => {
     resetHitOrdinals();
     const nine = [

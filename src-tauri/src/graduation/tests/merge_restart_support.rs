@@ -116,6 +116,7 @@ pub(super) fn answered(fx: &Fixture, run: &GraduationRun) -> GraduationRun {
             summary: "The first one".to_string(),
             note: None,
         }],
+        None,
         Default::default(),
     )
     .expect("the answers are accepted");
@@ -152,7 +153,11 @@ pub(super) fn live(fx: &Fixture) -> (BTreeMap<String, String>, BTreeMap<String, 
             reference.peel_to_commit().map(|commit| commit.id().to_string()).unwrap_or_default();
         refs.insert(name, target);
     }
-    (refs, tree_under(&fx.root()))
+    // The store of the fixture stands in the same folder, and the answer of the
+    // author is a line of its decision record.
+    let mut tree = tree_under(&fx.root());
+    tree.retain(|path, _| !path.starts_with("comments/"));
+    (refs, tree)
 }
 
 /// The run that holds the project's worktree, where one does.

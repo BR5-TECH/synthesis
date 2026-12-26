@@ -57,6 +57,8 @@ import { assistedWorkSeeds, setAssistanceStopped } from "./mock-assisted-work";
 import { installRunLogHooks, readCallDetail, readOutline, readRows, runLogRun, runLogSeeds } from "./mock-run-log";
 import { timelineActivitySeeds, timelineRunSeeds } from "./mock-run-timeline";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
+import { conversationHits, conversationInvoke, recordDecision } from "./mock-conversation";
+import { acceptedRows } from "./mock-factory-go";
 import { factoryDecideInvoke } from "./mock-factory-decide";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
 import { CALM_TEMPLATES } from "../../../../src/calm/templates";
@@ -2676,6 +2678,8 @@ function hunksBetween(current: string, next: string, idPrefix: string): any[] {
 
 /** PCP-FR-LDHK: the changes each prompt proposal holds, built on first use. */
 const promptHunks: Record<string, any[]> = {};
+/** PCP-FR-IYQE: the text before and after the last acceptance of each proposal. */
+const promptUndo: Record<string, { body: string; accepted: string }> = {};
 function promptBody(artifactId: string): string {
   return artifactBodies[artifactId]?.body ?? seededArtifactBody(artifactId);
 }
@@ -2917,6 +2921,10 @@ function seedHunkBlockProposals(): void {
       mermaidFence.replace("  B -->|no| A", "  B -->|no| D[Retry]\n  D --> A"), undefined, true),
   ];
   promptProposalContent["hb-mermaid"] = diaDoc;
+  // PCP-FR-XDXJ: what changes, in the words of the agent.
+  promptHunks["hb-doc"][0].title = "State is plain text";
+  promptHunks["hb-doc"][2].title = "No folder detail of the drafts";
+  promptHunks["hb-mermaid"][0].title = "The no branch goes through a retry";
 
   // The whole Architecture file.
   const arch = "architecture/system.calm.json";
@@ -5359,7 +5367,8 @@ const diffPayload = {
 };
 
 let prefs: Record<string, unknown> = {
-  theme: "light",
+  // `?theme=dark` starts in the dark theme.
+  theme: harnessValue("theme") ?? "light",
   // GSS-FR-25 / CHG-FR-34: the Changes panel's footer action, which the
   // graduation start preflight opens its own control on and never writes back
   //. Seeded so both branches are reachable in one step:
@@ -9339,7 +9348,43 @@ const mockFailCommands = new Set(
 const mockEmptyCommands = new Set<string>();
 (globalThis as Record<string, unknown>).__mockEmptyCommands = mockEmptyCommands;
 
+/** The kind of the record of each decision command (CTL-FR-JIAA). */
+const DECISIONS: Record<string, [kind: string, words: string]> = {
+  answer_graduation_escalation: ["answer", "You answered"],
+  merge_factory_item: ["merge", "You merged"],
+  send_back_factory_item: ["send_back", "You sent back"],
+  restart_factory_item: ["restart", "You started again"],
+  discard_graduation_run: ["discard", "You discarded the run of"],
+  go_factory: ["go", "You gave the Go for"],
+  resume_factory: ["resume", "You resumed"],
+  decide_follow_up: ["follow_up", "You decided the follow-up"],
+  decide_queue_proposal: ["queue", "You decided the order of"],
+  accept_prompt_change_hunks: ["edits", "You accepted edits of"],
+  decline_prompt_change_proposal: ["edits", "You rejected edits of"],
+};
+
+/** CTL-FR-FCTC: a decision that names its card is recorded, and its item leaves the inbox. */
 export async function invoke(cmd: string, args?: Record<string, any>): Promise<any> {
+  const at = args?.decidedAt;
+  const row = at?.inboxId ? (await answer("list_factory_inbox")).find((i: any) => i.id === at.inboxId) : null;
+  const result = await answer(cmd, args);
+  const known = at && DECISIONS[cmd];
+  if (known) {
+    const path = cmd.includes("prompt_change") ? promptRow(String(args?.proposalId))?.path : null;
+    const name = path?.split("/").pop() ?? row?.title ?? "the plan";
+    if (row) acceptedRows.add(row.id);
+    recordDecision({
+      kind: known[0],
+      subject: { kind: path ? "file" : "item", ref: path ?? row?.itemId ?? null, name },
+      words: `${known[1]} ${name}`,
+      ...at,
+    });
+    fireBus("factory-inbox-changed", {});
+  }
+  return result;
+}
+
+async function answer(cmd: string, args?: Record<string, any>): Promise<any> {
   if (mockFailCommands.has(cmd)) throw harnessValue("mockFailCode") ?? "io_error";
   if (mockEmptyCommands.has(cmd)) return [];
   // OCW-FR-TRLG / OCW-FR-COLR: the discussions and the edit proposal of the
@@ -9348,7 +9393,10 @@ export async function invoke(cmd: string, args?: Record<string, any>): Promise<a
   if (moves) return moves.value;
   const change = openspecDiscussionInvoke(cmd, args ?? {});
   if (change !== NOT_HANDLED) return change;
-  // FFL / MGD / RCT: the Factory Floor, the merge decision, and Reconcile (see mock-factory-decide.ts).
+  // DSH / TPL / CTL: the Dashboard conversation (see mock-conversation.ts).
+  const conversation = conversationInvoke(cmd, args ?? {});
+  if (conversation !== NOT_HANDLED) return conversation;
+  // FFL / MGD / RCT: the Factory columns, the merge decision, and Reconcile (see mock-factory-decide.ts).
   const factoryDecide = factoryDecideInvoke(cmd, args ?? {});
   if (factoryDecide !== NOT_HANDLED) return factoryDecide;
   // HLE / RMP: the roadmap discussion and its plan proposal (see mock-factory-surfaces.ts).
@@ -11754,6 +11802,41 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * (`acceptance_incomplete` on the resolving acceptance), and
      * `?promptNotAPrompt` (the target no longer resolving as a prompt).
      */
+    /**
+     * PCP-FR-ZIHB: the named changes, in order, as one acceptance. PCP-FR-IYQE:
+     * it replaces the one that an undo takes back.
+     */
+    case "accept_prompt_change_hunks": {
+      const id = String(a.proposalId ?? "");
+      const row = promptRow(id);
+      if (!row) throw "proposal_not_found";
+      const prior = promptBody(row.artifactId);
+      let outcome: any;
+      for (const hunkId of a.hunkIds as string[]) {
+        outcome = await invoke("accept_prompt_change_hunk", { proposalId: id, hunkId });
+      }
+      promptUndo[id] = { body: prior, accepted: promptBody(row.artifactId) };
+      row.undoable = [...(a.hunkIds as string[])];
+      return { ...outcome, proposal: { ...row } };
+    }
+    /** PCP-FR-NTEQ, PCP-FR-GKKM: take back the last acceptance. */
+    case "undo_prompt_change_acceptance": {
+      const id = String(a.proposalId ?? "");
+      const row = promptRow(id);
+      const kept = promptUndo[id];
+      if (!row) throw "proposal_not_found";
+      if (!kept || !row.undoable?.length) throw "nothing_to_undo";
+      if (harnessFlag("promptUndoFails") || promptBody(row.artifactId) !== kept.accepted) throw "file_changed";
+      artifactBodies[row.artifactId] = { body: kept.body, checksum: `sha-applied-${nextArtifactChecksum++}` };
+      for (const r of row.ledger) {
+        if (row.undoable.includes(r.id)) Object.assign(r, { state: "pending", decidedAt: null });
+      }
+      row.undoable = null;
+      row.state = "pending";
+      recountProposal(row);
+      fireBus("prompt-change-proposals-changed", { artifactId: row.artifactId, proposal: { ...row }, cause: "decided" });
+      return { proposal: { ...row }, resolved: false, originKind: "artifact_comment" };
+    }
     case "accept_prompt_change_hunk":
     case "reject_prompt_change_hunk": {
       const id = String(a.proposalId ?? "");
@@ -11787,6 +11870,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           if (at === -1) throw "anchor_lost";
           next = prior.slice(0, at) + String(hunk.after ?? "") + prior.slice(at + before.length);
         }
+        promptUndo[id] = { body: prior, accepted: next };
+        row.undoable = [hunkId];
         artifactBodies[row.artifactId] = {
           body: next,
           checksum: `sha-applied-${nextArtifactChecksum++}`,
@@ -12740,8 +12825,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       const id = `search-${++searchSeq}`;
       setTimeout(() => {
         const fire = (globalThis as any).__fireBusEvent;
-        fire?.("search-results", { searchId: id, hits: searchHits });
-        fire?.("search-ended", { searchId: id, reason: "completed", total: searchHits.length });
+        const hits = [...conversationHits(String(a.query ?? "")), ...searchHits];
+        fire?.("search-results", { searchId: id, hits });
+        fire?.("search-ended", { searchId: id, reason: "completed", total: hits.length });
       }, 30);
       return id;
     }

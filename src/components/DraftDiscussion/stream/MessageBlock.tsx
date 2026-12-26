@@ -23,7 +23,7 @@ import {
   QuestionWithDescriptions,
 } from "../../discussion/OptionDescriptions";
 import { CommentAttachmentList } from "../../CommentAttachments";
-import { CommentExtras } from "./commentExtras";
+import { CommentExtras, useStreamNames } from "./commentExtras";
 import { formatRelative } from "../../ProjectPicker";
 import { Icon } from "../../icons";
 import type { AgentRoster } from "../../agentTags";
@@ -99,6 +99,8 @@ export function MessageBlock({
   actions,
 }: MessageBlockProps) {
   const participantLabel = useParticipantLabel();
+  const names = useStreamNames();
+  const timeOf = names?.timeOf ?? formatRelative;
   const head = comments[0];
   const title = participantTitle(head.author);
   // FFL-FR-LJHT: an event of the Factory is no message of a person.
@@ -111,7 +113,7 @@ export function MessageBlock({
             <span className="dds-event__word">Event</span>
             <span className="dds-event__text">{events[at]?.join(" ")}</span>
             <span className="dds-stream__time" title={comment.createdAt}>
-              {formatRelative(comment.createdAt)}
+              {timeOf(comment.createdAt)}
             </span>
           </div>
         ))}
@@ -133,13 +135,14 @@ export function MessageBlock({
           className="dds-message__author"
           data-agent={head.author.kind === "agent" || undefined}
         >
-          {participantLabel(head.author)}
+          {head.author.kind === "agent" && names?.agentMark}
+          {own && names ? names.own : participantLabel(head.author)}
         </span>
         {/* CTA-FR-KFUF / CTA-FR-KYPK: the role the agent answered under, from
             this comment's own snapshot. Absent and empty both render nothing. */}
         {title && <span className="dds-message__role">{title}</span>}
         <span className="dds-stream__time" title={head.createdAt}>
-          {formatRelative(head.createdAt)}
+          {timeOf(head.createdAt)}
         </span>
         {/* DDS-FR-FKZL: the actions sit at the trailing end of this row. The
             pointer reveals them; the keyboard reaches them at all times, which

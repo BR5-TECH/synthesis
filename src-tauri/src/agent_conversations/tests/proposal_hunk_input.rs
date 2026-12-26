@@ -28,6 +28,7 @@ fn record_one(
                 lead: None,
                 trail: None,
                 note: None,
+                title: None,
                 diagram: false,
                 diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
             }],
@@ -79,6 +80,7 @@ fn reference_to(
         draft_id: Some(proposal.draft_id.clone()),
         artifact_id: None,
         path: proposal.path.clone(),
+        step: None,
     }
 }
 
@@ -175,6 +177,7 @@ fn a_proposal_hunk_that_cannot_be_read_keeps_a_bare_line_with_its_id() {
             draft_id: Some(draft_id.clone()),
             artifact_id: None,
             path: "prompt.md".into(),
+            step: None,
         },
         "@arch what about this?",
         "2099-01-03T00:00:00Z",

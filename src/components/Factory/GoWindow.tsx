@@ -483,12 +483,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
             target={{ kind: "factory", surface: "batch", subject: milestone }}
             column={factoryColumn(`batch:${milestone ?? "project"}`)}
             selection={milestone ? { itemId: milestone } : {}}
-            fallbackSees={[
-              { kind: "batch", label: `go ${rows.length} CRs`, ref: null },
-              { kind: "spend", label: `${facts.scopeName} spend so far`, ref: null },
-              { kind: "limits", label: "run limits", ref: null },
-              { kind: "isolation", label: "no source code", ref: null },
-            ]}
+            about={null}
             hidden={false}
             focusSignal={0}
             noun="batch"

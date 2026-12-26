@@ -19,6 +19,7 @@ import {
 import type { CalmLayout, CalmResult } from "../calm/types";
 import { CalmInline } from "./CalmDiagram/CalmInline";
 import type { DiagramKind } from "./diagramKind";
+import type { FigureSteps } from "./DraftDiscussion/diagramStepMarks";
 import {
   cachedDiagram,
   forgetTransientFailures,
@@ -79,12 +80,19 @@ export function forgetFenceTransientFailures(): void {
 
 const roots = new WeakMap<Element, Root>();
 
-/** CAD-FR-IPRR: mounts the inline canvas of `layout` into `figure`. */
-export function mountCalmFigure(figure: HTMLElement, layout: CalmLayout): void {
+/**
+ * CAD-FR-IPRR: mounts the inline canvas of `layout` into `figure`. `steps`
+ * makes each node a step of a diagram hunk (DCR-FR-KDBG).
+ */
+export function mountCalmFigure(
+  figure: HTMLElement,
+  layout: CalmLayout,
+  steps: FigureSteps | null = null,
+): void {
   figure.classList.add("calm-figure");
   const root = createRoot(figure);
   roots.set(figure, root);
-  root.render(createElement(CalmInline, { layout }));
+  root.render(createElement(CalmInline, { layout, steps }));
 }
 
 /** Unmounts every inline canvas under `dom`, when its widget is destroyed. */

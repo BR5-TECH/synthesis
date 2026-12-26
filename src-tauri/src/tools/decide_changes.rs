@@ -637,6 +637,7 @@ pub fn hunk_attachment(
         artifact_id,
         change,
         path: path.to_string(),
+        step: None,
     }
 }
 

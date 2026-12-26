@@ -30,6 +30,8 @@ import {
 import {
   discussionTargetKey,
   type Discussion,
+  type FactoryDiscussionTarget,
+  type FactoryTabTarget,
   type OpenableArtifact,
   type Tab,
 } from "../../types";
@@ -38,8 +40,10 @@ import {
   changeColumn,
   documentColumn,
   fileColumn,
+  factoryKindColumn,
   setColumnHidden,
 } from "../../state/discussionColumn";
+import { openFactoryTab } from "../../state/factoryTabs";
 import {
   openCollectionDocumentById,
   requestDocumentDiscussion,
@@ -58,6 +62,8 @@ export interface DiscussionActionDeps {
   openDraft: (draft: { id: string; name: string }) => void;
   /** SMP-FR-QHBV: open or focus the Map tab. */
   openMap: () => void;
+  /** CMP-FR-SGFN: open or focus the Dashboard. */
+  goHome: () => void;
   /** SMP-FR-QHBV: the map session, whose column shows the thread. */
   specMap: SpecMapSessionStore;
   sessions: EditSessionStore;
@@ -103,6 +109,28 @@ export function tabShows(tab: Tab, reveal: DiscussionReveal): boolean {
   );
 }
 
+/** The tab that docks a Factory thread, or null for the Dashboard conversation. A batch has no tab. */
+export function factoryTabOf(target: FactoryDiscussionTarget, discussionId: string | null): FactoryTabTarget | null {
+  const { surface, subject } = target;
+  switch (surface) {
+    case "reconcile":
+      return { kind: "reconcile" };
+    case "roadmap":
+      return discussionId ? { kind: "roadmap", discussionId, subject } : null;
+    case "feature":
+      return subject ? { kind: "plan_feature", itemId: subject } : null;
+    case "change_request":
+      return subject ? { kind: "change_request", itemId: subject } : null;
+    case "run":
+    case "failure":
+      return subject ? { kind: "run", runId: subject } : null;
+    case "merge":
+      return subject ? { kind: "merge", itemId: subject } : null;
+    default:
+      return null;
+  }
+}
+
 export function createDiscussionActions(
   deps: DiscussionActionDeps,
 ): DiscussionActions {
@@ -114,6 +142,7 @@ export function createDiscussionActions(
     openArtifact,
     openDraft,
     openMap,
+    goHome,
     specMap,
     sessions,
     setFocusThread,
@@ -212,6 +241,18 @@ export function createDiscussionActions(
       openOpenSpecChange({ kind: "stream", streamId: target.streamId }, target.change, {
         file: reveal.fragmentTarget?.path ?? null,
       });
+      return;
+    }
+    // CMP-FR-SGFN / FFL-FR-JDKN: the Dashboard conversation is on the Dashboard,
+    // and the thread of each other Factory surface is in the column of its tab.
+    if (target.kind === "factory") {
+      const tab = factoryTabOf(target, reveal.discussionId ?? null);
+      if (tab === null) {
+        goHome();
+        return;
+      }
+      setColumnHidden(factoryKindColumn(target.surface === "failure" ? "run" : target.surface), false);
+      openFactoryTab(tab);
       return;
     }
     // CVP-FR-YITW: a document owner is shown in the discussion column of its

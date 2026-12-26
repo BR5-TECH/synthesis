@@ -22,18 +22,18 @@ The roadmap proposal is the Decompose stage of the Factory (FA-2, FA-3). A plann
 11. **RMP-FR-HUZJ** **Reject** invokes `reject_map_plan_row`. **Discuss** focuses the discussion composer with a reference to the card. **Move to…** offers the milestones of the plan catalog, and sets the milestone field of the card as a row edit (per `MPV-map-proposal-review.md`), which **Accept feature** then sends.
 12. **RMP-FR-JZOA** Under the cards the tab shows the muted line `A feature that you do not accept gets no tasks and no runs.`
 13. **RMP-FR-WVPE** The discussion column has two views: **Discussion** and **Coverage**. **Coverage** lists the unplanned HLD features of `load_hld_gaps`, each with the cards of the open proposal that cite it, and marks the features that no card cites.
-14. **RMP-FR-OHTM** The discussion column of the tab is the Factory discussion of the surface `roadmap`, with the agent that `roles` of `"get factory state"` names for the `planning` slot, and follows `FFL-factory-floor.md` for its toggle, presets, Sees line, and proposal cards. Its Sees line follows the selected card.
+14. **RMP-FR-OHTM** The discussion column of the tab is the Factory discussion of the surface `roadmap`, with the agent that `roles` of `"get factory state"` names for the `planning` slot, and follows `FFL-factory-floor.md` for its toggle, presets, and proposal cards. The selected card is the subject of the next message.
 15. **RMP-FR-DXVQ** **Open full feature** opens the **full feature view** over the content of the tab, centred, as `MPV-map-proposal-review.md` MPV-FR-ZQRE places its sheet. `Escape` closes it, and the focus returns to the card.
 16. **RMP-FR-EHXP** The view header shows the decision state, the ID, the name, the line `@<agent> · <milestone> · after <item> · cites <IDs>`, and the position `N of M` among the feature cards of the tab.
 17. **RMP-FR-UUAH** A leading outline lists **Summary and value**, **Stories** with one entry for each story and its scenario count, and **More**: **Qualities**, **Out of scope**, and **Open questions** with its count. Activating an entry scrolls the text to it. The outline footer shows the scenario count, the line count, and where the stories live.
-18. **RMP-FR-ZBFI** The text shows the body of the row as typeset Markdown. Gherkin scenarios show in Gherkin fences with the keyword styling of `EDT-editor.md` EDT-FR-GKWT. Selecting a scenario marks it `Selected · in the discussion` and makes it the selection of the Sees line.
+18. **RMP-FR-ZBFI** The text shows the body of the row as typeset Markdown. Gherkin scenarios show in Gherkin fences with the keyword styling of `EDT-editor.md` EDT-FR-GKWT. Selecting a scenario marks it `Selected · in the discussion` and makes it the subject of the next message.
 19. **RMP-FR-NAZM** An update of the row by the agent shows in the text as the body diff of `MPV-map-proposal-review.md` MPV-FR-ZFDO, until the author accepts or rejects the feature.
 20. **RMP-FR-IHMA** A decision bar at the bottom of the view shows `J K next, previous`, **Edit stories**, **Discuss**, **Reject**, and **Accept feature**, with the line `Accept adds the feature and its stories to the plan. No tasks start until you approve its change requests.` `J` and `K` show the next and the previous card.
 21. **RMP-FR-EEOU** **Edit stories** makes the body of the row editable in place, and keeps the edit as a row edit that **Accept feature** sends (per `../core/MPR-map-plan-proposals.md`).
 22. **RMP-FR-DNBG** The view header holds **Open as tab**, which opens the same view as a **feature tab** identified by the discussion id and the row key, and closes the overlay.
 22. **RMP-FR-VHAE** A feature that is already in the plan opens in the same full feature view, from the HLD editor, the work queue, or the inbox. Its text comes from `"load feature stories (item_id)"`, and the outline footer names the file path or `issue body` as the place of the stories.
 22. **RMP-FR-WOTA** The full feature view of a feature in the plan shows no **Edit stories** and no **Accept feature**. Its decision bar shows **Approve** or **Revoke approval** by its approval state, and **Open stories**, which opens the stories file in the editor or the issue in the browser. Stories in a Flow description show no **Open stories**.
-22. **RMP-FR-ISEC** **Open stories** of an issue opens the issue URL that the delivery source and the issue number give. The Sees selection of a card that is not accepted is its first cited HLD feature.
+22. **RMP-FR-ISEC** **Open stories** of an issue opens the issue URL that the delivery source and the issue number give. The subject of a card that is not accepted is its first cited HLD feature.
 22. **RMP-FR-AEOG** The label of a feature tab is the name of the feature. A feature tab of a proposal row takes the name of its row.
 22. **RMP-FR-OZFI** In a feature tab, a separator stands between the outline and the text. A drag and the arrow keys move it, on the terms of `DDS-draft-discussion.md` DDS-FR-PNXR. The width of the outline is restored in each feature tab.
 22. **RMP-FR-DTUN** In a feature tab, the text and the discussion column use the split of `DDS-draft-discussion.md` DDS-FR-PNXR, and the toggle of `FFL-factory-floor.md` FFL-FR-GXXV stands at the trailing end of the tab's action row. The split and the hidden state are those of the surface kind `feature`.
@@ -55,7 +55,7 @@ The roadmap proposal is the Decompose stage of the Factory (FA-2, FA-3). A plann
 ## Wireframes
 ```
 ┌ Roadmap proposal ─────────────────────────────────────────────┬ Discussion | Coverage  @planner ┐
-│ @planner · read HLD, specs, plan · no source code             │ Sees proposal M3 F-n HLD …      │
+│ @planner · read HLD, specs, plan · no source code             │                                 │
 │ N of M HLD features planned or specified    N of M decided    │ …thread…                        │
 │ RELEASE R1 <name> · group of milestones                       │ ┌ proposal card ─────────────┐  │
 │ ▸ M1 <name>  done · N features                                │ │ [Plan F-n in M2] [Plan all]│  │
@@ -71,7 +71,7 @@ The roadmap proposal is the Decompose stage of the Factory (FA-2, FA-3). A plann
 ┌ full feature view ───────────────────────────────────────────── [Open as tab] [×] ┐
 │ [to decide] F-n <name>   @planner · M3 · after F-n · cites FA-16, RM-2   2 of 3  │
 ├ Outline ───────────┬ text ─────────────────────────────────┬ Discussion ─────────┤
-│ Summary and value  │ <summary>                             │ Sees F-n S1 · sc. 2 │
+│ Summary and value  │ <summary>                             │                     │
 │ Stories · 3        │ S1 Hand over · 3 scenarios            │ …                   │
 │  S1 Hand over 3    │ ```gherkin                            │                     │
 │ More               │ Scenario: …                           │                     │

@@ -157,6 +157,7 @@ fn text_form(item: &ProposedHunk, before: Option<String>, after: Option<String>)
         lead: None,
         trail: None,
         note: item.note.clone(),
+        title: item.title.clone(),
         diagram: true,
         diagram_form: item.diagram_form,
     }

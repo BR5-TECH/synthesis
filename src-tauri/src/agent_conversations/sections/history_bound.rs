@@ -50,16 +50,21 @@ impl TailPieces {
 /// never cut, so a tail can stay above half.
 pub(in crate::agent_conversations) fn history_tail(
     roots: Roots<'_>,
-    target: &DiscussionTarget,
+    thread: &Discussion,
     questions: Option<String>,
     bound: usize,
 ) -> (String, bool) {
+    let target = &thread.target;
+    // AGC-FR-KSWV: the Dashboard conversation is about no file, and it holds the
+    // proposals that its own comments carry.
+    let carried = carried_proposals(roots, thread);
+    let proposed = if carried.is_empty() { std::slice::from_ref(target) } else { &carried };
     let half = bound / 2;
     let mut pieces = TailPieces {
         decomposition: decomposition_text_within(roots, target, usize::MAX),
         action_requests: action_requests_text(roots, target),
         split: split_text(roots, target),
-        proposal: open_proposal_text(roots, target),
+        proposal: open_proposals_text_within(roots, proposed, usize::MAX),
         questions,
     };
     let mut cut = false;
@@ -82,7 +87,7 @@ pub(in crate::agent_conversations) fn history_tail(
         if let Some(proposal) = &pieces.proposal {
             let others = pieces.chars() - proposal.chars().count();
             let room = half.saturating_sub(others);
-            let bounded = open_proposal_text_within(roots, target, room);
+            let bounded = open_proposals_text_within(roots, proposed, room);
             if bounded.as_ref() != Some(proposal) {
                 pieces.proposal = bounded;
                 cut = true;
@@ -96,6 +101,12 @@ pub(in crate::agent_conversations) fn history_tail(
 /// dropped.
 pub(in crate::agent_conversations) fn omitted_comments_line(count: usize) -> String {
     format!("[Earlier comments omitted: {count} comments.]\n")
+}
+
+/// The count of [`omitted_comments_line`], where `text` is that line.
+pub(in crate::agent_conversations) fn omitted_count(text: &str) -> Option<usize> {
+    let count = text.strip_prefix("[Earlier comments omitted: ")?;
+    count.strip_suffix(" comments.]\n")?.parse().ok()
 }
 
 /// The characters of text a comment's parts hold. Images are not counted, as

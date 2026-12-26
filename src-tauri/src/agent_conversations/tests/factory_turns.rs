@@ -52,7 +52,7 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
     assert_eq!(kind, OriginKind::FactoryDiscussion(FactorySlot::Floor));
     assert_eq!(kind.as_str(), "factory_discussion");
     let request = first_request(&h, &thread);
-    assert!(request.instructions.contains("You are on the **Factory Floor**"));
+    assert!(request.instructions.contains("You are in the **Dashboard conversation**"));
     let tools = names(&request);
     for name in crate::tools::factory_tools::NAMES.into_iter().chain([
         crate::tools::ask_discussion_questions::NAME,
@@ -63,6 +63,7 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
         crate::tools::file_read::NAME,
         crate::tools::propose_new_draft::NAME,
         crate::tools::propose_prompt_changes::NAME,
+        crate::tools::propose_diagram_changes::NAME,
     ]) {
         assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");
     }
@@ -70,7 +71,6 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
         crate::tools::request_document_export::NAME,
         crate::tools::show_surface::NAME,
         crate::tools::propose_draft_changes::NAME,
-        crate::tools::propose_diagram_changes::NAME,
         crate::tools::decide_prompt_changes::NAME,
         crate::tools::decide_draft_changes::NAME,
     ] {
@@ -102,17 +102,21 @@ fn open_project(h: &Harness) {
     project.set_store(root);
 }
 
-// FDS-FR-IWBN: the answers to a question set go to the agent of the slot, and to
-// no second agent where the author named one in the thread: the surface
-// dispatches that one.
+// FDS-FR-IWBN: the answers to a question set of the Dashboard conversation go to the
+// agent that asked. The backend starts the turn of the default agent, also where the
+// author named another one before, and the surface dispatches each other agent.
 #[test]
 fn the_answers_of_a_question_set_start_the_slot_turn_alone() {
-    for (opening, turns) in [("What is next?", 2), ("@arch what is next?", 1)] {
-        answers_after(opening, turns);
+    for (opening, asker, turns) in [
+        ("What is next?", "Gerald", 2),
+        ("What does @arch say?", "Gerald", 2),
+        ("@arch what is next?", "arch", 1),
+    ] {
+        answers_after(opening, asker, turns);
     }
 }
 
-fn answers_after(opening: &str, turns: usize) {
+fn answers_after(opening: &str, asker: &str, turns: usize) {
     use super::question_set_turns::{asks_questions, two_questions};
     let h = Harness::scripted(vec![
         Ok(asks_questions(two_questions())),
@@ -124,7 +128,6 @@ fn answers_after(opening: &str, turns: usize) {
     open_project(&h);
     let app = h.app.handle().clone();
     let thread = thread_on(&h, FactorySurface::Floor, opening);
-    let asker = if opening.starts_with('@') { "arch" } else { "Gerald" };
     let origin = ConversationOrigin::of(&thread);
     h.dispatch(asker, origin, &thread.comments[0].id).expect("dispatch");
     deliver_queued_events(&h);

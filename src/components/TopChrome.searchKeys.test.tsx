@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { resetAppPreferencesCache } from "../state/appPreferences";
-import { createEventBus, hit, resetHitOrdinals } from "../test/searchEvents";
+import {
+  readConversationSearch,
+  resetDashboardRequestsForTest,
+  takeDashboardRequest,
+} from "../state/dashboardRequests";
+import { createEventBus, emitResults, hit, resetHitOrdinals } from "../test/searchEvents";
 import {
   Harness,
   overlayMarker,
@@ -17,6 +22,7 @@ import type { SearchHit } from "../types";
 // (SCH-FR-PGIB), the arrow keys between the results (SCH-FR-MWBM), the key
 // hint (SNV-FR-OBPP), and keys of an IME composition (SNV-FR-PZJJ). The
 // harness and the stubs are those of `TopChrome.test.tsx`.
+type User = ReturnType<typeof userEvent.setup>;
 const bus = createEventBus();
 let searchIds: string[] = [];
 const invokeMock = vi.fn();
@@ -184,6 +190,74 @@ describe("the arrow keys between the results (SCH-FR-MWBM)", () => {
 
     await user.keyboard("{ArrowDown}");
     expect(searchInput()).toHaveFocus();
+  });
+});
+
+describe("the conversation in the search (SCH-FR-WAPP, SCH-FR-XNFR, SCH-FR-JBWZ)", () => {
+  beforeEach(resetDashboardRequestsForTest);
+  const message = () =>
+    hit({
+      id: "m1",
+      name: "message",
+      group: "conversation",
+      commentId: "c1",
+      author: "Gerald",
+      topic: "Refunds",
+      at: "2020-03-04T12:00:00Z",
+      line: undefined,
+      snippet: "a shop can refund in parts",
+    });
+
+  it("SCH-FR-WAPP, SCH-FR-JBWZ, TLN-FR-QTYX: a message shows its facts, and the query stays after it opened", async () => {
+    const onActivateSearchHit = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness onActivateSearchHit={onActivateSearchHit} />);
+    await user.type(searchInput(), "refund");
+    await waitFor(() => expect(searchIds).toHaveLength(1));
+    act(() => emitResults(bus, searchIds[0], [message()]));
+
+    const row = (await screen.findByText("Refunds")).closest(".search-result-entry") as HTMLElement;
+    expect(row).toHaveTextContent(/2020.*Gerald.*Refunds.*a shop can refund in parts/);
+    expect(readConversationSearch()).toEqual({
+      open: true,
+      query: "refund",
+      commentIds: new Set(["c1"]),
+      times: ["2020-03-04T12:00:00Z"],
+    });
+    await user.click(screen.getByText("Refunds"));
+
+    expect(onActivateSearchHit).toHaveBeenCalledWith(expect.objectContaining({ commentId: "c1" }));
+    expect(overlayMarker()).not.toBeInTheDocument();
+    expect(readConversationSearch().open).toBe(false);
+    expect(searchInput()).toHaveValue("refund");
+  });
+
+  afterEach(() => {
+    delete (window.navigator as { platform?: string }).platform;
+  });
+
+  it.each([
+    ["Linux x86_64", "Ctrl+Enter in the input", (user: User) => user.keyboard("{Control>}{Enter}{/Control}")],
+    ["MacIntel", "Cmd+Enter in the input", (user: User) => user.keyboard("{Meta>}{Enter}{/Meta}")],
+    ["MacIntel", "the last row", (user: User) => user.click(screen.getByRole("button", { name: /^Ask Gerald/ }))],
+  ])("SCH-FR-XNFR: on %s, %s asks the query on the Dashboard, and no results tab opens", async (platform, _name, ask) => {
+    Object.defineProperty(window.navigator, "platform", { value: platform, configurable: true });
+    const onOpenSearchResults = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness onOpenSearchResults={onOpenSearchResults} />);
+    await user.click(searchInput());
+    // An empty query has no row, and its key asks nothing.
+    expect(screen.queryByTestId("search-ask")).toBeNull();
+    await user.keyboard("{Control>}{Enter}{/Control}{Meta>}{Enter}{/Meta}");
+    expect(takeDashboardRequest()).toBeNull();
+    onOpenSearchResults.mockClear();
+    await user.keyboard("why two steps");
+
+    await ask(user);
+
+    expect(takeDashboardRequest()).toEqual({ kind: "ask", text: "why two steps" });
+    expect(overlayMarker()).not.toBeInTheDocument();
+    expect(onOpenSearchResults).not.toHaveBeenCalled();
   });
 });
 

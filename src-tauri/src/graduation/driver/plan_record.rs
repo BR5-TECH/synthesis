@@ -288,6 +288,7 @@ fn reserve_set<R: tauri::Runtime>(
                     .collect(),
             })
             .collect(),
+        topic_id: None,
     };
     match comments::reserve_discussion_question_set(app, store, &worktree, thread_id, &set) {
         Ok(()) => Ok(set.set_id),

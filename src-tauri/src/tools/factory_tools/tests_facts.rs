@@ -67,6 +67,13 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
             agent.clone(),
             Default::default(),
         )),
+        rig::tool::tool_definition(&ShowDecisionsTool::new(
+            app.clone(),
+            roots.clone(),
+            origin.clone(),
+            agent.clone(),
+            Default::default(),
+        )),
         rig::tool::tool_definition(&PauseFactoryRunsTool::new(app.clone(), roots, origin, agent)),
         rig::tool::tool_definition(&ReadRunActivityTool::new(app.clone())),
         rig::tool::tool_definition(&MessageRunTool::new(app.clone(), None)),
@@ -74,7 +81,7 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
         rig::tool::tool_definition(&HoldItemTool::new(app.clone(), None)),
     ];
     // The texts of the section "The descriptions" of the spec.
-    let spec: [(&str, &str, &[&str], &[&str]); 16] = [
+    let spec: [(&str, &str, &[&str], &[&str]); 17] = [
         ("read_factory_brief", "Read where the project stands: what changed since the last visit of the author, what runs, what waits for the author, what is stuck and why, what comes next, the work that merged outside the Factory, and the focus. Start here when the author asks where the project is or what to do next.", &["since"], &[]),
         ("read_factory_state", "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, its change request, its runs, and what it waits for. You can limit the answer to one milestone.", &["milestone"], &[]),
         ("read_factory_inbox", "Read the decision inbox: what waits for the author, in the order that the author sees it.", &[], &[]),
@@ -86,6 +93,7 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
         ("propose_queue_change", "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.", &["reason", "steps"], &["reason", "steps"]),
         ("propose_run_start", "Propose that the author starts items that are ready. It starts nothing: the author reviews the start and confirms it. Read the Factory state first, because each item must have the status `ready`. Your turn ends after this call.", &["reason", "item_ids"], &["reason", "item_ids"]),
         ("propose_focus", "Propose the short-term goals of the project as one short text with the plan items that they name. The author accepts or rejects it. Your turn ends after this call.", &["reason", "text", "item_ids"], &["reason", "text"]),
+        ("show_decisions", "Show the author 1 to 3 items of the decision inbox as cards in this conversation, so that the author decides them here. It decides nothing and changes no item. Read the inbox first, because each id must be in it now. Your turn ends after this call, and the decision of the author starts your next turn.", &["reason", "inbox_ids"], &["reason", "inbox_ids"]),
         ("pause_factory_runs", "Pause new runs of the Factory. Runs in flight continue. Only the author can resume. Use it when new runs would add risk.", &["reason"], &["reason"]),
         ("read_run_activity", "Read what the agent of one run does now: its newest calls with their outcomes and durations, its messages, its plan steps, and its tokens. It gives no output of a call and no source code.", &["run_id", "pass"], &["run_id"]),
         ("message_run", "Send a message to the agent of a run while its work turn is live. Use it when the work drifts, goes in circles, or misses a fact. The agent sees that you sent it. It gives no new scope and no decision of the author. A coding CLI reads it only between its calls, so it does not free a command that hangs.", &["run_id", "text", "mode"], &["run_id", "text", "mode"]),
@@ -385,6 +393,10 @@ fn read_run_facts_returns_the_facts_and_no_text() {
         proof: "saved".into(),
     };
     assert_eq!(out, expected);
+    // FOR-FR-OHEK: the figures of the same run, for a card.
+    let figures = crate::factory::run_change_facts::run_change_facts_impl(&h.handle(), &out.run_id);
+    let figures = figures.unwrap();
+    assert_eq!((figures.files, figures.added, figures.removed, figures.passes), (2, 3, 1, 2));
     let wire = serde_json::to_string(&out).unwrap();
     assert!(!wire.contains(MARKER), "{wire}");
     assert!(!wire.contains("fn b()") && !wire.contains("@@"), "{wire}");

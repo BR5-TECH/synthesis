@@ -26,7 +26,7 @@ SearchHit {
                  // the draft's folder path in the drafts tree for a draft hit
   ordinal,       // literal modes: the file's position in the enumeration (SCC-FR-10);
                  // semantic mode: the hit's rank within its group, from 0 (SCC-FR-LXCP)
-  group,         // "artifact" | "document" | "draft" | "playbook" | "workstream" | "role" | "run" | "history" | "file"
+  group,         // "conversation" | "artifact" | "document" | "draft" | "playbook" | "workstream" | "role" | "run" | "history" | "file"
   match_kind,    // "content" | "name"
   subtype?,      // artifact group only: a type of ASC-artifact-scanning.md ASC-FR-02 other than `doc`
   edit_context?, // artifact group only: "standalone" | "flow"
@@ -34,7 +34,9 @@ SearchHit {
   snippet?,      // content matches only: the text of that line (SCC-FR-07), or the chunk text
                  // of a semantic hit (SCC-FR-VXJL)
   document_id?,  // document group only: the document id (DCL-documents-collection.md DCL-FR-QKJO)
-  draft_id?      // draft group only: the draft id (DRS-draft-storage.md DRS-FR-02)
+  draft_id?,     // draft group only: the draft id (DRS-draft-storage.md DRS-FR-02)
+  comment_id?,   // conversation group only, with author, at, and topic
+  author?, at?, topic?
 }
 ```
 
@@ -63,8 +65,10 @@ The semantic mode calls `hybrid_search` of `EMB-embeddings-index.md` and `search
 18. **SCC-FR-18** Every search registers an operation with `PRG-progress-reporting.md` under `kind = "search"` (per PRG-FR-11) and terminates it when the search ends, whatever the `reason`. Both `capped` and `full` searches attribute; the operation becomes determinate once the candidate count is known, and PRG's coalescing (PRG-FR-07) absorbs the churn of searches dispatched in quick succession.
 19. **SCC-FR-19** Hits are streamed, not accumulated: a `"search results"` event is emitted as soon as there are hits to report rather than being withheld until the search ends. A search that finds its first hit early therefore delivers it while the rest of the tree is still being matched.
 20. **SCC-FR-MKYT** The rules of SCC-FR-02, SCC-FR-03, SCC-FR-05, SCC-FR-07, SCC-FR-08, SCC-FR-10, SCC-FR-11, SCC-FR-15, and SCC-FR-19 apply to the three literal modes. A search with `mode = semantic` follows SCC-FR-UYZW through SCC-FR-DBBK instead. Every other requirement of this specification applies to all four modes.
-21. **SCC-FR-UYZW** A `semantic` search reads no file and walks no candidate list. It returns hits of three groups only: specifications from `hybrid_search` over the `spec` index, documents from `hybrid_search` over the `documents` index (`EMB-embeddings-index.md` EMB-FR-BWTI), and drafts from `search` over the `drafts` index (`BMI-bm25-indexing.md` BMI-FR-10). It returns no other file.
+21. **SCC-FR-UYZW** A `semantic` search reads no file and walks no candidate list. It returns hits of the conversation (SCC-FR-YRGR) and of three more groups only: specifications from `hybrid_search` over the `spec` index, documents from `hybrid_search` over the `documents` index (`EMB-embeddings-index.md` EMB-FR-BWTI), and drafts from `search` over the `drafts` index (`BMI-bm25-indexing.md` BMI-FR-10). It returns no other file.
 22. **SCC-FR-VXJL** A semantic hit keeps the best chunk of its file, document, or draft, and each file, document, or draft gives at most one hit. Its `match_kind` is `content`, its `snippet` is the text of that chunk bounded to a maximum length, and it carries no `line`.
+22. **SCC-FR-YRGR** Each mode also searches the comments of the Dashboard conversation (per `FDS-factory-discussions.md` FDS-FR-ZIGT). A literal mode matches the query in the visible text of a comment. The semantic mode takes the comments that hold every word of the query, in any order and case. Each comment gives at most one hit.
+22. **SCC-FR-XDQY** The hits of the conversation come newest first, at most 20 with `scope = capped`, and they do not count in the limit of the files. The visible text has no spoken tag and no topic tag. No record holds a query or a text of a comment.
 23. **SCC-FR-NRMI** A specification hit has `group = "artifact"`, `subtype = "spec"`, `edit_context = "standalone"`, and the ASC node id, name, and project-relative path of its file. A chunk whose file the current scan does not surface gives no hit.
 24. **SCC-FR-UEDP** A document hit has `group = "document"`, the document id in `id` and `document_id`, the file name in `name`, and the normalised path in `path`. A document that is not in the collection or not available at the moment of the search (`DCL-documents-collection.md` DCL-FR-SQEP) gives no hit.
 25. **SCC-FR-UDOH** A draft hit has `group = "draft"`, the draft id in `id` and `draft_id`, the draft name in `name`, and the draft's folder path in `path`. A draft that no longer exists at the moment of the search gives no hit.

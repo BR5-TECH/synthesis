@@ -101,7 +101,7 @@ The backend that reads and writes the project's delivery plan when its source is
 - `plan_facts` (GDP-FR-PBSD) also reads every milestone of the repository, and gives each milestone as it stands on GitHub, when a proposal names a milestone number or a new milestone title. Called by `../tools/PPT-propose-plan-changes-tool.md` only.
 
 ### Events
-- `"github delivery plan changed"` — payload `{ project_node_id }` (GDP-FR-URZY). Consumed by `../ui/DSH-dashboard.md` (DSH-FR-LGJT).
+- `"github delivery plan changed"` — payload `{ project_node_id }` (GDP-FR-URZY). Consumed by `../ui/PRL-project-line.md` (PRL-FR-UVZK).
 
 ```
 GithubDeliveryPlan {

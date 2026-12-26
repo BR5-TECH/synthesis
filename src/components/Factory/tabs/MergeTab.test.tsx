@@ -138,8 +138,6 @@ beforeEach(() => {
         return Promise.resolve({ mode: "uncommitted", textFilter: "x" });
       case "save_changes_panel_state":
         return Promise.resolve();
-      case "get_factory_discussion_context":
-        return Promise.resolve({ slot: "floor", agent: null, entries: [{ kind: "isolation", label: "no source code", ref: null }] });
       case "list_discussions":
       case "list_project_agents":
       case "list_agent_turns":
@@ -497,7 +495,7 @@ describe("the pull request bar", () => {
     renderTab();
     await bar();
     await waitFor(() =>
-      expect(calls("get_factory_discussion_context")[0]).toMatchObject({ target: { kind: "factory", surface: "merge", subject: "t1" } }),
+      expect(calls("open_factory_discussion")[0]).toEqual({ target: { kind: "factory", surface: "merge", subject: "t1" } }),
     );
     expect(await screen.findByPlaceholderText("Ask about this pull request")).toBeInTheDocument();
   });

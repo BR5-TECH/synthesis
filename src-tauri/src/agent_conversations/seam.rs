@@ -121,6 +121,9 @@ pub struct ModelReply {
     /// CVL-FR-UALC, CVL-FR-QXHL: the framework reported this reply as failed,
     /// so it is `empty_reply` and never a placeholder.
     pub refused: bool,
+    /// TPL-FR-EUOU: what the topic tag of the reply said. The tag itself is cut
+    /// from the reply when it arrives, so nothing after the seam holds it.
+    pub topic: comments::TopicRead,
     /// CVL-FR-31: the tools the **provider** executed for itself while carrying
     /// this call, each with the result it produced, in the order they arrived.
     /// The loop dispatches none of them and appends none of them to the

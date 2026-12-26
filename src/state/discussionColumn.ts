@@ -90,7 +90,7 @@ export function factoryColumn(tabKey: string): ColumnKey {
 }
 
 /**
- * FFL-FR-OOPM / FFL-FR-GXXV / FRG-FR-NAOG: the split and the hidden state of
+ * FFL-FR-OOPM / FFL-FR-GXXV: the split and the hidden state of
  * the Factory discussion column of one surface kind. Each surface of a kind
  * shares them, and they are restored per project.
  */
@@ -341,7 +341,7 @@ export async function restoreDiscussionColumns(key: string): Promise<void> {
   const documents = splitFactoryEntries(prefs.documentDiscussionRatios);
   const documentsHidden = splitFactoryEntries(prefs.documentDiscussionHidden);
   restore(documents.own, documentsHidden.own, documentColumn);
-  // FFL-FR-OOPM / FRG-FR-NAOG: the Factory entries hold their whole key.
+  // FFL-FR-OOPM: the Factory entries hold their whole key.
   restore(documents.factory, documentsHidden.factory, (id) => id as ColumnKey);
   if (hasStale(prefs.fileDiscussionRatios) || hasStale(prefs.fileDiscussionHidden)) {
     dropStaleDocumentEntries(key);

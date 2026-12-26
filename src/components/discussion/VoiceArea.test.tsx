@@ -60,10 +60,11 @@ import {
   patchVoiceState,
   resetVoiceStateForTest,
 } from "../../state/voiceSession";
-import type { Discussion, ProjectAgent } from "../../types";
+import type { Comment, Discussion, ProjectAgent } from "../../types";
 import { resetLogBufferForTest } from "../../logging";
 import { voiceMessage } from "../../voice/voiceMessages";
 import {
+  noteDiscussionChanged,
   noteProvider,
   pressRecord,
   releaseRecord,
@@ -224,12 +225,40 @@ describe("the voice area", () => {
     expect(ptt).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("VOM-FR-IAVZ: the default is Text, and Voice can be chosen", () => {
+  it("VOM-FR-IAVZ: the default is Voice, and Text can be chosen", () => {
     renderReply();
     enterVoice();
-    expect(screen.getByRole("button", { name: "Text" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Voice" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Text" }));
+    expect(getVoiceState().responseMode).toBe("text");
+  });
+
+  it("VOM-FR-VKVC: Read all of it shows only while the last spoken comment holds more, in response mode Voice, and it reads the comment", async () => {
+    renderReply();
+    enterVoice();
+    expect(screen.queryByRole("button", { name: "Read all of it" })).toBeNull();
+    const reply: Comment = {
+      id: "c-long",
+      author: { kind: "agent", agentId: "a1", handle: "arch" },
+      body: "<spoken>One change.</spoken> The title is short.",
+      quotes: [],
+      attachments: [],
+      createdAt: "2026-02-01T00:00:00Z",
+    };
+    act(() => noteDiscussionChanged({ ...discussion(), comments: [...discussion().comments, reply] }));
+    fireEvent.click(screen.getByRole("button", { name: "Text" }));
+    expect(screen.queryByRole("button", { name: "Read all of it" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Voice" }));
-    expect(getVoiceState().responseMode).toBe("voice");
+    fireEvent.click(screen.getByRole("button", { name: "Read all of it" }));
+    await waitFor(() =>
+      expect(api.speakVoiceSegment).toHaveBeenLastCalledWith(
+        expect.anything(),
+        "The title is short.",
+        null,
+        expect.anything(),
+      ),
+    );
+    expect(screen.queryByRole("button", { name: "Read all of it" })).toBeNull();
   });
 
   it("VOM-FR-IAVZ: with no speech route, Voice is disabled and says why", () => {

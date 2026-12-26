@@ -62,8 +62,12 @@ where
     };
     match item.kind {
         InboxKind::HldHunk if answer == RecommendedAnswer::Accept => {
-            crate::prompt_proposals::accept_pending_in_process(app, &reference.id)
-                .map_err(|e| FactoryError::passed_on(&e))
+            crate::prompt_proposals::accept_pending_in_process(
+                app,
+                &reference.id,
+                crate::conversation::Place::inbox(&item.id),
+            )
+            .map_err(|e| FactoryError::passed_on(&e))
         }
         InboxKind::QueueProposal => {
             let revision = get_state_impl(app, buffer, effects)?.plan_revision;

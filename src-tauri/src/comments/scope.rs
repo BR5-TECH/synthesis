@@ -263,6 +263,15 @@ impl DiscussionTarget {
         }
     }
 
+    /// FDS-FR-ZIGT: the target of the Dashboard conversation.
+    pub fn floor() -> Self {
+        DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None }
+    }
+
+    pub fn is_floor(&self) -> bool {
+        matches!(self, DiscussionTarget::Factory { surface: FactorySurface::Floor, .. })
+    }
+
     /// CMS-FR-LHUM: the document id of a document owner.
     pub fn document_owner(&self) -> Option<&str> {
         match self {

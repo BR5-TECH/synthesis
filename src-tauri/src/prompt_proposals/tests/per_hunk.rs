@@ -256,6 +256,8 @@ fn an_interrupted_hunk_acceptance_rolls_back_that_hunk_alone() {
     let dir = f.dir();
     let prior = std::fs::read(f.root.path().join(PROMPT)).expect("prior");
     let journal = Journal {
+        undo: false,
+        prior_resolved_at: None,
         operation_id: new_note_id(),
         proposal_id: recorded.id.clone(),
         artifact_id: PROMPT.into(),

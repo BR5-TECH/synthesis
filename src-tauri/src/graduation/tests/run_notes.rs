@@ -64,6 +64,13 @@ fn project_root(fx: &Fixture) -> crate::fs::RootFs {
     crate::fs::RootFs::new(fx.root(), access)
 }
 
+/// CTL-FR-JIAA: the words of the decision record of the project.
+fn decided_words(fx: &Fixture) -> Vec<String> {
+    let project = fx.app.state::<crate::project::ProjectState>();
+    let entries = crate::conversation::decisions::read(&project.require_store().unwrap());
+    entries.into_iter().map(|entry| entry.words).collect()
+}
+
 fn decide(
     fx: &Fixture,
     run_id: &str,
@@ -75,6 +82,7 @@ fn decide(
         run_id.to_string(),
         id.to_string(),
         decision,
+        None,
         Default::default(),
     )
 }
@@ -197,6 +205,11 @@ fn a_follow_up_is_dismissed_or_accepted_as_a_draft() {
         decide(&fx, "no-run", "f1", FollowUpDecision::Dismiss).unwrap_err(),
         "run_not_found"
     );
+    // CTL-FR-XMCN, CTL-FR-BIEO: one entry for each decision that was made. A
+    // discard by the Factory writes none.
+    crate::graduation::discard_run_in_process(&fx.app, run.id).expect("discarded");
+    let words = ["You dismissed the follow-up cache", "You accepted the follow-up index"];
+    assert_eq!(decided_words(&fx), words);
 }
 
 // RNF-FR-QDWK, RNF-FR-YTJE, RNF-FR-VCXB, DRS-FR-MUWV: a note in either state

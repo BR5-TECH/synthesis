@@ -12,6 +12,7 @@
  * in the collection (mock-documents.ts).
  */
 
+import { conversationHits } from "./mock-conversation";
 import { NOT_HANDLED } from "./mock-github-polling";
 
 type ModelState = "not_downloaded" | "downloading" | "loading" | "ready" | "failed";
@@ -175,8 +176,9 @@ export function embeddingsInvoke(cmd: string, a: Record<string, any>): unknown {
       const id = `semantic-${++semanticSeq}`;
       setTimeout(() => {
         const fire = (globalThis as any).__fireBusEvent;
-        fire?.("search-results", { searchId: id, hits: SEMANTIC_HITS });
-        fire?.("search-ended", { searchId: id, reason: "completed", total: SEMANTIC_HITS.length });
+        const hits = [...conversationHits(String(a.query ?? "")), ...SEMANTIC_HITS];
+        fire?.("search-results", { searchId: id, hits });
+        fire?.("search-ended", { searchId: id, reason: "completed", total: hits.length });
       }, 30);
       return id;
     }

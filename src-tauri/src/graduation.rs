@@ -57,6 +57,7 @@ pub mod change_runs;
 mod commands;
 mod commit;
 mod continue_rest;
+mod decided_commands;
 mod direct;
 mod errors;
 mod events;
@@ -103,6 +104,7 @@ pub use branch_names::on_branches_renamed;
 pub use change_runs::*;
 pub use commands::*;
 pub use commit::*;
+pub use decided_commands::*;
 pub use direct::*;
 pub use errors::*;
 pub use events::{

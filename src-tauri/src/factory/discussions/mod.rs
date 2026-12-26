@@ -88,14 +88,26 @@ fn invalid_message() -> &'static str {
 /// one line that names the surface.
 pub fn opening_line(surface: FactorySurface, subject: Option<&str>) -> String {
     let what = match surface {
-        FactorySurface::Floor => "the Factory Floor".to_string(),
+        FactorySurface::Floor => "the project".to_string(),
         FactorySurface::Batch => "the batch decision".to_string(),
         FactorySurface::Reconcile => "Reconcile".to_string(),
         other => {
             format!("the {} {}", other.as_str().replace('_', " "), subject.unwrap_or_default())
         }
     };
-    format!("This is the discussion of {}.", what.trim_end())
+    format!("{OPENING_LEAD} {}.", what.trim_end())
+}
+
+/// The start of the line that the application opens a Factory discussion with.
+/// `src/text/factoryEvent.ts` holds the same words.
+const OPENING_LEAD: &str = "This is the discussion of";
+
+/// DSH-FR-CCGI: whether a comment is the opening line, which says nothing to the
+/// author. The Dashboard conversation shows no such line.
+pub fn is_opening_line(comment: &comments::Comment) -> bool {
+    let by_app = matches!(&comment.author, comments::Participant::Agent { agent_id, .. }
+        if agent_id == comments::SYNTHESIS_AGENT_ID);
+    by_app && comment.body.starts_with(OPENING_LEAD)
 }
 
 /// FDS-FR-CNWP: `open_factory_discussion(target)` on the calling thread.
@@ -130,16 +142,28 @@ pub fn open_impl<R: Runtime>(
     Ok(discussion)
 }
 
-/// FDS-FR-NGPJ: `get_factory_discussion_context(target, selection)` on the
-/// calling thread.
-pub fn context_impl<R: Runtime>(
+/// FDS-FR-ZIGT: the Dashboard conversation is opened with the project. It needs no
+/// HLD, no plan, and no delivery source (FDS-FR-UFCR). The read of a long
+/// conversation takes time, so it runs in the background.
+pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    crate::project_scope::context::thread_spawn(move || {
+        // The outcome is logged by the operation, and the Dashboard opens the
+        // conversation itself where this failed.
+        let _ = open_impl(&app, &crate::logging::BUFFER, &DiscussionTarget::floor());
+    });
+}
+
+/// FDS-FR-NGPJ: `factory_discussion_context(target, selection)` on the calling
+/// thread. In-process: no command serves it.
+pub fn factory_discussion_context<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
     effects: &dyn FactoryEffects<R>,
     target: &DiscussionTarget,
     selection: &FactorySelection,
 ) -> Result<Sees, FactoryError> {
-    let op = Op::start(app, buffer, "get_factory_discussion_context");
+    let op = Op::start(app, buffer, "factory_discussion_context");
     let run = || {
         let (surface, subject) = factory_parts(target)?;
         super::settings::project_root(app)?;

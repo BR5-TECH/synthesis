@@ -54,6 +54,7 @@ The Factory orchestrator is the deterministic code in the core that decides when
 17. **FOR-FR-RBYU** An item delivered outside the Factory is `merged`, or `dropped` where its delivery state is `dropped`. This takes the place of FOR-FR-PASU and of FOR-FR-LAQQ for the item. It is never `ready`, so the orchestrator starts no run for it. `approve_factory_item` refuses it with `delivered_outside` and writes nothing.
 18. **FOR-FR-BMDX** A run in `queued`, `working`, `reviewing`, `proving`, `blocked`, or `interrupted` makes its item `running`. A run in `awaiting_author` makes it `awaiting_author`, except where the run rests on a spent pass budget, which makes it `failed`. A run in `failed` makes it `failed`. A `discarded` run counts as no run.
 18. **FOR-FR-YIZH** Each task, defect, and ad-hoc item carries its **latest run**: the run id, the run state, the pass number, the phase (`work`, `review`, or `proof`), the proof state of `POD-proof-of-delivery.md` (`attached` for a saved proof that names a source draft, `missing`, or none), and the pull request state of `RPR-run-pull-request.md` (`open`, `merged`, `closed`, or none). An item with no run has no latest run.
+18. **FOR-FR-OHEK** `get_run_change_facts(run_id)` returns the count of the changed files of a run, the added and the removed lines, the count of the passes, and the state of the checks: `passed`, `failed` with their names, `running`, or `unknown`. It reads the facts of `read_run_facts` and the merge state, and it starts no command that changes a file.
 19. **FOR-FR-LNWX** An item **waits on** each item at the `from` end of a `blocks` edge that makes it wait, by the waiting rule of `FGV-flow-graph-validation.md` FGV-FR-PMTY. `waits_on` lists them in edge document order. A task with no edge waits on nothing.
 19. **FOR-FR-PQUQ** An item also waits while it, or a container of it, has an open **external blocker** (per `GDP-github-delivery-plan.md` GDP-FR-URZL), or has the Blocked status on the tracker (per `FDL-flow-delivery.md` FDL-FR-SBLQ). `external_waits` lists the external blockers with title and URL, and `blocked_on_tracker` is true for the status. The orchestrator starts no such item.
 19. **FOR-FR-XMOT** A plan read that shows the external blocker closed, or another status, ends that wait. The next computation of FOR-FR-MDXF then starts what FOR-FR-KOML starts. A plan read that fails keeps the last known blockers.
@@ -129,22 +130,23 @@ The Factory orchestrator is the deterministic code in the core that decides when
 
 ## Contract surface
 ### Tauri commands
-- `"get factory state"` → `get_factory_state()` → `FactoryState`. Invoked by `../ui/FRG-factory-region.md`, `../ui/WQU-work-queue.md`, `../ui/BTD-batch-decision.md`, `../ui/HLE-hld-editor.md`, `../ui/RMP-roadmap-proposal.md`, `../ui/FFL-factory-floor.md`, `../ui/MIV-map-issue-view.md`, and in-process by `DIB-decision-inbox.md` and `../tools/FTL-factory-tools.md`.
+- `"get factory state"` → `get_factory_state()` → `FactoryState`. Invoked by `../ui/PRL-project-line.md`, `../ui/DCC-decision-cards.md`, `../ui/WQU-work-queue.md`, `../ui/BTD-batch-decision.md`, `../ui/HLE-hld-editor.md`, `../ui/RMP-roadmap-proposal.md`, `../ui/FFL-factory-floor.md`, `../ui/MIV-map-issue-view.md`, and in-process by `DIB-decision-inbox.md` and `../tools/FTL-factory-tools.md`.
 - `"approve factory item (item_id, plan_revision)"` → `approve_factory_item(item_id, plan_revision)` → `ApprovalAnswer`. Invoked by `../ui/RMP-roadmap-proposal.md`, `../ui/CRA-change-request-approval.md`, and `../ui/WQU-work-queue.md`.
 - `"revoke factory approval (item_id)"` → `revoke_factory_approval(item_id)` → `ApprovalAnswer`. Invoked by `../ui/RMP-roadmap-proposal.md` and `../ui/CRA-change-request-approval.md`.
 - `"get ready effect (item_id)"` → `get_ready_effect(item_id)` → `ReadyEffect`. Invoked by `../ui/MIV-map-issue-view.md`.
 - `"link change request (item_id, change_request)"` → `link_change_request(item_id, change_request)` → `FactoryItem`. Invoked by `../ui/CRA-change-request-approval.md`.
 - `"create feature tasks (feature_id, plan_revision, order, approve)"` → `create_feature_tasks(feature_id, plan_revision, order, approve)` → `FeatureTasksAnswer`. Invoked by `../ui/CRA-change-request-approval.md`.
-- `"set factory autonomy (scope, level)"` → `set_factory_autonomy(scope, level)` → `FactoryState`. Invoked by `../ui/FRG-factory-region.md` and `../ui/SET-project-settings.md`.
+- `"set factory autonomy (scope, level)"` → `set_factory_autonomy(scope, level)` → `FactoryState`. Invoked by `../ui/PRL-project-line.md` and `../ui/SET-project-settings.md`.
 - `"preview factory go (scope, order)"` → `preview_factory_go(scope, order)` → `GoPreview`. Invoked by `../ui/BTD-batch-decision.md`.
 - `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"` → `go_factory(scope, plan_revision, seen, order, hold, merge_rule?)` → `GoAnswer`. Invoked by `../ui/BTD-batch-decision.md`.
 - `"set factory shelf (target, entry)"` → `set_factory_shelf(target, entry)` → `FactoryState`. Invoked by `../ui/WQU-work-queue.md`, `../ui/RMP-roadmap-proposal.md`, and `../ui/HLE-hld-editor.md`.
 - `"start factory runs (item_ids, hold)"` → `start_factory_runs(item_ids, hold)` → `StartResult`. Invoked by `../ui/WQU-work-queue.md` and `../ui/BTD-batch-decision.md`.
 - `"release factory hold (item_id)"` → `release_factory_hold(item_id)` → `FactoryState`. Invoked by `../ui/WQU-work-queue.md`.
-- `"restart factory item (item_id)"` → `restart_factory_item(item_id)` → `{ run_id }`. Invoked by `../ui/FRT-factory-run-tab.md`.
+- `"get run change facts (run_id)"` → `get_run_change_facts(run_id)` → `{ files, added, removed, passes, checks }` (FOR-FR-OHEK). Error `unknown_run`. Invoked by `../ui/DCC-decision-cards.md`.
+- `"restart factory item (item_id)"` → `restart_factory_item(item_id)` → `{ run_id }`. Invoked by `../ui/FRT-factory-run-tab.md` and `../ui/DCC-decision-cards.md`.
 - `"send back factory item (item_id, instruction)"` → `send_back_factory_item(item_id, instruction)` → `{ run_id }`. Invoked by `../ui/MGD-merge-decision.md`.
-- `"pause factory (reason)"` → `pause_factory(reason)` → `FactoryState`. Invoked by `../ui/FRG-factory-region.md`, in-process by `SPL-spend-and-limits.md`, and by `../tools/FTL-factory-tools.md` with the reason `agent`.
-- `"resume factory"` → `resume_factory()` → `FactoryState`. Invoked by `../ui/FRG-factory-region.md`.
+- `"pause factory (reason)"` → `pause_factory(reason)` → `FactoryState`. Invoked by `../ui/PRL-project-line.md`, in-process by `SPL-spend-and-limits.md`, and by `../tools/FTL-factory-tools.md` with the reason `agent`.
+- `"resume factory"` → `resume_factory()` → `FactoryState`. Invoked by `../ui/PRL-project-line.md`.
 - `"set factory item profile (item_id, role, profile)"` → `set_factory_item_profile(item_id, role, profile)` → `FactoryItem`. Invoked by `../ui/CRA-change-request-approval.md`.
 - `"load feature stories (item_id)"` → `load_feature_stories(item_id)` → `FeatureStories`. Invoked by `../ui/RMP-roadmap-proposal.md`.
 - `"add factory adhoc item (draft id, name, openspec change)"` → `add_factory_adhoc_item(draft_id, name, openspec_change?)` → `FactoryItem`. Invoked by `../ui/GSD-graduation-start-dialog.md`.

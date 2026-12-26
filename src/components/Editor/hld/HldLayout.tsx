@@ -2,14 +2,15 @@
  * Where the HLD parts stand in the Editor tab of an HLD file
  * (`HLE-hld-editor.md`): the outline at the leading side of the document
  * column (HLE-FR-WXMB), the trace band above the editing surface
- * (HLE-FR-ZQZR), and the Sees line in the header of the discussion column
+ * (HLE-FR-ZQZR), and the subject of the next message in the discussion column
  * (HLE-FR-BABV).
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
+import { withQuote } from "../../../state/messageSubject";
+import { SubjectChip } from "../../discussion/SubjectChip";
 import { PointMenu } from "../../PointMenu";
-import { fileName } from "./hldModel";
 import { HldOutline } from "./HldOutline";
 import { OutlineSplitter, useOutlineWidth } from "./HldOutlineSplitter";
 import { HldTraceBand } from "./HldTraceBand";
@@ -73,22 +74,22 @@ export function HldDocumentLayout({ hld, children }: { hld: HldEditor; children:
   );
 }
 
-/** HLE-FR-BABV: what the agent of the discussion sees. It follows the selected feature. */
-export function HldSeesLine({ hld }: { hld: HldEditor }) {
-  const feature = hld.selected ? hld.file.features.find((f) => f.id === hld.selected) : undefined;
-  return (
-    <div className="fac-sees" data-testid="hld-sees">
-      <span className="fac-sees__lead">Sees</span>
-      <span className="fac-sees__chip">{fileName(hld.path)}</span>
-      {feature && (
-        <span className="fac-sees__chip">
-          {feature.id} · {feature.title}
-        </span>
-      )}
-      <span className="fac-sees__chip">plan</span>
-      <span className="fac-sees__isolation">· no source code</span>
-    </div>
-  );
+/** HLE-FR-BABV: the selected feature is the subject of the next message. */
+export function useHldSubject(hld: HldEditor | null | undefined): {
+  chip: ReactNode;
+  /** The text of a message with the feature that it is about. */
+  about: (body: string) => string;
+} {
+  const [dropped, setDropped] = useState<string | null>(null);
+  const selected = hld?.selected ?? null;
+  // The chip that the author removed comes back when another feature is selected.
+  useEffect(() => setDropped((held) => (held === selected ? held : null)), [selected]);
+  const feature = selected && dropped !== selected ? hld?.file.features.find((f) => f.id === selected) : undefined;
+  const label = feature ? `${feature.id} ${feature.title}` : null;
+  return {
+    chip: label ? <SubjectChip label={label} onRemove={() => setDropped(selected)} /> : null,
+    about: (body) => (label ? withQuote(body, { label, quote: { text: "", from: `About ${label}` } }) : body),
+  };
 }
 
 /**

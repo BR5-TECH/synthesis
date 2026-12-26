@@ -523,8 +523,13 @@ fn the_checkout_goes_when_the_run_is_terminal() {
     assert!(head.head_detached().unwrap(), "detached at the pinned tip");
     drop(head);
 
-    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
-        .expect("gone");
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        run.id.clone(),
+        None,
+        Default::default(),
+    )
+    .expect("gone");
 
     assert!(!checkout.exists(), "the checkout is removed");
     let repo = fx.repo();

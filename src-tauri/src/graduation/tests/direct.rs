@@ -618,8 +618,13 @@ fn a_dispatched_direct_run_blocks_a_switch_until_it_ends() {
     assert!(refused.ends_with(&run.id));
 
     // Discarded: the switch is free again.
-    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
-        .unwrap();
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        run.id.clone(),
+        None,
+        Default::default(),
+    )
+    .unwrap();
     assert!(crate::graduation::require_no_dispatched_direct_run(&fx.app).is_ok());
 }
 

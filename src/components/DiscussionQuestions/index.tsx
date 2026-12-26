@@ -13,7 +13,7 @@
  * of the discussion's own payload (DQA-FR-KDVU), and voice mode, which is a
  * discussion's alone (DQA-FR-CYVA).
  */
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 
 import {
   recallAnswer,
@@ -53,6 +53,8 @@ export interface DiscussionQuestionsProps {
   onSubmitted: () => void;
   /** DQA-FR-WKTP: how a typed refusal reads, rendered at the foot of the block. */
   describeError: (reason: string) => string;
+  /** DCC-FR-PVGX: where the question comes from, beside the agent that asked. */
+  origin?: ReactNode;
 }
 
 export function DiscussionQuestions({
@@ -60,6 +62,7 @@ export function DiscussionQuestions({
   onSubmit,
   onSubmitted,
   describeError,
+  origin,
 }: DiscussionQuestionsProps) {
   // The newest set, read by voice mode at the moment it asks rather than when
   // the wiring was built.
@@ -138,6 +141,7 @@ export function DiscussionQuestions({
           {participantTitle(set.askedBy) && (
             <span className="discussion-questions__title">{participantTitle(set.askedBy)}</span>
           )}
+          {origin}
         </>
       }
       compose={() => composeAnswers(set)}

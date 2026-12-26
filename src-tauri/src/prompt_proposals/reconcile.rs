@@ -77,26 +77,20 @@ where
         // PCP-FR-ZIHB: a batch acceptance settles every hunk it names.
         let hunk_ids: Vec<String> = journal.hunks().into_iter().map(|hunk| hunk.id).collect();
         let mut settled = record.clone();
-        let rows_accepted = hunk_ids.iter().all(|hunk_id| {
-            settled
-                .ledger
-                .iter()
-                .find(|row| &row.id == hunk_id)
-                .is_some_and(|row| row.state == HunkState::Accepted)
-        });
-        if !rows_accepted {
+        let moves = |row: &HunkLedgerRow| hunk_ids.contains(&row.id) && journal.moves(row.state);
+        if settled.ledger.iter().any(moves) {
             let now = now_rfc3339();
-            for row in settled.ledger.iter_mut() {
-                if hunk_ids.contains(&row.id) && row.state != HunkState::Accepted {
-                    row.state = HunkState::Accepted;
-                    row.decided_at = Some(now.clone());
-                }
+            for row in settled.ledger.iter_mut().filter(|row| moves(row)) {
+                row.state = journal.settled_state();
+                row.decided_at = (!journal.undo).then(|| now.clone());
             }
             ledger::resettle(&mut settled);
             settled.comment_owed = journal.resolves;
             root.write_toml_atomic(at(&dir, proposal_id, RECORD_EXT), &settled)
                 .map_err(|_| ERR_WRITE_FAILED.to_string())?;
         }
+        // PCP-FR-IYQE: as after the commit point of the operation itself.
+        settle_undo(app, root, &dir, &journal);
         let comment_id;
         if settled.comment_owed {
             let (thread_artifact, discussion) = locate_thread(root, store, &journal.thread_id)
@@ -111,7 +105,7 @@ where
                     // reconciliation finds the same debt and the same means of
                     // paying it.
                     log_recovery(app, "comment_owed", &record, &reason);
-                    announce(app, &BUFFER, &settled, PromptProposalChangeCause::Reconciled);
+                    announce(app, root, &BUFFER, &settled, PromptProposalChangeCause::Reconciled);
                     return Ok(Reconciliation::Settled {
                         proposal_id: proposal_id.to_string(),
                         comment_id: None,
@@ -123,7 +117,7 @@ where
         }
         finish(root, &dir, proposal_id);
         log_recovery(app, "roll_forward", &settled, "commit point passed");
-        announce(app, &BUFFER, &settled, PromptProposalChangeCause::Reconciled);
+        announce(app, root, &BUFFER, &settled, PromptProposalChangeCause::Reconciled);
         return Ok(Reconciliation::Settled { proposal_id: proposal_id.to_string(), comment_id });
     }
 
@@ -197,6 +191,7 @@ pub fn sweep_on_content_root_mounted<R: tauri::Runtime>(
     let Ok(dir) = proposals_dir(root) else {
         return;
     };
+    sweep_old_undo(app, root, &dir);
     // A pending proposal is never swept, whatever its target has become,
     // because it is still the author's to decline.
     for record in read_all(root) {
@@ -212,6 +207,7 @@ pub fn sweep_on_content_root_mounted<R: tauri::Runtime>(
             let _ = root.delete_under(&dir, format!("{}.{RECORD_EXT}", record.id), false);
             let _ = root.delete_under(&dir, format!("{}.{CONTENT_EXT}", record.id), false);
             let _ = root.delete_under(&dir, format!("{}.{HUNKS_EXT}", record.id), false);
+            let _ = root.delete_under(&dir, format!("{}.{UNDO_EXT}", record.id), false);
             logging::log_info(
                 app,
                 &BUFFER,

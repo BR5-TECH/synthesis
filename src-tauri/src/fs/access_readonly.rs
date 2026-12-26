@@ -148,11 +148,12 @@ impl FsAccess {
         Ok(())
     }
 
-    /// FSA-FR-UKAE, FSA-FR-RBGJ: refuse a write aimed at `path`, before any
+    /// FSA-FR-UKAE, FSA-FR-RBGJ, FSA-FR-MJWX: refuse a write aimed at `path`, before any
     /// filesystem change. A write under a required root that is gone would
     /// create the root again through its parents (FSA-FR-05), so it stops here.
     pub(super) fn deny_write_at(&self, operation: &'static str, path: &Path) -> FsResult<()> {
         self.deny_write(operation)?;
+        self.deny_git_metadata(path)?;
         let target = Self::normalize(path);
         match self.required_roots.iter().find(|root| target.starts_with(root) && !root.is_dir()) {
             Some(root) => Err(FsError::RootGone { root: root.clone() }),

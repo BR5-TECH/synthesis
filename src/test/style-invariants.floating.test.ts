@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blocksFor, sheet } from "./cssRules";
+import { blocksFor, selectorsOf, sheet } from "./cssRules";
 
 /**
  * Stylesheet invariants for the surfaces that float over a tab's content — the
@@ -140,8 +140,8 @@ function componentCss(): string {
 function rules(css: string): Rule[] {
   const out: Rule[] = [];
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    for (const s of m[1].split(",")) {
-      out.push({ selector: s.trim().replace(/\s+/g, " "), block: m[2] });
+    for (const selector of selectorsOf(m[1])) {
+      out.push({ selector, block: m[2] });
     }
   }
   return out;

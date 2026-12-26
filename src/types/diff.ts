@@ -91,11 +91,9 @@ export interface DiffTarget {
   artifactType?: ArtifactType;
 }
 
-// A recently-edited Dashboard item (DSH-FR-09), as served by
-// `list_recently_edited_artifacts` (PST-FR-12). `kind` is the routing hint
-// (DSH-FR-06): "flow" opens the Flow tab, "markdown" opens the Editor, and
-// "text" — a file the scan surfaces with no artifact type — opens the Editor as
-// a plain text file (PST-FR-24 / ESH-FR-ATDS).
+// How `open_artifact_by_id` opens a file (PST-FR-08): "flow" opens the Flow tab,
+// "markdown" opens the Editor, and "text" — a file the scan surfaces with no
+// artifact type — opens the Editor as a plain text file (PST-FR-24 / ESH-FR-ATDS).
 export type ArtifactKind = "markdown" | "flow" | "text";
 
 /** What `open_artifact_by_id` answers (PST-FR-08 / PST-FR-24). */

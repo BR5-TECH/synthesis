@@ -1,0 +1,148 @@
+use super::*;
+use crate::comments::DecisionCardItem;
+use crate::conversation::commands::{list_decisions_impl, load_timeline_impl};
+use crate::conversation::decisions::{answer_words, between, read, DecisionEntry};
+use crate::conversation::notices::TIMELINE_CHANGED;
+use crate::conversation::{
+    record_author_decision, record_undo, Decided, DecisionKind, DecisionOutcome, DecisionSubject,
+    Place,
+};
+
+fn world() -> World {
+    World::new(crate::factory::orchestrator::tests_fake::flow_harness())
+}
+
+fn decide(w: &World, kind: DecisionKind, words: &str, place: Place) -> DecisionEntry {
+    let decided = Decided::new(kind, DecisionSubject::file("docs/hld.md"), words, place);
+    record_author_decision(&w.h.handle(), decided).expect("an entry")
+}
+
+// CTL-FR-YFYC, CTL-FR-AOWA, CTL-FR-JQRS, TPL-FR-OWUG, TPL-FR-TLWQ: a decision on a
+// comment settles its topic, but not while the same comment or a later one of the
+// topic holds a decision that waits.
+#[test]
+fn a_decision_settles_the_topic_when_nothing_else_of_it_waits() {
+    let start = || Attachment::RunStartProposal { item_ids: vec!["t1".into()] };
+    let card = |id: &str| DecisionCardItem { inbox_id: id.into(), title: id.into() };
+    // The inbox of the project holds neither item, so an undecided card of an item
+    // that left the inbox waits for nothing.
+    let cards = || Attachment::DecisionCards { items: vec![card("i1"), card("i2")] };
+    type Row = (&'static str, Vec<Attachment>, Option<Vec<Attachment>>, bool);
+    let rows: [Row; 4] = [
+        ("nothing else", vec![], None, true),
+        ("cards that left the inbox", vec![cards()], None, true),
+        ("the same comment", vec![start()], None, false),
+        ("a later comment", vec![], Some(vec![start()]), false),
+    ];
+    for (name, here, later, settles) in rows {
+        let w = world();
+        let tag = tagged(r#"{"title":"Refunds","state":"open"}"#);
+        w.show("c1", &gerald(), "2026-01-01T09:00:00Z", &tag, here);
+        if let Some(later) = later {
+            w.show("c2", &gerald(), "2026-01-01T09:01:00Z", "Also this.", later);
+        }
+        let heard = w.heard(TIMELINE_CHANGED);
+        let entry = decide(
+            &w,
+            DecisionKind::Answer,
+            "You answered: 60 days",
+            Place { inbox_id: Some("i1".into()), ..Place::comment(&w.id, "c1") },
+        );
+        let topic = &w.topics()[0];
+        assert_eq!(entry.topic_id.as_ref(), Some(&topic.id), "{name}");
+        assert_eq!(read(&w.store()), [entry], "{name}");
+        assert!(*heard.lock().unwrap() > 0, "{name}");
+        if settles {
+            assert_eq!(topic.state, TopicState::Decided, "{name}");
+            assert_eq!(topic.outcome.as_deref(), Some("You answered: 60 days"), "{name}");
+            continue;
+        }
+        assert_eq!(topic.state, TopicState::Open, "{name}");
+        // The start is the decision that waited. It is made on another surface, so
+        // the entry names no comment, and still settles the topic that asked.
+        let elsewhere =
+            Decided::new(DecisionKind::Start, DecisionSubject::project(), "You started T1", None)
+                .asked_in(&w.id, "c1");
+        let entry = record_author_decision(&w.h.handle(), elsewhere).unwrap();
+        assert_eq!((entry.discussion_id, entry.comment_id), (None, None), "{name}");
+        assert_eq!(w.topics()[0].state, TopicState::Decided, "{name}");
+    }
+}
+
+// TPL-FR-TLWQ: a card whose item is in the inbox, and a question set of the topic,
+// are decisions that wait.
+#[test]
+fn a_card_in_the_inbox_and_a_question_set_hold_a_topic_open() {
+    use crate::factory::brief::ops::record_focus_proposal;
+    use crate::project_settings::factory_settings::Focus;
+    for name in ["a card", "a question set"] {
+        let w = world();
+        let app = w.h.handle();
+        let mut shown = Vec::new();
+        if name == "a card" {
+            let focus = Focus { text: "Ship it".into(), item_ids: vec![] };
+            record_focus_proposal(&app, &crate::logging::BUFFER, focus, "gerald", "x").unwrap();
+            let effects = &crate::factory::orchestrator::effects::LiveEffects;
+            let inbox =
+                crate::factory::inbox::ops::list_impl(&app, &crate::logging::BUFFER, effects);
+            let id = inbox.unwrap()[0].id.clone();
+            let items = vec![DecisionCardItem { inbox_id: id, title: "Focus".into() }];
+            shown.push(Attachment::DecisionCards { items });
+        }
+        let tag = tagged(r#"{"title":"Refunds","state":"open"}"#);
+        w.show("c1", &gerald(), "2026-01-01T09:00:00Z", &tag, shown);
+        if name == "a question set" {
+            let topic_id = Some(w.topics()[0].id.clone());
+            let set = comments::PendingQuestionSet { topic_id, ..super::topics::question_set(&w) };
+            let (store, root) = (w.store(), w.h.root());
+            comments::reserve_question_set_record(&store, &root, &w.id, &set).unwrap();
+        }
+        decide(&w, DecisionKind::Answer, "You answered: 60 days", Place::comment(&w.id, "c1"));
+        assert_eq!(w.topics()[0].state, TopicState::Open, "{name}");
+    }
+}
+
+// CTL-FR-AXKT: an undo names the newest decision that still stands, and one with
+// nothing to take back writes no entry.
+#[test]
+fn an_undo_names_the_decision_that_it_takes_back() {
+    let w = world();
+    let app = w.h.handle();
+    let undo = || record_undo(&app, DecisionKind::Edits, "docs/hld.md", "You took them back", None);
+    assert_eq!(undo(), None);
+    let first = decide(&w, DecisionKind::Edits, "You accepted 1 edit", Place::default());
+    let second = decide(&w, DecisionKind::Edits, "You accepted 2 edits", Place::default());
+    for undone in [second, first] {
+        let entry = undo().expect("an entry");
+        assert_eq!((entry.outcome, entry.undoes), (DecisionOutcome::Undone, Some(undone.id)));
+    }
+    assert_eq!(undo(), None);
+}
+
+// CTL-FR-WDIJ, CTL-FR-EMMK, CTL-FR-LZIM, CTL-FR-BRKM.
+#[test]
+fn entries_are_cut_listed_between_two_instants_and_never_fail_a_decision() {
+    let words = answer_words(&["60\ndays", &"x".repeat(200)]);
+    assert!(words.starts_with("You answered: 60 days; xxx") && words.ends_with('…'), "{words}");
+    assert_eq!(words.chars().count(), "You answered: ".len() + 120);
+
+    let w = world();
+    let entry = decide(&w, DecisionKind::Resume, "You resumed new runs", Place::default());
+    let at = |at: &str| DecisionEntry { at: at.into(), ..entry.clone() };
+    let all =
+        vec![at("2026-01-01T10:00:00Z"), at("2026-01-01T10:00:01Z"), at("2026-01-02T00:00:00Z")];
+    for (name, from, to, count) in [
+        ("both ends count", "2026-01-01T10:00:00.900Z", Some("2026-01-01T10:00:01.000Z"), 2),
+        ("no end", "2026-01-01T10:00:01Z", None, 2),
+        ("later", "2026-01-03T00:00:00Z", None, 0),
+    ] {
+        assert_eq!(between(all.clone(), from, to).len(), count, "{name}");
+    }
+
+    let app = w.h.handle();
+    w.h.close();
+    let late = Decided::new(DecisionKind::Resume, DecisionSubject::project(), "x", None);
+    assert_eq!(record_author_decision(&app, late), None);
+    assert_eq!(list_decisions_impl(&app, "2026", None).unwrap_err(), "no_project_open");
+    assert_eq!(load_timeline_impl(&app).unwrap_err(), "no_project_open");
+}

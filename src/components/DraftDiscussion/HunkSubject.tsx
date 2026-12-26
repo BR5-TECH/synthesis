@@ -84,7 +84,9 @@ export function HunkSubject({
   const position = proposal ? hunkPosition(proposal, hunkId) : (place?.position ?? 0);
   // DCR-FR-OZVU: a withdrawn change is not counted, and has no position.
   const total = proposal ? reviewedHunkTotal(proposal) : (place?.total ?? 0);
-  const name = position > 0 ? `Edit ${position} of ${total}` : "Edit";
+  // PCP-FR-XDXJ: what changes, in the words of the agent, after its place.
+  const ordinal = position > 0 ? `Edit ${position} of ${total}` : "Edit";
+  const name = hunk?.title ? `${ordinal}: ${hunk.title}` : ordinal;
   const word =
     state !== undefined
       ? hunkStateWord(state)
@@ -132,6 +134,12 @@ export function HunkSubject({
           </span>
         )}
       </div>
+      {/* DCR-FR-JGBZ: the step of the diagram that the author asked about. */}
+      {reference.step && (
+        <p className="dds-subject__note t-ui-xs" data-testid="discussion-subject-step">
+          Step: {reference.step.label}
+        </p>
+      )}
       {hunk?.note && (
         <p className="dds-subject__note t-ui-xs" data-testid="discussion-subject-note">
           {hunk.note}

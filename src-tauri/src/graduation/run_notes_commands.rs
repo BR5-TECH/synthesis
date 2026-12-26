@@ -39,20 +39,7 @@ pub fn create_note_draft<R: tauri::Runtime>(
     )
 }
 
-/// RNF-FR-DWOT: accept or dismiss one follow-up of a run agent. Accepted in
-/// every run state (RNF-FR-BTXR).
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn decide_follow_up<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    run_id: String,
-    follow_up_id: String,
-    decision: FollowUpDecision,
-) -> Result<GraduationRun, String> {
-    decide_follow_up_in_process(&app, &run_id, &follow_up_id, decision)
-}
-
-/// RNF-FR-DWOT, DIB-FR-EEKX: the body of [`decide_follow_up`].
+/// RNF-FR-DWOT, DIB-FR-EEKX: the body of `decide_follow_up`.
 pub(crate) fn decide_follow_up_in_process<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run_id: &str,

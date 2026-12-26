@@ -43,6 +43,7 @@ import type {
   GraduationEscalationOrigin,
   GraduationRun,
 } from "../../types";
+import type { DecisionContext } from "../../types/conversation";
 import {
   QuestionSetBlock,
   type QuestionSetDrafts,
@@ -80,6 +81,8 @@ export interface EscalationFormProps {
    * the agent waits and the whole minutes left.
    */
   waitNote?: string | null;
+  /** DCC-FR-SJDB: the word of the act that sends the answers. */
+  submitLabel?: string;
 }
 
 /**
@@ -95,6 +98,7 @@ export function liveWaitNote(run: GraduationRun, nowMs: number): string | null {
 
 /** The run-shaped entry point, for the run region. */
 export function RunEscalationForm({
+  decidedAt,
   run,
   busy,
   onAnswered,
@@ -105,13 +109,15 @@ export function RunEscalationForm({
   onAnswered: () => void;
   /** GEA-FR-EZLF: the time to count the minutes left of a live wait from. */
   nowMs?: number;
+  /** DCC-FR-JRZT: the card where the author answers. */
+  decidedAt?: DecisionContext;
 }) {
   return (
     <EscalationForm
       ownerId={run.id}
       escalation={run.escalation!}
       busy={busy}
-      onSend={(answers) => api.answerGraduationEscalation(run.id, answers)}
+      onSend={(answers) => api.answerGraduationEscalation(run.id, answers, decidedAt)}
       onAnswered={onAnswered}
       // GEA-FR-MRDK / GEA-FR-WQZH: a merge run is answered here like any run,
       // and additionally names its unresolved paths and its publication.
@@ -119,6 +125,7 @@ export function RunEscalationForm({
       // GEA-FR-EZLF: a live escalation renders and submits as one at rest,
       // and its head also says that the agent waits.
       waitNote={nowMs === undefined ? null : liveWaitNote(run, nowMs)}
+      submitLabel={decidedAt ? "Answer" : undefined}
     />
   );
 }
@@ -145,6 +152,7 @@ export function EscalationForm({
   describeError = graduationErrorMessage,
   subject = "run",
   waitNote = null,
+  submitLabel,
 }: EscalationFormProps) {
   // GEA-FR-KTME: a draft entered against an earlier escalation of this owner is
   // not offered for a later one. Before the draft is read, so no render shows it.
@@ -198,6 +206,7 @@ export function EscalationForm({
         // DQA-FR-GVSA: a later escalation of the same run is a set that
         // replaces another, so it opens on its first question.
         setKey={`${ownerId}:${escalation.raisedAt}`}
+        submitLabel={submitLabel}
         questions={questions}
         drafts={drafts}
         label={`Questions from the ${turn.toLowerCase()}`}

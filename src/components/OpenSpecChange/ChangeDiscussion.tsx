@@ -35,6 +35,7 @@ import {
   changeReviewKey,
   rereadChangeProposals,
 } from "../../state/openspec/changeProposals";
+import { putHunkSubject, stepSubjectName, storedStep, type AskedStep } from "../../state/hunkSubject";
 import { rereadHunks } from "../../state/proposalHunks";
 import {
   changeDiscussionVersion,
@@ -60,6 +61,7 @@ import {
   type DiscussionTarget,
   type FragmentTarget,
   type NewChangeProposal,
+  type ProposalHunkReference,
 } from "../../types";
 
 /** CMT-FR-AYSL: a range in the source of one file of the change. */
@@ -141,29 +143,33 @@ export function useChangeDiscussion(streamId: string, change: string) {
    * opening comment names the hunk (CMS-FR-YQAX).
    */
   const discussHunk = useCallback(
-    (proposal: ChangeEditProposal | undefined, hunkId: string) => {
+    (proposal: ChangeEditProposal | undefined, hunkId: string, about?: AskedStep) => {
       if (proposal === undefined) return;
       const reviewable = asReviewable(proposal);
       setFocusedHunk(changeReviewKey(streamId, change), hunkId);
       const existing = hunkDiscussionOf(columnDiscussions, proposal.id, hunkId);
+      const path = proposal.hunks.find((h) => h.id === hunkId)?.path ?? "";
+      const reference: ProposalHunkReference = {
+        kind: "proposalHunk",
+        proposalId: proposal.id,
+        hunkId,
+        change: { streamId, change },
+        path,
+        ...(about ? { step: storedStep(about.step) } : {}),
+      };
       if (existing) {
+        // DCR-FR-JGBZ: the step is the subject of the next message there.
+        if (about) putHunkSubject(existing.id, reference, stepSubjectName(about));
         setHunkOpening(null);
         setFocusedThreadId(existing.id);
         setFocusSignal((n) => n + 1);
         return;
       }
-      const path = proposal.hunks.find((h) => h.id === hunkId)?.path ?? "";
       const handle = proposal.agent.kind === "agent" ? proposal.agent.handle : "";
       setComposerBody(targetKey, seededBody(handle, getDiscussionSession(targetKey).body));
       setOpeningFragment(null);
       setHunkOpening({
-        reference: {
-          kind: "proposalHunk",
-          proposalId: proposal.id,
-          hunkId,
-          change: { streamId, change },
-          path,
-        },
+        reference,
         position: hunkPosition(reviewable, hunkId),
         total: reviewedHunkTotal(reviewable),
       });

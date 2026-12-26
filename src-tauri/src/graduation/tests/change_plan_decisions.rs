@@ -322,6 +322,7 @@ fn an_edit_and_a_decline_wait_on_the_questions() {
         fx.app.clone(),
         proposal_id.clone(),
         None,
+        None,
         fx.app.state(),
         fx.app.state::<crate::project::ProjectState>().into(),
     );
@@ -386,6 +387,7 @@ fn a_discard_after_continue_removes_the_plan_base_and_keeps_the_close_commit() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         rested.id.clone(),
+        None,
         Default::default(),
     )
     .expect("discarded");

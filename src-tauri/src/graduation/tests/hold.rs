@@ -165,6 +165,7 @@ fn a_discard_removes_the_runs_queued_behind_in_its_own_queue_alone() {
     let discarded = crate::graduation::discard_graduation_run(
         fx.app.clone(),
         held.id.clone(),
+        None,
         Default::default(),
     )
     .expect("discarded");
@@ -233,6 +234,7 @@ fn a_discard_removes_the_runs_behind_a_direct_run_on_an_ordinary_worktree() {
     let discarded = crate::graduation::discard_graduation_run(
         fx.app.clone(),
         held.id.clone(),
+        None,
         Default::default(),
     )
     .expect("discarded");
@@ -261,8 +263,13 @@ fn the_discard_of_a_run_that_never_held_its_queue_removes_nothing() {
     let stream = fx.stream("editor");
     let first = fx.enqueue_for(&stream, "first", "d1");
     let second = fx.enqueue_for(&stream, "second", "d2");
-    crate::graduation::discard_graduation_run(fx.app.clone(), first.id.clone(), Default::default())
-        .expect("discarded");
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        first.id.clone(),
+        None,
+        Default::default(),
+    )
+    .expect("discarded");
     assert_eq!(fx.reload(&second.id).state, GraduationRunState::Queued);
 
     let held = fx.enqueue_for(&stream, "held", "d3");
@@ -270,8 +277,13 @@ fn the_discard_of_a_run_that_never_held_its_queue_removes_nothing() {
     rest(&fx, &held, GraduationRunState::Interrupted);
     let continued = fx.continue_run(&fx.reload(&held.id));
     assert_eq!(continued.state, GraduationRunState::Queued);
-    crate::graduation::discard_graduation_run(fx.app.clone(), held.id.clone(), Default::default())
-        .expect("discarded");
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        held.id.clone(),
+        None,
+        Default::default(),
+    )
+    .expect("discarded");
     assert!(
         crate::graduation::load_run(&fx.app, &behind.id).is_err(),
         "a continued run held the queue, so its discard removed the run behind it"
@@ -309,6 +321,7 @@ fn a_failed_run_holds_its_queue_until_it_is_discarded() {
     let discarded = crate::graduation::discard_graduation_run(
         fx.app.clone(),
         failed.id.clone(),
+        None,
         Default::default(),
     )
     .expect("discarded");

@@ -1,0 +1,21 @@
+/** The lines that the application writes into a discussion for the agent alone. */
+import { expect, it } from "vitest";
+
+import contract from "../test/contracts/factoryEvent.json";
+import type { Comment } from "../types";
+import { factoryEventLines, isForAgentAlone } from "./factoryEvent";
+
+const by = (agentId: string, body: string) => ({ id: "c", author: { kind: "agent", agentId, handle: agentId }, body }) as unknown as Comment;
+
+it.each<[string, Comment, boolean]>([
+  ["the opening line", by("synthesis", `${contract.opening} the project.`), true],
+  ["the line of a decided card", by("synthesis", `${contract.decided}\n\n- The author merged Card vault`), true],
+  ["an event", by("synthesis", `${contract.lead}\n\n- The run stopped.`), false],
+  ["the same words of another agent", by("gerald", `${contract.decided}`), false],
+])("DSH-FR-CCGI, DCC-FR-BFIX: %s", (_name, comment, hidden) => {
+  expect(isForAgentAlone(comment)).toBe(hidden);
+});
+
+it("FFL-FR-LJHT: the facts of an event, one for each line", () => {
+  expect(factoryEventLines(by("synthesis", `${contract.lead}\n\n- One.\n- Two.`))).toEqual(["One.", "Two."]);
+});

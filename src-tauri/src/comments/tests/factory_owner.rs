@@ -100,6 +100,26 @@ fn open_returns_the_unresolved_discussion_or_opens_one() {
     assert_ne!(other.id, third.id);
 }
 
+// FDS-FR-ZIGT: the Dashboard conversation is one and stays open. One that an older
+// build resolved is not opened again.
+#[test]
+fn the_dashboard_conversation_is_permanent() {
+    let dir = temp_root();
+    let root = crate::fs::RootFs::for_root(dir.path());
+    let by = human("a");
+    let (floor, _) = open_on(&root, &DiscussionTarget::floor());
+    let set = |id: &str, resolved| {
+        set_resolution_to(&root, floor.log_ref(), id, resolved, &by, AT).map(|_| ())
+    };
+    assert_eq!(set(&floor.id, true).unwrap_err(), "discussion_is_permanent");
+    let resolved = vec![(floor.id.clone(), EventBody::ThreadResolved)];
+    let log = floor.log_ref();
+    append_as_scoped(&root, log.scope, log.file_rel, &by, AT, resolved).unwrap();
+    assert_eq!(set(&floor.id, false).unwrap_err(), "discussion_is_permanent");
+    let (next, created) = open_on(&root, &DiscussionTarget::floor());
+    assert!(created && next.id != floor.id);
+}
+
 // FDS-FR-GVRK, CMS-FR-36: the discussions live in the repository machine
 // store, are listed with the others, and are found by their id.
 #[test]

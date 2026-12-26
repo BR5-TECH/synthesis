@@ -42,12 +42,14 @@ fn the_wire_shape_is_the_one_the_contract_surface_declares() {
             spoken_original: None,
             selection: None,
             tool_calls: Vec::new(),
+            topic_id: None,
         }],
         resolved: true,
         created_at: "2026-01-01T00:00:00Z".into(),
         updated_at: "2026-01-02T00:00:00Z".into(),
         map_node: None,
         resolution: ResolutionMarks::default(),
+        earlier_comments: None,
     };
     let json = serde_json::to_value(&thread).unwrap();
     assert_eq!(json["target"]["kind"], "artifact");
@@ -166,6 +168,7 @@ fn a_proposal_hunk_attachment_has_the_declared_wire_shape() {
         draft_id: Some("d3".into()),
         artifact_id: None,
         path: "prompt.md".into(),
+        step: None,
     };
     let json = serde_json::to_value(&stored).unwrap();
     assert_eq!(
@@ -188,6 +191,7 @@ fn a_proposal_hunk_attachment_has_the_declared_wire_shape() {
             draft_id: Some("d3".into()),
             artifact_id: None,
             path: "prompt.md".into(),
+            step: None,
         }
     );
 }
@@ -204,6 +208,7 @@ fn an_artifact_proposal_hunk_and_a_stored_draft_one_both_parse() {
         draft_id: None,
         artifact_id: Some("prompts/review.md".into()),
         path: "prompts/review.md".into(),
+        step: None,
     };
     let json = serde_json::to_value(&stored).unwrap();
     assert_eq!(
@@ -229,6 +234,7 @@ fn an_artifact_proposal_hunk_and_a_stored_draft_one_both_parse() {
             draft_id: Some("d3".into()),
             artifact_id: None,
             path: "prompt.md".into(),
+            step: None,
         }
     );
 }

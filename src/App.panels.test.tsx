@@ -10,6 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 
 import App from "./App";
+import { emptyConversation } from "./test/emptyConversation";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
 import type { LayoutPreferences, TreeNode } from "./types";
@@ -145,47 +146,10 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { comparison: { kind: "uncommitted" }, entries: [] };
     case "list_in_flight_operations":
       return [];
-    // DSH-FR-09 / DSH-FR-13 / DSH-FR-14: the Dashboard's widget loaders. The
-    // Dashboard is the tab that opens on project open, so these decide which
-    // widgets the shell renders at all (DSH-FR-04). The agent-activity run is
-    // deliberately a **terminated** one: the live-indicator suite below asserts
-    // that an idle window animates nothing, and a running run would make that
-    // assertion fail for the right reason at the wrong time.
-    case "list_recently_edited_artifacts":
-      return [
-        // Deliberately NOT the `a.md` the project tree above holds: a name
-        // shared with a tree node would make every `findByText("a.md")` in this
-        // file ambiguous between the panel and the Dashboard.
-        {
-          id: "specs/checkout.spec.md",
-          name: "checkout.spec.md",
-          kind: "markdown",
-          modifiedAt: "2026-05-15T09:00:00.000Z",
-        },
-      ];
-    case "list_active_drafts":
-      return [];
-    case "list_recent_agent_runs":
-      return [
-        {
-          runId: "run-7e3",
-          draftId: "d1",
-          draftName: "design-review",
-          state: "published",
-          stage: "acceptance",
-          stageCondition: "complete",
-          updatedAt: "2026-05-15T08:00:00.000Z",
-        },
-      ];
-    case "list_pending_git_activity":
-      return {
-        modifiedArtifacts: 3,
-        modifiedSourceFiles: 1,
-        unpushedCommits: 2,
-        fetchableCommits: 0,
-      };
     case "load_project_config":
       return { lineEndings: "lf" };
+    case "open_factory_discussion":
+      return emptyConversation();
     default:
       return undefined;
   }
@@ -309,25 +273,6 @@ describe("the bottom panel's toggles (SNV-FR-46)", () => {
     for (const name of ["Runs", "Git"]) {
       expect(toggle(name)).toHaveAttribute("data-active", "false");
     }
-  });
-
-  it("DSH-FR-06, SNV-FR-47: a Dashboard widget opens the panel with its toggle marked, and the panel's own hide control closes it", async () => {
-    // SNV-FR-47: the strip always names where the panel is, however it got
-    // there — DSH-FR-06 routes here without going through the strip.
-    render(<App />);
-    await enterIde();
-    expect(bottomPanel()).toBeNull();
-
-    // DSH-FR-14: a Pending Git count, which routes to the Git panel.
-    await userEvent.click(await screen.findByText("modified artifacts"));
-    await waitFor(() => expect(bottomPanel()).toBeTruthy());
-    expect(screen.getByTestId("bottom-panel-title")).toHaveTextContent("Git");
-    expect(toggle("Git")).toHaveAttribute("data-active", "true");
-
-    const panel = bottomPanel() as HTMLElement;
-    await userEvent.click(within(panel).getByRole("button", { name: "Hide" }));
-    await waitFor(() => expect(bottomPanel()).toBeNull());
-    expect(toggle("Git")).toHaveAttribute("data-active", "false");
   });
 });
 
@@ -512,7 +457,7 @@ describe("every activity-bar toggle carries a tooltip (SNV-FR-49)", () => {
   });
 });
 
-describe("an idle window animates nothing (DSH-FR-07 / RUN-FR-04)", () => {
+describe("an idle window animates nothing (RUN-FR-04)", () => {
   /**
    * The regression test for the bug this suite's seam actually had: the
    * Dashboard — the tab that opens automatically on project open (DSH-FR-01)
@@ -539,14 +484,12 @@ describe("an idle window animates nothing (DSH-FR-07 / RUN-FR-04)", () => {
       '.dot--live, .status-bar__track[data-determinate="false"], .wt-select__refresh[data-busy="true"]',
     );
 
-  it("DSH-FR-07, RUN-FR-04: mounts no live indicator on the Dashboard, nor once the Runs panel is open", async () => {
+  it("RUN-FR-04: mounts no live indicator on the Dashboard, nor once the Runs panel is open", async () => {
     render(<App />);
     await enterIde();
 
     // The Dashboard is the tab that opened, and the bottom panel is shut.
-    expect(
-      await screen.findByText("Last / current agent activity"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
     expect(bottomPanel()).toBeNull();
     expect(liveIndicators()).toHaveLength(0);
 

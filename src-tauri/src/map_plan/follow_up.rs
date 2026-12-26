@@ -297,6 +297,21 @@ pub(super) fn request_after_decision<R: tauri::Runtime>(
     request_if_wanted(app, store, proposal);
 }
 
+/// MPR-FR-GOKE: the follow-up of a proposal whose rows a Go accepted, where the
+/// agent does not answer the Go.
+pub fn follow_up_of<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    discussion_id: &str,
+    proposal_id: &str,
+) {
+    let Ok(store) = open_store(app) else { return };
+    let _turn = super::deciding::lock_decisions();
+    let found = store::find(&store, proposal_id).filter(|p| p.discussion_id == discussion_id);
+    if let Some(mut proposal) = found {
+        request_if_wanted(app, &store, &mut proposal);
+    }
+}
+
 /// MPR-FR-BCKW: a turn of a discussion terminated. Each follow-up of the
 /// discussion that a running turn deferred is checked again, under the turn of
 /// a decision.

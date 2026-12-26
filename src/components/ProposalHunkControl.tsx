@@ -55,7 +55,9 @@ export function ProposalHunkControl({
       : reference.kind === "gone"
         ? "no longer available"
         : null;
-  const name = position > 0 ? `Edit ${position} of ${total}` : attachment.path;
+  const edit = position > 0 ? `Edit ${position} of ${total}` : attachment.path;
+  // CMS-FR-HCKM: the step of a diagram that the comment is about.
+  const name = attachment.step ? `${edit}: ${attachment.step.label}` : edit;
 
   return (
     <button

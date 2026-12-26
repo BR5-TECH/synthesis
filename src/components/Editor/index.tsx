@@ -31,6 +31,9 @@ import { EditSessionStore } from "../../state/editSessions";
 import { isMarkdownFile } from "../../state/syntaxHighlight";
 import { parseStreamDocKey } from "../../state/streamDocKey";
 import { takeEditorFocus } from "../../state/editRedirect";
+import { useProjectAgents } from "../../state/agentRegistry";
+import { undecidedCount } from "../../types";
+import { useHunkHost } from "./hunkHost";
 import { joinFrontmatter, splitFrontmatter } from "./frontmatter";
 import {
   bodyOffsetOfSelection,
@@ -65,7 +68,7 @@ export function Editor(props: EditorProps) {
   return props.artifactId ? (
     <LiveEditor
       {...props}
-      {...(inStream ? { showComments: false, showActions: false } : {})}
+      {...(inStream || props.embedded ? { showComments: false, showActions: false } : {})}
       artifactId={props.artifactId}
       sessions={props.sessions ?? fallback}
     />
@@ -115,6 +118,8 @@ function LiveEditor({
   takePendingFragment,
   hostSplit,
   hostLayout,
+  embedded,
+  hunkHost,
 }: EditorProps & { artifactId: string; sessions: EditSessionStore }) {
   // EXC-FR-LKHZ: keep the store's divergence watch alive while an Editor is up, so
   // the surface works on its own (embedded, or without the shell) rather than
@@ -320,14 +325,16 @@ function LiveEditor({
   // nothing of the file, and an edit to it could only be lost or written over
   // the real file.
   // DTV-FR-THTI: the Document tab takes no edit.
-  const blocked = doc.conflict || doc.unreadable || readOnly === true || reader;
+  // PCR-FR-BJGC, DSD-FR-UUQS: nor does the text in the side while edits wait.
+  const heldByEdits = embedded?.lockWhileProposal === true && pendingProposal !== undefined;
+  const blocked = doc.conflict || doc.unreadable || readOnly === true || reader || heldByEdits;
   // EFR-FR-VSHV: a read-only Editor still searches. Only the modal and an
   // unreadable file make the find panels inert (EFR-FR-HLGY); read-only refuses
   // the replace form and the replace actions alone, which `blocked` holds.
   const findBlocked = doc.conflict || doc.unreadable;
   // DTV-FR-GAEL: the Document tab takes no edit, but a selection still starts
   // a comment. Every other read-only surface starts none.
-  const commentBlocked = reader ? findBlocked : blocked;
+  const commentBlocked = reader || embedded ? findBlocked : blocked;
 
   // EXC-FR-VTUH: the modal is blocking — editing is disabled while it is up.
   // `false` suppresses Tiptap's update event so toggling editability never
@@ -704,6 +711,8 @@ function LiveEditor({
     focusComposer: () => setHunkFocus((n) => n + 1),
     showColumn,
   });
+  const hostRoutes = useHunkHost(artifactId, pendingProposal, embedded ?? hunkHost);
+  const publishedAgents = useProjectAgents();
   /**
    * PCR-FR-QHZN: the file's pending proposal, reviewed in place in the document
    * column. The draft column passes its own review, which wins.
@@ -715,8 +724,11 @@ function LiveEditor({
     proposals: promptProposals,
     enabled: review === undefined && !reader,
     locked: readOnly === true,
-    onDiscussHunk: hunkDiscussion.discuss,
-    agents: comments.agents,
+    onDiscussHunk: hostRoutes?.discuss ?? hunkDiscussion.discuss,
+    onAskStep: hostRoutes?.askStep ?? hunkDiscussion.askStep,
+    decidedAt: (embedded ?? hunkHost)?.decidedAt,
+    // The side loads no discussion of the file, so it takes the shared roster.
+    agents: embedded ? publishedAgents : comments.agents,
   });
   const activeReview = review ?? artifactReview;
   /**
@@ -793,7 +805,8 @@ function LiveEditor({
 
   // HLE-hld-editor.md: the HLD parts of an HLD file, in the Editor tab alone.
   const hld = useHldEditor({ artifactId, enabled: toc && isMarkdown && !reader, editor, mode, source: session.buffer, sourceRef, review: activeReview, agents: comments.agents, sessions });
-  const shownReview = useMemo(() => (hld && activeReview ? { ...activeReview, chipNote: hld.chipNote } : activeReview), [hld, activeReview]);
+  const askName = (embedded ?? hunkHost)?.agentName;
+  const shownReview = useMemo(() => activeReview && { ...activeReview, askName, ...(hld ? { chipNote: hld.chipNote } : {}) }, [hld, activeReview, askName]);
 
   // CMT-FR-28 / CMT-FR-05 / DTV-FR-GAEL: the marks and the Comment affordance
   // of the source surface.
@@ -946,6 +959,8 @@ function LiveEditor({
       hostLayout={hostLayout}
       onHostActivate={fragmentHost?.onActivate}
       hld={hld}
+      embedded={embedded}
+      waitingEdits={heldByEdits ? undecidedCount(pendingProposal.counts) : 0}
     />
   );
 

@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use super::core::{Adapters, AgentMemory};
 use super::in_memory::InMemoryStore;
-use super::ports::MemoryStore;
+use super::ports::{MemoryReviewer, MemoryStore};
 use super::sources::{NoSources, ProjectSources};
 use super::sqlite::{Embedder, SqliteStore, FILE};
 use super::StoreChoice;
@@ -111,6 +111,34 @@ pub fn authors_memory<R: Runtime>(app: &AppHandle<R>, roots: Option<&OwnedRoots>
 where
     AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
 {
+    assembled(app, roots, None)
+}
+
+/// [`memory_of`] for the review of one discussion. `factory_discussion` is its
+/// id where the review counts in the spend of the project (MEM-FR-KWVT).
+pub fn memory_for_review<R: Runtime>(
+    app: &AppHandle<R>,
+    roots: &OwnedRoots,
+    factory_discussion: Option<String>,
+) -> AgentMemory
+where
+    AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
+{
+    if !is_on(app) {
+        return AgentMemory::off();
+    }
+    let reviewer = || crate::agent_conversations::memory_reviewer(app.clone(), factory_discussion);
+    assembled(app, Some(roots), settings_of(app).review.then(reviewer))
+}
+
+fn assembled<R: Runtime>(
+    app: &AppHandle<R>,
+    roots: Option<&OwnedRoots>,
+    reviewer: Option<Arc<dyn MemoryReviewer>>,
+) -> AgentMemory
+where
+    AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
+{
     let Some(host) = app.try_state::<MemoryHost>() else { return AgentMemory::off() };
     if host.choice() == StoreChoice::Off {
         return AgentMemory::off();
@@ -132,9 +160,7 @@ where
             Some(roots) => Arc::new(ProjectSources { app: app.clone(), roots: roots.clone() }),
             None => Arc::new(NoSources),
         },
-        reviewer: settings_of(app)
-            .review
-            .then(|| crate::agent_conversations::memory_reviewer(app.clone())),
+        reviewer,
         clock: Arc::new(now_seconds),
         writes: Arc::clone(&host.writes),
     })

@@ -24,6 +24,7 @@ export function newSession(artifactId: string): EditSession {
     indentationOverridden: false,
     find: createFindState(),
     resolvedOpen: false,
+    undoOffer: null,
     error: null,
     loaded: false,
     adopted: false,

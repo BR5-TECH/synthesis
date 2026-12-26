@@ -385,11 +385,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
           target={discussionTarget}
           column={column}
           selection={{ itemId, ...(runId ? { runId } : {}) }}
-          fallbackSees={[
-            { kind: "verdicts", label: "verdicts", ref: null },
-            ...(item?.hld[0] ? [{ kind: "hld", label: `HLD ${item.hld[0]}`, ref: item.hld[0] }] : []),
-            { kind: "isolation", label: "no source code", ref: null },
-          ]}
+          about={null}
           hidden={split.view.hidden}
           focusSignal={0}
           noun="merge"

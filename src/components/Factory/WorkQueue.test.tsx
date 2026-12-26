@@ -14,6 +14,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { WorkQueue, ORDER_NOTE } from "./WorkQueue";
 import { STALE_NOTICE } from "./QueueMove";
 import { resetLogBufferForTest } from "../../logging";
+import { resetAgentRegistry } from "../../state/agentRegistry";
 import { batchDecisionRequest, resetBatchDecisionForTest } from "../../state/batchDecision";
 import { resetToasts, visibleToasts } from "../../state/toasts";
 import { factoryState, plan, spend } from "../../test/factoryFixtures";
@@ -35,6 +36,7 @@ const PREVIEW: QueuePreview = {
 beforeEach(() => {
   resetLogBufferForTest();
   resetToasts();
+  resetAgentRegistry();
   resetBatchDecisionForTest();
   handlers = { preview_queue_change: () => PREVIEW };
   invokeMock.mockReset();
@@ -92,10 +94,8 @@ function renderQueue(initial: FactoryState = factoryState(), milestoneId: string
 const queue = () => screen.getByTestId("work-queue");
 
 describe("WorkQueue: lanes", () => {
-  it("WQU-FR-PEJC, WQU-FR-SVRZ: the header names the milestone and its spend; the note stands under the lanes", () => {
+  it("WQU-FR-PEJC, WQU-FR-SVRZ: the header shows the spend of the milestone against its limit; the note stands under the lanes", () => {
     renderQueue();
-    expect(within(queue()).getByText("Work queue")).toBeInTheDocument();
-    expect(within(queue()).getByText("Beta")).toBeInTheDocument();
     expect(screen.getByTestId("queue-spend")).toHaveTextContent("$41.20 / $120.00");
     expect(within(queue()).getByText(ORDER_NOTE)).toBeInTheDocument();
   });
@@ -122,11 +122,6 @@ describe("WorkQueue: lanes", () => {
     expect(within(screen.getByTestId("queue-lane-f1")).getByText("scope changed")).toBeInTheDocument();
   });
 
-  it("WQU-FR-PEJC: with no milestone, the queue says so", () => {
-    renderQueue(factoryState(), null);
-    expect(queue()).toHaveTextContent("No milestone is selected.");
-  });
-
   it("WQU-FR-KKBS: a chip opens the surface of its status", async () => {
     const { onRoute } = renderQueue();
     await userEvent.click(screen.getByTestId("queue-chip-x1"));
@@ -135,19 +130,15 @@ describe("WorkQueue: lanes", () => {
     expect(onRoute).toHaveBeenLastCalledWith({ kind: "merge", itemId: "t1", runId: "r-t1" });
   });
 
-  it("WQU-FR-PBWO, WQU-FR-HFMJ: Graph opens the Map and Lanes stays; Add opens the add flow of the Map with the chosen kind", async () => {
+  it("WQU-FR-HFMJ: Add opens the add flow of the Map with the chosen kind", async () => {
     const { onRoute } = renderQueue();
-    const view = within(queue()).getByRole("radiogroup", { name: "Queue view" });
-    await userEvent.click(within(view).getByRole("radio", { name: "Graph" }));
-    expect(onRoute).toHaveBeenLastCalledWith({ kind: "plan_item", itemId: "m1" });
-    expect(within(view).getByRole("radio", { name: "Lanes" })).toHaveAttribute("aria-checked", "true");
     const add = screen.getByRole("combobox", { name: "Add…" });
     await userEvent.selectOptions(add, "task");
     expect(onRoute).toHaveBeenLastCalledWith({ kind: "plan_add", milestoneId: "m1", itemKind: "task" });
     expect(add).toHaveValue("");
     await userEvent.selectOptions(add, "defect");
     expect(onRoute).toHaveBeenLastCalledWith({ kind: "plan_add", milestoneId: "m1", itemKind: "defect" });
-    expect(onRoute).toHaveBeenCalledTimes(3);
+    expect(onRoute).toHaveBeenCalledTimes(2);
   });
 
   it("WQU-FR-AOPS: a running chip shows pass N in the work phase of its latest run, and review in its review or proof phase", () => {
@@ -210,10 +201,10 @@ describe("WorkQueue: lanes", () => {
     const menu = screen.getByRole("combobox", { name: "Autonomy for this milestone" });
     await userEvent.selectOptions(menu, "batch");
     expect(calls("set_factory_autonomy")[0]).toEqual({ scope: { kind: "item", itemId: "m1" }, level: "batch" });
-    expect(await within(queue()).findByText("Batch", { selector: ".fac-queue__level" })).toBeInTheDocument();
+    await waitFor(() => expect(menu).toHaveDisplayValue("Batch"));
     await userEvent.selectOptions(menu, "project");
     expect(calls("set_factory_autonomy")[1]).toEqual({ scope: { kind: "item", itemId: "m1" }, level: null });
-    await waitFor(() => expect(queue().querySelector(".fac-queue__level")).toBeNull());
+    await waitFor(() => expect(menu).toHaveDisplayValue("Project level"));
   });
 
   it("WQU-FR-SHRU: a refused level shows an error toast", async () => {
@@ -281,7 +272,7 @@ describe("WorkQueue: moves", () => {
     expect(screen.queryByTestId("queue-notice")).toBeNull();
   });
 
-  it("WQU-FR-UHFJ, FRG-FR-QOFK: after Confirm the queue shows the returned state, and the next move uses its revision", async () => {
+  it("WQU-FR-UHFJ: after Confirm the queue shows the returned state, and the next move uses its revision", async () => {
     const base = factoryState();
     handlers.apply_queue_change = () =>
       factoryState({
@@ -396,7 +387,7 @@ describe("WorkQueue: start", () => {
     expect(screen.queryByTestId("queue-chip-start-t2")).not.toBeInTheDocument();
   });
 
-  it("WQU-FR-UOQY, WQU-FR-AOPS: a hold by the Maintainer names what it waits for, and Release ends it", async () => {
+  it("WQU-FR-UOQY, WQU-FR-AOPS: a hold by the default agent names the agent and what it waits for, and Release ends it", async () => {
     const state = factoryState();
     const t2 = state.items.find((i) => i.itemId === "t2")!;
     Object.assign(t2, { status: "held", heldBy: "maintainer", heldFor: ["t1"] });
@@ -407,7 +398,7 @@ describe("WorkQueue: start", () => {
     };
     renderQueue(state);
     const chip = screen.getByTestId("queue-chip-t2");
-    expect(chip).toHaveTextContent("held by Maintainer");
+    expect(chip).toHaveTextContent("held by Gerald");
     expect(chip.title).toMatch(/held until .+ merges/);
     await userEvent.click(screen.getByTestId("queue-release-t2"));
     await waitFor(() => expect(screen.getByTestId("queue-chip-t2")).toHaveTextContent("ready"));

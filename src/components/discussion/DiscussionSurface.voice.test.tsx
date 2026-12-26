@@ -86,9 +86,10 @@ const QUESTION_SET = {
   questions: [{ position: 1, text: "Which session?", options: [{ position: 1, value: "kickoff" }] }],
 } as unknown as PendingQuestionSet;
 
-function surface(over: Partial<Discussion> = {}) {
+function surface(over: Partial<Discussion> = {}, permanent = false) {
   return (
     <DiscussionSurface
+      permanent={permanent}
       discussion={discussion(over)}
       owner="rail"
       agents={[arch]}
@@ -175,6 +176,18 @@ describe("a question set with a session open", () => {
     act(() => publishSet("d1", QUESTION_SET));
     expect(screen.getByTestId("discussion-questions-composer-note")).toBeInTheDocument();
     expect(screen.queryByTestId("voice-session-bar")).toBeNull();
+  });
+
+  it("DSH-FR-WQTB: in the Dashboard conversation the bar takes the place of the composer, and gives it back", async () => {
+    render(surface({}, true));
+    await pass();
+    act(() => publishSet("d1", QUESTION_SET));
+    fireEvent.click(within(screen.getByTestId("discussion-composer")).getByTestId("voice-button"));
+    expect(screen.getByTestId("voice-session-bar")).toBeInTheDocument();
+    expect(screen.queryByTestId("discussion-composer")).toBeNull();
+    fireEvent.click(within(screen.getByTestId("voice-session-bar")).getByTestId("voice-button"));
+    expect(screen.queryByTestId("voice-session-bar")).toBeNull();
+    expect(screen.getByTestId("discussion-composer")).toBeInTheDocument();
   });
 
   it("VOM-FR-VGLT: a session of another discussion shows no bar here", async () => {

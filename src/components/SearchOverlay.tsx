@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
+import { Icon } from "./icons";
 import { SearchResultList } from "./SearchResultList";
+import { commandHint } from "../shortcutHint";
+import { useDefaultAgentName } from "../state/defaultAgentName";
 import { isImeComposing } from "../imeComposition";
 import type { SearchHit } from "../types";
 
@@ -34,6 +37,10 @@ interface SearchOverlayProps {
   hasQuery: boolean;
   /** SCH-FR-09: follow a result to its surface. Dismisses the overlay. */
   onActivate: (hit: SearchHit) => void;
+  /** SCH-FR-XNFR: the text that the Ask row asks, as the author typed it. */
+  query: string;
+  /** SCH-FR-XNFR: ask the query on the Dashboard. Dismisses the overlay. */
+  onAsk: () => void;
 }
 
 /**
@@ -55,7 +62,10 @@ export function SearchOverlay({
   error,
   hasQuery,
   onActivate,
+  query,
+  onAsk,
 }: SearchOverlayProps) {
+  const agentName = useDefaultAgentName();
   // SCH-FR-07: Escape closes the overlay and focus returns to the
   // search input. Outside-pointer dismissal is owned by the host (TopChrome),
   // which knows the bounds of both the input and the overlay.
@@ -110,6 +120,16 @@ export function SearchOverlay({
           }}
         />
       </div>
+      {/* SCH-FR-XNFR: the last row. It stands outside the scroller, so it is in
+          view with any number of results. An empty query asks nothing. */}
+      {hasQuery && (
+        <button type="button" className="search-ask" data-testid="search-ask" onClick={onAsk}>
+          <Icon.Comment size={13} />
+          <span className="search-ask__agent">Ask {agentName}</span>{" "}
+          <span className="search-ask__query">{query.trim()}</span>
+          <kbd aria-hidden="true">{commandHint("↵")}</kbd>
+        </button>
+      )}
       <div className="search-footer">
         <kbd>↑</kbd>
         <kbd>↓</kbd> navigate

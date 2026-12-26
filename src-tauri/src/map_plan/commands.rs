@@ -4,9 +4,12 @@
 
 use super::edits::RowEdits;
 use super::errors::error;
-use super::model::{MapPlanError, MapPlanProposal};
+use super::model::{MapPlanError, MapPlanProposal, RowState};
 use super::recording::open_store;
 use super::{deciding, rules, store};
+use crate::conversation::{
+    record_author_decision, Decided, DecisionContext, DecisionKind, DecisionSubject, SubjectKind,
+};
 use crate::project_scope::context::JoinLogged as _;
 
 /// MPR-FR-TQVZ, `"list map plan proposals (discussion id)"`: the proposals of the
@@ -37,6 +40,36 @@ pub fn list_map_plan_proposals(
     list_proposals(&app, &discussion_id)
 }
 
+/// CTL-FR-JIAA `plan`: the entry of the author's decision about one row. A Go
+/// accepts the rows of its package through `deciding`, and it has one entry of its
+/// own (CTL-FR-YXNG). An accept that GitHub refused leaves the row failed, so
+/// nothing is decided yet, and the retry that succeeds writes the entry.
+pub(crate) fn record_row_decision<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    proposal: &MapPlanProposal,
+    row_key: &str,
+    decided_at: Option<DecisionContext>,
+) {
+    let Some(row) = proposal.rows.iter().find(|row| row.key == row_key) else { return };
+    let words = match row.state {
+        RowState::Accepted => format!("You accepted {} into the plan", row.title()),
+        RowState::Rejected => format!("You did not take {} into the plan", row.title()),
+        RowState::Waiting | RowState::Failed => return,
+    };
+    let result = row.result.as_ref();
+    let milestone = result.and_then(|r| r.milestone_number.as_ref()).map(ToString::to_string);
+    let kind = if milestone.is_some() { SubjectKind::Milestone } else { SubjectKind::Item };
+    let made = result.and_then(|r| {
+        r.issue_number.as_ref().map(ToString::to_string).or_else(|| r.draft_id.clone())
+    });
+    let subject =
+        DecisionSubject { kind, reference: milestone.or(made), name: row.title().to_string() };
+    let decided = Decided::new(DecisionKind::Plan, subject, words, decided_at)
+        .refused_if(row.state == RowState::Rejected)
+        .asked_in(&proposal.discussion_id, &proposal.comment_id);
+    record_author_decision(app, decided);
+}
+
 /// `"accept map plan row (discussion id, proposal id, row key)"`. The body can
 /// make GitHub requests, so it runs off the window thread.
 #[project_scope_macros::project_scoped]
@@ -47,15 +80,13 @@ pub async fn accept_map_plan_row(
     proposal_id: String,
     row_key: String,
     edits: Option<RowEdits>,
+    decided_at: Option<DecisionContext>,
 ) -> Result<MapPlanProposal, MapPlanError> {
     run_off_thread(move || {
-        deciding::accept_row_with_edits(
-            &app,
-            &discussion_id,
-            &proposal_id,
-            &row_key,
-            edits.as_ref(),
-        )
+        let of = (discussion_id.as_str(), proposal_id.as_str());
+        let accepted = deciding::accept_row_with_edits(&app, of.0, of.1, &row_key, edits.as_ref())?;
+        record_row_decision(&app, &accepted, &row_key, decided_at);
+        Ok(accepted)
     })
     .await
 }
@@ -98,8 +129,14 @@ pub async fn reject_map_plan_row(
     discussion_id: String,
     proposal_id: String,
     row_key: String,
+    decided_at: Option<DecisionContext>,
 ) -> Result<MapPlanProposal, MapPlanError> {
-    run_off_thread(move || deciding::reject_row(&app, &discussion_id, &proposal_id, &row_key)).await
+    run_off_thread(move || {
+        let rejected = deciding::reject_row(&app, &discussion_id, &proposal_id, &row_key)?;
+        record_row_decision(&app, &rejected, &row_key, decided_at);
+        Ok(rejected)
+    })
+    .await
 }
 
 /// `"reopen map plan row (discussion id, proposal id, row key)"` (MPR-FR-MVRX).
@@ -125,7 +162,12 @@ pub async fn retry_map_plan_row(
     proposal_id: String,
     row_key: String,
 ) -> Result<MapPlanProposal, MapPlanError> {
-    run_off_thread(move || deciding::retry_row(&app, &discussion_id, &proposal_id, &row_key)).await
+    run_off_thread(move || {
+        let retried = deciding::retry_row(&app, &discussion_id, &proposal_id, &row_key)?;
+        record_row_decision(&app, &retried, &row_key, None);
+        Ok(retried)
+    })
+    .await
 }
 
 /// `"request map plan reprepare (discussion id, proposal id)"` (MPR-FR-GIJN).

@@ -23,6 +23,7 @@ import {
 } from "./components/Shell";
 import { TabStrip } from "./components/TabStrip";
 import { Viewport } from "./components/Viewport";
+import { AgentPresence } from "./components/Dashboard/AgentPresence";
 import { BottomPanel } from "./components/BottomPanel";
 import { StatusBar } from "./components/StatusBar";
 import { NewFileModal } from "./components/NewFileModal";
@@ -48,7 +49,7 @@ import { useVerticalPanel } from "./hooks/useVerticalPanel";
 import { useBottomPanel } from "./hooks/useBottomPanel";
 import { useProjectFolders } from "./hooks/useProjectFolders";
 import { useInFlightOperations } from "./hooks/useInFlightOperations";
-import { createOperationActions } from "./hooks/shell/operationActions";
+import { createOperationActions, revealDiscussionById } from "./hooks/shell/operationActions";
 import { useFactoryShell } from "./hooks/useFactoryShell";
 import { noteOwnerDeleted } from "./voice/voiceController";
 import { useDiffTotals } from "./hooks/useDiffTotals";
@@ -156,6 +157,8 @@ export function AppShell(props: AppShellProps) {
     setThemeMenuOpen,
     synthesisStatusOpen,
     setSynthesisStatusOpen,
+    agentWindowOpen,
+    setAgentWindowOpen,
     closeChromeDropdowns,
     tabMenu,
     setTabMenu,
@@ -306,20 +309,7 @@ export function AppShell(props: AppShellProps) {
           // direction is handled in `openNewArtifact` / `openNewFolder`.
           // Enforced in opening logic, not via listener coordination.
           setSearchOpen={(open) => {
-            if (open) {
-              s.setNewFileSeed(null);
-              s.setNewFolderSeed(null);
-              s.setNewTypedArtifactSeed(null);
-              s.closeProgressOverlay();
-              dismissTokenPicker();
-              dismissCommitWindow();
-              dismissRollbackWindow();
-              dismissPullRequestWindow();
-              dismissPullChoice();
-              dismissTabMenu();
-              dismissGraduationOverlays();
-              closeChromeDropdowns();
-            }
+            if (open) closeOtherOverlays();
             s.setSearchOpen(open);
           }}
           // STB-FR-12 / NAW-FR-01 / NFW-FR-01: the project switcher and
@@ -384,6 +374,17 @@ export function AppShell(props: AppShellProps) {
           // project are described, which is the Project Agents section of the
           // Settings window's Project group.
           onOpenProjectSettings={() => s.openProjectSettings("agents")}
+          // GPR-FR-PJDT: the control of the default agent, before the roster.
+          agentPresence={(onOverlayOpening) => (
+            <AgentPresence
+              tab={s.activeT}
+              sessions={s.sessions}
+              open={agentWindowOpen}
+              onOpenChange={setAgentWindowOpen}
+              onOverlayOpening={onOverlayOpening}
+              onGoHome={s.goHome}
+            />
+          )}
           agentsRosterOpen={agentsRosterOpen}
           setAgentsRosterOpen={setAgentsRosterOpen}
           themeMenuOpen={themeMenuOpen}
@@ -623,7 +624,6 @@ export function AppShell(props: AppShellProps) {
                 projectRoots={[s.activeWorktree?.path ?? "", s.projectPath]}
                 projectKey={s.projectPath}
                 onOpenRuns={s.openRuns}
-                onOpenGit={s.openGit}
                 sessions={s.sessions}
                 flows={s.flows}
                 drafts={s.drafts}
@@ -653,12 +653,9 @@ export function AppShell(props: AppShellProps) {
                 // blocked on token selection opens the same picker every other
                 // GitHub operation does, and resolves with whether one was chosen.
                 onOpenRun={(runId) => openGraduationRun(runId)}
-                // DSH-FR-12 / NAW-FR-03: the Dashboard's Active workstreams rows
-                // open an existing draft in a New Artifact tab, by id — so a
-                // draft renamed since the widget last read it is still the one
-                // that opens.
+                // NAW-FR-03: a draft opens by its id, also after a rename.
                 onOpenDraft={(draftId) => void s.openDraftById(draftId)}
-                // DSH-FR-DFDW / NAW-FR-PHGO / MDL-FR-JIKK: the Map tab on its
+                // NAW-FR-PHGO / MDL-FR-JIKK: the Map tab on its
                 // Delivery lens, with the item selected.
                 onShowDeliveryItem={s.showDeliveryItem}
                 // FLO-FR-NRBV: a Flow task's Create draft names the draft after
@@ -674,6 +671,10 @@ export function AppShell(props: AppShellProps) {
                 githubPolling={githubPolling}
                 // MDL-FR-XMQU / MDL-FR-WAOZ: the routes to Project settings.
                 onOpenProjectSettings={(section) => s.openProjectSettings(section)}
+                // DSH-FR-YEAM: a due reminder opens the Notes panel.
+                onOpenNotes={() => s.setPanelSurface("notes")}
+                // DSH-FR-YTLV: a topic of another thread opens in its own place.
+                onRevealDiscussion={(id) => void revealDiscussionById(id, s.revealDiscussion)}
                 // MDL-FR-DHHW / LIB-FR-18: the band's Flow path reveals the file.
                 onRevealInProject={s.revealInProject}
               />

@@ -131,13 +131,13 @@ fn the_external_set_is_the_stated_one_and_decides_nothing() {
         "list_plan_issues search_plan_issues read_plan_issue",
         "list_plan_milestones list_openspec_specs read_openspec_spec list_openspec_changes recall",
         "list_discussions read_discussion open_discussion post_comment",
-        "message_run restart_run_turn hold_item",
+        "message_run restart_run_turn hold_item create_document",
         "ask_user_comment ask_discussion_questions show_surface request_document_export",
         "propose_change_edits propose_prompt_changes propose_diagram_changes propose_new_change",
         "propose_plan_changes propose_openspec_change_edits propose_new_openspec_change",
         "request_openspec_change_action",
         "decide_change_edits decide_prompt_changes decide_openspec_change_edits",
-        "propose_queue_change propose_run_start propose_focus",
+        "propose_queue_change propose_run_start propose_focus show_decisions",
         "pause_factory_runs report_task_coverage",
     ]
     .join(" ");
@@ -247,7 +247,7 @@ fn an_external_agent_takes_the_actions_of_the_maintainer() {
 
 // EXA-FR-FQKG, EXA-FR-IFAM, CMS-FR-TGAL, XDT-FR-SUFD, XDT-FR-IECV, XDT-FR-PYXP,
 // XDT-FR-YMRU, XDT-FR-DIOB, FOR-FR-QLXC: an external agent proposes a queue change on the
-// Factory Floor, and reads there that it waits, and what the author decided.
+// Dashboard conversation, and reads there that it waits, and what the author decided.
 #[test]
 fn an_external_agent_proposes_and_reads_the_decision() {
     use crate::factory::orchestrator::{model::ProposalDecision, ops_control::decide_impl};
@@ -382,6 +382,7 @@ fn a_wrong_call_says_what_to_do() {
         ("propose_queue_change", with(&edits, &file), "about a Factory surface", true),
         ("report_task_coverage", with(&edits, &file), "about a Factory surface", true),
         ("propose_run_start", with(&start, &roadmap), "the Factory surface `floor`", true),
+        ("show_decisions", with(&start, &roadmap), "about the Factory surface `floor`.", true),
         ("decide_change_edits", with(&edits, &file), "in a discussion about a change", true),
         ("decide_prompt_changes", with(&edits, &floor), "in a discussion about a file", true),
         ("decide_openspec_change_edits", with(&edits, &file), "about an OpenSpec change", true),

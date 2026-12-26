@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::fs::{FsAccess, FsError};
+use crate::fs::{names_git_metadata, FsAccess, FsError};
 
 /// The largest file an agent reads in one request.
 const MAX_READ_BYTES: u64 = 16 * 1024 * 1024;
@@ -79,12 +79,6 @@ fn failed(error: &FsError) -> FsRefusal {
     }
 }
 
-/// EAP-FR-TZJK: whether a path component names the repository metadata, in
-/// any letter case (a case-insensitive file system maps `.GIT` to `.git`).
-fn is_git(part: &str) -> bool {
-    part.eq_ignore_ascii_case(".git")
-}
-
 /// The kind of a failed build, which names no path.
 fn build_failure(error: &crate::fs::FsAccessBuildError) -> &'static str {
     use crate::fs::FsAccessBuildError as E;
@@ -135,7 +129,7 @@ impl ServedWorkspace {
         }
         let relative = &parts[root.len()..];
         // EAP-FR-TZJK: `.git` in any letter case, as the agent names it.
-        if relative.iter().any(|part| is_git(part)) {
+        if relative.iter().any(|part| names_git_metadata(part)) {
             return Err(FsRefusal::GitMetadata);
         }
         let mut host = self.host_root.clone();
@@ -149,7 +143,7 @@ impl ServedWorkspace {
         // The instance holds the root canonical, as the target is.
         let canonical = self.access.roots().first().unwrap_or(&self.host_root);
         let inside = target.strip_prefix(canonical).map_err(|_| FsRefusal::OutsideRoot)?;
-        if inside.components().any(|c| is_git(&c.as_os_str().to_string_lossy())) {
+        if inside.components().any(|c| names_git_metadata(&c.as_os_str().to_string_lossy())) {
             return Err(FsRefusal::GitMetadata);
         }
         Ok((host, relative.join("/")))

@@ -18,6 +18,8 @@ pub const ERR_DOCUMENT_NOT_FOUND: &str = "document_not_found";
 /// `open_discussion` on a note, which would be a route to a second
 /// discussion on a target that carries at most one.
 pub const ERR_NOT_SUPPORTED: &str = "not_supported";
+/// FDS-FR-ZIGT: the Dashboard conversation is not resolved and not reopened.
+pub const ERR_DISCUSSION_IS_PERMANENT: &str = "discussion_is_permanent";
 
 /// CMS-FR-14 / CMS-FR-62: an opening carrying nothing to say.
 ///

@@ -185,7 +185,7 @@ describe("a CALM diagram hunk in a Markdown file (DCR-FR-JKVA)", () => {
     await screen.findByRole("region", { name: "Proposed edits" });
     const drawn = await drawnHunk();
     expect(
-      await within(drawn).findByRole("img", { name: "Proposed CALM architecture diagram" }),
+      await within(drawn).findByRole("group", { name: "Proposed CALM architecture diagram" }),
     ).toBeInTheDocument();
     expect(drawn.querySelector(".calm-figure")).not.toBeNull();
     // The figure is the new diagram, not the old one.
@@ -193,7 +193,9 @@ describe("a CALM diagram hunk in a Markdown file (DCR-FR-JKVA)", () => {
     expect(within(drawn).queryByText("Service")).toBeNull();
     // The old fence is hidden and stays in the document as it is.
     expect(document.querySelector(".hunk--diagram-old")).not.toBeNull();
-    expect(within(drawn).getByText("Diagram edit")).toBeInTheDocument();
+    // DCR-FR-GNJA, DCR-FR-KDBG: a node of the canvas is a step, with its mark in its name.
+    expect(within(drawn).getByText("4 steps new, 2 removed")).toBeInTheDocument();
+    expect(within(drawn).getByRole("button", { name: "Payment gateway, new step" })).toBeInTheDocument();
   });
 
   it("CAD-FR-GLCQ, EDT-FR-NZLC: Compare shows the current and the proposed CALM diagram as canvases", async () => {
@@ -247,7 +249,7 @@ describe("a diagram hunk of an Architecture file (CAD-FR-EZPB)", () => {
     const drawn = await drawnHunk();
     expect(review.contains(drawn)).toBe(true);
     expect(
-      await within(drawn).findByRole("img", { name: "Proposed CALM architecture diagram" }),
+      await within(drawn).findByRole("group", { name: "Proposed CALM architecture diagram" }),
     ).toBeInTheDocument();
     expect(screen.getByTestId("architecture-view-toggle")).toHaveAccessibleName(
       "Show architecture source",

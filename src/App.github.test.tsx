@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 
 import App from "./App";
+import { emptyConversation } from "./test/emptyConversation";
 import { MENU_NEW_FILE, MENU_NEW_FOLDER } from "./events";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
@@ -178,6 +179,8 @@ function defaultInvoke(cmd: string) {
       return { body: "", checksum: "dck" };
     case "save_draft_file_contents":
       return { checksum: "dck2" };
+    case "open_factory_discussion":
+      return emptyConversation();
     default:
       return undefined;
   }

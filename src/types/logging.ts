@@ -199,6 +199,8 @@ export interface AppPreferences {
   voiceInputMode?: "ptt" | "vad";
   /** GSS-FR-WYHC, VOM-FR-KEMU: the saved response mode of voice mode. */
   voiceResponseMode?: "text" | "voice";
+  /** GSS-FR-IGHP: the author used the response mode toggle. */
+  voiceResponseChosen?: boolean;
   /** GSS-FR-DNAW: the language the author speaks, `""` for no translation. */
   voiceSpokenLanguage?: string;
   /** GSS-FR-EKHX: the chosen microphone, `null` for the system default. */

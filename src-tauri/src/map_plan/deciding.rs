@@ -58,6 +58,22 @@ pub fn retry_row<R: tauri::Runtime>(
     decide(app, discussion_id, proposal_id, row_key, Decision::Retry, None)
 }
 
+/// MPR-FR-GOKE: accept one row of a package, or retry it, as a part of a Go. Where
+/// `answered` is true, the agent answers the Go, and the row asks for no follow-up.
+pub fn accept_row_in_go<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    (discussion_id, proposal_id, row_key): (&str, &str, &str),
+    edits: Option<&RowEdits>,
+    retry: bool,
+    answered: bool,
+) -> Result<MapPlanProposal, MapPlanError> {
+    let (decision, edits) = match retry {
+        true => (Decision::Retry, None),
+        false => (Decision::Accept, edits),
+    };
+    decide_and_tell(app, (discussion_id, proposal_id, row_key), decision, edits, !answered)
+}
+
 /// MPR-FR-YCHW to MPR-FR-VMXC: accept one row. The row is applied, and it
 /// becomes `accepted` or `failed`. A refusal changes nothing.
 pub fn accept_row<R: tauri::Runtime>(
@@ -101,6 +117,16 @@ fn decide<R: tauri::Runtime>(
     decision: Decision,
     edits: Option<&RowEdits>,
 ) -> Result<MapPlanProposal, MapPlanError> {
+    decide_and_tell(app, (discussion_id, proposal_id, row_key), decision, edits, true)
+}
+
+fn decide_and_tell<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    (discussion_id, proposal_id, row_key): (&str, &str, &str),
+    decision: Decision,
+    edits: Option<&RowEdits>,
+    follows_up: bool,
+) -> Result<MapPlanProposal, MapPlanError> {
     let mut kind = "";
     let result = open_store(app).and_then(|store| {
         let _turn = lock_decisions();
@@ -110,7 +136,9 @@ fn decide<R: tauri::Runtime>(
         // leaves the decision as it is.
         reprepare::request_automatic(app, &store, &mut proposal);
         // MPR-FR-IANE: the follow-up turn, after the re-prepare had its say.
-        follow_up::request_after_decision(app, &store, &mut proposal);
+        if follows_up {
+            follow_up::request_after_decision(app, &store, &mut proposal);
+        }
         Ok(proposal)
     });
     match &result {

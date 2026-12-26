@@ -1,6 +1,8 @@
 @import "./kit/header.css";
 @import "./kit/dashboard-widgets.css";
-@import "./kit/dashboard-delivery.css";
+@import "./kit/dashboard-page.css";
+@import "./kit/dashboard-line.css";
+@import "./kit/dashboard-cards.css";
 @import "./kit/factory.css";
 @import "./kit/flow.css";
 @import "./kit/flow-board.css";
@@ -23,4 +25,3 @@
 @import "./kit/factory-tabs.css";
 @import "./kit/factory-coverage.css";
 @import "./kit/factory-decide.css";
-@import "./kit/factory-brief.css";

@@ -392,23 +392,21 @@ pub(super) fn set_archived<R: tauri::Runtime>(
     Ok(run)
 }
 
-/// GXD-FR-BJYT: the author's answers, covering every recorded question.
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn answer_graduation_escalation<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
+/// GXD-FR-BJYT: the body of `answer_graduation_escalation`.
+pub(super) fn answer_escalation_in_process<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
     run_id: String,
     answers: Vec<GraduationEscalationAnswer>,
 ) -> Result<GraduationRun, String> {
     let state = app.try_project_store::<GraduationState>();
     let _write = state.as_ref().map(|state| state.write_guard());
 
-    let mut run = runs::load_run(&app, &run_id)?;
+    let mut run = runs::load_run(app, &run_id)?;
     // GXD-FR-BJYT: a run that has ended takes no answers, whatever escalation
     // its record still holds.
     if run.state.is_terminal() {
         logging::log_warn(
-            &app,
+            app,
             &BUFFER,
             &[Domain::Backend],
             "graduation refused answers to a run that has ended",
@@ -419,14 +417,14 @@ pub fn answer_graduation_escalation<R: tauri::Runtime>(
     // GXD-FR-EKEU / GXD-FR-XWPN: an open tool-form escalation of a live turn
     // is answered inside that turn, and starts no turn of its own.
     if super::live_escalation::holds_open(&run) {
-        return super::answers::answer_live_escalation(&app, run, answers);
+        return super::answers::answer_live_escalation(app, run, answers);
     }
     // GXD-FR-EKEU: an accepted answer starts a turn. A run that is not at rest
     // for the author can have a turn of its own that runs, and a second turn
     // beside it would write into the same working copy.
     if run.state != GraduationRunState::AwaitingAuthor {
         logging::log_warn(
-            &app,
+            app,
             &BUFFER,
             &[Domain::Backend],
             "graduation refused answers to a run that does not wait on the author",
@@ -436,7 +434,7 @@ pub fn answer_graduation_escalation<R: tauri::Runtime>(
     }
     let Some(escalation) = run.escalation.clone() else {
         logging::log_warn(
-            &app,
+            app,
             &BUFFER,
             &[Domain::Backend],
             "graduation refused answers to a run that asks nothing",
@@ -447,10 +445,10 @@ pub fn answer_graduation_escalation<R: tauri::Runtime>(
     // An ordered set covering every question and nothing else. A set that does
     // not cover them all records nothing. GXD-FR-BJYT: a blank note is stored
     // as no note.
-    let answers = super::answers::checked_answers(&app, &run, &escalation, answers)?;
+    let answers = super::answers::checked_answers(app, &run, &escalation, answers)?;
     // The count of notes, never their text.
     logging::log_info(
-        &app,
+        app,
         &BUFFER,
         &[Domain::Backend],
         "graduation answers accepted",
@@ -478,12 +476,12 @@ pub fn answer_graduation_escalation<R: tauri::Runtime>(
     run.checkpoint.resume = escalation.resume.clone();
     run.escalation = None;
     // GRL-FR-LNIZ: the answers close an open check gate.
-    continue_rest::close_gate_for_answers(&app, &mut run);
+    continue_rest::close_gate_for_answers(app, &mut run);
     // GRL-FR-NVGQ: the turn that takes the answers gets the whole total time
     // limit. The pass budget stays as it is.
     if run.turn_time_used_ms > 0 || run.rest.is_some() {
         logging::log_info(
-            &app,
+            app,
             &BUFFER,
             &[Domain::Ai, Domain::Backend],
             "graduation reset the used total time for the answers",
@@ -495,9 +493,9 @@ pub fn answer_graduation_escalation<R: tauri::Runtime>(
     }
     run.turn_time_used_ms = 0;
     run.rest = None;
-    transitions::transition(&app, &mut run, GraduationRunState::Queued)?;
-    dispatch_pending(&app);
-    runs::load_run(&app, &run_id)
+    transitions::transition(app, &mut run, GraduationRunState::Queued)?;
+    dispatch_pending(app);
+    runs::load_run(app, &run_id)
 }
 
 /// GRD-FR-BLCR: revert the commits one completed run made, as new commits.
@@ -566,17 +564,16 @@ pub fn revert_graduation_run<R: tauri::Runtime>(
     Ok(run)
 }
 
-/// GRD-FR-EWTN: end a run without reverting anything it committed.
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn discard_graduation_run<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
+/// GRD-FR-EWTN: the body of `discard_graduation_run`, which a restart of the
+/// Factory calls too.
+pub(crate) fn discard_run_in_process<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
     run_id: String,
 ) -> Result<GraduationRun, String> {
     let state = app.try_project_store::<GraduationState>();
     let _write = state.as_ref().map(|state| state.write_guard());
 
-    let mut run = runs::load_run(&app, &run_id)?;
+    let mut run = runs::load_run(app, &run_id)?;
     // GRD-FR-RKWQ: a `failed` run is discarded like any other; it is the only
     // way its queue is released.
     // GRD-FR-EWTN: a run whose pull request is open is not discarded.
@@ -587,7 +584,7 @@ pub fn discard_graduation_run<R: tauri::Runtime>(
     {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()));
     }
-    end_discarded(&app, &mut run)?;
+    end_discarded(app, &mut run)?;
     Ok(run)
 }
 

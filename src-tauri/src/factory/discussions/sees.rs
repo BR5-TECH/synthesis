@@ -83,7 +83,9 @@ pub fn assemble<R: Runtime>(
         FactorySurface::Floor => {
             // FDS-FR-XCBC, FDS-FR-MIIP: the brief holds the state of the runs.
             out.extend(brief_entry(reader));
-            out.extend(plan_entry(reader, current_release(reader).as_deref()));
+            // FDS-FR-UFCR: a project with no plan has no entry for it.
+            let plan = plan_entry(reader, current_release(reader).as_deref());
+            out.extend(plan.filter(|_| has_plan(reader)));
             out.extend(inbox_entry(reader));
             out.extend(spend_entry(reader, current_milestone(reader)));
             if let Some(id) = &selection.item_id {
@@ -217,6 +219,10 @@ fn current_milestone<R: Runtime>(reader: &Reader<'_, R>) -> Option<String> {
         }
         scopes_of(&s.plan.document, id).0
     })
+}
+
+fn has_plan<R: Runtime>(reader: &Reader<'_, R>) -> bool {
+    reader.snapshot.as_ref().is_some_and(|s| !s.plan.document.items.is_empty())
 }
 
 fn release_of<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Option<String> {

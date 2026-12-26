@@ -16,6 +16,7 @@ import {
   setPlaybackFailureListener,
   stopPlayback,
 } from "./playback";
+import { endsWithReadOffer, fullReadingOf } from "./fullReading";
 import { speakableText, speechSegments } from "./speakableText";
 import { handleOf } from "./voiceHandles";
 import { errorCode } from "./voiceMessages";
@@ -29,6 +30,10 @@ export interface Speech {
   agentId: string | null;
   /** VOM-FR-UCQN: a filler, which is not a reply. */
   filler?: boolean;
+  /** VOM-FR-VKVC: the whole text of the comment, where it holds more. */
+  full?: string | null;
+  /** VOM-FR-OXWR: the speech ends with an offer to read more. */
+  offers?: boolean;
 }
 
 let currentSpeech: string | null = null;
@@ -80,7 +85,10 @@ function drained(): void {
 export function commentSpeech(comment: Comment): Speech | null {
   if (comment.author.kind !== "agent" || QUESTION_COMMENT.test(comment.id)) return null;
   const part = spokenPart(comment.body);
-  return { text: part === null ? "" : speakableText(part), agentId: comment.author.agentId };
+  const { agentId } = comment.author;
+  if (part === null) return { text: "", agentId };
+  const text = speakableText(part);
+  return { text, agentId, full: fullReadingOf(comment.body), offers: endsWithReadOffer(text) };
 }
 
 /** VOM-FR-QPFQ, VOM-FR-UCQN: a speech fails, by its provider or by playback. */

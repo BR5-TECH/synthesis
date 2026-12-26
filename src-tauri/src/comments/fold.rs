@@ -239,11 +239,14 @@ pub fn fold_events_for(target: FoldTarget<'_>, events: Vec<Event>) -> Vec<Discus
                 updated_at: event.at.clone(),
                 map_node,
                 resolution: ResolutionMarks::default(),
+                earlier_comments: None,
             },
         );
     }
 
-    // Pass 2: apply everything else, in the same order.
+    // Pass 2: apply everything else, in the same order. The ids of the comments
+    // stand in a set, because the one conversation of a project never ends.
+    let mut comment_ids: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
     for event in ordered {
         match event.body {
             EventBody::ThreadOpened { .. } | EventBody::DiscussionOpened { .. } => {}
@@ -263,8 +266,10 @@ pub fn fold_events_for(target: FoldTarget<'_>, events: Vec<Event>) -> Vec<Discus
                         option_descriptions,
                         spoken_original,
                         tool_calls,
+                        topic_id,
                     } => {
-                        if discussion.comments.iter().any(|c| c.id == comment_id) {
+                        let held = comment_ids.entry(event.thread_id.clone()).or_default();
+                        if !held.insert(comment_id.clone()) {
                             continue;
                         }
                         discussion.comments.push(Comment {
@@ -277,6 +282,7 @@ pub fn fold_events_for(target: FoldTarget<'_>, events: Vec<Event>) -> Vec<Discus
                             spoken_original,
                             tool_calls,
                             selection: None,
+                            topic_id,
                             created_at: event.at.clone(),
                         });
                     }
@@ -287,7 +293,8 @@ pub fn fold_events_for(target: FoldTarget<'_>, events: Vec<Event>) -> Vec<Discus
                         if !matches!(target, FoldTarget::FactoryDiscussion { .. }) {
                             continue;
                         }
-                        if let Some(c) = discussion.comments.iter_mut().find(|c| c.id == comment_id)
+                        if let Some(c) =
+                            discussion.comments.iter_mut().rev().find(|c| c.id == comment_id)
                         {
                             c.selection.get_or_insert(selection);
                         }

@@ -3,7 +3,10 @@ import type { SplitRatio } from "../DraftDiscussion/ratio";
 import type { ReactNode } from "react";
 
 import type { DiagramChange } from "../DraftDiscussion/diagramFence";
+import type { DiagramSide } from "../DraftDiscussion/diagramStepMarks";
+import type { DiagramStep } from "../../diagram/diagramSteps";
 import type { EditorImageHost } from "../hostImages";
+import type { EditorHunkHost, EmbeddedEditor } from "./hunkHost";
 import type { EditSessionStore } from "../../state/editSessions";
 import type { ArtifactType, HunkState, NodeType } from "../../types";
 
@@ -62,6 +65,10 @@ export interface ReviewHunk {
    * A diagram hunk is never editable (DCR-FR-WTCQ).
    */
   diagram?: DiagramChange;
+  /** DCR-FR-APBE: which of the two diagrams is drawn. Absent for the proposed one. */
+  side?: DiagramSide;
+  /** PCP-FR-XDXJ: what the change does, in the words of the agent. */
+  title?: string | null;
 }
 
 /**
@@ -116,6 +123,15 @@ export interface EditorReview {
    * `onCompare`.
    */
   onZoom?: (hunkId: string, opener: HTMLElement | null, fallback: HTMLElement | null) => void;
+  /** DCR-FR-APBE: draw the proposed diagram or the current one. It decides nothing. */
+  onShowSide?: (hunkId: string, side: DiagramSide) => void;
+  /**
+   * DCR-FR-JGBZ: ask the agent about one step of a drawn diagram. Absent where
+   * the review takes no question.
+   */
+  onAskStep?: (hunkId: string, step: DiagramStep) => void;
+  /** The name in **Ask**. Absent for the agent that proposed the change. */
+  askName?: string;
   /**
    * DCR-FR-11 / DDS layout: the review bar, rendered by the host and placed
    * here — between the formatting toolbar and the scroller, so it reads as
@@ -170,6 +186,13 @@ export interface HostSplitControls {
 }
 
 export interface EditorProps {
+  /** DSD-FR-POHR: the document column alone, as a part of another surface. */
+  embedded?: EmbeddedEditor;
+  /**
+   * PCR-FR-LKWR: Discuss and Ask go to this host and not to a discussion of
+   * the file. For a tab whose column shows the conversation of the proposal.
+   */
+  hunkHost?: EditorHunkHost;
   /**
    * DTV-FR-MICG / DTV-FR-THTI: the surface reads a document of the Documents
    * collection. It takes no edit, shows no formatting toolbar, and reads no

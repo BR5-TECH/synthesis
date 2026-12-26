@@ -356,3 +356,67 @@ fn a_merge_reads_the_state_at_once_and_is_sent_for_an_open_pull_request() {
         remote.calls().into_iter().filter(|c| c.starts_with("merge ")).collect();
     assert_eq!(sent, ["merge 101 at abc"]);
 }
+
+// RPR-FR-ZGIX: each project has one background read at a time, and the backend
+// starts one where none started for the time of READ_AGE.
+#[test]
+fn the_reads_of_two_projects_are_apart() {
+    use crate::graduation::pull_request_end::{Reads, READ_AGE};
+    let start = std::time::Instant::now();
+    let mut reads = Reads::default();
+    assert!(reads.is_due("a", start), "it was never read");
+    assert!(reads.begin("a", start));
+    assert!(!reads.begin("a", start), "one read runs");
+    assert!(!reads.is_due("a", start + READ_AGE), "it still runs");
+    assert!(reads.is_due("b", start) && reads.begin("b", start), "another project");
+    reads.end("a");
+    assert!(!reads.is_due("a", start + READ_AGE - std::time::Duration::from_secs(1)));
+    assert!(reads.is_due("a", start + READ_AGE));
+}
+
+// RPR-FR-ZGIX: with no window, the backend reads the pull request itself. A read
+// that a window started keeps it silent.
+#[test]
+fn the_backend_reads_where_no_window_does() {
+    use crate::graduation::pull_request_end::{read_where_due, READ_AGE};
+    let fx = Fixture::new();
+    let (stream, _run, remote) = ended_in_pull_request(&fx);
+    let reads = || remote.calls().iter().filter(|call| *call == DETAIL).count();
+    crate::graduation::refresh_open_pull_requests_in_background(&fx.app);
+    let after_window = (reads(), std::time::Instant::now());
+
+    read_where_due(&fx.app, after_window.1);
+    assert_eq!(reads(), after_window.0, "the read of the window is new");
+
+    remote.set_state(101, "merged");
+    read_where_due(&fx.app, after_window.1 + READ_AGE);
+    assert!(stream_now(&fx, &stream.id).is_none(), "the merge was seen");
+}
+
+// RPR-FR-ZGIX: the timer has no project of its own, so one look serves each open
+// project in the context of that project.
+#[test]
+fn one_look_reads_each_open_project() {
+    use crate::graduation::pull_request_end::{look, reads};
+    use crate::project::ProjectState;
+    use crate::project_scope::ProjectScopes;
+    let app = tauri::test::mock_app();
+    app.manage(ProjectScopes::default());
+    let folders = ["one", "two"].map(|id| {
+        let folder = tempfile::tempdir().unwrap();
+        let scopes = app.state::<ProjectScopes>();
+        let project = scopes.get::<ProjectState>(id);
+        project.set_root(folder.path().to_path_buf());
+        project.set_anchor(id.to_string());
+        folder
+    });
+    let now = std::time::Instant::now();
+
+    look(app.handle(), now);
+
+    for id in ["one", "two"] {
+        assert!(!reads().is_due(id, now), "{id} was read");
+    }
+    assert!(reads().is_due("", now), "no read had no project");
+    drop(folders);
+}

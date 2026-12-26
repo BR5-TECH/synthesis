@@ -447,7 +447,10 @@ fn hld_findings_after_a_proposal_on(surface: FactorySurface) -> usize {
         h.app.manage(crate::bm25_index::Bm25Indexer::default());
         h.app.state::<crate::bm25_index::Bm25Indexer>().mount(&h.root());
     }
-    h.write(".synthesis/library.toml", "[assignments.\"docs/HLD.md\"]\ntype = \"doc\"\nscope = \"file\"\n\n[assignments.\"README.md\"]\ntype = \"doc\"\nscope = \"file\"\n");
+    h.write(
+        ".synthesis/library.toml",
+        "[assignments.\"README.md\"]\ntype = \"doc\"\nscope = \"file\"\n",
+    );
     let thread = origin(&h, surface);
     let count = comments_of(&h, &thread).len();
     let other =

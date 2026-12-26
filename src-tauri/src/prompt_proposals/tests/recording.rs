@@ -349,8 +349,9 @@ fn a_list_returns_every_proposal_most_recently_created_first() {
 
 #[test]
 fn a_recording_accepts_a_project_document() {
-    // PPC-FR-06, PCP-FR-07: a file of the Document type is a target as a prompt
-    // is, and the files of every other type stay refused.
+    // PPC-FR-06, PCP-FR-07, PCP-FR-BITD: a file of the Document type and an HLD
+    // file of any type are targets as a prompt is, and the files of every other
+    // type stay refused.
     let f = Fixture::new();
     write_file(&f.root, "guides/intro.md", "# Intro\n");
     write_file(&f.root, "guides/CLAUDE.md", "# Rules\n");
@@ -364,4 +365,23 @@ fn a_recording_accepts_a_project_document() {
         f.propose_against("guides/CLAUDE.md", "# Rules\n\nMore.\n"),
         Err(RecordRefusal::NotAPromptArtifact),
     );
+    write_file(&f.root, "docs/HLD.md", "# HLD\n");
+    write_file(&f.root, "docs/other.md", "# Other\n");
+    assert_eq!(
+        f.propose_against("docs/other.md", "# Other\n\nMore.\n"),
+        Err(RecordRefusal::NotAPromptArtifact),
+    );
+    // An HLD that came with the repository has no type. One of an HLD file is
+    // open at a time, so each case has its own project.
+    for (artifact_type, taken) in
+        [(None, true), (Some(ArtifactType::Spec), true), (Some(ArtifactType::Architecture), false)]
+    {
+        let f = Fixture::new();
+        write_file(&f.root, "docs/HLD.md", "# HLD\n");
+        if let Some(artifact_type) = artifact_type {
+            assign(&f.root, &[("docs/HLD.md", artifact_type)]);
+        }
+        let recorded = f.propose_against("docs/HLD.md", "# HLD\n\nClearer.\n");
+        assert_eq!(recorded.is_ok(), taken, "{artifact_type:?}: {recorded:?}");
+    }
 }

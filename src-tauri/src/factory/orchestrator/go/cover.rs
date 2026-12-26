@@ -425,6 +425,7 @@ impl<'a> Work<'a> {
             |id: &String| ItemAutonomy { item_id: id.clone(), level: AutonomyLevel::NextGate };
         settings.item_autonomy.extend(self.targets.iter().map(next));
         let view = view_of(
+            &self.snapshot.root,
             &self.plan,
             &store,
             &settings,

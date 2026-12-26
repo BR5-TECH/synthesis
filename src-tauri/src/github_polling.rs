@@ -531,7 +531,7 @@ pub async fn poll_github_ready_tasks(
 
 pub(crate) fn poll_impl<R: Runtime>(app: &AppHandle<R>) -> Result<GithubPollingView, String> {
     // RPR-FR-ONCM: each tick of the poll also reads the pull requests of runs.
-    // The read runs on a thread of its own and adds no timer.
+    // The read runs on a thread of its own.
     crate::graduation::refresh_open_pull_requests_in_background(app);
     let begun = match begin_poll(app)? {
         Ok(begun) => begun,

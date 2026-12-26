@@ -203,6 +203,7 @@ pub fn effect_impl<R: Runtime>(
         let mut store = snapshot.store.clone();
         put_approval(&mut store, approval);
         let after = view_of(
+            &snapshot.root,
             &snapshot.plan,
             &store,
             &snapshot.settings,

@@ -211,11 +211,7 @@ fn an_hld_proposal_is_an_open_hld_hunk_finding() {
     let app = h.handle();
     add_pending_merge(&app, &BUFFER, "t1");
     running(&h, "turn-3");
-    // PPC-FR-06: the HLD file is a project document.
-    h.write(
-        ".synthesis/library.toml",
-        "[assignments.\"docs/HLD.md\"]\ntype = \"doc\"\nscope = \"file\"\n",
-    );
+    // PCP-FR-BITD: the HLD file is a project document with no type of its own.
     let target = DiscussionTarget::Factory { surface: FactorySurface::Reconcile, subject: None };
     let thread = crate::factory::discussions::open_impl(&app, &BUFFER, &target).unwrap();
     let agent = crate::comments::Participant::Agent {

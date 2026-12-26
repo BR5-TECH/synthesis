@@ -24,8 +24,10 @@ use super::*;
 use gateway::{PullRequestGateway, Site};
 
 pub use commands::*;
-pub use refresh::refresh_open_pull_requests_in_background;
 pub(crate) use refresh::{apply_state, state_of};
+#[cfg(test)]
+pub(super) use refresh::{look, read_where_due, reads, Reads, READ_AGE};
+pub use refresh::{refresh_open_pull_requests_in_background, start_pull_request_timer};
 pub use refusals::forget_pull_request_refusals;
 
 /// RPR-FR-TPMQ: the run is not one that ends in a pull request, or its stream

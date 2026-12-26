@@ -35,6 +35,7 @@ A move takes a project from one computer to another one: from the laptop to a re
 18. **PMV-FR-NEVP** An append-only log merges by the id of its events. A layout, a view, and the project-local settings take the version of the source.
 19. **PMV-FR-WVFH** Each record that holds the path of the project or of a working copy gets the path on the destination. A run log keeps its text.
 19. **PMV-FR-VTYE** Where one computer has two copies of a project, the streams and the runs of the second copy get ids of their own. A later move from that copy still knows them as the same streams and runs.
+19. **PMV-FR-RDDA** The project memory goes to the default agent of the destination (per `MEM-agent-memory.md` MEM-FR-XPRJ) before the destination notes its digests of PMV-FR-HYBO. This change of the owner is no change of the record since the move.
 20. **PMV-FR-NEWP** The repository comes first, then the working copy of each stream from its branch, then the records. The project opens last.
     - *Why:* The list of the streams removes the record of a stream whose working copy is not there.
 

@@ -28,6 +28,7 @@ Agent {
   disabled_skills:      string[],                 // paths of the synthesis skills this agent may not
                                                   //   use (AGR-FR-HMVQ); held by both scopes
   card:                 AgentCard,                // the agent card (AGR-FR-KPNV)
+  identity:             string | null,            // the owner of its memory (AGR-FR-KILA); null with no memory
   created_at,           // RFC 3339 UTC; "" for a Project agent
   updated_at            // RFC 3339 UTC; "" for a Project agent
 }
@@ -40,7 +41,7 @@ AgentCard {
 }
 ```
 
-`AgentDraft` is that same record without `id`, `created_at`, and `updated_at`, and is what `create_agent` and `update_agent` carry. Its `card` is `{ name, description, skills } | null`, where null keeps the stored card.
+`AgentDraft` is that same record without `id`, `identity`, `created_at`, and `updated_at`, and is what `create_agent` and `update_agent` carry. Its `card` is `{ name, description, skills } | null`, where null keeps the stored card.
 
 ### Scope, availability, and the roster record
 An agent has one scope. A Project agent is read from the open project; a Personal agent and the default agent are read from the user-global store.
@@ -96,6 +97,7 @@ Writes (the scope names the store the write goes to):
 
 ### Internal (no UI consumer; not a Tauri command and unreachable from the frontend)
 - `default_agent()` — returns the default agent as the open project uses it, with the model of AGR-FR-HTPR applied, and its availability. Called by `FDS-factory-discussions.md`, `MNT-maintainer.md`, `APS-acp-server.md`, and `MEM-agent-memory.md`.
+- `memory_identity(agent_id)` — returns the identity of an agent that has a memory, or null (AGR-FR-KILA). Called by `MEM-agent-memory.md` and `AGC-agent-conversations.md`.
 - `resolve_project_agent(nickname)` — returns the `Agent` the open project's roster resolves that nickname to, or a typed refusal (`agent_not_found`, `agent_unavailable`). Called by `AGC-agent-conversations.md` when a turn is dispatched, which then resolves the provider through `resolve_agent_provider` (`AAP-ai-api-integrations.md` AAP-FR-APRV).
 
 ## Functional requirements
@@ -141,6 +143,10 @@ Writes (the scope names the store the write goes to):
 47. **AGR-FR-EVUC** The roster always holds one built-in agent, the **default agent**. Its id is `gerald`, its nickname is `Gerald`, and its scope is `builtin`. It cannot be created or deleted, and an update that carries another nickname is refused with `nickname_reserved`.
 48. **AGR-FR-GALU** `Gerald`, in any case, is reserved. A create, and an update that sets it on another agent, is refused with `nickname_reserved`. A Project agent file with that nickname loads with availability `shadowed` and is not changed.
     - *Why:* a project must not replace the agent that holds the memory of the author.
+48. **AGR-FR-KILA** An agent that has a memory has an **identity**: a random UUID (version 4) that is made one time and never changes. It comes from no nickname, no id, and no other field. The default agent is the one agent that has one, and each installation has its own.
+48. **AGR-FR-RKST** An installation with no identity in its settings takes the one that the author file of the memory marks as the default agent. With none there, it makes a new one, and writes it to that file before the settings.
+    - *Why:* two processes that start together get one identity, and lost settings do not lose the memory.
+48. **AGR-FR-EIQA** Where the author file can not be read and the settings hold no identity, none is made, and the memory is unavailable until the file can be read. With the `in_memory` store, a new identity lives as long as the process and is not stored.
 49. **AGR-FR-GOFG** The default agent has one record in the user-global store. A store that has none, and that holds a Personal agent with the nickname `Gerald`, makes the record from it when it loads: title, model, reasoning, instructions, voice, and turned-off skills. It removes that Personal agent, and keeps its id as `former_id`.
 50. **AGR-FR-IEGK** A default agent whose record holds no model uses the model and the reasoning of the first `ready` agent of the roster, or else of the active AI API provider's selection. With neither, its model is empty and its availability is the matching provider state or `model_unavailable`.
 51. **AGR-FR-HTPR** A project can set another model and reasoning for the default agent. They are kept on this machine for that project, are validated as AGR-FR-06 states, and take effect from the next turn. A null choice removes them.

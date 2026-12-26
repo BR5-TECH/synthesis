@@ -69,8 +69,9 @@ CREATE TABLE owned_reviews (
 INSERT INTO owned_reviews SELECT '', discussion_id, mark FROM reviews;
 DROP TABLE reviews;
 ALTER TABLE owned_reviews RENAME TO reviews;
-DELETE FROM episode_words WHERE rowid IN (SELECT seq FROM episodes WHERE agent <> 'Gerald');
-DELETE FROM episodes WHERE agent <> 'Gerald';
+DELETE FROM episode_words
+    WHERE rowid IN (SELECT seq FROM episodes WHERE lower(agent) <> 'gerald');
+DELETE FROM episodes WHERE lower(agent) <> 'gerald';
 CREATE TABLE default_owner (identity TEXT NOT NULL);
 INSERT INTO default_owner VALUES ('');
 "];
@@ -297,8 +298,8 @@ impl SqliteStore {
             // The entry can be gone since the read, and then gets no vector.
             conn.execute(
                 "INSERT OR REPLACE INTO vectors (entry_id, model, embedding)
-                 SELECT id, ?2, ?3 FROM entries WHERE id = ?1",
-                params![id, model, bytes_of(&vector)],
+                 SELECT id, ?2, ?3 FROM entries WHERE id = ?1 AND owner = ?4",
+                params![id, model, bytes_of(&vector), owner.as_str()],
             )
             .map_err(says("write a vector"))?;
         }
@@ -417,6 +418,9 @@ impl SqliteStore {
     /// none. One transaction, so two processes that start together get one answer.
     pub fn default_or(&self, new: AgentIdentity) -> StoreResult<AgentIdentity> {
         let mut conn = self.conn();
+        if let Some(kept) = default_of(&conn).map_err(says("name the owner"))? {
+            return Ok(kept);
+        }
         let tx = conn.transaction_with_behavior(WRITES).map_err(says("name the owner"))?;
         if let Some(kept) = default_of(&tx).map_err(says("name the owner"))? {
             return Ok(kept);

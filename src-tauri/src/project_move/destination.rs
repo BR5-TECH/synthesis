@@ -450,10 +450,7 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
     }
     plan.apply(&ground, &unpacked, &manifest.contents)?;
     let logs = records::received(&ground, &unpacked, &names)?;
-    // PMV-FR-RDDA: before this side notes its digests.
-    let mut own = plan.agreed.clone();
-    records::settle_memory(app, &ground, &mut own);
-    records::note_move(&ground, &arrived.peer, own, logs)?;
+    let agreed = records::note_arrival(app, &ground, &arrived.peer, plan.agreed, logs)?;
     let store = app.state::<GlobalSettingsStore>();
     let left = settle_settings(&store, &ground, manifest)?;
     // The next move finds this copy, also where the author did not open it yet.
@@ -465,7 +462,7 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
             &Place { done: true, haves: BTreeMap::new(), ..arrived.place.clone() },
         )?;
     }
-    Ok(Placed { path: arrived.place.path.clone(), left, agreed: plan.agreed })
+    Ok(Placed { path: arrived.place.path.clone(), left, agreed })
 }
 
 /// PMV-FR-AXCP: get the files of Git LFS from the remote. Where they do not come,

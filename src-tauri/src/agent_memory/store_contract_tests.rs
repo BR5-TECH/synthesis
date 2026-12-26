@@ -241,11 +241,14 @@ fn episodes_are_kept_searched_and_erased(f: Fixture) {
     assert_eq!(f.store.recent_episodes(&me(), 10).unwrap(), newest, "the oldest is gone");
     assert_eq!(f.store.recent_episodes(&me(), 1).unwrap(), newest[..1]);
     assert_eq!(f.store.search_episodes(&me(), "payment", 10).unwrap(), [all[2].clone()]);
+    // MEM-FR-TGWK: an owner can have episodes alone.
+    assert_eq!(f.store.owners().unwrap(), [me()]);
     f.store.erase_episodes(&me(), Some("d1")).unwrap();
     assert!(f.store.search_episodes(&me(), "payment", 10).unwrap().is_empty());
     assert_eq!(f.store.recent_episodes(&me(), 10).unwrap().len(), 2);
     f.store.erase_episodes(&me(), None).unwrap();
     assert!(f.store.recent_episodes(&me(), 10).unwrap().is_empty());
+    assert!(f.store.owners().unwrap().is_empty());
 }
 
 // MEM-FR-MCQZ.
@@ -284,12 +287,16 @@ fn all_of(store: &dyn MemoryStore, owner: &AgentIdentity) -> Vec<String> {
         store.list(owner, Some(Status::Active)).unwrap(),
         store.search(owner, "payment provider", 10).unwrap(),
         store.similar(owner, "Payment provider", "x", 10).unwrap(),
+        // A record of another owner takes no place in a short answer.
+        store.search(owner, "payment provider", 1).unwrap(),
+        store.similar(owner, "Payment provider", "x", 1).unwrap(),
     ] {
         out.push(found.iter().map(|e| e.id.as_str()).collect::<Vec<_>>().join(" "));
     }
     for found in [
         store.recent_episodes(owner, 10).unwrap(),
         store.search_episodes(owner, "payment", 10).unwrap(),
+        store.search_episodes(owner, "payment", 1).unwrap(),
     ] {
         out.push(found.iter().map(|e| e.answer.as_str()).collect::<Vec<_>>().join(" "));
     }
@@ -305,12 +312,14 @@ fn all_of(store: &dyn MemoryStore, owner: &AgentIdentity) -> Vec<String> {
     out
 }
 
-// MEM-FR-OYKK, MEM-FR-WEAE, MEM-FR-WLAX, MEM-FR-ZZDG, MEM-FR-LWOS.
+// MEM-FR-OYKK, MEM-FR-WEAE, MEM-FR-WLAX, MEM-FR-LWOS.
 fn each_operation_works_on_the_records_of_its_owner_alone(f: Fixture) {
     let (store, mine, theirs) = (&*f.store, me(), someone_else());
+    fill(store, &theirs, "b");
+    let their_own = all_of(store, &theirs);
     fill(store, &mine, "a");
     let alone = all_of(store, &mine);
-    fill(store, &theirs, "b");
+    assert_eq!(all_of(store, &theirs), their_own, "nor by the other one");
     assert_eq!(store.owners().unwrap(), [mine.clone(), theirs.clone()]);
     assert_eq!(all_of(store, &mine), alone, "nothing of the other owner is read");
     assert!(alone.iter().any(|text| text == "a") && !alone.iter().any(|text| text == "b"));

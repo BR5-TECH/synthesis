@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { resetLogBufferForTest } from "../logging";
 import { Editor } from "./Editor";
 import { EditSessionStore } from "../state/editSessions";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
@@ -87,6 +88,7 @@ async function openActions() {
 }
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   clearAllDiscussionSessions();
   resetDiscussionFocus();

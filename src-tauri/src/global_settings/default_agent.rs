@@ -38,7 +38,14 @@ impl GlobalSettingsStore {
     pub fn save_default_agent_identity(&self, identity: &AgentIdentity) -> Result<(), String> {
         let mut state = self.lock()?;
         state.default_agent.get_or_insert_default().identity = identity.as_str().to_string();
-        self.persist(&state)
+        let kept = self.persist(&state);
+        if let Err(reason) = &kept {
+            super::log_store_error(
+                "the identity of the default agent could not be written to the settings",
+                crate::log_fields! { "error" => reason },
+            );
+        }
+        kept
     }
 
     pub fn load_default_agent_model(&self, key: &str) -> Result<Option<ProjectModel>, String> {

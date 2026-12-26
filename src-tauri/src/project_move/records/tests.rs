@@ -5,11 +5,15 @@ use crate::streams::StreamStore;
 impl Computer {
     /// Bring the records of `from` here. Gives what differs.
     fn take(&self, from: &Computer) -> Vec<Diverged> {
-        self.take_with(from, |_| {})
+        self.take_with(from, tauri::test::mock_app().handle())
     }
 
-    /// [`Self::take`], with what this side does to the digests that it notes.
-    fn take_with(&self, from: &Computer, settle: impl Fn(&mut Digests)) -> Vec<Diverged> {
+    /// [`Self::take`] with the application of this side.
+    fn take_with(
+        &self,
+        from: &Computer,
+        app: &tauri::AppHandle<tauri::test::MockRuntime>,
+    ) -> Vec<Diverged> {
         let contents = contents(&from.ground).unwrap();
         let unpacked = self.folder.path().canonicalize().unwrap().join("short/mv");
         let _ = std::fs::remove_dir_all(&unpacked);
@@ -26,10 +30,8 @@ impl Computer {
         if diverged.is_empty() {
             plan.apply(&self.ground, &unpacked, &contents).unwrap();
             let received = received(&self.ground, &unpacked, &names).unwrap();
-            let mut own = plan.agreed.clone();
-            settle(&mut own);
-            note_move(&self.ground, "other", own, received).unwrap();
-            note_move(&from.ground, "other", plan.agreed, sent).unwrap();
+            let agreed = note_arrival(app, &self.ground, "other", plan.agreed, received).unwrap();
+            note_move(&from.ground, "other", agreed, sent).unwrap();
         }
         diverged
     }
@@ -250,19 +252,37 @@ fn the_memory_goes_to_the_default_agent_of_the_destination() {
         assert_eq!(std::fs::read(&file).unwrap(), before, "the move gave it already");
         assert_eq!(owners, [default_identity(app.handle()).unwrap()]);
     };
-    let settle = |app: &tauri::App<tauri::test::MockRuntime>, of: &Computer, own: &mut Digests| {
-        settle_memory(app.handle(), &of.ground, own)
+    let take = |to: &Computer, from: &Computer, app: &tauri::App<tauri::test::MockRuntime>| {
+        assert_eq!(to.take_with(from, app.handle()), []);
+        owners(app, to);
     };
-    assert_eq!(host.take_with(&laptop, |own| settle(&on_host, &host, own)), []);
-    owners(&on_host, &host);
+    take(&host, &laptop, &on_host);
     assert_ne!(default_identity(on_host.handle()), default_identity(on_laptop.handle()));
-    // The laptop goes on, and the host did nothing.
-    let used = memory_of(on_laptop.handle(), &own, Some(&roots(&laptop)));
-    let id = used.list(memory::Scope::Project, None, None).unwrap()[0].entry.id.clone();
-    used.pin(&id, true).unwrap();
-    assert_eq!(host.take_with(&laptop, |own| settle(&on_host, &host, own)), []);
-    owners(&on_host, &host);
-    assert_eq!(laptop.take_with(&host, |own| settle(&on_laptop, &laptop, own)), []);
-    owners(&on_laptop, &laptop);
-    assert!(used.list(memory::Scope::Project, None, None).unwrap()[0].entry.pinned);
+    let known = |app: &tauri::App<tauri::test::MockRuntime>, of: &Computer| {
+        let own = default_identity(app.handle()).unwrap();
+        memory_of(app.handle(), &own, Some(&roots(of)))
+    };
+    // Opened for each use, because a move puts another file in its place.
+    let here = || known(&on_laptop, &laptop);
+    let entry = || here().list(memory::Scope::Project, None, None).unwrap().remove(0).entry;
+    // Nobody changed it: the way back, and the same way again.
+    take(&laptop, &host, &on_laptop);
+    take(&host, &laptop, &on_host);
+    // The laptop goes on, and the host did nothing: one time to the host, and one
+    // time while the laptop takes the project back.
+    here().pin(&entry().id, true).unwrap();
+    take(&host, &laptop, &on_host);
+    here().pin(&entry().id, false).unwrap();
+    take(&laptop, &host, &on_laptop);
+    assert!(!entry().pinned, "the newer version stays");
+    // The host goes on.
+    take(&host, &laptop, &on_host);
+    known(&on_host, &host).pin(&entry().id, true).unwrap();
+    take(&laptop, &host, &on_laptop);
+    assert!(entry().pinned);
+    // Both changed, and nothing is overwritten.
+    here().pin(&entry().id, false).unwrap();
+    known(&on_host, &host).pin(&entry().id, false).unwrap();
+    known(&on_host, &host).confirm(&entry().id, &Writer::author()).unwrap();
+    assert_eq!(laptop.take_with(&host, on_laptop.handle()).len(), 1);
 }

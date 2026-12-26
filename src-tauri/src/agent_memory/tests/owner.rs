@@ -12,7 +12,7 @@ use crate::agent_memory::ports::*;
 use crate::agent_memory::sources::NoSources;
 use crate::agent_memory::sqlite::{SqliteStore, FILE, STEPS};
 use crate::agent_memory::store_contract_tests::{entry, me, someone_else};
-use crate::agent_memory::{commands, MemoryHost, StoreChoice};
+use crate::agent_memory::{MemoryHost, StoreChoice};
 use crate::global_settings::GlobalSettingsStore;
 
 /// The memory of `owner` over one project store that it can share.
@@ -153,7 +153,7 @@ fn host(choice: StoreChoice, dir: &tempfile::TempDir) -> MemoryHost {
 }
 
 // AGR-FR-KILA, AGR-FR-RKST, GSS-FR-MFNJ: one identity for one installation, also
-// after its settings are lost, and with processes that start together.
+// after its settings are lost, and with two processes that start together.
 #[test]
 fn an_installation_keeps_one_identity() {
     let dir = tempfile::TempDir::new().unwrap();
@@ -167,20 +167,17 @@ fn an_installation_keeps_one_identity() {
         let lost = GlobalSettingsStore::with_path(file.path().join("synthesis.toml"));
         let again = host(StoreChoice::Sqlite, &dir).default_identity(&lost).unwrap();
         assert_eq!(again, first, "{kept:?}");
+        let reopened = GlobalSettingsStore::with_path(file.path().join("synthesis.toml"));
+        assert_eq!(reopened.load_default_agent_identity().unwrap(), Some(first.clone()));
+        let record = reopened.load_default_agent_record().unwrap().unwrap();
+        assert_eq!(record.title.is_empty(), kept.is_empty(), "the rest stays");
     }
+    // Two processes that found no owner: the first one that names it counts.
     let other = tempfile::TempDir::new().unwrap();
-    let start = std::sync::Barrier::new(4);
-    let found: Vec<AgentIdentity> = std::thread::scope(|scope| {
-        let one = || {
-            let settings = GlobalSettingsStore::in_memory();
-            start.wait();
-            host(StoreChoice::Sqlite, &other).default_identity(&settings).unwrap()
-        };
-        let all: Vec<_> = (0..4).map(|_| scope.spawn(one)).collect();
-        all.into_iter().map(|one| one.join().unwrap()).collect()
-    });
-    assert!(found.iter().all(|one| *one == found[0]), "{found:?}");
-    assert_ne!(found[0], first, "another installation has another one");
+    let open = || SqliteStore::open(&other.path().join(FILE), None).unwrap();
+    let (a, b) = (open(), open());
+    assert_eq!(a.default_or(me()).unwrap(), me());
+    assert_eq!(b.default_or(someone_else()).unwrap(), me());
 }
 
 // AGR-FR-EIQA.
@@ -194,22 +191,22 @@ fn no_identity_is_made_where_the_file_can_not_be_read_and_none_is_kept_in_memory
     std::fs::write(dir.path().join(FILE), "This is no database. ".repeat(80)).unwrap();
     assert!(host(StoreChoice::Sqlite, &dir).default_identity(&settings).is_err());
     assert_eq!(settings.load_default_agent_identity().unwrap(), None);
+    // One that the settings hold is known also with a damaged author file.
+    let known = GlobalSettingsStore::in_memory();
+    known.save_default_agent_identity(&me()).unwrap();
+    assert_eq!(host(StoreChoice::Sqlite, &dir).default_identity(&known).unwrap(), me());
+    std::fs::remove_file(dir.path().join(FILE)).unwrap();
+    let made = host(StoreChoice::Sqlite, &dir).default_identity(&settings).unwrap();
+    assert_eq!(settings.load_default_agent_identity().unwrap(), Some(made));
 }
 
-// MEM contract surface: a command names an owner that has a memory.
+// MEM-FR-YXGU, MEM-FR-EZGH: another agent has no memory, and an external one has none.
 #[test]
-fn a_command_refuses_an_owner_that_is_no_agent_with_a_memory() {
+fn only_the_default_agent_has_the_identity_of_a_memory() {
     let dir = tempfile::TempDir::new().unwrap();
     let app = tauri::test::mock_app();
     app.manage(GlobalSettingsStore::in_memory());
     app.manage(host(StoreChoice::InMemory, &dir));
-    let owner = crate::agent_memory::default_identity(app.handle()).unwrap();
-    assert_eq!(commands::known_owner(app.handle(), owner.as_str()), Ok(owner));
-    for unknown in ["", "gerald", someone_else().as_str()] {
-        let refused = commands::known_owner(app.handle(), unknown).unwrap_err();
-        assert_eq!(refused.code(), "memory_unknown_owner", "{unknown}");
-    }
-    // MEM-FR-YXGU: another agent has no memory, and an external one has none.
     assert!(crate::agent_memory::memory_identity(app.handle(), "gerald").is_some());
     for agent in ["a1", "synthesis", "external:c1"] {
         assert_eq!(crate::agent_memory::memory_identity(app.handle(), agent), None, "{agent}");

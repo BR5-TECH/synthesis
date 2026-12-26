@@ -164,7 +164,9 @@ describe("the memory sections", () => {
     stored = [entry("a")];
     openProject();
     await userEvent.click(await screen.findByRole("button", { name: "Pin Title a" }));
-    expect(called("pin_agent_memory_entry")).toEqual([{ owner: MEMORY_OWNER, scope: "project", id: "a", pinned: true }]);
+    await waitFor(() =>
+      expect(called("pin_agent_memory_entry")).toEqual([{ owner: MEMORY_OWNER, scope: "project", id: "a", pinned: true }]),
+    );
     await userEvent.click(screen.getByRole("button", { name: "Edit Title a" }));
     const form = screen.getByRole("form", { name: "Edit Title a" });
     await userEvent.type(within(form).getByRole("textbox", { name: "Text" }), " more");

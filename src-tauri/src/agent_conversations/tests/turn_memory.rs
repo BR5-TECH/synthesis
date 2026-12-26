@@ -234,6 +234,10 @@ fn the_default_agent_saves_an_entry_and_is_told_of_a_similar_one() {
         Ok(ScriptedReply::answer("Done.")),
     ]);
     let thread = w.thread("a.md", "Remember that payments use Stripe.");
+    let (tx, changes) = std::sync::mpsc::channel();
+    w.h.app.listen(crate::agent_memory::commands::MEMORY_CHANGED, move |event| {
+        let _ = tx.send(event.payload().to_string());
+    });
     let turn = w.turn(GERALD, &thread);
     assert_eq!(turn.state, AgentTurnState::Delivered);
     let results = tool_results(w.h.seam.exchanges().last().unwrap());
@@ -243,6 +247,11 @@ fn the_default_agent_saves_an_entry_and_is_told_of_a_similar_one() {
     let events = w.memory().events(&thread.id).unwrap();
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].turn_id.as_deref(), Some(turn.id.as_str()));
+    // MEM contract surface: the event names the owner, the scope, and the discussion.
+    let told: Vec<serde_json::Value> =
+        changes.try_iter().map(|text| serde_json::from_str(&text).unwrap()).collect();
+    let owner = w.memory().owner().as_str().to_string();
+    assert_eq!(told, [json!({ "owner": owner, "scope": "project", "discussionId": thread.id })]);
     // MRT-FR-NFTM.
     let shown: Vec<_> = turn.tool_calls.iter().filter_map(|c| c.key_input.as_deref()).collect();
     assert_eq!(shown, ["Payment provider", "Payment provider"]);
@@ -275,7 +284,7 @@ fn an_erase_needs_the_words_of_the_author() {
     assert!(w.memory().list(Scope::Author, None, None).unwrap().is_empty());
 }
 
-// MRT-FR-YTMG, MEM-FR-GNEB, MEM-FR-EZGH, MEM-FR-YXGU, AGC-FR-WULS, AGC-FR-VSKB,
+// MRT-FR-YTMG, MEM-FR-GNEB, MEM-FR-YXGU, AGC-FR-WULS, AGC-FR-VSKB,
 // CVL-FR-YXLR: the default agent reads its memory in each turn, and changes it on
 // a comment of the author. Another agent has no memory: no section, no tool, no
 // words about it in the prompt, and no episode.
@@ -389,8 +398,16 @@ fn a_resolved_discussion_is_reviewed_from_its_comments() {
         started.map(|review| review.join().expect("the review"))
     };
     open_the_project(&w);
-    // MEM-FR-EJJB: only where the default agent answered, and while it is on.
-    let other = w.thread("b.md", "Nobody answered here.");
+    // MEM-FR-EJJB: only where an agent with a memory answered, and while it is on.
+    let mut other = w.thread("b.md", "Another agent answered here.");
+    let mut answer = other.comments[0].clone();
+    answer.author = Participant::Agent {
+        agent_id: super::delegation::agent_id_of(&w.h, "arch"),
+        handle: "arch".into(),
+        model: None,
+        title: None,
+    };
+    other.comments.push(answer);
     assert!(review(other).is_none());
     let switch = |review| crate::global_settings::MemorySettings { enabled: true, review };
     w.h.store().save_memory_settings(switch(false)).unwrap();
@@ -408,8 +425,8 @@ fn a_resolved_discussion_is_reviewed_from_its_comments() {
     assert!(said.contains("Gerald (an agent):\nNoted.") && !said.contains("I noted it"), "{said}");
 }
 
-// MEM-FR-LWOS: the episodes of a discussion go with a deleted note, and the ones
-// of another owner stay.
+// MEM-FR-LWOS: the episodes of a discussion go with a deleted note, whoever owns
+// them, and the ones about another subject stay.
 #[test]
 fn the_episodes_of_a_deleted_note_are_erased() {
     let w = world(vec![Ok(ScriptedReply::answer("one")), Ok(ScriptedReply::answer("two"))]);
@@ -425,9 +442,24 @@ fn the_episodes_of_a_deleted_note_are_erased() {
         recent.into_iter().map(|e| e.subject).collect::<Vec<_>>()
     };
     assert_eq!(subjects(), ["file b.md", "note"]);
+    // The episodes of each owner go, not of the default agent alone.
+    let (app, root) = (w.h.app.handle(), w.h.root());
+    let roots = OwnedRoots::new(root.clone(), root);
+    let other = memory_of(app, &crate::agents::AgentIdentity::random(), Some(&roots));
+    let episode = crate::agent_memory::model::Episode {
+        discussion_id: origin.discussion_id().to_string(),
+        subject: "note".into(),
+        agent: "Helga".into(),
+        at: String::new(),
+        request: "Is it real?".into(),
+        answer: "Yes.".into(),
+    };
+    other.note_turn(episode).unwrap();
+    assert_eq!(other.recent_work("").unwrap().len(), 1);
     open_the_project(&w);
     crate::notes::delete_note_transaction(w.h.app.handle(), &note).expect("deleted");
     assert_eq!(subjects(), ["file b.md"]);
+    assert!(other.recent_work("").unwrap().is_empty());
 }
 
 // MEM-FR-VXCR, MRT-FR-OKCL: no record of a turn holds what was saved or searched.
@@ -483,4 +515,55 @@ fn an_erase_belongs_to_the_turn_that_the_comment_started() {
             expected
         );
     }
+}
+
+// MEM contract surface, AGR-FR-KILA, MMU-FR-HUZG: the command of the default agent
+// gives the owner, a command of the memory takes it, and no other value.
+#[test]
+fn a_command_works_on_the_memory_of_the_owner_that_it_names() {
+    let w = world(Vec::new());
+    w.add(Scope::Author, Kind::Preference, "Short answers", "At most two sentences.");
+    open_the_project(&w);
+    let handle = || w.h.app.handle().clone();
+    let project = || w.h.app.state::<ProjectState>().into();
+    let store = w.h.app.state::<GlobalSettingsStore>();
+    let loaded = agents::commands::load_default_agent(handle(), store, project()).unwrap();
+    let owner = loaded.agent.identity.expect("the identity");
+    let list = |owner: &str| {
+        let owner = owner.to_string();
+        crate::agent_memory::commands::list_agent_memory(
+            owner,
+            Scope::Author,
+            None,
+            None,
+            handle(),
+            project(),
+        )
+    };
+    assert_eq!(list(owner.as_str()).unwrap().len(), 1);
+    let stranger = crate::agents::AgentIdentity::random();
+    for unknown in ["", agents::DEFAULT_AGENT_ID, stranger.as_str()] {
+        assert_eq!(list(unknown).unwrap_err(), "memory_unknown_owner", "{unknown}");
+    }
+}
+
+// MEM-FR-YULJ, AGR-FR-EIQA: with no identity that can be read, the turn goes on with
+// no memory, and one record says why.
+#[test]
+fn a_turn_goes_on_where_the_identity_can_not_be_read() {
+    let h = Harness::scripted(vec![Ok(ScriptedReply::answer("ok"))]).with_default_agent();
+    let author = tempfile::TempDir::new().unwrap();
+    let file = author.path().join("memory.sqlite");
+    std::fs::write(file, "This is no database. ".repeat(80)).unwrap();
+    h.app.manage(MemoryHost::for_test(StoreChoice::Sqlite, author.path()));
+    h.mount();
+    h.create_agent("arch", "");
+    let w = World { h, _author: author };
+    let thread = w.thread("a.md", "What is this?");
+    assert_eq!(w.turn(GERALD, &thread).state, AgentTurnState::Delivered);
+    let request = w.request(0);
+    assert!(!offers(&request, RECALL) && !offers(&request, REMEMBER));
+    assert!(request.input.iter().all(|s| s.tag != "memory"));
+    let message = "agent memory could not be read for a turn";
+    assert_eq!(all_records().iter().filter(|r| r.message == message).count(), 1);
 }

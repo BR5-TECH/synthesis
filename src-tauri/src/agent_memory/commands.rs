@@ -40,10 +40,7 @@ pub fn emit_changed<R: Runtime>(
 }
 
 /// The owner that a command names: the identity of an agent with a memory.
-pub(super) fn known_owner<R: Runtime>(
-    app: &AppHandle<R>,
-    owner: &str,
-) -> MemoryResult<AgentIdentity> {
+fn known_owner<R: Runtime>(app: &AppHandle<R>, owner: &str) -> MemoryResult<AgentIdentity> {
     let default = default_identity(app).map_err(MemoryError::Unavailable)?;
     match AgentIdentity::parse(owner) {
         Some(owner) if owner == default => Ok(owner),

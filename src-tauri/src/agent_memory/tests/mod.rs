@@ -12,7 +12,7 @@ use super::in_memory::InMemoryStore;
 use super::model::*;
 use super::ports::*;
 use super::sqlite::{Embedder, SqliteStore, FILE};
-use super::store_contract_tests::{entry, me};
+use super::store_contract_tests::{entry, me, someone_else};
 
 const DAY: i64 = 24 * 60 * 60;
 
@@ -657,9 +657,13 @@ fn vectors_find_what_words_do_not_and_their_failure_leaves_the_words() {
                 Write::put(entry("day", "Release day", "Tuesday.")),
             ],
         );
+        // MEM-FR-WEAE: the nearest entry of another owner is not in the ranks.
+        let other = Write::put(entry("a", "Payment provider", "Adyen."));
+        let batch = Batch { writes: vec![other], events: Vec::new() };
+        store.apply(&someone_else(), &batch).unwrap();
         let ids = |found: Vec<MemoryEntry>| found.into_iter().map(|e| e.id).collect::<Vec<_>>();
         let expected: &[&str] = if works { &["pay"] } else { &[] };
-        assert_eq!(ids(store.search(&me(), "billing", 5).unwrap()), expected);
+        assert_eq!(ids(store.search(&me(), "billing", 1).unwrap()), expected);
         assert_eq!(ids(store.similar(&me(), "Billing", "Adyen.", 5).unwrap()), expected);
         assert_eq!(ids(store.search(&me(), "release", 5).unwrap())[0], "day");
     }

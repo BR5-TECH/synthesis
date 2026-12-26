@@ -416,6 +416,7 @@ mod tests {
         let copy = || {
             let vault = empty_vault();
             let (bundle, _) = pack(&laptop, &vault, &[Group::PersonalAgents], false).unwrap();
+            assert!(bundle.default_agent.iter().all(|record| record.identity.is_empty()));
             unpack(&host, &vault, bundle).unwrap();
             host.load_default_agent_record().unwrap().unwrap().title
         };

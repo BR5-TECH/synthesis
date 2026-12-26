@@ -51,6 +51,7 @@ import {
   planUpdateRequest,
   readCut,
   type ChangeRow,
+  createdDocuments,
 } from "./talk/talkModel";
 import { TIMELINE_CHANGED, useConversation } from "./talk/useConversation";
 import { useDropTopic } from "./talk/useDropTopic";
@@ -339,7 +340,7 @@ export function Dashboard({
     };
   }, [comments, visibleFrom, loadEarlier, loadLater, rest]);
 
-  // DSD-FR-NDVV: the edits that the agent makes for a request of the author open their document.
+  // DSD-FR-NDVV: the edits, or the new document, that the agent makes for a request of the author open in the side.
   /** The instant of the newest comment that the page saw. A jump in the conversation brings no new one. */
   const newestSeen = useRef<number | null>(null);
   /** The last message when the author closed the side. */
@@ -353,11 +354,12 @@ export function Dashboard({
     newestSeen.current = at;
     if (before === null || last.author.kind !== "agent") return;
     const edits = last.attachments.find((a) => a.kind === "promptProposal" && !a.update);
+    const path = edits?.kind === "promptProposal" ? edits.path : createdDocuments(last)[0];
     const asked = comments[comments.length - 2];
-    if (edits?.kind !== "promptProposal" || asked?.author.kind !== "human") return;
+    if (!path || asked?.author.kind !== "human") return;
     // The author closed the side after this request, so it stays closed.
     if (closedAfter.current === asked.id) return;
-    openSide({ kind: "document", path: edits.path });
+    openSide({ kind: "document", path });
   }, [last, comments, openSide]);
 
   // ---- routes ----

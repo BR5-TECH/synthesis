@@ -47,6 +47,7 @@ pub mod agent_exec;
 pub mod ask_discussion_questions;
 pub mod ask_user_comment;
 pub mod author_tools;
+pub mod create_document;
 pub mod decide_change_edits;
 pub mod decide_changes;
 pub mod decide_draft_changes;

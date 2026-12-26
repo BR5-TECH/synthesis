@@ -20,7 +20,7 @@ fn key_arguments(tool: &str) -> &'static [&'static str] {
         | "search_notes"
         | "search_documents"
         | "search_skills" => &["query"],
-        "read_file" => &["path"],
+        "read_file" | "create_document" => &["path"],
         "measure_document" => &["path", "change_id", "draft_id", "changeId", "draftId"],
         "read_change" => &["change_id", "draft_id", "changeId", "draftId"],
         "get_document" => &["id"],

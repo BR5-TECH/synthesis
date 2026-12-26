@@ -42,7 +42,7 @@ const FACTORY: [&str; 8] = [
 
 /// CVL-FR-HDQY, FTL-FR-VMCA: the tools of the plan-work set that no other rule
 /// attaches. Every turn on every target has them.
-const PLAN_WORK: [&str; 7] = [
+const PLAN_WORK: [&str; 8] = [
     // DLG-FR-DJSK.
     "delegate_tasks",
     // MRT-FR-YTMG: while memory is off, the one tool of the memory set.
@@ -51,6 +51,7 @@ const PLAN_WORK: [&str; 7] = [
     "read_hld_feature",
     "list_hld_features",
     "list_specifications",
+    "create_document",
     "propose_new_change",
 ];
 

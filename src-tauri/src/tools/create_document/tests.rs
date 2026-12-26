@@ -1,0 +1,70 @@
+use tauri::Manager;
+
+use super::*;
+use crate::delivery::github::tests::fake::Harness;
+use crate::factory::hld_text::hld_files;
+use crate::factory::orchestrator::tests_fake::flow_harness;
+use crate::tools::tests::block_on;
+
+/// A project with one file that stands already.
+fn project() -> Harness {
+    let h = flow_harness();
+    h.write("README.md", "# Shop\n");
+    // TLC-FR-13: the tools answer from the mounted project.
+    h.app.manage(crate::bm25_index::Bm25Indexer::default());
+    h.app.state::<crate::bm25_index::Bm25Indexer>().mount(&h.root());
+    h
+}
+
+fn create(h: &Harness, args: serde_json::Value) -> Result<CreateDocumentOutput, ToolRefusal> {
+    use rig::tool::PortableTool;
+    let tool = CreateDocumentTool::new(h.handle(), OwnedRoots::new(h.root(), h.machine_store()));
+    block_on(tool.call(serde_json::from_value(args).unwrap()))
+}
+
+// CDT-FR-GVTB, CDT-FR-LSHO, HLI-FR-MNWL: the file is made with its text, or
+// empty, in a folder that can be new. A document can be edited after that, and
+// each HLD file stands in the HLD files of the project, one for each component.
+#[test]
+fn a_document_is_made_and_the_project_knows_what_it_is() {
+    let h = project();
+    let root = h.root();
+    for (path, content, hld, files) in [
+        ("docs/guides/refunds.md", Some("# Refunds\n"), false, &[][..]),
+        ("docs/HLD.md", None, true, &["docs/HLD.md"][..]),
+        (
+            "server/docs/design.md",
+            Some("# Server\n"),
+            true,
+            &["docs/HLD.md", "server/docs/design.md"][..],
+        ),
+    ] {
+        let args = serde_json::json!({ "path": path, "content": content, "hld": hld });
+        let made = create(&h, args).expect(path);
+        assert_eq!(made, CreateDocumentOutput { created: true, path: path.into() });
+        assert_eq!(root.read_text(path).unwrap(), content.unwrap_or_default(), "{path}");
+        assert_eq!(hld_files(&h.handle()), files, "{path}");
+        let edits = crate::prompt_proposals::require_prompt_artifact(&root, path);
+        assert!(edits.is_ok(), "{path} takes edits");
+    }
+}
+
+// CDT-FR-WNAY: a path that is taken, or that is not in the project, makes
+// nothing and changes nothing.
+#[test]
+fn a_refused_call_changes_nothing() {
+    let h = project();
+    for (path, refusal) in [
+        ("README.md", EXISTS),
+        ("", BAD_PATH),
+        ("../out.md", BAD_PATH),
+        ("/etc/out.md", BAD_PATH),
+        (".git/HLD.md", BAD_PATH),
+        (".synthesis/HLD.md", BAD_PATH),
+    ] {
+        let args = serde_json::json!({ "path": path, "content": "x", "hld": true });
+        assert_eq!(create(&h, args).unwrap_err(), refusal, "{path:?}");
+    }
+    assert_eq!(h.root().read_text("README.md").unwrap(), "# Shop\n");
+    assert!(hld_files(&h.handle()).is_empty());
+}

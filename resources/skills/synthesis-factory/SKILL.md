@@ -69,6 +69,7 @@ Each propose tool needs a `discussion_id`. The discussion tells the tool what it
 | Report if the tasks of a feature are enough (advice, not a proposal) | `factory`, surface `change_request`, with the feature as the subject | `report_task_coverage` |
 | Start items that are ready | `factory`, surface `floor` | `propose_run_start` |
 | The short-term goals of the project | `factory`, surface `floor` | `propose_focus` |
+| Make a document that does not exist yet, such as an HLD file | none | `create_document` |
 | Show the author decisions that wait, as cards (it decides nothing) | `factory`, surface `floor` | `show_decisions` |
 | The files of an OpenSpec change | `openspec_change` | `propose_openspec_change_edits` |
 | Split an OpenSpec change | `openspec_change` | `propose_new_openspec_change` |

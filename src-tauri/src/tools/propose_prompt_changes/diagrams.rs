@@ -19,6 +19,23 @@ pub(super) fn schema() -> serde_json::Value {
     })
 }
 
+/// The schema of `diagrams` in one entry of `documents`. The texts of the fields
+/// stand in [`schema`], so a turn does not pay for them two times.
+pub(super) fn schema_of_entry() -> serde_json::Value {
+    let mut item = diagram_tool::diagram_schema();
+    if let Some(item) = item.as_object_mut() {
+        item.remove("description");
+        for field in item["properties"].as_object_mut().into_iter().flat_map(|p| p.values_mut()) {
+            field.as_object_mut().map(|field| field.remove("description"));
+        }
+    }
+    serde_json::json!({
+        "type": "array",
+        "description": "As `diagrams`: the edits to the diagrams of this file.",
+        "items": item,
+    })
+}
+
 /// The changes of one file in one list: its text hunks, and then its diagram
 /// hunks. A diagram source that does not pass is refused with its place.
 pub(super) fn hunks_of(

@@ -161,7 +161,7 @@ pub(super) fn openspec_read_tools<R: tauri::Runtime>(
 
 /// CVL-FR-HDQY: the tools of the plan-work set that no other rule attaches: the
 /// HLD read tools `read_hld_feature`, `list_hld_features`, and
-/// `list_specifications`, and
+/// `list_specifications`, then `create_document`, and
 /// `propose_new_change`. Every turn is attached them, in this order, after the
 /// plan tools. `propose_new_change` is bound to this conversation, and refuses
 /// a call on a conversation that is not about a draft (PND-FR-YFES). A turn on
@@ -181,6 +181,10 @@ pub(super) fn plan_work_tools<R: tauri::Runtime>(
         erase_tool(ftl::ReadHldFeatureTool::new(app.clone())),
         erase_tool(ftl::ListHldFeaturesTool::new(app.clone())),
         erase_tool(ftl::ListSpecificationsTool::new(app.clone())),
+        erase_tool(crate::tools::create_document::CreateDocumentTool::new(
+            app.clone(),
+            roots.owned(),
+        )),
     ];
     if !origin.is_change() {
         tools.push(erase_tool(crate::tools::propose_new_draft::ProposeNewDraftTool::new(

@@ -486,6 +486,24 @@ describe("requests of other surfaces", () => {
 });
 
 describe("the side", () => {
+  it("DSD-FR-NDVV, DSH-FR-VJQK: a document that the agent made for the author opens, and its line opens it again", async () => {
+    backend.comments = [said("me", "Write the design of the server.", 5)];
+    renderPage();
+    await screen.findByText("Write the design of the server.");
+    const toolCalls = [
+      { tool: "create_document", keyInput: "README.md", state: "failed" },
+      { tool: "create_document", keyInput: "server/HLD.md", state: "done" },
+    ] as never;
+    backend.comments = [...backend.comments, said("gerald", "The first text is there.", -1, { toolCalls })];
+    backend.emit("discussion-changed", backend.thread());
+    expect(await screen.findByTestId("document-view")).toHaveTextContent("server/HLD.md");
+    await userEvent.click(screen.getByTestId("side-close"));
+    const line = screen.getByTestId("created-document");
+    expect(line).toHaveTextContent("New document server/HLD.md");
+    await press("server/HLD.md", line);
+    expect(await screen.findByTestId("document-view")).toBeInTheDocument();
+  });
+
   it("DSD-FR-NDVV, DSH-FR-HRTU, DSD-FR-VBZO, DSH-FR-SWAI: edits that the author asked for open their document, and other edits do not", async () => {
     backend.comments = [said("me", "Update the HLD.", 5)];
     renderPage();

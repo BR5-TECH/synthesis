@@ -281,3 +281,9 @@ export function placeEntries(
   }
   return { before, tail };
 }
+
+/** DSH-FR-VJQK: the paths of the documents that the agent made while it answered, in order. */
+export const createdDocuments = (comment: Pick<Comment, "toolCalls">): string[] =>
+  (comment.toolCalls ?? []).flatMap((call) =>
+    call.tool === "create_document" && call.state === "done" && call.keyInput ? [call.keyInput] : [],
+  );

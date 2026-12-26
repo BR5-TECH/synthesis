@@ -131,7 +131,7 @@ fn the_external_set_is_the_stated_one_and_decides_nothing() {
         "list_plan_issues search_plan_issues read_plan_issue",
         "list_plan_milestones list_openspec_specs read_openspec_spec list_openspec_changes recall",
         "list_discussions read_discussion open_discussion post_comment",
-        "message_run restart_run_turn hold_item",
+        "message_run restart_run_turn hold_item create_document",
         "ask_user_comment ask_discussion_questions show_surface request_document_export",
         "propose_change_edits propose_prompt_changes propose_diagram_changes propose_new_change",
         "propose_plan_changes propose_openspec_change_edits propose_new_openspec_change",

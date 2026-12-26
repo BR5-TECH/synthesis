@@ -44,6 +44,7 @@ The home of a project, and the first tab that opens. Its page is one conversatio
 33. **DSH-FR-17** Every loader is invoked asynchronously, and no part waits for another one. A slow or failed part blocks no message, no other part, and no other tab.
 34. **DSH-FR-18** A part whose data cannot be read says so in one line at its own place, with **Try again**. A part that showed data keeps it, marked as old, until a read succeeds.
 35. **DSH-FR-19** A loader result this surface no longer wants is **discarded rather than rendered**: an earlier answer that returns after a later one, and each answer for a project or a worktree that is no longer active.
+36. **DSH-FR-VJQK** Under an answer that made a document (per `../tools/CDT-create-document-tool.md`), a quiet line names its path. The path opens the document in the side.
 36. **DSH-FR-JCWB** Where a control that the author used goes away and nothing else takes the focus, the focus goes to the composer.
 36. **DSH-FR-CVQS** At the minimum window of 1280 by 800, the conversation keeps at least 420px beside the open side, wherever the split stands. The column then becomes narrower than 720px, and no part covers another.
 37. **DSH-FR-SWAI** The page logs each cut, each request to go to a comment, and each failed part through `LOG-logs.md`, with no text of a message and no name.

@@ -584,6 +584,7 @@ impl CompletionSeam for ScriptedCompletion {
                     crate::tools::factory_tools::READ_HLD_FEATURE,
                     crate::tools::factory_tools::LIST_HLD_FEATURES,
                     crate::tools::factory_tools::LIST_SPECIFICATIONS,
+                    crate::tools::create_document::NAME,
                 ]);
                 if !change_turn {
                     set.push(crate::tools::propose_new_draft::NAME);
@@ -657,6 +658,7 @@ impl CompletionSeam for ScriptedCompletion {
                 crate::tools::factory_tools::READ_HLD_FEATURE,
                 crate::tools::factory_tools::LIST_HLD_FEATURES,
                 crate::tools::factory_tools::LIST_SPECIFICATIONS,
+                crate::tools::create_document::NAME,
                 crate::tools::propose_new_draft::NAME,
             ];
             let mut set = set;

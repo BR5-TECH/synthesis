@@ -24,7 +24,7 @@ import { DecisionCard, type CardHost } from "../cards/DecisionCard";
 import { EditsCard, type EditReference } from "../cards/EditsCard";
 import type { Conversation } from "./useConversation";
 import { topicOfSet } from "./RestParts";
-import { dayWords, looseEntries, placeEntries } from "./talkModel";
+import { createdDocuments, dayWords, looseEntries, placeEntries } from "./talkModel";
 
 /** DSH-FR-SFTB: a decision of another surface, as one quiet line. */
 function QuietEntry({ entry, onOpen }: { entry: DecisionEntry; onOpen: (entry: DecisionEntry) => void }) {
@@ -139,8 +139,17 @@ export function ConversationView({
       // DCC-FR-PBFN: a proposal of this comment goes when it is decided, so its line stands in its place.
       const decided = entries.filter((e) => e.commentId === comment.id && !e.inboxId && PROPOSAL_KINDS.has(e.kind) && e.outcome !== "undone");
       const work = factoryCards(comment);
-      const others = (work || decided.length > 0) && (
+      const made = createdDocuments(comment);
+      const others = (work || decided.length > 0 || made.length > 0) && (
         <>
+          {made.map((path) => (
+            <p key={path} className="dash-event" data-testid="created-document">
+              New document{" "}
+              <button type="button" className="dash-link" onClick={() => host.onShow({ kind: "document", path })}>
+                {path}
+              </button>
+            </p>
+          ))}
           {work}
           {decided.map((entry) => (
             <DecidedCard key={entry.id} entry={entry} onOpen={onOpenEntry} />

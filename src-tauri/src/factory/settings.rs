@@ -149,6 +149,38 @@ fn refuse<R: Runtime>(
     error
 }
 
+/// CDT-FR-LSHO: put `path` at the end of the HLD files of the open project, where
+/// it is not one of them already. The files that stand without a setting stay
+/// (HLI-FR-MNWL).
+pub fn add_hld_file<R: Runtime>(
+    app: &AppHandle<R>,
+    buffer: &'static LogBuffer,
+    path: &str,
+) -> Result<(), FactoryError> {
+    let started = Instant::now();
+    let op = "add_hld_file";
+    let root = project_root(app).map_err(|e| refuse(app, buffer, op, started, e))?;
+    let count = change_record(&root, |record| {
+        let mut files = super::hld::index::hld_paths(&root, record);
+        if !files.iter().any(|file| file == path) {
+            files.push(path.to_string());
+            record.hld_paths = Some(files.clone());
+        }
+        Ok(files.len())
+    })
+    .map_err(|e| refuse(app, buffer, op, started, e))?;
+    log_info(
+        app,
+        buffer,
+        &[Domain::Backend],
+        "hld file added",
+        crate::log_fields! { "hld_paths" => count },
+    );
+    let _ = app.emit_project(super::hld::HLD_INDEX_CHANGED, serde_json::json!({}));
+    super::orchestrator::recompute::schedule(app);
+    Ok(())
+}
+
 /// FOR-FR-KQRA: `get_factory_settings()` on the calling thread.
 pub fn get_settings_impl<R: Runtime>(
     app: &AppHandle<R>,

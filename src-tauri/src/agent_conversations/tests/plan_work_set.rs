@@ -140,7 +140,7 @@ fn offered(h: &Harness, target: &Target) -> Vec<String> {
     request.tools.iter().map(|t| t.name.to_string()).collect()
 }
 
-/// CVL-FR-HDQY: what `names` of a turn on `target` holds of the plan-work set,
+/// CVL-FR-HDQY, CDT-FR-YTPE: what `names` of a turn on `target` holds of the plan-work set,
 /// where the plan tools are `with_plan`.
 fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     let what = &target.what;
@@ -150,7 +150,13 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     // in place of `propose_new_change`.
     let change = target.origin.is_change();
     let draft_tool = "propose_new_change";
-    for name in ["read_file", "read_hld_feature", "list_hld_features", "list_specifications"] {
+    for name in [
+        "read_file",
+        "read_hld_feature",
+        "list_hld_features",
+        "list_specifications",
+        "create_document",
+    ] {
         assert!(names.iter().any(|n| n == name), "{what}: {name} is missing from {names:?}");
     }
     assert_eq!(
@@ -180,7 +186,12 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     if target.factory {
         tail.push("read_file");
     }
-    tail.extend(["read_hld_feature", "list_hld_features", "list_specifications"]);
+    tail.extend([
+        "read_hld_feature",
+        "list_hld_features",
+        "list_specifications",
+        "create_document",
+    ]);
     if !change {
         tail.push(draft_tool);
     }

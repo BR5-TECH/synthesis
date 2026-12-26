@@ -46,7 +46,7 @@ pub(super) fn schema() -> serde_json::Value {
                     "description": "As `hunks`: the changes of this file.",
                     "items": { "type": "object", "properties": hunk_properties() },
                 },
-                "diagrams": diagrams::schema(),
+                "diagrams": diagrams::schema_of_entry(),
             },
             "required": ["path"],
         },

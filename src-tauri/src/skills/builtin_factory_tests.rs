@@ -13,8 +13,8 @@ use crate::comments::FactorySlot;
 use crate::factory::orchestrator::model::ItemStatus;
 use crate::tools::propose_plan_changes::rows::{self, OP_CREATE, OP_DRAFT, OP_DRAFT_ALIAS};
 use crate::tools::{
-    ask_discussion_questions, factory_tools, plan_issue_read, propose_plan_changes,
-    propose_prompt_changes,
+    ask_discussion_questions, create_document, factory_tools, plan_issue_read,
+    propose_plan_changes, propose_prompt_changes,
 };
 
 /// Each Factory skill and the reference files that its `SKILL.md` names.
@@ -286,6 +286,7 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
     let tools = [
         propose_plan_changes::NAME,
         propose_prompt_changes::NAME,
+        create_document::NAME,
         ask_discussion_questions::NAME,
         factory_tools::READ_HLD_FEATURE,
         factory_tools::LIST_HLD_FEATURES,

@@ -47,12 +47,14 @@ pub const READ: [&str; 29] = [
     t::memory_tools::RECALL,
 ];
 
-/// EXA contract surface: the actions of the Maintainer. They work on no
-/// discussion, on the terms of `MNT-maintainer.md`.
-pub const ACT: [&str; 3] = [
+/// EXA contract surface: the actions of the Maintainer, on the terms of
+/// `MNT-maintainer.md`, and the new document (`CDT-create-document-tool.md`).
+/// They work on no discussion.
+pub const ACT: [&str; 4] = [
     t::factory_tools::MESSAGE_RUN,
     t::factory_tools::RESTART_RUN_TURN,
     t::factory_tools::HOLD_ITEM,
+    t::create_document::NAME,
 ];
 
 /// EXA contract surface: the tools that ask, propose, decide, pause, and

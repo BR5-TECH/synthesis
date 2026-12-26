@@ -20,6 +20,7 @@ export function useCardHost({
   sessions,
   agents,
   here = null,
+  shown = here,
   onShow,
   onLimit,
   onDiscuss,
@@ -30,6 +31,7 @@ export function useCardHost({
   sessions: EditSessionStore;
   agents: readonly ProjectAgent[];
   here?: string | null;
+  shown?: string | null;
   onShow: (thing: SideThing) => void;
   onLimit: (at: DecisionContext) => void;
   onDiscuss: (text: string) => void;
@@ -60,11 +62,12 @@ export function useCardHost({
       sessions,
       agents,
       here,
+      shown,
       onShow,
       onLimit,
       onDiscuss,
       onChanged,
     }),
-    [discussionId, inbox, entries, state, plan, brief, index, sessions, agents, here, onShow, onLimit, onDiscuss, onChanged],
+    [discussionId, inbox, entries, state, plan, brief, index, sessions, agents, here, shown, onShow, onLimit, onDiscuss, onChanged],
   );
 }

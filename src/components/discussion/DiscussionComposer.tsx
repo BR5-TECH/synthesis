@@ -691,7 +691,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
 const NO_PROVIDER = "Voice needs a verified Voice AI provider. Set one in Settings.";
 
 /** VOM-FR-LAHW, VOM-FR-UXKL: the switch of voice mode. */
-function VoiceButton(props: { on: boolean; ready: boolean; onToggle: () => void }) {
+export function VoiceButton(props: { on: boolean; ready: boolean; onToggle: () => void }) {
   const name = props.on ? "Leave voice mode" : "Voice mode";
   return (
     <button

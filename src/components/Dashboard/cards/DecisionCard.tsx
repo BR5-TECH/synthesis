@@ -34,6 +34,8 @@ export interface CardHost {
   agents: readonly ProjectAgent[];
   /** The document that the surface shows, where it shows one. */
   here?: string | null;
+  /** The document that stands beside the conversation, or in the tab of the card. */
+  shown?: string | null;
   onShow: (thing: SideThing) => void;
   /** DCC-FR-LLJC: open the dialog of the limit. */
   onLimit: (at: DecisionContext) => void;
@@ -142,6 +144,7 @@ export function DecisionCard({
       return (
         <EditsCard
           here={host.here}
+          shown={host.shown}
           references={[{ proposalId: item.proposalRef?.id ?? "", artifactId: path, path }]}
           at={at}
           sessions={host.sessions}

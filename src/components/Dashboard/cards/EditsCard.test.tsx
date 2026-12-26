@@ -23,6 +23,7 @@ import type { Comment, HunkState, PromptChangeProposal, ProposalHunk } from "../
 const dispatched = vi.hoisted(() => vi.fn(async (_proposal: { path: string }) => undefined));
 vi.mock("../../DraftDiscussion/decisionDispatch", () => ({ dispatchDecision: dispatched }));
 
+import { artifactReviewKey, setFocusedHunk } from "../../../state/draftDiscussion";
 import { DocumentPager, documentsWith, nextWaiting } from "../side/DocumentPager";
 import { EditsCard, editTitle, sectionAt, stepWords, type EditReference } from "./EditsCard";
 
@@ -92,7 +93,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function show(paths: string[], here?: string) {
+function show(paths: string[], here?: string, shown?: string) {
   render(
     <EditsCard
       references={paths.map(reference)}
@@ -101,6 +102,7 @@ function show(paths: string[], here?: string) {
       agents={[]}
       entries={[]}
       here={here}
+      shown={shown}
       onShow={onShow}
       onDecided={onDecided}
     />,
@@ -144,6 +146,13 @@ describe("the card of edits", () => {
     ]);
     expect(await screen.findByTestId("card-edits-decided")).toHaveTextContent("Accepted3 edits in 2 documents");
     expect(dispatched.mock.calls.map(([told]) => told.path)).toEqual([API]);
+  });
+
+  it("DCC-FR-FVVS: the mark stands on the edit in review of the document that shows, and on no other one", async () => {
+    for (const path of [HLD, API]) setFocusedHunk(artifactReviewKey(path), "h1");
+    show([HLD, API], undefined, API);
+    const rows = await screen.findAllByRole("button", { name: /Edit h1/ });
+    await waitFor(() => expect(rows.map((row) => row.hasAttribute("data-current"))).toEqual([false, true]));
   });
 
   it("DCC-FR-BVEL, DCC-FR-EICT: Undo takes the acceptance back, and a refused one says why", async () => {

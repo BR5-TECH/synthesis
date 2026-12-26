@@ -185,7 +185,7 @@ describe("a question set with a session open", () => {
     fireEvent.click(within(screen.getByTestId("discussion-composer")).getByTestId("voice-button"));
     expect(screen.getByTestId("voice-session-bar")).toBeInTheDocument();
     expect(screen.queryByTestId("discussion-composer")).toBeNull();
-    act(() => endVoiceForTeardown());
+    fireEvent.click(within(screen.getByTestId("voice-session-bar")).getByTestId("voice-button"));
     expect(screen.queryByTestId("voice-session-bar")).toBeNull();
     expect(screen.getByTestId("discussion-composer")).toBeInTheDocument();
   });

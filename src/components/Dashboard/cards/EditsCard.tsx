@@ -48,9 +48,12 @@ const STATE_WORDS: Record<string, string> = { accepted: "Accepted", rejected: "R
 
 function EditRows({
   reference,
+  shows,
   onShow,
 }: {
   reference: EditReference;
+  /** Whether the document of the rows shows now. */
+  shows: boolean;
   onShow: (thing: SideThing) => void;
 }) {
   const reading = useProposalHunks(reference.proposalId, "prompt");
@@ -70,7 +73,7 @@ function EditRows({
           <li key={hunk.id}>
             <button
               type="button"
-              data-current={review.focusedHunkId === hunk.id || undefined}
+              data-current={(shows && review.focusedHunkId === hunk.id) || undefined}
               data-state={state}
               onClick={() => {
                 setFocusedHunk(artifactReviewKey(reference.artifactId), hunk.id);
@@ -121,6 +124,7 @@ export function EditsCard({
   agents,
   entries,
   here,
+  shown,
   onShow,
   onDecided,
   onClose,
@@ -134,6 +138,8 @@ export function EditsCard({
   entries: readonly DecisionEntry[];
   /** The document that the surface of the card shows: the card has no link to it. */
   here?: string | null;
+  /** DCC-FR-FVVS: the document that shows now, beside the card or in its tab. */
+  shown?: string | null;
   onShow: (thing: SideThing) => void;
   onDecided?: () => void;
   onClose?: () => void;
@@ -214,7 +220,7 @@ export function EditsCard({
           at={last?.at ?? proposals[proposals.length - 1].decidedAt}
           action={undo}
           details={references.map((r) => (
-            <EditRows key={r.proposalId} reference={r} onShow={onShow} />
+            <EditRows key={r.proposalId} reference={r} shows={r.path === shown} onShow={onShow} />
           ))}
           testId="card-edits-decided"
         />
@@ -268,7 +274,7 @@ export function EditsCard({
       {references.map((r) => (
         <div key={r.proposalId}>
           {references.length > 1 && <p className="dash-edits__file">{fileName(r.path)}</p>}
-          <EditRows reference={r} onShow={onShow} />
+          <EditRows reference={r} shows={r.path === shown} onShow={onShow} />
         </div>
       ))}
     </OpenCard>

@@ -179,6 +179,7 @@ export function ConversationView({
       return (
         <EditsCard
           here={host.here}
+          shown={host.shown}
           references={references}
           at={{ discussionId: host.discussionId, commentId: comment.id }}
           sessions={host.sessions}

@@ -235,6 +235,7 @@ export function Dashboard({
     onDecided: decided,
     sessions,
     agents: conversation.discussions.agents,
+    shown: view.side?.kind === "document" ? view.side.path : null,
     onShow: show,
     onLimit: askLimit,
     onDiscuss: quote,

@@ -66,7 +66,8 @@ import {
   type AttachmentInput,
   type CommentQuote,
 } from "../../types";
-import { DiscussionComposer } from "./DiscussionComposer";
+import { DiscussionComposer, VoiceButton } from "./DiscussionComposer";
+import { leaveVoiceMode } from "../../voice/voiceController";
 import { DiscussionMessages, isOwnComment } from "./DiscussionMessages";
 import {
   DiscussionBadges,
@@ -628,6 +629,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
             agentVoiceOptions(agents.find((a) => a.agent.id === agentId)?.agent)
           }
           nicknames={() => [...roster.nicknames]}
+          leave={props.permanent && <VoiceButton on ready onToggle={leaveVoiceMode} />}
         />
       )}
 

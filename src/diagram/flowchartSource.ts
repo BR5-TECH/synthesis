@@ -61,11 +61,11 @@ const SHAPES: readonly [open: string, closes: readonly string[], shape: string][
 /** The shape of a node with no brackets, and of plain `[ ]`. */
 const PLAIN = "square";
 
-/** Whole links with no text in them. */
-const LINKS = [/^[xo<]?--+[-xo>]/, /^[xo<]?==+[=xo>]/, /^[xo<]?-\.+-[xo>]?/, /^~~~+/];
+/** A link whose line is made of this mark, to its end. */
+const endOf = (mark: string, start = "") => new RegExp(`${start}${mark}${mark}+[${mark}xo>]`);
 
-/** The end of a link whose line is made of this mark. */
-const endOf = (mark: string) => new RegExp(`${mark}${mark}+[${mark}xo>]`);
+/** Whole links with no text in them. */
+const LINKS = [endOf("-", "^[xo<]?"), endOf("=", "^[xo<]?"), /^[xo<]?-\.+-[xo>]?/, /^~~~+/];
 
 /** Links that hold their text: the start, and the end that closes it. */
 const TEXT_LINKS: readonly [start: RegExp, end: RegExp][] = [

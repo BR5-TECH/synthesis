@@ -13,6 +13,7 @@ use crate::skills::builtin::surface_skill_body;
 /// Every prompt that the application sends to a model or an execution agent.
 const PROMPTS: &[(&str, &str)] = &[
     ("agent-card.md", include_str!("../../../resources/prompts/agent-card.md")),
+    ("agent-memory.md", include_str!("../../../resources/prompts/agent-memory.md")),
     ("agent-topics.md", include_str!("../../../resources/prompts/agent-topics.md")),
     ("agent.md", include_str!("../../../resources/prompts/agent.md")),
     ("compact.md", include_str!("../../../resources/prompts/compact.md")),

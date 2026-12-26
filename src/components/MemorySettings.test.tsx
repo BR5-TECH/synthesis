@@ -14,7 +14,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { resetLogBufferForTest } from "../logging";
 import { GlobalSettings, Settings } from "../test/settingsHarness";
-import { otherCommand } from "../test/invokeMocks";
+import { defaultAgentAnswer, MEMORY_OWNER, otherCommand } from "../test/invokeMocks";
 import type { MemoryEntry, MemorySettings, RecalledEntry } from "../types";
 
 const entry = (id: string, over: Partial<MemoryEntry> = {}): RecalledEntry => ({
@@ -42,6 +42,7 @@ const entry = (id: string, over: Partial<MemoryEntry> = {}): RecalledEntry => ({
 let stored: RecalledEntry[] = [];
 let settings: MemorySettings;
 let refusal: string | null = null;
+let identity: string | null = MEMORY_OWNER;
 let calls: [string, Record<string, unknown>][] = [];
 
 beforeEach(() => {
@@ -49,11 +50,14 @@ beforeEach(() => {
   stored = [];
   settings = { enabled: true, review: true };
   refusal = null;
+  identity = MEMORY_OWNER;
   calls = [];
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
     if (cmd.includes("agent_memory")) calls.push([cmd, args]);
     switch (cmd) {
+      case "load_default_agent":
+        return defaultAgentAnswer(identity);
       case "list_agent_memory":
         return refusal === "memory_unavailable"
           ? Promise.reject(refusal)
@@ -114,7 +118,7 @@ describe("the memory sections", () => {
       "true",
     );
     expect(called("list_agent_memory")[0]).toEqual({
-      scope: "project",
+      owner: MEMORY_OWNER, scope: "project",
       status: "active",
       query: "",
     });
@@ -127,7 +131,7 @@ describe("the memory sections", () => {
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "All");
     await waitFor(() =>
       expect(called("list_agent_memory")).toContainEqual({
-        scope: "project",
+        owner: MEMORY_OWNER, scope: "project",
         status: null,
         query: "pay",
       }),
@@ -150,7 +154,7 @@ describe("the memory sections", () => {
     await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
     expect(screen.getByRole("button", { name: "Add" })).toHaveFocus();
     expect(lastCall("save_agent_memory_entry")).toEqual({
-      scope: "project",
+      owner: MEMORY_OWNER, scope: "project",
       id: null,
       draft: { kind: "decision", title: "Key", body: "It is secret", expiresAt: null },
     });
@@ -160,7 +164,7 @@ describe("the memory sections", () => {
     stored = [entry("a")];
     openProject();
     await userEvent.click(await screen.findByRole("button", { name: "Pin Title a" }));
-    expect(called("pin_agent_memory_entry")).toEqual([{ scope: "project", id: "a", pinned: true }]);
+    expect(called("pin_agent_memory_entry")).toEqual([{ owner: MEMORY_OWNER, scope: "project", id: "a", pinned: true }]);
     await userEvent.click(screen.getByRole("button", { name: "Edit Title a" }));
     const form = screen.getByRole("form", { name: "Edit Title a" });
     await userEvent.type(within(form).getByRole("textbox", { name: "Text" }), " more");
@@ -168,7 +172,7 @@ describe("the memory sections", () => {
     await waitFor(() =>
       expect(called("save_agent_memory_entry")).toEqual([
         {
-          scope: "project",
+          owner: MEMORY_OWNER, scope: "project",
           id: "a",
           draft: { kind: "decision", title: "Title a", body: "Body a more", expiresAt: null },
         },
@@ -192,13 +196,13 @@ describe("the memory sections", () => {
     await userEvent.click(screen.getByRole("button", { name: "Erase Title a" }));
     await userEvent.click(screen.getByRole("button", { name: "Erase" }));
     await waitFor(() =>
-      expect(called("erase_agent_memory")).toEqual([{ scope: "project", id: "a" }]),
+      expect(called("erase_agent_memory")).toEqual([{ owner: MEMORY_OWNER, scope: "project", id: "a" }]),
     );
     await userEvent.click(screen.getByRole("button", { name: "Erase all" }));
     const question = screen.getByRole("group", { name: /all 3 entries, also the replaced and forgotten ones, and the record/ });
     await userEvent.click(within(question).getByRole("button", { name: "Erase all" }));
     await waitFor(() =>
-      expect(lastCall("erase_agent_memory")).toEqual({ scope: "project", id: null }),
+      expect(lastCall("erase_agent_memory")).toEqual({ owner: MEMORY_OWNER, scope: "project", id: null }),
     );
   });
 
@@ -222,6 +226,13 @@ describe("the memory sections", () => {
     openProject();
     expect(await screen.findByTestId("memory-error")).toHaveTextContent("can not be read");
     expect(screen.queryByTestId("memory-empty")).toBeNull();
+  });
+
+  it("MMU-FR-HUZG, MMU-FR-ZNDB: with no identity, no memory is read", async () => {
+    identity = null;
+    openProject();
+    expect(await screen.findByTestId("memory-error")).toHaveTextContent("can not be read");
+    expect(called("list_agent_memory")).toEqual([]);
   });
 
   it("MMU-FR-CNEW: the review switch follows the memory switch", async () => {

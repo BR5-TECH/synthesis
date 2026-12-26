@@ -13,6 +13,10 @@ const BASE_PROMPT: &str = include_str!("../../../resources/prompts/agent.md");
 /// TPL-FR-NCRT, CVL-FR-GDFE: the part on the topic tag, for the default agent
 /// alone.
 const TOPICS_PART: &str = include_str!("../../../resources/prompts/agent-topics.md");
+/// CVL-FR-YXLR: the part of the base prompt for an agent with a memory.
+pub(crate) const MEMORY_PART: &str = include_str!("../../../resources/prompts/agent-memory.md");
+/// CVL-FR-YXLR: what stands there for each other agent.
+pub const NO_MEMORY_PART: &str = "## Other discussions\n\nYou keep nothing for other discussions. When the author asks you to remember something, say that it holds in this discussion only.";
 
 /// CVL-FR-04: where the surface skill stands. It is replaced one time for the
 /// process, before any value of an agent.
@@ -103,6 +107,7 @@ pub const AGENT_TITLE_PLACEHOLDER: &str = "{{ agent-title }}";
 pub const AGENT_INSTRUCTIONS_PLACEHOLDER: &str = "{{ agent-instructions }}";
 pub const SPOKEN_LANGUAGE_PLACEHOLDER: &str = "{{ spoken-language }}";
 pub const TOPICS_PLACEHOLDER: &str = "{{ topics }}";
+pub const MEMORY_PLACEHOLDER: &str = "{{ memory }}";
 
 /// CVL-FR-04: what an **empty** title substitutes, so no prompt has a sentence
 /// with a hole in it. No surface shows it (CTA-FR-KFUF).
@@ -124,9 +129,10 @@ pub(crate) fn compile_from_template(template: &str, agent: &Agent, spoken_rule: 
         "" => AGENT_TITLE_UNDEFINED,
         title => title,
     };
-    let topics = match agent.id == agents::DEFAULT_AGENT_ID {
-        true => format!("{}\n\n", crate::prompts::instruction_text(TOPICS_PART).trim()),
-        false => String::new(),
+    let part = |text: &str| format!("{}\n\n", crate::prompts::instruction_text(text).trim());
+    let (topics, memory) = match agent.id == agents::DEFAULT_AGENT_ID {
+        true => (part(TOPICS_PART), part(MEMORY_PART)),
+        false => (String::new(), part(NO_MEMORY_PART)),
     };
     substitute_once(
         // CVL-FR-29: before the substitution, so a comment adds no placeholder.
@@ -137,6 +143,7 @@ pub(crate) fn compile_from_template(template: &str, agent: &Agent, spoken_rule: 
             (AGENT_INSTRUCTIONS_PLACEHOLDER, instructions),
             (SPOKEN_LANGUAGE_PLACEHOLDER, spoken_rule),
             (TOPICS_PLACEHOLDER, &topics),
+            (MEMORY_PLACEHOLDER, &memory),
         ],
     )
 }

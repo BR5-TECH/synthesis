@@ -35,6 +35,7 @@ use crate::project::ProjectState;
 pub mod card;
 pub mod commands;
 pub mod default_agent;
+pub mod identity;
 pub mod project_store;
 
 pub use card::{AgentCard, CardDraft, CardSkill, ERR_CARD_INVALID};
@@ -43,6 +44,7 @@ pub use commands::{
     save_project_default_model, update_agent,
 };
 pub use default_agent::{DEFAULT_AGENT_ID, DEFAULT_AGENT_NICKNAME};
+pub use identity::AgentIdentity;
 
 /// One write of the agent stores at a time, so the background write of a
 /// generated card (AGR-FR-ZHKP) never loses a newer edit.
@@ -152,6 +154,10 @@ pub struct Agent {
     /// written before the field existed reads as an empty list (AGR-FR-WDZT).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub disabled_skills: Vec<String>,
+    /// AGR-FR-KILA: what the memory of this agent belongs to. `None` for an agent
+    /// with no memory. No stored agent has it, so it is not read from a record.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<AgentIdentity>,
     /// RFC 3339 UTC. Empty for a Project agent, whose file carries no timestamp.
     pub created_at: String,
     /// RFC 3339 UTC. Empty for a Project agent.
@@ -669,6 +675,7 @@ fn record_of(
 ) -> Agent {
     Agent {
         id,
+        identity: None,
         nickname: draft.nickname.clone(),
         title,
         model_id: draft.model_id.clone(),

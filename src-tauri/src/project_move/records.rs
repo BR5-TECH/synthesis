@@ -24,6 +24,7 @@ const DRAFTS: &str = ".synthesis/drafts";
 /// How many commits a copy names to a host.
 const NEWEST: usize = 10_000;
 const DOCUMENTS: &str = "repository/comments/documents/";
+const MEMORY: &str = "repository/memory.sqlite";
 const LOCAL: &str = ".synthesis";
 /// The facts of a run that belong to the computer or to one CLI session there.
 const RUN_FACTS: [&[&str]; 4] =
@@ -564,6 +565,26 @@ fn digests_of(ground: &Ground, kind: Kind) -> Result<Digests, MoveError> {
             Some((name, digest))
         })
         .collect())
+}
+
+/// PMV-FR-RDDA: the memory that came with the move goes to the default agent of
+/// this computer. `own` then has the digest of the file as it is here, so the new
+/// owner is no change of the author.
+pub fn settle_memory<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    ground: &Ground,
+    own: &mut Digests,
+) {
+    let shelves = Shelves::new(ground);
+    let digest = || shelves.neutral(MEMORY).map(|bytes| crate::fs::sha256_bytes(&bytes));
+    // A file that changed here since the last move keeps its difference.
+    if !own.contains_key(MEMORY) || own.get(MEMORY) != digest().as_ref() {
+        return;
+    }
+    crate::agent_memory::claim_moved(app, &shelves.repository());
+    if let Some(digest) = digest() {
+        own.insert(MEMORY.into(), digest);
+    }
 }
 
 /// PMV-FR-HYBO: note what both sides have now.

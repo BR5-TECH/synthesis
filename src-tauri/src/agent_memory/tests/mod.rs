@@ -1,6 +1,8 @@
 //! The rules of the memory over the `in_memory` adapter, and what the `sqlite`
 //! adapter does with its file.
 
+mod owner;
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,7 +12,7 @@ use super::in_memory::InMemoryStore;
 use super::model::*;
 use super::ports::*;
 use super::sqlite::{Embedder, SqliteStore, FILE};
-use super::store_contract_tests::entry;
+use super::store_contract_tests::{entry, me};
 
 const DAY: i64 = 24 * 60 * 60;
 
@@ -54,14 +56,17 @@ fn world_with(reviewer: FakeReviewer) -> World {
     let now = Arc::new(AtomicI64::new(1_800_000_000));
     let (sources, reviewer) = (Arc::<FakeSources>::default(), Arc::new(reviewer));
     let clock = Arc::clone(&now);
-    let memory = AgentMemory::new(Adapters {
-        author: Ok(author.clone()),
-        project: Ok(project.clone()),
-        sources: sources.clone(),
-        reviewer: Some(reviewer.clone()),
-        clock: Arc::new(move || clock.load(Ordering::SeqCst)),
-        writes: Arc::default(),
-    });
+    let memory = AgentMemory::new(
+        me(),
+        Adapters {
+            author: Ok(author.clone()),
+            project: Ok(project.clone()),
+            sources: sources.clone(),
+            reviewer: Some(reviewer.clone()),
+            clock: Arc::new(move || clock.load(Ordering::SeqCst)),
+            writes: Arc::default(),
+        },
+    );
     World { memory, author, project, now, sources, reviewer }
 }
 
@@ -94,7 +99,7 @@ impl World {
     }
 
     fn status(&self, id: &str) -> Option<Status> {
-        self.project.get(id).unwrap().map(|e| e.status)
+        self.project.get(&me(), id).unwrap().map(|e| e.status)
     }
 
     fn active(&self) -> Vec<String> {
@@ -144,7 +149,7 @@ fn a_similar_entry_is_replaced_or_kept_only_when_the_call_says_so() {
     assert_eq!(unknown.unwrap_err(), MemoryError::NotFound);
 
     let Remembered::Added(new) = w.save(new, std::slice::from_ref(&old.id), &[]) else { panic!() };
-    let replaced = w.project.get(&old.id).unwrap().unwrap();
+    let replaced = w.project.get(&me(), &old.id).unwrap().unwrap();
     assert_eq!(replaced.status, Status::Superseded);
     assert_eq!(replaced.superseded_by.as_deref(), Some(new.id.as_str()));
 
@@ -174,16 +179,16 @@ fn a_full_scope_lets_the_entry_go_that_was_not_used_for_the_longest_time() {
         Write::put(MemoryEntry { used_at, kind, pinned: i == 1, ..of })
     };
     let writes = (0..500).map(full).collect();
-    w.project.apply(&Batch { writes, events: Vec::new() }).unwrap();
+    w.project.apply(&me(), &Batch { writes, events: Vec::new() }).unwrap();
     w.add("Something new", "It matters.");
     assert_eq!(w.active().len(), 500);
     let retired = [w.status("e000"), w.status("e001"), w.status("e002"), w.status("e003")];
     let (active, gone) = (Some(Status::Active), Some(Status::Retired));
     assert_eq!(retired, [active, active, gone, active]);
 
-    let writes = w.project.list(Some(Status::Active)).unwrap();
+    let writes = w.project.list(&me(), Some(Status::Active)).unwrap();
     let writes = writes.into_iter().map(|e| Write::put(MemoryEntry { pinned: true, ..e }));
-    w.project.apply(&Batch { writes: writes.collect(), events: Vec::new() }).unwrap();
+    w.project.apply(&me(), &Batch { writes: writes.collect(), events: Vec::new() }).unwrap();
     let refused =
         w.memory.remember(Scope::Project, draft(Kind::Fact, "More", "x"), &[], &[], &agent());
     assert_eq!(refused.unwrap_err(), MemoryError::Full);
@@ -226,9 +231,9 @@ fn an_erase_takes_the_earlier_forms_of_the_entry_with_it() {
     let third = next("The author lives in Gdansk.", &second.id);
     let other = w.add("Editor", "Zed.");
     w.memory.erase(&third.id, &agent()).unwrap();
-    let left = w.project.list(None).unwrap();
+    let left = w.project.list(&me(), None).unwrap();
     assert_eq!(left.iter().map(|e| &e.id).collect::<Vec<_>>(), [&other.id]);
-    for event in w.project.events(EventsOf::Discussion("d1")).unwrap() {
+    for event in w.project.events(&me(), EventsOf::Discussion("d1")).unwrap() {
         let text = serde_json::to_string(&event).unwrap();
         assert!(!text.contains("lives in") && !text.contains("Home town"), "{text}");
     }
@@ -253,7 +258,7 @@ fn an_undo_reverses_the_last_change_of_an_entry_and_no_earlier_one() {
     assert_eq!(w.memory.undo(&added.id).unwrap_err(), MemoryError::UndoNotPossible);
     w.memory.pin(&old.id, true).unwrap();
     w.memory.undo(&revised.id).unwrap();
-    let back = w.project.get(&old.id).unwrap().unwrap();
+    let back = w.project.get(&me(), &old.id).unwrap().unwrap();
     assert_eq!((back.body.as_str(), back.pinned), ("Payments use Stripe.", true));
     // MMU-FR-PTPH: the undo is no change of its own. It marks the one it reversed.
     let shown = w.memory.events("d1").unwrap();
@@ -347,7 +352,7 @@ fn a_turn_gets_the_preferences_first_and_the_project_entries_that_match() {
     assert!(given.author.iter().map(size).sum::<usize>() <= 4_000);
     assert_eq!(given.project.len(), 8);
     assert!(given.project.iter().all(|r| r.entry.title.starts_with("Importer")));
-    let used = |id: &str| w.project.get(id).unwrap().unwrap().used_at;
+    let used = |id: &str| w.project.get(&me(), id).unwrap().unwrap().used_at;
     assert!(used(&given.project[0].entry.id) > used(&fair.id));
 }
 
@@ -416,7 +421,7 @@ fn a_turn_that_may_not_write_and_a_memory_that_is_off_change_nothing() {
     let w = world();
     let kept = w.add("Editor", "Zed.");
     let reader = Writer::turn(None, None, false);
-    let off = AgentMemory::off();
+    let off = AgentMemory::off(me());
     for (memory, writer, code) in
         [(&w.memory, &reader, "memory_not_allowed"), (&off, &agent(), "memory_off")]
     {
@@ -444,14 +449,17 @@ fn a_turn_that_may_not_write_and_a_memory_that_is_off_change_nothing() {
 fn a_store_that_is_not_available_leaves_the_other_scope() {
     let w = world();
     w.add("Editor", "Zed.");
-    let broken = AgentMemory::new(Adapters {
-        author: Err("the file is damaged".into()),
-        project: Ok(w.project.clone()),
-        sources: w.sources.clone(),
-        reviewer: None,
-        clock: Arc::new(|| 1_800_000_000),
-        writes: Arc::default(),
-    });
+    let broken = AgentMemory::new(
+        me(),
+        Adapters {
+            author: Err("the file is damaged".into()),
+            project: Ok(w.project.clone()),
+            sources: w.sources.clone(),
+            reviewer: None,
+            clock: Arc::new(|| 1_800_000_000),
+            writes: Arc::default(),
+        },
+    );
     let (given, error) = broken.recall_for_turn("Which editor?", "");
     assert_eq!((given.author.len(), given.project.len()), (0, 1));
     assert_eq!(error.unwrap().code(), "memory_unavailable");
@@ -491,7 +499,7 @@ fn a_review_applies_its_changes_under_the_rules_and_reads_a_comment_one_time() {
     let comments = [said(true, "1", "We moved."), said(false, "2", "Noted by the agent.")];
     assert_eq!(w.memory.review("d9", &comments), Ok(Some(5)));
     assert_eq!(w.status(&old.id), Some(Status::Retired));
-    assert_eq!(w.author.list(None).unwrap().len(), 4);
+    assert_eq!(w.author.list(&me(), None).unwrap().len(), 4);
     let events = w.memory.events("d9").unwrap();
     assert!(events.iter().all(|e| e.cause == Cause::Review && e.undoable), "{events:?}");
 
@@ -537,7 +545,7 @@ fn a_review_that_fails_changes_nothing_and_is_not_repeated() {
 // -- The file of the `sqlite` adapter ----------------------------------------
 
 fn apply(store: &SqliteStore, writes: Vec<Write>) {
-    store.apply(&Batch { writes, events: Vec::new() }).unwrap();
+    store.apply(&me(), &Batch { writes, events: Vec::new() }).unwrap();
 }
 
 // MEM-FR-FANF, MEM-FR-UGWD: no byte of an erased text is in the folder, and the
@@ -552,7 +560,7 @@ fn an_erased_text_is_not_in_the_file() {
     apply(&store, vec![Write::put(secret.clone()), Write::put(entry("b", "Editor", "Zed."))]);
     secret.body = format!("{words} in September.");
     apply(&store, vec![Write::put(secret)]);
-    let held = store.get("a").unwrap().unwrap();
+    let held = store.get(&me(), "a").unwrap().unwrap();
     let event = Event {
         id: "e1".into(),
         at: held.updated_at.clone(),
@@ -565,7 +573,7 @@ fn an_erased_text_is_not_in_the_file() {
         before: Some(held),
         undoes: None,
     };
-    store.apply(&Batch { writes: Vec::new(), events: vec![event] }).unwrap();
+    store.apply(&me(), &Batch { writes: Vec::new(), events: vec![event] }).unwrap();
     let episode = Episode {
         discussion_id: "d1".into(),
         subject: "note".into(),
@@ -574,7 +582,7 @@ fn an_erased_text_is_not_in_the_file() {
         request: words.into(),
         answer: words.into(),
     };
-    store.add_episode(&episode, 10).unwrap();
+    store.add_episode(&me(), &episode, 10).unwrap();
     let holds = || {
         std::fs::read_dir(dir.path()).unwrap().any(|file| {
             let bytes = std::fs::read(file.unwrap().path()).unwrap();
@@ -584,11 +592,11 @@ fn an_erased_text_is_not_in_the_file() {
     };
     assert!(holds());
     apply(&store, vec![Write::Erase("a".into())]);
-    store.erase_episodes(Some("d1")).unwrap();
+    store.erase_episodes(&me(), Some("d1")).unwrap();
     assert!(!holds());
     drop(store);
     let again = SqliteStore::open(&path, None).unwrap();
-    assert_eq!(again.list(None).unwrap().len(), 1);
+    assert_eq!(again.list(&me(), None).unwrap().len(), 1);
 }
 
 // MEM-FR-RHGJ.
@@ -651,9 +659,9 @@ fn vectors_find_what_words_do_not_and_their_failure_leaves_the_words() {
         );
         let ids = |found: Vec<MemoryEntry>| found.into_iter().map(|e| e.id).collect::<Vec<_>>();
         let expected: &[&str] = if works { &["pay"] } else { &[] };
-        assert_eq!(ids(store.search("billing", 5).unwrap()), expected);
-        assert_eq!(ids(store.similar("Billing", "Adyen.", 5).unwrap()), expected);
-        assert_eq!(ids(store.search("release", 5).unwrap())[0], "day");
+        assert_eq!(ids(store.search(&me(), "billing", 5).unwrap()), expected);
+        assert_eq!(ids(store.similar(&me(), "Billing", "Adyen.", 5).unwrap()), expected);
+        assert_eq!(ids(store.search(&me(), "release", 5).unwrap())[0], "day");
     }
 }
 
@@ -678,7 +686,7 @@ fn the_record_of_recent_work_keeps_no_erased_text_and_no_credential() {
     turn("Use ghp_abcdefghijklmnop0123 for the push.", "I did not use it.");
     let home = w.add("Home town", "The author lives in the old town of Gdynia.");
     w.memory.erase(&home.id, &Writer::author()).unwrap();
-    let left = w.project.recent_episodes(10).unwrap();
+    let left = w.project.recent_episodes(&me(), 10).unwrap();
     let left: Vec<&str> = left.iter().map(|e| e.request.as_str()).collect();
     assert_eq!(left, ["Is the importer ready?"]);
 }
@@ -709,8 +717,8 @@ fn the_author_finds_pins_and_erases_the_entries_of_a_scope() {
     };
     w.memory.note_turn(episode).unwrap();
     w.memory.erase_scope(Scope::Project, &Writer::author()).unwrap();
-    assert!(w.project.list(None).unwrap().is_empty());
-    assert!(w.project.recent_episodes(1).unwrap().is_empty());
+    assert!(w.project.list(&me(), None).unwrap().is_empty());
+    assert!(w.project.recent_episodes(&me(), 1).unwrap().is_empty());
 }
 
 // MEM-FR-HHEY, MEM-FR-PLMB: the size of the project part of a turn, and the

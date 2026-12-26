@@ -5,6 +5,11 @@ use crate::streams::StreamStore;
 impl Computer {
     /// Bring the records of `from` here. Gives what differs.
     fn take(&self, from: &Computer) -> Vec<Diverged> {
+        self.take_with(from, |_| {})
+    }
+
+    /// [`Self::take`], with what this side does to the digests that it notes.
+    fn take_with(&self, from: &Computer, settle: impl Fn(&mut Digests)) -> Vec<Diverged> {
         let contents = contents(&from.ground).unwrap();
         let unpacked = self.folder.path().canonicalize().unwrap().join("short/mv");
         let _ = std::fs::remove_dir_all(&unpacked);
@@ -21,7 +26,9 @@ impl Computer {
         if diverged.is_empty() {
             plan.apply(&self.ground, &unpacked, &contents).unwrap();
             let received = received(&self.ground, &unpacked, &names).unwrap();
-            note_move(&self.ground, "other", plan.agreed.clone(), received).unwrap();
+            let mut own = plan.agreed.clone();
+            settle(&mut own);
+            note_move(&self.ground, "other", own, received).unwrap();
             note_move(&from.ground, "other", plan.agreed, sent).unwrap();
         }
         diverged
@@ -201,4 +208,61 @@ fn a_name_of_the_archive_stays_in_its_folder() {
     ] {
         assert_eq!(shelves.path(name).is_some(), good, "{name}");
     }
+}
+
+// PMV-FR-RDDA, MEM-FR-XPRJ, MEM-FR-DXMS: the memory of a project belongs to the
+// default agent of the computer where the project is, and a move back, or a second
+// one, finds no difference that nobody made.
+#[test]
+fn the_memory_goes_to_the_default_agent_of_the_destination() {
+    use crate::agent_memory::{core::Writer, memory_of, model as memory};
+    use crate::agent_memory::{default_identity, owners_in_project, MemoryHost, StoreChoice};
+    use tauri::Manager;
+    let place = |name: &str| {
+        let (app, author) = (tauri::test::mock_app(), tempfile::TempDir::new().unwrap());
+        app.manage(crate::global_settings::GlobalSettingsStore::in_memory());
+        app.manage(MemoryHost::for_test(StoreChoice::Sqlite, author.path()));
+        (computer(name), app, author)
+    };
+    let (laptop, on_laptop, _a) = place("shop");
+    let (host, on_host, _b) = place("shop-on-host");
+    let roots = |of: &Computer| {
+        let store = crate::fs::RootFs::for_root(Shelves::new(&of.ground).repository());
+        crate::agent_conversations::OwnedRoots::new(store.clone(), store)
+    };
+    let draft = memory::Draft {
+        kind: memory::Kind::Fact,
+        title: "Provider".into(),
+        body: "Adyen.".into(),
+        sources: Vec::new(),
+        expires_at: None,
+    };
+    std::fs::create_dir_all(Shelves::new(&laptop.ground).repository()).unwrap();
+    let own = default_identity(on_laptop.handle()).unwrap();
+    memory_of(on_laptop.handle(), &own, Some(&roots(&laptop)))
+        .remember(memory::Scope::Project, draft, &[], &[], &Writer::author())
+        .unwrap();
+
+    let owners = |app: &tauri::App<tauri::test::MockRuntime>, of: &Computer| {
+        let file = Shelves::new(&of.ground).repository().join("memory.sqlite");
+        let before = std::fs::read(&file).unwrap();
+        let owners = owners_in_project(app.handle(), &roots(of)).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), before, "the move gave it already");
+        assert_eq!(owners, [default_identity(app.handle()).unwrap()]);
+    };
+    let settle = |app: &tauri::App<tauri::test::MockRuntime>, of: &Computer, own: &mut Digests| {
+        settle_memory(app.handle(), &of.ground, own)
+    };
+    assert_eq!(host.take_with(&laptop, |own| settle(&on_host, &host, own)), []);
+    owners(&on_host, &host);
+    assert_ne!(default_identity(on_host.handle()), default_identity(on_laptop.handle()));
+    // The laptop goes on, and the host did nothing.
+    let used = memory_of(on_laptop.handle(), &own, Some(&roots(&laptop)));
+    let id = used.list(memory::Scope::Project, None, None).unwrap()[0].entry.id.clone();
+    used.pin(&id, true).unwrap();
+    assert_eq!(host.take_with(&laptop, |own| settle(&on_host, &host, own)), []);
+    owners(&on_host, &host);
+    assert_eq!(laptop.take_with(&host, |own| settle(&on_laptop, &laptop, own)), []);
+    owners(&on_laptop, &laptop);
+    assert!(used.list(memory::Scope::Project, None, None).unwrap()[0].entry.pinned);
 }

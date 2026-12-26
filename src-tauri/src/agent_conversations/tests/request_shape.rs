@@ -56,6 +56,14 @@ fn the_request_carries_the_compiled_prompt_and_the_input_alone() {
         prompt_template(OriginKind::ArtifactComment)
             .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(TOPICS_PLACEHOLDER, "")
+            .replace(
+                MEMORY_PLACEHOLDER,
+                &format!(
+                    "{NO_MEMORY_PART}
+
+"
+                )
+            )
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
             .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, "Argue about structure.")
             // The harness's agent carries no title, so the other placeholder
@@ -121,6 +129,14 @@ fn an_agent_carrying_no_instructions_answers_under_the_rest_of_the_prompt() {
         prompt_template(OriginKind::ArtifactComment)
             .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(TOPICS_PLACEHOLDER, "")
+            .replace(
+                MEMORY_PLACEHOLDER,
+                &format!(
+                    "{NO_MEMORY_PART}
+
+"
+                )
+            )
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
             .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, "")
             // The turns above were compiled for an untitled agent, so the other
@@ -340,6 +356,7 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
         expected.push(group_prompt.to_string());
     }
     // TPL-FR-NCRT: the part of the base prompt for the default agent alone.
+    expected.push("agent-memory.md".to_string());
     expected.push("agent-topics.md".to_string());
     // MEM-FR-WIKJ: the prompt of a memory review.
     expected.push("memory-review.md".to_string());
@@ -404,6 +421,14 @@ fn an_agents_own_placeholder_is_text_and_expands_no_further() {
         prompt_template(OriginKind::ArtifactComment)
             .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(TOPICS_PLACEHOLDER, "")
+            .replace(
+                MEMORY_PLACEHOLDER,
+                &format!(
+                    "{NO_MEMORY_PART}
+
+"
+                )
+            )
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
             .replace(AGENT_TITLE_PLACEHOLDER, AGENT_TITLE_UNDEFINED)
             .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, &sneaky),
@@ -521,6 +546,14 @@ fn neither_substituted_value_is_scanned_for_the_others_placeholder() {
         prompt_template(OriginKind::ArtifactComment)
             .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(TOPICS_PLACEHOLDER, "")
+            .replace(
+                MEMORY_PLACEHOLDER,
+                &format!(
+                    "{NO_MEMORY_PART}
+
+"
+                )
+            )
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
             .replace(AGENT_TITLE_PLACEHOLDER, "\u{0}")
             .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, AGENT_TITLE_PLACEHOLDER)
@@ -551,6 +584,14 @@ fn a_title_fills_its_placeholder_in_every_prompt_and_an_empty_one_is_not_defined
             prompt_template(kind)
                 .replace(AGENT_NAME_PLACEHOLDER, "arch")
                 .replace(TOPICS_PLACEHOLDER, "")
+                .replace(
+                    MEMORY_PLACEHOLDER,
+                    &format!(
+                        "{NO_MEMORY_PART}
+
+"
+                    )
+                )
                 .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
                 .replace(AGENT_TITLE_PLACEHOLDER, "Developer")
                 .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, "Argue about structure."),
@@ -735,6 +776,14 @@ fn nothing_a_participant_wrote_reaches_the_instruction_position() {
         prompt_template(OriginKind::ArtifactComment)
             .replace(AGENT_NAME_PLACEHOLDER, "arch")
             .replace(TOPICS_PLACEHOLDER, "")
+            .replace(
+                MEMORY_PLACEHOLDER,
+                &format!(
+                    "{NO_MEMORY_PART}
+
+"
+                )
+            )
             .replace(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"))
             .replace(AGENT_INSTRUCTIONS_PLACEHOLDER, "Argue about structure.")
             .replace(AGENT_TITLE_PLACEHOLDER, AGENT_TITLE_UNDEFINED),

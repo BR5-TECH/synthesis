@@ -8,7 +8,7 @@ use serde_json::json;
 use super::*;
 use crate::agent_memory::core::{Remembered, Writer};
 use crate::agent_memory::model::{Cause, ChangeKind, Draft, Kind, MemoryEvent, Scope};
-use crate::agent_memory::{memory_of, AgentMemory, MemoryHost, StoreChoice};
+use crate::agent_memory::{memory_identity, memory_of, AgentMemory, MemoryHost, StoreChoice};
 use crate::tools::memory_tools::{CONFIRM, FORGET, RECALL, REMEMBER, WRITING};
 
 const GERALD: &str = "Gerald";
@@ -31,7 +31,9 @@ fn world(script: Vec<Result<ScriptedReply, &'static str>>) -> World {
 impl World {
     fn memory(&self) -> AgentMemory {
         let root = self.h.root();
-        memory_of(self.h.app.handle(), Some(&OwnedRoots::new(root.clone(), root)))
+        let app = self.h.app.handle();
+        let owner = memory_identity(app, agents::DEFAULT_AGENT_ID).expect("the owner");
+        memory_of(app, &owner, Some(&OwnedRoots::new(root.clone(), root)))
     }
 
     fn add(&self, scope: Scope, kind: Kind, title: &str, body: &str) -> String {
@@ -273,11 +275,15 @@ fn an_erase_needs_the_words_of_the_author() {
     assert!(w.memory().list(Scope::Author, None, None).unwrap().is_empty());
 }
 
-// MRT-FR-YTMG, MEM-FR-GNEB, MEM-FR-EZGH: every turn reads memory, and only a
-// turn of the default agent on a comment of the author changes it.
+// MRT-FR-YTMG, MEM-FR-GNEB, MEM-FR-EZGH, MEM-FR-YXGU, AGC-FR-WULS, AGC-FR-VSKB,
+// CVL-FR-YXLR: the default agent reads its memory in each turn, and changes it on
+// a comment of the author. Another agent has no memory: no section, no tool, no
+// words about it in the prompt, and no episode.
 #[test]
-fn only_the_default_agent_on_a_comment_of_the_author_gets_the_tools_that_change_memory() {
+fn only_the_default_agent_has_a_memory_and_changes_it_on_a_comment_of_the_author() {
     let w = world(vec![
+        Ok(ScriptedReply::answer("ok")),
+        Ok(ScriptedReply::answer("ok")),
         Ok(ScriptedReply::answer("ok")),
         Ok(ScriptedReply::answer("ok")),
         Ok(ScriptedReply::answer("ok")),
@@ -288,14 +294,27 @@ fn only_the_default_agent_on_a_comment_of_the_author_gets_the_tools_that_change_
     w.turn("arch", &thread);
     // The newest comment is an answer of an agent.
     w.turn(GERALD, &folded_thread(&w, &thread.id));
-    for (at, writes) in [(0, true), (1, false), (2, false)] {
+    // A turn on another thread, where the recent work of each agent would show.
+    let other = w.thread("b.md", "What is next?");
+    w.turn("arch", &other);
+    w.turn(GERALD, &other);
+    for (at, reads, writes) in
+        [(0, true, true), (1, false, false), (2, true, false), (3, false, false), (4, true, true)]
+    {
         let request = w.request(at);
-        assert!(offers(&request, RECALL) && offers(&request, "read_discussion"), "{at}");
+        assert!(offers(&request, "read_discussion"), "{at}");
+        assert_eq!(offers(&request, RECALL), reads, "{at}");
         for name in WRITING {
             assert_eq!(offers(&request, name), writes, "{at} {name}");
         }
-        assert!(request.input.iter().any(|s| s.tag == "memory"), "{at}");
+        assert_eq!(request.input.iter().any(|s| s.tag == "memory"), reads, "{at}");
+        assert_eq!(request.instructions.contains("<memory>"), reads, "{at}");
+        assert_eq!(request.instructions.contains("You keep nothing for other"), !reads, "{at}");
     }
+    assert!(!w.request(3).input.iter().any(|s| s.tag == "recent_work"));
+    let recent = section_of(&w.request(4).input, "recent_work").body.clone();
+    assert_eq!(recent.matches("Gerald answered").count(), 2, "{recent}");
+    assert!(!recent.contains("arch answered"), "{recent}");
 }
 
 /// The review and a deletion read the open project, as their commands do.
@@ -440,6 +459,7 @@ fn no_log_record_holds_the_text_of_the_memory() {
 fn an_erase_belongs_to_the_turn_that_the_comment_started() {
     let erased = |turn: &str, at: &str| MemoryEvent {
         id: "e".into(),
+        owner: crate::agents::AgentIdentity::random(),
         scope: Scope::Author,
         at: at.into(),
         change: ChangeKind::Erased,

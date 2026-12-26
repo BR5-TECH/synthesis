@@ -587,11 +587,12 @@ pub fn input_tags(kind: OriginKind) -> &'static [&'static str] {
 }
 
 /// CVL-FR-06: the tags the prompt of this origin kind describes, in order: the
-/// tags its builder always emits, then the ones that only some turns carry.
+/// tags its builder always emits, then the ones that only some turns carry. The
+/// part for an agent with a memory describes the two sections of it.
 #[cfg(test)]
 pub fn described_tags(kind: OriginKind) -> Vec<&'static str> {
     let mut tags = input_tags_of(kind).to_vec();
-    tags.extend(["available_skills", "delegation_agents", "memory", "recent_work"]);
+    tags.extend(["available_skills", "delegation_agents"]);
     if !tags.contains(&TAG_DISCUSSION_STATE) {
         tags.push(TAG_DISCUSSION_STATE);
     }

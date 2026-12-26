@@ -47,6 +47,8 @@ export interface Agent {
   /** Opaque and stable for the agent's lifetime; renaming never changes it. */
   id: string;
   nickname: string;
+  /** AGR-FR-KILA: the owner of its memory. Absent or null for an agent with no memory. */
+  identity?: string | null;
   /**
    * AGR-FR-23: the role this persona takes — `UI/UX designer`, `Developer`.
    * Stored trimmed, with internal whitespace and casing preserved, and `""`

@@ -4,7 +4,7 @@ import { computeCommand, executorsFull, remoteRunView, stoppedRun } from "./mock
 import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
 import { movesCommand } from "./mock-moves";
 import { externalAgentsCommand } from "./mock-external-agents";
-import { memoryCommand } from "./mock-agent-memory";
+import { MEMORY_OWNER, memoryCommand } from "./mock-agent-memory";
 import { cardOf, delegationCommand } from "./mock-delegation";
 import { toUnifiedEvent, unifiedInvoke } from "./mock-unified-discussions";
 import {
@@ -4433,6 +4433,8 @@ const mockImageChecks: Record<string, unknown>[] = [];
 type MockAgent = {
   id: string;
   nickname: string;
+  /** AGR-FR-KILA: the default agent alone has one. */
+  identity?: string;
   /**
    * AGR-FR-23 / AGT-FR-42: the role the persona takes, stored trimmed and `""`
    * where none was named. Seeded deliberately mixed — a plain one, a very long
@@ -4569,6 +4571,7 @@ const describeAgent = (agent: MockAgent) => ({
 let defaultAgent: MockAgent = {
   id: "gerald",
   nickname: "Gerald",
+  identity: MEMORY_OWNER,
   title: "Project lead",
   modelId: "claude-sonnet-5",
   instructions: "Give one recommendation, and its reason.",

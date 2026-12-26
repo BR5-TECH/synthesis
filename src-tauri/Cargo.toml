@@ -163,6 +163,8 @@ yaml_serde = "0.10"
 percent-encoding = "2"
 # AME-FR-XLJK: the 32 random bytes of a launch grant's token.
 getrandom = "0.3"
+# AGR-FR-KILA: the identity of an agent.
+uuid = { version = "1", features = ["v4"] }
 # CVL-FR-TQRD: the body type of the HTTP client `rig` is given, which the
 # Custom gateway repair wraps.
 bytes = "1"

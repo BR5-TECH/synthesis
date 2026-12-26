@@ -11,6 +11,9 @@
  */
 type Any = Record<string, any>;
 
+/** AGR-FR-KILA: the identity of the default agent, which owns the entries. */
+export const MEMORY_OWNER = "6f0d4a52-8b1e-4c0e-9d5b-2f6f7f1c3a90";
+
 let settings = { enabled: true, review: true };
 let seq = 0;
 
@@ -55,7 +58,7 @@ const undone = new Set<string>();
 function demoEvents() {
   const at = new Date(Date.now() + 1000).toISOString();
   const event = (id: string, change: string, title: string, over: Any = {}) => ({
-    id, scope: "project", at, change, entryId: "m4", title, cause: "agent", turnId: "t",
+    id, owner: MEMORY_OWNER, scope: "project", at, change, entryId: "m4", title, cause: "agent", turnId: "t",
     undoable: change !== "erased" && !undone.has(id), undone: undone.has(id), ...over,
   });
   return [
@@ -69,6 +72,7 @@ function demoEvents() {
 export function memoryCommand(cmd: string, a: Any): unknown {
   if (!cmd.includes("agent_memory")) return undefined;
   if (flag() === "broken" && !cmd.endsWith("settings")) throw "memory_unavailable";
+  if (!cmd.endsWith("settings") && a.owner !== MEMORY_OWNER) throw "memory_unknown_owner";
   const found = entries.find((e) => e.entry.id === a.id);
   switch (cmd) {
     case "load_agent_memory_settings":

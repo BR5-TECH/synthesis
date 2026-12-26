@@ -3,9 +3,11 @@
 use serde::Serialize;
 use tauri::{AppHandle, Runtime, State};
 
-use super::authors_memory;
 use super::core::{AgentMemory, MemoryResult, Remembered, Revision, Writer};
-use super::model::{Draft, MemoryEntry, MemoryError, MemoryEvent, Recalled, Scope, Status};
+use super::model::{
+    AgentIdentity, Draft, MemoryEntry, MemoryError, MemoryEvent, Recalled, Scope, Status,
+};
+use super::{authors_memory, default_identity};
 use crate::agent_conversations::{OwnedRoots, ERR_NO_PROJECT_OPEN};
 use crate::global_settings::{GlobalSettingsStore, MemorySettings};
 use crate::log_fields;
@@ -20,20 +22,40 @@ pub const MEMORY_CHANGED: &str = "agent-memory-changed";
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Changed {
+    owner: AgentIdentity,
     scope: Scope,
     discussion_id: Option<String>,
 }
 
 /// MEM-FR-HKGQ.
-pub fn emit_changed<R: Runtime>(app: &AppHandle<R>, scope: Scope, discussion_id: Option<&str>) {
+pub fn emit_changed<R: Runtime>(
+    app: &AppHandle<R>,
+    owner: &AgentIdentity,
+    scope: Scope,
+    discussion_id: Option<&str>,
+) {
     let discussion_id = discussion_id.map(str::to_string);
-    let _ = app.emit_project(MEMORY_CHANGED, Changed { scope, discussion_id });
+    let _ =
+        app.emit_project(MEMORY_CHANGED, Changed { owner: owner.clone(), scope, discussion_id });
+}
+
+/// The owner that a command names: the identity of an agent with a memory.
+pub(super) fn known_owner<R: Runtime>(
+    app: &AppHandle<R>,
+    owner: &str,
+) -> MemoryResult<AgentIdentity> {
+    let default = default_identity(app).map_err(MemoryError::Unavailable)?;
+    match AgentIdentity::parse(owner) {
+        Some(owner) if owner == default => Ok(owner),
+        _ => Err(MemoryError::UnknownOwner),
+    }
 }
 
 /// The memory for a command. A command on the `project` scope needs a project.
 fn memory<R: Runtime>(
     app: &AppHandle<R>,
     project: &ProjectState,
+    owner: &str,
     scope: Option<Scope>,
 ) -> Result<AgentMemory, String>
 where
@@ -49,7 +71,13 @@ where
         None if scope == Some(Scope::Project) => return Err(ERR_NO_PROJECT_OPEN.to_string()),
         None => None,
     };
-    Ok(authors_memory(app, roots.as_ref()))
+    let owner = known_owner(app, owner);
+    let owner = if owner.is_ok() {
+        owner.map_err(|e| e.code().to_string())
+    } else {
+        done(app, "open", scope, owner)
+    }?;
+    Ok(authors_memory(app, &owner, roots.as_ref()))
 }
 
 /// MEM-FR-VXCR: the name and the outcome of an operation, with no text.
@@ -87,13 +115,15 @@ where
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_agent_memory<R: Runtime>(
+    owner: String,
     scope: Scope,
     status: Option<Status>,
     query: Option<String>,
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<Vec<Recalled>, String> {
-    let entries = memory(&app, &project, Some(scope))?.list(scope, status, query.as_deref());
+    let entries =
+        memory(&app, &project, &owner, Some(scope))?.list(scope, status, query.as_deref());
     if entries.is_err() {
         return done(&app, "list", Some(scope), entries);
     }
@@ -114,13 +144,14 @@ pub fn list_agent_memory<R: Runtime>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn save_agent_memory_entry<R: Runtime>(
+    owner: String,
     scope: Scope,
     draft: Draft,
     id: Option<String>,
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<MemoryEntry, String> {
-    let memory = memory(&app, &project, Some(scope))?;
+    let memory = memory(&app, &project, &owner, Some(scope))?;
     let saved = match id {
         Some(id) => memory.revise(
             &id,
@@ -136,7 +167,7 @@ pub fn save_agent_memory_entry<R: Runtime>(
         None => save_new(&memory, scope, draft),
     };
     let saved = done(&app, "save", Some(scope), saved)?;
-    emit_changed(&app, scope, None);
+    emit_changed(&app, memory.owner(), scope, None);
     Ok(saved)
 }
 
@@ -153,15 +184,16 @@ fn save_new(memory: &AgentMemory, scope: Scope, draft: Draft) -> MemoryResult<Me
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn pin_agent_memory_entry<R: Runtime>(
+    owner: String,
     scope: Scope,
     id: String,
     pinned: bool,
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<MemoryEntry, String> {
-    let entry =
-        done(&app, "pin", Some(scope), memory(&app, &project, Some(scope))?.pin(&id, pinned))?;
-    emit_changed(&app, scope, None);
+    let memory = memory(&app, &project, &owner, Some(scope))?;
+    let entry = done(&app, "pin", Some(scope), memory.pin(&id, pinned))?;
+    emit_changed(&app, memory.owner(), scope, None);
     Ok(entry)
 }
 
@@ -169,29 +201,31 @@ pub fn pin_agent_memory_entry<R: Runtime>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn erase_agent_memory<R: Runtime>(
+    owner: String,
     scope: Scope,
     id: Option<String>,
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
-    let memory = memory(&app, &project, Some(scope))?;
+    let memory = memory(&app, &project, &owner, Some(scope))?;
     let erased = match id {
         Some(id) => memory.erase(&id, &Writer::author()),
         None => memory.erase_scope(scope, &Writer::author()).map(|()| scope),
     };
     let scope = done(&app, "erase", Some(scope), erased)?;
-    emit_changed(&app, scope, None);
+    emit_changed(&app, memory.owner(), scope, None);
     Ok(())
 }
 
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_agent_memory_events<R: Runtime>(
+    owner: String,
     discussion_id: String,
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<Vec<MemoryEvent>, String> {
-    let memory = memory(&app, &project, Some(Scope::Project))?;
+    let memory = memory(&app, &project, &owner, Some(Scope::Project))?;
     match memory.events(&discussion_id) {
         // A discussion shows no line for a memory that can not be read; the
         // reason is in the log already.
@@ -203,12 +237,14 @@ pub fn list_agent_memory_events<R: Runtime>(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn undo_agent_memory_change<R: Runtime>(
+    owner: String,
     event_id: String,
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
-    let scope = done(&app, "undo", None, memory(&app, &project, None)?.undo(&event_id))?;
-    emit_changed(&app, scope, None);
+    let memory = memory(&app, &project, &owner, None)?;
+    let scope = done(&app, "undo", None, memory.undo(&event_id))?;
+    emit_changed(&app, memory.owner(), scope, None);
     Ok(())
 }
 

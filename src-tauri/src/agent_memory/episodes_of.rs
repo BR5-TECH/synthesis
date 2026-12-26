@@ -2,7 +2,7 @@
 
 use tauri::{AppHandle, Runtime};
 
-use super::{authors_memory, MemoryHost};
+use super::{authors_memory, owners_in_project, MemoryHost};
 use crate::agent_conversations::OwnedRoots;
 use crate::comments::{self, DiscussionTarget};
 use crate::fs::RootFs;
@@ -44,19 +44,27 @@ where
         if self.discussions.is_empty() {
             return;
         }
-        let memory = authors_memory(&self.app, Some(&self.roots));
-        for id in &self.discussions {
-            if let Err(error) = memory.forget_discussion(id) {
-                log_warn(
-                    &self.app,
-                    &BUFFER,
-                    &[Domain::Backend],
-                    "the episodes of a deleted discussion could not be erased",
-                    crate::log_fields! {
-                        "discussionId" => id, "code" => error.code(), "reason" => error.reason(),
-                    },
-                );
+        let owners = match owners_in_project(&self.app, &self.roots) {
+            Ok(owners) => owners,
+            Err(reason) => return self.failed(None, "memory_unavailable", &reason),
+        };
+        for owner in &owners {
+            let memory = authors_memory(&self.app, owner, Some(&self.roots));
+            for id in &self.discussions {
+                if let Err(error) = memory.forget_discussion(id) {
+                    self.failed(Some(id), error.code(), error.reason());
+                }
             }
         }
+    }
+
+    fn failed(&self, discussion_id: Option<&str>, code: &str, reason: &str) {
+        log_warn(
+            &self.app,
+            &BUFFER,
+            &[Domain::Backend],
+            "the episodes of a deleted discussion could not be erased",
+            crate::log_fields! { "discussionId" => discussion_id, "code" => code, "reason" => reason },
+        );
     }
 }

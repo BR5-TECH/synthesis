@@ -19,6 +19,13 @@ const BACKGROUND_COMMANDS = new Set([
   "watch_run_pull_requests",
 ]);
 
+/** AGR-FR-KILA: the owner of the memory in the mocks. */
+export const MEMORY_OWNER = "11111111-1111-4111-8111-111111111111";
+
+/** MMU-FR-HUZG: each read of the memory asks for its owner first. */
+export const defaultAgentAnswer = (identity: string | null = MEMORY_OWNER): Promise<unknown> =>
+  Promise.resolve({ agent: { id: "gerald", nickname: "Gerald", identity }, projectModel: null });
+
 /**
  * The answer to a command that the mock does not route.
  *
@@ -34,6 +41,7 @@ export function otherCommand(cmd: string): Promise<unknown> {
   if (cmd === "list_delegations") return Promise.resolve([]);
   // MMU-FR-GPZU: and its memory events.
   if (cmd === "list_agent_memory_events") return Promise.resolve([]);
+  if (cmd === "load_default_agent") return defaultAgentAnswer();
   return Promise.reject(new Error(`unexpected command ${cmd}`));
 }
 

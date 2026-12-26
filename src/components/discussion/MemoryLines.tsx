@@ -105,7 +105,7 @@ export function useMemoryLines(discussionId: string, comments: readonly Comment[
   const placed = useMemo(() => placeEvents(comments, events), [comments, events]);
 
   const undo = (event: MemoryEvent) => {
-    undoAgentMemoryChange(event.id)
+    undoAgentMemoryChange(event)
       .then(() => {
         read();
         logInfo(["frontend"], "a memory change was undone", { eventId: event.id });

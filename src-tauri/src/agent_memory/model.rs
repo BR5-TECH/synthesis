@@ -3,6 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
+/// MEM-FR-OYKK: the owner of a memory.
+pub use crate::agents::AgentIdentity;
+
 /// MEM-FR-ONYW, MEM-FR-ZZDG: the limits of an entry and of a scope.
 pub const MAX_TITLE_CHARS: usize = 120;
 pub const MAX_BODY_CHARS: usize = 1000;
@@ -210,6 +213,7 @@ pub struct Event {
 #[serde(rename_all = "camelCase")]
 pub struct MemoryEvent {
     pub id: String,
+    pub owner: AgentIdentity,
     pub scope: Scope,
     pub at: String,
     pub change: ChangeKind,
@@ -232,6 +236,8 @@ pub enum MemoryError {
     NotAllowed,
     Off,
     Unavailable(String),
+    /// The owner that a command names is no agent with a memory.
+    UnknownOwner,
     UndoNotPossible,
 }
 
@@ -245,6 +251,7 @@ impl MemoryError {
             MemoryError::NotAllowed => "memory_not_allowed",
             MemoryError::Off => "memory_off",
             MemoryError::Unavailable(_) => "memory_unavailable",
+            MemoryError::UnknownOwner => "memory_unknown_owner",
             MemoryError::UndoNotPossible => "undo_not_possible",
         }
     }

@@ -24,7 +24,7 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(2);
 /// MEM-FR-RHGJ: the steps that bring a file to the version of this build. The
 /// version of a file is the count of its steps. A step never changes; a new
 /// form of the schema is a new step.
-const STEPS: [&str; 1] = ["
+pub(super) const STEPS: [&str; 2] = ["
 CREATE TABLE entries (
     id TEXT PRIMARY KEY, scope TEXT NOT NULL, kind TEXT NOT NULL,
     title TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL,
@@ -49,6 +49,30 @@ CREATE INDEX episodes_discussion ON episodes (discussion_id);
 CREATE VIRTUAL TABLE episode_words USING fts5(text, tokenize = 'porter unicode61');
 INSERT INTO episode_words(episode_words, rank) VALUES('secure-delete', 1);
 CREATE TABLE reviews (discussion_id TEXT PRIMARY KEY, mark TEXT NOT NULL);
+", "
+-- MEM-FR-OYKK, MEM-FR-BKNM: each record gets an owner. An empty owner is the
+-- default agent of a file that no installation claimed yet.
+ALTER TABLE entries ADD COLUMN owner TEXT NOT NULL DEFAULT '';
+ALTER TABLE events ADD COLUMN owner TEXT NOT NULL DEFAULT '';
+ALTER TABLE episodes ADD COLUMN owner TEXT NOT NULL DEFAULT '';
+CREATE INDEX entries_owner ON entries (owner, status);
+DROP INDEX events_entry;
+DROP INDEX events_discussion;
+DROP INDEX episodes_discussion;
+CREATE INDEX events_entry ON events (owner, entry_id);
+CREATE INDEX events_discussion ON events (owner, discussion_id);
+CREATE INDEX episodes_discussion ON episodes (owner, discussion_id);
+CREATE TABLE owned_reviews (
+    owner TEXT NOT NULL, discussion_id TEXT NOT NULL, mark TEXT NOT NULL,
+    PRIMARY KEY (owner, discussion_id)
+);
+INSERT INTO owned_reviews SELECT '', discussion_id, mark FROM reviews;
+DROP TABLE reviews;
+ALTER TABLE owned_reviews RENAME TO reviews;
+DELETE FROM episode_words WHERE rowid IN (SELECT seq FROM episodes WHERE agent <> 'Gerald');
+DELETE FROM episodes WHERE agent <> 'Gerald';
+CREATE TABLE default_owner (identity TEXT NOT NULL);
+INSERT INTO default_owner VALUES ('');
 "];
 
 /// MEM-FR-YZAK: how near two vectors must be for one subject, and for a match.
@@ -193,20 +217,29 @@ impl SqliteStore {
         self.conn.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn entries_by_id(&self, ids: &[String]) -> StoreResult<Vec<MemoryEntry>> {
+    fn entries_by_id(
+        &self,
+        owner: &AgentIdentity,
+        ids: &[String],
+    ) -> StoreResult<Vec<MemoryEntry>> {
         let mut out = Vec::new();
         for id in ids {
-            out.extend(self.get(id)?);
+            out.extend(self.get(owner, id)?);
         }
         Ok(out)
     }
 
     /// The active entries nearest to `text` by meaning, nearest first. Empty
     /// while embeddings do not work: the words alone then rank (MEM-FR-YZAK).
-    fn nearest(&self, text: &str, as_passage: bool) -> StoreResult<Vec<(String, f32)>> {
+    fn nearest(
+        &self,
+        owner: &AgentIdentity,
+        text: &str,
+        as_passage: bool,
+    ) -> StoreResult<Vec<(String, f32)>> {
         let Some(embedder) = &self.embedder else { return Ok(Vec::new()) };
         let Some(model) = embedder.model() else { return Ok(Vec::new()) };
-        self.embed_missing(embedder.as_ref(), &model)?;
+        self.embed_missing(owner, embedder.as_ref(), &model)?;
         let wanted = match as_passage {
             true => embedder.passages(&[text.to_string()]).and_then(|v| v.into_iter().next()),
             false => embedder.query(text),
@@ -216,11 +249,13 @@ impl SqliteStore {
         let mut read = conn
             .prepare(
                 "SELECT v.entry_id, v.embedding FROM vectors v JOIN entries e ON e.id = v.entry_id
-                 WHERE e.status = 'active' AND v.model = ?1",
+                 WHERE e.owner = ?2 AND e.status = 'active' AND v.model = ?1",
             )
             .map_err(says("read vectors"))?;
         let rows = read
-            .query_map([&model], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?)))
+            .query_map([model.as_str(), owner.as_str()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
+            })
             .map_err(says("read vectors"))?;
         let mut near = Vec::new();
         for row in rows {
@@ -232,18 +267,23 @@ impl SqliteStore {
     }
 
     /// Give a vector to each active entry that has none of this model.
-    fn embed_missing(&self, embedder: &dyn Embedder, model: &str) -> StoreResult<()> {
+    fn embed_missing(
+        &self,
+        owner: &AgentIdentity,
+        embedder: &dyn Embedder,
+        model: &str,
+    ) -> StoreResult<()> {
         let missing: Vec<(String, String)> = {
             let conn = self.conn();
             let mut read = conn
                 .prepare(
                     "SELECT e.id, e.title || '\n' || e.body FROM entries e
                      LEFT JOIN vectors v ON v.entry_id = e.id AND v.model = ?1
-                     WHERE e.status = 'active' AND v.entry_id IS NULL LIMIT 64",
+                     WHERE e.owner = ?2 AND e.status = 'active' AND v.entry_id IS NULL LIMIT 64",
                 )
                 .map_err(says("find entries with no vector"))?;
             let rows = read
-                .query_map([model], |row| Ok((row.get(0)?, row.get(1)?)))
+                .query_map([model, owner.as_str()], |row| Ok((row.get(0)?, row.get(1)?)))
                 .map_err(says("find entries with no vector"))?;
             rows.collect::<Result<_, _>>().map_err(says("find entries with no vector"))?
         };
@@ -266,7 +306,13 @@ impl SqliteStore {
     }
 }
 
-fn put(tx: &Transaction<'_>, entry: &MemoryEntry) -> rusqlite::Result<()> {
+/// MEM-FR-WLAX: whether an entry with this id belongs to somebody else.
+fn is_foreign(tx: &Transaction<'_>, owner: &AgentIdentity, id: &str) -> rusqlite::Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM entries WHERE id = ?1 AND owner <> ?2)";
+    tx.query_row(sql, [id, owner.as_str()], |row| row.get(0))
+}
+
+fn put(tx: &Transaction<'_>, owner: &AgentIdentity, entry: &MemoryEntry) -> rusqlite::Result<()> {
     let old: Option<(String, String)> = tx
         .query_row("SELECT title, body FROM entries WHERE id = ?1", [&entry.id], |row| {
             Ok((row.get(0)?, row.get(1)?))
@@ -275,8 +321,8 @@ fn put(tx: &Transaction<'_>, entry: &MemoryEntry) -> rusqlite::Result<()> {
     let sources = serde_json::to_string(&entry.sources).unwrap_or_else(|_| "[]".into());
     tx.execute(
         &format!(
-            "INSERT OR REPLACE INTO entries ({COLUMNS})
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"
+            "INSERT OR REPLACE INTO entries ({COLUMNS}, owner)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"
         ),
         params![
             entry.id,
@@ -294,6 +340,7 @@ fn put(tx: &Transaction<'_>, entry: &MemoryEntry) -> rusqlite::Result<()> {
             entry.updated_at,
             entry.confirmed_at,
             entry.used_at,
+            owner.as_str(),
         ],
     )?;
     if old.is_none_or(|(title, body)| title != entry.title || body != entry.body) {
@@ -312,13 +359,16 @@ fn event_json(event: &Event) -> String {
 }
 
 /// MEM-FR-RDYM.
-fn erase(tx: &Transaction<'_>, id: &str) -> rusqlite::Result<()> {
+fn erase(tx: &Transaction<'_>, owner: &AgentIdentity, id: &str) -> rusqlite::Result<()> {
+    if is_foreign(tx, owner, id)? {
+        return Ok(());
+    }
     tx.execute("DELETE FROM entry_words WHERE id = ?1", [id])?;
     tx.execute("DELETE FROM vectors WHERE entry_id = ?1", [id])?;
     tx.execute("DELETE FROM entries WHERE id = ?1", [id])?;
     let events: Vec<(i64, String)> = tx
-        .prepare("SELECT seq, event FROM events WHERE entry_id = ?1")?
-        .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .prepare("SELECT seq, event FROM events WHERE owner = ?2 AND entry_id = ?1")?
+        .query_map([id, owner.as_str()], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
     for (seq, text) in events {
         let Ok(event) = serde_json::from_str::<Event>(&text) else {
@@ -339,48 +389,135 @@ fn erase_episode_rows(tx: &Transaction<'_>, seqs: Vec<i64>) -> rusqlite::Result<
     Ok(())
 }
 
+/// The default agent of the file, or `None` where no installation claimed it.
+fn default_of(conn: &Connection) -> rusqlite::Result<Option<AgentIdentity>> {
+    let kept: Option<String> =
+        conn.query_row("SELECT identity FROM default_owner", [], |row| row.get(0)).optional()?;
+    Ok(kept.and_then(|identity| AgentIdentity::parse(&identity)))
+}
+
+/// MEM-FR-XPRJ: the records of the default agent of the file go to `owner`.
+fn give_default(tx: &Transaction<'_>, owner: &AgentIdentity) -> rusqlite::Result<()> {
+    let old: String = tx
+        .query_row("SELECT identity FROM default_owner", [], |row| row.get(0))
+        .optional()?
+        .unwrap_or_default();
+    for table in ["entries", "events", "episodes", "reviews"] {
+        // Two marks of one discussion can not both stay.
+        let sql = format!("UPDATE OR REPLACE {table} SET owner = ?2 WHERE owner = ?1");
+        tx.execute(&sql, [old.as_str(), owner.as_str()])?;
+    }
+    tx.execute("DELETE FROM default_owner", [])?;
+    tx.execute("INSERT INTO default_owner VALUES (?1)", [owner.as_str()])?;
+    Ok(())
+}
+
+impl SqliteStore {
+    /// AGR-FR-RKST: the default agent that the file names, or `new` where it names
+    /// none. One transaction, so two processes that start together get one answer.
+    pub fn default_or(&self, new: AgentIdentity) -> StoreResult<AgentIdentity> {
+        let mut conn = self.conn();
+        let tx = conn.transaction_with_behavior(WRITES).map_err(says("name the owner"))?;
+        if let Some(kept) = default_of(&tx).map_err(says("name the owner"))? {
+            return Ok(kept);
+        }
+        give_default(&tx, &new).map_err(says("name the owner"))?;
+        tx.commit().map_err(says("name the owner"))?;
+        Ok(new)
+    }
+}
+
 impl MemoryStore for SqliteStore {
-    fn apply(&self, batch: &Batch) -> StoreResult<()> {
+    fn owners(&self) -> StoreResult<Vec<AgentIdentity>> {
+        let conn = self.conn();
+        let mut read = conn
+            .prepare(
+                "SELECT owner FROM entries UNION SELECT owner FROM events
+                 UNION SELECT owner FROM episodes UNION SELECT owner FROM reviews ORDER BY 1",
+            )
+            .map_err(says("read the owners"))?;
+        let rows = read.query_map([], |row| row.get::<_, String>(0));
+        let texts: Result<Vec<_>, _> = rows.map_err(says("read the owners"))?.collect();
+        let texts = texts.map_err(says("read the owners"))?;
+        Ok(texts.iter().filter_map(|text| AgentIdentity::parse(text)).collect())
+    }
+
+    fn claim_default(&self, owner: &AgentIdentity) -> StoreResult<bool> {
+        let mut conn = self.conn();
+        // The usual open writes nothing.
+        if default_of(&conn).map_err(says("claim"))?.as_ref() == Some(owner) {
+            return Ok(false);
+        }
+        let tx = conn.transaction_with_behavior(WRITES).map_err(says("claim"))?;
+        give_default(&tx, owner).map_err(says("claim"))?;
+        tx.commit().map_err(says("claim"))?;
+        Ok(true)
+    }
+
+    fn apply(&self, owner: &AgentIdentity, batch: &Batch) -> StoreResult<()> {
         let mut conn = self.conn();
         let tx = conn.transaction_with_behavior(WRITES).map_err(says("write"))?;
         for write in &batch.writes {
             match write {
-                Write::Put(entry) => put(&tx, entry),
-                Write::Erase(id) => erase(&tx, id),
+                Write::Put(entry)
+                    if is_foreign(&tx, owner, &entry.id).map_err(says("write"))? =>
+                {
+                    return Err(FOREIGN.into());
+                }
+                Write::Put(entry) => put(&tx, owner, entry),
+                Write::Erase(id) => erase(&tx, owner, id),
             }
             .map_err(says("write"))?;
         }
         for event in &batch.events {
             tx.execute(
-                "INSERT INTO events (id, at, entry_id, discussion_id, event)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![event.id, event.at, event.entry_id, event.discussion_id, event_json(event)],
+                "INSERT INTO events (id, at, entry_id, discussion_id, event, owner)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    event.id,
+                    event.at,
+                    event.entry_id,
+                    event.discussion_id,
+                    event_json(event),
+                    owner.as_str()
+                ],
             )
             .map_err(says("write an event"))?;
         }
         tx.commit().map_err(says("write"))
     }
 
-    fn get(&self, id: &str) -> StoreResult<Option<MemoryEntry>> {
+    fn get(&self, owner: &AgentIdentity, id: &str) -> StoreResult<Option<MemoryEntry>> {
         self.conn()
-            .query_row(&format!("SELECT {COLUMNS} FROM entries WHERE id = ?1"), [id], entry_of)
+            .query_row(
+                &format!("SELECT {COLUMNS} FROM entries WHERE id = ?1 AND owner = ?2"),
+                [id, owner.as_str()],
+                entry_of,
+            )
             .optional()
             .map_err(says("read an entry"))
     }
 
-    fn list(&self, status: Option<Status>) -> StoreResult<Vec<MemoryEntry>> {
+    fn list(&self, owner: &AgentIdentity, status: Option<Status>) -> StoreResult<Vec<MemoryEntry>> {
         let conn = self.conn();
         let mut read = conn
             .prepare(&format!(
-                "SELECT {COLUMNS} FROM entries WHERE ?1 IS NULL OR status = ?1
+                "SELECT {COLUMNS} FROM entries WHERE owner = ?2 AND (?1 IS NULL OR status = ?1)
                  ORDER BY updated_at DESC, rowid DESC"
             ))
             .map_err(says("list"))?;
-        let rows = read.query_map([status.map(status_name)], entry_of).map_err(says("list"))?;
+        let rows = read
+            .query_map(params![status.map(status_name), owner.as_str()], entry_of)
+            .map_err(says("list"))?;
         rows.collect::<Result<_, _>>().map_err(says("list"))
     }
 
-    fn search(&self, query: &str, limit: usize) -> StoreResult<Vec<MemoryEntry>> {
+    fn search(
+        &self,
+        owner: &AgentIdentity,
+        query: &str,
+        limit: usize,
+    ) -> StoreResult<Vec<MemoryEntry>> {
         let by_words: Vec<String> = match any_word(query) {
             None => Vec::new(),
             Some(words) => {
@@ -388,16 +525,18 @@ impl MemoryStore for SqliteStore {
                 let mut read = conn
                     .prepare(
                         "SELECT w.id FROM entry_words w JOIN entries e ON e.id = w.id
-                         WHERE entry_words MATCH ?1 AND e.status = 'active'
+                         WHERE entry_words MATCH ?1 AND e.owner = ?2 AND e.status = 'active'
                          ORDER BY bm25(entry_words, 0.0, 3.0, 1.0) LIMIT 50",
                     )
                     .map_err(says("search"))?;
-                let rows = read.query_map([words], |row| row.get(0)).map_err(says("search"))?;
+                let rows = read
+                    .query_map([words.as_str(), owner.as_str()], |row| row.get(0))
+                    .map_err(says("search"))?;
                 rows.collect::<Result<_, _>>().map_err(says("search"))?
             }
         };
         // A failure of the vectors leaves the ranks of the words (MEM-FR-YZAK).
-        let near = self.nearest(query, false).unwrap_or_default();
+        let near = self.nearest(owner, query, false).unwrap_or_default();
         let near: Vec<String> = near
             .into_iter()
             .take(50)
@@ -406,14 +545,20 @@ impl MemoryStore for SqliteStore {
             .collect();
         let ids: Vec<String> =
             rrf::fuse(&by_words, &near).into_iter().take(limit).map(|f| f.chunk_id).collect();
-        self.entries_by_id(&ids)
+        self.entries_by_id(owner, &ids)
     }
 
-    fn similar(&self, title: &str, body: &str, limit: usize) -> StoreResult<Vec<MemoryEntry>> {
-        let near = self.nearest(&format!("{title}\n{body}"), true).unwrap_or_default();
+    fn similar(
+        &self,
+        owner: &AgentIdentity,
+        title: &str,
+        body: &str,
+        limit: usize,
+    ) -> StoreResult<Vec<MemoryEntry>> {
+        let near = self.nearest(owner, &format!("{title}\n{body}"), true).unwrap_or_default();
         let close: Vec<String> =
             near.into_iter().take_while(|(_, near)| *near >= SAME_SUBJECT).map(|n| n.0).collect();
-        let mut out = self.list(Some(Status::Active))?;
+        let mut out = self.list(owner, Some(Status::Active))?;
         out.retain(|e| {
             close.contains(&e.id) || text::same_subject((title, body), (&e.title, &e.body))
         });
@@ -421,30 +566,39 @@ impl MemoryStore for SqliteStore {
         Ok(out)
     }
 
-    fn mark_used(&self, ids: &[String], at: &str) -> StoreResult<()> {
+    fn mark_used(&self, owner: &AgentIdentity, ids: &[String], at: &str) -> StoreResult<()> {
         let mut conn = self.conn();
         let tx = conn.transaction_with_behavior(WRITES).map_err(says("mark"))?;
         for id in ids {
-            tx.execute("UPDATE entries SET used_at = ?2 WHERE id = ?1", params![id, at])
-                .map_err(says("mark"))?;
+            tx.execute(
+                "UPDATE entries SET used_at = ?2 WHERE id = ?1 AND owner = ?3",
+                params![id, at, owner.as_str()],
+            )
+            .map_err(says("mark"))?;
         }
         tx.commit().map_err(says("mark"))
     }
 
-    fn add_episode(&self, episode: &Episode, keep: usize) -> StoreResult<()> {
+    fn add_episode(
+        &self,
+        owner: &AgentIdentity,
+        episode: &Episode,
+        keep: usize,
+    ) -> StoreResult<()> {
         let mut conn = self.conn();
         let tx = conn.transaction_with_behavior(WRITES).map_err(says("write an episode"))?;
         let write = || -> rusqlite::Result<()> {
             tx.execute(
-                "INSERT INTO episodes (discussion_id, subject, agent, at, request, answer)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO episodes (discussion_id, subject, agent, at, request, answer, owner)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     episode.discussion_id,
                     episode.subject,
                     episode.agent,
                     episode.at,
                     episode.request,
-                    episode.answer
+                    episode.answer,
+                    owner.as_str()
                 ],
             )?;
             let seq = tx.last_insert_rowid();
@@ -454,8 +608,8 @@ impl MemoryStore for SqliteStore {
                 params![seq, words.join("\n")],
             )?;
             let old = tx
-                .prepare("SELECT seq FROM episodes ORDER BY seq DESC LIMIT -1 OFFSET ?1")?
-                .query_map([keep as i64], |row| row.get(0))?
+                .prepare("SELECT seq FROM episodes WHERE owner = ?2 ORDER BY seq DESC LIMIT -1 OFFSET ?1")?
+                .query_map(params![keep as i64, owner.as_str()], |row| row.get(0))?
                 .collect::<Result<_, _>>()?;
             erase_episode_rows(&tx, old)
         };
@@ -463,45 +617,54 @@ impl MemoryStore for SqliteStore {
         tx.commit().map_err(says("write an episode"))
     }
 
-    fn recent_episodes(&self, limit: usize) -> StoreResult<Vec<Episode>> {
+    fn recent_episodes(&self, owner: &AgentIdentity, limit: usize) -> StoreResult<Vec<Episode>> {
         let conn = self.conn();
         let mut read = conn
             .prepare(
                 "SELECT discussion_id, subject, agent, at, request, answer FROM episodes
-                 ORDER BY seq DESC LIMIT ?1",
+                 WHERE owner = ?2 ORDER BY seq DESC LIMIT ?1",
             )
             .map_err(says("read episodes"))?;
-        let rows = read.query_map([limit as i64], episode_of).map_err(says("read episodes"))?;
+        let rows = read
+            .query_map(params![limit as i64, owner.as_str()], episode_of)
+            .map_err(says("read episodes"))?;
         rows.collect::<Result<_, _>>().map_err(says("read episodes"))
     }
 
-    fn search_episodes(&self, query: &str, limit: usize) -> StoreResult<Vec<Episode>> {
+    fn search_episodes(
+        &self,
+        owner: &AgentIdentity,
+        query: &str,
+        limit: usize,
+    ) -> StoreResult<Vec<Episode>> {
         let Some(words) = any_word(query) else { return Ok(Vec::new()) };
         let conn = self.conn();
         let mut read = conn
             .prepare(
                 "SELECT e.discussion_id, e.subject, e.agent, e.at, e.request, e.answer
                  FROM episode_words w JOIN episodes e ON e.seq = w.rowid
-                 WHERE episode_words MATCH ?1 ORDER BY bm25(episode_words), e.seq DESC LIMIT ?2",
+                 WHERE episode_words MATCH ?1 AND e.owner = ?3 ORDER BY bm25(episode_words), e.seq DESC LIMIT ?2",
             )
             .map_err(says("search episodes"))?;
         let rows = read
-            .query_map(params![words, limit as i64], episode_of)
+            .query_map(params![words, limit as i64, owner.as_str()], episode_of)
             .map_err(says("search episodes"))?;
         rows.collect::<Result<_, _>>().map_err(says("search episodes"))
     }
 
-    fn erase_episode(&self, episode: &Episode) -> StoreResult<()> {
+    fn erase_episode(&self, owner: &AgentIdentity, episode: &Episode) -> StoreResult<()> {
         let mut conn = self.conn();
         let tx = conn.transaction_with_behavior(WRITES).map_err(says("erase an episode"))?;
         let write = || -> rusqlite::Result<()> {
             let seqs = tx
                 .prepare(
-                    "SELECT seq FROM episodes WHERE discussion_id = ?1 AND at = ?2 AND answer = ?3",
+                    "SELECT seq FROM episodes
+                     WHERE owner = ?4 AND discussion_id = ?1 AND at = ?2 AND answer = ?3",
                 )?
-                .query_map([&episode.discussion_id, &episode.at, &episode.answer], |row| {
-                    row.get(0)
-                })?
+                .query_map(
+                    params![episode.discussion_id, episode.at, episode.answer, owner.as_str()],
+                    |row| row.get(0),
+                )?
                 .collect::<Result<_, _>>()?;
             erase_episode_rows(&tx, seqs)
         };
@@ -509,13 +672,17 @@ impl MemoryStore for SqliteStore {
         tx.commit().map_err(says("erase an episode"))
     }
 
-    fn erase_episodes(&self, discussion_id: Option<&str>) -> StoreResult<()> {
+    fn erase_episodes(
+        &self,
+        owner: &AgentIdentity,
+        discussion_id: Option<&str>,
+    ) -> StoreResult<()> {
         let mut conn = self.conn();
         let tx = conn.transaction_with_behavior(WRITES).map_err(says("erase episodes"))?;
         let write = || -> rusqlite::Result<()> {
             let seqs = tx
-                .prepare("SELECT seq FROM episodes WHERE ?1 IS NULL OR discussion_id = ?1")?
-                .query_map([discussion_id], |row| row.get(0))?
+                .prepare("SELECT seq FROM episodes WHERE owner = ?2 AND (?1 IS NULL OR discussion_id = ?1)")?
+                .query_map(params![discussion_id, owner.as_str()], |row| row.get(0))?
                 .collect::<Result<_, _>>()?;
             erase_episode_rows(&tx, seqs)
         };
@@ -523,46 +690,62 @@ impl MemoryStore for SqliteStore {
         tx.commit().map_err(says("erase episodes"))
     }
 
-    fn event(&self, id: &str) -> StoreResult<Option<Event>> {
+    fn event(&self, owner: &AgentIdentity, id: &str) -> StoreResult<Option<Event>> {
         let text: Option<String> = self
             .conn()
-            .query_row("SELECT event FROM events WHERE id = ?1", [id], |row| row.get(0))
+            .query_row(
+                "SELECT event FROM events WHERE id = ?1 AND owner = ?2",
+                [id, owner.as_str()],
+                |row| row.get(0),
+            )
             .optional()
             .map_err(says("read an event"))?;
         Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
     }
 
-    fn events(&self, of: EventsOf<'_>) -> StoreResult<Vec<Event>> {
+    fn events(&self, owner: &AgentIdentity, of: EventsOf<'_>) -> StoreResult<Vec<Event>> {
         let (column, id) = match of {
             EventsOf::Entry(id) => ("entry_id", id),
             EventsOf::Discussion(id) => ("discussion_id", id),
         };
         let conn = self.conn();
         let mut read = conn
-            .prepare(&format!("SELECT event FROM events WHERE {column} = ?1 ORDER BY seq"))
+            .prepare(&format!(
+                "SELECT event FROM events WHERE owner = ?2 AND {column} = ?1 ORDER BY seq"
+            ))
             .map_err(says("read events"))?;
-        let rows =
-            read.query_map([id], |row| row.get::<_, String>(0)).map_err(says("read events"))?;
+        let rows = read
+            .query_map([id, owner.as_str()], |row| row.get::<_, String>(0))
+            .map_err(says("read events"))?;
         let texts: Vec<String> = rows.collect::<Result<_, _>>().map_err(says("read events"))?;
         Ok(texts.iter().filter_map(|text| serde_json::from_str(text).ok()).collect())
     }
 
-    fn review_mark(&self, discussion_id: &str) -> StoreResult<Option<String>> {
+    fn review_mark(
+        &self,
+        owner: &AgentIdentity,
+        discussion_id: &str,
+    ) -> StoreResult<Option<String>> {
         self.conn()
             .query_row(
-                "SELECT mark FROM reviews WHERE discussion_id = ?1",
-                [discussion_id],
+                "SELECT mark FROM reviews WHERE owner = ?2 AND discussion_id = ?1",
+                [discussion_id, owner.as_str()],
                 |row| row.get(0),
             )
             .optional()
             .map_err(says("read a review"))
     }
 
-    fn set_review_mark(&self, discussion_id: &str, mark: &str) -> StoreResult<()> {
+    fn set_review_mark(
+        &self,
+        owner: &AgentIdentity,
+        discussion_id: &str,
+        mark: &str,
+    ) -> StoreResult<()> {
         self.conn()
             .execute(
-                "INSERT OR REPLACE INTO reviews (discussion_id, mark) VALUES (?1, ?2)",
-                params![discussion_id, mark],
+                "INSERT OR REPLACE INTO reviews (discussion_id, mark, owner) VALUES (?1, ?2, ?3)",
+                params![discussion_id, mark, owner.as_str()],
             )
             .map(|_| ())
             .map_err(says("write a review"))

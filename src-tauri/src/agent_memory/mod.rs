@@ -1,4 +1,5 @@
-//! `MEM-agent-memory.md`: the memory of the default agent.
+//! `MEM-agent-memory.md`: the memory of an agent. Each memory has one owner, the
+//! identity of its agent (MEM-FR-OYKK).
 //!
 //! `core` holds the rules, and calls the ports of `ports` alone. The adapters
 //! are `sqlite` and `in_memory` for the store, `sources` for the state of a
@@ -21,7 +22,10 @@ mod store_contract_tests;
 #[cfg(test)]
 mod tests;
 
-pub use assembly::{authors_memory, is_on, memory_for_review, memory_of, MemoryHost};
+pub use assembly::{
+    authors_memory, claim_moved, default_identity, is_on, memory_for_review, memory_identity,
+    memory_of, owners_in_project, MemoryHost,
+};
 pub use core::AgentMemory;
 pub use episodes_of::EpisodesOf;
 

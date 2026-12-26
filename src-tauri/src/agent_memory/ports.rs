@@ -1,10 +1,13 @@
 //! The driven ports of the memory (MEM-FR-XSQR, MEM-FR-WIKJ, MEM-FR-LHNP).
 //! `core.rs` calls them and names no adapter.
 
-use super::model::{Draft, Episode, Event, MemoryEntry, Source, Status};
+use super::model::{AgentIdentity, Draft, Episode, Event, MemoryEntry, Source, Status};
 
 /// Why a store did not answer. The text goes to the log and holds no entry.
 pub type StoreResult<T> = Result<T, String>;
+
+/// MEM-FR-WLAX: why a write to the id of another owner fails.
+pub const FOREIGN: &str = "the id belongs to another owner";
 
 /// One write of a [`Batch`].
 #[derive(Clone, Debug, PartialEq)]
@@ -39,35 +42,74 @@ pub enum EventsOf<'a> {
 
 /// MEM-FR-XSQR: keeps the entries, the episodes, and the events of one scope,
 /// and searches them. How it ranks is its own affair.
+///
+/// MEM-FR-WEAE: each operation but the first two names the owner, and works on
+/// the records of that owner alone. The id of a record of another owner is an id
+/// that does not exist, and a write that would replace such a record fails
+/// (MEM-FR-WLAX).
 pub trait MemoryStore: Send + Sync {
-    fn apply(&self, batch: &Batch) -> StoreResult<()>;
-    fn get(&self, id: &str) -> StoreResult<Option<MemoryEntry>>;
+    /// MEM-FR-TGWK: the identities that have records here.
+    fn owners(&self) -> StoreResult<Vec<AgentIdentity>>;
+    /// MEM-FR-TGWK, MEM-FR-XPRJ: give the records of the default agent of this
+    /// store to `owner`, which is the default agent from then on. Answers whether
+    /// the store changed. The records of each other owner stay.
+    fn claim_default(&self, owner: &AgentIdentity) -> StoreResult<bool>;
+
+    fn apply(&self, owner: &AgentIdentity, batch: &Batch) -> StoreResult<()>;
+    fn get(&self, owner: &AgentIdentity, id: &str) -> StoreResult<Option<MemoryEntry>>;
     /// The entries of a status, or of each one, the newest change first.
-    fn list(&self, status: Option<Status>) -> StoreResult<Vec<MemoryEntry>>;
+    fn list(&self, owner: &AgentIdentity, status: Option<Status>) -> StoreResult<Vec<MemoryEntry>>;
     /// The active entries that match `query`, best first. An entry that has
     /// nothing to do with the query is not in the answer.
-    fn search(&self, query: &str, limit: usize) -> StoreResult<Vec<MemoryEntry>>;
+    fn search(
+        &self,
+        owner: &AgentIdentity,
+        query: &str,
+        limit: usize,
+    ) -> StoreResult<Vec<MemoryEntry>>;
     /// MEM-FR-BMZB: the active entries about the same subject as this text.
-    fn similar(&self, title: &str, body: &str, limit: usize) -> StoreResult<Vec<MemoryEntry>>;
+    fn similar(
+        &self,
+        owner: &AgentIdentity,
+        title: &str,
+        body: &str,
+        limit: usize,
+    ) -> StoreResult<Vec<MemoryEntry>>;
     /// MEM-FR-DFCS.
-    fn mark_used(&self, ids: &[String], at: &str) -> StoreResult<()>;
+    fn mark_used(&self, owner: &AgentIdentity, ids: &[String], at: &str) -> StoreResult<()>;
 
     /// MEM-FR-LWOS: keep an episode, and only the newest `keep` of them.
-    fn add_episode(&self, episode: &Episode, keep: usize) -> StoreResult<()>;
+    fn add_episode(&self, owner: &AgentIdentity, episode: &Episode, keep: usize)
+        -> StoreResult<()>;
     /// The newest episodes, the newest first.
-    fn recent_episodes(&self, limit: usize) -> StoreResult<Vec<Episode>>;
-    fn search_episodes(&self, query: &str, limit: usize) -> StoreResult<Vec<Episode>>;
+    fn recent_episodes(&self, owner: &AgentIdentity, limit: usize) -> StoreResult<Vec<Episode>>;
+    fn search_episodes(
+        &self,
+        owner: &AgentIdentity,
+        query: &str,
+        limit: usize,
+    ) -> StoreResult<Vec<Episode>>;
     /// MEM-FR-RDYM: this one episode.
-    fn erase_episode(&self, episode: &Episode) -> StoreResult<()>;
+    fn erase_episode(&self, owner: &AgentIdentity, episode: &Episode) -> StoreResult<()>;
     /// The episodes of one discussion, or all of them.
-    fn erase_episodes(&self, discussion_id: Option<&str>) -> StoreResult<()>;
+    fn erase_episodes(&self, owner: &AgentIdentity, discussion_id: Option<&str>)
+        -> StoreResult<()>;
 
-    fn event(&self, id: &str) -> StoreResult<Option<Event>>;
-    fn events(&self, of: EventsOf<'_>) -> StoreResult<Vec<Event>>;
+    fn event(&self, owner: &AgentIdentity, id: &str) -> StoreResult<Option<Event>>;
+    fn events(&self, owner: &AgentIdentity, of: EventsOf<'_>) -> StoreResult<Vec<Event>>;
 
     /// MEM-FR-MCQZ: what the last review of a discussion had read.
-    fn review_mark(&self, discussion_id: &str) -> StoreResult<Option<String>>;
-    fn set_review_mark(&self, discussion_id: &str, mark: &str) -> StoreResult<()>;
+    fn review_mark(
+        &self,
+        owner: &AgentIdentity,
+        discussion_id: &str,
+    ) -> StoreResult<Option<String>>;
+    fn set_review_mark(
+        &self,
+        owner: &AgentIdentity,
+        discussion_id: &str,
+        mark: &str,
+    ) -> StoreResult<()>;
 }
 
 /// One comment of a discussion that is reviewed.

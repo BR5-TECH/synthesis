@@ -10307,6 +10307,7 @@ dependencies = [
  "tower-service",
  "ttf-parser",
  "url",
+ "uuid",
  "webpki-root-certs",
  "whatlang",
  "whichlang",

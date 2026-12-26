@@ -151,6 +151,24 @@ fn a_project_chooses_its_own_model() {
     assert_eq!(first(&store, &root).agent.reasoning, None);
 }
 
+// AGR-FR-KILA, GSS-FR-MFNJ: an edit of the default agent keeps its identity, and no
+// other agent has one.
+#[test]
+fn an_edit_keeps_the_identity_of_the_default_agent() {
+    let store = store();
+    with_openrouter(&store);
+    let identity = AgentIdentity::random();
+    store.save_default_agent_identity(&identity).unwrap();
+    let builtin = AgentScope::Builtin;
+    let saved =
+        update_agent_impl(&store, "proj", None, builtin, "gerald", &draft("Gerald")).unwrap();
+    assert_eq!(saved.identity.as_ref(), Some(&identity));
+    let personal = AgentScope::Personal;
+    let other = create_agent_impl(&store, "proj", None, personal, &draft("Helga")).unwrap();
+    assert_eq!(other.identity, None);
+    assert_eq!(store.load_default_agent_identity().unwrap(), Some(identity));
+}
+
 // AGR-FR-RUPU, DSL-FR-VJZD: the default agent has each skill that it does not
 // turn off, a project skill included.
 #[test]

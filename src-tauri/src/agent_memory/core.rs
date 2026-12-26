@@ -24,6 +24,7 @@ const MAX_SIMILAR: usize = 5;
 /// MEM-FR-BMYZ, MEM-FR-LWOS, MEM-FR-HDVS.
 const RECENT: usize = 8;
 const RECENT_OF_ONE: usize = 2;
+const RECENT_OF_MAIN: usize = 4;
 const KEPT_EPISODES: usize = 2_000;
 const REQUEST_CHARS: usize = 300;
 /// MEM-FR-HHZI.
@@ -84,6 +85,23 @@ pub enum RetireReason {
 pub struct TurnMemory {
     pub author: Vec<Recalled>,
     pub project: Vec<Recalled>,
+}
+
+/// MEM-FR-BMYZ, MEM-FR-HYEC: the turn that asks for the recent work.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RecentOf<'a> {
+    pub discussion_id: &'a str,
+    /// The one conversation of the project that never ends, where it exists.
+    pub main_id: Option<&'a str>,
+    /// The instant of the oldest comment that the history of the turn holds, or
+    /// `None` where the history dropped nothing.
+    pub history_from: Option<&'a str>,
+}
+
+impl<'a> From<&'a str> for RecentOf<'a> {
+    fn from(discussion_id: &'a str) -> Self {
+        RecentOf { discussion_id, ..RecentOf::default() }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -371,22 +389,33 @@ impl AgentMemory {
         }
     }
 
-    /// MEM-FR-BMYZ.
-    pub fn recent_work(&self, discussion_id: &str) -> MemoryResult<Vec<Episode>> {
+    /// MEM-FR-BMYZ, MEM-FR-HYEC: the newest work of other discussions, and then,
+    /// for the main conversation, its own work that the history of the turn
+    /// dropped.
+    pub fn recent_work<'a>(&self, of: impl Into<RecentOf<'a>>) -> MemoryResult<Vec<Episode>> {
+        let RecentOf { discussion_id, main_id, history_from } = of.into();
         if !self.is_on() {
             return Ok(Vec::new());
         }
         let mut out: Vec<Episode> = Vec::new();
+        let mut own: Vec<Episode> = Vec::new();
         let newest = self.store(Scope::Project)?.recent_episodes(KEPT_EPISODES).map_err(failed)?;
         for episode in newest {
-            let of_one = out.iter().filter(|e| e.discussion_id == episode.discussion_id).count();
-            if episode.discussion_id != discussion_id && of_one < RECENT_OF_ONE {
+            let id = episode.discussion_id.as_str();
+            if id == discussion_id {
+                let dropped = history_from.is_some_and(|from| episode.at.as_str() < from);
+                if main_id == Some(id) && dropped && own.len() < RECENT {
+                    own.push(episode);
+                }
+                continue;
+            }
+            let most = if main_id == Some(id) { RECENT_OF_MAIN } else { RECENT_OF_ONE };
+            let of_one = out.iter().filter(|e| e.discussion_id == id).count();
+            if of_one < most && out.len() < RECENT {
                 out.push(episode);
             }
-            if out.len() == RECENT {
-                break;
-            }
         }
+        out.extend(own);
         Ok(out)
     }
 
@@ -826,17 +855,44 @@ impl AgentMemory {
         discussion_id: &str,
         comments: &[ReviewComment],
     ) -> MemoryResult<Option<usize>> {
+        self.review_marked(discussion_id, None, comments)
+    }
+
+    /// MEM-FR-DYDB: review the comments of one topic of a discussion, one time in
+    /// one day.
+    pub fn review_topic(
+        &self,
+        discussion_id: &str,
+        topic_id: &str,
+        comments: &[ReviewComment],
+    ) -> MemoryResult<Option<usize>> {
+        self.review_marked(discussion_id, Some(topic_id), comments)
+    }
+
+    fn review_marked(
+        &self,
+        discussion_id: &str,
+        topic_id: Option<&str>,
+        comments: &[ReviewComment],
+    ) -> MemoryResult<Option<usize>> {
         let Some(parts) = &self.adapters else { return Ok(None) };
         let Some(reviewer) = &parts.reviewer else { return Ok(None) };
         let own = comments.iter().rev().find(|c| c.by_author);
-        let Some(mark) = own.map(|c| c.at.clone()) else { return Ok(None) };
+        let Some(last) = own.map(|c| c.at.clone()) else { return Ok(None) };
         let project = self.store(Scope::Project)?;
-        let read = project.review_mark(discussion_id).map_err(failed)?;
-        if read.is_some_and(|read| read >= mark) {
+        // The mark of a discussion is its last comment of the author that was
+        // read, and the mark of a topic is the instant of its review.
+        let (key, mark) = match topic_id {
+            Some(topic_id) => (format!("topic:{topic_id}"), self.now()),
+            None => (discussion_id.to_string(), last.clone()),
+        };
+        let read = project.review_mark(&key).map_err(failed)?;
+        let same_day = |read: &str| topic_id.is_some() && read.get(..10) == mark.get(..10);
+        if read.is_some_and(|read| read >= last || same_day(&read)) {
             return Ok(None);
         }
         // Before the call, so a failure is not repeated.
-        project.set_review_mark(discussion_id, &mark).map_err(failed)?;
+        project.set_review_mark(&key, &mark).map_err(failed)?;
         let said: Vec<&str> = comments.iter().map(|c| c.text.as_str()).collect();
         let mut related = Vec::new();
         for scope in [Scope::Author, Scope::Project] {

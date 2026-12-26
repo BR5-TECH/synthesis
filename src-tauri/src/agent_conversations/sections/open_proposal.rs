@@ -102,14 +102,8 @@ fn bounded_excerpt(text: &str) -> String {
 /// The place is counted from 1 over the hunks that are not withdrawn, as the
 /// review counter counts (DCR-FR-11, DDC-FR-MDCX). A withdrawn hunk is listed
 /// with no place.
-pub(in crate::agent_conversations) fn open_proposal_text(
-    roots: Roots<'_>,
-    target: &DiscussionTarget,
-) -> Option<String> {
-    open_proposal_text_within(roots, target, usize::MAX)
-}
-
-/// AGC-FR-MATQ: [`open_proposal_text`] in at most `max_chars` characters. The
+///
+/// AGC-FR-MATQ: the text has at most `max_chars` characters. The
 /// hunks stand in proposal order while they fit, and a line that counts the
 /// rest ends the text. The opening line always stands.
 pub(in crate::agent_conversations) fn open_proposal_text_within(
@@ -118,6 +112,61 @@ pub(in crate::agent_conversations) fn open_proposal_text_within(
     max_chars: usize,
 ) -> Option<String> {
     let (path, hunks) = open_hunks(roots, target)?;
+    Some(rendered(&path, hunks, max_chars))
+}
+
+/// AGC-FR-KSWV: the most proposals that the Dashboard conversation carries into a
+/// turn.
+const CARRIED_PROPOSALS: usize = 3;
+
+/// AGC-FR-KSWV: the files with an open proposal that a comment of the Dashboard
+/// conversation holds, the newest first.
+pub(in crate::agent_conversations) fn carried_proposals(
+    roots: Roots<'_>,
+    thread: &Discussion,
+) -> Vec<DiscussionTarget> {
+    let mut open: Vec<DiscussionTarget> = Vec::new();
+    if !thread.is_floor() {
+        return open;
+    }
+    let mut seen = std::collections::HashSet::new();
+    let attachments = thread.comments.iter().rev().flat_map(|c| c.attachments.iter().rev());
+    for attachment in attachments {
+        let comments::Attachment::PromptProposal { proposal_id, artifact_id, .. } = attachment
+        else {
+            continue;
+        };
+        if !seen.insert(proposal_id) {
+            continue;
+        }
+        let pending = crate::prompt_proposals::pending_for(roots.worktree, artifact_id);
+        if pending.is_some_and(|p| p.id == *proposal_id) {
+            open.push(DiscussionTarget::Artifact { artifact_id: artifact_id.clone() });
+        }
+        if open.len() == CARRIED_PROPOSALS {
+            break;
+        }
+    }
+    open
+}
+
+/// AGC-FR-EPNB, AGC-FR-KSWV: the open proposals of `targets`, together in at most
+/// `max_chars` characters. Each one gets an equal part of what is left.
+pub(in crate::agent_conversations) fn open_proposals_text_within(
+    roots: Roots<'_>,
+    targets: &[DiscussionTarget],
+    max_chars: usize,
+) -> Option<String> {
+    let mut text = String::new();
+    for (index, target) in targets.iter().enumerate() {
+        let left = max_chars.saturating_sub(text.chars().count());
+        let share = left / (targets.len() - index);
+        text.extend(open_proposal_text_within(roots, target, share));
+    }
+    (!text.is_empty()).then_some(text)
+}
+
+fn rendered(path: &str, hunks: Vec<OpenHunk>, max_chars: usize) -> String {
     let mut text = format!(
         "\nThe open proposal to {path}, every edit in proposal order. When the author names an edit by its place, it is the edit with that place:\n"
     );
@@ -147,14 +196,14 @@ pub(in crate::agent_conversations) fn open_proposal_text_within(
         let used = text.chars().count();
         if used.saturating_add(line.chars().count()).saturating_add(reserve) > max_chars {
             text.push_str(&more_changes_line(total - index));
-            return Some(text);
+            return text;
         }
         if !hunk.withdrawn {
             place += 1;
         }
         text.push_str(&line);
     }
-    Some(text)
+    text
 }
 
 /// AGC-FR-MATQ: the line that counts the hunks a bounded proposal left out.

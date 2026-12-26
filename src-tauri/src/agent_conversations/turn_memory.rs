@@ -3,7 +3,7 @@
 //! (AGC-FR-VSKB), and the review of a resolved discussion (MEM-FR-EJJB).
 
 use super::*;
-use crate::agent_memory::core::{TurnMemory, Writer};
+use crate::agent_memory::core::{RecentOf, TurnMemory, Writer};
 use crate::agent_memory::model::{
     ChangeKind, Episode, MemoryEvent, NeedsCheck, Recalled, SourceState,
 };
@@ -12,6 +12,7 @@ use crate::tools::memory_tools::{self, day, Binding};
 
 pub const TAG_MEMORY: &str = "memory";
 pub const TAG_RECENT_WORK: &str = "recent_work";
+pub const TAG_TOPICS: &str = "topics";
 
 /// AGC-FR-24: `@<nickname> is thinking about <draft name>…` for a draft,
 /// `@<nickname> is thinking about <artifact path>…` for an artifact, and
@@ -113,6 +114,103 @@ fn recent_text(episodes: &[Episode]) -> String {
     episodes.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
+/// MEM-FR-BMYZ, MEM-FR-HYEC: the recent work for a turn on `origin`.
+fn recent_work(
+    memory: &AgentMemory,
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    history_from: Option<&str>,
+) -> Result<Vec<Episode>, crate::agent_memory::model::MemoryError> {
+    let floor = comments::FactorySurface::Floor;
+    let main = match origin.target.is_floor() {
+        true => Some(origin.discussion_id().to_string()),
+        false => comments::find_open_factory_discussion(roots.store, floor, None).map(|d| d.id),
+    };
+    memory.recent_work(RecentOf {
+        discussion_id: origin.discussion_id(),
+        main_id: main.as_deref(),
+        history_from,
+    })
+}
+
+/// How many comments the history section says that it left out (AGC-FR-XOZQ).
+fn omitted_comments(input: &[InputSection]) -> usize {
+    let history = input.iter().find(|s| s.tag == TAG_DISCUSSION_HISTORY);
+    let parts = history.map_or(&[][..], |s| s.parts.as_slice());
+    let count = |part: &InputPart| match part {
+        InputPart::Text(text) => omitted_count(text),
+        InputPart::Image(_) => None,
+    };
+    parts.iter().find_map(count).unwrap_or(0)
+}
+
+/// MEM-FR-HYEC: the instant of the oldest comment that the history of the
+/// Dashboard conversation holds, where it dropped some.
+fn oldest_kept(
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    input: &[InputSection],
+) -> Option<String> {
+    let omitted = omitted_comments(input);
+    if omitted == 0 || !origin.target.is_floor() {
+        return None;
+    }
+    let discussion = resolve_origin(roots, origin)?;
+    discussion.comments.get(omitted).map(|c| c.created_at.clone())
+}
+
+/// MEM-FR-HYEC: the replay of a turn can start the history later than the builder
+/// did (ERP-FR-IICX). `start` is its first comment, and the recent work of the
+/// Dashboard conversation then reaches up to it.
+pub(super) fn follow_history_start<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    start: usize,
+    input: &mut Vec<InputSection>,
+) {
+    if start == 0 || !origin.target.is_floor() || !crate::agent_memory::is_on(app) {
+        return;
+    }
+    let Some(from) = resolve_origin(roots, origin)
+        .and_then(|d| d.comments.get(start).map(|c| c.created_at.clone()))
+    else {
+        return;
+    };
+    let memory = memory_of(app, Some(&roots.owned()));
+    // A read that fails leaves the section of the first read.
+    let Ok(recent) = recent_work(&memory, roots, origin, Some(&from)) else { return };
+    let body = recent_text(&recent);
+    let current = input.iter().position(|s| s.tag == TAG_CURRENT_COMMENT);
+    match input.iter_mut().find(|s| s.tag == TAG_RECENT_WORK) {
+        Some(held) => *held = section(TAG_RECENT_WORK, Vec::new(), body),
+        None if !body.is_empty() => {
+            let at = current.unwrap_or(input.len());
+            input.insert(at, section(TAG_RECENT_WORK, Vec::new(), body));
+        }
+        None => {}
+    }
+}
+
+/// AGC-FR-GSZL: put the `topics` section of a turn of the default agent before
+/// `current_comment`. The memory sections come after it.
+pub(super) fn add_topics_section(
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    agent: &Agent,
+    input: &mut Vec<InputSection>,
+) {
+    let Some(at) = input.iter().position(|s| s.tag == TAG_CURRENT_COMMENT) else { return };
+    if agent.id != agents::DEFAULT_AGENT_ID {
+        return;
+    }
+    let Some(discussion) = resolve_origin(roots, origin) else { return };
+    let body = crate::conversation::turn_topics::topics_for_turn(roots, &discussion);
+    if !body.is_empty() {
+        input.insert(at, section(TAG_TOPICS, Vec::new(), body));
+    }
+}
+
 /// AGC-FR-WULS: put the two sections before `current_comment`. A memory that
 /// can not be read gives none, and the turn goes on (MEM-FR-YULJ).
 pub(super) fn add_memory_sections<R: tauri::Runtime>(
@@ -128,7 +226,8 @@ pub(super) fn add_memory_sections<R: tauri::Runtime>(
     let memory = memory_of(app, Some(&roots.owned()));
     let subject = subject_text(roots, origin);
     let (known, error) = memory.recall_for_turn(&input[at].body, &subject);
-    let recent = memory.recent_work(origin.discussion_id());
+    let history_from = oldest_kept(roots, origin, input);
+    let recent = recent_work(&memory, roots, origin, history_from.as_deref());
     let buffer = app.project_store::<TurnRegistry>().buffer();
     if let Some(error) = error.as_ref().or(recent.as_ref().err()) {
         logging::log_warn(
@@ -348,7 +447,29 @@ pub(crate) fn review_in_background<R: tauri::Runtime>(
     }
     let memory = memory_of(app, Some(&roots));
     let app = app.clone();
-    let review = move || review_now(&app, &memory, &discussion);
+    let review = move || review_now(&app, &memory, &discussion.id, &discussion.comments, None);
+    Some(crate::project_scope::context::thread_spawn(review))
+}
+
+/// MEM-FR-DYDB: review the comments of a topic that was settled or dropped, in the
+/// background.
+pub(crate) fn review_topic_in_background<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: OwnedRoots,
+    topic: crate::conversation::topics::Topic,
+) -> Option<std::thread::JoinHandle<()>> {
+    if !crate::agent_memory::is_on(app) {
+        return None;
+    }
+    let memory = memory_of(app, Some(&roots));
+    let app = app.clone();
+    let review = move || {
+        use crate::conversation::{labels, topics};
+        let Some(discussion) = topics::discussion_of(roots.borrowed(), &topic) else { return };
+        let of_topic: Vec<comments::Comment> =
+            labels::comments_of(&discussion, &topic.id).into_iter().cloned().collect();
+        review_now(&app, &memory, &discussion.id, &of_topic, Some(&topic.id));
+    };
     Some(crate::project_scope::context::thread_spawn(review))
 }
 
@@ -356,12 +477,13 @@ pub(crate) fn review_in_background<R: tauri::Runtime>(
 fn review_now<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     memory: &AgentMemory,
-    discussion: &comments::Discussion,
+    discussion_id: &str,
+    of: &[comments::Comment],
+    topic_id: Option<&str>,
 ) {
     use crate::agent_memory::{commands::emit_changed, model::Scope, ports::ReviewComment};
     // MEM-FR-MQNA: the comments alone, with no attachment and no material.
-    let said: Vec<ReviewComment> = discussion
-        .comments
+    let said: Vec<ReviewComment> = of
         .iter()
         .map(|c| ReviewComment {
             author: match &c.author {
@@ -374,7 +496,11 @@ fn review_now<R: tauri::Runtime>(
         })
         .collect();
     let buffer = app.project_store::<TurnRegistry>().buffer();
-    match memory.review(&discussion.id, &said) {
+    let reviewed = match topic_id {
+        Some(topic_id) => memory.review_topic(discussion_id, topic_id, &said),
+        None => memory.review(discussion_id, &said),
+    };
+    match reviewed {
         Ok(None) => {}
         Ok(Some(changes)) => {
             logging::log_info(
@@ -382,12 +508,13 @@ fn review_now<R: tauri::Runtime>(
                 buffer,
                 &[Domain::Ai],
                 "a discussion was reviewed for the agent memory",
-                log_fields! { "discussionId" => &discussion.id, "changes" => changes },
+                log_fields! { "discussionId" => discussion_id, "changes" => changes,
+                "topic" => topic_id.is_some() },
             );
             if changes > 0 {
                 // A review can change entries of both scopes.
                 for scope in [Scope::Author, Scope::Project] {
-                    emit_changed(app, scope, Some(&discussion.id));
+                    emit_changed(app, scope, Some(discussion_id));
                 }
             }
         }
@@ -397,7 +524,7 @@ fn review_now<R: tauri::Runtime>(
             &[Domain::Ai],
             "the review of a discussion for the agent memory failed",
             log_fields! {
-                "discussionId" => &discussion.id, "code" => error.code(),
+                "discussionId" => discussion_id, "code" => error.code(),
                 "reason" => error.reason(),
             },
         ),

@@ -150,6 +150,7 @@ fn a_question_set_that_cannot_be_reserved_is_reserved_on_continue() {
             text: "Keep the old cookie name?".into(),
             options: Vec::new(),
         }],
+        topic_id: None,
     };
     crate::comments::reserve_discussion_question_set(
         &fx.app,
@@ -187,6 +188,7 @@ fn a_plan_proposal_that_an_earlier_attempt_recorded_is_taken_on_continue() {
     crate::change_proposals::decline_change_edit_proposal(
         fx.app.clone(),
         earlier[0].id.clone(),
+        None,
         None,
         fx.app.state(),
         fx.app.state::<crate::project::ProjectState>().into(),
@@ -242,6 +244,7 @@ fn a_discard_while_the_recording_is_blocked_deletes_the_reserved_set() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         blocked.id.clone(),
+        None,
         Default::default(),
     )
     .expect("discarded");

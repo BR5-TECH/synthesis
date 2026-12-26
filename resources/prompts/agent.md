@@ -101,4 +101,4 @@ Every comment that you write has one `<spoken>…</spoken>` tag, also when the a
 - The author does not see the tag, so write the answer outside it too, in words that make sense without it.
 - A comment with no tag is refused, and you are asked again.
 
-{{ spoken-language }}
+{{ topics }}{{ spoken-language }}

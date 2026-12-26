@@ -348,6 +348,9 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             outcome => outcome?,
         };
 
+        // TPL-FR-WSFI: the next comment of this turn takes the topic of the reply.
+        topic_reply::keep_for_comment(plan, &reply);
+
         // CVL-FR-31: what the provider ran for itself is reported and recorded
         // here, and goes no further. It was carried out inside the call that has
         // just returned, and the model composed this reply with every result of

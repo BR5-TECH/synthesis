@@ -16,6 +16,7 @@ pub mod commands;
 pub mod commands_discussions;
 pub mod commands_orchestrator;
 pub mod coverage;
+pub mod decided;
 pub mod discussions;
 pub mod error;
 pub mod hld;

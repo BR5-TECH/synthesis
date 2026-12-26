@@ -6,12 +6,14 @@
 
 use crate::runtime::AppHandle;
 
+use crate::conversation::DecisionContext;
 use crate::logging::BUFFER;
 use crate::project_settings::factory_settings::{AutonomyLevel, Focus, MergeRule, ShelfTarget};
 
 use super::brief::model::FactoryBrief;
 use super::brief::ops as brief;
 use super::coverage::model::TaskCoverage;
+use super::decided::Author;
 use super::hld::ChangeRequestRef;
 use super::inbox::accept::{AcceptedItem, Chosen};
 use super::inbox::model::InboxItem;
@@ -26,9 +28,17 @@ use super::orchestrator::model::{
 use super::orchestrator::ops_create_tasks::CreateTasks;
 use super::orchestrator::ops_shelf::ShelfNote;
 use super::orchestrator::ready::{self, ApprovalAnswer, ReadyEffect};
-use super::orchestrator::{ops_adhoc, ops_control, ops_holds, ops_items, ops_shelf, start};
+use super::orchestrator::{ops_adhoc, ops_control, ops_holds, ops_items, ops_shelf};
 use super::spend::model::{Spend, SpendLimit, SpendScope};
 use super::FactoryError;
+
+/// CTL-FR-XMCN: the author, whose decisions go into the decision record.
+fn author(
+    app: &AppHandle,
+    decided_at: Option<DecisionContext>,
+) -> Author<'_, crate::runtime::AppRuntime> {
+    Author { app, buffer: &BUFFER, effects: &LiveEffects, place: decided_at.into() }
+}
 
 /// FOR contract surface: `"get factory state"`.
 #[project_scope_macros::project_scoped]
@@ -44,8 +54,9 @@ pub fn approve_factory_item(
     app: AppHandle,
     item_id: String,
     plan_revision: String,
+    decided_at: Option<DecisionContext>,
 ) -> Result<ApprovalAnswer, FactoryError> {
-    ready::approve_and_mark(&app, &BUFFER, &LiveEffects, &item_id, &plan_revision)
+    author(&app, decided_at).approve(&item_id, &plan_revision)
 }
 
 /// FOR-FR-WGVT: `"revoke factory approval (item_id)"`.
@@ -55,7 +66,7 @@ pub fn revoke_factory_approval(
     app: AppHandle,
     item_id: String,
 ) -> Result<ApprovalAnswer, FactoryError> {
-    ready::revoke_and_mark(&app, &BUFFER, &LiveEffects, &item_id)
+    author(&app, None).revoke(&item_id)
 }
 
 /// FOR-FR-MNAD: `"get ready effect (item_id)"`.
@@ -88,18 +99,13 @@ pub fn create_feature_tasks(
     order: Vec<ChangeRequestOrder>,
     approve: bool,
 ) -> Result<FeatureTasksAnswer, FactoryError> {
-    super::orchestrator::ops_create_tasks::create_feature_tasks_impl(
-        &app,
-        &BUFFER,
-        &LiveEffects,
-        CreateTasks {
-            feature_id: &feature_id,
-            plan_revision: &plan_revision,
-            order: &order,
-            only: None,
-            approve,
-        },
-    )
+    author(&app, None).create_tasks(CreateTasks {
+        feature_id: &feature_id,
+        plan_revision: &plan_revision,
+        order: &order,
+        only: None,
+        approve,
+    })
 }
 
 /// FOR-FR-UBZD: `"preview factory go (scope, order)"`. It writes nothing.
@@ -126,9 +132,10 @@ pub fn go_factory(
     order: Vec<ChangeRequestOrder>,
     hold: Vec<Hold>,
     merge_rule: Option<MergeRule>,
+    decided_at: Option<DecisionContext>,
 ) -> Result<GoAnswer, FactoryError> {
     let go = Go { scope, plan_revision, seen, order, hold, merge_rule };
-    super::orchestrator::go::run::go_impl(&app, &BUFFER, &LiveEffects, go)
+    author(&app, decided_at).go(go)
 }
 
 /// FMR-FR-FJRP: `"set factory merge rule (scope, rule)"`. No agent tool reaches
@@ -152,15 +159,9 @@ pub fn merge_factory_item(
     item_id: String,
     expected_head: String,
     accept_reasons: Vec<MergeReason>,
+    decided_at: Option<DecisionContext>,
 ) -> Result<FactoryItem, FactoryError> {
-    super::merge_rule::ops::merge_item_impl(
-        &app,
-        &BUFFER,
-        &LiveEffects,
-        &item_id,
-        &expected_head,
-        accept_reasons,
-    )
+    author(&app, decided_at).merge(&item_id, &expected_head, accept_reasons)
 }
 
 /// FOR-FR-YVJQ: `"set factory shelf (target, entry)"`. No agent tool reaches
@@ -206,8 +207,9 @@ pub fn start_factory_runs(
     app: AppHandle,
     item_ids: Vec<String>,
     hold: Vec<Hold>,
+    decided_at: Option<DecisionContext>,
 ) -> Result<StartResult, FactoryError> {
-    let result = start::start_factory_runs_impl(&app, &BUFFER, &LiveEffects, item_ids, hold)?;
+    let result = author(&app, decided_at).start_runs(item_ids, hold)?;
     super::orchestrator::recompute::schedule(&app);
     Ok(result)
 }
@@ -232,8 +234,9 @@ pub struct RestartedItem {
 pub fn restart_factory_item(
     app: AppHandle,
     item_id: String,
+    decided_at: Option<DecisionContext>,
 ) -> Result<RestartedItem, FactoryError> {
-    let restarted = start::restart_item_impl(&app, &BUFFER, &LiveEffects, &item_id);
+    let restarted = author(&app, decided_at).restart(&item_id);
     // FOR-FR-AQZL: a refused start can leave a discarded run.
     super::orchestrator::recompute::schedule(&app);
     restarted.map(|run_id| RestartedItem { run_id })
@@ -246,8 +249,9 @@ pub fn send_back_factory_item(
     app: AppHandle,
     item_id: String,
     instruction: String,
+    decided_at: Option<DecisionContext>,
 ) -> Result<RestartedItem, FactoryError> {
-    let run_id = start::send_back_item_impl(&app, &BUFFER, &LiveEffects, &item_id, &instruction)?;
+    let run_id = author(&app, decided_at).send_back(&item_id, &instruction)?;
     super::orchestrator::recompute::schedule(&app);
     Ok(RestartedItem { run_id })
 }
@@ -262,8 +266,11 @@ pub fn pause_factory(app: AppHandle, reason: PauseReason) -> Result<FactoryState
 /// FOR-FR-CEUR: `"resume factory"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn resume_factory(app: AppHandle) -> Result<FactoryState, FactoryError> {
-    ops_control::resume_impl(&app, &BUFFER, &LiveEffects)
+pub fn resume_factory(
+    app: AppHandle,
+    decided_at: Option<DecisionContext>,
+) -> Result<FactoryState, FactoryError> {
+    author(&app, decided_at).resume()
 }
 
 /// FOR-FR-KNKB: `"set factory item profile (item_id, role, profile)"`.
@@ -306,7 +313,7 @@ pub fn apply_queue_change(
     change: QueueChange,
     plan_revision: String,
 ) -> Result<FactoryState, FactoryError> {
-    ops_control::apply_impl(&app, &BUFFER, &LiveEffects, change, &plan_revision)
+    author(&app, None).change_queue(change, &plan_revision)
 }
 
 /// FOR-FR-JNZO: `"decide queue proposal (proposal_id, decision, plan_revision)"`.
@@ -317,8 +324,9 @@ pub fn decide_queue_proposal(
     proposal_id: String,
     decision: ProposalDecision,
     plan_revision: String,
+    decided_at: Option<DecisionContext>,
 ) -> Result<FactoryState, FactoryError> {
-    ops_control::decide_impl(&app, &BUFFER, &LiveEffects, &proposal_id, decision, &plan_revision)
+    author(&app, decided_at).decide_queue(&proposal_id, decision, &plan_revision)
 }
 
 /// DIB-FR-EEKX: `"accept inbox recommendations (items)"`. No agent tool reaches it
@@ -329,7 +337,7 @@ pub fn accept_inbox_recommendations(
     app: AppHandle,
     items: Vec<Chosen>,
 ) -> Result<Vec<AcceptedItem>, FactoryError> {
-    super::inbox::accept::accept_impl(&app, &BUFFER, &LiveEffects, &items)
+    author(&app, None).accept_inbox(&items)
 }
 
 /// DIB-FR-RPGJ: `"list factory inbox"`.
@@ -353,8 +361,9 @@ pub fn set_factory_limit(
     app: AppHandle,
     scope: SpendScope,
     limit: Option<SpendLimit>,
+    decided_at: Option<DecisionContext>,
 ) -> Result<Spend, FactoryError> {
-    super::spend::ops::set_limit_impl(&app, &BUFFER, scope, limit)
+    author(&app, decided_at).set_limit(scope, limit)
 }
 
 /// TCV-FR-YUSN: `"load task coverage"`.
@@ -387,8 +396,9 @@ pub fn mark_factory_brief_seen(app: AppHandle, at: String) -> Result<(), Factory
 pub fn set_factory_focus(
     app: AppHandle,
     focus: Option<Focus>,
+    decided_at: Option<DecisionContext>,
 ) -> Result<FactoryBrief, FactoryError> {
-    brief::set_focus_impl(&app, &BUFFER, &LiveEffects, focus)
+    author(&app, decided_at).set_focus(focus)
 }
 
 /// FBR-FR-LIII: `"decide focus proposal (proposal_id, decision)"`.
@@ -398,6 +408,7 @@ pub fn decide_focus_proposal(
     app: AppHandle,
     proposal_id: String,
     decision: ProposalDecision,
+    decided_at: Option<DecisionContext>,
 ) -> Result<FactoryBrief, FactoryError> {
-    brief::decide_focus_impl(&app, &BUFFER, &LiveEffects, &proposal_id, decision)
+    author(&app, decided_at).decide_focus(&proposal_id, decision)
 }

@@ -241,6 +241,9 @@ pub enum Attachment {
         /// Draft-relative path for a draft, project-relative for an artifact,
         /// change-relative for a change.
         path: String,
+        /// CMS-FR-HCKM: the step of a diagram hunk that the comment is about.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step: Option<HunkStep>,
     },
     /// CMS-FR-YKGI / CMS-FR-LIBT: a reference to a new draft an agent proposed
     /// during a decomposition (`DCP-draft-change-proposals.md` DCP-FR-TGRN).
@@ -304,6 +307,11 @@ pub enum Attachment {
     /// decision; no [`AttachmentInput`] produces one.
     #[serde(rename_all = "camelCase")]
     RunStartProposal { item_ids: Vec<String> },
+    /// CMS-FR-LHGM: the inbox items that the agent shows as decision cards
+    /// (`FTL-factory-tools.md` FTL-FR-BXFR). It holds no status and no
+    /// decision, and an input of the author that carries one is refused.
+    #[serde(rename_all = "camelCase")]
+    DecisionCards { items: Vec<DecisionCardItem> },
     /// CMS-FR-OIUO: a node reference of the Map. As the attachment of a human
     /// comment it is the **focus** of the turn the comment triggers
     /// (`MPR-map-plan-proposals.md` MPR-FR-PMLX). Stored as appended; this module
@@ -328,6 +336,36 @@ pub enum Attachment {
     /// CMS-FR-KVDV: the advisors of a Meta reply (AGC-FR-VDOO). Appears through
     /// an agent turn's append alone.
     Advisors(AdvisorsList),
+}
+
+/// CMS-FR-LHGM: one inbox item of a `decision_cards` attachment, with its title
+/// at the time of the comment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionCardItem {
+    pub inbox_id: String,
+    pub title: String,
+}
+
+/// CMS-FR-LHGM: the most items of one `decision_cards` attachment.
+pub const MAX_DECISION_CARDS: usize = 3;
+
+/// CMS-FR-HCKM: one step of a diagram hunk.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HunkStep {
+    pub id: String,
+    pub label: String,
+}
+
+/// CMS-FR-HCKM: the longest label of a step, in characters.
+pub const MAX_STEP_LABEL_CHARS: usize = 120;
+
+impl HunkStep {
+    /// CMS-FR-HCKM: whether the step names something, and its label fits.
+    pub fn is_valid(&self) -> bool {
+        !self.id.trim().is_empty() && self.label.chars().count() <= MAX_STEP_LABEL_CHARS
+    }
 }
 
 /// CMS-FR-YQAX: the change a `proposal_hunk` of a change edit proposal names.
@@ -459,7 +497,13 @@ pub enum AttachmentInput {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         change: Option<ChangeOwnerRef>,
         path: String,
+        /// CMS-FR-HCKM: the step of a diagram hunk.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step: Option<HunkStep>,
     },
+    /// CMS-FR-LHGM: decision cards come from a tool of the agent alone. The
+    /// input exists so that the append refuses it as `malformed_attachment`.
+    DecisionCards {},
     /// CMS-FR-KAXQ: stored verbatim as an [`Attachment::NewDraftSubject`].
     #[serde(rename_all = "camelCase")]
     NewDraftSubject { proposal_id: String, draft_id: String },
@@ -566,6 +610,10 @@ pub struct Comment {
     /// surface when the comment was posted. `None` on every other comment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection: Option<FactorySelection>,
+    /// CMS-FR-FIVN, TPL-FR-WSFI: the topic of an answer of the default agent.
+    /// `None` on every other comment and on a line written without the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic_id: Option<String>,
     pub created_at: String,
 }
 
@@ -653,6 +701,11 @@ pub struct Discussion {
     /// event. Absent for the Map thread itself and for every other owner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map_node: Option<MapNodeRef>,
+    /// CMS-FR-YEQF: on an answer about the Dashboard conversation alone, the
+    /// count of the comments before the first of `comments`. The fold never
+    /// sets it, so code that reads a log has every comment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier_comments: Option<usize>,
     /// CMS-FR-WKZR: the two flags `resolved` is folded from. Internal to the
     /// backend and never serialized, so the wire shape has one flag only.
     #[serde(skip)]
@@ -723,6 +776,12 @@ impl Discussion {
             DiscussionTarget::Note { note_id } => Some(note_id),
             _ => None,
         }
+    }
+
+    /// FDS-FR-ZIGT: whether this is a discussion of the surface `floor`. The one
+    /// that is not resolved is the Dashboard conversation.
+    pub fn is_floor(&self) -> bool {
+        self.target.is_floor()
     }
 
     /// CMS-FR-RHXL: whether the discussion belongs to the Map owner.
@@ -820,6 +879,10 @@ pub enum EventBody {
         /// delivered agent answer. A line without it folds to an empty list.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tool_calls: Vec<SavedToolCall>,
+        /// CMS-FR-FIVN: written only where present, by the append of an answer
+        /// of the default agent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        topic_id: Option<String>,
     },
     /// CMS-FR-JDDO: the selection of one comment of a `factory` discussion,
     /// appended in the same write as the comment.

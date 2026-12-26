@@ -122,6 +122,7 @@ impl TurnContext {
             crate::graduation::discard_graduation_run(
                 self.app.clone(),
                 self.run_id.clone(),
+                None,
                 Default::default(),
             )
         })

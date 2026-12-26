@@ -69,6 +69,7 @@ pub(super) fn accept(
         proposal_id.to_string(),
         hunk.to_string(),
         feedback.map(str::to_string),
+        None,
         fx.app.state(),
         fx.app.state::<crate::project::ProjectState>().into(),
     )
@@ -86,6 +87,7 @@ pub(super) fn reject(
         proposal_id.to_string(),
         hunk.to_string(),
         feedback.map(str::to_string),
+        None,
         fx.app.state(),
         fx.app.state::<crate::project::ProjectState>().into(),
     )
@@ -128,6 +130,7 @@ fn an_escalation_answer_is_refused_at_a_plan_rest() {
             summary: "x".into(),
             note: None,
         }],
+        None,
         Default::default(),
     );
     assert!(refused.unwrap_err().starts_with("run_state_not_permitted"));
@@ -450,6 +453,7 @@ fn a_recording_on_the_change_is_refused_while_the_apply_run_stands() {
         fx.app.clone(),
         admitted.id.clone(),
         None,
+        None,
         fx.app.state(),
         fx.app.state::<crate::project::ProjectState>().into(),
     )
@@ -468,6 +472,7 @@ fn a_recording_on_the_change_is_refused_while_the_apply_run_stands() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         rested.id.clone(),
+        None,
         Default::default(),
     )
     .expect("discarded");
@@ -573,6 +578,7 @@ fn a_discard_deletes_the_question_set_and_keeps_the_thread_and_the_proposal() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         rested.id.clone(),
+        None,
         Default::default(),
     )
     .expect("discarded");

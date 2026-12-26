@@ -130,6 +130,18 @@ pub fn open_impl<R: Runtime>(
     Ok(discussion)
 }
 
+/// FDS-FR-ZIGT: the Dashboard conversation is opened with the project. It needs no
+/// HLD, no plan, and no delivery source (FDS-FR-UFCR). The read of a long
+/// conversation takes time, so it runs in the background.
+pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    crate::project_scope::context::thread_spawn(move || {
+        // The outcome is logged by the operation, and the Dashboard opens the
+        // conversation itself where this failed.
+        let _ = open_impl(&app, &crate::logging::BUFFER, &DiscussionTarget::floor());
+    });
+}
+
 /// FDS-FR-NGPJ: `get_factory_discussion_context(target, selection)` on the
 /// calling thread.
 pub fn context_impl<R: Runtime>(

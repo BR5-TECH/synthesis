@@ -373,8 +373,7 @@ impl<R: tauri::Runtime> AskDiscussionQuestionsTool<R> {
         // outlive the project being open.
         require_open_project(&self.app)?;
         let questions = normalize(&args.questions)?;
-        let roots = self.roots.borrowed();
-        let set = PendingQuestionSet {
+        let mut set = PendingQuestionSet {
             set_id: crate::notes::new_note_id(),
             discussion_id: self.origin.discussion_id().to_string(),
             asked_by: self.author.clone(),
@@ -384,20 +383,54 @@ impl<R: tauri::Runtime> AskDiscussionQuestionsTool<R> {
             tool_calls: comments::turn_tool_list(self.origin.discussion_id(), &self.author),
             advisors: comments::turn_advisors_mark(self.origin.discussion_id(), &self.author),
             questions,
+            topic_id: None,
         };
-        comments::reserve_discussion_question_set(
-            &self.app,
-            roots.store,
-            roots.worktree,
-            self.origin.discussion_id(),
-            &set,
-        )
-        .map_err(|error| refusal_for(&error))?;
+        self.reserve_labelled(&mut set).map_err(|error| refusal_for(&error))?;
+        comments::emit_question_set_changed(&self.app, &set.discussion_id, Some(&set));
+        crate::conversation::notices::pay(&self.app, &set.discussion_id);
         // CVL-FR-15: the loop reads this to tell a recorded set from a refused
         // one. Set only after the reservation, so a turn is never ended awaiting
         // a reply nobody was asked for.
         self.recorded.store(true, Ordering::SeqCst);
         Ok(AskDiscussionQuestionsOutput { recorded: true })
+    }
+}
+
+impl<R: tauri::Runtime> AskDiscussionQuestionsTool<R> {
+    /// TPL-FR-WSFI: reserve the set with the topic of its question comments. The
+    /// first of them, which the submission appends, stands for the set until then.
+    fn reserve_labelled(&self, set: &mut PendingQuestionSet) -> Result<(), String> {
+        let roots = self.roots.borrowed();
+        let discussion = crate::agent_conversations::resolve_origin(roots, &self.origin)
+            .ok_or_else(|| comments::ERR_DISCUSSION_NOT_FOUND.to_string())?;
+        // The tag of a question is cut already where a model reply held it.
+        let mut read = comments::TopicRead::None;
+        for question in &mut set.questions {
+            let taken = comments::take_topic_tag(&question.text);
+            question.text = taken.body;
+            if read == comments::TopicRead::None {
+                read = taken.read;
+            }
+        }
+        if read == comments::TopicRead::None {
+            read = comments::take_turn_topic(&discussion.id, &self.author);
+        }
+        let (first, at) = (comments::question_identity(&set.set_id, 1), set.asked_at.clone());
+        let labelled = crate::conversation::labels::Labelled {
+            discussion: &discussion,
+            comment_id: &first,
+            by: &self.author,
+            at: &at,
+        };
+        crate::conversation::labels::with_label(roots.store, labelled, read, |topic_id| {
+            set.topic_id = topic_id;
+            comments::reserve_question_set_record(
+                roots.store,
+                roots.worktree,
+                &set.discussion_id,
+                set,
+            )
+        })
     }
 }
 

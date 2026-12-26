@@ -87,6 +87,7 @@ impl Outcome {
                 self.fx.app.clone(),
                 self.run.id.clone(),
                 payload,
+                None,
                 Default::default(),
             )
         })
@@ -182,6 +183,7 @@ impl Outcome {
             crate::graduation::discard_graduation_run(
                 self.fx.app.clone(),
                 self.run.id.clone(),
+                None,
                 Default::default(),
             )
         })
@@ -198,6 +200,7 @@ impl Outcome {
             crate::graduation::discard_graduation_run(
                 self.fx.app.clone(),
                 other.run_id.clone(),
+                None,
                 Default::default(),
             )
         })
@@ -287,6 +290,7 @@ impl Outcome {
             crate::graduation::discard_graduation_run(
                 app.clone(),
                 run.id.clone(),
+                None,
                 Default::default(),
             )
         })
@@ -323,6 +327,7 @@ impl Outcome {
                 app.clone(),
                 run.id.clone(),
                 payload,
+                None,
                 Default::default(),
             )
         })

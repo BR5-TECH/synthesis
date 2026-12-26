@@ -103,8 +103,13 @@ fn a_second_start_for_the_same_head_is_refused_while_the_first_stands() {
     assert_eq!(other.queue_key(), "pr:feature/other");
 
     // A discarded run is terminal, so the head may start again.
-    crate::graduation::discard_graduation_run(fx.app.clone(), first.id.clone(), Default::default())
-        .expect("gone");
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        first.id.clone(),
+        None,
+        Default::default(),
+    )
+    .expect("gone");
     start(&fx, "feature/panel", "main", PrSummaryMode::Diff).expect("started again");
 }
 
@@ -185,6 +190,7 @@ fn a_pr_summary_run_takes_the_common_controls_and_refuses_restart_and_revert() {
     let discarded = crate::graduation::discard_graduation_run(
         fx.app.clone(),
         run.id.clone(),
+        None,
         Default::default(),
     )
     .unwrap();

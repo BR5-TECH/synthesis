@@ -22,6 +22,8 @@ pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "dashboard-pending-git-changed",
     "dashboard-recently-edited-changed",
     "dashboard-refresh-failed",
+    "conversation-timeline-changed",
+    "conversation-topics-changed",
     "delegation-changed",
     "delivery-source-changed",
     "devcontainer-build-finished",

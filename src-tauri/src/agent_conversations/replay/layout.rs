@@ -42,6 +42,8 @@ pub(in crate::agent_conversations) struct ReplayPlan {
     pub blocks: Vec<ReplayBlock>,
     /// CVL-FR-39: the number of material sections of the first opening.
     pub head: usize,
+    /// ERP-FR-IICX: the index of the first comment of the history.
+    pub start: usize,
     pub demoted: usize,
     pub omitted: usize,
     pub outdated: usize,
@@ -229,6 +231,7 @@ pub(in crate::agent_conversations) fn plan_replay(
     };
     let comments = thread_comments(inputs.roots, thread, inputs.trigger_comment_id);
     let Some(start) = history_start(memory, inputs, &comments, input) else { return plan };
+    plan.start = start;
     let position: HashMap<&str, usize> =
         thread.comments.iter().enumerate().map(|(i, c)| (c.id.as_str(), i)).collect();
     let mut entries = select_entries(memory, inputs, &position, start, trigger_at);

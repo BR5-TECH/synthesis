@@ -24,6 +24,11 @@ fn an_answer_over_a_moved_tip_restarts_the_merge_and_reaches_the_work_turn() {
 
     let queued = answered(&fx, &paused);
     assert_eq!(live(&fx), before, "the answer itself writes nothing");
+    // CTL-FR-JIAA, CTL-FR-WDIJ.
+    let store = fx.app.state::<crate::project::ProjectState>().require_store().unwrap();
+    let entries = crate::conversation::decisions::read(&store);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].words, "You answered: The first one.");
     let dispatch = ScriptedDispatch::new(vec![Turn::work(), Turn::ready()]);
     let done = fx.drive(&queued, dispatch.clone());
 

@@ -471,8 +471,13 @@ fn the_start_records_the_answers_and_touches_no_working_copy() {
     assert!(stream.worktree().join("authored.md").is_file());
     // SBY-FR-XOMT, GSU-FR-RNOM: the start shares its draft.
     assert_eq!(shares.take(), [draft.as_str()]);
-    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
-        .expect("discarded");
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        run.id.clone(),
+        None,
+        Default::default(),
+    )
+    .expect("discarded");
     assert!(shares.take().is_empty());
     crate::graduation::restart_graduation_run(
         fx.app.clone(),
@@ -547,6 +552,7 @@ fn a_restart_records_its_own_answers() {
     let discarded = crate::graduation::discard_graduation_run(
         fx.app.clone(),
         first.id.clone(),
+        None,
         Default::default(),
     )
     .expect("a discarded run");
@@ -596,6 +602,7 @@ fn a_restart_asks_for_a_commit_under_the_drafts_current_name() {
     let discarded = crate::graduation::discard_graduation_run(
         fx.app.clone(),
         first.id.clone(),
+        None,
         Default::default(),
     )
     .expect("a discarded run");

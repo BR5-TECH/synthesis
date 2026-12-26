@@ -262,7 +262,7 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
     }
 
     fn discard_run(&self, app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError> {
-        crate::graduation::discard_graduation_run(app.clone(), run_id.to_string(), key())
+        crate::graduation::discard_run_in_process(app, run_id.to_string())
             .map(|_| ())
             .map_err(|e| FactoryError::passed_on(&e))
     }

@@ -268,8 +268,13 @@ pub fn find_open_factory_discussion(
     surface: FactorySurface,
     subject: Option<&str>,
 ) -> Option<Discussion> {
-    fold_factory_discussions(root, surface, subject)
-        .into_iter()
+    let all = fold_factory_discussions(root, surface, subject);
+    newest_unresolved(&all).cloned()
+}
+
+/// FDS-FR-CNWP: the most recent of the discussions that are not resolved.
+pub fn newest_unresolved(all: &[Discussion]) -> Option<&Discussion> {
+    all.iter()
         .filter(|d| !d.resolved)
         .max_by(|a, b| a.updated_at.cmp(&b.updated_at).then_with(|| a.id.cmp(&b.id)))
 }
@@ -324,6 +329,23 @@ pub fn open_factory_thread_in(
     if body.trim().is_empty() {
         return Err(ERR_EMPTY_BODY.to_string());
     }
+    // FDS-FR-ZIGT: a project has one Dashboard conversation, so a comment that
+    // would open another one goes into it.
+    let current = target
+        .is_floor()
+        .then(|| find_open_factory_discussion(root, FactorySurface::Floor, None))
+        .flatten();
+    if let Some(current) = current {
+        let parts = CommentParts { body, quotes: Vec::new(), attachments, spoken_original };
+        return add_comment_with_selection(
+            root,
+            current.log_ref(),
+            &current.id,
+            parts,
+            selection,
+            stamp,
+        );
+    }
     let log = log_ref_for(target, None);
     let stored = store_attachments(root, log.scope, attachments)?;
     let discussion_id = new_note_id();
@@ -348,6 +370,7 @@ pub fn open_factory_thread_in(
                 option_descriptions: Vec::new(),
                 spoken_original: spoken_original.filter(|t| !t.trim().is_empty()),
                 tool_calls: Vec::new(),
+                topic_id: None,
             },
         ),
     ];

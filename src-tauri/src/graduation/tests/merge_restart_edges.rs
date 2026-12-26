@@ -39,8 +39,13 @@ fn a_discard_during_a_restart_stands() {
     let reference = branch.into_reference();
     options.reference(Some(&reference));
     repo.worktree("kept", &elsewhere, Some(&options)).unwrap();
-    crate::graduation::discard_graduation_run(fx.app.clone(), copy.id.clone(), Default::default())
-        .expect("discarded");
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        copy.id.clone(),
+        None,
+        Default::default(),
+    )
+    .expect("discarded");
     assert!(!worktree.exists());
 
     let tips = check_tips(&fx.app, &mut copy, &elsewhere, Phase::Work);

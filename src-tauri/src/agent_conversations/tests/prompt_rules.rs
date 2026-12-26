@@ -237,6 +237,7 @@ fn each_kind_is_answered_under_the_base_prompt_and_its_own_surface_skill() {
             AGENT_TITLE_PLACEHOLDER,
             AGENT_INSTRUCTIONS_PLACEHOLDER,
             SPOKEN_LANGUAGE_PLACEHOLDER,
+            TOPICS_PLACEHOLDER,
         ] {
             assert_eq!(prompt.matches(placeholder).count(), 1, "{kind:?} {placeholder}");
         }

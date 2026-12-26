@@ -556,6 +556,7 @@ fn dce_discuss_opens_a_hunk_discussion_of_the_change() {
                 change: CHANGE.into()
             }),
             path: "tasks.md".into(),
+            step: None,
         }]
     );
     let now = cep::list_proposals_impl(&f.store(), STREAM, CHANGE).remove(0);

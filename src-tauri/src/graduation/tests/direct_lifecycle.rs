@@ -21,9 +21,15 @@ fn a_restart_uses_the_pinned_worktree_and_branch() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         original.id.clone(),
+        None,
         Default::default(),
     )
     .unwrap();
+    // CTL-FR-JIAA: the discard of the author is a decision.
+    let store = fx.app.state::<crate::project::ProjectState>().require_store().unwrap();
+    let entries = crate::conversation::decisions::read(&store);
+    let words: Vec<&str> = entries.iter().map(|e| e.words.as_str()).collect();
+    assert_eq!(words, [format!("You discarded the run of {}", original.input.draft_name)]);
     // The discarded run's work stays in the worktree, and the author moved on.
     std::fs::write(fx.root().join("left-over.md"), "kept\n").unwrap();
     fx.check_out("elsewhere");
@@ -53,8 +59,13 @@ fn a_restart_onto_a_missing_worktree_is_refused() {
     fx.allow_execution();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let run = fx.direct_in(Path::new("/no/such/worktree"), "main", None, "p", "d1");
-    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
-        .unwrap();
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        run.id.clone(),
+        None,
+        Default::default(),
+    )
+    .unwrap();
 
     let refused = crate::graduation::restart_graduation_run(
         fx.app.clone(),
@@ -177,8 +188,13 @@ fn a_start_and_a_restart_share_the_draft() {
     let run = fx.start_direct(&draft).expect("a direct run");
     assert_eq!(shares.take(), [draft.as_str()]);
 
-    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
-        .unwrap();
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        run.id.clone(),
+        None,
+        Default::default(),
+    )
+    .unwrap();
     crate::graduation::restart_graduation_run(
         fx.app.clone(),
         run.id,

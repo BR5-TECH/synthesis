@@ -423,6 +423,7 @@ fn answer(fx: &Fixture, run: &GraduationRun, text: &str) -> GraduationRun {
                 summary: text.to_string(),
                 note: None,
             }],
+            None,
             Default::default(),
         )
     })

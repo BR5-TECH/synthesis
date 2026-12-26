@@ -10,6 +10,8 @@
 use tauri::State;
 
 use crate::comments;
+use crate::conversation::edits::{accepted_in_batch, record_edits, EditsDecided};
+use crate::conversation::{DecisionContext, DecisionSubject, Place, SubjectKind};
 use crate::drafts;
 use crate::fs;
 use crate::global_settings::GlobalSettingsStore;
@@ -61,13 +63,17 @@ pub fn accept_draft_change_hunk<R: tauri::Runtime>(
     proposal_id: String,
     hunk_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DecisionOutcome, String>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    decide_hunk(app, proposal_id, Some(hunk_id), Decision::Accept, feedback, store, project)
+    let place = decided_at.into();
+    let verdict =
+        Verdict { decision: Decision::Accept, hunk: Some(&hunk_id), feedback: feedback.as_deref() };
+    decide_hunk(app, proposal_id, verdict, place, store, project)
 }
 
 /// DCP-FR-DRYI: accept the named changes, in order, as one acceptance: one
@@ -79,6 +85,7 @@ pub fn accept_draft_change_hunks<R: tauri::Runtime>(
     proposal_id: String,
     hunk_ids: Vec<String>,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DecisionOutcome, String>
@@ -111,6 +118,9 @@ where
             "stoppedBy" => outcome.stopped.as_ref().map(|s| s.error.as_str()).unwrap_or(""),
         },
     );
+    let stopped = outcome.stopped.as_ref().map(|s| s.hunk_id.as_str());
+    let count = accepted_in_batch(&hunk_ids, stopped);
+    record_decided(&app, &root, &outcome.proposal, (true, Some(count)), decided_at.into());
     Ok(outcome)
 }
 
@@ -122,13 +132,41 @@ pub fn reject_draft_change_hunk<R: tauri::Runtime>(
     proposal_id: String,
     hunk_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DecisionOutcome, String>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    decide_hunk(app, proposal_id, Some(hunk_id), Decision::Decline, feedback, store, project)
+    let place = decided_at.into();
+    let verdict = Verdict {
+        decision: Decision::Decline,
+        hunk: Some(&hunk_id),
+        feedback: feedback.as_deref(),
+    };
+    decide_hunk(app, proposal_id, verdict, place, store, project)
+}
+
+/// CTL-FR-JIAA `edits`: the entry of one act of the author on a proposal. A tool
+/// of the agent decides through the in-process functions and writes none.
+fn record_decided<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    proposal: &DraftChangeProposal,
+    (accepted, count): (bool, Option<usize>),
+    place: Place,
+) {
+    let name = drafts::read_draft_record(root, &proposal.draft_id)
+        .map_or_else(|_| "a change".to_string(), |record| record.name);
+    let edits = EditsDecided {
+        subject: DecisionSubject::new(SubjectKind::File, &proposal.draft_id, name),
+        accepted,
+        count,
+        asked_in: (&proposal.thread_id, &proposal.comment_id),
+        place,
+    };
+    record_edits(app, edits);
 }
 
 /// The shared body of the two hunk decisions.
@@ -138,9 +176,8 @@ where
 fn decide_hunk<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     proposal_id: String,
-    hunk_id: Option<String>,
-    decision: Decision,
-    feedback: Option<String>,
+    verdict: Verdict<'_>,
+    place: Place,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DecisionOutcome, String>
@@ -150,14 +187,10 @@ where
     let root = project.require_synthesis_root()?;
     let repo_store = project.require_store()?;
     let by = comments::acting_participant(&store, &project)?;
-    decide_hunk_in_process(
-        &app,
-        &root,
-        &repo_store,
-        &proposal_id,
-        Verdict { decision, hunk: hunk_id.as_deref(), feedback: feedback.as_deref() },
-        &by,
-    )
+    let accepted = matches!(verdict.decision, Decision::Accept);
+    let outcome = decide_hunk_in_process(&app, &root, &repo_store, &proposal_id, verdict, &by)?;
+    record_decided(&app, &root, &outcome.proposal, (accepted, Some(1)), place);
+    Ok(outcome)
 }
 
 /// DCP-FR-PWSF: hold one change for discussion, or release it.
@@ -281,6 +314,7 @@ pub fn decline_draft_change_proposal<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     proposal_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DecisionOutcome, String>
@@ -304,5 +338,6 @@ where
     }
     // DCP-FR-14: nothing was written into the draft, so no `drafts-changed`.
     announce(&app, &BUFFER, &proposal, ProposalChangeCause::Decided);
+    record_decided(&app, &root, &proposal, (false, None), decided_at.into());
     Ok(DecisionOutcome { proposal, comment_id, origin_kind, stopped: None })
 }

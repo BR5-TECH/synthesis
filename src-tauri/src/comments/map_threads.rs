@@ -119,6 +119,7 @@ pub fn open_map_discussion_in(
                     option_descriptions: Vec::new(),
                     spoken_original: spoken_original.filter(|t| !t.trim().is_empty()),
                     tool_calls: Vec::new(),
+                    topic_id: None,
                 },
             ),
         ],
@@ -168,29 +169,44 @@ pub fn append_map_proposal_comment(
         by,
         vec![Attachment::MapPlanProposal { proposal_id: proposal_id.to_string(), update }],
     );
-    append_as_scoped(
-        root,
-        thread_ref.scope,
-        thread_ref.file_rel,
+    // TPL-FR-EUOU, TPL-FR-WSFI: the plan card is an answer like each other one.
+    let taken = take_topic_tag(&body);
+    let read = match taken.read {
+        TopicRead::None => turn_marks::take_turn_topic(thread_id, by),
+        read => read,
+    };
+    let labelled = crate::conversation::labels::Labelled {
+        discussion: &thread,
+        comment_id: &comment_id.clone(),
         by,
         at,
-        vec![(
-            thread_id.to_string(),
-            EventBody::CommentAdded {
-                comment_id,
-                body,
-                quotes: Vec::new(),
-                attachments,
-                option_descriptions: Vec::new(),
-                spoken_original: spoken_original.filter(|t| !t.trim().is_empty()),
-                // AGC-FR-YBJC: the plan card comment carries the tool list of
-                // the turn so far.
-                tool_calls: super::locate::clip_key_inputs(turn_marks::turn_tool_list(
-                    thread_id, by,
-                )),
-            },
-        )],
-    )?;
+    };
+    crate::conversation::labels::with_label(root, labelled, read, |topic_id| {
+        append_as_scoped(
+            root,
+            thread_ref.scope,
+            thread_ref.file_rel,
+            by,
+            at,
+            vec![(
+                thread_id.to_string(),
+                EventBody::CommentAdded {
+                    comment_id,
+                    body: taken.body,
+                    quotes: Vec::new(),
+                    attachments,
+                    option_descriptions: Vec::new(),
+                    spoken_original: spoken_original.filter(|t| !t.trim().is_empty()),
+                    // AGC-FR-YBJC: the plan card comment carries the tool list of
+                    // the turn so far.
+                    tool_calls: super::locate::clip_key_inputs(turn_marks::turn_tool_list(
+                        thread_id, by,
+                    )),
+                    topic_id,
+                },
+            )],
+        )
+    })?;
     thread_ref.find(root, thread_id)
 }
 

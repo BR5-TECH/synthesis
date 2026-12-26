@@ -19,7 +19,7 @@ pub fn open_factory_discussion(
     app: AppHandle,
     target: DiscussionTarget,
 ) -> Result<Discussion, FactoryError> {
-    open_impl(&app, &BUFFER, &target)
+    open_impl(&app, &BUFFER, &target).map(crate::conversation::pages::served)
 }
 
 /// FDS-FR-NGPJ: `"get factory discussion context (target, selection)"`.

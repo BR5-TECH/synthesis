@@ -1,6 +1,8 @@
 //! The Tauri commands, the event, and the logs of change edit proposals.
 
 use super::*;
+use crate::conversation::edits::{record_edits, EditsDecided};
+use crate::conversation::{DecisionContext, DecisionSubject, SubjectKind};
 use crate::global_settings::GlobalSettingsStore;
 use crate::project::ProjectState;
 use crate::project_scope::events::EmitToProject;
@@ -241,6 +243,7 @@ fn decide_from_command<R: tauri::Runtime>(
     request: (&str, Option<&str>, Decision, Option<&str>),
     settings: &GlobalSettingsStore,
     project: &ProjectState,
+    decided_at: Option<DecisionContext>,
 ) -> Result<ChangeDecisionOutcome, String>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
@@ -249,7 +252,19 @@ where
     let store = require_store(project)?;
     let by = comments::acting_participant(settings, project)?;
     let request = DecisionRequest { proposal_id, decision, hunk, feedback, by: &by };
-    decide_command(app, operation, &store, &AppSites { app }, request)
+    let outcome = decide_command(app, operation, &store, &AppSites { app }, request)?;
+    // CTL-FR-XMCN: here and not in `decide_command`, which a tool of the agent
+    // calls too.
+    let proposal = &outcome.proposal;
+    let edits = EditsDecided {
+        subject: DecisionSubject::new(SubjectKind::File, &proposal.change, &proposal.change),
+        accepted: matches!(decision, Decision::Accept),
+        count: hunk.map(|_| 1),
+        asked_in: (&proposal.thread_id, &proposal.comment_id),
+        place: decided_at.into(),
+    };
+    record_edits(app, edits);
+    Ok(outcome)
 }
 
 /// CEP-FR-OPGW: accept one hunk, writing its file in the stream's working copy.
@@ -260,6 +275,7 @@ pub fn accept_change_edit_hunk<R: tauri::Runtime>(
     proposal_id: String,
     hunk_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     settings: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<ChangeDecisionOutcome, String>
@@ -268,7 +284,7 @@ where
 {
     let request =
         (proposal_id.as_str(), Some(hunk_id.as_str()), Decision::Accept, feedback.as_deref());
-    decide_from_command(&app, "accept_hunk", request, &settings, &project)
+    decide_from_command(&app, "accept_hunk", request, &settings, &project, decided_at)
 }
 
 /// CEP-FR-UCVO: reject one hunk. It writes nothing into the working copy.
@@ -279,6 +295,7 @@ pub fn reject_change_edit_hunk<R: tauri::Runtime>(
     proposal_id: String,
     hunk_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     settings: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<ChangeDecisionOutcome, String>
@@ -287,7 +304,7 @@ where
 {
     let request =
         (proposal_id.as_str(), Some(hunk_id.as_str()), Decision::Decline, feedback.as_deref());
-    decide_from_command(&app, "reject_hunk", request, &settings, &project)
+    decide_from_command(&app, "reject_hunk", request, &settings, &project, decided_at)
 }
 
 /// CEP-FR-UCVO: decline the proposal — reject every undecided hunk.
@@ -297,6 +314,7 @@ pub fn decline_change_edit_proposal<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     proposal_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     settings: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<ChangeDecisionOutcome, String>
@@ -304,7 +322,7 @@ where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
     let request = (proposal_id.as_str(), None, Decision::Decline, feedback.as_deref());
-    decide_from_command(&app, "decline", request, &settings, &project)
+    decide_from_command(&app, "decline", request, &settings, &project, decided_at)
 }
 
 /// CEP-FR-UCVO: hold one hunk for discussion, or release it.

@@ -28,6 +28,7 @@ pub(in crate::agent_conversations) fn question_set(discussion_id: &str) -> Pendi
         description: description.map(str::to_string),
     };
     PendingQuestionSet {
+        topic_id: None,
         set_id: "set-1".into(),
         discussion_id: discussion_id.into(),
         asked_by: agent(),

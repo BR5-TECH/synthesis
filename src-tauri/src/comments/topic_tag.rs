@@ -1,0 +1,273 @@
+//! The topic tag of an answer (`TPL-conversation-topics.md` TPL-FR-PIQL,
+//! TPL-FR-EUOU).
+//!
+//! The default agent ends its answer with `<topic>` around one JSON object. The
+//! tag is a label for the application and no part of the answer: it is cut before
+//! a comment is stored. A tag inside code is text that the answer talks about, as
+//! it is for the spoken part (CVL-FR-AGNN), and it stays.
+
+use serde::Deserialize;
+
+use super::spoken_part::{code_ranges, find_outside};
+use crate::conversation::topics::TopicState;
+
+const OPEN: &str = "<topic>";
+const CLOSE: &str = "</topic>";
+
+/// TPL-FR-TQOE: the longest title of a topic.
+pub const MAX_TITLE_CHARS: usize = 80;
+/// The longest wait, outcome, and reason of a topic. Each one is one line.
+pub const MAX_LINE_CHARS: usize = 200;
+
+/// TPL-FR-PIQL: what one valid tag says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TopicTag {
+    pub id: Option<String>,
+    pub title: Option<String>,
+    pub state: TopicState,
+    pub waits_for: Option<String>,
+    pub outcome: Option<String>,
+    pub raised_for: Option<String>,
+}
+
+/// TPL-FR-ZJQX: why a tag gives no label. The name of the fault is all that a log
+/// record holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TagFault {
+    NoEnd,
+    NotJson,
+    NoState,
+    NoSubject,
+    UnknownId,
+}
+
+impl TagFault {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TagFault::NoEnd => "no_end",
+            TagFault::NotJson => "not_json",
+            TagFault::NoState => "no_state",
+            TagFault::NoSubject => "no_subject",
+            TagFault::UnknownId => "unknown_id",
+        }
+    }
+}
+
+/// What the first tag of a text says.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum TopicRead {
+    #[default]
+    None,
+    Tag(TopicTag),
+    Fault(TagFault),
+}
+
+/// A text without its topic tags, and what the first tag said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TakenTopic {
+    pub body: String,
+    pub read: TopicRead,
+}
+
+#[derive(Deserialize)]
+struct Written {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default, alias = "waitsFor")]
+    waits_for: Option<String>,
+    #[serde(default)]
+    outcome: Option<String>,
+    #[serde(default, alias = "raisedFor")]
+    raised_for: Option<String>,
+}
+
+/// `text` on one line, cut at `most` characters.
+pub fn one_line(text: &str, most: usize) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= most {
+        return line;
+    }
+    let mut cut: String = line.chars().take(most.saturating_sub(1)).collect();
+    cut.push('…');
+    cut
+}
+
+fn read_tag(inner: &str) -> TopicRead {
+    let Ok(written) = serde_json::from_str::<Written>(inner.trim()) else {
+        return TopicRead::Fault(TagFault::NotJson);
+    };
+    let line = |text: Option<String>, most: usize| {
+        text.map(|t| one_line(&t, most)).filter(|t| !t.is_empty())
+    };
+    let Some(state) = written.state.as_deref().and_then(TopicState::parse) else {
+        return TopicRead::Fault(TagFault::NoState);
+    };
+    let id = written.id.map(|id| id.trim().to_string()).filter(|id| !id.is_empty());
+    let title = line(written.title, MAX_TITLE_CHARS);
+    if id.is_none() && title.is_none() {
+        return TopicRead::Fault(TagFault::NoSubject);
+    }
+    TopicRead::Tag(TopicTag {
+        id,
+        title,
+        state,
+        waits_for: line(written.waits_for, MAX_LINE_CHARS),
+        outcome: line(written.outcome, MAX_LINE_CHARS),
+        raised_for: line(written.raised_for, MAX_LINE_CHARS),
+    })
+}
+
+/// TPL-FR-PIQL, TPL-FR-EUOU: cut each topic tag from `body`, also one that cannot
+/// be read and one with no end. The first tag counts.
+///
+/// A tag with no end that starts an object runs to the end of the text, because
+/// the answer was cut inside it. An opening alone, in front of prose, loses only
+/// itself, so no word of the answer goes with it.
+pub fn take_topic_tag(body: &str) -> TakenTopic {
+    if !body.contains(OPEN) && !body.contains(CLOSE) {
+        return TakenTopic { body: body.to_string(), read: TopicRead::None };
+    }
+    let code = code_ranges(body);
+    let mut read = TopicRead::None;
+    let mut kept = String::with_capacity(body.len());
+    let mut at = 0;
+    while let Some(open) = find_outside(body, OPEN, at, &code) {
+        kept.push_str(&body[at..open]);
+        let inner = open + OPEN.len();
+        let rest = &body[inner..];
+        // The text of an object can hold a backtick, so its end is looked for in
+        // code too. In prose an end inside code is a part of the prose.
+        let object = rest.trim_start().starts_with('{');
+        let close = match object {
+            true => rest.find(CLOSE),
+            false => find_outside(body, CLOSE, inner, &code).map(|close| close - inner),
+        };
+        let close = close.filter(|close| !rest[..*close].contains(OPEN));
+        let (found, end) = match close {
+            Some(close) => (read_tag(&rest[..close]), inner + close + CLOSE.len()),
+            None => {
+                let object = object && !rest.contains(OPEN);
+                (TopicRead::Fault(TagFault::NoEnd), if object { body.len() } else { inner })
+            }
+        };
+        if read == TopicRead::None {
+            read = found;
+        }
+        at = end;
+    }
+    kept.push_str(&body[at..]);
+    if read != TopicRead::None {
+        kept.truncate(kept.trim_end().len());
+    }
+    // An end with no start is a piece of a tag too.
+    let code = code_ranges(&kept);
+    let mut text = String::with_capacity(kept.len());
+    let mut at = 0;
+    while let Some(close) = find_outside(&kept, CLOSE, at, &code) {
+        text.push_str(&kept[at..close]);
+        at = close + CLOSE.len();
+    }
+    text.push_str(&kept[at..]);
+    TakenTopic { body: text, read }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tag(id: Option<&str>, title: Option<&str>, state: TopicState) -> TopicRead {
+        TopicRead::Tag(TopicTag {
+            id: id.map(str::to_string),
+            title: title.map(str::to_string),
+            state,
+            waits_for: None,
+            outcome: None,
+            raised_for: None,
+        })
+    }
+
+    // TPL-FR-PIQL, TPL-FR-EUOU, CMS-FR-FIVN
+    #[test]
+    fn each_tag_leaves_the_body_and_the_first_one_counts() {
+        use TagFault::*;
+        let open = |title| tag(None, Some(title), TopicState::Open);
+        for (name, body, kept, read) in [
+            ("no tag", "Yes. ", "Yes. ", TopicRead::None),
+            (
+                "at the end",
+                "Yes.\n\n<topic>{\"title\":\"Refunds\",\"state\":\"open\"}</topic>",
+                "Yes.",
+                open("Refunds"),
+            ),
+            (
+                "by id, in the middle",
+                "A <topic>{\"id\":\"tp-1\",\"state\":\"decided\"}</topic>B",
+                "A B",
+                tag(Some("tp-1"), None, TopicState::Decided),
+            ),
+            (
+                "the first of two",
+                "A<topic>{\"title\":\"One\",\"state\":\"open\"}</topic><topic>{\"title\":\"Two\",\"state\":\"open\"}</topic>",
+                "A",
+                open("One"),
+            ),
+            ("not JSON", "A<topic>Refunds</topic>", "A", TopicRead::Fault(NotJson)),
+            (
+                "a state that is no state",
+                "A<topic>{\"title\":\"One\",\"state\":\"later\"}</topic>",
+                "A",
+                TopicRead::Fault(NoState),
+            ),
+            (
+                "no subject",
+                "A<topic>{\"title\":\" \",\"state\":\"open\"}</topic>",
+                "A",
+                TopicRead::Fault(NoSubject),
+            ),
+            (
+                "an object with no end",
+                "A\n<topic>{\"title\":\"One\",\"sta",
+                "A",
+                TopicRead::Fault(NoEnd),
+            ),
+            (
+                "an opening in prose",
+                "The <topic> element holds a title.",
+                "The  element holds a title.",
+                TopicRead::Fault(NoEnd),
+            ),
+            (
+                "code is text",
+                "Write `<topic>{}</topic>` there.",
+                "Write `<topic>{}</topic>` there.",
+                TopicRead::None,
+            ),
+            (
+                "an opening in prose with its end in code",
+                "The <topic> ends with `</topic>` there.",
+                "The  ends with `</topic>` there.",
+                TopicRead::Fault(NoEnd),
+            ),
+            ("an end with no start", "A</topic>", "A", TopicRead::None),
+        ] {
+            assert_eq!(take_topic_tag(body), TakenTopic { body: kept.into(), read }, "{name}");
+        }
+    }
+
+    // TPL-FR-TQOE: each text of a tag is one line with a limit.
+    #[test]
+    fn the_texts_of_a_tag_are_one_line_each() {
+        let long = "x".repeat(300);
+        let body = format!(
+            "<topic>{{\"title\":\"{long}\",\"state\":\"open\",\"waits_for\":\"a\\n b\",\"raisedFor\":\"{long}\"}}</topic>"
+        );
+        let TopicRead::Tag(tag) = take_topic_tag(&body).read else { panic!("a tag") };
+        assert_eq!(tag.title.unwrap().chars().count(), MAX_TITLE_CHARS);
+        assert_eq!(tag.waits_for.as_deref(), Some("a b"));
+        assert_eq!(tag.raised_for.unwrap().chars().count(), MAX_LINE_CHARS);
+    }
+}

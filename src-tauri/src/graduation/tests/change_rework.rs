@@ -306,8 +306,13 @@ fn a_discarded_rework_run_is_reclaimed_and_writes_nothing() {
     let tasks = || std::fs::read_to_string(stream.worktree().join(tasks_path())).unwrap();
     let tasks_before = tasks();
 
-    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
-        .unwrap();
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        run.id.clone(),
+        None,
+        Default::default(),
+    )
+    .unwrap();
     assert!(!base.rework_worktree(&run.id).exists());
     assert_eq!(thread(&fx, &stream.id, &thread_id).comments.len(), comments_before);
     assert!(proposals(&fx, &stream.id).is_empty());

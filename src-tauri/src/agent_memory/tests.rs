@@ -381,6 +381,35 @@ fn recent_work_comes_from_other_discussions_and_at_most_two_of_one() {
     assert!(w.memory.recent_work("here").unwrap().iter().all(|e| e.discussion_id != "e"));
 }
 
+// MEM-FR-BMYZ, MEM-FR-HYEC: four of the main conversation for another discussion.
+// The main conversation gets its own work that its history dropped.
+#[test]
+fn the_main_conversation_counts_for_more_and_reads_its_own_dropped_work() {
+    let w = world();
+    let mut at = Vec::new();
+    for (round, discussion) in ["main", "a"].iter().cycle().take(24).enumerate() {
+        let episode = Episode {
+            discussion_id: discussion.to_string(),
+            subject: "the Map".into(),
+            agent: "Gerald".into(),
+            at: String::new(),
+            request: "Why?".into(),
+            answer: format!("{discussion}{}", round / 2),
+        };
+        w.memory.note_turn(episode).unwrap();
+        at.push(crate::notes::format_rfc3339_utc(w.now.fetch_add(1, Ordering::SeqCst)));
+    }
+    let answers = |discussion_id: &str, history_from: Option<&str>| -> Vec<String> {
+        let of = RecentOf { discussion_id, main_id: Some("main"), history_from };
+        w.memory.recent_work(of).unwrap().into_iter().map(|e| e.answer).collect()
+    };
+    assert_eq!(answers("b", None), ["a11", "main11", "a10", "main10", "main9", "main8"]);
+    assert_eq!(answers("main", None), ["a11", "a10"]);
+    // The history starts with the comment of the round 10 of the conversation.
+    let own: Vec<String> = (2..10).rev().map(|round| format!("main{round}")).collect();
+    assert_eq!(answers("main", Some(&at[20]))[2..], own);
+}
+
 // MEM-FR-GNEB, MEM-FR-YAMG.
 #[test]
 fn a_turn_that_may_not_write_and_a_memory_that_is_off_change_nothing() {
@@ -471,6 +500,28 @@ fn a_review_applies_its_changes_under_the_rules_and_reads_a_comment_one_time() {
     assert!(matches!(w.memory.review("d9", &later), Ok(Some(_))));
     assert_eq!(w.reviewer.calls.load(Ordering::SeqCst), 2);
     assert_eq!(w.memory.review("d8", &[said(false, "1", "x")]), Ok(None));
+}
+
+// MEM-FR-DYDB: one topic is reviewed one time in one day, and again only with a new
+// comment of the author.
+#[test]
+fn a_topic_is_reviewed_one_time_in_one_day() {
+    let w = world();
+    let now = || crate::notes::format_rfc3339_utc(w.now.load(Ordering::SeqCst));
+    let day = 24 * 60 * 60;
+    let mut comments = vec![said(true, &now(), "We moved.")];
+    let review = |topic: &str, comments: &[ReviewComment]| {
+        w.memory.review_topic("d9", topic, comments).unwrap().is_some()
+    };
+    assert!(review("tp-1", &comments));
+    w.now.fetch_add(1, Ordering::SeqCst);
+    comments.push(said(true, &now(), "And again."));
+    assert!(!review("tp-1", &comments), "the same day");
+    assert!(review("tp-2", &comments), "another topic");
+    w.now.fetch_add(day, Ordering::SeqCst);
+    assert!(!review("tp-2", &comments), "nothing new from the author");
+    comments.push(said(true, &now(), "One more."));
+    assert!(review("tp-2", &comments), "a new day with a new comment");
 }
 
 // MEM-FR-EJJB.

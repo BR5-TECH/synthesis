@@ -127,6 +127,7 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
             // CVL-FR-VSSU: the markers go before anything reads the reply,
             // so a reply that held markers alone is empty (CVL-FR-POAR).
             let removed = strip_reply_citation_markers(&mut reply);
+            topic_reply::take_reply_topic(&mut reply);
             if removed > 0 {
                 // CVL-FR-POAR: how many characters, and nothing of the text.
                 logging::log_debug(

@@ -10,6 +10,10 @@ use crate::skills::builtin::{builtin_skill_body, surface_skill_body};
 /// CVL-FR-02: the base prompt, compiled into the binary.
 const BASE_PROMPT: &str = include_str!("../../../resources/prompts/agent.md");
 
+/// TPL-FR-NCRT, CVL-FR-GDFE: the part on the topic tag, for the default agent
+/// alone.
+const TOPICS_PART: &str = include_str!("../../../resources/prompts/agent-topics.md");
+
 /// CVL-FR-04: where the surface skill stands. It is replaced one time for the
 /// process, before any value of an agent.
 const SURFACE_PLACEHOLDER: &str = "{{ surface }}";
@@ -98,6 +102,7 @@ pub const AGENT_NAME_PLACEHOLDER: &str = "{{ agent-name }}";
 pub const AGENT_TITLE_PLACEHOLDER: &str = "{{ agent-title }}";
 pub const AGENT_INSTRUCTIONS_PLACEHOLDER: &str = "{{ agent-instructions }}";
 pub const SPOKEN_LANGUAGE_PLACEHOLDER: &str = "{{ spoken-language }}";
+pub const TOPICS_PLACEHOLDER: &str = "{{ topics }}";
 
 /// CVL-FR-04: what an **empty** title substitutes, so no prompt has a sentence
 /// with a hole in it. No surface shows it (CTA-FR-KFUF).
@@ -119,6 +124,10 @@ pub(crate) fn compile_from_template(template: &str, agent: &Agent, spoken_rule: 
         "" => AGENT_TITLE_UNDEFINED,
         title => title,
     };
+    let topics = match agent.id == agents::DEFAULT_AGENT_ID {
+        true => format!("{}\n\n", crate::prompts::instruction_text(TOPICS_PART).trim()),
+        false => String::new(),
+    };
     substitute_once(
         // CVL-FR-29: before the substitution, so a comment adds no placeholder.
         &crate::prompts::instruction_text(template),
@@ -127,6 +136,7 @@ pub(crate) fn compile_from_template(template: &str, agent: &Agent, spoken_rule: 
             (AGENT_TITLE_PLACEHOLDER, title),
             (AGENT_INSTRUCTIONS_PLACEHOLDER, instructions),
             (SPOKEN_LANGUAGE_PLACEHOLDER, spoken_rule),
+            (TOPICS_PLACEHOLDER, &topics),
         ],
     )
 }

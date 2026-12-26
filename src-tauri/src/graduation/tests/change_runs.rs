@@ -342,7 +342,7 @@ fn an_apply_start_reads_the_progress_of_the_change() {
 
     runner.set("instructions", Ok(ok(ALL_DONE)));
     let first = start_apply(&fx, &stream).expect("all_done admits the start");
-    crate::graduation::discard_graduation_run(fx.app.clone(), first.id, Default::default())
+    crate::graduation::discard_graduation_run(fx.app.clone(), first.id, None, Default::default())
         .unwrap();
     runner.set("instructions", Ok(ok(READY)));
     start_apply(&fx, &stream).expect("ready admits the start");
@@ -485,6 +485,7 @@ fn an_apply_start_is_refused_by_a_propose_run_or_a_rework_run_of_the_change() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         propose.id.clone(),
+        None,
         Default::default(),
     )
     .unwrap();
@@ -678,6 +679,7 @@ fn a_discarded_change_run_restarts_on_its_own_stream() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         started.run.id.clone(),
+        None,
         Default::default(),
     )
     .unwrap();
@@ -714,6 +716,7 @@ fn a_discarded_change_run_restarts_on_its_own_stream() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         restarted.id.clone(),
+        None,
         Default::default(),
     )
     .unwrap();
@@ -737,8 +740,13 @@ fn a_restart_takes_the_checks_again() {
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let stream = change_stream(&fx, "editor");
     let first = start_apply(&fx, &stream).unwrap();
-    crate::graduation::discard_graduation_run(fx.app.clone(), first.id.clone(), Default::default())
-        .unwrap();
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        first.id.clone(),
+        None,
+        Default::default(),
+    )
+    .unwrap();
     runner.set("instructions", Ok(ok(BLOCKED)));
     let refused = crate::graduation::restart_graduation_run(
         fx.app.clone(),

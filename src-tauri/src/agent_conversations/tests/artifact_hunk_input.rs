@@ -65,6 +65,16 @@ fn record_one(h: &Harness, thread_id: &str) -> crate::prompt_proposals::PromptCh
 /// CMS-FR-AHDQ: a hunk discussion of the artifact — a new discussion record
 /// whose opening comment carries one `proposal_hunk` naming the artifact.
 fn open_hunk_discussion(h: &Harness, proposal_id: &str, hunk_id: &str) -> Discussion {
+    open_step_discussion(h, proposal_id, hunk_id, None)
+}
+
+/// [`open_hunk_discussion`] about one step of the hunk (CMS-FR-HCKM).
+fn open_step_discussion(
+    h: &Harness,
+    proposal_id: &str,
+    hunk_id: &str,
+    step: Option<crate::comments::HunkStep>,
+) -> Discussion {
     crate::comments::open_discussion_in(
         &h.root(),
         &h.root(),
@@ -78,6 +88,7 @@ fn open_hunk_discussion(h: &Harness, proposal_id: &str, hunk_id: &str) -> Discus
             draft_id: None,
             artifact_id: Some(PROMPT_PATH.into()),
             path: PROMPT_PATH.into(),
+            step,
         }],
         crate::comments::Stamp { by: &human("ada"), at: "2099-01-02T00:00:00Z" },
     )
@@ -103,6 +114,98 @@ fn an_artifact_proposal_hunk_names_its_change_on_the_current_comment() {
     );
     let current = section_of(&sections, TAG_CURRENT_COMMENT);
     assert!(current.body.contains(&expected), "{}", current.body);
+
+    // AGC-FR-WWPC: the same line with the step that the comment names.
+    let step = crate::comments::HunkStep { id: "n4".into(), label: "Check the limit".into() };
+    let discussion = open_step_discussion(&h, &proposal.id, &hunk_id, Some(step));
+    let trigger = discussion.comments[0].id.clone();
+    let sections =
+        build_input(Roots::same(&h.root()), &ConversationOrigin::of(&discussion), &trigger);
+    let expected = format!(
+        "{} — about its step n4: \"Check the limit\"]",
+        expected.strip_suffix(']').unwrap()
+    );
+    let current = section_of(&sections, TAG_CURRENT_COMMENT);
+    assert!(current.body.contains(&expected), "{}", current.body);
+}
+
+// AGC-FR-KSWV, CMS-FR-MAIF, CMS-FR-LHGM: the state of the Dashboard conversation
+// holds the open proposal of a file that one of its comments carries. A comment of the author there is about one of its edits.
+#[test]
+fn the_dashboard_conversation_holds_the_open_proposals_of_its_comments() {
+    let h = Harness::new(vec![]);
+    let root = h.root();
+    let thread = seed_prompt(&h);
+    let proposal = record_one(&h, &thread.id);
+    let hunk_id = proposal.ledger[0].id.clone();
+    let opening = |body: &str, attachments| crate::comments::Opening {
+        body: body.into(),
+        attachments,
+        spoken_original: None,
+    };
+    let target = DiscussionTarget::floor();
+    let author = human("ada");
+    let stamp = |at| crate::comments::Stamp { by: &author, at };
+    let (floor, _) = crate::comments::open_factory_thread_in(
+        &root,
+        &target,
+        opening("Fix the prompt.", Vec::new()),
+        None,
+        stamp("2099-01-01T00:00:00Z"),
+    )
+    .unwrap();
+    let agent = crate::comments::Participant::Agent {
+        agent_id: "a1".into(),
+        handle: "arch".into(),
+        model: None,
+        title: None,
+    };
+    let carried = crate::comments::Attachment::PromptProposal {
+        proposal_id: proposal.id.clone(),
+        artifact_id: PROMPT_PATH.into(),
+        path: PROMPT_PATH.into(),
+        update: None,
+    };
+    let card = crate::comments::DecisionCardItem { inbox_id: "i1".into(), title: "Go?".into() };
+    let cards = crate::comments::Attachment::DecisionCards { items: vec![card] };
+    crate::comments::append_agent_comment_with(
+        &root,
+        floor.log_ref(),
+        &floor.id,
+        "c1".into(),
+        "Two notes.".into(),
+        vec![carried, cards],
+        crate::comments::Stamp { by: &agent, at: "2099-01-01T00:00:01Z" },
+    )
+    .unwrap();
+    let about = crate::comments::AttachmentInput::ProposalHunk {
+        change: None,
+        proposal_id: proposal.id.clone(),
+        hunk_id: hunk_id.clone(),
+        draft_id: None,
+        artifact_id: Some(PROMPT_PATH.into()),
+        path: PROMPT_PATH.into(),
+        step: None,
+    };
+    // FDS-FR-ZIGT: the comment goes into the one conversation.
+    let (floor, trigger) = crate::comments::open_factory_thread_in(
+        &root,
+        &target,
+        opening("Why two?", vec![about]),
+        None,
+        stamp("2099-01-01T00:00:02Z"),
+    )
+    .unwrap();
+    assert_eq!(floor.comments.len(), 3);
+    let input = || build_input(Roots::same(&root), &ConversationOrigin::of(&floor), &trigger);
+    let sections = input();
+    let state = &section_of(&sections, TAG_DISCUSSION_STATE).body;
+    assert!(state.contains(&format!("The open proposal to {PROMPT_PATH}")), "{state}");
+    assert!(state.contains(&format!("place 1 — id {hunk_id} — pending")), "{state}");
+    let current = &section_of(&sections, TAG_CURRENT_COMMENT).body;
+    assert!(current.contains(&format!("[about proposed edit {hunk_id} to")), "{current}");
+    let history = &section_of(&sections, TAG_DISCUSSION_HISTORY).body;
+    assert!(history.contains("the decision cards: \"Go?\" (inbox item i1)"), "{history}");
 }
 
 // AGC-FR-DKHT: the state named is the hunk's state as it stands now.

@@ -36,6 +36,7 @@ pub mod child_group;
 pub mod command_thread;
 pub mod comments;
 pub mod compute;
+pub mod conversation;
 pub mod dashboard;
 pub mod delegation;
 pub mod delivery;
@@ -559,6 +560,11 @@ pub(crate) fn commands(
         notes::delete_note,
         comments::list_discussions,
         comments::list_all_discussions,
+        conversation::commands::list_open_topics,
+        conversation::commands::drop_conversation_topic,
+        conversation::commands::load_conversation_timeline,
+        conversation::commands::read_discussion_page,
+        conversation::commands::list_decisions,
         comments::read_discussion,
         comments::open_discussion,
         comments::get_or_create_note_discussion,

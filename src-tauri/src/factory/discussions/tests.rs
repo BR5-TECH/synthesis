@@ -54,6 +54,17 @@ fn open_opens_one_discussion_and_returns_it_again() {
     assert_eq!(again.id, first.id);
 }
 
+// FDS-FR-UFCR, FDS-FR-ZIGT: the Dashboard conversation opens with no HLD, no plan,
+// and no delivery source, and its list has no entry for the plan.
+#[test]
+fn the_floor_needs_no_plan() {
+    let h = Harness::new();
+    let floor = target(S::Floor, None);
+    assert!(open_impl(&h.handle(), &BUFFER, &floor).is_ok());
+    let seen = kinds(&h, &FakeEffects::default(), &floor, &FactorySelection::default());
+    assert!(!seen.contains(&"plan") && seen.ends_with(&["isolation"]), "{seen:?}");
+}
+
 // FDS-FR-WLNJ, FDS contract surface: a target whose subject does not match
 // its surface is `invalid_factory_target`; with no project open, each
 // operation is `no_project_open`.

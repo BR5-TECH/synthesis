@@ -214,6 +214,8 @@ pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
             crate::log_fields! { "code" => &e.code },
         );
     }
+    // FDS-FR-ZIGT.
+    crate::factory::discussions::on_project_opened(app);
     schedule(app);
 }
 

@@ -65,6 +65,7 @@ mod question_submit;
 mod rename;
 mod scope;
 mod spoken_part;
+mod topic_tag;
 mod turn_marks;
 
 pub use attachment_store::*;
@@ -86,9 +87,10 @@ pub use question_submit::*;
 pub use rename::*;
 pub use scope::*;
 pub use spoken_part::{spoken_part, visible_body, without_spoken_tags};
+pub use topic_tag::{one_line, take_topic_tag, TagFault, TakenTopic, TopicRead, TopicTag};
 pub use turn_marks::{
-    clear_turn_marks, clear_turn_tool_source, set_turn_marks, set_turn_tool_source,
-    turn_advisors_mark, turn_tool_list, ToolListSource,
+    clear_turn_marks, clear_turn_tool_source, set_turn_marks, set_turn_tool_source, set_turn_topic,
+    take_turn_topic, turn_advisors_mark, turn_tool_list, ToolListSource,
 };
 
 #[cfg(test)]

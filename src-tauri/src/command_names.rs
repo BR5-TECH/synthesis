@@ -524,6 +524,12 @@ pub const COMMANDS: &[(&str, Class)] = &[
     // Comments (CMS-comments-storage.md / CMT-comments.md).
     ("list_discussions", ENVIRONMENT),
     ("list_all_discussions", ENVIRONMENT),
+    // TPL-conversation-topics.md, CTL-conversation-timeline.md.
+    ("list_open_topics", ENVIRONMENT),
+    ("drop_conversation_topic", ENVIRONMENT),
+    ("load_conversation_timeline", ENVIRONMENT),
+    ("read_discussion_page", ENVIRONMENT),
+    ("list_decisions", ENVIRONMENT),
     ("read_discussion", ENVIRONMENT),
     ("open_discussion", ENVIRONMENT),
     ("get_or_create_note_discussion", ENVIRONMENT),

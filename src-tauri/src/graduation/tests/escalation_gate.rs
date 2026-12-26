@@ -35,6 +35,7 @@ fn answer(fx: &Fixture, run: &GraduationRun) -> Result<GraduationRun, String> {
         fx.app.clone(),
         run.id.clone(),
         one_answer(),
+        None,
         Default::default(),
     );
     fx.app.state::<GraduationState>().set_loop_enabled(true);

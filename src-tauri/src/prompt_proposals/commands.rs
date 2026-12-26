@@ -1,6 +1,8 @@
 //! The Tauri commands, the event, and the logging of prompt change proposals.
 
 use super::*;
+use crate::conversation::edits::{accepted_in_batch, record_edits, EditsDecided};
+use crate::conversation::{DecisionContext, DecisionSubject, Place};
 use crate::project_scope::events::EmitToProject;
 
 // ---------------------------------------------------------------------------
@@ -202,6 +204,7 @@ fn decide_command<R: tauri::Runtime>(
     store: &GlobalSettingsStore,
     project: &ProjectState,
     tracker: &ContentTracker,
+    decided_at: Option<DecisionContext>,
 ) -> Result<PromptDecisionOutcome, String>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
@@ -212,7 +215,29 @@ where
     // that cannot be attributed changes neither the file nor the record.
     let by = comments::acting_participant(store, project)?;
     let request = DecisionRequest { proposal_id, decision, hunk, feedback, by: &by };
-    decide_in_process(app, operation, &root, &repo_store, request, tracker)
+    let outcome = decide_in_process(app, operation, &root, &repo_store, request, tracker)?;
+    // CTL-FR-XMCN: here and not in `decide_in_process`, which a tool of the agent
+    // calls too.
+    let accepted = matches!(decision, Decision::Accept);
+    record_decided(app, &outcome.proposal, (accepted, hunk.map(|_| 1)), decided_at.into());
+    Ok(outcome)
+}
+
+/// CTL-FR-JIAA `edits`: the entry of one act of the author on a proposal.
+pub(super) fn record_decided<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    proposal: &PromptChangeProposal,
+    (accepted, count): (bool, Option<usize>),
+    place: Place,
+) {
+    let edits = EditsDecided {
+        subject: DecisionSubject::file(&proposal.path),
+        accepted,
+        count,
+        asked_in: (&proposal.thread_id, &proposal.comment_id),
+        place,
+    };
+    record_edits(app, edits);
 }
 
 /// PCP-FR-MXSB: the decision a command and `decide_prompt_changes` share, once
@@ -259,6 +284,7 @@ pub fn accept_prompt_change_hunk<R: tauri::Runtime>(
     proposal_id: String,
     hunk_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
@@ -281,6 +307,7 @@ where
         &store,
         &project,
         &tracker,
+        decided_at,
     )
 }
 
@@ -293,6 +320,7 @@ pub fn accept_prompt_change_hunks<R: tauri::Runtime>(
     proposal_id: String,
     hunk_ids: Vec<String>,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
@@ -331,6 +359,9 @@ where
             "resolved" => outcome.resolved,
         },
     );
+    let stopped = outcome.stopped.as_ref().map(|s| s.hunk_id.as_str());
+    let count = accepted_in_batch(&hunk_ids, stopped);
+    record_decided(&app, &outcome.proposal, (true, Some(count)), decided_at.into());
     Ok(outcome)
 }
 
@@ -342,6 +373,7 @@ pub fn reject_prompt_change_hunk<R: tauri::Runtime>(
     proposal_id: String,
     hunk_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
@@ -359,6 +391,7 @@ where
         &store,
         &project,
         &tracker,
+        decided_at,
     )
 }
 
@@ -440,6 +473,7 @@ pub fn decline_prompt_change_proposal<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     proposal_id: String,
     feedback: Option<String>,
+    decided_at: Option<DecisionContext>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
@@ -457,6 +491,7 @@ where
         &store,
         &project,
         &tracker,
+        decided_at,
     )
 }
 

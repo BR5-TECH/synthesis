@@ -442,8 +442,13 @@ fn a_restart_of_a_propose_run_keeps_its_change() {
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let stream = fx.stream("editor");
     let first = start(&fx, &fx.draft("logout"), &stream, Some(CHANGE)).expect("a propose start");
-    crate::graduation::discard_graduation_run(fx.app.clone(), first.id.clone(), Default::default())
-        .expect("a discard");
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        first.id.clone(),
+        None,
+        Default::default(),
+    )
+    .expect("a discard");
     std::fs::create_dir_all(stream.worktree().join("openspec/changes").join(CHANGE)).unwrap();
 
     let restarted = crate::graduation::restart_graduation_run(
@@ -461,6 +466,7 @@ fn a_restart_of_a_propose_run_keeps_its_change() {
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         restarted.id.clone(),
+        None,
         Default::default(),
     )
     .expect("a discard");

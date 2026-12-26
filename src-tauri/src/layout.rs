@@ -132,30 +132,38 @@ pub struct LayoutPreferences {
     /// SNV-FR-RKWD / DPN-FR-AREM: the Documents panel's filter text and the
     /// folders the user toggled. `None` until the panel first saves.
     pub documents_panel: Option<DocumentsPanelPreferences>,
-    /// DSH-FR-DFDW / FRG-FR-YHJH / FRG-FR-ICHO: the saved view of the Factory
-    /// region. `None` until the region first saves.
+    /// DSH-FR-LQRT / DSD-FR-ZBAK / PRL-FR-TVLZ: the saved view of the
+    /// Dashboard. `None` until it first saves.
     pub factory_view: Option<FactoryViewPreferences>,
 }
 
-/// The saved view of the Factory region. Every field is optional, and an
-/// absent field means the default. This module stores the values as given;
-/// the shell decides what is valid.
+/// The saved view of the Dashboard. Every field is optional, and an absent
+/// field means the default. This module stores the values as given; the shell
+/// decides what is valid.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct FactoryViewPreferences {
-    /// DSH-FR-DFDW: the selected milestone of the Delivery widget.
-    pub selected_milestone: Option<String>,
-    /// FRG-FR-YHJH: the selected component, or `None` for Program.
+    /// PRL-FR-YHJH: the selected component, or `None` for Program.
     pub component: Option<String>,
-    /// FRG-FR-ICHO: the Factory Floor column is hidden.
-    pub floor_hidden: Option<bool>,
     /// WQU-FR-ZVNH: the work queue shows the features delivered outside the
     /// Factory.
     pub show_delivered_outside: Option<bool>,
-    /// FFL-FR-VFDN: the brief shows its headline alone.
-    pub brief_folded: Option<bool>,
-    /// FFL-FR-AGJN: the author dismissed the line of the unset role slots.
-    pub brief_setup_dismissed: Option<bool>,
+    /// DSH-FR-LQRT: the messages up to this instant are behind the cut.
+    pub conversation_cut: Option<String>,
+    /// WQU-FR-PBWO: `who` or `order`.
+    pub queue_view: Option<String>,
+    /// DSD-FR-ZBAK: the thing that the side shows.
+    pub side: Option<DashboardSidePreferences>,
+    /// DSD-FR-PXZR: the part of the width that the side takes.
+    pub side_share: Option<f64>,
+}
+
+/// DSD-FR-ZBAK: the kind of a thing in the side, and the id of its subject.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DashboardSidePreferences {
+    pub kind: String,
+    pub id: Option<String>,
 }
 
 /// SMP-FR-JVCU: the saved view of the Map tab. Every field is optional, and an
@@ -297,12 +305,15 @@ mod tests {
                 folders: std::collections::BTreeMap::from([("src:/docs".to_string(), false)]),
             }),
             factory_view: Some(FactoryViewPreferences {
-                selected_milestone: Some("m1".to_string()),
                 component: None,
-                floor_hidden: Some(true),
                 show_delivered_outside: Some(true),
-                brief_folded: Some(true),
-                brief_setup_dismissed: Some(true),
+                conversation_cut: Some("2026-12-26T18:10:00Z".to_string()),
+                queue_view: Some("order".to_string()),
+                side: Some(DashboardSidePreferences {
+                    kind: "milestone".to_string(),
+                    id: Some("m1".to_string()),
+                }),
+                side_share: Some(0.45),
             }),
         }
     }
@@ -651,25 +662,36 @@ mod tests {
         assert_eq!(old.runs_section, None);
         assert_eq!(old.map_view, None);
         assert_eq!(old.documents_panel, None);
-        // FRG-FR-ICHO: a record written before the Factory view existed reads
+        // DSH-FR-LQRT: a record written before the Dashboard view existed reads
         // as no saved view.
         assert_eq!(old.factory_view, None);
     }
 
-    // DSH-FR-DFDW / FRG-FR-YHJH / FRG-FR-ICHO: the Factory view goes over the
-    // wire in camelCase, and an absent field reads as unset.
+    // DSH-FR-LQRT, DSD-FR-ZBAK, DSD-FR-PXZR, WQU-FR-PBWO, PRL-FR-TVLZ: the view
+    // of the Dashboard goes over the wire in camelCase. An absent field, and a
+    // field of an older build, read as unset.
     #[test]
     fn factory_view_round_trips_in_camel_case() {
         let wire = serde_json::to_value(sample_prefs()).unwrap();
-        assert_eq!(wire["factoryView"]["selectedMilestone"], serde_json::json!("m1"));
-        assert_eq!(wire["factoryView"]["floorHidden"], serde_json::json!(true));
+        assert_eq!(
+            wire["factoryView"]["side"],
+            serde_json::json!({ "kind": "milestone", "id": "m1" })
+        );
+        assert_eq!(wire["factoryView"]["queueView"], serde_json::json!("order"));
+        assert_eq!(wire["factoryView"]["sideShare"], serde_json::json!(0.45));
+        assert_eq!(
+            wire["factoryView"]["conversationCut"],
+            serde_json::json!("2026-12-26T18:10:00Z")
+        );
         assert_eq!(wire["factoryView"]["showDeliveredOutside"], serde_json::json!(true));
-        let read: LayoutPreferences =
-            serde_json::from_str(r#"{ "factoryView": { "component": "server" } }"#).unwrap();
+        let read: LayoutPreferences = serde_json::from_str(
+            r#"{ "factoryView": { "component": "server", "floorHidden": true } }"#,
+        )
+        .unwrap();
         let view = read.factory_view.unwrap();
         assert_eq!(view.component.as_deref(), Some("server"));
-        assert_eq!(view.selected_milestone, None);
-        assert_eq!(view.floor_hidden, None);
+        assert_eq!(view.side, None);
+        assert_eq!(view.conversation_cut, None);
         assert_eq!(view.show_delivered_outside, None);
     }
 

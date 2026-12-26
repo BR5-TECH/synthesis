@@ -93,8 +93,13 @@ fn a_disabled_setting_reads_no_path_and_a_real_socket_passes() {
 
     fx.docker_in_docker(false, "/does/not/exist.sock");
     let run = fx.start_on(&draft, &stream).expect("a disabled setting refuses nothing");
-    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
-        .expect("discarded");
+    crate::graduation::discard_graduation_run(
+        fx.app.clone(),
+        run.id.clone(),
+        None,
+        Default::default(),
+    )
+    .expect("discarded");
 
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("docker.sock");
@@ -144,6 +149,7 @@ fn a_restart_takes_the_socket_check_afresh() {
     let discarded = crate::graduation::discard_graduation_run(
         fx.app.clone(),
         first.id.clone(),
+        None,
         Default::default(),
     )
     .expect("a discarded run");

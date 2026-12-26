@@ -1,6 +1,7 @@
 //! The Tauri commands of the comments contract surface.
 
 use super::*;
+use crate::conversation::pages::{part_of, served};
 use crate::project_scope::events::EmitToProject;
 
 // ---------------------------------------------------------------------------
@@ -59,7 +60,7 @@ pub fn list_discussions(
     // CMS-FR-NORF: a document id of any other form is refused before a path.
     require_document_id(&target)?;
     let root = project.require_store()?;
-    Ok(list_discussions_in(&root, &target))
+    Ok(list_discussions_in(&root, &target).into_iter().map(served).collect())
 }
 
 /// CMS-FR-62: the one discussion a note carries — returned if it has one,
@@ -126,7 +127,14 @@ pub fn list_all_discussions<R: tauri::Runtime>(
 ) -> Result<Vec<DiscussionListItem>, String> {
     let root = project.require_store()?;
     let worktree = project.require_root()?;
-    Ok(list_all_discussions_with_documents_in(&root, &worktree, &available_documents(&app)))
+    let mut items =
+        list_all_discussions_with_documents_in(&root, &worktree, &available_documents(&app));
+    for item in &mut items {
+        if let std::borrow::Cow::Owned(part) = part_of(&item.discussion) {
+            item.discussion = part;
+        }
+    }
+    Ok(items)
 }
 
 /// CMS-FR-VETN: the ids of the available documents of the collection of the
@@ -168,6 +176,7 @@ pub fn read_discussion(
     let root = project.require_store()?;
     let worktree = project.require_root()?;
     read_discussion_by_id(&root, &worktree, &discussion_id)
+        .map(served)
         .ok_or_else(|| ERR_DISCUSSION_NOT_FOUND.to_string())
 }
 
@@ -194,7 +203,10 @@ pub fn emit_discussion_changed<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     discussion: &Discussion,
 ) {
-    let _ = app.emit_project(DISCUSSION_CHANGED, discussion);
+    // CMS-FR-YEQF: the event of the Dashboard conversation holds its newest part.
+    let _ = app.emit_project(DISCUSSION_CHANGED, part_of(discussion).as_ref());
+    // TPL-FR-HMRZ: what the comment did to the topics.
+    crate::conversation::notices::pay(app, &discussion.id);
 }
 
 /// CMS-FR-57: open a discussion over a target — a whole one, or about a fragment
@@ -244,7 +256,7 @@ pub fn open_discussion<R: tauri::Runtime>(
             &comment_id,
             no_answer,
         );
-        return Ok(discussion);
+        return Ok(served(discussion));
     }
     // CMS-FR-FACZ: a change owner resolves to a live stream and a change folder
     // in its working copy before anything is appended.
@@ -356,7 +368,7 @@ pub fn add_comment<R: tauri::Runtime>(
         &comment_id,
         no_answer,
     );
-    Ok(discussion)
+    Ok(served(discussion))
 }
 
 /// CMS-FR-48: the stored bytes of an attachment, base64-encoded.

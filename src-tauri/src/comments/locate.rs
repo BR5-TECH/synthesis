@@ -116,6 +116,24 @@ pub fn append_agent_answer_with(
     let Stamp { by, at } = stamp;
     let AnswerContent { body, attachments, tool_calls } = content;
     let tool_calls = clip_key_inputs(tool_calls);
+    // TPL-FR-EUOU: the tag of the body, else the one of the reply that this
+    // comment comes from.
+    let taken = take_topic_tag(&body);
+    let read = match taken.read {
+        TopicRead::None => turn_marks::take_turn_topic(thread_id, by),
+        read => read,
+    };
+    if taken.body.trim().is_empty() && !body.trim().is_empty() {
+        return Err(ERR_EMPTY_BODY.to_string());
+    }
+    // CMS-FR-LHGM: 1 to 3 cards.
+    let cards = |a: &Attachment| match a {
+        Attachment::DecisionCards { items } => (1..=MAX_DECISION_CARDS).contains(&items.len()),
+        _ => true,
+    };
+    if !attachments.iter().all(cards) {
+        return Err(ERR_MALFORMED_ATTACHMENT.to_string());
+    }
     // AGC-FR-VDOO: the group marks of the agent's running turn.
     let attachments = turn_marks::with_turn_marks(thread_id, by, attachments);
     let thread = target.find(root, thread_id)?;
@@ -124,25 +142,34 @@ pub fn append_agent_answer_with(
     if thread.resolved {
         return Err(ERR_DISCUSSION_RESOLVED.to_string());
     }
-    append_as_scoped(
-        root,
-        target.scope,
-        target.file_rel,
+    let labelled = crate::conversation::labels::Labelled {
+        discussion: &thread,
+        comment_id: &comment_id.clone(),
         by,
         at,
-        vec![(
-            thread_id.to_string(),
-            EventBody::CommentAdded {
-                comment_id,
-                body,
-                quotes: Vec::new(),
-                attachments,
-                option_descriptions: Vec::new(),
-                spoken_original: None,
-                tool_calls,
-            },
-        )],
-    )?;
+    };
+    crate::conversation::labels::with_label(root, labelled, read, |topic_id| {
+        append_as_scoped(
+            root,
+            target.scope,
+            target.file_rel,
+            by,
+            at,
+            vec![(
+                thread_id.to_string(),
+                EventBody::CommentAdded {
+                    comment_id,
+                    body: taken.body,
+                    quotes: Vec::new(),
+                    attachments,
+                    option_descriptions: Vec::new(),
+                    spoken_original: None,
+                    tool_calls,
+                    topic_id,
+                },
+            )],
+        )
+    })?;
     target.find(root, thread_id)
 }
 

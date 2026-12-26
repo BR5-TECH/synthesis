@@ -206,8 +206,8 @@ fn a_bounded_pending_body_keeps_its_start() {
 fn a_large_tail_cuts_the_pending_body_first() {
     let d = Draft::new();
     d.propose("relay-auth", &format!("BODY-START{}BODY-END", "b".repeat(60_000)), 1);
-    let target = d.thread().target;
-    let (tail, cut) = history_tail(d.roots(), &target, None, 40_000);
+    let thread = d.thread();
+    let (tail, cut) = history_tail(d.roots(), &thread, None, 40_000);
     assert!(cut);
     assert!(tail.chars().count() <= 20_000, "{}", tail.chars().count());
     assert!(tail.contains("BODY-START"));
@@ -215,7 +215,7 @@ fn a_large_tail_cuts_the_pending_body_first() {
     assert!(!tail.contains("BODY-END"));
 
     // Within half, the tail is whole and nothing is cut.
-    let (whole, cut) = history_tail(d.roots(), &target, None, 1_000_000);
+    let (whole, cut) = history_tail(d.roots(), &thread, None, 1_000_000);
     assert!(!cut);
     assert!(whole.contains("BODY-END"));
 }
@@ -225,9 +225,9 @@ fn a_large_tail_cuts_the_pending_body_first() {
 #[test]
 fn the_question_set_is_never_cut() {
     let d = Draft::new();
-    let target = d.thread().target;
+    let thread = d.thread();
     let questions = format!("QUESTIONS{}END", "q".repeat(5_000));
-    let (tail, cut) = history_tail(d.roots(), &target, Some(questions.clone()), 2_000);
+    let (tail, cut) = history_tail(d.roots(), &thread, Some(questions.clone()), 2_000);
     assert!(!cut);
     assert!(tail.ends_with(&questions));
 }

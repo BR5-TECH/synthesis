@@ -209,6 +209,7 @@ fn an_escalation_answer_is_refused_at_every_plan_rest() {
                 summary: "x".into(),
                 note: None,
             }],
+            None,
             Default::default(),
         );
         assert!(refused.unwrap_err().starts_with("run_state_not_permitted"));
